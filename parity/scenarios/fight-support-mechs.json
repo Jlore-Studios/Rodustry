@@ -1,0 +1,30 @@
+{
+  "about": "A quasar, a vela and a corvus fire their lasers at a base and mend their own. The corvus takes its time to charge.",
+  "map": {"width": 70, "height": 44, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 22},
+    {"block": "duo", "x": 14, "y": 16, "ammo": {"graphite": 14}},
+    {"block": "hail", "x": 14, "y": 28, "ammo": {"graphite": 10}},
+    {"block": "titanium-wall-large", "x": 18, "y": 18, "y2": 26},
+    {"block": "mender", "x": 11, "y": 25},
+    {"block": "combustion-generator", "x": 10, "y": 14},
+    {"block": "core-shard", "x": 64, "y": 22, "team": "crux"},
+    {"block": "titanium-wall-large", "x": 46, "y": 16, "team": "crux", "health": 200}
+  ],
+  "units": [
+    {"type": "quasar", "x": 30, "y": 16, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "vela", "x": 36, "y": 24, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "corvus", "x": 48, "y": 20, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "pulsar", "x": 28, "y": 28, "team": "crux", "rotation": 180, "ai": "GroundAI"}
+  ],
+  "ticks": 900,
+  "sample": 60,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "quasar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "vela": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "corvus": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "pulsar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}

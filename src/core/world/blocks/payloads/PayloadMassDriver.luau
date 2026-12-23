@@ -13,14 +13,8 @@
 -- values()), and PayloadMassDriverData the nested class the transfer
 -- effect carries.
 --
--- The transfer effect: upstream's field initializer makes an Effect,
--- which registers as effect content. Here transferEffect stays nil in
--- a hand-made driver, as MassDriver's bullet does: a content build's
--- dump carries the effect as its own entry and the reference to it
--- replaces the nil, where making one in construct would register a
--- second, orphan effect in that build (HANDOFF.md, Open problems).
--- Its renderer is in PayloadMassDriver.renderers, where ContentData
--- finds it.
+-- The dump has upstream's own drivers' transfer effects. Their renderer is
+-- in PayloadMassDriver.renderers, where ContentData finds it.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -80,6 +74,18 @@ function PayloadMassDriverData.new(x: number, y: number, ox: number, oy: number,
 	return self
 end
 
+-- transferEffect's renderer: the payload on its way, from one driver to the other. Each of the two blocks makes its own
+-- effect, so it is here twice, by the lambda's class in the dump and then in order.
+local function drawTransfer(e: any)
+	local data = e.data
+	if type(data) ~= "table" or getmetatable(data) ~= PayloadMassDriverData then
+		return
+	end
+	Tmp.v1:set(data.x, data.y):lerp(data.ox, data.oy, Interp.sineIn(e:fin()))
+	data.payload:set(Tmp.v1.x, Tmp.v1.y, e.rotation)
+	data.payload:draw()
+end
+
 function PayloadMassDriver.construct(self: PayloadMassDriver, name: string)
 	PayloadBlock.construct(self, name)
 	self.range = 100
@@ -99,7 +105,7 @@ function PayloadMassDriver.construct(self: PayloadMassDriver, name: string)
 	self.shootSoundVolume = f32(0.7)
 	self.shake = 3
 
-	self.transferEffect = nil -- new Effect(...) (the header)
+	self.transferEffect = Effect.new(11, 600, drawTransfer):setLayer(Layer.flyingUnitLow - 1)
 
 	self.baseRegion = nil
 	self.capRegion = nil
@@ -645,18 +651,6 @@ function PayloadDriverBuild.read(self: PayloadDriverBuild, read: any, revision: 
 		self.loaded = read:bool()
 		self.charging = read:bool()
 	end
-end
-
--- transferEffect's renderer: the payload on its way, from one driver to the other. Each of the two blocks makes its own
--- effect, so it is here twice, by the lambda's class in the dump and then in order.
-local function drawTransfer(e: any)
-	local data = e.data
-	if type(data) ~= "table" or getmetatable(data) ~= PayloadMassDriverData then
-		return
-	end
-	Tmp.v1:set(data.x, data.y):lerp(data.ox, data.oy, Interp.sineIn(e:fin()))
-	data.payload:set(Tmp.v1.x, Tmp.v1.y, e.rotation)
-	data.payload:draw()
 end
 
 PayloadMassDriver.renderers = {

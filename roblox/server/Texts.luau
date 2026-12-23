@@ -33,8 +33,9 @@ Texts.__index = Texts
 Texts.SECONDS = 60
 -- The most intents that wait for one player's text. A client sends a few a second.
 Texts.MOST_WAITING = 300
--- How many of a player's filtered texts are kept, and how many of the configs whose code was read.
-Texts.MOST_KEPT = 200
+-- How many of a player's filtered texts are kept, and how many of the configs whose code was read; and of either, how
+-- many bytes. A config can be 64 KB, and the words in it 100 KB.
+Texts.MOST_KEPT, Texts.KEPT_BYTES = 200, 500000
 -- How much of their processors' configs a player may have inflated: so many bytes at once, and a quarter as many each
 -- second. A config of a few hundred bytes can be one of 300,000.
 Texts.INFLATED = 2000000
@@ -65,12 +66,14 @@ type Read = {
 
 type Writer = {
 	id: number,
-	-- What the filter made of each text, and how many there are.
+	-- What the filter made of each text, how many there are, and their bytes.
 	filtered: { [string]: string },
 	kept: number,
-	-- What was read of each config of bytes, and how many there are.
+	filteredBytes: number,
+	-- What was read of each config of bytes, how many there are, and their bytes.
 	configs: { [string]: Read },
 	read: number,
+	configBytes: number,
 	waiting: { () -> () },
 	busy: boolean,
 	-- Whether texts of their plans are being filtered.
@@ -117,8 +120,10 @@ local function writerOf(self: Texts, player: Player): Writer
 			id = player.UserId,
 			filtered = {},
 			kept = 0,
+			filteredBytes = 0,
 			configs = {},
 			read = 0,
+			configBytes = 0,
 			waiting = {},
 			busy = false,
 			planning = false,
@@ -152,8 +157,8 @@ local function see(self: Texts, writer: Writer, texts: { string }): Refusal?
 	elseif not self.news:take(writer.id, 1, self.clock()) then
 		return "soon"
 	end
-	if writer.kept + #new > Texts.MOST_KEPT then
-		writer.filtered, writer.kept = {}, 0
+	if writer.kept + #new > Texts.MOST_KEPT or writer.filteredBytes > Texts.KEPT_BYTES then
+		writer.filtered, writer.kept, writer.filteredBytes = {}, 0, 0
 	end
 	for _, text in new do
 		local filtered = self.filter:forAll(text, writer.id)
@@ -162,6 +167,7 @@ local function see(self: Texts, writer: Writer, texts: { string }): Refusal?
 		end
 		if writer.filtered[text] == nil then
 			writer.kept += 1
+			writer.filteredBytes += #text + #filtered
 		end
 		writer.filtered[text] = filtered
 	end
@@ -195,11 +201,12 @@ local function readConfig(self: Texts, writer: Writer, config: any): Read
 		code = true,
 		why = if large then "code" else nil,
 	}
-	if writer.read >= Texts.MOST_KEPT then
-		writer.configs, writer.read = {}, 0
+	if writer.read >= Texts.MOST_KEPT or writer.configBytes > Texts.KEPT_BYTES then
+		writer.configs, writer.read, writer.configBytes = {}, 0, 0
 	end
 	writer.configs[key] = read
 	writer.read += 1
+	writer.configBytes += #key + #words
 	return read
 end
 

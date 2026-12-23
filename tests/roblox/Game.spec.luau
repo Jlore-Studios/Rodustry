@@ -4,6 +4,7 @@
 -- the remotes, and a client of the port's that is given nothing but what a machine hears.
 
 local assert = require("../assert")
+local ByteBuffer = require("../../src/core/java/ByteBuffer")
 local Core = require("../../src/core/arc/Core") :: any
 local Events = require("../../src/core/arc/Events") :: any
 local EventType = require("../../src/core/game/EventType") :: any
@@ -15,6 +16,7 @@ local MockApplication = require("../../src/core/arc/mock/MockApplication") :: an
 local MockSettings = require("../../src/core/arc/mock/MockSettings") :: any
 local Net = require("../../src/core/net/Net") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
+local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
 local Player = require("../../src/core/entities/Player") :: any
@@ -31,6 +33,8 @@ type Setup = {
 	events: { any },
 	-- What each round's world is made of, for the test to change.
 	options: { [string]: any },
+	-- What its map is called, if anything.
+	mapName: string?,
 	machine: (name: string, shown: string?, id: number?) -> place.Machine,
 	-- A machine whose client has entered, and is in the world.
 	enter: (name: string, shown: string?) -> place.Machine,
@@ -92,10 +96,12 @@ local function setup(body: (it: Setup) -> ())
 			link = it.link,
 			texts = texts,
 			clock = it.place.clock,
-			rounds = function(round: number): any
+			rounds = function(round: number): (any, string?)
 				it.options.seed = round
-				return it.options
+				return it.options, it.mapName
 			end,
+			name = "The place",
+			most = 12,
 			isAdmin = function(player: any): boolean
 				return player.Name == "Boss"
 			end,
@@ -147,6 +153,7 @@ local function seen(): any
 		core = { core.tile.x, core.tile.y, core.items:get(Vars.content:item("copper")) },
 		wave = Vars.state.wave,
 		width = Vars.world:width(),
+		map = Vars.state.map:name(),
 	}
 end
 
@@ -230,6 +237,73 @@ return keep({ Core, Vars }, {
 			assert.equal(#it.game.seats, 0)
 			assert.equal(it.game.options.texts.writers[ana.player], nil)
 			it.game:remove(ana.player)
+		end)
+	end,
+
+	["who isn't in the world is told what the server is, and what goes on"] = function()
+		setup(function(it)
+			local ana, bo = it.machine("ana"), it.machine("bo")
+			local function told(machine: place.Machine): any
+				local data = machine.link:about()
+				local host = NetworkIO.readServerData(5, "roblox", ByteBuffer.wrap(data))
+				return {
+					host.name,
+					host.mapname,
+					host.wave,
+					host.players,
+					host.playerLimit,
+					host.mode.name,
+					host.ping,
+					host.address,
+				}
+			end
+			-- From the start, before anyone is in.
+			local first = { "The place", "unknown", 1, 0, 12, "survival", 5, "roblox" } :: { any }
+			assert.equal(told(bo), first)
+			-- The world itself has no limit: Roblox has the place's.
+			assert.equal(Vars.netServer.admins:getPlayerLimit(), 0)
+
+			-- Once a second, whether anyone is in or not.
+			Vars.state.wave = 7
+			it.tick(it.Game.ABOUT_TICKS - 1)
+			assert.equal(told(bo), first)
+			it.tick(1)
+			assert.equal(told(bo)[3], 7)
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.tick(it.Game.ABOUT_TICKS)
+			assert.equal({ told(bo)[4], told(ana)[4] }, { 1, 1 })
+			-- Nothing else reached who isn't in.
+			assert.equal(bo.packets, {})
+
+			-- The next round's, at once, and its map's name, which its players' clients have too.
+			it.mapName = "Ridges"
+			it.options.mode = "pvp"
+			table.clear(ana.packets)
+			it.game:begin()
+			assert.equal(told(bo), { "The place", "Ridges", 1, 0, 12, "pvp", 5, "roblox" } :: { any })
+			assert.equal(Vars.state.map:name(), "Ridges")
+			-- And no longer once a round has none.
+			it.mapName = nil
+			it.game:begin()
+			assert.equal(told(bo)[2], "unknown")
+			-- A game that wasn't given a name and a limit.
+			it.game.options.name, it.game.options.most = nil, nil
+			it.game:begin()
+			assert.equal(told(bo), { "Server", "unknown", 1, 0, 0, "pvp", 5, "roblox" } :: { any })
+		end)
+	end,
+
+	["the content filter goes by the planets of the round that is on"] = function()
+		setup(function(it)
+			-- None are named, so all are allowed.
+			assert.equal(it.game:planets(), nil)
+			it.options.planets = { "erekir" }
+			it.game:begin()
+			assert.equal(it.game:planets(), { "erekir" })
+			it.options.planets = nil
+			it.game:begin()
+			assert.equal(it.game:planets(), nil)
 		end)
 	end,
 
@@ -441,12 +515,24 @@ return keep({ Core, Vars }, {
 			it.tick(it.Game.EXTRA_TICKS - (ran - over) - 1)
 			assert.truthy(rawequal(it.game.world, before))
 			it.heard(ana)
+			it.heard(bo)
 			it.tick(1)
 			assert.truthy(before:isClosed())
 			assert.equal(it.game.round, 2)
 			assert.equal(it.options.seed, 2)
-			assert.equal(it.heard(ana), { "worldDataBegin", "WorldStream" })
+			assert.equal(it.heard(ana), { "worldDataBegin" })
+			assert.equal(it.heard(bo), { "worldDataBegin" })
+			-- They get the world one by one, a tick for each, and until all have it it is still.
+			it.tick(1)
+			assert.equal(it.heard(ana), { "WorldStream" })
+			assert.equal(it.heard(bo), {})
+			it.tick(1)
+			assert.equal(it.heard(ana), {})
+			assert.equal(it.heard(bo), { "WorldStream" })
+			assert.equal(it.game.world:status().tick, 0)
 			assert.equal(it.heard(cy), {})
+			it.tick(1)
+			assert.equal(it.game.world:status().tick, 1)
 			-- They play again once their clients have loaded it, and the clock starts anew.
 			it.tick(3)
 			assert.equal(names(it), {})
@@ -455,6 +541,98 @@ return keep({ Core, Vars }, {
 			assert.equal(names(it), { "Ana", "bo" })
 			it.tick(it.Game.EXTRA_TICKS + 5)
 			assert.equal(it.game.round, 2)
+		end)
+	end,
+
+	["who leaves or comes back before the new round has let them in is taken at their word"] = function()
+		setup(function(it)
+			local ana, bo, cy, di = it.enter("ana"), it.enter("bo"), it.enter("cy"), it.enter("di")
+			it.tick(1)
+			it.game:begin()
+			for _, machine in { ana, bo, cy, di } do
+				it.heard(machine)
+			end
+			-- What they still send of the old round is for no world.
+			di.link:send({ type = "connectConfirm" })
+			ana.link:leave()
+			it.game:remove(bo.player)
+			cy.link:enter({})
+			assert.equal(it.heard(cy), { "WorldStream" })
+			it.tick(1)
+			assert.equal(it.heard(di), { "WorldStream" })
+			assert.equal(it.game.world:status().tick, 0)
+			it.tick(1)
+			assert.equal(it.game.world:status().tick, 1)
+			for _, machine in { ana, bo, cy } do
+				assert.equal(count(it.heard(machine), "WorldStream"), 0)
+			end
+			cy.link:send({ type = "connectConfirm" })
+			di.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "cy", "di" })
+			-- When all have left, nobody is waited for.
+			it.game:begin()
+			cy.link:leave()
+			di.link:leave()
+			it.tick(3)
+			assert.equal(it.game.world:status().tick, 0)
+		end)
+	end,
+
+	["in a large battle the snapshots come less often, and a player gets no more bytes than Roblox carries"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			-- The snapshots that came in five seconds, and the bytes of all that may be lost.
+			local function five(): (number, number)
+				it.heard(ana)
+				table.clear(it.place.loose)
+				it.tick(60 * 5)
+				local bytes = 0
+				for _, bundle in it.place.loose do
+					bytes += buffer.len(bundle)
+				end
+				return count(it.heard(ana), "stateSnapshot"), bytes / 5
+			end
+			local usual, few = five()
+			assert.truthy(usual >= 24 and usual <= 26, tostring(usual))
+			assert.truthy(few < 5000, tostring(few))
+
+			local units = {}
+			local function spawn(more: number)
+				Vars.state.rules.disableUnitCap = true
+				for _ = 1, more do
+					local x, y = 100 + #units % 20 * 10, 150 + #units // 20 * 8
+					local unit = Vars.content:unit("dagger"):create(Team.sharded)
+					unit:set(x, y)
+					unit:add()
+					table.insert(units, unit)
+				end
+			end
+			spawn(150)
+			five()
+			local slower, many = five()
+			assert.truthy(slower >= 10 and slower <= 15, tostring(slower))
+			assert.truthy(many > 30000 and many < 42000, tostring(many))
+
+			-- Once a second at least.
+			spawn(400)
+			five()
+			local slowest = five()
+			assert.truthy(slowest >= 4 and slowest <= 5, tostring(slowest))
+
+			-- It is over at once.
+			for _, unit in units do
+				unit:remove()
+			end
+			it.tick(60 * 2)
+			assert.equal(five(), usual)
+
+			-- Another round begins as the first did.
+			spawn(400)
+			five()
+			it.game:begin()
+			it.tick(1)
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(five(), usual)
 		end)
 	end,
 
@@ -500,20 +678,25 @@ return keep({ Core, Vars }, {
 			assert.equal(it.game.round, 2)
 			assert.equal(#warnings, 1)
 			assert.truthy(string.find(warnings[1], "a broken block", 1, true) ~= nil)
+			-- A tick to let them in again, here and below.
+			it.tick(1)
 			ana.link:send({ type = "connectConfirm" })
 			it.tick(1)
 			assert.equal(names(it), { "ana" })
 			breakDown()
 			it.tick(1)
 			assert.equal(it.game.round, 3)
+			it.tick(1)
 			-- One that ran well for a while starts the count again.
 			it.game.age = it.Game.FAILED_EARLY
 			breakDown()
 			it.tick(1)
 			assert.equal(it.game.round, 4)
+			it.tick(1)
 			breakDown()
 			it.tick(1)
 			assert.equal(it.game.round, 5)
+			it.tick(1)
 			-- To the tick.
 			it.game.age = it.Game.FAILED_EARLY - 1
 			breakDown()
@@ -549,7 +732,9 @@ return keep({ Core, Vars }, {
 			note()
 			play()
 			it.options.map.width = 64
+			it.mapName = "Ridges"
 			it.game:begin()
+			it.tick(1)
 			note()
 			play()
 		end)

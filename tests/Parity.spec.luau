@@ -128,6 +128,8 @@ return {
 		refuses({ metrics = { "waves" } }, [[unknown metric "waves"]])
 		refuses({ action = {} }, [[unknown key "action"]])
 		refuses({ map = { width = 8, height = 8, floor = "stone", blocks = {} } }, [[unknown map key "blocks"]])
+		refuses({ map = { file = "default/fork", width = 8 } }, [[unknown map key "width"]])
+		refuses({ map = { file = "default/fork" }, blocks = {} }, "a map's file brings its own blocks")
 		refuses({ ticks = 0 }, "must be positive")
 		refuses({ blocks = { { block = "duo", x = 1, y = 1, amo = {} } } }, [[unknown key "amo" in blocks]])
 		refuses({ actions = { { tick = 1, ["do"] = "kill", x = 1, y = 1, block = "air" } } }, [[in a "kill" action]])

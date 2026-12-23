@@ -71,7 +71,7 @@ function DrawBlockParts.load(self: DrawBlockParts, block: any)
 end
 
 function DrawBlockParts.icons(self: DrawBlockParts, block: any): { any }
-	return if self.preview ~= nil then { self.preview } else DrawBlock.icons(self, block)
+	return if found(self.preview) then { self.preview } else DrawBlock.icons(self, block)
 end
 
 -- Whether x is a DrawBlockParts: its class, or a superclass of its class, is DrawBlockParts.

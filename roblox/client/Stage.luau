@@ -15,6 +15,7 @@ local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 local WorldView = require("./render/WorldView")
 
+local clean = require("./clean")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
 local graphics = arc:WaitForChild("graphics")
@@ -36,6 +37,8 @@ export type Stage = typeof(setmetatable(
 		-- What shows a scene and what shows the game, each made on first use.
 		sprites: SpriteFrame.SpriteFrame?,
 		view: WorldView.WorldView?,
+		-- What is drawn into buffers, there and in the interface (Screen.new).
+		images: any,
 		parent: Instance,
 		-- Pixels to a world unit: upstream's renderer scale.
 		scale: number,
@@ -57,6 +60,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		rig = CameraRig.new(camera),
 		sprites = nil :: SpriteFrame.SpriteFrame?,
 		view = nil :: WorldView.WorldView?,
+		images = WorldView.pictures(assets),
 		parent = parent,
 		scale = 4,
 	}, Stage)
@@ -87,6 +91,11 @@ function Stage.frame(self: Stage, x: number, y: number, draw: () -> ())
 	list:begin()
 end
 
+-- After a frame that failed.
+function Stage.recover(self: Stage)
+	clean(self.list)
+end
+
 -- Draws a frame of the game, which Vars.renderer makes, and shows it. A menu has no world: its own picture is the
 -- interface's.
 function Stage.game(self: Stage)
@@ -97,7 +106,7 @@ function Stage.game(self: Stage)
 	end
 	local view = self.view
 	if view == nil then
-		view = WorldView.new(self.assets, self.parent, task.wait :: any)
+		view = WorldView.new(self.assets, self.parent, task.wait :: any, self.images)
 		self.view = view
 	end
 	assert(view, "Stage: no view")
@@ -106,9 +115,9 @@ function Stage.game(self: Stage)
 	Vars.renderer:update()
 	list:finish()
 	if Vars.state:isMenu() then
-		view:hide()
+		view:hide(list)
 	else
-		local seen = view:show(list, Core.graphics:getWidth(), Core.graphics:getHeight())
+		local seen = view:show(list, Core.graphics:getWidth())
 		if seen ~= nil then
 			self.rig:look(seen.x, seen.y, seen.height)
 		end

@@ -4,6 +4,8 @@
 -- port/content-pending.json lists, and that list only shrinks.
 
 local assert = require("./assert")
+local DrawBlock = require("../src/core/world/draw/DrawBlock") :: any
+local DrawDefault = require("../src/core/world/draw/DrawDefault") :: any
 local parity = require("../tools/content/parity")
 local lib = require("../tools/content/lib")
 local Blocks = require("../src/core/content/Blocks")
@@ -148,7 +150,7 @@ return {
 		assert.equal(#result.failures, failing - legStep)
 	end),
 
-	["unit targetFlags match, Java's trailing nulls dropped"] = function()
+	["unit targetFlags match, Java's nulls among them"] = function()
 		local result = check()
 		for _, m in result.failures do
 			assert.truthy(m.field ~= "targetFlags", `{m.ref}: {m.why}`)
@@ -213,12 +215,28 @@ return {
 		assert.equal(parity.compare({ ["$double"] = "0.8" }, 0.8), nil)
 	end,
 
-	["a Java array's trailing nulls compare dropped, its values at their own indices"] = function()
+	["a Java array's nulls count in its length, which is the array's n, and its values are at their own indices"] = function()
 		check()
-		assert.equal(parity.compare({ 1, lib.NULL, lib.NULL }, { 1 }), nil)
-		assert.equal(parity.compare({ lib.NULL, lib.NULL }, {}), nil)
-		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, {}) ~= nil)
-		assert.truthy(parity.compare({ 1, lib.NULL, 2 }, { 1 }) ~= nil)
+		-- An object's class counts, even without a field to tell it by.
+		local entry: any = { ["$class"] = "mindustry.world.draw.DrawDefault" }
+		local marked: any = { ["$class"] = "mindustry.world.draw.DrawDefault" }
+		assert.equal(parity.compare(entry, DrawDefault.new()), nil)
+		assert.truthy(parity.compare(entry, DrawBlock.new()) ~= nil, "its superclass isn't it")
+		assert.truthy(parity.compare(entry, marked) ~= nil, "after init no plain table is left")
+		assert.equal(parity.compare(entry, marked, true), nil, "before it one stands for its class")
+		assert.truthy(parity.compare(entry, {}, true) ~= nil)
+		local anonymous = { ["$class"] = "X$1", ["$extends"] = "mindustry.world.draw.DrawBlock", ["$overrides"] = {} }
+		assert.equal(parity.compare(anonymous, DrawBlock.new()), nil)
+		assert.truthy(parity.compare(anonymous, DrawDefault.new()) ~= nil, "it overrides nothing, so it's no subclass")
+		anonymous["$overrides"] = { "draw" }
+		assert.equal(parity.compare(anonymous, DrawDefault.new()), nil)
+		assert.equal(parity.compare({ 1, lib.NULL, lib.NULL }, table.pack(1, nil, nil)), nil)
+		assert.equal(parity.compare({ lib.NULL, lib.NULL }, { n = 2 }), nil)
+		assert.equal(parity.compare({ lib.NULL, 2 }, table.pack(nil, 2)), nil)
+		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, { 1 }) ~= nil, "one of another length")
+		assert.truthy(parity.compare({ lib.NULL }, {}) ~= nil, "an empty one")
+		assert.truthy(parity.compare({ 1, lib.NULL, lib.NULL }, { n = 3 }) ~= nil)
+		assert.truthy(parity.compare({ 1, lib.NULL, 2 }, table.pack(1, nil, nil)) ~= nil)
 		assert.truthy(parity.compare({ lib.NULL, 2 }, { 2 }) ~= nil, "a null before a value still has to be null")
 		-- an array that says how long it is compares whole
 		assert.equal(parity.compare({ 1, lib.NULL }, { [1] = 1, n = 2 }), nil)

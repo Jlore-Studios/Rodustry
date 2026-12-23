@@ -246,21 +246,66 @@ See [LANES.md](../LANES.md).
     has a phone.
   - `Vars.renderer` draws into `Stage`'s list and the interface into `Screen`'s, each with its own sprites.
   - `Textures` gives the pictures that aren't in the atlas (`sprites/clouds.png`) a name and a size, no pixels.
-    `host/Silence` is a sound engine without sounds, until `view` has one. `host/HostPlatform` is `Vars.platform`.
+    `host/HostPlatform` is `Vars.platform`.
   - The menu says "Rodustry" where upstream has its logo, which isn't ours to use (LICENSES.md), and `Version.RODUSTRY` is
     the version of both ends: **the server calls `Version.init(Version.RODUSTRY)` too**.
   - A click on a dialog nobody has ported errors once in the log, and the game goes on.
-  - `SpriteFrame`'s `culled` makes only what is on the screen of a kept list: the menu's world is 13,700 sprites, and some
-    2,900 show.
   - `DemoScene` and `DemoScreen` are for the specs now: a scene and a dialog without a game.
 
 - Slice 19, `lane/ui-20-upload` (on slice 18): the sprites on Roblox.
-  - `tools/upload` packs the 5,160 sprites on 38 pages of 1024 by 1024, as upstream's packer does, and uploads those and 14
+  - `tools/upload` packs the 5,160 sprites on 38 pages of 1024 by 1024, as upstream's packer does, and uploads those and 22
     single pictures through Open Cloud. It goes on where it stopped, and uploads only what changed.
   - An `Asset` can be on a page (`left`, `top`). `ScreenBackend`, `PartBackend` and `FloorBaker` show the part of it.
   - `tools/upload/icons.luau` has the icon font's characters: upstream's own PNG icons (GPL-3.0), or drawings of ours where
     the font has another icon set's glyph.
   - `tools/files` takes `block_colors.png` along once upstream's packer has made it.
+
+- Slice 20, `lane/ui-21-join` (on slice 19, train 1223-1500, `lane/api-13-snapshots`, `lane/server-04-packs`,
+  `lane/entities-09-join`, `lane/arc-16-save-dialogs`, `lane/systems-08-dialogs`, train 1223-1700,
+  `lane/view-12-planets` and `lane/server-06-card`): a player joins the server's world.
+  - The place's server is the one server nearby: `HostNet.discoverServers` and `pingHost` name it, so upstream's own Join
+    dialog lists it under Local Servers, with the map and the players that the server says it has (`link:about()`). A click there is upstream's `connect`, whose `ConnectPacket` becomes
+    `link:enter`. Disconnecting is `link:leave`. A packet that can't be read or handled is shown, and ends the connection.
+  - `Join.spec` runs the demo place's server for 90 ticks, keeps what it fires at a player, and gives that to the whole
+    client: from the menu into the world, out, and in again.
+  - `Kept` and `Packs` run in the client's entry script. `Notices` has what the place tells a player in its own words.
+  - `UI.init` makes all of its dialogs but two: `SchematicsDialog`, which `arc` has, and `DiscordDialog`, which the port
+    skips. A phone has `MobileInput`.
+  - **Players talk in Roblox's own chat window.** From May 2027 every game must use it, and then no script can read what a
+    player says (docs: "Platform-integrated chat"), so `ChatFragment` can't show it. The game's chat has what the server
+    says, and takes commands. The window stands at the left's middle, clear of the wave and of the game's chat.
+  - **No links.** Roblox opens no web page, and its rules let a game send players to few. The menu has no Discord button and
+    the About dialog only its credits. The game's page on Roblox has to say where the source is (GPL-3.0).
+  - Content has its texts now: `ContentData` kept the dump's, which is made without a bundle, so every block and item was
+    called by its internal name. (`src/core/content/ContentData.luau` is `world`'s file.)
+  - A player's name is Roblox's display name, set at each start. The Join dialog's own field for it changes nothing on the
+    server.
+  - The sprites stay in `ReplicatedStorage.RodustryImages`, for every client, and `Packs` adds to them. As a pack of the
+    server's they would come after the menu is up.
+
+- Slice 21, `lane/ui-22-printed` (on slice 20): what a processor prints shows once Roblox's filter has seen it.
+  - `UI.printed` is a host's to set: what this player may see of a text. A message block and a display's `draw print` show
+    `UI.shown(text)`. On Roblox that is `client/Printed`, which asks the server. A message left as it was shown isn't
+    written over.
+  - Not covered: letters drawn one at a time (each alone passes any filter), and the texts of a world processor
+    (`setmarker`, `message`), which only a map's maker can place.
+  - Files of other lanes: `MessageBlock` and `LExecutor` (`systems`).
+- Slice 22, `lane/ui-23-played` (on slice 21, `lane/arc-17-schematics` and `lane/game-11-played`): the client played against the server, and what
+  that found.
+  - **A frame that fails no longer stops the game.** Upstream's client closes with a report. Here `HostApplication.step` logs
+    the fault once, forgets the key that led to it, puts the draw lists right (`clean`) and goes on. A fault before the game
+    has loaded, or in 300 frames in a row, sends the player out with a message. In a spec, `shown.frame` raises a frame's
+    fault unless `shown.fails` is set.
+  - Every dialog of `UI.init` is there but `DiscordDialog`, which is skipped.
+  - **A player's own game has upstream's maps.** The client asks the server for the list of the files there are, for a
+    folder of small ones at a time, and for a sector's map as the player lands there. A frame that reads a file waits for
+    it, and `HostApplication.step` begins no other meanwhile, so nothing closes `Files` once the game has loaded.
+  - `tools/files` makes the pictures of upstream's maps too, since a client took 21 seconds over them, in one frame. The
+    launcher has the game make those of a player's own maps one a frame.
+  - `sh tools/play/run.sh tools/play/wave.txt [picture.png]` plays the demo place without Roblox: the server and the client
+    in a process each, with only the remotes' data between them, and a script for the player. It takes a picture of the end.
+    Played so far, by mouse and by touch: joining, moving, building, mining, taking items and loading a turret, a wave,
+    schematics, the pause menu, commands in the chat, losing the core, and the next round.
 
 ## Trying it in Studio
 
@@ -275,7 +320,8 @@ Once, on a computer with this repository, JDK 21, Roblox Studio, and an account 
    `ROBLOX_API_KEY=... lune run tools/upload user <user id>` (or `group <group id>`): 52 images. Keep `build/images.json`.
    Without this step the game runs, with plain rectangles for sprites. `lune run tools/upload pack` only writes the images
    to `build/images`, to look at.
-5. `rojo build demo.project.json -o build/RodustryDemo.rbxl`, open that in Studio, and press Play.
+5. `rojo build demo.project.json -o build/RodustryDemo.rbxl`, open that in Studio, and press Play. In the game: Play,
+   Join Game, and the server "Rodustry".
 6. To publish it: in the game's settings, turn on "Allow Mesh / Image APIs" (Security). Shadows, fog, baked floors and sloped
    shapes are images made as the game runs (`EditableImage`), which a published game may only make with it on.
 
@@ -286,9 +332,8 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. The client in the server's world: `HostNet` on `Link`, with `api`'s packets (`lane/api-13-snapshots`) and the server's
-   side of it (`lane/server-02-game`).
-2. The dialogs that `UI.init` has a stand-in for, as the other lanes' branches come in.
+1. `SchematicsDialog` in `UI.init`, once `arc` has it. `LaunchLoadoutDialog` and `UIInit.spec`'s `ABSENT` follow.
+2. Whatever the first try in Studio shows.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -296,15 +341,11 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
-- `payloads` (the server): a remote that takes `app.keep`'s changes, `{ name, bytes? }` each, into a DataStore, and hands
-  them all to the player when they come back, for `HostFiles.new(kept)`; and one that takes an intent to `world:apply`.
-  `client/Link` sends buffers, and `Outbox` makes tables: either end may turn one into the other.
-- `api`: `menuChoose` and `textInputResult` as intents, now that `ui/Menus` is in.
-- `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
-- `view`: the loading screen's planet, glow and stencils, which `Screen`
-  doesn't show, and sounds in the place of `host/Silence`.
-- `ai`: `MobileInput`. Until then a phone has the menus and a plain `InputHandler`.
-- The server: `Version.init(Version.RODUSTRY)`, so that both ends name the same version.
+- `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
+  all of a game's chat in its own from May 2027. The demo's server had best not have the first two.
+- `world`, whose sweep (568ff502) made `Damage` call `Call.createBullet` for a fireball: `Damage.spec` still puts its
+  stand-in on `Bullets.fireball.createNet`, so two of its tests fail on train 1223-1700. (`lane/production-10-api-worlds`
+  has the train's other two, `WeaponVectors.spec` and `allPayloadBlockTest`.)
 
 ## Only Roblox Studio can show
 

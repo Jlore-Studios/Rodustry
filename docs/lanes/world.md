@@ -35,11 +35,16 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
 - Slice 9 (`lane/world-09-sectors`): `World.loadSector`, on four of the game's preset maps and five generated sectors, one
   with an enemy base, held to Java by `world-sectors.json`; and `Vars.locales`. `World` and `Vars` are complete.
   `lane/distribution-07-planets` is merged in for its `FileMapGenerator`, which loads the presets' maps.
+- Slice 10 (`lane/world-10-sweep`): `MapObjectives` is complete, and what still ran only here or waited for a class that
+  is ported now is wired. The wave spawner, landing pads, automatic doors, target dummies, cores, unit factories and
+  assemblers, cargo loaders, fireballs and logic's world instructions go through `Call`, so a server's clients hear of
+  them. `world-calls.json` (`VectorsWorldCalls.java`) holds each alone, as a server and as a client, with every packet.
+  The specs lost their stand-ins and waits for classes that are here.
 
 ## Next
 
-Nothing: every file in the row is `tested` and none of it waits on another lane. A new session takes the bugs that others
-find here, or a new row.
+Every file in the row is `tested`. What the sweep left is under Needs, each with its lane. After that, the bugs that
+others find here, or a new row.
 
 ## Decisions
 
@@ -47,13 +52,13 @@ find here, or a new row.
   apart from `Vars.init()`, which specs call many times without a world. The next call of either drops the last one's
   listeners (`Events.collect`); one left over would index every building twice.
 - `Vars.headless` is false by default, as Java's static is. A host or a spec without a renderer sets it, or a tile write
-  errors "not yet ported (renderer)".
+  errors "Vars.renderer isn't set". So does whatever asks for a part of the game its host hasn't made.
 - Upstream collects a building's neighbors in an `ObjectSet` hashed by identity, whose order is arbitrary. The port keeps
   the order they were added in. `VectorsWorld.java` and the parity runner make Java do the same (`Tile.tileSet` too).
 - What only tells `Vars.indexer` or `Vars.pathfinder` of a change is skipped while they are nil. `Vars.fogControl` errors
   when asked.
-- `src/core/gen/Call.luau` runs a remote call's method here and sends nothing. `tileConfig` holds InputHandler's logic
-  until InputHandler is ported.
+- A port of a method that upstream calls as `Call.x(...)` calls `Call.x(...)` too, never the method itself: only `Call`
+  sends it to the clients.
 - `ConstructBuild.construct(Unit, ...)` is `constructUnit`: a building class's `construct` is its constructor.
 - `ConstructBlock.isVisibleTile` answers for `Vars.fogControl` while it is nil: without fog, everyone sees every tile.
 - A server draws build sounds' pitches from `Mathf.rand`, as upstream's does, at most once every 32 ms of simulated time.
@@ -73,5 +78,15 @@ find here, or a new row.
 
 ## Needs
 
-- `ui`: `tests/core/ui/Maps.spec.luau` fails when a spec that has run `content:init()` ran before it in the same process,
-  since init adds a 70th unit and the graph's colors count them. It should make its own content, as `UIInit.spec` does.
+What the sweep left because another lane has the file:
+
+- `arc`: `UI.init`'s nine absent dialogs (`lane/arc-16-save-dialogs` wires them), and `SchematicsDialog.SchematicImage`,
+  which `game`'s `LaunchLoadoutDialog` waits for.
+- `ai`: `SettingsMenuDialog`'s `control.setInput` and `JoinDialog`, and `InputHandler`'s message for a missing
+  `Vars.netClient`.
+- `ui`: `roblox/client/Launcher`'s warning that `MobileInput` isn't ported, which it is.
+- `power`: `BurstDrill.applyCurve` for a curve that only the dump names.
+
+What stays an error by design: Java's library beyond what the game uses (`src/core/java`, `Streams` into a `ByteBuffer`,
+`Json` of a type nobody knows, a shader for a `CacheBatch`), and a content pack's class that isn't there. `Net` has no
+`handleException`: only Arc's own transport calls it.

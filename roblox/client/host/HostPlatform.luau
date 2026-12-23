@@ -3,7 +3,7 @@
 -- Vars.platform on Roblox: what upstream's Platform does where it has no Steam and no file chooser, but for what the
 -- place has of its own. HostNet is its network, and Roblox has the player's name for the player.
 --
---   Vars.platform = HostPlatform.new(send)     send(intent) takes it to the server (HostNet)
+--   Vars.platform = HostPlatform.new(provider)     provider: HostNet
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HostNet = require("./HostNet")
@@ -20,8 +20,8 @@ HostPlatform.__index = HostPlatform
 
 export type HostPlatform = any
 
-function HostPlatform.new(send: (intent: any) -> ()): HostPlatform
-	return setmetatable({ net = HostNet.new(send) }, HostPlatform)
+function HostPlatform.new(provider: HostNet.HostNet): HostPlatform
+	return setmetatable({ net = provider }, HostPlatform)
 end
 
 -- As many bytes as asked for, that nobody can tell beforehand.

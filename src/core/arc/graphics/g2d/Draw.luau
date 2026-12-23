@@ -17,6 +17,8 @@
 --   - z() reads the layer, z(z) sets it. shader() and shader(nil) both clear the shader, as in Java.
 --   - blit and the stencil steps, which use Gl directly, go to the batch's blit and stencil.
 --   - A FrameBuffer is anything with a getTexture method. fbo takes one, or a texture.
+--   - What a frame calls thousands of times (color, mixcol, alpha, reset, rect, z) reads and sets the batch's colorPacked,
+--     mixColorPacked and zField itself. Batch's getters and setters of them do nothing else, and no batch has its own.
 local Blending = require("../Blending")
 local Color = require("../Color")
 local Core = require("../../Core")
@@ -26,9 +28,15 @@ local Num = require("../../../java/Num")
 local Texture = require("../Texture")
 local Tmp = require("../../util/Tmp")
 
-local band, bor, lshift, rshift = bit32.band, bit32.bor, bit32.lshift, bit32.rshift
+local band, rshift = bit32.band, bit32.rshift
 local floor = math.floor
+local readf32, writef32, writeu8 = buffer.readf32, buffer.writef32, buffer.writeu8
 local f32 = Num.f32
+local clamp, toFloatBits = Mathf.clamp, Color.toFloatBits
+local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
+
+-- A packed color's bytes: red, green, blue, alpha.
+local bytes = buffer.create(4)
 
 local Draw = {}
 
@@ -134,7 +142,11 @@ function Draw.z(z: number?): number
 		return actualZ
 	end
 	actualZ = f32(z)
-	Core.batch:z(if zTransformer == nil then actualZ else f32(zTransformer(actualZ)))
+	local layer = if zTransformer == nil then actualZ else f32(zTransformer(actualZ))
+	local batch = Core.batch
+	if batch.zField ~= layer then
+		batch:z(layer)
+	end
 	return actualZ
 end
 
@@ -160,14 +172,15 @@ end
 
 -- mixcol(): none. mixcol(packed). mixcol(color, a). mixcol(a, b, prog).
 function Draw.mixcol(a: any, b: any, prog: number?)
+	local batch = Core.batch
 	if a == nil then
-		Core.batch:setPackedMixColor(Color.clearFloatBits)
+		batch.mixColorPacked = CLEAR
 	elseif type(a) == "number" then
-		Core.batch:setPackedMixColor(a)
+		batch.mixColorPacked = a
 	elseif prog == nil then
-		Core.batch:setPackedMixColor(Color.toFloatBits(a.r, a.g, a.b, Mathf.clamp(f32(b :: number))))
+		batch.mixColorPacked = toFloatBits(a.r, a.g, a.b, clamp(f32(b :: number)))
 	else
-		Core.batch:setPackedMixColor(Tmp.c1:set(a):lerp(b, f32(prog)):toFloatBits())
+		batch.mixColorPacked = toFloatBits(Tmp.c1:set(a):lerp(b, f32(prog)))
 	end
 end
 
@@ -192,25 +205,25 @@ end
 function Draw.color(a: any, b: any, c: any, d: number?)
 	local batch = Core.batch
 	if a == nil then
-		batch:setPackedColor(Color.whiteFloatBits)
+		batch.colorPacked = WHITE
 	elseif type(a) == "number" then
 		if b == nil then
-			batch:setPackedColor(a)
+			batch.colorPacked = a
 		else
-			batch:setPackedColor(Color.toFloatBits(f32(a), f32(b), f32(c), if d == nil then 1 else Mathf.clamp(f32(d))))
+			batch.colorPacked = toFloatBits(f32(a), f32(b), f32(c), if d == nil then 1 else clamp(f32(d)))
 		end
 	elseif b == nil then
-		batch:setPackedColor(a:toFloatBits())
+		batch.colorPacked = toFloatBits(a)
 	elseif c == nil then
-		batch:setPackedColor(Color.toFloatBits(a.r, a.g, a.b, Mathf.clamp(f32(b))))
+		batch.colorPacked = toFloatBits(a.r, a.g, a.b, clamp(f32(b)))
 	elseif d == nil then
 		-- Automatically mixes colors.
-		batch:setPackedColor(Tmp.c1:set(a):lerp(b, f32(c)):toFloatBits())
+		batch.colorPacked = toFloatBits(Tmp.c1:set(a):lerp(b, f32(c)))
 	else
 		carr[1] = a
 		carr[2] = b
 		carr[3] = c
-		batch:setPackedColor(Tmp.c1:lerp(carr, f32(d)):toFloatBits())
+		batch.colorPacked = toFloatBits(Tmp.c1:lerp(carr, f32(d)))
 	end
 end
 
@@ -234,8 +247,8 @@ end
 
 function Draw.reset()
 	local batch = Core.batch
-	batch:setPackedColor(Color.whiteFloatBits)
-	batch:setPackedMixColor(Color.clearFloatBits)
+	batch.colorPacked = WHITE
+	batch.mixColorPacked = CLEAR
 	Draw.xscl, Draw.yscl = 1, 1
 	if Lines == nil then
 		Lines = (require :: any)("./Lines")
@@ -245,10 +258,10 @@ end
 
 function Draw.alpha(alpha: number)
 	local batch = Core.batch
-	local abgr = Color.floatToIntColor(batch:getPackedColor())
-	local rawAlpha = floor(f32(Mathf.clamp(f32(alpha)) * 255))
-
-	batch:setPackedColor(Color.intToFloatColor(bor(band(abgr, 0x00ffffff), lshift(rawAlpha, 24))))
+	-- The color's own bytes with another alpha, without its lowest bit, as intToFloatColor packs it.
+	writef32(bytes, 0, batch.colorPacked)
+	writeu8(bytes, 3, band(floor(f32(clamp(f32(alpha)) * 255)), 0xfe))
+	batch.colorPacked = readf32(bytes, 0)
 end
 
 -- Draws a portion of a world-sized texture.
@@ -336,7 +349,7 @@ function Draw.rect(region: any, x: any, y: any, a: number?, b: number?, c: numbe
 	local w, h: number, originX: number, originY: number, rotation: number = a :: any, 0, 0, 0, 0
 	if b == nil then
 		-- rect(region, x, y) or rect(region, x, y, rotation).
-		local scl = region:scl()
+		local scl = region.scale * Draw.sclField -- region.scl()
 		w = region.width * scl * Draw.xscl
 		h = region.height * scl * Draw.yscl
 		if a ~= nil then

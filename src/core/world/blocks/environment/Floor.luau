@@ -381,82 +381,99 @@ function Floor.isDeep(self: Floor): boolean
 	return self.drownTime > 0
 end
 
+-- A chunk's floor asks 900 tiles for their eight neighbors, on each of its layers, so the three below read the tiles
+-- where tile.nearby(Geometry.d8(i)) finds them, and each neighbor's floor once.
 function Floor.drawNonLayer(self: Floor, tile: any, layer: any)
+	local blenders, blended, dirs = self.blenders, self.blended, self.dirs
+	local tiles, x, y = Vars.world.tiles, tile.x, tile.y
 	for i = 1, 8 do
-		self.dirs[i] = 0
+		dirs[i] = 0
 	end
-	self.blenders:clear()
-	self.blended:clear()
+	blenders:clear()
+	blended:clear()
 
-	for i = 0, 7 do
-		local other = tile:nearby(Geometry.d8(i))
+	for i, point in Geometry.d8Field do
+		local other = tiles:get(x + point.x, y + point.y)
 		-- special case: empty is, well, empty, so never draw emptiness on top, as that would just be an incorrect black
 		-- texture
-		if
-			other ~= nil
-			and other:floor().drawEdgeOut
-			and other:floor().cacheLayer == layer
-			and other:floor():getEdgesAt(tile.x, tile.y) ~= nil
-		then
-			if not self.blended:getAndSet(other:floor().id) then
-				self.blenders:add(other:floor())
-				self.dirs[i + 1] = other:floorID()
+		if other ~= nil then
+			local floor = other:floor()
+			if floor.drawEdgeOut and floor.cacheLayer == layer and floor:getEdgesAt(x, y) ~= nil then
+				if not blended:getAndSet(floor.id) then
+					blenders:add(floor)
+					dirs[i] = other:floorID()
+				end
 			end
 		end
 	end
 
-	self:drawBlended(tile, false)
+	if blenders.size > 0 then
+		self:drawBlended(tile, false)
+	end
 end
 
 function Floor.drawEdges(self: Floor, tile: any)
-	self.blenders:clear()
-	self.blended:clear()
+	local blenders, blended, dirs = self.blenders, self.blended, self.dirs
+	local tiles, x, y = Vars.world.tiles, tile.x, tile.y
+	blenders:clear()
+	blended:clear()
 	for i = 1, 8 do
-		self.dirs[i] = 0
+		dirs[i] = 0
 	end
+	local own = self == tile:floor()
 	local realCache = tile:floor().cacheLayer
+	-- What doEdge asks of this tile for each neighbor. A neighbor's own realBlendId is its blendId but over a liquid.
+	local blendId, always = self:realBlendId(tile), self:getEdgesAt(x, y) == nil
 
-	for i = 0, 7 do
-		local other = tile:nearby(Geometry.d8(i))
+	for i, point in Geometry.d8Field do
+		local other = tiles:get(x + point.x, y + point.y)
 		if other == nil then
 			continue
 		end
-		local ob = if self == tile:floor() or other:overlay() == Blocks.air then other:floor() else other:overlay()
+		local floor = other:floor()
+		local ob = if own or other:overlay() == Blocks.air then floor else other:overlay()
 
 		if
 			ob.drawEdgeOut
-			and self:doEdge(tile, other, ob)
-			and other:floor().cacheLayer == realCache
-			and ob:getEdgesAt(tile.x, tile.y) ~= nil
+			and floor.cacheLayer == realCache
+			and (always or (if floor.isLiquid then ob:realBlendId(other) else ob.blendId) > blendId)
+			and ob:getEdgesAt(x, y) ~= nil
 		then
-			if not self.blended:getAndSet(ob.id) then
-				self.blenders:add(ob)
+			if not blended:getAndSet(ob.id) then
+				blenders:add(ob)
 			end
-			self.dirs[i + 1] = ob.id
+			dirs[i] = ob.id
 		end
 	end
 
-	self:drawBlended(tile, true)
+	if blenders.size > 0 then
+		self:drawBlended(tile, true)
+	end
 end
 
 function Floor.drawBlended(self: Floor, tile: any, checkId: boolean)
+	local blenders, dirs = self.blenders, self.dirs
+	local tiles, x, y, floor = Vars.world.tiles, tile.x, tile.y, tile:floor()
 	-- prioritize the "actual" floor over other floors to fix weird square corners
-	self.blenders:sortFloatf(function(a: any): number
-		return a.id + (if tile:floor() ~= self and a == tile:floor() then 99999 else 0)
-	end)
+	if blenders.size > 1 then
+		blenders:sortFloatf(function(a: any): number
+			return a.id + (if floor ~= self and a == floor then 99999 else 0)
+		end)
+	end
 
-	for _, block in self.blenders do
-		for i = 0, 7 do
-			local point = Geometry.d8(i)
-			local other = tile:nearby(point)
+	for _, block in blenders do
+		for i, point in Geometry.d8Field do
+			if checkId and dirs[i] ~= block.id then
+				continue
+			end
+			local other = tiles:get(x + point.x, y + point.y)
 			if other == nil then
 				continue
 			end
-			local ob = if self == tile:floor() or other:overlay() == Blocks.air then other:floor() else other:overlay()
+			local ob = if self == floor or other:overlay() == Blocks.air then other:floor() else other:overlay()
 
-			if ob == block and (not checkId or self.dirs[i + 1] == block.id) then
-				local region = block:getEdge(tile.x, tile.y, 1 - point.x, 1 - point.y)
-				Draw.rect(region, tile:worldx(), tile:worldy())
+			if ob == block then
+				Draw.rect(block:getEdge(x, y, 1 - point.x, 1 - point.y), tile:worldx(), tile:worldy())
 			end
 		end
 	end

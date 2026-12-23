@@ -1,0 +1,30 @@
+{
+  "about": "A toxopid, an arkyid and a spiroct walk over the walls of a base. They shoot, drain and leave slag behind.",
+  "map": {"width": 70, "height": 44, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 22},
+    {"block": "duo", "x": 14, "y": 16, "ammo": {"graphite": 14}},
+    {"block": "hail", "x": 14, "y": 28, "ammo": {"graphite": 10}},
+    {"block": "titanium-wall-large", "x": 18, "y": 18, "y2": 26},
+    {"block": "mender", "x": 11, "y": 25},
+    {"block": "combustion-generator", "x": 10, "y": 14},
+    {"block": "core-shard", "x": 64, "y": 22, "team": "crux"}
+  ],
+  "units": [
+    {"type": "toxopid", "x": 48, "y": 22, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "arkyid", "x": 36, "y": 14, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "spiroct", "x": 30, "y": 30, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "atrax", "x": 26, "y": 20, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "dagger", "x": 22, "y": 24, "rotation": 0, "ai": "GroundAI"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "toxopid": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "arkyid": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "spiroct": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "about": "An alpha, a beta and a gamma shoot at what flies and walks into their base.",
+  "map": {"width": 50, "height": 36, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 18},
+    {"block": "duo", "x": 14, "y": 12, "ammo": {"graphite": 14}},
+    {"block": "hail", "x": 14, "y": 24, "ammo": {"graphite": 10}},
+    {"block": "titanium-wall-large", "x": 18, "y": 14, "y2": 22},
+    {"block": "mender", "x": 11, "y": 21},
+    {"block": "combustion-generator", "x": 10, "y": 10},
+    {"block": "core-shard", "x": 44, "y": 18, "team": "crux"}
+  ],
+  "units": [
+    {"type": "alpha", "x": 16, "y": 12, "rotation": 0, "ai": "FlyingAI"},
+    {"type": "beta", "x": 16, "y": 18, "rotation": 0, "ai": "FlyingAI"},
+    {"type": "gamma", "x": 16, "y": 24, "rotation": 0, "ai": "FlyingAI"},
+    {"type": "flare", "x": 28, "y": 12, "team": "crux", "rotation": 180, "ai": "FlyingAI"},
+    {"type": "dagger", "x": 28, "y": 18, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "horizon", "x": 30, "y": 24, "team": "crux", "rotation": 180, "ai": "FlyingAI"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "alpha": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "beta": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"],
+    "gamma": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target"]
+  }
+}

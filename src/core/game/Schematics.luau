@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Schematics.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but a preview as a file, which reads pixels.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are one method; errors are pcalls.
 
 -- Handles schematics.
 --
@@ -13,9 +13,6 @@
 --   which look at what they are given.
 -- - A try block is a pcall. An IOException is an error whose text begins with its name.
 -- - Without a Vars.platform or a Vars.mods, which a host makes, there is no workshop and there are no mods to load from.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
--- - savePreview reads the pixels of a FrameBuffer (ScreenUtils), which are the host's.
 local Base64Coder = require("../arc/util/serialization/Base64Coder")
 local Blocks: any = require("../content/Blocks")
 local Build = require("../world/Build")
@@ -66,6 +63,7 @@ local Pools = require("../arc/util/pooling/Pools")
 local Reads = require("../arc/util/io/Reads")
 local SaveFileReader = require("../io/SaveFileReader")
 local Schematic = require("./Schematic")
+local ScreenUtils = require("../arc/util/ScreenUtils")
 local Seq = require("../arc/struct/Seq")
 local Sorter = require("../world/blocks/distribution/Sorter")
 local Strings = require("../arc/util/Strings")
@@ -114,10 +112,6 @@ export type Schematics = typeof(setmetatable(
 	},
 	Schematics
 ))
-
-local function notPorted(what: string): never
-	error(`Schematics: not yet ported ({what})`, 3)
-end
 
 local function isCore(t: any): boolean
 	return CoreBlock.instanceOf(t.block)
@@ -328,9 +322,13 @@ function Schematics.saveChanges(self: Schematics, s: any)
 	self.allField:sort()
 end
 
-function Schematics.savePreview(self: Schematics, schematic: any, _file: any)
-	self:getBuffer(schematic)
-	notPorted("a buffer's pixels")
+function Schematics.savePreview(self: Schematics, schematic: any, file: any)
+	local buffer = self:getBuffer(schematic)
+	Draw.flush()
+	buffer:begin()
+	local pixmap = ScreenUtils.getFrameBufferPixmap(0, 0, buffer:getWidth(), buffer:getHeight())
+	file:writePng(pixmap)
+	buffer:end_()
 end
 
 function Schematics.getPreview(self: Schematics, schematic: any): any
@@ -731,7 +729,16 @@ end
 function Schematics.readBase64(schematic: string): any
 	-- Java's trim: everything up to a space, off both ends.
 	local text = string.match(schematic, "^[%z\1-\32]*(.-)[%z\1-\32]*$") :: string
-	return Schematics.read(ByteArrayInputStream.new(Base64Coder.decode(text)))
+	local bytes = ByteArrayInputStream.new(Base64Coder.decode(text))
+	local ok, result = pcall(Schematics.read, bytes)
+	if ok then
+		return result
+	end
+	if not Throwable.isIOException(result) then
+		error(result, 0)
+	end
+	local cause = Throwable.of(result)
+	error(Throwable.new("java.lang.RuntimeException", cause:toString(), cause), 0)
 end
 
 -- Maps legacy int configs to new config objects.

@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- java.io.DataInputStream: Java's primitives and modified UTF-8 strings, big-endian, from the InputStream it wraps
 -- (InputStream's header says how the stream modules translate Java). Mindustry reads its saves, maps, schematics and

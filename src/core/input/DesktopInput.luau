@@ -288,9 +288,11 @@ function DesktopInput.drawBottom(self: any)
 				end
 				self:drawPlan(linePlans:get(i))
 			end
-			linePlans:each(function(plan: any)
-				self:drawOverPlan(plan)
-			end)
+			-- drawPlan has just worked out whether each can be placed, where upstream asks again
+			for i = 0, linePlans.size - 1 do
+				local plan = linePlans:get(i)
+				self:drawOverPlan(plan, plan.cachedValid)
+			end
 		elseif self:isPlacing() then
 			local rot = if block == nil then self.rotation else block:planRotation(self.rotation)
 			if block.rotate and block.drawArrow then

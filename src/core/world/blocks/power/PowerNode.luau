@@ -598,8 +598,7 @@ function PowerNodeBuild.created(self: any)
 end
 
 function PowerNodeBuild.placed(self: any)
-	-- Upstream also returns on a client: the core only runs on the server (Logic.luau says the same).
-	if self.power.links.size > 0 then
+	if (Vars :: any).net:client() or self.power.links.size > 0 then
 		return
 	end
 
@@ -625,7 +624,7 @@ function PowerNodeBuild.onConfigureBuildTapped(self: any, other: any): boolean
 
 	if self == other then --double tapped
 		if other.power.links.size == 0 then --find links
-			local points: { any } = {}
+			local points = JavaArray.of("Point2", {})
 			self.block:getPotentialLinks(self.tile, self.team, function(link: any)
 				if not PowerNode.insulated(self, link) and #points < self.block.maxNodes then
 					table.insert(points, Point2.new(link:tileX() - self.tile.x, link:tileY() - self.tile.y))
@@ -633,7 +632,7 @@ function PowerNodeBuild.onConfigureBuildTapped(self: any, other: any): boolean
 			end)
 			self:configure(points)
 		else --clear links
-			self:configure({})
+			self:configure(JavaArray.of("Point2", {}))
 		end
 		self:deselect()
 		return false

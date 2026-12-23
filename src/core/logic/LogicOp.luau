@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LogicOp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: plain-table constants, each with its function, and rand's draws seeded.
 
@@ -57,6 +58,23 @@ local function unary(name: string, symbol: string, fn: (number) -> number)
 	add({ name = name, symbol = symbol, function1 = fn, unary = true, func = false })
 end
 
+local TWO_32 = 4294967296
+
+-- An operation on two longs' bits, and bit32's own for operands that fit in its 32: most do.
+local function bitwise(
+	op: (number, number, number, number) -> (number, number),
+	small: (...number) -> number
+): (number, number) -> number
+	return function(a: number, b: number): number
+		if a >= 0 and a < TWO_32 and b >= 0 and b < TWO_32 then
+			return small(math.floor(a), math.floor(b))
+		end
+		local ahi, alo = Long.fromDouble(a)
+		local bhi, blo = Long.fromDouble(b)
+		return Long.toNumber(op(ahi, alo, bhi, blo))
+	end
+end
+
 -- An operation on the operands as longs.
 local function long(op: (number, number, number, number) -> (number, number)): (number, number) -> number
 	return function(a: number, b: number): number
@@ -71,6 +89,12 @@ local function shift(op: (number, number, number) -> (number, number)): (number,
 	return long(function(ahi: number, alo: number, _bhi: number, blo: number): (number, number)
 		return op(ahi, alo, blo % 64)
 	end)
+end
+
+-- Whether a shift of a by b has the double that multiplying or dividing by a power of two gives: a has 32 bits, and up
+-- to 21 more stay exact.
+local function plain(a: number, b: number): boolean
+	return a >= 0 and a < TWO_32 and b >= 0 and b < 22
 end
 
 local function bit(value: boolean): number
@@ -134,12 +158,20 @@ binary("strictEqual", "===", function(_a, _b)
 	return 0
 end)
 
-binary("shl", "<<", shift(Long.shl))
-binary("shr", ">>", shift(Long.shr))
-binary("ushr", ">>>", shift(Long.ushr))
-binary("or", "or", long(Long.bor))
-binary("and", "b-and", long(Long.band))
-binary("xor", "xor", long(Long.bxor))
+local shl, shr, ushr = shift(Long.shl), shift(Long.shr), shift(Long.ushr)
+binary("shl", "<<", function(a, b)
+	-- + 0 turns a -0 into the 0 that a long has.
+	return if plain(a, b) then math.floor(a) * 2 ^ math.floor(b) + 0 else shl(a, b)
+end)
+binary("shr", ">>", function(a, b)
+	return if plain(a, b) then math.floor(math.floor(a) / 2 ^ math.floor(b)) + 0 else shr(a, b)
+end)
+binary("ushr", ">>>", function(a, b)
+	return if plain(a, b) then math.floor(math.floor(a) / 2 ^ math.floor(b)) + 0 else ushr(a, b)
+end)
+binary("or", "or", bitwise(Long.bor, bit32.bor))
+binary("and", "b-and", bitwise(Long.band, bit32.band))
+binary("xor", "xor", bitwise(Long.bxor, bit32.bxor))
 unary("not", "flip", function(a)
 	local hi, lo = Long.fromDouble(a)
 	return Long.toNumber(Long.bxor(hi, lo, 0xffffffff, 0xffffffff))

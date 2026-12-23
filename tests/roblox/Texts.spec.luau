@@ -168,6 +168,35 @@ return {
 		assert.equal(#it.through, most + 1)
 	end,
 
+	["long texts are kept only up to so many bytes"] = function()
+		local it = setup()
+		local LONG = 40000
+		-- What is really held, and what the writer counts.
+		local function held(): ({ number }, { number })
+			local writer = it.texts.writers[it.player]
+			local filtered, configs = 0, 0
+			for text, shown in writer.filtered do
+				filtered += #text + #shown
+			end
+			for key, read in writer.configs do
+				configs += #key + #(read.text or "")
+			end
+			return { filtered, configs }, { writer.filteredBytes, writer.configBytes }
+		end
+		local most, sends = { 0, 0 }, 20
+		for i = 1, sends do
+			it.send(config(code(`print "{string.rep(`word{i} `, LONG // 6)}"`)))
+			it.place.now += it.Texts.SECONDS
+			local really, counted = held()
+			assert.equal(counted, really)
+			most = { math.max(most[1], really[1]), math.max(most[2], really[2]) }
+		end
+		assert.equal(#it.through, sends)
+		-- As much as there may be, and what goes over it with the last one.
+		assert.truthy(most[1] > it.Texts.KEPT_BYTES and most[1] < it.Texts.KEPT_BYTES + 3 * LONG, tostring(most[1]))
+		assert.truthy(most[2] > it.Texts.KEPT_BYTES and most[2] < it.Texts.KEPT_BYTES + 3 * LONG, tostring(most[2]))
+	end,
+
 	["a text the filter can't be asked about isn't taken"] = function()
 		local broken = true
 		local it = setup(function(text: string): string?

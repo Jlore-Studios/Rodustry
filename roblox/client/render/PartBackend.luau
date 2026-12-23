@@ -22,6 +22,8 @@ local FACE_TURN = 0
 local AWAY = CFrame.new(0, -10000, 0)
 -- The smallest side Roblox lets a part have, in studs.
 local SMALLEST = 0.001
+-- The sides of a scene's canvas, in its pixels.
+local SCENE = 1024
 -- The color of an image that isn't there, so that it is seen to be missing.
 local MISSING = Color3.new(1, 0, 1)
 
@@ -83,15 +85,21 @@ local function place(sprite: PartSprite)
 	label.ImageRectSize = Vector2.new(width, height)
 end
 
+-- A gui on the side that the camera sees.
+local function surface(): SurfaceGui
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Top
+	gui.LightInfluence = 0
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	return gui
+end
+
 local function useLabel(sprite: PartSprite)
 	local asset = sprite.asset
 	if sprite.label ~= nil or asset == nil then
 		return
 	end
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Top
-	gui.LightInfluence = 0
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	local gui = surface()
 	gui.CanvasSize = Vector2.new(64, 64)
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
@@ -128,7 +136,13 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		flipY = false,
 	}
 	local asset = sprite.asset
-	if asset ~= nil then
+	if look.scene ~= nil then
+		sprite.part.Transparency = 1
+		local gui = surface()
+		gui.CanvasSize = Vector2.new(SCENE, SCENE)
+		look.scene.Parent = gui
+		gui.Parent = sprite.part
+	elseif asset ~= nil then
 		sprite.part.Transparency = 1
 		if asset.left == nil and look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1 then
 			local decal = Instance.new("Decal")
@@ -175,6 +189,9 @@ function PartBackend.setColor(
 	blue: number,
 	alpha: number
 )
+	if sprite.look.scene ~= nil then
+		return
+	end
 	local color = Color3.new(red, green, blue)
 	if sprite.decal ~= nil then
 		sprite.decal.Color3 = color
@@ -224,6 +241,11 @@ function PartBackend.hide(_self: PartBackend, sprite: PartSprite)
 end
 
 function PartBackend.destroy(_self: PartBackend, sprite: PartSprite)
+	local scene = sprite.look.scene
+	if scene ~= nil then
+		-- It isn't the part's own.
+		scene.Parent = nil
+	end
 	sprite.part:Destroy()
 end
 

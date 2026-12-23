@@ -17,8 +17,6 @@
 --   - A quadtree's items are tiles, and its hitbox is the subclass's, as upstream's. newQuadtree makes the four.
 --   - blockDrawCountDebug, which counts the SpriteBatch's draws, is left out.
 --   - removeFloorIndex and its kin, invalidateTile and recordIndex take a tile. processShadows' arguments are optional.
---
--- Drawing the plans of destroyed blocks reads the player's input: without a Vars.control it errors "not yet ported".
 local BuildingCacheLayer = require("./BuildingCacheLayer")
 local CacheBatch = require("../arc/graphics/g2d/CacheBatch")
 local CacheLayer = require("./CacheLayer")
@@ -82,8 +80,9 @@ local function Vars(): any
 	return vars
 end
 
-local function notPorted(what: string): never
-	error(`BlockRenderer: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`BlockRenderer: {what} isn't set`, 3)
 end
 
 local function air(): any
@@ -96,7 +95,7 @@ end
 local function playerTeam(): any
 	local player = Vars().player
 	if player == nil then
-		return notPorted("Vars.player")
+		return missing("Vars.player")
 	end
 	return player.team
 end
@@ -672,7 +671,7 @@ function BlockRenderer.drawDestroyed(self: BlockRenderer)
 
 	local control = Vars().control
 	if control == nil then
-		notPorted("Vars.control")
+		missing("Vars.control")
 	end
 	local input = control.input
 	if input:isPlacing() or input:isBreaking() or (input:isRebuildSelecting() and not Core.scene:hasKeyboard()) then
@@ -903,9 +902,9 @@ function BlockRenderer.drawTree(self: BlockRenderer, tree: any)
 end
 
 -- Has the player's team see a building in sight. Returns whether it hadn't until now.
-local function see(self: BlockRenderer, build: any, pteam: any): boolean
-	local hi, lo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
-	build.visibleFlagsHi, build.visibleFlagsLo = Long.bor(build.visibleFlagsHi, build.visibleFlagsLo, hi, lo)
+local function see(self: BlockRenderer, build: any, flagHi: number, flagLo: number): boolean
+	build.visibleFlagsHi = bit32.bor(build.visibleFlagsHi, flagHi)
+	build.visibleFlagsLo = bit32.bor(build.visibleFlagsLo, flagLo)
 	if not build.wasVisible then
 		build.wasVisible = true
 		self:updateShadow(build)
@@ -919,6 +918,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 	local pteam = playerTeam()
 	local renderer = Vars().renderer
 	local none = air()
+	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- 1L << pteam.id, as Java shifts
 
 	self:drawDestroyed()
 
@@ -970,7 +970,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 			end
 
 			if build ~= nil then
-				if visible and see(self, build, pteam) and block.drawCached then
+				if visible and see(self, build, flagHi, flagLo) and block.drawCached then
 					build:recache()
 				end
 
@@ -997,7 +997,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 		local visible = not build:inFogTo(pteam)
 
 		if visible or build.wasVisible then
-			if visible and see(self, build, pteam) then
+			if visible and see(self, build, flagHi, flagLo) then
 				self:recacheBuilding(build.block.buildingCacheLayer, build.tile)
 			end
 

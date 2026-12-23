@@ -12,14 +12,43 @@ local GameFiles = {}
 -- The remote function that hands them to clients.
 GameFiles.REMOTE = "RodustryFiles"
 
--- Whether a client has a use for a file: the texts, and what the menus and logic list.
+-- What to ask it for: a file's bytes by its path, the paths of all that a client may ask for (a line each), or all of the
+-- files of one of these folders, by path. Their files are small, and the game reads them one after another as it starts.
+GameFiles.LIST = "*"
+GameFiles.FOLDERS = table.freeze({ "baseparts/", "maps/default/", "previews/" })
+
+-- Whether a client has a use for a file: the texts, what the menus and logic list, and what a player's own game is made
+-- of, the maps, their pictures and the parts of the enemy's bases.
 function GameFiles.forClients(path: string): boolean
-	return path == "contributors"
+	return path == "basepartnames"
+		or path == "contributors"
 		or path == "locales"
 		or path == "logicids.dat"
 		or path == "sprites/block_colors.png"
 		or path == "sprites/error.png"
 		or string.match(path, "^bundles/[%w_]+%.properties$") ~= nil
+		or string.match(path, "^baseparts/[%w_%- ]+%.msch$") ~= nil
+		or string.match(path, "^previews/[%w_%-]+%.%w+$") ~= nil
+		or string.match(path, "^maps/[%w_%-/]+%.msav$") ~= nil
+end
+
+-- The paths of the files there are, in order.
+function GameFiles.list(folder: Instance?): { string }
+	local out: { string } = {}
+	local function walk(at: Instance, path: string)
+		if at:FindFirstChild("t1") ~= nil or at:FindFirstChild("b1") ~= nil then
+			table.insert(out, path)
+			return
+		end
+		for _, child in at:GetChildren() do
+			walk(child, if path == "" then child.Name else `{path}/{child.Name}`)
+		end
+	end
+	if folder ~= nil then
+		walk(folder, "")
+	end
+	table.sort(out)
+	return out
 end
 
 -- A file's bytes, "bundles/bundle.properties", or nil if there is none.

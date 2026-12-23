@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Control.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no input of its own yet, which a host may give it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the package-private playSector has a name of its own.
 
 -- Control module.
 -- Handles all input, saving and keybinds.
@@ -13,12 +13,9 @@
 -- - What it tells the screens and the platform goes to Vars.ui and Vars.platform, the host's, by upstream's names.
 -- - The package-private playSector(origin, sector, reloader) is playSectorReloader. playSector(sector) and
 --   playSector(origin, sector) are playSector(a, b?).
--- - An input handler says that it is a DesktopInput by its field desktop, until that class is ported.
+-- - input is null until createPlayer() makes it, as Java's is. A host with an input class of its own puts it in
+--   Control.MobileInput or Control.DesktopInput.
 -- - A SaveException is an error whose class, as Throwable.of() reads it, is mindustry.io.SaveIO$SaveException.
---
--- Partial (port/status.json), each erroring "not yet ported" until a host or another lane sets it:
--- - input is a field that errors when used. createPlayer() makes it: a Control.MobileInput or a Control.DesktopInput, which
---   are nil until those classes are ported, or a host has its own.
 local AttackIndicators = require("../game/AttackIndicators")
 local BaseDialog = require("../ui/dialogs/BaseDialog") :: any
 local Build = require("../world/Build") :: any
@@ -68,21 +65,29 @@ Control.__index = Control
 
 export type Control = any
 
--- input/MobileInput and input/DesktopInput.
+-- A host's own, for input/MobileInput and input/DesktopInput.
 Control.MobileInput = nil :: any
 Control.DesktopInput = nil :: any
 
-local function notPorted(what: string): never
-	error(`Control: not yet ported ({what})`, 3)
+-- Loaded on first use: only a client has input.
+local function DesktopInput(): any
+	return Control.DesktopInput or (require :: any)("../input/DesktopInput")
 end
 
--- What stands where a module that isn't ported would: using it errors.
-local function missing(what: string): any
-	return setmetatable({}, {
-		__index = function(_, _)
-			return notPorted(what)
-		end,
-	})
+local function MobileInput(): any
+	return Control.MobileInput or (require :: any)("../input/MobileInput")
+end
+
+-- input instanceof DesktopInput.
+local function isDesktop(input: any): boolean
+	local class = getmetatable(input)
+	while type(class) == "table" do
+		if class == DesktopInput() then
+			return true
+		end
+		class = getmetatable(class)
+	end
+	return false
 end
 
 local function call(): any
@@ -251,7 +256,7 @@ local function listen(self: Control)
 
 		if not Vars.net:client() and e.sector.preset ~= nil and e.sector.preset.isLastSector and e.initialCapture then
 			Time.run(60 * 2, function()
-				Vars.ui.campaignComplete:show(e.sector.planet)
+				Vars.ui.campaignComplete:showPlanet(e.sector.planet)
 			end)
 		end
 	end)
@@ -287,7 +292,7 @@ end
 function Control.construct(self: Control)
 	self.saves = Saves.new()
 	self.sound = SoundControl.new()
-	self.input = missing("DesktopInput")
+	self.input = nil
 	self.indicators = AttackIndicators.new()
 	self.lastDamagedCore = nil
 
@@ -489,11 +494,11 @@ function Control.createPlayer(self: Control)
 
 	player.color:setInt(Core.settings:getInt("color-0"))
 
-	local handler = if Vars.mobile then Control.MobileInput else Control.DesktopInput
-	if handler == nil then
-		notPorted(if Vars.mobile then "MobileInput" else "DesktopInput")
+	if Vars.mobile then
+		self.input = MobileInput().new()
+	else
+		self.input = DesktopInput().new()
 	end
-	self.input = handler.new()
 
 	if Vars.state:isGame() then
 		player:add()
@@ -517,9 +522,11 @@ end
 
 function Control.playMap(_self: Control, map: any, rules: any, playtest: boolean?)
 	Vars.ui:loadAnd(function()
-		local state: any, world = Vars.state, Vars.world
+		local world = Vars.world
 		Vars.logic:reset()
 		world:loadMap(map, rules)
+		-- a reset makes a new state
+		local state: any = Vars.state
 		local oldRules = state.rules
 		rules:retainContentFields(oldRules)
 		state.rules = rules
@@ -635,8 +642,8 @@ end
 
 function Control.playSectorReloader(self: Control, origin: any?, sector: any, reloader: any)
 	Vars.ui:loadAnd(function()
-		local state, world = Vars.state, Vars.world
-		if self.saves:getCurrent() ~= nil and state:isGame() then
+		local world = Vars.world
+		if self.saves:getCurrent() ~= nil and Vars.state:isGame() then
 			self.saves:getCurrent():save()
 			self.saves:resetSave()
 		end
@@ -665,6 +672,8 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 			-- in the meta due to remapping.
 			slot:load(world:makeSectorContext(sector))
 			slot:setAutosave(true)
+			-- a reset makes a new state
+			local state = Vars.state
 			state.rules.sector = sector
 			state.rules.cloudColor = sector.planet.landCloudColor
 
@@ -745,10 +754,10 @@ function Control.playNewSector(
 	params: any?,
 	beforePlay: (() -> ())?
 )
-	local state = Vars.state
 	reloader:begin()
 	Vars.world:loadSector(sector, params or WorldParams.new())
-	state.rules.sector = sector
+	-- a reset, and a preset's map, make a new state
+	Vars.state.rules.sector = sector
 	sector.info.origin = origin
 	sector.info.destination = origin
 	sector.info.attempts += 1
@@ -757,13 +766,13 @@ function Control.playNewSector(
 		beforePlay()
 	end
 
-	Events.fire(EventType.RulesLoadEvent.new(state.rules))
+	Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules))
 	Vars.logic:play()
 	self.saves:saveSector(sector)
 	Events.fire(EventType.SectorLaunchEvent.new(sector))
 	Events.fire(Trigger.newGame)
 	reloader:end_()
-	state:set(State.playing)
+	Vars.state:set(State.playing)
 end
 
 function Control.isHighScore(self: Control): boolean
@@ -928,7 +937,7 @@ local function updateGame(self: Control)
 	end
 
 	if
-		input:keyTap(if self.input.desktop then binding.menu else KeyCode.back)
+		input:keyTap(if isDesktop(self.input) then binding.menu else KeyCode.back)
 		and not ui.restart:isShown()
 		and not ui.minimapfrag:shown()
 	then

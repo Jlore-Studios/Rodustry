@@ -365,15 +365,15 @@ return {
 		end)
 	end,
 
-	["what isn't ported errors by name"] = function()
+	["a picture that isn't loaded, or a light without a renderer, throws as Java's null does"] = function()
 		withClient(function()
 			assert.errors(function()
 				MapObjectives.TextureMarker.new(Vars.content:item("lead"), 0, 0):draw(1)
-			end, "not yet ported (UnlockableContent.fullIcon)")
+			end)
 			Vars.renderer = nil
 			assert.errors(function()
 				MapObjectives.LightMarker.new(0, 0, Color.white):drawLight(1)
-			end, "not yet ported (renderer.lights)")
+			end)
 		end)
 	end,
 

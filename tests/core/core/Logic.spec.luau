@@ -5,6 +5,8 @@
 -- can't do yet.
 
 local assert = require("../../assert")
+local BaseRegistry: any = require("../../../src/core/ai/BaseRegistry")
+local baseparts: any = require("../../baseparts")
 local Blocks: any = require("../../../src/core/content/Blocks")
 local Call: any = require("../../../src/core/gen/Call")
 local Core = require("../../../src/core/arc/Core")
@@ -490,6 +492,11 @@ return games({
 
 	["buildAi gives a team one builder, but not in PvP"] = function(logic)
 		start(logic, { waves = false, canGameOver = false })
+		-- Whether the builder tries a part is chance, so it has the game's.
+		Vars.bases = BaseRegistry.new()
+		baseparts.use(function()
+			Vars.bases:load()
+		end)
 		local rules = Vars.state.rules
 		local data = rules.waveTeam:data()
 		Vars.world:tile(10, 10):setBlock(Blocks.coreShard, rules.waveTeam)
@@ -510,10 +517,38 @@ return games({
 		assert.truthy(rawequal(data.buildAi, builder))
 	end,
 
-	["what isn't ported yet errors instead of diverging"] = function(logic)
+	["a client's game over is shown three seconds later, and its server's silence isn't an error"] = function(logic)
 		start(logic, { waves = true, canGameOver = false })
-		assert.errors(function()
-			Logic.gameOver(Vars.state.rules.waveTeam)
-		end, "not yet ported")
+		local shown: { any } = {}
+		local quiet = 0
+		Vars.player = { team = Vars.state.rules.waveTeam } :: any
+		Vars.ui = {
+			restart = {
+				show = function(_: any, winner: any)
+					table.insert(shown, winner)
+				end,
+			},
+		}
+		Vars.netClient = {
+			setQuiet = function()
+				quiet += 1
+			end,
+		} :: any
+		Vars.state.wave = 7
+		Logic.gameOver(Vars.state.rules.waveTeam)
+		assert.equal({ Vars.state.stats.wavesLasted, Vars.state.won, quiet, #shown } :: { any }, { 7, true, 1, 0 })
+		Time.delta = 1
+		for _ = 1, 179 do
+			Time.update()
+		end
+		assert.equal(#shown, 0)
+		for _ = 1, 2 do
+			Time.update()
+		end
+		assert.equal(#shown, 1)
+		assert.truthy(rawequal(shown[1], Vars.state.rules.waveTeam))
+		Logic.gameOver(Vars.state.rules.defaultTeam)
+		assert.equal(Vars.state.won, false)
+		Time.clear()
 	end,
 })

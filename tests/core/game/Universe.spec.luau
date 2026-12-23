@@ -3,7 +3,7 @@
 -- Universe (src/core/game/Universe.luau) against Java's: game-universe.json, by tools/extract/VectorsGameWorld.java, has
 -- its clock over many frames, the light it sets the rules to, and what turns do to groups of sectors.
 --
--- Sector.saveInfo isn't ported yet: here it notes the sectors it is called on.
+-- Sector.saveInfo writes no settings here: it notes the sectors it is called on.
 local assert = require("../../assert")
 local calls = require("../../calls")
 local fs = require("@lune/fs")

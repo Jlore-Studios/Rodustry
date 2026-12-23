@@ -1,0 +1,28 @@
+{
+  "about": "The start of Serpulo's campaign, from sector to sector: groundZero's own map and its processors, waves held until it is captured, a launch to frozenForest with items from the core, turns of the universe while it is played, a return to groundZero from its save, with what the base there made meanwhile, and frozenForest, whose core falls.",
+  "sector": {"preset": "groundZero"},
+  "actions": [
+    {"tick": 30, "do": "unlock", "content": [{"block": "conveyor"}, {"block": "junction"}, {"block": "mechanical-drill"}, {"block": "duo"}]},
+    {"tick": 31, "do": "build", "x": 129, "y": 55, "items": {"copper": 3000, "lead": 2500}},
+    {"tick": 40, "do": "place", "block": "duo", "x": 126, "y": 62, "x2": 132, "y2": 62, "rotation": 1, "ammo": {"copper": 10}},
+    {"tick": 41, "do": "place", "block": "item-source", "x": 131, "y": 55, "config": {"item": "sand"}},
+    {"tick": 60, "do": "rules", "rules": {"winWave": 3, "waveTimer": true, "waveSpacing": 120}},
+    {"tick": 61, "do": "runWave"},
+    {"tick": 180, "do": "runWave"},
+    {"tick": 400, "do": "areaDamage", "team": "sharded", "x": 128, "y": 128, "radius": 200, "amount": 5000},
+    {"tick": 480, "do": "areaDamage", "team": "sharded", "x": 128, "y": 128, "radius": 200, "amount": 5000},
+    {"tick": 600, "do": "launch", "preset": "frozenForest", "resources": {"copper": 400, "lead": 150}},
+    {"tick": 700, "do": "turn"},
+    {"tick": 760, "do": "save"},
+    {"tick": 800, "do": "turn"},
+    {"tick": 860, "do": "travel", "preset": "groundZero"},
+    {"tick": 960, "do": "turn"},
+    {"tick": 1000, "do": "travel", "preset": "frozenForest"},
+    {"tick": 1100, "do": "kill", "x": 40, "y": 70},
+    {"tick": 1101, "do": "save"},
+    {"tick": 1110, "do": "turn"}
+  ],
+  "ticks": 1150,
+  "sample": 50,
+  "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "campaign", "journey", "cores", "builds", "unitList", "bulletList", "rand"]
+}

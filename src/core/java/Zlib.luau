@@ -950,7 +950,13 @@ local function compress(w: Writer, input: buffer, level: number)
 				buffer.readu16(data, curMatch + bestLen - 1) == scanEnd
 				and buffer.readu16(data, curMatch) == scanStart
 			then
+				-- Four bytes at a time from the third on, which come out even at MAX_MATCH, then the odd ones.
 				local len = 2
+				while
+					len < MAX_MATCH and buffer.readu32(data, curMatch + len) == buffer.readu32(data, strStart + len)
+				do
+					len += 4
+				end
 				while len < MAX_MATCH and buffer.readu8(data, curMatch + len) == buffer.readu8(data, strStart + len) do
 					len += 1
 				end

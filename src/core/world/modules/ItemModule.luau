@@ -163,7 +163,7 @@ function ItemModule.getFlowRate(self: ItemModule, item: any): number
 	if self.flow == nil or shown == nil then
 		return -1
 	end
-	return shown[item.id + 1] * 60
+	return Num.f32(shown[item.id + 1] * 60)
 end
 
 function ItemModule.hasFlowItem(self: ItemModule, item: any): boolean
@@ -182,7 +182,7 @@ function ItemModule.sum(self: ItemModule, calc: (any, number) -> number): number
 	local sum = 0
 	for i = 1, #self.items do
 		if self.items[i] > 0 then
-			sum += calc(Vars.content:item(i - 1), self.items[i])
+			sum = Num.f32(sum + Num.f32(calc(Vars.content:item(i - 1), self.items[i])))
 		end
 	end
 	return sum
@@ -201,22 +201,28 @@ end
 -- multiplier): one method told apart by its arguments. An ItemSeq answers by get; anything else with each iterates
 -- stacks; an array iterates them directly.
 function ItemModule.has(self: ItemModule, stacks: any, amount: number?): boolean
+	local items = self.items
 	if amount ~= nil then
-		if Item.instanceOf(stacks) then
-			return self:get(stacks) >= amount
+		-- of the two, only an item has an id
+		local id = (stacks :: any).id
+		if id ~= nil then
+			return items[id + 1] >= amount
 		end
+		-- the empty module's, which reads every item as 0, is as long as the content
+		local length = if self == ItemModule.empty and #items == 0 then Vars.content:items().size else #items
 		for _, stack in stacks :: { any } do
-			if stack.item.id >= #self.items or not self:has(stack.item, Mathf.round(stack.amount * amount)) then
+			local itemId = stack.item.id
+			if itemId >= length or items[itemId + 1] < Mathf.round(Num.f32(stack.amount * amount)) then
 				return false
 			end
 		end
 		return true
 	end
 	if type(stacks) == "number" then
-		return self.items[stacks + 1] > 0
+		return items[stacks + 1] > 0
 	end
 	if Item.instanceOf(stacks) then
-		return self:get(stacks) > 0
+		return items[stacks.id + 1] > 0
 	end
 	if isItemSeq(stacks) or (type((stacks :: any).get) == "function" and getmetatable(stacks) == nil) then
 		-- An ItemSeq: answers by get, upstream's has(ItemSeq). A Seq answers below, by iteration.

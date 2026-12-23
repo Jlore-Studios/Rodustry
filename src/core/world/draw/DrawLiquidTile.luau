@@ -5,8 +5,14 @@
 -- The held liquid as a tiled sheet over the block, padded on each side. A side still at its -1 at load takes padding.
 local DrawBlock = require("./DrawBlock")
 local Num = require("../../java/Num")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
+
+-- LiquidBlock needs this module, so it loads on the first draw (CLAUDE.md, rule 3).
+local LiquidBlock = lazy(function(): any
+	return (require :: any)("../blocks/liquid/LiquidBlock")
+end)
 
 local DrawLiquidTile = setmetatable({}, DrawBlock)
 DrawLiquidTile.__index = DrawLiquidTile
@@ -39,8 +45,7 @@ end
 
 function DrawLiquidTile.draw(self: DrawLiquidTile, build: any)
 	local drawn = if self.drawLiquid ~= nil then self.drawLiquid else build.liquids:current()
-	local LiquidBlock = (require :: any)("../blocks/liquid/LiquidBlock")
-	LiquidBlock.drawTiledFrames(
+	LiquidBlock().drawTiledFrames(
 		build.block.size,
 		build.x,
 		build.y,

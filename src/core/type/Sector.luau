@@ -6,8 +6,7 @@
 --
 -- The translation:
 --   - near() and near(cons) are one method: with a consumer it calls it per neighbour, without one it fills and
---     returns the static tmpSeq1, a module local here. isBeingPlayed omits upstream's !net.client(): the core
---     only runs on the server (Logic.luau says the same). The nested SectorRect is Sector.SectorRect.
+--     returns the static tmpSeq1, a module local here. The nested SectorRect is Sector.SectorRect.
 --   - threats, the static name list, is a module field beside the threat field. Java's float steps in makeRect,
 --     getLight and displayThreat round with Num.f32, mostly inside Vec3's and Plane's own operations.
 --   - save is a Saves.SaveSlot, held but never made here.
@@ -238,7 +237,8 @@ function Sector.iconChar(self: Sector): string?
 		return self.info.contentIcon:emoji()
 	end
 	if self.info.icon ~= nil then
-		return utf8.char(Iconc.codes[self.info.icon])
+		-- An icon that isn't known is Java's char 0, as an ObjectIntMap's get gives 0.
+		return utf8.char(Iconc.codes[self.info.icon] or 0)
 	end
 	return nil
 end

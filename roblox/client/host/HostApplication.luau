@@ -5,7 +5,8 @@
 --   local app = HostApplication.new(playerGui, camera, assets, files)   takes Core's fields over
 --   app:addListener(...)
 --   app:init()
---   app:frame(seconds)                                           on RenderStepped
+--   app:frame(seconds)                                           a frame, which raises what goes wrong in it
+--   app:step(seconds, loaded)                                    on RenderStepped: a frame, and what comes after a fault
 --
 -- A phone or a tablet, whose player only has fingers, is Android to the game; anything else is a desktop.
 local Players = game:GetService("Players")
@@ -16,13 +17,16 @@ local Assets = require("../render/Assets")
 local HostFiles = require("./HostFiles")
 local HostGraphics = require("./HostGraphics")
 local HostInput = require("./HostInput")
+local Speakers = require("../audio/Speakers")
 local TextPrompt = require("./TextPrompt")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
-local mock, util = arc:WaitForChild("mock"), arc:WaitForChild("util")
+local util = arc:WaitForChild("util")
+local SoundEngine =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view"):WaitForChild("SoundEngine")) :: any
 local Application = require(arc:WaitForChild("Application")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
-local MockAudio = require(mock:WaitForChild("MockAudio")) :: any
+local Audio = require(arc:WaitForChild("audio"):WaitForChild("Audio")) :: any
 local Fi = require(arc:WaitForChild("files"):WaitForChild("Fi")) :: any
 local Settings = require(arc:WaitForChild("Settings")) :: any
 local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
@@ -34,10 +38,12 @@ HostApplication.__index = HostApplication
 -- How often what the player changed is handed to app.keep, in seconds. A player can leave without a word, so it can't wait
 -- for that.
 HostApplication.KEEP_SECONDS = 10
+-- When so many frames in a row have failed, the next would too.
+HostApplication.MOST_FAILURES = 300
 
 export type HostApplication = any
 
--- files are the player's from their last visit, none without them. Nothing sounds yet.
+-- files are the player's from their last visit, none without them. What sounds there are, they say too (SoundPack).
 function HostApplication.new(
 	parent: Instance,
 	camera: Camera,
@@ -61,13 +67,23 @@ function HostApplication.new(
 		-- The host's: takes the player's files that changed (HostFiles.Change), to give them back on the next visit.
 		keep = nil :: ((changes: { HostFiles.Change }) -> ())?,
 		unkept = 0,
+		-- The host's: puts right what a frame that failed left half done.
+		recover = nil :: (() -> ())?,
+		failures = 0,
+		running = false,
+		fault = nil :: string?,
 	}, HostApplication)
 	Core.app = self
 	self.files = files or HostFiles.new()
 	self.files:use()
 	Core.settings = Settings.new()
 	Core.settings:setDataDirectory(Fi.new(HostFiles.DIRECTORY))
-	Core.audio = MockAudio.new()
+	self.sounds = SoundEngine.new(Speakers.new(), function(path: string): buffer?
+		local system = self.files.system
+		return if system.stat(path) == "file" then system.read(path) else system.resource(path)
+	end)
+	self.sounds:install()
+	Core.audio = Audio.new()
 	self.graphics = HostGraphics.new(camera, assets)
 	Core.graphics = self.graphics
 	local input = HostInput.new(parent)
@@ -144,9 +160,49 @@ function HostApplication.frame(self: HostApplication, seconds: number)
 	listen(self, "update")
 	self.runnables:run()
 	input:postUpdate()
+	self.sounds:update(seconds)
 	self.unkept += seconds
 	if self.unkept >= HostApplication.KEEP_SECONDS then
 		self:keepNow()
+	end
+end
+
+-- What went wrong, with where: what drew into a list has said that already (Screen.into).
+local function traced(fault: any): string
+	local text = tostring(fault)
+	return if string.find(text, "\n", 1, true) == nil then `{text}\n{debug.traceback()}` else text
+end
+
+-- A frame, after which the game goes on whatever went wrong in it. Upstream's client closes with a report at any fault,
+-- and here that would throw a player out of the server for a button that fails. So the log says what it was, once, and the
+-- next frame comes. A game that hasn't loaded has none, and one whose every frame fails is over.
+function HostApplication.step(self: HostApplication, seconds: number, loaded: boolean)
+	if self.failures >= HostApplication.MOST_FAILURES then
+		return
+	end
+	-- A frame that reads one of the game's files waits for the server, and Roblox's next ones don't wait for it.
+	if self.running then
+		return
+	end
+	self.running = true
+	local ok, fault = xpcall(self.frame, traced, self, seconds)
+	self.running = false
+	if ok then
+		self.failures = 0
+		return
+	end
+	if fault ~= self.fault then
+		self.fault = fault
+		warn(`Rodustry: a frame failed: {fault}`)
+	end
+	-- Or the next frame would hear the same key again, and fail as this one did.
+	self.input:postUpdate()
+	if self.recover ~= nil then
+		self.recover()
+	end
+	self.failures = if loaded then self.failures + 1 else HostApplication.MOST_FAILURES
+	if self.failures >= HostApplication.MOST_FAILURES then
+		Players.LocalPlayer:Kick("The game had a problem and had to stop. Join again to go on.")
 	end
 end
 
