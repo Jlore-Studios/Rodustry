@@ -34,7 +34,7 @@ What goes over the remotes (`shared/Remotes`):
   `{ type = "enter", session, mobile?, color? }` and `{ type = "leave" }`.
 - `Packets`, server to client, reliable: the player's session, then the next chunk of the stream of packets that must
   arrive. A packet that may be lost but is too large for an unreliable event is in it too.
-- `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 900 bytes at most.
+- `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 960 bytes at most.
 - `Events`, server to client: a name and its data, for what isn't the game's own: `textRefused`, with why
   (`"chat"`, `"code"`, `"filter"` or `"soon"`), and `notKept`, with the name of a file that there is no room for, or
   with none when nothing more of this visit is kept.
@@ -58,6 +58,72 @@ What goes over the remotes (`shared/Remotes`):
 4. `lane/server-05-version` (#270): the server names the version that the client does.
 5. `lane/server-06-card`: what the server says of itself before a player joins, for the Join dialog's card. `Rounds` gives a
    round's map a name.
+6. `lane/server-07-full-place`: a full place under Lune, measured, and what that showed to be too much ("A full place",
+   below). Mutation check: some 90 deliberate faults in the changed code, 9 of which no test caught at first. One
+   mattered, and is tested now. The other 8 change nothing that anyone could see, or a limit by a little. Four of the
+   places where the server lets go of a player were also broken by hand, and `FullPlace.spec` caught each.
+
+## A full place
+
+`lune run tools/place` runs the demo place's own server script with 30 players for an hour of the game (its header has the
+options). `tests/roblox/crowd.luau` is the players: they come over three minutes, build and take down a plot each, shoot,
+write, command units, go back to the menu, leave in the middle of a file or of a world, and come back. One in six also
+sends junk: random bytes, intents of nonsense, ones that are too large, and twice as many as a player may.
+`tests/roblox/FullPlace.spec` is a short form with 14 players and two rounds. It fails if anything of a player who left is
+still in memory.
+
+An hour of six rounds, the modules compiled as a Roblox server does (`as=server`), on a cloud machine's core that other
+work shared. 26 to 27 of the 30 are in the world at a time.
+
+| Round | A tick, ms | What players send, ms a tick | Snapshots: write, send, ms a tick | KB a second to each | The most in a second | MB after it |
+|---|---|---|---|---|---|---|
+| 1 | 3.50 | 1.00 | 0.19 + 0.06 | 27.8 | 36.1 | 101.2 |
+| 2 | 3.68 | 1.10 | 0.21 + 0.07 | 28.5 | 34.9 | 101.3 |
+| 3 | 3.91 | 1.14 | 0.21 + 0.07 | 28.4 | 35.6 | 101.8 |
+| 4 | 3.78 | 1.09 | 0.21 + 0.07 | 28.7 | 36.3 | 101.8 |
+| 5 | 4.69 | 1.33 | 0.25 + 0.08 | 28.5 | 37.3 | 101.8 |
+| 6 | 4.45 | 1.18 | 0.23 + 0.07 | 29.3 | 37.6 | |
+
+- **Time:** the snapshots take 0.3 ms of a tick, but all in every twelfth: some 3.5 ms then. A Roblox server's core is
+  slower than this one by an unknown factor.
+- **Bytes,** each second to each player: the entity snapshots 26,500, other players' plans 630, block snapshots 490, state
+  snapshots 390, a world to load 130, all else together 550. A client doesn't send its plans to the others yet
+  (`clientPlanSnapshot`), so those are empty now and will grow.
+- **Memory** is taken once what nothing uses is collected, just after the next round has begun. It is flat, also over
+  twelve rounds in which every visit is another person's: 100.1 MB after the first and 100.5 after the eleventh, between
+  100.1 and 103.4. The last round of a run has no round after it. Its figure, 105 to 107 MB, has a full world in it.
+- **What players send** is some 660 intents a second, 0.08 ms for a `clientSnapshot`. The dearest are those that have the
+  world written: `enter` and `/sync`, 20 ms.
+- Nothing failed: no error in any thread, no warning from the server, no round given up.
+
+What it showed, and what was done:
+
+- **A round began with a tick of 750 ms.** The world is written for each player anew, some 20 ms each, and all 30 got it
+  at once. Now they get it one by one, a tick for each, and the world is still until all have it. The longest tick at a
+  round's begin is some 100 ms, and that is making the world.
+- **One entity snapshot in ten went on the reliable stream.** They are 800 bytes and what goes over with the last entity,
+  and a bundle took 900. On the stream they can come after newer ones and set units back. A bundle takes 960 bytes now,
+  and one in a thousand is still too long.
+- **Bytes grow with the units.** A player of the place costs every other one some 0.8 KB a second (their unit 550 bytes,
+  their `Player` 270), and any other unit 0.55 KB. So 30 players and some 50 more units are what fits in 50 KB a second.
+  Over 40 KB a second, `Game` now has the snapshots come less often (`Config.snapshotInterval`, up to a second), which the
+  client evens out as it does upstream.
+- **A player who wants to could fill the memory** with processors' codes that the filter keeps what it knows of: 200 of
+  up to 64 KB. Now 500 KB are kept for each player.
+- **The buckets of rate limits** stayed for everyone who was ever in the server. Full ones go now.
+
+Not fixed here, for whoever has it:
+
+- `api`, on deltas: a snapshot is 94% entities. Each is sent whole, and most of it is what was sent before: of a
+  unit's 90 to 120 bytes 75 to 85% are the same as 0.2 seconds ago, of a flying player's unit's 60%, of a `Player`'s 54
+  bytes 78%. But only one in seven of the units on the ground, and hardly any other entity, is the same as a whole, so
+  leaving out what hasn't changed at all saves little. A snapshot can be lost, so a delta has to be against one that the
+  client is known to have. Counted for deltas against the first snapshot of each second, that one whole, with a bit for
+  each byte that says whether it changed: 57% of today's bytes. Written once for all, it costs the server nothing for
+  each player. `tools/place look=1` counts what is the same.
+- `api` or whoever has saves: a world for one player takes 20 ms to write, and 10 of them are `JsonIO.write(state.rules)`,
+  for 5.7 KB of text. A player's `/sync` costs the same, up to once in five seconds as upstream has it.
+- `bench`: `bench/loader` says of a missing module what Lune and Roblox say, since `Class` reads it.
 
 ## Decisions
 
@@ -69,7 +135,7 @@ What goes over the remotes (`shared/Remotes`):
   checks what is in them.
 - **The world waits** while nobody is in it.
 - **A new round** is a new world. The players in the old one are told `worldDataBegin`, as upstream's `WorldReloader`
-  does, and then get the new one. A round that is over shows for 12 seconds, upstream's `roundExtraTime`.
+  does, and then get the new one, one player in each tick. Until all have it, it stands still. A round that is over shows for 12 seconds, upstream's `roundExtraTime`.
 - **A world whose update errors** is given up for a new round, with the error as a warning in the server's log. The third
   such round in a row, each within a minute, stops the server's game: the next one would fail too.
 - **Names:** Roblox's display names, which aren't unique, but upstream's server refuses a second player of the same name.
@@ -146,6 +212,11 @@ What goes over the remotes (`shared/Remotes`):
 ## Only Roblox Studio can show
 
 - That a world of some 100 KB arrives well in chunks of 60,000 bytes. Roblox gives no limit for a `RemoteEvent`.
+- That a bundle of 960 bytes goes through. An unreliable event may have 1,000, with what Roblox adds, and Studio's output
+  says so when one is over.
+- How many bytes a second a client gets before unreliable events are dropped. Roblox's docs give no figure, only that
+  they are when "the network is congested and the message waits too long to send". Some 50 KB is what players say.
+  `Game.SNAPSHOT_BYTES` goes by that.
 - How long `TextService` takes, and what it leaves of a long list of words in one text (`Code.words`). Its limits aren't in
   the docs.
 - That `TextService` takes a user's texts for the author's while the author is in the server, and what it does when a
@@ -158,4 +229,4 @@ What goes over the remotes (`shared/Remotes`):
 
 - **Pictures:** a canvas block and a processor's display let a player draw what others see, and no filter of Roblox's reads
   a drawing. A place that shows them says so in its content questionnaire (free-form user creation), or bans the blocks. A
-  person has to decide it.
+  person has to decide it. The user knows, and decides later: they stay as they are until then.
