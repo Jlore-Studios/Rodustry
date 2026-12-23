@@ -130,15 +130,10 @@ return {
 		local without = {}
 		for _, name in
 			{
-				"forceBeServers",
 				"skipModCode",
-				"loadedServerCache",
-				"fetchedServers",
 				"discordURL",
 				"patchesGuideURL",
 				"reportIssueURL",
-				"serverJsonBeURLs",
-				"serverJsonURLs",
 				"steamBansURLs",
 			}
 		do
@@ -179,12 +174,12 @@ return {
 			Vars.init()
 			local files = 0
 			for _, row in java.init do
-				if row[2] == "file" and row[1] ~= "bebuildDirectory" and row[1] ~= "serverCacheFile" then
+				if row[2] == "file" and row[1] ~= "bebuildDirectory" then
 					files += 1
 					assert.equal(Vars[row[1]]:absolutePath(), "/tmp/vars-spec" .. row[3], row[1])
 				end
 			end
-			assert.equal(files, 9)
+			assert.equal(files, 10)
 			assert.equal(Vars.modDirectory:exists(), true)
 
 			-- A launch that never finished leaves its file behind.
