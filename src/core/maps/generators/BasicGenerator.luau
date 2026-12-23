@@ -11,6 +11,7 @@
 --     falloff, scl) and (octaves, falloff, scl, mag). The last is abstract, and what a subclass overrides, so it is
 --     noiseAt on its own. noise(floor, block, octaves, falloff, scl, threshold), a pass, is noiseBlock.
 --   - The ore field, which ore() shares its name with, is oreField.
+--   - Each pass lets a host rest (Threads.rest) at every row or column. None of the shared temporaries is in use there.
 --   - Java computes these partly in floats and partly in doubles. Each float step rounds; the doubles don't.
 local Astar = require("../../ai/Astar")
 local Blocks = require("../../content/Blocks")
@@ -24,11 +25,14 @@ local Point2 = require("../../arc/math/geom/Point2")
 local Rand = require("../../arc/math/Rand")
 local ShortSeq = require("../../arc/struct/ShortSeq")
 local Structs = require("../../arc/util/Structs")
+local Threads = require("../../arc/util/Threads")
 local Vars = require("../../Vars")
 local WorldGenerator = require("./WorldGenerator")
 
 local f32, toInt = Num.f32, Num.toInt
 local d4, d8 = Geometry.d4Field, Geometry.d8Field
+-- How many tiles to flood between two calls of Threads.rest.
+local REST = 1024
 
 local BasicGenerator = {}
 BasicGenerator.__index = BasicGenerator
@@ -79,6 +83,9 @@ function BasicGenerator.median(self: any, radius: number, percentileOr: number?,
 	end
 
 	tiles:each(function(x: number, y: number)
+		if y == 0 then
+			Threads.rest()
+		end
 		if targetFloor ~= nil and tiles:getn(x, y):floor() ~= targetFloor then
 			return
 		end
@@ -161,6 +168,9 @@ function BasicGenerator.oreAround(self: any, ore: any, wall: any, radius: number
 
 	for _, tile in tiles do
 		local x, y = tile.x, tile.y
+		if x == 0 then
+			Threads.rest()
+		end
 
 		if
 			tile:block() == Blocks.air
@@ -202,6 +212,9 @@ end
 function BasicGenerator.cliffs(self: any)
 	local tiles = self.tiles
 	for _, tile in tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		if not tile:block():isStatic() or tile:block() == Blocks.cliff then
 			continue
 		end
@@ -333,6 +346,9 @@ function BasicGenerator.distort(self: any, scl: number, mag: number)
 	local half = f32(mag / 2)
 
 	tiles:each(function(x: number, y: number)
+		if y == 0 then
+			Threads.rest()
+		end
 		local idx = y * tiles.width + x
 		local cx = f32(f32(x + self:noise(x - 155, y - 200, scl, mag)) - half)
 		local cy = f32(f32(y + self:noise(x + 155, y + 155, scl, mag)) - half)
@@ -344,6 +360,9 @@ function BasicGenerator.distort(self: any, scl: number, mag: number)
 
 	local content = Vars.content
 	for i = 0, size - 1 do
+		if i % tiles.width == 0 then
+			Threads.rest()
+		end
 		local tile = tiles:geti(i)
 		local floor: any = content:block(buffer.readi16(floors, i * 2))
 		tile:setFloor(floor:asFloor())
@@ -367,6 +386,7 @@ end
 
 function BasicGenerator.each(self: any, r: (number, number) -> ())
 	for x = 0, self.width - 1 do
+		Threads.rest()
 		for y = 0, self.height - 1 do
 			r(x, y)
 		end
@@ -394,18 +414,28 @@ function BasicGenerator.cells(
 		read:set(x, y, not tiles:get(x, y):block():isAir())
 	end)
 
+	-- The cells around one, which upstream finds anew for each.
+	local aroundX, aroundY = {}, {}
+	for cx = -cradius, cradius do
+		for cy = -cradius, cradius do
+			if (cx ~= 0 or cy ~= 0) and Mathf.within(cx, cy, cradius) then
+				table.insert(aroundX, cx)
+				table.insert(aroundY, cy)
+			end
+		end
+	end
+
 	for _ = 1, iterations do
 		tiles:each(function(x: number, y: number)
+			if y == 0 then
+				Threads.rest()
+			end
 			local alive = 0
 
-			for cx = -cradius, cradius do
-				for cy = -cradius, cradius do
-					if (cx == 0 and cy == 0) or not Mathf.within(cx, cy, cradius) then
-						continue
-					end
-					if not Structs.inBounds(x + cx, y + cy, width, height) or read:get(x + cx, y + cy) then
-						alive += 1
-					end
+			for i, cx in aroundX do
+				local ox, oy = x + cx, y + aroundY[i]
+				if not Structs.inBounds(ox, oy, width, height) or read:get(ox, oy) then
+					alive += 1
 				end
 			end
 
@@ -447,6 +477,9 @@ end
 
 function BasicGenerator.pass(self: any, r: (number, number) -> ())
 	for _, tile in self.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		self.floor = tile:floor()
 		self.block = tile:block()
 		self.oreField = tile:overlay()
@@ -532,6 +565,9 @@ function BasicGenerator.blend(self: any, floor: any, around: any, radius: number
 	local dest = around:asFloor()
 
 	for i = 0, max - 1 do
+		if i % tiles.width == 0 then
+			Threads.rest()
+		end
 		local tile = tiles:geti(i)
 		if tile:floor() == floor or tile:block() == floor then
 			for cx = -cap, cap do
@@ -585,6 +621,9 @@ end
 function BasicGenerator.trimDark(self: any)
 	local world = Vars.world
 	for _, tile in self.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		local any = world:getDarkness(tile.x, tile.y) > 0
 		for _, p in d4 do
 			if any then
@@ -605,7 +644,12 @@ function BasicGenerator.inverseFloodFill(self: any, start: any)
 
 	local arr = IntSeq.new()
 	arr:add(start:pos())
+	local popped = 0
 	while not arr:isEmpty() do
+		popped += 1
+		if popped % REST == 0 then
+			Threads.rest()
+		end
 		local i = arr:pop()
 		local x, y = Point2.x(i), Point2.y(i)
 		used:set(x, y)

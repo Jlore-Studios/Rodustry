@@ -21,6 +21,8 @@
 --   say(text)                 a click, or a tap, on the button with that text
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
+--                             to }, each the place in the code where one could (Threads.rest) or a frame's edge
 local fs = require("@lune/fs")
 local luau = require("@lune/luau") :: any
 local net = require("@lune/net") :: any
@@ -38,6 +40,7 @@ local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
+local Threads = require("../../src/core/arc/util/Threads") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 
@@ -154,11 +157,15 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 	left: number,
 	top: number,
 	sharp: number,
-	assets: any
+	assets: any,
+	_sources: any,
+	_pause: any,
+	order: { number }?
 ): boolean
 	image.painted = {}
 	for _, list in lists do
-		for i = 0, list.count - 1 do
+		for n = 1, if order ~= nil then #order else list.count do
+			local i = if order ~= nil then order[n] else n - 1
 			local source = if list:kind(i) == list.SPRITE then list:source(i) else nil
 			local a = source and assets:get(source.name)
 			if a then
@@ -195,6 +202,18 @@ local function ask(path: string, body: string): string
 	return answer.body
 end
 
+-- While stretches() listens: when a frame could last go by, and where in the code that was.
+local least: number? = nil
+local since, from = 0, ""
+local long: { { seconds: number, from: string, to: string } } = {}
+
+local function could(place: string)
+	local now = os.clock()
+	if now - since > (least :: number) then
+		table.insert(long, { seconds = now - since, from = from, to = place })
+	end
+end
+
 local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
@@ -207,11 +226,31 @@ local function play(count: number)
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
+		since, from = os.clock(), "a frame"
 		rendered.fire(1 / 60)
+		if least ~= nil then
+			could("its end")
+		end
 		if player.kicked ~= nil then
 			error(`out of the place: {player.kicked}\n{table.concat(world.warnings, "\n")}`, 0)
 		end
 	end
+end
+
+local function stretches(run: () -> (), least_: number?): { any }
+	local Breaks = world.load("roblox/client/Breaks")
+	least, long = least_ or 0.1, {}
+	Threads.setRest(function()
+		local file, line = debug.info(3, "sl")
+		local place = `{string.match(file, "[^/]*/[^/]*$") or file}:{line}`
+		could(place)
+		Breaks.rest()
+		since, from = os.clock(), place
+	end)
+	run()
+	Threads.setRest(Breaks.rest)
+	least = nil
+	return long
 end
 
 local function server(code: string): string
@@ -378,6 +417,7 @@ luau.load(script, {
 		say = say,
 		pick = pick,
 		built = built,
+		stretches = stretches,
 	},
 })()
 

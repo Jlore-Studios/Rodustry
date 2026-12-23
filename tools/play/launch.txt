@@ -1,0 +1,29 @@
+-- For tools/play, with MENU=1: opens the planet view, launches to ground zero, which is a map, and from there to a sector
+-- that is generated, and says what took longer than a tenth of a second with no frame in it. client.luau says what is at
+-- hand.
+local planet = Vars.content:planet("serpulo")
+local function show(what, run)
+	local began = os.clock()
+	local long = stretches(run, 0.1)
+	print(string.format("%s: %.1f s", what, os.clock() - began))
+	for _, one in long do
+		print(string.format("  %5.0f ms  %s to %s", one.seconds * 1000, one.from, one.to))
+	end
+end
+show("the planet view opens", function()
+	Vars.ui.planet:show()
+	play(60)
+end)
+show("ground zero", function()
+	Vars.control:playSector(planet:getStartSector())
+	play(60)
+end)
+play(60)
+for _, id in { 20, 101 } do
+	local sector = planet.sectors:get(id)
+	show(`sector {id}`, function()
+		Vars.control:playSector(planet:getStartSector(), sector)
+		play(60)
+	end)
+	print("in", Vars.world:width(), Vars.world:height(), Vars.state:isPlaying(), Vars.state.rules.sector.id)
+end
