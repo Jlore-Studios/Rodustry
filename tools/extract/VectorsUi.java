@@ -1065,11 +1065,12 @@ public class VectorsUi{
                 boolean resize = m < 4 && i == 12;
                 if(m < 4 && i == 11){
                     StringJoiner walls = list();
-                    for(int y = 2; y < 7; y++){
-                        Tile tile = Vars.world.tile(5, y);
+                    for(int y = 1; y < 7; y++){
+                        // The corners too.
+                        Tile tile = y == 1 ? Vars.world.tile(0, 0) : y == 2 ? Vars.world.tile(editor.width() - 1, editor.height() - 1) : Vars.world.tile(5, y);
                         tile.setBlock(Vars.content.block("stone-wall"));
                         tile.data = (byte)(1 + rand.nextInt(4));
-                        walls.add("[5, " + y + ", " + tile.data + "]");
+                        walls.add("[" + tile.x + ", " + tile.y + ", " + tile.data + "]");
                     }
                     did = "[\"dark\", " + walls + "]";
                 }else if(node){
@@ -1092,6 +1093,11 @@ public class VectorsUi{
                     did = "[\"redo\"]";
                 }else if(resize || choice == 3 && rand.nextInt(3) == 0){
                     int w = editor.width() + rand.nextInt(7) - 3, h = editor.height() + rand.nextInt(7) - 3, sx = rand.nextInt(5) - 2, sy = rand.nextInt(5) - 2;
+                    if(resize && m == 0){
+                        w = editor.width();
+                        h = editor.height();
+                        sx = sy = 0;
+                    }
                     editor.resize(w, h, sx, sy);
                     did = "[\"resize\", " + w + ", " + h + ", " + sx + ", " + sy + "]";
                 }else if(choice == 4 && rand.nextInt(3) == 0){

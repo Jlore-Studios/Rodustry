@@ -70,9 +70,7 @@ Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
 
--- A client's renderer and map editor: nil on a headless game, and until a client makes them. What needs the renderer
--- errors without one, unless Vars.headless is set.
-Vars.renderer = nil :: any
+-- A client's map editor: nil until a client makes it.
 Vars.editor = nil :: any
 
 -- Current game state.
