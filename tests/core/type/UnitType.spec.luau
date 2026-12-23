@@ -1,6 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- UnitType and its subtypes (src/core/type/): the type data, the requirements, and the data-only methods; every
+-- UnitType and its subtypes (src/core/type/): the type data, the requirements, setStats (held to Java's
+-- contentstats vectors, stats.json), and the data-only methods; every
 -- path that needs the unit entity, AI, weapons, abilities, drawing, sounds or pathfinding errors.
 
 local assert = require("../../assert")
@@ -8,15 +9,24 @@ local ContentType = require("../../../src/core/ctype/ContentType")
 local Env = require("../../../src/core/world/meta/Env")
 local ErekirUnitType = require("../../../src/core/type/unit/ErekirUnitType")
 local Fx = require("../../../src/core/content/Fx")
+local ItemStack = require("../../../src/core/type/ItemStack")
 local Items = require("../../../src/core/content/Items")
 local MissileUnitType = require("../../../src/core/type/unit/MissileUnitType")
 local NeoplasmUnitType = require("../../../src/core/type/unit/NeoplasmUnitType")
 local Num = require("../../../src/core/java/Num")
+local ObjectSet = require("../../../src/core/arc/struct/ObjectSet")
 local Pal = require("../../../src/core/graphics/Pal")
+local RegenAbility = require("../../../src/core/entities/abilities/RegenAbility")
+local Seq = require("../../../src/core/arc/struct/Seq")
+local StatusEffect = require("../../../src/core/type/StatusEffect")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local TankUnitType = require("../../../src/core/type/unit/TankUnitType")
 local UnitType = require("../../../src/core/type/UnitType")
 local Vars = require("../../../src/core/Vars")
+local Weapon = require("../../../src/core/type/Weapon")
+local fs = require("@lune/fs")
+local json = require("../../../tools/json")
+local statshape = require("../../statshape")
 
 local f32 = Num.f32
 local UnitEngine = UnitType.UnitEngine
@@ -333,7 +343,6 @@ return {
 
 	["init wires the defaults, mirrors weapons and estimates dps"] = function()
 		loadBase()
-		local Weapon = require("../../../src/core/type/Weapon")
 		local BulletType = require("../../../src/core/entities/bullet/BulletType")
 		local u = UnitType.new("dagger")
 		local w = Weapon.new()
@@ -376,7 +385,98 @@ return {
 		assert.equal(u.allowLegStep, false)
 	end,
 
-	["the entity, AI, drawing, sound, logic, UI and Stats paths error"] = function()
+	["setStats adds Java's entries"] = function()
+		-- Vectors.java's contentstats: each type allocated with what setStats reads set the same way
+		-- (Java's unconstructed fields are 0 and false, so each read is set here; the full case's
+		-- sample is a plain unit there, a plain table here, as Payloadc isn't ported).
+		local function statUnit(name: string): any
+			local u = UnitType.new(name)
+			u.crushDamage = 0
+			u.legSplashDamage = 0
+			u.legSplashRange = 0
+			u.targetAir = false
+			u.targetGround = false
+			u.abilities = Seq.new()
+			u.flying = false
+			u.canBoost = false
+			u.boostMultiplier = 0
+			u.mineTier = 0
+			u.mineSpeed = 0
+			u.buildSpeed = 0
+			u.sample = nil
+			u.firstRequirements = nil
+			u.weapons = Seq.new()
+			u.immunities = ObjectSet.new()
+			return u
+		end
+		local setups: { [string]: () -> any } = {
+			unitTypeBare = function(): any
+				local u = statUnit("bare")
+				u.health = 100
+				u.armor = 2
+				u.speed = 1
+				u.hitSize = 8
+				u.itemCapacity = 10
+				u.maxRange = 80
+				u.flying = true
+				local ability = RegenAbility.new()
+				ability.display = false
+				u.abilities = Seq.with(ability)
+				return u
+			end,
+			unitTypeFull = function(): any
+				local u = statUnit("full")
+				u.health = 200
+				u.armor = 3
+				u.speed = f32(0.5)
+				u.hitSize = 16
+				u.itemCapacity = 20
+				u.maxRange = 120
+				u.crushDamage = 2
+				u.legSplashDamage = 3
+				u.legSplashRange = 10
+				u.targetAir = true
+				u.abilities = Seq.with(RegenAbility.new())
+				u.canBoost = true
+				u.boostMultiplier = 2
+				u.mineTier = 2
+				u.mineSpeed = f32(1.5)
+				u.buildSpeed = f32(1.25)
+				u.sample = {}
+				u.payloadCapacity = 64
+				u.firstRequirements = { ItemStack.new(Items.copper, 3) }
+				u.weapons = Seq.with(Weapon.new())
+				u.immunities = ObjectSet.with(StatusEffect.new("immuneone"), StatusEffect.new("immunetwo"))
+				return u
+			end,
+			unitTypeGround = function(): any
+				local u = statUnit("ground")
+				u.health = 150
+				u.hitSize = 12
+				u.maxRange = 40
+				u.legSplashDamage = 3
+				u.mineTier = 1
+				return u
+			end,
+		}
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.contentstats do
+			local setup = setups[want.name]
+			if setup == nil then
+				continue -- the other types' cases are their own specs'
+			end
+			loadBase()
+			local u = setup()
+			u:setStats()
+			assert.equal(statshape.shape(u.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 3, "the Java unit type cases replayed")
+	end,
+
+	["the entity, AI, drawing, sound, logic and UI paths error"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		assert.errors(function()
@@ -427,9 +527,6 @@ return {
 		assert.errors(function()
 			u:display({}, nil)
 		end, "UI")
-		assert.errors(function()
-			u:setStats()
-		end, "Stats")
 		assert.errors(function()
 			u:initPathType()
 		end, "pathfinders")

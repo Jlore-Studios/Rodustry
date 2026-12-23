@@ -1,14 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Item.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no stats, icons or logic sensing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no icons or logic sensing.
 
 -- An item: a resource that conveyors carry, drills mine and blocks cost.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": setStats (Stats), loadIcon and createIcons
+-- Partial (port/status.json), each missing path erroring "not yet ported": loadIcon and createIcons
 -- (rendering: the frame animation), and sense and senseObject (logic's LAccess). isOnPlanet is UnlockableContent's,
 -- which waits for Planets.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
+local Stat = require("../world/meta/Stat")
 local UnlockableContent = require("../ctype/UnlockableContent")
 
 local Item = setmetatable({}, UnlockableContent)
@@ -73,8 +74,11 @@ function Item.loadIcon(_self: Item)
 	notPorted("rendering")
 end
 
-function Item.setStats(_self: Item)
-	notPorted("Stats")
+function Item.setStats(self: Item)
+	self.stats:addPercent(Stat.explosiveness, self.explosiveness)
+	self.stats:addPercent(Stat.flammability, self.flammability)
+	self.stats:addPercent(Stat.radioactivity, self.radioactivity)
+	self.stats:addPercent(Stat.charge, self.charge)
 end
 
 function Item.toString(self: Item): string

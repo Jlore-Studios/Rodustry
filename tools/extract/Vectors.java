@@ -7812,9 +7812,155 @@ public class Vectors{
             mindustry.world.blocks.storage.Unloader.class);
         unloader.speed = 1f;
         blockstats.add(blockStatCase("unloader", unloader));
+        // Each content type's own setStats (Item, Liquid, StatusEffect, UnitType), held by the map's
+        // shape. Allocated without constructors (which register content), with what setStats reads
+        // set. Vars.content is an empty loader, so StatusEffect's reactive lookup and UnitType's
+        // requirement scan read real (empty) content; handleContent registers the allocated effects
+        // the lookup must find. The lines that format through Core.bundle (a reaction found, an
+        // affinity list with transition damage) are no case here: they are held by hand, as the
+        // tractor turret's status line is.
+        mindustry.Vars.content = new mindustry.core.ContentLoader();
+        StringJoiner contentstats = new StringJoiner(",", "[", "]");
+        var statItem = (mindustry.type.Item)unsafe.allocateInstance(mindustry.type.Item.class);
+        statItem.explosiveness = 0.5f;
+        statItem.flammability = 0.25f;
+        statItem.radioactivity = 1f;
+        statItem.charge = 0.75f;
+        contentstats.add(contentStatCase("item", statItem));
+        var statLiquid = (mindustry.type.Liquid)unsafe.allocateInstance(mindustry.type.Liquid.class);
+        statLiquid.explosiveness = 0.5f;
+        statLiquid.flammability = 0.25f;
+        statLiquid.temperature = 0.75f;
+        statLiquid.heatCapacity = 0.4f;
+        statLiquid.viscosity = 0.6f;
+        contentstats.add(contentStatCase("liquid", statLiquid));
+        contentstats.add(contentStatCase("statusBare", allocatedStatus(unsafe, "bare")));
+        var statusMult = allocatedStatus(unsafe, "mult");
+        statusMult.damageMultiplier = 1.5f;
+        statusMult.speedMultiplier = 0.5f;
+        statusMult.buildSpeedMultiplier = 2f;
+        statusMult.dragMultiplier = 9f;
+        contentstats.add(contentStatCase("statusMult", statusMult));
+        var statusDamage = allocatedStatus(unsafe, "damage");
+        statusDamage.damage = 0.5f;
+        contentstats.add(contentStatCase("statusDamage", statusDamage));
+        var statusHealing = allocatedStatus(unsafe, "healing");
+        statusHealing.damage = -0.25f;
+        contentstats.add(contentStatCase("statusHealing", statusHealing));
+        var statusInterval = allocatedStatus(unsafe, "interval");
+        statusInterval.intervalDamageTime = 30f;
+        statusInterval.intervalDamage = 4f;
+        contentstats.add(contentStatCase("statusInterval", statusInterval));
+        var statusIntervalNoDamage = allocatedStatus(unsafe, "intervalnodamage");
+        statusIntervalNoDamage.intervalDamageTime = 30f;
+        contentstats.add(contentStatCase("statusIntervalNoDamage", statusIntervalNoDamage));
+        var statusIntervalNoTime = allocatedStatus(unsafe, "intervalnotime");
+        statusIntervalNoTime.intervalDamage = 4f;
+        contentstats.add(contentStatCase("statusIntervalNoTime", statusIntervalNoTime));
+        var statusOpposites = allocatedStatus(unsafe, "opposites");
+        statusOpposites.opposites.add(allocatedStatus(unsafe, "oppone"));
+        statusOpposites.opposites.add(allocatedStatus(unsafe, "opptwo"));
+        contentstats.add(contentStatCase("statusOpposites", statusOpposites));
+        var statusAffinities = allocatedStatus(unsafe, "affinities");
+        statusAffinities.affinities.add(allocatedStatus(unsafe, "affone"));
+        statusAffinities.affinities.add(allocatedStatus(unsafe, "afftwo"));
+        contentstats.add(contentStatCase("statusAffinities", statusAffinities));
+        var statusReactiveNone = allocatedStatus(unsafe, "reactivenone");
+        statusReactiveNone.reactive = true;
+        statusReactiveNone.affinities.add(allocatedStatus(unsafe, "affthree"));
+        contentstats.add(contentStatCase("statusReactiveNone", statusReactiveNone));
+        var statusReactiveMiss = allocatedStatus(unsafe, "reactivemiss");
+        statusReactiveMiss.reactive = true;
+        statusReactiveMiss.affinities.add(allocatedStatus(unsafe, "afffour"));
+        var statusReactor = allocatedStatus(unsafe, "reactor");
+        statusReactor.affinities.add(statusReactiveMiss);
+        mindustry.Vars.content.handleContent(statusReactor);
+        contentstats.add(contentStatCase("statusReactiveMiss", statusReactiveMiss));
+        // A UnitType's sample (the Payloadc line) needs an example unit, which the port's init
+        // skips until M9; the full case's sample is a plain unit, so that line's closed side shows.
+        // Its firstRequirements is set back by reflection, as the generators' generationType is.
+        var firstReqsField = mindustry.type.UnitType.class.getDeclaredField("firstRequirements");
+        firstReqsField.setAccessible(true);
+        var unitBare = (mindustry.type.UnitType)unsafe.allocateInstance(mindustry.type.UnitType.class);
+        unitBare.health = 100f;
+        unitBare.armor = 2f;
+        unitBare.speed = 1f;
+        unitBare.hitSize = 8f;
+        unitBare.itemCapacity = 10;
+        unitBare.maxRange = 80f;
+        unitBare.flying = true;
+        var bareAbility = (mindustry.entities.abilities.RegenAbility)unsafe.allocateInstance(
+            mindustry.entities.abilities.RegenAbility.class);
+        unitBare.abilities = Seq.with(bareAbility);
+        unitBare.weapons = new Seq<>();
+        unitBare.immunities = new arc.struct.ObjectSet<>();
+        contentstats.add(contentStatCase("unitTypeBare", unitBare));
+        var unitFull = (mindustry.type.UnitType)unsafe.allocateInstance(mindustry.type.UnitType.class);
+        unitFull.health = 200f;
+        unitFull.armor = 3f;
+        unitFull.speed = 0.5f;
+        unitFull.hitSize = 16f;
+        unitFull.itemCapacity = 20;
+        unitFull.maxRange = 120f;
+        unitFull.crushDamage = 2f;
+        unitFull.legSplashDamage = 3f;
+        unitFull.legSplashRange = 10f;
+        unitFull.targetAir = true;
+        var fullAbility = (mindustry.entities.abilities.RegenAbility)unsafe.allocateInstance(
+            mindustry.entities.abilities.RegenAbility.class);
+        fullAbility.display = true;
+        unitFull.abilities = Seq.with(fullAbility);
+        unitFull.canBoost = true;
+        unitFull.boostMultiplier = 2f;
+        unitFull.mineTier = 2;
+        unitFull.mineSpeed = 1.5f;
+        unitFull.buildSpeed = 1.25f;
+        unitFull.sample = (mindustry.gen.Unit)unsafe.allocateInstance(mindustry.gen.UnitEntity.class);
+        unitFull.payloadCapacity = 64f;
+        firstReqsField.set(unitFull, new mindustry.type.ItemStack[]{new mindustry.type.ItemStack(null, 3)});
+        unitFull.weapons = Seq.with((mindustry.type.Weapon)unsafe.allocateInstance(mindustry.type.Weapon.class));
+        unitFull.immunities = arc.struct.ObjectSet.with(allocatedStatus(unsafe, "immuneone"),
+            allocatedStatus(unsafe, "immunetwo"));
+        contentstats.add(contentStatCase("unitTypeFull", unitFull));
+        var unitGround = (mindustry.type.UnitType)unsafe.allocateInstance(mindustry.type.UnitType.class);
+        unitGround.health = 150f;
+        unitGround.hitSize = 12f;
+        unitGround.maxRange = 40f;
+        unitGround.legSplashDamage = 3f;
+        unitGround.abilities = new Seq<>();
+        unitGround.mineTier = 1;
+        unitGround.weapons = new Seq<>();
+        unitGround.immunities = new arc.struct.ObjectSet<>();
+        contentstats.add(contentStatCase("unitTypeGround", unitGround));
         return "{\"cats\":" + cats + ",\"stats\":" + stats + ",\"units\":" + unitList
             + ",\"statuses\":" + statuses + ",\"fixes\":" + fixes + ",\"script\":" + script
-            + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats + "}\n";
+            + ",\"displays\":" + displays + ",\"blockstats\":" + blockstats
+            + ",\"contentstats\":" + contentstats + "}\n";
+    }
+
+    static mindustry.type.StatusEffect allocatedStatus(sun.misc.Unsafe unsafe, String name) throws Exception{
+        var effect = (mindustry.type.StatusEffect)unsafe.allocateInstance(mindustry.type.StatusEffect.class);
+        var nameField = mindustry.ctype.MappableContent.class.getDeclaredField("name");
+        nameField.setAccessible(true);
+        nameField.set(effect, name);
+        effect.localizedName = name;
+        effect.damageMultiplier = 1f;
+        effect.healthMultiplier = 1f;
+        effect.speedMultiplier = 1f;
+        effect.reloadMultiplier = 1f;
+        effect.buildSpeedMultiplier = 1f;
+        effect.affinities = new arc.struct.ObjectSet<>();
+        effect.opposites = new arc.struct.ObjectSet<>();
+        return effect;
+    }
+
+    static String contentStatCase(String name, mindustry.ctype.UnlockableContent content){
+        content.stats = new mindustry.world.meta.Stats();
+        content.setStats();
+        StringJoiner out = new StringJoiner(";");
+        for(var e : content.stats.toMap().entries())
+            for(var v : e.value.entries()) out.add(e.key.name + ">" + v.key.name + ":" + v.value.size);
+        return "{\"name\":" + Calls.encode('S', name) + ",\"shape\":" + Calls.encode('S', out.toString()) + "}";
     }
 
     static String blockStatCase(String name, mindustry.world.Block block,

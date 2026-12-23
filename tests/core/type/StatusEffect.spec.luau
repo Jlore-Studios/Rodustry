@@ -1,6 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- StatusEffect (src/core/type/StatusEffect.luau): its defaults, init and its block, how opposites and affinities wire
+-- StatusEffect (src/core/type/StatusEffect.luau): its defaults, init and its block, setStats (held to
+-- Java's contentstats vectors, stats.json), how opposites and affinities wire
 -- their transitions, what a transition does to a unit's entry, and what isn't ported yet; and the reactions the base
 -- effects' init blocks (src/core/content/StatusEffects.luau) set up. The base effects' values after init are the content
 -- check's (tests/ContentParity.spec.luau).
@@ -19,6 +20,9 @@ local StatusEffects = require("../../../src/core/content/StatusEffects")
 local StatusEntry = require("../../../src/core/entities/units/StatusEntry")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
+local fs = require("@lune/fs")
+local json = require("../../../tools/json")
+local statshape = require("../../statshape")
 
 local function build()
 	Vars.init()
@@ -215,15 +219,120 @@ return {
 		assert.equal(seen, "second")
 	end,
 
+	["setStats adds Java's entries"] = function()
+		-- Vectors.java's contentstats: each effect allocated with what setStats reads set the same
+		-- way, over a fresh loader, as the reactive lookup scans it.
+		local f32 = Num.f32
+		local setups: { [string]: () -> any } = {
+			statusBare = function(): any
+				return StatusEffect.new("bare")
+			end,
+			statusMult = function(): any
+				local effect = StatusEffect.new("mult")
+				effect.damageMultiplier = f32(1.5)
+				effect.speedMultiplier = f32(0.5)
+				effect.buildSpeedMultiplier = 2
+				effect.dragMultiplier = 9
+				return effect
+			end,
+			statusDamage = function(): any
+				local effect = StatusEffect.new("damage")
+				effect.damage = f32(0.5)
+				return effect
+			end,
+			statusHealing = function(): any
+				local effect = StatusEffect.new("healing")
+				effect.damage = f32(-0.25)
+				return effect
+			end,
+			statusInterval = function(): any
+				local effect = StatusEffect.new("interval")
+				effect.intervalDamageTime = 30
+				effect.intervalDamage = 4
+				return effect
+			end,
+			statusIntervalNoDamage = function(): any
+				local effect = StatusEffect.new("intervalnodamage")
+				effect.intervalDamageTime = 30
+				return effect
+			end,
+			statusIntervalNoTime = function(): any
+				local effect = StatusEffect.new("intervalnotime")
+				effect.intervalDamage = 4
+				return effect
+			end,
+			statusOpposites = function(): any
+				local effect = StatusEffect.new("opposites")
+				effect.opposites:add(StatusEffect.new("oppone"))
+				effect.opposites:add(StatusEffect.new("opptwo"))
+				return effect
+			end,
+			statusAffinities = function(): any
+				local effect = StatusEffect.new("affinities")
+				effect.affinities:add(StatusEffect.new("affone"))
+				effect.affinities:add(StatusEffect.new("afftwo"))
+				return effect
+			end,
+			statusReactiveNone = function(): any
+				local effect = StatusEffect.new("reactivenone")
+				effect.reactive = true
+				effect.affinities:add(StatusEffect.new("affthree"))
+				return effect
+			end,
+			statusReactiveMiss = function(): any
+				local effect = StatusEffect.new("reactivemiss")
+				effect.reactive = true
+				effect.affinities:add(StatusEffect.new("afffour"))
+				local reactor = StatusEffect.new("reactor")
+				reactor.affinities:add(effect)
+				return effect
+			end,
+		}
+
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/stats.json"))
+		local seen = 0
+		for _, want in vectors.contentstats do
+			local setup = setups[want.name]
+			if setup == nil then
+				continue -- the other types' cases are their own specs'
+			end
+			Vars.init()
+			local effect = setup()
+			effect:setStats()
+			assert.equal(statshape.shape(effect.stats), want.shape, want.name)
+			seen += 1
+		end
+		assert.equal(seen, 11, "the Java status cases replayed")
+	end,
+
+	["setStats' bundle lines error there, their earlier entries already added"] = function()
+		Vars.init()
+		local effect = StatusEffect.new("trans")
+		effect.affinities:add(StatusEffect.new("transaff"))
+		effect.transitionDamage = 7
+		assert.errors(function()
+			effect:setStats()
+		end, "not yet ported (Core.bundle)")
+		assert.equal(statshape.shape(effect.stats), "optional>affinities:1", "the affinity landed first")
+
+		Vars.init()
+		local reactive = StatusEffect.new("reactive")
+		reactive.reactive = true
+		local reactor = StatusEffect.new("reacts")
+		reactor.affinities:add(reactive)
+		reactor.transitionDamage = 5
+		assert.errors(function()
+			reactive:setStats()
+		end, "not yet ported (Core.bundle)")
+		assert.equal(statshape.shape(reactive.stats), "", "the reaction line never landed")
+	end,
+
 	["what isn't ported errors, and what upstream leaves empty is empty"] = function()
 		Vars.init()
 		local effect = StatusEffect.new("probe")
 		assert.errors(function()
 			effect:update({}, StatusEntry.new())
 		end, "not yet ported (Vars.headless, the player and Effect)")
-		assert.errors(function()
-			effect:setStats()
-		end, "not yet ported (Stats)")
 		assert.errors(function()
 			effect:createIcons(nil)
 		end, "not yet ported (rendering)")

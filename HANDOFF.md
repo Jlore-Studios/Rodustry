@@ -1093,6 +1093,29 @@ Where the port stands. Every session reads this first and updates it before it s
       UnitType) was taken back out whole: their specs still hold each to error "(Stats)", UnitType's was
       only its header and requires, and slices 28 to 35 landed each block family's setStats with its
       stats vectors and spec updates in the same change, which that wiring still needs.
+    - Slice 41, the content types' own `setStats` (`type`, 4 files, and `type/weapons`, 2 files), on
+      2026-12-21: the wiring slice 40 took back out, landed the slices 28 to 35 way. `Item`'s and
+      `Liquid`'s percents, `StatusEffect`'s multipliers, damage, interval, sorted opposites and
+      affinities (its reaction and transition-damage lines format Stat.damage's bundle text, so they
+      error there, as a drill's booster line does; its reactive lookup reads slice 40's
+      `ContentLoader.statusEffects()` through a lazy Vars), and `UnitType`'s list (the range line is
+      Java's String overload, its StatUnit a format argument; the leg-splash value and the drillables
+      filter run only inside their displays, as a drill's do; the Payloadc line reads `sample`
+      through UnitType's `isA`, so it stays closed until M9's example unit). `Weapon.addStats`' gates
+      are live in upstream's order (each row errors on the UI table, and past both the ammo display
+      does), with `PointDefenseWeapon`'s bundle line before them and `RepairBeamWeapon`'s row. No
+      `setStats` or `addStats` errors "(Stats)" now. Proof: `stats.json`'s contentstats (16 cases
+      past slice 35's, from Vectors.java's stats(): each type allocated with what setStats reads set,
+      over an empty loader the reactive lookup and the requirement scan read; the full unit's
+      `firstRequirements` set back by reflection, its sample a plain unit, so the Payloadc line's
+      closed side shows), replayed by Item.spec, Liquid.spec, StatusEffect.spec and UnitType.spec over
+      the shape helper, with both bundle errors and their already-added entries held by hand; the
+      content check is unchanged (334 mismatches pending). Twelve mutants (two stat swaps, the
+      damage and reactive `>`s, the interval and leg-splash `and`s, a multiplier gate, the flying
+      gate, the mineTier bound, the abilities display, both weapon gates) all fail their spec; the
+      numeric one (a crush damage's `* 5f` halved) survives as unobservable on both sides, inside a
+      StatValues closure as in slices 28 to 35, and the Payloadc line's open side is unreachable
+      until M9, as its header notes.
 ## Next
 
 `docs/HANDOFF_PROMPT_PART1.md` is the prompt to start each new session with: setup, the validation loops, how to run
@@ -1165,7 +1188,8 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
    finishes `world` outside its packages, then the turret and particle drawers with the DrawParts
    (M4 slice 39 above), which finishes `world/draw` and `entities/part`, then two small content
    accessors, `ContentLoader.statusEffects()` and UnlockableContent's empty-map emoji (M4 slice 40
-   above); the content types' own setStats still error "(Stats)", as slice 40 notes.
+   above), then the content types' own setStats with the weapons' addStats gates (M4 slice 41
+   above), which finishes the Stats wiring slices 28 to 35 began.
    Next in this item: what keeps `block` in port/content-pending.json, now that the type is compared:
    its 5 mismatches are build-tower's unitType (BuildTurret's unmade turret unit, M9, with
    `effect#427`'s tread effect) and four shownPlanets the check's tree substitute doesn't give
@@ -1181,7 +1205,7 @@ subagents, and this queue. `main` holds all the work: pull request #1 merged
 6. M5 to M17 in `docs/PLAN.md` order.
 
 Last check on 2026-12-21, in the working tree (uncommitted, for the driver to commit): `rodustry-gate` passed
-(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,387 tests passing in
+(format, lint, lint-roblox, types, types-roblox, tracker, test, content, build), with 1,393 tests passing in
 227 specs. 256 of 1,245 upstream files are settled (tested 163, ported 39, replaced 27, skipped 27, partial 309,
 to do 680). The tracker grew Arc's g3d extension in slice 8, so the total is 1,245 files, not 1,232.
 

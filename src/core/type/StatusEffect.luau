@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/StatusEffect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no unit updates, apply effects, stats or icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data, transitions and setStats; no unit updates, apply effects or icons.
 
 -- A status effect a unit can have: burning, wet, the boss's. Two effects react when one is applied over the other:
 -- an opposite cuts the time of the one it meets, and an affinity runs its own reaction.
@@ -12,14 +12,17 @@
 --   - A TransitionHandler is a function (unit, current, duration): Java's handle(unit, current, time).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": update (its visual effect needs
--- Vars.headless, the player and Effect), applied when it would show the apply effect (Effect), setStats (Stats), and
--- createIcons (rendering).
+-- Vars.headless, the player and Effect), applied when it would show the apply effect (Effect), and
+-- createIcons (rendering). Stats: setStats' reaction and transition-damage lines format Stat.damage's
+-- bundle text, so they error there, as a drill's booster line does.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
+local Stat = require("../world/meta/Stat")
+local StatUnit = require("../world/meta/StatUnit")
 local UnlockableContent = require("../ctype/UnlockableContent")
 
 local f32 = Num.f32
@@ -124,8 +127,77 @@ function StatusEffect.isHidden(self: StatusEffect): boolean
 	return self.localizedName == self.name or not self.show
 end
 
-function StatusEffect.setStats(_self: StatusEffect)
-	notPorted("Stats")
+-- Vars needs the content loader, which needs this class (ContentData's MODULES), so it is required on first use,
+-- as CellLiquid's is.
+local function vars(): any
+	return (require :: any)("../Vars")
+end
+
+function StatusEffect.setStats(self: StatusEffect)
+	if self.damageMultiplier ~= 1 then
+		self.stats:addMultModifier(Stat.damageMultiplier, self.damageMultiplier)
+	end
+	if self.healthMultiplier ~= 1 then
+		self.stats:addMultModifier(Stat.healthMultiplier, self.healthMultiplier)
+	end
+	if self.speedMultiplier ~= 1 then
+		self.stats:addMultModifier(Stat.speedMultiplier, self.speedMultiplier)
+	end
+	if self.reloadMultiplier ~= 1 then
+		self.stats:addMultModifier(Stat.reloadMultiplier, self.reloadMultiplier)
+	end
+	if self.buildSpeedMultiplier ~= 1 then
+		self.stats:addMultModifier(Stat.buildSpeedMultiplier, self.buildSpeedMultiplier)
+	end
+	if self.damage > 0 then
+		self.stats:add(Stat.damage, f32(self.damage * 60), StatUnit.perSecond)
+	end
+	if self.damage < 0 then
+		self.stats:add(Stat.healing, f32(-self.damage * 60), StatUnit.perSecond)
+	end
+
+	if self.intervalDamageTime > 0 and self.intervalDamage > 0 then
+		self.stats:add(Stat.damage, self.intervalDamage)
+		self.stats:add(Stat.frequency, f32(60 / self.intervalDamageTime), StatUnit.perSecond)
+	end
+
+	local reacts = false
+
+	for _, e in self.opposites:toSeq():sort() do
+		self.stats:add(Stat.opposites, e:emoji() .. e:toString())
+	end
+
+	if self.reactive then
+		local other = vars().content:statusEffects():find(function(f: any): boolean
+			return f.affinities:contains(self)
+		end)
+		if other ~= nil and other.transitionDamage > 0 then
+			self.stats:add(
+				Stat.reactive,
+				other:emoji()
+					.. other:toString()
+					.. " / [accent]"
+					.. Num.toInt(other.transitionDamage)
+					.. "[lightgray] "
+					.. Stat.damage:localized()
+			)
+			reacts = true
+		end
+	end
+
+	-- don't list affinities *and* reactions, as that would be redundant
+	if not reacts then
+		for _, e in self.affinities:toSeq():sort() do
+			self.stats:add(Stat.affinities, e:emoji() .. e:toString())
+		end
+
+		if self.affinities.size > 0 and self.transitionDamage ~= 0 then
+			self.stats:add(
+				Stat.affinities,
+				"/ [accent]" .. Num.toInt(self.transitionDamage) .. " " .. Stat.damage:localized()
+			)
+		end
+	end
 end
 
 function StatusEffect.showUnlock(_self: StatusEffect): boolean
