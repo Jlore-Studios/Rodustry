@@ -31,9 +31,7 @@ local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PayloadSeq = require("../src/core/type/PayloadSeq")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
-local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
-local Rect = require("../src/core/arc/math/geom/Rect")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Senseable = require("../src/core/logic/Senseable")
 local Seq = require("../src/core/arc/struct/Seq")
@@ -282,80 +280,6 @@ local function counter(stats: any, item: any): any
 	return if stat == nil then "null" else toBits(stat.counter)
 end
 
--- Teams.updateTeamStats, line by line, until the game lane's port of it lands.
-local function updateTeamStats()
-	local teams, rules = Vars.state.teams, Vars.state.rules
-	teams.present:clear()
-	teams.bosses:clear()
-
-	-- The teams' data by Teams.get: Team.data and TeamData.active look the game up for each of 256 teams.
-	for _, team in Team.all do
-		local data = teams:get(team)
-		data.presentFlag = data.buildings.size > 0
-		data.unitCount = 0
-		data.units:clear()
-		data.players:clear()
-		if data.cores.size > 0 then
-			data.lastCore = data.cores:first()
-		end
-		if data.unitTree ~= nil then
-			data.unitTree:clear()
-		end
-		if data.typeCounts ~= nil then
-			for i = 1, #data.typeCounts do
-				data.typeCounts[i] = 0
-			end
-		end
-		if data.unitsByType ~= nil then
-			for _, units in data.unitsByType do
-				units:clear()
-			end
-		end
-	end
-
-	local function count(unit: any)
-		unit.team:data():updateCount(unit.type, 1)
-		if EntityProcess.is(unit, "PayloadComp") then
-			for _, payload in unit.payloads do
-				if UnitPayload.instanceOf(payload) then
-					count(payload.unit)
-				end
-			end
-		end
-	end
-
-	for _, unit in Groups.unit do
-		if unit.type ~= nil then
-			local data = unit.team:data()
-			if data.unitTree == nil then
-				data.unitTree = QuadTree.new(Vars.world:getQuadBounds(Rect.new()))
-			end
-			data.unitTree:insert(unit)
-			data.units:add(unit)
-			data.presentFlag = true
-			if unit.team == Vars.state.rules.waveTeam and unit:isBoss() then
-				teams.bosses:add(unit)
-			end
-			if data.unitsByType == nil then
-				-- As long as the unit types are, as Java's array is.
-				data.unitsByType = {}
-				for i = 1, Vars.content:getBy(ContentType.unit).size do
-					data.unitsByType[i] = Seq.new()
-				end
-			end
-			data.unitsByType[unit.type.id + 1]:add(unit)
-			count(unit)
-		end
-	end
-
-	for _, team in Team.all do
-		local data = teams:get(team)
-		if data.presentFlag or (rules.waves and team == rules.waveTeam) or data.cores.size > 0 then
-			teams.present:add(data)
-		end
-	end
-end
-
 -- One operation. watch holds each block's watched fields, and tick the scenario's count.
 local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number, units: boolean })
 	local function same(what: string, actual: any, expected: any)
@@ -464,7 +388,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			clock.tick += 1
 			Vars.state.tick += delta
 			Vars.state.updateId += 1
-			updateTeamStats()
+			Vars.state.teams:updateTeamStats()
 			Time.update()
 			logic:updateEntities()
 			if i % op.every == 0 or i == op.n then
