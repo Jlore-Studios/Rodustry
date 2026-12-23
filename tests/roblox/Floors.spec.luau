@@ -131,7 +131,7 @@ return {
 
 	["a chunk that can't be baked is shown as sprites, until it is another"] = function()
 		local floors, ground, walls = setup()
-		local chunk = newChunk(0, 0, { "sand", [3] = "rock" })
+		local chunk = newChunk(0, 0, { [1] = "sand", [3] = "rock" })
 		walls.lost = true
 		assert.equal(see(floors, { chunk }, 0, 0), true)
 		assert.equal(see(floors, { chunk }, 0, 0), false)

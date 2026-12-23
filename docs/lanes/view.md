@@ -69,6 +69,44 @@ See [LANES.md](../LANES.md).
    Upstream's glow there is `arc.fx`'s `BloomFilter`: here it is `Bloom` with that filter's numbers, so a host has one glow
    to do. `Gl.viewport` is new.
 
+10. `lane/view-10-world`: the client's world on Roblox. `WorldView` (`roblox/client/render`) shows what `Renderer.draw()`
+   leaves in the list, and `Stage.game()` runs the frame. See "On Roblox" below.
+
+## On Roblox
+
+- **One call a frame:** `stage:game()` runs `Vars.renderer:update()`, shows its list and puts Roblox's camera where the
+  list's was, shake and all. It begins the next list at once, since a world that loads draws into its buffers between
+  frames. In a menu it shows nothing. `DemoScene` and `stage:frame()` are for a place without a renderer.
+- **What isn't built again:** a chunk of the floor, and a chunk of blocks that don't change by themselves, are lists of
+  their own that `FloorRenderer` and `BlockRenderer` keep. Their step names its place (`spot`, `chunk`, `x`, `y`, `layer`).
+  - The floor's go to `Floors`, which bakes a chunk a frame into two images, the ground and the walls, since the blocks'
+    shadow lies between. If it can't (no memory, no right to read an image), its sprites show one by one.
+  - The blocks' have a `SpriteFrame` each, told of a change only when its step is another.
+  - Everything else is matched with the frame before, sprite by sprite, so a backend hears only of what differs.
+- **Levels:** a sprite is one level over the highest it may touch. What covers the map, or is kept, has room under it, so
+  that a flicker under a chunk doesn't move the chunk (`Levels.over`).
+- **Buffers** (`Images`): the shadows, the darkness and the fog have a pixel to a tile, so they are one map-wide
+  `EditableImage` each, whose rows are written again only where they change. What the team's units see is drawn every sixth
+  frame. A buffer as large as the screen (shields, build beams, water) isn't one: what is drawn into it shows as it is
+  drawn, as faint as its shader makes it. Any other has its shapes drawn, but no images yet (logic displays).
+- **The bill,** by `lune run tools/frame 60`: 60 units a side fighting before a base of some 300 buildings, at 1920 by
+  1080, in Lune, so without native code, and without Roblox's own cost of a part:
+
+  | | `Renderer.draw` | showing it | parts on screen | moved a frame |
+  | --- | --- | --- | --- | --- |
+  | the first frame | 7.2 ms | 5.9 ms | 1,329 | 1,328 |
+  | standing still | 4.5 ms | 2.5 ms | 1,332 | 0 |
+  | the game runs | 6.2 ms | 3.7 ms | 3,438 at the end | 1,787 |
+  | the camera moves too | 7.1 ms | 4.4 ms | 1,151 at the end | 2,214 |
+
+  Without the baked floor the first frame has 7,898 parts and takes 19.7 ms to show. A baked chunk is 3.7 MB, and twice
+  that with walls: `WorldView` keeps 24. Most of a fight's parts are the segments of the effects' rings.
+- **What isn't as upstream has it:** lights don't light (the ambient color is one rectangle), shaders' waves and stripes,
+  additive blending, and weather's moving noise. `SpriteFrame`'s header lists them.
+- **Specs:** `tests/roblox/WorldView.spec` runs all of it on a game (`busyworld.luau`), with images that hold their pixels
+  (`pixels.luau`). `KeptFrames`, `Images` and `Floors` hold each piece.
+- Not run in Roblox itself: nobody here can. The images need uploading by someone who owns the place (`Assets.add`).
+
 ## The sprites
 
 - `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
@@ -113,15 +151,12 @@ See [LANES.md](../LANES.md).
 `arc/graphics`, `graphics/` but for the classes below, `content/Fx`, `entities/effect`, `entities/part`, `world/draw` and
 `audio/` are done. Left:
 
-1. The client's world on Roblox (M16 of docs/PLAN.md, `roblox/client/render`): the renderer's real draw list shown by a
-   backend, the floor baked per chunk, cached blocks kept, buffers (shadows, darkness, fog), the manifest's sprites, and
-   sounds. What doesn't change from frame to frame isn't built again. `lane/view-10-world` has it, on `lane/ui-16-input`.
+1. On Roblox: a host for sounds, lights that light, the "points" of particles, images inside a buffer (logic displays),
+   and the menu's background.
 2. What waited for drawing in other folders and still stops: the units' dust, trails and shadows (`MechComp`, `TankComp`,
    `WaterMoveComp`, `UnderwaterMoveComp`), a builder's drawing (`BuilderComp`), a player's name (`PlayerComp`), the texts of
    the logic and message blocks, `TechTree`'s and `SectorPreset`'s icons, a schematic's picture. Look at each owner's
    newest branch first: some are done there.
-3. `MinimapRenderer` is on `lane/pathfinding-10-minimap`, and `Renderer.draw()` is the `liquids` lane's.
-
 ## For the renderers
 
 - A chunk of floor, or of cached blocks, can be a draw list of its own, which a `CALL` step of the frame's list draws, so a
@@ -132,13 +167,12 @@ See [LANES.md](../LANES.md).
   `Draw.proj().setOrtho(x, y, w, h)`, which changes the matrix in place.
 - A view must not move the simulation's random numbers. Upstream's drawing uses the shared `Mathf.rand` in places
   (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it draws.
-- `core/Renderer.luau` holds only the lasers' and bridges' opacities, the same as in the `distribution` lane's branch.
 - To hold a renderer to Java's: put a `Recorder` in its `batch` field, as `VectorsView.renderer` makes one without its
   constructor.
 
 ## Needs
 
-- Nothing.
+- `ui`: call `stage:game()` once the client has a `Vars.renderer`, in place of `DemoScene`.
 
 ## Open problems
 
