@@ -1,0 +1,1104 @@
+// Rodustry: original file (GPL-3.0).
+// Test vectors for the power lane: what upstream's power blocks and graphs do in small headless worlds, written to
+// RODUSTRY_OUT/vectors/powerworld.json. tests/powerreplay.luau replays each scenario in the port and holds it to these
+// numbers bit for bit.
+//
+//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPower.java
+//
+// A scenario is a list of ops, run here as they are listed (Scenario's methods) and again by the replay. "step" runs n
+// ticks of a fixed delta and samples every so many. A sample holds every building, by position, as
+// [pos, bytes, watched], where bytes are what writeAll writes and watched are the fields WATCHED names for its class,
+// which a save doesn't hold; every power graph as [its buildings' positions, its numbers]; and the random state, which
+// proves the draws and their order. A float is its bits as an unsigned int, a building its position.
+//
+// Upstream walks its neighbors through an ObjectSet of buildings, which orders by identity hash and so differs from
+// run to run. Before every op and every tick, both sides sort each building's proximity and each graph's lists by
+// position. Which of two equal graphs survives a merge can still differ, so nothing here names a graph by its id, and
+// only the "balance" scenarios, which merge no graph that has run, sample its balance.
+package rodustry;
+
+import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.func.*;
+import arc.graphics.*;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.struct.*;
+import arc.util.*;
+import arc.util.io.*;
+import mindustry.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.ctype.*;
+import mindustry.entities.*;
+import mindustry.game.*;
+import mindustry.gen.*;
+import mindustry.logic.*;
+import mindustry.net.Net;
+import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.heat.*;
+import mindustry.world.blocks.power.*;
+import mindustry.world.meta.*;
+import org.junit.jupiter.api.*;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.Files;
+import java.nio.file.*;
+import java.util.*;
+
+import static mindustry.Vars.*;
+
+public class VectorsPower{
+    @Test
+    public void write() throws Throwable{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
+        Files.createDirectories(dir);
+        launch();
+        Files.write(dir.resolve("powerworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
+    static void launch() throws Throwable{
+        boolean[] begins = {false};
+        Throwable[] error = {null};
+
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(Files.createTempDirectory("rodustry-vectors").toFile()));
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+                headless = true;
+                net = new Net(null);
+                tree = new FileTree();
+                Vars.init();
+                world = new World();
+                content.createBaseContent();
+                testBlocks();
+                add(logic = new Logic());
+                add(netServer = new NetServer());
+                content.init();
+            }
+
+            @Override
+            public void init(){
+                super.init();
+                begins[0] = true;
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        new HeadlessApplication(core, t -> {
+            if(!begins[0]) error[0] = t;
+        });
+
+        while(!begins[0]){
+            if(error[0] != null) throw error[0];
+            Thread.sleep(10);
+        }
+        Thread.sleep(100);
+    }
+
+    /** A block that makes heat from the copper in it, for the reactors that take heat. */
+    public static class TestHeater extends Block{
+        public TestHeater(String name){
+            super(name);
+            update = hasItems = true;
+            itemCapacity = 100;
+        }
+
+        public class TestHeaterBuild extends Building implements HeatBlock{
+            @Override
+            public float heat(){
+                return items.get(Items.copper) * 2.5f;
+            }
+
+            @Override
+            public float heatFrac(){
+                return 1f;
+            }
+        }
+    }
+
+    /** The blocks around the power blocks: what a graph's other ends do, without another lane's buildings. The replay
+     * makes the same ones, in this order. */
+    static void testBlocks(){
+        new Block("test-consumer"){{
+            update = true;
+            consumePower(0.7f);
+        }};
+        // needs an item, so without one it is a consumer that asks for nothing
+        new Block("test-picky"){{
+            update = true;
+            size = 2;
+            hasItems = true;
+            consumePower(1.3f);
+            consumeItem(Items.copper);
+        }};
+        new Block("test-buffer"){{
+            update = true;
+            consumePowerBuffered(90f);
+        }};
+        new Block("test-dynamic"){{
+            update = true;
+            hasItems = true;
+            itemCapacity = 100;
+            consumePowerDynamic(b -> b.items.get(Items.copper) * 0.3f);
+        }};
+        new Block("test-conductor"){{
+            update = true;
+            hasPower = true;
+            conductivePower = true;
+        }};
+        new Block("test-insulator"){{
+            update = true;
+            insulated = true;
+        }};
+        new Block("test-drinker"){{
+            update = true;
+            hasLiquids = true;
+            liquidCapacity = 7f;
+            consumeLiquid(Liquids.water, 0.02f);
+        }};
+        // GeneratorBuild itself, whose production a scenario sets
+        new PowerGenerator("test-generator"){{
+            powerProduction = 3f;
+        }};
+        new TestHeater("test-heater");
+    }
+
+    /** The fields each building class adds to what a save holds, by the class that declares them. */
+    static final Object[][] WATCHED = {
+        {Building.class, "efficiency", "optionalEfficiency", "potentialEfficiency", "shouldConsumePower", "timeScale"},
+        {PowerGenerator.GeneratorBuild.class, "generateTime"},
+        {ConsumeGenerator.ConsumeGeneratorBuild.class, "warmup", "totalTime", "efficiencyMultiplier", "itemDurationMultiplier"},
+        {ThermalGenerator.ThermalGeneratorBuild.class, "sum"},
+        {NuclearReactor.NuclearReactorBuild.class, "heatLastFrame", "heatProgress"},
+        {ImpactReactor.ImpactReactorBuild.class, "totalProgress"},
+        {VariableReactor.VariableReactorBuild.class, "sideHeat", "totalProgress"},
+        {LightBlock.LightBuild.class, "smoothTime"},
+        {LongPowerNode.LongPowerNodeBuild.class, "warmup"},
+        {BeamNode.BeamNodeBuild.class, "links", "dests"},
+    };
+
+    static String quote(String s){
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    static String bits(float f){
+        return Long.toString(Float.floatToIntBits(f) & 0xffffffffL);
+    }
+
+    static Block block(String name){
+        Block found = content.block(name);
+        if(found == null || !found.name.equals(name)) throw new IllegalArgumentException("no block " + name);
+        return found;
+    }
+
+    static class Scenario{
+        final StringBuilder json = new StringBuilder();
+        final String name;
+        boolean first = true, balance;
+        int tick = 0;
+
+        Scenario(String name, int w, int h) throws Exception{
+            this.name = name;
+            logic.reset();
+            Groups.clear();
+            Time.clear();
+            Time.time = 0f;
+            Time.delta = 1f;
+            findField(PowerNode.class, "maxRange").setFloat(null, 0f);
+            state.envAttrs.clear();
+            Mathf.rand.setSeed(20261223L);
+            Tiles tiles = world.resize(w, h);
+            world.beginMapLoad();
+            tiles.fill();
+            for(Tile tile : tiles) tile.setFloor(Blocks.stone.asFloor());
+            world.endMapLoad();
+            state.set(GameState.State.playing);
+            json.append("{\"name\": ").append(quote(name)).append(", \"w\": ").append(w).append(", \"h\": ").append(h);
+        }
+
+        /** Samples hold each graph's balance too. */
+        Scenario balance(){
+            balance = true;
+            return this;
+        }
+
+        void op(String name, String args){
+            json.append(first ? ", \"balance\": " + balance + ", \"ops\": [\n" : ",\n");
+            first = false;
+            json.append("{\"op\": ").append(quote(name)).append(args.isEmpty() ? "" : ", " + args).append("}");
+        }
+
+        static String at(int x, int y){
+            return "\"x\": " + x + ", \"y\": " + y;
+        }
+
+        static Building build(int x, int y){
+            Building b = world.build(x, y);
+            if(b == null) throw new IllegalArgumentException("no building at " + x + ", " + y);
+            return b;
+        }
+
+        /** Every building, by position: Groups.build only holds those that update. */
+        static Seq<Building> buildings(){
+            Seq<Building> all = new Seq<>();
+            for(Tile tile : world.tiles){
+                if(tile.build != null && tile.isCenter()) all.add(tile.build);
+            }
+            all.sort(Building::pos);
+            return all;
+        }
+
+        static void sort(){
+            for(Building b : buildings()){
+                b.proximity.sort(Building::pos);
+                if(b.power != null) sort(b.power.graph);
+            }
+        }
+
+        static void sort(PowerGraph graph){
+            graph.all.sort(Building::pos);
+            graph.producers.sort(Building::pos);
+            graph.consumers.sort(Building::pos);
+            graph.batteries.sort(Building::pos);
+        }
+
+        void floor(String name, int x, int y, int x2, int y2){
+            for(int cy = y; cy <= y2; cy++){
+                for(int cx = x; cx <= x2; cx++) world.tile(cx, cy).setFloor(block(name).asFloor());
+            }
+            op("floor", "\"floor\": " + quote(name) + ", " + at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2);
+        }
+
+        /** A rule, by its field's name. */
+        void rule(String name, Object value) throws Exception{
+            Rules.class.getField(name).set(state.rules, value);
+            op("rule", "\"name\": " + quote(name) + ", \"value\": " + (value instanceof Float f ? "{\"f\": " + bits(f) + "}" : value));
+        }
+
+        void ambient(float a){
+            state.rules.ambientLight.a = a;
+            op("ambient", "\"a\": " + bits(a));
+        }
+
+        void envAttr(String name, float value){
+            state.envAttrs.set(Attribute.get(name), value);
+            op("envAttr", "\"name\": " + quote(name) + ", \"value\": " + bits(value));
+        }
+
+        void cheat(Team team){
+            state.rules.teams.get(team).cheat = true;
+            op("cheat", "\"team\": " + team.id);
+        }
+
+        /** Puts a block down as a map does: no placed(). */
+        void put(String name, int x, int y, int rotation, Team team){
+            sort();
+            world.tile(x, y).setBlock(block(name), team, rotation);
+            op("put", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"rot\": " + rotation + ", \"team\": " + team.id);
+        }
+
+        void put(String name, int x, int y){
+            put(name, x, y, 0, Team.sharded);
+        }
+
+        /** Puts a block down as a builder does, so nodes link themselves. */
+        void place(String name, int x, int y, Team team){
+            sort();
+            world.tile(x, y).setBlock(block(name), team, 0);
+            sort();
+            build(x, y).placed();
+            op("place", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"team\": " + team.id);
+        }
+
+        void place(String name, int x, int y){
+            place(name, x, y, Team.sharded);
+        }
+
+        void remove(int x, int y){
+            sort();
+            world.tile(x, y).remove();
+            op("remove", at(x, y));
+        }
+
+        /** Carries a building somewhere else, as a unit does with BuildPayload. */
+        void move(int x, int y, int x2, int y2){
+            sort();
+            Building b = build(x, y);
+            b.pickedUp();
+            b.tile.remove();
+            b.afterPickedUp();
+            world.tile(x2, y2).setBlock(b.block, b.team, b.rotation, () -> b);
+            b.dropped();
+            op("move", at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2);
+        }
+
+        /** Tells a building it was built over others, which then go. */
+        void overwrote(int x, int y, int... over){
+            sort();
+            Seq<Building> previous = new Seq<>();
+            StringJoiner positions = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < over.length; i += 2){
+                previous.add(build(over[i], over[i + 1]));
+                positions.add("[" + over[i] + ", " + over[i + 1] + "]");
+            }
+            build(x, y).overwrote(previous);
+            op("overwrote", at(x, y) + ", \"over\": " + positions);
+        }
+
+        void link(int x, int y, int x2, int y2){
+            sort();
+            build(x, y).configured(null, Point2.pack(x2, y2));
+            op("link", at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2);
+        }
+
+        void links(int x, int y, int... points){
+            sort();
+            Point2[] value = new Point2[points.length / 2];
+            StringJoiner text = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < value.length; i++){
+                value[i] = new Point2(points[i * 2], points[i * 2 + 1]);
+                text.add("[" + value[i].x + ", " + value[i].y + "]");
+            }
+            build(x, y).configured(null, value);
+            op("links", at(x, y) + ", \"points\": " + text);
+        }
+
+        void configInt(int x, int y, int value){
+            build(x, y).configured(null, value);
+            op("configInt", at(x, y) + ", \"value\": " + value);
+        }
+
+        /** A player tapping one building with another selected. */
+        void tap(int x, int y, int x2, int y2){
+            sort();
+            boolean result = build(x, y).onConfigureBuildTapped(build(x2, y2));
+            op("tap", at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2 + ", \"out\": " + result);
+        }
+
+        void enabled(int x, int y, boolean on){
+            build(x, y).enabled = on;
+            op("enabled", at(x, y) + ", \"value\": " + on);
+        }
+
+        void status(int x, int y, float value){
+            build(x, y).power.status = value;
+            op("status", at(x, y) + ", \"value\": " + bits(value));
+        }
+
+        /** Sets a building's own float. */
+        void set(int x, int y, String field, float value) throws Exception{
+            Building b = build(x, y);
+            findField(b.getClass(), field).setFloat(b, value);
+            op("set", at(x, y) + ", \"field\": " + quote(field) + ", \"value\": " + bits(value));
+        }
+
+        void items(int x, int y, Item item, int amount){
+            build(x, y).items.add(item, amount);
+            op("items", at(x, y) + ", \"item\": " + quote(item.name) + ", \"amount\": " + amount);
+        }
+
+        void liquid(int x, int y, Liquid liquid, float amount){
+            build(x, y).liquids.add(liquid, amount);
+            op("liquid", at(x, y) + ", \"liquid\": " + quote(liquid.name) + ", \"amount\": " + bits(amount));
+        }
+
+        void boost(int x, int y, float intensity, float duration){
+            build(x, y).applyBoost(intensity, duration);
+            op("boost", at(x, y) + ", \"intensity\": " + bits(intensity) + ", \"duration\": " + bits(duration));
+        }
+
+        void team(int x, int y, Team team){
+            sort();
+            build(x, y).changeTeam(team);
+            op("team", at(x, y) + ", \"team\": " + team.id);
+        }
+
+        /** What a logic processor's control instruction does to a light. */
+        void color(int x, int y, double packed){
+            build(x, y).control(LAccess.color, packed, 0, 0, 0);
+            op("color", at(x, y) + ", \"value\": " + quote(Long.toHexString(Double.doubleToLongBits(packed))));
+        }
+
+        /** Whether one node could link to a building. */
+        void linkValid(int x, int y, int x2, int y2){
+            PowerNode node = (PowerNode)build(x, y).block;
+            op("linkValid", at(x, y) + ", \"x2\": " + x2 + ", \"y2\": " + y2 + ", \"out\": ["
+                + node.linkValid(build(x, y), build(x2, y2)) + ", " + node.linkValid(build(x, y), build(x2, y2), false) + ", "
+                + node.overlaps(world.tile(x, y), world.tile(x2, y2)) + ", " + PowerNode.insulated(build(x, y), build(x2, y2)) + "]");
+        }
+
+        /** The links a node would make, and those the nodes around a block would, if it were placed here. */
+        void potential(String name, int x, int y, Team team) throws Exception{
+            sort();
+            Block found = block(name);
+            StringJoiner own = new StringJoiner(", ", "[", "]"), nodes = new StringJoiner(", ", "[", "]"), beams = new StringJoiner(", ", "[", "]");
+            Tile tile = world.tile(x, y);
+            if(found instanceof PowerNode){
+                Method links = PowerNode.class.getDeclaredMethod("getPotentialLinks", Tile.class, Team.class, Cons.class);
+                links.setAccessible(true);
+                links.invoke(found, tile, team, (Cons<Building>)b -> own.add(b.pos() + ""));
+            }
+            PowerNode.getNodeLinks(tile, found, team, b -> nodes.add(b.pos() + ""));
+            BeamNode.getNodeLinks(tile, found, team, b -> beams.add(b.pos() + ""));
+            op("potential", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"team\": " + team.id + ", \"own\": " + own
+                + ", \"nodes\": " + nodes + ", \"beams\": " + beams);
+        }
+
+        void canPlaceOn(String name, int x, int y){
+            op("canPlaceOn", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"out\": " + block(name).canPlaceOn(world.tile(x, y), Team.sharded, 0));
+        }
+
+        /** Runs n ticks of the given delta, sampling every so many (and at the last). */
+        void step(int n, int every, float delta) throws Exception{
+            Time.setDeltaProvider(() -> delta);
+            StringJoiner samples = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 1; i <= n; i++){
+                tick++;
+                state.tick += delta;
+                state.updateId++;
+                sort();
+                Time.update();
+                Groups.powerGraph.update();
+                Groups.build.update();
+                if(i % every == 0 || i == n) samples.add(sample());
+            }
+            op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+        }
+
+        String sample() throws Exception{
+            sort();
+            StringJoiner builds = new StringJoiner(", ", "[", "]"), graphs = new StringJoiner(", ", "[", "]");
+            Seq<PowerGraph> seen = new Seq<>();
+            for(Building b : buildings()){
+                StringJoiner watched = new StringJoiner(", ", "[", "]");
+                for(Object[] entry : WATCHED){
+                    if(!((Class<?>)entry[0]).isInstance(b)) continue;
+                    for(int i = 1; i < entry.length; i++) watched.add(value(findField((Class<?>)entry[0], (String)entry[i]).get(b)));
+                }
+                builds.add("[" + b.pos() + ", " + quote(bytes(b)) + ", " + watched + "]");
+                if(b.power != null && !seen.contains(b.power.graph, true)) seen.add(b.power.graph);
+            }
+            seen.sort(g -> g.all.first().pos());
+            int listed = 0;
+            for(PowerGraph g : seen){
+                StringJoiner all = new StringJoiner(", ", "[", "]");
+                for(Building b : g.all) all.add(b.pos() + "");
+                StringJoiner numbers = new StringJoiner(", ", "[", "]");
+                for(float f : new float[]{g.getLastPowerProduced(), g.getLastPowerNeeded(), g.getLastPowerStored(), g.getLastScaledPowerIn(),
+                    g.getLastScaledPowerOut(), g.getLastCapacity(), g.getSatisfaction(), g.getBatteryStored(), g.getBatteryCapacity(), g.getTotalBatteryCapacity()}){
+                    numbers.add(bits(f));
+                }
+                if(balance) numbers.add(bits(g.getPowerBalance())).add(g.hasPowerBalanceSamples() + "");
+                graphs.add("[" + all + ", " + numbers + "]");
+                listed += g.all.size;
+            }
+            return "{\"tick\": " + tick + ", \"builds\": " + builds + ", \"graphs\": " + graphs + ", \"updaters\": " + Groups.powerGraph.size()
+                + ", \"rand\": " + rand() + "}";
+        }
+
+        static String rand(){
+            return "[\"" + Long.toHexString(Mathf.rand.getState(0)) + "\", \"" + Long.toHexString(Mathf.rand.getState(1)) + "\"]";
+        }
+
+        static String bytes(Building b){
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            b.writeAll(new Writes(new DataOutputStream(stream)));
+            StringBuilder hex = new StringBuilder();
+            for(byte v : stream.toByteArray()) hex.append(Character.forDigit((v >> 4) & 15, 16)).append(Character.forDigit(v & 15, 16));
+            return hex.toString();
+        }
+
+        static Field findField(Class<?> of, String name) throws Exception{
+            for(Class<?> c = of; c != null; c = c.getSuperclass()){
+                try{
+                    Field f = c.getDeclaredField(name);
+                    f.setAccessible(true);
+                    return f;
+                }catch(NoSuchFieldException ignored){
+                }
+            }
+            throw new NoSuchFieldException(of + "." + name);
+        }
+
+        static String value(Object v){
+            if(v == null) return "null";
+            if(v instanceof Float f) return bits(f);
+            if(v instanceof Double d) return quote(Long.toHexString(Double.doubleToLongBits(d)));
+            if(v instanceof Boolean || v instanceof Integer) return v.toString();
+            if(v instanceof Building b) return b.pos() + "";
+            if(v instanceof Tile t) return t.pos() + "";
+            if(v instanceof Enum<?> e) return quote(e.name());
+            if(v instanceof Point2 p) return "[" + p.x + ", " + p.y + "]";
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            if(v instanceof float[] a){
+                for(float x : a) out.add(bits(x));
+            }else if(v instanceof Object[] a){
+                for(Object x : a) out.add(value(x));
+            }else{
+                throw new IllegalArgumentException("can't write a " + v.getClass());
+            }
+            return out.toString();
+        }
+
+        /** What every building answers: warmup, progress, production, status, sound, heat, config and senses. */
+        void ask(){
+            StringJoiner builds = new StringJoiner(", ", "[\n", "\n]");
+            for(Building b : buildings()){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(float f : new float[]{b.warmup(), b.totalProgress(), b.getPowerProduction(), b.ambientVolume()}) out.add(bits(f));
+                out.add(value(b.status()));
+                if(b.block instanceof PowerNode || b.block instanceof LightBlock) out.add(value(b.config()));
+                if(b instanceof HeatBlock h) out.add(bits(h.heat())).add(bits(h.heatFrac()));
+                if(b instanceof HeatConsumer h) out.add(value(h.sideHeat())).add(bits(h.heatRequirement()));
+                if(b instanceof PowerGenerator.GeneratorBuild g) out.add(g.shouldExplode() + "").add(b.consumeTriggerValid() + "");
+                for(LAccess sensor : new LAccess[]{LAccess.heat, LAccess.color, LAccess.efficiency, LAccess.powerNetStored, LAccess.powerNetCapacity,
+                    LAccess.powerNetIn, LAccess.powerNetOut, LAccess.powerCapacity, LAccess.totalPower}){
+                    out.add(value(b.sense(sensor)));
+                }
+                builds.add("[" + b.pos() + ", " + out + "]");
+            }
+            StringJoiner updating = new StringJoiner(", ", "[", "]");
+            for(Building b : Groups.build) updating.add(b.pos() + "");
+            op("ask", "\"updating\": " + updating + ", \"out\": " + builds);
+        }
+
+        /** Each building's bytes read into a new building of its block and written again. */
+        void reread(){
+            StringJoiner builds = new StringJoiner(", ", "[", "]");
+            for(Building b : buildings()){
+                ByteArrayOutputStream stream = new ByteArrayOutputStream();
+                b.writeAll(new Writes(new DataOutputStream(stream)));
+                Building other = b.block.newBuilding().create(b.block, b.team);
+                other.tile = b.tile;
+                other.readAll(new Reads(new DataInputStream(new ByteArrayInputStream(stream.toByteArray()))), b.version());
+                builds.add(quote(bytes(other)));
+            }
+            op("reread", "\"out\": " + builds);
+        }
+
+        String end(){
+            ask();
+            reread();
+            return json + "\n], \"rand\": " + rand() + "}";
+        }
+    }
+
+    static String scenarios() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
+        // One graph of touching blocks: production against need, a battery's charge, consumers that ask for nothing.
+        s = new Scenario("graph", 24, 12).balance();
+        s.put("test-generator", 4, 4);
+        s.put("battery", 5, 4);
+        s.put("test-consumer", 6, 4);
+        s.put("test-conductor", 7, 4);
+        s.put("test-buffer", 8, 4);
+        s.put("battery", 9, 4);
+        s.put("test-dynamic", 10, 4);
+        s.put("test-picky", 11, 4);
+        s.put("battery-large", 5, 6);
+        s.step(3, 1, 1f);
+        s.set(4, 4, "productionEfficiency", 1f);
+        s.step(20, 3, 1f);
+        s.items(10, 4, Items.copper, 7);
+        s.step(30, 6, 1f);
+        s.items(11, 4, Items.copper, 2);
+        s.step(40, 7, 1f);
+        s.set(4, 4, "productionEfficiency", 0.3f);
+        s.items(10, 4, Items.copper, 60);
+        s.step(40, 5, 0.37f);
+        s.enabled(9, 4, false);
+        s.enabled(6, 4, false);
+        s.step(20, 5, 2.6f);
+        s.enabled(9, 4, true);
+        s.status(5, 6, 0.0004f);
+        s.step(20, 4, 1f);
+        s.ask();
+        s.boost(4, 4, 2.5f, 12f);
+        s.boost(10, 4, 1.5f, 30f);
+        s.step(40, 6, 1f);
+        s.enabled(4, 4, false);
+        s.step(80, 9, 1f);
+        out.add(s.end());
+
+        // Consumers side by side share no graph; a conductor or a battery between them joins them. Removal splits.
+        s = new Scenario("proximity", 24, 14);
+        s.put("test-generator", 3, 3);
+        s.put("test-consumer", 4, 3);
+        s.put("test-consumer", 5, 3);
+        s.put("test-consumer", 5, 4);
+        s.put("test-insulator", 3, 4);
+        s.put("test-consumer", 3, 5);
+        s.set(3, 3, "productionEfficiency", 0.45f);
+        s.step(4, 1, 1f);
+        s.put("test-conductor", 4, 4);
+        s.step(4, 1, 1f);
+        s.put("battery", 4, 5);
+        s.status(4, 5, 0.75f);
+        s.put("battery", 6, 3);
+        s.status(6, 3, 0.25f);
+        s.put("test-generator", 7, 3);
+        s.step(10, 2, 1f);
+        s.put("test-consumer", 8, 3, 0, Team.crux);
+        s.put("battery", 7, 4, 0, Team.crux);
+        s.step(5, 1, 1f);
+        s.remove(4, 4);
+        s.step(10, 3, 1f);
+        s.remove(6, 3);
+        s.step(5, 1, 1f);
+        s.remove(3, 3);
+        s.step(5, 1, 1f);
+        s.team(7, 3, Team.crux);
+        s.step(5, 1, 1f);
+        s.team(7, 4, Team.sharded);
+        s.team(4, 5, Team.crux);
+        s.step(5, 1, 1f);
+        s.cheat(Team.crux);
+        s.step(3, 1, 1f);
+        out.add(s.end());
+
+        // Nodes that link themselves as they are placed, by range, distance, fullness and insulation.
+        s = new Scenario("node placement", 60, 40);
+        s.place("test-generator", 10, 10);
+        s.place("power-node", 13, 10);
+        s.place("battery", 17, 12);
+        s.place("test-consumer", 19, 10);
+        s.place("test-consumer", 14, 10);
+        s.place("power-node-large", 22, 14);
+        s.place("test-buffer", 30, 14);
+        s.place("test-insulator", 27, 20);
+        s.place("test-insulator", 28, 20);
+        s.place("test-insulator", 26, 20);
+        s.place("test-consumer", 27, 24);
+        s.place("power-node", 33, 14);
+        s.place("test-consumer", 34, 18, Team.crux);
+        s.place("power-node", 35, 19, Team.crux);
+        s.place("surge-tower", 40, 30);
+        s.place("surge-tower", 44, 8);
+        s.place("test-picky", 38, 14);
+        s.place("test-conductor", 11, 13);
+        s.set(10, 10, "productionEfficiency", 1f);
+        s.status(17, 12, 0.5f);
+        s.step(10, 3, 1f);
+        s.potential("power-node", 16, 16, Team.sharded);
+        s.potential("power-node-large", 25, 17, Team.sharded);
+        s.potential("power-node", 34, 16, Team.crux);
+        s.potential("test-consumer", 24, 10, Team.sharded);
+        s.potential("battery-large", 30, 18, Team.sharded);
+        s.potential("solar-panel", 9, 10, Team.sharded);
+        s.potential("surge-tower", 42, 20, Team.sharded);
+        s.linkValid(13, 10, 19, 10);
+        s.linkValid(13, 10, 27, 24);
+        s.linkValid(22, 14, 27, 24);
+        s.linkValid(33, 14, 34, 18);
+        s.linkValid(33, 14, 40, 30);
+        s.linkValid(44, 8, 22, 14);
+        s.remove(22, 14);
+        s.step(10, 3, 1f);
+        s.place("power-node-large", 22, 14);
+        s.step(10, 3, 1f);
+        s.team(33, 14, Team.crux);
+        s.step(10, 3, 1f);
+        s.remove(10, 10);
+        s.step(10, 3, 1f);
+        out.add(s.end());
+
+        // Links by config: made, unmade, replaced, refused, cut by a removal, and carried away with a node.
+        s = new Scenario("node config", 50, 30);
+        s.put("test-generator", 5, 5);
+        s.put("power-node", 6, 5);
+        s.put("power-node", 11, 5);
+        s.put("power-node", 16, 5);
+        s.put("power-node", 11, 10);
+        s.put("test-consumer", 17, 5);
+        s.put("battery", 11, 11);
+        s.put("surge-tower", 25, 15);
+        s.put("surge-tower", 40, 20);
+        s.put("surge-tower", 30, 5);
+        s.set(5, 5, "productionEfficiency", 1f);
+        s.status(11, 11, 0.5f);
+        s.step(3, 1, 1f);
+        s.link(6, 5, 11, 5);
+        s.link(16, 5, 11, 5);
+        s.step(3, 1, 1f);
+        s.link(11, 5, 11, 10);
+        s.link(6, 5, 11, 10);
+        s.link(6, 5, 17, 5);
+        s.link(6, 5, 1, 1);
+        s.step(5, 2, 1f);
+        s.link(25, 15, 40, 20);
+        s.link(25, 15, 30, 5);
+        s.link(25, 15, 16, 5);
+        s.link(40, 20, 30, 5);
+        s.step(5, 2, 1f);
+        s.link(6, 5, 11, 5);
+        s.step(5, 2, 1f);
+        s.link(6, 5, 11, 10);
+        s.step(5, 2, 1f);
+        s.links(11, 5, 0, 5, -5, 0);
+        s.step(5, 2, 1f);
+        s.links(11, 5);
+        s.step(3, 1, 1f);
+        s.links(11, 5, 0, 5, 5, 0, -5, 0, 20, 20);
+        s.step(3, 1, 1f);
+        s.ask();
+        s.tap(6, 5, 17, 5);
+        s.tap(6, 5, 6, 5);
+        s.step(3, 1, 1f);
+        s.tap(6, 5, 6, 5);
+        s.step(3, 1, 1f);
+        s.tap(6, 5, 30, 5);
+        s.move(11, 5, 12, 7);
+        s.step(3, 1, 1f);
+        s.tap(12, 7, 12, 7);
+        s.step(3, 1, 1f);
+        s.move(11, 11, 6, 6);
+        s.step(3, 1, 1f);
+        s.remove(12, 7);
+        s.step(5, 2, 1f);
+        out.add(s.end());
+
+        // Beam links: found down the four directions, through nothing insulated, remade as tiles change.
+        s = new Scenario("beam nodes", 60, 40);
+        s.put("beam-node", 10, 10);
+        s.put("test-generator", 15, 10);
+        s.put("test-consumer", 10, 16);
+        s.put("beam-node", 20, 10);
+        s.put("beam-tower", 20, 25);
+        s.put("test-picky", 4, 10);
+        s.put("power-node", 10, 4);
+        s.set(15, 10, "productionEfficiency", 1f);
+        s.step(20, 3, 1f);
+        s.put("beam-tower", 40, 26);
+        s.put("beam-node", 40, 11);
+        s.step(20, 4, 1f);
+        s.put("test-insulator", 20, 15);
+        s.step(20, 4, 1f);
+        s.potential("beam-node", 10, 20, Team.sharded);
+        s.potential("test-generator", 26, 25, Team.sharded);
+        s.potential("battery-large", 30, 10, Team.sharded);
+        s.potential("beam-tower", 40, 18, Team.sharded);
+        s.remove(20, 15);
+        s.put("battery", 12, 10, 0, Team.crux);
+        s.put("battery", 13, 10);
+        s.step(20, 4, 1f);
+        s.remove(15, 10);
+        s.step(20, 4, 1f);
+        s.team(20, 10, Team.crux);
+        s.step(20, 4, 1f);
+        s.move(10, 10, 30, 25);
+        s.step(20, 4, 1f);
+        s.remove(20, 25);
+        s.step(20, 4, 1f);
+        out.add(s.end());
+
+        // The longest link, only to its own kind.
+        s = new Scenario("beam link", 90, 20);
+        s.put("beam-link", 5, 5);
+        s.put("beam-link", 80, 12);
+        s.put("beam-link", 40, 5);
+        s.put("power-node", 9, 5);
+        s.put("test-generator", 7, 5);
+        s.put("test-consumer", 82, 12);
+        s.set(7, 5, "productionEfficiency", 0.2f);
+        s.linkValid(5, 5, 80, 12);
+        s.linkValid(5, 5, 9, 5);
+        s.link(5, 5, 80, 12);
+        s.linkValid(40, 5, 80, 12);
+        s.link(40, 5, 80, 12);
+        s.step(30, 4, 1f);
+        s.link(80, 12, 5, 5);
+        s.step(30, 4, 1.8f);
+        out.add(s.end());
+
+        // Diodes: from the fuller side by share, one way, never past what the front holds.
+        s = new Scenario("diodes", 30, 16).balance();
+        s.put("battery", 4, 4);
+        s.put("diode", 5, 4, 0, Team.sharded);
+        s.put("battery", 6, 4);
+        s.put("battery-large", 12, 4);
+        s.put("diode", 14, 4, 2, Team.sharded);
+        s.put("battery", 15, 4);
+        s.put("battery", 4, 10);
+        s.put("diode", 4, 11, 1, Team.sharded);
+        s.put("battery", 4, 12, 0, Team.crux);
+        s.put("test-generator", 10, 10);
+        s.put("diode", 11, 10, 0, Team.sharded);
+        s.put("test-consumer", 12, 10);
+        s.put("diode", 20, 10, 3, Team.sharded);
+        s.put("battery", 20, 11);
+        s.put("test-insulator", 20, 9);
+        s.status(4, 4, 0.9f);
+        s.status(6, 4, 0.2f);
+        s.status(15, 4, 0.6f);
+        s.status(4, 10, 1f);
+        s.status(20, 11, 1f);
+        s.step(40, 4, 1f);
+        s.status(6, 4, 0.95f);
+        s.step(10, 2, 1f);
+        s.set(10, 10, "productionEfficiency", 1f);
+        s.put("battery", 13, 10);
+        s.put("battery", 9, 10);
+        s.step(40, 8, 1.5f);
+        s.enabled(5, 4, false);
+        s.status(4, 4, 1f);
+        s.status(6, 4, 0f);
+        s.step(5, 1, 1f);
+        s.enabled(6, 4, false);
+        s.enabled(5, 4, true);
+        s.step(5, 1, 1f);
+        out.add(s.end());
+
+        // Batteries that remember what they were built over.
+        s = new Scenario("batteries", 20, 12);
+        s.put("battery", 3, 3);
+        s.put("battery", 5, 3);
+        s.put("test-buffer", 7, 3);
+        s.put("test-consumer", 9, 3);
+        s.put("battery-large", 12, 6);
+        s.put("battery", 16, 6);
+        s.status(3, 3, 0.8f);
+        s.status(5, 3, 0.35f);
+        s.status(7, 3, 1f);
+        s.status(9, 3, 1f);
+        s.overwrote(12, 6, 3, 3, 5, 3, 7, 3, 9, 3);
+        s.ask();
+        s.step(2, 1, 1f);
+        s.overwrote(16, 6, 12, 6);
+        s.ask();
+        s.move(3, 3, 3, 8);
+        s.move(9, 3, 9, 8);
+        s.step(2, 1, 1f);
+        out.add(s.end());
+
+        // Light alone: the rules' multiplier, the ambient light and the map's attribute.
+        s = new Scenario("solar", 16, 10);
+        s.put("solar-panel", 3, 3);
+        s.put("solar-panel-large", 6, 3);
+        s.put("battery", 4, 3);
+        s.step(3, 1, 1f);
+        s.rule("solarMultiplier", 1.7f);
+        s.step(3, 1, 1f);
+        s.envAttr("light", -0.4f);
+        s.step(3, 1, 1f);
+        s.rule("lighting", true);
+        s.ambient(0.35f);
+        s.step(3, 1, 0.8f);
+        s.envAttr("light", -2f);
+        s.step(3, 1, 1f);
+        s.envAttr("light", 0.25f);
+        s.enabled(3, 3, false);
+        s.step(3, 1, 1f);
+        out.add(s.end());
+
+        // The ground's heat and steam, and the water a condenser hands on.
+        s = new Scenario("thermal", 40, 20);
+        s.floor("hotrock", 4, 4, 5, 4);
+        s.floor("magmarock", 4, 5, 4, 5);
+        s.floor("magmarock", 8, 4, 12, 8);
+        s.floor("rhyolite-vent", 20, 5, 22, 7);
+        s.floor("rhyolite-vent", 30, 5, 31, 7);
+        s.canPlaceOn("thermal-generator", 4, 4);
+        s.canPlaceOn("thermal-generator", 14, 12);
+        s.canPlaceOn("turbine-condenser", 21, 6);
+        s.canPlaceOn("turbine-condenser", 31, 6);
+        s.put("thermal-generator", 4, 4);
+        s.put("thermal-generator", 8, 4);
+        s.put("thermal-generator", 14, 12);
+        s.put("turbine-condenser", 21, 6);
+        s.put("turbine-condenser", 31, 6);
+        s.put("test-drinker", 23, 6);
+        s.put("test-drinker", 23, 5);
+        s.put("test-drinker", 19, 7);
+        s.put("battery", 6, 4);
+        s.step(150, 11, 1f);
+        s.envAttr("heat", 0.33f);
+        s.step(100, 13, 1.4f);
+        s.enabled(8, 4, false);
+        s.step(20, 7, 1f);
+        s.enabled(8, 4, true);
+        s.move(8, 4, 30, 14);
+        s.step(20, 7, 1f);
+        s.move(4, 4, 9, 6);
+        s.step(20, 7, 1f);
+        s.enabled(23, 6, false);
+        s.enabled(23, 5, false);
+        s.enabled(19, 7, false);
+        s.step(200, 25, 3f);
+        out.add(s.end());
+
+        // Burning: which item, how well, how long, and with its water.
+        s = new Scenario("burners", 40, 20);
+        s.put("combustion-generator", 3, 3);
+        s.put("combustion-generator", 5, 3);
+        s.put("combustion-generator", 7, 3);
+        s.put("steam-generator", 10, 3);
+        s.put("steam-generator", 14, 3);
+        s.put("differential-generator", 20, 4);
+        s.put("rtg-generator", 26, 4);
+        s.put("rtg-generator", 30, 4);
+        s.put("battery", 32, 10);
+        s.step(5, 2, 1f);
+        s.items(3, 3, Items.coal, 2);
+        s.items(5, 3, Items.sporePod, 3);
+        s.items(7, 3, Items.copper, 3);
+        s.items(10, 3, Items.coal, 5);
+        s.items(14, 3, Items.pyratite, 2);
+        s.liquid(14, 3, Liquids.water, 9f);
+        s.items(20, 4, Items.pyratite, 1);
+        s.liquid(20, 4, Liquids.cryofluid, 6f);
+        s.items(26, 4, Items.thorium, 1);
+        s.items(30, 4, Items.phaseFabric, 1);
+        s.step(150, 9, 1f);
+        s.liquid(10, 3, Liquids.water, 3f);
+        s.items(3, 3, Items.sporePod, 1);
+        s.boost(5, 3, 2f, 50f);
+        s.step(200, 17, 1f);
+        s.ask();
+        s.liquid(20, 4, Liquids.cryofluid, 0.4f);
+        s.items(20, 4, Items.pyratite, 3);
+        s.enabled(26, 4, false);
+        s.step(100, 14, 1.6f);
+        s.enabled(26, 4, true);
+        s.step(700, 60, 1.6f);
+        out.add(s.end());
+
+        // The fluid burners: two liquids, one of them scarce, and water out of one.
+        s = new Scenario("chambers", 40, 20);
+        s.put("chemical-combustion-chamber", 5, 5);
+        s.put("chemical-combustion-chamber", 11, 5);
+        s.put("pyrolysis-generator", 20, 5);
+        s.put("pyrolysis-generator", 28, 5);
+        s.put("test-drinker", 22, 5);
+        s.liquid(5, 5, Liquids.ozone, 4f);
+        s.liquid(5, 5, Liquids.arkycite, 60f);
+        s.liquid(11, 5, Liquids.ozone, 0.01f);
+        s.liquid(11, 5, Liquids.arkycite, 60f);
+        s.liquid(20, 5, Liquids.slag, 40f);
+        s.liquid(20, 5, Liquids.arkycite, 90f);
+        s.liquid(28, 5, Liquids.slag, 20f);
+        s.liquid(28, 5, Liquids.arkycite, 100f);
+        s.liquid(28, 5, Liquids.water, 145f);
+        s.step(200, 13, 1f);
+        s.liquid(11, 5, Liquids.ozone, 0.5f);
+        s.step(80, 9, 0.7f);
+        out.add(s.end());
+
+        // Thorium: cooled, running warm, smoking, disabled and run dry, short of melting down.
+        s = new Scenario("thorium reactor", 40, 20);
+        s.put("thorium-reactor", 5, 5);
+        s.put("thorium-reactor", 11, 5);
+        s.put("thorium-reactor", 17, 5);
+        s.put("battery", 7, 5);
+        s.items(5, 5, Items.thorium, 30);
+        s.liquid(5, 5, Liquids.cryofluid, 29f);
+        s.items(11, 5, Items.thorium, 7);
+        s.step(150, 10, 1f);
+        s.set(11, 5, "heat", 0.5f);
+        s.step(100, 7, 1f);
+        s.ask();
+        s.enabled(11, 5, false);
+        s.boost(5, 5, 1.5f, 300f);
+        s.liquid(5, 5, Liquids.cryofluid, 20f);
+        s.step(150, 15, 1f);
+        s.enabled(11, 5, true);
+        s.liquid(11, 5, Liquids.water, 4f);
+        s.step(300, 30, 1f);
+        out.add(s.end());
+
+        // Impact: warm up on borrowed power, past break-even, then starve.
+        s = new Scenario("impact reactor", 30, 20);
+        s.put("impact-reactor", 6, 6);
+        s.put("battery-large", 10, 6);
+        s.put("test-generator", 6, 9);
+        s.status(10, 6, 1f);
+        s.items(6, 6, Items.blastCompound, 8);
+        s.liquid(6, 6, Liquids.cryofluid, 80f);
+        s.step(200, 14, 1f);
+        s.liquid(6, 6, Liquids.cryofluid, 70f);
+        s.step(120, 11, 2f);
+        s.set(6, 6, "warmup", 0.9985f);
+        s.liquid(6, 6, Liquids.cryofluid, 60f);
+        s.step(20, 3, 1f);
+        s.ask();
+        s.boost(6, 6, 1.5f, 40f);
+        s.step(200, 14, 1f);
+        s.step(300, 40, 1f);
+        out.add(s.end());
+
+        // Flux: heat in from the sides, coolant met, short and gone, but never to the end.
+        s = new Scenario("flux reactor", 40, 30);
+        s.put("flux-reactor", 10, 10);
+        s.put("test-heater", 13, 10);
+        s.put("test-heater", 10, 13);
+        s.put("test-heater", 9, 13);
+        s.put("test-heater", 7, 8);
+        s.put("test-heater", 10, 7, 0, Team.crux);
+        s.put("battery-large", 10, 15);
+        s.items(13, 10, Items.copper, 10);
+        s.items(10, 13, Items.copper, 7);
+        s.items(9, 13, Items.copper, 3);
+        s.items(10, 7, Items.copper, 30);
+        s.liquid(10, 10, Liquids.cyanogen, 30f);
+        s.step(60, 5, 1f);
+        s.items(7, 8, Items.copper, 60);
+        s.step(60, 5, 1f);
+        s.ask();
+        s.step(180, 12, 1f);
+        s.liquid(10, 10, Liquids.cyanogen, 0.05f);
+        s.step(20, 2, 1f);
+        s.liquid(10, 10, Liquids.cyanogen, 20f);
+        s.step(100, 9, 1.3f);
+        s.enabled(10, 10, false);
+        s.step(20, 6, 1f);
+        out.add(s.end());
+
+        // Neoplasia: heat out toward its full rate, neoplasm building up, into a flux reactor beside it.
+        s = new Scenario("neoplasia reactor", 40, 30);
+        s.put("neoplasia-reactor", 10, 10);
+        s.put("flux-reactor", 15, 10);
+        s.liquid(15, 10, Liquids.cyanogen, 30f);
+        s.items(10, 10, Items.phaseFabric, 3);
+        s.liquid(10, 10, Liquids.arkycite, 80f);
+        s.liquid(10, 10, Liquids.water, 80f);
+        s.step(50, 4, 1f);
+        s.liquid(10, 10, Liquids.arkycite, 70f);
+        s.step(60, 7, 1f);
+        s.ask();
+        s.enabled(10, 10, false);
+        s.step(50, 7, 1f);
+        s.enabled(10, 10, true);
+        s.liquid(10, 10, Liquids.arkycite, 30f);
+        s.step(40, 7, 1.5f);
+        out.add(s.end());
+
+        // Lights: their color from a config and from logic, and their brightness catching up with their time scale.
+        s = new Scenario("lights", 20, 10);
+        s.put("illuminator", 3, 3);
+        s.put("illuminator", 5, 3);
+        s.put("test-generator", 4, 3);
+        s.set(4, 3, "productionEfficiency", 0.01f);
+        s.configInt(3, 3, 0x12345678);
+        s.color(5, 3, Color.valueOf("a0b1c2d3").toDoubleBits());
+        s.step(5, 1, 1f);
+        s.configInt(3, 3, -2);
+        s.boost(3, 3, 2.5f, 10f);
+        s.step(40, 5, 1f);
+        out.add(s.end());
+
+        return out.toString();
+    }
+}
