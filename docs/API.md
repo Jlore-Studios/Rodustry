@@ -268,8 +268,8 @@ What is wrong with a pack is an error of `createWorld` that says which pack and 
 A pack isn't code, but it can still make a world slow or a game unfair. Take packs only from people you trust with that. Its
 texts (`localizedName`, `description`) go to every client as they are, so what a player wrote has to be filtered before.
 
-This repository's client puts the sprites it was sent in its atlas with `src/view/PackSprites`, before or after the world
-has loaded.
+This repository's server sends the players of its world those sprites, and its client has them in its atlas
+(`src/view/PackSprites`) for as long as the player is in that world.
 
 ## Players
 
@@ -660,6 +660,21 @@ is the user id as a text. You may do anything to the server as you hear of one. 
 One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
 `{ image, width, height, left?, top? }` each, and `instances` a list. A player's client gets those whose content their world has.
 As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
+
+These packs show the content of the game. New content is a content pack ("Packs", above), an option of a round's world, and brings
+its sprites itself.
+
+#### How much a server does for its players
+
+The server is tried with 30 simulated players (`tools/place`), not yet with as many real ones. These limits are there so that
+no player costs the others the game, and none can be set:
+
+- In that trial, two minutes of survival, each player was sent some 12 KB a second. If the snapshots grow, they come less often.
+- Of players who all come at once, five get the world at once, and one more in each tick after it. Nobody waits for them.
+- A player's machine may send 120 intents and 128 KB a second. Of what a player does, but for moving and building, the server
+  takes 64 KB at once and 8 KB a second. The rest is dropped, and their client shows the building as it is.
+- A player may enter the world three times in a row, and then once in ten seconds.
+- What a player had is let go when they leave the place: their seat, looks and texts at once, their files once they are saved.
 
 ### Which names are yours to use
 

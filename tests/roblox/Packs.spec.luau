@@ -12,6 +12,7 @@ local roblox: any = require("@lune/roblox")
 local Api = require("../../src/api")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Core = require("../../src/core/arc/Core")
+local Sprites = require("../../src/view/Sprites")
 local Vars = require("../../src/core/Vars") :: any
 
 local function image(name: string): any
@@ -37,7 +38,7 @@ local function children(of: any): { string }
 end
 
 -- A server with these packs, whose content is loaded, and a player's machine.
-local function setup(packs: { any }): any
+local function setup(packs: { any }, world: (() -> any)?): any
 	local it: any = { now = 0, planets = nil }
 	local server = host.new()
 	it.Packs = server.load("roblox/server/Packs")
@@ -45,7 +46,7 @@ local function setup(packs: { any }): any
 		return it.planets
 	end, function(): number
 		return it.now
-	end)
+	end, world)
 	server.makers.RemoteFunction = function(): any
 		it.remote = {}
 		return it.remote
@@ -286,6 +287,114 @@ return keep({ Core, Vars }, {
 				{ name = "b", planets = { "serpulo" }, sprites = SPRITES, sounds = {}, instances = { child } },
 			} :: any
 		)
+	end),
+
+	["the sprites of a world's own packs are in the atlas while the player is in that world"] = withContent(function()
+		local world: any = {
+			key = "1",
+			packs = {
+				{ sprites = { ["dp-tin"] = image("tin"), ["dp-wall"] = image("wall") } },
+				{ sprites = { ["dp-ore"] = image("ore") } },
+			},
+		}
+		local it = setup({ { name = "base", sprites = SPRITES } }, function(): any
+			return world
+		end)
+		local atlas, net, client = Core.atlas, Vars.net, true
+		Vars.net = {
+			client = function(): boolean
+				return client
+			end,
+		}
+		local function shown(): { string }
+			local out = {}
+			for _, name in { "dp-tin", "dp-wall", "dp-ore", "dp-new" } do
+				local has = Core.atlas:has(name)
+				assert.equal(it.assets:get(name) ~= nil, has)
+				if has then
+					table.insert(out, name)
+				end
+			end
+			return out
+		end
+		local ok, err = pcall(function()
+			-- While the game loads there is no atlas yet.
+			Core.atlas = nil :: any
+			assert.equal(it.client:update(), false)
+			Core.atlas = Sprites.atlas()
+			assert.equal(shown(), {})
+			assert.equal(it.client:update(), true)
+			assert.equal(shown(), { "dp-tin", "dp-wall", "dp-ore" })
+			-- Once for each world.
+			it.asked = {}
+			assert.equal(it.client:update(), true)
+			assert.equal(it.asked, { "list" })
+
+			-- The next world has others, and the one after it none.
+			world = { key = "2", packs = { { sprites = { ["dp-new"] = image("new"), ["dp-tin"] = image("tin2") } } } }
+			assert.equal(it.client:update(), true)
+			assert.equal(shown(), { "dp-tin", "dp-new" })
+			assert.equal(it.assets:get("dp-tin").image, "rbxassetid://tin2")
+			world = { key = "3", packs = { { sprites = {} } } }
+			assert.equal(it.client:update(), true)
+			assert.equal(shown(), {})
+			assert.equal(it.packs:get(it.player, ""), nil)
+
+			-- Nor does a game of the player's own.
+			world = { key = "4", packs = { { sprites = { ["dp-new"] = image("new") } } } }
+			assert.equal(it.client:update(), true)
+			assert.equal(shown(), { "dp-new" })
+			client = false
+			assert.equal(it.client:update(), true)
+			assert.equal(shown(), {})
+			assert.equal(#names(it.assets.assets), 7)
+		end)
+		Core.atlas, Vars.net = atlas, net
+		if not ok then
+			error(err, 0)
+		end
+	end),
+
+	["a client asks until it has them, and only for the last world that began"] = withContent(function()
+		local it = setup({ { name = "base", sprites = SPRITES } })
+		local invoke, waits = it.remote.OnServerInvoke, {}
+		local function wait(seconds: number)
+			table.insert(waits, seconds)
+			coroutine.yield()
+		end
+		it.remote.OnServerInvoke = function()
+			return nil
+		end
+		local first = coroutine.create(function()
+			it.client:follow(wait)
+		end)
+		coroutine.resume(first)
+		coroutine.resume(first)
+		assert.equal(#waits, 2)
+		it.remote.OnServerInvoke = coroutine.yield
+		coroutine.resume(first)
+		-- The second finds the first busy, and takes over.
+		local second = coroutine.create(function()
+			it.client:follow(wait)
+		end)
+		coroutine.resume(second)
+		assert.equal(#waits, 3)
+		coroutine.resume(first, nil)
+		assert.equal(coroutine.status(first), "dead")
+		it.remote.OnServerInvoke = invoke
+		coroutine.resume(second)
+		assert.equal(coroutine.status(second), "dead")
+		assert.equal(#names(it.assets.assets), 7)
+
+		-- Not for ever.
+		it.remote.OnServerInvoke = function()
+			return nil
+		end
+		table.clear(waits)
+		it.client:follow(function(seconds)
+			table.insert(waits, seconds)
+		end)
+		assert.equal(#waits, 9)
 	end),
 
 	["a player asks for no more than so many, and a client that misses one asks again"] = withContent(function()

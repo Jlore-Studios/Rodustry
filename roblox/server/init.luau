@@ -252,9 +252,16 @@ local function start(options: Options): Server
 	current = playing
 	-- With a world the content is there, and from here on nothing changes a class.
 	Api.settleClasses()
-	Packs.new(options.packs or {}, function(_player: Player): { string }?
-		return playing:planets()
-	end, os.clock):serve()
+	Packs.new(
+		options.packs or {},
+		function(_player: Player): { string }?
+			return playing:planets()
+		end,
+		os.clock,
+		function(): any
+			return { key = tostring(playing.round), packs = playing.world:packs() }
+		end
+	):serve()
 	local kept = Kept.new({
 		store = options.store,
 		clock = os.clock,

@@ -72,7 +72,7 @@ end
 local packs = Packs.new(stage.assets)
 local function getPacks()
 	task.spawn(function()
-		packs:update()
+		packs:follow(task.wait)
 	end)
 end
 getPacks()
@@ -113,7 +113,7 @@ app.recover = function()
 	screen:recover()
 end
 app:init()
--- Another round may allow other planets, whose content has packs of its own.
+-- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)

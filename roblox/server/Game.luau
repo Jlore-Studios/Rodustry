@@ -52,6 +52,10 @@ Game.__index = Game
 Game.EXTRA_TICKS = 12 * 60
 -- How often a player may enter: a burst, and how many more each second. Each time, the server sends them all the world.
 Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
+-- How many bytes of what a player does the server takes: a burst, in which the largest intent there can be (Link.MOST_BYTES)
+-- has room, and as many again each second. Most of it goes on to everyone as it came, and a command to a thousand units
+-- costs the server 4 ms: without this, one machine could fill everyone's connection. A thousand units commanded are 5 KB.
+Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND = 65536, 8192
 -- How many players who come at once are sent the world in one tick. Writing it takes some 20 ms for each, and the players of a
 -- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
 Game.ENTERS_AT_ONCE = 5
@@ -160,6 +164,8 @@ export type Game = typeof(setmetatable(
 		entered: number,
 		enteredAt: number,
 		quits: any,
+		-- And how much they do, in bytes.
+		acts: any,
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -191,6 +197,7 @@ function Game.new(options: Options): Game
 		synced = 0,
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
+		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
 		entered = 0,
 		enteredAt = -math.huge,
 		dated = options.clock(),
@@ -756,6 +763,17 @@ function Game.take(self: Game, player: Player, data: buffer)
 	if intent.type == "packetsReceived" then
 		-- What the filter has of theirs doesn't matter to it.
 		self.world:apply(seat.id, intent)
+		return
+	elseif
+		-- These come many times a second whatever the player does, and the world sends on what it makes of them in its own time.
+		intent.type ~= "clientSnapshot"
+		and intent.type ~= "clientPlanSnapshot"
+		and not self.acts:take(player.UserId, buffer.len(data), self.options.clock())
+	then
+		if intent.type == "tileConfig" then
+			-- Their client shows it as done.
+			self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+		end
 		return
 	end
 	local session, round = seat.session, self.round

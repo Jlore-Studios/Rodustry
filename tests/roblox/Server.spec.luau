@@ -950,6 +950,38 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a world's own content packs have their sprites there for its players, and the next world has its own"] = function()
+		setup(function(it)
+			it.start({
+				rounds = function(round: number): any
+					return {
+						map = { width = 50, height = 50, blocks = { { block = "core-shard", x = 10, y = 10 } } },
+						packs = if round == 3
+							then nil
+							else {
+								`\{"name": "tin", "content": [\{"type": "item", "name": "tin", "data": \{"color": "aabbcc"}}], "sprites": \{"tin": \{"image": "rbxassetid://{round}", "width": 32, "height": 32}}}`,
+							},
+					}
+				end,
+			})
+			local ana = it.enter("ana")
+			local get = it.place.functions.RodustryPacks
+			local function tin(): (any, string?)
+				local listed = get.OnServerInvoke(ana.player)
+				if #listed == 0 then
+					return listed
+				end
+				return listed, get.OnServerInvoke(ana.player, listed[1].name).sprites["dp-tin"].image
+			end
+			assert.equal({ tin() }, { { { name = "", key = "1" } }, "rbxassetid://1" } :: any)
+			it.server:nextRound()
+			assert.equal({ tin() }, { { { name = "", key = "2" } }, "rbxassetid://2" } :: any)
+			it.server:nextRound()
+			assert.equal({ tin() }, { {} } :: any)
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["who is an admin is for the place to say, and nobody is if it doesn't"] = function()
 		setup(function(it)
 			it.start({
