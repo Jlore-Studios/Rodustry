@@ -72,6 +72,7 @@ public class VectorsPayloads{
         java.nio.file.Files.write(dir.resolve("acceleratorlaunch.json"), acceleratorLaunch().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("unitoutputs.json"), unitOutputs().getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("blockmenus.json"), blockMenus().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("blockbars.json"), blockBars().getBytes(StandardCharsets.UTF_8));
     }
 
     /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
@@ -1596,6 +1597,137 @@ public class VectorsPayloads{
         return Seq.with(first, second, third);
     }
 
+    /** blockbars.json: the bars and the cursors of the lane's blocks, in the states that change them. */
+    static String blockBars() throws Exception{
+        Core.bundle = I18NBundle.createEmptyBundle();
+        for(String[] text : new String[][]{{"bar.progress", "{0}% built"}, {"bar.items", "{0} items"}, {"bar.loadprogress", "loading {0}"}, {"bar.unitcap", "{0} {1} of {2}"},
+            {"bar.powerbuffer", "{0} of {1}"}, {"bar.launchcooldown", "launch"}, {"bar.cooldown", "cooldown"}}){
+            Core.bundle.getProperties().put(text[0], text[1]);
+        }
+        UI.thousands = "k";
+        UI.millions = "m";
+        UI.billions = "b";
+        @SuppressWarnings("unchecked")
+        var icons = (ObjectMap<String, String>)Draws.field(mindustry.ui.Fonts.class, "stringIcons").get(null);
+        // The nova has none.
+        for(UnitType unit : content.units()) if(unit != UnitTypes.nova) icons.put(unit.name, "<" + unit.name + ">");
+
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        MenuScenario s = new MenuScenario("payload bars", 50, 40);
+        s.planet("erekir");
+        s.place("constructor", 8, 8, 0);
+        s.place("small-deconstructor", 18, 8, 0);
+        s.place("payload-loader", 28, 8, 0);
+        s.place("payload-unloader", 38, 8, 0);
+        s.place("payload-loader", 8, 20, 0);
+        s.place("payload-loader", 18, 20, 0);
+        s.bars(8, 8);
+        s.config(8, 8, block("tungsten-wall-large"));
+        s.bars(8, 8);
+        for(float progress : new float[]{0f, 17.3f, 1000f}){
+            s.put(8, 8, "progress", progress);
+            s.bars(8, 8);
+        }
+        for(float progress : new float[]{0f, 0.337f, 0.996f, 1f}){
+            s.put(18, 8, "progress", progress);
+            s.bars(18, 8);
+        }
+        s.bars(28, 8);
+        s.payload(28, 8, 28, 8, "container", "copper", 120, "lead", 13);
+        s.payload(38, 8, 38, 8, "container", "copper", 299);
+        s.payload(8, 20, 8, 20, "battery", "power", 0.4f);
+        s.payload(18, 20, 18, 20, "liquid-tank", "water", 321.5f);
+        s.bars(28, 8);
+        s.bars(38, 8);
+        s.bars(8, 20);
+        s.bars(18, 20);
+        out.add(s.end());
+
+        s = new MenuScenario("unit bars", 60, 60);
+        s.place("ground-factory", 8, 8, 0);
+        s.place("additive-reconstructor", 18, 8, 0);
+        s.place("tank-assembler", 12, 24, 0);
+        s.place("unit-cargo-loader", 30, 8, 0);
+        int[][] all = {{8, 8}, {18, 8}, {12, 24}, {30, 8}};
+        s.rule("unitCap", 5);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        s.config(8, 8, -1);
+        s.bars(8, 8);
+        s.config(8, 8, UnitTypes.dagger);
+        s.unitPayload(18, 8, 18, 8, "dagger");
+        s.put(8, 8, "progress", 300f);
+        s.put(18, 8, "progress", 123.4f);
+        s.put(12, 24, "progress", 0.678f);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        String[] made = {"dagger", "dagger", "mace", "vanquish", "vanquish", "vanquish", "manifold"};
+        for(int i = 0; i < made.length; i++) s.unit(made[i], 300f + i * 20f, 400f, 0f, 100f, Team.sharded);
+        s.unit("dagger", 100f, 400f, 0f, 100f, Team.crux);
+        s.step(1, 1, 1f);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        // The kinds that count don't, and the one that doesn't does.
+        for(String type : new String[]{"dagger", "mace", "vanquish"}) s.counted(type, false);
+        s.counted("manifold", true);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        for(String type : new String[]{"dagger", "mace", "vanquish"}) s.counted(type, true);
+        s.rule("disableUnitCap", true);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        s.rule("disableUnitCap", false);
+        s.rule("unitCap", 0);
+        s.rule("unitCapVariable", false);
+        for(int[] at : all) s.bars(at[0], at[1]);
+        s.counted("manifold", false);
+        s.config(8, 8, UnitTypes.nova);
+        s.bars(8, 8);
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(int[] at : all) s.pointer(at[0], at[1], team);
+        s.place("additive-reconstructor", 40, 8, 0);
+        s.unitPayload(40, 8, 40, 8, "poly");
+        s.unlock("unit", "mace", true);
+        s.pointer(18, 8, Team.sharded);
+        s.pointer(18, 8, Team.crux);
+        s.pointer(40, 8, Team.sharded);
+        out.add(s.end());
+
+        // Draws left it without one.
+        ((mindustry.world.blocks.campaign.LandingPad)block("landing-pad")).consumeLiquid = Liquids.water;
+        s = new MenuScenario("campaign bars", 60, 40);
+        s.campaign(15, 20, "copper", 90f);
+        s.place("interplanetary-accelerator", 12, 12, 0);
+        s.place("battery-large", 17, 12, 0);
+        s.place("battery-large", 17, 15, 0);
+        s.place("landing-pad", 30, 10, 0);
+        s.place("launch-pad", 40, 10, 0);
+        s.place("advanced-launch-pad", 50, 10, 0);
+        s.step(2, 2, 1f);
+        for(float status : new float[]{0f, 0.013f, 0.42f, 1f}){
+            s.charge(12, 12, status);
+            s.bars(12, 12);
+        }
+        for(float cooldown : new float[]{0f, 0.29f, 1f}){
+            s.put(30, 10, "cooldown", cooldown);
+            s.bars(30, 10);
+        }
+        int[][] pads = {{40, 10}, {50, 10}};
+        for(int[] at : pads){
+            s.bars(at[0], at[1]);
+            s.items(at[0], at[1], "copper", 37);
+            s.items(at[0], at[1], "sand", 4);
+            for(float counter : new float[]{12.5f, 333.3f, 1e6f}){
+                s.put(at[0], at[1], "launchCounter", counter);
+                s.bars(at[0], at[1]);
+            }
+        }
+        int[][] four = {{12, 12}, {30, 10}, {40, 10}, {50, 10}};
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(int[] at : four) s.pointer(at[0], at[1], team);
+        out.add(s.end());
+
+        s = new MenuScenario("pads' cursors out of a campaign", 50, 30);
+        s.place("landing-pad", 30, 10, 0);
+        s.place("launch-pad", 40, 10, 0);
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(int x : new int[]{30, 40}) s.pointer(x, 10, team);
+        out.add(s.end());
+        return out.toString();
+    }
+
     static String unitOutputs() throws Exception{
         VectorsPower.Trees.setup();
         String[] icons = {"cancel", "lock", "right"};
@@ -1800,6 +1932,57 @@ public class VectorsPayloads{
 
         MenuScenario(String name, int w, int h){
             super(name, w, h);
+        }
+
+        /**
+         * The bars of a building's block, in order. One that every block of its sort has is only its name. One of its own
+         * is [its key, its value as it is made, and once it has acted: its text, its color, its blink's color, its fraction].
+         */
+        @SuppressWarnings("unchecked")
+        void bars(int x, int y) throws Exception{
+            Building b = build(x, y);
+            var map = (OrderedMap<String, Func<Building, mindustry.ui.Bar>>)Draws.field(b.block.getClass(), "barMap").get(b.block);
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(String key : map.orderedKeys()){
+                boolean pad = b.block instanceof mindustry.world.blocks.campaign.LaunchPad;
+                if(key.equals("health") || key.equals("power") || key.startsWith("liquid") || (key.equals("items") && !pad)){
+                    out.add(quote(key));
+                    continue;
+                }
+                var bar = map.get(key).get(b);
+                Class<?> type = mindustry.ui.Bar.class;
+                float first = (Float)Draws.field(type, "value").get(bar);
+                bar.act(0f);
+                out.add("[" + quote(key) + ", " + bits(first) + ", " + quote((String)Draws.field(type, "name").get(bar)) + ", " + (bar.color.rgba() & 0xffffffffL) + ", "
+                    + (((Color)Draws.field(type, "blinkColor").get(bar)).rgba() & 0xffffffffL) + ", " + bits(((arc.func.Floatp)Draws.field(type, "fraction").get(bar)).get()) + "]");
+            }
+            op("bars", at(x, y) + ", \"out\": " + out);
+        }
+
+        /** A float field of a building. */
+        void put(int x, int y, String name, float value) throws Exception{
+            Building b = build(x, y);
+            Draws.field(b.getClass(), name).set(b, value);
+            op("put", at(x, y) + ", \"name\": " + quote(name) + ", \"value\": " + bits(value));
+        }
+
+        /** How full each battery of a building's graph is. */
+        void charge(int x, int y, float status){
+            for(Building battery : build(x, y).power.graph.batteries) battery.power.status = status;
+            op("charge", at(x, y) + ", \"status\": " + bits(status));
+        }
+
+        /** Whether a unit type is counted, which the scenario puts back. */
+        void counted(String type, boolean counted){
+            ((UnitType)named(ContentType.unit, type)).useUnitCap = counted;
+            op("counted", "\"type\": " + quote(type) + ", \"value\": " + counted);
+        }
+
+        /** The cursor over a building for a player of a team. */
+        void pointer(int x, int y, Team team){
+            player = Player.create();
+            player.team(team);
+            op("pointer", at(x, y) + ", \"team\": " + team.id + ", \"out\": " + quote(((Enum<?>)build(x, y).getCursor()).name()));
         }
 
         /** The planet whose content is shown. */

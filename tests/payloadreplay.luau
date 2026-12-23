@@ -44,6 +44,7 @@ local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
 local acceleratorlaunch = require("./acceleratorlaunch")
+local blockbars = require("./blockbars")
 local blockmenus = require("./blockmenus")
 local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
@@ -500,6 +501,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
 		end
 		same("buildings read again", index, #op.out)
+	elseif blockbars.ops[kind] ~= nil then
+		blockbars.ops[kind](op, same, buildAt)
 	elseif blockmenus.ops[kind] ~= nil then
 		blockmenus.ops[kind](op, same)
 	else
