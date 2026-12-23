@@ -8,6 +8,7 @@ local games = require("./games")
 local Events = require("../../src/core/arc/Events") :: any
 local EventType = require("../../src/core/game/EventType") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local NetClient = require("../../src/core/core/NetClient") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
 local Team = require("../../src/core/game/Team") :: any
@@ -16,8 +17,18 @@ local Vars = require("../../src/core/Vars") :: any
 local setup, count, names = games.setup, games.count, games.names
 
 -- What a machine was told in words since the last time: the texts of these packets, in order, but for who came and
--- went, and the goal that each round begins with, which has a test of its own.
-local WORDS = { infoMessage = true, infoToast = true, sendMessage = true, setHudTextReliable = true }
+-- went, and the goal that each round begins with, which has a test of its own. How the round stands is the mission of its rules.
+local WORDS = { infoMessage = true, infoToast = true, sendMessage = true, setRule = true }
+
+-- The text that a client's rules have once it has handled the packet.
+local function missionOf(packet: any): string
+	local rules = Vars.state.rules
+	local was = rules.mission
+	NetClient.setRule(packet.rule, packet.jsonData)
+	local mission = rules.mission
+	rules.mission = was
+	return mission
+end
 
 local GOAL = "^%[accent%][%w ]+%.%[%] "
 
@@ -27,6 +38,11 @@ local function told(machine: place.Machine, call: string?): { string }
 		local packet = PacketCodec.read(data, true)
 		if WORDS[packet.call] and (call == nil or call == "goal" or packet.call == call) then
 			packet:handled()
+			if packet.call == "setRule" then
+				assert.equal(packet.rule, "mission")
+				table.insert(out, missionOf(packet))
+				continue
+			end
 			local goal = packet.call == "sendMessage" and string.match(packet.message, GOAL) ~= nil
 			if string.match(packet.message, " has d?i?s?connected%.$") == nil and goal == (call == "goal") then
 				table.insert(out, packet.message)

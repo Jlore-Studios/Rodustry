@@ -126,6 +126,7 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	weather = allow("weather intensity duration"),
 	travel = allow("preset planet id"),
 	launch = allow("preset planet id resources"),
+	destination = allow("preset planet id"),
 	save = {},
 	unlock = allow("content"),
 	turn = {},
@@ -812,6 +813,16 @@ ACTIONS.launch = function(a)
 	from:removeItems(universe:getLaunchResources())
 	Events.fire(EventType.SectorLaunchLoadoutEvent.new(to, from, loadout))
 	travel(from, to)
+end
+
+-- ParityRun.destination(): what a launch pad's configuration does with the sector that is picked.
+ACTIONS.destination = function(a)
+	local info = Vars.state.rules.sector.info
+	local previous = info.destination
+	info.destination = sectorOf(a)
+	if previous ~= nil then
+		previous.info:refreshImportRates(Vars.state:getPlanet())
+	end
 end
 
 ACTIONS.save = function(_)

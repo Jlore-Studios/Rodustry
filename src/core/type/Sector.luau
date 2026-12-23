@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Sector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: a sector is being played for its owner on a server too (OwnedCampaign).
 
 -- A small section of a planet.
 --
@@ -18,6 +18,7 @@ local Iconc = require("../gen/Iconc")
 local ItemSeq = require("./ItemSeq")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local OwnedCampaign = require("../net/OwnedCampaign")
 local Plane = require("../arc/math/geom/Plane")
 local SectorDifficulty = require("./SectorDifficulty")
 local SectorInfo = require("../game/SectorInfo")
@@ -199,7 +200,10 @@ end
 
 function Sector.isBeingPlayed(self: Sector): boolean
 	--after the launch dialog, a sector is no longer considered being played
-	return Vars.state:isGame() and Vars.state.rules.sector == self and not Vars.state.gameOver and not Vars.net:client()
+	return Vars.state:isGame()
+		and Vars.state.rules.sector == self
+		and not Vars.state.gameOver
+		and not OwnedCampaign.isGuest()
 end
 
 function Sector.name(self: Sector): string

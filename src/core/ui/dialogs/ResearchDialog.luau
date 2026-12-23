@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/ResearchDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The tech tree: what's researched, what can be, and what it costs, paid from every sector's core.
 --
@@ -37,6 +37,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local ObjectMap = require("../../arc/struct/ObjectMap")
 local ObjectSet = require("../../arc/struct/ObjectSet")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local Pal = require("../../graphics/Pal")
 local Planets = require("../../content/Planets")
 local Rect = require("../../arc/math/geom/Rect")
@@ -229,7 +230,7 @@ function ResearchDialog.construct(self: any)
 	self.itemDisplay = ItemsDisplay.new()
 	self.cont:stack({ titleTable, self.view, self.itemDisplay }):grow()
 	self.itemDisplay:visible(function(): boolean
-		return not Vars.net:client()
+		return not OwnedCampaign.isGuest()
 	end)
 
 	titleTable:toFront()
@@ -636,7 +637,7 @@ local function addNode(self: any, node: any)
 	button:visible(function(): boolean
 		return node.visible
 	end)
-	if not Vars.net:client() then
+	if not OwnedCampaign.isGuest() then
 		button:clicked(function()
 			clickNode(self, button, node.node)
 		end)
@@ -665,7 +666,7 @@ local function addNode(self: any, node: any)
 	button.userObject = node.node
 	button:setSize(dialog.nodeSize)
 	button:update(function()
-		local client = Vars.net:client()
+		local client = OwnedCampaign.isGuest()
 		button:setDisabled(client and not Vars.mobile)
 		local offset = Core.graphics:getHeight() % 2 / 2
 		button:setPosition(
@@ -736,7 +737,7 @@ end
 
 -- Package-private.
 function View.canSpend(self: any, node: any): boolean
-	if not self.dialog:selectable(node) or Vars.net:client() then
+	if not self.dialog:selectable(node) or OwnedCampaign.isGuest() then
 		return false
 	end
 
@@ -757,7 +758,11 @@ end
 
 -- Package-private.
 function View.spend(self: any, node: any)
-	if Vars.net:client() then
+	if OwnedCampaign.isGuest() then
+		return
+	elseif OwnedCampaign.ask ~= nil then
+		-- The server has the items, and says what became of it.
+		OwnedCampaign.ask({ type = "research", content = node.content })
 		return
 	end
 
@@ -971,8 +976,8 @@ function View.rebuild(self: any, shine: { boolean }?)
 				desc:left():defaults():left()
 				desc:add(if selectable then node.content.localizedName else "[accent]???")
 				desc:row()
-				if dialog:locked(node) or (ResearchDialog.debugShowRequirements and not Vars.net:client()) then
-					if Vars.net:client() then
+				if dialog:locked(node) or (ResearchDialog.debugShowRequirements and not OwnedCampaign.isGuest()) then
+					if OwnedCampaign.isGuest() then
 						desc:add("@locked"):color(Pal.remove)
 					else
 						desc:tableCons(function(t: any)
@@ -987,7 +992,7 @@ function View.rebuild(self: any, shine: { boolean }?)
 				:left()
 				:growX()
 
-			if Vars.mobile and dialog:locked(node) and not Vars.net:client() then
+			if Vars.mobile and dialog:locked(node) and not OwnedCampaign.isGuest() then
 				b:row()
 				local style = TextButton.TextButtonStyle.new()
 				style.disabled = Tex.button

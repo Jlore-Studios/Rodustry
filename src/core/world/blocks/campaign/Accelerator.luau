@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField; the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -42,6 +42,7 @@ local Lightning = require("../../../entities/Lightning")
 local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local OwnedCampaign = require("../../../net/OwnedCampaign")
 local Pal = require("../../../graphics/Pal")
 local RandomSound = require("../../../arc/audio/RandomSound")
 local Scl = require("../../../arc/scene/ui/layout/Scl")
@@ -324,7 +325,7 @@ end
 
 function AcceleratorBuild.canLaunch(self: AcceleratorBuild): boolean
 	return self:isValid()
-		and not Vars.net:client()
+		and not OwnedCampaign.isGuest()
 		and Vars.state:isCampaign()
 		and self.efficiency > 0
 		and self.power.graph:getBatteryStored() >= f32(self.block.powerBufferRequirement - f32(0.00001))
@@ -356,7 +357,9 @@ function AcceleratorBuild.buildConfiguration(self: AcceleratorBuild, _table: any
 	local from: any = state.rules.sector
 	local candidates = if block.launchCandidates == nil then from.planet.launchCandidates else block.launchCandidates
 	ui.planet:showPlanetLaunch(from, candidates, function(sector: any)
-		if self:canLaunch() then
+		if self:canLaunch() and OwnedCampaign.ask ~= nil then
+			OwnedCampaign.ask({ type = "accelerate", build = self, sector = sector })
+		elseif self:canLaunch() then
 			self:consume()
 			local resources = ItemSeq.new()
 			resources:add(self.items)

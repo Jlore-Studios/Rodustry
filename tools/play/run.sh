@@ -13,7 +13,7 @@
 # WORK names. With "-" for the script, the scripts' names come line by line, and the game goes on between them.
 #
 # MODE and MAPS say what the place plays, as in Studio (MODE=hexPvp), and ADMINS=Ana,Bo who may use the game's admin
-# tools. More players come with friend() in a script, each a client of its own.
+# tools. MODE=campaign is a campaign whose owner OWNERS names, on PLANETS, "serpulo" without it. More players come with friend() in a script, each a client of its own.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.

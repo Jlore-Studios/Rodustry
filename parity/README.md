@@ -82,7 +82,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   `killUnit`, `rules`, `runWave`, `bullet`, `areaDamage`, `lightning`, `explosion`, `fire`, `puddle`, `weather`, `reload` (saves the game and
   loads the save, as the server's commands do; the scenario's own units are out of reach of later actions). `unit` is
   the place in the scenario's own units, from 0. In a campaign that goes from sector to sector, also `unlock` (a list of
-  `content`), `save`, `turn` (one of the universe's), `travel` to a sector, and `launch` to one with `resources` from the core.
+  `content`), `save`, `turn` (one of the universe's), `travel` to a sector, `launch` to one with
+  `resources` from the core, and `destination`, the sector that the launch pads send to.
 - A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
   `unit`, `command`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
   `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
@@ -99,6 +100,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
     rules the planet and its difficulty set, the enemy team's among them, and how many tiles have each floor.
   - `journey`: a campaign that goes from sector to sector. The sector's objectives and flags, one number for all its tiles,
     what is unlocked, and each of the planet's sectors with a save: its base, waves, items and what it makes.
+  - `trade`: what each of those sectors launches and where to, and what comes in, each second.
   - `plans`: what each team has queued to be rebuilt, in order.
   - `rand`: the state of `Mathf.rand`. It agrees only when both sides drew the same numbers in the same order, so it
     finds a slip long before anything else shows it. Give it to every scenario.

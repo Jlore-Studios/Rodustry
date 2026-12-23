@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/LandingPad.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the building's field config is configField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the building's field config is configField; the campaign can be the player's own on a server (OwnedCampaign).
 
 -- A pad that receives items other sectors launch to this one: configured
 -- with an item, it calls a pod down whenever the sector's imports of that
@@ -40,6 +40,7 @@ local LiquidBlock = require("../liquid/LiquidBlock")
 local Liquids = require("../../../content/Liquids")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local OwnedCampaign = require("../../../net/OwnedCampaign")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
@@ -491,7 +492,7 @@ function LandingPadBuild.buildConfiguration(self: LandingPadBuild, into: any)
 		self:configure(value)
 	end, block.selectionRows, block.selectionColumns)
 
-	if not Vars.net:client() and not self:isFake() then
+	if not OwnedCampaign.isGuest() and not self:isFake() then
 		into:row()
 
 		into:tableCons(function(t: any)
@@ -500,6 +501,8 @@ function LandingPadBuild.buildConfiguration(self: LandingPadBuild, into: any)
 			t:button(Icon.downOpen, Styles.clearNonei, 40, function()
 				if self.configField == nil or not state:isCampaign() then
 					return
+				elseif OwnedCampaign.ask ~= nil then
+					OwnedCampaign.ask({ type = "redirectExports", build = self })
 				end
 
 				for _, sector in state:getPlanet().sectors do
@@ -537,7 +540,7 @@ function LandingPadBuild.display(self: LandingPadBuild, into: any)
 	(Building :: any).display(self, into)
 
 	local state = Vars.state
-	if not state:isCampaign() or Vars.net:client() or self.team ~= (Vars.player :: any).team or self:isFake() then
+	if not state:isCampaign() or OwnedCampaign.isGuest() or self.team ~= (Vars.player :: any).team or self:isFake() then
 		return
 	end
 

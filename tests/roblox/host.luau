@@ -93,6 +93,7 @@ function host.new(): World
 	local objects = 0
 	world.services = {
 		SoundService = roblox.Instance.new("SoundService"),
+		Lighting = roblox.Instance.new("Lighting"),
 		ReplicatedStorage = {
 			WaitForChild = function(_self: any, name: string): any
 				if world.replicated[name] ~= nil then

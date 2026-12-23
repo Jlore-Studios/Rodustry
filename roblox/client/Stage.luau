@@ -20,6 +20,7 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
 local graphics = arc:WaitForChild("graphics")
 local Appearances = require(rodustry:WaitForChild("view"):WaitForChild("Appearances")) :: any
+local OwnerCampaign = require(rodustry:WaitForChild("view"):WaitForChild("OwnerCampaign")) :: any
 local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
@@ -61,7 +62,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 	return setmetatable({
 		assets = assets,
 		list = list,
-		rig = CameraRig.new(camera),
+		rig = CameraRig.new(camera, parent),
 		sprites = nil :: SpriteFrame.SpriteFrame?,
 		view = nil :: WorldView.WorldView?,
 		images = WorldView.pictures(assets),
@@ -122,6 +123,9 @@ function Stage.game(self: Stage)
 	if self.heard ~= Vars.netClient then
 		self.heard = Vars.netClient
 		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient) else nil
+		if Vars.netClient ~= nil then
+			OwnerCampaign.listen(Vars.netClient)
+		end
 	end
 	if self.appearances ~= nil then
 		self.appearances:update()

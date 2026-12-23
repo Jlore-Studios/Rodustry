@@ -553,6 +553,40 @@ digest.METRICS = {
 			sectors = sectors,
 		}
 	end,
+	trade = function()
+		local sectors = {}
+		for _, s in Vars.state:getPlanet().sectors do
+			if s.save == nil then
+				continue
+			end
+			local info = s.info
+			local function means(stats: any): { [string]: number }
+				local out = {}
+				stats:each(function(item: any, stat: any)
+					if stat.mean ~= 0 then
+						out[item.name] = stat.mean
+					end
+				end)
+				return out
+			end
+			local rates: { [string]: number } = {}
+			if info.importRateCache ~= nil then
+				for _, item in Vars.content:items() do
+					local rate = info.importRateCache[item.id + 1]
+					if rate ~= 0 then
+						rates[item.name] = rate
+					end
+				end
+			end
+			sectors[tostring(s.id)] = {
+				destination = if info.destination == nil then nil else info.destination.id,
+				exports = means(info.export),
+				imports = means(info.imports),
+				rates = rates,
+			}
+		end
+		return sectors
+	end,
 	campaign = function()
 		local state = Vars.state
 		local rules, info = state.rules, state.rules.sector.info

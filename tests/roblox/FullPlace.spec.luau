@@ -79,7 +79,7 @@ return keep({ Core, Vars }, {
 
 	["so does one that plays Hex PvP"] = function()
 		local sent = run("hexPvp", 60).sent
-		assert.truthy(sent.setHudTextReliable ~= nil and sent.infoToast ~= nil and sent.infoMessage ~= nil)
+		assert.truthy(sent.setRule ~= nil and sent.infoToast ~= nil and sent.infoMessage ~= nil)
 	end,
 
 	["so does one that plays Tower Defense"] = function()

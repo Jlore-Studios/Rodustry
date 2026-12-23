@@ -221,7 +221,13 @@ kept = world:saveCampaign()
 | `accelerate` | `build` (an interplanetary accelerator that is ready), `sector`: launches its core with the items in it, and goes there at once |
 | `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
 | `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
+| `sectorIcon` | `sector` (one that was played), `icon?`: what upstream's planet map shows it by, one of upstream's icons (`"star"`) or some content that is unlocked (`{ block = "duo" }`); none if nil. |
 | `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
+
+An owner with a client is sent, beside upstream's packets, what the campaign holds, once they are in and then as it
+changes: `clientBinaryPacketReliable` of the type `"rodustry-campaign"` (`src/net/CampaignNews.luau`). With
+`src/view/OwnerCampaign.luau`, which the demo place's client has, upstream's tech tree, planet map, rules and launch pads
+show it, and send these intents. Nobody else is sent any.
 
 `playSector` changes the sector at once, as `startRound` does the round: whoever has a client is sent the new one and is back
 with `connectConfirm`. The sector that is left is saved, and goes on as upstream's do that nobody plays: it produces, exports
@@ -711,7 +717,7 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 | `straight` | `true`: a player whose game has loaded goes into the world at once and doesn't see the main menu. |
 | `onLeave(player)` | Hears a player who is done here, so that you send them elsewhere (`TeleportAsync`, say). They are out of the world by then, and see "Leaving..." instead of the main menu. |
 | `menu` | The entries of the main menu, a list of names: `"campaign"`, `"join"`, `"custom"`, `"load"`, `"schematics"`, `"database"`, `"about"`, `"editor"`, `"mods"`, `"settings"`, `"quit"`. The game's order counts, not the list's. All, if nil. |
-| `paused` | The entries of the menu in the server's world (Escape), besides Back: `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"quit"`. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. All, if nil. |
+| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"quit"`. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. All, if nil. |
 
 - `onLeave` hears who chose Quit, in the world or in the main menu, and who was let out (`letOut`, a kick, `mayEnter`, `stop`) once they
   have read why. It hears nobody who only leaves the place: that is Roblox's `PlayerRemoving`. Nor does it hear who leaves a game

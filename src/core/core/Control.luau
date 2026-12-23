@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Control.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the package-private playSector has a name of its own.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the package-private playSector has a name of its own; the campaign can be the player's own on a server (OwnedCampaign).
 
 -- Control module.
 -- Handles all input, saving and keybinds.
@@ -39,6 +39,7 @@ local Music = require("../arc/audio/Music") :: any
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local Objectives = require("../game/Objectives") :: any
+local OwnedCampaign = require("../net/OwnedCampaign")
 local Player = require("../entities/Player") :: any
 local PowerGraph = require("../world/blocks/power/PowerGraph") :: any
 local SaveIO = require("../io/SaveIO")
@@ -261,7 +262,12 @@ local function listen(self: Control)
 			self:checkAutoUnlocks()
 		end)
 
-		if not Vars.net:client() and e.sector.preset ~= nil and e.sector.preset.isLastSector and e.initialCapture then
+		if
+			not OwnedCampaign.isGuest()
+			and e.sector.preset ~= nil
+			and e.sector.preset.isLastSector
+			and e.initialCapture
+		then
 			Time.run(60 * 2, function()
 				Vars.ui.campaignComplete:showPlanet(e.sector.planet)
 			end)
