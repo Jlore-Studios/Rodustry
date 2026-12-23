@@ -71,14 +71,16 @@ Pathfinder.maxCosts = 8
 export type PathCost = (team: number, tile: number) -> number
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
+local Vars_: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if Vars_ == nil then
+		Vars_ = (require :: any)("../Vars")
+	end
+	return Vars_
 end
 
--- net.client(): never true on the core's own games, which have no net.
 local function isClient(): boolean
-	local net = vars().net
-	return net ~= nil and net:client()
+	return vars().net:client()
 end
 
 -- PathTile: a copy of the tile data pathfinding reads, in one int.

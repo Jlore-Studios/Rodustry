@@ -6,8 +6,6 @@
 local Pending = {}
 
 local names = {
-	-- ai/ControlPathfinder: the pathfinding lane
-	ControlPathfinder = true,
 	-- mindustry.gen.Call, which runs InputHandler's remote methods: the ui and mod lanes
 	Call = true,
 }

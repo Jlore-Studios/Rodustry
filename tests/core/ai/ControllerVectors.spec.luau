@@ -30,6 +30,7 @@ local Building = require("../../../src/core/entities/Building")
 local CargoAI = require("../../../src/core/ai/types/CargoAI")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
+local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local CoreBlock = require("../../../src/core/world/blocks/storage/CoreBlock")
 local DefenderAI = require("../../../src/core/ai/types/DefenderAI")
 local EventType = require("../../../src/core/game/EventType")
@@ -54,6 +55,7 @@ local MinerAI = require("../../../src/core/ai/types/MinerAI")
 local MissileAI = require("../../../src/core/ai/types/MissileAI")
 local Num = require("../../../src/core/java/Num")
 local Pending = require("../../../src/core/ai/Pending")
+local Pathfinder = require("../../../src/core/ai/Pathfinder")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
 local Position = require("../../../src/core/arc/math/geom/Position")
 local PrebuildAI = require("../../../src/core/ai/types/PrebuildAI")
@@ -146,7 +148,6 @@ end
 
 -- The case at hand.
 local pass = 0
-local near = false
 local units: { any } = {}
 local builds: { any } = {}
 local players: { any } = {}
@@ -492,13 +493,12 @@ end
 
 local CoreProbe, TurretProbe, ConstructProbe = buildClass(), buildClass(), buildClass()
 
-local ControlPathfinder = {
-	costIdLegs = 2,
-	isNearObstacle = function(unit: any): boolean
-		-- the cases' map has no water, so a naval unit is always near something it can't cross
-		return near or unit.type.name == "risso" or unit.type.name == "retusa"
-	end,
-}
+-- What decides whether a raycast hits something: on a map of no size it does at once, and elsewhere the only obstacle is
+-- the water the map lacks, for a naval unit.
+local function obstacles(near: boolean)
+	Pathfinder.wwidth = if near then 0 else size
+	Pathfinder.wheight = if near then 0 else size
+end
 
 -- InputHandler's remote methods, which Call runs in place in a local game.
 local Call: any = {}
@@ -651,7 +651,7 @@ function indexer.findClosestWallOre(_self: any, a: any, b: any, c: any): any
 	return Vars.world:tile((Num.toInt(f32(x / 8)) - pass) % size, (Num.toInt(f32(y / 8)) - item.id) % size)
 end
 
-local pathfinder: any = {}
+local pathfinder: any = { tiles = buffer.create(size * size * 4) }
 function pathfinder.getField(_self: any, team: any, cost: number, kind: number): any
 	return {
 		getNextTileInt = function(_: any, from: any, avoidance: number): any
@@ -1102,7 +1102,7 @@ local function step(rand: any)
 		local tile = if one(1) then builds[10].tile else at(rand)
 		builder.plans:addLast(BuildPlan.new(tile.x, tile.y, 0, Blocks.conveyor))
 	end
-	near = one(2)
+	obstacles(one(2))
 	updateTeams()
 	-- the tree nearbyCheck searches, and how far each unit moved, for Predict
 	Groups.unit:updatePhysics()
@@ -1706,6 +1706,7 @@ local function withGame(body: () -> ())
 		{ BaseTurret, "BaseTurretBuild", TurretProbe },
 	}
 	local before = {}
+	local wide, high = Pathfinder.wwidth, Pathfinder.wheight
 	local realPlayers, realUnits = Groups.player, Groups.unit
 	-- the tiles a block bigger than one would cover, which wait for the world lane
 	local realLinked = Tile.getLinkedTilesAs;
@@ -1738,7 +1739,6 @@ local function withGame(body: () -> ())
 		rawset(class[1], class[2], class[3])
 	end
 	local pending: { [string]: any } = {
-		ControlPathfinder = ControlPathfinder,
 		Call = Call,
 	}
 	for name, module in pending do
@@ -1754,7 +1754,8 @@ local function withGame(body: () -> ())
 	for name in pending do
 		Pending.provide(name, nil)
 	end
-	Groups.player, Groups.unit = realPlayers, realUnits;
+	Groups.player, Groups.unit = realPlayers, realUnits
+	Pathfinder.wwidth, Pathfinder.wheight = wide, high;
 	(Build :: any).checkNoUnitOverlap = realOverlap;
 	(Tile :: any).getLinkedTilesAs = realLinked
 	for i, class in classes do
@@ -1787,6 +1788,7 @@ local function setTypes(types: { [string]: { [string]: any } })
 				unitType[field] = value
 			end
 		end
+		unitType.pathCost = ControlPathfinder.costTypes:get(unitType.pathCostId)
 	end
 end
 
