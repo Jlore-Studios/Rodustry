@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/MapInfoDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the dialog of the rules.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A map's name, description and author, and buttons for the dialogs of what else it has.
---
--- Partial (port/status.json): CustomRulesDialog isn't ported, so "@editor.rules" errors.
 local BaseDialog: any = require("../ui/dialogs/BaseDialog")
 local Class = require("../java/Class")
+local CustomRulesDialog: any = require("../ui/dialogs/CustomRulesDialog")
 local GenerateFilter = require("../maps/filters/GenerateFilter")
 local Icon = require("../gen/Icon")
 local JsonIO = require("../io/JsonIO")
@@ -16,6 +15,7 @@ local MapLocales: any = require("../type/MapLocales")
 local MapLocalesDialog: any = require("./MapLocalesDialog")
 local MapObjectivesDialog: any = require("./MapObjectivesDialog")
 local MapProcessorsDialog: any = require("./MapProcessorsDialog")
+local Rules = require("../game/Rules")
 local Styles = require("../ui/Styles")
 local Tex = require("../gen/Tex")
 local Throwable = require("../java/Throwable")
@@ -27,10 +27,6 @@ MapInfoDialog.__index = MapInfoDialog
 MapInfoDialog.__newindex = BaseDialog.__newindex
 
 export type MapInfoDialog = any
-
-local function notPorted(what: string): never
-	return error(`MapInfoDialog: not yet ported ({what})`, 0)
-end
 
 local function setup(self: any)
 	self.cont:clear()
@@ -79,7 +75,11 @@ local function setup(self: any)
 				local style = Styles.flatt
 
 				r:button("@editor.rules", Icon.list, style, function()
-					notPorted("CustomRulesDialog")
+					self.ruleInfo:showRules(Vars.state.rules, function()
+						Vars.state.rules = Rules.new()
+						return Vars.state.rules
+					end)
+					self:hide()
 				end):marginLeft(10)
 
 				r:button("@editor.waves", Icon.units, style, function()
@@ -160,6 +160,7 @@ function MapInfoDialog.construct(self: any)
 	BaseDialog.construct(self, "@editor.mapinfo")
 	self.waveInfo = WaveInfoDialog.new()
 	self.generate = MapGenerateDialog.new(false)
+	self.ruleInfo = CustomRulesDialog.new()
 	self.objectives = MapObjectivesDialog.new()
 	self.locales = MapLocalesDialog.new()
 	self.processors = MapProcessorsDialog.new()

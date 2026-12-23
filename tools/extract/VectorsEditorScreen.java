@@ -37,6 +37,7 @@ import mindustry.io.*;
 import mindustry.maps.*;
 import mindustry.maps.Map;
 import mindustry.type.*;
+import mindustry.ui.dialogs.*;
 import mindustry.ui.*;
 import mindustry.ui.FileChooser.*;
 import mindustry.world.*;
@@ -100,8 +101,13 @@ public class VectorsEditorScreen{
             // 1 has where the enemy comes from, and 2 two teams
             if(saved == 1) map.spawns = 1;
             if(saved == 2) map.teams.addAll(1, 2);
+            map.texture = texture();
             return map;
         }
+    }
+
+    static class SomeCustom extends CustomGameDialog{
+        @Override public void hide(){ told.append("custom "); }
     }
 
     static class SomeScreenLogic extends Logic{
@@ -422,6 +428,8 @@ public class VectorsEditorScreen{
         // played, as the map lets it be; a phone's screen
         for(int map = 0; map < 3; map++) s.addAll("map", map, "mods", 2, "icon", 0, "act", 0.5, "choice", 7).addAll(CLOSED).addAll("state", 0, "show", 0, "act", 0.1, "small", 0, "tag", 0);
         s.addAll("tag", 6, "icon", 0, "act", 0.5, "choice", 7, "act", 0.5, "back", 0).addAll(CLOSED).addAll("mods", 0, "landscape", 1, "hide", 0).addAll(CLOSED).addAll("show", 0, "landscape", 0);
+        // without shift, how to play is asked first
+        for(int map = 0; map < 2; map++) s.addAll("tag", 0, "map", map, "icon", 0, "act", 0.5, "choice", 7, "act", 1, "act", 0, "act", 0, "draw", 0, "choice", 7, "state", 0).addAll(CLOSED).addAll("state", 0, "show", 0, "act", 0.1, "small", 0);
         return screened(s.toArray(Object.class));
     }
 
@@ -486,12 +494,23 @@ public class VectorsEditorScreen{
         c.ops.put("filters", v -> Vars.editor.tags.put("genfilters", "[{class:NoiseFilter,floor:sand,seed:5}]"));
         c.ops.put("objective", v -> Vars.state.rules.objectives.all.add(new FlagObjective()));
         c.ops.put("objectives", v -> told.append(Vars.state.rules.objectives.all.size).append(' '));
+        Rules[] rules = {null};
+        c.ops.put("winning", v -> {
+            if(v == 0){
+                rules[0] = Vars.state.rules;
+                rules[0].winWave = 7;
+            }else{
+                told.append(rules[0].winWave).append(' ').append(Vars.state.rules == rules[0]).append(' ').append(Vars.state.rules.winWave).append(' ');
+            }
+        });
         Seq<Object> s = Seq.with("show", 0, "act", 0.5, "draw", 0, "tags", 0, "write", 1, "write", 102, "write", 202, "tags", 0, "act", 0.1, "draw", 0);
         // waves, objectives, filters, texts, processors and assets
         for(int i : new int[]{1, 2, 3, 4, 5, 6}) s.addAll("choice", i, "act", 0.1, "act", 1, "act", 0, "act", 0, "back", 0).addAll(CLOSED).addAll("tags", 0, "show", 0, "act", 0.5);
         s.addAll("filters", 0, "choice", 3, "act", 0.1, "act", 1, "act", 0, "act", 0, "back", 0).addAll(CLOSED).addAll("tags", 0);
         for(int i = 0; i < 2; i++) s.addAll("locales", i, "show", 0, "act", 0.5, "choice", 4).addAll(CLOSED).addAll("back", 0).addAll(CLOSED).addAll("tags", 0);
         s.addAll("objective", 0, "show", 0, "act", 0.5, "choice", 2).addAll(CLOSED).addAll("back", 0).addAll(CLOSED).addAll("objectives", 0, "back", 0);
+        // the rules, and new ones in their place
+        s.addAll(CLOSED).addAll("winning", 0, "show", 0, "act", 0.5, "choice", 0, "act", 1, "act", 0, "act", 0, "winning", 1, "choice", 89, "act", 0.5, "choice", 2, "act", 1, "act", 0, "act", 0, "winning", 1, "back", 0).addAll(CLOSED);
         c.steps = s.toArray(Object.class);
         return c;
     }
@@ -529,6 +548,7 @@ public class VectorsEditorScreen{
         acting(() -> {
             Vars.ui = unmade(SomeScreenUI.class);
             Vars.ui.picker = unmade(SomePicker.class);
+            Vars.ui.custom = unmade(SomeCustom.class);
             Vars.ui.consolefrag = unmade(mindustry.ui.fragments.ConsoleFragment.class);
             Core.input = new SomeKeys();
             Vars.world = new SomeEditorWorld();

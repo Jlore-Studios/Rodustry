@@ -391,7 +391,16 @@ local function screenSteps(): { [string]: (number) -> () }
 end
 
 local function infoSteps(): { [string]: (number) -> () }
+	local rules: any
 	return {
+		winning = function(v)
+			if v == 0 then
+				rules = Vars.state.rules
+				rules.winWave = 7
+			else
+				tell(rules.winWave, Vars.state.rules == rules, Vars.state.rules.winWave)
+			end
+		end,
 		show = function()
 			info:show()
 		end,
@@ -420,6 +429,11 @@ local function hosts()
 			tell("exception", a, said(b))
 		end
 	end
+	ui.custom = {
+		hide = function()
+			tell("custom")
+		end,
+	}
 	ui.consolefrag = {
 		shown = function()
 			return false
@@ -467,6 +481,7 @@ local function hosts()
 		elseif saved == 2 then
 			map.teams:addAll({ 1, 2 })
 		end
+		map.texture = Texture.new("map", 40, 40)
 		return map
 	end
 	Vars.maps = maps

@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/MapEditorDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the dialog that picks how to playtest.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field pane is paneField.
 
 -- The map editor's screen: its tools, teams and brush on the left, the map in the middle, the blocks on the right, and
 -- its menu.
---
--- Partial (port/status.json): MapPlayDialog isn't ported, so playtesting without shift errors once the map is saved.
 --
 -- The translation:
 --   - Table has a method pane, so the field is paneField.
@@ -42,6 +40,7 @@ local MapGenerateDialog: any = require("./MapGenerateDialog")
 local MapInfoDialog: any = require("./MapInfoDialog")
 local MapIO = require("../io/MapIO")
 local MapLoadDialog: any = require("./MapLoadDialog")
+local MapPlayDialog: any = require("../ui/dialogs/MapPlayDialog")
 local MapResizeDialog: any = require("./MapResizeDialog")
 local MapView: any = require("./MapView")
 local Mathf = require("../arc/math/Mathf")
@@ -80,10 +79,6 @@ MapEditorDialog.__newindex = Dialog.__newindex
 export type MapEditorDialog = any
 
 type Argument = { name: string, description: string, icon: any, listener: () -> () }
-
-local function notPorted(what: string): never
-	return error(`MapEditorDialog: not yet ported ({what})`, 0)
-end
 
 -- What a pcall caught, unless it's a path the port lacks, which must not pass for a failed read.
 local function caught(thrown: any): any
@@ -210,7 +205,10 @@ local function playtest(self: any)
 				true
 			)
 		else
-			notPorted("MapPlayDialog")
+			self.playtestDialog.playListener = function()
+				self:hide()
+			end
+			self.playtestDialog:showMap(map, true)
 		end
 	end
 end
@@ -492,6 +490,7 @@ function MapEditorDialog.construct(self: any)
 	self.infoDialog = MapInfoDialog.new()
 	self.generateDialog = MapGenerateDialog.new(true)
 	self.sectorGenDialog = SectorGenerateDialog.new()
+	self.playtestDialog = MapPlayDialog.new()
 
 	local menu = BaseDialog.new("@menu")
 	self.menu = menu
