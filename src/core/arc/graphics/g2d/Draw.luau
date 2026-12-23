@@ -65,6 +65,8 @@ function Draw.batch(nextBatch: any, run: (() -> ())?)
 	prev:flush()
 
 	Core.batch = nextBatch
+	-- The port's: where a batch without a list of its own sends its steps (g3d/PlaneBatch3D).
+	nextBatch.outer = prev
 
 	run()
 
