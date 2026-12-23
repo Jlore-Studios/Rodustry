@@ -1,0 +1,725 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The renderer's pure half (roblox/client/render): quads as shapes, the levels that keep the drawing order, and
+-- SpriteFrame, which draws real draw lists through a backend that notes what it is told.
+
+local assert = require("../assert")
+local drawn = require("../drawn")
+local Core = require("../../src/core/arc/Core")
+local Color = require("../../src/core/arc/graphics/Color")
+local Draw = require("../../src/core/arc/graphics/g2d/Draw")
+local Fill = require("../../src/core/arc/graphics/g2d/Fill")
+local Levels = require("../../roblox/client/render/Levels")
+local Num = require("../../src/core/java/Num")
+local Lines = require("../../src/core/arc/graphics/g2d/Lines")
+local Rand = require("../../src/core/arc/math/Rand")
+local Shapes = require("../../roblox/client/render/Shapes")
+local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
+local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
+
+-- A backend that keeps each sprite's state and counts the calls.
+local function newBackend(): any
+	local backend: any = { sprites = {}, calls = {} }
+	local function count(name: string)
+		backend.calls[name] = (backend.calls[name] or 0) + 1
+	end
+	function backend.create(_self: any, look: any): any
+		count("create")
+		local sprite = { look = look, shown = false, alive = true, flipX = false, flipY = false }
+		table.insert(backend.sprites, sprite)
+		return sprite
+	end
+	function backend.setSize(_self: any, sprite: any, width: number, height: number)
+		count("size")
+		sprite.width, sprite.height = width, height
+	end
+	function backend.setFlip(_self: any, sprite: any, x: boolean, y: boolean)
+		count("flip")
+		sprite.flipX, sprite.flipY = x, y
+	end
+	function backend.setColor(_self: any, sprite: any, r: number, g: number, b: number, a: number)
+		count("color")
+		sprite.r, sprite.g, sprite.b, sprite.a = r, g, b, a
+	end
+	function backend.move(_self: any, sprites: { any }, placements: { number }, n: number)
+		count("move")
+		backend.calls.moved = (backend.calls.moved or 0) + n
+		for i = 1, n do
+			local s, at = sprites[i], (i - 1) * 4
+			s.shown = true
+			s.x, s.y, s.level, s.rotation = table.unpack(placements, at + 1, at + 4)
+		end
+	end
+	function backend.hide(_self: any, sprite: any)
+		count("hide")
+		sprite.shown = false
+	end
+	function backend.destroy(_self: any, sprite: any)
+		count("destroy")
+		assert.truthy(sprite.alive, "destroyed twice")
+		sprite.alive, sprite.shown = false, false
+	end
+	function backend.visible(): { any }
+		local out = {}
+		for _, sprite in backend.sprites do
+			if sprite.shown then
+				table.insert(out, sprite)
+			end
+		end
+		return out
+	end
+	return backend
+end
+
+local function frame(list: any, sprites: any, draw: () -> (), far: number?)
+	local reach = far or 1000
+	list:begin()
+	Draw.reset()
+	draw()
+	list:finish()
+	sprites:show(list, -reach, -reach, reach, reach)
+end
+
+local function setup(): (any, any, any)
+	local list = drawn.setup()
+	local backend = newBackend()
+	return list, SpriteFrame.new(backend), backend
+end
+
+local function cleanup()
+	local core: any = Core
+	core.batch, core.camera, core.atlas = nil, nil, nil
+end
+
+-- The area of what a list of right triangles covers, and whether a point is in one of them.
+local function inside(t: Shapes.RightTriangle, x: number, y: number): boolean
+	local angle = math.rad(-t.rotation)
+	local dx, dy = x - t.x, y - t.y
+	local lx = (dx * math.cos(angle) - dy * math.sin(angle)) / t.width + 0.5
+	local ly = (dx * math.sin(angle) + dy * math.cos(angle)) / t.height + 0.5
+	if t.flipped then
+		ly = 1 - ly
+	end
+	-- Below the diagonal from the bottom left to the top right.
+	return ly >= 0 and lx <= 1 and ly <= lx
+end
+
+return {
+	["a quad's rectangle has its corners"] = function()
+		local rand = Rand.new(5)
+		for _ = 1, 200 do
+			local x, y = rand:random(-50, 50), rand:random(-50, 50)
+			local w, h, turn = rand:random(0.5, 30), rand:random(0.5, 30), rand:random(-180, 180)
+			local mirrored = rand:chance(0.5)
+			local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+			local corners = {}
+			for _, c in { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } } do
+				local lx, ly = c[1] * w / 2, c[2] * h / 2 * (if mirrored then -1 else 1)
+				table.insert(corners, x + lx * cos - ly * sin)
+				table.insert(corners, y + lx * sin + ly * cos)
+			end
+			local rect = Shapes.rect(table.unpack(corners :: any)) :: any
+			assert.near(rect.x, x, 1e-6)
+			assert.near(rect.y, y, 1e-6)
+			assert.near(rect.width, w, 1e-6)
+			assert.near(rect.height, h, 1e-6)
+			assert.near((rect.rotation - turn + 180) % 360 - 180, 0, 1e-6)
+			assert.equal(rect.flipped, mirrored)
+			-- Moving one corner breaks it.
+			corners[5] += 1
+			assert.equal(Shapes.rect(table.unpack(corners :: any)), nil)
+		end
+		-- A parallelogram, and a rectangle with no width or no height.
+		assert.equal(Shapes.rect(0, 0, 3, 10, 13, 10, 10, 0), nil)
+		assert.equal(Shapes.rect(0, 0, 0, 10, 0, 10, 0, 0), nil)
+		assert.equal(Shapes.rect(0, 0, 0, 0, 10, 0, 10, 0), nil)
+	end,
+
+	["right triangles cover exactly their triangle"] = function()
+		local rand = Rand.new(9)
+		for n = 1, 60 do
+			local p = {}
+			for i = 1, 6 do
+				p[i] = rand:random(-20, 20)
+			end
+			local x1, y1, x2, y2, x3, y3 = table.unpack(p)
+			local double = (x2 - x1) * (y3 - y1) - (x3 - x1) * (y2 - y1)
+			if math.abs(double) < 20 then
+				continue
+			end
+			local out = {}
+			Shapes.triangle(out, x1, y1, x2, y2, x3, y3)
+			assert.truthy(#out == 1 or #out == 2)
+			local area = 0
+			for _, t in out do
+				area += t.width * t.height / 2
+			end
+			assert.near(area, math.abs(double) / 2, 1e-6)
+			for _ = 1, 40 do
+				-- A point in the triangle or around it, by its weights, off the edges.
+				local a, b = rand:random(-0.4, 1.2), rand:random(-0.4, 1.2)
+				local c = 1 - a - b
+				if math.min(math.abs(a), math.abs(b), math.abs(c)) < 0.001 then
+					continue
+				end
+				local x, y = a * x1 + b * x2 + c * x3, a * y1 + b * y2 + c * y3
+				local covered = false
+				for _, t in out do
+					covered = covered or inside(t, x, y)
+				end
+				assert.equal(covered, a > 0 and b > 0 and c > 0, `triangle {n}`)
+			end
+		end
+		-- One with no area gives none, and one with a right angle on its base only itself.
+		local none = {}
+		Shapes.triangle(none, 1, 1, 1, 1, 1, 1)
+		Shapes.triangle(none, 0, 0, 5, 5, 10, 10)
+		assert.equal(#none, 0)
+		local two = {}
+		Shapes.quad(two, 0, 0, 0, 10, 10, 10, 10, 0)
+		local area = 0
+		for _, t in two do
+			area += t.width * t.height / 2
+		end
+		assert.near(area, 100, 1e-6)
+	end,
+
+	["levels put a sprite above what it touches, and leave the rest low"] = function()
+		local levels = Levels.new()
+		assert.equal(levels:place(4, 4, 8, 8, 0), 1)
+		-- The tile next to it, edge to edge.
+		assert.equal(levels:place(12, 4, 8, 8, 0), 1)
+		assert.equal(levels:place(4, 12, 8, 8, 0), 1)
+		-- Across the two.
+		assert.equal(levels:place(8, 4, 8, 8, 0), 2)
+		assert.equal(levels:place(12, 4, 8, 8, 0), 3)
+		assert.equal(levels:place(4, 12, 8, 8, 0), 2)
+		-- Turned an eighth, a tile's sprite reaches over its neighbors, on every side.
+		assert.equal(levels:place(100, 100, 8, 8, 0), 1)
+		assert.equal(levels:place(92, 108, 8, 8, 0), 1)
+		assert.equal(levels:place(100, 100, 8, 8, 45), 2)
+		assert.equal(levels:place(92, 108, 8, 8, 0), 3)
+		-- A line is long one way only, turned a quarter the other.
+		assert.equal(levels:place(-100, -100, 40, 1, 90), 1)
+		assert.equal(levels:place(-100, -116, 1, 1, 0), 2)
+		assert.equal(levels:place(-116, -100, 1, 1, 0), 1)
+		-- Something over the whole screen is above everything, and everything after is above it.
+		assert.equal(levels:place(0, 0, 4000, 4000, 0), 4)
+		assert.equal(levels:place(-500, 500, 8, 8, 0), 5)
+		levels:clear()
+		assert.equal(levels:place(-500, 500, 8, 8, 0), 1)
+		-- No size still has a place.
+		assert.equal(levels:place(-500, 500, 0, 0, 0), 2)
+	end,
+
+	["a draw list's sprites and lines show where they are drawn, in color"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			Draw.color(1, 0.5, 0.25, 0.5)
+			Draw.rect("plain", 20, 30, 16, 8, 30)
+			Draw.color()
+			Draw.mixcol(Color.new(0, 1, 0, 1), 1)
+			Draw.rect("wide", -20, 30, -16, 8)
+			Draw.mixcol()
+			Lines.stroke(2)
+			Lines.line(0, 0, 0, 10, false)
+			Fill.tri(100, 0, 110, 0, 100, 10)
+		end)
+		local seen = backend.visible()
+		assert.equal(seen[1].look.image, "plain")
+		assert.equal(seen[1].look.kind, "image")
+		assert.near(seen[1].x, 20, 1e-3)
+		assert.near(seen[1].y, 30, 1e-3)
+		assert.near(seen[1].width, 16, 1e-3)
+		assert.near(seen[1].height, 8, 1e-3)
+		assert.near(seen[1].rotation, 30, 1e-3)
+		assert.near(seen[1].r, 1, 0.003)
+		assert.near(seen[1].g, 0.5, 0.003)
+		assert.near(seen[1].b, 0.25, 0.003)
+		assert.near(seen[1].a, 0.5, 0.005)
+		-- Flipped by a negative width, and tinted by the color mixed in.
+		assert.equal(seen[2].look.image, "wide")
+		assert.equal(seen[2].flipX, true)
+		assert.equal(seen[2].flipY, false)
+		assert.near(seen[2].width, 16, 1e-3)
+		assert.near(seen[2].r, 0, 0.01)
+		assert.near(seen[2].g, 1, 0.01)
+		assert.near(seen[2].a, 1, 0.001)
+		-- The line is a plain rectangle, 10 long and 2 wide, and the triangle one or two wedges.
+		assert.equal(seen[3].look.kind, "rect")
+		assert.near(seen[3].x, 0, 1e-3)
+		assert.near(seen[3].y, 5, 1e-3)
+		assert.near(math.max(seen[3].width, seen[3].height), 10, 1e-3)
+		assert.near(math.min(seen[3].width, seen[3].height), 2, 1e-3)
+		assert.equal(seen[4].look.kind, "triangle")
+		local area = 0
+		for i = 4, #seen do
+			area += seen[i].width * seen[i].height / 2
+		end
+		assert.near(area, 50, 1e-2)
+		cleanup()
+	end,
+
+	["a frame like the last sends nothing, and one that differs sends the difference"] = function()
+		local list, sprites, backend = setup()
+		local x, extra = 0, false
+		local function draw()
+			for i = 1, 5 do
+				Draw.rect("plain", i * 40, 0)
+			end
+			Draw.color(Color.new(1, 0, 0, 1))
+			Draw.rect("wide", x, 100)
+			if extra then
+				Draw.rect("wide", 0, 200)
+			end
+		end
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.create, 6)
+		assert.equal(backend.calls.moved, 6)
+		backend.calls = {}
+		frame(list, sprites, draw)
+		assert.equal(next(backend.calls), nil)
+		-- One moved, by enough to see.
+		x = 0.001
+		frame(list, sprites, draw)
+		assert.equal(next(backend.calls), nil)
+		x = 5
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.moved, 1)
+		assert.equal(backend.calls.color, nil)
+		-- One more, then gone, then back: the sprite is kept.
+		extra = true
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.create, 1)
+		extra = false
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.hide, 1)
+		assert.equal(#backend.visible(), 6)
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.hide, 1)
+		extra = true
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.create, 1)
+		assert.equal(#backend.visible(), 7)
+		-- Unused for long enough, it goes.
+		sprites.keep = 3
+		extra = false
+		for _ = 1, 3 do
+			frame(list, sprites, draw)
+		end
+		assert.equal(backend.calls.destroy, nil)
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.destroy, 1)
+		extra = true
+		frame(list, sprites, draw)
+		assert.equal(backend.calls.create, 2)
+		sprites:destroy()
+		assert.equal(backend.calls.destroy, 8)
+		cleanup()
+	end,
+
+	["plain shapes have no flip, a turn is from 0 to 360, and a color from a texture is a plain shape"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			Draw.rect("white", 0, 0, -8, -8, -20)
+			-- Its corners run the other way around.
+			Fill.quad(50, 0, 60, 0, 60, 10, 50, 10)
+			Draw.rect("plain", 100, 0, 8, 8, -20)
+			local texture = Core.atlas:find("wide").texture
+			local function sliver(x: number, u: number, v: number, u2: number, v2: number)
+				local region = TextureRegion.new(texture, u, v, u2, v2)
+				Fill.quad(region, x, 10, x, 0, x + 10, 0, x + 10, 10)
+			end
+			sliver(150, 0.5, 0, 0.5, 1)
+			sliver(170, 0, 0.5, 1, 0.5)
+			Fill.tri(200, 0, 220, 0, 205, 10)
+		end)
+		local kinds = {}
+		for _, sprite in backend.visible() do
+			assert.equal(sprite.flipX, false)
+			assert.truthy(not sprite.flipY or sprite.look.kind == "triangle")
+			table.insert(kinds, sprite.look.kind)
+			assert.truthy(sprite.rotation >= 0 and sprite.rotation < 360)
+			if sprite.x < 40 or sprite.look.kind == "image" then
+				assert.near(sprite.rotation, 340, 1e-3)
+			end
+		end
+		assert.equal(table.concat(kinds, " "), "rect rect image rect rect triangle triangle")
+		-- Triangles turned any way are too, and none is mirrored left to right.
+		frame(list, sprites, function()
+			for turn = 0, 330, 30 do
+				local a, b = math.rad(turn), math.rad(turn + 100)
+				Fill.tri(0, 0, math.cos(a) * 20, math.sin(a) * 20, math.cos(b) * 9, math.sin(b) * 9)
+			end
+		end)
+		for _, sprite in backend.visible() do
+			assert.equal(sprite.flipX, false)
+			assert.truthy(sprite.rotation >= 0 and sprite.rotation < 360)
+		end
+		cleanup()
+	end,
+
+	["what is clear, broken or off the screen isn't shown"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			Draw.rect("plain", 50, 0) -- on the edge
+			Draw.rect("plain", 200, 0)
+			Draw.rect("plain", -200, 0)
+			Draw.rect("plain", 0, 200)
+			Draw.rect("plain", 0, -200)
+			Draw.rect("plain", 0 / 0, 0)
+			Draw.rect("plain", 0, 0, 0, 8)
+			Lines.line(200, 0, 210, 0)
+			Fill.quad(0, 0 / 0, 0, 10, 10, 10, 10, 0)
+			Fill.quad(0 / 0, 0, 0, 10, 10, 10, 10, 0)
+			Draw.alpha(0)
+			Draw.rect("plain", 0, 0)
+			Lines.line(0, 0, 10, 0)
+		end, 50)
+		assert.equal(#backend.visible(), 1)
+		assert.equal(backend.visible()[1].x, 50)
+		cleanup()
+	end,
+
+	["sprites that overlap keep their order, whatever their looks"] = function()
+		local list, sprites, backend = setup()
+		local rand = Rand.new(3)
+		-- The list's own order, by the center each command has: every pair that overlaps must be higher when later.
+		local placed: { { number } } = {}
+		frame(list, sprites, function()
+			list:setSort(true)
+			for i = 1, 200 do
+				Draw.z(rand:randomInt(1, 4))
+				local name = if i % 3 == 0 then "plain" elseif i % 3 == 1 then "wide" else "half"
+				Draw.rect(name, rand:random(-60, 60), rand:random(-60, 60), 12, 9, rand:random(0, 360))
+			end
+			Draw.flush()
+			list:setSort(false)
+		end)
+		for i = 0, list.count - 1 do
+			if list:kind(i) == list.SPRITE then
+				local x, y = list:rect(i)
+				table.insert(placed, { x, y })
+			end
+		end
+		assert.equal(#placed, 200)
+		local levelAt: { [string]: number } = {}
+		for _, sprite in backend.visible() do
+			levelAt[string.format("%.2f %.2f", sprite.x, sprite.y)] = sprite.level
+		end
+		local overlaps = 0
+		for i, a in placed do
+			for j = i + 1, #placed do
+				local b = placed[j]
+				if math.abs(a[1] - b[1]) < 6 and math.abs(a[2] - b[2]) < 6 then
+					overlaps += 1
+					local low = levelAt[string.format("%.2f %.2f", a[1], a[2])]
+					local high = levelAt[string.format("%.2f %.2f", b[1], b[2])]
+					assert.truthy(high > low, `{i} and {j}`)
+				end
+			end
+		end
+		assert.truthy(overlaps > 100, tostring(overlaps))
+		cleanup()
+	end,
+
+	["quads average their colors and keep their texture, and steps go to the renderer"] = function()
+		local list, sprites, backend = setup()
+		local steps = {}
+		sprites.onStep = function(from: any, i: number)
+			table.insert(steps, from:source(i).name)
+		end
+		local red, clear = Color.new(1, 0, 0, 1):toFloatBits(), Color.new(0, 0, 1, 0):toFloatBits()
+		frame(list, sprites, function()
+			Fill.quad(0, 0, red, 0, 10, red, 10, 10, clear, 10, 0, clear)
+			local region = Core.atlas:find("half")
+			-- Upstream gives a quad's first corner the texture's top left: this one is upright, and the next upside down.
+			Fill.quad(region, 50, 10, 50, 0, 60, 0, 60, 10)
+			Fill.quad(region, 70, 0, 70, 10, 80, 10, 80, 0)
+			list:call({ name = "bloom" })
+		end)
+		local seen = backend.visible()
+		assert.equal(seen[1].look.kind, "rect")
+		assert.near(seen[1].r, 1, 0.01)
+		assert.near(seen[1].b, 0, 0.01)
+		assert.near(seen[1].a, 0.5, 0.01)
+		assert.equal(seen[2].look.image, "half")
+		assert.equal(seen[2].flipX, false)
+		assert.equal(seen[2].flipY, false)
+		assert.near(seen[2].rotation, 0, 1e-6)
+		assert.equal(seen[3].look.image, "half")
+		assert.equal(seen[3].flipX, false)
+		assert.equal(seen[3].flipY, true)
+		assert.equal(table.concat(steps, " "), "bloom")
+		cleanup()
+	end,
+
+	["a tint multiplies, and a mix color pulls it toward itself, by its alpha"] = function()
+		local list, sprites, backend = setup()
+		local rand = Rand.new(21)
+		for n = 1, 60 do
+			local c, m = {}, {}
+			for i = 1, 4 do
+				c[i], m[i] = rand:random(0.2, 1), rand:random(0, 1)
+			end
+			frame(list, sprites, function()
+				Draw.color(c[1], c[2], c[3], c[4])
+				Draw.mixcol(Color.new(m[1], m[2], m[3], 1), m[4])
+				Draw.rect("plain", 0, 0)
+				Draw.mixcol()
+			end)
+			local seen = backend.visible()
+			assert.equal(#seen, 1)
+			for i, name in { "r", "g", "b" } do
+				-- What upstream's shader makes of a white pixel, times the color.
+				local want = c[i] * (1 - m[4] + m[i] * m[4])
+				assert.near(seen[1][name], want, 0.012, `{n} {name}`)
+			end
+			assert.near(seen[1].a, c[4], 0.008, `{n} alpha`)
+		end
+		cleanup()
+	end,
+
+	["a region without a texture shows as the error sprite"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			Draw.rect(TextureRegion.new(), 0, 0, 8, 8)
+		end)
+		local shown = backend.visible()
+		assert.equal(#shown, 1)
+		assert.equal(shown[1].look.image, "error")
+		cleanup()
+	end,
+
+	["a part of a texture is a look of its own, and a region that runs backwards is mirrored"] = function()
+		local list, sprites, backend = setup()
+		local texture = Core.atlas:find("wide").texture
+		local shown: { any } = {}
+		-- Each region's coordinates, and the look and flips it should have.
+		local cases = {
+			{ { 0.25, 0.5, 0.75, 1 }, { 0.25, 0.5, 0.75, 1 }, false, false },
+			{ { 0.75, 0.5, 0.25, 1 }, { 0.25, 0.5, 0.75, 1 }, true, false },
+			{ { 0.25, 1, 0.75, 0.5 }, { 0.25, 0.5, 0.75, 1 }, false, true },
+			{ { 0, 0, 0.5, 1 }, { 0, 0, 0.5, 1 }, false, false },
+			{ { 0.5, 0, 1, 1 }, { 0.5, 0, 1, 1 }, false, false },
+			{ { 0, 0.5, 1, 1 }, { 0, 0.5, 1, 1 }, false, false },
+			{ { 0, 0, 1, 0.5 }, { 0, 0, 1, 0.5 }, false, false },
+			{ { 1, 1, 0, 0 }, { 0, 0, 1, 1 }, true, true },
+		}
+		local function draw()
+			for i, case in cases do
+				Draw.rect(TextureRegion.new(texture, table.unpack(case[1] :: any)), i * 30, 0, 16, 8)
+			end
+			-- As quads: the same looks.
+			for i, case in cases do
+				local r = TextureRegion.new(texture, table.unpack(case[1] :: any))
+				Fill.quad(r, i * 30, 50, i * 30, 40, i * 30 + 10, 40, i * 30 + 10, 50)
+			end
+		end
+		frame(list, sprites, draw)
+		for _, sprite in backend.visible() do
+			local row = if sprite.y > 20 then 1 else 0
+			shown[row * #cases + sprite.x // 30] = sprite
+		end
+		for i, case in cases do
+			for row = 0, 1 do
+				local sprite, label = shown[row * #cases + i], `case {i} row {row}`
+				local look = sprite.look
+				assert.equal(look.kind, "image", label)
+				assert.equal(look.image, "wide", label)
+				assert.equal(
+					table.concat({ look.u, look.v, look.u2, look.v2 }, " "),
+					table.concat(case[2] :: any, " "),
+					label
+				)
+				assert.equal(sprite.flipX, case[3], `{label} flipX`)
+				assert.equal(sprite.flipY, case[4], `{label} flipY`)
+			end
+		end
+		-- Every one finds its own sprite again.
+		backend.calls = {}
+		frame(list, sprites, draw)
+		assert.equal(next(backend.calls), nil)
+		cleanup()
+	end,
+
+	["a sprite at the edge of the view shows while any turn of it could"] = function()
+		local list, sprites, backend = setup()
+		-- Half the diagonal of an 8 by 8 square is 5.657, and of a 24 by 10 one is 13.
+		local function count(x: number, y: number, width: number, height: number, quad: boolean): number
+			list:begin()
+			Draw.reset()
+			if quad then
+				Fill.quad(
+					x - width / 2,
+					y - height / 2,
+					x - width / 2,
+					y + height / 2,
+					x + width / 2,
+					y + height / 2,
+					x + width / 2,
+					y - height / 2
+				)
+			else
+				Draw.rect("plain", x, y, width, height)
+			end
+			list:finish()
+			sprites:show(list, -100, -50, 200, 80)
+			return #backend.visible()
+		end
+		for _, quad in { false, true } do
+			for _, box in { { 8, 8, 5.657 }, { 24, 10, 13 } } do
+				local w, h, reach = box[1], box[2], box[3]
+				for _, case in { { -100, 0, -1, 0 }, { 200, 0, 1, 0 }, { 0, -50, 0, -1 }, { 0, 80, 0, 1 } } do
+					local near, far = reach - 0.02, reach + 0.02
+					local label = `{quad} {w} {case[3]} {case[4]}`
+					assert.equal(count(case[1] + case[3] * near, case[2] + case[4] * near, w, h, quad), 1, label)
+					assert.equal(count(case[1] + case[3] * far, case[2] + case[4] * far, w, h, quad), 0, label)
+				end
+			end
+		end
+		cleanup()
+	end,
+
+	["each thing about a sprite is sent when it alone changes"] = function()
+		local list, sprites, backend = setup()
+		local now = { x = 0, y = 0, width = 10, height = 6, turn = 20, alpha = 1, red = 1 }
+		local function draw()
+			Draw.color(now.red, 1, 1, now.alpha)
+			Draw.rect("plain", now.x, now.y, now.width, now.height, now.turn)
+		end
+		frame(list, sprites, draw)
+		local sent =
+			{ x = "move", y = "move", turn = "move", width = "size", height = "size", alpha = "color", red = "color" }
+		for _, name in { "x", "y", "turn", "width", "height", "alpha", "red" } do
+			local values: any = now
+			values[name] *= 0.5
+			if values[name] == 0 then
+				values[name] = 3
+			end
+			backend.calls = {}
+			frame(list, sprites, draw)
+			local calls = {}
+			for call in backend.calls do
+				if call ~= "moved" then
+					table.insert(calls, call)
+				end
+			end
+			assert.equal(table.concat(calls, " "), sent[name], name)
+		end
+		local sprite = backend.visible()[1]
+		assert.near(sprite.width, 5, 1e-3)
+		assert.near(sprite.height, 3, 1e-3)
+		assert.near(sprite.x, 3, 1e-3)
+		assert.near(sprite.y, 3, 1e-3)
+		assert.near(sprite.rotation, 10, 1e-3)
+		cleanup()
+	end,
+
+	["a quad's color is the average of its corners', each by its alpha"] = function()
+		local list, sprites, backend = setup()
+		local rand = Rand.new(8)
+		for n = 1, 40 do
+			local bits, want, sum = {}, { 0, 0, 0 }, 0
+			for i = 1, 4 do
+				local c = { rand:random(0, 1), rand:random(0, 1), rand:random(0, 1) }
+				-- Some corners like the first, and some clear.
+				local a = if n % 4 == i then 0 else rand:random(0.2, 1)
+				if n % 5 == 0 and i > 1 and i ~= n % 3 + 2 then
+					bits[i] = bits[1]
+					continue
+				end
+				bits[i] = Color.new(c[1], c[2], c[3], a):toFloatBits()
+			end
+			for i = 1, 4 do
+				local r, g, b, a = list.components(Num.floatToRawIntBits(bits[i]) % 4294967296)
+				for k, value in { r, g, b } do
+					want[k] += value / 255 * a / 255
+				end
+				sum += a / 255
+			end
+			-- A rectangle, then a kite.
+			frame(list, sprites, function()
+				Fill.quad(0, 0, bits[1], 0, 10, bits[2], 10, 10, bits[3], 10, 0, bits[4])
+				Fill.quad(50, 0, bits[1], 45, 20, bits[2], 50, 25, bits[3], 55, 20, bits[4])
+			end)
+			local seen = backend.visible()
+			assert.truthy(#seen >= 3)
+			for _, sprite in seen do
+				assert.near(sprite.a, sum / 4, 0.002, `{n} alpha`)
+				for k, name in { "r", "g", "b" } do
+					assert.near(sprite[name], want[k] / sum, 0.004, `{n} {name}`)
+				end
+			end
+		end
+		cleanup()
+	end,
+
+	["triangles share a level over all of their quad, and what is beside it stays low"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			Fill.rect(-32, 40, 4, 4)
+			Fill.rect(32, 40, 4, 4)
+			Fill.rect(60, 40, 4, 4)
+			-- A kite whose box runs from -32 to 32 and from 16 to 64.
+			Fill.quad(0, 16, -32, 46, 0, 64, 32, 46)
+			Fill.rect(-20, 20, 4, 4)
+			Fill.rect(0, 12, 4, 4)
+			Fill.rect(0, 68, 4, 4)
+			Fill.rect(60, 40, 4, 4)
+		end)
+		local levels = {}
+		for _, sprite in backend.visible() do
+			if sprite.look.kind == "triangle" then
+				levels[#levels + 1] = sprite.level
+			end
+		end
+		assert.truthy(#levels >= 2)
+		for _, level in levels do
+			assert.equal(level, 2)
+		end
+		local function levelsAt(x: number, y: number): string
+			local out = {}
+			for _, sprite in backend.visible() do
+				if sprite.look.kind == "rect" and math.abs(sprite.x - x) < 0.1 and math.abs(sprite.y - y) < 0.1 then
+					table.insert(out, sprite.level)
+				end
+			end
+			table.sort(out)
+			return table.concat(out, " ")
+		end
+		-- The one at 32 starts at 30, under the kite.
+		assert.equal(levelsAt(-32, 40), "1")
+		assert.equal(levelsAt(32, 40), "1")
+		assert.equal(levelsAt(-20, 20), "3")
+		assert.equal(levelsAt(60, 40), "1 2")
+		assert.equal(levelsAt(0, 12), "1")
+		assert.equal(levelsAt(0, 68), "1")
+		cleanup()
+	end,
+
+	["a nearly right quad is a rectangle, by its size, and over 1,024 cells is over everything"] = function()
+		-- One corner off by 0.4: nothing on a side of 1,000, and a lot on one of 10.
+		assert.truthy(Shapes.rect(0, 0, 0, 500, 1000, 500.4, 1000, 0) ~= nil)
+		assert.truthy(Shapes.rect(0, 0, 0, 1000, 500, 1000.4, 500, 0) ~= nil)
+		assert.equal(Shapes.rect(0, 0, 0, 10, 10, 10.4, 10, 0), nil)
+		assert.equal(Shapes.rect(0, 0, 0, 500, 1000, 502, 1000, 0), nil)
+		-- Sheared by a twentieth of a percent, and by half of one.
+		assert.truthy(Shapes.rect(0, 0, 0.05, 100, 100.05, 100, 100, 0) ~= nil)
+		assert.equal(Shapes.rect(0, 0, 0.5, 100, 100.5, 100, 100, 0), nil)
+
+		local levels = Levels.new()
+		assert.equal(levels:place(128, 128, 256, 256, 0), 1)
+		assert.equal(levels:place(-500, 0, 8, 8, 0), 1)
+		assert.equal(levels:place(132, 128, 264, 256, 0), 2)
+		assert.equal(levels:place(-500, 0, 8, 8, 0), 3)
+		levels:clear()
+		-- Anywhere on the map, and 32 cells either way.
+		assert.equal(levels:place(1128, 2128, 256, 248, 0), 1)
+		assert.equal(levels:place(-1000, -2000, 256, 256, 0), 1)
+		assert.equal(levels:place(-500, 0, 8, 8, 0), 1)
+		levels:clear()
+		assert.equal(levels:place(128, 132, 256, 264, 0), 1)
+		assert.equal(levels:place(-500, 0, 8, 8, 0), 2)
+	end,
+}

@@ -137,6 +137,6 @@ return {
 	end,
 
 	["4,000 operations on a world of buildings do what Java's do"] = function()
-		worldreplay.run()
+		worldreplay.run("world-buildings")
 	end,
 }

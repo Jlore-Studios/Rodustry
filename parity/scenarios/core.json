@@ -1,6 +1,5 @@
 {
   "about": "A core filled past its capacity by a belt, with a container and a vault that join it, one of them later, then an upgrade over it and damage.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -8,8 +8,7 @@
 -- holds x and y in 4 bits each, size in 8 and the world's change count in 32, from the low bit up.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and
--- drawMain (rendering), and what a client's scan redraws. scan reads Tile.nearby, which is the world lane's and errors
--- until it lands. The sized regions stay nil.
+-- drawMain (rendering), and what a client's scan redraws. The sized regions stay nil.
 local Floor = require("./Floor")
 local Integer = require("../../../java/Integer")
 local Vars: any = require("../../../Vars")

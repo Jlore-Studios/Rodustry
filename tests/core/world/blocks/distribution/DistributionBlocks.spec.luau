@@ -107,7 +107,7 @@ local function grantWorld(coords: { { number } }): () -> ()
 end
 
 return {
-	["Autotiler's enum, holder and pure defaults are upstream's; the world ones error"] = function()
+	["Autotiler's enum, holder and pure defaults are upstream's, and it blends with builds and plans"] = function()
 		build()
 		assert.equal(Autotiler.SliceMode.none.ordinal, 0)
 		assert.equal(Autotiler.SliceMode.bottom.ordinal, 1)
@@ -167,15 +167,55 @@ return {
 		assert.errors(function()
 			Autotiler.sliced(nil, nil, Autotiler.SliceMode.top)
 		end, "not yet ported (rendering)")
+
+		-- A conveyor facing +x at the origin, with a conveyor below it (rotation - 1, so direction 1) facing up into it.
+		local belt = Conveyor.new("tiledish")
+		local team: any, otherTeam: any = {}, {}
+		local below: any = { team = team, rotation = 1, block = belt }
+		function below.tileX(_self: any): number
+			return 0
+		end
+		function below.tileY(_self: any): number
+			return -1
+		end
+		local near: { [number]: any } = { [3] = below }
+		local spot: any = { x = 0, y = 0 }
+		function spot.team(_self: any): any
+			return team
+		end
+		function spot.nearbyBuild(_self: any, rotation: number): any
+			return near[rotation]
+		end
+		assert.equal(belt:blendsInt(spot, 0, 1), true, "the build below feeds it")
+		assert.equal(belt:blendsInt(spot, 0, 2), false, "nothing behind")
+		assert.equal(
+			table.concat(belt:buildBlending(spot, 0, nil, true), " "),
+			"1 1 -1 2 0",
+			"a curve, flipped (case 4)"
+		)
+		assert.equal(table.concat(belt:buildBlending(spot, 0, nil, false), " "), "0 1 1 0 0", "the world left out")
+		below.block = setmetatable({ squareSprite = false }, { __index = belt })
+		assert.equal(belt:buildBlending(spot, 0, nil, true)[5], 2, "a sprite that isn't square")
+		below.block = belt
+		below.team = otherTeam
+		assert.equal(belt:blendsInt(spot, 0, 1), false, "another team's")
+
+		-- A plan at the same place, with a plan behind it facing it.
+		local plan: any = { x = 0, y = 0, rotation = 0, block = belt, worldContext = true }
+		local tileOfPlan: any = nil
+		function plan.tile(_self: any): any
+			return tileOfPlan
+		end
+		local behindPlan: any = { x = -1, y = 0, rotation = 0, block = belt, breaking = false }
+		local list = Seq.with(plan, behindPlan)
+		assert.equal(belt:getTiling(plan, list), nil, "off the map")
+		tileOfPlan = spot
 		assert.errors(function()
-			Autotiler.getTiling(nil, {}, {})
-		end, "not yet ported (World)")
-		assert.errors(function()
-			Autotiler.buildBlending(nil, tile, 0, nil, true)
-		end, "not yet ported (World)")
-		assert.errors(function()
-			Autotiler.blendsInt(nil, tile, 0, 1)
-		end, "not yet ported (World)")
+			belt:getTiling(plan, list)
+		end, "not yet ported (InputHandler)")
+		-- What getTiling passes on: the plans by direction, Java's index 2 the one behind.
+		local directional: any = { [3] = behindPlan }
+		assert.equal(table.concat(belt:buildBlending(spot, 0, directional, true), " "), "0 1 1 4 0", "fed from behind")
 
 		local holder = Autotiler.AutotilerHolder
 		holder.plan = { x = 10, y = 10, breaking = false }
@@ -247,9 +287,25 @@ return {
 		local content = Vars.content
 		assert.truthy(rawequal(belt.junctionReplacement, content:block("junction")))
 		assert.truthy(rawequal(belt.bridgeReplacement, content:block("bridge-conveyor")), "Blocks.itemBridge")
-		assert.errors(function()
-			belt:getReplacement({}, nil)
-		end, "not yet ported (BuildPlan)")
+
+		-- A plan crossing a belt that runs up, with belt plans before and after it, becomes a junction.
+		local crossed: any = { build = { rotation = 1 } }
+		function crossed.block(_self: any): any
+			return belt
+		end
+		local function planAt(x: number): any
+			local plan: any = { x = x, y = 0, rotation = 0, block = belt }
+			function plan.tile(_self: any): any
+				return crossed
+			end
+			return plan
+		end
+		local middle = planAt(1)
+		local plans = Seq.with(planAt(0), middle, planAt(2))
+		assert.truthy(rawequal(belt:getReplacement(middle, plans), belt.junctionReplacement))
+		assert.truthy(rawequal(belt:getReplacement(middle, Seq.with(middle, planAt(2))), belt), "nothing behind it")
+		crossed.build.rotation = 2
+		assert.truthy(rawequal(belt:getReplacement(middle, plans), belt), "along the belt, not across it")
 		assert.errors(function()
 			belt:handlePlacementLine(nil)
 		end, "not yet ported (Placement)")
@@ -299,7 +355,7 @@ return {
 		restoreWorld()
 	end,
 
-	["StackConveyor has upstream's defaults and states; its state reads wait for buildings"] = function()
+	["StackConveyor has upstream's defaults and states, and blends by its building's state"] = function()
 		build()
 		local belt = StackConveyor.new("stackish")
 		assert.truthy(StackConveyor.instanceOf(belt))
@@ -321,17 +377,51 @@ return {
 		assert.equal(belt.ambientSoundVolume, f32(0.004))
 		belt:setStats()
 		assert.equal(belt.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			belt:rotatedOutput(0, 0)
-		end, "not yet ported (World)")
 
 		local tile: any = { x = 0, y = 0 }
 		local other = StackConveyor.new("nextish")
 		assert.equal(belt:blends(tile, 0, 1, 0, 0, other), true, "the fall-through: a stack conveyor ahead")
 		assert.equal(belt:blends(tile, 0, 1, 0, 0, Conveyor.new("plainish")), false, "a plain conveyor is not one")
-		assert.errors(function()
-			belt:blends({ x = 0, y = 0, build = {} }, 0, 1, 0, 0, other)
-		end, "not yet ported (buildings)")
+		assert.equal(belt:blends({ x = 0, y = 0, build = {} }, 0, 1, 0, 0, other), true, "another block's build")
+
+		-- Builds holding only their state, at the tile and in the world.
+		local builds: { [string]: any } = {}
+		local varsAny = Vars :: any
+		local savedWorld = varsAny.world
+		varsAny.world = {
+			build = function(_self: any, x: number, y: number): any
+				return builds[`{x},{y}`]
+			end,
+		}
+		local function stackBuild(state: number): any
+			return setmetatable({ state = state }, StackConveyor.StackConveyorBuild)
+		end
+		builds["0,0"] = stackBuild(StackConveyor.stateUnload)
+		assert.equal(belt:rotatedOutput(0, 0), false, "an unloading end outputs every way")
+		builds["0,0"] = stackBuild(StackConveyor.stateMove)
+		assert.equal(belt:rotatedOutput(0, 0), true)
+		builds["0,0"] = nil
+		assert.equal(belt:rotatedOutput(0, 0), true, "no build: Block's, which is rotate")
+
+		local source = fakeOther(true)
+		function source.outputsItems(_self: any): boolean
+			return true
+		end
+		local loading: any = { x = 0, y = 0, build = stackBuild(StackConveyor.stateLoad) }
+		assert.equal(belt:blends(loading, 0, -1, 0, 0, source), true, "loading: a block that faces it")
+		assert.equal(belt:blends(loading, 0, -1, 0, 2, source), false, "loading: one that faces away")
+
+		belt.outputRouter = false
+		local unloading: any = { x = 0, y = 0, build = stackBuild(StackConveyor.stateUnload) }
+		local taker = fakeOther(true)
+		taker.acceptsItems = true
+		taker.noSideBlend = false
+		assert.equal(belt:blends(unloading, 0, 0, 1, 1, taker), true, "unloading: a side block that takes items")
+		taker.acceptsItems = false
+		assert.equal(belt:blends(unloading, 0, 0, 1, 1, taker), false)
+		builds["1,0"] = stackBuild(StackConveyor.stateUnload)
+		assert.equal(belt:blends(unloading, 0, 1, 0, 0, other), false, "unloading: another unloading end")
+		varsAny.world = savedWorld
 	end,
 
 	["Duct has upstream's defaults, init wires the duct bridge, and armored ducts blend head-on"] = function()
@@ -593,12 +683,55 @@ return {
 		assert.equal(bridge:positionsValid(0, 0, -4, 0), true)
 		assert.equal(bridge:positionsValid(0, 0, 1, 1), false)
 		assert.equal(bridge:positionsValid(0, 0, 0, 9, 9), true, "the wider form's own range")
-		assert.errors(function()
-			bridge:linkValid({}, {})
-		end, "not yet ported (World)")
-		assert.errors(function()
-			bridge:findLink(0, 0)
-		end, "not yet ported (World)")
+
+		-- Tiles holding only what a link reads: the block, the team, and the building's own link.
+		local team: any, otherTeam: any = {}, {}
+		local function tileOf(x: number, y: number, block: any, owner: any, link: number): any
+			local tile: any = { x = x, y = y, build = { link = link } }
+			tile.build.tile = tile
+			function tile.block(_self: any): any
+				return block
+			end
+			function tile.team(_self: any): any
+				return owner
+			end
+			function tile.pos(_self: any): number
+				return Point2.pack(x, y)
+			end
+			return tile
+		end
+		local from = tileOf(0, 0, bridge, team, -1)
+		local to = tileOf(4, 0, bridge, team, -1)
+		assert.equal(bridge:linkValid(from, to), true)
+		assert.equal(bridge:linkValid(from, nil), false)
+		assert.equal(bridge:linkValid(from, tileOf(5, 0, bridge, team, -1)), false, "out of range")
+		assert.equal(bridge:linkValid(from, tileOf(4, 0, bridge, otherTeam, -1)), false, "another team's")
+		to.build.link = from:pos()
+		assert.equal(bridge:linkValid(from, to), false, "linked back already")
+		assert.equal(bridge:linkValid(from, to, false), true, "without the double check")
+		to.build.link = -1
+		local longer = ItemBridge.new("longer")
+		longer.range = 9
+		local far = tileOf(8, 0, longer, team, -1)
+		assert.equal(bridge:linkValid(from, far), false, "another block")
+		bridge.linkSameType = false
+		assert.equal(bridge:linkValid(from, far), true, "any bridge, by the longer range")
+		longer.hasItems = false
+		assert.equal(bridge:linkValid(from, far), false, "neither shares items nor liquids")
+		bridge.linkSameType = true
+
+		local savedWorld = (Vars :: any).world;
+		(Vars :: any).world = {
+			tile = function(_self: any, x: number, y: number): any
+				return if x == 4 and y == 0 then to else nil
+			end,
+		}
+		assert.equal(bridge:findLink(4, 0), nil, "no last build")
+		bridge.lastBuild = from.build
+		assert.truthy(rawequal(bridge:findLink(4, 0), from), "the last bridge placed")
+		from.build.link = 7
+		assert.equal(bridge:findLink(4, 0), nil, "it links elsewhere");
+		(Vars :: any).world = savedWorld
 
 		local plans = Seq.with({ x = 0, y = 0 } :: any, { x = 0, y = 3 } :: any, { x = 9, y = 3 } :: any)
 		bridge:handlePlacementLine(plans)

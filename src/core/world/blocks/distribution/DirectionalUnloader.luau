@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DirectionalUnloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the item config and the items bar's removal; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or configuration table.
 
 -- The ducts' unloader: every speed ticks it pulls one item (the configured one, or
 -- any in turn) from the container behind it to whatever ahead takes it, and holds
@@ -11,21 +11,21 @@
 -- its recache, which the buildings bring.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: DirectionalUnloaderBuild, upstream's inner class, comes with
---     the buildings, and with it the unloading (its core check reads CoreBlock's
---     and StorageBlock's buildings) and its configuration table (ItemSelection).
---   - Rendering: drawPlanRegion and drawPlanConfig. The regions stay nil, and
---     icons hands them back unset, as DirectionBridge's does.
---     UI: setBars stores Block's bars without the items one; each bar's contents
---     error, as every bar's do.
+--   - Rendering: drawPlanRegion, drawPlanConfig and the building's drawing. The regions
+--     stay nil, and icons hands them back unset, as DirectionBridge's does.
+--   - UI: buildConfiguration (ItemSelection), and each bar's contents, as every bar's do.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
+local CoreBlock = require("../storage/CoreBlock")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local StorageBlock = require("../storage/StorageBlock")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -100,6 +100,95 @@ end
 
 function DirectionalUnloader.icons(self: DirectionalUnloader): { any }
 	return { self.region, self.topRegion, self.arrowRegion }
+end
+
+-- Java's DirectionalUnloader.DirectionalUnloaderBuild.
+local DirectionalUnloaderBuild = setmetatable({}, Building)
+DirectionalUnloaderBuild.__index = DirectionalUnloaderBuild
+DirectionalUnloader.DirectionalUnloaderBuild = DirectionalUnloaderBuild
+DirectionalUnloader.buildClass = DirectionalUnloaderBuild
+
+function DirectionalUnloaderBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.unloadTimer = 0
+	self.unloadItem = nil
+	self.offset = 0
+end
+
+function DirectionalUnloaderBuild.updateTile(self: any)
+	local block = self.block
+	local speed = block.speed
+	self.unloadTimer = f32(self.unloadTimer + self:edelta())
+	if self.unloadTimer >= speed then
+		local front, back = self:front(), self:back()
+
+		if
+			front ~= nil
+			and back ~= nil
+			and back.items ~= nil
+			and front.team == self.team
+			and back.team == self.team
+			and back:canUnload()
+			and (
+				block.allowCoreUnload
+				or not (
+					Building.instanceOf(back, CoreBlock.CoreBuild)
+					or (Building.instanceOf(back, StorageBlock.StorageBuild) and back.linkedCore ~= nil)
+				)
+			)
+		then
+			local unloadItem = self.unloadItem
+			if unloadItem == nil then
+				local itemseq = Vars.content:items()
+				local itemc = itemseq.size
+				for i = 0, itemc - 1 do
+					local item = itemseq:get((i + self.offset) % itemc)
+					if back.items:has(item) and front:acceptItem(self, item) then
+						front:handleItem(self, item)
+						back.items:remove(item, 1)
+						back:itemTaken(item)
+						self.offset = item.id + 1
+						break
+					end
+				end
+			elseif back.items:has(unloadItem) and front:acceptItem(self, unloadItem) then
+				front:handleItem(self, unloadItem)
+				back.items:remove(unloadItem, 1)
+				back:itemTaken(unloadItem)
+			end
+		end
+
+		self.unloadTimer = math.fmod(self.unloadTimer, speed)
+	end
+end
+
+function DirectionalUnloaderBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function DirectionalUnloaderBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function DirectionalUnloaderBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function DirectionalUnloaderBuild.config(self: any): any
+	return self.unloadItem
+end
+
+function DirectionalUnloaderBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:s(if self.unloadItem == nil then -1 else self.unloadItem.id)
+	write:s(self.offset)
+end
+
+function DirectionalUnloaderBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	local id = read:s()
+	self.unloadItem = if id == -1 then nil else Vars.content:item(id)
+	self.offset = read:s()
 end
 
 -- Whether x is a DirectionalUnloader: its class, or a superclass of its class, is DirectionalUnloader.

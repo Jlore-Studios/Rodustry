@@ -10,6 +10,7 @@ local Effect = require("../Effect")
 local Interp = require("../../arc/math/Interp")
 local Mathf = require("../../arc/math/Mathf")
 local Vec2 = require("../../arc/math/geom/Vec2")
+local Num = require("../../java/Num")
 
 local TriangleEffect = setmetatable({}, Effect)
 TriangleEffect.__index = TriangleEffect
@@ -38,7 +39,7 @@ function TriangleEffect.new(): TriangleEffect
 	self.endY = 0
 	-- Triangle light properties.
 	self.lightScl = 8
-	self.lightOpacityFrom = 0.6
+	self.lightOpacityFrom = Num.f32(0.6)
 	self.lightOpacityTo = 0
 	-- Color of the light the triangle emits.
 	self.lightColor = nil

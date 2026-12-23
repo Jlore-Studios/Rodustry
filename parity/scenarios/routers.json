@@ -1,6 +1,5 @@
 {
   "about": "A router and a distributor that split a belt between containers, a belt and each other.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -1,15 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Logic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave countdown so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave countdown and the entities' updates so far.
 
 -- Logic module. Handles all logic for entities and waves. Handles game state events. Does not store any game state
 -- itself.
 --
 -- This class should not call any outside methods to change state of modules, but instead fire events.
 --
--- Partial (port/status.json): play(), reset(), runWave(), isWaitingWave() and the wave countdown in update(). The
--- port has no world, units or buildings yet, so the steps that act on them are no-ops on every game it can build:
--- they are marked "not yet ported" where they go. A step that would change such a game errors instead of diverging.
+-- Partial (port/status.json): play(), reset(), runWave(), isWaitingWave(), updateEntities(), and in update() the wave
+-- countdown, the weather's attributes and the entities. The other steps are marked "not yet ported" where they go.
 local Events = require("../arc/Events")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
@@ -94,6 +93,43 @@ function Logic.isWaitingWave(_self: Logic): boolean
 		and state.enemies > 0
 end
 
+-- Not yet ported: PerfCounter's timings, which only a display reads.
+function Logic.updateEntities(_self: Logic)
+	local editor = Vars.state:isEditor()
+
+	Groups.updatePooling()
+	Groups.bullet:updatePhysics()
+	Groups.unit:updatePhysics()
+	Groups.player:update()
+	Groups.effect:update()
+	if not editor then
+		Groups.all:update()
+	end
+
+	if editor then
+		Groups.unit:update(function(u: any): boolean
+			return u:isPlayer() or u.spawnedByCore
+		end)
+	else
+		Groups.unit:update()
+	end
+
+	if not editor then
+		Groups.powerGraph:update()
+	end
+
+	if not editor then
+		Groups.build:update()
+	end
+
+	if not editor then
+		Groups.bullet:update()
+	end
+	if not editor then
+		Groups.bullet:collide()
+	end
+end
+
 function Logic.update(self: Logic)
 	local state = Vars.state
 	Events.fire(Trigger.update)
@@ -123,7 +159,9 @@ function Logic.update(self: Logic)
 				notPorted("the campaign")
 			end
 
-			-- Not yet ported: state.rules.objectives.update(). There are no map objectives yet.
+			if not state:isEditor() then
+				state.rules.objectives:update()
+			end
 
 			if state.rules.waves and state.rules.waveTimer and not state.gameOver then
 				if not self:isWaitingWave() then
@@ -135,7 +173,14 @@ function Logic.update(self: Logic)
 				self:runWave()
 			end
 
-			-- Not yet ported: the environment's attributes and updateEntities(). There are no entities yet.
+			-- apply weather attributes
+			state.envAttrs:clear()
+			state.envAttrs:add(state.rules.attributes)
+			Groups.weather:each(function(w: any)
+				state.envAttrs:add(w.weather.attrs, w.opacity)
+			end)
+
+			self:updateEntities()
 
 			Events.fire(Trigger.afterGameUpdate)
 		end

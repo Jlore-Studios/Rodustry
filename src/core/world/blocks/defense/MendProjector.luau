@@ -1,22 +1,25 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/MendProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and setStats; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the booster stat's bundle text.
 
 -- Heals every damaged allied block in range by a percent of its health, on a reload cycle, with an
 -- optional item booster that widens the range and deepens the heal.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: MendBuild comes with the buildings. The private any flag is its scratch: a heal
---     cycle sets it, and the sound plays when it did. The mend sound is nil, as every sound is.
---   - Rendering: drawPlace and the top region. Stats: setStats' booster line reads
---     StatUnit.timesSpeed's bundle text beside an item consumer, so it errors there.
+-- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and
+-- the building's draws; the top region stays nil) and stats (setStats' booster line reads StatUnit.timesSpeed's bundle
+-- text beside an item consumer). The private any flag is updateTile's scratch. The sound is nil, as every sound is, but
+-- its random pitch is still drawn from the game's random numbers.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -32,6 +35,15 @@ export type MendProjector = any
 
 local function notPorted(what: string): never
 	error(`MendProjector: not yet ported ({what})`, 3)
+end
+
+-- The block indexer, which a game with a world has.
+local function indexer(): any
+	local found: any = Vars.indexer
+	if found == nil then
+		return notPorted("Vars.indexer")
+	end
+	return found
 end
 
 function MendProjector.construct(self: MendProjector, name: string)
@@ -106,6 +118,99 @@ end
 
 function MendProjector.drawPlace(_self: MendProjector, _x: number, _y: number, _rotation: number, _valid: boolean)
 	notPorted("rendering")
+end
+
+-- Upstream's inner class MendBuild (Ranged).
+local MendBuild: any = setmetatable({}, Building)
+MendBuild.__index = MendBuild
+MendProjector.MendBuild = MendBuild
+MendProjector.buildClass = MendBuild
+
+function MendBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.heat = 0
+	self.charge = Mathf.random(block.reload)
+	self.phaseHeat = 0
+	self.smoothEfficiency = 0
+end
+
+function MendBuild.range(self: any): number
+	return self.block.range
+end
+
+function MendBuild.updateTile(self: any)
+	local block = self.block
+	local canHeal = not self:checkSuppression()
+
+	self.smoothEfficiency = Mathf.lerpDelta(self.smoothEfficiency, self.efficiency, f32(0.08))
+	self.heat = Mathf.lerpDelta(self.heat, if self.efficiency > 0 and canHeal then 1 else 0, f32(0.08))
+	self.charge = f32(self.charge + f32(self.heat * self:delta()))
+
+	self.phaseHeat = Mathf.lerpDelta(self.phaseHeat, self.optionalEfficiency, f32(0.1))
+
+	if self.optionalEfficiency > 0 and self:timer(block.timerUse, f32(block.useTime / self.timeScale)) and canHeal then
+		self:consume()
+	end
+
+	if self.charge >= block.reload and canHeal then
+		local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
+		self.charge = 0
+
+		block.any = false
+
+		indexer():eachBlock(self, realRange, function(b: any): boolean
+			return b:damaged() and not b:isHealSuppressed()
+		end, function(other: any)
+			local percent = f32(block.healPercent + f32(self.phaseHeat * block.phaseBoost))
+			other:heal(f32(f32(f32(other.maxHealth * percent) / 100) * self.efficiency))
+			other:recentlyHealed();
+			(Fx :: any).healBlockFull:at(other.x, other.y, other.block.size, block.baseColor, other.block)
+			block.any = true
+		end)
+
+		if block.any then
+			-- The pitch is drawn from the game's random numbers, whether or not there is a sound to play.
+			local pitch = f32(1 + Mathf.range(f32(0.1)))
+			if block.mendSound ~= nil then
+				block.mendSound:at(self, pitch, block.mendSoundVolume)
+			end
+		end
+	end
+end
+
+function MendBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.progress then
+		return Mathf.clamp(f32(self.charge / self.block.reload))
+	end
+	return Building.sense(self, sensor)
+end
+
+function MendBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function MendBuild.drawCached(_self: any)
+	notPorted("rendering")
+end
+
+function MendBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function MendBuild.drawLight(_self: any)
+	notPorted("rendering")
+end
+
+function MendBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:f(self.heat)
+	write:f(self.phaseHeat)
+end
+
+function MendBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.heat = read:f()
+	self.phaseHeat = read:f()
 end
 
 -- Whether x is a MendProjector: its class, or a superclass of its class, is MendProjector.

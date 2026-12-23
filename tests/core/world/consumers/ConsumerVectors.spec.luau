@@ -418,7 +418,7 @@ for kind, list in kinds do
 			end
 			local ok, err = pcall(replay, entry[2])
 			if kind == "explode" then
-				Events.clear()
+				Events.remove(EventType.Trigger.blastGenerator, listener)
 				if ok then
 					assert.equal(blasts, #entry[2].log // 2, `case {entry[1]}: a blastGenerator a blast`)
 				end

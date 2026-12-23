@@ -13,8 +13,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: WallCrafterBuild is whole but for its drawing.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - Rendering: drawPlanRegion and drawPlace, and the regions stay nil; icons hands them
 --     back unset.
 --   - Stats: setStats' booster lines read the bundle text, as Drill's do. UI: setBars' drill-speed bar is stored under its name, its

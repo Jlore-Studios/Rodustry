@@ -1,6 +1,5 @@
 {
   "about": "Beam nodes that find each other in a line, a wall that comes between them, a beam tower, and a pair of beam links.",
-  "pending": "the world's tiles and buildings (world), power (power)",
   "map": {"width": 36, "height": 30, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
