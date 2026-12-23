@@ -71,8 +71,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - `Control.spec` replays `liquids-control.json`: ten lives of a control, 1,300 steps, with stand-ins on both sides for the
     saves, the sound, the input, the screens and the network. The worlds, the tech tree and the settings are the game's own.
     `Renderer.spec` replays 768 steps and `PlanetSettings.spec` 160, with 24 games' rules.
-  - A host, or the lane whose class it is, sets Control's `saves` and `input`. Each errors as not yet ported until then,
-    and so do `createPlayer`, `applySectorDamage` and a new save's name.
+  - The input is a host's to set, and errors as not yet ported until then. Slice 11 has the player and a sector's damage,
+    and the production lane its saves.
   - It found three things wrong in `Planet`: a planet that is its own `statParent` never came back from `getStats`, a planet
     had no stats until they were loaded, and Erekir's and Serpulo's `ruleSetter`s weren't there.
   - Java's `Control` makes a `SoundControl`, which needs Arc's native sound library, and `Time.runTask` runs on a thread by
@@ -106,14 +106,13 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Control` takes `DesktopInput` (`lane/ai-08-desktop`) and `MobileInput` as they land, in place of its two fields. The
-   production lane has its saves (`lane/production-07-savegames`).
+1. `Control` takes `DesktopInput` (`lane/ai-08-desktop`) and `MobileInput` as they land, in place of its two fields.
+   That is the last of it.
 
 ## Needs
 
 - **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
   `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
-- **production**: `game/Saves` in `Control`, and a new save's name.
 - **ai**: `DesktopInput` and `MobileInput`. `Control` tells them apart by a field `desktop`.
 - **world**: the contents of `Block`'s own bars, the liquids' among them, and `BuildingComp.displayConsumption`, which calls
   the consumers' `build`. Planet generators. `Universe.getLastLoadout` errors for a sector until its planet has a ported one.

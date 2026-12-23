@@ -107,6 +107,7 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 		player = Vars.player,
 		control = Vars.control,
 		input = Core.input,
+		ui = Vars.ui,
 	}
 	Core.atlas = Sprites.atlas()
 	local list = DrawList.new()
@@ -161,6 +162,8 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 		return true
 	end
 	Core.input = { keyDown = no }
+	-- The minimap that the renderer made hears of tiles that change, and asks if they are the editor's.
+	Vars.ui = { editor = { isShown = no } }
 	list:begin()
 	Events.fire(EventType.ClientLoadEvent.new())
 	Events.fire(EventType.WorldLoadEvent.new())
@@ -179,7 +182,7 @@ function busyworld.new(count: number, width: number, height: number, rules: { [s
 			Core.batch, Core.atlas, Core.camera, Core.graphics =
 				before.batch, before.atlas, before.camera, before.graphics
 			Vars.headless, Vars.renderer, Vars.player = before.headless, before.renderer, before.player
-			Vars.control, Core.input = before.control, before.input
+			Vars.control, Core.input, Vars.ui = before.control, before.input, before.ui
 			world:close()
 		end,
 	}
