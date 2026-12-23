@@ -65,8 +65,6 @@ local function yardstick(): number
 	end
 	return os.clock() - began
 end
--- Studio's 32.5 ms of script a frame (docs/lanes/speed.md) over what the fight took in yardsticks when that was measured.
-local STUDIO = 32.5 / 35.2
 
 -- tools/frame/client: a SpriteFrame has shown a list. The world's comes before the interface's in a frame.
 function meter.shown(frame: any, list: any)
@@ -138,14 +136,7 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 		)
 	)
 	local yards, middle = sorted(frames.yards), math.ceil(#times / 2)
-	print(
-		string.format(
-			"  %.2f yardsticks of %.3f ms, about %.1f ms in Studio",
-			times[middle] / yards[middle],
-			yards[middle] * 1000,
-			times[middle] / yards[middle] * STUDIO
-		)
-	)
+	print(string.format("  %.1f yardsticks of %.3f ms", times[middle] / yards[middle], yards[middle] * 1000))
 	for i, drawn in frames.drawn do
 		print(
 			string.format(

@@ -1980,17 +1980,17 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	end
 	if c2 ~= c1 or c3 ~= c1 or c4 ~= c1 then
 		-- The average of the four, each weighed by its alpha, so that a clear corner gives no color.
-		local r, g, b, sum = 0, 0, 0, 0
+		local red, g, b, sum = 0, 0, 0, 0
 		for _, c in { c1, c2, c3, c4 } do
 			local tinted, a = tint(list, c, mix)
-			r += bit32.extract(tinted, 0, 8) * a
+			red += bit32.extract(tinted, 0, 8) * a
 			g += bit32.extract(tinted, 8, 8) * a
 			b += bit32.extract(tinted, 16, 8) * a
 			sum += a
 		end
 		if sum > 0 then
 			color = bit32.bor(
-				math.round(r / sum),
+				math.round(red / sum),
 				bit32.lshift(math.round(g / sum), 8),
 				bit32.lshift(math.round(b / sum), 16)
 			)
@@ -2034,8 +2034,10 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	local pool: Pool? = nil
 	do
 		local shown = shownOf(self, texture, u1, v1, u3, v3)
-		local at = shown.at
-		pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
+		local part = shown.at
+		pool = if part ~= nil
+			then imagePool(self, shown.image :: string, part[1], part[2], part[3], part[4])
+			else shown.pool
 		local nameColor = self.options.nameColor
 		if look ~= nil and look.nameStyle ~= nil and nameColor ~= nil then
 			if pool ~= nil and pool.look.kind == "glyph" then
