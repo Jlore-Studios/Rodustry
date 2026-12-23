@@ -70,6 +70,9 @@ local function chars(text: any): (buffer, number)
 	if type(text) == "buffer" then
 		return text, buffer.len(text) // 2
 	end
+	if text == nil then
+		error("NullPointerException: the text is null", 0)
+	end
 	return JavaString.toChars(if type(text) == "string" then text else Obj.toString(text))
 end
 
@@ -563,8 +566,8 @@ function FontData.setLineHeight(self: FontData, height: number)
 end
 
 function FontData.setGlyph(self: FontData, ch: number, glyph: Glyph)
-	local index = rshift(ch, LOG2_PAGE_SIZE) + 1
-	if index > PAGES then
+	local index = Num.idiv(ch, PAGE_SIZE) + 1
+	if index < 1 or index > PAGES then
 		error(`ArrayIndexOutOfBoundsException: {index - 1}`, 0)
 	end
 	local page = self.glyphs[index]
@@ -720,7 +723,8 @@ end
 -- Note that smoother scaling can be achieved if the texture backing the Font is using TextureFilter.linear. The default is
 -- nearest, so use a Font constructor that takes a TextureRegion.
 function FontData.setScale(self: FontData, scaleX: number, scaleXY: number?)
-	local scaleY = scaleXY or scaleX
+	local scaleY = f32(scaleXY or scaleX)
+	scaleX = f32(scaleX)
 	if scaleX == 0 then
 		error("IllegalArgumentException: scaleX cannot be 0.", 0)
 	end

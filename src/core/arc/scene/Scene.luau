@@ -31,6 +31,13 @@ local FocusEvent = FocusListener.FocusEvent
 
 -- How many pointers a scene follows.
 local POINTERS = 20
+
+-- Java's arrays end there.
+local function checkPointer(pointer: number)
+	if pointer < 0 or pointer >= POINTERS then
+		error(`ArrayIndexOutOfBoundsException: Index {pointer} out of bounds for length {POINTERS}`, 0)
+	end
+end
 -- Integer.MIN_VALUE: where a cancelled touch goes up.
 local NOWHERE = -2147483648
 
@@ -346,6 +353,7 @@ function Scene.touchDown(self: Scene, screenX: number, screenY: number, pointer:
 		return false
 	end
 
+	checkPointer(pointer)
 	self.pointerTouched[pointer + 1] = true
 	self.pointerScreenX[pointer + 1] = screenX
 	self.pointerScreenY[pointer + 1] = screenY
@@ -376,6 +384,7 @@ end
 -- Applies a touch moved event to the stage and returns true if an actor in the scene handled the event. Only listeners
 -- that returned true for touchDown will receive this event.
 function Scene.touchDragged(self: Scene, screenX: number, screenY: number, pointer: number): boolean
+	checkPointer(pointer)
 	self.pointerScreenX[pointer + 1] = screenX
 	self.pointerScreenY[pointer + 1] = screenY
 	self.mouseScreenX = screenX
@@ -419,6 +428,7 @@ end
 -- Applies a touch up event to the stage and returns true if an actor in the scene handled the event. Only listeners that
 -- returned true for touchDown will receive this event.
 function Scene.touchUp(self: Scene, screenX: number, screenY: number, pointer: number, button: any): boolean
+	checkPointer(pointer)
 	self.pointerTouched[pointer + 1] = false
 	self.pointerScreenX[pointer + 1] = screenX
 	self.pointerScreenY[pointer + 1] = screenY
