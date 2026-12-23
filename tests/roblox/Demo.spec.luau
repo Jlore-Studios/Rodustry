@@ -17,7 +17,7 @@ local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
-local InputHandler = require("../../src/core/input/InputHandler") :: any
+local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Space = require("../../roblox/shared/Space")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -247,6 +247,7 @@ local tests = {
 			["a b"] = { image = "rbxassetid://7", width = 3, height = 4 },
 			["c 1"] = { image = "rbxassetid://8", width = 5, height = 6, left = -2, top = 9 },
 		})
+		-- There is no way to Discord.
 		local banners = 0
 		for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
 			if object.Visible and object.ClassName == "ImageLabel" then
@@ -255,6 +256,7 @@ local tests = {
 					return object.Image
 				end)
 				banners += if ok and image == "rbxassetid://13" then 1 else 0
+				assert.truthy(not ok or image ~= "rbxassetid://14")
 			end
 		end
 		assert.truthy(banners > 0)
@@ -278,22 +280,40 @@ local tests = {
 		shown.frame(60)
 		assert.equal(Vars.ui.maps:isShown(), false)
 
-		-- A click opens the settings.
+		-- A click opens the settings, and sounds as the place's pack has it. The rest is silent.
+		local first = #shown.heard.made
 		shown.click("Settings")
+		assert.truthy(#shown.heard.made > first)
+		for _, sound in shown.heard.made do
+			assert.equal(sound.SoundId, clients.CLICK)
+		end
 		assert.equal(Vars.ui.settings:isShown(), true)
+
+		-- The About dialog opens, though there are no links to show.
+		Vars.ui.settings:hide()
+		Vars.ui.about:show()
+		shown.frame(30)
+		assert.truthy(shown.reads("Credits"))
+		Vars.ui.about:hide()
+		shown.frame(30)
+
+		-- So does the campaign's.
+		shown.click("Play")
+		shown.click("Campaign")
+		shown.frame(30)
+		assert.equal(Vars.ui.planet:isShown(), true)
+
+		-- Roblox's chat is where the players talk, below what the game has at the top left.
+		local window = shown.player.world.services.TextChatService.window
+		assert.equal(window.VerticalAlignment, (roblox.Enum :: any).VerticalAlignment.Center)
 	end),
 
-	["a phone has the menus, and a warning that it has no more"] = clients.playing(true, function(shown: clients.Shown)
+	["a phone has the menus, and fingers play"] = clients.playing(true, function(shown: clients.Shown)
 		shown.load()
 		shown.frame(30)
 		assert.equal(Vars.mobile, true)
 		assert.truthy(shown.reads("Settings"))
-		assert.equal(getmetatable(Vars.control.input), InputHandler)
-		local said = false
-		for _, line in shown.logged do
-			said = said or string.find(line, "MobileInput isn't ported", 1, true) ~= nil
-		end
-		assert.equal(said, true)
+		assert.truthy(getmetatable(Vars.control.input) == require("../../src/core/input/MobileInput"))
 	end),
 
 	["a place without upstream's files says how to get them"] = function()
@@ -305,4 +325,4 @@ local tests = {
 	end,
 }
 
-return keep({ Core, Vars, FileSystem }, tests)
+return keep({ Core, Vars, FileSystem, Soloud }, tests)

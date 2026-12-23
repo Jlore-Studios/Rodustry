@@ -21,7 +21,7 @@ local Notices = {}
 Notices.SECONDS = 5
 
 local REFUSED: { [string]: string } = {
-	chat = "Use Roblox's chat to talk: the game's own can't carry it.",
+	chat = "To talk, use Roblox's chat (the / key). This one is for commands.",
 	code = "This can't be used here: it is too long, or has words that Roblox's filter changes.",
 	filter = "Roblox's text filter can't be reached. Try again later.",
 	soon = "Wait a minute before you change this text again.",

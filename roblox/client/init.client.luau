@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 
 local Assets = require("@self/render/Assets")
 local Files = require("@self/Files")
@@ -21,6 +22,7 @@ local Notices = require("@self/Notices")
 local Packs = require("@self/Packs")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
+local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -39,6 +41,13 @@ for _, part in
 	}
 do
 	StarterGui:SetCoreGuiEnabled(part, false)
+end
+
+-- Players talk in Roblox's chat window, as its rules want: the game's own chat has the server's messages, and commands. It
+-- stands at the left's middle, since the wave is told at the top and the game's chat at the bottom.
+local window = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
+if window ~= nil then
+	window.VerticalAlignment = Enum.VerticalAlignment.Center
 end
 
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Camera
@@ -61,14 +70,16 @@ end
 getPacks()
 
 local files = Files.new()
+-- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
+local sounds = SoundPack.new()
 local kept, saving = Kept.get()
-local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(kept, files.resource))
+local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(kept, sounds:files(files.resource)))
 if saving then
 	app.keep = Kept.keep
 else
 	Notices.notSaving()
 end
-local screen = Screen.new(stage.assets, playerGui)
+local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 files.close()
 

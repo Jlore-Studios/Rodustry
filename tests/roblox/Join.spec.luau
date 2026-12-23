@@ -124,7 +124,7 @@ tests["from the menu into the server's world, and out again"] = function()
 			-- The test's Roblox makes no images.
 			assert.truthy(string.find(warned, "no triangles") or string.find(warned, "no image for a buffer"), warned)
 		end
-		assert.equal(#shown.logged, 3, table.concat(shown.logged, "\n"))
+		assert.equal(#shown.logged, 4, table.concat(shown.logged, "\n"))
 
 		player.remotes.Events:fire("textRefused", "soon")
 		shown.frame(5)
@@ -199,7 +199,7 @@ tests["what a player keeps, and the packs of the place"] = function()
 	end, function(player)
 		player.kept = kept
 		player.packs.menu =
-			{ sprites = { ["discord-banner"] = { image = "rbxassetid://21", width = 89, height = 50 } }, sounds = {} }
+			{ sprites = { ["icon-font/play"] = { image = "rbxassetid://21", width = 89, height = 50 } }, sounds = {} }
 	end)()
 end
 

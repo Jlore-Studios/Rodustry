@@ -40,6 +40,7 @@ export type HostFiles = typeof(setmetatable(
 -- What is made again when it's missing, or is about this visit alone.
 local PASSING: { [string]: boolean } = {
 	assetCache = true,
+	cache = true,
 	["last_log.txt"] = true,
 	["launchid.dat"] = true,
 	previews = true,

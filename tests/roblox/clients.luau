@@ -7,12 +7,14 @@ local assert = require("../assert")
 local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
+local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
+local sounds = require("./sounds")
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 
@@ -61,6 +63,14 @@ function clients.entry(player: players.Player): (any, { [string]: boolean })
 		assert.equal(name, "PlayerGui")
 		return player.parent
 	end
+	local window = {}
+	world.services.TextChatService = {
+		window = window,
+		FindFirstChildOfClass = function(_self: any, class: string): any
+			assert.equal(class, "ChatWindowConfiguration")
+			return window
+		end,
+	}
 	world.services.RunService = { RenderStepped = rendered }
 	world.load("roblox/client/init.client")
 	return rendered, hidden
@@ -74,6 +84,7 @@ play = Play
 settings = Settings
 editor = Editor
 campaign = Campaign
+credits = Credits
 joingame = Join Game
 servers.local = Local Servers
 save.map = Map: {0}
@@ -89,7 +100,12 @@ ok = OK
 	),
 }
 
+-- What the place's owner uploaded: a sound for a button.
+clients.CLICK = "rbxassetid://1"
+
 export type Shown = {
+	-- The sounds that play (sounds.luau).
+	heard: any,
 	player: players.Player,
 	hidden: { [string]: boolean },
 	logged: { string },
@@ -108,7 +124,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 	return function()
 		local player = players.setup()
 		player.files = FILES
-		player.world.replicated.RodustryImages = { value = "discord-banner 13 89 50 @40 60\n" }
+		player.world.replicated.RodustryImages = { value = "icon-font/play 13 89 50 @40 60\ndiscord-banner 14 89 50\n" }
 		if phone then
 			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 		end
@@ -116,10 +132,17 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			ready(player)
 		end
 		clients.scenery(player, function() end)
-		local logger, nanos, sounds = Log.logger, PerfCounter.nanos, table.clone(Soloud)
+		local heard = sounds.use(player.world, { [clients.CLICK] = 0.5 })
+		local SoundPack = player.world.load("roblox/client/audio/SoundPack")
+		local pack = SoundPack.new
+		SoundPack.new = function(): any
+			return pack({ ["sounds/ui/uiButton"] = { sound = clients.CLICK, seconds = 0.5 } })
+		end
+		local links = Links.links
+		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
 		local desktop, mobile = Control.DesktopInput, Control.MobileInput
-		local shown: any = { player = player, logged = {} }
+		local shown: any = { player = player, logged = {}, heard = heard }
 		Log.logger = function(_level: any, text: string)
 			table.insert(shown.logged, text)
 		end
@@ -193,13 +216,13 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			test(shown)
 		end, debug.traceback)
 		Log.logger, PerfCounter.nanos = logger, nanos
-		for name, sound in sounds do
-			Soloud[name] = sound
+		for name, method in engine do
+			Soloud[name] = method
 		end
 		for name, value in version do
 			Version[name] = value
 		end
-		NetClient.randomBytes = bytes
+		NetClient.randomBytes, Links.links = bytes, links
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		if not ok then
 			error(thrown, 0)
