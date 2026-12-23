@@ -35,6 +35,23 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
   `seen(true)` runs a world's operations as a client's and logs every effect that comes to life and every building's
   destroy sound. `tests/distributionreplay.luau`'s `look` does the same. The full cores and the stack conveyors use it.
 
+`lane/distribution-07-planets` (on `train/1223-0600`, with `lane/maps-03-planets` and `lane/maps-04-g3d` merged in, and
+then `train/1223-0730`): the maps lane's open work, which the coordinator asked this lane to take over.
+
+- **The maps lane is awake again.** It pushed `80dec15f` to `lane/maps-04-g3d` at 05:51 UTC, which is merged here, and
+  `lane/maps-05-planet-drawing` since, which is built on this branch's merge of both. It has `graphics/g3d` and what
+  draws a planet. This lane has the planets' generators, g3d's math, `SectorDamage`, `FileMapGenerator` and
+  `MapPreviewLoader`.
+- The generators of Serpulo, Erekir and Tantros to their ends: the core, the waves and the enemy's base.
+  `PlanetSectors.spec` makes 11 whole sectors, six of them with a base (up to 1,162 buildings), and holds each row, every
+  building's bytes, the rules, the waves and the next random numbers to Java.
+- `SectorDamage`: 20 bases, attacked over and over, in `data/upstream/vectors/sectordamage.json`.
+- `FileMapGenerator`, on 16 maps that Java's `SaveIO` wrote; `LogicFilter.apply`; `MirrorFilter.draw`;
+  `GenerateFilter.name`. `MapPreviewLoader`, whose guards of a server's rules run against Java's for 1,200 operations.
+- The content's own planets and presets get their generators' classes (`ContentData`, `SectorPreset`).
+- Vectors: `VectorsMaps.java` has the sectors, the bases, the file maps and the scripts. `VectorsDistribution.java` has
+  the attacks, the mirror's guides and the preview's guards.
+
 ## Conventions and decisions
 
 - A building's field that hides one of Building's takes the `Field` suffix, and Building's keeps the name:
@@ -65,7 +82,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 3. The blocks' item pickers, the stats' texts, the capacity bar and `beginLaunch`'s fade, once the scene's tables land
    (`lane/arc-08-layout` has `Table`).
 
+4. `AsteroidGenerator` past its core: its background is a `PlanetParams` (`lane/maps-05-planet-drawing`). The rest of
+   its `generate` is in its Java file's last ten lines.
+5. `FileMapGenerator.load`, `named` and `new(preset)`: SaveIO, `Maps.loadInternalMap`, `Vars.emptyMap`, and
+   `World.FilterContext` (`lane/world-06-root` has it). The spec's `load` stands in for them and says what each does.
+
 ## Needs
+
+- `saves`: `SaveIO.load` and `MapIO.createMap`, for a preset's map.
+- `ui`: `gen/Icon`, for `SectorPreset.loadIcon`, and the filters' option widgets (`FilterOption.build`).
 
 - `game`: `Logic.play` giving each core its loadout.
 - `bullets`: a mass driver's bolt updating.

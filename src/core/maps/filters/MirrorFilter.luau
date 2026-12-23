@@ -1,8 +1,7 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/MirrorFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: draw takes any image with Arc's Image methods.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
--- draw and getDrawRect ask the image for getDrawable, getWidth and getHeight, and its x and y.
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local FilterOption = require("./FilterOption")
@@ -37,6 +36,7 @@ function MirrorFilter.new(): any
 end
 
 local v1, v2, v3 = Vec2.new(), Vec2.new(), Vec2.new()
+local r1 = Tmp.r1
 
 function MirrorFilter.options(self: any): { any }
 	return {
@@ -82,8 +82,6 @@ function MirrorFilter.applyGenerateInput(self: any, input: any)
 end
 
 function MirrorFilter.draw(self: any, image: any)
-	GenerateFilter.draw(self, image)
-	local r1 = Tmp.r1
 	MirrorFilter.getDrawRect(image, r1)
 	if r1.width <= 0 or r1.height <= 0 then
 		return
@@ -94,36 +92,37 @@ function MirrorFilter.draw(self: any, image: any)
 	local left, bottom = f32(r1.x - px), f32(r1.y - py)
 	local right, top = f32(f32(r1.x + r1.width) - px), f32(f32(r1.y + r1.height) - py)
 
-	Tmp.v1:trns(self.angle - 90, 99999)
-	self:clipHalfLine(Tmp.v1, left, bottom, right, top)
-	Tmp.v2:set(Tmp.v1):scl(-1) --opposite of v1
-	self:clipHalfLine(Tmp.v2, left, bottom, right, top)
+	local a, b = Tmp.v1, Tmp.v2
+	a:trns(self.angle - 90, 99999)
+	self:clipHalfLine(a, left, bottom, right, top)
+	b:set(a):scl(-1) --opposite of v1
+	self:clipHalfLine(b, left, bottom, right, top)
 
-	local x, y = f32(px + image.x), f32(py + image.y)
-	Tmp.v1:add(x, y)
-	Tmp.v2:add(x, y)
+	local cx, cy = f32(px + image.x), f32(py + image.y)
+	a:add(cx, cy)
+	b:add(cx, cy)
 
 	Lines.stroke(Scl.scl(8), Pal.darkerGray)
-	Lines.line(Tmp.v1.x, Tmp.v1.y, Tmp.v2.x, Tmp.v2.y)
+	Lines.line(a.x, a.y, b.x, b.y)
 	Lines.stroke(Scl.scl(3), Pal.accent)
-	Lines.line(Tmp.v1.x, Tmp.v1.y, Tmp.v2.x, Tmp.v2.y)
+	Lines.line(a.x, a.y, b.x, b.y)
 
 	Draw.color(Pal.accent)
-	Fill.circle(x, y, Scl.scl(6))
+	Fill.circle(cx, cy, Scl.scl(6))
 	Draw.color(Pal.darkerGray)
-	Fill.circle(x, y, Scl.scl(4))
+	Fill.circle(cx, cy, Scl.scl(4))
 	Draw.reset()
 end
 
 function MirrorFilter.getDrawRect(image: any, out: any)
-	if image == nil or image:getDrawable() == nil or out == nil then
+	local drawable = if image ~= nil then image:getDrawable() else nil
+	if drawable == nil or out == nil then
 		if out ~= nil then
 			out:set(0, 0, 0, 0)
 		end
 		return
 	end
 
-	local drawable = image:getDrawable()
 	local width, height = image:getWidth(), image:getHeight()
 	local size = Scaling.fit:apply(drawable:getMinWidth(), drawable:getMinHeight(), width, height)
 	--account for fit scaling so handles stay on the actual map area

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/GenerateFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: noted below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
 -- A map generation filter: a pass over a map's tiles. A map keeps a list of them, which run each time it loads, and
 -- the editor applies them by hand.
@@ -16,7 +16,6 @@
 --   - Java packs a buffered tile's ids into a long (PackTile). Here they are three shorts of a buffer.
 --   - packedData, a long, is packedHi and packedLo.
 --   - A subclass's className stands for its class's simple name.
--- draw() does nothing here, as upstream's does; MirrorFilter's is the only override.
 local Blocks = require("../../content/Blocks")
 local Core = require("../../arc/Core")
 local Floor = require("../../world/blocks/environment/Floor")

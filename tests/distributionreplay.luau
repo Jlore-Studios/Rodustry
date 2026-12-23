@@ -33,6 +33,7 @@ local Point2 = require("../src/core/arc/math/geom/Point2")
 local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Reads = require("../src/core/arc/util/io/Reads")
+local SectorDamage = require("../src/core/maps/SectorDamage")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
 local StackConveyor: any = require("../src/core/world/blocks/distribution/StackConveyor")
@@ -586,6 +587,34 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		wake()
 		core:afterDestroyed()
 		settle()
+	elseif kind == "terrain" then
+		local tile, what = Vars.world:tile(op.x, op.y), block(op.name)
+		if op.kind == "floor" then
+			tile:setFloor(what)
+		elseif op.kind == "overlay" then
+			tile:setOverlay(what)
+		else
+			tile:setBlock(what)
+		end
+	elseif kind == "health" then
+		buildAt(op.x, op.y).health = toFloat(op.health)
+	elseif kind == "sectorDamage" then
+		wake()
+		SectorDamage.apply(toFloat(op.fraction))
+		settle()
+		local index = 0
+		for _, b in everyBuilding() do
+			index += 1
+			local java = op.builds[index] or { 0, 0, "nothing", "" }
+			same(`building {index}`, { b.tile.x, b.tile.y, b.block.name }, { java[1], java[2], java[3] })
+			same(`{b.block.name} at {b.tile.x}, {b.tile.y}: bytes`, hexOf(b), java[4])
+		end
+		same("buildings", index, #op.builds)
+		local plans = {}
+		for _, plan in Vars.state.rules.defaultTeam:data().plans do
+			table.insert(plans, { plan.x, plan.y, plan.rotation, plan.block.name })
+		end
+		same("plans", plans, op.plans)
 	elseif kind == "overlay" then
 		same(
 			"overlay",

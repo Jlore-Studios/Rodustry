@@ -5,7 +5,6 @@
 -- A map's script, run over the world once it's made.
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
-local LExecutor = require("../../logic/LExecutor")
 local Vars = require("../../Vars")
 
 local LogicFilter = setmetatable({}, GenerateFilter)
@@ -66,6 +65,7 @@ function LogicFilter.apply(self: any, _tiles: any, _input: any)
 	-- this updates map width/height global variables
 	Vars.logicVars:update()
 
+	local LExecutor = (require :: any)("../../logic/LExecutor")
 	LExecutor.runLogicScript(self.code, LogicFilter.maxInstructionsExecution, self.loop)
 end
 

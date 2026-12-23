@@ -25,12 +25,12 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   `CubemapMesh`, `Planet`'s drawing, loaders, rays and planes, the planets' `ruleSetter`s, the planets' `Shaders`, and
   from Arc `Mesh`, `VertexAttribute`, `Camera3D`, `VertexBatch3D` and `PlaneBatch3D`. Upstream's renderer draws 40
   scenes on an OpenGL that takes notes, and the port's list has the same meshes, uniforms and state in the same order,
-  to the bit. `ContentParser.parseMesh`, whose `MatMesh` waited for `Mat3D`, makes Java's meshes too. The dump's planets have real generators now (`ContentData`), so `planet.generator` can be used as Java's.
-- **Slice 6, `lane/maps-06-filters`:** what the filters waited for: `LogicFilter`'s scripts over a world,
-  `MirrorFilter`'s line, the options' blocks on a client and the filters' names (`VectorsMapsFilters.java`).
-- **Slice 7, `lane/maps-07-filter-options`:** the options' widgets and `LogicFilter`'s code button, built, dragged,
-  pressed and picked from in a scene as upstream's (`VectorsMapsFilterOptions.java`, on the arc lane's dialog harness).
-  Nothing in `maps/filters` is left. Also `Planet.getData`'s file, which gives Serpulo upstream's data.
+  to the bit. `ContentParser.parseMesh`, whose `MatMesh` waited for `Mat3D`, makes Java's meshes too.
+- **Slice 6, `lane/maps-07-filter-options`** (`lane/maps-06-filters` holds only what the distribution lane had done
+  too): the options' widgets and `LogicFilter`'s code button, built, dragged, pressed and picked from in a scene as
+  upstream's (`VectorsMapsFilterOptions.java`, on the arc lane's dialog harness). Nothing in `maps/filters` is left. Also
+  `Planet.getData`'s file, and the dump's planet data in its own class, which a mod's preset on Serpulo asks for its
+  sector.
 
 ## Next
 

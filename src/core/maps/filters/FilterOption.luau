@@ -18,7 +18,10 @@ FilterOption.__index = FilterOption
 
 -- !headless && Core.atlas.isFound(b.fullIcon)
 local function hasIcon(b: any): boolean
-	return not Vars.headless and Core.atlas:isFound(b.fullIcon)
+	if Vars.headless then
+		return false
+	end
+	return (Core.atlas :: any):isFound(b.fullIcon)
 end
 
 function FilterOption.floorsOnly(b: any): boolean

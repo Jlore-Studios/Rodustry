@@ -14,7 +14,6 @@ local Items = require("../../../../src/core/content/Items")
 local Num = require("../../../../src/core/java/Num")
 local ObjectMap = require("../../../../src/core/arc/struct/ObjectMap")
 local Planets = require("../../../../src/core/content/Planets")
-local Rand = require("../../../../src/core/arc/math/Rand")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 local Team = require("../../../../src/core/game/Team")
 local Vars = require("../../../../src/core/Vars")
@@ -94,7 +93,8 @@ spec["an item's ore, or its floor where it has none"] = function()
 	assert.equal(wrong, 0, first)
 end
 
-spec["with no parts it does nothing, and with one it needs Schematics"] = function()
+-- A base made of parts is in PlanetSectors.spec, against Java's.
+spec["with no parts it does nothing, and with one its core has to have a core"] = function()
 	local tiles = map()
 	local cores = Seq.with(tiles:getn(70, 30))
 	local generator = BaseGenerator.new()
@@ -105,13 +105,10 @@ spec["with no parts it does nothing, and with one it needs Schematics"] = functi
 	end)
 	assert.equal(maptiles.differences(all.palette, tiles, vectors), 0, "nothing changed")
 	assert.errors(function()
-		withBases({ cores = Seq.with({ schematic = {} } :: any) }, function()
+		withBases({ cores = Seq.with({ schematic = { tiles = Seq.new() } } :: any) }, function()
 			generator:generate(tiles, cores, tiles:getn(90, 50), Team.crux, sector, 0.5)
 		end)
-	end, "not yet ported (Schematics)")
-	assert.errors(function()
-		BaseGenerator.tryPlace({ schematic = { width = 3, height = 3 } }, 70, 30, Team.crux, Rand.new(1))
-	end, "not yet ported (Schematics)")
+	end, "Loadout schematic has no core tile!")
 end
 
 return maptiles.spec(spec)

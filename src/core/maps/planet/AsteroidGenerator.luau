@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/planet/AsteroidGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the asteroids, ores and spawn; not the core and the rules after it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the rules at the end.
 
 -- A field of asteroids in empty space, for the planets that are asteroids.
 --
@@ -8,8 +8,8 @@
 -- object has one of each name, so this class's are asteroidRand and asteroidSeed. What the superclasses' passes draw
 -- (decoration) comes from their rand still, as in Java.
 --
--- Partial (port/status.json): generate_ errors "not yet ported" where Schematics places the core. After it come the
--- rules, with PlanetParams for the background and Waves for the enemies.
+-- Partial (port/status.json): generate_ errors "not yet ported" after the core, where the rules' background needs
+-- PlanetParams (graphics/g3d).
 local BlankPlanetGenerator = require("../generators/BlankPlanetGenerator")
 local Blocks = require("../../content/Blocks")
 local Geometry = require("../../arc/math/geom/Geometry")
@@ -18,6 +18,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Rand = require("../../arc/math/Rand")
 local Ridged = require("../../arc/util/noise/Ridged")
+local Schematics: any = require("../../game/Schematics")
 local Simplex = require("../../arc/util/noise/Simplex")
 local Vars = require("../../Vars")
 
@@ -202,7 +203,9 @@ function AsteroidGenerator.generate_(self: any)
 	local edge = Geometry.d8edgeField[spawnSide + 1]
 	tiles:getn(sizeOffset * edge.x + width // 2, sizeOffset * edge.y + height // 2):setOverlay(Blocks.spawn)
 
-	notPorted("Schematics")
+	Schematics.placeLaunchLoadout(sx, sy)
+
+	notPorted("PlanetParams")
 end
 
 function AsteroidGenerator.getSectorSize(_self: any, _sector: any): number
