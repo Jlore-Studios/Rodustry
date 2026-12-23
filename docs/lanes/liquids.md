@@ -65,6 +65,17 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - The worlds hold no turret: one makes its `BlockUnit` as it is built, which waits for the units lane.
 - Slice 7 (`lane/liquids-07-loadouts`): `Schematics.placeLaunchLoadout`, on the game lane's `Universe`. `Schematics.spec`
   replays `liquids-loadouts.json`: 120 steps of what a universe remembers to launch, and of launching it into worlds.
+- Slice 8 (`lane/liquids-08-control`): `core/Control`, the state of `core/Renderer` that isn't drawing (the camera's scale
+  and shake, a core's landing and launch, what it reads of the settings), and what planets and sectors keep in the settings.
+  - `Control.spec` replays `liquids-control.json`: ten lives of a control, 1,100 steps, with stand-ins on both sides for the
+    saves, the sound, the input, the screens and the network. The worlds, the tech tree and the settings are the game's own.
+    `Renderer.spec` replays 500 steps and `PlanetSettings.spec` 160, with 24 games' rules.
+  - A host, or the lane whose class it is, sets Control's `saves`, `sound`, `input`, `waveSpawnSound` and `newReloader`.
+    Each errors as not yet ported until then. So do `createPlayer`, `applySectorDamage` and a new save's name.
+  - It found three things wrong in `Planet`: a planet that is its own `statParent` never came back from `getStats`, a planet
+    had no stats until they were loaded, and Erekir's and Serpulo's `ruleSetter`s weren't there.
+  - Java's `Control` makes a `SoundControl`, which needs Arc's native sound library, and `Time.runTask` runs on a thread by
+    the clock. `VectorsLiquidsControl.quiet()` and its own `Timer` are what make it run the same each time.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
@@ -79,7 +90,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `core/Control`, and what it needs of `core/Renderer`'s plain logic that the pathfinding lane doesn't have.
+1. `Control`'s stand-ins, as their classes land: `SoundControl` and `Sounds` (`lane/systems-05-sounds`), `WorldReloader`
+   (`lane/mod-07-services`), `SectorDamage` (`lane/distribution-07-planets`) and `Player` (`lane/entities-06-player`).
 2. `Schematics`' previews (`savePreview`, `getPreview`, `getBuffer`): `lane/pathfinding-07-schematics` has a `FrameBuffer`.
 3. `liquid-reactions`, the last liquids world pending: see its `pending`.
 4. The consumers' `build(Building, Table)`, on the ui lane's tables.
@@ -90,7 +102,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 - **bullets**: `Bullets.fireball` in flight, for `liquid-reactions`.
 - **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
   `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
-- **ui**: tables and `Bar`.
+- **ui**: tables and `Bar`, and `BaseDialog` for `Control.init`'s question about a changed scale.
+- **saves**: `game/Saves` and `io/SaveIO`, for `Control.saves` and saving as the game ends.
+- **ai**: `DesktopInput` and `MobileInput`. `Control` tells them apart by a field `desktop`.
+- **pathfinding**: the drawing half of `core/Renderer`, and its `MinimapRenderer` and `Pixelator`.
 - **world**: planet generators. `Universe.getLastLoadout` errors for a sector until its planet has a ported one.
 - **entities**: a player's team is a field (docs/ENTITY_COMPONENTS.md), and `InputHandler` reads `player.team`, but `Block`,
   `Teams`, `FogControl`, `Placement`, `UnitType` and several blocks' drawings still call `player:team()`.

@@ -200,13 +200,24 @@ return keep({ Core, Vars, Renderer, Lod }, {
 			false,
 			false,
 		})
-		assert.equal(r.clearColor, Color.new(0, 0, 0, 1))
+		local clear = r.clearColor
+		assert.equal({ clear.r, clear.g, clear.b, clear.a }, { 0, 0, 0, 1 })
 		r:shake(5, 10)
 		r.camShakeOffset:set(3, 4)
 		assert.equal({ r.shakeIntensity, r.shakeTime, r.shakeReduction }, { 5, 10, 0.5 })
 		Events.fire(EventType.ResetEvent.new())
 		assert.equal({ r.shakeIntensity, r.shakeTime, r.shakeReduction }, { 0, 0, 0 })
 		assert.equal({ r.camShakeOffset.x, r.camShakeOffset.y }, { 0, 0 })
+	end,
+
+	["each frame starts with white as white"] = function()
+		local r = renderer()
+		local white = Color.white
+		white:set(0.1, 0.2, 0.3, 0.4)
+		r:update()
+		local now = { white.r, white.g, white.b, white.a }
+		white:set(1, 1, 1, 1)
+		assert.equal(now, { 1, 1, 1, 1 })
 	end,
 
 	["it keeps what is added to it, and passes on what its parts do"] = function()

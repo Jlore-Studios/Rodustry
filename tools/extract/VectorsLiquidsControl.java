@@ -431,8 +431,26 @@ public class VectorsLiquidsControl{
         for(String s : flags) Core.settings.remove(s);
         for(String s : zooms) Core.settings.remove(s);
         List<String> steps = new ArrayList<>();
-        for(int n = 0; n < 500; n++){
-            String op = pick("shake", "scale", "scale", "set", "landing", "launch", "cutscene", "setting", "setting", "state", "delta", "screen", "camera", "update", "update", "update", "update", "update", "update", "update", "update"), arg = "null";
+        // First each setting in turn, a shake and a scale that go on until they end, then anything.
+        List<Object[]> first = new ArrayList<>();
+        first.add(new Object[]{"update"});
+        first.add(new Object[]{"state"});
+        for(int kind = 0; kind < 3; kind++){
+            for(String key : new String[][]{numbers, flags, zooms}[kind]){
+                for(int k = 0; k < 2; k++){
+                    first.add(new Object[]{"setting", kind, key, kind == 1 ? (Object)(k == 0) : kind == 0 ? (Object)(k == 0 ? 3 : 77) : (Object)(k == 0 ? 0.7f : 1.3f)});
+                    first.add(new Object[]{"shake"});
+                    first.add(new Object[]{"update"});
+                }
+            }
+        }
+        for(String op : new String[]{"set", "shake"}){
+            first.add(new Object[]{op});
+            for(int k = 0; k < 90; k++) first.add(new Object[]{"update"});
+        }
+        for(int n = 0; n < first.size() + 500; n++){
+            Object[] is = n < first.size() ? first.get(n) : null;
+            String op = is != null ? (String)is[0] : pick("shake", "scale", "scale", "set", "landing", "launch", "cutscene", "setting", "setting", "state", "delta", "screen", "camera", "update", "update", "update", "update", "update", "update", "update", "update"), arg = "null";
             switch(op){
                 case "shake":{
                     float a = rand.random(-10f, 130f), b = rand.random(1f, 40f);
@@ -472,12 +490,18 @@ public class VectorsLiquidsControl{
                     String key = kind == 0 ? pick(numbers) : kind == 1 ? pick(flags) : pick(zooms);
                     Object value = kind == 0 ? (Object)rand.random(0, 100) : kind == 1 ? (Object)rand.chance(0.5) : (Object)rand.random(0.5f, 2f);
                     if(key.equals("screenshake")) value = rand.random(0, 8);
+                    if(is != null){
+                        kind = (int)is[1];
+                        key = (String)is[2];
+                        value = is[3];
+                    }
                     Core.settings.put(key, value);
                     arg = row(kind, text(key), kind == 2 ? bits((float)value) : value);
                     break;
                 }
                 case "state":{
                     State state = pick(State.playing, State.playing, State.playing, State.paused, State.menu);
+                    if(is != null) state = State.playing;
                     set(Vars.state, GameState.class, "state", state);
                     arg = "" + state.ordinal();
                     break;
