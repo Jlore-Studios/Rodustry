@@ -95,8 +95,8 @@ CI splits the specs over four processes, and the split moves as specs are added,
      `Remote.handleServer`. Where upstream's method returns without a word, no call of its own was sent: that is how a
      refusal is told (`otherwise`).
    - `Host.reset` makes a new `NetServer` and clears the settings, so no kick or player info goes from one world to the next.
-   - Not intents: `adminRequest` and `setPlayerTeamEditor` (the host's to do). Not yet: `menuChoose`, `textInputResult`
-     (`ui/Menus` isn't ported), `clientPlanSnapshot`.
+   - Not intents: `adminRequest` and `setPlayerTeamEditor` (the host's to do). Not yet: `menuChoose`,
+     `menuBuilderChoose` and `textInputResult` (`ui/Menus` isn't ported), `clientPlanSnapshot`.
 
 ## For CI: changes to `.github` I'd make
 

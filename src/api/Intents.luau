@@ -9,8 +9,8 @@
 -- does, through Remote.handleServer, where the game's own rules are.
 --
 -- Not here: what a client's transport sends (connectConfirm, ping, requestWorld and the like), the packets mods define,
--- and adminRequest and setPlayerTeamEditor, which are the host's to do. Not yet: menuChoose and textInputResult, whose
--- ui/Menus isn't ported, and clientPlanSnapshot, which shows a player's plans to the others.
+-- and adminRequest and setPlayerTeamEditor, which are the host's to do. Not yet: menuChoose, menuBuilderChoose and
+-- textInputResult, whose ui/Menus isn't ported, and clientPlanSnapshot, which shows a player's plans to the others.
 local BuildPlan = require("../core/entities/units/BuildPlan")
 local CallData = require("../core/gen/CallData")
 local ContentType = require("../core/ctype/ContentType")
