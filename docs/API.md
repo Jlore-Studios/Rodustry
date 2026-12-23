@@ -31,6 +31,7 @@ world:close()
 | `upstream` | The pinned upstream versions (`src/core/Upstream.luau`): `MINDUSTRY_TAG`, `MINDUSTRY_COMMIT`, `ARC_COMMIT` and their repos. |
 | `readPacket(data)` | On a client: what a server's buffer says ("Clients", below). |
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
+| `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
 
 A Luau VM holds one world at a time, because the port keeps its game in statics, as upstream does. Close one before you
 create the next. The first takes a second or two, for the content; the others only as long as their map (0.07 s for 100 by 100).
