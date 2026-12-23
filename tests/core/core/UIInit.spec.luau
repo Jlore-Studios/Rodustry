@@ -16,9 +16,11 @@ local ContentLoader = require("../../../src/core/core/ContentLoader")
 local Core = require("../../../src/core/arc/Core") :: any
 local Events = require("../../../src/core/arc/Events")
 local FileSystem = require("../../../src/core/java/FileSystem") :: any
+local Http = require("../../../src/core/arc/util/Http") :: any
 local InputHandler = require("../../../src/core/input/InputHandler") :: any
-local InputMultiplexer = require("../../../src/core/arc/input/InputMultiplexer")
+local InputMultiplexer = require("../../../src/core/arc/input/InputMultiplexer") :: any
 local KeyboardDevice = require("../../../src/core/arc/input/KeyboardDevice")
+local Maps = require("../../../src/core/maps/Maps") :: any
 local MenuRenderer = require("../../../src/core/graphics/MenuRenderer") :: any
 local Obj = require("../../../src/core/java/Obj")
 local Player = require("../../../src/core/entities/Player") :: any
@@ -59,6 +61,14 @@ local PARTS = {
 	loadfrag = "LoadingFragment",
 	perffrag = "PerformanceFragment",
 }
+
+-- Runs what makes or shows EffectsDialog, which measures every effect on a batch of its own, and leaves that if one can't
+-- be drawn, as here.
+local function keepBatch(run: () -> ())
+	local batch = Core.batch
+	run()
+	Core.batch = batch
+end
 
 local function no(): boolean
 	return false
@@ -124,9 +134,53 @@ local function play(case: string, mobile: boolean)
 				Core.scene:act(0.1)
 			end
 		end,
+		function()
+			keepBatch(function()
+				Vars.ui.effects:show()
+			end)
+		end,
+		function()
+			Vars.ui.custom:show()
+		end,
+		function()
+			Vars.ui.database:show()
+		end,
+		function()
+			Vars.ui.maps:show()
+		end,
+		function()
+			Vars.ui.content:show(Vars.content:item("copper"))
+		end,
+		function()
+			Vars.ui.mods:show()
+		end,
+		function()
+			Core.scene:getDialog():hide(nil)
+		end,
+		function()
+			Vars.ui.join:show()
+		end,
+		function()
+			Vars.ui.host:show()
+		end,
+		function()
+			Vars.ui.bans:show()
+		end,
+		function()
+			Vars.ui.admins:show()
+		end,
+		function()
+			local info = Administration.TraceInfo.new("a", "b", "c", true, false, 2, 1, { "a", "b" }, { "c" })
+			Vars.ui.traces:show(Vars.player, info)
+		end,
 	}
 
 	local new, version, system = MenuRenderer.new, table.clone(Version), FileSystem.current
+	local transport = Http.transport
+	-- the mods' dialog asks for the list of them all
+	function Http.transport()
+		tell("web")
+	end
 	-- It has its own vectors, and makes a world.
 	function MenuRenderer.new(): any
 		return {
@@ -157,8 +211,8 @@ local function play(case: string, mobile: boolean)
 		local pointer = scenes.pointer
 		pointer.x, pointer.y = 0, 0
 		pointer.keyboard = KeyboardDevice.new()
-		pointer.inputMultiplexer = InputMultiplexer.new({ pointer.keyboard })
 		pointer.mouseReturn = Vec2.new()
+		pointer.inputMultiplexer = InputMultiplexer.new()
 		scenes.screen.getFramesPerSecond = zero
 		local settings = Settings.new()
 		for name, value in
@@ -169,6 +223,8 @@ local function play(case: string, mobile: boolean)
 				macnotch = false,
 				locale = "en",
 				communityservers = false,
+				joininfo = true,
+				hostinfo = true,
 			} :: { [string]: any }
 		do
 			settings:put(name, value)
@@ -178,9 +234,20 @@ local function play(case: string, mobile: boolean)
 		Vars.locales = {}
 		Vars.player = Player.create()
 		Vars.world = setmetatable({ tiles = Tiles.new(20, 10) }, World)
+		local mods, maps: any = Seq.new(), setmetatable({ maps = Seq.new() }, Maps)
+		local function noMods(): any
+			return mods
+		end
+		Vars.mods = { hasContentErrors = no, requiresReload = no, list = noMods, getMods = noMods }
+		Vars.maps = maps
 		Vars.logic = { isWaitingWave = no }
 		Vars.spawner = { playerNear = no, isSpawning = no }
 		Vars.netServer = { isWaitingForPlayers = no, admins = Administration.new() }
+		Vars.net = setmetatable({
+			discoverServers = function()
+				tell("discoverServers")
+			end,
+		}, { __index = Vars.net })
 		local input: any = setmetatable({}, InputHandler)
 		InputHandler.construct(input)
 		Vars.netClient = { getPing = zero }
@@ -195,6 +262,11 @@ local function play(case: string, mobile: boolean)
 				return nil
 			end,
 		} }
+		-- as screens.hosted has the items of the content that was here
+		for _, item in Vars.content:items() do
+			item.uiIcon = Core.atlas:find("item-" .. item.name)
+			item.localizedName = item.name
+		end
 		-- the dialogs and the hints list content by its icon
 		Vars.content:each(function(content: any)
 			if Obj.instanceOf(content, UnlockableContent) and content.uiIcon == nil then
@@ -203,10 +275,9 @@ local function play(case: string, mobile: boolean)
 			end
 		end)
 		UI.billions, UI.millions, UI.thousands = nil, nil, nil
-		-- EffectsDialog measures every effect on a batch of its own, and leaves that if one can't be drawn, as here
-		local batch = Core.batch
-		Vars.ui:init()
-		Core.batch = batch
+		keepBatch(function()
+			Vars.ui:init()
+		end)
 		-- the editor's blocks are in the HUD's own vectors
 		Core.scene:find("waves/editor"):getChildren():each(function(e: any)
 			if e.clearChildren ~= nil and e.name == "editor" then
@@ -216,7 +287,7 @@ local function play(case: string, mobile: boolean)
 	end, function(n)
 		acts[n + 1]()
 	end, {}, {})
-	MenuRenderer.new = new
+	MenuRenderer.new, Http.transport = new, transport
 	for _, content in iconless do
 		content.uiIcon = nil
 	end

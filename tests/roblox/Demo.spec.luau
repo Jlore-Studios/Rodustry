@@ -276,6 +276,10 @@ local tests = {
 			shown.click("Campaign")
 		end, "not yet ported (PlanetDialog.")
 		shown.frame(5)
+		assert.equal(Vars.ui.maps:isShown(), true)
+		Vars.ui.maps:hide()
+		shown.frame(60)
+		assert.equal(Vars.ui.maps:isShown(), false)
 
 		-- A click opens the settings.
 		shown.click("Settings")

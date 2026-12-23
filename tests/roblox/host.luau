@@ -49,9 +49,8 @@ export type World = {
 	contents: { [any]: any },
 	-- What else is in ReplicatedStorage, by name.
 	replicated: { [string]: any },
-	-- What game has besides its services, and Roblox's task library, for the scripts that use them.
+	-- What game has besides its services.
 	game: { [string]: any },
-	task: any,
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
 	-- Roblox's task, as far as the test needs it.
@@ -87,6 +86,9 @@ function host.new(): World
 			end,
 		},
 	}
+	function world.game.IsLoaded(): boolean
+		return true
+	end
 	function world.game.GetService(_self: any, name: string): any
 		return world.services[name] or error(`the test gives no {name}`)
 	end

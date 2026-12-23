@@ -51,6 +51,7 @@ local function setup(packs: { any }): any
 		return it.remote
 	end
 	it.packs:serve()
+	assert.truthy(it.remote.Parent ~= nil)
 	it.player = roblox.Instance.new("Folder")
 	it.gui = roblox.Instance.new("Folder")
 	it.gui.Name = "PlayerGui"
@@ -318,7 +319,9 @@ return keep({ Core, Vars }, {
 			it.client:update()
 		end)
 		coroutine.resume(thread)
+		it.asked = {}
 		assert.equal(it.client:update(), false)
+		assert.equal(it.asked, {})
 		coroutine.resume(thread, {})
 		assert.equal(it.client.busy, false)
 	end),

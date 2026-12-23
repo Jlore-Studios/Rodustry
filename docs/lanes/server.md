@@ -46,8 +46,12 @@ What goes over the remotes (`shared/Remotes`):
 ## Done
 
 1. `lane/server-02-game`: the game. (The payloads lane was to do this and hadn't begun, so there is no 01.)
-2. `lane/server-03-files`: the files a player keeps.
-3. `lane/server-04-packs`: content packs, through the content filter.
+   Mutation check: 569 deliberate faults in the new modules, 88 of which no test caught at first. Specs added since catch
+   all but 26 of those. The 26 change nothing that anyone could see, or only a limit by a little.
+2. `lane/server-03-files`: the files a player keeps. Mutation check: 200 deliberate faults, 33 of which no test caught at
+   first. Those that anyone could notice are tested now.
+3. `lane/server-04-packs`: content packs, through the content filter. Mutation check: 82 deliberate faults, 5 of which no
+   test caught at first; two of those mattered, and are tested now.
 
 ## Decisions
 
@@ -102,7 +106,7 @@ What goes over the remotes (`shared/Remotes`):
 
 1. The game's own maps and the modes in `Rounds`, and the names of maps and schematics through `Texts`, once the API has
    them.
-2. `Version.init(Version.RODUSTRY)` in the entry, once `lane/ui-19-launcher` is in: both ends then name one version.
+2. `Version.init(Version.RODUSTRY)` in the entry, as `client/Launcher` does, so that both ends name one version.
 
 ## Needs
 
@@ -120,8 +124,10 @@ What goes over the remotes (`shared/Remotes`):
     `app.keep = Kept.keep`. When `saving` is false, tell the player that nothing they change stays. The event `notKept`
     names a file that there was no room for, or none when nothing more is kept.
   - The packs: `local packs = Packs.new(stage.assets)` (`client/Packs`), and `packs:update()` in a thread of its own, at the
-    start and whenever a world has loaded. `tools/upload` can write its table as a pack: `{ sprites = { ... } }` in a
-    ModuleScript under `build/packs`.
+    start and whenever a world has loaded.
+  - `tools/upload` puts all the sprites into `ReplicatedStorage.RodustryImages`, which every client gets, and on pages that
+    planets share. That suits a place that shows everything. A place that holds a planet back needs that planet's
+    sprites on pages of their own, and as packs (a ModuleScript each under `build/packs`), not in `RodustryImages`.
 - `view` or `ui`, whoever draws the text of a message block or of a display's `print`: draw `printed:get(text)`
   (`client/Printed`), not the text itself. Nothing draws either today.
 - `api`:

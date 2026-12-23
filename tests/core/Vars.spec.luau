@@ -74,7 +74,8 @@ return {
 
 	["init lists the locales by their names, as Java's, and the router's last"] = function()
 		local want: any
-		for _, row in json.decode(fs.readFile("data/upstream/vectors/world-vars.json")).init :: any do
+		local java: any = json.decode(fs.readFile("data/upstream/vectors/world-vars.json"))
+		for _, row in java.init do
 			if row[1] == "locales" then
 				want = row[3]
 			end
@@ -95,7 +96,8 @@ return {
 							return there
 						end,
 						readString = function(): string
-							return fs.readFile("upstream/mindustry/core/assets/" .. path)
+							assert.equal(path, "locales")
+							return table.concat(java.localeFile, "\n")
 						end,
 					}
 				end,
@@ -131,12 +133,9 @@ return {
 		for _, name in
 			{
 				"skipModCode",
-				"ghApi",
 				"discordURL",
-				"modGuideURL",
 				"patchesGuideURL",
 				"reportIssueURL",
-				"modJsonURLs",
 				"steamBansURLs",
 			}
 		do

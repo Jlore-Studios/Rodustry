@@ -63,8 +63,19 @@ import java.util.*;
 public class VectorsAiInput{
     static final int seed = 20261223, W = 26, H = 20, CASES = 120, OPS = 70, FIRST = 10000000;
 
+    interface Making{ void write(java.nio.file.Path dir) throws Throwable; }
+
     @Test
     public void write() throws Throwable{
+        inGame(dir -> {
+            java.nio.file.Files.write(dir.resolve("ai-input.json"), input().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("ai-input-draws.json"), draws().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("ai-input-desktop.json"), desktop().getBytes(StandardCharsets.UTF_8));
+        });
+    }
+
+    /** Writes vectors in a headless game: these, and VectorsAiMobile's. */
+    static void inGame(Making making) throws Throwable{
         String out = System.getenv("RODUSTRY_OUT");
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = Paths.get(out, "vectors");
@@ -86,9 +97,7 @@ public class VectorsAiInput{
                     add(Vars.logic = new Logic());
                     add(Vars.netServer = new NetServer());
                     Vars.content.init();
-                    java.nio.file.Files.write(dir.resolve("ai-input.json"), input().getBytes(StandardCharsets.UTF_8));
-                    java.nio.file.Files.write(dir.resolve("ai-input-draws.json"), draws().getBytes(StandardCharsets.UTF_8));
-                    java.nio.file.Files.write(dir.resolve("ai-input-desktop.json"), desktop().getBytes(StandardCharsets.UTF_8));
+                    making.write(dir);
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -236,6 +245,7 @@ public class VectorsAiInput{
         boolean over, field, dialog, keyboard, scroll;
         Element focus;
         @Override public boolean hasMouse(){ return over; }
+        @Override public boolean hasMouse(float x, float y){ return over; }
         @Override public boolean hasField(){ return field; }
         @Override public boolean hasDialog(){ return dialog; }
         @Override public boolean hasKeyboard(){ return keyboard; }
@@ -247,6 +257,7 @@ public class VectorsAiInput{
         boolean cutscene;
         @Override public boolean isCutscene(){ return cutscene; }
         @Override public void scaleCamera(float by){ log.row(CALLED, 40, by); }
+        @Override public void setScale(float to){ log.row(CALLED, 48, to); }
     }
 
     static class ChatProbe extends ChatFragment{

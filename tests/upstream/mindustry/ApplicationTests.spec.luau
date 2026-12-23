@@ -286,7 +286,7 @@ function tests.writeStringTest()
 		"a",
 		"asd asd asd asd asdagagasasjakbgeah;jwrej 23424234",
 		"这个服务器可以用自己的语言说话",
-		"\u{1F6A3}",
+		utf8.char(0x1F6A3),
 	} :: { any }
 	for _, one in strings do
 		local string_: string? = if one == false then nil else one
@@ -715,9 +715,11 @@ function tests.arrayIterators()
 	local arr = Seq.with("a", "b", "c", "d", "e", "f")
 	local results = Seq.new()
 
-	for _ in arr do
+	for _, _s in arr do
+		continue
 	end
-	for _ in results do
+	for _, _s in results do
+		continue
 	end
 
 	Seq.iteratorsAllocated = 0

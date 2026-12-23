@@ -94,6 +94,8 @@ return keep({ Core, FileSystem }, {
 			return now
 		end)
 		assert.equal(remote.Name, "RodustryFiles")
+		-- The server's own game reads them too.
+		assert.equal(text(world.load("src/core/java/FileSystem").current.resource("maps/a.msav")), "x")
 		assert.equal(remote.Parent, world.services.ReplicatedStorage)
 		local ana, bo = {}, {}
 		assert.equal(text(remote.OnServerInvoke(ana, "bundles/bundle_de.properties")), "a = b")

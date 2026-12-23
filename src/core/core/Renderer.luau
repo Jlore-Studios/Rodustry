@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Renderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a map picture's pixels.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no OpenGL of its own; a host shows what is drawn.
 
 -- Draws the game.
 --
@@ -11,9 +11,8 @@
 -- - graphics.clear() and what draw() puts on the draw list (src/view/DrawList) are the host's to show.
 -- - bubbles, splashes and fluidFrames are Luau arrays, from 1.
 -- - What draw() runs at each layer is made once, by passes(), and not every frame.
---
--- Partial (port/status.json): takeMapScreenshot() draws the picture and errors there, "not yet ported". Its pixels, and
--- writing them to a file, are the host's.
+-- - takeMapScreenshot() reads its picture by Core.graphics:readPixels, the host's, and writes it on Core.executor, which
+--   is upstream's Vars.mainExecutor.
 local Bloom = require("../arc/graphics/g2d/Bloom")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
@@ -28,7 +27,10 @@ local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local Pixmap = require("../arc/graphics/Pixmap")
+local PixmapIO = require("../arc/graphics/PixmapIO")
 local Scl = require("../arc/scene/ui/layout/Scl")
+local ScreenUtils = require("../arc/util/ScreenUtils")
 local Seq = require("../arc/struct/Seq")
 local Shaders = require("../graphics/Shaders") :: any
 local Texture = require("../arc/graphics/Texture")
@@ -40,6 +42,7 @@ local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
 
 local f32 = Num.f32
+local writeu8 = buffer.writeu8
 local Trigger = (EventType :: any).Trigger
 
 -- Loaded as a Renderer is made: blocks read this module's fields, and these draw blocks.
@@ -73,10 +76,6 @@ export type Renderer = any
 Renderer.laserOpacity = 0.5
 Renderer.unitLaserOpacity = 1
 Renderer.bridgeOpacity = f32(0.75)
-
-local function notPorted(what: string): never
-	error(`Renderer: not yet ported ({what})`, 3)
-end
 
 local EnvRenderer = {}
 EnvRenderer.__index = EnvRenderer
@@ -750,6 +749,7 @@ function Renderer.takeMapScreenshot(self: Renderer)
 		buffer:begin(Color.clear)
 		self:draw()
 		Draw.flush()
+		local lines = ScreenUtils.getFrameBufferPixels(0, 0, w, h, true)
 		buffer:end_()
 		Vars.disableUI = false
 		camera.width = vpW
@@ -757,14 +757,27 @@ function Renderer.takeMapScreenshot(self: Renderer)
 		camera.position:set(px, py)
 		self.drawWeather = true
 		buffer:dispose()
+
+		Core.executor:submit(function()
+			for i = 0, w * h * 4 - 1, 4 do
+				writeu8(lines, i + 3, 255)
+			end
+			local fullPixmap = Pixmap.new(w, h)
+			fullPixmap.pixels = lines
+			local file = Vars.screenshotDirectory:child(`screenshot-{Time.millis()}.png`)
+			PixmapIO.writePng(file, fullPixmap)
+			fullPixmap:dispose()
+			Core.app:post(function()
+				Vars.ui:showInfoFade(Core.bundle:format("screenshot", { file:toString() }))
+			end)
+			return nil
+		end)
 	end)
 	Lod.disable = false
 	if not ok then
 		Log.errThrowable(Throwable.of(e))
 		Vars.ui:showException("@screenshot.error", Throwable.of(e))
-		return
 	end
-	notPorted("a buffer's pixels")
 end
 
 return Renderer
