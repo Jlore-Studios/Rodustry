@@ -125,8 +125,8 @@ export type Options = {
 	isAdmin: ((player: Player) -> boolean)?,
 	-- Whose a round's campaign is (docs/API.md, "The campaign"). Nobody's, if nil.
 	isOwner: ((player: Player) -> boolean)?,
-	-- A Campaign, or nil. It hears what each round's world is made of: as the one before is gone, as it is there, and that it couldn't be,
-	-- so that the last one is made again.
+	-- A Campaign, or nil. It hears what each round's world is made of: as the one before is gone, as it is there, and that it
+	-- couldn't be, so that the last one is made again.
 	campaign: any,
 	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
 	mayEnter: ((player: Player) -> (boolean, string?))?,
