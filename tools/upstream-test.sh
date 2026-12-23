@@ -54,7 +54,9 @@ until (
 	./gradlew --no-daemon --console=plain -PnoLocalArc --configure-on-demand --init-script "$init" $tasks
 ) >"$log" 2>&1; do
 	tries=$((tries + 1))
-	if [ "$tries" -ge 5 ] || ! grep -q -E 'status code 429|Could not (GET|HEAD|resolve)|Connection (reset|refused)' "$log"; then
+	# A class that failed is not a refused download, whatever numbers and words it printed.
+	if [ "$tries" -ge 5 ] || grep -q 'There were failing tests' "$log" ||
+		! grep -q -E 'status code 429|Too Many Requests|Could not (GET|HEAD|resolve)|Connection (reset|refused)' "$log"; then
 		cat "$log" >&2
 		# Gradle names no test here, so say which failed and why.
 		grep -h -A 12 "<failure" upstream/mindustry/tests/build/test-results/test/*.xml 2>/dev/null | cut -c 1-300 >&2 || true
