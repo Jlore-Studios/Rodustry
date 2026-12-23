@@ -354,7 +354,6 @@ return {
 				case[1]:update(unit)
 			end, `not yet ported ({case[2]})`)
 		end
-		Vars.world = world
 		Time.delta = delta
 		assert.errors(function()
 			LiquidExplodeAbility.new():death(unit)
@@ -371,6 +370,7 @@ return {
 		assert.errors(function()
 			ForceFieldAbility.new():displayBars(nil, nil)
 		end, "not yet ported (the UI bars)")
+		Vars.world = world
 	end,
 
 	["a client's MoveEffect makes effects, and a server's does nothing"] = function()
