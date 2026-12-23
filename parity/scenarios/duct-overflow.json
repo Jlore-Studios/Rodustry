@@ -1,0 +1,35 @@
+{
+  "about": "An overflow duct and an underflow duct, whose ways out are blocked and opened again.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 4, "y": 14, "config": {"item": "beryllium"}},
+    {"block": "duct", "x": 5, "x2": 7, "y": 14, "rotation": 0},
+    {"block": "overflow-duct", "x": 8, "y": 14, "rotation": 0},
+    {"block": "duct", "x": 9, "y": 14, "rotation": 0},
+    {"block": "duct", "x": 8, "y": 15, "rotation": 1},
+    {"block": "item-void", "x": 8, "y": 16},
+    {"block": "duct", "x": 8, "y": 13, "rotation": 3},
+    {"block": "item-void", "x": 8, "y": 12},
+    {"block": "item-source", "x": 4, "y": 6, "config": {"item": "tungsten"}},
+    {"block": "duct", "x": 5, "x2": 7, "y": 6, "rotation": 0},
+    {"block": "underflow-duct", "x": 8, "y": 6, "rotation": 0},
+    {"block": "duct", "x": 9, "y": 6, "rotation": 0},
+    {"block": "item-void", "x": 10, "y": 6},
+    {"block": "duct", "x": 8, "y": 7, "rotation": 1},
+    {"block": "duct", "x": 8, "y": 5, "rotation": 3}
+  ],
+  "actions": [
+    {"tick": 120, "do": "place", "block": "item-void", "x": 10, "y": 14},
+    {"tick": 200, "do": "place", "block": "item-void", "x": 8, "y": 8}
+  ],
+  "ticks": 300,
+  "sample": 25,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "overflow-duct": ["progress", "current"],
+    "underflow-duct": ["progress", "current"],
+    "duct": ["current"]
+  }
+}

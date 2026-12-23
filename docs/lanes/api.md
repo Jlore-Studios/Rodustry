@@ -20,16 +20,23 @@ agree with Java, run `lune run tools/parity settle` and commit what it changes.
    - Pending scenarios, `settle`, and `run.sh <name>`. Ten scenarios, one passing (`wave-countdown`).
    - `Time.nanos()` and `millis()` count frames, so classes that read them port as they are.
 
+2. `lane/api-02-scenarios`: scenarios for distribution, sandbox, storage, production, heat, liquids and power.
+   - `lune run tools/parity coverage` lists the block classes and AI types without one. A block that never changes, or
+     that no probe names, doesn't count.
+   - `sh tools/parity/steady.sh` checks that Java's digests don't depend on the order of the run or on identity hashes.
+
 ## Next
 
-1. Scenarios, one per block class and AI type, family by family, with a check that lists the classes none covers.
+1. Scenarios for the rest: defense and turrets, payloads and units, campaign, logic, then the AI types.
 2. The API: worlds, intents, snapshots, events, content filter, presets, appearance, schematics (docs/API.md).
 3. `bench/`: the runner and its scenarios, once worlds run.
 
 ## Needs
 
 - `world`: `Vars.world` made by `Vars.init()`, `World.beginMapLoad` and `endMapLoad`, `Tile.setFloor`, `setOverlay`,
-  `setBlock` and `remove`. Then `needsWorld` in `tools/parity/lib.luau` goes.
+  `setBlock` and `remove`. Then `needsWorld` in `tools/parity/lib.luau` goes. `BuildingComp`'s `tmpTiles` and `Tile`'s
+  `tileSet` as an `OrderedSet`: Java's order there is by identity hash, so arbitrary, and the harness gives Java
+  insertion order (parity/README.md, "What a run holds still"). An `ObjectSet` would put `proximity` in another order.
 - `entities`: a way to set `EntityGroup`'s last id back to 0, as ParityRun does. The harness then clears the groups and
   their pools between scenarios (`lib.run` marks the place). `Vars.asyncCore` with `begin()` and `end_()`.
 - `pathfinding`: `Vars.pathfinder` and `Vars.controlPath`, whose `run()` is one turn of the Java thread's loop, no

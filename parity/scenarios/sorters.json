@@ -1,0 +1,32 @@
+{
+  "about": "A sorter and an inverted sorter on a mixed belt out of an unloader, sending what they do not pass left and right in turn, with their items changed on the way.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "container", "x": 3, "y": 8, "items": {"copper": 90, "lead": 90, "sand": 90}},
+    {"block": "unloader", "x": 5, "y": 8},
+    {"block": "conveyor", "x": 6, "x2": 7, "y": 8, "rotation": 0},
+    {"block": "sorter", "x": 8, "y": 8, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 9, "x2": 11, "y": 8, "rotation": 0},
+    {"block": "inverted-sorter", "x": 12, "y": 8, "config": {"item": "copper"}},
+    {"block": "container", "x": 13, "y": 8},
+    {"block": "container", "x": 8, "y": 9},
+    {"block": "container", "x": 8, "y": 6},
+    {"block": "container", "x": 12, "y": 9},
+    {"block": "container", "x": 12, "y": 6}
+  ],
+  "actions": [
+    {"tick": 160, "do": "config", "x": 8, "y": 8, "config": {"item": "lead"}},
+    {"tick": 240, "do": "config", "x": 12, "y": 8, "config": null}
+  ],
+  "ticks": 360,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "sorter": ["sortItem"],
+    "inverted-sorter": ["sortItem"],
+    "container": ["items.total()"],
+    "conveyor": ["len"]
+  }
+}

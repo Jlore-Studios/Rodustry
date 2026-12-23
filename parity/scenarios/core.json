@@ -1,0 +1,32 @@
+{
+  "about": "A core filled past its capacity by a belt, with a container and a vault that join it, one of them later, then an upgrade over it and damage.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 10, "y": 10},
+    {"block": "container", "x": 13, "y": 10},
+    {"block": "item-source", "x": 4, "y": 10, "config": {"item": "copper"}},
+    {"block": "titanium-conveyor", "x": 5, "x2": 8, "y": 10, "rotation": 0},
+    {"block": "item-source", "x": 10, "y": 6, "config": {"item": "sand"}},
+    {"block": "titanium-conveyor", "x": 10, "y": 7, "y2": 8, "rotation": 1}
+  ],
+  "cores": [
+    {"items": {"copper": 4250, "lead": 100, "sand": 3990}}
+  ],
+  "actions": [
+    {"tick": 60, "do": "place", "block": "vault", "x": 10, "y": 13},
+    {"tick": 150, "do": "remove", "x": 13, "y": 10},
+    {"tick": 200, "do": "damage", "x": 10, "y": 10, "amount": 300},
+    {"tick": 240, "do": "place", "block": "core-foundation", "x": 10, "y": 10}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["cores", "builds", "rand"],
+  "probe": {
+    "core-shard": ["storageCapacity", "iframes", "noEffect", "items.total()"],
+    "core-foundation": ["storageCapacity", "iframes", "items.total()"],
+    "container": ["linkedCore", "items.total()"],
+    "vault": ["linkedCore", "items.total()"]
+  }
+}

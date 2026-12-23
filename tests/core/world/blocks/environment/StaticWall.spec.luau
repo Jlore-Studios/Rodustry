@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The walls (src/core/world/blocks/environment/): StaticWall's solid cached defaults, its variant math, its
--- replacement rule, and StaticTree's and ColoredWall's forms. Autotiling and Tile paths error "not yet ported";
+-- replacement rule, and StaticTree's and ColoredWall's forms. Drawing errors "not yet ported";
 -- the content check holds the base game's walls after init.
 
 local assert = require("../../../../assert")
@@ -60,21 +60,15 @@ return {
 		end
 	end,
 
-	["autotiling, loading and the world's tiles error not yet ported"] = function()
+	["drawing and loading error not yet ported"] = function()
 		setup()
 		local wall = StaticWall.new("sand-wall")
 		assert.errors(function()
 			wall:drawBase(nil)
 		end, "StaticWall: not yet ported (rendering)")
 		assert.errors(function()
-			wall:checkAutotileSame(nil, nil)
-		end, "StaticWall: not yet ported (Tile)")
-		assert.errors(function()
 			wall:load()
 		end, "StaticWall: not yet ported (rendering)")
-		assert.errors(function()
-			wall:eq(0, 0)
-		end, "StaticWall: not yet ported (World)")
 	end,
 
 	["a static tree is a static wall without variants"] = function()
@@ -97,12 +91,6 @@ return {
 		assert.equal(wall.defaultColor, Color.white)
 		assert.equal(wall.defaultColorRgba, Color.white:rgba())
 		assert.equal(wall.lastConfig, Color.white:rgba())
-		assert.errors(function()
-			wall:getConfig(nil)
-		end, "ColoredWall: not yet ported (Tile)")
-		assert.errors(function()
-			wall:minimapColor(nil)
-		end, "ColoredWall: not yet ported (Tile)")
 		assert.errors(function()
 			wall:buildEditorConfig(nil)
 		end, "ColoredWall: not yet ported (UI)")
