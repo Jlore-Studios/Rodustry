@@ -549,12 +549,10 @@ return {
 					assert.equal(has, value == 1, where)
 				elseif what == "e" then
 					assert.equal(has.id, value, where)
-				elseif what == "status" then
+				elseif what == "status" or what == "liquid" then
 					assert.equal(has.name, value, where)
 				elseif what == "c" then
 					assert.equal(Num.int32(has:rgba()), value, where)
-				elseif what == "liquid" then
-					assert.equal(has.name, value, where)
 				elseif what == "interp" then
 					assert.equal({ bits(has(f32(0.15))), bits(has(f32(0.4))), bits(has(f32(0.85))) }, value, where)
 				elseif what == "colors" then
