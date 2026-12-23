@@ -11,8 +11,17 @@ towers, base shields, force projectors and the target dummy.
 - `tools/extract/VectorsDefense.java` drives each one in Java, tick by tick, into
   `data/upstream/vectors/defense-buildings.json`. `DefenseVectors.spec.luau` replays it on the port's own Building and
   compares every row bit for bit: state, effects, sounds, bullets made, bytes written, and `Mathf.rand` at the end.
-- Parity scenarios `defense-support` and `defense-doors`, both pending. In a scratch copy with the pieces they wait for
-  put in (below), both agreed with Java on every sample.
+- Parity scenarios `defense-support` and `defense-doors`, both pending on what other lanes bring (Needs). In a scratch
+  copy with those pieces put in, both agreed with Java on every sample.
+
+`lane/defense-02-turrets`: the building classes of `BaseTurret`, `ReloadTurret`, `Turret`, `ItemTurret`, `LiquidTurret`
+and `PowerTurret`, and which unit each turret and bullet prefers (`Blocks.sorts`, `BulletType.unitSort`).
+
+- `tools/extract/VectorsDefenseTurrets.java` drives turrets against foes that move around them, into
+  `data/upstream/vectors/defense-turrets.json`. `turrets/TurretVectors.spec.luau` replays it, on the port's own `Units`,
+  `Predict` and `Fires`.
+- `tests/defensereplay.luau` holds the probes both specs share, and `tests/turretreplay.luau` the turrets': the gunner
+  that stands in for a turret's unit, the foes, the rows of state.
 
 ## Conventions and decisions
 
@@ -23,20 +32,22 @@ towers, base shields, force projectors and the target dummy.
 - `with(...)` in the vector spec stands in for a module another lane hasn't landed. While it is missing, the test asserts
   that the port says so. It uses the real module by itself once that lands.
 
+- The dump marks every `UnitSorts` function alike, so `Blocks.sorts` sets the ones that aren't `closest`, by hand from
+  `Blocks.java`. The vectors hold every turret's and bullet's to Java's.
+
 ## Next
 
-1. `lane/defense-02-turrets`: `BaseTurret`, `ReloadTurret`, `Turret` and each kind of turret, then `BuildTurret`.
-2. The turret parity scenarios (`turret-duo` and new ones), and a blast door that units open.
-3. The blocks' drawing, once `view`'s `Drawf` and drawers are in.
+1. `lane/defense-03-beams`: `LaserTurret`, `ContinuousTurret`, `ContinuousLiquidTurret`, `PayloadAmmoTurret`,
+   `PointDefenseTurret` and `TractorBeamTurret`, then `BuildTurret`.
+2. Take `pending` off the turret parity scenarios as units land, and write a blast door that units open.
+3. The blocks' drawing, with `view`'s `Drawf` and drawers.
 
 ## Needs
 
-- systems: `Logic.updateEntities()` (a version is on `lane/power-02-proofs`), and `Vars.indexer` and `Vars.pathfinder` made where Java's `Vars.init()` makes them.
-  No building updates in a world until then.
-- distribution: `PowerSource`'s building (on its branch), for `defense-support`.
-- bullets: `Units` (doors, menders' boosts), `Lightning` (surge walls), `BulletType.buildingDamage` and `shieldDamage`.
-- game: `FogControl` (on `lane/game-03-universe`): a radar's scan errors without it.
-- world: `TeamData.tree()`, for automatic doors.
+- units: `UnitType.create`. A turret makes itself a unit (`UnitTypes.block`), so none can be built in a world until then,
+  and every turret scenario waits for it. `BuildTurret` also needs `BuilderComp` on that unit.
+- game: `FogControl` (on `lane/game-03-universe`): a radar's scan errors without it, and `defense-support` waits for it.
+- pathfinding: `Vars.pathfinder` made where Java's `Vars.init()` makes it, for `defense-doors`.
 
 ## Open problems
 
