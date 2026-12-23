@@ -6,6 +6,7 @@
 
 local LAccess = require("../../../src/core/logic/LAccess")
 local assert = require("../../assert")
+local Core = require("../../../src/core/arc/Core") :: any
 local ContentType = require("../../../src/core/ctype/ContentType")
 local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local EntityMapping = require("../../../src/core/gen/EntityMapping")
@@ -28,6 +29,7 @@ local StatusEffect = require("../../../src/core/type/StatusEffect")
 local StatusEffects = require("../../../src/core/content/StatusEffects")
 local TankUnitType = require("../../../src/core/type/unit/TankUnitType")
 local Team = require("../../../src/core/game/Team")
+local DrawList = require("../../../src/view/DrawList")
 local UnitType = require("../../../src/core/type/UnitType")
 local Vars = require("../../../src/core/Vars")
 local Weapon = require("../../../src/core/type/Weapon")
@@ -300,16 +302,19 @@ return {
 		assert.equal({ mirror.x, mirror.y, mirror.radius, mirror.rotation }, { -1, -5, 2.5, 270 })
 	end,
 
-	["a UnitEngine news, copies and draws nothing yet"] = function()
+	["a UnitEngine news, copies, and draws nothing for a unit on the ground"] = function()
 		local e: any = UnitEngine.new(1, 2, 3, 4)
 		assert.equal({ e.x, e.y, e.radius, e.rotation }, { 1, 2, 3, 4 })
 		assert.equal(e.color, nil)
 		local out: any = e:copy()
 		assert.truthy(out ~= e)
 		assert.equal({ out.x, out.y, out.radius, out.rotation }, { 1, 2, 3, 4 })
-		assert.errors(function()
-			e:draw({})
-		end, "rendering")
+		local batch = Core.batch
+		local list = DrawList.new(16)
+		Core.batch = list :: any
+		e:draw({ type = { useEngineElevation = true }, elevation = 0 })
+		Core.batch = batch
+		assert.equal(list.count, 0)
 	end,
 
 	["allowCommand reads the commands, and the queries read the flags"] = function()
@@ -486,7 +491,7 @@ return {
 		assert.equal(seen, 3, "the Java unit type cases replayed")
 	end,
 
-	["a type makes units of the class its name has, and drawing and UI error"] = function()
+	["a type makes units of the class its name has, and packing icons and UI error"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		local made = u:create(Team.crux)
@@ -504,21 +509,6 @@ return {
 			other:checkEntityMapping(made)
 		end, "No constructor set up for unit 'unmapped-rodustry'")
 		assert.truthy(GroundAI.instanceOf(u.aiController()))
-		assert.errors(function()
-			u:draw({})
-		end, "rendering")
-		assert.errors(function()
-			u:drawUnitBody({})
-		end, "rendering")
-		assert.errors(function()
-			u:drawUnitCell({})
-		end, "rendering")
-		assert.errors(function()
-			u:drawTank({})
-		end, "rendering")
-		assert.errors(function()
-			u:load()
-		end, "rendering")
 		assert.errors(function()
 			u:createIcons(nil)
 		end, "rendering")
