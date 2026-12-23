@@ -113,7 +113,7 @@ return {
 		assert.truthy(entity.suppressColor == Pal.sapBullet)
 		assert.equal(entity.proximity.size, 0)
 		assert.truthy(entity.proximity ~= Building.new().proximity)
-		assert.equal(#entity.timer:getTimes(), 6)
+		assert.equal(#entity.timerField:getTimes(), 6)
 	end,
 
 	["create sets the block, team, health and timer"] = function()
@@ -123,7 +123,7 @@ return {
 		assert.truthy(entity.team == Team.sharded)
 		assert.equal(entity.health, 100)
 		assert.equal(entity.maxHealth, 100)
-		assert.equal(#entity.timer:getTimes(), 0)
+		assert.equal(#entity.timerField:getTimes(), 0)
 		assert.truthy(entity.initialized)
 		assert.truthy(not entity.added)
 	end,

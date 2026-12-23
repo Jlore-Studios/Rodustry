@@ -132,7 +132,7 @@ function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 
 	entity.health = block.health
 	entity.maxHealth = block.health
-	entity.timer = Interval.new(block.timers)
+	entity.timerField = Interval.new(block.timers)
 
 	if block.hasItems then
 		entity.items = ItemModule.new()

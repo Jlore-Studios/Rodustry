@@ -10,7 +10,7 @@ local TimerComp = require("../../../../src/core/entities/comp/TimerComp")
 
 return {
 	["an infinite time never fires"] = function()
-		local entity = { timer = Interval.new(6) }
+		local entity = { timerField = Interval.new(6) }
 		assert.truthy(not (TimerComp.timer(entity, 0, math.huge)))
 		assert.truthy(not (TimerComp.timer(entity, 0, -math.huge)))
 	end,
@@ -18,7 +18,7 @@ return {
 	["a finite time runs the Interval"] = function()
 		local saved = Time.time
 		Time.time = 0
-		local entity = { timer = Interval.new(6) }
+		local entity = { timerField = Interval.new(6) }
 		assert.truthy(not (TimerComp.timer(entity, 1, 10)))
 		Time.time = 10
 		assert.truthy(TimerComp.timer(entity, 1, 10))
