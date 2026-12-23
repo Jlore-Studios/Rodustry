@@ -8,11 +8,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Files = require("@self/Files")
 local Game = require("@self/Game")
+local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Runner = require("@self/Runner")
+local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
 local rounds = require("@self/Rounds")
+
+-- How often what players changed is looked at. Kept says how often it is saved.
+local KEEP_SECONDS = 5
 
 print(`Rodustry demo server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -30,9 +35,27 @@ local link = Link.new(function(player: Player, intent: buffer)
 	current:take(player, intent)
 end, os.clock)
 current = Game.new({ link = link, texts = texts, clock = os.clock, rounds = rounds })
+local kept = Kept.new({
+	store = Store.new(game.JobId, task.wait) :: any,
+	clock = os.clock,
+	wait = task.wait,
+	spawn = task.spawn,
+	refused = function(player: Player, name: string)
+		link:event(player, "notKept", name)
+	end,
+})
+kept:serve()
 Players.PlayerRemoving:Connect(function(player: Player)
 	current:remove(player)
+	kept:remove(player)
+end)
+game:BindToClose(function()
+	kept:close()
 end)
 Runner.new(function()
 	current:tick()
 end):start()
+while true do
+	task.wait(KEEP_SECONDS)
+	kept:update()
+end

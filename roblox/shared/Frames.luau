@@ -50,19 +50,29 @@ export type Reader = typeof(setmetatable(
 		packet: buffer?,
 		head: buffer,
 		have: number,
+		most: number,
+		-- Whether a packet longer than that was to come. Nothing more is read then.
+		broken: boolean,
 	},
 	Reader
 ))
 
-function Reader.new(): Reader
-	return setmetatable({ packet = nil :: buffer?, head = buffer.create(LONG), have = 0 }, Reader)
+-- most is the longest packet that may come, where the stream is a stranger's.
+function Reader.new(most: number?): Reader
+	return setmetatable({
+		packet = nil :: buffer?,
+		head = buffer.create(LONG),
+		have = 0,
+		most = most or math.huge,
+		broken = false,
+	}, Reader)
 end
 
 -- The packets that this chunk, the next of the stream, makes whole.
 function Reader.read(self: Reader, chunk: buffer): { buffer }
 	local out = {}
 	local at, length = 0, buffer.len(chunk)
-	while true do
+	while not self.broken do
 		local packet = self.packet
 		local into = packet or self.head
 		local count = math.min(buffer.len(into) - self.have, length - at)
@@ -74,12 +84,18 @@ function Reader.read(self: Reader, chunk: buffer): { buffer }
 		end
 		self.have = 0
 		if packet == nil then
-			self.packet = buffer.create(buffer.readu32(self.head, 0))
+			local size = buffer.readu32(self.head, 0)
+			if size > self.most then
+				self.broken = true
+			else
+				self.packet = buffer.create(size)
+			end
 		else
 			self.packet = nil
 			table.insert(out, packet)
 		end
 	end
+	return out
 end
 
 -- Whether a packet fits in a bundle.
