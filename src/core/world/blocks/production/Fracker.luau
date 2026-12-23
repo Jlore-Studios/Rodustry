@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Fracker.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: a constructor function and instanceOf; the ambient sound is nil.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the building; the ambient sound is nil.
 
 -- A solid pump that eats an item every itemUseTime ticks to frack liquid out of ground
 -- that has it to give (Env.groundOil).
 --
--- The sounds are nil, as every block's are.
+-- Partial (port/status.json): the sounds are nil, as every block's are.
 local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
