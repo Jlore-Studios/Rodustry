@@ -163,7 +163,7 @@ function ItemModule.getFlowRate(self: ItemModule, item: any): number
 	if self.flow == nil or shown == nil then
 		return -1
 	end
-	return shown[item.id + 1] * 60
+	return Num.f32(shown[item.id + 1] * 60)
 end
 
 function ItemModule.hasFlowItem(self: ItemModule, item: any): boolean
@@ -182,7 +182,7 @@ function ItemModule.sum(self: ItemModule, calc: (any, number) -> number): number
 	local sum = 0
 	for i = 1, #self.items do
 		if self.items[i] > 0 then
-			sum += calc(Vars.content:item(i - 1), self.items[i])
+			sum = Num.f32(sum + Num.f32(calc(Vars.content:item(i - 1), self.items[i])))
 		end
 	end
 	return sum
@@ -208,10 +208,11 @@ function ItemModule.has(self: ItemModule, stacks: any, amount: number?): boolean
 		if id ~= nil then
 			return items[id + 1] >= amount
 		end
-		local length = #items
+		-- the empty module's, which reads every item as 0, is as long as the content
+		local length = if self == ItemModule.empty and #items == 0 then Vars.content:items().size else #items
 		for _, stack in stacks :: { any } do
 			local itemId = stack.item.id
-			if itemId >= length or items[itemId + 1] < Mathf.round(stack.amount * amount) then
+			if itemId >= length or items[itemId + 1] < Mathf.round(Num.f32(stack.amount * amount)) then
 				return false
 			end
 		end
