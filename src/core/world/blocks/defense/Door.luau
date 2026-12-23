@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Door.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the cursor.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the cursor.
 
 -- A wall a tap opens or shuts: solid only while shut (checkSolid), and chained to its neighbouring
 -- doors, so one tap moves them all.
 --
 -- The translation: Boolean.class, the config key, is Block.BOOLEAN (Block's header). The statics rect
 -- (upstream's, unused in the class) and doorQueue are module fields, as statics are.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the open region stays nil, as every block's regions do) and UI (getCursor). The sound is nil, as every sound is.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI (getCursor).
+-- The sound is nil, as every sound is.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")

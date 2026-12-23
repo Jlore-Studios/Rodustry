@@ -566,9 +566,6 @@ return keep({ Vars }, {
 		assert.equal(node.glowScl, 16)
 		assert.equal(node.glowMag, f32(0.6))
 		assert.equal(node.drawRange, false)
-		assert.errors(function()
-			node:load()
-		end, "not yet ported (rendering)")
 	end,
 
 	["BeamNode passes under bullets and clips a tile past its range"] = function()
@@ -635,9 +632,6 @@ return keep({ Vars }, {
 		diode:init()
 		assert.truthy(diode.barMap:containsKey("back"))
 		assert.truthy(diode.barMap:containsKey("front"))
-		assert.errors(function()
-			diode:drawPlanRegion({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["LightBlock lights by its radius, and its color config and minimap color are live"] = function()
@@ -662,9 +656,6 @@ return keep({ Vars }, {
 		assert.equal(light.lightRadius, 500, "the radius times 2.5")
 		assert.equal(light.lightClipSize, 1500)
 		assert.equal(light.emitLight, true)
-		assert.errors(function()
-			light:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
 	end,
 
 	["every power block is upstream's after a content build"] = function()

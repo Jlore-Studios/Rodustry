@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/BaseShield.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the statics are module fields.
 
 -- A campaign base's shield dome: it absorbs enemy bullets inside its radius and pushes enemy
 -- units out, killing any stuck deep inside.
 --
 -- The translation: the protected statics paramBuild, bulletConsumer and unitConsumer are module
 -- fields, as statics are.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace and the
--- building's draws).
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
@@ -112,7 +110,7 @@ function BaseShield.drawPlace(self: BaseShield, x: number, y: number, rotation: 
 		x * Vars.tilesize + self.offset,
 		y * Vars.tilesize + self.offset,
 		self.radius,
-		(Vars :: any).player:team().color
+		Vars.player:team().color
 	)
 end
 
@@ -182,11 +180,11 @@ function BaseShieldBuild.drawShield(self: any)
 			Mathf.clamp(self.hit)
 		)
 
-		if (Vars :: any).renderer.animateShields then
+		if Vars.renderer.animateShields then
 			Fill.poly(self.x, self.y, block.sides, radius)
 		else
 			Lines.stroke(1.5)
-			Draw.alpha(0.09 + Mathf.clamp(0.08 * self.hit))
+			Draw.alpha(f32(f32(0.09) + Mathf.clamp(f32(f32(0.08) * self.hit))))
 			Fill.poly(self.x, self.y, block.sides, radius)
 			Draw.alpha(1)
 			Lines.poly(self.x, self.y, block.sides, radius)

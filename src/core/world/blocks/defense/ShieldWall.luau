@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShieldWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sounds are nil.
 
 -- A wall with a shield of its own: damage drains the shield first, the shield regrows while it is up,
 -- and a drained shield stays down for breakCooldown.
 --
 -- The translation: glowColor's a(0.5) is Color's aFloat beside its a field.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the glow region stays nil, as every block's regions do).
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
@@ -82,11 +80,11 @@ function ShieldWallBuild.draw(self: any)
 
 		Draw.color(self.team.color, Color.white, Mathf.clamp(self.hit))
 
-		if (Vars :: any).renderer.animateShields then
+		if Vars.renderer.animateShields then
 			Fill.square(self.x, self.y, radius)
 		else
 			Lines.stroke(1.5)
-			Draw.alpha(0.09 + Mathf.clamp(0.08 * self.hit))
+			Draw.alpha(f32(f32(0.09) + Mathf.clamp(f32(f32(0.08) * self.hit))))
 			Fill.square(self.x, self.y, radius)
 			Draw.alpha(1)
 			Lines.poly(self.x, self.y, 4, radius, 45)
@@ -95,8 +93,15 @@ function ShieldWallBuild.draw(self: any)
 
 		Draw.reset()
 
-		local glow = (1 - block.glowMag + Mathf.absin(block.glowScl, block.glowMag)) * self.shieldRadius
-		Drawf.additive(block.glowRegion, block.glowColor, glow, self.x, self.y, 0, Layer.blockAdditive)
+		Drawf.additive(
+			block.glowRegion,
+			block.glowColor,
+			f32(f32(f32(1 - block.glowMag) + Mathf.absin(block.glowScl, block.glowMag)) * self.shieldRadius),
+			self.x,
+			self.y,
+			0,
+			Layer.blockAdditive
+		)
 	end
 end
 

@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/AutoDoor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the statics are module fields.
 
 -- A wall that opens on its own when a grounded unit of its team comes near, and shuts when none is.
 --
 -- The translation: the statics rect (upstream's, unused in the class), units and groundCheck are
 -- module fields, as statics are.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the open region stays nil, as every block's regions do). The sound is nil, as every sound is.
+-- The sound is nil, as every sound is.
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")

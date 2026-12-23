@@ -1,13 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Radar.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A rotating dish that pushes back the fog: its reveal radius grows to fogRadius over discoveryTime
 -- once it has power.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
--- building's draw and drawSelect; the base and glow regions stay nil). icons hands back the base region and the region,
--- upstream's pair.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -122,12 +118,19 @@ end
 
 function RadarBuild.draw(self: any)
 	local block = self.block
-	local angle = block.rotateSpeed * self.totalProgressField
+	local rotation = block.rotateSpeed * self.totalProgressField
 	Draw.rect(block.baseRegion, self.x, self.y)
-	Draw.rect(block.region, self.x, self.y, angle)
+	Draw.rect(block.region, self.x, self.y, rotation)
 
-	local glow = block.glowColor.a * (1 - block.glowMag + Mathf.absin(block.glowScl, block.glowMag))
-	Drawf.additive(block.glowRegion, block.glowColor, glow, self.x, self.y, angle, Layer.blockAdditive)
+	Drawf.additive(
+		block.glowRegion,
+		block.glowColor,
+		f32(block.glowColor.a * f32(f32(1 - block.glowMag) + Mathf.absin(block.glowScl, block.glowMag))),
+		self.x,
+		self.y,
+		rotation,
+		Layer.blockAdditive
+	)
 end
 
 function RadarBuild.progress(self: any): number

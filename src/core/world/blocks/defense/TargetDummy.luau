@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/TargetDummy.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the bundle's texts and the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the damage bar's contents, the configuration table, and fonts for its text.
 
 -- Tethers an invulnerable dummy unit and reports the damage per second it takes: a DPS meter for
 -- testing turrets.
@@ -12,13 +12,12 @@
 --   - The static maxDummySize is a module field, as statics are.
 --   - unitType reads UnitTypes.dummy at construction, upstream's field initializer: a hand-made
 --     dummy before a content build has none, as Door's effects read Fx the same way.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering
--- (drawDefaultPlanRegion, and the building's draws; the tether and preview regions stay nil, and icons hands back the
--- preview region, upstream's one icon), the bundle (the building's display texts) and UI (buildConfiguration, and the dps
--- bar, which setBars stores in place of the health bar).
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the dps bar, which setBars stores in place of the health bar, and buildConfiguration. The building's draw ends in
+-- Drawf.text, which errors until fonts are there.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
-local Core = require("../../../arc/Core")
+local Core: any = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
@@ -240,9 +239,10 @@ function TargetDummyBuild.draw(self: any)
 
 	local block, unit = self.block, self.unit
 	if block.tether:found() and unit ~= nil then
+		local unitType = block.unitType
 		local z = if unit.elevation > 0.5
 			then f32(unit.type.flyingLayer - f32(0.01))
-			else f32(block.unitType.groundLayer + Mathf.clamp(f32(block.unitType.hitSize / 4000), 0, f32(0.01)))
+			else f32(unitType.groundLayer + Mathf.clamp(f32(unitType.hitSize / 4000), 0, f32(0.01)))
 		Draw.z(f32(z - f32(0.01)))
 		Draw.color(self.team.color)
 		Drawf.laser(block.tether, block.tetherEnd, self.x, self.y, unit.x, unit.y)
@@ -250,7 +250,7 @@ function TargetDummyBuild.draw(self: any)
 	end
 
 	Draw.z(Layer.overlayUI)
-	local text = self:displayDPS(true) .. "\n(" .. self:displayTotal() .. ")\n" .. self:displayHits()
+	local text = `{self:displayDPS(true)}\n({self:displayTotal()})\n{self:displayHits()}`
 	Drawf.text(text, self.x, self.y + block.size / (2.5 * 2), self.team.color, block.size / 2.5)
 end
 
@@ -259,28 +259,25 @@ function TargetDummyBuild.drawSelect(self: any)
 end
 
 function TargetDummyBuild.displayDPS(self: any, round: boolean): string
+	local shown: any = self.block.emptyStr
 	if self.time > 0 then
-		local dps: any
 		if not round then
-			dps = Strings.autoFixed(f32(f32(self.total / self.time) * 60), 2)
+			shown = Strings.autoFixed(f32(f32(self.total / self.time) * 60), 2)
 		elseif self.dps > 0 then
-			dps = Mathf.round(self.dps)
-		else
-			dps = self.block.emptyStr
+			shown = Mathf.round(self.dps)
 		end
-		return Core.bundle:format("bar.dps", { dps })
 	end
-	return Core.bundle:format("bar.dps", { self.block.emptyStr })
+	return Core.bundle:format("bar.dps", { shown })
 end
 
 function TargetDummyBuild.displayTotal(self: any): string
-	local empty = self.block.emptyStr
 	if self.time > 0 then
 		return Core.bundle:format(
 			"bar.damagetimetotal",
 			{ Mathf.round(self.totalDisplay), Strings.autoFixed(self.timeDisplay, 2) } :: { any }
 		)
 	end
+	local empty = self.block.emptyStr
 	return Core.bundle:format("bar.damagetimetotal", { empty, empty })
 end
 

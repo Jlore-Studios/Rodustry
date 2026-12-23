@@ -1,14 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/PointDefenseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the shoot sound is nil.
 
 -- A fast-turning turret that shoots incoming enemy bullets down with a small beam
 -- instead of aiming at units: each hit shaves bulletDamage off its target bullet.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's draw. baseRegion stays nil, as every region does, and icons
---     hands it back with the block's region as upstream's does (Radar's pattern). The
---     shoot sound is nil, as every block's is.
+-- The shoot sound is nil, as every sound is, but its random pitch is still drawn from the game's random numbers.
 local Angles = require("../../../../arc/math/Angles")
 local Color = require("../../../../arc/graphics/Color")
 local Draw = require("../../../../arc/graphics/g2d/Draw")

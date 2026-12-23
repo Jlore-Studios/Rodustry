@@ -1,18 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/TractorBeamTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing and the status line.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a client's beam sound.
 
 -- A turret that holds one enemy unit in a beam and pulls it closer, optionally wearing
 -- it down and applying a status while it hangs there. init widens the block's clip size
 -- to cover the beam's reach.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: the building's draw, and a client's beam sound.
---   - Stats: setStats' status line formats its text through the bundle, so it errors
---     there. Rendering: baseRegion and the laser regions stay nil, as every
---     region does, and icons hands the base back with the block's region as upstream's
---     does (Radar's pattern). The shoot sound is nil, as every block's is, and status
---     starts as StatusEffects.none off the holder the content build fills.
+-- Partial (port/status.json), each missing path erroring "not yet ported": a client's beam
+-- sound, which no block of the port's content has, as every sound is nil. status starts as StatusEffects.none off the
+-- holder the content build fills.
 local Angles = require("../../../../arc/math/Angles")
 local BaseTurret = require("./BaseTurret")
 local Color = require("../../../../arc/graphics/Color")

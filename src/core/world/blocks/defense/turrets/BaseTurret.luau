@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/BaseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the activation bar.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the activation bar's contents.
 
 -- The base of every turret: a range, a rotation speed and an optional coolant consumer.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlace and the building's drawSelect. UI: setBars' activation bar, for a turret with an
---     activationTime (Block's bars are stored, their contents error, as Block's header says).
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the activation bar, which setBars stores for a turret with an activationTime.
 -- The building's float rotation hides Building's int one in Java. Here it is rotationField, and rotation stays Building's.
 -- init gives the dumped consumers their classes first (Block.convertConsumers), since the coolant lookup
 -- reads them before Block's init runs; upstream's are born instances.

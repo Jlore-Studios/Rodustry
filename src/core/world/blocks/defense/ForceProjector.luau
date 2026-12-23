@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ForceProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the shield bar's contents and the booster stats' bundle text.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the shield bar's contents and the coolant booster's table.
 
 -- Projects a hexagonal shield that absorbs enemy bullets and explosions until its health runs
 -- out; coolant speeds its regrowth, and an item booster widens it and deepens its health.
@@ -11,11 +11,9 @@
 --     Block.consumeCoolant(self, ...) for that. The constructor's own coolant consumer is made
 --     with consume(...):boost():updateBool(false).
 --   - The protected statics paramBlock, paramEntity and shieldConsumer are module fields.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
--- building's draws; the top region stays nil), UI (setBars stores the shield bar under its name, and the bar itself
--- errors, as every bar does) and stats (setStats' item-booster line reads StatUnit.shieldHealth's bundle text beside an
--- item consumer, and its second booster value builds the coolant table). The sounds are nil, but their random pitch is
--- still drawn from the game's random numbers.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the shield bar, which setBars stores under its name, and setStats' table of the coolants that boost it.
+-- The sounds are nil, as every sound is, but their random pitch is still drawn from the game's random numbers.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
@@ -204,13 +202,13 @@ end
 function ForceProjector.drawPlace(self: ForceProjector, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)
 
-	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
 	Draw.color(Pal.gray)
 	Lines.stroke(3)
-	Lines.poly(centerX, centerY, self.sides, self.radius, self.shieldRotation)
-	Draw.color((Vars :: any).player:team().color)
+	Lines.poly(cx, cy, self.sides, self.radius, self.shieldRotation)
+	Draw.color(Vars.player:team().color)
 	Lines.stroke(1)
-	Lines.poly(centerX, centerY, self.sides, self.radius, self.shieldRotation)
+	Lines.poly(cx, cy, self.sides, self.radius, self.shieldRotation)
 	Draw.color()
 end
 
@@ -381,7 +379,7 @@ function ForceBuild.draw(self: any)
 	Building.draw(self)
 
 	if self.buildup > 0 then
-		Draw.alpha(self.buildup / self.block.shieldHealth * 0.75)
+		Draw.alpha(f32(f32(self.buildup / self.block.shieldHealth) * 0.75))
 		Draw.z(Layer.blockAdditive)
 		Draw.blend(Blending.additive)
 		Draw.rect(self.block.topRegion, self.x, self.y)
@@ -401,13 +399,13 @@ function ForceBuild.drawShield(self: any)
 		if radius > f32(0.001) then
 			Draw.color(self.team.color, Color.white, Mathf.clamp(self.hit))
 
-			if (Vars :: any).renderer.animateShields then
-				Draw.z(Layer.shields + 0.001 * self.hit)
+			if Vars.renderer.animateShields then
+				Draw.z(f32(Layer.shields + f32(f32(0.001) * self.hit)))
 				Fill.poly(self.x, self.y, block.sides, radius, block.shieldRotation)
 			else
 				Draw.z(Layer.shields)
 				Lines.stroke(1.5)
-				Draw.alpha(0.09 + Mathf.clamp(0.08 * self.hit))
+				Draw.alpha(f32(f32(0.09) + Mathf.clamp(f32(f32(0.08) * self.hit))))
 				Fill.poly(self.x, self.y, block.sides, radius, block.shieldRotation)
 				Draw.alpha(1)
 				Lines.poly(self.x, self.y, block.sides, radius, block.shieldRotation)
