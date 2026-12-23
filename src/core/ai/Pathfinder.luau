@@ -892,7 +892,10 @@ function Pathfinder.updateTile(self: Pathfinder, tile: any)
 		end
 	end)
 
-	vars().controlPath:updateTile(tile)
+	-- The unit pathfinder is nil until it is ported, and this only tells it of the change.
+	if vars().controlPath ~= nil then
+		vars().controlPath:updateTile(tile)
+	end
 
 	-- queue a refresh sometime in the future
 	self.needsRefresh = true

@@ -81,4 +81,43 @@ return {
 		assert.equal(heard, 1)
 		Events.remove(Base, listener)
 	end,
+
+	["collect takes back the listeners a function added, and only those"] = function()
+		local key, heard = {}, {}
+		local function hear(name: string): (any) -> ()
+			return function()
+				table.insert(heard, name)
+			end
+		end
+		Events.on(key, hear("before"))
+		local dropInner: () -> () = nil :: any
+		local drop = Events.collect(function()
+			Events.on(key, hear("in"))
+			dropInner = Events.collect(function()
+				Events.run(key, hear("inner") :: any)
+			end)
+		end)
+		Events.on(key, hear("after"))
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "before", "in", "inner", "after" })
+		table.clear(heard)
+		dropInner()
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "before", "in", "after" })
+		table.clear(heard)
+		drop()
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "before", "after" })
+
+		-- What a failing function added goes too.
+		table.clear(heard)
+		assert.errors(function()
+			Events.collect(function()
+				Events.on(key, hear("failed"))
+				error("no")
+			end)
+		end, "no")
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "before", "after" })
+	end,
 }

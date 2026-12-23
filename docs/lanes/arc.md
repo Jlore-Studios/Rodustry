@@ -14,6 +14,7 @@ See [LANES.md](../LANES.md).
 
 - **arc-03, input and `Graphics`.** All of `arc/input`, `Input`, `MockInput`, `MockGraphics`, `Angles.mouseAngle`, and
   `Graphics` but for the cursors made from a `Pixmap`.
+- **arc-04, audio and assets.** All of `arc/audio`, `MockAudio`; `assets`, with the loaders of sounds, music and bundles.
 
 Decisions other lanes meet:
 
@@ -42,19 +43,26 @@ Decisions other lanes meet:
   defines. It sends its events to `Core.input:getInputMultiplexer()` and calls `getKeyboard():postUpdate()` after each
   frame. Event times are on `Time.nanos()`'s clock. A `KeyCode`'s own name is `name` and its display name `value`; the
   constant `end` is `KeyCode["end"]`. `Graphics.clear` calls the host's `clearBuffer(r, g, b, a)`, which isn't upstream's.
+- **Audio.** The sound engine is a table of functions, `arc/audio/Soloud`, whose header lists them. A host sets them, then
+  `Core.audio = Audio.new()`. A headless one sets `MockAudio.new()`, as upstream's does. `Sound.play` with a bus after its
+  other arguments, the one a subclass overrides, is `playAudioBus`. A headless `RandomSound` still draws from
+  `Mathf.rand`, as Java's.
+- **Assets.** An asset's type is its class table: `Core.assets:get("a.png", Texture)`. A resolver is a function or an
+  object with `resolve` (`FileTree`). Loading happens inside `update()`, so a host that shows progress calls it once a
+  frame. `update(millis)` loads everything, since the clock stands still.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. arc-04, audio as ids, assets. (The mod lane has done `Json`'s fields; `Reflect` is left to settle.)
-2. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s
-   input (after the mod lane's `Json` lands).
-3. arc-05, `scene` and `util/viewport`: port what logic uses, and settle the rest with the ui lane.
+1. arc-05, `util/viewport` and `scene`: port what logic uses, and settle the rest with the ui lane.
+2. Leftovers: `Reflect` (the mod lane's `java/Class` does its work), `Strings`' capital sigma, an exact `parseFloat` for
+   `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
 
 ## Needs
 
-- `Pixmap` (view), for `Graphics.newCursor`, and `PixmapIO`, for `Fi.writePng`.
+- `Pixmap` (view), for `Graphics.newCursor` and `PixmapLoader`, and `PixmapIO`, for `Fi.writePng`.
+- `TextureAtlasData` and `Font` (view), for `TextureAtlasLoader` and `FontLoader`. Until then a host sets its own loaders.
 
 ## Open problems
 
@@ -64,3 +72,5 @@ Decisions other lanes meet:
 - These can now use `Core.settings`, which they call not yet ported: `TechTree`, `Logic.manualSave`, `Planet`, `Sector`,
   `UnitType` and `LegacyIO`.
 - A `HashMap` with nine keys in one bucket of a table of 64 or more errors: Java turns it into a tree there.
+- `Abilities.spec` (units) leaves `Vars.world` set, and `Tile.spec` (world) expects none, so the two fail in one process:
+  `lune run tests/run abilities/Abilities world/Tile`. CI's split keeps them apart for now.
