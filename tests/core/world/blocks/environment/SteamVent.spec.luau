@@ -47,27 +47,58 @@ return {
 		assert.equal(vent.flags, EnumSet.of(BlockFlag.steamVent))
 	end,
 
-	["the world's tiles and rendering error not yet ported"] = function()
+	["a vent's centre is where its floor fills the 3x3 around it"] = function()
+		setup()
+		local vent = SteamVent.new("stone-vent")
+		local tiles: { [number]: any } = {}
+		local before = Vars.world
+		Vars.world = {
+			tile = function(_self: any, x: number, y: number): any
+				return tiles[x + y * 100]
+			end,
+		} :: any
+		for x = 0, 6 do
+			for y = 0, 4 do
+				tiles[x + y * 100] = {
+					x = x,
+					y = y,
+					floor = function(_self: any): any
+						return if x <= 5 and y <= 3 then vent else nil
+					end,
+					nearby = function(_self: any, dx: number, dy: number): any
+						return tiles[x + dx + (y + dy) * 100]
+					end,
+				}
+			end
+		end
+		local ok, err = pcall(function()
+			for x = 0, 5 do
+				for y = 0, 3 do
+					local tile = tiles[x + y * 100]
+					local centre = x >= 1 and x <= 4 and y >= 1 and y <= 2
+					assert.equal(vent:isCenterVent(tile), centre, `centre at {x}, {y}`)
+					assert.equal(vent:shouldIndex(tile), centre, `indexed at {x}, {y}`)
+					-- Seen from the top right tile of the nine.
+					assert.equal(vent:checkAdjacent(tile), x >= 2 and y >= 2, `adjacent at {x}, {y}`)
+					assert.equal(vent:updateRender(tile), x >= 2 and y >= 2)
+				end
+			end
+		end)
+		Vars.world = before
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["rendering errors not yet ported"] = function()
 		setup()
 		local vent = SteamVent.new("stone-vent")
 		assert.errors(function()
 			vent:drawMain(nil)
 		end, "SteamVent: not yet ported (rendering)")
 		assert.errors(function()
-			vent:updateRender(nil)
-		end, "SteamVent: not yet ported (World)")
-		assert.errors(function()
-			vent:shouldIndex(nil)
-		end, "SteamVent: not yet ported (World)")
-		assert.errors(function()
-			vent:isCenterVent(nil)
-		end, "SteamVent: not yet ported (World)")
-		assert.errors(function()
 			vent:renderUpdate(nil)
 		end, "SteamVent: not yet ported (rendering)")
-		assert.errors(function()
-			vent:checkAdjacent(nil)
-		end, "SteamVent: not yet ported (World)")
 	end,
 
 	["a cliff is a wall the generator places, eleven units of its own size"] = function()
