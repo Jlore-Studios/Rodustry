@@ -139,7 +139,6 @@ public class VectorsBullets{
         Vars.world.resize(3, 3);
         for(int c = 0; c < 80; c++){
             clearEntries();
-            Mathf.rand.setSeed(c);
             Time.delta = 1f;
             Vars.state.rules = new Rules();
             Team team = c % 3 == 0 ? Vars.state.rules.waveTeam : Team.sharded;
@@ -165,6 +164,7 @@ public class VectorsBullets{
             unit.health = unit.maxHealth = rand.random(20f, 900f);
             unit.armor = rand.random(3) == 0 ? 0f : rand.random(12f);
             triggers[0] = 0;
+            Mathf.rand.setSeed(c);
             Floor floor = Blocks.stone.asFloor();
             Tile tile = new Tile(1, 1, floor, Blocks.air, Blocks.air);
             Vars.world.tiles.set(1, 1, tile);
@@ -173,7 +173,7 @@ public class VectorsBullets{
             String start = row(team.id, unit.health, unit.armor, unit.elevation, type.killable, type.hovering,
                 Vars.state.rules.unitHealthMultiplier, Vars.state.rules.teams.get(team).unitHealthMultiplier,
                 new Raw(ids(type.immunities)));
-            for(int i = 0; i < 45 && !unit.dead; i++){
+            for(int i = 0; i < 45 && unit.health > 0f; i++){
                 int pick = rand.random(23);
                 StatusEffect effect = (rand.chance(0.7) ? reacting : effects).random(rand);
                 float duration = rand.random(4) == 0 ? rand.random(3f) : rand.random(4f, 400f);

@@ -104,29 +104,32 @@ function Effect.wrap(_self: Effect, _color: any, _rotation: number?): any
 	return notPorted("WrapEffect")
 end
 
+-- What shouldCreate asks first: a headless server creates no effect, and nobody creates Fx.none.
+local function never(self: Effect): boolean
+	-- Vars, on first use: it loads the content, which loads this module.
+	local Vars = (require :: any)("../Vars")
+	return Vars.headless or self == (require :: any)("../content/Fx").none
+end
+
 -- Every upstream at(...) form: at(pos), at(pos, parentize), at(pos, rotation), at(x, y), at(x, y, rotation),
--- at(x, y, color), at(x, y, rotation, color), at(x, y, rotation, color, data) and at(x, y, rotation, data). Each creates
--- the effect, which a headless server never does.
-function Effect.at(self: Effect, ...: any)
-	if not self:shouldCreate() then
+-- at(x, y, color), at(x, y, rotation, color), at(x, y, rotation, color, data) and at(x, y, rotation, data).
+function Effect.at(self: Effect, _x: any, _y: any?, _rotation: any?, _color: any?, _data: any?)
+	if never(self) then
 		return
 	end
 	notPorted("EffectState (M9)")
 end
 
 function Effect.shouldCreate(self: Effect): boolean
-	-- Vars, on first use: it loads the content, which loads this module.
-	local Vars = (require :: any)("../Vars")
-	-- Java also asks headless first and Fx.none second, before the renderer's enableEffects.
-	if Vars.headless or self == (require :: any)("../content/Fx").none then
+	if never(self) then
 		return false
 	end
 	return notPorted("Vars.renderer")
 end
 
 -- Every upstream create(...) form.
-function Effect.create(self: Effect, ...: any)
-	if not self:shouldCreate() then
+function Effect.create(self: Effect, _x: any, _y: any?, _rotation: any?, _color: any?, _data: any?)
+	if never(self) then
 		return
 	end
 	notPorted("EffectState (M9)")

@@ -64,11 +64,8 @@ function TestUnit.bounds(self: any): number
 	return Num.f32(self.type.hitSize * 2)
 end
 
-function TestUnit.killed(_self: any) end
-
-function TestUnit.remove(self: any)
-	self.added = false
-end
+-- UnitComp's kill asks the server to kill the unit by its id, which finds nothing: neither unit is in a group.
+function TestUnit.kill(_self: any) end
 
 local function newUnit(fields: { [string]: any }): any
 	local self = setmetatable({}, TestUnit) :: any
@@ -186,92 +183,96 @@ local function state(u: any, triggers: number): { any }
 	return out
 end
 
+local function replay()
+	local triggers = 0
+	local function count()
+		triggers += 1
+	end
+	Events.run(EventType.Trigger.blastFreeze, count)
+	Events.run(EventType.Trigger.shock, count)
+	local dagger = Vars.content:unit("dagger")
+	local immunities = dagger.immunities
+
+	local cases = json.decode(fs.readFile("data/upstream/vectors/bullets-status.json"))
+	local steps = 0
+	for c, case in cases do
+		Pools.get(StatusEntry, StatusEntry.new):clear()
+		Mathf.rand:setSeed(c - 1)
+		Time.delta = 1
+		local start = case.start
+		Vars.state.rules = Rules.new()
+		local team = Team.get(start[1])
+		Vars.state.rules.unitHealthMultiplier = float(start[7])
+		Vars.state.rules.teams:get(team).unitHealthMultiplier = float(start[8])
+		dagger.killable = start[5] == 1
+		dagger.hovering = start[6] == 1
+		immunities:clear()
+		for _, id in start[9] do
+			immunities:add(Vars.content:statusEffects():get(id))
+		end
+		local effects = Vars.content:statusEffects()
+		local unit = newUnit({
+			x = 8,
+			y = 8,
+			added = true,
+			team = team,
+			type = dagger,
+			health = float(start[2]),
+			maxHealth = float(start[2]),
+			armor = float(start[3]),
+			elevation = float(start[4]),
+			floor = Vars.content:block("stone"),
+		})
+		triggers = 0
+		for i, step in case.ops do
+			local op = step[1]
+			local kind = op[1]
+			local label = `case {c}, step {i} ({kind})`
+			if kind == "apply" then
+				unit:apply(effects:get(op[2]), float(op[3]))
+			elseif kind == "apply1" then
+				unit:apply(effects:get(op[2]))
+			elseif kind == "setDuration" then
+				unit:setDuration(effects:get(op[2]), float(op[3]))
+				assert.equal(Num.floatToRawIntBits(unit:getDuration(effects:get(op[2]))), op[4], label)
+			elseif kind == "unapply" then
+				local effect = effects:get(op[2])
+				unit:unapply(effect)
+				assert.equal(bit(unit:hasEffect(effect)), op[3], label)
+				assert.equal(bit(unit:isBoss()), op[4], label)
+				assert.equal(bit(unit:isImmune(effect)), op[5], label)
+			elseif kind == "clear" then
+				unit:clearStatuses()
+			elseif kind == "dynamic" then
+				DYNAMIC[op[2] + 1](unit, float(op[3]))
+			elseif kind == "shield" then
+				unit.shield = float(op[2])
+			elseif kind == "damage" then
+				DAMAGE[op[2] + 1](unit, float(op[3]), op[4] == 1)
+			elseif kind == "floor" then
+				unit.floor = Vars.content:block(op[2])
+			elseif kind == "delta" then
+				Time.delta = float(op[2])
+			else
+				unit:update()
+			end
+			assert.equal(state(unit, triggers), step[2], label)
+			steps += 1
+		end
+		assert.equal(Num.floatToRawIntBits(Mathf.random()), case.rand, `case {c}: the random numbers drawn`)
+	end
+	assert.truthy(steps > 2000, `only {steps} steps`)
+end
+
 return {
 	["effects, shields, armor and damage do what Java's do, step by step"] = function()
 		build()
 		Vars.headless = true
 		local savedDelta = Time.delta
-		local triggers = 0
-		local function count()
-			triggers += 1
-		end
-		Events.run(EventType.Trigger.blastFreeze, count)
-		Events.run(EventType.Trigger.shock, count)
-		local dagger = Vars.content:unit("dagger")
-		local immunities = dagger.immunities
-
-		local cases = json.decode(fs.readFile("data/upstream/vectors/bullets-status.json"))
-		local steps = 0
-		for c, case in cases do
-			Pools.get(StatusEntry, StatusEntry.new):clear()
-			Mathf.rand:setSeed(c - 1)
-			Time.delta = 1
-			local start = case.start
-			Vars.state.rules = Rules.new()
-			local team = Team.get(start[1])
-			Vars.state.rules.unitHealthMultiplier = float(start[7])
-			Vars.state.rules.teams:get(team).unitHealthMultiplier = float(start[8])
-			dagger.killable = start[5] == 1
-			dagger.hovering = start[6] == 1
-			immunities:clear()
-			for _, id in start[9] do
-				immunities:add(Vars.content:statusEffects():get(id))
-			end
-			local effects = Vars.content:statusEffects()
-			local unit = newUnit({
-				x = 8,
-				y = 8,
-				added = true,
-				team = team,
-				type = dagger,
-				health = float(start[2]),
-				maxHealth = float(start[2]),
-				armor = float(start[3]),
-				elevation = float(start[4]),
-				floor = Vars.content:block("stone"),
-			})
-			triggers = 0
-			for i, step in case.ops do
-				local op = step[1]
-				local kind = op[1]
-				local label = `case {c}, step {i} ({kind})`
-				if kind == "apply" then
-					unit:apply(effects:get(op[2]), float(op[3]))
-				elseif kind == "apply1" then
-					unit:apply(effects:get(op[2]))
-				elseif kind == "setDuration" then
-					unit:setDuration(effects:get(op[2]), float(op[3]))
-					assert.equal(Num.floatToRawIntBits(unit:getDuration(effects:get(op[2]))), op[4], label)
-				elseif kind == "unapply" then
-					local effect = effects:get(op[2])
-					unit:unapply(effect)
-					assert.equal(bit(unit:hasEffect(effect)), op[3], label)
-					assert.equal(bit(unit:isBoss()), op[4], label)
-					assert.equal(bit(unit:isImmune(effect)), op[5], label)
-				elseif kind == "clear" then
-					unit:clearStatuses()
-				elseif kind == "dynamic" then
-					DYNAMIC[op[2] + 1](unit, float(op[3]))
-				elseif kind == "shield" then
-					unit.shield = float(op[2])
-				elseif kind == "damage" then
-					DAMAGE[op[2] + 1](unit, float(op[3]), op[4] == 1)
-				elseif kind == "floor" then
-					unit.floor = Vars.content:block(op[2])
-				elseif kind == "delta" then
-					Time.delta = float(op[2])
-				else
-					unit:update()
-				end
-				assert.equal(state(unit, triggers), step[2], label)
-				steps += 1
-			end
-			assert.equal(Num.floatToRawIntBits(Mathf.random()), case.rand, `case {c}: the random numbers drawn`)
-		end
-		assert.truthy(steps > 2000, `only {steps} steps`)
-
+		local ok, err = pcall(replay)
 		Time.delta = savedDelta
 		Vars.headless = false
 		build()
+		assert.truthy(ok, err)
 	end,
 }
