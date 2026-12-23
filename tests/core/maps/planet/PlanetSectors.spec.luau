@@ -11,6 +11,7 @@ local maptiles = require("../../../maptiles")
 local planetmaps = require("../../../planetmaps")
 local BaseRegistry = require("../../../../src/core/ai/BaseRegistry")
 local BlockIndexer = require("../../../../src/core/ai/BlockIndexer")
+local Door: any = require("../../../../src/core/world/blocks/defense/Door")
 local ItemSeq = require("../../../../src/core/type/ItemSeq")
 local ItemStack = require("../../../../src/core/type/ItemStack")
 local Items = require("../../../../src/core/content/Items")
@@ -80,6 +81,8 @@ for n, case in vectors.wholes do
 		planet.generator = was
 		vars.headless = headless
 		vars.universe, vars.spawner, vars.indexer, vars.bases = universe, spawner, indexer, bases
+		-- A base's doors were set, and the queue of the doors that go together keeps the last.
+		Door.doorQueue:clear()
 		assert.truthy(ok, tostring(message))
 
 		local wrong = 0

@@ -74,6 +74,7 @@ public class VectorsDistribution{
         save(dir, "distributionbridges.json", bridges());
         save(dir, "distributionstorage.json", storage());
         save(dir, "sectordamage.json", sectorDamage());
+        save(dir, "previewguards.json", previewGuards());
         save(dir, "mirrorguides.json", mirrorGuides());
     }
 
@@ -1899,6 +1900,42 @@ public class VectorsDistribution{
         return out;
     }
 
+    /** What MapPreviewLoader's listeners make of three rules, as a client, a host and alone. Only its listeners hear it. */
+    static List<String> previewGuards() throws Exception{
+        List<String> out = new ArrayList<>();
+        arc.struct.ObjectMap<Object, Object> events = Reflect.get(arc.Events.class, "events");
+        arc.struct.ObjectMap<Object, Object> kept = events.copy();
+        events.clear();
+        java.util.Random rand = new java.util.Random(8);
+        boolean[] joined = {false};
+        mindustry.net.Net known = net;
+        net = new mindustry.net.Net(null){
+            @Override public boolean client(){ return joined[0]; }
+        };
+        String[] names = {"check", "load", "reset", "update", "fog", "schematicsAllowed", "staticFog", "client"};
+        int[] often = {0, 1, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 1, 0, 0, 3};
+        StringJoiner ops = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < 1200; i++){
+            int kind = i == 0 ? 0 : i == 1 ? -1 : often[rand.nextInt(often.length)];
+            boolean value = rand.nextBoolean();
+            if(kind == -1) mindustry.maps.MapPreviewLoader.setupLoaders();
+            else if(kind == 0) mindustry.maps.MapPreviewLoader.checkPreviews();
+            else if(kind == 1) arc.Events.fire(new mindustry.game.EventType.WorldLoadEvent());
+            else if(kind == 2) arc.Events.fire(new mindustry.game.EventType.ResetEvent());
+            else if(kind == 3) arc.Events.fire(mindustry.game.EventType.Trigger.update);
+            else if(kind == 7){
+                joined[0] = rand.nextInt(4) != 0;
+            }else Rules.class.getField(names[kind]).set(state.rules, value);
+            ops.add("[" + quote(kind == -1 ? "setup" : names[kind]) + ", " + (kind == 7 ? net.client() : value) + ", " + state.rules.fog + ", " + state.rules.schematicsAllowed + ", " + state.rules.staticFog + "]");
+        }
+        out.add(ops.toString());
+        net = known;
+        state.rules = new Rules();
+        events.clear();
+        events.putAll(kept);
+        return out;
+    }
+
     /** A base among cliffs, water and ruins, attacked over and over. */
     static String attacked(String name, long seed, int size, int spawns, boolean core, boolean enemyCore, float... fractions) throws Exception{
         java.util.Random rand = new java.util.Random(seed);
@@ -1939,6 +1976,41 @@ public class VectorsDistribution{
         return s.end();
     }
 
+    /** A base against the edges of a map that isn't square, of any health, rebuilt where it fell and attacked again. */
+    static String besieged(String name, long seed, int w, int h, float... fractions) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start(name, w, h);
+        boolean left = rand.nextBoolean(), low = rand.nextBoolean();
+        s.place("core-shard", left ? 1 : w - 2, low ? 1 : h - 2, 0);
+        for(int i = 0; i < w * h / 12; i++){
+            int x = rand.nextInt(w), y = rand.nextInt(h);
+            boolean wet = rand.nextInt(3) == 0;
+            if(world.build(x, y) == null) s.terrain(x, y, wet ? "floor" : "block", wet ? "shallow-water" : "stone-wall");
+        }
+        String[] blocks = {"copper-wall", "copper-wall", "copper-wall", "titanium-wall", "router", "conveyor", "copper-wall-large"};
+        for(int i = 0; i < w * h / 3; i++) wall(s, rand, blocks[rand.nextInt(blocks.length)], w, h);
+        for(int i = 0; i < 1 + seed % 3; i++) s.terrain(left ? w - 1 - i : i, low ? h - 1 : 0, "overlay", "spawn");
+        for(float fraction : fractions){
+            s.sectorDamage(fraction);
+            List<mindustry.game.Teams.BlockPlan> plans = new ArrayList<>();
+            for(mindustry.game.Teams.BlockPlan plan : state.rules.defaultTeam.data().plans) plans.add(plan);
+            for(int i = 0; i < plans.size(); i += 2){
+                if(world.build(plans.get(i).x, plans.get(i).y) == null && plans.get(i).block.size == 1) s.place(plans.get(i).block.name, plans.get(i).x, plans.get(i).y, plans.get(i).rotation);
+            }
+        }
+        return s.end();
+    }
+
+    static void wall(Scenario s, java.util.Random rand, String name, int w, int h) throws Exception{
+        Block block = block(name);
+        int x = rand.nextInt(w - block.size + 1), y = rand.nextInt(h - block.size + 1);
+        for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
+            if(world.tile(x + dx, y + dy).block() != mindustry.content.Blocks.air) return;
+        }
+        s.place(name, x, y, 0);
+        if(rand.nextInt(4) != 0) s.health(x, y, world.build(x, y).health * (0.02f + rand.nextFloat()));
+    }
+
     static List<String> sectorDamage() throws Exception{
         List<String> out = new ArrayList<>();
         out.add(attacked("a base with one spawn", 1, 26, 1, true, false, 0.05f, 0.1f, 0.15f, 0.3f, 0.6f));
@@ -1948,6 +2020,10 @@ public class VectorsDistribution{
         out.add(attacked("a base with no way in", 5, 28, 0, true, false, 0.1f, 0.9f, 1f));
         out.add(attacked("walls without a core", 6, 28, 2, false, false, 0.1f, 0.5f, 1f));
         for(int seed = 0; seed < 6; seed++) out.add(attacked("a base at random " + seed, 70 + seed, 24 + seed * 3, 1 + seed % 3, true, seed % 2 == 1, 0.04f + seed * 0.03f, 0.1f + seed * 0.1f, 0.05f, 0.95f));
+        for(int seed = 0; seed < 8; seed++){
+            float f = 0.03f + seed * 0.043f;
+            out.add(besieged("a base at the edge " + seed, 90 + seed, 12 + seed % 3 * 7, 26 - seed % 4 * 5, f, 0.16f + f, f * 0.7f, 0.3f + f, seed % 2 == 0 ? 0.998f : 1f));
+        }
         return out;
     }
 
