@@ -44,6 +44,7 @@ public class VectorsSystems{
             java.nio.file.Files.write(dir.resolve("logicworld.json"), worlds().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("logiceditor.json"), restoring(VectorsSystems::editor).getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicdraws.json"), restoring(VectorsSystems::draws).getBytes(StandardCharsets.UTF_8));
             return "";
         });
     }
@@ -2231,5 +2232,135 @@ public class VectorsSystems{
         java.util.List<String> out = new ArrayList<>();
         for(var label : all(arc.scene.ui.Label.class, dialog.cont)) out.add(quote(label.getText().toString()));
         return list(out);
+    }
+
+    // What the blocks of world/blocks/logic draw (VectorsView's recording batch), and their cursors: scenes of a processor
+    // with links that still hold or no longer do, units that it or another controls, switches and messages. The renderer
+    // says it pixelates, which leaves out the text: a headless game has no fonts.
+
+    /** The size of each region that a switch draws, no two alike. */
+    static final Object[][] SWITCH_REGIONS = {{"switch", 32, 32}, {"switch-on", 30, 28}, {"world-switch", 34, 32}, {"world-switch-on", 26, 28}, {"world-switch-team", 16, 18}};
+
+    static String draws() throws Exception{
+        VectorsView.setup();
+        for(Object[] region : SWITCH_REGIONS){
+            String name = (String)region[0];
+            int w = (int)region[1], h = (int)region[2];
+            Core.atlas.addRegion(name, new VectorsView.Tex(name, w, h), 0, 0, w, h);
+        }
+        Vars.content.block("switch").load();
+        Vars.content.block("world-switch").load();
+        Vars.renderer = allocate(Renderer.class);
+        Vars.renderer.pixelate = true;
+        java.util.List<String> scenes = new ArrayList<>();
+        Rand r = new Rand(23);
+        for(int n = 0; n < 48; n++) scenes.add(drawScene(n, r));
+        mindustry.gen.Groups.clear();
+        return "{\"scenes\": [\n" + String.join(",\n", scenes) + "\n]}\n";
+    }
+
+    static String drawScene(int n, Rand r) throws Exception{
+        java.util.List<String> did = new ArrayList<>();
+        Site site = new Site("");
+        mindustry.gen.Groups.clear();
+        Vars.player = mindustry.gen.Player.create();
+        Vars.player.team(Team.all[1]);
+        String[] rules = {"allowEditWorldProcessors", "editor", "worldProcessorPlayerLink"};
+        for(String rule : rules){
+            site.rule(rule, true);
+            did.add("[\"rule\", " + quote(rule) + ", true]");
+        }
+        String processor = new String[]{"micro-processor", "logic-processor", "hyper-processor", "world-processor"}[n % 4];
+        site.place(processor, 22, 22);
+        did.add("[\"place\", " + quote(processor) + ", 22, 22, 1]");
+        // Every fourth tile, so that none overlap.
+        java.util.List<int[]> places = new ArrayList<>();
+        for(int x = 6; x <= 38; x += 4){
+            for(int y = 6; y <= 38; y += 4) if(x != 22 || y != 22) places.add(new int[]{x, y});
+        }
+        java.util.List<int[]> targets = new ArrayList<>();
+        for(int i = 0; i < 9; i++){
+            int[] at = places.remove(r.random(places.size() - 1));
+            String block = pick(r, "router", "container", "vault", "switch", "message", "memory-cell", "world-switch", "world-message", "duo", "micro-processor");
+            int team = r.chance(0.8) ? 1 : 2;
+            site.place(block, at[0], at[1], team).link(22, 22, at[0], at[1]);
+            did.add("[\"place\", " + quote(block) + ", " + at[0] + ", " + at[1] + ", " + team + "]");
+            did.add("[\"link\", " + at[0] + ", " + at[1] + "]");
+            targets.add(at);
+        }
+        for(int i = 0; i < targets.size(); i++){
+            int[] at = targets.get(i);
+            if(r.chance(0.2)){
+                int team = r.random(0, 2);
+                site.team(at[0], at[1], team);
+                did.add("[\"team\", " + at[0] + ", " + at[1] + ", " + team + "]");
+            }
+            if(r.chance(0.5)){
+                site.at(at[0], at[1]).enabled = false;
+                did.add("[\"disable\", " + at[0] + ", " + at[1] + "]");
+            }
+            if(i < 2){
+                site.remove(at[0], at[1]);
+                did.add("[\"remove\", " + at[0] + ", " + at[1] + "]");
+            }
+        }
+        targets.subList(0, 2).clear();
+        for(int i = 0; i < 4; i++){
+            float x = r.random(300f), y = r.random(300f), rotation = r.random(360f), size = r.random(4f, 40f);
+            Unit unit = UnitTypes.flare.create(Team.all[1]);
+            unit.set(x, y);
+            unit.rotation = rotation;
+            unit.hitSize = size;
+            // The processor's own, another's, or not a processor's.
+            int by = r.random(0, 3);
+            int[] at = by == 0 ? targets.get(0) : new int[]{22, 22};
+            if(by < 3){
+                var ai = new mindustry.ai.types.LogicAI();
+                ai.controller = site.at(at[0], at[1]);
+                unit.controller(ai);
+            }
+            mindustry.gen.Groups.unit.add(unit);
+            did.add("[\"unit\", " + f(x) + ", " + f(y) + ", " + f(rotation) + ", " + f(size) + (by < 3 ? ", " + at[0] + ", " + at[1] : "") + "]");
+        }
+        for(String rule : rules){
+            boolean value = r.chance(0.5);
+            site.rule(rule, value);
+            did.add("[\"rule\", " + quote(rule) + ", " + value + "]");
+        }
+        int team = r.chance(0.7) ? 1 : 2;
+        Vars.player.team(Team.all[team]);
+        did.add("[\"player\", " + team + "]");
+
+        java.util.List<String> calls = new ArrayList<>();
+        arc.graphics.g2d.Draw.reset();
+        Building main = site.at(22, 22);
+        for(int i = 0; i < 2; i++){
+            int x = r.random(0, 39), y = r.random(0, 39);
+            boolean valid = i == 0;
+            main.block.drawPlace(x, y, 0, valid);
+            calls.add("[\"drawPlace\", " + x + ", " + y + ", " + valid + ", " + drew() + "]");
+        }
+        targets.add(0, new int[]{22, 22});
+        for(int[] at : targets){
+            Building b = site.at(at[0], at[1]);
+            String where = ", " + at[0] + ", " + at[1] + ", ";
+            if(!b.getClass().getPackageName().endsWith("blocks.logic")) continue;
+            calls.add("[\"getCursor\"" + where + quote(b.getCursor().toString()) + "]");
+            b.drawSelect();
+            calls.add("[\"drawSelect\"" + where + drew() + "]");
+            b.drawConfigure();
+            calls.add("[\"drawConfigure\"" + where + drew() + "]");
+            if(!(b instanceof mindustry.world.blocks.logic.SwitchBlock.SwitchBuild)) continue;
+            b.draw();
+            calls.add("[\"draw\"" + where + drew() + "]");
+        }
+        return "{\"did\": " + list(did) + ",\n\"calls\": " + list(calls) + "}";
+    }
+
+    /** What a call drew, then a sprite and a line, which show the color, layer and stroke that it left. */
+    static String drew(){
+        arc.graphics.g2d.Draw.rect("plain", 1f, 2f);
+        arc.graphics.g2d.Lines.line(3f, 4f, 5f, 6f);
+        return VectorsView.take();
     }
 }
