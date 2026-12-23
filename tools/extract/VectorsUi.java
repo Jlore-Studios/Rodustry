@@ -53,6 +53,7 @@ public class VectorsUi{
             java.nio.file.Files.write(dir.resolve("wavegraph.json"), waveGraph().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("placement.json"), placement().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("editor.json"), editor().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("mapview.json"), mapView().getBytes(StandardCharsets.UTF_8));
         });
     }
 
@@ -1132,5 +1133,260 @@ public class VectorsUi{
         if(dump != null) java.nio.file.Files.write(Paths.get(dump), full.toString().getBytes(StandardCharsets.UTF_8));
         Vars.headless = true;
         return "{\"ops\": " + packed + ",\n\"maps\": " + maps + "}\n";
+    }
+
+    // mapView: MapView, with GridImage; Scl and Binding
+
+    /** What was drawn since it was last cleared, as tests/drawn.luau reads it: VectorsView.java says how. */
+    static class Drawn extends arc.graphics.g2d.Batch{
+        final StringJoiner[] out = {lines()};
+
+        @Override
+        protected void draw(Texture texture, float[] v, int offset, int count){
+            for(int i = offset; i < offset + count; i += 24){
+                StringBuilder s = new StringBuilder("[\"q\", \"white\", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\", " + bits(v[i + 5]));
+                for(int c = i; c < i + 24; c += 6){
+                    s.append(", ").append(v[c]).append(", ").append(v[c + 1]).append(", ").append(bits(v[c + 2])).append(", ").append(v[c + 3]).append(", ").append(v[c + 4]);
+                }
+                out[0].add(s.append("]"));
+            }
+        }
+
+        @Override
+        protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            out[0].add("[\"r\", \"white\", " + x + ", " + y + ", " + originX + ", " + originY + ", " + width + ", " + height + ", " + rotation + ", "
+                + bits(colorPacked) + ", " + bits(mixColorPacked) + ", " + z + ", \"" + (blending == Blending.normal ? "normal" : "other") + "\"]");
+        }
+
+        @Override
+        protected void flush(){
+        }
+
+        String take(){
+            String text = out[0].toString();
+            out[0] = lines();
+            return text;
+        }
+    }
+
+    static class DialogNotes extends mindustry.editor.MapEditorDialog{
+        static int resets;
+        static boolean shown;
+
+        @Override public void resetSaved(){ resets++; }
+        @Override public boolean isShown(){ return shown; }
+    }
+
+    static class ConsoleNotes extends mindustry.ui.fragments.ConsoleFragment{
+        static boolean shown;
+
+        @Override public boolean shown(){ return shown; }
+    }
+
+    static Object field(Object object, Class<?> type, String name) throws Exception{
+        Field field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(object);
+    }
+
+    static String mapView() throws Exception{
+        Field scl = arc.scene.ui.layout.Scl.class.getDeclaredField("scl");
+        scl.setAccessible(true);
+        Random rand = new Random(77);
+
+        StringJoiner scales = lines();
+        var app = Core.app;
+        var graphics = Core.graphics;
+        for(int i = 0; i < 40; i++){
+            var type = i % 4 == 0 ? Application.ApplicationType.desktop : i % 4 == 1 ? Application.ApplicationType.android : i % 4 == 2 ? Application.ApplicationType.iOS : Application.ApplicationType.web;
+            float density = rand.nextInt(80) / 16f, addition = rand.nextInt(9) / 4f - 1f, product = rand.nextInt(3) == 0 ? 1f : rand.nextInt(20) / 7f, amount = rand.nextInt(400) / 8f;
+            Core.app = new arc.mock.MockApplication(){
+                @Override public ApplicationType getType(){ return type; }
+            };
+            Core.graphics = new arc.mock.MockGraphics(){
+                @Override public float getDensity(){ return density; }
+            };
+            arc.scene.ui.layout.Scl.setAddition(addition);
+            arc.scene.ui.layout.Scl.setProduct(product);
+            scales.add("[" + string(type.name()) + ", " + bits(density) + ", " + bits(addition) + ", " + bits(product) + ", " + bits(amount) + ", " + bits(arc.scene.ui.layout.Scl.scl(amount)) + ", " + bits(arc.scene.ui.layout.Scl.scl()) + "]");
+        }
+        Core.app = app;
+        Core.graphics = graphics;
+        arc.scene.ui.layout.Scl.setAddition(0f);
+        arc.scene.ui.layout.Scl.setProduct(1f);
+
+        mindustry.input.Binding.init();
+        StringJoiner bindings = lines();
+        for(var bind : arc.input.KeyBind.all){
+            var axis = bind.defaultValue instanceof arc.input.KeyBind.Axis a ? a : null;
+            var code = bind.defaultValue instanceof arc.input.KeyCode k ? k : axis.key;
+            bindings.add("[" + string(bind.name) + ", " + string(bind.category) + ", " + (axis != null) + ", " + (code == null ? "null" : string(code.name()))
+                + ", " + (axis == null || axis.min == null ? "null" : string(axis.min.name())) + ", " + (axis == null || axis.max == null ? "null" : string(axis.max.name())) + "]");
+        }
+
+        StringJoiner tools = lines();
+        for(var tool : mindustry.editor.EditorTool.all){
+            StringJoiner modes = list();
+            for(String mode : tool.altModes) modes.add(string(mode));
+            tools.add("[" + string(tool.name()) + ", " + string(tool.key.name()) + ", " + modes + ", " + field(tool, mindustry.editor.EditorTool.class, "edit") + ", " + field(tool, mindustry.editor.EditorTool.class, "draggable") + "]");
+        }
+        StringJoiner brushes = list();
+        for(float size : mindustry.editor.MapEditor.brushSizes) brushes.add(bits(size));
+
+        Vars.headless = false;
+        var batch = Core.batch;
+        var input = Core.input;
+        var gl = Core.gl;
+        Core.gl = new arc.mock.MockGL20(); // for ScissorStack
+        var drawn = new Drawn();
+        Core.batch = drawn;
+        Core.atlas.addRegion("white", new Sheet(), 0, 0, 1, 1);
+        Vars.ui = allocate(UI.class);
+        Vars.ui.editor = allocate(DialogNotes.class);
+        Vars.ui.consolefrag = allocate(ConsoleNotes.class);
+        Class<?> scene = arc.scene.Scene.class;
+        Field keyboard = scene.getDeclaredField("keyboardFocus"), scroll = scene.getDeclaredField("scrollFocus"), over = scene.getDeclaredField("mouseOverElement");
+        for(Field f : new Field[]{keyboard, scroll, over}) f.setAccessible(true);
+        var other = new arc.scene.Element();
+        var inside = new arc.scene.Element();
+        inside.parent = Vars.ui.editor;
+        var text = allocate(arc.scene.ui.TextField.class);
+        arc.scene.Element[] focuses = {null, other, inside, text};
+        String[] names = {"none", "other", "inside", "field"};
+        var codes = new arc.input.KeyCode[]{arc.input.KeyCode.w, arc.input.KeyCode.a, arc.input.KeyCode.s, arc.input.KeyCode.d, arc.input.KeyCode.controlLeft, arc.input.KeyCode.shiftLeft, arc.input.KeyCode.altLeft};
+        var buttons = new arc.input.KeyCode[]{arc.input.KeyCode.mouseLeft, arc.input.KeyCode.mouseLeft, arc.input.KeyCode.mouseLeft, arc.input.KeyCode.mouseRight, arc.input.KeyCode.mouseMiddle, arc.input.KeyCode.mouseBack};
+        String[] viewBlocks = {"stone", "copper-wall", "copper-wall-large", "ore-copper", "titanium-wall", "thorium-wall-large", "sand-floor", "spawn", "stone-wall"};
+
+        StringJoiner views = lines();
+        for(int m = 0; m < 8; m++){
+            Core.input = new arc.mock.MockInput();
+            Vars.mobile = m == 5 || m == 6;
+            scl.set(null, m % 3 == 2 ? 1.5f : 1f);
+            arc.math.Mathf.rand.setSeed(m);
+            Vars.world = new EditorWorld();
+            for(var tool : mindustry.editor.EditorTool.all) tool.mode = -1;
+            var editor = Vars.editor = new mindustry.editor.MapEditor();
+            StringJoiner[] maps = {lines()};
+            editor.renderer = new mindustry.editor.EditorRenderer(){
+                @Override public void draw(float x, float y, float width, float height){ maps[0].add("[" + bits(x) + ", " + bits(y) + ", " + bits(width) + ", " + bits(height) + "]"); }
+            };
+            int width = 12 + rand.nextInt(20), height = 12 + rand.nextInt(20);
+            editor.beginEdit(width, height);
+            DialogNotes.resets = 0;
+            DialogNotes.shown = true;
+            ConsoleNotes.shown = false;
+            Core.scene.marginLeft = m;
+            Core.scene.marginBottom = m * 2;
+            for(Field f : new Field[]{keyboard, scroll, over}) f.set(Core.scene, null);
+
+            var view = new mindustry.editor.MapView();
+            Class<?> type = mindustry.editor.MapView.class;
+            var listener = (arc.scene.event.InputListener)view.getListeners().first();
+            Field draw = type.getDeclaredField("drawing"), last = type.getDeclaredField("lastTool");
+            for(Field f : new Field[]{draw, last}) f.setAccessible(true);
+            float w = 200 + rand.nextInt(500), h = 200 + rand.nextInt(500), x0 = rand.nextInt(60), y0 = rand.nextInt(60);
+            if(m == 7) w = h = 0.5f;
+            view.setBounds(x0, y0, w, h);
+            Method project = type.getDeclaredMethod("project", float.class, float.class), unproject = type.getDeclaredMethod("unproject", int.class, int.class);
+            for(Method method : new Method[]{project, unproject}) method.setAccessible(true);
+
+            StringJoiner steps = lines();
+            for(int i = 0; i < (m == 7 ? 20 : 170); i++){
+                float x = rand.nextInt((int)(w * 8) + 1) / 8f, y = rand.nextInt((int)(h * 8) + 1) / 8f;
+                boolean drawing = (boolean)draw.get(view);
+                int choice = rand.nextInt(drawing ? 14 : 24);
+                String did;
+                if(drawing && choice < 6){
+                    listener.touchDragged(null, x, y, 0);
+                    did = "[\"drag\", " + bits(x) + ", " + bits(y) + "]";
+                }else if(drawing && choice < 10){
+                    var button = buttons[rand.nextInt(buttons.length)];
+                    listener.touchUp(null, x, y, 0, button);
+                    did = "[\"up\", " + bits(x) + ", " + bits(y) + ", " + string(button.name()) + "]";
+                }else if(choice < 2){
+                    listener.mouseMoved(null, x, y);
+                    did = "[\"move\", " + bits(x) + ", " + bits(y) + "]";
+                }else if(choice < 10){
+                    int pointer = rand.nextInt(8) == 0 ? 1 : 0;
+                    var button = buttons[rand.nextInt(buttons.length)];
+                    boolean result = listener.touchDown(null, x, y, pointer, button);
+                    did = "[\"down\", " + bits(x) + ", " + bits(y) + ", " + pointer + ", " + string(button.name()) + ", " + result + "]";
+                }else if(choice == 10){
+                    float a = rand.nextInt(400) - 200, b = rand.nextInt(400) - 200;
+                    view.pan(x, y, a, b);
+                    did = "[\"pan\", " + bits(a) + ", " + bits(b) + "]";
+                }else if(choice == 11){
+                    float a = rand.nextInt(4000), b = rand.nextInt(4000);
+                    view.zoom(a, b);
+                    did = "[\"zoom\", " + bits(a) + ", " + bits(b) + "]";
+                }else if(choice < 14){
+                    // Some keys, a scroll, then a frame.
+                    StringJoiner keys = list();
+                    for(var code : codes){
+                        boolean down = Core.input.keyDown(code);
+                        if(rand.nextInt(4) != 0) continue;
+                        if(down) Core.input.getKeyboard().keyUp(code); else Core.input.getKeyboard().keyDown(code);
+                        keys.add("[" + string(code.name()) + ", " + !down + "]");
+                    }
+                    float amount = rand.nextInt(3) == 0 ? rand.nextInt(9) - 4 : 0;
+                    if(amount != 0) Core.input.getKeyboard().scrolled(0, amount);
+                    Time.delta = 0.5f + rand.nextInt(8) / 4f;
+                    view.act(Time.delta);
+                    did = "[\"act\", " + keys + ", " + bits(amount) + ", " + bits(Time.delta) + "]";
+                    Core.input.getKeyboard().postUpdate();
+                }else if(choice < 17){
+                    int focus = rand.nextInt(focuses.length);
+                    boolean scrolls = rand.nextInt(3) != 0, hovers = rand.nextInt(3) != 0;
+                    DialogNotes.shown = rand.nextInt(5) != 0;
+                    ConsoleNotes.shown = rand.nextInt(5) == 0;
+                    keyboard.set(Core.scene, focuses[focus]);
+                    scroll.set(Core.scene, scrolls ? view : other);
+                    over.set(Core.scene, hovers ? view : other);
+                    did = "[\"focus\", " + string(names[focus]) + ", " + scrolls + ", " + hovers + ", " + DialogNotes.shown + ", " + ConsoleNotes.shown + "]";
+                }else if(choice == 17 && rand.nextInt(4) == 0){
+                    view.center();
+                    did = "[\"center\"]";
+                }else if(choice == 18){
+                    view.setGrid(!view.isGrid());
+                    did = "[\"grid\"]";
+                }else{
+                    var tool = mindustry.editor.EditorTool.all[rand.nextInt(7)];
+                    tool.mode = rand.nextInt(tool.altModes.length + 1) - 1;
+                    view.setTool(tool);
+                    editor.drawBlock = Vars.content.block(viewBlocks[rand.nextInt(viewBlocks.length)]);
+                    editor.brushSize = mindustry.editor.MapEditor.brushSizes[rand.nextInt(6)];
+                    did = "[\"tool\", " + string(tool.name()) + ", " + tool.mode + ", " + string(editor.drawBlock.name) + ", " + bits(editor.brushSize) + "]";
+                }
+                StringBuilder map = new StringBuilder();
+                for(Tile tile : Vars.world.tiles) map.append(tileText(tile)).append('\n');
+                var p = (Point2)project.invoke(view, x, y);
+                int px = p.x, py = p.y;
+                var v = (Vec2)unproject.invoke(view, px, py);
+                String picture = "null";
+                if(i % 14 == 13){
+                    view.draw();
+                    picture = "{\"maps\": " + maps[0] + ", \"drawn\": " + drawn.take() + "}";
+                    maps[0] = lines();
+                }
+                var lastTool = (mindustry.editor.EditorTool)last.get(view);
+                StringJoiner numbers = list();
+                for(String name : new String[]{"offsetx", "offsety", "zoom", "mousex", "mousey"}) numbers.add(bits((float)field(view, type, name)));
+                for(String name : new String[]{"lastx", "lasty", "startx", "starty"}) numbers.add("" + field(view, type, name));
+                steps.add("{\"did\": " + did + ", \"at\": [" + bits(x) + ", " + bits(y) + ", " + px + ", " + py + ", " + bits(v.x) + ", " + bits(v.y) + "], \"map\": " + map.toString().hashCode()
+                    + ", \"numbers\": " + numbers + ", \"state\": [" + string(view.getTool().name()) + ", " + (lastTool == null ? "null" : string(lastTool.name())) + ", " + draw.get(view) + ", "
+                    + string(editor.drawBlock.name) + ", " + editor.canUndo() + ", " + DialogNotes.resets + "], \"picture\": " + picture + "}");
+            }
+            views.add("{\"width\": " + width + ", \"height\": " + height + ", \"bounds\": [" + bits(x0) + ", " + bits(y0) + ", " + bits(w) + ", " + bits(h) + "], \"mobile\": " + Vars.mobile
+                + ", \"scale\": " + bits((float)scl.get(null)) + ", \"margins\": [" + m + ", " + m * 2 + "], \"steps\": " + steps + "}");
+            Vars.world.clearBuildings();
+            Groups.clear();
+        }
+        Vars.mobile = false;
+        Vars.headless = true;
+        Core.batch = batch;
+        Core.input = input;
+        Core.gl = gl;
+        scl.set(null, 1f);
+        return "{\"scales\": " + scales + ",\n\"bindings\": " + bindings + ",\n\"tools\": " + tools + ",\n\"brushes\": " + brushes + ",\n\"views\": " + views + "}\n";
     }
 }

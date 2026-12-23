@@ -43,6 +43,11 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
 
+-- Whether the application is running on a mobile device, and on Android. Upstream's Vars.init() asks Core.app; false
+-- until a host with touch controls says so.
+Vars.mobile = false
+Vars.android = false
+
 -- The off-map tile a carried building sits on (Payload's read, BuildPayload). Upstream makes it on the
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
 Vars.emptyTile = nil :: any
