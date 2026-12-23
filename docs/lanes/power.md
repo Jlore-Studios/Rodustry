@@ -125,7 +125,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   at, which are doubles on purpose (`Draw`'s header), and `VelComp.velAddNet(v)`, which would differ only if `v` were the
   entity's own `vel`.
 - For the owners of `content/Fx` and `entities/effect`: their lights pass an opacity worked out in doubles in the same
-  way (`Fx`'s `0.6 * e:fout()`, `TriangleEffect`, `ParticleEffect`). Read, not proven to show.
+  way (`Fx`'s `0.6 * e:fout()`, `TriangleEffect`, `ParticleEffect`). `lane/power-11-entities` has the effect classes.
 - `WeaponVectors.spec` failed in train/1223-1900: `lane/entities-10-fights` made `Weapon` turn a bullet by `rotation()`,
   as Java does, and the spec's stand-in bullet still had `setRotation`. The stand-in has `rotation()` now. That train's
   other failure, `Damage.spec`, is fixed by `lane/world-10-sweep`, which this branch contains.
