@@ -2,8 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What every block of the game finds in the sprite manifest: the regions its fields, its drawer and its parts have after
 -- loadIcon and load, its icons, the regions it wants outlined, and what drawPlan draws of a plan, against upstream's by
--- blockregions.json (tools/extract/VectorsView.java). A block whose class has a method of its own that isn't ported yet
--- must say so.
+-- blockregions.json (tools/extract/VectorsView.java).
 local assert = require("../../assert")
 local keep = require("../../keep")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
@@ -131,16 +130,13 @@ return keep({}, {
 		end
 		Time.globalTime = 37.5
 		Core.atlas = Sprites.atlas()
-		local failures: { string }, waiting: { [string]: number } = {}, { load = 0, icons = 0, plan = 0 }
+		local failures: { string } = {}
 		local vectors = json.decode(require("@lune/fs").readFile("data/upstream/vectors/blockregions.json"))
 		for _, entry in vectors do
 			local block: any = Vars.content:block(entry.name)
-			-- Runs a step, unless it says it isn't ported.
 			local function step(kind: string, body: () -> string?): boolean
 				local ok, why: any = pcall(body)
-				if not ok and string.find(tostring(why), "not yet ported", 1, true) then
-					waiting[kind] += 1
-				elseif why ~= nil then
+				if why ~= nil then
 					table.insert(failures, `{entry.name} {kind}: {why}`)
 				end
 				return ok
@@ -195,7 +191,5 @@ return keep({}, {
 			0,
 			`{#failures} of {#vectors} differ:\n{table.concat(failures, "\n", 1, math.min(#failures, 60))}`
 		)
-		-- 0 once the block classes' own load, icons and drawPlanRegion are ported.
-		assert.equal(waiting, { load = 0, icons = 0, plan = 0 }, "the blocks that wait for a method of their class")
 	end,
 })

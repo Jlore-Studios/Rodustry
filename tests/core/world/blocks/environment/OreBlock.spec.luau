@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- OreBlock (src/core/world/blocks/environment/OreBlock.luau): its three constructors, setup's wall-ore naming,
--- init's item-drop requirement, and getDisplayName. Rendering errors "not yet ported"; the content check holds the
+-- init's item-drop requirement, and getDisplayName. The content check holds the
 -- base game's ores after init, wall ores reading "???wallore???" as Java's own dump does.
 
 local assert = require("../../../../assert")

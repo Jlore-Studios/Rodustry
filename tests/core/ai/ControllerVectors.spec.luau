@@ -8,7 +8,7 @@
 -- A case's log is rows of ints, a float as its bits. Java's file has a hash over every row, and some rows in full, each
 -- with the hash up to it, so a failure says where the two part.
 --
--- The units and buildings are probes: what isn't ported yet (UnitComp) or stands apart (the indexer, the pathfinders) logs
+-- The units and buildings are probes: what stands apart (UnitComp, the indexer, the pathfinders) logs
 -- its calls or answers from the draw, by the rules Java's file has.
 local assert = require("../../assert")
 local keep = require("../../keep")

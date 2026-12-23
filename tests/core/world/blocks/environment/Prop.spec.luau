@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The props (src/core/world/blocks/environment/): Prop's breakable defaults, Seaweed's and SeaBush's lobes and
--- timing, StaticProp's cached drawing, and WobbleProp's sway. Drawing errors "not yet ported".
+-- timing, StaticProp's cached drawing, and WobbleProp's sway.
 
 local assert = require("../../../../assert")
 local keep = require("../../../../keep")
