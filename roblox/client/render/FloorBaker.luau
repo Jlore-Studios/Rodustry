@@ -98,7 +98,7 @@ local function sourceOf(self: FloorBaker, name: string, u: number, v: number, u2
 			self.page = { image = asset.image, pixels = read }
 		end
 	end
-	assert(whole ~= nil)
+	assert(whole ~= nil, "the picture was read")
 	local image: EditableImage = whole
 	local size = if paged then Vector2.new(asset.width, asset.height) else whole.Size
 	local from = Vector2.new(asset.left or 0, asset.top or 0)

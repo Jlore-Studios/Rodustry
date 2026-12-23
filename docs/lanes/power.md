@@ -95,6 +95,16 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   can't be out of range).
 - `ColorPicker.show` is `showColor` in the port, which `LightBlock` calls now.
 
+`lane/power-09-content`, `ItemSeq` and `UnlockableContent`:
+
+- `ItemSeq.toString`, and its counts wrap as Java's ints do.
+- `UnlockableContent`: without a host's settings an unlock takes effect and then errors, as Java's does, and a mod's
+  content with no description shows "null" before the mod's name.
+- `ContentMethods.spec` replays `content-methods.json` (`tools/extract/VectorsPowerContent.java`): 700 ops on `ItemSeq`s,
+  and `UnlockableContent`'s icons, names, descriptions, tabs, answers and unlocks.
+- The other files the coordinator named landed from other lanes first: `SectorPreset` (`distribution`), `Universe` and
+  `Schematics.savePreview` (`production`, on `lane/production-09-ends`).
+
 ## Conventions and decisions
 
 - A world replay empties the pools first, in Java and here (`Pools.clear`). A new `Fire` or `Puddle` draws random numbers
@@ -116,15 +126,13 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 ## Next
 
-`type/ItemSeq`, `type/SectorPreset`, `ctype/UnlockableContent`, `game/Universe` and `game/Schematics`, on
-`lane/power-09-content`. The rest of the lane's files are ported and tested. `powerdraws.luau` notes what
+Nothing. Every file of the lane, and every one the coordinator added, is ported and tested. `powerdraws.luau` notes what
 `Block.drawPlaceText` is given instead of drawing it, as `VectorsPower.java`'s recorder does, and `Fonts.spec` holds the
-method itself to Java.
+method itself to Java. `distribution` has M17 (speed) for `world/blocks/power`.
 
 ## Needs
 
-- **ui**: `UI.init` making `Vars.ui.picker`, which a light's button and a colored floor's ask for.
-- **systems**: `LStatement` (`logic/LStatement.luau`) calls `picker:show`, which is `picker:showColor` in the port.
+Nothing.
 
 ## Open problems
 

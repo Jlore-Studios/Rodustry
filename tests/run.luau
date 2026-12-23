@@ -4,7 +4,8 @@
 --
 --   lune run tests/run                 every spec
 --   lune run tests/run Purity Rand     only the specs whose name contains one of these words
---   lune run tests/run --jobs 4        every spec, split over processes of which four run at once (what CI does)
+--   lune run tests/run --jobs 4        every spec, split over processes of which four run at once
+--   lune run tests/run --jobs 4 --machine 1/2   the first of two machines' share of those processes (what CI does)
 --   lune run tests/run --part 2/16     one of those parts, to run what a failing process ran
 --
 -- A spec is any tests/**/<Name>.spec.luau. It returns a table of named test functions, and a test fails by erroring
@@ -33,6 +34,7 @@ local PARTS_PER_JOB = 4
 
 local filters: { string } = {}
 local jobs, part, parts = 1, 1, 1
+local machine, machines = 1, 1
 do
 	local args = process.args
 	local i = 1
@@ -47,6 +49,11 @@ do
 			local a, b = string.match(args[i] or "", "^(%d+)/(%d+)$")
 			part, parts = assert(tonumber(a), "--part takes one part of how many, like 2/4"), tonumber(b) :: number
 			assert(part >= 1 and part <= parts, "--part takes one part of how many, like 2/4")
+		elseif arg == "--machine" then
+			i += 1
+			local a, b = string.match(args[i] or "", "^(%d+)/(%d+)$")
+			machine, machines = assert(tonumber(a), "--machine takes one of how many, like 1/2"), tonumber(b) :: number
+			assert(machine >= 1 and machine <= machines, "--machine takes one of how many, like 1/2")
 		else
 			table.insert(filters, arg)
 		end
@@ -105,14 +112,35 @@ if parts == 1 then
 	end
 end
 
--- Runs `count` parts, each in a process of its own and `jobs` of them at once, prints what they print and adds up their
--- last lines. A part that ends without one, or parts that don't add up to every spec, is a failure.
+-- The part that a spec is in: by a hash of its name, so that a new spec joins one part and leaves the others as they
+-- were. Specs that share a part can break each other, and a spec that does should fail in the change that brings it.
+local function partOf(spec: string, count: number): number
+	local hash = 5381
+	for i = 1, #spec do
+		hash = (hash * 33 + string.byte(spec, i)) % 2 ^ 32
+	end
+	return hash // 37 % count + 1
+end
+
+-- Runs this machine's of `count` parts, each in a process of its own and `jobs` of them at once, prints what they print
+-- and adds up their last lines. A part that ends without one, or parts that don't add up to every spec in them, is a
+-- failure.
 local function runParts(count: number)
 	local ran, passed, failed, started, done = 0, 0, 0, 0, 0
+	local mine: { number } = {}
+	for k = machine, count, machines do
+		table.insert(mine, k)
+	end
+	local expected = 0
+	for _, spec in specs do
+		if table.find(mine, partOf(spec, count)) then
+			expected += 1
+		end
+	end
 	local function runNext()
-		while started < count do
+		while started < #mine do
 			started += 1
-			local k = started
+			local k = mine[started]
 			local args = { "run", "tests/run", "--part", `{k}/{count}` }
 			table.move(filters, 1, #filters, #args + 1, args)
 			local result = process.exec("lune", args)
@@ -130,15 +158,15 @@ local function runParts(count: number)
 			done += 1
 		end
 	end
-	for _ = 1, math.min(jobs, count) do
+	for _ = 1, math.min(jobs, #mine) do
 		task.spawn(runNext)
 	end
-	while done < count do
+	while done < #mine do
 		task.wait(0.1)
 	end
-	if ran ~= #specs then
+	if ran ~= expected then
 		failed += 1
-		print(`FAIL {ran} of {#specs} specs ran`)
+		print(`FAIL {ran} of {expected} specs ran`)
 	end
 	print(`{ran} specs: {passed} passed, {failed} failed`)
 	process.exit(if failed == 0 then 0 else 1)
@@ -148,20 +176,12 @@ if jobs > 1 then
 	assert(parts == 1, "--jobs and --part don't go together")
 	runParts(jobs * PARTS_PER_JOB)
 end
+assert(machines == 1, "--machine goes with --jobs")
 
 if parts > 1 then
-	-- By a hash of its name, so that a new spec joins one part and leaves the others as they were. Specs that share a
-	-- part can break each other, and a spec that does should fail in the change that brings it.
-	local function partOf(spec: string): number
-		local hash = 5381
-		for i = 1, #spec do
-			hash = (hash * 33 + string.byte(spec, i)) % 2 ^ 32
-		end
-		return hash // 37 % parts + 1
-	end
 	local mine: { string } = {}
 	for _, spec in specs do
-		if partOf(spec) == part then
+		if partOf(spec, parts) == part then
 			table.insert(mine, spec)
 		end
 	end
