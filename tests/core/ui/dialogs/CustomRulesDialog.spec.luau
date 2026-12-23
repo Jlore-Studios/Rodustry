@@ -20,6 +20,8 @@ local Team = require("../../../../src/core/game/Team")
 local TextField = require("../../../../src/core/arc/scene/ui/TextField")
 local Vars = require("../../../../src/core/Vars") :: any
 local Weather = require("../../../../src/core/type/Weather") :: any
+local SpawnGroup = require("../../../../src/core/game/SpawnGroup") :: any
+local UnitTypes = require("../../../../src/core/content/UnitTypes") :: any
 local Weathers = require("../../../../src/core/content/Weathers") :: any
 local screens = require("../../../screens")
 
@@ -90,7 +92,7 @@ return keep({}, {
 			end
 			rand:setSeed(5)
 			rules = Rules.new()
-			rules.spawns = Seq.new()
+			rules.spawns = Seq.with(SpawnGroup.new(UnitTypes.dagger))
 			rules.weather:add(Weather.WeatherEntry.new(Weathers.rain))
 			rules.weather:add(Weather.WeatherEntry.new())
 			rules.weather:get(1).weather = nil

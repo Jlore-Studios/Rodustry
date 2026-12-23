@@ -316,7 +316,7 @@ local LABELLED: Ops = {
 				dialogs.tell(tostring(e:getMaxLength()))
 			elseif Obj.instanceOf(e, Label) then
 				if e.ellipsis ~= nil then
-					dialogs.tell("cut")
+					dialogs.tell(tostring(e.ellipsis))
 				end
 			elseif Obj.instanceOf(e, Button) and e:getAlign() ~= Align.center then
 				dialogs.tell(tostring(e:getAlign()))

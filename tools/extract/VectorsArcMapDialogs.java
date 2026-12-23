@@ -107,7 +107,7 @@ public class VectorsArcMapDialogs{
             for(int i = 0; i < VectorsUiScreens.count; i++){
                 if(order[i] instanceof ScrollPane) told.append(field(ScrollPane.class, order[i], "fadeScrollBars")).append(' ');
                 if(order[i] instanceof TextField f) told.append(f.getMaxLength()).append(' ');
-                if(order[i] instanceof Label && field(Label.class, order[i], "ellipsis") != null) told.append("cut ");
+                if(order[i] instanceof Label && field(Label.class, order[i], "ellipsis") != null) told.append(field(Label.class, order[i], "ellipsis")).append(' ');
                 if(order[i] instanceof Button b && b.getAlign() != Align.center) told.append(b.getAlign()).append(' ');
             }
         });
@@ -266,12 +266,12 @@ public class VectorsArcMapDialogs{
         c.ops.put("choose", v -> asked[0].handleChooseResult(files[(int)v]));
         c.ops.put("map", v -> ((MapPlayDialog)dialogs[2]).show(Vars.maps.all().get((int)v), true));
         c.ops.put("search", v -> ((CustomRulesDialog)field(MapPlayDialog.class, field(CustomGameDialog.class, dialogs[0], "dialog"), "dialog")).ruleSearch = "solar");
-        c.ops.put("named", v -> Vars.maps.all().add(map("un0", 1, true, 0, 0, "name", "unknown0"), map("un2", 2, true, 0, 0, "name", "unknown2")));
+        c.ops.put("named", v -> Vars.maps.all().add(map("un0", 1, true, 0, 0, "name", "unknown0"), map("un2", 2, true, 0, 0, "name", "unknown2"), map("un3", 3, true, 0, 0, "name", "abc cab bca abc cab bca abc cab")));
         c.ops.put("made", v -> told.append(Vars.editor.tags).append(' '));
         int escape = KeyCode.escape.ordinal();
         c.steps = new Object[]{"view", 0, "show", 0, "act", 0.5, "act", 0.1, "draw", 0, "facts", 0, "view", 0,
             // what's searched for
-            "field", 0, "write", t("B"), "act", 0.1, "write", t("cc"), "act", 0.1, "write", t(""), "act", 0.1,
+            "field", 0, "write", t("B"), "act", 0.1, "write", t("cc"), "act", 0.1, "write", t("[a"), "act", 0.1, "write", t(""), "act", 0.1,
             // the filters: the modes, the order, the kinds and where to search
             "go", 0, "act", 0.5, "act", 0.1, "draw", 0, "facts", 0, "go", 1, "act", 0.1, "go", 3, "act", 0.1, "go", 1, "go", 3, "act", 0.1, "go", 4, "act", 0.1, "go", 5, "act", 0.1, "go", 6, "act", 0.1, "view", 0, "go", 7, "act", 0.1,
             "press", t("@custom"), "act", 0.1, "press", t("@builtin"), "act", 0.1, "press", t("@modded"), "act", 0.1, "view", 0, "press", t("@custom"), "press", t("@builtin"), "press", t("@modded"),
@@ -283,11 +283,11 @@ public class VectorsArcMapDialogs{
             "go", 0, "act", 0.1, "act", 0.1, "width", 500, "act", 0.6, "act", 0.1, "act", 0.1, "go", 0, "act", 0.1, "right", 8, "key", escape, "act", 0.6, "act", 0.1, "width", 800, "act", 0.1,
             // a map: its modes, what they are, its rules and playing it
             "press", t(""), "act", 0.5, "act", 0.1, "draw", 0, "facts", 0, "press", t("bca"), "act", 0.1, "press", t("?"), "act", 0.5, "act", 0.1, "draw", 0, "press", t("@ok"), "act", 0.6, "act", 0.1, "search", 0, "press", t("@customize"), "act", 0.5, "act", 0.1, "field", 2, "write", t("7"), "key", escape, "act", 0.6, "act", 0.1,
-            "width", 300, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "press", t("caB"), "act", 0.1, "press", t("@play"), "act", 0.6, "act", 0.1,
+            "width", 300, "act", 0.1, "act", 0.1, "width", 800, "act", 0.1, "press", t("caB"), "act", 0.1, "press", t("@customize"), "act", 0.1, "field", 1, "write", t("7"), "press", t("@edit"), "act", 0.1, "press", t("@settings.reset"), "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "press", t("@play"), "act", 0.6, "act", 0.1,
             // on a computer the search has the keyboard
             "desktop", 1, "show", 0, "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "desktop", 0,
             // every map, one after another, and by its number
-            "map", 0, "act", 0.5, "act", 0.1, "map", 1, "act", 0.1, "map", 2, "act", 0.1, "press", t("caB"), "map", 0, "act", 0.1, "map", 3, "act", 0.1, "mobile", 1, "map", 2, "act", 0.1, "draw", 0, "press", t("@play"), "act", 0.6, "act", 0.1, "mobile", 0,
+            "map", 0, "act", 0.5, "act", 0.1, "map", 1, "act", 0.1, "map", 2, "act", 0.1, "press", t("caB"), "map", 0, "act", 0.1, "map", 3, "act", 0.1, "mobile", 1, "map", 2, "act", 0.1, "draw", 0, "press", t("abc"), "press", t("@play"), "act", 0.6, "act", 0.1, "mobile", 0,
             // the editor's
             "show", 1, "act", 0.5, "act", 0.1, "draw", 0, "field", 0, "write", t("abc"), "act", 0.1, "press", t(""), "act", 0.1, "act", 0.1, "draw", 0, "facts", 0, "key", escape, "act", 0.6, "act", 0.1, "write", t(""), "act", 0.1, "press", t("@editor.newmap"), "input", t("abc"), "input", t("Abc"), "made", 0, "act", 0.6, "act", 0.1, "show", 1, "act", 0.1, "act", 0.1, "press", t("@editor.importmap"), "choose", 0, "choose", 1, "act", 0.1, "choose", 2, "yes", 0, "act", 0.1, "choose", 3, "choose", 4,
             "height", 900, "act", 0.1, "act", 0.1, "press", t(""), "act", 0.5, "act", 0.1, "draw", 0, "press", t("@editor.openin"), "act", 0.1, "press", t("bac"), "act", 0.6, "act", 0.1,
@@ -295,7 +295,7 @@ public class VectorsArcMapDialogs{
             "field", 0, "write", t("ccc"), "act", 0.1, "press", t(""), "act", 0.1, "press", t("@editor.openin"), "act", 0.6, "act", 0.1, "show", 1, "act", 0.1, "write", t("ccc"), "act", 0.1, "press", t(""), "act", 0.1, "press", t("@delete"), "yes", 0, "act", 0.6, "act", 0.1, "act", 0.1,
             "height", 600, "act", 0.1, "steam", 1, "write", t("bca"), "act", 0.1, "press", t(""), "act", 0.1, "act", 0.1, "press", t("@view.workshop"), "key", escape, "act", 0.6, "act", 0.1, "steam", 0, "press", t(""), "act", 0.1, "press", t("@delete"), "key", escape, "act", 0.6, "act", 0.1,
             // a name for a map that has none
-            "named", 0, "press", t("@editor.importmap"), "choose", 3, "key", escape, "act", 0.6, "act", 0.1};
+            "named", 0, "width", 700, "act", 0.1, "act", 0.1, "draw", 0, "press", t("@editor.importmap"), "choose", 3, "key", escape, "act", 0.6, "act", 0.1};
         return c;
     }
 
@@ -323,7 +323,7 @@ public class VectorsArcMapDialogs{
             for(Weather weather : Vars.content.<Weather>getBy(ContentType.weather)) weather.localizedName = weather.name;
             Mathf.rand.setSeed(5);
             rules = new Rules();
-            rules.spawns = new Seq<>();
+            rules.spawns = Seq.with(new SpawnGroup(UnitTypes.dagger));
             rules.weather.add(new Weather.WeatherEntry(Weathers.rain));
             rules.weather.add(new Weather.WeatherEntry());
             rules.weather.get(1).weather = null;
@@ -403,7 +403,7 @@ public class VectorsArcMapDialogs{
         c.ops.put("seed", v -> Mathf.rand.setSeed((int)v));
         int escape = KeyCode.escape.ordinal();
         c.steps = new Object[]{"built", 0, "rules", 0, "act", 0.5, "act", 0.1, "draw", 0, "json", 0, "turn", 0, "json", 0, "fill", 0.5, "json", 0, "act", 0.1, "fillint", 0, "json", 0, "facts", 0,
-            "every", t("-1"), "every", t("0"), "every", t("0.0005"), "every", t("0.001"), "every", t("50"), "every", t("50.5"), "every", t("51"), "every", t("10000"), "every", t("10001"), "json", 0,
+            "every", t("-1"), "every", t("0"), "every", t("0.0005"), "every", t("0.001"), "every", t("1"), "every", t("50"), "every", t("50.5"), "every", t("51"), "every", t("10000"), "every", t("10001"), "json", 0,
              "hide", 0, "act", 0.6, "act", 0.1, "rules", 1, "act", 0.1, "act", 0.1, "turn", 0, "json", 0, "hide", 1, "act", 0.6, "act", 0.1,
             // what's searched for, and the limits of each kind of field
             "rules", 0, "act", 0.1, "field", 0, "write", t("  ABC   cab "), "act", 0.1, "write", t("abc  cab"), "act", 0.1, "write", t("wavesp"), "act", 0.1, "field", 1, "write", t("0.5"), "write", t("1"), "write", t("-1"), "write", t("abc"), "write", t("1e3"), "write", t(""), "json", 0,
@@ -413,7 +413,7 @@ public class VectorsArcMapDialogs{
             "mobile", 1, "field", 0, "write", t("wave"), "act", 0.1, "act", 0.1, "draw", 0, "go", 0, "width", 500, "write", t("waves"), "act", 0.1, "width", 800, "mobile", 0,
             // the teams, whose rules open
             "write", t("team"), "act", 0.1, "draw", 0, "go", 1, "go", 9, "act", 0.1, "json", 0, "write", t("buildai"), "act", 0.1, "team", 1, "act", 0.1, "write", t("rts"), "act", 0.1, "press", t("[#ffd37fff]sharded[]"), "act", 0.1, "act", 0.5, "act", 0.1, "draw", 0, "fillint", 3, "json", 0,
-            "every", t("-1"), "every", t("0"), "every", t("0.0005"), "every", t("0.001"), "every", t("50"), "every", t("50.5"), "every", t("51"), "every", t("10000"), "every", t("10001"), "json", 0,
+            "every", t("-1"), "every", t("0"), "every", t("0.0005"), "every", t("0.001"), "every", t("1"), "every", t("50"), "every", t("50.5"), "every", t("51"), "every", t("10000"), "every", t("10001"), "json", 0,
             // the planets
             "write", t("planet"), "act", 0.1, "press", t("erekir"), "act", 0.1, "json", 0, "press", t("serpulo"), "act", 0.1, "json", 0, "press", t("@rules.anyenv"), "act", 0.1, "json", 0,
             // the light and the bans
@@ -426,6 +426,7 @@ public class VectorsArcMapDialogs{
             "field", 0, "write", t("configure"), "act", 0.1, "press", t("@configure"), "act", 0.5, "act", 0.1, "draw", 0, "press", t("+"), "act", 0.1, "go", 0, "input", t("7"), "input", t("9999999"), "input", t("-1"), "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "json", 0, "press", t("@configure"), "act", 0.1, "press", t("@settings.reset"), "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "json", 0,
             // copied, pasted and back to what they were
             "press", t("@edit"), "act", 0.5, "act", 0.1, "draw", 0, "press", t("@copy.clipboard"), "act", 0.6, "act", 0.1, "json", 0, "clipboard", t("{winWave: 3, spawns: [{type: dagger}], unitCap: 5}"), "press", t("@edit"), "act", 0.1, "press", t("@load.clipboard"), "act", 0.6, "act", 0.1, "json", 0,
+            "press", t("@edit"), "act", 0.1, "press", t("@copy.clipboard"), "act", 0.6, "act", 0.1, "json", 0, "clipboard", t("{winWave: 4}"), "press", t("@edit"), "act", 0.1, "press", t("@load.clipboard"), "act", 0.6, "act", 0.1, "json", 0,
             "clipboard", t("{winWave: a}"), "press", t("@edit"), "act", 0.1, "press", t("@load.clipboard"), "act", 0.6, "act", 0.1, "clipboard", t("abc"), "press", t("@edit"), "act", 0.1, "press", t("@settings.reset"), "act", 0.1, "json", 0,
             // the reset gave the rules the keyboard, so escape closes them, and the menu stays
             "key", escape, "act", 0.6, "act", 0.1, "press", t("bac"), "act", 0.6, "act", 0.1, "rules", 0, "act", 0.1,
@@ -464,7 +465,7 @@ public class VectorsArcMapDialogs{
         c.ops.put("minus", v -> { for(int i = 0; i < v; i++) nth(TextButton.class, 2).fireClick(); });
         int escape = KeyCode.escape.ordinal(), back = KeyCode.back.ordinal();
         c.steps = new Object[]{"stacks", 7000, "act", 0.5, "act", 0.1, "draw", 0, "plus", 1, "act", 0.1, "plus", 1, "act", 0.1, "plus", 5, "act", 0.1, "plus", 3, "act", 0.1, "plus", 2, "act", 0.1, "minus", 1, "act", 0.1, "minus", 4, "act", 0.1, "minus", 9, "act", 0.1, "minus", 9, "act", 0.1, "go", 1, "input", t("7000"), "act", 0.1, "input", t("7001"), "input", t("0"), "input", t("abc"), "act", 0.1, "told", 0, "facts", 0,
-            "input", t("999"), "plus", 1, "told", 0, "input", t("999"), "minus", 1, "told", 0, "input", t("1000"), "plus", 1, "told", 0, "input", t("1000"), "minus", 1, "told", 0, "input", t("1999"), "plus", 1, "told", 0, "input", t("1999"), "minus", 1, "told", 0, "input", t("2000"), "plus", 1, "told", 0, "input", t("2000"), "minus", 1, "told", 0, "input", t("4999"), "plus", 1, "told", 0, "input", t("4999"), "minus", 1, "told", 0, "input", t("5000"), "plus", 1, "told", 0, "input", t("5000"), "minus", 1, "told", 0,
+            "input", t("999"), "plus", 1, "act", 0.1, "input", t("999"), "minus", 1, "act", 0.1, "input", t("1000"), "plus", 1, "act", 0.1, "input", t("1000"), "minus", 1, "act", 0.1, "input", t("1999"), "plus", 1, "act", 0.1, "input", t("1999"), "minus", 1, "act", 0.1, "input", t("2000"), "plus", 1, "act", 0.1, "input", t("2000"), "minus", 1, "act", 0.1, "input", t("4999"), "plus", 1, "act", 0.1, "input", t("4999"), "minus", 1, "act", 0.1, "input", t("5000"), "plus", 1, "act", 0.1, "input", t("5000"), "minus", 1, "act", 0.1,
             "press", t("@max"), "act", 0.1, "press", t("bac"), "act", 0.6, "act", 0.1, "told", 0, "mobile", 1, "width", 400, "total", 1000, "act", 0.1, "draw", 0, "press", t("@max"), "act", 0.1, "key", escape, "act", 0.6, "act", 0.1, "told", 0, "mobile", 0, "stacks", 50, "act", 0.1, "press", t("@settings.reset"), "act", 0.1, "act", 0.1, "key", back, "act", 0.6, "act", 0.1, "told", 0,
             "stacks", 50, "act", 0.1, "go", 1, "input", t("2"), "act", 0.1, "key", back, "act", 0.6, "act", 0.1, "told", 0};
         return c;

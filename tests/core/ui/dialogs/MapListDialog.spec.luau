@@ -229,6 +229,7 @@ return keep({}, {
 				local all = Vars.maps:all()
 				all:add(newMap("un0", 1, true, 0, 0, "name", "unknown0"))
 				all:add(newMap("un2", 2, true, 0, 0, "name", "unknown2"))
+				all:add(newMap("un3", 3, true, 0, 0, "name", "abc cab bca abc cab bca abc cab"))
 			end,
 			made = function()
 				tell(Vars.editor.tags:toString())

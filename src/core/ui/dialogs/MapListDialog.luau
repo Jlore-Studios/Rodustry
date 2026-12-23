@@ -335,7 +335,7 @@ function MapListDialog.rebuildMaps(self: MapListDialog)
 			:left()
 			:row()
 
-		button:add(map:name()):width(mapsize - 18):center():get():setEllipsis(true)
+		button:add(map:name()):width(mapsize - 18):center():get():setEllipsisBool(true)
 		button:row()
 		button:image():growX():pad(4):color(Pal.gray)
 		button:row()
