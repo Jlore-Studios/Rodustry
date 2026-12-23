@@ -8,7 +8,6 @@
 -- The translation: the private statics taken, mendMap and lastUpdateFrame are module fields, as statics are.
 -- lastUpdateFrame is a long, so it is two halves (lastUpdateFrameHi, lastUpdateFrameLo); GameState's updateId, which
 -- it is held against, is a number, so its halves are taken.
--- The ambient sound is nil, as every sound is.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -25,6 +24,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -44,19 +44,6 @@ RegenProjector.taken = IntSet.new()
 RegenProjector.mendMap = IntFloatMap.new()
 RegenProjector.lastUpdateFrameHi = 4294967295
 RegenProjector.lastUpdateFrameLo = 4294967295
-
-local function notPorted(what: string): never
-	error(`RegenProjector: not yet ported ({what})`, 3)
-end
-
--- The block indexer, which a game with a world has.
-local function indexer(): any
-	local found: any = Vars.indexer
-	if found == nil then
-		return notPorted("Vars.indexer")
-	end
-	return found
-end
 
 function RegenProjector.construct(self: RegenProjector, name: string)
 	Block.construct(self, name)
@@ -82,7 +69,7 @@ function RegenProjector.construct(self: RegenProjector, name: string)
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
 	self.rotateDraw = false
 	self.flags = EnumSet.of(BlockFlag.blockRepair)
-	self.ambientSound = nil -- Sounds.loopRegen (sounds aren't ported)
+	self.ambientSound = Sounds.loopRegen
 	self.ambientSoundVolume = f32(0.45)
 end
 
@@ -176,7 +163,7 @@ function RegenProjectorBuild.updateTargets(self: any)
 	local targets = self.targets
 	targets:clear()
 	RegenProjector.taken:clear()
-	indexer():eachBlock(
+	Vars.indexer:eachBlock(
 		self.team,
 		Tmp.r1:setCentered(self.x, self.y, self.block.range * Vars.tilesize),
 		function(_b: any): boolean

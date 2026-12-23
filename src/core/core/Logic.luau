@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Logic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no game over screen, saves on a client or administration yet.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no game over screen or saves on a client yet.
 
 -- Logic module. Handles all logic for entities and waves. Handles game state events. Does not store any game state
 -- itself.
@@ -17,8 +17,7 @@
 --   - PerfCounter's timings and MapPreviewLoader.checkPreviews are left out: only a display uses them.
 --
 -- Partial (port/status.json), each erroring "not yet ported": gameOver's screen (UI), saving a captured sector on a
--- client (Saves), and what the listeners call in Planet and Sector for a save that loads. Saving the server's
--- administration comes with NetServer: until then there is none to save.
+-- client (Saves), and what the listeners call in Planet and Sector for a save that loads.
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local Mathf = require("../arc/math/Mathf")
@@ -582,8 +581,16 @@ function Logic.researched(content: any)
 	end
 end
 
+-- The server's administration, where there is a server.
+local function saveAdmins()
+	if Vars.netServer ~= nil then
+		Vars.netServer.admins:forceSave()
+	end
+end
+
 function Logic.dispose(_self: Logic)
 	-- save the settings before quitting
+	saveAdmins()
 	manualSave()
 end
 
@@ -680,6 +687,7 @@ function Logic.update(self: Logic)
 
 	local state, net = Vars.state, Vars.net
 	if Core.settings ~= nil and Core.settings:modified() and not state:isPlaying() then
+		saveAdmins()
 		Core.settings:forceSave()
 	end
 
