@@ -49,6 +49,11 @@ return {
 		grid:markTile(0, 0)
 		grid:markTile(89, 89)
 		assert.equal(names((grid:update(all, all, 1000, 1000, 99))), "2,2 0,0")
+		-- One on the map's right edge has no neighbor there, nor one on its top edge.
+		grid:markTile(89, 45)
+		assert.equal(names((grid:update(all, all, 1000, 1000, 99))), "2,1")
+		grid:markTile(45, 89)
+		assert.equal(names((grid:update(all, all, 1000, 1000, 99))), "1,2")
 		-- The rows and columns on either side of each edge, and the ones past those.
 		for _, case in { { 29, 1 }, { 30, 1 }, { 28, 0 }, { 31, 0 } } do
 			grid:markTile(case[1], 15)

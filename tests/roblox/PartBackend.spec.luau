@@ -102,6 +102,8 @@ return {
 		pointAt(a.part, 0, 0, 0, 1, 2, "a")
 		pointAt(b.part, 0, 0, 0, 40, 50, "b")
 		assert.near(b.part.CFrame.Y, first * 6, 1e-5)
+		-- A level is thin: a hundred of them are nothing to a camera so far up.
+		assert.truthy(first < 0.5)
 		assert.near(b.part.CFrame.XVector.X, math.cos(math.rad(70)), 1e-4)
 		assert.truthy(c.part.CFrame.Y < -1000, "only as many as asked")
 	end,
@@ -219,7 +221,7 @@ return {
 					return {
 						Disconnect = function()
 							connected -= 1
-							heartbeat = function() end
+							heartbeat = function(_seconds: number) end
 						end,
 					}
 				end,
@@ -256,10 +258,12 @@ return {
 	["the floor bakes a chunk's sprites at their pixels, and frees them"] = function()
 		local _, world, assets = setup()
 		local drawnImages: { any } = {}
-		local made: { any } = {}
 		local function image(size: any): any
 			local self: any = { Size = size, calls = {}, destroyed = false }
-			function self.DrawRectangle(_s: any, _p: any, s: any)
+			function self.DrawRectangle(_s: any, _p: any, s: any, _color: any, transparency: number, combine: any)
+				-- Clear pixels, written over what was there.
+				assert.equal(transparency, 1)
+				assert.equal(combine, roblox.Enum.ImageCombineType.Overwrite)
 				table.insert(self.calls, { what = "clear", size = s })
 			end
 			function self.DrawImageTransformed(_s: any, p: any, scale: any, turn: number, source: any)
@@ -274,7 +278,6 @@ return {
 			function self.Destroy()
 				self.destroyed = true
 			end
-			table.insert(made, self)
 			return self
 		end
 		local memory = true

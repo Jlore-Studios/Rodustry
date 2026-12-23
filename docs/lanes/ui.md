@@ -31,9 +31,23 @@ See [LANES.md](../LANES.md).
   - Mutants that survive are equivalent: larger scratch arrays and `infCost`, a cost every path has, swaps of equal ends,
     the graph's first values, what lies off its box, and an `f32` whose loss is under the drawing tolerance.
 
+- Slice 3, `lane/ui-03-renderer`: the Roblox layer's base.
+  - `client/render`: `SpriteFrame` shows a `src/view/DrawList` through a `Backend` and tells it only what changed.
+    `Levels` turns the drawing order into heights, `Shapes` quads into rectangles and wedges. `PartBackend` is the
+    backend of flat parts, `CameraRig` the camera, `ChunkGrid` and `FloorBaker` the baked floor. `Assets` gives a
+    sprite's image by its name in the manifest (`view`'s `tools/sprites`, not there yet).
+  - `client/Stage` ties them to `Core.batch`, `Core.camera` and `Core.atlas`. `DemoScene` draws shapes until `view` has
+    the world's renderer: then delete it and draw that.
+  - `server/Runner` (60 ticks a second on Heartbeat, 5 at most to catch up), `shared/Remotes` and both `Link`s (intents
+    limited per player, snapshots in pieces an unreliable event can carry), `server/TextFilter` (text that can't be
+    filtered is hidden).
+  - `tests/roblox/host.luau` runs a module of `roblox/` under Lune with real datatypes and Instances. A class or
+    property Roblox lacks is an error there. Use it for the screens too.
+  - Mutants that survive are equivalent (first values, ties, a comparison's equal case) or a limit's exact number.
+
 ## Next
 
-- The Roblox layer: the renderer's backend for `src/view/DrawList`, the camera, the runner, remotes, input, then screens.
+- The Roblox layer: input to intents (needs `src/net`, the `api` lane), then the screens.
 - The editor's tools (`OperationStack`, `DrawOperation`, `EditorTool`, `EditorTile`, `MapEditor`), once Tile's writes are in.
 - The view-models: `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `ChatFragment` (needs `systems`' `Iconc`), `Menus`.
 
@@ -41,6 +55,15 @@ See [LANES.md](../LANES.md).
 
 - `world`: `Tile`'s and `World`'s writes (`setBlock`, `setFloor`, `getLinkedTiles`), for the editor.
 - `arc`: `KeyCode` and `KeyBind` for `Binding` and `EditorTool`, `I18NBundle` for `IntFormat` and the dialogs' text.
+
+## Only Roblox Studio can show
+
+- `PartBackend.FACE_TURN`: which way up an image lies on a part's top face. The docs don't say.
+- That an `ImageRectSize` below 0 mirrors an image. `Decal.UVScale` may do it without a SurfaceGui, but its docs are
+  empty.
+- That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
+- `DrawImageTransformed` turns clockwise in degrees, about the image's middle (`FloorBaker`).
+- The unreliable event's limit (`Pieces.MOST_BYTES`).
 
 ## Open problems
 

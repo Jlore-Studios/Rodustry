@@ -318,6 +318,47 @@ return {
 		cleanup()
 	end,
 
+	["plain shapes have no flip, a turn is from 0 to 360, and a color from a texture is a plain shape"] = function()
+		local list, sprites, backend = setup()
+		frame(list, sprites, function()
+			Draw.rect("white", 0, 0, -8, -8, -20)
+			-- Its corners run the other way around.
+			Fill.quad(50, 0, 60, 0, 60, 10, 50, 10)
+			Draw.rect("plain", 100, 0, 8, 8, -20)
+			local texture = Core.atlas:find("wide").texture
+			local function sliver(x: number, u: number, v: number, u2: number, v2: number)
+				local region = TextureRegion.new(texture, u, v, u2, v2)
+				Fill.quad(region, x, 10, x, 0, x + 10, 0, x + 10, 10)
+			end
+			sliver(150, 0.5, 0, 0.5, 1)
+			sliver(170, 0, 0.5, 1, 0.5)
+			Fill.tri(200, 0, 220, 0, 205, 10)
+		end)
+		local kinds = {}
+		for _, sprite in backend.visible() do
+			assert.equal(sprite.flipX, false)
+			assert.truthy(not sprite.flipY or sprite.look.kind == "triangle")
+			table.insert(kinds, sprite.look.kind)
+			assert.truthy(sprite.rotation >= 0 and sprite.rotation < 360)
+			if sprite.x < 40 or sprite.look.kind == "image" then
+				assert.near(sprite.rotation, 340, 1e-3)
+			end
+		end
+		assert.equal(table.concat(kinds, " "), "rect rect image rect rect triangle triangle")
+		-- Triangles turned any way are too, and none is mirrored left to right.
+		frame(list, sprites, function()
+			for turn = 0, 330, 30 do
+				local a, b = math.rad(turn), math.rad(turn + 100)
+				Fill.tri(0, 0, math.cos(a) * 20, math.sin(a) * 20, math.cos(b) * 9, math.sin(b) * 9)
+			end
+		end)
+		for _, sprite in backend.visible() do
+			assert.equal(sprite.flipX, false)
+			assert.truthy(sprite.rotation >= 0 and sprite.rotation < 360)
+		end
+		cleanup()
+	end,
+
 	["what is clear, broken or off the screen isn't shown"] = function()
 		local list, sprites, backend = setup()
 		frame(list, sprites, function()
@@ -329,7 +370,8 @@ return {
 			Draw.rect("plain", 0 / 0, 0)
 			Draw.rect("plain", 0, 0, 0, 8)
 			Lines.line(200, 0, 210, 0)
-			Lines.line(0 / 0, 0, 10, 0)
+			Fill.quad(0, 0 / 0, 0, 10, 10, 10, 10, 0)
+			Fill.quad(0 / 0, 0, 0, 10, 10, 10, 10, 0)
 			Draw.alpha(0)
 			Draw.rect("plain", 0, 0)
 			Lines.line(0, 0, 10, 0)
@@ -605,13 +647,15 @@ return {
 	["triangles share a level over all of their quad, and what is beside it stays low"] = function()
 		local list, sprites, backend = setup()
 		frame(list, sprites, function()
-			Fill.rect(-32, 24, 4, 4)
-			Fill.rect(32, 24, 4, 4)
-			Fill.rect(60, 24, 4, 4)
-			-- A kite whose box runs from -32 to 32 and from 0 to 48.
-			Fill.quad(0, 0, -32, 30, 0, 48, 32, 30)
-			Fill.rect(-20, 4, 4, 4)
-			Fill.rect(60, 24, 4, 4)
+			Fill.rect(-32, 40, 4, 4)
+			Fill.rect(32, 40, 4, 4)
+			Fill.rect(60, 40, 4, 4)
+			-- A kite whose box runs from -32 to 32 and from 16 to 64.
+			Fill.quad(0, 16, -32, 46, 0, 64, 32, 46)
+			Fill.rect(-20, 20, 4, 4)
+			Fill.rect(0, 12, 4, 4)
+			Fill.rect(0, 68, 4, 4)
+			Fill.rect(60, 40, 4, 4)
 		end)
 		local levels = {}
 		for _, sprite in backend.visible() do
@@ -634,10 +678,12 @@ return {
 			return table.concat(out, " ")
 		end
 		-- The one at 32 starts at 30, under the kite.
-		assert.equal(levelsAt(-32, 24), "1")
-		assert.equal(levelsAt(32, 24), "1")
-		assert.equal(levelsAt(-20, 4), "3")
-		assert.equal(levelsAt(60, 24), "1 2")
+		assert.equal(levelsAt(-32, 40), "1")
+		assert.equal(levelsAt(32, 40), "1")
+		assert.equal(levelsAt(-20, 20), "3")
+		assert.equal(levelsAt(60, 40), "1 2")
+		assert.equal(levelsAt(0, 12), "1")
+		assert.equal(levelsAt(0, 68), "1")
 		cleanup()
 	end,
 
@@ -656,6 +702,11 @@ return {
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 1)
 		assert.equal(levels:place(132, 128, 264, 256, 0), 2)
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 3)
+		levels:clear()
+		-- Anywhere on the map, and 32 cells either way.
+		assert.equal(levels:place(1128, 2128, 256, 248, 0), 1)
+		assert.equal(levels:place(-1000, -2000, 256, 256, 0), 1)
+		assert.equal(levels:place(-500, 0, 8, 8, 0), 1)
 		levels:clear()
 		assert.equal(levels:place(128, 132, 256, 264, 0), 1)
 		assert.equal(levels:place(-500, 0, 8, 8, 0), 2)

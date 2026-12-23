@@ -88,6 +88,11 @@ return {
 		assert.equal(select(2, joiner:add(Pieces.cut(4294967296, bytes(3, 1))[1])), 0)
 		assert.equal(joiner:add(Pieces.cut(4294967295, bytes(3, 1))[1]), nil)
 		assert.equal(joiner:add(buffer.create(7)), nil)
+		-- Up to half of all numbers ahead is newer, and the rest is older.
+		local far = Pieces.Joiner.new()
+		far:add(Pieces.cut(5, bytes(3, 1))[1])
+		assert.equal(far:add(Pieces.cut(5 + 2147483648, bytes(3, 1))[1]), nil)
+		assert.equal(select(2, far:add(Pieces.cut(5 + 2147483647, bytes(3, 1))[1])), 5 + 2147483647)
 		-- An index past the count, and a count that changed.
 		local bad = Pieces.cut(9, bytes(3, 1))[1]
 		buffer.writeu16(bad, 4, 1)
@@ -146,12 +151,15 @@ return {
 		assert.equal(#asked, 1)
 		filter:forReader("a bad word", 4, 3)
 		assert.equal(table.concat(asked, "; "), "a bad word 1 PublicChat; a bad word 4 PublicChat")
+		-- Another text by the same player never gets the last one's result.
+		assert.equal(filter:forReader("a bad day", 4, 3), "a ### day for 3")
+		assert.equal(asked[3], "a bad day 4 PublicChat")
 		broken = true
 		assert.equal(filter:forReader("another", 1, 2), TextFilter.HIDDEN)
 		-- Blank text has nothing to filter.
 		assert.equal(filter:forReader("  ", 1, 2), "  ")
 		assert.equal(filter:forReader("", 1, 2), "")
-		assert.equal(#asked, 3)
+		assert.equal(#asked, 4)
 		-- A host's own hook, and one that gives nothing.
 		assert.equal(
 			TextFilter.new(function(text: string)
