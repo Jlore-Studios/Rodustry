@@ -115,7 +115,8 @@ See [LANES.md](../LANES.md).
 - **Slice 11, the mods' dialogs** (`lane/mod-11-mod-browser`): `ModsDialog`, `ModBrowserDialog`, all of `ModListing`, and nulls
   in arrays:
   - `tools/extract/VectorsModBrowser.java` runs upstream's own dialogs with a made-up GitHub (`mods-browser.json`): whole
-    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` plays the same cases.
+    trees, drawing, requests, toasts and what is imported. `ModsDialog.spec` and `ModBrowserDialog.spec` share
+    the cases, by `tests/modsdialogs.luau`.
   - A Luau array that holds a Java array with nulls has `n`, its length (as `table.pack`). One without `n` has none.
     `UnitType.targetFlags` is the only one of upstream's content. `DataPatcher` reads and writes them (`lengthOf`,
     `setAt`), and `ContentData`, `FlyingAI` and the content check know them.
