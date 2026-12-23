@@ -19,6 +19,7 @@ local Fx = require("../../../src/core/content/Fx")
 local Interp: any = require("../../../src/core/arc/math/Interp")
 local keep = require("../../keep")
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local Lines = require("../../../src/core/arc/graphics/g2d/Lines")
 local Num = require("../../../src/core/java/Num")
 local Puddle: any = require("../../../src/core/entities/Puddle")
 local StatusEffect = require("../../../src/core/type/StatusEffect")
@@ -100,8 +101,14 @@ local function difference(list: any, entity: any, want: any): string?
 	Draw.reset()
 	Draw.z(want.z or 0)
 	entity:draw()
+	local left =
+		{ Num.int32(Draw.getColor():rgba()), Num.int32(Draw.getMixColor():rgba()), bullets.bits(Lines.getStroke()) }
+	Draw.reset()
 	list:finish()
 	local found = drawn.difference(list, want.drawn)
+	if found == nil and table.concat(left, " ") ~= table.concat(want.left, " ") then
+		found = `it leaves {table.concat(left, " ")} for the next, not {table.concat(want.left, " ")}`
+	end
 	-- the lights go even after a difference, so they don't end up in the next one
 	list:begin()
 	drawn.lights()
@@ -118,7 +125,12 @@ local ShownPart: any = setmetatable({}, DrawPart)
 ShownPart.__index = ShownPart
 
 function ShownPart.draw(_self: any, p: any)
-	Fill.square(p.x + p.life, p.y + p.warmup, 1 + p.warmup + p.reload + p.heat + p.recoil + p.charge, p.rotation)
+	Fill.square(
+		p.x + p.life,
+		p.y + p.warmup,
+		1 + p.warmup + p.reload + p.smoothReload + p.heat + p.recoil + p.charge,
+		p.rotation
+	)
 end
 
 function ShownPart.load(self: any, name: string?)

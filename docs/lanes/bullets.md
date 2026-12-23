@@ -88,3 +88,9 @@ step.
 Maven Central sometimes answers 404 for a jar that exists, and Gradle remembers it. If the Java tests can't resolve one,
 fetch it with curl into a local Maven folder and name that folder in an init script under `~/.gradle/init.d`. Don't use
 `--refresh-dependencies`: it asks for everything again.
+
+The kinds of bullet: roundings whose product is exact or lands on the same float; `MassDriverBolt`'s loop from the second
+item, since copper neither burns nor blasts; `LiquidBulletType`'s signs of the four neighbors, which are symmetric;
+`PointBulletType`'s starting `cdist` and `RailBulletType`'s starting length past the first hit, which nothing reads. The
+drawing: `ContinuousLaserBulletType`'s 1 past the fade, which is clamped to 1, `LaserBulletType`'s side angle by -1 or 1,
+and roundings, since Java's draws are written with four decimals.
