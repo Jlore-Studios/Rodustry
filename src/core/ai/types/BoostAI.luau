@@ -22,7 +22,7 @@ end
 
 function BoostAI.updateUnit(self: any)
 	local unit = self.unit
-	local ai = unit:controller()
+	local ai = unit.controller
 	if CommandAI.instanceOf(ai) then
 		ai:defaultBehavior()
 		unit:updateBoosting(true, true)

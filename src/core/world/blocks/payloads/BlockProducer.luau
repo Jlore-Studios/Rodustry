@@ -1,24 +1,27 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BlockProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the build shader and the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the field progress is progressField.
 
 -- Generic building that produces other buildings: it eats the recipe block's
 -- requirements (the ConsumeItemDynamic the constructor installs, scaled by
 -- the build cost multiplier and cached per recipe) and slides the finished
 -- block out as a payload.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw with a recipe (Shaders, view's lane). UI: the progress bar's contents.
+-- Not yet ported, erroring so (port/status.json): the progress bar's contents (ui's lane).
 local BuildPayload = require("./BuildPayload")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
+local Pal = require("../../../graphics/Pal")
 local PayloadBlock = require("./PayloadBlock")
+local Shaders = require("../../../graphics/Shaders")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -184,8 +187,36 @@ function BlockProducerBuild.draw(self: BlockProducerBuild)
 	Draw.rect(block.region, self.x, self.y)
 	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
 
-	if self:recipe() ~= nil then
-		notPorted("Shaders.blockbuild")
+	local recipe = self:recipe()
+	if recipe ~= nil then
+		local tilesize = Vars.tilesize
+		Drawf.shadow(self.x, self.y, recipe.size * tilesize * 2, self.progressField / recipe.buildTime)
+		Draw.draw(Layer.blockBuilding, function()
+			Draw.color(Pal.accent)
+
+			local shader = Shaders.blockbuild
+			for _, region in recipe:getGeneratedIcons() do
+				shader.region = region
+				shader.time = self.time
+				shader.progress = self.progressField / recipe.buildTime
+
+				Draw.rect(region, self.x, self.y, if recipe.rotate then self:rotdeg() else 0)
+				Draw.flush()
+			end
+
+			Draw.color()
+		end)
+		Draw.z(Layer.blockBuilding + 1)
+		Draw.color(Pal.accent, self.heat)
+
+		Lines.lineAngleCenter(
+			self.x + Mathf.sin(self.time, 10, tilesize / 2 * recipe.size + 1),
+			self.y,
+			90,
+			recipe.size * tilesize + 1
+		)
+
+		Draw.reset()
 	end
 
 	self:drawPayload()

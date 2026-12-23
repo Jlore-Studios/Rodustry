@@ -45,6 +45,7 @@ public class VectorsLiquids{
         headless(() -> {
             save(dir, "consumers", consumers());
             save(dir, "buildings", buildings());
+            save(dir, "techtree", techtree());
         });
     }
 
@@ -85,6 +86,52 @@ public class VectorsLiquids{
         new arc.backend.headless.HeadlessApplication(core, t -> error[0] = t);
         while(!done[0] && error[0] == null) Thread.sleep(10);
         if(error[0] != null) throw new Exception(error[0]);
+    }
+
+    /** What a tech node keeps in the settings of what has been paid for it, and each sector's submission. */
+    static String techtree(){
+        Rand rand = new Rand(seed + 3);
+        Seq<TechTree.TechNode> nodes = TechTree.all.select(n -> n.requirements.length > 0);
+        List<String> settings = new ArrayList<>();
+        for(int n = 0; n < 60; n++){
+            TechTree.TechNode node = nodes.random(rand);
+            List<String> before = new ArrayList<>(), read = new ArrayList<>(), paid = new ArrayList<>(), saved = new ArrayList<>(), reset = new ArrayList<>();
+            for(ItemStack stack : node.requirements){
+                String key = "req-" + node.content.name + "-" + stack.item.name;
+                Core.settings.remove(key);
+                int amount = rand.chance(0.4) ? -1 : rand.random(0, stack.amount);
+                if(amount >= 0) Core.settings.put(key, amount);
+                before.add(amount + "");
+            }
+            node.setupRequirements(node.requirements);
+            for(ItemStack stack : node.finishedRequirements){
+                read.add(stack.amount + "");
+                stack.amount = rand.chance(0.3) ? 0 : rand.chance(0.3) ? stack.amount : rand.random(1, 5000);
+                paid.add(stack.amount + "");
+            }
+            node.save();
+            // A key that isn't there is -1.
+            for(ItemStack stack : node.finishedRequirements) saved.add(Core.settings.getInt("req-" + node.content.name + "-" + stack.item.name, -1) + "");
+            node.reset();
+            for(ItemStack stack : node.finishedRequirements) reset.add(Core.settings.getInt("req-" + node.content.name + "-" + stack.item.name, -1) + "");
+            settings.add(object("node", TechTree.all.indexOf(node, true), "before", before.toString(), "read", read.toString(), "paid", paid.toString(),
+                "saved", saved.toString(), "reset", reset.toString()));
+            for(ItemStack stack : node.requirements) Core.settings.remove("req-" + node.content.name + "-" + stack.item.name);
+            node.setupRequirements(node.requirements);
+        }
+
+        List<String> threads = new ArrayList<>();
+        for(Planet planet : new Planet[]{Planets.serpulo, Planets.erekir}){
+            for(Sector sector : planet.sectors){
+                boolean base = sector.generateEnemyBase;
+                String as = mindustry.maps.SectorSubmissions.getSectorThread(sector);
+                sector.generateEnemyBase = !base;
+                String other = mindustry.maps.SectorSubmissions.getSectorThread(sector);
+                sector.generateEnemyBase = base;
+                threads.add(object("planet", planet.name, "id", sector.id, "base", base, "thread", as == null ? "" : as, "other", other == null ? "" : other));
+            }
+        }
+        return "{\"settings\": " + rows(settings) + ", \"threads\": " + rows(threads) + "}\n";
     }
 
     /** A JSON array: floats as bits, booleans as true or false, strings quoted, nested rows as they are. */

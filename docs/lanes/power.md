@@ -16,7 +16,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 
 - `tools/extract/VectorsPower.java`: small headless worlds of power blocks run in Java, tick by tick, into
   `data/upstream/vectors/powerworld.json`, and `BuildVisibility`'s answers in every state into `buildvisibility.json`.
-- `BuildVisibility`, all but the block indexer.
+- `BuildVisibility`. Its `coreZoneOnly` needs the block indexer, which `Vars.initWorld` makes.
 - In the shared content code: a content-built block's configs run (they had lost their handlers to the dump's markers),
   and so do its consumers' multipliers.
 
@@ -48,10 +48,25 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   copy with `lane/bullets-03-bullets` and `lane/bullets-04-kinds` merged in, all 34 match Java to the end, and so do
   `reactor-thorium` and `reactor-neoplasia`, the only power scenarios still pending.
 
+`lane/power-05-drawing`, what the power blocks draw and where their placement lines keep them:
+
+- The nodes' lasers, ranges and planned links, the beam nodes' beams, the diode's arrow, the lights, and the batteries',
+  generators' and reactors' own layers and light. `Block.drawPotentialLinks` (the `world` lane's file) with them, which
+  only needed the nodes.
+- `PowerDraws.spec` replays `powerdraws.json` (`tests/powerdraws.luau`): 9 worlds with every power block, on upstream's
+  own sprite sizes, every sprite and light in Java's order, color and layer. The worlds themselves are held to the bit,
+  as `powerworld.json`'s are.
+- Mutation of the new code: what survives draws nothing different. `Drawf.circles` sets its own stroke and color, and
+  no power block has a size that tells the rest apart.
+- What is left of the lane's files is their bars, which need the `ui` lane's `Bar`, and `LightBlock`'s color picker.
+
 ## Conventions and decisions
 
 - A world replay empties the pools first, in Java and here (`Pools.clear`). A new `Fire` or `Puddle` draws random numbers
   that one from its pool doesn't, so what an earlier spec freed would shift the random source.
+- While a power block draws in a replay, both sides number the buildings from 1 in the order they were made. A drawer
+  takes its random numbers from a building's id, and ids go on counting from whatever ran before.
+- `src/core/core/Renderer.luau` is `lane/distribution-04-drawing`'s file as it is there, so the two merge.
 - The building classes follow "A block's building class" in [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md), from the
   world lane's `lane/world-01-building`, which this branch contains.
 - A field that shares its name with a method takes the `Field` suffix, as CLAUDE.md says: `warmupField`, `heatField`,
@@ -69,7 +84,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 1. When bullets 03 and 04 are in: settle `reactor-thorium` and `reactor-neoplasia`, and drop `PowerWorld.spec`'s
    `waiting` list.
 2. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
-3. The blocks' rendering, once `view` has `Drawf`, the drawers and `Block.load`.
+3. The blocks' bars, once `ui` has `Bar`, and `LightBlock.buildConfiguration`'s color picker, once it has the dialogs.
+4. `powerdraws.luau`'s two stand-ins go when `InputHandler.QueryEachable` and the fonts are in (see Needs).
 
 ## Needs
 
@@ -81,7 +97,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   factories are ported) and what it reads of its sample's class (`Payloadc`, `WaterMovec`).
 - **production**: `Pump.setStats` rounds `60 * pumpAmount * size * size` once, and Java rounds each step: an impulse pump
   shows 118.8 where Java shows 118.799.
-- **view**: `Drawf`, the drawers and `Block.load`, for the blocks' rendering.
+- **ai**: `InputHandler.QueryEachable`, for `Block.findPlan` (`lane/ai-04-input` has it), which finds a planned node's
+  links. **view**: fonts, for `Block.drawPlaceText`, which shows a thermal generator's efficiency. `powerdraws.luau`
+  answers both itself; when they land, it can stop.
 
 ## Open problems
 

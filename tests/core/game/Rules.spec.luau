@@ -11,6 +11,7 @@ local Attribute = require("../../../src/core/world/meta/Attribute")
 local CampaignRules = require("../../../src/core/game/CampaignRules")
 local CampaignStats = require("../../../src/core/game/CampaignStats")
 local Difficulty = require("../../../src/core/game/Difficulty")
+local Groups = require("../../../src/core/gen/Groups") :: any
 local GameState = require("../../../src/core/core/GameState")
 local GameStats = require("../../../src/core/game/GameStats")
 local Gamemode = require("../../../src/core/game/Gamemode")
@@ -293,18 +294,46 @@ return {
 		end)
 	end,
 
-	["turning the RTS AI on in a running game errors until units are ported"] = function()
-		local old = Vars.state
+	["turning the RTS AI on or off in a running game resets the wave team's units"] = function()
+		local old, group = Vars.state, Groups.unit
 		Vars.state = GameState.new()
-		local campaign = CampaignRules.new()
-		campaign.rtsAI = true
 		local rules = Rules.new()
 		rules.attackMode = true
-		Vars.state.state = GameState.State.playing
-		local ok, err = pcall(campaign.apply, campaign, { showRtsAIRule = true }, rules)
-		Vars.state = old
-		assert.equal(ok, false)
-		assert.truthy(string.find(tostring(err), "not yet ported", 1, true))
+		local reset = {}
+		local function unit(name: string, team: any, player: boolean): any
+			return {
+				team = team,
+				isPlayer = function(): boolean
+					return player
+				end,
+				resetController = function()
+					table.insert(reset, name)
+				end,
+			}
+		end
+		Groups.unit = Seq.with(
+			unit("first", rules.waveTeam, false),
+			unit("player", rules.waveTeam, true),
+			unit("other", rules.defaultTeam, false),
+			unit("last", rules.waveTeam, false)
+		)
+		local campaign = CampaignRules.new()
+		campaign.rtsAI = true
+		local planet = { showRtsAIRule = true }
+		local ok, err = pcall(function()
+			campaign:apply(planet, rules)
+			assert.equal(reset, {}, "in no game")
+			Vars.state.state = GameState.State.playing
+			campaign:apply(planet, rules)
+			assert.equal(reset, {}, "on already")
+			campaign.rtsAI = false
+			campaign:apply(planet, rules)
+			assert.equal(reset, { "first", "last" })
+		end)
+		Vars.state, Groups.unit = old, group
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["GameStats and CampaignStats start empty, and count by block"] = function()
@@ -347,16 +376,21 @@ return {
 		end
 	end,
 
-	["what Rules lacks errors not yet ported"] = function()
+	["copy is every rule again, in objects of its own"] = function()
+		-- JsonIO.spec.luau holds the text a copy goes through to Java's.
 		local rules = Rules.new()
-		assert.errors(function()
-			rules:copy()
-		end, "not yet ported")
-		assert.errors(function()
-			rules.teams:write(nil)
-		end, "not yet ported")
-		assert.errors(function()
-			rules.teams:read(nil, nil)
-		end, "not yet ported")
+		rules.waves = true
+		rules.dragMultiplier = 0.5
+		rules.teams:get(Team.crux).infiniteResources = true
+		rules.attributes:set(Attribute.heat, 2)
+		local copy = rules:copy()
+		assert.truthy(copy.waves)
+		assert.equal(copy.dragMultiplier, 0.5)
+		assert.truthy(copy.teams:get(Team.crux).infiniteResources)
+		assert.equal(copy.attributes:get(Attribute.heat), 2)
+		copy.teams:get(Team.crux).infiniteResources = false
+		copy.attributes:set(Attribute.heat, 3)
+		assert.truthy(rules.teams:get(Team.crux).infiniteResources)
+		assert.equal(rules.attributes:get(Attribute.heat), 2)
 	end,
 }

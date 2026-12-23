@@ -323,7 +323,7 @@ function BuilderAI.useFallback(self: any): boolean
 end
 
 function BuilderAI.shouldFire(self: any): boolean
-	local ai = self.unit:controller()
+	local ai = self.unit.controller
 	return not CommandAI.instanceOf(ai) or ai:shouldFire()
 end
 

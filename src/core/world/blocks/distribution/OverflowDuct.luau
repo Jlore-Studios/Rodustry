@@ -1,16 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/OverflowDuct.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- The ducts' overflow gate: items go straight while ahead takes them, else to the
 -- sides, one every speed ticks; inverted (an underflow duct) the sides come first.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanRegion and the building's drawing. The regions stay nil, and
---     icons hands them back unset, as DirectionBridge's does.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Mathf = require("../../../arc/math/Mathf")
@@ -25,10 +22,6 @@ local OverflowDuct = setmetatable({}, Block)
 OverflowDuct.__index = OverflowDuct
 
 export type OverflowDuct = any
-
-local function notPorted(what: string): never
-	error(`OverflowDuct: not yet ported ({what})`, 3)
-end
 
 function OverflowDuct.construct(self: OverflowDuct, name: string)
 	Block.construct(self, name)
@@ -70,8 +63,9 @@ function OverflowDuct.icons(self: OverflowDuct): { any }
 	return { self.region, self.topRegion }
 end
 
-function OverflowDuct.drawPlanRegion(_self: OverflowDuct, _plan: any, _list: any)
-	notPorted("rendering")
+function OverflowDuct.drawPlanRegion(self: OverflowDuct, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
 end
 
 function OverflowDuct.rotatedOutput(_self: OverflowDuct, _x: number, _y: number, _destination: any?): boolean
@@ -90,8 +84,9 @@ function OverflowDuctBuild.construct(self: any, block: any)
 	self.current = nil
 end
 
-function OverflowDuctBuild.draw(_self: any)
-	notPorted("rendering")
+function OverflowDuctBuild.draw(self: any)
+	Draw.rect(self.block.region, self.x, self.y)
+	Draw.rect(self.block.topRegion, self.x, self.y, self:rotdeg())
 end
 
 function OverflowDuctBuild.updateTile(self: any)

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/CharacterOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the UI, onPicked and the loading of its letters.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the editor's UI.
 
 -- A floor overlay that draws one character of a reduced set per tile, set in the editor.
 --
@@ -11,13 +11,13 @@
 -- here.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's text field
--- (buildEditorConfig) and onPicked, which sets the player's input (Vars.control). letterRegions is an @Load field:
--- Block.load fills it, once that is ported.
+-- (buildEditorConfig).
 local Character = require("../../../java/Character")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
+local Vars = require("../../../Vars")
 
 local CharacterOverlay = setmetatable({}, OverlayFloor)
 CharacterOverlay.__index = CharacterOverlay
@@ -105,9 +105,8 @@ function CharacterOverlay.drawPlanRegion(self: CharacterOverlay, plan: any, _lis
 	Draw.tint(Color.white)
 end
 
-function CharacterOverlay.onPicked(_self: CharacterOverlay, _tile: any)
-	-- Vars.control.input.rotation = CharOverlayData.rotation(tile.overlayData)
-	notPorted("Vars.control")
+function CharacterOverlay.onPicked(_self: CharacterOverlay, tile: any)
+	(Vars :: any).control.input.rotation = CharOverlayData.rotation(tile.overlayData)
 end
 
 function CharacterOverlay.buildEditorConfig(_self: CharacterOverlay, _table: any)

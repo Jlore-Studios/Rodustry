@@ -4,9 +4,10 @@
 -- moveLiquidForward and onDeconstructed), and where units stop a block (Build.checkNoUnitOverlap), all against Java.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local worldreplay: any = require("../../worldreplay")
 
-return {
+return keep({}, {
 	["2,500 operations on a world that explodes and leaks do what Java's do"] = function()
 		worldreplay.run("world-ruin")
 	end,
@@ -16,4 +17,4 @@ return {
 		assert.equal(#java, 5)
 		assert.equal(ours, java)
 	end,
-}
+})

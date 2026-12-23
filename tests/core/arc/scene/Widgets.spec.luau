@@ -680,7 +680,7 @@ end
 ops["@tooltip"] = function(o)
 	local tip = Tooltip.new(
 		function(t: any)
-			t:add(leaf(o, 1))
+			t:add(leaf(o, if o.m == 7 then 6 else 1))
 		end,
 		if o.m < 3
 			then function()
@@ -758,6 +758,17 @@ end
 ops["@selectionList"] = function(o)
 	local s = o.on
 	local items = Seq.with("a" .. o.m % 3, "b", "a" .. o.k % 3)
+	if s ~= objects[4] then
+		-- A tree's is of its nodes.
+		local nodes = {}
+		for _, object in objects do
+			if isOf(object, TreeElementNode) then
+				table.insert(nodes, object)
+			end
+		end
+		local n = #nodes
+		items = Seq.with(nodes[o.m % n + 1], nodes[o.k % n + 1], nodes[(o.m + o.k) % n + 1])
+	end
 	local set = ({ "setAll", "addAll", "removeAll" })[o.k % 3 + 1]
 	s[set](s, items)
 	return `{value(s:toArray())} {value(s:toArray(Seq.with("x")))}`
@@ -1036,6 +1047,62 @@ cases["the widgets do what Java's do"] = function()
 		if not ok then
 			error(e, 0)
 		end
+	end)
+end
+
+cases["the tooltips start with upstream's times and distances"] = function()
+	local t: any
+	scenes.hosted(function()
+		t = Tooltips.new()
+	end)
+	assert.equal(t.initialTime, 2)
+	assert.equal(t.time, 2)
+	assert.equal(t.subsequentTime, 0)
+	assert.equal(t.resetTime, 1.5)
+	assert.equal(t.offsetX, 15)
+	assert.equal(t.offsetY, 19)
+	assert.equal(t.edgeDistance, 7)
+end
+
+-- The scripts seldom draw a checked button the pointer is over, or touch a tooltip that is shown at once.
+cases["a checked image button shows its own image under the pointer"] = function()
+	local before = Core.atlas
+	scenes.hosted(function()
+		Core.atlas = TextureAtlas.new()
+		Core.atlas:addRegion("whiteui", region(32, 32, 1, 1, 9, 11))
+		local up, on, over = BaseDrawable.new(), BaseDrawable.new(), BaseDrawable.new()
+		local style = STYLES[2].new()
+		style.imageUp, style.imageChecked, style.imageCheckedOver = up, on, over
+		local button: any = ImageButton.new(style)
+		local hovered = false
+		button.isOver = function(): boolean
+			return hovered
+		end
+		local function shown(): any
+			button:updateImage()
+			return button:getImage():getDrawable()
+		end
+		assert.equal(shown(), up)
+		button:setChecked(true)
+		assert.equal(shown(), on)
+		hovered = true
+		assert.equal(shown(), over)
+		style.imageCheckedOver = nil
+		assert.equal(shown(), on)
+	end)
+	Core.atlas = before
+end
+
+cases["a touch brings a tooltip that shows at once to the front"] = function()
+	scenes.hosted(function()
+		local tip = Tooltip.new(function() end)
+		local fronted = 0
+		tip:getContainer().toFront = function()
+			fronted += 1
+		end
+		tip:setInstant(true)
+		assert.equal(tip:touchDown(nil, 0, 0, 0, KeyCode.mouseLeft), true)
+		assert.equal(fronted, 1)
 	end)
 end
 

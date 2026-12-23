@@ -474,7 +474,7 @@ public class VectorsUiWidgets{
                 return (same == c) + "";
             }
             case "@tooltip":{
-                Tooltip tip = m < 3 ? new Tooltip(t -> t.add(leaf(1)), () -> log.add("showing")) : new Tooltip(t -> t.add(leaf(1)));
+                Tooltip tip = m < 3 ? new Tooltip(t -> t.add(leaf(1)), () -> log.add("showing")) : new Tooltip(t -> t.add(leaf(m == 7 ? 6 : 1)));
                 tip.allowMobile = k % 2 == 0;
                 tip.setInstant(k % 3 != 0);
                 tip.setAlways(m % 2 == 0);
@@ -547,6 +547,9 @@ public class VectorsUiWidgets{
             case "@selectionList":{
                 Selection<Object> s = (Selection<Object>)on;
                 Seq<Object> items = Seq.with(("a" + m % 3).intern(), "b", ("a" + k % 3).intern());
+                // a tree's is of its nodes
+                Seq<Object> nodes = objects.select(o -> o instanceof TreeElement.TreeElementNode);
+                if(on != objects.get(3)) items = Seq.with(nodes.get(m % nodes.size), nodes.get(k % nodes.size), nodes.get((m + k) % nodes.size));
                 if(k % 3 == 0) s.setAll(items);
                 else if(k % 3 == 1) s.addAll(items);
                 else s.removeAll(items);
@@ -704,12 +707,13 @@ public class VectorsUiWidgets{
     static String scripts() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         Tooltip.Tooltips manager = tooltips();
-        // a quarter as many again are about fewer things: half of them about a pane's bars
+        // three more for every eight are about fewer things: a pane's bars
         int general = Integer.parseInt(System.getenv().getOrDefault("RODUSTRY_SCRIPTS", "80"));
-        for(int script = 0; script < general + general / 4; script++){
-            panes = script >= general && (script - general) % 4 < 2;
-            // the rest of the quarter are about bars, drawn often, and about the buttons of one group
-            boolean bars = script >= general && (script - general) % 4 == 2, group = script >= general && (script - general) % 4 == 3;
+        for(int script = 0; script < general + general * 3 / 8; script++){
+            // or about bars, drawn often, the buttons of one group, a tree's selection, and touchpads and image buttons
+            int about = script < general ? -1 : (script - general) % 6;
+            panes = about == 0 || about == 1;
+            boolean bars = about == 2, group = about == 3, trees = about == 4, pads = about == 5;
             r = new java.util.Random(4100 + script);
             rand = new Rand(script);
             objects.clear();
@@ -790,18 +794,22 @@ public class VectorsUiWidgets{
                     }
                 }else if(panes && kind < 75){
                     op = r.nextInt(4) == 0 ? "@draw" : "@act";
-                }else if((bars || group) && step < 8){
-                    op = group && step == 7 ? "@groupAll" : "@make";
+                }else if((bars || group || trees || pads) && step < 8){
+                    op = group && step == 7 ? "@groupAll" : trees && step > 1 ? "@addTo" : "@make";
                     if(group && step == 7) on = objects.get(1);
-                    k = bars ? 5 + r.nextInt(2) : 3;
+                    if(trees && step > 1) on = pick(o -> o instanceof TreeElement.TreeElementNode);
+                    k = bars ? 5 + r.nextInt(2) : group ? 3 : trees ? 13 : step % 2 == 0 ? 12 : 4;
+                }else if(trees && kind < 12){
+                    op = "@flag";
                 }else if(bars && kind < 40){
                     op = "@draw";
-                }else if((bars || group) && kind > 70){
-                    Class<?> type = bars ? ProgressBar.class : ButtonGroup.class;
-                    on = bars ? pick(type::isInstance) : objects.get(1);
-                    String[] all = calls.get(bars && on instanceof Slider && r.nextInt(4) == 0 ? Slider.class : type);
+                }else if((bars || group || trees || pads) && kind > (trees ? 40 : 70)){
+                    Class<?> type = bars ? ProgressBar.class : group ? ButtonGroup.class : trees ? Selection.class : r.nextBoolean() ? Touchpad.class : ImageButton.class;
+                    on = group ? objects.get(1) : pick(o -> type.isInstance(o) && o != selection);
+                    String[] all = trees && r.nextInt(4) == 0 ? new String[]{"@selectionList"} : calls.get(bars && on instanceof Slider && r.nextInt(4) == 0 ? Slider.class : pads && on instanceof ImageButton && r.nextInt(3) != 0 ? Button.class : type);
                     op = all[r.nextInt(all.length)];
                     if((op.equals("add:B") || op.equals("remove:B")) && pick(o -> o instanceof Button) == null) op = "clear:";
+                    if(trees && op.equals("toString:")) op = "size:";
                 }else if(fresh && !panes){
                     op = table ? "@into" : "@make";
                     k = r.nextInt(table ? factories : makers);
@@ -811,10 +819,10 @@ public class VectorsUiWidgets{
                     }
                     // each script has its turn of each
                     if(step < 6 && op.equals(table ? "@into" : "@make")) k = (script / 2 * 6 + step) % (table ? factories : makers);
-                }else if(kind < 26 || down != -1 && kind < 50){
+                }else if(kind < (pads ? 50 : 26) || down != -1 && kind < 50){
                     // a touch goes down on a widget, is dragged about, and is let go
                     if(down == -1){
-                        op = kind < 17 ? "@touchDown" : kind < 21 ? "@mouseMoved" : kind < 24 ? "@scrolled" : "@scrollFocus";
+                        op = kind < 17 ? "@touchDown" : kind < 21 || kind > 30 ? "@mouseMoved" : kind < 24 ? "@scrolled" : "@scrollFocus";
                         m = r.nextInt(12) == 0 ? 1 : 0;
                         k = r.nextInt(12);
                         Element e = (Element)pick(o -> o instanceof Element && o != root && ((Element)o).getScene() == scene && !(o instanceof Leaf && r.nextInt(3) != 0));

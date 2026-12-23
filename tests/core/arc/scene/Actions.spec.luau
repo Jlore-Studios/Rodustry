@@ -505,7 +505,7 @@ return {
 		assert.equal(table.concat(told, " "), "begin 0.25 0.5 0 end")
 	end,
 
-	["Class knows the actions and drawables as Java's reflection does"] = function()
+	["Class knows the actions, drawables and layouts as Java's reflection does"] = function()
 		for _, row in json.decode(fs.readFile("data/upstream/vectors/scene-classes.json")) do
 			local name, kind = row[1], row[2]
 			local module = (require :: any)("../../../../src/core/" .. string.gsub(name, "%.", "/"))

@@ -15,24 +15,15 @@ local WaveGraph = require("../../../src/core/editor/WaveGraph")
 local vectors = json.decode(fs.readFile("data/upstream/vectors/wavegraph.json"))
 local float = Num.intBitsToFloat
 
--- Runs fn with the content loaded. Upstream has 70 units, and a unit's color depends on how many there are. The last is
--- BuildTurret's, so until it makes one here a stand-in takes its place.
+-- Runs fn with the content loaded. Upstream has 70 units, and a unit's color depends on how many there are.
 local function withContent(fn: () -> ())
 	assert.equal(Scl.scl(), 1)
 	Vars.init()
 	Vars.content:createBaseContent()
 	Vars.content:init()
-	local units = Vars.content:units()
-	local missing = units.size < #vectors.colors
-	if missing then
-		units:add({ id = units.size, name = vectors.colors[units.size + 1][1] })
-	end
-	assert.equal(units.size, #vectors.colors)
+	assert.equal(Vars.content:units().size, #vectors.colors)
 	local ok, err = pcall(fn)
 	Scl.setProduct(1)
-	if missing then
-		units:pop()
-	end
 	if not ok then
 		error(err, 0)
 	end
