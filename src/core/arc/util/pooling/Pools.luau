@@ -32,6 +32,12 @@ function Pools.set(class: any, pool: Pool.Pool)
 	typePools[class] = pool
 end
 
+-- Not upstream's: empties the pools, so a world starts with no object an earlier one freed. Obtaining a pooled entity
+-- draws no random numbers where making one does.
+function Pools.clear()
+	table.clear(typePools)
+end
+
 -- Obtains an object from the pool.
 function Pools.obtain(class: any, supplier: () -> any): any
 	return Pools.get(class, supplier):obtain()
