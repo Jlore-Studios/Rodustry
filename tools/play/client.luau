@@ -34,6 +34,8 @@
 --   buttons()                 the names of the buttons there are now, as press() and say() take them, for a script's writer
 --   check(name)               prints what a finger can't well touch now: buttons that are small, off the screen, under
 --                             Roblox's top bar or notch, or covered. The name is the heading
+--   longest(n)                the milliseconds that the longest frames took since it was last asked, at most 5. With a
+--                             number, also where the ones that took longer than that ended
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
 --   texts()                   every text on the screen, a line each
@@ -307,6 +309,42 @@ local function ask(path: string, body: string): string
 	return answer.body
 end
 
+-- A frame that waits (Breaks) is several of Roblox's.
+type Time = { took: number, ended: string }
+local times: { Time } = {}
+local began = 0
+local function timed()
+	local took = math.round((os.clock() - began) * 1000)
+	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
+	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
+	began = os.clock()
+end
+function player.world.task.wait()
+	timed()
+end
+local function step()
+	began = os.clock()
+	rendered.fire(1 / 60)
+	timed()
+end
+
+local function longest(over: number?): string
+	table.sort(times, function(a: Time, b: Time): boolean
+		return a.took > b.took
+	end)
+	local most = {}
+	for i = 1, math.min(5, #times) do
+		most[i] = tostring(times[i].took)
+	end
+	for _, one in times do
+		if over ~= nil and one.took > over then
+			table.insert(most, `\n{one.took}: {one.ended}`)
+		end
+	end
+	table.clear(times)
+	return table.concat(most, " ")
+end
+
 local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
@@ -319,7 +357,7 @@ local function play(count: number)
 		for _, one in heard.fired do
 			player.remotes[one.remote]:fire(table.unpack(one.args))
 		end
-		rendered.fire(1 / 60)
+		step()
 		if player.kicked ~= nil then
 			error(`out of the place: {player.kicked}\n{table.concat(world.warnings, "\n")}`, 0)
 		end
@@ -635,7 +673,7 @@ for _ = 1, 1000 do
 	if Vars.clientLoaded or player.kicked ~= nil then
 		break
 	end
-	rendered.fire(1 / 60)
+	step()
 end
 if not Vars.clientLoaded then
 	error(`the game didn't load:\n{table.concat(world.warnings, "\n")}`, 0)
@@ -842,6 +880,7 @@ local ran, fault = xpcall(
 				end
 			end,
 			answer = answer,
+			longest = longest,
 			buttons = buttons,
 			press = press,
 			say = say,
