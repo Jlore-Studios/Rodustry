@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RemoveWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing or Tile.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
 
 -- The editor's tool that removes a wall (a static block) from a tile.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawPlan (rendering), and
--- canPlaceOn and placeEnded, which read and set the Tile's block.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawPlan
+-- (rendering). placeEnded's tile writes are the world lane's, and error until they land.
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
 local Fx = require("../../../content/Fx")
@@ -40,18 +40,19 @@ function RemoveWall.drawPlan(_self: RemoveWall, _plan: any, _list: any, _valid: 
 	notPorted("rendering")
 end
 
-function RemoveWall.canPlaceOn(_self: RemoveWall, _tile: any, _team: any, _rotation: number): boolean
-	-- tile.block() != Blocks.air
-	return notPorted("Tile")
+function RemoveWall.canPlaceOn(_self: RemoveWall, tile: any, _team: any, _rotation: number): boolean
+	return tile:block() ~= Blocks.air
 end
 
 function RemoveWall.canReplace(_self: RemoveWall, other: any): boolean
 	return other ~= Blocks.air and not other:synthetic()
 end
 
-function RemoveWall.placeEnded(_self: RemoveWall, _tile: any, _builder: any, _rotation: number, _config: any)
-	-- tile.setBlock(Blocks.air), and its overlay too if that's a wall ore
-	notPorted("Tile")
+function RemoveWall.placeEnded(_self: RemoveWall, tile: any, _builder: any, _rotation: number, _config: any)
+	tile:setBlock(Blocks.air)
+	if tile:overlay().wallOre then
+		tile:setOverlay(Blocks.air)
+	end
 end
 
 return RemoveWall

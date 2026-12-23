@@ -1,0 +1,23 @@
+{
+  "about": "Duct bridges in a row, with one more that is built between them later and takes the link over.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 4, "y": 8, "config": {"item": "beryllium"}},
+    {"block": "duct", "x": 5, "y": 8, "rotation": 0},
+    {"block": "duct-bridge", "x": 6, "y": 8, "rotation": 0},
+    {"block": "duct-bridge", "x": 10, "y": 8, "rotation": 0},
+    {"block": "duct", "x": 11, "x2": 12, "y": 8, "rotation": 0},
+    {"block": "item-void", "x": 13, "y": 8},
+    {"block": "item-source", "x": 6, "y": 7, "config": {"item": "tungsten"}}
+  ],
+  "actions": [
+    {"tick": 120, "do": "place", "block": "duct-bridge", "x": 8, "y": 8, "rotation": 0},
+    {"tick": 220, "do": "remove", "x": 10, "y": 8}
+  ],
+  "ticks": 300,
+  "sample": 25,
+  "metrics": ["builds", "rand"],
+  "probe": {"duct-bridge": ["progress", "lastLink", "occupied"], "duct": ["current"]}
+}

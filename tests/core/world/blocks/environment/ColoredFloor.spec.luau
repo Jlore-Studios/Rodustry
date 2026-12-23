@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The editor-tinted floors and overlays (src/core/world/blocks/environment/): ColoredFloor's white default,
--- CharacterOverlay's character codec, RuneOverlay's rune codec, and the tiled constructors. Tile, World, UI and
+-- CharacterOverlay's character codec, RuneOverlay's rune codec, and the tiled constructors. UI and
 -- rendering paths error "not yet ported".
 
 local assert = require("../../../../assert")
@@ -28,12 +28,6 @@ return {
 		assert.equal(floor.defaultColor, Color.white)
 		assert.equal(floor.defaultColorRgba, Color.white:rgba())
 		assert.equal(floor.lastConfig, Color.white:rgba())
-		assert.errors(function()
-			floor:getConfig(nil)
-		end, "ColoredFloor: not yet ported (Tile)")
-		assert.errors(function()
-			floor:minimapColor(nil)
-		end, "ColoredFloor: not yet ported (Tile)")
 		assert.errors(function()
 			floor:drawBase(nil)
 		end, "ColoredFloor: not yet ported (rendering)")
@@ -85,9 +79,6 @@ return {
 		assert.errors(function()
 			overlay:drawBase(nil)
 		end, "CharacterOverlay: not yet ported (rendering)")
-		assert.errors(function()
-			overlay:getConfig(nil)
-		end, "CharacterOverlay: not yet ported (Tile)")
 
 		local runes = RuneOverlay.new("rune-overlay")
 		assert.equal(runes.saveData, true)
@@ -98,9 +89,6 @@ return {
 		assert.errors(function()
 			runes:drawBase(nil)
 		end, "RuneOverlay: not yet ported (rendering)")
-		assert.errors(function()
-			runes:placeEnded(nil, nil, 0, nil)
-		end, "RuneOverlay: not yet ported (Tile)")
 	end,
 
 	["tiled floors and walls take their variants and size"] = function()
@@ -113,9 +101,6 @@ return {
 		assert.errors(function()
 			big:drawMain(nil)
 		end, "TiledFloor: not yet ported (rendering)")
-		assert.errors(function()
-			big:scan(nil)
-		end, "TiledFloor: not yet ported (World)")
 
 		local wall = TiledWall.new("tiled-wall")
 		assert.equal(wall.maxSize, 3)
@@ -125,8 +110,5 @@ return {
 		assert.errors(function()
 			tall:drawBase(nil)
 		end, "TiledWall: not yet ported (rendering)")
-		assert.errors(function()
-			tall:blockChanged(nil)
-		end, "TiledWall: not yet ported (World)")
 	end,
 }

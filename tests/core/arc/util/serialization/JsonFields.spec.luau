@@ -273,4 +273,13 @@ return {
 			settings(""):copyFields(setmetatable({}, {}), {})
 		end, "Not yet ported")
 	end,
+
+	["an array with no type given is a String[] when it holds strings alone"] = function()
+		local writer = Json.new()
+		assert.equal(writer:toJson({ "dagger", "nova" }), "[dagger,nova]")
+		assert.equal(writer:toJson({ "a", 1 } :: { any }), "[{class:java.lang.String,value:a},1]")
+		assert.equal(writer:toJson({ true, false }), "[true,false]")
+		local typed = writer:toJson({ "a" }, "array")
+		assert.equal(typed, "[{class:java.lang.String,value:a}]", "an Object[] by its given type")
+	end,
 }
