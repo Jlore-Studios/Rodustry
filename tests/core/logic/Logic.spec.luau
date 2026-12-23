@@ -46,10 +46,6 @@ local LIBRARY = {
 	len = 0,
 }
 
--- Programs that reach what other lanes have still to port, by their first line, and the error each must stop at. When one
--- lands, its program stops erroring, and the test asks for the line's removal here.
-local WAITS: { [string]: string } = {}
-
 local scratch = buffer.create(8)
 
 local function bits(x: number): string
@@ -354,12 +350,6 @@ return keep({}, {
 			for i, case in vectors.programs do
 				local ok, out = pcall(run, case)
 				vars.headless = true
-				-- Unprivileged, these instructions are dropped, and the program runs.
-				local waits = if case.privileged then WAITS[string.split(case.code, "\n")[1]] else nil
-				if waits ~= nil then
-					ok = not ok and string.find(tostring(out), waits, 1, true) ~= nil
-					out = if ok then {} else { `{tostring(out)}, not the error in WAITS` }
-				end
 				for _, line in if ok then out else { tostring(out) } do
 					table.insert(wrong, `program {i} ({string.sub(case.code, 1, 60)}): {line}`)
 				end
@@ -456,12 +446,9 @@ return keep({}, {
 					want[parts[i]] = parts[i + 1]
 				end
 				for _, access in LAccess.all do
-					-- A unit type's payloadCapacity reads its example unit, which isn't ported yet.
-					if case[1] ~= "unit" or access ~= LAccess.payloadCapacity then
-						local got = content:sense(access)
-						if (if got == got then bits(got) else nil) ~= want[access.name] then
-							table.insert(wrong, `{case[2]} {access.name}: {got}, Java's {want[access.name]}`)
-						end
+					local got = content:sense(access)
+					if (if got == got then bits(got) else nil) ~= want[access.name] then
+						table.insert(wrong, `{case[2]} {access.name}: {got}, Java's {want[access.name]}`)
 					end
 				end
 				for _, item in Vars.content:items() do

@@ -55,19 +55,6 @@ local function message(err: any): string
 	return (string.gsub(string.gsub(tostring(err), "\n.*", ""), "^.-:%d+: ", ""))
 end
 
--- What the port still lacks, each in a file of the lane named: a content (or "*"), and the start of its problem. Any
--- other difference fails, and one that lands is compared from then on, so its line here can go whenever a lane sees it.
-local WAITS: { { string } } = {}
-
-local function waits(kind: string, name: string, what: string): boolean
-	for _, wait in WAITS do
-		if wait[1] == kind and (wait[2] == "*" or wait[2] == name) and string.sub(what, 1, #wait[3]) == wait[3] then
-			return true
-		end
-	end
-	return false
-end
-
 return {
 	["every stat, category and unit asks for Java's text"] = function()
 		withBundle(function()
@@ -143,9 +130,7 @@ return {
 			for _, entry in java.content do
 				local kind, name = entry[1], entry[2]
 				local function problem(what: string)
-					if not waits(kind, name, what) then
-						table.insert(wrong, `{kind} {name}: {what}`)
-					end
+					table.insert(wrong, `{kind} {name}: {what}`)
 				end
 				local content: any = Vars.content:getByName((ContentType :: any)[kind], name)
 				if content == nil then

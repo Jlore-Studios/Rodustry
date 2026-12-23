@@ -167,8 +167,9 @@ local TIME_TO_SLEEP = 60 * 1
 BuildingComp.recentDamageTime = 60 * 5
 BuildingComp.sleepingEntities = 0
 
-local function notPorted(what: string): never
-	error(`BuildingComp: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`BuildingComp: {what} isn't set`, 3)
 end
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
@@ -187,7 +188,7 @@ end
 local function world(): any
 	local found = vars().world
 	if found == nil then
-		return notPorted("Vars.world")
+		return missing("Vars.world")
 	end
 	return found
 end
@@ -195,7 +196,7 @@ end
 local function fogControl(): any
 	local found = vars().fogControl
 	if found == nil then
-		return notPorted("fogControl")
+		return missing("Vars.fogControl")
 	end
 	return found
 end
@@ -2610,7 +2611,7 @@ function BuildingComp.recache(entity: any)
 	if not vars().headless then
 		local renderer = vars().renderer
 		if renderer == nil then
-			notPorted("recache, a client's")
+			missing("Vars.renderer")
 		end
 		renderer.blocks:recacheBuilding(entity.block.buildingCacheLayer, entity.tile)
 	end

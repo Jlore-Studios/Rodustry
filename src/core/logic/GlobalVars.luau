@@ -18,6 +18,7 @@ local Core = require("../arc/Core")
 local LAccess = require("./LAccess")
 local LStatement = require("./LStatement")
 local LVar = require("./LVar")
+local Log = require("../arc/util/Log")
 local LogicIds = require("./LogicIds")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -312,6 +313,7 @@ end
 function GlobalVars.put(self: GlobalVars, name: string, value: any, privileged: boolean?, hidden: boolean?): LVar.LVar
 	local existingVar = self.vars:get(name)
 	if existingVar ~= nil then --don't overwrite existing vars (see #6910)
+		Log.debug("Failed to add global logic variable '@', as it already exists.", { name })
 		return existingVar
 	end
 

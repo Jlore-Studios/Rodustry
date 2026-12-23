@@ -76,6 +76,8 @@ local files = Files.new()
 local sounds = SoundPack.new()
 local kept, saving = Kept.get()
 local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(kept, sounds:files(files.resource)))
+-- What is drawn into buffers is there to read, as for a schematic's preview.
+app.graphics.images = stage.images
 if saving then
 	app.keep = Kept.keep
 else

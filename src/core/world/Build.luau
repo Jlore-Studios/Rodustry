@@ -30,8 +30,9 @@ local f32 = Num.f32
 
 local Build = {}
 
-local function notPorted(what: string): never
-	error(`Build: not yet ported ({what})`, 2)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`Build: {what} isn't set`, 2)
 end
 
 local varsModule: any = nil
@@ -69,7 +70,7 @@ end
 local function world(): any
 	local found = vars().world
 	if found == nil then
-		return notPorted("Vars.world")
+		return missing("Vars.world")
 	end
 	return found
 end
@@ -81,7 +82,7 @@ end
 local function fogControl(): any
 	local found = vars().fogControl
 	if found == nil then
-		return notPorted("fogControl")
+		return missing("Vars.fogControl")
 	end
 	return found
 end
@@ -89,7 +90,7 @@ end
 local function indexer(): any
 	local found = vars().indexer
 	if found == nil then
-		return notPorted("indexer")
+		return missing("Vars.indexer")
 	end
 	return found
 end

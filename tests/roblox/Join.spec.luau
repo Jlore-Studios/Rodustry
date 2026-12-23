@@ -47,7 +47,7 @@ local function serve(ticks: number): ({ { Fired } }, any)
 		clock = it.clock,
 		rounds = rounds,
 		name = "Rodustry",
-		most = 12,
+		most = 30,
 	})
 	local by: { { Fired } } = {}
 	-- As its entry script does. The client names the same one.

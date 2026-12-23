@@ -38,7 +38,7 @@ local f32 = Num.f32
 
 local vectors = json.decode(require("@lune/fs").readFile("data/upstream/vectors/effects.json"))
 
--- Units come with the units lane: stand-ins of the components, by their names, with what the effects read.
+-- Stand-ins of the components, by their names, with what the effects read.
 local UnitComp = { component = { name = "UnitComp", depends = { PosComp, RotComp } :: { any } } }
 local BlockUnitComp = { component = { name = "BlockUnitComp", depends = { UnitComp } :: { any } } }
 local TestUnit = EntityProcess.define({ name = "TestUnit", value = { UnitComp }, excludeGroups = { "all" } })

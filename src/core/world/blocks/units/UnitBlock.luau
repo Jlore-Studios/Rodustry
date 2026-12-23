@@ -4,10 +4,9 @@
 
 -- The base of the blocks that make a unit and slide it out as a payload:
 -- the units group, rotating, solid and updating.
---
--- unitBlockSpawn, a remote, runs where it is called, as upstream's does on a server; sending it to clients is src/net's.
 local BlockGroup = require("../../meta/BlockGroup")
 local Building = require("../../../entities/Building")
+local Call = require("../../../gen/Call")
 local PayloadBlock = require("../payloads/PayloadBlock")
 
 local UnitBlock = setmetatable({}, PayloadBlock)
@@ -57,12 +56,12 @@ function UnitBuild.dumpPayload(self: UnitBuild, todump: any?): boolean
 		return PayloadBlockBuild.dumpPayload(self, todump)
 	end
 	if self.payload:dump() then
-		UnitBlock.unitBlockSpawn(self.tile)
+		Call.unitBlockSpawn(self.tile)
 	end
 	return false
 end
 
--- Upstream's server remote (Call.unitBlockSpawn): the building's unit is out. Sending it is src/net's.
+-- Upstream's server remote (Call.unitBlockSpawn): the building's unit is out.
 function UnitBlock.unitBlockSpawn(tile: any)
 	if tile == nil or not Building.instanceOf(tile.build, UnitBuild) then
 		return

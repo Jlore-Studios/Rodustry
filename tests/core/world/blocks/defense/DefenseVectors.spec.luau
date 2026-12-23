@@ -382,7 +382,7 @@ tests["AutoDoor opens for a unit on the ground"] = function()
 		units[3].type = setmetatable({ allowLegStep = true }, { __index = UnitTypes.atrax })
 		local data = Team.sharded:data()
 		local tree: any
-		-- TeamData.tree, which waits for the unit trees.
+		-- TeamData.tree, of the units above alone.
 		data.tree = function()
 			return tree
 		end

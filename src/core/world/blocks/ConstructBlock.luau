@@ -54,8 +54,9 @@ ConstructBlock.__index = ConstructBlock
 
 export type ConstructBlock = any
 
-local function notPorted(what: string): never
-	error(`ConstructBlock: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`ConstructBlock: {what} isn't set`, 3)
 end
 
 -- Java's Math.round(float): the closest int, ties rounding up.
@@ -67,7 +68,7 @@ end
 local function isVisibleTile(team: any, x: number, y: number): boolean
 	if Vars.fogControl == nil then
 		if (Vars.state.rules :: any).fog then
-			return notPorted("fogControl")
+			return missing("Vars.fogControl")
 		end
 		return true
 	end
@@ -140,7 +141,7 @@ function ConstructBlock.deconstructFinish(tile: any, block: any, builder: any)
 	local team = tile:team()
 	if not Vars.headless then
 		if Vars.player == nil then
-			notPorted("Vars.player")
+			missing("Vars.player")
 		end
 		if isVisibleTile(Vars.player.team, tile.x, tile.y) then
 			block.breakEffect:at(tile:drawx(), tile:drawy(), block.size, block.mapColor)
@@ -195,7 +196,7 @@ function ConstructBlock.constructFinish(tile: any, block: any, builder: any, rot
 		-- last builder was this local client player, call placed()
 		if not Vars.headless then
 			if Vars.player == nil then
-				notPorted("Vars.player")
+				missing("Vars.player")
 			end
 			if builder == Vars.player.unit then
 				tile.build:playerPlaced(config)

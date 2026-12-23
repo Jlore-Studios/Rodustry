@@ -3,6 +3,7 @@
 -- tests/globals.luau, which the runner holds every spec to, and what it lets a spec leave behind.
 local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
 local Color = require("../src/core/arc/graphics/Color")
+local ColorMapper = require("../src/core/world/ColorMapper")
 local Colors = require("../src/core/arc/graphics/Colors")
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
@@ -280,6 +281,16 @@ return keep({ Vars, Core }, {
 		Colors.put("accent", Color.red)
 		Locale.setDefault(Locale.new("fr"))
 		ClickListener.clickedField = error
+		local content, red = Vars.content, Color.red:rgba()
+		local block = { mapColor = Color.red }
+		Vars.content = {
+			blocks = function(): any
+				return { block }
+			end,
+		} :: any
+		ColorMapper.load()
+		Vars.content = content
+		assert.equal(ColorMapper.get(red), block)
 		local millis = Time.millis()
 		Core.app, Core.graphics, Core.batch = app, graphics, batch
 
@@ -289,6 +300,8 @@ return keep({ Vars, Core }, {
 		assert.equal({ Rect.tmp.x, Rect.tmp.width }, { 0, 0 })
 		assert.equal({ PerfCounter.ui.lastUpdateFrame, PerfCounter.ui.mean:getCount() }, { -1, 0 })
 		assert.equal(Colors.get("accent"), nil)
+		assert.truthy(ColorMapper.get(red) ~= block)
+		assert.truthy(rawequal(Vars.content, content))
 		assert.truthy(rawequal(Locale.getDefault(), Locale.ENGLISH))
 		ClickListener.clickedField()
 		assert.truthy(Time.timeSinceMillis(millis) >= 60000)

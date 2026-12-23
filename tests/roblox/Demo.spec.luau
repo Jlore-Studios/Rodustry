@@ -11,7 +11,6 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local keep = require("../keep")
 local NetworkIO = require("../../src/core/net/NetworkIO") :: any
-local ServerVersion = require("../../src/core/core/Version") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local clients = require("./clients")
@@ -24,6 +23,7 @@ local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Space = require("../../roblox/shared/Space")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Version = require("../../src/core/core/Version") :: any
 
 local tests = {
 	["a player joins the demo place's world, and its waves come"] = function()
@@ -62,11 +62,11 @@ local tests = {
 		function world.makers.RemoteEvent(): any
 			return { OnServerEvent = keeping }
 		end
-		local version = table.clone(ServerVersion)
+		local version = table.clone(Version)
 		local ok, err = xpcall(function()
 			world.load("roblox/server/init.server")
 			-- The version that the client's launcher names.
-			assert.equal({ ServerVersion.type, ServerVersion.build }, { "Rodustry", 160 } :: any)
+			assert.equal({ Version.type, Version.build }, { "Rodustry", 160 } :: any)
 			assert.equal(#threads, 1)
 			-- Players are units, not characters.
 			assert.equal(world.services.Players.CharacterAutoLoads, false)
@@ -155,7 +155,7 @@ local tests = {
 			current:leave()
 		end
 		for name, value in version do
-			ServerVersion[name] = value
+			Version[name] = value
 		end
 		if not ok then
 			error(err, 0)

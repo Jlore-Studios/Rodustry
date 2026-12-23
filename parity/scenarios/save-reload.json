@@ -1,0 +1,48 @@
+{
+  "about": "A game saved and loaded twice as it plays, at a wave's height: units with orders and statuses, belts, drills, turrets, power and a processor go on from the file.",
+  "map": {"width": 60, "height": 40, "floor": "stone", "tiles": [
+    {"x": 55, "y": 20, "overlay": "spawn"},
+    {"x": 12, "x2": 15, "y": 10, "y2": 13, "overlay": "ore-copper"},
+    {"x": 30, "x2": 32, "y": 0, "y2": 12, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": true, "waveSpacing": 300, "initialWaveSpacing": 30, "dropZoneRadius": 40, "spawns": [{"type": "dagger", "end": 10, "max": 3}, {"type": "flare", "end": 10, "max": 2}]},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 20},
+    {"block": "mechanical-drill", "x": 12, "x2": 14, "y": 10, "y2": 12},
+    {"block": "conveyor", "x": 11, "y": 10, "y2": 18, "rotation": 1},
+    {"block": "conveyor", "x": 11, "y": 19, "rotation": 2},
+    {"block": "conveyor", "x": 10, "x2": 9, "y": 19, "rotation": 2},
+    {"block": "duo", "x": 25, "y": 18, "y2": 22, "ammo": {"graphite": 10}},
+    {"block": "item-source", "x": 25, "y": 24, "config": {"item": "silicon"}},
+    {"block": "hail", "x": 24, "y": 24, "ammo": {"graphite": 5}},
+    {"block": "battery", "x": 20, "y": 30, "power": 0.5},
+    {"block": "power-node", "x": 22, "y": 30, "config": {"points": [[-2, 0], [3, 0]]}},
+    {"block": "micro-processor", "x": 15, "y": 25, "config": {"code": "op add i i 1\nop rand r 100 0\nwrite i cell1 0\nwrite r cell1 1"}},
+    {"block": "memory-cell", "x": 16, "y": 25},
+    {"block": "mender", "x": 25, "y": 30},
+    {"block": "titanium-wall", "x": 34, "y": 15, "y2": 25}
+  ],
+  "units": [
+    {"type": "mono", "x": 12, "y": 20},
+    {"type": "dagger", "x": 22, "y": 20, "status": {"burning": 400}, "moveTo": [30, 25]},
+    {"type": "nova", "x": 20, "y": 16, "health": 60, "shield": 15}
+  ],
+  "actions": [
+    {"tick": 1, "do": "config", "x": 15, "y": 25, "config": {"pos": [16, 25]}},
+    {"tick": 20, "do": "puddle", "x": 28, "y": 28, "liquid": "oil", "amount": 40},
+    {"tick": 21, "do": "fire", "x": 28, "y": 28},
+    {"tick": 150, "do": "reload"},
+    {"tick": 400, "do": "damage", "x": 34, "y": 20, "amount": 100},
+    {"tick": 450, "do": "reload"},
+    {"tick": 451, "do": "reload"}
+  ],
+  "ticks": 900,
+  "sample": 50,
+  "metrics": ["wave", "wavetime", "enemies", "game", "cores", "plans", "unitList", "bulletList", "builds", "puddles", "fires", "rand"],
+  "probe": {
+    "conveyor": ["ids", "ys", "len"],
+    "mechanical-drill": ["progress", "warmup()"],
+    "memory-cell": ["numberMemory"],
+    "battery": ["power.graph.getSatisfaction()"]
+  }
+}
