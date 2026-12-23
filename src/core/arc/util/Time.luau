@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/util/Time.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: the clocks read simulated time; the default delta is 1.
 
@@ -93,6 +94,13 @@ function Time.updateGlobal()
 	end
 
 	Time.time = f32(timeRaw)
+	Time.globalTime = f32(globalTimeRaw)
+end
+
+-- Moves the clocks that never stop on to a whole minute, a minute or more from now, so that nothing timed before is
+-- still recent and milliseconds round the same way after each call: a host's, as it starts a new game. Not upstream's.
+function Time.nextMinute()
+	globalTimeRaw = (globalTimeRaw // Time.toMinutes + 2) * Time.toMinutes
 	Time.globalTime = f32(globalTimeRaw)
 end
 

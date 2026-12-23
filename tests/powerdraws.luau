@@ -6,7 +6,7 @@
 -- the same order, on the same layer and in the same color to the bit, and in the same place within what drawn.near
 -- allows. Every method here is the harness's, under its name.
 --
--- Text needs a font, which is another lane's and not ported yet: while a world runs, drawPlaceText notes its text.
+-- While a world runs, drawPlaceText notes its text, as VectorsPower.java's does. Fonts.spec holds what it draws to Java.
 
 local fs = require("@lune/fs")
 local json = require("../tools/json")

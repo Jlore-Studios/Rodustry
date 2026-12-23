@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Arc arc-core/src/arc/math/geom/Rect.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-10. Changes: floats rounded per step; overloads dispatch on arguments.
 
@@ -19,7 +20,7 @@
 -- - It implements Shape2D, which has no default methods to copy.
 local Num = require("../../../java/Num")
 
-local f32, int32, imul = Num.f32, Num.int32, Num.imul
+local int32, imul = Num.int32, Num.imul
 local floatToString = Num.floatToString
 
 local Rect = {}
@@ -35,6 +36,11 @@ type Fields = {
 export type Rect = typeof(setmetatable({} :: Fields, Rect))
 
 local scratch = buffer.create(4)
+
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 -- Float.floatToRawIntBits: a float's bits as a signed int, a NaN's payload included.
 local function floatToRawIntBits(x: number): number
@@ -62,7 +68,12 @@ Rect.tmp2 = Rect.new()
 -- height rectangle centered there.
 function Rect.setCentered(self: Rect, x: number, y: number, width: number, height: number?): Rect
 	local h = if height == nil then width else height
-	return self:set(f32(x - f32(width / 2)), f32(y - f32(h / 2)), width, h)
+	-- set, in place: every hitbox comes through here (bench/)
+	self.x = f32(x - f32(width / 2))
+	self.y = f32(y - f32(h / 2))
+	self.width = width
+	self.height = h
+	return self
 end
 
 -- set(x, y, width, height): the bottom-left corner and the dimensions. set(rect): the values of another rectangle.

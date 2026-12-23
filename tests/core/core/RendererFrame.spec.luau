@@ -500,6 +500,7 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 			{
 				blocks = require("../../../src/core/graphics/BlockRenderer") :: any,
 				fog = require("../../../src/core/graphics/FogRenderer") :: any,
+				minimap = require("../../../src/core/graphics/MinimapRenderer") :: any,
 				overlays = require("../../../src/core/graphics/OverlayRenderer") :: any,
 				lights = require("../../../src/core/graphics/LightRenderer") :: any,
 				pixelator = require("../../../src/core/graphics/Pixelator") :: any,

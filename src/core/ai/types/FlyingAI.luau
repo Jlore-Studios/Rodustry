@@ -4,9 +4,7 @@
 
 -- A flying unit: it goes for what its type's targetFlags name, circling or standing off, and carries units there.
 --
--- In targetFlags, null means "the closest target". unit.type.targetFlags is Java's array without the null at its end,
--- which no Luau array can hold (UnitType's header). Every type upstream has ends its flags in exactly one, so here the
--- end of the array counts as that null.
+-- In targetFlags, null means "the closest target". The array's n says how many flags and nulls it has (UnitType's header).
 local AIController = require("../../entities/units/AIController")
 local BlockFlag = require("../../world/meta/BlockFlag")
 local Mathf = require("../../arc/math/Mathf")
@@ -93,17 +91,18 @@ function FlyingAI.findMainTarget(self: any, x: number, y: number, range: number,
 			return result
 		end
 	else
-		if ground then
-			for _, flag in unit.type.targetFlags do
-				local result = self:targetFlagActive(x, y, flag, true)
-				if result ~= nil then
-					return result
-				end
+		local flags = unit.type.targetFlags
+		for i = 1, flags.n or #flags do
+			local flag = flags[i]
+			local result = nil
+			if flag == nil then
+				result = self:target(x, y, range, air, ground)
+			elseif ground then
+				result = self:targetFlagActive(x, y, flag, true)
 			end
-		end
-		local result = self:target(x, y, range, air, ground)
-		if result ~= nil then
-			return result
+			if result ~= nil then
+				return result
+			end
 		end
 	end
 

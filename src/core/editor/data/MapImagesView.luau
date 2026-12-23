@@ -1,9 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/data/MapImagesView.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a zip's images are read one after another, where Java's read on many threads.
---
--- regionPrefix is DataImagePacker's, which isn't ported yet. No image has a region in the atlas until it is, so the view
--- shows each one as a game that couldn't pack it does.
 local Align = require("../../arc/util/Align")
 local BaseDialog = require("../../ui/dialogs/BaseDialog")
 local BorderImage = require("../../ui/BorderImage")
@@ -11,6 +8,7 @@ local Color = require("../../arc/graphics/Color")
 local ContentParser = require("../../mod/ContentParser")
 local Core = require("../../arc/Core")
 local DataAsset = require("../../mod/data/DataAsset")
+local DataImagePacker = require("../../mod/DataImagePacker")
 local DataPatcher = require("../../mod/DataPatcher")
 local Fi = require("../../arc/files/Fi")
 local FileChooser = require("../../ui/FileChooser")
@@ -37,7 +35,7 @@ local ZipOutputStream = require("../../java/ZipOutputStream")
 
 local f32 = Num.f32
 
-local regionPrefix = "dp-"
+local regionPrefix = DataImagePacker.regionPrefix
 
 local ZipEntry = ZipOutputStream.ZipEntry
 

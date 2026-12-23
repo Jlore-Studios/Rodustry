@@ -362,6 +362,16 @@ function Fonts.loadContentIconsHeadless()
 	loadTeamIcons()
 end
 
+-- The port's: the maps of the icons it knows, for tests/globals.luau to watch and put back.
+function Fonts.maps(): { [string]: any }
+	return {
+		unicodeIcons = unicodeIcons,
+		unicodeToName = unicodeToName,
+		stringIcons = stringIcons,
+		largeIcons = largeIcons,
+	}
+end
+
 -- The port's: forgets every icon, as a new run of the game has none. A test puts things back with it.
 function Fonts.clearIcons()
 	unicodeIcons:clear()

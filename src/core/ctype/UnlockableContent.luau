@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no icon generation.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: unlocked() is isUnlocked, as the field has the name; what is saved needs a host's Core.settings.
 
 -- Content that the tech tree can unlock and the core database shows.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock error where they would
---     save what is unlocked, and unlocked starts false, as in Java.
---   - Logic ids: the database and logic. Stats
---     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
+-- What differs without a host:
+--   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock change the content and
+--     error where they would save that, and unlocked starts false, as in Java.
 --   - Emoji: Fonts' maps hold nothing until a host loads them (Fonts.loadContentIcons, or loadContentIconsHeadless for a
 --     server), so before that emoji() is "", hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
 local Core = require("../arc/Core")
@@ -26,10 +24,6 @@ local UnlockableContent = setmetatable({}, MappableContent)
 UnlockableContent.__index = UnlockableContent
 
 export type UnlockableContent = any
-
-local function notPorted(what: string): never
-	error(`UnlockableContent: not yet ported ({what})`, 3)
-end
 
 function UnlockableContent.construct(self: UnlockableContent, name: string)
 	MappableContent.construct(self, name)
@@ -135,8 +129,12 @@ function UnlockableContent.hasEmoji(self: UnlockableContent): boolean
 	return Fonts.hasUnicodeStr(self.name)
 end
 
-function UnlockableContent.displayDescription(_self: UnlockableContent): string
-	return notPorted("the bundle")
+-- Nil where description is. With a mod's name after it, a nil description is "null", as Java's string has it.
+function UnlockableContent.displayDescription(self: UnlockableContent): string?
+	local mod = self.minfo.mod
+	return if mod == nil or self:isPatchContent()
+		then self.description
+		else `{self.description or "null"}\n{Core.bundle:format("mod.display", { mod.meta.displayName })}`
 end
 
 function UnlockableContent.afterPatch(self: UnlockableContent)
@@ -157,6 +155,9 @@ function UnlockableContent.computeStats(self: UnlockableContent): any
 	self:setStats()
 	return self.stats
 end
+
+-- Display any extra info after details.
+function UnlockableContent.displayExtra(_self: UnlockableContent, _table: any) end
 
 -- Generate any special icons for this content. Called synchronously. No regions are loaded at this point; grab pixmaps
 -- from the packer.
@@ -230,11 +231,8 @@ function UnlockableContent.logicVisible(self: UnlockableContent): boolean
 	return not self:isHidden()
 end
 
--- Saves whether this is unlocked. Without Core.settings, which a host makes, it errors.
+-- Sets whether this is unlocked, and saves it.
 local function save(self: UnlockableContent, unlocked: boolean)
-	if Core.settings == nil then
-		notPorted("settings")
-	end
 	self.unlocked = unlocked
 	Core.settings:put(self.name .. "-unlocked", unlocked)
 end

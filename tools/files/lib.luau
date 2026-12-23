@@ -20,7 +20,10 @@ lib.FILES = {
 	"locales",
 	"logicids.dat",
 	"maps/",
+	"sprites/error.png",
 }
+-- What upstream's packer makes (sh tools/sprites/run.sh): a place built without it does with less.
+lib.MADE = { "sprites/block_colors.png" }
 
 -- A file's pieces, by name.
 function lib.pieces(bytes: string): { [string]: string }
