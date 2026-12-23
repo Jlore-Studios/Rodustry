@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/PayloadAmmoTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and limitRange; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the building's bar.
 
 -- A turret fed payloads -- whole blocks or units -- each accepted one firing its own
 -- bullet type; upstream marks the class do-not-use, and no base block uses it. init adds
@@ -18,17 +18,20 @@
 --     port-only, as ItemTurret's does), and ammoKeys comes from the map when upstream
 --     copies its keys to an array there, so a hand-made turret holds nil until init.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PayloadTurretBuild, upstream's inner class, comes with the
---     buildings. The consumer's efficiency reads a building's payloads as upstream's
---     reads a PayloadTurretBuild's.
+--   - UI: the building's displayBars.
 local ConsumePayloadFilter = require("../../../consumers/ConsumePayloadFilter")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
+local PayloadSeq = require("../../../../type/PayloadSeq")
 local Stat = require("../../../meta/Stat")
 local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 
 local f32 = Num.f32
+
+local function notPorted(what: string): never
+	error(`PayloadAmmoTurret: not yet ported ({what})`, 3)
+end
 
 local PayloadAmmoTurret = setmetatable({}, Turret)
 PayloadAmmoTurret.__index = PayloadAmmoTurret
@@ -97,6 +100,99 @@ function PayloadAmmoTurret.init(self: PayloadAmmoTurret)
 	self.ammoKeys = self.ammoTypes:keys():toSeq():toArray()
 
 	Turret.init(self)
+end
+
+-- Upstream's inner class PayloadTurretBuild.
+local TurretBuild: any = Turret.TurretBuild
+local PayloadTurretBuild: any = setmetatable({}, TurretBuild)
+PayloadTurretBuild.__index = PayloadTurretBuild
+PayloadAmmoTurret.PayloadTurretBuild = PayloadTurretBuild
+PayloadAmmoTurret.buildClass = PayloadTurretBuild
+
+function PayloadTurretBuild.construct(self: any, block: any)
+	TurretBuild.construct(self, block)
+	self.payloads = PayloadSeq.new()
+end
+
+function PayloadTurretBuild.currentAmmo(self: any): any
+	for _, content in self.block.ammoKeys do
+		if self.payloads:contains(content) then
+			return content
+		end
+	end
+	return nil
+end
+
+function PayloadTurretBuild.acceptPayload(self: any, _source: any, payload: any): boolean
+	return self.payloads:total() < self.block.maxAmmo and self.block.ammoTypes:containsKey(payload:content())
+end
+
+function PayloadTurretBuild.handlePayload(self: any, _source: any, payload: any)
+	self.payloads:add(payload:content())
+end
+
+function PayloadTurretBuild.hasAmmo(self: any): boolean
+	return self.payloads:total() > 0
+end
+
+function PayloadTurretBuild.useAmmo(self: any): any
+	for _, content in self.block.ammoKeys do
+		if self.payloads:contains(content) then
+			self.payloads:remove(content)
+			return self.block.ammoTypes:get(content)
+		end
+	end
+	return nil
+end
+
+function PayloadTurretBuild.peekAmmo(self: any): any
+	for _, content in self.block.ammoKeys do
+		if self.payloads:contains(content) then
+			return self.block.ammoTypes:get(content)
+		end
+	end
+	return nil
+end
+
+function PayloadTurretBuild.getPayloads(self: any): any
+	return self.payloads
+end
+
+function PayloadTurretBuild.getAmmoContent(self: any): any
+	if not self.payloads:isEmpty() then
+		for _, content in self.block.ammoKeys do
+			if self.payloads:contains(content) then
+				return content
+			end
+		end
+	end
+	return nil
+end
+
+function PayloadTurretBuild.getAmmoFraction(self: any): number
+	return f32(self.totalAmmo / self.block.maxAmmo)
+end
+
+function PayloadTurretBuild.updateTile(self: any)
+	self.totalAmmo = self.payloads:total()
+	TurretBuild.updateTile(self)
+end
+
+function PayloadTurretBuild.displayBars(_self: any, _bars: any)
+	notPorted("UI")
+end
+
+function PayloadTurretBuild.write(self: any, write: any)
+	TurretBuild.write(self, write)
+	self.payloads:write(write)
+end
+
+function PayloadTurretBuild.read(self: any, read: any, revision: number)
+	TurretBuild.read(self, read, revision)
+	self.payloads:read(read)
+	self.payloads:removeAll(function(u: any): boolean
+		return not self.block.ammoTypes:containsKey(u)
+	end)
 end
 
 -- Whether x is a PayloadAmmoTurret: its class, or a superclass of its class, is

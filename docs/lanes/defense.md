@@ -23,24 +23,35 @@ and `PowerTurret`, and which unit each turret and bullet prefers (`Blocks.sorts`
 - `tests/defensereplay.luau` holds the probes both specs share, and `tests/turretreplay.luau` the turrets': the gunner
   that stands in for a turret's unit, the foes, the rows of state.
 
+`lane/defense-03-beams`: the building classes of `LaserTurret`, `ContinuousTurret`, `ContinuousLiquidTurret`,
+`PayloadAmmoTurret`, `PointDefenseTurret`, `TractorBeamTurret` and `BuildTurret`. Every block of the lane has its
+building now.
+
+- `tools/extract/VectorsDefenseBeams.java` drives them, into `data/upstream/vectors/defense-beams.json`, and
+  `turrets/BeamVectors.spec.luau` replays it. `BuildTurret` runs on the port's own `Build` and `Units`, with a stand-in
+  for the unit that builds.
+- What mutating these files leaves alive in `BuildTurret`: marking it a `ControlBlock`, clearing what it follows a second
+  time, and giving its unit a place and a team that it already has.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
   draws for it is still drawn.
 - `RegenProjector` keeps the last update's id as two halves, since upstream's is a `long`.
 - Drawing errors as "not yet ported (rendering)".
+- `PayloadAmmoTurret` fires its payloads in the order of a Java map keyed by address, so a run's order is its own. The
+  vectors set the order on both sides.
 - `with(...)` in the vector spec stands in for a module another lane hasn't landed. While it is missing, the test asserts
   that the port says so. It uses the real module by itself once that lands.
-
 - The dump marks every `UnitSorts` function alike, so `Blocks.sorts` sets the ones that aren't `closest`, by hand from
   `Blocks.java`. The vectors hold every turret's and bullet's to Java's.
 
 ## Next
 
-1. `lane/defense-03-beams`: `LaserTurret`, `ContinuousTurret`, `ContinuousLiquidTurret`, `PayloadAmmoTurret`,
-   `PointDefenseTurret` and `TractorBeamTurret`, then `BuildTurret`.
+1. The blocks' drawing, with `view`'s `Drawf` and drawers.
 2. Take `pending` off the turret parity scenarios as units land, and write a blast door that units open.
-3. The blocks' drawing, with `view`'s `Drawf` and drawers.
+3. `BuildTurret`'s unit type is written on `lane/entities-04-unitcomp`. When it lands, keep that branch's `init` and
+   `afterPatch` and this lane's building.
 
 ## Needs
 
