@@ -49,6 +49,10 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      change at random, for 24 ticks, to the bit.
    - 39 of 40 mutants fail the spec. The last leaves out the rounding of the range plus `shootY`, which shows only for a
      target at that exact distance.
+   - The abilities call the real `Lightning`, and a neoplasm type makes its own three abilities. `PatcherTests` and
+     `DataAssetTests` check the unit classes as upstream does.
+   - `UnitBuildings.spec` fails five scenarios wherever the unit classes meet the payloads lane's older replay
+     (`tests/payloadreplay.luau`). `lane/payloads-05-stats` has the replay that passes on them.
 
 7. **`lane/units-07-drawing`: weather, weapons and abilities draw.** `Weather`'s particles, rain, splashes and noise,
    `ParticleWeather` and `RainWeather` (whole now), and `WeatherStateComp.draw`; `Weapon`'s load, draw and drawOutline,
