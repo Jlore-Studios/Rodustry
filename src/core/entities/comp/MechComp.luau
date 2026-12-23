@@ -1,12 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/MechComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no steps on a client.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A unit on two legs: its base turns apart from its body, and large ones wade.
---
--- Partial (port/status.json): the shake, dust and sound (type.stepSound) of a step, which only a client's player sees, are not yet
--- ported. A server (Vars.headless) has none.
 local Angles = require("../../arc/math/Angles")
+local Effect: any = require("../Effect")
 local ElevationMoveComp = require("./ElevationMoveComp")
 local Geometry = require("../../arc/math/geom/Geometry")
 local HitboxComp = require("./HitboxComp")
@@ -67,6 +65,7 @@ function MechComp.update(entity: any)
 	end
 
 	--update mech effects
+	local extend = entity:walkExtend(false)
 	local base = entity:walkExtend(true)
 	local extendScl = math.fmod(base, 1)
 
@@ -80,7 +79,20 @@ function MechComp.update(entity: any)
 		and Vars.player ~= nil
 		and not entity:inFogTo(Vars.player.team)
 	then
-		error("MechComp: not yet ported (Effect.floorDust)", 2)
+		local side = -Mathf.sign(extend)
+		local width, length = f32(f32(entity.hitSize / 2) * side), f32(type.mechStride * f32(1.35))
+
+		local cx = f32(entity.x + Angles.trnsx(entity.baseRotation, length, width))
+		local cy = f32(entity.y + Angles.trnsy(entity.baseRotation, length, width))
+
+		if type.stepShake > 0 then
+			Effect.shake(type.stepShake, type.stepShake, cx, cy)
+		end
+
+		if type.mechStepParticles then
+			Effect.floorDust(cx, cy, f32(entity.hitSize / 8))
+		end
+		type.stepSound:at(cx, cy, f32(type.stepSoundPitch + Mathf.range(f32(0.1))), type.stepSoundVolume)
 	end
 
 	entity.walkExtension = extendScl
