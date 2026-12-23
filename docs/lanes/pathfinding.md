@@ -40,9 +40,12 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 
 The renderers in `mindustry/graphics` are done: `LoadRenderer` is the view lane's, on `lane/view-09-loading`.
 
-1. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
-   in: the coordinator gave it to this lane. `core/Renderer` is the liquids lane's.
-2. A parity scenario with a wave walking to a core.
+Every file of `ai/` that is this lane's is `tested`. What the coordinator gave it after the renderers is done by others:
+the bullets are whole in `lane/bullets-06-units`, and the consumers' display in `lane/liquids-09-previews`. So the lane is
+free. `waves-ground` and `ai-prebuild` are its parity scenarios so far. None has:
+
+1. Units a player commands, which walk by `ControlPathfinder`.
+2. Waves that swim, and waves of legs, whose costs are other fields.
 
 ## Decisions
 
@@ -58,8 +61,7 @@ The renderers in `mindustry/graphics` are done: `LoadRenderer` is the view lane'
   and `OverlayRenderer` read them so. Much of the older code here still calls `player:team()`.
 - **What `OverlayRenderer` asks for and doesn't have yet:** the input handler's and the HUD's methods it calls (ui),
   and until `lane/view-08-fonts` is in, `Block.drawPlaceText` and `drawDisabled`, which error "not yet ported".
-- **`MenuRenderer.spec`'s player** has a `team` that is a field and can be called, since `UnitType.draw` still calls it.
-  Once the entities lane's `Player` is in `main` (#175), a plain field does.
+- **`MenuRenderer.spec`'s player** has a `team` that is a field and can be called, from when `UnitType.draw` called it.
 - **A menu belongs where no game runs.** `MenuRenderer.new()` puts its world in `Vars.world` and draws from
   `Mathf.rand`, as upstream's does. Once it is made, drawing it asks for no random number.
 - **Particles are never culled.** `ParticleRenderer.add` means to leave out what is off the screen, but upstream centers
