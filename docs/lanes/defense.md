@@ -60,9 +60,10 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 `lane/defense-07-sounds`: every turret's looping sound and a tractor beam's sound on a client, held to Java. The turrets
 in `VectorsDefenseTurrets` and `VectorsDefenseBeams` have a looping sound that logs what's asked of it now.
 
-`lane/defense-08-bars`: the bars of the turrets, the projectors and the target dummy, the force projector's table of coolants
-and the dummy's settings, on `ui`'s `Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays its cases on `VectorsUiScreens`' harness,
-whose fonts have no digits: it gives them some, since a field drops what its font can't show.
+`lane/defense-08-bars`: the bars of the turrets, the projectors and the target dummy, the force projector's table of
+coolants and the dummy's settings, on `ui`'s `Bar` and `Styles`, with `Building.displayBars`. `VectorsDefenseBars` plays
+its cases on `VectorsUiScreens`' harness, whose fonts have no digits: it gives them some, since a field drops what its
+font can't show. Only `TargetDummy` is still partial in the lane's own folders, for `Drawf.text`.
 
 ## Conventions and decisions
 
