@@ -6,10 +6,9 @@
 -- Each tick logs what findTarget finds, what checkTarget says of a unit, a building, a bullet and (Weapon's own) none, and what update
 -- aims at and fires, with the missile's shooter handed to its bullets.
 --
--- The units are upstream's classes (tests/unitclasses.luau). The buildings and bullets are probes that only the trees hold.
+-- The units are upstream's classes (src/core/gen/EntityMapping.luau). The buildings and bullets are probes that only the trees hold.
 
 local assert = require("../../assert")
-local unitclasses = require("../../unitclasses")
 local units = require("../../units")
 local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local Blocks = require("../../../src/core/content/Blocks")
@@ -347,7 +346,6 @@ return {
 		for _, name in { "content", "logicVars", "indexer", "world", "state" } do
 			before[name] = (Vars :: any)[name]
 		end
-		unitclasses.install()
 		local wrong: { string } = {}
 		local ok, err = pcall(function()
 			Vars.init()
@@ -371,7 +369,6 @@ return {
 		Time.setDeltaProvider(function()
 			return 1
 		end)
-		unitclasses.uninstall()
 		for name, value in before do
 			(Vars :: any)[name] = value
 		end
