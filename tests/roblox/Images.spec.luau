@@ -13,7 +13,9 @@ local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local FrameBuffer = require("../../src/core/arc/graphics/gl/FrameBuffer")
+local Mat = require("../../src/core/arc/math/Mat") :: any
 local Pixmap = require("../../src/core/arc/graphics/Pixmap") :: any
+local Rand = require("../../src/core/arc/math/Rand") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
 
 type Setup = {
@@ -186,6 +188,116 @@ local tests = {
 		assert.truthy(inside > 400)
 	end,
 
+	["whatever is drawn, turned, moved and cut, a mask has it where the draw list does"] = function()
+		local rand = Rand.new(23)
+		for round = 1, 25 do
+			local set = setup()
+			local wide, high = 24, 16
+			local buffer = FrameBuffer.new(wide, high)
+			set.masks[buffer] = { black = true, every = 0 }
+			-- What each pixel is to be: its color's red.
+			local want = table.create(wide * high, 1)
+			-- The shape drawn next, by its corners in order around it, in the units of the drawing.
+			local moved: { number }? = nil
+			local clip = { -math.huge, -math.huge, math.huge, math.huge }
+			local function expect(value: number, corners: { number })
+				if moved ~= nil then
+					local m = moved
+					for i = 1, 7, 2 do
+						local x, y = corners[i], corners[i + 1]
+						corners[i], corners[i + 1] = m[1] * x + m[4] * y + m[7], m[2] * x + m[5] * y + m[8]
+					end
+				end
+				for x = 0, wide - 1 do
+					for y = 0, high - 1 do
+						-- Two units to a pixel.
+						local px, py = x * 2 + 1, y * 2 + 1
+						local left, right = true, true
+						for i = 1, 7, 2 do
+							local x1, y1 = corners[i], corners[i + 1]
+							local x2, y2 = corners[(i + 1) % 8 + 1], corners[(i + 2) % 8 + 1]
+							local side = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+							left, right = left and side > 0, right and side < 0
+						end
+						if (left or right) and x >= clip[1] and x < clip[3] and y >= clip[2] and y < clip[4] then
+							want[y * wide + x + 1] = value
+						end
+					end
+				end
+			end
+			set.frame(function()
+				Draw.proj(0, 0, wide * 2, high * 2)
+				buffer:begin(Color.white)
+				for _ = 1, 12 do
+					local value = rand:random(0, 5.99) // 1 / 5
+					gray(value)
+					local x, y = rand:random(-4, wide * 2) // 1 + 0.25, rand:random(-4, high * 2) // 1 + 0.25
+					local w, h = rand:random(2, 20) // 1, rand:random(2, 14) // 1
+					local what = rand:random(0, 6.99) // 1
+					if what == 0 then
+						-- Rectangles in a row, some of one color, that touch or don't.
+						for i = 0, 3 do
+							local shade = if i < 2 then value else 1 - value
+							gray(shade)
+							local at, over = x + i * w, if i == 3 then 3 else 0
+							Fill.crect(at, y + over, w, h)
+							expect(shade, { at, y + over, at, y + h + over, at + w, y + h + over, at + w, y + over })
+						end
+					elseif what == 1 then
+						for i = 0, 3 do
+							Fill.crect(x, y - i * h, w, h)
+							expect(value, { x, y - i * h, x, y - i * h + h, x + w, y - i * h + h, x + w, y - i * h })
+						end
+					elseif what == 2 then
+						local turn = rand:random(0, 360)
+						Fill.rect(x, y, w, h, turn)
+						local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+						local corners = {}
+						for _, c in { { -1, -1 }, { -1, 1 }, { 1, 1 }, { 1, -1 } } do
+							local lx, ly = c[1] * w / 2, c[2] * h / 2
+							table.insert(corners, x + lx * cos - ly * sin)
+							table.insert(corners, y + lx * sin + ly * cos)
+						end
+						expect(value, corners)
+					elseif what == 3 then
+						local corners = { x, y, x - 3.3, y + h, x + w, y + h + 4.1, x + w + 2.7, y - 1.9 }
+						Fill.quad(table.unpack(corners))
+						expect(value, corners)
+					elseif what == 4 then
+						local mat = Mat.new()
+						mat:translate(rand:random(-6, 6) // 1, rand:random(-6, 6) // 1)
+						mat:rotate(rand:random(0, 3.99) // 1 * 90 + rand:random(0, 1.99) // 1 * 17)
+						mat:scale(1.5, 0.5)
+						moved = table.clone(mat.val)
+						Core.batch:setTransform(mat)
+					elseif what == 5 then
+						clip = { rand:random(-5, 8) // 1, rand:random(-5, 6) // 1, 0, 0 }
+						local cw, ch = rand:random(8, 40) // 1, rand:random(8, 30) // 1
+						clip[3], clip[4] = clip[1] + cw, clip[2] + ch
+						Core.batch:call({ name = "scissor", x = clip[1], y = clip[2], width = cw, height = ch })
+					else
+						-- An image, and what is clear: neither shows.
+						Draw.rect("plain", x, y, 20, 20)
+						Draw.color(0, 0, 0, 0)
+						Fill.crect(x, y, w, h)
+					end
+				end
+				Core.batch:setTransform(Mat.new())
+				buffer:end_()
+			end)
+			local image = set.images:find(buffer:getTexture())
+			for x = 0, wide - 1 do
+				for y = 0, high - 1 do
+					local got = select(4, pixels.at(image, x, high - 1 - y))
+					local value = 255 - want[y * wide + x + 1] * 255
+					if math.abs(got - value) > 1 then
+						error(`round {round}: the pixel at {x}, {y} is {got}, not {value}`)
+					end
+				end
+			end
+		end
+	end,
+
 	["a mask that starts over each time is drawn now and then"] = function()
 		local set = setup()
 		local buffer = FrameBuffer.new(4, 4)
@@ -231,7 +343,10 @@ local tests = {
 		local buffer = FrameBuffer.new(20, 10)
 		set.frame(function()
 			Draw.proj(0, 0, 20, 10)
-			buffer:begin(Color.new(0, 0, 1, 1))
+			buffer:begin()
+			Draw.color(1, 1, 1, 1)
+			Fill.crect(0, 0, 20, 10)
+			Core.batch:call({ name = "clear", clear = Color.new(0, 0, 1, 1) })
 			Draw.color(1, 0, 0, 1)
 			Fill.crect(2, 1, 4, 3)
 			Draw.color(0, 1, 0, 0.5)
@@ -255,12 +370,13 @@ local tests = {
 				table.insert(triangles, shape)
 			end
 		end
-		assert.equal(#triangles, 1)
+		assert.equal(#triangles, 1, "corners that meet make one")
 		for i, want in { { 10, 10 }, { 14, 10 }, { 12, 2 } } do
 			assert.near(triangles[1][i + 1].X, want[1], 1e-3)
 			assert.near(triangles[1][i + 1].Y, want[2], 1e-3)
 		end
 		assert.near(triangles[1][5].G, 1, 0.01)
+		assert.near(triangles[1][6], 0, 0.01)
 	end,
 
 	["a texture's pixels are an image until it has others, and go with it"] = function()

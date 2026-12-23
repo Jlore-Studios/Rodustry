@@ -190,16 +190,19 @@ function busyworld.step(busy: Busy)
 	busy.world:step(1)
 end
 
--- Draws a frame, seen from x, y in world units, at so many pixels to one. The list is finished: begin() the next one
--- as soon as it has been read.
-function busyworld.frame(busy: Busy, x: number, y: number, scale: number)
-	local list, renderer, camera = busy.list, busy.renderer, Core.camera
-	renderer.camerascale = scale
-	camera.position:set(x, y)
-	camera:resize(Core.graphics.getWidth() / scale, Core.graphics.getHeight() / scale)
+-- Points the camera at x, y in world units, at so many pixels to one.
+function busyworld.look(x: number, y: number, scale: number)
+	Vars.renderer.camerascale = scale
+	Core.camera.position:set(x, y)
+	Core.camera:resize(Core.graphics.getWidth() / scale, Core.graphics.getHeight() / scale)
 	Lod.update()
-	renderer:draw()
-	list:finish()
+end
+
+-- Draws a frame from there. The list is finished: begin() the next one as soon as it has been read.
+function busyworld.frame(busy: Busy, x: number, y: number, scale: number)
+	busyworld.look(x, y, scale)
+	busy.renderer:draw()
+	busy.list:finish()
 end
 
 return busyworld

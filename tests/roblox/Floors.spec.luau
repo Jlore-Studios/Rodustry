@@ -161,6 +161,22 @@ return {
 		assert.equal(ground.lists["1 0"], { "sand" })
 	end,
 
+	["an image lies as low as the lowest of its layers, and one with only walls has no floor"] = function()
+		local floors, ground, walls = setup()
+		local chunk, only = newChunk(1, 0, { "sand", "water" }), newChunk(0, 1, { [3] = "rock" })
+		for frame = 1, 3 do
+			floors:see(chunk[1], 3 + frame)
+			floors:see(chunk[2], 8 + frame)
+			floors:see(only[3], 20 + frame)
+			floors:finish(1, 1, 470, 470)
+			assert.equal(ground.levels["1 0"], 3 + frame)
+			assert.equal(walls.levels["0 1"], 20 + frame)
+		end
+		assert.equal(ground.lists, { ["1 0"] = { "sand", "water" } })
+		assert.equal(walls.lists, { ["0 1"] = { "rock" } })
+		assert.equal(ground.baked, 1)
+	end,
+
 	["a bake can take frames, and a map that goes meanwhile takes its image along"] = function()
 		local waiting: thread? = nil
 		local floors, ground, _, size = setup(function()

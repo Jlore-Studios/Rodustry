@@ -230,6 +230,51 @@ local tests = {
 		end)
 	end,
 
+	["the stage shows the game, with the camera where a shake put it, and a menu without it"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			-- They are the game's here.
+			Core.atlas, Core.camera = atlas, seen
+			local renderer = Vars.renderer
+			local draws = 0
+			renderer.update = function()
+				if not Vars.state:isMenu() then
+					draws += 1
+					busyworld.look(240, 200, 4)
+					Core.camera.position:add(3, -2)
+					renderer:draw()
+					Core.camera.position:sub(3, -2)
+				end
+			end
+			-- Drawn before the first frame, as a world that loads does: into the frame.
+			renderer.blocks:reload()
+			stage:game()
+			assert.equal(draws, 1)
+			local x, y = Space.toWorld(camera.CFrame.X, camera.CFrame.Z)
+			assert.near(x, 243, 1e-2)
+			assert.near(y, 198, 1e-2)
+			assert.near(camera.CFrame.Y, Space.cameraHeight(180), 0.1)
+			local sprites = folder:FindFirstChild("Sprites")
+			assert.truthy(#sprites:GetChildren() > 100)
+			local shadows = stage.view.images:find(renderer.blocks.shadows:getTexture())
+			local world = Vars.world
+			assert.truthy(select(4, pixels.at(shadows, 27, world:height() - 1 - 52)) > 0)
+
+			local state = Vars.state:getState()
+			Vars.state:set(require("../../src/core/core/GameState").State.menu)
+			stage:game()
+			assert.equal(#sprites:GetChildren(), 0)
+			Vars.state:set(state)
+			stage:game()
+			assert.truthy(#sprites:GetChildren() > 100)
+			-- Its sprites, and the floor's two folders.
+			assert.equal(#folder:GetChildren(), 3)
+		end)
+	end,
+
 	["images that come later take the place of plain rectangles, and a menu shows nothing"] = function()
 		with(false, nil, function(shown)
 			shown.frame(240, 200)
