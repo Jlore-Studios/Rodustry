@@ -24,8 +24,6 @@
 -- What Java catches and ignores stays ignored, but not a path the port
 -- lacks: that error goes on. GameState has no
 -- playtestingMap yet, so accessible reads it as the field it will be.
--- What Zlib deflates differs byte for byte from Java's Deflater, as
--- Strings' deflate does: valid zlib that inflates back.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - LogicBuild's saved variables that aren't numbers or null, which

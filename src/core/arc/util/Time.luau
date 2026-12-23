@@ -1,13 +1,17 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/Time.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: no clock or Timer functions; the default delta is 1.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: the clock is the frames'; no Timer; the default delta is 1.
 
 -- Game time, in ticks (60 a second). The simulation advances it with update(); the host sets the delta.
 --
--- Left out, since the pure core never reads a clock (CLAUDE.md, rule 2): nanos, millis, the conversions between them,
--- timeSinceNanos, timeSinceMillis, mark and elapsed (profiling), and runTask (a real-time Timer). Upstream's default
--- delta provider reads the frame time from Core.graphics; here it is a fixed 1, and a host that steps at another rate
--- calls setDeltaProvider. Runs are plain tables rather than pooled objects.
+-- The pure core never reads a clock (CLAUDE.md, rule 2), so nanos() and millis() give the frames' time: a sixtieth of a
+-- second for each tick updateGlobal() has counted. The clock stands still within a frame, so a loop upstream stops after
+-- some milliseconds runs to its end here, and an interval upstream measures in milliseconds is as many ticks on every
+-- machine. The parity harness holds Java's clock to the same (tools/parity/ParityRun.java).
+--
+-- Left out: mark and elapsed (profiling), and runTask (a real-time Timer). Upstream's default delta provider reads the
+-- frame time from Core.graphics; here it is a fixed 1, and a host that steps at another rate calls setDeltaProvider.
+-- Runs are plain tables rather than pooled objects.
 local Num = require("../../java/Num")
 
 local f32 = Num.f32
@@ -115,6 +119,34 @@ end
 function Time.setInternalTime(timeInternal: number)
 	timeRaw = timeInternal
 	Time.time = f32(timeInternal)
+end
+
+-- The frames' time in nanoseconds: good to a nanosecond for a hundred days of play. Java's is the system's timer.
+function Time.nanos(): number
+	return math.floor(globalTimeRaw * 1e9 / 60)
+end
+
+-- The frames' time in milliseconds. Java's is the time since 1970.
+function Time.millis(): number
+	return math.floor(globalTimeRaw * 1000 / 60)
+end
+
+function Time.nanosToMillis(nanos: number): number
+	-- Java's long division, which truncates.
+	local millis = nanos / Time.nanosPerMilli
+	return if millis < 0 then math.ceil(millis) else math.floor(millis)
+end
+
+function Time.millisToNanos(millis: number): number
+	return millis * Time.nanosPerMilli
+end
+
+function Time.timeSinceNanos(prevTime: number): number
+	return Time.nanos() - prevTime
+end
+
+function Time.timeSinceMillis(prevTime: number): number
+	return Time.millis() - prevTime
 end
 
 -- Clears all delayed tasks.
