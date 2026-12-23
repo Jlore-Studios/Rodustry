@@ -35,6 +35,7 @@ local PathClock = require("./PathClock")
 local Rand = require("../arc/math/Rand")
 local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 
 local readi32, writei32 = buffer.readi32, buffer.writei32
 local readi16, writei16 = buffer.readi16, buffer.writei16
@@ -696,7 +697,9 @@ function Pathfinder.new(): Pathfinder
 		self.mainList = Seq.new()
 		clearCache(self)
 
+		Threads.rest()
 		self:packTiles(world.tiles)
+		Threads.rest()
 
 		-- don't bother setting up paths unless necessary
 		if state.rules.waveTeam:needsFlowField() and not isClient() then

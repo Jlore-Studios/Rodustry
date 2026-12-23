@@ -5,9 +5,10 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the
-# game a minute. The picture is of the end, about as Roblox would show it: without the interface's shapes and the
-# minimap, which Lune can't make.
+# client.luau says what a script has at hand. PHONE=1 plays with fingers, and MENU=1 begins in the main menu. A tick takes
+# about 15 ms, so a minute of the game a minute. The picture is of the end, about as Roblox would show it: without the
+# interface's shapes and the minimap, which Lune can't make. What a script took with shot is beside it. With "-" for the
+# script, the scripts' names come line by line, and the game goes on between them.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.

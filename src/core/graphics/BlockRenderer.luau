@@ -430,6 +430,9 @@ function BlockRenderer.reload(self: BlockRenderer)
 	local UpdateRenderState = (require :: any)("../world/blocks/environment/Floor").UpdateRenderState
 	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
 	for _, tile in world.tiles do
+		if tile.x == 0 then
+			Threads.rest()
+		end
 		self:recordIndex(tile)
 
 		if tile:floor():updateRender(tile) then
