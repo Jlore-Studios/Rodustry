@@ -3,7 +3,7 @@
 -- The benchmarks (docs/PLAN.md, M17; bench/README.md):
 --   lune run bench [name ...]              each scenario once, against bench/baseline.json
 --   lune run bench save [name ...]         writes the baseline, the run in the middle of three
---   lune run bench profile <name>          where a scenario's time goes, by function
+--   lune run bench profile <name>          where a scenario's time goes, by function (allocations <name>: its garbage)
 --   lune run bench compare <folder> [name ...]   this checkout against another one, tick by tick
 -- Options: --runs <n>, how many runs to take the middle of; --as server|native|none, how modules are compiled (loader).
 -- Fails on a world that ends another way than the baseline's, and on more than twice its time. Run nothing else
@@ -175,7 +175,7 @@ do
 			if kind ~= "server" and kind ~= "native" and kind ~= "none" then
 				fail("--as takes server, native or none")
 			end
-		elseif i == 1 and (arg == "save" or arg == "profile" or arg == "one") then
+		elseif i == 1 and (arg == "save" or arg == "profile" or arg == "allocations" or arg == "one") then
 			command = arg
 		elseif i == 1 and arg == "compare" then
 			command = arg
@@ -247,8 +247,9 @@ elseif command == "compare" then
 		)
 	end
 	process.exit(if different then 1 else 0)
-elseif command == "profile" then
-	local profiler = Profiler.new()
+elseif command == "profile" or command == "allocations" then
+	local memory = command == "allocations"
+	local profiler = Profiler.new(if memory then "memory" else "time")
 	local load = loader.new(kind :: loader.Kind, function(file, value)
 		profiler:watch(file, value)
 	end)
@@ -264,14 +265,14 @@ elseif command == "profile" then
 		profiler:stop()
 		local ticks = part[2] - part[1] + 1
 		for _, by in { "own", "total" } do
-			print(`\n{names[1]}, ticks {part[1]} to {part[2]}, by {by} time. For each tick:`)
-			print("   own ms  total ms      calls")
+			print(`\n{names[1]}, ticks {part[1]} to {part[2]}, by {by}. For each tick:`)
+			print(if memory then "   own KB  total KB      calls" else "   own ms  total ms      calls")
 			for _, one in profiler:top(by :: any, if by == "own" then 50 else 60) do
 				print(
 					string.format(
 						"%9.3f %9.3f %10.1f  %s",
-						one.own * 1000 / ticks,
-						one.total * 1000 / ticks,
+						one.own * (if memory then 1 else 1000) / ticks,
+						one.total * (if memory then 1 else 1000) / ticks,
 						one.calls / ticks,
 						one.name
 					)
