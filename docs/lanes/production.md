@@ -88,7 +88,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/production` but the pumps, `w
 
 ## Next
 
-This lane's session took over the saves lane on 2026-12-23: see [saves.md](saves.md) for what it does now.
+Taken from other lanes on 2026-12-23, as the coordinator asked:
+
+- **From `api`: loading and saving a world, and maps from Mindustry's files, on `src/api`** (docs/API.md, "To come", its
+  first line). `api` keeps `requestAssets` and `requestWorld`, the packets, snapshots and the rest of that list.
+- From `saves`: the save format and `game/Saves` ([saves.md](saves.md)), and M4's last check.
+- What is left in `core/Logic` and `game/Universe`, `Schematics.savePreview`, and `DataPatcher`'s null in an array.
+
+In this order: `lane/production-08-worlds` (M4's last check: every map played on a server, sent to a player and loaded),
+`lane/production-09-ends`, then `lane/production-10-api-worlds`.
 
 Every parity scenario of the lane agrees with Java. What is left of the lane's files waits on others:
 

@@ -168,13 +168,13 @@ local function run(blocks: any, map: any, where: string): { string }
 				return chunk
 			end)
 			-- Java's recorder has no steps for the transform: it is looked at for each list, above, and at the end, below.
-			local drawn = {}
+			local told = {}
 			for _, step in got do
 				if step[1] ~= "trans" then
-					table.insert(drawn, step)
+					table.insert(told, step)
 				end
 			end
-			table.insert(failures, frames.difference(label, drawn, want.drawn))
+			table.insert(failures, frames.difference(label, told, want.drawn))
 			assert.equal(views, #want.views, `{label}: lists`)
 			if frameId % 2 == 0 then
 				assert.equal(editor.renderer.recacheChunks.size, 0, `{label}: chunks to come`)
