@@ -31,12 +31,14 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   share.
 - Slice 9 (`lane/pathfinding-09-menus`, on slice 8 and merge train 1223-0730): `MenuRenderer`, held to Java's tile by
   tile over ten seeds, with its lists and frames, and `DebugCollisionRenderer`.
+- Slice 10 (`lane/pathfinding-10-minimap`, on slice 9, `lane/view-08-fonts`, `lane/maps-05-planet-drawing` and
+  `lane/production-06-saves`): `MinimapRenderer`, held to Java's by every pixel of its picture over three worlds as they
+  change, and by all it draws in 42 frames. A sorter, a duct router and a light have it paint them anew.
 
 ## Next
 
-1. `MinimapRenderer`. It needs `MapIO.colorFor` (`lane/production-06-saves`), and `Fonts.outline` and `Icon`
-   (`lane/view-08-fonts`).
-2. `LoadRenderer`. It needs `Camera3D` and `MeshBuilder` (`lane/maps-05-planet-drawing`) and the fonts.
+1. `LoadRenderer`. What it needs (`Camera3D`, `MeshBuilder` and the fonts) is on slice 10's branch.
+2. `ControlPathfinder`'s debug overlay, now that `Drawf.text` can be had.
 3. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
    in: the coordinator gave it to this lane. `core/Renderer` is the liquids lane's.
 4. A parity scenario with a wave walking to a core.
@@ -61,6 +63,10 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   `Mathf.rand`, as upstream's does. Once it is made, drawing it asks for no random number.
 - **Particles are never culled.** `ParticleRenderer.add` means to leave out what is off the screen, but upstream centers
   the box it asks on the particle. The port keeps that.
+- **The minimap's picture** goes to its texture once an update, not a pixel at a time: `Texture.draw` copies its image.
+  What its mutation check leaves are guards against painting a tile that would come out the same.
+- **`FrameBuffer`'s texture is linear**, as GLFrameBuffer makes it. It was nearest here until the minimap's spec, which
+  asks how it leaves the fog's textures.
 - **What the renderers' mutation check leaves.** Checks that save work and change nothing (clearing `dirtyChunks`, which
   a chunk's `dirty` guards too), or that a caller has made already; `updateRender` of an overlay, which no upstream
   overlay has; the least `brokenFade` that draws; and in `Voronoi`, ties that need two vertices at one height.
