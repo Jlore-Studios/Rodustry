@@ -7,10 +7,12 @@
 -- The translation: the three constructors are new(map, preset), where map is a file's name or a Map, and new(preset).
 -- load is what upstream's generate does with SaveIO, apart so a test can stand in for it.
 --
--- The base game's presets come from the content dump, whose maps have everything but their file: new makes a Map of one,
--- and generate finds its file by the preset's name, since content can be made before there are files.
+-- The base game's presets come from the content dump, whose maps have everything but their file's path: new makes a Map
+-- of one, and generate finds the file, since content can be made before there are any.
 local Blocks = require("../../content/Blocks")
 local CoreBlock = require("../../world/blocks/storage/CoreBlock")
+local Files = require("../../arc/Files")
+local Fi = require("../../arc/files/Fi")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Schematics: any = require("../../game/Schematics")
 local Vars = require("../../Vars")
@@ -51,14 +53,17 @@ local function named(mapName: string, preset: any): any?
 	return maps:loadInternalMap(fileName(mapName, preset))
 end
 
--- A Map of a dumped one, without a file.
-local function fromDump(dumped: any): any
+-- A Map of a dumped one, whose file is the first its preset's could be.
+local function fromDump(dumped: any, preset: any): any
 	local tags = (require :: any)("../../arc/struct/StringMap").new()
 	for _, pair in dumped.tags["$map"] do
 		tags:put(pair[1], pair[2])
 	end
 	return (require :: any)("../Map").new(
-		nil,
+		Fi.new(
+			`maps/{preset.planet.name}/{preset.fileName or preset.name}.{Vars.mapExtension}`,
+			Files.FileType.internal
+		),
 		dumped.width,
 		dumped.height,
 		tags,
@@ -70,15 +75,16 @@ end
 
 -- With a preset alone, make sure to override generate!
 function FileMapGenerator.new(mapOr: any, presetOr: any?): FileMapGenerator
-	local map, preset = mapOr, presetOr
+	local map, preset, found = mapOr, presetOr, true
 	if type(mapOr) == "string" then
 		map = named(mapOr, preset)
 	elseif preset == nil then
 		map, preset = (Vars :: any).emptyMap, mapOr
 	elseif type(mapOr) == "table" and mapOr["$class"] == "mindustry.maps.Map" then
-		map = fromDump(mapOr)
+		map = fromDump(mapOr, preset)
+		found = false
 	end
-	return setmetatable({ map = map, preset = preset }, FileMapGenerator) :: any
+	return setmetatable({ map = map, preset = preset, found = found }, FileMapGenerator) :: any
 end
 
 -- Loads the map's file into the world, as the sector's.
@@ -104,7 +110,8 @@ function FileMapGenerator.generate(self: FileMapGenerator, _tiles: any, params: 
 	local world: any = Vars.world
 	local sector = Vars.state.rules.sector
 
-	if map.file == nil then
+	if not self.found then
+		self.found = true
 		map.file = Vars.tree:get(`maps/{fileName(preset.fileName or preset.name, preset)}.{Vars.mapExtension}`)
 	end
 

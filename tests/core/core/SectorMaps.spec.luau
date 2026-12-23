@@ -40,7 +40,7 @@ tests["a preset's generator takes the first of the files its map can be in, as J
 	end
 end
 
-tests["a dumped preset's map gets its file when it generates, and says so if there is none"] = function()
+tests["a dumped preset's map finds its file when it generates, and says so if there is none"] = function()
 	Core.files = savefiles.assets()
 	Vars.tree = FileTree.new()
 	local generator = Vars.content:getByName(ContentType.sector, "groundZero").generator
@@ -66,12 +66,11 @@ tests["a dumped preset's map gets its file when it generates, and says so if the
 			7,
 		} :: { any }
 	)
-	assert.equal(map.file, nil)
+	assert.equal(map.file:path(), "maps/serpulo/nowhere.msav")
 	assert.equal({ generator.map.width, generator.map.height }, { 256, 256 })
 	assert.errors(function()
 		made:generate(nil, {})
 	end, "nowhere")
-	assert.equal(map.file:path(), "maps/serpulo/nowhere.msav")
 end
 
 return savefiles.inGame(tests)
