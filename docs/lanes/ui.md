@@ -160,8 +160,8 @@ See [LANES.md](../LANES.md).
   - `VectorsUiMenus.java` records them and `Menus.spec.luau` replays them: each box closed in every way it can be, each
     remote method of `Menus` with and without its text, offline, as a server and as a client, and ninety random sources'
     trees. A tree that an earlier step had is only that step's number.
-  - `UI` stays partial: `init` waits for the fragments and dialogs. `loadSync` isn't held to Java yet (it needs
-    `view`'s `loadContentIcons`); slice 12 has `update` and `resize`.
+  - `UI` stays partial: `init` waits for the fragments and dialogs. Slice 12 has `update` and `resize`, and 13
+    `loadSync`.
   - `Call` doesn't know a nil connection for one, so `MenuBuilder.show` to a player without one does nothing unless this is
     a server, where it errors, as Java's does. **For whoever owns `gen/Remote`:** `Call.x(player.con, ...)` with a nil `con`
     errors "no overload takes these arguments" even offline, where Java's does nothing.
@@ -185,14 +185,20 @@ See [LANES.md](../LANES.md).
     requires `UI`, on first use: all three meet in `Vars`, and Lune hangs without a word on modules that wait for each
     other. A spec that prints nothing and uses no processor is that.
   - `HudFragment`'s field is `shownField`, and `ChatFragment.shown()` and `ConsoleFragment.shown()` are methods.
+- Slice 13, `lane/ui-14-minimap` (on slice 12): `Minimap`, and `WaveGraph` as the element upstream's is.
+  - `VectorsUiMaps.java` records them and `Maps.spec.luau` replays them: the wheel, clicks, drags, two fingers, units
+    hidden one by one and at once. It has `UI.loadSync` too, on a computer and on a phone.
+  - `Minimap` draws what `Vars.renderer.minimap` gives, which is the `pathfinding` lane's `MinimapRenderer`
+    (`lane/pathfinding-10-minimap`, not in `main` yet). Both sides of the case use a stand-in for it.
+  - `WaveGraph.color` is `colorOf`, since an `Element` has a field `color`. It answers in `Tmp.c1`, as upstream's does. The
+    view-model it was (`layout()`, `toggle()`) is gone; its older spec reads the same off what the element draws.
 
 ## Next
 
 The coordinator shared the menus out. This lane still has:
 
-1. `Minimap`, on `MinimapRenderer` (`lane/pathfinding-10-minimap`), and `WaveGraph` as an element.
+1. The Roblox layer: showing a scene, input to intents.
 2. `UI.init` and its fragments and dialogs, once the other lanes have theirs in.
-3. The Roblox layer: showing a scene, input to intents.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as

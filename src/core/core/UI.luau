@@ -139,7 +139,7 @@ function UI.loadSync(self: UI)
 	end
 
 	core.settings:setErrorHandler(function(e: any)
-		Log.err(e)
+		Log.errThrowable(e)
 		core.app:post(function()
 			self:showErrorMessage("Failed to access local storage.\nSettings will not be saved.")
 		end)
