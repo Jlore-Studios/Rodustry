@@ -38,15 +38,6 @@ local function notPorted(what: string): never
 	error(`OverdriveProjector: not yet ported ({what})`, 3)
 end
 
--- The block indexer, which a game with a world has.
-local function indexer(): any
-	local found: any = Vars.indexer
-	if found == nil then
-		return notPorted("Vars.indexer")
-	end
-	return found
-end
-
 function OverdriveProjector.construct(self: OverdriveProjector, name: string)
 	Block.construct(self, name)
 	self.topRegion = nil
@@ -93,7 +84,7 @@ function OverdriveProjector.drawPlace(self: OverdriveProjector, x: number, y: nu
 	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
 	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, boostable, function(other: any)
+	Vars.indexer:eachBlock(Vars.player:team(), cx, cy, self.range, boostable, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end
@@ -177,7 +168,7 @@ function OverdriveBuild.updateTile(self: any)
 		local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
 		self.charge = 0
-		indexer():eachBlock(self, realRange, function(other: any): boolean
+		Vars.indexer:eachBlock(self, realRange, function(other: any): boolean
 			return other.block.canOverdrive
 		end, function(other: any)
 			other:applyBoost(self:realBoost(), f32(block.reload + 1))
@@ -203,7 +194,7 @@ function OverdriveBuild.drawSelect(self: any)
 	local block = self.block
 	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
-	indexer():eachBlock(self, realRange, boostable, function(other: any)
+	Vars.indexer:eachBlock(self, realRange, boostable, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 

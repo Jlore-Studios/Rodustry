@@ -78,10 +78,6 @@ local function unitTypes(): any
 	return (require :: any)("../../../../content/UnitTypes")
 end
 
-local function fogControl(): any
-	return (Vars :: any).fogControl or notPorted("Vars.fogControl")
-end
-
 -- Java's instanceof one of the generated interfaces.
 local function has(x: any, component: string): boolean
 	return type(x) == "table" and x.components ~= nil and x.components[component] == true
@@ -646,7 +642,7 @@ function TurretBuild.updateTile(self: any)
 		local newRange = if self:hasAmmo() then self:peekAmmo().rangeChange else 0
 		if newRange ~= self.lastRangeChange then
 			self.lastRangeChange = newRange
-			fogControl():forceUpdate(self.team, self)
+			Vars.fogControl:forceUpdate(self.team, self)
 		end
 	end
 
