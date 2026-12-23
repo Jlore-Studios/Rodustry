@@ -5,6 +5,7 @@
 -- draw are stand-ins on both sides, which tell when they are asked: each has a spec of its own.
 local assert = require("../../assert")
 local AssetDescriptor = require("../../../src/core/arc/assets/AssetDescriptor") :: any
+local Blending = require("../../../src/core/arc/graphics/Blending") :: any
 local Core: any = require("../../../src/core/arc/Core")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
 local EntityGroup = require("../../../src/core/entities/EntityGroup") :: any
@@ -440,6 +441,8 @@ local function prepare(renderer: any, now: any)
 	if now.planet ~= 0 then
 		rules.planetBackground = PlanetParams.new()
 		rules.planetBackground.drawSkybox = now.planet == 1
+		-- It is drawn without them, whatever it says.
+		rules.planetBackground.drawUi = true
 	end
 	rules.customBackgroundCallback = if now.custom == 0 then nil elseif now.custom == 1 then "mine" else "missing"
 end
@@ -484,6 +487,37 @@ local function names(regions: { any }): { string }
 end
 
 return keep({ Core, Vars, Events, Log, Shaders }, {
+	["it makes its parts, and the shaders they draw with"] = function()
+		Vars.init()
+		drawn.setupRenderer()
+		local init, shaders = Shaders.init, 0
+		Shaders.init = function()
+			shaders += 1
+		end
+		local renderer = Renderer.new()
+		Shaders.init = init
+		for name, class in
+			{
+				blocks = require("../../../src/core/graphics/BlockRenderer") :: any,
+				fog = require("../../../src/core/graphics/FogRenderer") :: any,
+				overlays = require("../../../src/core/graphics/OverlayRenderer") :: any,
+				lights = require("../../../src/core/graphics/LightRenderer") :: any,
+				pixelator = require("../../../src/core/graphics/Pixelator") :: any,
+			}
+		do
+			assert.equal(rawequal(getmetatable(renderer[name]), class), true, name)
+		end
+		assert.equal(shaders, 1)
+
+		-- The small buffer that the pixelator fills the screen with keeps its pixels' edges, and goes with it.
+		local texture = renderer.pixelator.buffer:getTexture()
+		assert.equal(texture:getMinFilter() == Texture.TextureFilter.nearest, true)
+		assert.equal(texture:getMagFilter() == Texture.TextureFilter.nearest, true)
+		renderer.pixelator:dispose()
+		assert.equal(texture:isDisposed(), true)
+		drawn.teardownRenderer()
+	end,
+
 	["a frame draws what Java's does, in its order and on its layers"] = function()
 		game(function(list, renderer)
 			for f, now in java.frames do
@@ -500,6 +534,7 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 				list:finish()
 				assert.equal(frames.difference(label, events(list, now.drawn), now.drawn), nil)
 				sameAfter(label, after(renderer), now.after)
+				assert.equal(Draw.getBlend() == Blending.normal, true, label)
 			end
 			assert.equal(#java.frames, 60)
 		end)
@@ -544,17 +579,23 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 			end
 
 			-- One that can't be drawn says so.
-			Log.logger = function() end
 			Vars.mobile = false
 			Vars.world.tiles = Tiles.new(5, 5)
+			local logged, during = 0, nil :: any
+			Log.logger = function()
+				logged += 1
+			end
 			renderer.draw = function()
-				assert.equal(Lod.disable, true)
+				during = { Lod.disable, Vars.disableUI, renderer.drawWeather }
 				error("nothing to draw with")
 			end
 			begin(list)
 			renderer:takeMapScreenshot()
 			renderer.draw = nil
-			assert.equal(Lod.disable, false)
+			assert.equal(during, { true, true, false })
+			assert.equal({ Lod.disable, logged }, { false, 1 } :: { any })
+			local shown = frames.events(frames.new(list))
+			assert.equal(shown[#shown], { "stencil", "ui.showException @screenshot.error" })
 		end)
 	end,
 
@@ -611,6 +652,16 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 			assert.equal(renderer.bloom == nil and not Core.settings:getBool("bloom", true), want.blooms[4])
 			renderer:toggleBloom(true)
 			assert.equal(renderer.bloom ~= nil, want.blooms[5])
+
+			-- One that is set up again takes the place of the last, which is let go of.
+			local gone = 0
+			renderer.bloom.dispose = function()
+				gone += 1
+			end
+			local last = renderer.bloom
+			renderer:setupBloom()
+			assert.equal(gone, 1)
+			assert.equal(renderer.bloom ~= nil and not rawequal(renderer.bloom, last), true)
 
 			assert.equal(names(renderer.bubbles), want.bubbles)
 			assert.equal(names(renderer.splashes), want.splashes)
