@@ -313,6 +313,12 @@ public class VectorsDistribution{
             op("pour", "\"sx\": " + sx + ", \"sy\": " + sy + ", " + at(x, y) + ", \"liquid\": " + quote(liquid) + ", \"amount\": " + bits(amount) + ", \"out\": " + accepted);
         }
 
+        /** What a building does as an unloader takes one of its items. */
+        void taken(int x, int y, String item){
+            build(x, y).itemTaken((Item)named(ContentType.item, item));
+            op("taken", at(x, y) + ", \"item\": " + quote(item));
+        }
+
         /** A player with a building's configuration open taps another. */
         void tap(int x, int y, int ox, int oy){
             boolean result = build(x, y).onConfigureBuildTapped(build(ox, oy));
@@ -510,7 +516,7 @@ public class VectorsDistribution{
                 Building other = b.block.newBuilding().create(b.block, b.team);
                 other.tile = b.tile;
                 other.readAll(new Reads(new DataInputStream(new ByteArrayInputStream(stream.toByteArray()))), b.version());
-                builds.add(quote(bytes(other)));
+                builds.add("[" + b.version() + ", " + quote(bytes(other)) + "]");
             }
             op("reread", "\"out\": " + builds);
         }
@@ -1194,6 +1200,40 @@ public class VectorsDistribution{
         s.step(20, 10, 1f);
         s.reread();
         out.add(s.end());
+        // Cores placed by storage that holds items already, filled to the last item, commanded, and given to other teams.
+        s = start("cores by full storage", 40, 30);
+        s.rule("coreIncinerates", false);
+        s.place("container", 8, 10, 0);
+        s.items(8, 10, "copper", 299);
+        s.items(8, 10, "lead", 20);
+        s.place("vault", 11, 8, 0);
+        s.items(11, 8, "copper", 40);
+        s.place("container", 11, 13, 0);
+        s.items(11, 13, "sand", 5);
+        s.place("core-shard", 8, 8, 0);
+        s.place("router", 6, 8, 0);
+        s.stack(8, 8, "copper", 4957);
+        s.offer(6, 8, 8, 8, "copper", 8);
+        s.offer(6, 8, 8, 8, "lead", 2);
+        s.step(4, 2, 1f);
+        s.place("container", 8, 5, 0);
+        s.items(8, 5, "titanium", 33);
+        s.place("core-foundation", 24, 20, 0);
+        s.items(24, 20, "coal", 9);
+        s.command(8, 8, 120f, 33.5f);
+        s.command(24, 20, -4f, 0f);
+        s.reread();
+        s.config(24, 20, Team.crux.id);
+        s.rule("coreBuildAndConfig", true);
+        s.config(24, 20, null);
+        s.step(4, 2, 1f);
+        s.config(24, 20, Team.crux.id);
+        s.step(4, 2, 1f);
+        s.remove(8, 8);
+        s.step(4, 2, 1f);
+        s.reread();
+        out.add(s.end());
+
         // What a sector counts of its cores' items: handled, stacked, taken out by unloaders and units, and burnt.
         s = start("campaign cores", 40, 30);
         s.campaign(10);
@@ -1223,6 +1263,13 @@ public class VectorsDistribution{
         s.place("conveyor", 5, 8, 2);
         s.place("unloader", 6, 20, 0, Team.crux);
         s.place("conveyor", 5, 20, 2, Team.crux);
+        s.place("duct-unloader", 8, 6, 3);
+        s.place("duct", 8, 5, 3);
+        s.place("duct-unloader", 8, 18, 3, Team.crux);
+        s.place("duct", 8, 17, 3, Team.crux);
+        s.taken(8, 8, "copper");
+        s.taken(8, 10, "graphite");
+        s.taken(8, 20, "titanium");
         s.step(40, 10, 1f);
         s.coreDeltas();
         s.reread();

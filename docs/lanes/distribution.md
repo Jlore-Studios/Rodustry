@@ -11,7 +11,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
   `ChainedBuilding`, and `Autotiler`'s blending.
 - `tools/extract/VectorsDistribution.java` runs 40 small headless worlds in Java (scripted ones and random ones) into
   `data/upstream/vectors/distribution{items,bridges,storage}.json`. `tests/distributionreplay.luau` replays them on the
-  port's own Building, Tile and World, from `DistributionReplay.spec`. Every sample is held to the bit: each building's
+  port's own Building, Tile and World, from `ItemsReplay`, `BridgesReplay` and `StorageReplay`. Every sample is held to the bit: each building's
   save bytes, the fields it doesn't save, the update order and the random numbers' state.
 - What stays partial: drawing, the UI, Placement's paths, and what Needs lists.
 
@@ -35,7 +35,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
    `unloaders`, `core`, `sandbox-items` and `sandbox-power` agree with Java. Once the two items under Needs land, run
    `lune run tools/parity settle`.
 2. Drawing, on the view lane's Draw, as the payloads lane did it (`tests/drawn.luau`).
-3. The mass driver's shot, once `BulletType.create` is in: `WAITS` in `DistributionReplay.spec` fails then, to say so.
+3. The mass driver's shot, once `BulletType.create` is in: `BridgesReplay.spec` fails then, to say so.
 
 ## Needs
 

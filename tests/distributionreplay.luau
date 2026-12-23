@@ -34,6 +34,9 @@ local Vars = require("../src/core/Vars")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
+local check = require("./assert")
+local fs = require("@lune/fs")
+local json = require("../tools/json")
 local longhex = require("./longhex")
 
 local replay = {}
@@ -371,6 +374,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			previous:add(buildAt(op.others[i], op.others[i + 1]))
 		end
 		buildAt(op.x, op.y):overwrote(previous)
+	elseif kind == "taken" then
+		buildAt(op.x, op.y):itemTaken(named(ContentType.item, op.item))
 	elseif kind == "tap" then
 		same("taps", buildAt(op.x, op.y):onConfigureBuildTapped(buildAt(op.ox, op.oy)), op.out)
 	elseif kind == "placed" then
@@ -445,7 +450,9 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 			other.tile = b.tile
 			local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hexOf(b))))
 			other:readAll(Reads.new(input), b:version())
-			same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
+			local expected = op.out[index] or { 0, "nothing" }
+			same(`{b.block.name}'s version`, b:version(), expected[1])
+			same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), expected[2])
 		end
 		same("buildings read again", index, #op.out)
 	else
@@ -507,6 +514,27 @@ function replay.run(scenario: Scenario)
 	if not ok then
 		error(err, 0)
 	end
+end
+
+-- A spec of a log's scenarios, a test each. waits names the ones that stop at a piece another lane still ports, with the
+-- error they must end with until then. Java's answer is already recorded, so once the piece lands the test fails, to say
+-- that the entry can go.
+function replay.spec(file: string, waits: { [string]: string }?): { [string]: () -> () }
+	local tests: { [string]: () -> () } = {}
+	local data: any = json.decode(fs.readFile(`data/upstream/vectors/{file}.json`), { null = "null" } :: any)
+	for _, scenario in data.scenarios do
+		local waitsFor = if waits then waits[scenario.name] else nil
+		tests[`{scenario.name}, as Java runs it`] = function()
+			if waitsFor == nil then
+				replay.run(scenario)
+				return
+			end
+			check.errors(function()
+				replay.run(scenario)
+			end, waitsFor)
+		end
+	end
+	return tests
 end
 
 return replay
