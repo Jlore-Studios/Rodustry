@@ -129,6 +129,7 @@ local campaign = world:campaign() -- sectors, research, items: plain data
     launch with its loadout, a way back, a sector given up, and the player's own campaign afterwards.
     `tests/view/OwnerCampaign.spec.luau` and `CampaignOwner.spec` have the rest. `tools/play` with `OWNERS=Ana` was looked at
     on Serpulo (computer) and Erekir (phone).
+- **Slice 6** (`lane/campaign-06-server-start`): a place starts a campaign through `Server.start`. See "A place's server".
 
 ## Decisions for the owner's screens
 
@@ -139,29 +140,34 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   Clearing everything clears their own, as it says.
 - **More than one owner** see the same, each as it changes.
 
-## For the host lane
+## A place's server
 
-What `roblox/server` and `roblox/client`'s entry need for a campaign. `tools/play/server.luau` has the smallest version of the
-first two.
+`Server.start`'s option `campaign` (docs/API.md, "A campaign's server"), slice 6. What was new is in files of its own:
 
-- **A round that is a campaign**: `rounds` returns `{ campaign = { state = kept }, planets = { "serpulo" } }`. It never ends by
-  itself: there is no `roundOver`, and going from sector to sector is the same round. `planets` is what
-  `ContentFilter` asks for too, so the assets of the other planet stay on the server.
-- **Whose it is**: `Game`'s `join` has to pass `owner = true` for the campaign's owner. Everyone else's intents for it are
-  refused by the world, so nothing else has to check. With that, the owner's
-  client has upstream's screens for it: `roblox/client/Stage.luau` listens already, and `Outbox` passes on the intents.
-  `tests/roblox/owning.luau` does it for the specs and `tools/play`, and can go then.
-- **Its files**: `basepartnames`, `baseparts/` and `maps/`, which `roblox/server/Files.luau` gives already.
-- **Keeping it**: `saveCampaign()` after `sectorStarted`, `sectorCaptured` and `sectorLost`, every few minutes, and in
-  `BindToClose`. It takes about as long as a save of the map. The first of those events comes with the world itself. A key
-  of a data store holds 4 MB, and base 64 makes a third more of a buffer: many large sectors need more than one key. Two
-  servers must not play the same campaign: `Store`'s holder does that for a player's files.
-- **Loading** a sector takes seconds, within `apply` and in one piece, as each round's world does today. A piece of ten
-  seconds is stopped by Roblox. If the server ever sets `Threads.setRest`, it mustn't tick, apply or let anyone in until
-  `apply` has returned.
-- **Texts that wait** for the filter (`Texts.pass`) are applied if the round is still the same. In a campaign the sector can
-  have changed meanwhile, and another building be in that place: compare `world:campaign().sector` too.
-- **`renameSector`** has a text of a player's, `name`: `Texts` has to filter it before the world gets it.
-- **`Modes.goal`** says what a map's mode is about, which for a sector reads "Survival" or "Attack". A campaign has its own
-  objectives on the screen, so it needs nothing there.
-- **What only Studio shows**: how long groundZero, frozenForest and a generated sector take to load on a real server.
+- `roblox/server/Campaign.luau`: what the campaign's world is made of, when it is saved, and the last save. `made` is the same
+  table all along, with the newest state in it, so that a round that fails, or one that can't be, falls back to that.
+- `roblox/server/CampaignStore.luau`: the data store. Parts of 4 MB with a number, and one key that says which number is the
+  newest. A server holds the campaign and says so every two minutes. After five without a word the next one may have it.
+- `tests/roblox/ServerCampaign.spec.luau` and `CampaignStore.spec.luau`.
+
+In the host lane's files: `init.luau` has the option, two functions of the handle and the last save in `BindToClose`. `Game.luau`
+asks `isOwner` as it does `isAdmin`, pushes `world` for each sector, and drops what the filter still had as the sector changed (each
+world has another `Vars.state`). `Texts.luau` filters a sector's name and a loadout's blocks. `Modes.goal` says nothing in a
+campaign, whose sectors have objectives.
+
+Decisions:
+
+- **A second server is refused**, where `Store` takes a player's files over: a player is in one server only, but two servers can be
+  asked for the same campaign while both are played.
+- **`state` and `sector` are for a campaign that the store doesn't have.** A place that gives them each time wouldn't get anywhere.
+- **What is refused is told again.** The owner's screens show a sector's name, its icon and a pad's destination at once. When the
+  game refuses an intent of theirs, `OwnerNews.again` sends them what the sectors really are.
+- **A loadout brings 20 texts at most.** The filter is asked about each.
+
+## Open
+
+- **What only Studio shows**: how long groundZero, frozenForest and a generated sector take to load on a real server, and how
+  long a save takes. Under Lune, going to frozenForest took 0.8 seconds and a save 50 to 90 ms. Loading is in one piece, within
+  `apply`, and Roblox stops a piece of ten seconds. If the server ever sets `Threads.setRest`, it mustn't tick, apply or let
+  anyone in until `apply` has returned.
+- **Only the server's side is tested** of the landing pad's button that redirects exports, and of "Continue" after a lost sector.

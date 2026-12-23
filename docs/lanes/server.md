@@ -97,6 +97,8 @@ What goes over the remotes (`shared/Remotes`):
   `towerDefense` has `Switchback`, `Spiral` and `Longshore`, and plays all three without any. `hexPvp` takes none.
 
 - `RodustryAdmins`: the user ids of the place's admins, with commas between them. Nobody is one without it.
+- `RodustryOwners` and `RodustryCampaign`, if the mode is `campaign`: whose it is, and what it is kept as
+  (`roblox/demo/server.server.luau`).
 
 A choice that can't be played is an error as the server starts, which says why.
 
