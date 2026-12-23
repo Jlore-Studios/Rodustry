@@ -1,0 +1,28 @@
+{
+  "about": "PvP between three teams. A team whose last core falls is cleaned up: its buildings turn derelict and its units die. The last team standing wins.",
+  "map": {"width": 60, "height": 40, "floor": "stone"},
+  "rules": {"waves": false, "attackMode": true, "pvp": true, "cleanupDeadTeams": true, "damageExplosions": false},
+  "blocks": [
+    {"block": "core-shard", "x": 8, "y": 20},
+    {"block": "core-shard", "x": 50, "y": 8, "team": "crux"},
+    {"block": "core-shard", "x": 50, "y": 32, "team": "malis"},
+    {"block": "core-shard", "x": 42, "y": 32, "team": "malis"},
+    {"block": "copper-wall", "x": 36, "x2": 38, "y": 30, "y2": 33, "team": "malis"},
+    {"block": "container", "x": 46, "y": 36, "team": "malis"},
+    {"block": "copper-wall", "x": 44, "x2": 46, "y": 6, "team": "crux"}
+  ],
+  "units": [
+    {"type": "dagger", "x": 40, "y": 26, "team": "malis"},
+    {"type": "flare", "x": 38, "y": 24, "team": "malis"},
+    {"type": "dagger", "x": 44, "y": 12, "team": "crux"},
+    {"type": "dagger", "x": 14, "y": 20}
+  ],
+  "actions": [
+    {"tick": 20, "do": "kill", "x": 50, "y": 32},
+    {"tick": 60, "do": "kill", "x": 42, "y": 32},
+    {"tick": 300, "do": "kill", "x": 50, "y": 8}
+  ],
+  "ticks": 600,
+  "sample": 20,
+  "metrics": ["gameOver", "game", "plans", "cores", "builds", "unitList", "rand"]
+}

@@ -1,0 +1,27 @@
+{
+  "about": "What the rules do for a team each update: fillItems keeps the enemy's core full, prebuildAi makes its core units and replaces the one that dies, and rtsAi sends its squad out.",
+  "map": {"width": 60, "height": 36, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "attackMode": true, "teams": {
+    "crux": {"fillItems": true, "prebuildAi": true},
+    "malis": {"rtsAi": true, "rtsMinSquad": 2, "rtsMinWeight": 0, "rtsMaxSquad": 10, "fillItems": false}
+  }},
+  "blocks": [
+    {"block": "core-shard", "x": 8, "y": 18},
+    {"block": "copper-wall", "x": 14, "y": 16, "y2": 19},
+    {"block": "combustion-generator", "x": 20, "y": 28},
+    {"block": "graphite-press", "x": 24, "y": 24},
+    {"block": "core-nucleus", "x": 50, "y": 8, "team": "crux"},
+    {"block": "core-foundation", "x": 50, "y": 28, "team": "malis"}
+  ],
+  "units": [
+    {"type": "dagger", "x": 40, "y": 31, "team": "malis"},
+    {"type": "dagger", "x": 41, "y": 32, "team": "malis"},
+    {"type": "dagger", "x": 42, "y": 31, "team": "malis"}
+  ],
+  "actions": [
+    {"tick": 200, "do": "areaDamage", "team": "sharded", "x": 50, "y": 8, "radius": 8, "amount": 900}
+  ],
+  "ticks": 600,
+  "sample": 30,
+  "metrics": ["game", "cores", "units", "unitList", "rand"]
+}
