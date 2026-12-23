@@ -10,12 +10,12 @@
 //   ["remove", s]
 //   ["mobile", whether]     whether it is a phone, which keeps fewer
 // What happens is, in order:
-//   ["target", width, height]          what is drawn into from here on, by its size; [0, 0] is the screen
+//   ["target", "width height"]         what is drawn into from here on, by its size, or "screen"
 //   ["clear", abgr]
 //   ["proj", x scale, y scale, x, y]   the projection of what is drawn after it, when it isn't the one before
 //   ["trans", x scale, y scale, x, y]  the transform, the same way
 //   ["dispose"]                        a buffer is gone
-//   ["r" ...] and ["q" ...]            VectorsView's sprites and quads. The shadow buffer's texture is "buffer".
+//   ["r" ...] and ["q" ...]            VectorsView's sprites and quads. The shadow buffer's texture is named by its size.
 package rodustry;
 
 import arc.*;
@@ -77,7 +77,7 @@ public class VectorsLiquidsPreviews{
                 case "glCheckFramebufferStatus" -> { return GL20.GL_FRAMEBUFFER_COMPLETE; }
                 case "glBindFramebuffer" -> bound = (int)args[1];
                 // What a FrameBuffer does as it begins, and as it ends, and never else.
-                case "glViewport" -> events.add(bound == 0 ? "[\"target\", 0, 0]" : "[\"target\", " + args[2] + ", " + args[3] + "]");
+                case "glViewport" -> events.add(bound == 0 ? "[\"target\", \"screen\"]" : "[\"target\", \"" + args[2] + " " + args[3] + "\"]");
                 case "glClearColor" -> clearColor = Float.floatToRawIntBits(new Color((float)args[0], (float)args[1], (float)args[2], (float)args[3]).toFloatBits());
                 case "glClear" -> events.add("[\"clear\", " + Integer.toUnsignedString(clearColor) + "]");
                 case "glDeleteFramebuffer" -> events.add("[\"dispose\"]");
@@ -118,7 +118,7 @@ public class VectorsLiquidsPreviews{
             matrices();
             TextureRegion own = region;
             if(!(region.texture instanceof VectorsView.Tex)){
-                own = new TextureRegion(new VectorsView.Tex("buffer", region.texture.width, region.texture.height));
+                own = new TextureRegion(new VectorsView.Tex(region.texture.width + " " + region.texture.height, region.texture.width, region.texture.height));
                 own.set(region.u, region.v, region.u2, region.v2);
             }
             events.add(VectorsView.sprite(own, x, y, originX, originY, width, height, rotation, colorPacked, mixColorPacked, z, blending));
