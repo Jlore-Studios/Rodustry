@@ -788,7 +788,7 @@ ops["@timer"] = function()
 end
 local function point(o: Step)
 	if o.m == 0 then
-		scenes.pointer.x, scenes.pointer.y = o.x, 600 - 1 - o.y
+		scenes.pointer.x, scenes.pointer.y = o.x, o.y
 	end
 	scenes.pointer.now += 16000000
 end

@@ -579,7 +579,7 @@ public class VectorsUiWidgets{
     static void point(){
         if(m == 0){
             pointer().x = sx;
-            pointer().y = 600 - 1 - sy;
+            pointer().y = sy;
         }
         pointer().time += 16000000L;
     }
@@ -777,7 +777,7 @@ public class VectorsUiWidgets{
                         boolean up = r.nextBoolean();
                         Vec2 at = e.localToStageCoordinates(new Vec2(e.getWidth() * (up ? across : along), e.getHeight() * (up ? along : across)));
                         sx = (int)at.x;
-                        sy = 600 - 1 - (int)at.y;
+                        sy = (int)at.y;
                         if(op.equals("@touchDown")) down = m;
                     }else{
                         op = r.nextInt(4) == 0 ? "@touchUp" : "@touchDragged";
@@ -807,7 +807,7 @@ public class VectorsUiWidgets{
                         if(e == null) e = root;
                         Vec2 at = e.localToStageCoordinates(new Vec2(e.getWidth() * spot(), e.getHeight() * spot()));
                         sx = (int)at.x;
-                        sy = 600 - 1 - (int)at.y;
+                        sy = (int)at.y;
                         if(op.equals("@touchDown")) down = m;
                         if(op.equals("@scrolled")){
                             k = r.nextInt(7);
