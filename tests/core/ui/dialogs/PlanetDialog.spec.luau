@@ -296,6 +296,7 @@ local function hosted(run: () -> ())
 		settings:setJson((JsonIO :: any).json)
 		set(Core, "settings", settings)
 		set(Planets.erekir, "removed", false)
+		set(Planets.erekir, "solarSystem", Planets.sun)
 		set(Time, "nanos", function(): number
 			return clock * 1000000
 		end)
@@ -865,6 +866,16 @@ local function play(name: string, typed: { string }?)
 			removed = function(v)
 				erekir.removed = v > 0
 			end,
+			star = function(v)
+				erekir.solarSystem = if v > 0 then erekir else Planets.sun
+			end,
+			play = function()
+				d:playSelected()
+				tell(vars.universe:getLaunchResources().total)
+			end,
+			played = function(v)
+				all[2].save.meta.timePlayed = v
+			end,
 			behind = function(v)
 				local other = if v == 1 then erekir elseif v == 2 then serpulo else Planets.sun
 				d.state.camPos:set(d.state.planet.position):sub(other.position):setLength(4)
@@ -922,6 +933,21 @@ return keep({ Core, Vars }, {
 
 	["a dialog that is opened again is Java's"] = function()
 		play("again")
+	end,
+
+	["what can't be played isn't, and a base that is left is forgotten, as in Java"] = function()
+		play("asked", { "ac" })
+		play("left")
+		play("played")
+	end,
+
+	["planets are looked at one after another as in Java"] = function()
+		play("roam")
+	end,
+
+	["a sector's submission is linked to, and a preset moved, as Java does"] = function()
+		play("links")
+		play("presets")
 	end,
 
 	["the camera flies to another planet as Java does"] = function()
