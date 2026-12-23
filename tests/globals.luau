@@ -75,6 +75,7 @@ function events.clear()
 	rawClear()
 end
 
+local BaseShield = require("../src/core/world/blocks/defense/BaseShield") :: any
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local Fonts = require("../src/core/ui/Fonts")
@@ -86,6 +87,7 @@ local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Rect = require("../src/core/arc/math/geom/Rect")
+local RegenProjector = require("../src/core/world/blocks/defense/RegenProjector") :: any
 local Sounds = require("../src/core/gen/Sounds")
 local Styles = require("../src/core/ui/Styles")
 local Team = require("../src/core/game/Team")
@@ -244,11 +246,15 @@ local function mapChanged(state: MapState): boolean
 	return next(moved) ~= nil
 end
 
--- Before each spec: the scratch values that a spec of the module reads as they are when it loads. Any layout writes to
--- them, so a spec that leaves them otherwise has done nothing wrong.
+-- Before each spec: what any game or layout leaves otherwise, and a spec of its module reads as it is when it loads. Nobody
+-- has done wrong by changing it. The clocks go on to a whole minute, since how a time rounds to milliseconds depends on
+-- where it began.
 function globals.fresh()
 	Rect.tmp:set(0, 0, 0, 0)
 	Rect.tmp2:set(0, 0, 0, 0)
+	RegenProjector.lastUpdateFrameHi, RegenProjector.lastUpdateFrameLo = 4294967295, 4294967295
+	BaseShield.paramBuild = nil
+	Time.nextMinute()
 end
 
 function globals.snapshot(): Snapshot
