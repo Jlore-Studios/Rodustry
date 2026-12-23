@@ -23,6 +23,7 @@ local LExecutor = require("../../../src/core/logic/LExecutor")
 local LMarkerControl: any = require("../../../src/core/logic/LMarkerControl")
 local Log = require("../../../src/core/arc/util/Log")
 local LVar = require("../../../src/core/logic/LVar")
+local FileTree = require("../../../src/core/core/FileTree")
 local Music = require("../../../src/core/arc/audio/Music")
 local Musics = require("../../../src/core/gen/Musics")
 local NetClient = require("../../../src/core/core/NetClient")
@@ -206,13 +207,18 @@ return keep({ Core, Vars }, {
 		local packed = Sound.new()
 		Core.assets:addAsset("dp-beep.mp3", Sound, packed)
 		assert.truthy(rawequal(reader:fromJson(sound, '"dp-beep"'), packed))
-		assert.errors(function()
-			reader:fromJson(sound, '"nothing"')
-		end, "not yet ported (FileTree.loadSound)")
-		assert.errors(function()
-			reader:fromJson(music, '"nothing"')
-		end, "not yet ported (FileTree.loadMusic)")
 		assert.equal(#lines, 0)
+		-- Not a sound of the game's, nor a file.
+		local tree = Vars.tree
+		Vars.tree = FileTree.new()
+		assert.truthy(getmetatable(reader:fromJson(sound, '"nothing"')) == Sound)
+		assert.truthy(getmetatable(reader:fromJson(music, '"nothing"')) == Music)
+		Vars.tree = tree
+		assert.equal(lines, {
+			"Audio file not found: sounds/nothing (.mp3 or .ogg)",
+			"Audio file not found: music/nothing (.mp3 or .ogg)",
+		})
+		table.clear(lines)
 		parser.allowAssetLoading = false
 		assert.equal(sounds.name(reader:fromJson(sound, '"nothing"')), "none")
 		local silent = reader:fromJson(music, '"nothing"')
