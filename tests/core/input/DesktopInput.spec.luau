@@ -8,6 +8,7 @@
 -- What it builds, the hints, the schematic's controls and the buttons over the blocks, is ai-desktop.json's
 -- (tools/extract/VectorsAiDesktop.java), step by step.
 
+local CommandAI: any = require("../../../src/core/ai/types/CommandAI")
 local Core: any = require("../../../src/core/arc/Core")
 local DesktopInput: any = require("../../../src/core/input/DesktopInput")
 local Draw: any = require("../../../src/core/arc/graphics/g2d/Draw")
@@ -245,6 +246,7 @@ preparations[4] = function(rand, x, y)
 	if one(rand, 1) then
 		local bridge = Vars.content:block("bridge-conveyor")
 		on.selectPlans:add(BuildPlan.new(x, y, 0, bridge, Point2.new(2, 0)))
+		on.selectPlans:add(BuildPlan.new(x + 2, y, 0, bridge))
 	end
 	on.schematicX = x + rand:randomInt(-1, 1)
 	on.schematicY = y
@@ -268,7 +270,7 @@ preparations[5] = function(rand, x, y)
 	on.schemY = if one(rand, 4) then -1 else y + rand:randomInt(-6, 6)
 	on.deleting = one(rand, 1)
 	if one(rand, 2) then
-		on.lastLineX, on.lastLineY = x, y
+		on.lastLineX, on.lastLineY = x, y - rand:randomInt(1)
 		needs(rand:randomInt(1, 2), "diagonalPlacement")
 	end
 end
@@ -343,7 +345,60 @@ preparations[17] = function(rand)
 	on.controlGroups[1] = IntSeq.with(first, 5, 6, units[rand:randomInt(1, 5) + 1].id, 7)
 	needs(1, "blockSelect01", "commandMode")
 end
-preparations[18] = function(rand)
+preparations[18] = function(rand, x, y)
+	-- breaks what it copies, or places a line from its end, or breaks from far away
+	local how = rand:randomInt(3)
+	on.selectPlans:clear()
+	on.block = nil
+	on.mode = PlaceMode.breaking
+	on.selectX = x + rand:randomInt(-6, 6)
+	on.selectY = y + rand:randomInt(-6, 6)
+	on.schemX, on.schemY = on.selectX, on.selectY
+	if how <= 1 then
+		needs(2, "breakBlock", "schematicSelect")
+	elseif how == 2 then
+		on.mode = PlaceMode.placing
+		on.block = Vars.content:block("conveyor")
+		needs(2, "select", "boost")
+	else
+		on.selectX = x - rand:randomInt(50, 120)
+		if one(rand, 1) then
+			needs(0, "breakBlock", "schematicSelect")
+		else
+			needs(0, "breakBlock")
+		end
+		if one(rand, 2) then
+			on.schemX = -1
+		end
+	end
+end
+preparations[19] = preparations[18]
+preparations[20] = function(_, x, y)
+	local tile = Vars.world:tile(x, y)
+	if tile.build == nil then
+		tile:setBlock(Vars.content:block("duo"), Team.sharded, 0)
+	end
+	on.recentRespawnTimer = 0
+	needs(1, "select", "control")
+end
+preparations[21] = function()
+	needs(1, "teleportCursor")
+end
+preparations[22] = preparations[21]
+preparations[23] = function(rand, x, y)
+	-- mines what is under the mouse, or no longer does
+	on.block = nil
+	on.selectPlans:clear()
+	on.mode = PlaceMode.none
+	player.unit.plans:clear()
+	local tile = Vars.world:tile(x, y)
+	if one(rand, 1) then
+		player.unit.mineTile = tile
+	end
+	on.prevSelected = if one(rand, 1) then tile else nil
+	needs(1, "select")
+end
+preparations[24] = function(rand)
 	preparations[-1](rand, 0, 0)
 	on.isBuilding = one(rand, 1)
 	player.shooting = true
@@ -450,7 +505,8 @@ local function own()
 		bits(on.recentRespawnTimer),
 		if last == nil then -1 else last.tiles.size,
 		if last == nil then -1 else last.width,
-		if last == nil then -1 else last.height
+		if last == nil then -1 else last.height,
+		bits(on.bplan.config == nil)
 	)
 	for i = 1, #DesktopInput.controlGroupBindings do
 		local group = on.controlGroups[i]
@@ -468,8 +524,16 @@ local function state()
 	inputs.state()
 	own()
 	local unit = player.unit
-	local shoot = 0
+	local shoot, targets = 0, 0
+	for _, u in units do
+		local ai = u.controller
+		if CommandAI.instanceOf(ai) then
+			local to, attacked = ai.targetPos, ai.attackTarget
+			row(FOUND, 22, code(u), if to == nil then -1 else bits(to.x), code(attacked), ai.commandQueueField.size)
+		end
+	end
 	for _, mount in unit.mounts do
+		targets += if mount.target ~= nil then 1 else 0
 		shoot = Num.int32(shoot * 4 + (if mount.shoot then 1 else 0) + (if mount.rotate then 2 else 0))
 	end
 	row(
@@ -488,7 +552,8 @@ local function state()
 		bits(player.boosting),
 		bits(player.mouseX),
 		bits(player.mouseY),
-		if EntityProcess.is(unit, "PayloadComp") then unit.payloads.size else -1
+		if EntityProcess.is(unit, "PayloadComp") then unit.payloads.size else -1,
+		targets
 	)
 end
 
@@ -497,6 +562,9 @@ local others: { [number]: (rand: any) -> () } = {}
 others[0] = function(rand)
 	local button = pick(rand, { KeyCode.mouseLeft, KeyCode.mouseRight, KeyCode.mouseMiddle })
 	on.commandMode = not one(rand, 3)
+	if one(rand, 1) then
+		on.selectedUnits:add(units[rand:randomInt(1, 5) + 1])
+	end
 	local tapped = on:tap(keys.x, keys.y, rand:randomInt(1, 2), button)
 	row(RESULT, bits(tapped), bits(on:touchDownGesture(keys.x, keys.y, 0, button)))
 end
@@ -585,7 +653,7 @@ local function step(rand: any, i: number, focuses: { any })
 	local x = Mathf.clampInt(World.toTile(Core.input:mouseWorldX()), 0, W - 1)
 	local y = Mathf.clampInt(World.toTile(Core.input:mouseWorldY()), 0, H - 1)
 	wanted = {}
-	preparations[rand:randomInt(18)](rand, x, y)
+	preparations[rand:randomInt(24)](rand, x, y)
 	keys:clear()
 	press(rand)
 	for j, name in wanted do
@@ -596,6 +664,12 @@ local function step(rand: any, i: number, focuses: { any })
 	local editor = rules.editor
 	setting(rand, focuses)
 	local set = clocks()
+	if one(rand, 5) then
+		Core.settings:remove("distinctcontrolgroups")
+	end
+	for _, mount in player.unit.mounts do
+		mount.target = units[7]
+	end
 	inputs.delta(rand)
 	row(OP, i)
 	row(RESULT, bits(on:showHint()))

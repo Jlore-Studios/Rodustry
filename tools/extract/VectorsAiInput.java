@@ -1678,7 +1678,7 @@ public class VectorsAiInput{
     static void prepare(Rand rand, Desktop on){
         int x = Mathf.clamp(World.toTile(Core.input.mouseWorldX()), 0, W - 1), y = Mathf.clamp(World.toTile(Core.input.mouseWorldY()), 0, H - 1);
         wanted = null;
-        switch(rand.random(18)){
+        switch(rand.random(24)){
             case 0, 1 -> {
                 on.block = one(rand, 3) ? null : block(rand, placed);
                 on.rotation = rand.random(3);
@@ -1702,7 +1702,7 @@ public class VectorsAiInput{
                     int px = x(rand), py = y(rand), rotation = rand.random(3);
                     on.selectPlans.add(new BuildPlan(px, py, rotation, block, plannedConfig(rand, block)));
                 }
-                if(one(rand, 1)) on.selectPlans.add(new BuildPlan(x, y, 0, Blocks.itemBridge, new Point2(2, 0)));
+                if(one(rand, 1)) on.selectPlans.add(new BuildPlan(x, y, 0, Blocks.itemBridge, new Point2(2, 0)), new BuildPlan(x + 2, y, 0, Blocks.itemBridge));
                 on.schematicX = x + rand.random(-1, 1);
                 on.schematicY = y;
                 if(one(rand, 1)) on.lastSchematic = schematic(3, "it");
@@ -1717,7 +1717,7 @@ public class VectorsAiInput{
                 on.deleting = one(rand, 1);
                 if(one(rand, 2)){
                     on.lastLineX = x;
-                    on.lastLineY = y;
+                    on.lastLineY = y - rand.random(1);
                     press("diagonalPlacement", rand.random(1, 2));
                 }
             }
@@ -1806,6 +1806,45 @@ public class VectorsAiInput{
                     on.block.lastConfig = Vars.content.item(rand.random(5));
                 }
                 on.mode = PlaceMode.none;
+            }
+            case 18, 19 -> {
+                // breaks what it copies, or places a line from its end, or breaks from far away
+                int how = rand.random(3);
+                on.selectPlans.clear();
+                on.block = null;
+                on.mode = PlaceMode.breaking;
+                on.selectX = on.schemX = x + rand.random(-6, 6);
+                on.selectY = on.schemY = y + rand.random(-6, 6);
+                if(how <= 1){
+                    press("breakBlock", 2, "schematicSelect");
+                }else if(how == 2){
+                    on.mode = PlaceMode.placing;
+                    on.block = Blocks.conveyor;
+                    press("select", 2, "boost");
+                }else{
+                    on.selectX = x - rand.random(50, 120);
+                    if(one(rand, 1)) press("breakBlock", 0, "schematicSelect");
+                    else press("breakBlock", 0);
+                    if(one(rand, 2)) on.schemX = -1;
+                }
+            }
+            case 20 -> {
+                Tile tile = Vars.world.tile(x, y);
+                if(tile.build == null) tile.setBlock(Blocks.duo, Team.sharded, 0);
+                on.recentRespawnTimer = 0f;
+                press("select", 1, "control");
+            }
+            case 21, 22 -> press("teleportCursor", 1);
+            case 23 -> {
+                // mines what is under the mouse, or no longer does
+                on.block = null;
+                on.selectPlans.clear();
+                on.mode = PlaceMode.none;
+                player.of.plans.clear();
+                Tile tile = Vars.world.tile(x, y);
+                if(one(rand, 1)) player.of.mineTile = tile;
+                on.prevSelected = one(rand, 1) ? tile : null;
+                press("select", 1);
             }
             case 17 -> {
                 // a control group with units that are gone
@@ -1946,6 +1985,8 @@ public class VectorsAiInput{
                 on.lastPayloadKeyTapMillis = one(rand, 1) ? soon : 0;
                 on.lastPayloadKeyHoldMillis = one(rand, 1) ? soon : 0;
                 long[] set = clocks(on);
+                if(one(rand, 5)) Core.settings.remove("distinctcontrolgroups");
+                for(WeaponMount mount : player.of.mounts) mount.target = units[6];
                 delta(rand);
                 log.row(OP, i);
                 log.row(RESULT, on.hint());
@@ -1959,6 +2000,7 @@ public class VectorsAiInput{
                     case 0 -> {
                         KeyCode button = pick(rand, new KeyCode[]{KeyCode.mouseLeft, KeyCode.mouseRight, KeyCode.mouseMiddle});
                         on.commandMode = !one(rand, 3);
+                        if(one(rand, 1)) on.selectedUnits.add(units[rand.random(1, 5)]);
                         log.row(RESULT, on.tap(pointer.x, pointer.y, rand.random(1, 2), button), on.touchDown((float)pointer.x, (float)pointer.y, 0, button));
                     }
                     case 1 -> {
@@ -2020,7 +2062,7 @@ public class VectorsAiInput{
         Schematic last = on.lastSchematic;
         log.row(STATE, on.mode == null ? -1 : on.mode.ordinal(), cursor(on.cursorType), on.selectX, on.selectY, on.schemX, on.schemY, on.lastLineX, on.lastLineY, on.schematicX, on.schematicY, on.selectScale, code(on.splan),
             on.deleting, on.shouldShoot, on.panning, on.movedPlan, code(on.prevSelected), on.lastCtrlGroup, get(on, "changedCursor"), get(on, "buildPlanMouseOffsetX"), get(on, "buildPlanMouseOffsetY"), on.tappedOne,
-            on.commandRectX, on.commandRectY, on.buildWasAutoPaused, on.recentRespawnTimer, last == null ? -1 : last.tiles.size, last == null ? -1 : last.width, last == null ? -1 : last.height);
+            on.commandRectX, on.commandRectY, on.buildWasAutoPaused, on.recentRespawnTimer, last == null ? -1 : last.tiles.size, last == null ? -1 : last.width, last == null ? -1 : last.height, on.bplan.config == null);
         for(int i = 0; i < on.controlGroups.length; i++){
             IntSeq group = on.controlGroups[i];
             if(group == null) continue;
@@ -2034,8 +2076,11 @@ public class VectorsAiInput{
         desktopOwn(on);
         Unit unit = player.of;
         int shoot = 0;
+        int targets = 0;
+        for(WeaponMount mount : unit.mounts) if(mount.target != null) targets++;
+        for(Unit u : units) if(u.controller() instanceof CommandAI ai) log.row(FOUND, 22, id(u), ai.targetPos == null ? (Object)(-1) : ai.targetPos.x, code(ai.attackTarget), ai.commandQueue.size);
         for(WeaponMount mount : unit.mounts) shoot = shoot * 4 + (mount.shoot ? 1 : 0) + (mount.rotate ? 2 : 0);
         log.row(PLAYER, unit.x, unit.y, unit.rotation, unit.vel.x, unit.vel.y, unit.aimX, unit.aimY, unit.isShooting, shoot, on.movement.x, on.movement.y, player.boosting, player.mouseX, player.mouseY,
-            unit instanceof Payloadc pay ? pay.payloads().size : -1);
+            unit instanceof Payloadc pay ? pay.payloads().size : -1, targets);
     }
 }
