@@ -89,6 +89,18 @@ function Character.isDigit(ch: number): boolean
 	return Character.digit(ch, 10) >= 0
 end
 
+-- The chars past ASCII that Java's Character.isWhitespace takes: Unicode's separators but the no-break ones.
+local WHITESPACE: { [number]: boolean } =
+	{ [0x1680] = true, [0x2028] = true, [0x2029] = true, [0x205f] = true, [0x3000] = true }
+for ch = 0x2000, 0x200a do
+	WHITESPACE[ch] = ch ~= 0x2007
+end
+
+-- Java's Character.isWhitespace(char): the spaces above, tab to carriage return, and the four separators, 0x1c to 0x1f.
+function Character.isWhitespace(ch: number): boolean
+	return ch == 0x20 or (ch >= 0x09 and ch <= 0x0d) or (ch >= 0x1c and ch <= 0x1f) or WHITESPACE[ch] == true
+end
+
 -- Java 21's case mappings over every code point, from tools/extract/Vectors.java (data/upstream/vectors/strings.json's
 -- "case", which the spec holds these tables to, and which Java checked against its own answers for every code point).
 -- LOWER and UPPER are toLowerCase's and toUpperCase's runs, { first, last, delta, step }: first, first + step and so on
