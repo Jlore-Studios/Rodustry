@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/DataPatcher.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Java's reflection is java/Class; what isn't ported yet is an error, not a warning.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but units that need their example unit; reflection is java/Class.
 --
 -- Applies a map's data patches: edits to the fields of the game's content, by path ("unit.dagger.weapons.0.bullet"), and
 -- content of its own, all undone when the map is left.
@@ -12,7 +12,9 @@
 -- - An error that says "not yet ported" passes through every catch (ContentParser.caught), so it is never a warning in
 --   the patch. What was applied before it is still undone by unapply().
 -- - The parser is made on first use: it loads the classes' data, which a game without patches has no need of.
--- - A null can't be put in an array: a Luau array holds none.
+--
+-- Not yet ported: patching a unit whose path type its example unit decides (NEEDS_SAMPLE), and putting a null in an
+-- array, which a Luau array can't hold.
 local Attribute = require("../world/meta/Attribute")
 local Attributes = require("../world/blocks/Attributes")
 local Class = require("../java/Class")
@@ -46,6 +48,9 @@ dpModMeta.name, dpModMeta.internalName = "dp", "dp"
 
 DataPatcher.dpMod = Mods.LoadedMod.new(Fi.new("dp"), Fi.new(""), nil, nil, dpModMeta)
 
+-- The one parser, which outlives each patch: nil until the first use.
+DataPatcher.parser = nil :: any
+
 DataPatcher.maxImageSize = 2000
 DataPatcher.patchFormatVersion = 2
 
@@ -55,7 +60,6 @@ local needsArrayFix = false
 local root = table.freeze({})
 local nameToType: { [string]: any } = {}
 local currentDataPatcher: DataPatcher?
-local contentParser: any
 
 for _, type in ContentType.all do
 	if not string.find(type.name, "_", 1, true) then
@@ -111,6 +115,8 @@ end
 local function text(x: any): any
 	if type(x) ~= "table" then
 		return x
+	elseif x == root then
+		return string.format("java.lang.Object@%x", Obj.hashCode(x))
 	elseif isArray(x) then
 		local out = table.create(#x)
 		for i, item in x do
@@ -121,6 +127,9 @@ local function text(x: any): any
 		return x
 	end
 	local kind: any = Class.of(x)
+	if kind ~= nil and kind.data.kind == "enum" then
+		return x.name
+	end
 	return string.format("%s@%x", if kind ~= nil then kind.name else "java.lang.Object", Obj.hashCode(x))
 end
 
@@ -277,12 +286,11 @@ function DataPatcher.createParser(): any
 	return cont
 end
 
--- Java's static parser.
 local function parser(): any
-	if contentParser == nil then
-		contentParser = DataPatcher.createParser()
+	if DataPatcher.parser == nil then
+		DataPatcher.parser = DataPatcher.createParser()
 	end
-	return contentParser
+	return DataPatcher.parser
 end
 
 function DataPatcher.isPatched(self: DataPatcher, object: any): boolean
@@ -855,7 +863,10 @@ local function assignEntry(
 			return map:get(key, 0)
 		end, function(val)
 			if val == nil then
-				raise("java.lang.NullPointerException")
+				raise(
+					"java.lang.NullPointerException",
+					'Cannot invoke "java.lang.Float.floatValue()" because "val" is null'
+				)
 			end
 			map:put(key, val)
 		end, value, false)

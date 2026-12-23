@@ -1308,6 +1308,13 @@ local function isA(x: any, cls: any): boolean
 	return false
 end
 
+-- Stacks, which are plain values that nothing adopts later: they are made in their classes.
+local STACKS: { [string]: boolean } = {
+	["mindustry.type.ItemStack"] = true,
+	["mindustry.type.LiquidStack"] = true,
+	["mindustry.type.PayloadStack"] = true,
+}
+
 -- A table's own keys, but not its markers ("$class"), sorted: the dump's order, which "$same" paths count on.
 local function fieldNames(value: { [string]: any }): { string }
 	local names = {}
@@ -1339,6 +1346,8 @@ local function resolveRef(ref: string): any
 	end
 	return found
 end
+
+local PATTERNS = "mindustry.entities.pattern."
 
 local FLOATS = { NaN = 0 / 0, Infinity = math.huge, ["-Infinity"] = -math.huge }
 
@@ -1431,6 +1440,10 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			entries[i] = { decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen) }
 		end
 		return out
+	elseif STACKS[value["$class"]] ~= nil and current == nil then
+		local stack = setmetatable({}, ContentData.module(value["$class"]))
+		fill(stack, value, path, seen)
+		return stack
 	elseif value["$class"] ~= nil then
 		if isA(current, Bits) then
 			seen[path] = current
@@ -1450,6 +1463,16 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 				fill(current, value, path, seen)
 				return current
 			end
+		elseif
+			string.find(value["$class"], PATTERNS, 1, true) == 1
+			or value["$extends"] ~= nil and string.find(value["$extends"], PATTERNS, 1, true) == 1
+		then
+			-- A shoot pattern, which nothing adopts later: a turret's constructor makes a plain ShootPattern, which must
+			-- not keep its class when upstream's block has another.
+			local class = ContentData.module(value["$class"]) or ContentData.module(value["$extends"])
+			local pattern = if type(current) == "table" and getmetatable(current) == class then current else class.new()
+			fill(pattern, value, path, seen)
+			return pattern
 		elseif type(current) == "table" and getmetatable(current) ~= nil and not ContentData.isStandIn(current) then
 			fill(current, value, path, seen)
 			return current

@@ -225,7 +225,7 @@ function DataManager.getAllExternalAssets(self: DataManager): any
 end
 
 function DataManager.isPatched(self: DataManager, content: any): boolean
-	return getPatcher(self):isPatched(content)
+	return self.patcher ~= nil and self.patcher:isPatched(content)
 end
 
 function DataManager.getAssets(self: DataManager, type: any): any

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/Content.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no data patches; constructors are construct().
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: constructors are construct().
 
 -- The base of every piece of content: an item, a block, a unit type. A content class is a table that is its instances'
 -- metatable, its superclass's table its own metatable. Java's constructors are each class's construct(self, ...): it

@@ -17,7 +17,7 @@ local DrawPart = require("../../../src/core/entities/part/DrawPart") :: any
 local ErrorContent = require("../../../src/core/type/ErrorContent")
 local Jval = require("../../../src/core/arc/util/serialization/Jval") :: any
 local Log = require("../../../src/core/arc/util/Log")
-local MemoryFi = require("../../../src/core/mod/data/MemoryFi")
+local Fi = require("../../../src/core/arc/files/Fi")
 local Num = require("../../../src/core/java/Num")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local TechTree = require("../../../src/core/content/TechTree") :: any
@@ -106,7 +106,7 @@ local function run(pack: any, decoded: any, problems: { string })
 
 	for _, input in pack.files do
 		local last = Vars.content:getLastAdded()
-		local file = MemoryFi.new(input.name .. ".hjson")
+		local file = Fi.new(input.name .. ".hjson")
 		local ok, result = pcall(parser.parse, parser, mod, input.name, input.text, file, ContentType[input.type])
 		if ok then
 			same(refOf(result), input.made, input.name)

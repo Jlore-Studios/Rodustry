@@ -4,6 +4,8 @@
 -- headless, with the base game's content, initialized.
 local Attribute = require("../src/core/world/meta/Attribute")
 local Core = require("../src/core/arc/Core")
+local DataPatcher = require("../src/core/mod/DataPatcher")
+local Groups = require("../src/core/gen/Groups")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local Log = require("../src/core/arc/util/Log")
 local Logic = require("../src/core/core/Logic")
@@ -32,13 +34,19 @@ end
 -- change outside Vars, and makes the base content new for the specs after this one.
 function patches.launch(): () -> ()
 	local headless, bundle, logger, useColors = Vars.headless, Core.bundle, Log.logger, Log.useColors
+	local atlas = Core.atlas
 	local attributes, attributeMap = table.clone(Attribute.all), Attribute.map:copy()
 	Vars.headless = true
 	Core.bundle = I18NBundle.createEmptyBundle()
+	Core.atlas = nil :: any
 	Log.logger = function() end
+	-- An earlier spec's entities, and the file the patcher's parser read last.
+	Groups.init()
+	DataPatcher.parser = nil
 	patches.base()
 	return function()
 		Vars.headless, Core.bundle, Log.logger, Log.useColors = headless, bundle, logger, useColors
+		Core.atlas = atlas
 		Attribute.all, Attribute.map = attributes, attributeMap
 		patches.base()
 	end
