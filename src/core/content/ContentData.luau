@@ -1728,7 +1728,12 @@ function ContentData.finish()
 		local object, entry = built.object, built.entry
 		-- The dump was made without texts, so a localized name in it is the content's own. The constructor's is the bundle's.
 		local localized = object.localizedName
+		-- It was made without settings too, so nothing in it is unlocked. The constructor read what is.
+		local unlocked = object.unlocked
 		fill(object, entry, "", {})
+		if unlocked ~= nil then
+			object.unlocked = unlocked
+		end
 		if localized ~= nil and entry.localizedName ~= nil then
 			if entry.localizedName == entry.name then
 				object.localizedName = localized
