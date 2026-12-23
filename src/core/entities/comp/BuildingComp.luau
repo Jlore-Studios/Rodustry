@@ -1814,13 +1814,6 @@ function BuildingComp.updateProximity(entity: any)
 	end
 end
 
--- Upstream's checks headless itself, since blocks call it from onProximityUpdate on a server too.
-function BuildingComp.recache(_entity: any)
-	if not vars().headless then
-		notPorted("renderer")
-	end
-end
-
 function BuildingComp.onNearbyBuildAdded(_entity: any, _other: any) end
 
 function BuildingComp.consume(entity: any)
