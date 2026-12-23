@@ -145,6 +145,10 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 8. `lane/host-10-campaign-place`: `ServerCampaignPlace.spec` is a place's own script by docs/API.md, with the server's store and
    with its own keeping, while a launch loads: a guest comes, the owner leaves, everyone leaves, the server closes. The server
    needed no change. `tools/weight` measures what a long campaign weighs, and docs/API.md, "The campaign", has the numbers.
+9. `lane/host-11-closing`: `saveCampaign` waits for a sector that loads as Roblox closes the server. The server knows by its own
+   `BindToClose`, which `start` binds before the place can have its handle. After 15 seconds, or if the launch fails, it gives what it gave
+   before: the last whole campaign. After `stop` it is nil as ever, for the store or another server may have the campaign by
+   then. It isn't for `save`: a round that has just begun is nothing to lose.
 
 ## Needs a person
 

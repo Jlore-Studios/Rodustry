@@ -118,7 +118,10 @@ function hosted.setup(body: (it: Hosted) -> ())
 		end
 	end
 	function it.leave(machine: place.Machine)
-		world.services.Players.PlayerRemoving:fire(machine.player)
+		-- Whoever listens has a thread of their own, which may wait.
+		for _, listener in table.clone(world.services.Players.PlayerRemoving.heard) do
+			assert(coroutine.resume(coroutine.create(listener), machine.player))
+		end
 	end
 	local setMillis, moved = Time.setMillis, 0
 	function Time.setMillis(millis: number)
