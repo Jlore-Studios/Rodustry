@@ -85,7 +85,7 @@ return {
 		end, "EffectState")
 		assert.errors(function()
 			e:shouldCreate()
-		end, "headless")
+		end, "not yet ported (Vars.renderer)")
 		assert.errors(function()
 			e:render(0, nil, 0, 1, 0, 0, 0, nil)
 		end, "rendering")
@@ -136,5 +136,20 @@ return {
 			table.insert(none, c)
 		end)
 		assert.equal(none, {})
+	end,
+
+	["with a headless server, no effect is created and nothing shakes, and Fx.none is never created"] = function()
+		-- Loading Vars and Fx makes every effect, so this runs after the ids are checked (tests run in name order).
+		local Vars = require("../../../src/core/Vars")
+		local Fx = require("../../../src/core/content/Fx")
+		assert.equal(Fx.none:shouldCreate(), false)
+		Fx.none:at(1, 2)
+		Vars.headless = true
+		local e = Effect.new()
+		assert.equal(e:shouldCreate(), false)
+		e:at(1, 2)
+		e:create(1, 2, 0, nil, nil)
+		Effect.shake(1, 1, 2, 3)
+		Vars.headless = false
 	end,
 }
