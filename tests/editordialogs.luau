@@ -229,13 +229,14 @@ local function other(e: any): boolean
 end
 
 -- Plays the case of that name as VectorsEditorObjectives' acting does: with a mouse, a clipboard and an interface that say
--- what's asked of them, and each content named and drawn. The rest is play's.
+-- what's asked of them, and each content named and drawn. after runs once its steps are done, while what they set is there. The rest is play's.
 function dialogs.acting(
 	vectors: any,
 	name: string,
 	typed: { string },
 	build: () -> (),
-	own: { [string]: (number) -> () }
+	own: { [string]: (number) -> () },
+	after: (() -> ())?
 )
 	local tell = dialogs.tell
 	dialogs.hosted(vectors, function()
@@ -371,6 +372,9 @@ function dialogs.acting(
 		local millis, duration = Time.millis(), ClickListener.visualPressedDuration
 		ClickListener.visualPressedDuration = 0
 		local ok, e = pcall(dialogs.play, vectors.cases[name], typed, build, ops)
+		if ok and after ~= nil then
+			ok, e = pcall(after)
+		end
 		for u, was in had do
 			u.uiIcon, u.localizedName = was[1], was[2]
 		end

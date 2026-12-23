@@ -103,6 +103,16 @@ font can't show. Only `TargetDummy` is still partial in the lane's own folders, 
   executor does, so nothing depends on when a thread runs. A check of the spec's own holds a drag's 33 ms.
 - What a filter draws from is random in Java, so the recorder and the spec give each one its seed.
 
+`lane/defense-14-editor`: the map editor's screen and its map's information. It has slices 12 and 13, and
+`power-08-blocks` for the blocks' `buildEditorConfig`.
+
+- `VectorsEditorScreen` plays ten cases: a map's information, the screen's tools, blocks, keys and menu, saving and
+  playtesting, editing in the game, a phone, Steam and a simulated map. Java's content isn't `init`ed there, so
+  `dialogs.sectors` gives the spec's planets what a dumped one lacks.
+- Java's timer is a thread, so `updateRPC`, ten ticks after the screen shows, is a check of the spec's own. It runs inside
+  the case (`dialogs.acting`'s `after`), since `scenes.hosted` clears the timer at the end.
+- Java's icon search throws when every icon is there, so no vectors search then.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream

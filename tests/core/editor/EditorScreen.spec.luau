@@ -661,14 +661,7 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 			Vars.ui.editor = screen
 		end
 		OS.hasProp = hasProp
-	end, steps)
-	if ok and after ~= nil then
-		-- A task is posted to the app that it was made with.
-		function scenes.app.post(_self: any, run: () -> ())
-			run()
-		end
-		ok, e = pcall(after)
-	end
+	end, steps, after)
 	Timer.instance():clear()
 	Groups.clear()
 	Time.clear()
@@ -719,6 +712,10 @@ return keep({ Core, Vars, Version }, {
 			-- Java's timer is a thread, so its vectors don't have this: each time it's shown, the screen tells the platform
 			-- what the player does ten ticks later.
 			local now, asked = Time.nanos() // 1000000, 0
+			-- A task is posted to the app that it was made with.
+			function scenes.app.post(_self: any, run: () -> ())
+				run()
+			end
 			function Vars.platform.updateRPC()
 				asked += 1
 			end
