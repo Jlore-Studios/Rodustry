@@ -1,14 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/FogControl.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no save chunk yet; what Java's threads do is run(), once a frame.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no save chunk yet; what Java's threads do is run(), once an update.
 
 -- What each team sees through the fog of war: the tiles it has discovered (static fog) and those in its sight now
 -- (dynamic fog).
 --
 -- The translation:
 --   - Java draws the circles in two threads, which update() wakes. The port has one thread: run() is a turn of each,
---     and whoever steps the game calls it at the end of a frame (src/api/Host.luau), where Java's come whenever they
---     get to it. An error in it reaches the caller, where Java's threads drop it.
+--     and it comes at the end of each game update, as the pathfinders' does (core/ai/PathClock), where Java's come
+--     whenever they get to it. An error in it reaches the caller, where Java's threads drop it.
 --   - A FogEvent (upstream's @Struct FogEventStruct) is a long, two halves hi, lo, laid out as Java's: x and y in lo,
 --     the radius and the team in hi. FogControl.FogEvent packs and reads it.
 --   - fog is an array by team id + 1, with nil for a team that has none. It is fogField, and nil until it's needed.
@@ -182,6 +182,10 @@ function FogControl.new(): FogControl
 
 			self.loadedStatic = true
 		end
+	end)
+
+	Events.run(EventType.Trigger.afterGameUpdate, function()
+		self:run()
 	end)
 
 	Events.on(EventType.TileChangeEvent, function(event: any)

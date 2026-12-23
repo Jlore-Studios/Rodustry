@@ -10,8 +10,11 @@
 local fs = require("@lune/fs")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
+local Core = require("../../src/core/arc/Core")
 local EntityGroup = require("../../src/core/entities/EntityGroup")
-local Groups = require("../../src/core/gen/Groups")
+local Events = require("../../src/core/arc/Events")
+local EventType = require("../../src/core/game/EventType")
+local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -21,6 +24,8 @@ local Point2 = require("../../src/core/arc/math/geom/Point2")
 local PowerNode = require("../../src/core/world/blocks/power/PowerNode")
 local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
+local MockApplication = require("../../src/core/arc/mock/MockApplication")
+local TaskQueue = require("../../src/core/arc/util/TaskQueue")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
@@ -115,6 +120,14 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	weather = allow("weather intensity duration"),
 }
 
+-- The application, for what upstream posts to it: that runs as the next frame starts. The api lane's
+-- HeadlessApplication takes its place.
+local posted = TaskQueue.new()
+local App = MockApplication.new()
+function App.post(_self: any, runnable: () -> ())
+	posted:post(runnable)
+end
+
 local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
 -- the static fields (Blocks.air).
@@ -135,6 +148,9 @@ local function launch(): Logic.Logic
 		local _, registered = listeners.capture(function()
 			Vars.initWorld()
 			logic = Logic.new()
+			Events.on(EventType.GameOverEvent, function(e: any)
+				table.insert(digest.overs, `{e.winner.name} at {Vars.state.updateId}`)
+			end)
 		end)
 		for _, field in WORLD_FIELDS do
 			own[field], (Vars :: any)[field] = (Vars :: any)[field], nil
@@ -348,6 +364,16 @@ local function setRules(rules: any, values: Object?)
 				local group = SpawnGroup.new(named(ContentType.unit, "unit type", s.type))
 				setFields(group, "SpawnGroup field", s, "type")
 				rules.spawns:add(group)
+			end
+		elseif key == "weather" then
+			local Seq = require("../../src/core/arc/struct/Seq")
+			local WeatherEntry = require("../../src/core/type/Weather").WeatherEntry
+			rules.weather = Seq.new()
+			for _, w in v do
+				local entry = WeatherEntry.new()
+				entry.weather = named(ContentType.weather, "weather", w.weather)
+				setFields(entry, "WeatherEntry field", w, "weather")
+				rules.weather:add(entry)
 			end
 		elseif key == "loadout" then
 			local ItemStack = require("../../src/core/type/ItemStack")
@@ -659,7 +685,8 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 	-- freed.
 	Groups.updatePooling()
 	Pools.clear()
-	EntityGroup.lastId = 0
+	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
+	EntityGroup.checkNextId(2147483647)
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
 	Time.setInternalTime(0)
 	Time.setDeltaProvider(function()
@@ -682,6 +709,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 		GlobalVars.rand:setSeed(scenario.seed or 1)
 	end
 	table.clear(placed)
+	table.clear(digest.overs)
 
 	local rules = Rules.new()
 	setRules(rules, scenario.rules)
@@ -736,6 +764,7 @@ local function play(current: any, name: string, scenario: Scenario): Digest
 			end
 			act(a)
 		end
+		posted:run()
 		Host.frame(current)
 		if tick % scenario.sample == 0 then
 			table.insert(samples, sample(tick))
@@ -749,6 +778,8 @@ function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
 	local headless, steps, maxRange = Vars.headless, PathClock.maxSteps, PowerNode.maxRange
+	local app = Core.app
+	Core.app = App
 	local before: { [string]: any } = {}
 	for _, field in WORLD_FIELDS do
 		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
@@ -759,6 +790,8 @@ function lib.run(name: string, scenario: Scenario): Digest
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
 	Vars.headless, PathClock.maxSteps, PowerNode.maxRange = headless, steps, maxRange
+	Core.app = app
+	posted:clear()
 	for _, field in WORLD_FIELDS do
 		(Vars :: any)[field] = before[field]
 	end
@@ -903,11 +936,11 @@ function lib.compare(
 			table.insert(problems, text)
 		end
 	end
-	local own = scenario.tolerances or {}
+	local ofScenario = scenario.tolerances or {}
 	local function tolerance(path: string): Tolerance?
 		local at: string? = path
 		while at do
-			local found = own[at] or tolerances[at]
+			local found = ofScenario[at] or tolerances[at]
 			if found then
 				return found
 			end

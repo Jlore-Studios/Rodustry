@@ -173,13 +173,13 @@ local function step(value: any, part: string): any
 		end
 		error(`no method {name}() in the port`, 0)
 	end
-	-- A turret's rotationField is there beside Building's rotation, which it hides in Java.
-	local hiding = value[part .. "Field"]
-	if hiding ~= nil then
-		return hiding
+	-- Its own Field name first: a part of the class under it can have the plain one (a turret's rotation is
+	-- rotationField, and every building has a rotation).
+	local field = value[part .. "Field"]
+	if field == nil then
+		field = value[part]
 	end
-	local field = value[part]
-	-- a method's name: the field that goes by it is nil
+	-- A method alone means the field that shares its name is nil.
 	return if type(field) == "function" then nil else field
 end
 
@@ -235,6 +235,19 @@ local function entities(fits: (any) -> boolean, record: (any) -> { [string]: any
 			table.insert(out, record(e))
 		end
 	end)
+	return out
+end
+
+-- Each game over of the scenario: the winning team and the update it came in. The harness fills it.
+digest.overs = {} :: { string }
+
+local function counts(map: any): { [string]: number }
+	local out = {}
+	for _, block in Vars.content:blocks() do
+		if map:get(block) ~= 0 then
+			out[block.name] = map:get(block)
+		end
+	end
 	return out
 end
 
@@ -392,6 +405,41 @@ digest.METRICS = {
 			})
 		end)
 		return out
+	end,
+	game = function()
+		local state = Vars.state
+		local cooldowns = {}
+		for _, entry in state.rules.weather do
+			table.insert(cooldowns, plain(entry.cooldown))
+		end
+		return {
+			over = table.clone(digest.overs),
+			tick = state.tick,
+			waves = state.rules.waves,
+			attackMode = state.rules.attackMode,
+			enemyUnitsDestroyed = state.stats.enemyUnitsDestroyed,
+			buildingsBuilt = state.stats.buildingsBuilt,
+			buildingsDeconstructed = state.stats.buildingsDeconstructed,
+			buildingsDestroyed = state.stats.buildingsDestroyed,
+			unitsCreated = state.stats.unitsCreated,
+			placedBlockCount = counts(state.stats.placedBlockCount),
+			destroyedBlockCount = counts(state.stats.destroyedBlockCount),
+			weatherCooldowns = cooldowns,
+		}
+	end,
+	plans = function()
+		local teams = {}
+		for _, team in Team.all do
+			local data = Vars.state.teams:getOrNull(team)
+			if data ~= nil and not data.plans:isEmpty() then
+				local out = {}
+				for _, plan in data.plans do
+					table.insert(out, `{plan.block.name} {plan.x},{plan.y} {plan.rotation}`)
+				end
+				teams[team.name] = out
+			end
+		end
+		return teams
 	end,
 	blocks = function()
 		local out = {}

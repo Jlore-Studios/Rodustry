@@ -33,7 +33,7 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
     others'. The harness counts entity ids from 0 in each scenario, so what ran before one can't change it.
 - Slice 6, `lane/payloads-06-worlds` (contains slice 5, `lane/game-04-logic`, `lane/ai-04-input` and
   `lane/entities-05-io`): the lane's last parity scenarios, `payload-exit`, `repair-blocks`, `unit-assembler`,
-  `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 119 of all 123. A building that
+  `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 128 of all 132. A building that
   holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
 ## Next
