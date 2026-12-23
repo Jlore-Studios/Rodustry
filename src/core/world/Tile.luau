@@ -5,8 +5,8 @@
 -- A tile in the world grid.
 --
 -- Partial (port/status.json): the display (UI) errors "not yet ported", and so does what tells a client's renderer of a
--- change while there is no Vars.renderer (a headless game skips it). Vars.pathfinder and Vars.indexer are nil until they
--- are ported, and what only tells them of a change is skipped until then.
+-- change while there is no Vars.renderer (a headless game skips it). Vars.pathfinder and Vars.indexer are nil until
+-- Vars.initWorld() makes them, and what only tells them of a change is skipped until then.
 --
 -- Where the port differs from Java:
 -- - block, floor and overlay are both fields and methods in Java; here the fields take a Field suffix (CLAUDE.md,
@@ -124,11 +124,7 @@ local function newGraph(): any
 end
 
 local function tilesize(): number
-	local found = vars().tilesize
-	if found == nil then
-		return notPorted("Vars.tilesize")
-	end
-	return found
+	return vars().tilesize
 end
 
 function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?): Tile
@@ -710,11 +706,7 @@ function Tile.nearbyBuild(self: Tile, rotation: number): any
 end
 
 function Tile.interactable(self: Tile, team: any): boolean
-	local teams = vars().state.teams
-	if teams == nil then
-		return notPorted("Teams")
-	end
-	return teams:canInteract(team, self:team())
+	return vars().state.teams:canInteract(team, self:team())
 end
 
 function Tile.drop(self: Tile): any

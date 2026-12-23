@@ -1,11 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: formatAmount, roundAmount and formatIcons only.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: roundAmount, formatAmount, formatTime and formatIcons only.
 
 -- The game's user interface. Rodustry's own UI replaces it (src/view and the Roblox layer).
 --
--- Partial (port/status.json): only static helpers: roundAmount (Block's research costs), formatIcons (a world processor's
--- mission text) and formatAmount (the stats' amounts of items). The rest is the client's interface, which comes with Rodustry's own.
+-- Partial (port/status.json): only the static helpers. The rest is the client's interface, whose dialogs and fragments the
+-- ui lane is porting.
+local Core = require("../arc/Core")
 local Iconc = require("../gen/Iconc")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -15,33 +16,51 @@ local f32 = Num.f32
 
 local UI = {}
 
--- What an amount's unit is called. nil until the interface loads.
-UI.billions = nil :: string?
-UI.millions = nil :: string?
-UI.thousands = nil :: string?
+-- The units' letters, from the bundle: loadUnits sets them.
+UI.billions, UI.millions, UI.thousands = nil :: string?, nil :: string?, nil :: string?
 
--- A long, shortened: 12,345 as 12 thousand. Half of its range is no double, so 2^63 stands for Java's Long.MAX_VALUE.
+-- The part of upstream's init that formatAmount needs.
+function UI.loadUnits()
+	local bundle = Core.bundle :: any
+	UI.billions = bundle:get("unit.billions")
+	UI.millions = bundle:get("unit.millions")
+	UI.thousands = bundle:get("unit.thousands")
+end
+
+function UI.formatTime(ticks: number): string
+	local seconds = Num.toInt(f32(ticks / 60))
+	if seconds < 60 then
+		return string.format("0:%s%d", if seconds < 10 then "0" else "", seconds)
+	end
+
+	local minutes = Num.idiv(seconds, 60)
+	local modSec = seconds % 60
+	if minutes < 60 then
+		return string.format("%d:%02d", minutes, modSec)
+	end
+
+	return string.format("%d:%02d:%02d", Num.idiv(minutes, 60), minutes % 60, modSec)
+end
+
+-- number: a whole one. Java's is a long, whose least and greatest, 2^63 either way here, are the infinities.
 function UI.formatAmount(number: number): string
-	--prevent things like bars displaying erroneous representations of casted infinities
-	if number >= 9223372036854775808 then
+	-- Prevent things like bars displaying erroneous representations of casted infinities.
+	if number >= 0x8000000000000000 then
 		return "∞"
-	elseif number <= -9223372036854775808 then
+	elseif number <= -0x8000000000000000 then
 		return "-∞"
 	end
 
 	local mag = math.abs(number)
 	local sign = if number < 0 then "-" else ""
-	local function short(unit: number, name: string?): string
-		return `{sign}{Strings.fixed(f32(f32(mag) / unit), 1)}[gray]{name or "null"}[]`
-	end
 	if mag >= 1000000000 then
-		return short(1000000000, UI.billions)
+		return `{sign}{Strings.fixed(f32(f32(mag) / 1000000000), 1)}[gray]{UI.billions or "null"}[]`
 	elseif mag >= 1000000 then
-		return short(1000000, UI.millions)
+		return `{sign}{Strings.fixed(f32(f32(mag) / 1000000), 1)}[gray]{UI.millions or "null"}[]`
 	elseif mag >= 10000 then
-		return `{Num.idiv(number, 1000)}[gray]{UI.thousands or "null"}[]`
+		return string.format("%d[gray]%s[]", Num.idiv(number, 1000), UI.thousands or "null")
 	elseif mag >= 1000 then
-		return short(1000, UI.thousands)
+		return `{sign}{Strings.fixed(f32(f32(mag) / 1000), 1)}[gray]{UI.thousands or "null"}[]`
 	else
 		return string.format("%d", number)
 	end
@@ -66,13 +85,14 @@ function UI.roundAmount(number: number): number
 	end
 end
 
--- s with the icon font's character in place of each :name: that names one. (Upstream also looks the name up among the
--- content's icons, which a headless game has none of.)
+-- s with the icon font's character in place of each :name: that names one, or a content whose icon Fonts has loaded.
 function UI.formatIcons(s: string): string
 	if string.find(s, ":", 1, true) == nil then
 		return s
 	end
 
+	-- Required here, since Fonts' own requires need the content's, which need this module.
+	local Fonts = (require :: any)("../ui/Fonts")
 	local out: { string } = {}
 	local changed = false
 
@@ -87,6 +107,10 @@ function UI.formatIcons(s: string): string
 			local code = Iconc.codes[token]
 			if code ~= nil then
 				table.insert(out, utf8.char(code))
+				changed = true
+				checkIcon = false
+			elseif Fonts.hasUnicodeStr(token) then
+				table.insert(out, Fonts.getUnicodeStr(token))
 				changed = true
 				checkIcon = false
 			else

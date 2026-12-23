@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/Scene.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: what asks for a TextField or a Dialog answers for a scene without any.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: two overloads are renamed.
 
 -- The root of a scene graph: it passes input to its elements, keeps the keyboard, scroll and touch focus, and acts and
 -- draws them. Upstream's comments call it the stage.
@@ -15,6 +15,7 @@ local Group = require("./Group")
 local InputEvent = require("./event/InputEvent")
 local InputProcessor = require("../input/InputProcessor")
 local Num = require("../../java/Num")
+local Obj = require("../../java/Obj")
 local ObjectMap = require("../struct/ObjectMap")
 local Pool = require("../util/pooling/Pool")
 local Pools = require("../util/pooling/Pools")
@@ -145,9 +146,14 @@ function Scene.getHoverElement(self: Scene): any
 	return self.mouseOverElement
 end
 
--- Whether a text field has the keyboard. None is ported yet, so none has.
-function Scene.hasField(_self: Scene): boolean
-	return false
+-- A widget's module. It's required where it's used, since it needs this one to be there first.
+local function widget(name: string): any
+	return (require :: any)(`./ui/{name}`)
+end
+
+-- Whether a text field has the keyboard.
+function Scene.hasField(self: Scene): boolean
+	return Obj.instanceOf(self:getKeyboardFocus(), widget("TextField"))
 end
 
 -- hasMouse(): whether the mouse is over an element. hasMouse(x, y): whether that position is.
@@ -158,9 +164,17 @@ function Scene.hasMouse(self: Scene, mousex: number?, mousey: number?): boolean
 	return self:hit(mousex, mousey, true) ~= nil
 end
 
--- Whether a dialog, or something in one, has the focus. None is ported yet, so none has.
-function Scene.hasDialog(_self: Scene): boolean
-	return false
+-- Whether a dialog has the scroll focus, or a dialog, or something in one, the keyboard's.
+function Scene.hasDialog(self: Scene): boolean
+	local Dialog = widget("Dialog")
+	local focus = self:getKeyboardFocus()
+	return Obj.instanceOf(self:getScrollFocus(), Dialog)
+		or (
+			focus ~= nil
+			and focus:isDescendantOfBoolf(function(e: any): boolean
+				return Obj.instanceOf(e, Dialog)
+			end)
+		)
 end
 
 function Scene.hasKeyboard(self: Scene): boolean
@@ -171,8 +185,14 @@ function Scene.hasScroll(self: Scene): boolean
 	return self:getScrollFocus() ~= nil
 end
 
--- The dialog with the focus. None is ported yet, so none has.
-function Scene.getDialog(_self: Scene): any
+-- The dialog with the focus, or nil.
+function Scene.getDialog(self: Scene): any
+	local Dialog = widget("Dialog")
+	if Obj.instanceOf(self:getKeyboardFocus(), Dialog) then
+		return self:getKeyboardFocus()
+	elseif Obj.instanceOf(self:getScrollFocus(), Dialog) then
+		return self:getScrollFocus()
+	end
 	return nil
 end
 

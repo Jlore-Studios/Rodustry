@@ -16,6 +16,8 @@ local drawcases = require("../../../drawcases")
 local Drawf = require("../../../../src/core/graphics/Drawf")
 local drawn = require("../../../drawn")
 local json = require("../../../../tools/json")
+local I18NBundle = require("../../../../src/core/arc/util/I18NBundle")
+local UI = require("../../../../src/core/core/UI") :: any
 local keep = require("../../../keep")
 local LiquidModule = require("../../../../src/core/world/modules/LiquidModule")
 local Lod = require("../../../../src/core/graphics/Lod")
@@ -300,7 +302,7 @@ return keep({ Core, Vars, Lod, Time }, {
 		assert.equal({ hidden.wasVisible, #told } :: { any }, { false, 0 } :: { any })
 	end,
 
-	["a building selected draws its block's overlay, and an inactive unit factory needs a font"] = function()
+	["a building selected draws its block's overlay, and an inactive unit factory's says how long it waits"] = function()
 		Vars.init()
 		local got: { any } = {}
 		local b = Building.new()
@@ -318,9 +320,24 @@ return keep({ Core, Vars, Lod, Time }, {
 		b.status = function()
 			return BlockStatus.inactiveUnitFactory
 		end
-		assert.errors(function()
-			b:drawSelect()
-		end, "not yet ported (fonts)")
+		local texts: { any } = {}
+		b.block.drawPlaceText = function(_self: any, text: string, x: number, y: number, valid: boolean)
+			table.insert(texts, { text, x, y, valid })
+		end
+		b.tile = { x = 6, y = 7 }
+		b.team = Team.crux
+		Core.bundle = I18NBundle.createEmptyBundle()
+		Core.bundle:getProperties():put("rules.unitfactoryactivation.objective", "in {0}")
+		local rules = Vars.state.rules :: any
+		rules.unitFactoryActivationDelay = 60 * 60 * 2
+		rules.teams:get(Team.crux).unitFactoryActivationDelay = 60 * 5
+		Vars.state.tick = 60 * 3
+		b:drawSelect()
+		-- 2 minutes and 5 seconds, 3 of them gone.
+		assert.equal(texts[1], { "in " .. UI.formatTime(60 * 122), 6, 7, false })
+		Vars.state.tick = 60 * 1000
+		b:drawSelect()
+		assert.equal(texts[2], { "in " .. UI.formatTime(0), 6, 7, false })
 		assert.errors(function()
 			b:drawDisabled()
 		end, "not yet ported (drawDisabled, a client's)")

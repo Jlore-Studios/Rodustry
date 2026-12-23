@@ -43,6 +43,7 @@ local Vars = require("../src/core/Vars")
 local Vec2 = require("../src/core/arc/math/geom/Vec2")
 local World = require("../src/core/core/World")
 local Writes = require("../src/core/arc/util/io/Writes")
+local acceleratorlaunch = require("./acceleratorlaunch")
 local listeners = require("../tools/listeners")
 local longhex = require("./longhex")
 
@@ -364,6 +365,10 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		current.info.importRateCache = table.create(Vars.content:items().size, 0)
 		current.info.importRateCache[named(ContentType.item, op.item).id + 1] = toFloat(op.rate)
 		Vars.state.rules.sector = current
+	elseif kind == "cursor" then
+		same("cursor", buildAt(op.x, op.y):getCursor().name, op.out)
+	elseif kind == "launch" then
+		acceleratorlaunch(op, buildAt(op.x, op.y), clock)
 	elseif kind == "sectorInfo" then
 		local info, item = Vars.state.rules.sector.info, named(ContentType.item, op.item)
 		same(`{op.item}'s timer`, toBits(info.importCooldownTimers:get(item, -1)), op.timer)
