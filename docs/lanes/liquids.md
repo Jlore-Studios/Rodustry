@@ -111,13 +111,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Needs
 
-- **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
-  `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
-- **ai**: `DesktopInput` and `MobileInput`. `Control` tells them apart by a field `desktop`.
-- **world**: the contents of `Block`'s own bars, the liquids' among them, and `BuildingComp.displayConsumption`, which calls
-  the consumers' `build`. Planet generators. `Universe.getLastLoadout` errors for a sector until its planet has a ported one.
-- **entities**: a player's team is a field (docs/ENTITY_COMPONENTS.md), and `InputHandler` reads `player.team`, but `Block`,
-  `Teams`, `FogControl`, `Placement`, `UnitType` and several blocks' drawings still call `player:team()`.
+- **ai**: `DesktopInput` and `MobileInput`. `Control` tells them apart by a field `desktop`, which becomes the class itself.
+- A host's: the pixels of a frame buffer, for a schematic's preview in a file and a picture of the map.
 
 ## Open problems
 
