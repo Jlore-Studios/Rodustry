@@ -139,6 +139,27 @@ CI splits the specs over four processes, and the split moves as specs are added,
      that builds its own bases needs the game's base parts, as a file's does. `Files.spec` takes turns between all three
      with one pack, and saves a preset's world.
 
+15. `lane/api-16-deltas`: entity snapshots as what has changed, for a player who joins with `deltas = true`.
+   - `src/net/EntityDeltas.luau`: each entity against the newest version of it that this client has confirmed, whole if there is
+     none in the last 30 snapshots. Which bytes differ is two levels of bits. It is upstream's bytes again once read, so
+     neither `NetServer` nor `NetClient` changed: `Connections.watch` notes where each entity begins as the server writes it.
+   - Measured in the server lane's full place (`tests/roblox/crowd`, 30 players, compiled as `server`, a confirmation taking
+     100 ms, nothing lost):
+
+     | | KB a second to each | sync, ms a tick | confirmations, ms a tick |
+     |---|---|---|---|
+     | 20 units besides the players, whole | 31.7 | 0.25 | |
+     | the same, deltas | 13.3 | 0.36 to 0.38 | 0.02 to 0.03 |
+     | 150 units, whole | 38.4 | 0.30 | |
+     | 150 units, deltas (before packets were shared) | 15.4 | 0.65 | 0.09 |
+
+     The sync is every twelfth tick, so there it is some 1.5 ms more. A client reads for 1 ms a second. Most players have
+     the same, so a packet is made once for them and only its number differs: that halved what the deltas cost.
+     `--!native` made a client's reading take 1.0 ms instead of 1.7.
+   - The first try named a version by its packet's number. By its snapshot's it is a byte, and packets can be shared.
+   - I had written here that `server`'s place measures 40 KB a second. It measures 28 to 29, and 37.6 at most. 40 is the limit
+     over which `roblox/server/Game` has the snapshots come less often.
+
 ## For CI: changes to `.github` I'd make
 
 `.github/` isn't this lane's to change, so these are for the coordinator. In a run, `test`, `content` and `parity` do the
@@ -166,8 +187,7 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 Of the three things in docs/API.md's "To come", this lane takes on two for v0.1.0, in this order:
 
-1. Deltas inside the snapshots' buffers. PLAN.md's M15 names them, and `server`'s place measures 40 KB a second to one player
-   in a large battle, by the coordinator's word. First a bench that says which packets those bytes are, then the delta.
+1. Deltas inside the snapshots' buffers: done, in `lane/api-16-deltas`. The Roblox layer has to turn them on ("Needs").
 2. Appearance: ids of skins and name styles, which the game carries to clients and never reads. M15 names it too, and a
    renderer outside this repository has no other way to learn them. It is small, and goes after the deltas since what it adds
    to a snapshot should be sent only when it changes.
@@ -189,6 +209,9 @@ needs two more intents, `requestAssets` and `requestWorld`: `world:join` sends s
 - `ui`: `Outbox` passes on `connectConfirm`, and `requestBlockSnapshot` with its `pos` as `{ x, y }`. `HostNet.receive` is given
   `PacketCodec.read(data, true)`, and shows an error of `handleClientReceived` as `ArcNetProvider` does.
 - `bullets`: `roblox/server` joins its players with `client = true` and sends `world:packets(id)` after each `step`.
+- `server` and `ui`, together, for the deltas: `Game`'s `join` says `deltas = true`, `HostNet` reads with a
+  `packetReader()` of its own for each session, and once for each batch it sends the `received()` intent, which `Link` lets
+  through at about five a second. `crowd.luau` reads packets by their first byte and has to know 255.
 
 ## Open problems
 
