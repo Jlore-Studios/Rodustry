@@ -1,0 +1,23 @@
+{
+  "about": "Two duos, on graphite and on silicon, against daggers that walk in from the side: targeting, rotation, ammo use and bullets.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), bullets (bullets), units (units, ai)",
+  "map": {"width": 40, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 12},
+    {"block": "duo", "x": 10, "y": 11, "ammo": {"graphite": 10}},
+    {"block": "duo", "x": 10, "y": 13, "ammo": {"silicon": 10}}
+  ],
+  "units": [
+    {"type": "dagger", "x": 36, "y": 12, "team": "crux", "rotation": 180, "ai": "GroundAI"},
+    {"type": "dagger", "x": 34, "y": 15, "team": "crux", "rotation": 180, "ai": "GroundAI"}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "unitList", "bulletList", "units", "rand"],
+  "probe": {
+    "duo": ["totalAmmo", "rotation", "reloadCounter", "target"],
+    "dagger": ["vel.x", "vel.y", "dead"],
+    "bullet": ["vel.x", "vel.y", "lifetime"]
+  }
+}

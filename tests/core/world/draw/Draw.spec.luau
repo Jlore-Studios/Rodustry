@@ -525,9 +525,6 @@ return {
 		assert.errors(function()
 			base:expectCrafter(Block.new("plainish"))
 		end, "ClassCastException")
-		assert.errors(function()
-			Blending.normal:apply()
-		end, "not yet ported (Gl)")
 	end,
 
 	["DrawMulti runs its drawers in order and gathers their icons"] = function()

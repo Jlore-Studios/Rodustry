@@ -4,6 +4,7 @@
 -- health reads as 0, as Float.isNaN does; Math.min on floats is Num.min, so NaN stays NaN as Java's does.
 
 local assert = require("../../../assert")
+local entities = require("../../../entities")
 local HealthComp = require("../../../../src/core/entities/comp/HealthComp")
 
 local function stub(health: number): any
@@ -24,7 +25,8 @@ local function stub(health: number): any
 			return true
 		end,
 	}
-	return entity
+	-- the methods call each other on the entity
+	return setmetatable(entity, { __index = HealthComp })
 end
 
 return {
@@ -44,11 +46,20 @@ return {
 	end,
 
 	["update decays the hit flash"] = function()
-		local entity = stub(50)
-		entity.hitTime = 9
-		-- Time.delta is 1: hitTime falls by 1 / hitDuration.
-		HealthComp.update(entity)
-		assert.equal(entity.hitTime, 9 - 1 / 9)
+		-- Java's own update, from 9 at a delta of 1 and then from random values (tools/extract/VectorsEntities.java)
+		local updates = entities.vectors("base").updates
+		for i, update in updates do
+			local delta, hitTime = entities.float(update[1][1]), entities.float(update[1][2])
+			if i == 1 then
+				assert.equal({ delta, hitTime }, { 1, 9 })
+			end
+			local entity = stub(50)
+			entity.hitTime = hitTime
+			entities.withDelta(delta, function()
+				HealthComp.update(entity)
+			end)
+			entities.same({ entity.hitTime }, { update[2][1] }, `update {i}`)
+		end
 	end,
 
 	["kill pins health at 0 and runs once"] = function()

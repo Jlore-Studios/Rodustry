@@ -3,28 +3,45 @@
 // own tests module and runs it there, so it starts Mindustry headless the way Mindustry's tests do. It runs every
 // scenario in RODUSTRY_SCENARIOS (parity/scenarios/*.json) in real Mindustry and writes each one's digest to
 // RODUSTRY_OUT/<name>.json, which tools/parity compares with the Luau port's digest of the same scenario.
+// parity/README.md has the format of a scenario and of a digest; tools/parity/lib.luau is the same run in the port.
 //
-// A scenario (parity/README.md has the format):
-//   map       {"width": w, "height": h, "floor": "<block name>"}: a generated map, every tile that floor
-//   rules     {"<Rules field>": value}: booleans and numbers, set on a new Rules
-//   ticks     how many updates to run; each is one logic.update() with Time.delta fixed at 1
-//   sample    a digest every this many ticks, and one at tick 0 (after logic.play())
-//   metrics   the names of the values each digest holds (METRICS below)
+// Mindustry isn't deterministic as it stands, so this holds still what isn't part of its rules:
+// - The clock. run.sh compiles a copy of Arc's Time whose nanos() and millis() read Time.nanoClock, which stands still
+//   within a frame and moves 1/60 s between them. So nothing depends on how fast this machine is.
+// - The threads. The pathfinder's, the control pathfinder's and the fog's bodies run on this thread between frames, to
+//   completion, each as often as its own update interval lets it (betweenFrames below). The physics and avoidance
+//   processes need nothing: AsyncCore's begin() and end() wait for them.
+// - Randomness. Mathf.rand is seeded for each scenario ("seed"), and entity ids start at 0.
 //
-// The digest: {"scenario": name, "samples": [{"tick": t, <metric>: value, ...}, ...]}. Floats are written with
-// Float.toString, the shortest text that reads back to the same 32-bit value.
+// Environment, for finding out why two digests differ:
+// - RODUSTRY_REVERSE=1 runs the scenarios in reverse order, to show that none depends on another.
+// - RODUSTRY_TRACE=1 also writes <name>.rand.txt: each number drawn from Mathf.rand, by tick, and the code that drew it.
 package rodustry;
 
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.mock.*;
+import arc.struct.*;
 import arc.util.*;
+import arc.util.pooling.*;
 import arc.util.serialization.*;
 import mindustry.*;
+import mindustry.ai.*;
+import mindustry.ai.types.*;
+import mindustry.content.*;
 import mindustry.core.*;
+import mindustry.ctype.*;
+import mindustry.entities.*;
+import mindustry.entities.bullet.*;
+import mindustry.entities.units.*;
 import mindustry.game.*;
+import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.net.*;
+import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
 import org.junit.jupiter.api.*;
@@ -32,6 +49,7 @@ import org.junit.jupiter.api.*;
 import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
+import java.nio.file.Path;
 import java.util.*;
 import java.util.function.*;
 
@@ -50,15 +68,57 @@ public class ParityRun{
         METRICS.put("units", () -> Groups.unit.size());
         METRICS.put("buildings", () -> Groups.build.size());
         METRICS.put("bullets", () -> Groups.bullet.size());
+        // The global random source's two seeds, in hex: equal only when both sides drew the same numbers in the same order.
+        METRICS.put("rand", () -> String.format("%016x,%016x", Mathf.rand.getState(0), Mathf.rand.getState(1)));
+        METRICS.put("cores", ParityRun::cores);
+        METRICS.put("builds", ParityRun::builds);
+        METRICS.put("unitList", ParityRun::unitList);
+        METRICS.put("bulletList", ParityRun::bulletList);
+        METRICS.put("fires", ParityRun::fires);
+        METRICS.put("puddles", ParityRun::puddles);
+        METRICS.put("weather", ParityRun::weather);
+        METRICS.put("blocks", ParityRun::blocks);
     }
+
+    /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
+    static long frame = 60L * 60 * 60 * 1000;
+    /** What the clock's next reading gives instead, once; see betweenFrames(). -1 for none. */
+    static long nextNanos = -1;
+
+    /** The scenario's units, in the order it made them, which "unit" in an action counts from 0. */
+    static final List<Unit> placed = new ArrayList<>();
+    /** What a build's, unit's or bullet's record adds, by block name, unit type name or "bullet". */
+    static final Map<String, List<String>> probes = new HashMap<>();
+
+    /** The trace of the scenario running, or null. */
+    static StringBuilder trace;
+
+    /** Mathf.rand, when it is traced: every kind of draw goes through nextLong(). */
+    static class TracedRand extends Rand{
+        @Override
+        public long nextLong(){
+            if(trace != null){
+                StackTraceElement[] stack = new Throwable().getStackTrace();
+                trace.append(' ');
+                int shown = 0;
+                for(StackTraceElement e : stack){
+                    if(e.getClassName().startsWith("arc.math.") || e.getClassName().startsWith("rodustry.ParityRun$Traced")) continue;
+                    trace.append(' ').append(e.getFileName()).append(':').append(e.getLineNumber());
+                    if(++shown == 4) break;
+                }
+                trace.append('\n');
+            }
+            return super.nextLong();
+        }
+    }
+
+    static long lastInvalidCheck, lastPathfind, lastControlPathfind;
 
     @Test
     public void run() throws Throwable{
         String scenarios = System.getenv("RODUSTRY_SCENARIOS");
         String out = System.getenv("RODUSTRY_OUT");
         if(scenarios == null || out == null) throw new IllegalStateException("set RODUSTRY_SCENARIOS and RODUSTRY_OUT");
-
-        launch();
 
         Path outDir = Paths.get(out);
         java.nio.file.Files.createDirectories(outDir);
@@ -67,13 +127,35 @@ public class ParityRun{
             stream.filter(p -> p.toString().endsWith(".json")).forEach(files::add);
         }
         Collections.sort(files);
+        if("1".equals(System.getenv("RODUSTRY_REVERSE"))) Collections.reverse(files);
         if(files.isEmpty()) throw new IllegalStateException("no scenarios in " + scenarios);
 
+        Time.nanoClock = () -> {
+            long next = nextNanos;
+            nextNanos = -1;
+            return next != -1 ? next : now();
+        };
+        launch();
+        boolean tracing = "1".equals(System.getenv("RODUSTRY_TRACE"));
+        if(tracing) Mathf.rand = new TracedRand();
+
+        StringBuilder failures = new StringBuilder();
         for(Path file : files){
             String name = file.getFileName().toString().replaceAll("\\.json$", "");
             Jval scenario = Jval.read(new String(java.nio.file.Files.readAllBytes(file), StandardCharsets.UTF_8));
-            String digest = runScenario(name, scenario);
-            java.nio.file.Files.write(outDir.resolve(name + ".json"), digest.getBytes(StandardCharsets.UTF_8));
+            try{
+                if(tracing) trace = new StringBuilder();
+                String digest = runScenario(name, scenario);
+                if(tracing) java.nio.file.Files.write(outDir.resolve(name + ".rand.txt"), trace.toString().getBytes(StandardCharsets.UTF_8));
+                java.nio.file.Files.write(outDir.resolve(name + ".json"), digest.getBytes(StandardCharsets.UTF_8));
+            }catch(Throwable t){
+                failures.append(name).append(": ").append(Strings.getStackTrace(t)).append('\n');
+            }
+        }
+        if(failures.length() > 0){
+            // Gradle keeps a test's output to itself; run.sh prints this.
+            java.nio.file.Files.write(outDir.resolve("failures.txt"), failures.toString().getBytes(StandardCharsets.UTF_8));
+            throw new RuntimeException(failures.toString());
         }
     }
 
@@ -110,7 +192,7 @@ public class ParityRun{
             }
         };
 
-        new HeadlessApplication(core, t -> {
+        Application app = new HeadlessApplication(core, t -> {
             if(!begins[0]) error[0] = t;
         });
 
@@ -118,8 +200,20 @@ public class ParityRun{
             if(error[0] != null) throw error[0];
             Thread.sleep(10);
         }
-        // Let the loop thread reach its sleep and stop.
-        Thread.sleep(100);
+        // Wait for the loop thread to reach its sleep and stop.
+        app.getMainThread().join();
+
+        // Each frame is 1/60 s, which Logic adds to state.tick.
+        Core.graphics = new MockGraphics(){
+            @Override
+            public float getDeltaTime(){
+                return 1f / 60f;
+            }
+        };
+    }
+
+    static long now(){
+        return frame * 1_000_000_000L / 60L;
     }
 
     static String runScenario(String name, Jval scenario) throws Exception{
@@ -134,72 +228,737 @@ public class ParityRun{
         }
 
         logic.reset();
-        // Each scenario starts at game time 0, whatever ran before it in this JVM.
+        // What was posted for a next frame that never came.
+        runPosted();
+        // A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to
+        // be freed.
+        Groups.updatePooling();
+        ((ObjectMap<?, ?>)field(Pools.class, "typePools").get(null)).clear();
+        // Each scenario starts at game time 0, whatever ran before it in this JVM, and an hour of clock after it, so no
+        // interval upstream measures in real time carries over.
         Time.setInternalTime(0);
         Time.setDeltaProvider(() -> 1f);
-
-        Rules rules = new Rules();
-        Jval ruleValues = scenario.get("rules");
-        if(ruleValues != null){
-            Jval.JsonMap values = ruleValues.asObject();
-            for(int i = 0; i < values.size; i++){
-                setRule(rules, values.getKeyAt(i), values.getValueAt(i));
+        frame += 60 * 60 * 60;
+        field(EntityGroup.class, "lastId").setInt(null, 0);
+        Mathf.rand.setSeed(scenario.getInt("seed", 1));
+        placed.clear();
+        probes.clear();
+        Jval probe = scenario.get("probe");
+        if(probe != null){
+            for(var entry : probe.asObject()){
+                List<String> paths = new ArrayList<>();
+                for(Jval path : entry.value.asArray()) paths.add(path.asString());
+                probes.put(entry.key, paths);
             }
         }
+
+        Rules rules = new Rules();
+        setRules(rules, scenario.get("rules"));
         state.rules = rules;
 
-        Block floor = content.block(map.getString("floor", "stone"));
-        if(!(floor instanceof Floor f)) throw new IllegalArgumentException(name + ": " + map.getString("floor", "") + " is not a floor");
-        Tiles tiles = world.resize(map.getInt("width", 0), map.getInt("height", 0));
-        world.beginMapLoad();
-        tiles.fill();
-        for(Tile tile : tiles){
-            tile.setFloor(f);
+        loadMap(name, scenario, map);
+        stopThreads();
+
+        // Configs and contents, now that every building is there to be linked to.
+        if(scenario.get("blocks") != null){
+            for(Jval b : scenario.get("blocks").asArray()) eachPlace(b, (x, y) -> fill(b, x, y));
         }
-        world.endMapLoad();
 
         logic.play();
+
+        // After play(), which empties the cores to put the loadout in.
+        if(scenario.get("cores") != null){
+            for(Jval c : scenario.get("cores").asArray()){
+                var core = team(c).core();
+                core.items.clear();
+                addItems(core, c.get("items"));
+            }
+        }
+        if(scenario.get("units") != null){
+            for(Jval u : scenario.get("units").asArray()) spawnUnit(u);
+        }
+
+        Map<Integer, List<Jval>> actions = new HashMap<>();
+        if(scenario.get("actions") != null){
+            for(Jval a : scenario.get("actions").asArray()){
+                int tick = a.getInt("tick", 0);
+                if(tick < 1 || tick > ticks) throw new IllegalArgumentException("an action at tick " + tick);
+                actions.computeIfAbsent(tick, t -> new ArrayList<>()).add(a);
+            }
+        }
 
         StringBuilder out = new StringBuilder();
         out.append("{\"scenario\": ").append(quote(name)).append(", \"samples\": [\n");
         sample(out, 0, metrics);
         for(int tick = 1; tick <= ticks; tick++){
-            logic.update();
+            if(trace != null) trace.append("tick ").append(tick).append('\n');
+            for(Jval action : actions.getOrDefault(tick, List.of())) act(action);
+            step();
             if(tick % sample == 0){
                 out.append(",\n");
                 sample(out, tick, metrics);
             }
         }
         out.append("\n]}\n");
+        stopThreads();
         return out.toString();
     }
 
-    static void setRule(Rules rules, String key, Jval value) throws Exception{
-        Field field = Rules.class.getField(key);
-        Class<?> type = field.getType();
-        if(type == boolean.class) field.setBoolean(rules, value.asBool());
-        else if(type == int.class) field.setInt(rules, value.asInt());
-        else if(type == float.class) field.setFloat(rules, value.asFloat());
-        else throw new IllegalArgumentException("rule " + key + " is a " + type.getName() + ", which scenarios can't set yet");
+    //region the frame
+
+    /** One frame, as the dedicated server's loop runs it (HeadlessApplication.mainLoop, ServerLauncher.init). */
+    static void step() throws Exception{
+        frame++;
+        runPosted();
+        Time.updateGlobal();
+        asyncCore.begin();
+        logic.update();
+        asyncCore.end();
+        betweenFrames();
     }
+
+    /** Core.app.post()'s tasks, which the application runs at the start of the next frame. */
+    static void runPosted() throws Exception{
+        ((TaskQueue)field(HeadlessApplication.class, "runnables").get(Core.app)).run();
+    }
+
+    /** Ends the threads a world load starts, before the game plays, so their bodies run only in betweenFrames(). */
+    static void stopThreads() throws Exception{
+        for(Object owner : new Object[]{pathfinder, controlPath}){
+            // The field stays set: the pathfinders start a thread only where there is none.
+            Thread thread = (Thread)field(owner.getClass(), "thread").get(owner);
+            if(thread != null && thread.isAlive()){
+                thread.interrupt();
+                thread.join();
+            }
+        }
+        // FogControl.update() starts its threads where there are none, and wakes them when there's work. These never
+        // start, so waking them does nothing.
+        field(FogControl.class, "staticFogThread").set(fogControl, new Thread());
+        field(FogControl.class, "dynamicFogThread").set(fogControl, new Thread());
+        lastPathfind = lastControlPathfind = Long.MIN_VALUE;
+        lastInvalidCheck = now();
+    }
+
+    /**
+     * One turn of each of upstream's threads. A pathfinder's run() works, sleeps its update interval and works again; an
+     * interrupted thread's sleep throws at once, and run() returns there. So one call on an interrupted thread is one
+     * turn. Pathfinder's interval is 16 ms, less than a frame: a turn each frame. ControlPathfinder's is 33 ms: a turn
+     * every second frame.
+     */
+    static void betweenFrames() throws Exception{
+        if(now() - lastPathfind >= 16_000_000L || lastPathfind == Long.MIN_VALUE){
+            lastPathfind = now();
+            Thread.currentThread().interrupt();
+            pathfinder.run();
+            Thread.interrupted();
+        }
+        if(now() - lastControlPathfind >= 33_000_000L || lastControlPathfind == Long.MIN_VALUE){
+            lastControlPathfind = now();
+            // run() keeps the time of its last check for invalid paths (one a second) in a local that starts as the
+            // clock's first reading plus a second. Reading the kept time less a second puts it back.
+            nextNanos = lastInvalidCheck - 1_000_000_000L;
+            Thread.currentThread().interrupt();
+            controlPath.run();
+            Thread.interrupted();
+            nextNanos = -1;
+            if(Time.nanosToMillis(now()) - Time.nanosToMillis(lastInvalidCheck) > 1000) lastInvalidCheck = now();
+        }
+        if(field(FogControl.class, "fog").get(fogControl) != null){
+            if(((LongSeq)field(FogControl.class, "staticEvents").get(fogControl)).size > 0){
+                method(FogControl.class, "updateStatic").invoke(fogControl);
+            }
+            if(((LongSeq)field(FogControl.class, "dynamicEvents").get(fogControl)).size > 0){
+                method(FogControl.class, "updateDynamic", Bits.class).invoke(fogControl, new Bits(256));
+            }
+        }
+    }
+
+    //endregion
+    //region the world
+
+    interface Place{
+        void get(int x, int y) throws Exception;
+    }
+
+    /** Calls `place` for each origin of a placement: "x" and "y", or every step from there to "x2" and "y2". */
+    static void eachPlace(Jval p, Place place) throws Exception{
+        int x = p.getInt("x", 0), y = p.getInt("y", 0);
+        int x2 = p.getInt("x2", x), y2 = p.getInt("y2", y);
+        int step = p.get("block") != null && !p.getString("block").equals("air") ? block(p.getString("block")).size : 1;
+        for(int ty = y; ty <= y2; ty += step){
+            for(int tx = x; tx <= x2; tx += step){
+                place.get(tx, ty);
+            }
+        }
+    }
+
+    static void loadMap(String name, Jval scenario, Jval map) throws Exception{
+        Tiles tiles = world.resize(map.getInt("width", 0), map.getInt("height", 0));
+        world.beginMapLoad();
+        tiles.fill();
+        Floor floor = block(map.getString("floor", "stone")).asFloor();
+        for(Tile tile : tiles){
+            tile.setFloor(floor);
+        }
+        if(map.get("tiles") != null){
+            for(Jval t : map.get("tiles").asArray()){
+                eachPlace(t, (x, y) -> {
+                    Tile tile = tile(x, y);
+                    if(t.get("floor") != null) tile.setFloor(block(t.getString("floor")).asFloor());
+                    if(t.get("overlay") != null) tile.setOverlay(block(t.getString("overlay")));
+                    if(t.get("block") != null) tile.setBlock(block(t.getString("block")));
+                });
+            }
+        }
+        if(scenario.get("blocks") != null){
+            for(Jval b : scenario.get("blocks").asArray()) eachPlace(b, (x, y) -> put(b, x, y));
+        }
+        world.endMapLoad();
+    }
+
+    static void put(Jval b, int x, int y){
+        tile(x, y).setBlock(block(b.getString("block")), team(b), b.getInt("rotation", 0));
+    }
+
+    /** The rest of a placement: its config, then what it holds, then fields set outright. */
+    static void fill(Jval b, int x, int y) throws Exception{
+        Building build = tile(x, y).build;
+        if(b.get("config") != null) build.configured(null, value(b.get("config")));
+        contents(build, b);
+    }
+
+    static void contents(Building build, Jval b) throws Exception{
+        addItems(build, b.get("items"));
+        if(b.get("liquids") != null){
+            for(var e : b.get("liquids").asObject()) build.liquids.add(content.liquid(e.key), e.value.asFloat());
+        }
+        if(b.get("ammo") != null){
+            // As a conveyor or a unit would hand it over, one item at a time.
+            for(var e : b.get("ammo").asObject()){
+                for(int i = 0; i < e.value.asInt(); i++) build.handleItem(build, content.item(e.key));
+            }
+        }
+        if(b.get("power") != null) build.power.status = b.get("power").asFloat();
+        if(b.get("health") != null) build.health = b.get("health").asFloat();
+        setFields(build, b.get("set"));
+    }
+
+    static void addItems(Building build, Jval items){
+        if(items == null) return;
+        for(var e : items.asObject()) build.items.add(content.item(e.key), e.value.asInt());
+    }
+
+    static void spawnUnit(Jval u) throws Exception{
+        UnitType type = unitType(u.getString("type"));
+        Unit unit = type.spawn(team(u), u.getFloat("x", 0) * tilesize, u.getFloat("y", 0) * tilesize, u.getFloat("rotation", 0));
+        placed.add(unit);
+        order(unit, u);
+    }
+
+    /** What a unit is given or told: at its spawn, or later by the "unit" action. */
+    static void order(Unit unit, Jval u) throws Exception{
+        if(u.get("health") != null) unit.health = u.get("health").asFloat();
+        if(u.get("shield") != null) unit.shield = u.get("shield").asFloat();
+        if(u.get("items") != null){
+            for(var e : u.get("items").asObject()) unit.addItem(content.item(e.key), e.value.asInt());
+        }
+        if(u.get("status") != null){
+            for(var e : u.get("status").asObject()) unit.apply(content.statusEffect(e.key), e.value.asFloat());
+        }
+        if(u.get("payload") != null){
+            for(Jval p : u.get("payload").asArray()){
+                Object v = value(p);
+                if(v instanceof UnitType t) ((Payloadc)unit).pickup(t.create(unit.team));
+                else ((Payloadc)unit).addPayload(new mindustry.world.blocks.payloads.BuildPayload((Block)v, unit.team));
+            }
+        }
+        if(u.get("plans") != null){
+            for(Jval p : u.get("plans").asArray()){
+                BuildPlan plan = p.getBool("breaking", false) ?
+                    new BuildPlan(p.getInt("x", 0), p.getInt("y", 0)) :
+                    new BuildPlan(p.getInt("x", 0), p.getInt("y", 0), p.getInt("rotation", 0), block(p.getString("block")));
+                if(p.get("config") != null) plan.config = value(p.get("config"));
+                unit.addBuild(plan);
+            }
+        }
+        if(u.get("mine") != null){
+            unit.mineTile = tile(u.get("mine").asArray().get(0).asInt(), u.get("mine").asArray().get(1).asInt());
+        }
+        if(u.get("ai") != null){
+            unit.controller((UnitController)Class.forName("mindustry.ai.types." + u.getString("ai")).getConstructor().newInstance());
+        }
+        if(u.get("command") != null || u.get("stance") != null || u.get("moveTo") != null || u.get("attack") != null){
+            CommandAI ai = (CommandAI)unit.controller();
+            if(u.get("command") != null){
+                ai.command(content.unitCommands().find(c -> c.name.equals(u.getString("command"))));
+            }
+            if(u.get("stance") != null){
+                for(Jval s : u.get("stance").asArray()){
+                    ai.setStance(content.unitStances().find(st -> st.name.equals(s.asString())));
+                }
+            }
+            if(u.get("moveTo") != null) ai.commandPosition(point(u.get("moveTo")));
+            if(u.get("attack") != null){
+                Object target = value(u.get("attack"));
+                ai.commandTarget(target instanceof Integer i ? placed.get(i) : (Teamc)target);
+            }
+        }
+        setFields(unit, u.get("set"));
+    }
+
+    /** One of a scenario's "actions", before its tick's update. */
+    static void act(Jval a) throws Exception{
+        String kind = a.getString("do", "");
+        switch(kind){
+            case "place" -> {
+                eachPlace(a, (x, y) -> put(a, x, y));
+                eachPlace(a, (x, y) -> fill(a, x, y));
+            }
+            case "remove" -> eachPlace(a, (x, y) -> tile(x, y).remove());
+            case "tile" -> {
+                Tile tile = tile(a.getInt("x", 0), a.getInt("y", 0));
+                if(a.get("floor") != null) tile.setFloor(block(a.getString("floor")).asFloor());
+                if(a.get("overlay") != null) tile.setOverlay(block(a.getString("overlay")));
+            }
+            case "config" -> build(a).configured(null, a.get("config") == null ? null : value(a.get("config")));
+            case "build" -> contents(build(a), a);
+            case "damage" -> build(a).damage(a.getFloat("amount", 0));
+            case "kill" -> build(a).kill();
+            case "rotate" -> {
+                Building b = build(a);
+                b.rotation = a.getInt("rotation", 0);
+                b.updateProximity();
+            }
+            case "spawn" -> spawnUnit(a);
+            case "unit" -> order(placed.get(a.getInt("unit", 0)), a);
+            case "damageUnit" -> placed.get(a.getInt("unit", 0)).damage(a.getFloat("amount", 0));
+            case "killUnit" -> placed.get(a.getInt("unit", 0)).kill();
+            case "rules" -> setRules(state.rules, a.get("rules"));
+            case "runWave" -> logic.runWave();
+            case "bullet" -> content.bullet(a.getInt("bullet", 0)).create(null, team(a), a.getFloat("x", 0) * tilesize,
+                a.getFloat("y", 0) * tilesize, a.getFloat("rotation", 0));
+            case "areaDamage" -> Damage.damage(a.get("team") == null ? null : team(a), a.getFloat("x", 0) * tilesize,
+                a.getFloat("y", 0) * tilesize, a.getFloat("radius", 0) * tilesize, a.getFloat("amount", 0), a.getBool("complete", false));
+            case "lightning" -> Lightning.create(team(a), arc.graphics.Color.white, a.getFloat("amount", 0),
+                a.getFloat("x", 0) * tilesize, a.getFloat("y", 0) * tilesize, a.getFloat("rotation", 0), a.getInt("length", 10));
+            case "explosion" -> Damage.dynamicExplosion(a.getFloat("x", 0) * tilesize, a.getFloat("y", 0) * tilesize,
+                a.getFloat("flammability", 0), a.getFloat("explosiveness", 0), a.getFloat("power", 0),
+                a.getFloat("radius", 0) * tilesize, true);
+            case "fire" -> Fires.create(tile(a.getInt("x", 0), a.getInt("y", 0)));
+            case "puddle" -> Puddles.deposit(tile(a.getInt("x", 0), a.getInt("y", 0)), content.liquid(a.getString("liquid")), a.getFloat("amount", 0));
+            case "weather" -> content.weathers().find(w -> w.name.equals(a.getString("weather")))
+                .create(a.getFloat("intensity", 1), a.getFloat("duration", 600));
+            default -> throw new IllegalArgumentException("unknown action \"" + kind + "\"");
+        }
+    }
+
+    static Tile tile(int x, int y){
+        Tile tile = world.tile(x, y);
+        if(tile == null) throw new IllegalArgumentException("no tile at " + x + "," + y);
+        return tile;
+    }
+
+    static Building build(Jval a){
+        Building build = tile(a.getInt("x", 0), a.getInt("y", 0)).build;
+        if(build == null) throw new IllegalArgumentException("no building at " + a.getInt("x", 0) + "," + a.getInt("y", 0));
+        return build;
+    }
+
+    static Block block(String name){
+        Block block = content.block(name);
+        if(block == null) throw new IllegalArgumentException("no block " + name);
+        return block;
+    }
+
+    static UnitType unitType(String name){
+        UnitType type = content.unit(name);
+        if(type == null) throw new IllegalArgumentException("no unit type " + name);
+        return type;
+    }
+
+    static Team team(Jval p){
+        return team(p.getString("team", "sharded"));
+    }
+
+    static Team team(String name){
+        for(Team team : Team.all) if(team.name.equals(name)) return team;
+        throw new IllegalArgumentException("no team " + name);
+    }
+
+    /** A position in tiles, as world units. */
+    static Vec2 point(Jval p){
+        return new Vec2(p.asArray().get(0).asFloat() * tilesize, p.asArray().get(1).asFloat() * tilesize);
+    }
+
+    /** A config or a field's value: a plain one as it is, or an object naming what it is. */
+    static Object value(Jval v){
+        if(v.isNull()) return null;
+        if(v.isBoolean()) return v.asBool();
+        if(v.isString()) return v.asString();
+        if(v.isNumber()) return v.asInt();
+        var e = v.asObject().iterator().next();
+        return switch(e.key){
+            case "item" -> content.item(e.value.asString());
+            case "liquid" -> content.liquid(e.value.asString());
+            case "block" -> block(e.value.asString());
+            case "unit" -> unitType(e.value.asString());
+            case "command" -> content.unitCommands().find(c -> c.name.equals(e.value.asString()));
+            case "team" -> team(e.value.asString());
+            case "float" -> e.value.asFloat();
+            case "build" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build;
+            case "point" -> new Point2(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
+            case "pos" -> Point2.pack(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
+            case "ints" -> {
+                int[] ints = new int[e.value.asArray().size];
+                for(int i = 0; i < ints.length; i++) ints[i] = e.value.asArray().get(i).asInt();
+                yield ints;
+            }
+            case "points" -> {
+                Point2[] points = new Point2[e.value.asArray().size];
+                for(int i = 0; i < points.length; i++){
+                    var p = e.value.asArray().get(i).asArray();
+                    points[i] = new Point2(p.get(0).asInt(), p.get(1).asInt());
+                }
+                yield points;
+            }
+            default -> throw new IllegalArgumentException("unknown kind of value \"" + e.key + "\"");
+        };
+    }
+
+    //endregion
+    //region rules and fields
+
+    static void setRules(Rules rules, Jval values) throws Exception{
+        if(values == null) return;
+        for(var e : values.asObject()){
+            switch(e.key){
+                case "teams" -> {
+                    for(var t : e.value.asObject()) setFields(rules.teams.get(team(t.key)), t.value);
+                }
+                case "spawns" -> {
+                    rules.spawns = new Seq<>();
+                    for(Jval s : e.value.asArray()){
+                        SpawnGroup group = new SpawnGroup(unitType(s.getString("type")));
+                        setFields(group, s, "type");
+                        rules.spawns.add(group);
+                    }
+                }
+                case "loadout" -> {
+                    rules.loadout = new Seq<>();
+                    for(var i : e.value.asObject()) rules.loadout.add(new ItemStack(content.item(i.key), i.value.asInt()));
+                }
+                default -> setField(rules, e.key, e.value);
+            }
+        }
+    }
+
+    static void setFields(Object target, Jval values, String... skip) throws Exception{
+        if(values == null) return;
+        for(var e : values.asObject()){
+            if(!Arrays.asList(skip).contains(e.key)) setField(target, e.key, e.value);
+        }
+    }
+
+    static void setField(Object target, String key, Jval value) throws Exception{
+        Field field = field(target.getClass(), key);
+        Class<?> type = field.getType();
+        if(type == boolean.class) field.setBoolean(target, value.asBool());
+        else if(type == int.class) field.setInt(target, value.asInt());
+        else if(type == float.class) field.setFloat(target, value.asFloat());
+        else field.set(target, value(value));
+    }
+
+    static Field field(Class<?> type, String name){
+        for(Class<?> c = type; c != null; c = c.getSuperclass()){
+            try{
+                Field field = c.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            }catch(NoSuchFieldException ignored){
+            }
+        }
+        throw new IllegalArgumentException(type.getName() + " has no field " + name);
+    }
+
+    static Method method(Class<?> type, String name, Class<?>... args){
+        for(Class<?> c = type; c != null; c = c.getSuperclass()){
+            try{
+                Method method = c.getDeclaredMethod(name, args);
+                method.setAccessible(true);
+                return method;
+            }catch(NoSuchMethodException ignored){
+            }
+        }
+        // A default method of an interface.
+        try{
+            return type.getMethod(name, args);
+        }catch(NoSuchMethodException e){
+            throw new IllegalArgumentException(type.getName() + " has no method " + name);
+        }
+    }
+
+    //endregion
+    //region the digest
 
     static void sample(StringBuilder out, int tick, List<String> metrics){
         out.append("{\"tick\": ").append(tick);
         for(String metric : metrics){
-            out.append(", ").append(quote(metric)).append(": ").append(json(METRICS.get(metric).get()));
+            out.append(", ").append(quote(metric)).append(": ");
+            Object value = METRICS.get(metric).get();
+            if(value instanceof List<?> records){
+                // A record to a line, so a changed digest's diff can be read.
+                out.append('[');
+                for(int i = 0; i < records.size(); i++){
+                    out.append(i == 0 ? "\n  " : ",\n  ");
+                    json(out, records.get(i));
+                }
+                out.append(']');
+            }else{
+                json(out, value);
+            }
         }
         out.append('}');
     }
 
-    static String json(Object v){
-        if(v instanceof Float f){
-            if(f.isNaN() || f.isInfinite()) throw new IllegalStateException("metric is " + f);
-            return Float.toString(f);
+    /** Each team's core items, by team name: what its cores share. */
+    static Object cores(){
+        Map<String, Object> teams = new TreeMap<>();
+        for(TeamData data : state.teams.getActive()){
+            if(data.hasCore()) teams.put(data.team.name, items(data.core()));
         }
-        return String.valueOf(v);
+        return teams;
+    }
+
+    static Map<String, Object> items(Building build){
+        Map<String, Object> items = new LinkedHashMap<>();
+        build.items.each((item, amount) -> {
+            if(amount != 0) items.put(item.name, amount);
+        });
+        return items;
+    }
+
+    /** Every building, by the position of its center tile: its state, then the scenario's probes of its block. */
+    static Object builds(){
+        List<Building> builds = new ArrayList<>();
+        Groups.build.each(builds::add);
+        builds.sort(Comparator.<Building>comparingInt(b -> b.tile.y).thenComparingInt(b -> b.tile.x));
+        List<Object> out = new ArrayList<>();
+        for(Building build : builds){
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("at", at(build.tile));
+            r.put("block", build.block.name);
+            r.put("team", build.team.name);
+            r.put("rotation", build.rotation);
+            r.put("health", build.health);
+            r.put("efficiency", build.efficiency);
+            if(build.items != null) r.put("items", items(build));
+            if(build.liquids != null){
+                Map<String, Object> liquids = new LinkedHashMap<>();
+                for(Liquid liquid : content.liquids()){
+                    if(build.liquids.get(liquid) != 0) liquids.put(liquid.name, build.liquids.get(liquid));
+                }
+                r.put("liquids", liquids);
+            }
+            if(build.power != null) r.put("power", build.power.status);
+            probe(r, build.block.name, build);
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** Every unit, in the unit group's order. */
+    static Object unitList(){
+        List<Object> out = new ArrayList<>();
+        for(Unit unit : Groups.unit){
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("type", unit.type.name);
+            r.put("team", unit.team.name);
+            r.put("x", unit.x);
+            r.put("y", unit.y);
+            r.put("rotation", unit.rotation);
+            r.put("health", unit.health);
+            r.put("shield", unit.shield);
+            r.put("elevation", unit.elevation);
+            if(unit.stack.amount > 0) r.put("stack", Map.of(unit.stack.item.name, unit.stack.amount));
+            probe(r, unit.type.name, unit);
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** Every bullet, in the bullet group's order. */
+    static Object bulletList(){
+        List<Object> out = new ArrayList<>();
+        for(Bullet bullet : Groups.bullet){
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("type", (int)bullet.type.id);
+            r.put("team", bullet.team.name);
+            r.put("x", bullet.x);
+            r.put("y", bullet.y);
+            r.put("rotation", bullet.rotation());
+            r.put("time", bullet.time);
+            r.put("damage", bullet.damage);
+            probe(r, "bullet", bullet);
+            out.add(r);
+        }
+        return out;
+    }
+
+    static Object fires(){
+        List<Object> out = new ArrayList<>();
+        for(Entityc e : Groups.all){
+            if(e instanceof Fire fire){
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("at", at(fire.tile));
+                r.put("time", fire.time);
+                r.put("lifetime", fire.lifetime);
+                probe(r, "fire", fire);
+                out.add(r);
+            }
+        }
+        return out;
+    }
+
+    static Object puddles(){
+        List<Object> out = new ArrayList<>();
+        for(Entityc e : Groups.all){
+            if(e instanceof Puddle puddle){
+                Map<String, Object> r = new LinkedHashMap<>();
+                r.put("at", at(puddle.tile));
+                r.put("liquid", puddle.liquid.name);
+                r.put("amount", puddle.amount);
+                probe(r, "puddle", puddle);
+                out.add(r);
+            }
+        }
+        return out;
+    }
+
+    static Object weather(){
+        List<Object> out = new ArrayList<>();
+        for(WeatherState w : Groups.weather){
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("weather", w.weather.name);
+            r.put("intensity", w.intensity);
+            r.put("opacity", w.opacity);
+            r.put("life", w.life);
+            r.put("effectTimer", w.effectTimer);
+            r.put("windX", w.windVector.x);
+            r.put("windY", w.windVector.y);
+            out.add(r);
+        }
+        return out;
+    }
+
+    /** Every tile that holds a block without a building (a boulder, a wall), by position. */
+    static Object blocks(){
+        Map<String, Object> out = new LinkedHashMap<>();
+        for(Tile tile : world.tiles){
+            if(tile.build == null && tile.block() != Blocks.air) out.put(at(tile), tile.block().name);
+        }
+        return out;
+    }
+
+    /**
+     * Adds the scenario's probes for `key` to a record. A probe is a path of fields and methods without parameters:
+     * "progress", "warmup()", "power.graph.getSatisfaction()". Its value is null where the path meets a null.
+     */
+    static void probe(Map<String, Object> record, String key, Object target){
+        for(String path : probes.getOrDefault(key, List.of())){
+            Object value = target;
+            for(String part : path.split("\\.")){
+                if(value == null) break;
+                try{
+                    value = part.endsWith("()") ?
+                        method(value.getClass(), part.substring(0, part.length() - 2)).invoke(value) :
+                        field(value.getClass(), part).get(value);
+                }catch(ReflectiveOperationException e){
+                    throw new RuntimeException("probe " + path + " of " + key, e);
+                }
+            }
+            record.put(path, value);
+        }
+    }
+
+    static String at(Tile tile){
+        return tile.x + "," + tile.y;
+    }
+
+    static void json(StringBuilder out, Object v){
+        if(v == null || v instanceof Boolean || v instanceof Integer || v instanceof Long || v instanceof Short || v instanceof Byte){
+            out.append(v);
+        }else if(v instanceof Float f){
+            // Not numbers in JSON.
+            if(f.isNaN() || f.isInfinite()) out.append(quote(f.toString()));
+            // Float.toString is the shortest text that reads back to the same 32-bit value.
+            else out.append(f);
+        }else if(v instanceof Double d){
+            out.append(d);
+        }else if(v instanceof String s){
+            out.append(quote(s));
+        }else if(v instanceof Map<?, ?> map){
+            out.append('{');
+            boolean first = true;
+            for(var e : map.entrySet()){
+                if(!first) out.append(", ");
+                first = false;
+                out.append(quote((String)e.getKey())).append(": ");
+                json(out, e.getValue());
+            }
+            out.append('}');
+        }else if(v instanceof Building b){
+            out.append(quote(b.block.name + "@" + at(b.tile)));
+        }else if(v instanceof Tile t){
+            out.append(quote(at(t)));
+        }else if(v instanceof Unit u){
+            out.append(quote(u.type.name));
+        }else if(v instanceof MappableContent c){
+            out.append(quote(c.name));
+        }else if(v instanceof Content c){
+            out.append(c.id);
+        }else if(v instanceof Team t){
+            out.append(quote(t.name));
+        }else if(v instanceof Enum<?> e){
+            out.append(quote(e.name()));
+        }else if(v instanceof Point2 p){
+            list(out, List.of(p.x, p.y));
+        }else if(v instanceof ItemStack s){
+            list(out, Arrays.asList(s.item, s.amount));
+        }else if(v instanceof Position p){
+            list(out, List.of(p.getX(), p.getY()));
+        }else if(v instanceof IntSeq s){
+            json(out, s.toArray());
+        }else if(v instanceof FloatSeq s){
+            json(out, s.toArray());
+        }else if(v instanceof Iterable<?> i){
+            list(out, i);
+        }else if(v.getClass().isArray()){
+            List<Object> values = new ArrayList<>();
+            for(int i = 0; i < Array.getLength(v); i++) values.add(Array.get(v, i));
+            list(out, values);
+        }else{
+            // An object a digest has no form for (a payload, a controller): that there is one, and its class to read.
+            Class<?> type = v.getClass();
+            while(type.isAnonymousClass()) type = type.getSuperclass();
+            out.append("{\"class\": ").append(quote(type.getSimpleName())).append('}');
+        }
+    }
+
+    static void list(StringBuilder out, Iterable<?> values){
+        out.append('[');
+        boolean first = true;
+        for(Object value : values){
+            if(!first) out.append(", ");
+            first = false;
+            json(out, value);
+        }
+        out.append(']');
     }
 
     static String quote(String s){
-        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"";
     }
+
+    //endregion
 }
