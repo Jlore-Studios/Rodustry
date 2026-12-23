@@ -7,8 +7,9 @@
 local fs = require("@lune/fs")
 local assert = require("../../assert")
 local drawn = require("../../drawn")
+local editing = require("../../editing")
 local json = require("../../../tools/json")
-local tiletext = require("../../tiletext")
+local Application = require("../../../src/core/arc/Application")
 local Binding = require("../../../src/core/input/Binding")
 local Core = require("../../../src/core/arc/Core")
 local EditorTool = require("../../../src/core/editor/EditorTool")
@@ -42,8 +43,8 @@ tests["the scale is Java's"] = function()
 		for i, case in vectors.scales do
 			local kind, density, addition, product, amount, scaled, scale = table.unpack(case)
 			local host = MockApplication.new()
-			host.getType = function(): any
-				return host.ApplicationType[kind]
+			function host.getType(): any
+				return Application.ApplicationType[kind]
 			end
 			Core.app = host
 			Core.graphics = MockGraphics.new()
@@ -116,27 +117,16 @@ local function element(parent: any?): any
 	}
 end
 
-local content: any = nil
-
-local function withContent(fn: () -> ())
-	if content == nil or Vars.content ~= content then
-		Vars.init()
-		content = Vars.content
-		content:createBaseContent()
-		content:init()
-	end
-	local old = { Core.batch, Core.camera, Core.atlas, Core.input, Core.scene, Core.app, Vars.ui, Vars.editor, Time.delta }
-	local world = Vars.world
+-- Runs fn, then puts back what it set.
+local function keeping(fn: () -> ())
+	local core = { Core.batch, Core.camera, Core.atlas, Core.input, Core.scene, Core.app } :: { any }
+	local ui, delta = Vars.ui, Time.delta
 	local ok, err = pcall(fn)
 	Core.batch, Core.camera, Core.atlas, Core.input, Core.scene, Core.app =
-		old[1], old[2], old[3], old[4], old[5], old[6]
-	Vars.ui, Vars.editor, Time.delta = old[7], old[8], old[9]
-	Vars.world = world
+		core[1], core[2], core[3], core[4], core[5], core[6]
+	Vars.ui, Time.delta = ui, delta
 	Vars.mobile = false
 	Scl.setProduct(1)
-	for _, tool in EditorTool.all do
-		tool.mode = -1
-	end
 	if not ok then
 		error(err, 0)
 	end
@@ -203,13 +193,12 @@ local PLACES = { "lastx", "lasty", "startx", "starty" }
 
 for m, case in vectors.views do
 	tests[`clicks, drags, keys and drawing: view {m}`] = function()
-		withContent(function()
+		keeping(function()
 			local list = drawn.setup()
 			Core.input = MockInput.new()
 			Core.app = MockApplication.new()
 			Vars.mobile = case.mobile
 			Scl.setProduct(float(case.scale))
-			Mathf.rand:setSeed(m - 1)
 
 			local dialog: any = {}
 			local ui: any = { editor = dialog, consolefrag = {}, resets = 0, dialogShown = true, consoleShown = false }
@@ -242,9 +231,10 @@ for m, case in vectors.views do
 			end
 			Core.scene = scene
 
-			local editor = MapEditor.new()
-			Vars.editor = editor
-			tiletext.withRenderer(function()
+			editing.within(function()
+				Mathf.rand:setSeed(m - 1)
+				local editor = MapEditor.new()
+				Vars.editor = editor
 				local maps: { { number } } = {}
 				editor.renderer.draw = function(_: any, x: number, y: number, width: number, height: number)
 					table.insert(maps, { x, y, width, height })
@@ -253,7 +243,12 @@ for m, case in vectors.views do
 
 				local view = MapView.new()
 				assert.equal(getmetatable(Core.input:getInputProcessors():first()), GestureDetector)
-				view:setBounds(float(case.bounds[1]), float(case.bounds[2]), float(case.bounds[3]), float(case.bounds[4]))
+				view:setBounds(
+					float(case.bounds[1]),
+					float(case.bounds[2]),
+					float(case.bounds[3]),
+					float(case.bounds[4])
+				)
 
 				for i, step in case.steps do
 					local words = {}
@@ -265,7 +260,7 @@ for m, case in vectors.views do
 					if not ok then
 						error(`{label}: {err}`, 0)
 					end
-					assert.equal(Obj.hashCode(tiletext.world()), step.map, `{label}: the map`)
+					assert.equal(Obj.hashCode(editing.world()), step.map, `{label}: the map`)
 
 					local at = step.at
 					local p = view:project(float(at[1]), float(at[2]))
@@ -276,7 +271,7 @@ for m, case in vectors.views do
 					assert.equal(bits(v.y), at[6], `{label}: unproject's y`)
 
 					if step.picture ~= nil then
-						list:clear()
+						list:begin()
 						table.clear(maps)
 						view:draw()
 						assert.equal(#maps, #step.picture.maps, `{label}: the map's own picture`)

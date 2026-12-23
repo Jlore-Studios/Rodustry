@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/Vars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the game state and the content loader so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the globals the ported systems use.
 
 -- The game's globals. Upstream keeps them as static fields that Vars.init() and the launcher fill in; here they are
 -- this module's fields, which a host (and each test) sets up the same way.
@@ -47,6 +47,12 @@ Vars.headless = false
 -- until a host with touch controls says so.
 Vars.mobile = false
 Vars.android = false
+
+-- Whether lights are drawn.
+Vars.enableLight = true
+
+-- What draws the game. Upstream's launcher makes it on a client; nil wherever there is no view, which draws nothing.
+Vars.renderer = nil :: any
 
 -- The off-map tile a carried building sits on (Payload's read, BuildPayload). Upstream makes it on the
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
