@@ -27,6 +27,32 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 - Slice 2 also seeds the rolls of `ConsumeItems.spec`'s `ConsumeItemExplode` case, which passed or failed by the order the
   specs ran in.
 
+## Handover, 2026-12-23
+
+Pushed for the session that takes this lane over. Nothing else is unpushed.
+
+- **The worlds have run, but only in a local merge that was never pushed:** this branch, `lane/world-02-building-behavior`
+  at 8618860, `lane/distribution-03-storage` and `lane/bullets-02-damage`, plus the patches below. There `conduits`,
+  `liquid-routers`, `pumps`, `extractors`, `conduit-leaks`, `liquid-mixing` and `liquid-bridges` agreed with Java,
+  `rand` included, with no change to this lane's code. Run them again on the real merge before `settle`.
+- `liquid-reactions` doesn't pass: a conduit burns up, which needs `onDestroyed`, `splashLiquid` and flying fireballs.
+  `liquid-mixing` is the same world stopped before that.
+- `liquids-bridge.patch`, beside this file, is `LiquidBridgeBuild`, whole. Apply it with
+  `git apply docs/lanes/liquids-bridge.patch` once `ItemBridge.ItemBridgeBuild` is in the tree, and delete it. Without
+  that class the module can't load, so it isn't applied here.
+- What the local merge patched, all outside this lane:
+  - `BuildingComp.recache` errored when headless. Java's does nothing then, and `ConduitBuild.onProximityUpdate` calls
+    it. The world lane hasn't been told: the message was never sent.
+  - `tools/parity/lib.luau` didn't set `Vars.headless = true`, as `ParityRun` does.
+  - `Logic.update` didn't call `Groups.updatePooling()` or update the groups. Without the pooling, only `rand` differs.
+  - `moveLiquidForward`'s leak wasn't connected to `Puddles.deposit`, and `PowerSourceBuild` and `WallBuild` were missing.
+- Asked by the coordinator on pull request 75, **not done**:
+  - `conduits`, `extractors` and `pumps` clash with the api lane's on `main`: keep the api lane's, and rename this lane's
+    where they check something more. `main` also has `conduits-mix`, `bridge-conduits` and `bridge-conduit-reinforced`,
+    to compare with `liquid-mixing` and `liquid-bridges`.
+  - Merge `train/1223-0325`, take its `ProductionBuildings.spec` with the `ConduitBuild` case working, run Loop 2, take
+    `pending` off what passes, and push once without the skip tag.
+
 ## Decisions
 
 - `SolidPumpBuild` has two warmups, as in Java: its own `warmup` field hides `PumpBuild`'s. Here the first is
