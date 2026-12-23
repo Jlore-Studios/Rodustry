@@ -137,9 +137,6 @@ Vars.maxPingTextLength = 40
 -- How far a player reaches to give and take items, in world units. Java's constant 220f.
 Vars.itemTransferRange = 220
 
--- Whether to draw avoidance fields.
-Vars.debugDrawAvoidance = false
-
 -- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
 Vars.unitCollisionRadiusScale = 0.6000000238418579
 

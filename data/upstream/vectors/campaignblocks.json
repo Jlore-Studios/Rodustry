@@ -21,6 +21,7 @@
 {"op": "accepts", "x": 24, "y": 6, "kind": "item", "name": "lead", "out": false},
 {"op": "accepts", "x": 12, "y": 24, "kind": "item", "name": "silicon", "out": true},
 {"op": "accepts", "x": 12, "y": 24, "kind": "item", "name": "sand", "out": false},
+{"op": "cursor", "x": 6, "y": 6, "out": "arrow"},
 {"op": "config", "x": 24, "y": 6, "value": {"item": "lead"}},
 {"op": "config", "x": 34, "y": 6, "value": {"item": "lead"}},
 {"op": "liquid", "x": 34, "y": 6, "liquid": "water", "amount": 1161527296},
