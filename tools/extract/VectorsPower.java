@@ -1845,8 +1845,8 @@ public class VectorsPower{
 
     // Drawing, in powerdraws.json, which tests/powerdraws.luau replays: worlds as in powerworld.json, with more ops, on
     // upstream's own sprites (the view lane's data/upstream/sprites.json). Core.batch writes down every call that reaches
-    // it, as VectorsView.java's does (tests/drawn.luau says how to read it). What a call drew is [sprites, the color and
-    // the layer it leaves, the sprites of the lights it added].
+    // it, as VectorsView.java's does (tests/drawn.luau says how to read it). What a call drew is [sprites, the color, the
+    // layer and the blending it leaves, the sprites of the lights it added].
     //
     //   look: the lasers' opacity, how far the camera is zoomed out (Lod's alphas), the clock and its delta.
     //   flame: a drawer with a light of its own for a block. paused: whether the game is.
@@ -1918,9 +1918,9 @@ public class VectorsPower{
             return text;
         }
 
-        /** What was drawn since the last call, then the color and the layer that are set. */
+        /** What was drawn since the last call, then the color, the layer and the blending that are set. */
         String take(){
-            String text = commands() + ", " + bits(colorPacked) + ", " + f(Draw.z());
+            String text = commands() + ", " + bits(colorPacked) + ", " + f(Draw.z()) + ", " + blend();
             return text;
         }
     }
@@ -2221,9 +2221,11 @@ public class VectorsPower{
             s.put("test-consumer", 9, 8);
             s.put("power-node", 5, 20, 0, Team.crux);
             s.put("battery", 9, 21, 0, Team.crux);
+            s.put("battery", 5, 0);
             s.link(5, 5, 10, 5);
             s.link(5, 5, 7, 10);
             s.link(5, 5, 3, 8);
+            s.link(5, 5, 5, 0);
             s.link(7, 10, 12, 9);
             s.link(7, 10, 9, 8);
             s.link(20, 10, 34, 20);
@@ -2258,8 +2260,17 @@ public class VectorsPower{
             // what a node is linked to goes, or moves out of its reach
             s.remove(10, 5);
             s.blockField("surge-tower", "laserRange", 3);
+            s.blockField("surge-tower", "drawRange", 0);
             s.draw("draw");
             s.draw("drawConfigure");
+            // nodes with more links than they may have still show them
+            for(String name : new String[]{"power-node", "power-node-large"}) s.blockField(name, "maxNodes", 1);
+            for(int range = 0; range < 2; range++){
+                s.blockField("power-node", "drawRange", range);
+                s.blockField("power-node-large", "drawRange", range);
+                s.draw("draw");
+                s.draw("drawConfigure");
+            }
             out.add(s.end());
 
             // What a node or a consumer would link to where it is held.

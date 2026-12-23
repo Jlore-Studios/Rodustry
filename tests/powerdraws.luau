@@ -95,7 +95,7 @@ local function start()
 	Core.batch:begin()
 end
 
--- What was drawn since start(), and the lights it added, against Java's four entries from the one at `from`.
+-- What was drawn since start(), and the lights it added, against Java's five entries from the one at `from`.
 local function take(want: { any }, from: number, where: string)
 	local function same(what: string, commands: any)
 		local difference = drawn.difference(Core.batch, commands)
@@ -108,9 +108,13 @@ local function take(want: { any }, from: number, where: string)
 	if color ~= want[from + 1] or z ~= Num.f32(want[from + 2]) then
 		error(`{where}: leaves the color {color} and the layer {z}, not {want[from + 1]} and {want[from + 2]}`, 0)
 	end
+	local blending = drawn.blendName(Draw.getBlend())
+	if blending ~= want[from + 3] then
+		error(`{where}: leaves the blending {blending}, not {want[from + 3]}`, 0)
+	end
 	Core.batch:begin()
 	drawn.lights()
-	same(", its lights", want[from + 3])
+	same(", its lights", want[from + 4])
 	Vars.renderer = nil
 end
 
