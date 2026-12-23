@@ -1,32 +1,40 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/EditorRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no draw; a chunk is a list.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: no shader or scissor of Gl's: steps for the host.
 -- Keeps what the editor's changes make out of date: tiles of the floor, which Vars.renderer's floor renderer redraws,
--- and chunks of buildings and props, in recacheChunks. With no Vars.renderer, a headless game (Vars.headless) skips the
--- floor's part, and any other errors.
+-- and chunks of buildings and props, in recacheChunks. With no Vars.renderer, a headless game (Vars.headless) keeps
+-- nothing to draw, and any other errors.
 --
--- A chunk is a list of its sprites in the order they are drawn, where Java has a mesh of them (EditorSpriteCache), or nil
--- if it has none. A sprite is its block's icon, centered on x and y in world units, turned by rotation degrees; with a
--- team, the block-border sprite goes over it, its corner on the icon's bottom left one, in the team's color.
---
--- Partial (port/status.json): draw errors. What it does to the chunks before it draws them is updateChunks.
+-- The translation:
+--   - chunks is one array: chunk (x, y) is chunks[x + y * chunksX], an EditorSpriteCache, or nil if it has nothing.
+--   - The kept lists of the floor and of the chunks are drawn where the batch's projection says, so draw sets it to the
+--     camera's before them. Upstream gives the camera's to its shaders.
+--   - Gl's scissor test, off and on again around the shadows, is ScissorStack's step.
 local Blocks = require("../content/Blocks")
 local CacheLayer = require("../graphics/CacheLayer")
+local Color = require("../arc/graphics/Color")
+local Core = require("../arc/Core")
+local Draw = require("../arc/graphics/g2d/Draw") :: any
+local EditorSpriteCache = require("./EditorSpriteCache")
 local IntSet = require("../arc/struct/IntSet")
 local Num = require("../java/Num")
 local Point2 = require("../arc/math/geom/Point2")
+local ScissorStack = require("../arc/graphics/g2d/ScissorStack")
 local Seq = require("../arc/struct/Seq")
+local Shaders = require("../graphics/Shaders") :: any
 local Structs = require("../arc/util/Structs")
+local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 
 local EditorRenderer = {}
 EditorRenderer.__index = EditorRenderer
 
+local f32 = Num.f32
+
+local tilesize = 8
 local chunkSize = 60
 
-export type Sprite = { block: any, x: number, y: number, rotation: number, team: any }
-
--- chunksX and chunksY are how many chunks go across and up, and chunk (x, y) is chunks[x + y * chunksX].
+-- chunksX and chunksY are how many chunks go across and up.
 export type EditorRenderer = any
 
 local function notPorted(what: string): never
@@ -45,7 +53,7 @@ end
 
 function EditorRenderer.new(): EditorRenderer
 	return setmetatable(
-		{ chunksX = 0, chunksY = 0, chunks = {}, recacheChunks = IntSet.new() :: any, width = 0, height = 0 },
+		{ chunksX = 0, chunksY = 0, chunks = nil, recacheChunks = IntSet.new() :: any, width = 0, height = 0 },
 		EditorRenderer
 	)
 end
@@ -56,6 +64,7 @@ function EditorRenderer.resize(self: EditorRenderer, width: number, height: numb
 	self:dispose()
 
 	self.recacheChunks:clear()
+	self.chunks = {}
 	self.chunksX = math.ceil(width / chunkSize)
 	self.chunksY = math.ceil(height / chunkSize)
 
@@ -75,16 +84,112 @@ function EditorRenderer.resize(self: EditorRenderer, width: number, height: numb
 	self:recache()
 end
 
-function EditorRenderer.draw(_self: EditorRenderer, _tx: number, _ty: number, _tw: number, _th: number)
-	notPorted("the world's renderer")
+-- Gl.enable(Gl.scissorTest): what was cut to before is cut to again.
+local function scissorAgain()
+	-- There is none outside of the interface.
+	local any, top = pcall(ScissorStack.peek)
+	if any then
+		Core.batch:call({
+			name = "scissor",
+			x = Num.toInt(top.x),
+			y = Num.toInt(top.y),
+			width = Num.toInt(top.width),
+			height = Num.toInt(top.height),
+		})
+	end
 end
 
--- Makes the chunks that changed anew. Java does it every second frame.
-function EditorRenderer.updateChunks(self: EditorRenderer)
-	self.recacheChunks:each(function(i: number)
-		self:recacheChunk(Point2.x(i), Point2.y(i))
-	end)
-	self.recacheChunks:clear()
+function EditorRenderer.draw(self: EditorRenderer, tx: number, ty: number, tw: number, th: number)
+	local renderer, editor, world, camera = Vars.renderer, Vars.editor, Vars.world, Core.camera
+	if renderer == nil then
+		notPorted("draw, a client's")
+	end
+	local blocks = renderer.blocks
+
+	Draw.flush()
+
+	--don't process terrain updates every frame (helps with lag on low end devices)
+	local doUpdate = Core.graphics:getFrameId() % 2 == 0
+
+	local prev = renderer.animateWater
+	renderer.animateWater = false
+
+	Tmp.m4:set(Draw.trans())
+	Draw.trans(Tmp.m3:idt())
+
+	Tmp.v3:set(camera.position)
+	camera.position:set(f32(world:width() / 2 * tilesize), f32(world:height() / 2 * tilesize))
+	camera.width = 999999
+	camera.height = 999999
+	camera.mat:set(Draw.proj()):mul(
+		Tmp.m3
+			:setToTranslation(tx, ty)
+			:scale(f32(tw / (world:width() * tilesize)), f32(th / (world:height() * tilesize)))
+			:translate(4, 4)
+	)
+	Tmp.m2:set(Draw.proj())
+	if editor.showFloor then
+		Draw.proj(camera.mat)
+		blocks.floor:drawFloor(doUpdate, not editor.showTerrain)
+	end
+
+	--scissors are always enabled because this is drawn clipped in UI, make sure they don't interfere with drawing shadow events
+	Core.batch:call({ name = "scissor" })
+
+	if doUpdate then
+		blocks:processShadows(not editor.showBuildings, not editor.showTerrain)
+	end
+
+	scissorAgain()
+
+	Draw.proj(camera.mat)
+
+	Draw.shader(Shaders.darkness)
+	Draw.rect(
+		Draw.wrap(blocks:getShadowBuffer():getTexture()),
+		world:width() * tilesize / 2 - tilesize / 2,
+		world:height() * tilesize / 2 - tilesize / 2,
+		world:width() * tilesize,
+		-world:height() * tilesize
+	)
+	Draw.shader()
+
+	blocks.floor:beginDraw()
+	if editor.showTerrain then
+		blocks.floor:drawLayer(CacheLayer.walls, doUpdate)
+	end
+	renderer.animateWater = prev
+
+	if self.chunks == nil then
+		Draw.proj(Tmp.m2)
+		return
+	end
+
+	if doUpdate then
+		self.recacheChunks:each(function(i: number)
+			self:recacheChunk(Point2.x(i), Point2.y(i))
+		end)
+		self.recacheChunks:clear()
+	end
+
+	if editor.showBuildings then
+		for x = 0, self.chunksX - 1 do
+			for y = 0, self.chunksY - 1 do
+				local mesh = self.chunks[x + y * self.chunksX]
+
+				if mesh == nil then
+					continue
+				end
+
+				mesh:render()
+			end
+		end
+	end
+
+	Draw.proj(Tmp.m2)
+
+	camera.position:set(Tmp.v3)
+	Draw.trans(Tmp.m4)
 end
 
 function EditorRenderer.updateStatic(_self: EditorRenderer, x: number, y: number)
@@ -164,8 +269,18 @@ end
 local tmpTiles = Seq.new()
 
 function EditorRenderer.recacheChunk(self: EditorRenderer, cx: number, cy: number)
+	if blockRenderer() == nil then
+		return
+	end
 	local index = cx + cy * self.chunksX
-	self.chunks[index] = nil :: any
+	if self.chunks[index] ~= nil then
+		self.chunks[index]:dispose()
+		self.chunks[index] = nil
+	end
+
+	local cache = EditorSpriteCache.new()
+
+	local teamRegion = Core.atlas:find("block-border")
 
 	local air = (Blocks :: any).air or Vars.content:block("air")
 	tmpTiles:clear()
@@ -189,26 +304,59 @@ function EditorRenderer.recacheChunk(self: EditorRenderer, cx: number, cy: numbe
 		return not b:block():synthetic()
 	end))
 
-	if tmpTiles.size > 0 then
-		local cache: { Sprite } = table.create(tmpTiles.size)
-		for _, tile in tmpTiles do
-			local block, build = tile:block(), tile.build
-			table.insert(cache, {
-				block = block,
-				x = tile.x * Vars.tilesize + block.offset,
-				y = tile.y * Vars.tilesize + block.offset,
-				rotation = if build == nil or not block.rotate or not block.rotateDrawEditor then 0 else build:rotdeg(),
-				team = if build ~= nil then build.team else nil,
-			})
+	for _, tile in tmpTiles do
+		local x, y = tile.x, tile.y
+		local block, build = tile:block(), tile.build
+
+		local region = block.fullIcon
+
+		local width, height = f32(region.width * region:scl()), f32(region.height * region:scl())
+		local left = f32(f32(x * tilesize + block.offset) - f32(width / 2))
+		local bottom = f32(f32(y * tilesize + block.offset) - f32(height / 2))
+
+		cache:draw(
+			block.fullIcon,
+			left,
+			bottom,
+			f32(width / 2),
+			f32(height / 2),
+			width,
+			height,
+			if build == nil or not block.rotate or not block.rotateDrawEditor then 0 else build:rotdeg(),
+			Color.whiteFloatBits
+		)
+
+		if build ~= nil then
+			cache:draw(
+				teamRegion,
+				left,
+				bottom,
+				0,
+				0,
+				f32(teamRegion.width * teamRegion:scl()),
+				f32(teamRegion.height * teamRegion:scl()),
+				0,
+				build.team.color:toFloatBits()
+			)
 		end
-		self.chunks[index] = cache
 	end
 
 	tmpTiles:clear()
+
+	if not cache:isEmpty() then
+		cache:build()
+		self.chunks[index] = cache
+	end
 end
 
 function EditorRenderer.dispose(self: EditorRenderer)
-	table.clear(self.chunks)
+	if self.chunks == nil then
+		return
+	end
+
+	for _, chunk in self.chunks do
+		chunk:dispose()
+	end
 end
 
 return EditorRenderer
