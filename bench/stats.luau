@@ -5,6 +5,8 @@ local stats = {}
 
 -- What a Roblox server has for a step at 60 a second, in ms.
 stats.BUDGET = 1000 / 60
+-- The most ticks upstream's server takes at once (Vars.maxDeltaServer).
+stats.LONGEST = 4
 -- docs/PLAN.md: how many times slower than the baseline is a failure.
 stats.LIMIT = 2
 

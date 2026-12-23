@@ -5,12 +5,15 @@
 -- of unsigned 32-bit numbers, hi and lo, passed and returned as two values so no table is allocated: Long.add(ahi,
 -- alo, bhi, blo) returns hi, lo. Every operation wraps at 64 bits, as Java's does.
 
+local Num = require("./Num")
+
 local Long = {}
 
 local TWO32 = 4294967296
 local TWO31 = 2147483648
 local TWO16 = 65536
 
+local f32 = Num.f32
 local band, bor, bxor, lshift, rshift = bit32.band, bit32.bor, bit32.bxor, bit32.lshift, bit32.rshift
 
 -- The low 32 bits of a * b, for a and b in [0, 2^32): each partial product stays under 2^53.
@@ -47,6 +50,34 @@ function Long.toNumber(hi: number, lo: number): number
 		return -(nhi * TWO32 + nlo)
 	end
 	return hi * TWO32 + lo
+end
+
+-- Java's (float) cast of a long: rounded once. A long past 2^53 is first cut to 53 bits with the bits it drops folded
+-- into the last (rounding to odd), which then rounds to a float as the whole long would.
+function Long.toFloat(hi: number, lo: number): number
+	local negative = hi >= 0x80000000
+	if negative then
+		hi, lo = Long.neg(hi, lo)
+	end
+	local value
+	if hi < 0x200000 then
+		value = hi * TWO32 + lo
+	else
+		-- hi has bitLength bits, at least 22 here.
+		local bitLength = 22
+		while hi >= 2 ^ bitLength do
+			bitLength += 1
+		end
+		local drop = bitLength + 32 - 53
+		local dropped = lo % 2 ^ drop
+		local kept = lo - dropped
+		if dropped ~= 0 then
+			kept = bor(kept, 2 ^ drop)
+		end
+		value = hi * TWO32 + kept
+	end
+	value = f32(value)
+	return if negative then -value else value
 end
 
 -- Java's (long) cast of a double: truncates toward zero, saturates at the long range, and takes NaN to 0.

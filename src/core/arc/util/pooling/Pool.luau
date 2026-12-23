@@ -86,8 +86,11 @@ function Pool.freeAll(self: Pool, objects: Seq.Seq?)
 	end
 	local freeObjects = self.freeObjects
 	local max = self.max
-	for i = 0, objects.size - 1 do
+	-- reset() may add to objects, or take from it.
+	local i = 0
+	while i < objects.size do
 		local object = objects:get(i)
+		i += 1
 		if object == nil then
 			continue
 		end

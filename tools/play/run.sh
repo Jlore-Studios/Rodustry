@@ -5,12 +5,12 @@
 #
 #   sh tools/play/run.sh tools/play/wave.txt [picture.png]
 #
-# client.luau says what a script has at hand. PHONE=1 plays with fingers (small, large and tablet are other sizes), and
-# MENU=1 begins in the main menu. A tick takes about 15 ms, so a minute of the game a minute. The picture is of the end,
-# about as Roblox would show it; on a phone it has Roblox's own buttons and the notch, in gray. photo("name") in a script
-# makes picture-name.png too, of that moment, and those are kept when the script fails. Several can play at once. What a
-# run writes is gone after it, but in a folder that WORK names. With "-" for the script, the scripts' names come line by
-# line, and the game goes on between them.
+# client.luau says what a script has at hand. PHONE=1 plays with fingers (small, large and tablet are other sizes),
+# and MENU=1 begins in the main menu. WINDOW=1280x720 is the size of a computer's window. A tick takes about 15 ms, so
+# a minute of the game a minute. The picture is of the end, about as Roblox would show it; on a phone it has Roblox's
+# own buttons and the notch, in gray. photo("name") in a script makes picture-name.png too, of that moment, and those
+# are kept when the script fails. Several can play at once. What a run writes is gone after it, but in a folder that
+# WORK names. With "-" for the script, the scripts' names come line by line, and the game goes on between them.
 #
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.

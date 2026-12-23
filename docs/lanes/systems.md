@@ -17,7 +17,7 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
   building, bullet, marker, variable and random number after each step. `tests/core/logic/LogicWorld.spec.luau` replays 62
   worlds.
 - **Slice 4, the editor** (`lane/systems-04-editor`): every statement's UI, the canvas, LogicDialog and GlobalVarsDialog,
-  as data for the Roblox layer to draw (`src/core/logic/EditorUi.luau`). Upstream's real editor runs headless in
+  first as data to draw, and since `lane/ui-27-logic-editor` on the scene's own elements. Upstream's real editor runs headless in
   VectorsSystems.java, click by click, into `logiceditor.json`, and `tests/core/logic/LogicEditor.spec.luau` repeats it.
 - **Slice 5, sounds** (`lane/systems-05-sounds`): `Sounds` and `Musics` (names and ids, no files), `mindustry/audio`
   whole, and every place in the port that upstream plays a sound: blocks, units, bullets, abilities, weather, logic, packets
@@ -40,7 +40,6 @@ Decisions, each also in its module's header:
   varies from run to run. The vectors leave it out there.
 - `LogicScript` stops after 100000 instructions, where upstream stops after 200 ms: the pure layers have no clock.
 - `log`, `pow` and the trigonometry are held to 1 or 2 ulp, since HotSpot's intrinsics are not C's.
-- The editor is a view-model. LCanvas's header says what a view does for it: heights, touches, hovering and scrolling.
 - A sound is data that a view plays: arc's `Sound.at`, `play` and `loop` end in `Soloud`, which a host fills in. With no
   `Core.audio` nothing plays, but Java's random pitch is drawn all the same. With no `Vars.control` nothing loops.
 - A spec that wants to know what was played uses `tests/sounds.luau`: `sounds.heard(run)` and `sounds.name(sound)`.

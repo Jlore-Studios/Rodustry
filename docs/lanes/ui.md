@@ -382,6 +382,25 @@ See [LANES.md](../LANES.md).
     them then and Roblox has them compiled, so there it should be less: look in Studio.
   - Played on a phone against the server: joining, choosing a block, tapping a tile and the checkmark, and it is built.
   - `run.sh` could take the last server's "ready" for this one's, and its client found no server.
+- Slice 26, `lane/ui-27-logic-editor` (on slice 25 and main): the logic editor is drawn, and `EditorUi` is gone.
+  - **`LogicDialog` and `GlobalVarsDialog` are BaseDialogs, and `LCanvas` is a Table** with its `DragLayout`,
+    `StatementElem`, `JumpButton` and `JumpCurve`. `LStatement` and `LStatements` fill the scene's own tables. The objectives'
+    dialog uses `LStatement.showAlignSelect` now; it had a copy of it.
+  - `LogicEditor.spec` keeps every expected value. It reads the real elements, in a scene as `VectorsSystems.scene()` makes it
+    (styles, icons and a font that carry names), and clicks through their own listeners. The statements' preferred
+    heights, which it once fed in, are the layout's own and equal to Java's.
+  - **What a scissor's edge crosses is cut** (`SpriteFrame`, `Shapes.within`): a turned rectangle by its length, one turned
+    by a quarter exactly, any other plain shape as a polygon. They showed whole or not at all, so a jump's line ran on
+    below its pane. A bent line's segment is a rectangle and two small ends (`Shapes.bar`), without a seam along it.
+  - A statement's popup stays out of the scene's margins. Its first row was under Roblox's top bar on a phone. With no
+    margin it is where upstream has it.
+  - **A program the server refuses isn't lost.** The server takes a player's new text once a minute, and a program counts as
+    one, so an edit soon after another is put back. It is in the game's clipboard then, and the notice says so
+    (`Notices.keepCode`). The play tool's server tells of refusals now, as the real one does.
+  - Played by mouse and by touch, with pictures: add with the search, by its name and Enter; drag; copy; remove; connect a
+    jump, also to a statement that moves; the operators' popup; a field, on a phone by its prompt; the variables as the
+    program runs; the built-in ones; the clipboard both ways; close, and the message block counts. 300 statements take
+    about 20 ms more a frame than a closed editor does, in Lune with its server.
 
 ## Trying it in Studio
 
@@ -416,6 +435,11 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
 
 ## Needs
 
+- `bullets`: **editing a processor again within a minute is refused** (`Texts`, "soon"), and that is how people write
+  programs. `Code.words` counts the language's own words (`set`, `op`, `add`, `jump`, `always`, `@copper`) and the names a
+  link gets (`message1`) as the player's. Without those, only new names, comments and texts would be a new text. And one
+  could wait out its minute on the server, as plans do, instead of being put back.
+- `view`: `SpriteFrame` and `Shapes` have changes of slice 26: see there.
 - `bullets`: `/t` and `/a` send what a player writes through the game's own chat, and `/votekick` its reason. Roblox wants
   all of a game's chat in its own from May 2027. The demo's server had best not have the first two.
 - `bullets`: the server's date is never set either. `Time.setMillis(DateTime.now().UnixTimestampMillis)` before the world

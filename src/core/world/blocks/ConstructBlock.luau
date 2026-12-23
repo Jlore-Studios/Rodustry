@@ -375,7 +375,7 @@ function ConstructBuild.draw(self: any)
 			local shader = Shaders.blockbuild
 			shader.region = region
 			shader.time = Time.time
-			shader.progress = self.progress
+			shader.progress = self.progressField
 
 			local rotated = noOverrides or current.regionRotated2 == i - 1 or current.regionRotated1 == i - 1
 			Draw.rect(

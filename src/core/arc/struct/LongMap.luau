@@ -341,11 +341,12 @@ end
 
 -- Calls iterator with each value: the key 0's first, then the tables' from the last slot down, skipping nil ones.
 function LongMap.eachValue(self: LongMap, iterator: (any) -> ())
-	local valueTable = self.valueTable
+	-- The table as it is now, whatever the first call does to the map.
+	local valueTable, length = self.valueTable, self.mask + 1
 	if self.hasZeroValue then
 		iterator(self.zeroValue)
 	end
-	for i = self.mask + 1, 1, -1 do
+	for i = length, 1, -1 do
 		local value = valueTable[i]
 		if value ~= nil then
 			iterator(value)

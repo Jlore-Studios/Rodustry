@@ -11,6 +11,8 @@
 --   PHONE=tablet       1180 by 820, an iPad Air's
 --   PHONE=640x360      any other
 --
+-- WINDOW=1280x720 is a computer's window of that size, 960 by 600 without it.
+--
 -- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
 -- look around, `node tools/play/picture.js draw <folder>` draws what they took with photo meanwhile.
 --
@@ -35,7 +37,12 @@
 --   pinch(x, y, from, to)     two fingers about a place, so far apart and then so far
 --   press(icon)               a click, or a phone's tap, on the last button with that icon (Icon's name) or
 --                             picture (a sprite's name, as "block-conveyor-ui")
---   say(text)                 a click, or a tap, on the button with that text
+--   say(text)                 a click, or a tap, on the button with that text, or on the text itself (a map's card),
+--                             scrolled to if a list has it further down. In the open dialog first
+--   has(text)                 whether a text is in the dialog that is open, or on the screen without one
+--   write(text)               a text typed, into the field that was clicked
+--   fill(label, text, under)  a text typed over what is in the field beside that label, the one after the heading
+--                             `under` if there are more
 --   answer(text)              answers the prompt that a phone asks for a text with, and presses its OK
 --   buttons()                 the names of the buttons there are now, as press() and say() take them, for a script's writer
 --   check(name)               prints what a finger can't well touch now: buttons that are small, off the screen, under
@@ -44,6 +51,8 @@
 --                             number, also where the ones that took longer than that ended
 --   pick(block)               the block to build, by name; none without one
 --   built(), "server" or not  the buildings there are, by the client or by the server
+--   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
+--   hud(on)                   the interface over the world, or not
 --   texts()                   every text on the screen, a line each
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
@@ -73,6 +82,10 @@ local pixels = require("../../tests/roblox/pixels") :: any
 local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
+local Collapser = require("../../src/core/arc/scene/ui/layout/Collapser") :: any
+local Obj = require("../../src/core/java/Obj") :: any
+local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
+local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
 local Touchable = require("../../src/core/arc/scene/event/Touchable") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
@@ -99,6 +112,10 @@ if phone then
 	local width, height = string.match(process.env.PHONE, "^(%d+)x(%d+)$")
 	local size = if width ~= nil then { tonumber(width), tonumber(height), EDGES } else screens[process.env.PHONE]
 	WIDTH, HEIGHT, EDGES = table.unpack(assert(size, "PHONE: 1, small, large, tablet, or 640x360") :: any)
+end
+if process.env.WINDOW ~= nil then
+	local width, height = string.match(process.env.WINDOW, "^(%d+)x(%d+)$")
+	WIDTH, HEIGHT = assert(tonumber(width), "WINDOW: 1280x720") :: number, tonumber(height) :: number
 end
 -- Roblox's top bar, and how far its own buttons go from the left (the docs' example).
 local BAR, BAR_BUTTONS = 58, 164
@@ -562,21 +579,53 @@ local function tap(x: number, y: number)
 end
 
 local function touch(button_: any)
+	-- What has not been drawn yet has no place: a table is laid out as it is drawn.
+	local function settle(element: any)
+		if element ~= nil then
+			settle(element.parent)
+			element:validate()
+		end
+	end
+	settle(button_)
+	local pane = button_.parent
+	while pane ~= nil do
+		if Obj.instanceOf(pane, ScrollPane) then
+			local at_ = button_:localToAscendantCoordinates(pane:getWidget(), Vec2.new(0, 0))
+			pane:scrollTo(at_.x, at_.y, button_:getWidth(), button_:getHeight())
+			play(2)
+			-- It glides there.
+			while math.abs(pane:getVisualScrollY() - pane:getScrollY()) > 0.5 do
+				play(1)
+			end
+		end
+		pane = pane.parent
+	end
 	local place = button_:localToStageCoordinates(Vec2.new(button_:getWidth() / 2, button_:getHeight() / 2))
 	local with = if phone then tap else click
 	with(place.x, HEIGHT - place.y)
 	play(20)
 end
 
+-- The elements in a group that are on the screen: none in a list that is folded up.
+local function inside(group: any): any
+	local all: { any } = {}
+	if not (Obj.instanceOf(group, Collapser) and group:isCollapsed()) then
+		for _, child in group:getChildren() do
+			if child.visibleField ~= false then
+				table.insert(all, child)
+			end
+		end
+	end
+	return all
+end
+
 -- The last button, in the order they are drawn, that `is` takes: what lies on top.
 local function buttonOf(group: any, is: (button: any) -> boolean): any
 	local last = nil
-	for _, child in group:getChildren() do
-		if child.visibleField ~= false then
-			last = (if is(child) then child else nil)
-				or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
-				or last
-		end
+	for _, child in inside(group) do
+		last = (if is(child) then child else nil)
+			or (if child.getChildren ~= nil then buttonOf(child, is) else nil)
+			or last
 	end
 	return last
 end
@@ -627,15 +676,82 @@ local function press(icon: string)
 	touch(found)
 end
 local function say(text: string)
-	local found = buttonOf(Core.scene.root, function(child: any): boolean
-		return child.isChecked ~= nil
-			and (
-				child.getText ~= nil and tostring(child:getText()) == text
-				or string.find(nameOf(child), `"{text}"`, 1, true) ~= nil
-			)
-	end)
-	assert(found ~= nil, `no button says {text}`)
+	local function shown(child: any): string?
+		return if child.getText ~= nil then tostring(child:getText()) else nil
+	end
+	local found
+	-- What is in the dialog that is open first, and buttons before the rest.
+	for _, group in { Core.scene:getDialog() or Core.scene.root, Core.scene.root } do
+		found = found
+			or buttonOf(group, function(child: any): boolean
+				return child.isChecked ~= nil
+					and (shown(child) == text or string.find(nameOf(child), `"{text}"`, 1, true) ~= nil)
+			end)
+			or buttonOf(group, function(child: any): boolean
+				return shown(child) == text
+			end)
+			or buttonOf(group, function(child: any): boolean
+				-- An icon's character comes before it.
+				local all = shown(child)
+				return all ~= nil and string.match(all, "^[\128-\255]+ ?(.*)$") == text
+			end)
+	end
+	assert(found ~= nil, `nothing says {text}`)
 	touch(found)
+end
+
+-- The first element after the one that says `text`, in the order they are drawn, that `is` takes. With `under`, the one
+-- after that heading.
+local function after(text: string, is: (element: any) -> boolean, under: string?): any
+	local passed, found, heading = false, nil, under
+	local function look(group: any)
+		for _, child in inside(group) do
+			if found ~= nil then
+				return
+			end
+			local says = if child.getText ~= nil and not Obj.instanceOf(child, TextField)
+				then tostring(child:getText())
+				else nil
+			if passed and is(child) then
+				found = child
+			elseif says ~= nil and says == (heading or text) then
+				passed, heading = heading == nil, nil
+			elseif child.getChildren ~= nil then
+				look(child)
+			end
+		end
+	end
+	look(Core.scene:getDialog() or Core.scene.root)
+	return found
+end
+
+local function has(text: string): boolean
+	return buttonOf(Core.scene:getDialog() or Core.scene.root, function(child: any): boolean
+		return child.getText ~= nil and tostring(child:getText()) == text
+	end) ~= nil
+end
+
+-- A field with the keyboard's focus takes what the hidden box is typed (host/Typing).
+local function write(text: string)
+	for _, code in utf8.codes(text) do
+		player.boxes[1].write(utf8.char(code))
+		play(1)
+	end
+	play(5)
+end
+
+-- Writes over what is in the field beside a label, the one under a heading if there are more.
+local function fill(label: string, text: string, under: string?)
+	local field = after(label, function(element: any): boolean
+		return Obj.instanceOf(element, TextField)
+	end, under)
+	assert(field ~= nil, `no field at {label}`)
+	touch(field)
+	uis.InputBegan:fire(players.event("Keyboard", "LeftControl"), false)
+	key("A")
+	uis.InputEnded:fire(players.event("Keyboard", "LeftControl"), false)
+	play(2)
+	write(text)
 end
 
 -- Upstream's smallest buttons are 40 units, which are 25 pixels on a small phone (HostGraphics.phoneScale).
@@ -769,6 +885,22 @@ play(30)
 if process.env.MENU == nil then
 	Vars.ui.join:connect("roblox", Vars.port)
 	play(60)
+end
+
+-- Without a place, the camera goes back to the player.
+local function look(x: number?, y: number?, zoom: number?)
+	Vars.control.input.panning = x ~= nil
+	Core.settings:put("detach-camera", x ~= nil)
+	if x ~= nil and y ~= nil then
+		Core.camera.position:set(x * Vars.tilesize, y * Vars.tilesize)
+	end
+	Vars.renderer:setScale((zoom or 1) * 4)
+	Vars.renderer.camerascale = Vars.renderer.targetscale
+	play(1)
+end
+local function hud(on: boolean)
+	Vars.ui.hudfrag.shownField = on
+	play(1)
 end
 
 local function color(of: any): { number }
@@ -971,6 +1103,9 @@ local environment = {
 	buttons = buttons,
 	press = press,
 	say = say,
+	has = has,
+	write = write,
+	fill = fill,
 	pick = pick,
 	built = built,
 	parts = parts,
@@ -979,6 +1114,8 @@ local environment = {
 	load = world.load,
 	texts = texts,
 	module = module,
+	look = look,
+	hud = hud,
 }
 local function run(path: string): (boolean, any)
 	return xpcall(function()

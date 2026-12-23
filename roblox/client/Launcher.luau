@@ -327,6 +327,7 @@ local function start(self: Launcher)
 	Vars.ui.mods.show = Notices.noMods
 	Vars.mods.getScripts = Notices.scripts
 	Notices.about(Vars.ui.about)
+	Notices.keepCode(Vars.ui.logic)
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })

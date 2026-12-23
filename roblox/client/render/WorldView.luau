@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Assets = require("./Assets")
 local Background = require("./Background")
 local Breaks = require("../Breaks")
+local Discs = require("./Discs")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
 local Images = require("./Images")
@@ -25,6 +26,7 @@ local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
 local Sources = require("./Sources")
 local SpriteFrame = require("./SpriteFrame")
+local Whites = require("./Whites")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
@@ -71,6 +73,7 @@ export type WorldView = typeof(setmetatable(
 		hidden: boolean,
 		fades: { [any]: number },
 		edges: { [any]: number },
+		whites: Whites.Whites,
 	},
 	WorldView
 ))
@@ -172,6 +175,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		hidden = false,
 		fades = {},
 		edges = {},
+		whites = Whites.new(sources),
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
@@ -198,6 +202,8 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		background = self.background :: any,
 		fades = self.fades,
 		edges = self.edges,
+		discs = Discs.new() :: any,
+		whites = self.whites :: any,
 		rest = Breaks.rest,
 	})
 	return setmetatable(self, WorldView) :: any
@@ -240,6 +246,7 @@ function WorldView.show(self: WorldView, list: any, width: number): Box?
 		self.version = self.assets.version
 		self.sprites:destroy()
 		self.sources:retry()
+		self.whites:retry()
 		self.floors:forget()
 	end
 	-- A mod can make other shaders, and init() makes them anew.

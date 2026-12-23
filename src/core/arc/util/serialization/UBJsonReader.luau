@@ -9,10 +9,13 @@
 -- - parse(din) closes the stream, as Java's does; parseWihoutClosing (Java's typo kept) does not. Both take a
 --   DataInputStream (src/core/java/DataInputStream.luau), which is what saves read through, and parse any other
 --   InputStream or a Fi too, told apart as it runs.
--- - A string decodes as Java's UTF-8 decoder does, one U+FFFD per malformed byte, as Base64Coder decodes it.
+-- - A string decodes as Java's UTF-8 decoder does, with U+FFFD for what is malformed (JavaString.fromBytes).
 local DataInputStream = require("../../../java/DataInputStream")
 local Fi = require("../../files/Fi")
 local InputStream = require("../../../java/InputStream")
+local JavaString = require("../../../java/JavaString")
+local Long = require("../../../java/Long")
+local Num = require("../../../java/Num")
 local SerializationException = require("./SerializationException")
 local Streams = require("../io/Streams")
 local JsonValue = require("./JsonValue")
@@ -24,50 +27,6 @@ local UBJsonReader = {}
 UBJsonReader.__index = UBJsonReader
 
 export type UBJsonReader = typeof(setmetatable({} :: {}, UBJsonReader))
-
--- Java's new String(bytes, UTF_8): valid runs decoded, one U+FFFD per malformed byte.
-local function utf8String(input: buffer): string
-	local pieces = {}
-	local ip, iEnd = 0, buffer.len(input)
-	while ip < iEnd do
-		local b = buffer.readu8(input, ip)
-		local cp = -1
-		local width = 1
-		if b < 0x80 then
-			cp = b
-		elseif b >= 0xc2 and b < 0xe0 and ip + 1 < iEnd then
-			local b2 = buffer.readu8(input, ip + 1)
-			if b2 >= 0x80 and b2 < 0xc0 then
-				cp, width = (b - 0xc0) * 64 + b2 - 0x80, 2
-			end
-		elseif b >= 0xe0 and b < 0xf0 and ip + 2 < iEnd then
-			local b2, b3 = buffer.readu8(input, ip + 1), buffer.readu8(input, ip + 2)
-			if b2 >= 0x80 and b2 < 0xc0 and b3 >= 0x80 and b3 < 0xc0 then
-				cp = (b - 0xe0) * 4096 + (b2 - 0x80) * 64 + b3 - 0x80
-				width = 3
-				if cp < 0x800 or (cp >= 0xd800 and cp < 0xe000) then
-					cp = -1
-				end
-			end
-		elseif b >= 0xf0 and b < 0xf5 and ip + 3 < iEnd then
-			local b2, b3, b4 = buffer.readu8(input, ip + 1), buffer.readu8(input, ip + 2), buffer.readu8(input, ip + 3)
-			if b2 >= 0x80 and b2 < 0xc0 and b3 >= 0x80 and b3 < 0xc0 and b4 >= 0x80 and b4 < 0xc0 then
-				cp = (b - 0xf0) * 262144 + (b2 - 0x80) * 4096 + (b3 - 0x80) * 64 + b4 - 0x80
-				width = 4
-				if cp < 0x10000 or cp > 0x10ffff then
-					cp = -1
-				end
-			end
-		end
-		if cp < 0 then
-			table.insert(pieces, utf8.char(0xfffd))
-		else
-			table.insert(pieces, utf8.char(cp))
-		end
-		ip += width
-	end
-	return table.concat(pieces)
-end
 
 function UBJsonReader.new(): UBJsonReader
 	return setmetatable({}, UBJsonReader)
@@ -139,14 +98,11 @@ function UBJsonReader.parseNumbered(
 	marker: number
 ): JsonValue.JsonValue
 	if marker == 105 then -- i
-		local b = din:readByte()
-		return JsonValue.newLong(if b < 0 then -1 else 0, (b + 0x100000000) % 0x100000000)
+		return JsonValue.newLong(Long.fromNumber(din:readByte()))
 	elseif marker == 73 then -- I
-		local s = din:readShort()
-		return JsonValue.newLong(if s < 0 then -1 else 0, (s + 0x100000000) % 0x100000000)
+		return JsonValue.newLong(Long.fromNumber(din:readShort()))
 	elseif marker == 108 then -- l
-		local i = din:readInt()
-		return JsonValue.newLong(if i < 0 then -1 else 0, (i + 0x100000000) % 0x100000000)
+		return JsonValue.newLong(Long.fromNumber(din:readInt()))
 	elseif marker == 76 then -- L
 		local hi, lo = din:readLong()
 		return JsonValue.newLong(hi, lo)
@@ -349,15 +305,14 @@ function UBJsonReader.parseSizeSized(
 	elseif marker == 108 then -- l
 		return _self:readUInt(din)
 	elseif marker == 76 then -- L
-		local hi, lo = din:readLong()
-		return hi * 0x100000000 + lo
+		return Long.toNumber(din:readLong())
 	end
 	if useIntOnError then
-		local b0 = din:readByte()
+		-- An int without a marker: the byte read for one is its first.
 		local b1 = din:readByte()
 		local b2 = din:readByte()
 		local b3 = din:readByte()
-		return ((b0 % 256) * 0x1000000) + ((b1 % 256) * 0x10000) + ((b2 % 256) * 0x100) + (b3 % 256)
+		return ((marker % 256) * 0x1000000) + ((b1 % 256) * 0x10000) + ((b2 % 256) * 0x100) + (b3 % 256)
 	end
 	return defaultValue
 end
@@ -371,14 +326,20 @@ function UBJsonReader.readUShort(_self: UBJsonReader, din: DataInputStream.DataI
 	return din:readShort() % 65536
 end
 
+-- Signed, whatever its name says: Java casts the int to a long as it is.
 function UBJsonReader.readUInt(_self: UBJsonReader, din: DataInputStream.DataInputStream): number
-	return (din:readInt() + 0x100000000) % 0x100000000
+	return din:readInt()
 end
 
 function UBJsonReader.readString(_self: UBJsonReader, din: DataInputStream.DataInputStream, size: number): string
+	-- (int)size
+	size = Num.int32(size)
+	if size < 0 then
+		error(`NegativeArraySizeException: {size}`, 0)
+	end
 	local data = buffer.create(size)
 	din:readFully(data, 0, size)
-	return utf8String(data)
+	return JavaString.fromBytes(buffer.tostring(data))
 end
 
 return table.freeze(UBJsonReader)

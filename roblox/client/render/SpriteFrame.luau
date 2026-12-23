@@ -5,11 +5,15 @@
 -- earlier frame made, and the backend hears only of what differs from that frame.
 --
 -- What it can't show the way upstream's shader does:
---   - A mix color turns the tint toward it, where upstream turns the pixel toward it.
+--   - A mix color turns the tint toward it, where upstream turns the pixel toward it. With white images (whites), the
+--     sprite has one of its own over it, in that color.
+--   - Of the shaders for single sprites, only the ones for units and blocks being made show, as an average of what they
+--     do (shaded). They need the white images too.
 --   - Additive blending draws as normal blending.
---   - A quad's four colors become their average. A quad of a texture that isn't quite a rectangle, as a tree that sways,
---     shows it on the nearest one, and any other shows no texture.
---   - A turned sprite at a scissor's edge isn't cut: it shows if its middle is inside.
+--   - A quad's four colors become their average, but quads that make a disc, one color in the middle and another at the
+--     edge (Fill.light), are one (discs). A quad of a texture that isn't quite a rectangle, as a tree that sways, shows
+--     it on the nearest one, and any other shows no texture.
+--   - A turned image at a scissor's edge isn't cut: it shows if its middle is inside.
 --   - Without lights (Options), lights don't light: the dark is one rectangle in lightEnd's ambient color.
 --   - A buffer as large as the screen isn't one: what is drawn into it shows at once, as faint as the shader that would
 --     have shown it makes it (fades). With an edge around it (edges), its plain shapes are as one (Shields).
@@ -93,6 +97,20 @@ export type Options = {
 	nameColor: ((nameStyle: string) -> number?)?,
 	-- How wide the edge is that a shader draws around that, in the screen's pixels.
 	edges: { [any]: number }?,
+	-- The images of discs whose color changes toward the edge.
+	discs: Discs?,
+	-- Images' white shapes, for mix colors.
+	whites: Whites?,
+}
+
+-- Whites.luau's side of this.
+export type Whites = {
+	get: (self: any, name: string, u: number, v: number, u2: number, v2: number) -> any?,
+}
+
+-- Discs.luau's side of this.
+export type Discs = {
+	get: (self: any, name: "rim" | "core") -> any?,
 }
 
 -- Background.luau's side of this.
@@ -212,6 +230,11 @@ export type SpriteFrame = typeof(setmetatable(
 		placements: { number },
 		moves: number,
 		triangles: { Shapes.RightTriangle },
+		-- The width of the edge around what is drawn now, in the list's units, or 0, and the shapes that get it.
+		edge: number,
+		shields: Shields.Shields,
+		-- How many commands were shown already, with one before them.
+		past: number,
 		onStep: ((list: any, index: number) -> ())?,
 		-- How many frames a pool keeps sprites it doesn't use.
 		keep: number,
@@ -239,9 +262,6 @@ export type SpriteFrame = typeof(setmetatable(
 		mode: Mode,
 		modes: { Mode },
 		fade: number,
-		-- The width of the edge around what is drawn now, in the list's units, or 0, and the shapes that get it.
-		edge: number,
-		shields: Shields.Shields,
 		-- The scissor now, in the list's units: left, bottom, right, top.
 		scissored: boolean,
 		-- Whether a stencil is on, the box around what its mask has so far, and the scissor that was there before it, or none.
@@ -264,6 +284,16 @@ export type SpriteFrame = typeof(setmetatable(
 -- Differences smaller than these aren't sent: a hundredth of a pixel, at 32 pixels to a tile.
 local STILL = 0.0025
 local STILL_TURN = 0.01
+-- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
+local AROUND = 0.01
+-- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
+local FAINT = 26
+-- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
+local MIXED = 254
+-- What upstream's shaders for things being made do. unitbuild.frag leaves a band as wide as where a sine is over 0.9 free
+-- of its color. blockbuild.frag's border is 3.5 of the sprite's pixels wide, and of 20 pixels along it 15 have it.
+local OUTSIDE_BAND = 1 - 2 * math.acos(0.9) / math.pi
+local BORDER, DASHED = 3.5 / 4, 0.75
 
 function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFrame
 	local given: Options = options or {}
@@ -276,6 +306,9 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		placements = {},
 		moves = 0,
 		triangles = {},
+		edge = 0,
+		shields = Shields.new(),
+		past = 0,
 		onStep = nil :: ((list: any, index: number) -> ())?,
 		keep = 600,
 		find = given.find,
@@ -295,8 +328,6 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		mode = "screen" :: Mode,
 		modes = {},
 		fade = 1,
-		edge = 0,
-		shields = Shields.new(),
 		scissored = false,
 		masked = false,
 		mask = { 0, 0, 0, 0 },
@@ -457,6 +488,55 @@ local function objectPool(
 	return pool
 end
 
+-- Cuts a turned rectangle, such as a line, to a scissor by its length: what of its middle line is inside stays. Its ends
+-- stay square, so a corner can stand out by half its thickness.
+local function shortened(
+	clip: { number },
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number
+): (boolean, number, number, number, number)
+	local quarter = math.round(rotation / 90)
+	if math.abs(rotation - quarter * 90) < 1e-3 then
+		-- Its sides are the box's.
+		local over = quarter % 2 == 1
+		local halfX, halfY = (if over then height else width) / 2, (if over then width else height) / 2
+		local left, bottom = math.max(x - halfX, clip[1]), math.max(y - halfY, clip[2])
+		local right, top = math.min(x + halfX, clip[3]), math.min(y + halfY, clip[4])
+		if right <= left or top <= bottom then
+			return false, x, y, width, height
+		end
+		local wide, high = right - left, top - bottom
+		return true, (left + right) / 2, (bottom + top) / 2, if over then high else wide, if over then wide else high
+	end
+	local long = width >= height
+	local angle = math.rad(if long then rotation else rotation + 90)
+	local dx, dy = math.cos(angle), math.sin(angle)
+	local half = (if long then width else height) / 2
+	local from, to = -half, half
+	for axis = 1, 2 do
+		local at, along = if axis == 1 then x else y, if axis == 1 then dx else dy
+		local low, high = clip[axis] - at, clip[axis + 2] - at
+		if math.abs(along) < 1e-9 then
+			if low > 0 or high < 0 then
+				return false, x, y, width, height
+			end
+		else
+			local a, b = low / along, high / along
+			from, to = math.max(from, math.min(a, b)), math.min(to, math.max(a, b))
+		end
+	end
+	if to <= from then
+		return false, x, y, width, height
+	elseif from == -half and to == half then
+		return true, x, y, width, height
+	end
+	local middle, length = (from + to) / 2, to - from
+	return true, x + dx * middle, y + dy * middle, if long then length else width, if long then height else length
+end
+
 -- Cuts a sprite to the scissor, before its level is asked for. False if nothing is left of it. Otherwise its box, smaller
 -- for a plain rectangle, whose image has no part to lose.
 local function clipped(
@@ -474,6 +554,9 @@ local function clipped(
 		return true, x, y, width, height
 	end
 	local clip = self.clip
+	if kind == "rect" and rotation % 360 ~= 0 then
+		return shortened(clip, x, y, width, height, rotation)
+	end
 	if rotation % 360 ~= 0 or kind == "triangle" or (kind ~= "rect" and self.backend.setCut == nil) then
 		return x >= clip[1] and x <= clip[3] and y >= clip[2] and y <= clip[4], x, y, width, height
 	end
@@ -623,8 +706,9 @@ local function tiled(
 	if flipY then
 		top = -math.max(v, v2)
 	end
-	-- A scissor makes it smaller, as it does a plain rectangle.
-	local shown, newX, newY, newWidth, newHeight = clipped(self, "rect", x, y, width, height, rotation)
+	-- A scissor makes it smaller, as it does a plain rectangle. Turned, it stays whole or goes, as an image does.
+	local kind = if rotation % 360 == 0 then "rect" else "image"
+	local shown, newX, newY, newWidth, newHeight = clipped(self, kind, x, y, width, height, rotation)
 	if not shown then
 		return
 	end
@@ -1208,6 +1292,209 @@ function SpriteFrame.hide(self: SpriteFrame)
 	end
 end
 
+-- Shows an image as a texture's part has it.
+function SpriteFrame.image(
+	self: SpriteFrame,
+	shown: Shown,
+	texture: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+)
+	local pool = shown.pool
+	if pool == nil then
+		return
+	end
+	if shown.grown and not self.scissored then
+		width, height = math.abs(width), math.abs(height)
+		local level = self.levels:place(x, y, width, height, rotation)
+		local moveX = shown.moveX * width * (if flipX then -1 else 1)
+		local moveY = shown.moveY * height * (if flipY then -1 else 1)
+		if rotation ~= 0 then
+			local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+			moveX, moveY = moveX * cos - moveY * sin, moveX * sin + moveY * cos
+		end
+		width, height = width * shown.growX, height * shown.growY
+		show(self, pool, x + moveX, y + moveY, level, rotation, width, height, flipX, flipY, color, alpha)
+		return
+	end
+	if shown.grown then
+		-- A scissor cuts the part, so the part it is.
+		pool = imagePool(self, nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+	end
+	if pool.look.kind ~= "image" then
+		flipX, flipY = false, false
+	end
+	local any_: boolean
+	any_, x, y, width, height = clipped(self, pool.look.kind, x, y, math.abs(width), math.abs(height), rotation)
+	if any_ then
+		local level = self.levels:place(x, y, width, height, rotation)
+		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+	end
+end
+
+-- Shows a sprite's white shape, in a color.
+function SpriteFrame.over(
+	self: SpriteFrame,
+	white: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+)
+	width, height = math.abs(width), math.abs(height)
+	if clipped(self, "image", x, y, width, height, rotation) then
+		local level = self.levels:place(x, y, width, height, rotation)
+		local pool = objectPool(self, white, 0, 0, 1, 1)
+		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+	end
+end
+
+-- Shows a sprite as nearly as can be as upstream's shader for what is being made does. False if it is another shader.
+function SpriteFrame.shaded(
+	self: SpriteFrame,
+	shader: any,
+	shown: Shown,
+	texture: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+): boolean
+	if shader.name == "unitbuild" then
+		-- A unit in a factory: its shape in the shader's color, but for a band that goes over it, where it fades in.
+		self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, color, alpha * shader.progress)
+		local whites = self.options.whites
+		local white = if whites ~= nil then whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2) else nil
+		local own = shader.color
+		local much = alpha * math.min(1, own.a) * OUTSIDE_BAND
+		if white ~= nil and much > 0 then
+			local packed = bit32.bor(
+				math.round(own.r * bit32.extract(color, 0, 8)),
+				bit32.lshift(math.round(own.g * bit32.extract(color, 8, 8)), 8),
+				bit32.lshift(math.round(own.b * bit32.extract(color, 16, 8)), 16)
+			)
+			self:over(white, x, y, width, height, rotation, flipX, flipY, packed, much)
+		end
+		return true
+	elseif shader.name == "blockbuild" then
+		-- A block that is being built comes in from its corners, inside a dashed border in the sprite's color. Here it
+		-- fades in.
+		local whole = self.fade * shader.alpha
+		if shader.progress > 0 then
+			self:image(
+				shown,
+				texture,
+				x,
+				y,
+				width,
+				height,
+				rotation,
+				flipX,
+				flipY,
+				0xffffff,
+				whole * math.min(1, shader.progress)
+			)
+		end
+		local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+		local right, up = math.abs(width) / 2, math.abs(height) / 2
+		local function side(left: number, bottom: number, far: number, top: number)
+			local function corner(dx: number, dy: number): (number, number)
+				return x + dx * cos - dy * sin, y + dx * sin + dy * cos
+			end
+			local x1, y1 = corner(left, bottom)
+			local x2, y2 = corner(left, top)
+			local x3, y3 = corner(far, top)
+			local x4, y4 = corner(far, bottom)
+			self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, whole * DASHED, false)
+		end
+		side(-right, -up, right, -up + BORDER)
+		side(-right, up - BORDER, right, up)
+		side(-right, -up + BORDER, -right + BORDER, up - BORDER)
+		side(right - BORDER, -up + BORDER, right, up - BORDER)
+		return true
+	end
+	return false
+end
+
+-- How many quads from command i on make a disc: each from the middle over two sides of it, in the middle's color there
+-- and in the edge's elsewhere. 0 if they don't.
+local function discAt(list: any, i: number): number
+	local x, y, color = list:corner(i, 0)
+	local firstX, firstY, edge, u, v = list:corner(i, 1)
+	if edge == color then
+		return 0
+	end
+	local atX, atY, mix = firstX, firstY, list:mixColor(i)
+	for n = i, list.count - 1 do
+		if list:kind(n) ~= list.QUAD or list:mixColor(n) ~= mix then
+			return 0
+		end
+		local x1, y1, c1 = list:corner(n, 0)
+		local x2, y2, c2 = list:corner(n, 1)
+		local _, _, c3, u3, v3 = list:corner(n, 2)
+		local x4, y4, c4 = list:corner(n, 3)
+		if
+			(x1 ~= x or y1 ~= y or c1 ~= color or c2 ~= edge or c3 ~= edge or c4 ~= edge or u3 ~= u or v3 ~= v)
+			or math.abs(x2 - atX) > AROUND
+			or math.abs(y2 - atY) > AROUND
+		then
+			return 0
+		end
+		atX, atY = x4, y4
+		if math.abs(atX - firstX) <= AROUND and math.abs(atY - firstY) <= AROUND then
+			return if n - i >= 2 then n - i + 1 else 0
+		end
+	end
+	return 0
+end
+
+-- Shows a disc of count quads as one image, or two if neither its middle nor its edge is clear. False if it can't.
+local function disc(self: SpriteFrame, discs: Discs, list: any, i: number, count: number): boolean
+	local x, y, middle = list:corner(i, 0)
+	local edgeX, edgeY, edge = list:corner(i, 1)
+	local m = self.transform
+	if m ~= nil then
+		x, y = m[1] * x + m[4] * y + m[7], m[2] * x + m[5] * y + m[8]
+		edgeX, edgeY = m[1] * edgeX + m[4] * edgeY + m[7], m[2] * edgeX + m[5] * edgeY + m[8]
+	end
+	local size = 2 * math.sqrt((edgeX - x) ^ 2 + (edgeY - y) ^ 2)
+	if not finite(x, y, size, 0, 0) then
+		return false
+	end
+	local rim, core = discs:get("rim"), discs:get("core")
+	if rim == nil or core == nil then
+		return false
+	end
+	self.past = i + count
+	for _, part in { { image = core, color = middle }, { image = rim, color = edge } } do
+		local color, alpha = tint(list, part.color, list:mixColor(i))
+		alpha *= self.fade
+		if alpha > 0 and clipped(self, "image", x, y, size, size, 0) then
+			local level = self.levels:place(x, y, size, size, 0)
+			local pool = objectPool(self, part.image, 0, 0, 1, 1)
+			show(self, pool, x, y, level, 0, size, size, false, false, color, alpha)
+		end
+	end
+	return true
+end
+
 function SpriteFrame.draw(
 	self: SpriteFrame,
 	list: any,
@@ -1226,7 +1513,7 @@ function SpriteFrame.draw(
 		table.move(clip, 1, 4, 1, self.clip)
 	end
 	self.runLayer = nil
-	self.mode, self.fade, self.edge = "screen", 1, 0
+	self.mode, self.fade, self.edge, self.past = "screen", 1, 0, 0
 	table.clear(self.modes)
 	self.masked, self.before = false, nil
 	local port = self.viewport
@@ -1246,12 +1533,15 @@ function SpriteFrame.draw(
 		return x + reach < left or x - reach > right or y + reach < bottom or y - reach > top
 	end
 
-	local images = self.options.images
+	local images, whites = self.options.images, self.options.whites
 	local SPRITE, QUAD, CALL = list.SPRITE, list.QUAD, list.CALL
 	local rest = self.options.rest
 	for i = 0, list.count - 1 do
 		if rest ~= nil and i % REST == REST - 1 then
 			rest()
+		end
+		if i < self.past then
+			continue
 		end
 		local kind = list:kind(i)
 		if kind == CALL and target(self, list, i, pixels) then
@@ -1319,48 +1609,49 @@ function SpriteFrame.draw(
 			end
 			if self.edge > 0 and pool.look.kind == "rect" then
 				local cos, sin = math.cos(math.rad(rotation)) / 2, math.sin(math.rad(rotation)) / 2
-				local wx, wy, hx, hy = width * cos, width * sin, -height * sin, height * cos
+				local ax, ay, bx, by = width * cos, width * sin, -height * sin, height * cos
 				self.shields:add(
-					x - wx - hx,
-					y - wy - hy,
-					x + wx - hx,
-					y + wy - hy,
-					x + wx + hx,
-					y + wy + hy,
-					x - wx + hx,
-					y - wy + hy,
+					x - ax - bx,
+					y - ay - by,
+					x - ax + bx,
+					y - ay + by,
+					x + ax + bx,
+					y + ay + by,
+					x + ax - bx,
+					y + ay - by,
 					color
 				)
 				continue
 			end
-			if shown.grown and not self.scissored then
-				width, height = math.abs(width), math.abs(height)
-				local level = levels:place(x, y, width, height, rotation)
-				local moveX = shown.moveX * width * (if flipX then -1 else 1)
-				local moveY = shown.moveY * height * (if flipY then -1 else 1)
-				if rotation ~= 0 then
-					local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
-					moveX, moveY = moveX * cos - moveY * sin, moveX * sin + moveY * cos
-				end
-				width, height = width * shown.growX, height * shown.growY
-				show(self, pool, x + moveX, y + moveY, level, rotation, width, height, flipX, flipY, color, alpha)
+			local shader = if whites ~= nil then list:shader(i) else nil
+			if
+				shader ~= nil
+				and pool.look.kind == "image"
+				and self:shaded(shader, shown, texture, x, y, width, height, rotation, flipX, flipY, color, alpha)
+			then
 				continue
 			end
-			if shown.grown then
-				-- A scissor cuts the part, so the part it is.
-				pool = imagePool(self, nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+			if whites ~= nil and pool.look.kind == "image" and bit32.rshift(list:mixColor(i), 24) > FAINT then
+				local white = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+				if white ~= nil then
+					local mix = list:mixColor(i)
+					local mixed, own = bit32.rshift(mix, 24), tint(list, list:color(i), 0)
+					if mixed < MIXED then
+						self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, own, alpha)
+					end
+					color, alpha =
+						tint(list, list:color(i), bit32.bor(mix, 0xff000000)), alpha * math.min(1, mixed / MIXED)
+					self:over(white, x, y, width, height, rotation, flipX, flipY, color, alpha)
+					continue
+				end
 			end
-			if pool.look.kind ~= "image" then
-				flipX, flipY = false, false
-			end
-			local any_: boolean
-			any_, x, y, width, height = clipped(self, pool.look.kind, x, y, math.abs(width), math.abs(height), rotation)
-			if any_ then
-				local level = levels:place(x, y, width, height, rotation)
-				show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
-			end
+			self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, color, alpha)
 		elseif kind == QUAD then
-			self:quad(list, i, outside)
+			local discs = self.options.discs
+			local count = if discs ~= nil then discAt(list, i) else 0
+			if count == 0 or not disc(self, discs :: Discs, list, i, count) then
+				self:quad(list, i, outside)
+			end
 		else
 			step(self, list, i, left, bottom, right, top, pixels)
 		end
@@ -1510,23 +1801,21 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		end
 		alpha = sum / 4
 	end
-	alpha *= self.fade
 	if alpha <= 0 then
 		return
 	end
 
+	-- Texture coordinates that span nothing show one color: the texture isn't seen.
 	local plain = u1 == u3 or v1 == v3
-	if self.edge > 0 and plain then
+	if plain and self.edge > 0 then
 		self.shields:add(x1, y1, x2, y2, x3, y3, x4, y4, color)
 		return
 	end
-	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
-	if rect == nil and plain then
-		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
-	end
+	alpha *= self.fade
 	local look = if list.looked then list:look(i) else nil
 	local texture = dressed(self, look, list:source(i))
-	if rect ~= nil and not plain and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
+	local rect = if plain then nil else Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
+	if rect ~= nil and texture ~= nil and repeated(texture, u1, v1, u3, v3) then
 		-- The first corner is the bottom left, where v is the larger of the two.
 		local flipX, flipY = u3 < u1, rect.flipped ~= (v1 < v3)
 		local x, y, width, height, rotation = rect.x, rect.y, rect.width, rect.height, rect.rotation % 360
@@ -1547,9 +1836,6 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		if rect == nil and pool ~= nil and pool.look.kind == "image" then
 			rect = Shapes.near(x1, y1, x2, y2, x3, y3, x4, y4)
 		end
-	elseif rect ~= nil then
-		-- Texture coordinates that span nothing show one color: the texture isn't seen.
-		pool = imagePool(self, "white", 0, 0, 1, 1)
 	end
 	if rect ~= nil then
 		if pool == nil then
@@ -1569,20 +1855,76 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		end
 		return
 	end
+	self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, alpha, plain)
+end
 
-	-- One level for all of its triangles, which don't cover each other.
-	local triangles = self.triangles
+-- Shows a quad of one color. loose: a segment of a ring may be a rectangle that covers a little more than it does, and one
+-- of a line a rectangle with two small ends.
+function SpriteFrame.shape(
+	self: SpriteFrame,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number,
+	color: number,
+	alpha: number,
+	loose: boolean
+)
+	local rect = Shapes.rect(x1, y1, x2, y2, x3, y3, x4, y4)
+	if rect == nil and loose then
+		rect = Shapes.strip(x1, y1, x2, y2, x3, y3, x4, y4)
+	end
+	if rect == nil and loose then
+		local ends = {}
+		rect = Shapes.bar(ends, x1, y1, x2, y2, x3, y3, x4, y4)
+		if rect ~= nil then
+			self:wedges(ends, color, alpha)
+		end
+	end
+	if rect ~= nil then
+		local pool, rotation = imagePool(self, "white", 0, 0, 1, 1), rect.rotation % 360
+		local left, x, y, width, height = clipped(self, "rect", rect.x, rect.y, rect.width, rect.height, rotation)
+		if left then
+			local level = self.levels:place(x, y, width, height, rotation)
+			show(self, pool, x, y, level, rotation, width, height, false, false, color, alpha)
+		end
+		return
+	end
+
+	self:wedges({ { x1, y1, x2, y2, x3, y3, x4, y4 } }, color, alpha)
+end
+
+-- Convex shapes that don't cover each other, each of its points as x, y after x, y: one level for all of their triangles.
+function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: number, alpha: number)
+	local triangles, clip = self.triangles, self.clip
 	table.clear(triangles)
-	Shapes.quad(triangles, x1, y1, x2, y2, x3, y3, x4, y4)
+	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
+	for _, points in shapes do
+		local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+		for n = 1, #points, 2 do
+			minX, maxX = math.min(minX, points[n]), math.max(maxX, points[n])
+			minY, maxY = math.min(minY, points[n + 1]), math.max(maxY, points[n + 1])
+		end
+		left, bottom = math.min(left, minX), math.min(bottom, minY)
+		right, top = math.max(right, maxX), math.max(top, maxY)
+		if self.scissored and (minX < clip[1] or minY < clip[2] or maxX > clip[3] or maxY > clip[4]) then
+			points = Shapes.within(points, clip)
+		end
+		for n = 5, #points, 2 do
+			Shapes.triangle(triangles, points[1], points[2], points[n - 2], points[n - 1], points[n], points[n + 1])
+		end
+	end
 	if #triangles == 0 then
 		return
 	end
-	local level = self.levels:place(centerX, centerY, maxX - minX, maxY - minY, 0)
-	local wedges = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
+	local level = self.levels:place((left + right) / 2, (bottom + top) / 2, right - left, top - bottom, 0)
+	local pool = poolOf(self, "\0triangle", "triangle", nil, 0, 0, 1, 1)
 	for _, t in triangles do
-		if clipped(self, "triangle", t.x, t.y, t.width, t.height, t.rotation) then
-			show(self, wedges, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
-		end
+		show(self, pool, t.x, t.y, level, t.rotation % 360, t.width, t.height, false, t.flipped, color, alpha)
 	end
 end
 

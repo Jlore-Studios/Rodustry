@@ -180,6 +180,8 @@ function HostNet.disconnectClient(self: HostNet)
 end
 
 -- A player's game hosts nobody.
+HostNet.canHost = false
+
 function HostNet.getConnections(_self: HostNet): { any }
 	return {}
 end
