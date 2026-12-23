@@ -3,7 +3,7 @@
   "arc": "7445105cd2683daf5b9ac7033ebb07265d3e814d",
   "entries": [
     {"upstream": "Mindustry", "path": "core/src/mindustry/ClientLauncher.java", "status": "skip", "reason": "platform"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/Vars.java", "status": "partial", "luau": "src/core/Vars.luau"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/Vars.java", "status": "partial", "luau": "src/core/Vars.luau", "tests": ["tests/core/Vars.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/Astar.java", "status": "tested", "luau": "src/core/ai/Astar.luau", "tests": ["tests/core/ai/Pathfinder.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/BaseBuilderAI.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/BaseRegistry.java", "status": "todo"},
