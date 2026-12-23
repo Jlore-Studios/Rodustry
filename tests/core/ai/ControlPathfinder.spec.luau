@@ -1070,6 +1070,40 @@ return tests({
 		assert.equal(path.fields.size, 1)
 	end,
 
+	["a broken path is calculated again for every unit on its way to the same place"] = function()
+		local path = load(worlds[1])
+		local first, second = newUnit(worlds[1].units[1]), newUnit(worlds[1].units[1])
+		second.x += 16
+		path:getPathPosition(first, first.dest)
+		path:getPathPosition(second, first.dest)
+		path:run()
+		local one, two = path.unitRequests:get(first), path.unitRequests:get(second)
+		assert.equal(one.destination, two.destination)
+		local searched: { any } = {}
+		path.clusterAstar = function(self: any, request: any, ...: any): any
+			table.insert(searched, request)
+			return ControlPathfinder.clusterAstar(self, request, ...)
+		end
+		path.invalidRequests:add(one)
+		path.lastInvalidCheck = -math.huge
+		path:run()
+		assert.equal(#searched, 0)
+		one.resultPath:clear()
+		two.resultPath:clear()
+		path:run()
+		assert.truthy(#searched > 0)
+		assert.truthy(one.resultPath.size > 0 and two.resultPath.size > 0, "a way for each")
+	end,
+
+	["the ids of the costs"] = function()
+		assert.equal({
+			ControlPathfinder.costIdGround,
+			ControlPathfinder.costIdHover,
+			ControlPathfinder.costIdLegs,
+			ControlPathfinder.costIdNaval,
+		}, { 0, 1, 2, 3 })
+	end,
+
 	["rays hit what Java's hit"] = function()
 		for _, w in worlds do
 			load(w)
