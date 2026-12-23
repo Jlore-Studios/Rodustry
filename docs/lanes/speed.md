@@ -140,6 +140,15 @@ another part of their image and 121 sized and placed.
    - `PhysicsWorld.update` returns at once where no body may be pushed, as in most layers of a client. That changes nothing.
    - With `Stage.RESTS` off, nothing waits.
 
+7. `lane/speed-09-detail`: fewer things drawn. The world has 620 commands a frame, of 880. `Renderer.update` 5.4 to 4.0 ms and
+   `WorldView.show` 4.5 to 3.8, with 20 frames a second, once `Detail` has seen a second of them.
+   - **Units around the view** of which nothing can show aren't drawn (`src/view/Reach.luau`, by `DrawList.sees`). Upstream goes
+     by a clip size of 96 units for a dagger 12 wide. This changes no pixel, at any rate. `Reach.spec` draws every unit of the
+     content in 60 poses and holds each sprite to the bound: run it after a change to what a unit draws.
+   - **Small dust, smoke and casings** thin out while frames are late (`roblox/client/Detail.luau`): one of two is made with fewer
+     than 30 frames a second, one of four with fewer than 25, and all again from 34.
+   - To measure it, run the fight for some seconds first: `measure("run-up", 120)` before the last line of `fight.txt`.
+
 ## Where a client differs from upstream
 
 - **The world** is drawn in every other frame, and what moves glides between (`Stage.game`, 5. above). What only a new drawing
@@ -156,6 +165,7 @@ another part of their image and 121 sized and placed.
   falls, players' units and tanks have every frame. So the shake of a heavy step far away can come 0.4 seconds late, and chance,
   which all effects share, falls another way. With `FarUnits.SPAN` at 0.01 every unit is due in every frame, and pictures are the
   same to the byte.
+- **Dust, smoke and casings** of late frames are fewer (`Detail`, 7. above). Hits, shots and blasts are all there.
 - **The interface** has every other frame (`Screen.turn`, 3. above).
 
 ## What is there to gain
