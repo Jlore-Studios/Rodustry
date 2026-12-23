@@ -121,7 +121,7 @@ local function setUp()
 			end,
 		},
 		effects = {
-			show = function(_self: any, listener: any)
+			showCons = function(_self: any, listener: any)
 				choosing = listener
 			end,
 		},

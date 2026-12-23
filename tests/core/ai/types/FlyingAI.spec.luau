@@ -50,11 +50,11 @@ end
 
 return {
 	["a null is the closest target, where it stands"] = function()
-		check({ "a", "b", nil, n = 3 }, true, nil, "a b closest", "core")
+		check({ [1] = "a", [2] = "b", n = 3 }, true, nil, "a b closest", "core")
 		check({ [2] = "b", n = 2 }, true, nil, "closest b", "core")
 		check({ [2] = "b", n = 4 }, true, nil, "closest b closest closest", "core")
 		check({ [2] = "b", n = 2 }, true, "closest", "closest", "closest")
-		check({ "a", nil, n = 2 }, true, "a", "a", "a")
+		check({ [1] = "a", n = 2 }, true, "a", "a", "a")
 	end,
 
 	["without a null, or a flag, it goes for the core"] = function()
@@ -63,7 +63,7 @@ return {
 	end,
 
 	["one that can't shoot at the ground only takes the closest"] = function()
-		check({ "a", nil, "b", nil, n = 4 }, false, nil, "closest closest", "core")
+		check({ [1] = "a", [3] = "b", n = 4 }, false, nil, "closest closest", "core")
 		check({ "a" }, false, "a", "", "core")
 	end,
 }

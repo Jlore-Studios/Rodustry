@@ -11,6 +11,7 @@ local Fi = require("../../../src/core/arc/files/Fi")
 local fs = require("@lune/fs")
 local GameState = require("../../../src/core/core/GameState")
 local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
+local Icon: any = require("../../../src/core/gen/Icon")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local LAssembler = require("../../../src/core/logic/LAssembler")
@@ -52,7 +53,7 @@ local function filled(map: any, entries: { { string } }): any
 	return map
 end
 
-return keep({ Core, Vars }, {
+return keep({ Core, Icon, Vars }, {
 	["localeprint and missions read the map's locales and the bundle"] = bullets.headless(function()
 		Core.bundle = I18NBundle.createEmptyBundle()
 		Core.bundle:setProperties(filled(ObjectMap.new(), vectors.texts.bundle))
@@ -108,6 +109,8 @@ return keep({ Core, Vars }, {
 	["messages and cutscenes ask the client what Java's ask"] = bullets.headless(function()
 		Core.bundle = I18NBundle.createEmptyBundle()
 		Core.bundle:setProperties(filled(ObjectMap.new(), vectors.texts.bundle))
+		-- a host loads the icons
+		Icon.info = { name = "info" }
 		local calls: { string } = {}
 		local case: any
 		local function announced(): boolean
@@ -125,8 +128,8 @@ return keep({ Core, Vars }, {
 				hasToast = function(): boolean
 					return case.toasted
 				end,
-				showToast = function(_self: any, icon: string, text: string)
-					table.insert(calls, `toast {icon} {text}`)
+				showToast = function(_self: any, icon: any, text: string)
+					table.insert(calls, `toast {if icon == Icon.info then "info" else icon} {text}`)
 				end,
 			},
 		}

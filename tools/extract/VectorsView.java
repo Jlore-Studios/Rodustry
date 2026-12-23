@@ -1243,7 +1243,7 @@ public class VectorsView{
 
     static final float[][] moments = {{0.05f, 2f}, {0.4f, 21.5f}, {0.85f, -140f}};
 
-    /** One render, or null where Java's throws: an effect whose data is of another class, or an icon. */
+    /** One render, or null where Java's throws: data of another class, an icon, or a fire removed at a rotation below 0. */
     static String render(Effect effect, String kind, int moment) throws Exception{
         float life = effect.lifetime * moments[moment][0], rotation = moments[moment][1];
         int id = effect.id * 3 + moment;
@@ -1256,7 +1256,7 @@ public class VectorsView{
         brief = true;
         try{
             lifetime = effect.render(id, color, life, effect.lifetime, rotation, 3f, 5f, data);
-        }catch(NullPointerException | ClassCastException e){
+        }catch(NullPointerException | ClassCastException | ArrayIndexOutOfBoundsException e){
             take();
             return null;
         }finally{
@@ -1281,6 +1281,8 @@ public class VectorsView{
         Items.copper.fullIcon = Core.atlas.find("half");
         Icon.warning = new arc.scene.style.TextureRegionDrawable(Core.atlas.find("plain"));
         Icon.cancel = new arc.scene.style.TextureRegionDrawable(Core.atlas.find("wide"));
+        // A fire's, which the first fire drawn finds.
+        for(int i = 0; i < Fire.regions.length; i++) Fire.regions[i] = Core.atlas.find((String)regions[i % 6][0]);
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         for(Effect effect : Effect.all.copy()){
             StringJoiner cases = new StringJoiner(",\n", "[", "]");
@@ -1295,6 +1297,7 @@ public class VectorsView{
             }
             out.add("{\"id\": " + effect.id + ", \"cases\": " + cases + ",\n\"created\": " + created(effect) + "}");
         }
+        Arrays.fill(Fire.regions, null);
         return out + "\n";
     }
 

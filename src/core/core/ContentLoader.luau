@@ -408,6 +408,14 @@ function ContentLoader.weathers(self: ContentLoader): any
 	return self:getBy(ContentType.weather)
 end
 
+function ContentLoader.sectors(self: ContentLoader): any
+	return self:getBy(ContentType.sector)
+end
+
+function ContentLoader.sector(self: ContentLoader, name: string): any?
+	return self:getByName(ContentType.sector, name)
+end
+
 function ContentLoader.planets(self: ContentLoader): any
 	return self:getBy(ContentType.planet)
 end

@@ -72,6 +72,58 @@ return {
 		assert.equal(Vars.universe, nil)
 	end,
 
+	["init lists the locales by their names, as Java's, and the router's last"] = function()
+		local want: any
+		for _, row in json.decode(fs.readFile("data/upstream/vectors/world-vars.json")).init :: any do
+			if row[1] == "locales" then
+				want = row[3]
+			end
+		end
+		assert.equal(#want, 36)
+		local before = table.clone(Vars)
+		local files = Core.files
+		local ok, err = pcall(function()
+			Vars.locales = nil
+			Core.files = nil :: any
+			Vars.init()
+			assert.equal(Vars.locales, nil, "there are no files to read them from")
+			local there = false
+			Core.files = {
+				internal = function(_: any, path: string): any
+					return {
+						exists = function(): boolean
+							return there
+						end,
+						readString = function(): string
+							return fs.readFile("upstream/mindustry/core/assets/" .. path)
+						end,
+					}
+				end,
+			} :: any
+			Vars.init()
+			assert.equal(Vars.locales, nil, "nor is their file there")
+			there = true
+			Vars.loadLocales = false
+			Vars.init()
+			assert.equal(Vars.locales, nil, "they aren't asked for")
+			Vars.loadLocales = true
+			Vars.init()
+			local got = {}
+			for i, locale in Vars.locales do
+				got[i] = locale:toString()
+			end
+			assert.equal(got, want)
+			assert.equal({ Vars.locales[1]:getLanguage(), Vars.locales[1]:getCountry() }, { "id", "ID" })
+		end)
+		Core.files = files
+		for field in table.clone(Vars) do
+			Vars[field] = before[field]
+		end
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
 	["the constants are Java's, and init's directories"] = function()
 		local java: any = json.decode(fs.readFile("data/upstream/vectors/world-vars.json"))
 		-- Java's own, the platform's, or a web address.

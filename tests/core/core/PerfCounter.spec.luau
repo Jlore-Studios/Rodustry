@@ -137,4 +137,4 @@ tests["valueMs holds a value for a tenth of a second"] = function()
 	end
 end
 
-return keep({ Core, PerfCounter }, tests)
+return keep({ Core, PerfCounter, PerfCounter.ui }, tests)
