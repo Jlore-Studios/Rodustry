@@ -9,6 +9,7 @@ local json = require("../../../../../tools/json")
 local scenes = require("../../../../scenes")
 local Align = require("../../../../../src/core/arc/util/Align")
 local ByteArrayInputStream = require("../../../../../src/core/java/ByteArrayInputStream")
+local Class = require("../../../../../src/core/java/Class")
 local Color = require("../../../../../src/core/arc/graphics/Color")
 local Core = require("../../../../../src/core/arc/Core")
 local Fi = require("../../../../../src/core/arc/files/Fi")
@@ -29,7 +30,8 @@ local TextureRegion = require("../../../../../src/core/arc/graphics/g2d/TextureR
 local f32 = Num.f32
 local bits, float = scenes.bits, scenes.float
 
-local ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-[]#!\u{e9}\u{65e5}\u{f15c}\u{1f600}"
+local ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-[]#!"
+	.. utf8.char(0xe9, 0x65e5, 0xf15c, 0x1f600)
 
 local HALIGNS = {
 	Align.left,
@@ -69,7 +71,7 @@ local function told(d: any): string
 		tostring(d.flipped),
 		tostring(d.markupEnabled),
 		if d.missingGlyph == nil then "none" else tostring(d.missingGlyph.id),
-		table.concat(d:getImagePaths(), ","),
+		if d:getImagePaths() == nil then "none" else table.concat(d:getImagePaths(), ","),
 	}, " ")
 end
 
@@ -217,6 +219,18 @@ local ops: { [string]: (any) -> any } = {
 	end,
 	tint = function(s)
 		s.c:tint(if s.x then s.color else Color.white)
+	end,
+	retint = function(s)
+		s.c:tint(s.color)
+		s.c:setColors(Color.white)
+		s.c:tint(s.color)
+	end,
+	slide = function(s)
+		if s.x then
+			s.c:translate(0, s.a[2])
+		else
+			s.c:translate(s.a[1], 0)
+		end
 	end,
 	alphas = function(s)
 		s.c:setAlphas(s.a[4])
@@ -424,8 +438,26 @@ end
 local vectors = json.decode(fs.readFile("data/upstream/vectors/fonts.json"))
 
 return {
+	["Class knows them as Java's reflection does"] = function()
+		for i, class in { Font, FontCache, GlyphLayout } do
+			local row = vectors.classes[i]
+			local known: any = Class.ofModule(class)
+			assert.equal(known:getName(), row[1])
+			assert.equal(known.data.kind, row[2], row[1])
+			assert.equal(type(row[3]) == "string", false, row[1])
+			assert.equal(known.data.super, nil, row[1])
+			assert.equal(table.concat(known.data.interfaces or {}, " "), table.concat(row[4], " "), row[1])
+			assert.equal(known.data.make, if row[5] then "0" else nil, row[1])
+			assert.equal(known.data.opaque, true, row[1])
+		end
+	end,
+
+	["an empty FontData"] = function()
+		assert.equal(told(Font.FontData.new()), vectors.empty)
+	end,
+
 	["a font file that is broken, or odd, reads as Java's does"] = function()
-		assert.equal(#vectors.broken, 100)
+		assert.equal(#vectors.broken, 104)
 		for i, case in vectors.broken do
 			local ok, got = pcall(function(): string
 				local d = Font.FontData.new(file(case[1]), case[2])
