@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry tests/src/test/java/PatcherTests.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: unitType's units aren't made yet; the game is tests/patches.luau's.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the game is tests/patches.luau's.
 
 -- Data patches. Each test keeps its Java name; unitFactoryPlans runs once for each of its values.
 local assert = require("../../assert")
