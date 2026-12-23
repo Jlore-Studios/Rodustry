@@ -4,8 +4,6 @@
 -- Java's Call.x(...) runs x here and sends it to whoever else is in the game. The core sends nothing (the host's
 -- remotes do that, docs/PLAN.md M16), so a call only runs its method. A lane that ports a @Remote method adds its
 -- call here, under the method's name, requiring the method's module on first use.
-local Events = require("../arc/Events")
-local EventType = require("../game/EventType")
 
 local Call: { [string]: any } = {}
 
@@ -58,23 +56,6 @@ function Call.beginPlace(unit: any, result: any, team: any, x: number, y: number
 	(require :: any)("../world/Build").beginPlace(unit, result, team, x, y, rotation, placeConfig)
 end
 
--- InputHandler.tileConfig, here until InputHandler is ported: what it does past the server's checks of a remote player
--- (Units.canInteract, the netServer action filter), which only a hosted game makes.
-function Call.tileConfig(player: any?, build: any, value: any)
-	if build == nil then
-		return
-	end
-	if (require :: any)("../Vars").net:server() then
-		error("Call: not yet ported (InputHandler.tileConfig on a server)", 2)
-	end
-	local unit = nil
-	if player ~= nil and not player:dead() then
-		unit = player:unit()
-	end
-	build:configured(unit, value)
-	Events.fire(EventType.ConfigEvent.new(build, player, value))
-end
-
 -- The rest only pass their arguments on. The module that declares a call is required on the first one, since most of
 -- them load the content.
 local function remote(name: string, load: () -> any)
@@ -98,18 +79,48 @@ local function inputHandler(): any
 	return (require :: any)("../input/InputHandler")
 end
 
-remote("payloadDropped", inputHandler)
-remote("pickedBuildPayload", inputHandler)
-remote("pickedUnitPayload", inputHandler)
+remote("transferItemEffect", inputHandler)
 remote("takeItems", inputHandler)
+remote("transferItemToUnit", inputHandler)
+remote("setItem", inputHandler)
+remote("setItems", inputHandler)
+remote("setTileItems", inputHandler)
+remote("clearItems", inputHandler)
+remote("setLiquid", inputHandler)
+remote("setLiquids", inputHandler)
+remote("setTileLiquids", inputHandler)
+remote("clearLiquids", inputHandler)
 remote("transferItemTo", inputHandler)
+remote("deletePlans", inputHandler)
+remote("pingLocation", inputHandler)
+remote("commandUnits", inputHandler)
+remote("setUnitCommand", inputHandler)
+remote("setUnitStance", inputHandler)
+remote("commandBuilding", inputHandler)
+remote("requestItem", inputHandler)
+remote("transferInventory", inputHandler)
+remote("requestUnitPayload", inputHandler)
+remote("requestBuildPayload", inputHandler)
+remote("pickedUnitPayload", inputHandler)
+remote("pickedBuildPayload", inputHandler)
+remote("requestDropPayload", inputHandler)
+remote("payloadDropped", inputHandler)
 remote("unitEnteredPayload", inputHandler)
+remote("rotateBlock", inputHandler)
+remote("tileConfig", inputHandler)
+remote("tileTap", inputHandler)
+remote("buildingControlSelect", inputHandler)
+remote("unitBuildingControlSelect", inputHandler)
+remote("unitControl", inputHandler)
+remote("unitClear", inputHandler)
 
-local function build(): any
-	return require("../world/Build")
+-- A client's own request: the player is this game's.
+function Call.dropItem(angle: number)
+	inputHandler().dropItem((require :: any)("../Vars").player, angle)
 end
 
-remote("beginBreak", build)
-remote("beginPlace", build)
+-- InputHandler.removeQueueBlock runs only on the client of the connection a server sends it to, so a game that isn't
+-- hosted does nothing here.
+function Call.removeQueueBlock(_playerConnection: any, _x: number, _y: number, _breaking: boolean) end
 
 return Call
