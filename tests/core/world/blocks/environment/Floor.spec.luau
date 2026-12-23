@@ -6,6 +6,7 @@
 -- UI paths error "not yet ported"; the content check holds the base game's entries after init.
 
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local draws = require("../../../../productiondraws")
 local AirBlock = require("../../../../../src/core/world/blocks/environment/AirBlock")
 local Blocks = require("../../../../../src/core/content/Blocks")
@@ -29,7 +30,7 @@ local function setup()
 	Vars.content:createBaseContent()
 end
 
-return {
+return keep({}, {
 	["Floor(name) has upstream's defaults and variants, Floor(name, variants) keeps its count"] = function()
 		setup()
 		local floor = Floor.new("sand")
@@ -236,4 +237,4 @@ return {
 		draws.of("empty")
 		draws.of("spawn")
 	end,
-}
+})

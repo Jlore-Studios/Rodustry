@@ -121,7 +121,7 @@ local created: { any } = {}
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
-	local pathfinder, controlPath = Vars.pathfinder, Vars.controlPath
+	local pathfinder, controlPath, emptyTile = Vars.pathfinder, Vars.controlPath, Vars.emptyTile
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
 	launch()
@@ -142,7 +142,7 @@ local function launchedFor<T...>(test: () -> T...): T...
 	listeners.remove(launched.listeners)
 	ControlPathfinder.initialized = false
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
-	Vars.pathfinder, Vars.controlPath = pathfinder, controlPath
+	Vars.pathfinder, Vars.controlPath, Vars.emptyTile = pathfinder, controlPath, emptyTile
 	PowerNode.maxRange = maxRange
 	Groups.clear()
 	if not results[1] then

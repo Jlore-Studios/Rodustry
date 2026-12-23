@@ -10,6 +10,7 @@ local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
+local latest = require("./latest")
 
 local editing = {}
 
@@ -90,7 +91,7 @@ local content: any = nil
 -- Runs fn with content, an empty world and a renderer that notes what it is told, in the menu, as the editor runs.
 function editing.within(fn: () -> ())
 	-- Made once for all the maps, unless another spec has made its own since.
-	if content == nil or Vars.content ~= content then
+	if Vars.content ~= content or not latest(content) then
 		Vars.init()
 		content = Vars.content
 		content:createBaseContent()

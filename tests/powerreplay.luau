@@ -32,12 +32,12 @@ local LAccess = require("../src/core/logic/LAccess")
 local LightBlock = require("../src/core/world/blocks/power/LightBlock")
 local Liquids = require("../src/core/content/Liquids")
 local LongPowerNode = require("../src/core/world/blocks/power/LongPowerNode")
-local Lightning = require("../src/core/entities/Lightning")
 local Mathf = require("../src/core/arc/math/Mathf")
 local NuclearReactor = require("../src/core/world/blocks/power/NuclearReactor")
 local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerGenerator = require("../src/core/world/blocks/power/PowerGenerator")
+local Lightning = require("../src/core/entities/Lightning")
 local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Puddles = require("../src/core/entities/Puddles")
@@ -142,8 +142,6 @@ local worldListening: listeners.Listeners = {}
 
 -- Makes the content with the test blocks in it.
 function powerreplay.launch()
-	-- Java's counter, which a run of it starts at 0: another spec's lightning has moved it on.
-	Lightning.lastSeed = 0
 	Vars.init()
 	Vars.content:createBaseContent()
 	testBlocks()
@@ -452,6 +450,8 @@ local function reset(scenario: any)
 	Time.time = 0
 	Time.delta = 1
 	PowerNode.maxRange = 0
+	-- Java's static, which each lightning raises: its branches follow from it.
+	Lightning.lastSeed = 0
 	Vars.state = GameState.new()
 	Mathf.rand:setSeed(20261223)
 	Vars.world, worldListening = listeners.capture(World.new)

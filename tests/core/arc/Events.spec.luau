@@ -4,6 +4,7 @@
 -- since the bus is global.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local JavaEnum = require("../../../src/core/java/JavaEnum")
 local Events = require("../../../src/core/arc/Events")
 
@@ -13,7 +14,7 @@ local function eventClass()
 	return class
 end
 
-return {
+return keep({}, {
 	["fire calls the listeners of the event's class, in the order added"] = function()
 		local Ping = eventClass()
 		local Other = eventClass()
@@ -120,4 +121,4 @@ return {
 		Events.fireAs(key, nil)
 		assert.equal(heard, { "before", "after" })
 	end,
-}
+})

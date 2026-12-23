@@ -6,6 +6,7 @@
 -- getDependencies over a ConsumeItems.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local statshape = require("../../../statshape")
 local Block = require("../../../../src/core/world/Block")
 local Consume = require("../../../../src/core/world/consumers/Consume")
@@ -54,7 +55,7 @@ local function filterBlock(): any
 	}
 end
 
-return {
+return keep({}, {
 	["ConsumeItems takes its stacks on a trigger: apply's filter, the rounded removal and the efficiency"] = function()
 		build()
 		local consumer = ConsumeItems.new({
@@ -310,4 +311,4 @@ return {
 		end)
 		assert.equal(seen, { Items.copper, Items.lead, Items.sand }, "the optional consumer's coal is skipped")
 	end,
-}
+})

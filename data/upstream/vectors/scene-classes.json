@@ -37,5 +37,10 @@
 ["arc.scene.style.ScaledNinePatchDrawable", "class", "arc.scene.style.NinePatchDrawable", [], false],
 ["arc.scene.style.TextureRegionDrawable", "class", "arc.scene.style.BaseDrawable", ["arc.scene.style.TransformDrawable"], true],
 ["arc.scene.style.TiledDrawable", "class", "arc.scene.style.TextureRegionDrawable", [], true],
-["arc.scene.style.TransformDrawable", "interface", null, ["arc.scene.style.Drawable"], false]
+["arc.scene.style.TransformDrawable", "interface", null, ["arc.scene.style.Drawable"], false],
+["arc.scene.ui.layout.Cell", "class", null, ["arc.util.pooling.Pool$Poolable"], true],
+["arc.scene.ui.layout.Collapser", "class", "arc.scene.ui.layout.WidgetGroup", [], false],
+["arc.scene.ui.layout.Spacer", "class", "arc.scene.Element", [], false],
+["arc.scene.ui.layout.Stack", "class", "arc.scene.ui.layout.WidgetGroup", [], true],
+["arc.scene.ui.layout.WrapTable", "class", "arc.scene.ui.layout.Table", [], true]
 ]

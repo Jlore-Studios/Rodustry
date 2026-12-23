@@ -15,10 +15,10 @@ local Groups: any = require("../../../src/core/gen/Groups")
 local json = require("../../../tools/json")
 local LAssembler = require("../../../src/core/logic/LAssembler")
 local LExecutor = require("../../../src/core/logic/LExecutor")
-local Lightning = require("../../../src/core/entities/Lightning")
 local LogicAI: any = require("../../../src/core/ai/types/LogicAI")
 local LogicFx: any = require("../../../src/core/logic/LogicFx")
 local LVar = require("../../../src/core/logic/LVar")
+local Lightning = require("../../../src/core/entities/Lightning")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Rand = require("../../../src/core/arc/math/Rand")
@@ -506,14 +506,13 @@ local function runSite(site: any)
 	end
 end
 
--- Java's counter, which its run started at 0: another spec's lightning has moved it on.
-Lightning.lastSeed = 0
-
 local cases: { [string]: () -> () } = {}
 for _, site in vectors.sites do
 	cases[site.name] = function()
 		local vars, delta, rand = table.clone(Vars), Time.delta, Mathf.rand
 		Mathf.rand = Rand.new(1)
+		-- Java's static, which each lightning raises: its branches follow from it.
+		Lightning.lastSeed = 0
 		Time.setDeltaProvider(function()
 			return 1
 		end)

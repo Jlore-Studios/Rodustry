@@ -10,6 +10,7 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
+local keep = require("../../keep")
 local calls = require("../../calls")
 local io = require("../../io")
 local json = require("../../../tools/json")
@@ -364,7 +365,7 @@ local function errorText(err: any): string
 	return if message == nil then name else `{name}: {message}`
 end
 
-return {
+return keep({}, {
 	["it writes and reads what Java does, and fails as Java does"] = function()
 		inWorld(function()
 			local rows = json.decode(fs.readFile("data/upstream/vectors/save-types.json"))
@@ -415,6 +416,25 @@ return {
 		end)
 	end,
 
+	["rules, objectives and markers have a longest length"] = function()
+		-- What they read and write is in JsonIO.spec.luau. No byte follows the length, so one that passes runs out.
+		local limits = {
+			readRules = { 100000, "ArcRuntimeException: Rules too long" },
+			readObjectives = { 59999, "RuntimeException: Objectives bytes too long: 60000" },
+			readObjectiveMarker = { 40000, "ArcRuntimeException: Objective marker too long" },
+		} :: { [string]: { any } }
+		for name, limit in limits do
+			local function read(length: number): () -> ()
+				local bytes = io.unhex(string.format("%08x", length))
+				return function()
+					(TypeIO :: any)[name](Reads.new(DataInputStream.new(ByteArrayInputStream.new(bytes))))
+				end
+			end
+			assert.errors(read(limit[1]), "EOFException")
+			assert.errors(read(limit[1] + 1), limit[2])
+		end
+	end,
+
 	["what isn't ported yet says so"] = function()
 		local none: any = nil
 		for name, args in
@@ -424,12 +444,6 @@ return {
 				writeMenuResult = { {} },
 				readKick = {},
 				readMarkerControl = {},
-				writeRules = { {} },
-				readRules = {},
-				writeObjectives = { {} },
-				readObjectives = {},
-				writeObjectiveMarker = { {} },
-				readObjectiveMarker = {},
 				readAction = {},
 				writeSound = {},
 				readSound = {},
@@ -558,4 +572,4 @@ return {
 		assert.equal(tostring(TypeIO.BuildingBox.new(5)), "BuildingBox{pos=5}")
 		assert.equal(tostring(TypeIO.UnitBox.new(6)), "UnitBox{id=6}")
 	end,
-}
+})

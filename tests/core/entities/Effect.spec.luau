@@ -5,6 +5,7 @@
 -- (tools/extract/VectorsView.java). Fx.spec creates and renders every content effect.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local Blocks = require("../../../src/core/content/Blocks")
 local Color = require("../../../src/core/arc/graphics/Color")
 local ContentData = require("../../../src/core/content/ContentData")
@@ -73,56 +74,58 @@ local function made(): { any }
 	return out
 end
 
-return {
+return keep({ Vars, Core }, {
 	["new takes life, clip size and renderer, or life and renderer, or nothing"] = function()
-		-- Without content, get reads Effect.all alone: put away what an earlier spec loaded.
+		-- Without content, get reads Effect.all alone, and the ids count from the first effect made: put away the content,
+		-- and what earlier specs made, and bring them back however the checks end.
 		local content = ContentData.effects()
-		local loaded = table.clone(content)
-		table.clear(content)
-		local seen = {}
-		local e = Effect.new(40, 30, function(c)
-			table.insert(seen, c)
-		end)
-		assert.equal(e.id, 0)
-		assert.equal(e.lifetime, 40)
-		assert.equal(e.clip, 30)
-		assert.equal(e.startDelay, 0)
-		assert.equal(e.baseRotation, 0)
-		assert.equal(e.followParent, true)
-		assert.equal(e.rotWithParent, false)
-		assert.equal(e.layer, Layer.effect)
-		assert.equal(e.layerDuration, 0)
-		e:renderContainer("C")
-		assert.equal(seen, { "C" })
-
-		local f = Effect.new(40, function(_c) end)
-		assert.equal(f.lifetime, 40)
-		assert.equal(f.clip, 50)
-
-		local g = Effect.new()
-		assert.equal(g.lifetime, 50)
-		assert.equal(g.clip, 0)
-		assert.equal(g.id, 2)
-		assert.equal(#Effect.all, 3)
-		assert.equal(Effect.get(0), e)
-		assert.equal(Effect.get(2), g)
-		assert.equal(Effect.get(3), nil)
-		assert.equal(Effect.get(-1), nil)
-
-		-- The ids count up from the first effect, so a later run sees the same ones.
-		for _, x in Effect.all do
-			assert.truthy(Effect.instanceOf(x))
-		end
-		assert.truthy(not Effect.instanceOf({}))
-
-		-- With content, the ids are the content's.
-		for i, x in loaded do
-			content[i] = x
-		end
 		if #content == 0 then
 			Vars.init()
 			Vars.content:createBaseContent()
 		end
+		keep({ content, Effect.all }, {
+			test = function()
+				table.clear(content)
+				table.clear(Effect.all)
+				local seen = {}
+				local e = Effect.new(40, 30, function(c)
+					table.insert(seen, c)
+				end)
+				assert.equal(e.id, 0)
+				assert.equal(e.lifetime, 40)
+				assert.equal(e.clip, 30)
+				assert.equal(e.startDelay, 0)
+				assert.equal(e.baseRotation, 0)
+				assert.equal(e.followParent, true)
+				assert.equal(e.rotWithParent, false)
+				assert.equal(e.layer, Layer.effect)
+				assert.equal(e.layerDuration, 0)
+				e:renderContainer("C")
+				assert.equal(seen, { "C" })
+
+				local f = Effect.new(40, function(_c) end)
+				assert.equal(f.lifetime, 40)
+				assert.equal(f.clip, 50)
+
+				local g = Effect.new()
+				assert.equal(g.lifetime, 50)
+				assert.equal(g.clip, 0)
+				assert.equal(g.id, 2)
+				assert.equal(#Effect.all, 3)
+				assert.equal(Effect.get(0), e)
+				assert.equal(Effect.get(2), g)
+				assert.equal(Effect.get(3), nil)
+				assert.equal(Effect.get(-1), nil)
+
+				-- The ids count up from the first effect, so a later run sees the same ones.
+				for _, x in Effect.all do
+					assert.truthy(Effect.instanceOf(x))
+				end
+				assert.truthy(not Effect.instanceOf({}))
+			end,
+		}).test()
+
+		-- With content, the ids are the content's.
 		assert.equal(Effect.get(0), Fx.none)
 		assert.equal(Effect.get(Fx.explosion.id), Fx.explosion)
 		assert.equal(Effect.get(#ContentData.effects()), nil)
@@ -477,4 +480,4 @@ return {
 		Effect.shake(1, 1, 2, 3)
 		Vars.headless = false
 	end,
-}
+})

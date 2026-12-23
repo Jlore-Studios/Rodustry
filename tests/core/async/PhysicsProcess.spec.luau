@@ -5,6 +5,7 @@
 -- leave and join. Java's random directions come from the same seeds the port uses.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local entities = require("../../entities")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
@@ -26,7 +27,7 @@ local function walker(hitSize: number, x: number, y: number, layer: number): any
 	return w
 end
 
-return {
+return keep({}, {
 	["a layer's bodies push apart as Java's do"] = function()
 		for i, case in vectors.worlds do
 			-- the bounds of a 30 by 20 world
@@ -108,4 +109,4 @@ return {
 			assert.equal({ physics.refs.size, physics.physics == nil }, { 0, true } :: { any })
 		end)
 	end,
-}
+})
