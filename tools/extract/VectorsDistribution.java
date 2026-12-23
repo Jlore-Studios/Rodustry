@@ -1052,6 +1052,17 @@ public class VectorsDistribution{
             op("sense", at(x, y) + ", \"sensors\": " + names + ", \"out\": " + values);
         }
 
+        /** What logic reads of a building that isn't a number: content, or nothing. */
+        void senseObject(int x, int y, LAccess... sensors){
+            StringJoiner names = new StringJoiner(", ", "[", "]"), values = new StringJoiner(", ", "[", "]");
+            for(LAccess sensor : sensors){
+                names.add(quote(sensor.name()));
+                Object read = build(x, y).senseObject(sensor);
+                values.add(quote(read instanceof MappableContent c ? c.name : read == Senseable.noSensed ? "none" : read + ""));
+            }
+            op("senseObject", at(x, y) + ", \"sensors\": " + names + ", \"out\": " + values);
+        }
+
         /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
         static void updateEntities(){
             Groups.updatePooling();
@@ -2169,6 +2180,18 @@ public class VectorsDistribution{
             s.ask(30 + i * 3, 7 + i * 8);
         }
         s.step(12, 3, 1f);
+        // A driver's progress as it reloads, and what logic reads of the others that hold an item.
+        s.receive(30, 7, 40);
+        s.step(20, 20, 1f);
+        s.sense(30, 7, LAccess.progress);
+        String[] holders = {"duct", "junction", "router", "sorter", "plastanium-conveyor", "unloader", "duct-router", "duct-unloader", "item-source", "bridge-conveyor", "container"};
+        for(int i = 0; i < holders.length; i++){
+            s.place(holders[i], 5 + i * 3, 28, 0);
+            if(i > 7 || i == 3 || i == 5 || i == 6) s.config(5 + i * 3, 28, i == 9 ? Point2.pack(90, 28) : i == 10 ? null : content.item("lead"));
+            if(i != 1 && i != 3 && i != 8) s.items(5 + i * 3, 28, "titanium", 1);
+            s.sense(5 + i * 3, 28, LAccess.progress, LAccess.totalItems, LAccess.itemCapacity);
+            s.senseObject(5 + i * 3, 28, LAccess.firstItem, LAccess.config, LAccess.type);
+        }
         // Units on belts that are clogged, moving, empty and off.
         String[] belts = {"conveyor", "titanium-conveyor", "armored-conveyor"};
         for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++) s.place(belts[i], 50 + j * 3, 5 + i * 3, j);
@@ -2177,6 +2200,7 @@ public class VectorsDistribution{
             for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++){
                 s.ride(50 + j * 3, 5 + i * 3, "dagger", 0f, 0f, 1f, 2f, -2f, -1f);
                 s.sense(50 + j * 3, 5 + i * 3, LAccess.progress);
+                s.senseObject(50 + j * 3, 5 + i * 3, LAccess.firstItem, LAccess.config, LAccess.type);
                 if(round == 2 && j != 1) s.enabled(50 + j * 3, 5 + i * 3, false);
             }
             s.step(round == 0 ? 3 : 100, 50, 1f);
@@ -2185,6 +2209,7 @@ public class VectorsDistribution{
         for(int i = 0; i < 2; i++) for(int rot = 0; rot < 4; rot++) for(int side = 0; side < 4; side++){
             int x = 50 + side * 5 + i * 22, y = 20 + rot * 5;
             s.place(new String[]{"armored-conveyor", "armored-duct"}[i], x, y, rot);
+            if(side == 1) s.boost(x, y, 1.5f + rot, 600f);
             s.place(new String[]{"router", "duct-router"}[i], x + Geometry.d4x(side), y + Geometry.d4y(side), rot);
         }
         // Stack conveyors set down again, with a load and without one.

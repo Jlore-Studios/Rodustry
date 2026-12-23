@@ -38,6 +38,7 @@ local Pools = require("../src/core/arc/util/pooling/Pools")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Puddle: any = require("../src/core/entities/Puddle")
 local Reads = require("../src/core/arc/util/io/Reads")
+local Senseable = require("../src/core/logic/Senseable")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
 local StackConveyor: any = require("../src/core/world/blocks/distribution/StackConveyor")
@@ -758,10 +759,31 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 		local out = {}
 		for _, sensor in op.sensors do
 			local bits = buffer.create(8)
-			buffer.writef64(bits, 0, buildAt(op.x, op.y):sense((LAccess :: any)[sensor]))
+			local value = buildAt(op.x, op.y):sense((LAccess :: any)[sensor])
+			buffer.writef64(bits, 0, value)
+			if value ~= value then
+				-- Java writes every NaN as this one.
+				table.insert(out, "7ff8000000000000")
+				continue
+			end
 			table.insert(out, string.format("%08x%08x", buffer.readu32(bits, 4), buffer.readu32(bits, 0)))
 		end
 		same(`senses {table.concat(op.sensors, ", ")}`, out, op.out)
+	elseif kind == "senseObject" then
+		local out = {}
+		for _, sensor in op.sensors do
+			local read: any = buildAt(op.x, op.y):senseObject((LAccess :: any)[sensor])
+			local named = type(read) == "table" and type(read.name) == "string"
+			table.insert(
+				out,
+				if read == Senseable.noSensed
+					then "none"
+					elseif read == nil then "null"
+					elseif named then read.name
+					else tostring(read)
+			)
+		end
+		same(`reads {table.concat(op.sensors, ", ")}`, out, op.out)
 	elseif kind == "step" then
 		local delta = toFloat(op.delta)
 		Time.setDeltaProvider(function()
