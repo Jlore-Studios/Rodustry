@@ -18,48 +18,44 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
 - Slice 4, `lane/payloads-04-parity` (contains slice 3 and `lane/power-03-meta`, for `Logic.updateEntities`): the parity
   scenarios that pass once those meet: `accelerator`, `landing-pad`, `launch-pads`, `payload-constructor` and 30 of other
   lanes'.
-- Slice 5, `lane/payloads-05-stats` (contains slice 4, `lane/entities-04-unitcomp`, `lane/bullets-04-kinds`,
-  `lane/defense-01-buildings` and `lane/liquids-03-bridges`): a repair turret's coolant stat, an accelerator's text when
-  it's short of power, and units. The unit blocks' worlds run with real units (`tests/unitclasses.luau`'s stand-in
-  mapping) and match Java: every field, unit, id and random number. `Payload.read` makes a unit. `payload-loaders` and
-  `payload-mass-driver` are off "pending".
+- Slice 5, `lane/payloads-05-stats` (contains slice 4, `train/1223-0434`, `lane/entities-04-unitcomp`,
+  `lane/bullets-04-kinds`, `lane/defense-01-buildings` and `lane/liquids-03-bridges`):
+  - a repair turret's coolant stat, and an accelerator's text when it's short of power;
+  - units. The unit blocks' worlds run with real units and match Java to their end: every field, unit, id and random
+    number. `unitorders.json` and `UnitOrders.spec` add worlds of orders: plans out of range, bans, tiers, map limits, a
+    command given before and after, an assembler from its drones to the finished unit, and where one may stand.
+    `Payload.read` makes a unit, through `EntityMapping`;
+  - what is drawn under construction: a factory's, reconstructor's, cargo loader's and assembler's unit, a
+    constructor's block, an accelerator's core, what a deconstructor takes apart. The vectors also hold the shader each
+    draw is under and its parameters;
+  - `UnitAssemblerModule`, `UnitBlock` and `Payload` are whole;
+  - parity: `payload-conveyors`, `payload-deconstructor`, `payload-loaders`, `payload-mass-driver` and
+    `reconstructors`.
 
 ## Next
 
 1. When `EntityIO` writes and reads units: empty `UNWRITTEN` in `UnitBuildings.spec` and take "waits for TypeIO" off
    `UnitSaves.spec`. Until then the bytes of a building that holds a unit aren't compared, only the rest of it.
-2. When `ai` reads `unit.controller` as a field: drop `CONTROLLER` in `UnitBuildings.spec`. The assembler's world has
-   passed to its end with that one line of `CommandAI` changed.
-3. When `EntityMapping` lands: drop `unitclasses.install()` from `tests/payloadreplay.luau`, and settle the parity
-   scenarios that wait for units (Needs).
+2. Settle the parity scenarios that are left: `payload-exit`, `repair-blocks`, `unit-assembler`,
+   `unit-assembler-module`, `unit-builder`, `unit-cargo`, `unit-factory` and `unit-miner`. All have agreed with Java in a
+   trial that filled the gaps below by hand.
+3. A unit taken apart by a deconstructor (`UnitPayload.drawShadow`), once `UnitType.drawSoftShadow` is ported: add its
+   case to `Draws.payloads`.
 4. What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
 
 ## Needs
 
-All 15 of the lane's parity scenarios have agreed with Java, in a trial that filled these gaps by hand. So nothing in
-the lane's own blocks stands in their way:
-
-- `entities`: `gen.EntityMapping` (all nine below), and `EntityIO`'s `read` and `write` of a unit.
-  `payload-conveyors`, `payload-deconstructor` and `reconstructors` need nothing else.
-- `ai` and `api`: `controller` is a field of a unit (UnitComp's header), and these still call it as a method, which
-  errors on a real unit: `CommandAI`, `MinerAI`, `GroundAI`, `FlyingFollowAI`, `BoostAI`, `BuilderAI`, `RtsAI`,
-  `AIController` and `ControllerVectors.spec`'s probe unit; `tools/parity/digest.luau`'s `ai` and `step` (a probe's
-  `controller()`), and `lib.luau`. For `payload-exit`, `unit-*` and `repair-blocks`.
-- `api`, `tools/parity`: ids from 0 in each scenario. `EntityGroup.checkNextId(2147483647)` does it: the counter starts
-  over past the last int. A flying unit's wobble depends on its id. And a probe should try `rotationField` before
-  `rotation`: a turret's own float hides the building's int, as in Java.
-- `game`: `Teams.updateTeamStats`, and `Logic.update` calling it: without it no unit is found, so repair blocks have no
-  targets. `tests/payloadreplay.luau` has a stand-in to start from.
-- `game`: `Logic.play` giving each core the rules' loadout (every scenario with a core and no items of its
-  own).
-- `ui`: `InputHandler.takeItems` and `transferItemTo`, for the cargo drone (`unit-cargo`). `gen.Icon`, for the
-  deconstructor's warning; every `buildConfiguration`, `setBars` and `display`; fonts, for `Block.drawPlaceText`.
-- `world`: `BuildingComp.onDestroyed`, for a payload that dies. `BuildingComp`'s `draw`, `drawTeamTop`, `payloadDraw`,
-  `drawSelect` and `drawItemSelection`: `STANDINS` in `tests/blockdraws.luau` takes their place, each only while
-  `BuildingComp.clientOnly` names it.
-- `view`: `Drawf.construct` (the build shader), for a factory's, reconstructor's and cargo loader's unit in the making;
-  the renderer's launch cutscene, for the accelerator's `beginLaunch`, `zoomLaunch`, `updateLaunch` and `drawLaunch`;
-  the lasers in `Block.drawPotentialLinks`, which the draw tests skip as no case has a power node.
+- `entities` and `saves`: `EntityIO`'s and `TypeIO`'s `read` and `write` of a unit.
+- `game` (in `lane/game-04-logic`): `Logic.play` giving each core the rules' loadout, and `Logic.update` calling
+  `Teams.updateTeamStats`. Then `payloadreplay`'s own `updateTeamStats` can go.
+- `ai` (in `lane/ai-04-input`): `Call.takeItems` and `Call.transferItemTo`, for `unit-cargo` and `unit-miner`. In
+  `tools/parity/lib.luau`: the path finders, ids from 0 in each scenario (`EntityGroup.checkNextId(2147483647)` does it:
+  the counter starts over past the last int, and a flying unit's wobble depends on its id), and a probe's `plans()`.
+- `units` (in `lane/units-07-drawing`): `UnitType.drawSoftShadow`.
+- `ui`: `gen.Icon`, for the warnings of a deconstructor and a unit payload; every `buildConfiguration`, `setBars` and
+  `display`; fonts, for `Block.drawPlaceText`.
+- `view`: the renderer's launch cutscene, for the accelerator's `beginLaunch`, `zoomLaunch`, `updateLaunch` and
+  `drawLaunch`.
 
 ## Decisions
 
@@ -69,14 +65,23 @@ the lane's own blocks stands in their way:
 - `UnlockableContent.unlock` saves to `Core.settings`, and errors without one: a host makes it.
 - A replay frees what `Groups.queueFree` still holds before it seeds the random numbers. An earlier spec's fire, freed on
   the replay's first tick, would draw its new timers from them.
-- `payloadreplay` keeps `Teams.updateTeamStats` of its own until the game lane ports it.
+- `payloadreplay` keeps `Teams.updateTeamStats` of its own until `Logic.update` calls the game lane's.
+- The worlds of orders command flying units only: a ground unit's asks `ControlPathfinder`, whose thread runs by the wall
+  clock in Java.
+- Each recorded world starts with Java's pools empty. A bullet left in one from an earlier world would shift the ids.
+- An assembler writes its payloads in the order of a hash map keyed by identity, which no two Java runs share. Both
+  sides sort those entries before they're compared.
+- `Shaders.blockbuild` isn't set by a block: the renderer draws all of `Layer.blockBuilding` with it, and the block only
+  gives it parameters. So the draw tests record its parameters for each draw on that layer.
+- A `UnitType`'s `drawSoftShadow` is a boolean field that hides the method of that name: `UnitPayload` calls the
+  class's, as `Fx` does.
 
 ## Mutation checks
 
 Saves: 126 changes, none survives (`PayloadRevisions.spec` caught the last 30). Drawing: 634 changes. What survives draws
 the same: a color, stroke or layer that the next call sets again, an offset that is 0 for the block's size, a half turn
-either way, a layer bound that nothing draws near. The deconstructor's warning isn't covered until `gen.Icon` is ported, nor is what follows
-`Drawf.construct`.
+either way, a layer bound that nothing draws near. The deconstructor's warning isn't covered until `gen.Icon` is
+ported.
 
 ## Open problems
 

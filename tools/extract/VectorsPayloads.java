@@ -35,6 +35,7 @@ import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.graphics.Layer;
+import mindustry.graphics.Shaders;
 import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
@@ -1370,15 +1371,32 @@ public class VectorsPayloads{
     }
     static final class Recorder extends Batch{
         final Seq<String> out = new Seq<>();
+        /** For each entry of out, the shader it is drawn with and that shader's parameters, or null. */
+        final Seq<String> shaded = new Seq<>();
+
+        /** The renderer draws all of Layer.blockBuilding with Shaders.blockbuild, which only gets its parameters here. */
+        void shade(){
+            String now = "null";
+            if(customShader == Shaders.build && customShader != null){
+                Shaders.UnitBuildShader b = Shaders.build;
+                now = "[\"build\", " + quote(name(b.region)) + ", " + f(b.progress) + ", " + f(b.time) + ", " + f(b.color.r) + ", " + f(b.color.g) + ", " + f(b.color.b) + ", " + f(b.color.a) + "]";
+            }else if(z == Layer.blockBuilding){
+                Shaders.BlockBuildShader b = Shaders.blockbuild;
+                now = "[\"blockbuild\", " + quote(name(b.region)) + ", " + f(b.progress) + ", " + f(b.time) + ", " + f(b.alpha) + "]";
+            }
+            while(shaded.size < out.size) shaded.add(now);
+        }
 
         @Override
         protected void draw(Texture texture, float[] vertices, int offset, int count){
             quads(out, texture, vertices, offset, count, z, blending);
+            shade();
         }
 
         @Override
         protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
             out.add(sprite(region, x, y, originX, originY, width, height, rotation, colorPacked, mixColorPacked, z, blending));
+            shade();
         }
 
         @Override
@@ -1389,7 +1407,22 @@ public class VectorsPayloads{
         Seq<String> out = ((Recorder)Core.batch).out;
         String text = "[" + out.toString(", ") + "]";
         out.clear();
+        ((Recorder)Core.batch).shaded.clear();
         return text;
+    }
+
+    /** The shaders of what take() returns next, if any: [[index, shader's name, its parameters...], ...]. */
+    static String shaders(){
+        StringJoiner text = new StringJoiner(", ", "[", "]");
+        Seq<String> shaded = ((Recorder)Core.batch).shaded;
+        for(int i = 0; i < shaded.size; i++) if(!shaded.get(i).equals("null")) text.add("[" + i + ", " + shaded.get(i).substring(1));
+        return text.toString();
+    }
+
+    static Object unmade(Class<?> type) throws Exception{
+        Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+        unsafeField.setAccessible(true);
+        return unsafeField.get(null).getClass().getMethod("allocateInstance", Class.class).invoke(unsafeField.get(null), type);
     }
 
     static final class Draws{
@@ -1438,7 +1471,15 @@ public class VectorsPayloads{
             if(v instanceof Vec2 p) return "{\"v\": [" + bits(p.x) + ", " + bits(p.y) + "]}";
             if(v instanceof Integer i) return "{\"i\": " + i + "}";
             if(v instanceof Boolean b) return "{\"b\": " + b + "}";
-            if(v instanceof UnitPayload) return "{\"blank\": true}";
+            if(v instanceof UnitPayload p) return p.unit.type == blank ? "{\"blank\": true}" : "{\"carried\": [" + quote(p.unit.type.name) + ", " + bits(p.unit.rotation) + "]}";
+            if(v instanceof Unit[] list){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(Unit u : list){
+                    mindustry.ai.types.AssemblerAI ai = (mindustry.ai.types.AssemblerAI)u.controller();
+                    out.add("[" + bits(u.x) + ", " + bits(u.y) + ", " + bits(u.rotation) + ", " + bits(ai.targetPos.x) + ", " + bits(ai.targetPos.y) + ", " + bits(ai.targetAngle) + "]");
+                }
+                return "{\"drones\": " + out + "}";
+            }
             if(v instanceof BuildPayload p) return "{\"payload\": " + quote(p.block().name) + "}";
             if(v instanceof Building b) return "{\"building\": [" + quote(b.block.name) + ", " + b.tile.x + ", " + b.tile.y + ", " + b.id + "]}";
             if(v instanceof Unit u) return "{\"unit\": [" + bits(u.x) + ", " + bits(u.y) + ", " + bits(u.rotation) + ", " + bits(u.hitSize) + ", " + u.id + "]}";
@@ -1461,6 +1502,8 @@ public class VectorsPayloads{
         String[] clear = {};
         /** The case's other buildings: each stands on a map of 60 by 60. */
         Building[] near = {};
+        /** Whether shields are animated, for a case that asks the renderer. Null leaves it without one. */
+        Boolean animated;
         /** The building selected as a block is placed, or null. */
         Building selected;
 
@@ -1507,6 +1550,10 @@ public class VectorsPayloads{
                 others.add("[" + quote(other.block.name) + ", " + other.tile.x + ", " + other.tile.y + ", " + other.rotation + "]");
             }
             select(selected);
+            if(animated != null){
+                renderer = (mindustry.core.Renderer)unmade(mindustry.core.Renderer.class);
+                renderer.animateShields = animated;
+            }
             StringJoiner sets = new StringJoiner(", ", "{", "}"), draws = new StringJoiner(",\n  ", "[", "]");
             for(int i = 0; i < fields.length; i += 2) sets.add(quote((String)fields[i]) + ": " + value(fields[i + 1]));
             for(String call : calls){
@@ -1529,7 +1576,8 @@ public class VectorsPayloads{
                             if(m.getName().equals("clear") && m.getParameterCount() == 0) m.invoke(f.get(b));
                         }
                         if(f.get(b) instanceof arc.struct.Queue q) q.add(fields[i + 1]);
-                        if(f.get(b) instanceof Seq q) q.add(fields[i + 1]);
+                        if(f.get(b) instanceof Seq q && fields[i + 1] instanceof Unit[] list) for(Unit u : list) q.add(u);
+                        else if(f.get(b) instanceof Seq q) q.add(fields[i + 1]);
                         continue;
                     }
                     if(fields[i + 1] instanceof Vec2 v) ((Vec2)f.get(b)).set(v);
@@ -1539,6 +1587,7 @@ public class VectorsPayloads{
                 Draw.scl();
                 Draw.z(Layer.block);
                 take();
+                unshade();
                 if(call.equals("placeNear")){
                     block.drawPlace(x, y, rot, true);
                 }else if(call.startsWith("place")){
@@ -1550,13 +1599,16 @@ public class VectorsPayloads{
                     b.getClass().getMethod(call).invoke(b);
                 }
                 probe();
-                draws.add("[" + quote(call) + ", " + take() + "]");
+                String shaders = shaders();
+                draws.add("[" + quote(call) + ", " + take() + (shaders.equals("[]") ? "" : ", " + shaders) + "]");
             }
             world.tiles = map;
             control = null;
+            renderer = null;
             json.append(first ? "" : ",\n").append("{\"block\": ").append(quote(block.name)).append(", \"x\": ").append(x).append(", \"y\": ").append(y)
                 .append(", \"rot\": ").append(rot).append(", \"time\": ").append(bits(time)).append(", \"blends\": ").append(Arrays.toString(blends))
                 .append(", \"near\": ").append(others)
+                .append(animated == null ? "" : ", \"animated\": " + animated)
                 .append(selected == null ? "" : ", \"selected\": " + value(selected)).append(", \"clear\": ").append(cleared).append(", \"fields\": ").append(sets).append(",\n \"draws\": ").append(draws).append("}");
             first = false;
         }
@@ -1613,7 +1665,31 @@ public class VectorsPayloads{
             return new boolean[]{(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0};
         }
 
+        /** The shaders that things under construction are drawn with, as they start. */
+        static void unshade() throws Exception{
+            if(Shaders.build == null) Shaders.build = (Shaders.UnitBuildShader)unmade(Shaders.UnitBuildShader.class);
+            if(Shaders.blockbuild == null) Shaders.blockbuild = (Shaders.BlockBuildShader)unmade(Shaders.BlockBuildShader.class);
+            Shaders.build.color = new Color();
+            Shaders.blockbuild.region = Core.atlas.find("probe");
+            Shaders.blockbuild.progress = Shaders.blockbuild.time = 0f;
+            Shaders.blockbuild.alpha = 1f;
+        }
+
+        /** A drone of an assembler's at a place, sent to another. */
+        static Unit drone(float x, float y, float rotation, float toX, float toY, float toAngle){
+            Unit unit = UnitTypes.assemblyDrone.create(Team.sharded);
+            unit.set(x, y);
+            unit.rotation = rotation;
+            mindustry.ai.types.AssemblerAI ai = new mindustry.ai.types.AssemblerAI();
+            unit.controller(ai);
+            ai.targetPos.set(toX, toY);
+            ai.targetAngle = toAngle;
+            return unit;
+        }
+
         static Draws start(){
+            // The campaign's scenarios leave their sector, under which nothing is unlocked.
+            state.rules.sector = null;
             Core.batch = new Recorder();
             Core.atlas = new TextureAtlas();
             Core.camera = new Camera();
@@ -1732,6 +1808,40 @@ public class VectorsPayloads{
             d.add(made(unload.newBuilding(), unload), 4, 4, 0, 0f, sides(0), new Object[0], "draw", "drawSelect");
             d.regions(Items.titanium, "fullIcon");
             d.add(made(unload.newBuilding(), unload), 4, 4, 0, 0f, sides(0), new Object[]{"item", Items.titanium}, "draw", "drawSelect");
+
+            // What is being made.
+            d.add(made(factory.newBuilding(), factory), 7, 6, 2, 0f, sides(0), new Object[]{"currentPlan", 0, "progress", 900f, "speedScl", 0.65f, "time", 47.5f}, "draw");
+            d.regions(UnitTypes.fortress, "fullIcon");
+            d.regions(UnitTypes.mace, "fullIcon");
+            float[][] rebuilt = {{0f, 0f}, {333f, 0.005f}};
+            for(float[] at : rebuilt){
+                Reconstructor maker = (Reconstructor)block("additive-reconstructor");
+                Unit dagger = UnitTypes.dagger.create(Team.sharded);
+                dagger.rotation = 123.5f;
+                d.add(made(maker.newBuilding(), maker), 9, 9, 1, 0f, sides(0),
+                    new Object[]{"payload", new UnitPayload(dagger), "payVector", new Vec2(at[1], 0f), "payRotation", 90f, "progress", at[0], "speedScl", 0.8f, "time", 1234.5f}, "draw");
+            }
+            d.regions(((UnitCargoLoader)loader).unitType, "fullIcon");
+            d.add(made(loader.newBuilding(), loader), 4, 4, 0, 5f, sides(0), new Object[]{"buildProgress", 0.35f, "warmup", 0.9f, "totalProgress", 77.7f}, "draw");
+            d.regions(UnitTypes.assemblyDrone, "fullIcon");
+            for(String name : new String[]{"tank-assembler", "mech-assembler"}){
+                UnitAssembler maker = (UnitAssembler)block(name);
+                d.regions(maker.plans.first().unit, "fullIcon");
+                d.regions(maker.plans.peek().unit, "fullIcon");
+                for(int rot = 0; rot < 4; rot++){
+                    // Two of these are in their place, one is too far from it and one is turned away.
+                    Unit[] drones = {drone(100f, 120f, 30f, 104f, 121f, 40f), drone(230f, 90f, 200f, 230f, 90f, 200f), drone(150f, 90f, 0f, 170f, 90f, 0f), drone(150f, 200f, 0f, 150f, 200f, 90f)};
+                    Object[][] states = {
+                        {},
+                        {"progress", 0.4f, "warmup", 0.75f, "powerWarmup", 0.9f, "sameTypeWarmup", 0.6f, "droneWarmup", 0.5f, "droneProgress", 0.25f, "totalDroneProgress", 61.5f, "units", drones},
+                        {"progress", 0.99f, "warmup", 0.3f, "powerWarmup", 0.2f, "sameTypeWarmup", 1f, "invalidWarmup", 0.45f, "droneWarmup", 0.001f, "units", drones, "currentTier", 5},
+                        {"progress", 0.1f, "warmup", 1f, "powerWarmup", 1f, "sameTypeWarmup", 1f, "invalidWarmup", 0.95f, "droneWarmup", 0.0011f, "units", drones},
+                    };
+                    d.animated = rot != 2;
+                    d.add(made(maker.newBuilding(), maker), 21, 22, rot, 500.5f + rot, sides(0), states[rot], "draw");
+                    d.animated = null;
+                }
+            }
             return d.end();
         }
 
@@ -1768,6 +1878,14 @@ public class VectorsPayloads{
             };
             for(int i = 0; i < launches.length; i++){
                 d.add(made(accelerator.newBuilding(), accelerator), 14, 15, 0, 51.75f * i, sides(0), launches[i], "draw");
+            }
+
+            // What it builds before that.
+            Block core = ((mindustry.world.blocks.campaign.Accelerator)accelerator).launchBlock;
+            d.regions(core, "region");
+            field(Block.class, "generatedIcons").set(core, null);
+            for(Object[] building : new Object[][]{{}, {"progress", 0.45f, "heat", 0.3f, "time", 91.5f, "statusLerp", 0.5f}, {"progress", 1f, "heat", 1f, "time", 700.25f, "statusLerp", 1f}}){
+                d.add(made(accelerator.newBuilding(), accelerator), 14, 15, 0, 12.5f, sides(0), building, "draw");
             }
 
             Block landing = block("landing-pad");
@@ -1868,6 +1986,8 @@ public class VectorsPayloads{
                 d.add(made(taker.new PayloadDeconstructorBuild(){
                     @Override public boolean blends(int i){ return on[i]; }
                 }, taker), 5, 5, 0, 0f, on, new Object[]{"payload", payload(cargo), "payVector", new Vec2(7f, 0f)}, "draw");
+                d.add(made(taker.newBuilding(), taker), 5, 5, 0, 0f, sides(0),
+                    new Object[]{"deconstructing", payload(cargo), "payVector", new Vec2(-1.5f, 0.5f), "payRotation", 180f, "progress", 0.35f, "time", 88.25f}, "draw");
             }
 
             for(String name : new String[]{"constructor", "large-constructor"}){
@@ -1875,6 +1995,13 @@ public class VectorsPayloads{
                 d.regions(maker, "region", "topRegion", "outRegion");
                 d.add(made(maker.newBuilding(), maker), 8, 8, 3, 0f, sides(0), new Object[]{"payload", payload(cargo), "payVector", new Vec2(0f, -9f)}, "draw", "drawSelect", "plan");
                 d.add(made(maker.newBuilding(), maker), 8, 8, 2, 0f, sides(0), new Object[]{"recipe", block(big)}, "drawSelect");
+                Block box = block("container");
+                if(name.equals("constructor")) d.regions(box, "region", "fullIcon");
+                for(Block recipe : new Block[]{box, block(cargo), block(big)}){
+                    field(Block.class, "generatedIcons").set(recipe, null);
+                    d.add(made(maker.newBuilding(), maker), 8, 8, 2, 0f, sides(0),
+                        new Object[]{"recipe", recipe, "progress", recipe.buildTime * 0.3f, "heat", 0.85f, "time", 66.5f}, "draw");
+                }
             }
 
             for(String name : new String[]{"payload-mass-driver", "large-payload-mass-driver"}){

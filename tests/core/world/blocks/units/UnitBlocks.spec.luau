@@ -495,10 +495,6 @@ return {
 		assert.equal(icons[2], "sideish")
 		assert.equal(icons[3], "topish")
 
-		assert.errors(function()
-			assembler:canPlaceOn({}, Team.sharded, 0)
-		end, "not yet ported (the world)")
-
 		-- The two remotes reach an assembler's building only.
 		local units, drones = 0, {}
 		local made: any = {}
@@ -560,10 +556,6 @@ return {
 		local icons = moduleBlock:icons()
 		assert.equal(icons[1], "regionish")
 		assert.equal(icons[2], "topish")
-
-		assert.errors(function()
-			moduleBlock:canPlaceOn({ x = 0, y = 0 }, Team.sharded, 0)
-		end, "not yet ported (the world)")
 	end,
 
 	["each block's setStats adds and removes Java's entries"] = function()

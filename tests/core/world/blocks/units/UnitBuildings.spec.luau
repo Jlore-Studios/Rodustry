@@ -20,19 +20,10 @@ local UNWRITTEN: { [string]: boolean } = {
 	reconstructors = true,
 }
 
--- What stops the assembler's world in its 45th operation, a commanded unit near another: CommandAI (ai's lane) calls
--- unit.controller, which is a field (UnitComp's header). With that read as one, the world matches Java to its end.
-local CONTROLLER = "assembler, operation 45 %(step%): .*CommandAI.*attempt to call a table value"
-
 local tests: { [string]: () -> () } = {}
 for _, scenario in scenarios do
 	tests[scenario.name] = function()
-		local ok, unwritten: any = pcall(payloadreplay.run, scenario)
-		if not ok and string.find(tostring(unwritten), CONTROLLER) ~= nil then
-			return
-		elseif not ok then
-			error(unwritten, 0)
-		end
+		local unwritten = payloadreplay.run(scenario)
 		assert.equal(unwritten > 0, UNWRITTEN[scenario.name] == true, `{unwritten} samples without their bytes`)
 	end
 end
