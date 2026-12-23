@@ -124,7 +124,7 @@ end
 -- A client in a game of its own, which is given what the server sent up to each of a few moments, and has its game then.
 -- read is what it reads them with: readPacket if nil. What that says nil of is left out.
 local function play(
-	moments: { { sent: { any }, game: any } },
+	moments: { { sent: { any }, game: any? } },
 	check: (loads: number, confirmed: number, appearances: Appearances.Appearances) -> (),
 	read: ((data: buffer) -> any)?
 )
@@ -167,7 +167,9 @@ local function play(
 						later()
 					end
 				end
-				assert.equal(seen(), moment.game, `moment {i}`)
+				if moment.game ~= nil then
+					assert.equal(seen(), moment.game, `moment {i}`)
+				end
 			end
 			check(loads, confirmed, appearances)
 			Vars.net:disconnect()
@@ -351,6 +353,45 @@ return keep({ Core, Vars }, {
 			assert.equal(rawget(build, "draw"), nil)
 		end)
 	end),
+
+	["in the next round a player looks the same, and what is gone is forgotten"] = function()
+		local moments: { { sent: { any }, game: any } } = {}
+		local core: any = nil
+		closing(function()
+			local world = Api.createWorld({ mode = "hexPvp", config = { rings = 1 }, seed = 3 })
+			table.insert(open, world)
+			world:join({ id = "a", name = "Ana", client = true })
+			for round = 1, 2 do
+				world:apply("a", { type = "connectConfirm" })
+				world:step(5)
+				if round == 1 then
+					world:setAppearance({ player = "a" }, { skin = "ana", nameStyle = "red" })
+					for _, hex in world:hexes() do
+						if hex.team ~= nil then
+							core = { x = hex.x, y = hex.y }
+						end
+					end
+					assert.equal({ world:setAppearance({ building = core }, { skin = "gold" }) }, { true })
+				end
+				repeat
+					world:step(1)
+				until Vars.netServer.snapshotSyncTime ~= 0 and Vars.state.tick > 100
+				table.insert(moments, { sent = world:packets("a"), game = seen() })
+				assert.equal(world:appearance({ player = "a" }), { skin = "ana", nameStyle = "red" })
+				assert.equal(world:appearance({ building = core }), if round == 1 then { skin = "gold" } else nil)
+				world:startRound()
+			end
+		end)()
+		moments[1].game, moments[2].game = nil, nil
+		play(moments, function(loads, _, appearances)
+			assert.equal(loads, 2)
+			appearances:update()
+			assert.equal(appearances:of(Vars.player), { skin = "ana", nameStyle = "red" })
+			for _, build in Groups.build do
+				assert.equal(appearances:of(build), nil)
+			end
+		end)
+	end,
 
 	["what a client says it got is checked"] = closing(function()
 		local world = create()

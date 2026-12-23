@@ -64,9 +64,11 @@ end
 -- Whether what it is of is still there.
 local function stands(self: Appearances, entry: Entry): boolean
 	if entry.unit ~= nil then
-		return entry.unit:isAdded()
+		return rawequal(Groups.unit:getByID(entry.unit.id), entry.unit)
 	elseif entry.building ~= nil then
-		return rawequal(entry.building.tile.build, entry.building)
+		-- Another round has other tiles, and an old one keeps its building.
+		local tile = entry.building.tile
+		return rawequal(Vars.world:build(tile.x, tile.y), entry.building)
 	end
 	return rawequal(self.connections:find(entry.player), entry.con)
 end

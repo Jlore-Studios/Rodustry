@@ -967,9 +967,9 @@ return {
 			end,
 		})
 		local red = Color.new(1, 0, 0, 0.5):toFloatBits()
-		local function letter(x: number)
+		local function quad(texture: any, x: number)
 			-- stylua: ignore
-			Core.batch:drawVertices(page, {
+			Core.batch:drawVertices(texture, {
 				x, 20, red, 0.75, 0.6, 0,
 				x, 28, red, 0.75, 0.5, 0,
 				x + 8, 28, red, 0.8, 0.5, 0,
@@ -983,7 +983,8 @@ return {
 				DrawList.who = look or nil
 				Draw.rect(Core.atlas:find("wide"), i * 40, 0)
 				Draw.rect(Core.atlas:find("plain"), i * 40, 50)
-				letter(i * 40)
+				quad(page, i * 40)
+				quad(Core.atlas:find("half").texture, i * 40)
 			end
 			DrawList.who = nil
 		end
@@ -995,10 +996,14 @@ return {
 					assert.near(sprite.a, 0.5, 0.01)
 				else
 					table.insert(images, sprite.look.image)
+					if sprite.look.image == "half" then
+						-- Colored, but no letter.
+						assert.equal({ sprite.r, sprite.g, sprite.b }, { 1, 0, 0 })
+					end
 				end
 			end
 			table.sort(images)
-			assert.equal(images, { "plain", "plain", "plain", "wide", "wide", "wide@gold" })
+			assert.equal(images, { "half", "half", "half", "plain", "plain", "plain", "wide", "wide", "wide@gold" })
 			table.sort(letters, function(a: any, b: any)
 				return a[3] < b[3]
 			end)
