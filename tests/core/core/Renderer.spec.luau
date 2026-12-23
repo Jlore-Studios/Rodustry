@@ -263,37 +263,12 @@ return keep({ Core, Vars, Renderer, Lod }, {
 		})
 	end,
 
-	["what draws errors as not yet ported"] = function()
+	["a map in the corner is asked for until there is one"] = function()
 		local r = renderer()
-		r.draw = nil
-		for name, run in
-			{
-				rendering = function()
-					r:init()
-				end,
-				screenshots = function()
-					r:takeMapScreenshot()
-				end,
-				Bloom = function()
-					r:toggleBloom(true)
-				end,
-				MinimapRenderer = function()
-					Vars.state.state = GameState.State.playing
-					r.minimap = nil
-					r:update()
-				end,
-			} :: { [string]: () -> () }
-		do
-			assert.errors(run, `not yet ported ({name})`)
-		end
-		r.minimap = { update = function() end }
+		Vars.state.state = GameState.State.playing
+		r.minimap = nil
 		assert.errors(function()
 			r:update()
-		end, "not yet ported (rendering)")
-		Core.settings:put("pixelate", true)
-		r.pixelator = nil
-		assert.errors(function()
-			r:update()
-		end, "not yet ported (Pixelator)")
+		end, "not yet ported (MinimapRenderer)")
 	end,
 })

@@ -80,9 +80,6 @@ return {
 		local stats = Stats.new()
 		consumer:display(stats)
 		assert.equal(statshape.shape(stats), "crafting>input:1")
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["ConsumeLiquidsDynamic reads its stacks from the building, without the efficiency scale"] = function()
@@ -103,9 +100,6 @@ return {
 		stacks = { LiquidStack.new(Liquids.oil, 1) }
 		fake.liquids:set(Liquids.oil, 0.5)
 		assert.equal(consumer:efficiency(fake), 0.5, "the new stacks rule at once")
-		assert.errors(function()
-			consumer:build(fake, nil)
-		end, "not yet ported")
 	end,
 
 	["ConsumeLiquidFlammable's constructors chain upstream's, and its filter reads its live minimum"] = function()

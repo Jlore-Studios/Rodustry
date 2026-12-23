@@ -177,11 +177,11 @@ public class VectorsUnitsFragments{
                 continue;
             }
             String tree = step.substring(from, to);
-            out.append(step, 0, from).append(tree.equals("null") || Character.isDigit(tree.charAt(0)) ? tree : shorter(tree, last)).append(step.substring(to));
-            // a number is an earlier step's, whose tree this is again
-            boolean again = Character.isDigit(tree.charAt(0));
-            if(!tree.equals("null")) last = again ? trees.get(Integer.parseInt(tree)) : tree;
-            trees.add(last);
+            // play writes a whole scene that an earlier step had as that step's number
+            if(Character.isDigit(tree.charAt(0))) tree = trees.get(Integer.parseInt(tree));
+            trees.add(tree);
+            out.append(step, 0, from).append(tree.equals("null") ? tree : shorter(tree, last)).append(step.substring(to));
+            if(!tree.equals("null")) last = tree;
         }
         return out.toString();
     }
@@ -605,6 +605,7 @@ public class VectorsUnitsFragments{
                     Vars.content.createBaseContent();
                     add(Vars.logic = new Logic());
                     Vars.content.init();
+                    app = Core.app; // whose queue VectorsUiScreens' play runs, as its own json sets it
                     java.nio.file.Files.write(dir.resolve("units-fragments.json"), json().getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable e){
                     error[0] = e;

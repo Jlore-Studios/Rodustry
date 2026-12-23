@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/g2d/Lines.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads dispatch on arguments; floats aren't rounded.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads dispatch on arguments; floats aren't rounded, but in curve.
 
 -- Lines and outlines, drawn as quads of the atlas' white pixel. Statics, as upstream's are.
 --
@@ -467,33 +467,33 @@ function Lines.curve(
 	y2: number,
 	segments: number
 )
-	-- Algorithm shamelessly stolen from shaperenderer class
-	local subdiv_step = 1 / segments
-	local subdiv_step2 = subdiv_step * subdiv_step
-	local subdiv_step3 = subdiv_step * subdiv_step * subdiv_step
+	-- Algorithm shamelessly stolen from shaperenderer class. Each sum is rounded, as the floats of a long curve drift.
+	local subdiv_step = f32(1 / segments)
+	local subdiv_step2 = f32(subdiv_step * subdiv_step)
+	local subdiv_step3 = f32(subdiv_step2 * subdiv_step)
 
-	local pre1 = 3 * subdiv_step
-	local pre2 = 3 * subdiv_step2
-	local pre4 = 6 * subdiv_step2
-	local pre5 = 6 * subdiv_step3
+	local pre1 = f32(3 * subdiv_step)
+	local pre2 = f32(3 * subdiv_step2)
+	local pre4 = f32(6 * subdiv_step2)
+	local pre5 = f32(6 * subdiv_step3)
 
-	local tmp1x = x1 - cx1 * 2 + cx2
-	local tmp1y = y1 - cy1 * 2 + cy2
+	local tmp1x = f32(f32(x1 - f32(cx1 * 2)) + cx2)
+	local tmp1y = f32(f32(y1 - f32(cy1 * 2)) + cy2)
 
-	local tmp2x = (cx1 - cx2) * 3 - x1 + x2
-	local tmp2y = (cy1 - cy2) * 3 - y1 + y2
+	local tmp2x = f32(f32(f32(f32(cx1 - cx2) * 3) - x1) + x2)
+	local tmp2y = f32(f32(f32(f32(cy1 - cy2) * 3) - y1) + y2)
 
 	local fx = x1
 	local fy = y1
 
-	local dfx = (cx1 - x1) * pre1 + tmp1x * pre2 + tmp2x * subdiv_step3
-	local dfy = (cy1 - y1) * pre1 + tmp1y * pre2 + tmp2y * subdiv_step3
+	local dfx = f32(f32(f32(f32(cx1 - x1) * pre1) + f32(tmp1x * pre2)) + f32(tmp2x * subdiv_step3))
+	local dfy = f32(f32(f32(f32(cy1 - y1) * pre1) + f32(tmp1y * pre2)) + f32(tmp2y * subdiv_step3))
 
-	local ddfx = tmp1x * pre4 + tmp2x * pre5
-	local ddfy = tmp1y * pre4 + tmp2y * pre5
+	local ddfx = f32(f32(tmp1x * pre4) + f32(tmp2x * pre5))
+	local ddfy = f32(f32(tmp1y * pre4) + f32(tmp2y * pre5))
 
-	local dddfx = tmp2x * pre5
-	local dddfy = tmp2y * pre5
+	local dddfx = f32(tmp2x * pre5)
+	local dddfy = f32(tmp2y * pre5)
 
 	Lines.beginLine()
 
@@ -501,12 +501,12 @@ function Lines.curve(
 		segments -= 1
 		Lines.linePoint(fx, fy)
 
-		fx += dfx
-		fy += dfy
-		dfx += ddfx
-		dfy += ddfy
-		ddfx += dddfx
-		ddfy += dddfy
+		fx = f32(fx + dfx)
+		fy = f32(fy + dfy)
+		dfx = f32(dfx + ddfx)
+		dfy = f32(dfy + ddfy)
+		ddfx = f32(ddfx + dddfx)
+		ddfy = f32(ddfy + dddfy)
 	end
 
 	Lines.linePoint(x2, y2)
