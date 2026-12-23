@@ -13,6 +13,7 @@
 -- skip.
 
 local assert = require("../../../../assert")
+local drawn = require("../../../../drawn")
 local Blocks = require("../../../../../src/core/content/Blocks")
 local Bullets = require("../../../../../src/core/content/Bullets")
 local Color = require("../../../../../src/core/arc/graphics/Color")
@@ -146,9 +147,11 @@ return {
 		assert.equal(turret.trackingRange, 80, "raised to the range after Block's init")
 		turret:setStats()
 		assert.equal(turret.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			turret:icons()
-		end, "not yet ported (Core.atlas)", "no regions loaded, so finalIcons reaches for the atlas")
+		drawn.withAtlas({ turret.name, "block-3" }, function()
+			assert.equal(drawn.regionNames(turret:icons()), { "error" }, "no regions loaded")
+			turret:load()
+			assert.equal(drawn.regionNames(turret:icons()), { "block-3", turret.name }, "its base, then its preview")
+		end)
 		assert.errors(function()
 			turret:placeEnded({}, nil, 0, nil)
 		end, "not yet ported")

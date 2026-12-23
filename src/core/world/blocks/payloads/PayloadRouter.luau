@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
 
 -- A payload conveyor that sorts: the block or unit type it is configured
 -- with goes straight on (or, with invert, everything else does), and the
@@ -12,12 +12,14 @@
 -- as it runs.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: buildConfiguration.
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local BuildPayload = require("./BuildPayload")
 local ContentType = require("../../../ctype/ContentType")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PayloadConveyor = require("./PayloadConveyor")
@@ -66,8 +68,10 @@ function PayloadRouter.new(name: string): PayloadRouter
 	return self
 end
 
-function PayloadRouter.drawPlanRegion(_self: PayloadRouter, _plan: any, _list: any)
-	notPorted("rendering")
+function PayloadRouter.drawPlanRegion(self: PayloadRouter, plan: any, list: any)
+	PayloadConveyor.drawPlanRegion(self, plan, list)
+
+	Draw.rect(self.overRegion, plan:drawx(), plan:drawy())
 end
 
 function PayloadRouter.getPlanConfigs(self: PayloadRouter, options: any)
@@ -218,8 +222,23 @@ function PayloadRouterBuild.drawSelect(self: PayloadRouterBuild)
 	self:drawItemSelection(self.sorted)
 end
 
-function PayloadRouterBuild.draw(_self: PayloadRouterBuild)
-	notPorted("rendering")
+function PayloadRouterBuild.draw(self: PayloadRouterBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+
+	local dst = f32(0.8)
+
+	Draw.mixcol(self.team.color, Num.max(f32(f32(dst - f32(math.abs(f32(self:fract() - 0.5)) * 2)) / dst), 0))
+	Draw.rect(block.topRegion, self.x, self.y, self.smoothRot)
+	Draw.reset()
+
+	Draw.rect(block.overRegion, self.x, self.y)
+
+	Draw.z(Layer.blockOver)
+
+	if self.item ~= nil then
+		self.item:draw()
+	end
 end
 
 function PayloadRouterBuild.buildConfiguration(_self: PayloadRouterBuild, _table: any)

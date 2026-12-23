@@ -1,13 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawHeatRegion.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; the three constructors are one, told apart by their argument.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three constructors are one, told apart by their argument.
 
--- A heat crafter's glow region on the additive layer, by held heat. DrawBlock's header covers what is
--- partial. A number argument is the layer constructor and a string the suffix one, as Java's overloads
--- split them.
+-- A heat crafter's glow region on the additive layer, by held heat. A number argument is the layer constructor and a
+-- string the suffix one, as Java's overloads split them.
+local Building = require("../../entities/Building")
+local Blending = require("../../arc/graphics/Blending")
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
 local Layer = require("../../graphics/Layer")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 
 local f32 = Num.f32
@@ -16,10 +20,6 @@ local DrawHeatRegion = setmetatable({}, DrawBlock)
 DrawHeatRegion.__index = DrawHeatRegion
 
 export type DrawHeatRegion = any
-
-local function notPorted(what: string): never
-	error(`DrawHeatRegion: not yet ported ({what})`, 3)
-end
 
 function DrawHeatRegion.construct(self: DrawHeatRegion, arg: any?)
 	DrawBlock.construct(self)
@@ -44,12 +44,30 @@ function DrawHeatRegion.new(arg: any?): DrawHeatRegion
 	return self
 end
 
-function DrawHeatRegion.draw(_self: DrawHeatRegion, _build: any)
-	return notPorted("rendering")
+function DrawHeatRegion.draw(self: DrawHeatRegion, build: any)
+	local HeatCrafter = (require :: any)("../blocks/production/HeatCrafter")
+	Draw.z(Layer.blockAdditive)
+	if Building.instanceOf(build, HeatCrafter.HeatCrafterBuild) and build.heat > 0 then
+		local hc = build
+		local z = Draw.z()
+		if self.layer > 0 then
+			Draw.z(self.layer)
+		end
+		Draw.blend(Blending.additive)
+		Draw.color(
+			self.color,
+			Mathf.clamp(hc.heat / hc:heatRequirement())
+				* (self.color.a * (1 - self.pulse + Mathf.absin(self.pulseScl, self.pulse)))
+		)
+		Draw.rect(self.heat, build.x, build.y)
+		Draw.blend()
+		Draw.color()
+		Draw.z(z)
+	end
 end
 
-function DrawHeatRegion.load(_self: DrawHeatRegion, _block: any)
-	return notPorted("Core.atlas")
+function DrawHeatRegion.load(self: DrawHeatRegion, block: any)
+	self.heat = Core.atlas:find(block.name .. self.suffix)
 end
 
 -- Whether x is a DrawHeatRegion: its class, or a superclass of its class, is DrawHeatRegion.

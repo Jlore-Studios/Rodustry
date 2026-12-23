@@ -801,6 +801,7 @@ end
 -- Runs one scenario, headless as the harness is. Errors at the first difference.
 function powerreplay.run(scenario: any)
 	local headless, world, wasIndexer = Vars.headless, Vars.world, Vars.indexer
+	local maxRange = PowerNode.maxRange
 	Vars.headless = true
 	Vars.indexer = indexer
 	listeners.add(listening)
@@ -822,6 +823,7 @@ function powerreplay.run(scenario: any)
 	listeners.remove(listening)
 	listeners.remove(worldListening)
 	Vars.headless, Vars.world, Vars.indexer = headless, world, wasIndexer
+	PowerNode.maxRange = maxRange
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)
