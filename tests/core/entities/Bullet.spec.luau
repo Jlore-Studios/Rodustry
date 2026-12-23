@@ -534,6 +534,89 @@ return {
 		end
 	end),
 
+	["what points at a spot takes the nearest there, rails stop, and liquids put out fires"] = bullets.headless(
+		function()
+			listen()
+			local KINDS = { "PointBulletType", "RailBulletType", "LiquidBulletType" }
+			for c, case in bullets.vectors("aimed") do
+				bullets.emptyWorld(16, 16)
+				local fires: { any } = {}
+				for _, row in case.start do
+					if row[1] == "unit" then
+						local flies = row[2] == 1
+						local unit = bullets.addUnit(
+							Vars.content:unit(if flies then "flare" else "dagger"),
+							Team.get(row[3]),
+							float(row[4]),
+							float(row[5]),
+							if flies then 1 else 0,
+							float(row[6]),
+							float(row[7])
+						)
+						unit.dead = row[8] == 1
+					elseif row[1] == "build" then
+						bullets.addBuild(Vars.content:block("copper-wall"), Team.get(row[2]), 8, 8, 200)
+					end
+				end
+				local type_: any = class(KINDS[case.kind + 1]).new()
+				if case.kind == 2 then
+					type_ = class("LiquidBulletType").new(Vars.content:liquid(case.liquid))
+				end
+				makeType(case.type, type_)
+				ready(c)
+				for _, row in case.start do
+					if row[1] == "fire" then
+						local tile = Vars.world:tile(row[2], row[3])
+						Fires.create(tile)
+						table.insert(fires, Fires.get(tile))
+					end
+				end
+				bullets.takeLog()
+				local shot = case.shot
+				local b = type_:create(
+					nil,
+					nil,
+					Team.sharded,
+					float(shot[1]),
+					float(shot[2]),
+					float(shot[3]),
+					type_.damage,
+					1,
+					1,
+					nil,
+					nil,
+					float(shot[4]),
+					float(shot[5]),
+					nil
+				)
+				local far = b.fdata
+				if case.kind == 2 then
+					type_:hit(b, b.x, b.y)
+				end
+				local did, burned = bullets.takeLog(), {}
+				for i, fire in fires do
+					burned[i] = { bits(fire.time), bits(fire.lifetime) }
+				end
+				assert.equal(
+					{
+						bits(b.x),
+						bits(b.y),
+						bit(b:isAdded()),
+						bit(b.hit),
+						bits(b.damage),
+						bits(far),
+						bullets.state(),
+						burned,
+						did,
+						randomState(),
+					} :: { any },
+					case.does,
+					`case {c}: {KINDS[case.kind + 1]}`
+				)
+			end
+		end
+	),
+
 	["each kind's constructor sets what Java's does"] = bullets.headless(function()
 		for _, kind in bullets.vectors("kinds")[1].constructed do
 			local made: any = class(kind[1]).new()

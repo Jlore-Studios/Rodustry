@@ -68,6 +68,7 @@ public class VectorsBullets{
                     save(dir, "lines", lines());
                     save(dir, "kinds", kinds());
                     save(dir, "strikes", strikes());
+                    save(dir, "aimed", aimed());
                     save(dir, "drawn", drawn());
                 }catch(Throwable t){
                     error[0] = t;
@@ -1826,6 +1827,80 @@ public class VectorsBullets{
             cases.add("{\"type\":[" + String.join(",", f) + "],\"with\":" + row(frags, others, max, health, shield, unit.armor, given, angle, x, y)
                 + ",\"says\":" + row(estimate, type.estimateDPS(), type.range) + ",\"does\":"
                 + row(b.damage, b.isAdded(), b.hit, unit.health, unit.shield, unit.vel.x, unit.vel.y, unit.dead, owner.health, takeLog()) + "}");
+        }
+        return rows(cases);
+    }
+
+    /** A point bullet among units that overlap, a rail through a row of them, and liquids that land by fires. */
+    static String aimed() throws Exception{
+        Rand rand = new Rand(seed + 14);
+        List<String> cases = new ArrayList<>();
+        Liquid[] liquids = {Liquids.water, Liquids.cryofluid, Liquids.oil, Liquids.slag, Liquids.hydrogen, Liquids.arkycite};
+        for(int c = 0; c < 240; c++){
+            emptyWorld(16, 16);
+            List<String> start = new ArrayList<>(), f = new ArrayList<>();
+            BulletType type = c % 3 == 0 ? new PointBulletType() : c % 3 == 1 ? new RailBulletType() : new LiquidBulletType(liquids[c / 3 % liquids.length]);
+            int count = c % 3 == 2 ? 0 : rand.random(2, 7);
+            for(int i = 0; i < count; i++){
+                float x = c % 3 == 0 ? 64f + rand.range(7f) : 20f + i * 14f, y = c % 3 == 0 ? 64f + rand.range(7f) : 64f + rand.range(3f);
+                boolean flies = rand.chance(0.3), dead = rand.chance(0.15);
+                float size = rand.random(4f, 24f), health = rand.random(10f, 90f);
+                Team team = rand.chance(0.2) ? Team.sharded : Team.crux;
+                LoggedUnit u = addUnit(flies ? UnitTypes.flare : UnitTypes.dagger, team, x, y, flies ? 1f : 0f, size, health);
+                u.dead = dead;
+                start.add(row("unit", flies, team.id, x, y, size, health, dead));
+            }
+            if(c % 3 == 0 && rand.chance(0.5)){
+                Team team = rand.chance(0.3) ? Team.sharded : Team.crux;
+                addBuild(Blocks.copperWall, team, 8, 8, 200f);
+                start.add(row("build", team.id));
+            }
+            put(type, f, "damage", rand.random(5f, 80f));
+            if(rand.chance(0.3)) put(type, f, "collidesAir", false);
+            if(rand.chance(0.3)) put(type, f, "collidesGround", false);
+            if(c % 3 == 1){
+                put(type, f, "length", rand.random(40f, 110f));
+                put(type, f, "pierceDamageFactor", rand.random(1f));
+                put(type, f, "pointEffectSpace", rand.random(8f, 30f));
+                if(rand.chance(0.3)) put(type, f, "pierceCap", rand.random(1, 3));
+            }
+            if(c % 3 == 2) put(type, f, "puddleSize", rand.random(2f, 14f));
+            for(String name : new String[]{"hitEffect", "despawnEffect", "trailEffect", "pointEffect", "pierceEffect"}){
+                Field field;
+                try{ field = type.getClass().getField(name); }catch(NoSuchFieldException e){ continue; }
+                field.set(type, new LoggedEffect(name));
+                f.add(row("effect", name, name));
+            }
+            type.init();
+            Groups.unit.updatePhysics();
+            Vars.state.teams.updateTeamStats();
+            buildingTrees();
+            freshIds(c);
+            float x = c % 3 == 0 ? rand.random(10f, 40f) : c % 3 == 1 ? 10f : rand.random(50f, 70f), y = 64f + rand.range(6f);
+            float aimX = 64f + rand.range(3f), aimY = 64f + rand.range(3f);
+            float angle = c % 3 == 0 ? Angles.angle(x, y, aimX, aimY) : rand.range(5f);
+            List<Fire> fires = new ArrayList<>();
+            if(c % 3 == 2){
+                Tile on = Vars.world.tileWorld(x, y);
+                for(Point2 near : new Point2[]{new Point2(0, 0), new Point2(1, 0), new Point2(0, 1), new Point2(-1, 0), new Point2(0, -1), new Point2(1, 1)}){
+                    Tile tile = Vars.world.tile(on.x + near.x, on.y + near.y);
+                    if(rand.chance(0.2)) continue;
+                    Fires.create(tile);
+                    fires.add(Fires.get(tile));
+                    start.add(row("fire", tile.x, tile.y));
+                }
+            }
+            log.clear();
+            Bullet b = type.create(null, Team.sharded, x, y, angle, type.damage, 1f, 1f, null, null, aimX, aimY);
+            float far = b.fdata;
+            if(c % 3 == 2) type.hit(b, b.x, b.y);
+            Raw did = takeLog();
+            StringJoiner burned = new StringJoiner(",", "[", "]");
+            for(Fire fire : fires) burned.add(row(fire.time, fire.lifetime));
+            cases.add("{\"kind\":" + (c % 3) + ",\"liquid\":\"" + liquids[c / 3 % liquids.length].name + "\",\"start\":[" + String.join(",", start)
+                + "],\"type\":[" + String.join(",", f) + "],\"shot\":" + row(x, y, angle, aimX, aimY) + ",\"does\":"
+                + row(b.x, b.y, b.isAdded(), b.hit, b.damage, far, unitsAndBuilds(), new Raw(burned.toString()), did,
+                    (int)(Mathf.rand.seed0 ^ Mathf.rand.seed1)) + "}");
         }
         return rows(cases);
     }
