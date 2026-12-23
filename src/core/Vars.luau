@@ -49,6 +49,9 @@ Vars.enableLight = true
 -- What draws the game. Upstream's launcher makes it on a client; nil wherever there is no view, which draws nothing.
 Vars.renderer = nil :: any
 
+-- Whether Steam is enabled for this game. Java's static; there is no Steam here, so it stays false.
+Vars.steam = false
+
 -- The off-map tile a carried building sits on (Payload's read, BuildPayload). Upstream makes it on the
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
 Vars.emptyTile = nil :: any

@@ -15,6 +15,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
 local SaveFileReader = require("../io/SaveFileReader")
+local Throwable = require("../java/Throwable")
 
 local ContentLoader = {}
 ContentLoader.__index = ContentLoader
@@ -77,13 +78,14 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Liquids = (require :: any)("../content/Liquids")
 	local Planets = (require :: any)("../content/Planets")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
+	local TeamEntries = (require :: any)("../content/TeamEntries")
 	local UnitCommand = (require :: any)("../ai/UnitCommand")
 	local UnitStance = (require :: any)("../ai/UnitStance")
 	local UnitTypes = (require :: any)("../content/UnitTypes")
 	local Weathers = (require :: any)("../content/Weathers")
 
 	UnitCommand.loadAll()
-	-- TeamEntries.load() makes nothing at v160.8.
+	TeamEntries.load()
 	Items.load()
 	UnitStance.loadAll() -- needs to access items
 	-- Fx's statics initialize on first use upstream, in StatusEffects.load (StatusEffect's field initializers read
@@ -191,7 +193,13 @@ function ContentLoader.handleMappableContent(self: ContentLoader, content: any)
 		if list.size > 0 and list:peek() == content then
 			list:pop()
 		end
-		error(`Two content objects defined with the same name: '{content.name}'`, 2)
+		error(
+			Throwable.new(
+				"java.lang.IllegalArgumentException",
+				`Two content objects defined with the same name: '{content.name}'`
+			),
+			0
+		)
 	end
 	if self.currentMod ~= nil then
 		notPorted("mods")
