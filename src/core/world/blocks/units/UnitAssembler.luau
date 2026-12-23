@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssembler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units, AssemblerAI, the build shader and the UI; progress and warmup take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but AssemblerAI, the build shader and the UI; progress and warmup take a Field suffix.
 
 -- Assembles a big unit in the open area in front of it from payload,
 -- item and liquid inputs, its drones carrying the parts. Which plan it
@@ -12,7 +12,7 @@
 -- class, is the target a drone throws an input to.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Units (bullets' lane) and AssemblerAI (ai's): updateTile and shouldConsume, and the drones.
+--   - AssemblerAI (ai's lane): updateTile and shouldConsume, and the drones.
 --     canPlaceOn until Vars.indexer is there (pathfinding's lane).
 --   - Rendering: draw past isPayload (Shaders, view's lane). UI: the bars' and the output value's
 --     contents, display.
@@ -52,6 +52,7 @@ local Tmp = require("../../../arc/util/Tmp")
 local TypeIO = require("../../../io/TypeIO")
 local UnitAssemblerModule = require("./UnitAssemblerModule")
 local UnitPayload = require("../payloads/UnitPayload")
+local Units = require("../../../entities/Units")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
 
@@ -93,11 +94,6 @@ end
 
 local function notPorted(what: string): never
 	error(`UnitAssembler: not yet ported ({what})`, 3)
-end
-
--- Units is the bullets lane's, and not here yet.
-local function units(): any
-	return (require :: any)("../../../entities/Units")
 end
 
 function UnitAssembler.construct(self: UnitAssembler, name: string)
@@ -408,7 +404,7 @@ function UnitAssemblerBuild.shouldConsume(self: UnitAssemblerBuild): boolean
 	--liquid is only consumed when building is being done
 	return self.enabled
 		and not self.wasOccupied
-		and units().canCreate(self.team, self:plan().unit)
+		and Units.canCreate(self.team, self:plan().unit)
 		and block.consPayload:efficiency(self) > 0
 		and block.consItem:efficiency(self) > 0
 		and self.team:activateUnitFactories()
@@ -543,7 +539,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 	local plan = self:plan()
 
 	--check if all requirements are met
-	if not self.wasOccupied and self.efficiency > 0 and units().canCreate(self.team, plan.unit) then
+	if not self.wasOccupied and self.efficiency > 0 and Units.canCreate(self.team, plan.unit) then
 		self.warmupField = Mathf.lerpDelta(self.warmupField, self.efficiency, f32(0.1))
 
 		self.progressField = f32(
@@ -584,7 +580,7 @@ function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
 		targetBuild:handlePayload(targetBuild, payload)
 	elseif not Vars.net:client() then
 		unit:add()
-		units().notifyUnitSpawn(unit)
+		Units.notifyUnitSpawn(unit)
 	end
 
 	-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
@@ -638,7 +634,7 @@ function UnitAssemblerBuild.checkSolid(self: UnitAssemblerBuild, v: any, same: b
 			(require :: any)("../../../entities/EntityCollisions").solid
 		)
 	)
-		or units().anyEntitiesBoolf(f32(v.x - half), f32(v.y - half), hsize, hsize, function(u: any): boolean
+		or Units.anyEntities(f32(v.x - half), f32(v.y - half), hsize, hsize, function(u: any): boolean
 			return (not same or u.type ~= output)
 				and not u.spawnedByCore
 				and (

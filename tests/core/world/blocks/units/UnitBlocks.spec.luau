@@ -379,9 +379,15 @@ return {
 			loader.barMap:get("units")({})
 		end, "not yet ported (UI)")
 
-		assert.errors(function()
-			loader:canPlaceOn({}, Team.sharded, 0)
-		end, "not yet ported (Units)")
+		-- Only while the team may still make the drone.
+		loader.unitType = UnitTypes.assemblyDrone
+		assert.equal(UnitTypes.assemblyDrone.useUnitCap, false)
+		Vars.state.rules.unitCap, Vars.state.rules.unitCapVariable = 0, false
+		assert.equal(loader:canPlaceOn({}, Team.sharded, 0), true)
+		loader.unitType = UnitTypes.manifold
+		assert.equal(loader:canPlaceOn({}, Team.sharded, 0), false)
+		Vars.state.rules.unitCap = 1
+		assert.equal(loader:canPlaceOn({}, Team.sharded, 0), true)
 
 		-- The remote reaches a building that tethers units only, with the drone's id.
 		local ids = {}

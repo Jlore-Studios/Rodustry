@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitCargoLoader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units and the bar's contents; the fields warmup and totalProgress take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the fields warmup and totalProgress take a Field suffix.
 
 -- Builds its tethered cargo drone, a manifold by default, which flies
 -- this block's items out to the unload points. It holds its items for
 -- the drone, so it never outputs them itself.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Units (bullets' lane): whether the team may still make the drone. The drone is UnitType.create's (units' lane).
+--   - The drone, which is UnitType.create's (units' lane).
 --   - Rendering: draw while it makes a drone (Drawf.construct, view's lane). UI: the units bar's contents.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
@@ -23,6 +23,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local Time = require("../../../arc/util/Time")
+local Units = require("../../../entities/Units")
 local UnitTetherBlock = require("../UnitTetherBlock")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
@@ -36,11 +37,6 @@ export type UnitCargoLoader = any
 
 local function notPorted(what: string): never
 	error(`UnitCargoLoader: not yet ported ({what})`, 3)
-end
-
--- Units is the bullets lane's, and not here yet.
-local function units(): any
-	return (require :: any)("../../../entities/Units")
 end
 
 function UnitCargoLoader.construct(self: UnitCargoLoader, name: string)
@@ -80,13 +76,13 @@ function UnitCargoLoader.setBars(self: UnitCargoLoader)
 end
 
 function UnitCargoLoader.canPlaceOn(self: UnitCargoLoader, tile: any, team: any, rotation: number): boolean
-	return Block.canPlaceOn(self, tile, team, rotation) and units().canCreate(team, self.unitType)
+	return Block.canPlaceOn(self, tile, team, rotation) and Units.canCreate(team, self.unitType)
 end
 
 function UnitCargoLoader.drawPlace(self: UnitCargoLoader, x: number, y: number, rotation: number, valid: boolean)
 	Block.drawPlace(self, x, y, rotation, valid)
 
-	if not units().canCreate(Vars.player:team(), self.unitType) then
+	if not Units.canCreate(Vars.player:team(), self.unitType) then
 		self:drawPlaceText(Core.bundle:get("bar.cargounitcap"), x, y, valid)
 	end
 end
@@ -129,7 +125,7 @@ function UnitTransportSourceBuild.updateTile(self: UnitTransportSourceBuild)
 	self.warmupField = Mathf.approachDelta(self.warmupField, self.efficiency, f32(1 / 60))
 	self.readyness = Mathf.approachDelta(self.readyness, if self.unit ~= nil then 1 else 0, f32(1 / 60))
 
-	if self.unit == nil and units().canCreate(self.team, unitType) then
+	if self.unit == nil and Units.canCreate(self.team, unitType) then
 		self.buildProgress = f32(self.buildProgress + f32(self:edelta() / self.block.unitBuildTime))
 		self.totalProgressField = f32(self.totalProgressField + self:edelta())
 

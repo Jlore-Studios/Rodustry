@@ -28,6 +28,8 @@ local Core = require("../../../../../src/core/arc/Core")
 local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
 local Env = require("../../../../../src/core/world/meta/Env")
+local Events = require("../../../../../src/core/arc/Events")
+local EventType = require("../../../../../src/core/game/EventType")
 local Fx = require("../../../../../src/core/content/Fx")
 local Groups = require("../../../../../src/core/gen/Groups")
 local Interp = require("../../../../../src/core/arc/math/Interp")
@@ -52,8 +54,12 @@ local ReusableByteOutStream = require("../../../../../src/core/arc/util/io/Reusa
 local Seq = require("../../../../../src/core/arc/struct/Seq")
 local SingleBlockProducer = require("../../../../../src/core/world/blocks/production/SingleBlockProducer")
 local TargetPriority = require("../../../../../src/core/entities/TargetPriority")
+local Team = require("../../../../../src/core/game/Team")
 local UnitPayload = require("../../../../../src/core/world/blocks/payloads/UnitPayload")
+local Units = require("../../../../../src/core/entities/Units")
+local UnitTypes = require("../../../../../src/core/content/UnitTypes")
 local Vars = require("../../../../../src/core/Vars")
+local Vec2 = require("../../../../../src/core/arc/math/geom/Vec2")
 local Writes = require("../../../../../src/core/arc/util/io/Writes")
 local assert = require("../../../../assert")
 local fs = require("@lune/fs")
@@ -351,7 +357,14 @@ return {
 		function drawable.getRegion(_self: any): any
 			return "drawnish"
 		end
+		-- Which a headless game's has none of.
+		local headless = Vars.headless
+		Vars.headless = true
 		payload:showOverlay(drawable)
+		Vars.headless = false
+		assert.equal(payload.overlayRegion, "regionish")
+		payload:showOverlay(drawable)
+		Vars.headless = headless
 		assert.equal(payload.overlayRegion, "drawnish")
 		assert.equal(payload.overlayTime, 1)
 
@@ -363,9 +376,107 @@ return {
 		assert.equal(dead:dump(), true, "a typeless payload dumps into nothing")
 		dead:draw()
 		dead:drawShadow(1)
-		assert.errors(function()
-			payload:dump()
-		end, "not yet ported (Units)")
+	end,
+
+	["UnitPayload dumps its unit where it may stand, and says why not"] = function()
+		build()
+		local calls, fired, solidAt = {}, {}, nil
+		local dagger = UnitTypes.dagger
+		local function unitAt(x: number, y: number): any
+			local unit: any = { type = dagger, team = Team.sharded, x = x, y = y, rotation = 90, vel = Vec2.new() }
+			function unit.solidity(_self: any): any
+				return function(tx: number, ty: number): boolean
+					solidAt = { tx, ty }
+					return solidAt[1] == 5
+				end
+			end
+			function unit.physicSize(_self: any): number
+				return 8
+			end
+			function unit.add(_self: any)
+				table.insert(calls, "add")
+			end
+			function unit.unloaded(_self: any)
+				table.insert(calls, "unloaded")
+			end
+			return unit
+		end
+		Events.on(EventType.UnitUnloadEvent, function(e: any)
+			table.insert(fired, e.unit)
+		end)
+		local count, searched, others = Units.count, nil, {}
+		Units.count = function(x: number, y: number, width: number, filter: any): number
+			searched = { x, y, width }
+			local n = 0
+			for _, other in others do
+				if filter(other) then
+					n += 1
+				end
+			end
+			return n
+		end
+		local function other(grounded: boolean, legs: boolean): any
+			return {
+				type = { allowLegStep = legs },
+				isGrounded = function()
+					return grounded
+				end,
+			}
+		end
+
+		local ok, err = pcall(function()
+			-- At the cap: it stays, and its warning shows.
+			local cap = Vars.state.rules.unitCap
+			Vars.state.rules.unitCap, Vars.state.rules.unitCapVariable = 0, false
+			local held = UnitPayload.new(unitAt(80, 80))
+			assert.equal(held:dump(), false)
+			assert.equal(held.overlayTime, 1)
+			assert.equal(held.overlayRegion, nil)
+			assert.equal(solidAt, nil, "the cap comes first")
+			Vars.state.rules.unitCap = cap + 10
+
+			-- Its solidity is asked one unit ahead of it: 83.9 is tile 10 and 84.9 tile 11.
+			assert.equal(UnitPayload.new(unitAt(80, 83.9)):dump(), true)
+			assert.equal(solidAt[1], 10)
+			assert.equal(solidAt[2], 11)
+			assert.equal(#fired, 1)
+			assert.equal(table.concat(calls, " "), "add unloaded")
+			assert.equal(UnitPayload.new(unitAt(40, 80)):dump(), false, "tile 5 is solid")
+			assert.equal(#fired, 1)
+
+			-- Only a grounded unit that steps as it does is in its way.
+			others = { other(false, false), other(true, true) }
+			assert.equal(UnitPayload.new(unitAt(80, 80)):dump(), true)
+			assert.equal(searched[1], 80)
+			assert.equal(searched[3], f32(8 * f32(1.05)))
+			table.insert(others, other(true, false))
+			assert.equal(UnitPayload.new(unitAt(80, 80)):dump(), false)
+			local flare = unitAt(80, 80)
+			flare.type = UnitTypes.flare
+			assert.equal(UnitPayload.new(flare):dump(), true, "a flying unit stacks")
+			others = {}
+
+			-- What it leaves with: a nudge of up to half a unit each way.
+			local leaves = unitAt(80, 80)
+			assert.equal(UnitPayload.new(leaves):dump(), true)
+			assert.truthy(leaves.vel.x ~= 0 and math.abs(leaves.vel.x) <= 0.5)
+			assert.truthy(leaves.vel.y ~= 0 and math.abs(leaves.vel.y) <= 0.5)
+
+			-- A client leaves it to the server.
+			local before, client = #calls, Vars.net.client
+			Vars.net.client = function()
+				return true
+			end
+			local dumped = UnitPayload.new(unitAt(80, 80)):dump()
+			Vars.net.client = client
+			assert.equal(dumped, true)
+			assert.equal(#calls, before)
+		end)
+		Units.count = count
+		Events.clear()
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["PayloadBlock is upstream's payload base, and blends reads the alignment"] = function()

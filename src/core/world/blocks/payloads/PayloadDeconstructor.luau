@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadDeconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Puddles, the build shader, icons and the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the build shader, icons and the bar's contents; the field progress is progressField.
 
 -- Takes a payload apart for its requirements, at deconstructSpeed, up to
 -- maxPayloadSize across: the items it recovers pile up (itemBuffer lets a
@@ -8,7 +8,6 @@
 -- dumpRate at a time.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Puddles (bullets' lane): a block with liquid in it, whose liquid is spilled as its deconstruction begins.
 --   - Rendering: draw while it takes a payload apart (Shaders, view's lane) or warns (gen.Icon). UI: the progress bar's contents.
 local Angles = require("../../../arc/math/Angles")
 local BuildPayload = require("./BuildPayload")
@@ -22,6 +21,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Payload = require("./Payload")
 local PayloadBlock = require("./PayloadBlock")
+local Puddles = require("../../../entities/Puddles")
 local Rules = require("../../../game/Rules")
 local Time = require("../../../arc/util/Time")
 local UnitPayload = require("./UnitPayload")
@@ -233,7 +233,11 @@ function PayloadDeconstructorBuild.updateTile(self: PayloadDeconstructorBuild)
 				local build = deconstructing.build
 				--dump liquid on floor (does not respect block configuration with respect to dumping liquids on floor)
 				if build.liquids ~= nil and build.liquids:currentAmount() > 0 then
-					notPorted("Puddles")
+					local liquids = build.liquids
+					local perCell = f32(f32(liquids:currentAmount() / (block.size * block.size)) * 2)
+					self.tile:getLinkedTiles(function(other: any)
+						Puddles.deposit(other, liquids:current(), perCell)
+					end)
 				end
 			end
 

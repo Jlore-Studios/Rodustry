@@ -1,15 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/CellLiquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: data and react; no puddle spread or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: everything but drawing.
 
 -- Liquid that draws cells in its puddle.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": update past its two early-outs (the
--- spread itself walks tiles and deposits puddles, so it waits for Puddles and the Puddle entity), and drawPuddle
--- (rendering, as on Liquid).
+-- Partial (port/status.json): drawPuddle errors "not yet ported" (rendering, as on Liquid).
 local Color = require("../arc/graphics/Color")
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
+local Geometry = require("../arc/math/geom/Geometry")
 local Liquid = require("./Liquid")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Time = require("../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -25,6 +28,15 @@ end
 -- Vars needs the content loader, which needs this class (ContentData's MODULES), so it is required on first use.
 local function vars(): any
 	return (require :: any)("../Vars")
+end
+
+-- Puddles and Liquids need the content too.
+local function puddles(): any
+	return (require :: any)("../entities/Puddles")
+end
+
+local function liquids(): any
+	return (require :: any)("../content/Liquids")
 end
 
 -- CellLiquid(name, color), and CellLiquid(name), whose color is black, as on Liquid.
@@ -46,15 +58,84 @@ function CellLiquid.new(name: string, color: any?): CellLiquid
 	return self
 end
 
-function CellLiquid.update(self: CellLiquid, _puddle: any)
+function CellLiquid.update(self: CellLiquid, puddle: any)
 	if not vars().state.rules.fire then
 		return
 	end
 
-	if self.spreadTarget ~= nil then
-		-- The spread: it converts the target liquid in nearby buildings and puddles into this one and damages
-		-- what it sits on (Puddles, the header).
-		notPorted("Puddles")
+	local target = self.spreadTarget
+	if target ~= nil then
+		local Puddles = puddles()
+		local maxLiquid = Puddles.maxLiquid
+		local scaling = Mathf.pow(Mathf.clamp(f32(puddle.amount / maxLiquid)), 2)
+		local reacted = false
+
+		for _, point in Geometry.d4c do
+			local tile = puddle.tile:nearby(point)
+			if
+				tile ~= nil
+				and tile.build ~= nil
+				and tile.build.liquids ~= nil
+				and tile.build.liquids:get(target) > f32(0.0001)
+			then
+				local amount = Num.min(tile.build.liquids:get(target), f32(f32(self.maxSpread * Time.delta) * scaling))
+				tile.build.liquids:remove(target, f32(amount * self.removeScaling))
+				Puddles.deposit(tile, self, f32(amount * self.spreadConversion))
+				reacted = true
+			end
+		end
+
+		--damage thing it is on
+		local build = puddle.tile.build
+		if
+			self.spreadDamage > 0
+			and build ~= nil
+			and build.liquids ~= nil
+			and build.liquids:get(target) > f32(0.0001)
+		then
+			reacted = true
+
+			--spread in 4 adjacent directions around thing it is on
+			local amountSpread = f32(
+				Num.min(f32(build.liquids:get(target) * self.spreadConversion), f32(self.maxSpread * Time.delta)) / 2
+			)
+			for _, dir in Geometry.d4Field do
+				local other = puddle.tile:nearby(dir)
+				if other ~= nil then
+					Puddles.deposit(puddle.tile, other, puddle.liquid, amountSpread)
+				end
+			end
+
+			build:damage(f32(f32(self.spreadDamage * Time.delta) * scaling))
+		end
+
+		--spread to nearby puddles
+		for _, point in Geometry.d4Field do
+			local tile = puddle.tile:nearby(point)
+			if tile ~= nil then
+				local other = Puddles.get(tile)
+				if other ~= nil and other.liquid == target then
+					local amount = Num.min(
+						other.amount,
+						Num.max(
+							f32(f32(self.maxSpread * Time.delta) * scaling),
+							f32(f32(other.amount * f32(0.25)) * scaling)
+						)
+					)
+					other.amount = f32(other.amount - amount)
+					puddle.amount = f32(puddle.amount + amount)
+					reacted = true
+					if other.amount <= f32(maxLiquid / 3) then
+						other:remove()
+						Puddles.deposit(tile, puddle.tile, self, Num.max(amount, f32(maxLiquid / 3)))
+					end
+				end
+			end
+		end
+
+		if reacted and self == liquids().neoplasm then
+			Events.fire(EventType.Trigger.neoplasmReact)
+		end
 	end
 end
 

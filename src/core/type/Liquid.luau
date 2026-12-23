@@ -1,14 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Liquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no puddles or logic sensing; barColor() renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data and setStats; no drawing or logic sensing; barColor() renamed.
 
 -- A better name for this class would be "fluid", but it's too late for that.
 --
 -- The method barColor() shares its name with the field barColor, which a Luau table can't: the field keeps its name,
 -- which the content dump uses, and the method is getBarColor.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": willBoil (the environment's Attribute),
--- drawPuddle and its random generator (rendering), and sense and senseObject (logic's LAccess).
+-- Partial (port/status.json), each missing path erroring "not yet ported": drawPuddle and its random generator
+-- (rendering), and sense and senseObject (logic's LAccess).
+local Attribute = require("../world/meta/Attribute")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Fx = require("../content/Fx")
@@ -126,8 +127,8 @@ function Liquid.getAnimationFrame(self: Liquid): number
 end
 
 -- true if this liquid will boil in this global environment.
-function Liquid.willBoil(_self: Liquid): boolean
-	return notPorted("Attribute")
+function Liquid.willBoil(self: Liquid): boolean
+	return Attribute.heat:env() >= self.boilPoint
 end
 
 function Liquid.canExtinguish(self: Liquid): boolean

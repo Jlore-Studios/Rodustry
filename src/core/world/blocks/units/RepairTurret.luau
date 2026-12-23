@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/RepairTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but Units and a stat's text; the turret's rotation, which hides Building's, is rotationField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a stat's text; the turret's rotation, which hides Building's, is rotationField.
 
 -- A turret that heals one damaged allied unit at a time with a beam,
 -- drawing power only while it has a target. With acceptCoolant it also
 -- drinks coolant, healing faster by the coolant's heat capacity.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Units (bullets' lane): the search for a target.
 --   - Stats: setStats' coolant booster line reads Core.bundle's "bar.strength" text, so it errors there while
 --     coolant is accepted.
 local Angles = require("../../../arc/math/Angles")
@@ -37,6 +36,7 @@ local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
 local Time = require("../../../arc/util/Time")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
 local Vec2 = require("../../../arc/math/geom/Vec2")
 
@@ -52,11 +52,6 @@ export type RepairTurret = any
 
 local function notPorted(what: string): never
 	error(`RepairTurret: not yet ported ({what})`, 3)
-end
-
--- Units is the bullets lane's, and not here yet.
-local function units(): any
-	return (require :: any)("../../../entities/Units")
 end
 
 function RepairTurret.construct(self: RepairTurret, name: string)
@@ -324,7 +319,7 @@ function RepairPointBuild.updateTile(self: RepairPointBuild)
 
 	if self:timer(block.timerTarget, 20) then
 		-- Upstream also places its shared rect here, which nothing reads.
-		self.target = units().closest(self.team, self.x, self.y, block.repairRadius, function(u: any): boolean
+		self.target = Units.closest(self.team, self.x, self.y, block.repairRadius, function(u: any): boolean
 			return u:damaged()
 		end)
 	end
