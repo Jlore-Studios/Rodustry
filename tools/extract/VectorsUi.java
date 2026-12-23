@@ -1398,6 +1398,11 @@ public class VectorsUi{
                 }else{
                     var tool = mindustry.editor.EditorTool.all[rand.nextInt(7)];
                     tool.mode = rand.nextInt(tool.altModes.length + 1) - 1;
+                    // Straight lines, often enough for a drag of one.
+                    if(rand.nextInt(4) == 0){
+                        tool = mindustry.editor.EditorTool.line;
+                        tool.mode = 1;
+                    }
                     view.setTool(tool);
                     editor.drawBlock = Vars.content.block(viewBlocks[rand.nextInt(viewBlocks.length)]);
                     editor.brushSize = mindustry.editor.MapEditor.brushSizes[rand.nextInt(6)];

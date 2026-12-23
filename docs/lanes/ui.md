@@ -4,10 +4,16 @@ See [LANES.md](../LANES.md).
 
 ## Decisions
 
-- **View-models.** A dialog or fragment with logic of its own (what is shown, in what order, what a click does) gets
-  that logic as a pure module at upstream's path, `src/core/ui/...`, tested under Lune. The Instance code that shows it
-  goes in `roblox/`. A file that is only layout is `replaced`, by the `roblox/` module that gives the player its
-  function.
+- **Scenes, not view-models.** Upstream's screens are written against Arc's `scene` library, and so are 86 files that
+  aren't screens (stats, block settings, filter options, objectives, abilities). So the library itself is ported, to
+  `src/core/arc/scene`, and each dialog and fragment is translated line by line onto it. Java builds the same dialogs
+  headless, so whole trees are held to upstream's: every element's class, place, size, text and what a click does. The
+  Roblox layer shows the tree. The `scene` folder is in the `arc` lane's row, which left it to settle with this one: it's
+  claimed here. `WaveGraph`, `GridImage` and `MapView` came first, and stand in for an `Element` until they are made ones.
+- **Names in `scene`.** A field that shares a method's name takes `Field`, as CLAUDE.md says: `visibleField`,
+  `touchableField`, `updateField` on an `Element`. A class made in place (`new Element(){ ... }`) is an instance with its
+  own functions. A `Runnable`, a `Cons` and their kind are functions.
+- **Text.** Roblox draws text with its own fonts, so a `Font` here will be widths a host measured, not a bitmap.
 - **Vectors.** `tools/extract/VectorsUi.java` holds the lane's. Run it alone with
   `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds). `inGame` boots a
   headless game with content. Upstream's scene elements run there too, given a scene, styles and an empty font: see
@@ -47,7 +53,7 @@ See [LANES.md](../LANES.md).
 
 - Slice 4, `lane/ui-04-editor`: the map editor's core. `OperationStack`, `DrawOperation`, `EditorTile`, `EditorTool`,
   `MapEditor`, `EditorRenderer`, and the packed `TileOp` and `TileOpData` that upstream generates (`src/core/gen`).
-  - `EditorTool.key` is a KeyCode's name until `arc`'s `KeyCode` is in. `MapEditor` lacks what needs `MapIO`, `Map` and
+  - `MapEditor` lacks what needs `MapIO`, `Map` and
     pixmaps: `beginEdit(map)`, `beginEdit(pixmap)`, `createMap` and `load`'s callers.
   - `EditorRenderer` keeps a chunk as a list of sprites, which takes `EditorSpriteCache`'s place. Its `draw` waits for
     the world's renderer (`view`).
@@ -57,18 +63,27 @@ See [LANES.md](../LANES.md).
     strokes, and both hash the whole map after each.
   - `RODUSTRY_EDITOR_DUMP=<file>` makes the recorder write the maps' text, to find what a differing hash hides.
 
+- Slice 5, `lane/ui-05-editor-dialogs`: the map editor's `MapView` (clicks, drags, keys, scrolling, gestures and what it
+  draws), `GridImage`, `Binding`, Arc's `Scl`, and `EditorTool` on real `KeyCode`s. `WaveGraph` scales by `Scl`.
+  - `MapView` is no `Element` yet. `view.listener` is its listener, and what holds it calls `setBounds`, `act` and `draw`
+    and clips it.
+  - `Vars.mobile` and `Vars.android` are false until a host sets them, before the content loads.
+  - Mutants that survive are equivalent: an `f32` of what a caller already rounded, and first values.
+
 ## Next
 
-- The Roblox layer: input to intents (needs `src/net`, the `api` lane), then the screens.
-- The editor's dialogs as view-models: `MapView`, `MapResizeDialog`, `MapGenerateDialog`, `WaveInfoDialog`,
-  `BannedContentDialog`, then the rest.
-- The view-models: `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `ChatFragment` (needs `systems`' `Iconc`), `Menus`.
+1. `lane/ui-06-scene`: Arc's scene events, styles, `Element`, `Group`, `Scene` and viewports.
+2. Then `Table`, `Cell`, the layouts and actions; images, buttons, sliders and scroll panes; text (`Font`, `GlyphLayout`,
+   `Label`, `TextField`, `Dialog`).
+3. The dialogs and fragments: `MapResizeDialog`, `BannedContentDialog`, `WaveInfoDialog`, `MapGenerateDialog` (they need
+   the saves lane's `Maps` and `JsonIO`), then `ResearchDialog`, `HintsFragment`, `PlacementFragment`, `ChatFragment`
+   (needs `systems`' `Iconc`), `Menus`, `DatabaseDialog`, `CustomRulesDialog`.
+4. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
 
 ## Needs
 
 - `saves`: `MapIO` and `Map`, for `MapEditor.beginEdit(map)` and a map's preview colors (`colorFor`).
 - `view`: the world's renderer, for `EditorRenderer.draw` and `Vars.renderer`.
-- `arc`: `KeyCode` and `KeyBind` for `Binding` and `EditorTool`, `I18NBundle` for `IntFormat` and the dialogs' text.
 
 ## Only Roblox Studio can show
 
