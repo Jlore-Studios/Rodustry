@@ -503,12 +503,13 @@ end
 
 local showAction, hideAction = defaultShowAction, defaultHideAction
 
-function Dialog.setHideAction(prov: () -> any)
-	hideAction = prov
+-- nil is the one it had as it loaded. The same goes for setShowAction.
+function Dialog.setHideAction(prov: (() -> any)?)
+	hideAction = prov or defaultHideAction
 end
 
-function Dialog.setShowAction(prov: () -> any)
-	showAction = prov
+function Dialog.setShowAction(prov: (() -> any)?)
+	showAction = prov or defaultShowAction
 end
 
 -- Protected.
