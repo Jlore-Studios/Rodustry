@@ -95,8 +95,8 @@ function UnlockableContent.isOnPlanet(self: UnlockableContent, planet: any): boo
 	return planet == nil or planet == Planets.sun or self.shownPlanets:isEmpty() or self.shownPlanets:contains(planet)
 end
 
-function UnlockableContent.getLogicId(_self: UnlockableContent): number
-	return notPorted("logic ids")
+function UnlockableContent.getLogicId(self: UnlockableContent): number
+	return Vars.logicVars:lookupLogicId(self)
 end
 
 -- Fonts' icon maps hold nothing in the pure core (the header's note), as Java's do headless.

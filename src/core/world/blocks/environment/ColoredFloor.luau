@@ -1,15 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/ColoredFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing, Tile or UI.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing and the UI.
 
 -- A floor whose color each tile holds (in its extra data), set in the editor.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawing (drawBase, drawOverlay,
--- drawPlanRegion), the editor's color picker (buildEditorConfig, showColorEdit), and what reads or sets a Tile's
--- data or the world's tiles (getConfig, sample, floorChanged, placeEnded, editorPicked, checkAutotileSame,
--- minimapColor).
+-- The translation: a config that is an Integer in Java is a whole number here.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawing
+-- (drawBase, drawOverlay, drawPlanRegion) and the editor's color picker (buildEditorConfig, showColorEdit).
 local Color = require("../../../arc/graphics/Color")
 local Floor = require("./Floor")
+local Integer = require("../../../java/Integer")
+local Num = require("../../../java/Num")
+local Vars: any = require("../../../Vars")
 
 local ColoredFloor = setmetatable({}, Floor)
 ColoredFloor.__index = ColoredFloor
@@ -56,9 +59,8 @@ function ColoredFloor.showColorEdit(_t: any, _block: any)
 	notPorted("UI")
 end
 
-function ColoredFloor.getConfig(_self: ColoredFloor, _tile: any): any
-	-- tile.extraData
-	return notPorted("Tile")
+function ColoredFloor.getConfig(_self: ColoredFloor, tile: any): any
+	return tile.extraData
 end
 
 function ColoredFloor.drawBase(_self: ColoredFloor, _tile: any)
@@ -66,48 +68,97 @@ function ColoredFloor.drawBase(_self: ColoredFloor, _tile: any)
 end
 
 function ColoredFloor.sample(
-	_target: any,
-	_tx1: number,
-	_ty1: number,
-	_tx2: number,
-	_ty2: number,
-	_tx3: number,
-	_ty3: number,
-	_tx4: number,
-	_ty4: number
+	target: any,
+	tx1: number,
+	ty1: number,
+	tx2: number,
+	ty2: number,
+	tx3: number,
+	ty3: number,
+	tx4: number,
+	ty4: number
 ): number
-	return notPorted("World")
+	local total = 0
+	local r, g, b = 0, 0, 0
+	local t1 = Vars.world:tile(tx1, ty1)
+	local t2 = Vars.world:tile(tx2, ty2)
+	local t3 = Vars.world:tile(tx3, ty3)
+	local t4 = Vars.world:tile(tx4, ty4)
+
+	-- manually unrolled loops, hooray
+	if t1 ~= nil and t1:floor() == target then
+		total += 1
+		r += Color.ri(t1.extraData)
+		g += Color.gi(t1.extraData)
+		b += Color.bi(t1.extraData)
+	end
+
+	if t2 ~= nil and t2:floor() == target then
+		total += 1
+		r += Color.ri(t2.extraData)
+		g += Color.gi(t2.extraData)
+		b += Color.bi(t2.extraData)
+	end
+
+	if t3 ~= nil and t3:floor() == target then
+		total += 1
+		r += Color.ri(t3.extraData)
+		g += Color.gi(t3.extraData)
+		b += Color.bi(t3.extraData)
+	end
+
+	if t4 ~= nil and t4:floor() == target then
+		total += 1
+		r += Color.ri(t4.extraData)
+		g += Color.gi(t4.extraData)
+		b += Color.bi(t4.extraData)
+	end
+
+	return Color.toFloatBitsInt(
+		Num.toInt(Num.f32(r / total)),
+		Num.toInt(Num.f32(g / total)),
+		Num.toInt(Num.f32(b / total)),
+		255
+	)
 end
 
 function ColoredFloor.drawOverlay(_self: ColoredFloor, _tile: any)
 	notPorted("rendering")
 end
 
-function ColoredFloor.floorChanged(_self: ColoredFloor, _tile: any)
-	-- reset to white: tile.extraData = defaultColorRgba if it's 0
-	notPorted("Tile")
+function ColoredFloor.floorChanged(self: ColoredFloor, tile: any)
+	-- reset to white
+	if tile.extraData == 0 then
+		tile.extraData = self.defaultColorRgba
+	end
 end
 
-function ColoredFloor.placeEnded(_self: ColoredFloor, _tile: any, _builder: any, _rotation: number, _config: any)
+function ColoredFloor.placeEnded(_self: ColoredFloor, tile: any, _builder: any, _rotation: number, config: any)
 	-- config is assumed to be an integer RGBA color
-	notPorted("Tile")
+	if type(config) == "number" and config % 1 == 0 then
+		tile.extraData = config
+	end
 end
 
-function ColoredFloor.editorPicked(_self: ColoredFloor, _tile: any)
-	notPorted("Tile")
+function ColoredFloor.editorPicked(self: ColoredFloor, tile: any)
+	self.lastConfig = tile.extraData
 end
 
 function ColoredFloor.drawPlanRegion(_self: ColoredFloor, _plan: any, _list: any)
 	notPorted("rendering")
 end
 
-function ColoredFloor.checkAutotileSame(_self: ColoredFloor, _tile: any, _other: any): boolean
-	return notPorted("Tile")
+function ColoredFloor.checkAutotileSame(self: ColoredFloor, tile: any, other: any): boolean
+	return other ~= nil
+		and (if self == tile:floor() then other:floor() else other:overlay()).blendGroup == self.blendGroup
+		and (
+			Integer.band(tile.extraData, 0xff) == ColoredFloor.flagIgnoreDifferentColor
+			or tile.extraData == other.extraData
+		)
 end
 
-function ColoredFloor.minimapColor(_self: ColoredFloor, _tile: any): number
-	-- tile.extraData | 0xff
-	return notPorted("Tile")
+function ColoredFloor.minimapColor(_self: ColoredFloor, tile: any): number
+	return Integer.bor(tile.extraData, 0xff)
 end
 
 return ColoredFloor

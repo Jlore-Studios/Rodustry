@@ -1,0 +1,27 @@
+{
+  "about": "A router and a distributor that split a belt between containers, a belt and each other.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 4, "y": 8, "config": {"item": "copper"}},
+    {"block": "item-source", "x": 5, "y": 7, "config": {"item": "coal"}},
+    {"block": "conveyor", "x": 5, "x2": 7, "y": 8, "rotation": 0},
+    {"block": "router", "x": 8, "y": 8},
+    {"block": "conveyor", "x": 8, "y": 9, "y2": 10, "rotation": 1},
+    {"block": "item-void", "x": 8, "y": 11},
+    {"block": "conveyor", "x": 9, "y": 8, "rotation": 0},
+    {"block": "distributor", "x": 10, "y": 8},
+    {"block": "container", "x": 12, "y": 8},
+    {"block": "container", "x": 10, "y": 10},
+    {"block": "router", "x": 10, "y": 7}
+  ],
+  "ticks": 360,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "router": ["lastItem", "lastInput", "time"],
+    "distributor": ["lastItem", "lastInput", "time"],
+    "conveyor": ["len"]
+  }
+}

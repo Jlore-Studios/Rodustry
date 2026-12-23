@@ -7,7 +7,10 @@
 
 local assert = require("../../assert")
 local Block = require("../../../src/core/world/Block")
+local Events = require("../../../src/core/arc/Events")
+local EventType = require("../../../src/core/game/EventType")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
+local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Vars = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
 
@@ -236,20 +239,62 @@ return {
 		local sector = { id = 7 }
 		local ctx = world:makeSectorContext(sector)
 		assert.equal(ctx.getSector(), sector)
-		assert.errors(function()
-			world.context.begin()
-		end, "World: not yet ported (EventType.WorldLoadBeginEvent)")
+		Vars.headless = true
+		world.context.resize(2, 2)
+		world.tiles:fill()
+		world.context.begin()
+		assert.equal(world:isGenerating(), true, "begin is beginMapLoad")
+		Vars.world = world
+		world.context.finish()
+		Vars.world = nil :: any
+		Vars.headless = false
+		assert.equal(world:isGenerating(), false, "end is endMapLoad")
 	end,
 
-	["clearBuildings stops at the first entity, which needs Building"] = function()
+	["clearBuildings removes every building"] = function()
 		local world = darkWorld(3, nil, nil)
 		world.tiles:fill()
-		world:tile(1, 1).build = { team = "sharded" }
-		assert.errors(function()
-			world:clearBuildings()
-		end, "World: not yet ported (Building)")
-		world:tile(1, 1).build = nil
+		local removed = 0
+		for i = 0, 1 do
+			world:tile(1, i).build = {
+				remove = function()
+					removed += 1
+				end,
+			}
+		end
 		world:clearBuildings()
+		assert.equal(removed, 2)
+	end,
+
+	["loadGenerator loads a map between its events"] = function()
+		withContent()
+		Vars.headless = true
+		local world = World.new()
+		Vars.world = world
+		local seen: { string } = {}
+		for _, name in { "WorldLoadBeginEvent", "WorldLoadEndEvent", "WorldLoadEvent", "TileChangeEvent" } do
+			Events.on((EventType :: any)[name], function()
+				if Vars.world == world then
+					table.insert(seen, `{name} {world:isGenerating()}`)
+				end
+			end)
+		end
+		world:loadGenerator(4, 3, function(tiles: any)
+			tiles:fill()
+			tiles:get(1, 1):setBlock(Vars.content:block("stone-wall"))
+		end)
+		assert.equal(world:width(), 4)
+		assert.equal(world:height(), 3)
+		-- No tile event while it generates; WorldLoadEvent once it is done.
+		assert.equal(seen, { "WorldLoadBeginEvent true", "WorldLoadEndEvent true", "WorldLoadEvent false" })
+		assert.equal(world.tileChanges, -1)
+		assert.equal(world.floorChanges, -1)
+		world:tile(2, 2):setFloor(Vars.content:block("stone"))
+		assert.equal(world.floorChanges, 0, "a floor change counts")
+		world:tile(2, 2):setBlock(Vars.content:block("stone-wall"))
+		assert.equal(world.tileChanges, 0, "a block change counts")
+		Vars.headless = false
+		Vars.world = nil :: any
 	end,
 
 	["addMapLoader stores the loader"] = function()
@@ -370,21 +415,15 @@ return {
 	["the sector, map and entity paths error, naming their cause"] = function()
 		local world = darkWorld(3, nil, nil)
 		assert.errors(function()
-			world:beginMapLoad()
-		end, "World: not yet ported (EventType.WorldLoadBeginEvent)")
-		assert.errors(function()
-			world:endMapLoad()
-		end, "World: not yet ported (Groups)")
-		assert.errors(function()
 			world:loadSector({})
 		end, "World: not yet ported (Sector)")
 		assert.errors(function()
 			world:loadMap({})
 		end, "World: not yet ported (SaveIO)")
 		assert.equal(world:isInMapArea(1, 1), true, "no limit rect means the whole map")
-		assert.errors(function()
-			world:getQuadBounds({})
-		end, "World: not yet ported (Vars.finalWorldBounds)")
+		local bounds = world:getQuadBounds(Rect.new())
+		local width, height = world:width() * 8 + 500, world:height() * 8 + 500
+		assert.equal({ bounds.x, bounds.y, bounds.width, bounds.height }, { -250, -250, width, height })
 		assert.errors(function()
 			world:filterContext({})
 		end, "World: not yet ported (Map)")

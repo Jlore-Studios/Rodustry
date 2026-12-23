@@ -1,0 +1,19 @@
+{
+  "about": "A neoplasia reactor that gives heat and power until the neoplasm it makes fills it.",
+  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids), heat (production), damage and puddles (bullets)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "neoplasia-reactor", "x": 10, "y": 10, "rotation": 0, "items": {"phase-fabric": 10}},
+    {"block": "liquid-source", "x": 10, "y": 13, "config": {"liquid": "arkycite"}},
+    {"block": "liquid-source", "x": 9, "y": 13, "config": {"liquid": "water"}},
+    {"block": "heat-redirector", "x": 14, "y": 10, "rotation": 0}
+  ],
+  "ticks": 480,
+  "sample": 30,
+  "metrics": ["builds", "puddles", "rand"],
+  "probe": {
+    "neoplasia-reactor": ["productionEfficiency", "generateTime", "heat", "warmup", "totalTime"],
+    "heat-redirector": ["heat"]
+  }
+}

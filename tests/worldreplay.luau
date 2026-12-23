@@ -1,91 +1,135 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Replays a scenario that a Java harness ran in a small headless world (tools/extract/VectorsPayloads.java's Scenario
--- writes the log): the same operations, in the same order, in the port. Every sample must match to the bit: the bytes
--- each building saves, the watched fields it doesn't, and where the game's random numbers end. The first difference is
--- an error that names the scenario, the tick, the building and the field.
+-- Replays data/upstream/vectors/world-buildings.json: the operations tools/extract/VectorsWorld.java ran on a small
+-- headless world, in the same order, in the port. After each, the same line of text as Java's must come out: what the
+-- operation returned, the events it fired and every building it changed. The first that differs is an error.
 
-local Blocks = require("../src/core/content/Blocks")
-local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
-local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
-local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
-local ContentType = require("../src/core/ctype/ContentType")
-local DataInputStream = require("../src/core/java/DataInputStream")
-local DataOutputStream = require("../src/core/java/DataOutputStream")
-local EntityGroup = require("../src/core/entities/EntityGroup")
-local EntityProcess = require("../src/core/entities/EntityProcess")
-local GameState = require("../src/core/core/GameState")
-local Groups = require("../src/core/gen/Groups")
-local LAccess = require("../src/core/logic/LAccess")
-local Logic = require("../src/core/core/Logic")
+local fs = require("@lune/fs")
+
+local Building: any = require("../src/core/entities/Building")
+local Block = require("../src/core/world/Block")
+local Call = require("../src/core/gen/Call")
+local Events = require("../src/core/arc/Events")
+local EventType: any = require("../src/core/game/EventType")
+local Groups: any = require("../src/core/gen/Groups")
+local Item = require("../src/core/type/Item")
+local Items = require("../src/core/content/Items")
+local LAccess: any = require("../src/core/logic/LAccess")
+local Liquids = require("../src/core/content/Liquids")
 local Mathf = require("../src/core/arc/math/Mathf")
-local Planets = require("../src/core/content/Planets")
+local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
-local Reads = require("../src/core/arc/util/io/Reads")
-local SectorInfo = require("../src/core/game/SectorInfo")
-local Seq = require("../src/core/arc/struct/Seq")
+local PowerGraph = require("../src/core/world/blocks/power/PowerGraph")
+local Senseable: any = require("../src/core/logic/Senseable")
 local Team = require("../src/core/game/Team")
+local Tile: any = require("../src/core/world/Tile")
 local Time = require("../src/core/arc/util/Time")
-local UnitPayload = require("../src/core/world/blocks/payloads/UnitPayload")
-local Vars = require("../src/core/Vars")
-local Vec2 = require("../src/core/arc/math/geom/Vec2")
+local Vars: any = require("../src/core/Vars")
 local World = require("../src/core/core/World")
-local Writes = require("../src/core/arc/util/io/Writes")
-local longhex = require("./longhex")
+local json = require("../tools/json")
 
-local replay = {}
+local f32 = Num.f32
 
-export type Op = { [string]: any }
-export type Scenario = { name: string, w: number, h: number, id: number, ops: { Op }, rand: { string } }
-
--- Java fields the port gives another name, for each a method takes theirs (CLAUDE.md, rule 3).
-local RENAMED: { [string]: string } = {
-	progress = "progressField",
-	warmup = "warmupField",
-	totalProgress = "totalProgressField",
-	recipe = "recipeField",
-	constructing = "constructingField",
-	config = "configField",
-}
-
--- Watched fields that are ints in Java: the log holds a float as its bits, and an int as itself.
-local INTS: { [string]: boolean } = {
-	rotation = true,
-	step = true,
-	stepAccepted = true,
-	recDir = true,
-	currentPlan = true,
-	currentTier = true,
-	lastTier = true,
-	lastChange = true,
-	readUnitId = true,
-	priority = true,
-}
-
-local scratch = buffer.create(4)
+local scratch = buffer.create(8)
 
 local function toFloat(bits: number): number
 	buffer.writeu32(scratch, 0, bits)
 	return buffer.readf32(scratch, 0)
 end
 
-local function toBits(value: number): number
+local function bits(value: number): string
+	if value ~= value then
+		return "2143289344"
+	end
 	buffer.writef32(scratch, 0, value)
-	return buffer.readu32(scratch, 0)
+	return string.format("%d", buffer.readu32(scratch, 0))
 end
 
-local logic: any = nil
-
--- The launch, once for a process: the content and one Logic, as the Java harness's setup makes them.
-local function launch()
-	if logic == nil then
-		Vars.headless = true
-		Vars.init()
-		Vars.world = World.new()
-		Vars.content:createBaseContent()
-		logic = Logic.new()
-		Vars.content:init()
+local function real(value: number): string
+	if value ~= value then
+		return "nan"
 	end
+	buffer.writef64(scratch, 0, value)
+	return string.format("%08x%08x", buffer.readu32(scratch, 4), buffer.readu32(scratch, 0))
+end
+
+local function class(parent: any): any
+	local made: any = setmetatable({}, parent)
+	made.__index = made
+	return made
+end
+
+-- Java's QuietBuild: takes what it is given, and dies without an explosion.
+local QuietBuild = class(Building)
+-- How often each building heard that its proximity changed.
+local told: { [number]: number } = {}
+function QuietBuild.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+	told[self:pos()] = (told[self:pos()] or 0) + 1
+end
+function QuietBuild.onDestroyed(_self: any) end
+function QuietBuild.acceptItem(self: any, _source: any, item: any): boolean
+	return self.block.hasItems and self.items:get(item) < self:getMaximumAccepted(item)
+end
+function QuietBuild.acceptLiquid(self: any, _source: any, _liquid: any): boolean
+	return self.block.hasLiquids
+end
+
+-- Java's ConfigBuild: keeps the last value a handler was given.
+local ConfigBuild = class(QuietBuild)
+function ConfigBuild.config(self: any): any
+	return self.last
+end
+function ConfigBuild.checkSolid(self: any): boolean
+	return type(self.last) == "string"
+end
+
+-- The blocks VectorsWorld.java's testBlocks makes, in its order.
+local function testBlocks()
+	local function def(name: string, fields: { [string]: any }): any
+		local block: any = Block.new(name)
+		block.buildClass = QuietBuild
+		for key, value in fields do
+			block[key] = value
+		end
+		return block
+	end
+	def("w-wall", { size = 1, health = 80, solid = true, destructible = true, armor = 3 })
+	def("w-box", { update = true, hasItems = true, itemCapacity = 7, rotate = true })
+	local big = def("w-big", {
+		size = 2,
+		update = true,
+		solid = true,
+		hasItems = true,
+		hasLiquids = true,
+		itemCapacity = 12,
+		liquidCapacity = 30,
+		health = 333,
+		rotate = true,
+	})
+	big:consumeItem(Items.copper, 2)
+	big:consumeLiquid(Liquids.water, f32(0.7))
+	big:consumeItem(Items.coal):boost()
+	def("w-huge", { size = 3, update = true, hasLiquids = true, hasPower = true, liquidCapacity = 47, armor = 1.5 }):consumePower(
+		f32(0.9)
+	)
+	def("w-tank", { update = true, hasLiquids = true, liquidCapacity = 13, rotate = true })
+	def("w-batt", { update = true, hasPower = true }):consumePowerBuffered(55)
+	def("w-cond", { destructible = true, hasPower = true, conductivePower = true, consumesPower = false })
+	def("w-node", { destructible = true, hasPower = true, consumesPower = false, connectedPower = false })
+	local config =
+		def("w-config", { update = true, configurable = true, logicConfigurable = true, buildClass = ConfigBuild })
+	for _, key in { Block.INTEGER, Block.STRING, Item } :: { any } do
+		config:config(key, function(b: any, value: any)
+			b.last = value
+		end)
+	end
+	config:config(Block.POINT2_ARRAY, function(b: any, value: any)
+		b.last = #value
+	end)
+	config:configClear(function(b: any)
+		b.last = nil
+	end)
 end
 
 local function block(name: string): any
@@ -96,304 +140,635 @@ local function block(name: string): any
 	return found
 end
 
-local function named(kind: any, name: string): any
-	return assert(Vars.content:getByName(kind, name), `no {kind.name} {name}`)
+local function byPos(a: any, b: any): boolean
+	return a:pos() < b:pos()
 end
 
-local function hexOf(build: any): string
-	local stream = ByteArrayOutputStream.new()
-	build:writeAll(Writes.new(DataOutputStream.new(stream)))
-	return longhex.bytesToHex(stream:toByteArray())
-end
-
--- Long.toHexString of a long's halves.
-local function hexLong(hi: number, lo: number): string
-	return if hi == 0 then string.format("%x", lo) else string.format("%x%08x", hi, lo)
-end
-
--- A value as text that says what it is, the same from the log and from the port.
-local function show(value: any): string
-	if type(value) == "table" then
-		local parts = {}
-		for _, item in value do
-			table.insert(parts, show(item))
+local function buildings(): { any }
+	local all: { any } = {}
+	for _, tile in Vars.world.tiles do
+		if tile.build ~= nil and tile:isCenter() then
+			table.insert(all, tile.build)
 		end
-		return `[{table.concat(parts, ", ")}]`
 	end
-	return if type(value) == "string" then `"{value}"` else tostring(value)
+	table.sort(all, byPos)
+	return all
 end
 
--- A port's value in the log's form (Scenario.value).
-local function logged(name: string, value: any): any
-	if value == nil or type(value) == "boolean" or type(value) == "string" then
-		return if value == nil then "null" else value
-	elseif type(value) == "number" then
-		return if INTS[name] then value else toBits(value)
-	elseif EntityProcess.is(value, "UnitComp") then
-		return value.id
-	elseif value.tile ~= nil and value.block ~= nil then
-		return { value.tile.x, value.tile.y }
-	elseif type(value.content) == "function" then
-		return value:content().name
-	elseif value.name ~= nil then
-		return value.name
-	elseif type(value.removeFirst) == "function" or Seq.instanceOf(value) then
-		local out = {}
-		for i = 0, value.size - 1 do
-			table.insert(out, logged(name, value:get(i)))
+local function pos(x: any): string
+	return if x == nil then "-" else tostring(x:pos())
+end
+
+local function object(x: any): string
+	if x == nil then
+		return "null"
+	elseif x == Senseable.noSensed then
+		return "none"
+	elseif type(x) == "table" then
+		return x.name
+	end
+	return tostring(x)
+end
+
+local function describe(b: any): string
+	local s: { string } = {}
+	local function add(...: string)
+		for _, part in { ... } do
+			table.insert(s, part)
 		end
-		return out
-	elseif value.trns ~= nil then
-		return { toBits(value.x), toBits(value.y) }
 	end
-	local out = {}
-	for _, item in value do
-		table.insert(out, toBits(item))
-	end
-	return out
-end
-
-local function configValue(value: any): any
-	if type(value) ~= "table" then
-		return nil
-	elseif value.block then
-		return block(value.block)
-	elseif value.unit then
-		return named(ContentType.unit, value.unit)
-	elseif value.item then
-		return named(ContentType.item, value.item)
-	elseif value.command then
-		return Vars.content:getBy(ContentType.unitCommand):find(function(command: any): boolean
-			return command.name == value.command
+	add(b.block.name, `t{b.team.id}`, `r{b.rotation}`, `h{bits(b.health)}`, bits(b.hitTime))
+	add(
+		(if b.enabled then "e" else "")
+			.. (if b.dead then "d" else "")
+			.. (if b:isAdded() then "a" else "")
+			.. (if b.tile.build == b then "v" else "")
+	)
+	add(`x{bits(b.x)}`, `y{bits(b.y)}`, `c{b.cdump}`, `f{bits(b.efficiency)}`, bits(b.optionalEfficiency))
+	add(bits(b.potentialEfficiency), if b.shouldConsumePower then "p" else "-")
+	add(`s{bits(b.timeScale)}`, bits(b.timeScaleDuration))
+	if b.items ~= nil then
+		local held = {}
+		b.items:each(function(item: any, amount: number)
+			table.insert(held, item.name .. amount)
 		end)
-	elseif value.point then
-		return Point2.new(value.point[1], value.point[2])
+		add(`i{table.concat(held, ",")}`, `n{b.items:total()}`)
 	end
-	return value.int
+	if b.liquids ~= nil then
+		local held = {}
+		b.liquids:each(function(liquid: any, amount: number)
+			table.insert(held, liquid.name .. bits(amount))
+		end)
+		add(`l{table.concat(held, ",")}`, `u{b.liquids:current().name}`)
+	end
+	local function sorted(list: { number }): string
+		table.sort(list)
+		return table.concat(list, ",")
+	end
+	if b.power ~= nil then
+		local graph, first = b.power.graph, math.huge
+		for _, other in graph.all do
+			first = math.min(first, other:pos())
+		end
+		local links = {}
+		for i = 0, b.power.links.size - 1 do
+			links[i + 1] = b.power.links:get(i)
+		end
+		add(`g{first}*{graph.all.size}`, `w{bits(b.power.status)}`, `k{sorted(links)}`)
+	end
+	local near = {}
+	for _, other in b.proximity do
+		table.insert(near, other:pos())
+	end
+	add(`q{sorted(near)}`)
+	if Building.instanceOf(b, ConfigBuild) then
+		add(`o{object(b.last)}`)
+	end
+	return table.concat(s, " ")
 end
 
-local function buildAt(x: number, y: number): any
-	return assert(Vars.world:build(x, y), `no building at {x}, {y}`)
-end
+local SENSED = {
+	"x",
+	"y",
+	"color",
+	"dead",
+	"solid",
+	"team",
+	"health",
+	"maxHealth",
+	"efficiency",
+	"timescale",
+	"range",
+	"rotation",
+	"totalItems",
+	"totalLiquids",
+	"totalPower",
+	"itemCapacity",
+	"liquidCapacity",
+	"powerCapacity",
+	"powerNetIn",
+	"powerNetOut",
+	"powerNetStored",
+	"powerNetCapacity",
+	"armor",
+	"enabled",
+	"controlled",
+	"payloadCount",
+	"size",
+	"shooting",
+	"cameraX",
+}
 
--- Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s.
-local function updateEntities()
-	Groups.updatePooling()
-	Groups.bullet:updatePhysics()
-	Groups.unit:updatePhysics()
-	Groups.player:update()
-	Groups.effect:update()
-	Groups.all:update()
-	Groups.unit:update()
-	Groups.powerGraph:update()
-	Groups.build:update()
-	Groups.bullet:update()
-	Groups.bullet:collide()
-end
-
-local function counter(stats: any, item: any): any
-	local stat = stats:get(item)
-	return if stat == nil then "null" else toBits(stat.counter)
-end
-
--- One operation. watch holds each block's watched fields, and tick the scenario's count.
-local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: number, units: boolean })
-	local function same(what: string, actual: any, expected: any)
-		local a, b = show(actual), show(expected)
-		if a ~= b then
-			error(`{what}: {a}, not {b}`, 0)
+local function ask(b: any, other: any, item: any, liquid: any, team: any): string
+	local s: { string } = {}
+	local function add(...: any)
+		for _, part in { ... } do
+			table.insert(s, tostring(part))
 		end
 	end
+	local tile = b.tile
+	add(b:status().name, pos(b:front()), pos(b:back()), pos(b:left()), pos(b:right()))
+	for i = 0, 3 do
+		add(pos(b:nearby(i)), pos(tile:nearby(i)), pos(tile:nearbyBuild(i)))
+	end
+	add(pos(b:nearby(1, -2)), pos(tile:nearby(-1, 2)))
+	add(b:relativeTo(other), b:relativeTo(other.tile), b:relativeToEdge(other.tile))
+	add(b:acceptStack(item, 5, nil), b:getMaximumAccepted(item), b:acceptItem(other, item))
+	add(b:acceptLiquid(other, liquid), b:canUnload(), b:canWithdraw(), b:interactable(team), b:isValid())
+	add(b:canConsume(), b:shouldConsume(), b:allowUpdate(), b:conductsTo(other), b:isHealSuppressed())
+	add(b:wasRecentlyHealed(9), b:wasRecentlyDamaged(), b:damaged(), bits(b:healthf()), bits(b:hitSize()))
+	add(bits(b:edelta()), bits(b:getProgressIncrease(70)), tile:solid(), tile:passable(), tile:breakable())
+	add(bits(tile:getFlammability()))
+	local linked = {}
+	tile:getLinkedTiles(function(t: any)
+		table.insert(linked, t:pos())
+	end)
+	add(table.concat(linked, ","), bits(block("w-huge"):percentSolid(tile.x, tile.y)))
+	for _, name in SENSED do
+		add(real(b:sense(LAccess[name])))
+	end
+	for _, content in { item, liquid, block("w-box") } do
+		add(real(b:senseContent(content)))
+	end
+	for _, name in { "type", "firstItem", "config", "payloadType", "name" } do
+		add(object(b:senseObject(LAccess[name])))
+	end
+	return table.concat(s, " ")
+end
 
-	local kind = op.op
-	if kind == "watch" then
-		watch[op.block] = op.fields
-	elseif kind == "watchUnits" then
-		clock.units = true
-	elseif kind == "rule" then
-		Vars.state.rules[op.name] = if type(op.value) == "table" then toFloat(op.value.f) else op.value
-	elseif kind == "cheat" then
-		Vars.state.rules.teams:get(Team.get(op.team)).cheat = true
-	elseif kind == "place" then
-		Vars.world:tile(op.x, op.y):setBlock(block(op.block), Team.get(op.team), op.rot)
-	elseif kind == "remove" then
-		Vars.world:tile(op.x, op.y):remove()
-	elseif kind == "config" then
-		buildAt(op.x, op.y):configured(nil, configValue(op.value))
-	elseif kind == "enabled" then
-		buildAt(op.x, op.y).enabled = op.value
-	elseif kind == "control" then
-		buildAt(op.x, op.y):control((LAccess :: any)[op.type], op.p1, 0, 0, 0)
-	elseif kind == "items" then
-		buildAt(op.x, op.y).items:add(named(ContentType.item, op.item), op.amount)
-	elseif kind == "liquid" then
-		buildAt(op.x, op.y).liquids:add(named(ContentType.liquid, op.liquid), toFloat(op.amount))
-	elseif kind == "accepts" then
-		local b = buildAt(op.x, op.y)
-		local result
-		if op.kind == "item" then
-			result = b:acceptItem(b, named(ContentType.item, op.name))
-		elseif op.kind == "liquid" then
-			result = b:acceptLiquid(b, named(ContentType.liquid, op.name))
-		else
-			result = b:acceptPayload(b, BuildPayload.new(block(op.name), b.team))
+type Args = { any }
+
+-- Reads an operation's arguments in the order Java wrote them.
+local at = 0
+local args: Args = {}
+
+local function arg(): any
+	at += 1
+	return args[at]
+end
+
+local function float(): number
+	return toFloat(arg())
+end
+
+local function item(): any
+	return Vars.content:item(arg())
+end
+
+local function liquid(): any
+	return Vars.content:liquid(arg())
+end
+
+local function team(): any
+	return Team.get(arg())
+end
+
+local function build(): any
+	local p = arg()
+	return assert(Vars.world:build(p), `no building at {p}`)
+end
+
+local ops: { [string]: () -> string } = {}
+
+function ops.put(): string
+	local made, x, y = block(arg()), arg(), arg()
+	local owner = team()
+	Vars.world:tile(x, y):setBlock(made, owner, arg())
+	return ""
+end
+
+function ops.remove(): string
+	Vars.world:tile(arg()):remove()
+	return ""
+end
+
+function ops.floor(): string
+	local tile = Vars.world:tile(arg(), arg())
+	tile:setFloor(block(arg()):asFloor())
+	return ""
+end
+
+function ops.overlay(): string
+	local tile = Vars.world:tile(arg(), arg())
+	tile:setOverlay(block(arg()))
+	return ""
+end
+
+function ops.fill(): string
+	local x, y = arg(), arg()
+	local x2, y2 = x + arg(), y + arg()
+	local made = block(arg())
+	Tile.fillTileBlocks(x, y, x2, y2, made, team())
+	return ""
+end
+
+function ops.health(): string
+	local rules = Vars.state.rules
+	rules.blockHealthMultiplier = float()
+	local owner = team()
+	rules.teams:get(owner).blockHealthMultiplier = float()
+	return ""
+end
+
+function ops.teams(): string
+	local positions = {}
+	for i = 1, arg() do
+		positions[i] = arg()
+	end
+	Tile.setTeams(positions, team())
+	return ""
+end
+
+function ops.ask(): string
+	local b, other = build(), build()
+	local i, l = item(), liquid()
+	return ask(b, other, i, l, team())
+end
+
+function ops.damage(): string
+	local b, amount, kind = build(), float(), arg()
+	if kind == 0 then
+		b:damage(amount, arg())
+	elseif kind == 1 then
+		b:damagePierce(amount)
+	elseif kind == 2 then
+		b:damageContinuous(amount)
+	elseif kind == 3 then
+		b:damageContinuousPierce(amount)
+	elseif kind == 4 then
+		b:damageTeam(team(), amount)
+	elseif kind == 5 then
+		b:damageArmorMult(amount, 0.5)
+	elseif kind == 6 or kind == 7 then
+		local bulletType: any = { pierceArmor = arg(), armorMultiplier = float(), blockArmorMultiplier = float() }
+		function bulletType.buildingDamage(_self: any, bullet: any): number
+			return bullet.damage
 		end
-		same(`accepts {op.name}`, result, op.out)
-	elseif kind == "payload" then
-		local to, from = buildAt(op.x, op.y), buildAt(op.sx, op.sy)
-		local pay = BuildPayload.new(block(op.block), to.team)
-		for _, fill in op.fill do
-			if fill.power then
-				pay.build.power.status = toFloat(fill.power)
-			elseif fill.liquid then
-				pay.build.liquids:add(named(ContentType.liquid, fill.liquid), toFloat(fill.amount))
-			else
-				pay.build.items:add(named(ContentType.item, fill.item), fill.amount)
-			end
+		return tostring(b:collision({ type = bulletType, damage = amount, team = team() }))
+	else
+		b:damage(amount)
+	end
+	return ""
+end
+
+function ops.heal(): string
+	local b, kind = build(), arg()
+	if kind == 0 then
+		b:heal()
+	elseif kind == 1 then
+		b:healFract(float())
+	elseif kind == 2 then
+		b:recentlyHealed()
+	else
+		b:heal(float())
+	end
+	return ""
+end
+
+function ops.kill(): string
+	local b = build()
+	b:kill()
+	return tostring(b:isValid())
+end
+
+function ops.team(): string
+	local b, kind = build(), arg()
+	if kind == 0 then
+		b:changeTeam(team())
+	elseif kind == 1 then
+		local next = team()
+		b:changeTeam(next, arg())
+	else
+		Tile.setTeam(b, team())
+	end
+	return ""
+end
+
+function ops.link(): string
+	local b, other = build(), build()
+	if b.power == nil or other.power == nil or b == other or b.power.links:contains(other:pos()) then
+		return "no"
+	end
+	b.power.links:add(other:pos())
+	if b.team == other.team then
+		other.power.links:add(b:pos())
+	end
+	b.power.graph:addGraph(other.power.graph)
+	return "yes"
+end
+
+function ops.graph(): string
+	local b = build()
+	if b.power == nil then
+		return "no"
+	end
+	if arg() == 0 then
+		b:updatePowerGraph()
+	else
+		b:powerGraphRemoved()
+	end
+	return "yes"
+end
+
+function ops.stack(): string
+	local b = build()
+	if b.items == nil then
+		return "no"
+	end
+	local i, amount = item(), arg()
+	if arg() then
+		return tostring(b:removeStack(i, amount))
+	end
+	local accepted = b:acceptStack(i, amount, nil)
+	b:handleStack(i, accepted, nil)
+	return tostring(accepted)
+end
+
+-- "other" is drawn by Java but not written: every such building accepts from any source alike.
+function ops.items(): string
+	local b = build()
+	if b.items == nil then
+		return "no"
+	end
+	local i, kind = item(), arg()
+	local result: boolean
+	if kind == 0 then
+		result = b:put(i)
+	elseif kind == 1 then
+		b:offload(i)
+		result = true
+	elseif kind == 2 then
+		result = b:dump()
+	elseif kind == 3 then
+		result = b:dump(i)
+	elseif kind == 4 then
+		result = b:dumpAccumulate(i)
+	elseif kind == 5 then
+		result = b.items:has(i) and b:moveForward(i)
+	else
+		result = b:acceptItem(b, i)
+		if result then
+			b:handleItem(b, i)
 		end
-		local accepted = to:acceptPayload(from, pay)
-		if accepted then
-			to:handlePayload(from, pay)
+	end
+	return tostring(result)
+end
+
+function ops.liquids(): string
+	local b = build()
+	if b.liquids == nil then
+		return "no"
+	end
+	local l, kind = liquid(), arg()
+	if kind == 0 then
+		b:dumpLiquid(l)
+	elseif kind == 1 then
+		local scaling = float()
+		b:dumpLiquid(l, scaling, arg())
+	elseif kind == 2 then
+		return bits(b:moveLiquid(build(), l))
+	elseif kind == 3 then
+		return bits(b:moveLiquidForward(false, l))
+	elseif kind == 4 then
+		local other = build()
+		if other.liquids == nil then
+			return "no"
 		end
-		same(`takes {op.block}`, accepted, op.out)
-	elseif kind == "unit" then
-		local u = named(ContentType.unit, op.type):create(Team.get(op.team))
-		u:set(toFloat(op.x), toFloat(op.y))
-		u.rotation = toFloat(op.rot)
-		u.health = toFloat(op.health)
-		u:add()
-	elseif kind == "removeUnits" then
-		while Groups.unit:size() > 0 do
-			Groups.unit:index(0):remove()
+		b:transferLiquid(other, float(), l)
+	else
+		b:handleLiquid(b, l, float())
+	end
+	return ""
+end
+
+function ops.update(): string
+	local b = build()
+	Time.update()
+	b:update()
+	return bits(Time.time)
+end
+
+function ops.consume(): string
+	local b = build()
+	b:updateConsumption()
+	if b.efficiency > 0 then
+		b:consume()
+	end
+	return bits(b:efficiencyScale())
+end
+
+function ops.scale(): string
+	local b, amount, duration, kind = build(), float(), float(), arg()
+	if kind == 0 then
+		b:applyBoost(amount, duration)
+	elseif kind == 1 then
+		b:applySlowdown(amount, duration)
+	else
+		b:applyHealSuppression(duration)
+	end
+	return ""
+end
+
+function ops.prop(): string
+	local b, kind = build(), arg()
+	if kind == 0 then
+		local value = float()
+		b:setProp(LAccess.health, value - float())
+	elseif kind == 1 then
+		b:setProp(LAccess.team, arg())
+	elseif kind == 2 then
+		b:setPropObject(LAccess.team, team())
+	elseif kind == 3 then
+		b:setProp(LAccess.totalPower, float())
+	elseif kind == 4 then
+		local i = item()
+		b:setPropContent(i, arg())
+	elseif kind == 5 then
+		local l = liquid()
+		b:setPropContent(l, float())
+	elseif kind == 6 then
+		b:control(LAccess.enabled, arg(), 0, 0, 0)
+	else
+		b.enabled = true
+		b:checkAllowUpdate()
+	end
+	return ""
+end
+
+function ops.config(): string
+	local b, kind = build(), arg()
+	local value: any = nil
+	if kind == 1 or kind == 2 then
+		value = arg()
+	elseif kind == 3 then
+		value = item()
+	elseif kind == 4 then
+		value = {}
+		for i = 0, arg() do
+			value[i + 1] = Point2.new(i, 2)
 		end
-	elseif kind == "unitPayload" then
-		local to, from = buildAt(op.x, op.y), buildAt(op.sx, op.sy)
-		local pay = UnitPayload.new(named(ContentType.unit, op.type):create(to.team))
-		local accepted = to:acceptPayload(from, pay)
-		if accepted then
-			to:handlePayload(from, pay)
+	elseif kind == 5 then
+		value = { 4, 5 }
+	elseif kind == 6 then
+		value = true
+	elseif kind == 7 then
+		value = build()
+	end
+	local way = arg()
+	if way == 0 then
+		b:configured(nil, value)
+	elseif way == 1 then
+		b:controlObject(LAccess.config, value, 0, 0, 0)
+	else
+		Call.tileConfig(nil, b, value)
+	end
+	return ""
+end
+
+local worldreplay = {}
+
+function worldreplay.run()
+	local log: any = json.decode(fs.readFile("data/upstream/vectors/world-buildings.json"))
+	Vars.headless = true
+	Vars.init()
+	Vars.content:createBaseContent()
+	testBlocks()
+	Vars.content:init()
+	Groups.clear()
+	PowerGraph.new()
+	local world = World.new()
+	Vars.world = world
+	world:loadGenerator(log.w, log.h, function(tiles: any)
+		tiles:fill()
+		for _, tile in tiles do
+			tile:setFloor(block("stone"):asFloor())
 		end
-		same(`takes {op.type}`, accepted, op.out)
-	elseif kind == "command" then
-		buildAt(op.x, op.y):onCommand(Vec2.new(toFloat(op.tx), toFloat(op.ty)))
-	elseif kind == "sense" then
-		local out = buffer.create(8)
-		buffer.writef64(out, 0, buildAt(op.x, op.y):sense((LAccess :: any)[op.type]))
-		same(`senses {op.type}`, hexLong(buffer.readu32(out, 4), buffer.readu32(out, 0)), op.out)
-	elseif kind == "campaign" then
-		local sectors = Planets.serpulo.sectors
-		local current = sectors:get(op.sector)
-		current.info = SectorInfo.new()
-		current.info.destination = sectors:get(op.destination)
-		current.info.destination.info = SectorInfo.new()
-		current.info.importRateCache = table.create(Vars.content:items().size, 0)
-		current.info.importRateCache[named(ContentType.item, op.item).id + 1] = toFloat(op.rate)
-		Vars.state.rules.sector = current
-	elseif kind == "sectorInfo" then
-		local info, item = Vars.state.rules.sector.info, named(ContentType.item, op.item)
-		same(`{op.item}'s timer`, toBits(info.importCooldownTimers:get(item, -1)), op.timer)
-		same(`{op.item} exported`, counter(info.export, item), op.exported)
-		same(`{op.item} imported`, counter(info.imports, item), op.imported)
-	elseif kind == "step" then
-		local delta = toFloat(op.delta)
-		Time.setDeltaProvider(function()
+	end)
+	Time.clear()
+	for _, delta in { math.huge, 1.25 } do
+		Time.setDeltaProvider(function(): number
 			return delta
 		end)
-		local nextSample = 1
-		for i = 1, op.n do
-			clock.tick += 1
-			Vars.state.tick += delta
-			Vars.state.updateId += 1
-			Vars.state.teams:updateTeamStats()
+		if delta == math.huge then
 			Time.update()
-			updateEntities()
-			if i % op.every == 0 or i == op.n then
-				local expected = op.samples[nextSample]
-				nextSample += 1
-				same("tick", clock.tick, expected.tick)
-				local index = 0
-				for _, b in Groups.build :: any do
-					index += 1
-					local java = expected.builds[index]
-					local at = `tick {clock.tick}, {b.block.name} at {b.tile.x}, {b.tile.y}`
-					same(`{at}: order`, { b.tile.x, b.tile.y, b.block.name }, java and { java[1], java[2], java[3] })
-					local fields = watch[b.block.name] or {}
-					for f, name in fields do
-						-- A repair point's own float rotation hides the building's in Java, and is rotationField here.
-						if name == "rotation" and b.rotationField ~= nil then
-							same(`{at}: {name}`, toBits(b.rotationField), java[5][f])
-						else
-							same(`{at}: {name}`, logged(name, b[RENAMED[name] or name]), java[5][f])
-						end
-					end
-					same(`{at}: bytes`, hexOf(b), java[4])
-				end
-				same(`tick {clock.tick}: buildings`, index, #expected.builds)
-				if clock.units then
-					local units = {}
-					for _, u in Groups.unit :: any do
-						local floats = { toBits(u.x), toBits(u.y), toBits(u.rotation), toBits(u.health) }
-						table.insert(
-							units,
-							{ u.id, u.type.name, floats[1], floats[2], floats[3], floats[4], u.team.id }
-						)
-					end
-					same(`tick {clock.tick}: units`, units, expected.units)
+		end
+	end
+	Mathf.rand:setSeed(20261224)
+
+	local events: { string } = {}
+	local listening = true
+	local function on(name: string, tell: (e: any) -> string)
+		Events.on(EventType[name], function(e: any)
+			if listening then
+				table.insert(events, tell(e))
+			end
+		end)
+	end
+	on("TilePreChangeEvent", function(e: any)
+		return `pre{e.tile:pos()}`
+	end)
+	on("TileChangeEvent", function(e: any)
+		return `tile{e.tile:pos()}`
+	end)
+	on("TileFloorChangeEvent", function(e: any)
+		return `floor{e.tile:pos()}{e.previous.name}{e.floor.name}`
+	end)
+	on("TileOverlayChangeEvent", function(e: any)
+		return `overlay{e.tile:pos()}{e.previous.name}{e.overlay.name}`
+	end)
+	on("BuildTeamChangeEvent", function(e: any)
+		return `team{e.build:pos()},{e.previous.id}`
+	end)
+	on("BuildDamageEvent", function(e: any)
+		return `hit{e.build:pos()}`
+	end)
+	on("BlockDestroyEvent", function(e: any)
+		return `destroy{e.tile:pos()}`
+	end)
+	on("BuildingBulletDestroyEvent", function(e: any)
+		return `shot{e.build:pos()}`
+	end)
+	on("ConfigEvent", function(e: any)
+		return `config{e.tile:pos()}`
+	end)
+
+	local known: { [number]: string } = {}
+	local ok, err = pcall(function()
+		for i, op in log.ops do
+			for _, b in buildings() do
+				b.proximity:sort(function(x: any, y: any): number
+					return x:pos() - y:pos()
+				end)
+			end
+			args, at = op, 1
+			table.clear(events)
+			table.clear(told)
+			local good, result = xpcall(ops[op[1]], function(message: any): string
+				return `{message}\n{debug.traceback()}`
+			end)
+			local written = {}
+			for j, value in op do
+				written[j] = tostring(value)
+			end
+			local what = `operation {i}, {table.concat(written, " ")}`
+			if not good then
+				error(`{what}: {result}`, 0)
+			end
+			local line = `{result} | {table.concat(events, " ")} |`
+			local heard = {}
+			for p in told do
+				table.insert(heard, p)
+			end
+			table.sort(heard)
+			for _, p in heard do
+				line ..= ` {p}*{told[p]}`
+			end
+			local seen: { [number]: boolean } = {}
+			for _, b in buildings() do
+				local now = describe(b)
+				seen[b:pos()] = true
+				if now ~= known[b:pos()] then
+					known[b:pos()] = now
+					line ..= ` | {b:pos()}: {now}`
 				end
 			end
+			local gone = {}
+			for p in known do
+				if not seen[p] then
+					table.insert(gone, p)
+				end
+			end
+			table.sort(gone)
+			for _, p in gone do
+				known[p] = nil
+				line ..= ` | -{p}`
+			end
+			if line ~= log.out[i] then
+				error(`{what}:\n{line}\nnot\n{log.out[i]}`, 0)
+			end
 		end
-	elseif kind == "reread" then
-		local index = 0
-		for _, b in Groups.build :: any do
-			index += 1
-			local other = b.block:newBuilding():create(b.block, b.team)
-			other.tile = b.tile
-			local input = DataInputStream.new(ByteArrayInputStream.new(longhex.hexToBytes(hexOf(b))))
-			other:readAll(Reads.new(input), b:version())
-			same(`{b.block.name} at {b.tile.x}, {b.tile.y} read again`, hexOf(other), op.out[index])
+		for half = 0, 1 do
+			local hi, lo = Mathf.rand:getState(half)
+			local state = if hi == 0 then string.format("%x", lo) else string.format("%x%08x", hi, lo)
+			if state ~= log.rand[half + 1] then
+				error(`the random state at the end: {state}, not {log.rand[half + 1]}`, 0)
+			end
 		end
-		same("buildings read again", index, #op.out)
-	else
-		error(`unknown operation {kind}`, 0)
-	end
-end
-
--- Runs a scenario from the log, and errors at the first thing that differs from Java's.
-function replay.run(scenario: Scenario)
-	launch()
-	logic:reset()
+		if Groups.build:size() ~= log.groups then
+			error(`Groups.build holds {Groups.build:size()}, not {log.groups}`, 0)
+		end
+	end)
+	listening = false
 	Groups.clear()
-	Time.setInternalTime(0)
-	Time.time = 0
-	Time.delta = 1
-	Mathf.rand:setSeed(20261223)
-	EntityGroup.checkNextId(scenario.id - 1)
-	local tiles = Vars.world:resize(scenario.w, scenario.h)
-	Vars.world:beginMapLoad()
-	tiles:fill()
-	for i = 0, scenario.w * scenario.h - 1 do
-		tiles:geti(i):setFloor(Blocks.stone)
-	end
-	Vars.world:endMapLoad()
-	Vars.state:set(GameState.State.playing)
-
-	local watch, clock = {}, { tick = 0, units = false }
-	for i, op in scenario.ops do
-		local ok, err = xpcall(perform, function(message: any): string
-			return if type(message) == "string" and string.find(message, "^%S+:%d+: ") == nil
-				then message
-				else `{message}\n{debug.traceback()}`
-		end, op, watch, clock)
-		if not ok then
-			error(`{scenario.name}, operation {i} ({op.op}): {err}`, 0)
-		end
-	end
-	for half = 0, 1 do
-		local text = hexLong(Mathf.rand:getState(half))
-		if text ~= scenario.rand[half + 1] then
-			error(`{scenario.name}: the random numbers' state {half} is {text}, not {scenario.rand[half + 1]}`, 0)
-		end
+	Time.setDeltaProvider(function(): number
+		return 1
+	end)
+	Vars.world = nil
+	Vars.headless = false
+	Vars.init()
+	if not ok then
+		error(err, 0)
 	end
 end
 
-return replay
+return worldreplay

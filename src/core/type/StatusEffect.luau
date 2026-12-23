@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/StatusEffect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the data, transitions and setStats; no unit updates, apply effects or icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the visual effects a client shows and the icons.
 
 -- A status effect a unit can have: burning, wet, the boss's. Two effects react when one is applied over the other:
 -- an opposite cuts the time of the one it meets, and an affinity runs its own reaction.
@@ -11,9 +11,9 @@
 --   - opposite(StatusEffect...) takes a Luau array: opposite({ wet, freezing }).
 --   - A TransitionHandler is a function (unit, current, duration): Java's handle(unit, current, time).
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": update (its visual effect needs
--- Vars.headless, the player and Effect), applied when it would show the apply effect (Effect), and
--- createIcons (rendering). Stats: setStats' reaction and transition-damage lines format Stat.damage's
+-- Partial (port/status.json), each missing path erroring "not yet ported": update's random visual effect, which only a
+-- client shows (it reads Vars.player and the fog), and createIcons (rendering). applied's effect goes through
+-- Effect.at, which does nothing on a headless server and errors on a client until effects are ported. Stats: setStats' reaction and transition-damage lines format Stat.damage's
 -- bundle text, so they error there, as a drill's booster line does.
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
@@ -23,6 +23,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Stat = require("../world/meta/Stat")
 local StatUnit = require("../world/meta/StatUnit")
+local Time = require("../arc/util/Time")
 local UnlockableContent = require("../ctype/UnlockableContent")
 
 local f32 = Num.f32
@@ -205,8 +206,30 @@ function StatusEffect.showUnlock(_self: StatusEffect): boolean
 end
 
 -- Runs every tick on the affected unit while time is greater than 0.
-function StatusEffect.update(_self: StatusEffect, _unit: any, _entry: any)
-	notPorted("Vars.headless, the player and Effect")
+function StatusEffect.update(self: StatusEffect, unit: any, entry: any)
+	if self.damage > 0 then
+		unit:damageContinuousPierce(self.damage)
+	elseif self.damage < 0 then --heal unit
+		unit:heal(f32(f32(-1 * self.damage) * Time.delta))
+	end
+
+	if self.intervalDamageTime > 0 then
+		entry.damageTime = f32(entry.damageTime + Time.delta)
+		if entry.damageTime >= self.intervalDamageTime then
+			-- Java's float %, exact on doubles that hold floats; neither side is negative
+			entry.damageTime = entry.damageTime % self.intervalDamageTime
+			if self.intervalDamagePierce then
+				unit:damagePierce(self.intervalDamage)
+			else
+				unit:damage(self.intervalDamage)
+			end
+		end
+	end
+
+	if not vars().headless and self.effect ~= Fx.none then
+		-- A client draws the effect at random around the unit, unless fog hides the unit from the player.
+		notPorted("a client's status effects")
+	end
 end
 
 -- Called when status effect is removed.
@@ -264,10 +287,9 @@ function StatusEffect.applyTransition(
 	return false
 end
 
-function StatusEffect.applied(self: StatusEffect, _unit: any, _duration: number, extend: boolean)
+function StatusEffect.applied(self: StatusEffect, unit: any, _duration: number, extend: boolean)
 	if not extend or self.applyExtend then
-		-- Shows the apply effect at the unit, in the apply color.
-		notPorted("Effect")
+		self.applyEffect:at(unit.x, unit.y, 0, self.applyColor, if self.parentizeApplyEffect then unit else nil)
 	end
 end
 
