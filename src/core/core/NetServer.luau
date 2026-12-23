@@ -730,7 +730,7 @@ function NetServer.onDisconnect(player: any, reason: string)
 	end
 
 	-- force despawn the player unit upon disconnection in case the game is paused
-	local u = player:unit()
+	local u = player.unit
 	if u ~= nil and u.spawnedByCore and not u.dead then
 		Call.unitDespawn(u)
 	end

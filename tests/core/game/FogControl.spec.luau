@@ -183,9 +183,7 @@ return pathworlds.tests({
 		local function view()
 			Vars.headless = false
 			Vars.player = {
-				team = function(): any
-					return Team.sharded
-				end,
+				team = Team.sharded,
 			}
 			Vars.renderer = {
 				fog = {

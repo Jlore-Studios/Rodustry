@@ -206,7 +206,7 @@ function ForceProjector.drawPlace(self: ForceProjector, x: number, y: number, ro
 	Draw.color(Pal.gray)
 	Lines.stroke(3)
 	Lines.poly(cx, cy, self.sides, self.radius, self.shieldRotation)
-	Draw.color(Vars.player:team().color)
+	Draw.color(Vars.player.team.color)
 	Lines.stroke(1)
 	Lines.poly(cx, cy, self.sides, self.radius, self.shieldRotation)
 	Draw.color()

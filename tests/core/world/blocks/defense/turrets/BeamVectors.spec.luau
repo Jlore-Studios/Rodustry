@@ -822,9 +822,7 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 			isBuilder = function(self: any): boolean
 				return self.builder
 			end,
-			unit = function(): any
-				return breaker
-			end,
+			unit = breaker,
 		}
 		local ok, err = pcall(function()
 			for i = 0, 899 do

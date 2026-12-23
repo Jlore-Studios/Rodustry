@@ -1,13 +1,15 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- A server's side of its players for specs, until Player is ported (the entities lane's PlayerComp): connections that
--- write down what they are sent, and stand-ins with the parts of Player that net/ and NetServer call.
+-- A server's side of its players for specs: connections that write down what they are sent, stand-ins with the parts of
+-- Player that NetServer calls, and real players. A stand-in isn't among the entities a server syncs, so NetServer.spec
+-- can say exactly which it sends.
 local Administration = require("../src/core/net/Administration")
 local Call = require("../src/core/gen/Call")
 local CallData = require("../src/core/gen/CallData")
 local Color = require("../src/core/arc/graphics/Color")
 local Groups = require("../src/core/gen/Groups") :: any
 local NetConnection = require("../src/core/net/NetConnection")
+local RealPlayer = require("../src/core/entities/Player") :: any
 local Seq = require("../src/core/arc/struct/Seq")
 local Strings = require("../src/core/arc/util/Strings")
 local Team = require("../src/core/game/Team")
@@ -104,6 +106,13 @@ function players.player(id: number, name: string, con: any?): any
 	}, Player)
 end
 
+-- A real one, with its id given.
+function players.real(id: number, name: string, con: any): any
+	local player = RealPlayer.create()
+	player.id, player.name, player.con = id, name, con
+	return player
+end
+
 -- What NetServer makes of its Player: the next id it gives.
 players.nextId = 0
 players.Player = Player
@@ -143,10 +152,6 @@ end
 
 function Player.setTeam(self: any, team: any)
 	self.team = team
-end
-
-function Player.unit(self: any): any
-	return self.controlled
 end
 
 function Player.write(self: any, write: any)

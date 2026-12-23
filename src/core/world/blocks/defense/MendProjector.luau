@@ -130,7 +130,7 @@ function MendProjector.drawPlace(self: MendProjector, x: number, y: number, rota
 	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
 	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, always, function(other: any)
+	indexer():eachBlock(Vars.player.team, cx, cy, self.range, always, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end

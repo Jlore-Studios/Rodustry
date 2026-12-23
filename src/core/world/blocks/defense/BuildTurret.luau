@@ -246,9 +246,9 @@ function BuildTurretBuild.updateTile(self: any)
 				for _, player in team:data().players do
 					if
 						player:isBuilder()
-						and player:unit():activelyBuilding()
-						and player:unit():buildPlan():samePos(req)
-						and player:unit():buildPlan().breaking
+						and player.unit:activelyBuilding()
+						and player.unit:buildPlan():samePos(req)
+						and player.unit:buildPlan().breaking
 					then
 						unit.plans:removeFirst()
 						--remove from list of plans

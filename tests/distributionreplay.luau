@@ -361,9 +361,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 	Vars.control = {} :: any
 	if clock.own then
 		Vars.player = {
-			team = function(_self: any): any
-				return Team.sharded
-			end,
+			team = Team.sharded,
 		} :: any
 	end
 	local alarm = function()

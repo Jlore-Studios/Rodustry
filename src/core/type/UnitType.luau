@@ -1809,7 +1809,7 @@ end
 
 function UnitType.draw(self: UnitType, unit: any)
 	local scl = Draw.xscl
-	if unit:inFogTo(Vars.player:team()) then
+	if unit:inFogTo(Vars.player.team) then
 		return
 	end
 

@@ -213,7 +213,7 @@ local function run(configs: { any }, steps: { any })
 			con = players.connection(one[3], happened)
 			con.uuid, con.usid = one[1], one[2]
 		end
-		local player = players.player(i, one[4], con)
+		local player = players.real(i, one[4], con)
 		player.admin = one[5]
 		all[i] = player
 		if con ~= nil then
@@ -387,7 +387,7 @@ tests["a limit ends on its millisecond"] = function()
 	Config.messageRateLimit:set(3)
 	local admins = Vars.netServer.admins
 	local happened: { string } = {}
-	local player = players.player(1, "Bob", players.connection("1.1.1.1", happened))
+	local player = players.real(1, "Bob", players.connection("1.1.1.1", happened))
 	assert.equal(admins:filterMessage(player, "a"), "a")
 	Time.setMillis(NOW + 2999)
 	assert.equal(admins:filterMessage(player, "b"), nil)
@@ -472,7 +472,7 @@ tests["the server's own actions are always allowed"] = function()
 		error("the setter of an action without a player")
 	end))
 	local tile = {}
-	local player = players.player(1, "Bob", players.connection("1.1.1.1", {}))
+	local player = players.real(1, "Bob", players.connection("1.1.1.1", {}))
 	local seen: any
 	assert.truthy(not admins:allowAction(player, Administration.ActionType.configure, tile, function(action)
 		seen = { action.player == player, action.type.name, action.tile == tile }

@@ -13,9 +13,12 @@
 local fs = require("@lune/fs")
 local assert = require("./assert")
 local json = require("../tools/json")
+local source = require("./source")
 local EntityProcess = require("../src/core/entities/EntityProcess")
+local Pool = require("../src/core/arc/util/pooling/Pool")
 local Position = require("../src/core/arc/math/geom/Position")
 local Scaled = require("../src/core/arc/math/Scaled")
+local UnitController = require("../src/core/entities/units/UnitController")
 
 local COMPS = "src/core/entities/comp"
 local declared = json.decode(fs.readFile("data/entities/comps.json"))
@@ -42,6 +45,7 @@ local LEFT_OUT: { [string]: { [string]: boolean } } = {
 -- overloads isn't here: UnitComp has both sense and senseContent.
 local RENAMED: { [string]: { [string]: string } } = {
 	BlockUnitComp = { dead = "isDead", team = "setTeam", tile = "setTile" },
+	PlayerComp = { team = "setTeam", unit = "setUnit" },
 	UnitComp = { controller = "setController", set = "setUnitType" },
 }
 
@@ -130,7 +134,11 @@ return {
 			local renamed = RENAMED[name] or {}
 			local declarations: { [string]: number } = {}
 			local methods: { [string]: any } = {}
+			local statics: { [string]: boolean } = {}
 			for _, method in java.methods do
+				if method.static then
+					statics[method.name] = not method.private
+				end
 				if method.private or method.static then
 					continue
 				end
@@ -228,7 +236,10 @@ return {
 				local overload = (OVERLOADS[name] or {})[method] ~= nil
 				if type(value) == "function" and methods[method] == nil and not overload then
 					assert.truthy(
-						value == (Position :: any)[method] or value == (Scaled :: any)[method],
+						value == (Position :: any)[method]
+							or value == (Scaled :: any)[method]
+							or value == (UnitController :: any)[method]
+							or statics[method],
 						`{name}.{method} is upstream's`
 					)
 				end
@@ -321,6 +332,24 @@ return {
 		assert.truthy(checked >= 70 and merged >= 500, `{checked} definitions, {merged} merged methods`)
 	end,
 
+	-- Java's player.unit() and player.team() read fields, and the port's player has only the fields.
+	["a player's unit and team are fields everywhere"] = function()
+		local Player: any = require("../src/core/entities/Player")
+		local player = Player.create()
+		assert.equal({ type(player.unit) == "function", type(player.team) == "function" }, { false, false })
+		assert.equal(source.playerMethods("a.player:unit():item() Vars.player:team() localPlayer:unit()"), 3)
+		assert.equal(source.playerMethods("player.team tile:team() player:setUnit(unit) player:dead()"), 0)
+		local found: { string } = {}
+		for _, dir in { "src", "roblox" } do
+			for _, path in source.files(dir) do
+				if source.playerMethods(source.codeOnly(fs.readFile(path))) > 0 then
+					table.insert(found, path)
+				end
+			end
+		end
+		assert.equal(found, {}, "write player.unit and player.team (docs/ENTITY_COMPONENTS.md)")
+	end,
+
 	["one winner: priority, then @Replace, then the most dependencies"] = function()
 		local function make(name: string, depends: { any }, meta: { [string]: any }?): any
 			local comp = { name = name, depends = depends }
@@ -380,7 +409,13 @@ return {
 			local grouped = if string.find(java.name, "Legacy", 1, true) then groups[java.extends] else java.groups
 			assert.equal(class.groups, grouped, `{java.name}: groups`)
 			assert.equal(class.reset ~= nil, java.reset ~= nil, `{java.name}: pooled`)
-			if java.reset ~= nil then
+			-- a player isn't pooled: its reset is a method of its component's (tests/core/entities/PlayerRuns.spec.luau)
+			assert.equal(
+				class[Pool.Poolable] == true,
+				java.reset ~= nil and java.name ~= "Player",
+				`{java.name}: Poolable`
+			)
+			if class[Pool.Poolable] then
 				-- a reset writes its fields in upstream's order, and no others
 				local order: { string } = {}
 				class.reset(setmetatable({}, {

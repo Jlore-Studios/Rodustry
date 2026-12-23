@@ -109,7 +109,7 @@ function BeamNode.drawPlace(self: BeamNode, x: number, y: number, _rotation: num
 			if
 				other ~= nil
 				and other.block.hasPower
-				and other.team == Vars.player:team()
+				and other.team == Vars.player.team
 				and not PowerNode.instanceOf(other.block)
 			then
 				maxLen = j

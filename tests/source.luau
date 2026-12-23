@@ -86,4 +86,14 @@ function source.lineAt(text: string, at: number): number
 	return count + 1
 end
 
+-- How many times `code` reads a player's unit or team as Java does, through a method.
+function source.playerMethods(code: string): number
+	local count = 0
+	for _, name in { "unit", "team" } do
+		local _, found = string.gsub(code, `[pP]layer:{name}%(%)`, "")
+		count += found
+	end
+	return count
+end
+
 return source

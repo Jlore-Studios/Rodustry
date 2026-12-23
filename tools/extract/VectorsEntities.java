@@ -10,6 +10,8 @@ import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
 import arc.func.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
 import arc.math.*;
 import arc.math.geom.*;
 import arc.struct.*;
@@ -32,6 +34,7 @@ import mindustry.logic.*;
 import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.payloads.*;
+import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
@@ -71,6 +74,8 @@ public class VectorsEntities{
             if(wanted("waves")) save(dir, "waves", waves());
             if(wanted("moments")) save(dir, "moments", moments());
             if(wanted("io")) save(dir, "io", io());
+            if(wanted("players")) save(dir, "players", players());
+            if(wanted("draws")) save(dir, "draws", draws());
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -89,6 +94,7 @@ public class VectorsEntities{
         Events.on(EventType.PickupEvent.class, e -> { if(log != null) log.row(EVENT, 2, e.carrier.id, e.unit == null ? -1 : e.unit.id, e.build == null ? -1 : e.build.block.id); });
         Events.on(EventType.PayloadDropEvent.class, e -> { if(log != null) log.row(EVENT, 3, e.carrier.id, e.unit == null ? -1 : e.unit.id, e.build == null ? -1 : e.build.pos()); });
         Events.on(EventType.BlockBuildEndEvent.class, e -> { if(log != null) log.row(EVENT, 4, e.tile.pos(), e.breaking, e.tile.block().id); });
+        Events.on(EventType.UnitChangeEvent.class, e -> { if(log != null) log.row(EVENT, 6, e.player.id, idOf(e.unit)); });
         Events.on(EventType.BuildSelectEvent.class, e -> { if(log != null) log.row(EVENT, 5, e.tile.pos(), e.breaking); });
     }
 
@@ -688,6 +694,8 @@ public class VectorsEntities{
         var worlds = PhysicsProcess.class.getDeclaredField("physics");
         worlds.setAccessible(true);
         Object[] physics = (Object[])worlds.get(Vars.unitPhysics);
+        // upstream's reset() keeps these: a unit an earlier run added, and never ran, would be a body in this one's world
+        ((Seq<?>)field(Vars.unitPhysics, "pendingAdds")).clear();
         for(int i = 0; i < physics.length; i++) ((Rand)field(physics[i], "rand")).setSeed(i);
     }
 
@@ -1503,7 +1511,7 @@ public class VectorsEntities{
     /** What a synced entity moves between. */
     static void logSynced(Object of) throws Exception{
         for(String name : SYNCED){
-            if(name.equals("baseRotation") && !(of instanceof Mechc)) continue;
+            if(name.equals("baseRotation") && !(of instanceof Mechc) || name.equals("rotation") && !(of instanceof Rotc)) continue;
             log.row(COMP, 8, inherited(of, name + "_LAST_"), inherited(of, name + "_TARGET_"));
         }
     }
@@ -1670,5 +1678,330 @@ public class VectorsEntities{
 
     /** The entities whose saves the build generates nothing for: they write their own, or none. */
     static final Set<String> SKIPPED = Set.of("BuildingComp", "BulletComp", "DecalComp", "EffectStateComp", "ForceDrawComp", "LargeLaunchPayloadComp",
-        "LaunchCoreComp", "PosTeamDef", "PowerGraphUpdaterComp", "PlayerComp", "WorldLabelComp", "block");
+        "LaunchCoreComp", "PosTeamDef", "PowerGraphUpdaterComp", "block");
+
+    /** Marks on the ground and cores on their way up, and what each draws (VectorsView). */
+    static String draws() throws Exception{
+        Rand rand = new Rand(seed + 10000);
+        makeMap(rand);
+        Mathf.rand.setSeed(seed + 10001);
+        Time.clear();
+        Time.setInternalTime(0);
+        Time.setDeltaProvider(() -> 1f);
+        Time.update();
+        VectorsView.setup();
+        var last = EntityGroup.class.getDeclaredField("lastId");
+        last.setAccessible(true);
+        last.setInt(null, 5000);
+        String[] names = {"plain", "wide", "half"};
+        List<String> decals = new ArrayList<>(), cores = new ArrayList<>(), made = new ArrayList<>();
+        for(int i = 0; i < 40; i++){
+            Decal d = Decal.create();
+            int region = rand.random(2);
+            d.set(rand.random(400f), rand.random(400f));
+            d.rotation = rand.random(360f);
+            d.lifetime = rand.random(1f, 3600f);
+            d.time = d.lifetime * (rand.random(1) == 0 ? rand.random(1f) : rand.random(0.97f, 1f));
+            d.color.set(rand.random(1f), rand.random(1f), rand.random(1f), rand.random(1f));
+            d.region = Core.atlas.find(names[region]);
+            d.draw();
+            decals.add("{\"in\": " + row(region, d.x, d.y, d.rotation, d.lifetime, d.time, d.color.r, d.color.g, d.color.b, d.color.a) + ", \"clip\": " + bits(d.clipSize())
+                + ", \"draws\": " + VectorsView.take() + "}");
+        }
+        Block[] blocks = {Blocks.coreShard, Blocks.coreFoundation, Blocks.coreNucleus};
+        for(int i = 0; i < 40; i++){
+            LaunchCore c = LaunchCore.create();
+            int block = rand.random(2), region = rand.random(2);
+            c.set(rand.random(400f), rand.random(400f));
+            c.lifetime = rand.random(1f, 300f);
+            c.time = c.lifetime * rand.random(1f);
+            c.block = blocks[block];
+            c.block.fullIcon = Core.atlas.find(names[region]);
+            float x = c.x, y = c.y, time = c.time;
+            c.draw();
+            String drew = VectorsView.take();
+            for(int j = 0; j < 12; j++){
+                Time.update();
+                c.update();
+            }
+            cores.add("{\"in\": " + row(c.id, block, region, x, y, c.lifetime, time) + ", \"after\": " + row(c.time, (int)Mathf.rand.getState(0)) + ", \"draws\": " + drew + "}");
+            c.block.fullIcon = null;
+        }
+        // where a mark is left
+        Groups.clear();
+        Vars.headless = false;
+        try{
+            for(int i = 0; i < 60; i++){
+                Tile tile = anyTile(rand);
+                Groups.draw.clear();
+                int region = rand.random(3);
+                TextureRegion of = region == 3 ? new TextureRegion() : Core.atlas.find(names[region]);
+                float x = tile.worldx() + (rand.random(9) == 0 ? 1000f : 0f), y = tile.worldy(), rotation = rand.random(360f);
+                if(rand.random(1) == 0) Effect.decal(of, x, y, rotation);
+                else Effect.decal(of, x, y, rotation, 77f, Color.scarlet);
+                Decal d = Groups.draw.size() == 0 ? null : (Decal)Groups.draw.index(0);
+                made.add(d == null ? row(region, x, y, rotation) : row(region, d.x, d.y, d.rotation, d.lifetime, d.color.r, d.color.g, d.color.b, d.color.a, d.region == of, d.id));
+            }
+        }finally{
+            Vars.headless = true;
+            Groups.clear();
+            Core.batch = null;
+            Core.camera = null;
+            Core.atlas = null;
+        }
+        return "{\"decals\": " + rows(decals) + ",\n\"cores\": " + rows(cores) + ",\n\"made\": " + rows(made) + "}\n";
+    }
+
+    static final int PLAYER = 11, PLAYER_TICKS = 1500;
+
+    /** A connection that sends nothing. */
+    static class Con extends mindustry.net.NetConnection{
+        Con(String address){ super(address); }
+        @Override public void send(Object object, boolean reliable){}
+        @Override public void close(){}
+    }
+
+    static int idOf(Entityc of){ return of == null ? -1 : of.id(); }
+
+    static void logPlayer(Player p) throws Exception{
+        log.row(PLAYER, p.id, idOf(p.unit()), p.team().id, p.x, p.y, p.deathTimer, p.textFadeTime, p.dead(), p.lastCommand == null ? -1 : p.lastCommand.id,
+            idOf(p.justSwitchFrom), idOf(p.justSwitchTo), idOf((Unit)inherited(p, "lastReadUnit")), inherited(p, "wrongReadUnits"), p.isAdded(), p.typing, p.shooting,
+            p.boosting, p.selectedBlock == null ? -1 : p.selectedBlock.id, p.selectedRotation, p.mouseX, p.mouseY, p.admin, p.isValidController());
+    }
+
+    static void askPlayer(Player p){
+        log.row(ASK, p.isBuilder(), p.displayAmmo(), p.isPinging(), p.isLogicControllable(), p.clipSize(), p.isLocal(), p.isRemote(), p.closestCore() == null ? -1 : p.closestCore().pos(),
+            p.core() == null ? -1 : p.core().pos(), p.bestCore() == null ? -1 : p.bestCore().pos(), p.ip().hashCode(), p.uuid().hashCode(), p.usid().hashCode(),
+            p.coloredName().hashCode(), p.plainName().hashCode());
+        Unit u = p.unit();
+        if(u == null) return;
+        log.row(SENSE, u.isPlayer(), u.isLocal(), u.isRemote(), u.isAI(), idOf(u.getPlayer()), (float)u.sense(LAccess.controlled), (float)u.sense(LAccess.pingX), (float)u.sense(LAccess.pingY),
+            u.senseObject(LAccess.controller) == p, u.offloadImmediately(), u.getControllerName() == null ? 0 : u.getControllerName().hashCode(), u.isCommandable(), u.clipSize(), u.mounts.length == 0 ? 0f : u.mounts[0].reload);
+        if(!(u.controller() instanceof Player owner) || owner.con != null){
+            log.row(SENSE, (float)u.sense(LAccess.cameraX), (float)u.sense(LAccess.cameraY), (float)u.sense(LAccess.cameraWidth), (float)u.sense(LAccess.cameraHeight));
+        }
+    }
+
+    static Unit anyUnit(Rand rand){ return Groups.unit.size() == 0 ? null : Groups.unit.index(rand.random(Groups.unit.size() - 1)); }
+
+    static void playerAct(Player p, Player[] all, Rand rand) throws Exception{
+        int op = rand.random(24);
+        log.row(OP, 200 + op, p.id);
+        Unit has = p.unit();
+        switch(op){
+            case 0 -> p.clearUnit();
+            case 1, 2, 3, 4 -> {
+                Unit u = anyUnit(rand);
+                if(u != null && u.type.playerControllable){
+                    if(rand.random(1) == 0 && !u.isPlayer()){
+                        u.resetController();
+                        if(u.controller() instanceof CommandAI ai && u.type.commands.size > 0) ai.command(u.type.commands.get(rand.random(u.type.commands.size - 1)));
+                    }
+                    p.unit(u);
+                    if(has != null){
+                        logController(has.controller());
+                    }
+                }
+            }
+            case 5 -> p.team(Team.get(rand.random(1, 2)));
+            case 6 -> { if(has != null && rand.random(1) == 0) has.kill(); }
+            case 7 -> p.boosting = !p.boosting;
+            case 8 -> {
+                p.shooting = !p.shooting;
+                p.typing = rand.random(1) == 0;
+                p.selectedBlock = rand.random(1) == 0 ? null : Blocks.copperWall;
+                p.selectedRotation = rand.random(3);
+                p.mouseX = rand.random(400f);
+                p.mouseY = rand.random(400f);
+                p.admin = rand.random(1) == 0;
+            }
+            case 24 -> {
+                // its player's update gives it the player's team back
+                Team to = Team.get(rand.random(1, 2));
+                if(!p.dead()) p.unit().team(to);
+            }
+            case 9, 21, 22, 23 -> {
+                Unit to = anyUnit(rand);
+                if(to != null && to != has){
+                    byte[] before = bytesOf(p::writeSync);
+                    p.unit(to);
+                    p.justSwitchFrom = has;
+                    p.justSwitchTo = to;
+                    if(rand.random(1) == 0) p.unit(has);
+                    // snapshots from before the server knew
+                    int late = rand.random(4);
+                    for(int i = 0; i < late; i++){
+                        p.readSync(readsOf(before));
+                        logPlayer(p);
+                    }
+                }
+            }
+            case 10, 11, 12 -> {
+                // a snapshot, of this player as they were or of another
+                byte[] sent = bytesOf(all[rand.random(all.length - 1)]::writeSync);
+                logBytes(sent);
+                p.readSync(readsOf(sent));
+                logSynced(p);
+            }
+            case 13 -> { if(rand.random(1) == 0) p.checkSpawn(); }
+            case 14 -> { if(has != null && p.bestCore() != null) p.bestCore().onControlSelect(has); }
+            case 15 -> { if(rand.random(3) == 0) p.reset(); }
+            case 16 -> { if(p.isAdded()) p.remove(); else p.add(); }
+            case 17 -> {
+                p.pingX = rand.random(400f);
+                p.pingY = rand.random(400f);
+                p.pingTime = rand.random(1) == 0 ? 0f : rand.random(1f);
+                if(p.con != null){
+                    p.con.viewX = rand.random(400f);
+                    p.con.viewY = rand.random(400f);
+                    p.con.viewWidth = rand.random(400f);
+                    p.con.viewHeight = rand.random(400f);
+                }
+            }
+            case 18, 19 -> {
+                if(has != null && p.core() != null && has.canMine()){
+                    has.set(p.core().x + rand.range(50f), p.core().y + rand.range(50f));
+                    Tile best = null;
+                    for(int i = 0; i < 80 && best == null; i++){
+                        Tile tile = Vars.world.tile(has.tileX() + rand.random(-7, 7), has.tileY() + rand.random(-7, 7));
+                        if(tile != null && has.validMine(tile)) best = tile;
+                    }
+                    has.mineTile = best;
+                    log.row(TILE, best == null ? -1 : best.pos());
+                }
+            }
+            default -> {
+                p.textFadeTime = rand.random(1f);
+                if(has != null) has.damage(rand.random(has.maxHealth * 0.6f));
+            }
+        }
+        logPlayer(p);
+        askPlayer(p);
+    }
+
+    /** Players who take units and leave them, die, spawn at cores, change sides and are sent snapshots; their plans to show; and labels. */
+    static String players() throws Exception{
+        Rand rand = new Rand(seed + 9000);
+        makeMap(rand);
+        Mathf.rand.setSeed(seed + 9001);
+        log = new Log(17);
+        Time.clear();
+        Time.time = 0f;
+        Time.setInternalTime(0);
+        Time.setDeltaProvider(() -> 1f);
+        Tmp.v1.setZero();
+        Groups.unit.each(Unit::remove);
+        Groups.unit.clear();
+        var last = EntityGroup.class.getDeclaredField("lastId");
+        last.setAccessible(true);
+        last.setInt(null, 5000);
+        Rules rules = Vars.state.rules = new Rules();
+        rules.unitCap = 1000;
+        Building second = put(Blocks.coreFoundation, Team.sharded, 0, rand);
+        // its unit can live where the others' can't
+        Building third = put(Blocks.coreBastion, Team.sharded, 0, rand);
+        log.row(TILE, second == null ? -1 : second.pos(), third == null ? -1 : third.pos());
+        UnitType[] types = {UnitTypes.dagger, UnitTypes.nova, UnitTypes.pulsar, UnitTypes.mono, UnitTypes.poly, UnitTypes.mega, UnitTypes.flare, UnitTypes.atrax, UnitTypes.quasar};
+        Player[] all = new Player[4];
+        for(int i = 0; i < all.length; i++){
+            Player p = all[i] = Player.create();
+            p.name = "[red]p" + i;
+            p.color.set(rand.random(1f), rand.random(1f), rand.random(1f), 1f);
+            p.team(Team.get(1 + i % 2));
+            if(i > 0) p.con = new Con("1.2.3." + i);
+            p.add();
+        }
+        Vars.player = all[0];
+        Application app = Core.app;
+        List<Runnable> posted = new ArrayList<>();
+        Core.app = new arc.mock.MockApplication(){
+            @Override
+            public void post(Runnable runnable){
+                posted.add(runnable);
+            }
+        };
+        try{
+            for(int tick = 0; tick < PLAYER_TICKS; tick++){
+                Time.update();
+                rules.env = tick / 300 % 3 == 1 ? Env.terrestrial | Env.scorching : Env.terrestrial;
+                if(tick % 25 == 0 && Groups.unit.size() < 14) logUnit(make(types[rand.random(types.length - 1)], Team.get(rand.random(1, 2)), spot(rand), spot(rand), rand));
+                for(Player p : all) if(rand.random(15) == 0) playerAct(p, all, rand);
+                for(Player p : all) if(p.isAdded()) p.update();
+                // a unit left to its AI would follow a flow field, which another thread makes when it can
+                for(Unit o : Groups.unit) if(!(o.controller() instanceof Player)) tame(o);
+                Groups.unit.updatePhysics();
+                Vars.state.teams.updateTeamStats();
+                Vars.asyncCore.begin();
+                Groups.unit.update();
+                Vars.asyncCore.end();
+                List<Runnable> run = new ArrayList<>(posted);
+                posted.clear();
+                for(Runnable r : run) r.run();
+                for(Player p : all) logPlayer(p);
+                if(tick % 10 == 0) for(Player p : all) askPlayer(p);
+                if(tick % 12 == 0) for(Unit o : Groups.unit) logUnit(o);
+            }
+            for(Player p : all) p.remove();
+        }finally{
+            Core.app = app;
+            Vars.player = null;
+        }
+        for(Team team : new Team[]{Team.sharded, Team.crux}) for(Item item : Vars.content.items()) log.row(TILE, team.core().items.get(item));
+
+        // the plans another player shows
+        Player shows = Player.create();
+        for(int i = 0; i < 120; i++){
+            int group = rand.random(i / 8, i / 8 + 1), count = rand.random(3) == 0 ? 600 : rand.random(4);
+            Seq<BuildPlan> plans = new Seq<>(BuildPlan.class);
+            for(int j = 0; j < count; j++) plans.add(new BuildPlan(j, i, 0, Blocks.copperWall));
+            shows.handlePreviewPlans(group, rand.random(9) == 0 ? null : plans);
+            shows.lastPreviewPlanTimestamp = Time.millis() + (rand.random(3) == 0 ? -5000 : 500000);
+            Seq<BuildPlan> now = shows.getPreviewPlans();
+            log.row(ASK, group, now.size, now.isEmpty() ? -1 : now.first().y, now.isEmpty() ? -1 : now.peek().x, shows.previewPlansAssembling.size, shows.lastPreviewPlanGroup,
+                shows.receivingNewPlanGroup, shows.previewPlansDirty);
+            if(i % 40 == 39) shows.reset();
+        }
+
+        Player reader = Player.create();
+        reader.con = new Con("5.6.7.8");
+        for(int i = 0; i < 40; i++){
+            WorldLabel label = WorldLabel.create();
+            label.set(rand.random(400f), rand.random(400f));
+            label.text = rand.random(5) == 0 ? null : "label é " + rand.random(1000);
+            label.fontSize = rand.random(3f);
+            label.z = rand.random(100f);
+            label.flags = (byte)rand.random(31);
+            label.duration = rand.random(2) == 0 ? -1f : rand.random(1f);
+            if(rand.random(2) == 0) label.parent = make(UnitTypes.flare, Team.sharded, spot(rand), spot(rand), rand);
+            label.expired = rand.random(3) == 0 ? null : () -> log.row(EVENT, 7, label.id);
+            log.row(ASK, label.id, label.clipSize());
+            byte[] sent = bytesOf(label::writeSync);
+            logBytes(sent);
+            WorldLabel seen = WorldLabel.create();
+            seen.readSync(readsOf(sent));
+            logSynced(seen);
+            log.row(ASK, seen.id, seen.clipSize(), seen.fontSize, seen.z, seen.flags, idOf(seen.parent), seen.text == null ? 0 : seen.text.hashCode());
+            if(rand.random(2) == 0){
+                Player to = rand.random(1) == 0 ? reader : shows;
+                label.show(to);
+                log.row(ASK, label.isAdded(), reader.con.localEntities.size);
+                if(rand.random(1) == 0) label.show(to);
+                if(rand.random(1) == 0) label.hide(to);
+                log.row(ASK, label.isAdded(), reader.con.localEntities.size);
+            }else{
+                label.add();
+                for(int j = 0; j < 70 && label.isAdded(); j++){
+                    Time.update();
+                    label.update();
+                    log.row(ASK, label.isAdded(), label.duration);
+                }
+                if(label.isAdded()) label.hide();
+            }
+            log.row(ASK, Groups.sync.size(), Groups.all.size());
+        }
+        log.row(END, (int)Mathf.rand.getState(0), (int)Mathf.rand.getState(1));
+        String out = "{\"log\": " + log.json() + "}\n";
+        log = null;
+        return out;
+    }
 }

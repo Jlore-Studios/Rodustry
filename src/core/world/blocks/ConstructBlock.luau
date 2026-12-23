@@ -142,7 +142,7 @@ function ConstructBlock.deconstructFinish(tile: any, block: any, builder: any)
 		if Vars.player == nil then
 			notPorted("Vars.player")
 		end
-		if isVisibleTile(Vars.player:team(), tile.x, tile.y) then
+		if isVisibleTile(Vars.player.team, tile.x, tile.y) then
 			block.breakEffect:at(tile:drawx(), tile:drawy(), block.size, block.mapColor)
 			play(block.breakPitchChange, false)
 		end
@@ -197,7 +197,7 @@ function ConstructBlock.constructFinish(tile: any, block: any, builder: any, rot
 			if Vars.player == nil then
 				notPorted("Vars.player")
 			end
-			if builder == Vars.player:unit() then
+			if builder == Vars.player.unit then
 				tile.build:playerPlaced(config)
 			end
 		end

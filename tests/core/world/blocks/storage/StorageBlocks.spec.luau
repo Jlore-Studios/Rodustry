@@ -350,9 +350,7 @@ return {
 			},
 		}, CoreBlock.CoreBuild)
 		local mine: any = {
-			team = function(): any
-				return core.team
-			end,
+			team = core.team,
 		}
 		cores:add(core)
 		local ok, err = pcall(function()
@@ -384,9 +382,7 @@ return {
 		CoreBlock.playerSpawn({}, nil)
 		CoreBlock.playerSpawn({ build = nil }, {})
 		CoreBlock.playerSpawn({ build = { block = Block.new("notcorish") } }, {})
-		assert.errors(function()
-			CoreBlock.playerSpawn({ build = setmetatable({ block = core }, CoreBlock.CoreBuild) }, {})
-		end, "not yet ported (units)")
+		-- past it, a player's unit is made: tests/core/entities/PlayerRuns.spec.luau holds that to Java
 
 		core:placeBegan({}, Block.new("plainish"))
 		core:beforePlaceBegan({ build = nil }, nil)
