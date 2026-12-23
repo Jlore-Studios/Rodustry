@@ -423,10 +423,6 @@ return {
 			assert.errors(function()
 				objective:update()
 			end, "not yet ported (control.input)")
-			Vars.state.mapLocales = nil
-			assert.errors(function()
-				MapObjectives.FlagObjective.new("f", "@key"):getText()
-			end, "not yet ported (MapLocales)")
 		end)
 	end,
 }

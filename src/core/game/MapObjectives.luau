@@ -26,7 +26,6 @@
 --   - The annotations are for upstream's editor dialog, and have no counterpart.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The timer's and the flag's "@" texts, and a marker's (MapLocales).
 --   - Drawing a marker's text (WorldLabel.drawAt) and its light (renderer.lights), and a texture that is a logic
 --     display or a canvas.
 --   - CommandModeObjective.update on a client (control.input).
@@ -97,11 +96,7 @@ local function blocks(): any
 end
 
 local function mapLocales(): any
-	local locales = vars().state.mapLocales
-	if locales == nil then
-		notPorted("MapLocales")
-	end
-	return locales
+	return vars().state.mapLocales
 end
 
 local function startsWith(text: string, prefix: string): boolean
