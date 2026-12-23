@@ -704,10 +704,12 @@ public class VectorsUiWidgets{
     static String scripts() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         Tooltip.Tooltips manager = tooltips();
-        // a quarter as many again are about a pane's bars
+        // a quarter as many again are about fewer things: half of them about a pane's bars
         int general = Integer.parseInt(System.getenv().getOrDefault("RODUSTRY_SCRIPTS", "80"));
         for(int script = 0; script < general + general / 4; script++){
-            panes = script >= general;
+            panes = script >= general && (script - general) % 4 < 2;
+            // the rest of the quarter are about bars, drawn often, and about the buttons of one group
+            boolean bars = script >= general && (script - general) % 4 == 2, group = script >= general && (script - general) % 4 == 3;
             r = new java.util.Random(4100 + script);
             rand = new Rand(script);
             objects.clear();
@@ -741,7 +743,7 @@ public class VectorsUiWidgets{
             for(int i = 0; i < styled.length; i++) addStyle(styled[i], styles.get(i * variants));
 
             // half of the scripts lay their widgets out in a table
-            boolean table = script % 2 == 1 && !panes;
+            boolean table = script % 2 == 1 && script < general;
             root = script % 2 == 1 ? new Table() : new Group(){};
             scene.add(root);
             root.setBounds(0, 0, 800, 600);
@@ -788,6 +790,18 @@ public class VectorsUiWidgets{
                     }
                 }else if(panes && kind < 75){
                     op = r.nextInt(4) == 0 ? "@draw" : "@act";
+                }else if((bars || group) && step < 8){
+                    op = group && step == 7 ? "@groupAll" : "@make";
+                    if(group && step == 7) on = objects.get(1);
+                    k = bars ? 5 + r.nextInt(2) : 3;
+                }else if(bars && kind < 40){
+                    op = "@draw";
+                }else if((bars || group) && kind > 70){
+                    Class<?> type = bars ? ProgressBar.class : ButtonGroup.class;
+                    on = bars ? pick(type::isInstance) : objects.get(1);
+                    String[] all = calls.get(bars && on instanceof Slider && r.nextInt(4) == 0 ? Slider.class : type);
+                    op = all[r.nextInt(all.length)];
+                    if((op.equals("add:B") || op.equals("remove:B")) && pick(o -> o instanceof Button) == null) op = "clear:";
                 }else if(fresh && !panes){
                     op = table ? "@into" : "@make";
                     k = r.nextInt(table ? factories : makers);
