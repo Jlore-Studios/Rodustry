@@ -25,6 +25,11 @@ lib.mapFile = function(name: string): buffer
 	return buffer.fromstring(fs.readFile(`upstream/mindustry/core/assets/maps/{name}.msav`))
 end
 
+lib.asset = function(path: string): buffer?
+	local file = `upstream/mindustry/core/assets/{path}`
+	return if fs.isFile(file) then buffer.fromstring(fs.readFile(file)) else nil
+end
+
 local function names(wanted: { string }): { string }
 	local out = {}
 	for _, file in fs.readDir(SCENARIOS) do

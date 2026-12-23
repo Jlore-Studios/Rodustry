@@ -222,6 +222,8 @@ public class ParityRun{
                 add(logic = new Logic());
                 add(netServer = new NetServer());
                 content.init();
+                // As ServerLauncher does. A team whose rules let it build its bases takes them from these.
+                bases.load();
                 inOrder(Building.class, "tmpTiles");
                 inOrder(Tile.class, "tileSet");
                 Events.on(GameOverEvent.class, e -> overs.add(e.winner.name + " at " + state.updateId));
@@ -1136,7 +1138,7 @@ public class ParityRun{
             if(build.power != null) base.power += build.power.status;
             if(build.items != null){
                 build.items.each((item, amount) -> {
-                    if(amount != 0) base.items.merge(item.name, amount, Integer::sum);
+                    if(amount != 0) base.items.merge(item.name, (long)amount, Long::sum);
                 });
             }
             if(build.liquids != null){
@@ -1165,7 +1167,7 @@ public class ParityRun{
     static class Base{
         int buildings;
         double health, efficiency, power;
-        Map<String, Integer> items = new TreeMap<>();
+        Map<String, Long> items = new TreeMap<>();
         Map<String, Double> liquids = new TreeMap<>();
     }
 
