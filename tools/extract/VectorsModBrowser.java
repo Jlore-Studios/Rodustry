@@ -353,6 +353,12 @@ public class VectorsModBrowser{
             steps("mods 0", "net 1", SHOWN, "press a: 0", "act 0.1", "net 9", "act 0.1", GONE, "state 0", "press a: 0", "net 9", "act 0.1", "act 0.1", "state 0", "press Icon.trash 1", SHOWN, "press bb 0", GONE, "state 0")},
         {"updates stopped", "looks", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
             steps("mods 0", "net 1", SHOWN, "press aabb 0", "act 0.1", "press aabb 0", "act 0.1", "press ccc 0", "act 0.1", GONE, "net 9", "press aabb 0", "press ba 0", GONE, "net 9", "state 0")},
+        {"updates, switched off", "looks off", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
+            steps("mods 0", "net 1", SHOWN, "press a: 0", "act 0.1", "net 9", "act 0.1", GONE, "act 0.6", "state 0", "press aabb 0", "act 0.1", "net 9", "act 0.1", "act 0.6", "act 0.1", "net 9", "act 0.1", "state 0")},
+        {"updates, less one", "looks", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
+            steps("mods 0", "net 1", SHOWN, "press Icon.trash 0", SHOWN, "press bb 0", GONE, SHOWN, "state 0")},
+        {"updates, stopped and again", "looks", new String[]{"mods/a/mod.json", mod("a", "0.9", "repo: cab/aa"), "mods/c/mod.json", mod("c", "0.2", "repo: cab/cc")},
+            steps("mods 0", "net 1", SHOWN, "press aabb 0", "act 0.1", "press ccc 0", "act 0.1", GONE, "net 9", "act 0.1", "press aabb 0", "act 0.1", "net 9", "act 0.1", "act 0.6", "act 0.1", "net 9", "act 0.1", "state 0")},
     };
 
     /** Steps at random, told by what is seen. */
@@ -556,7 +562,7 @@ public class VectorsModBrowser{
         c.ops.put("dependencies", v -> dialog[0].browser.downloadDependencies(v == 0f ? Seq.with("b", "zz", "a", "yy") : Seq.with("zz"), got -> told.append("got ").append(got).append(' ')));
         c.ops.put("state", v -> {
             told.append(mods.requiresReload()).append(' ').append(Core.settings.getString("lastmod")).append(' ');
-            for(LoadedMod m : mods.list()) told.append(m.name).append(' ').append(m.meta.version).append(' ').append(m.enabled()).append(' ').append(m.getRepo()).append(' ').append(dialog[0].hasUpdate(m)).append("; ");
+            for(LoadedMod m : mods.list()) told.append(m.name).append(' ').append(m.meta.version).append(' ').append(m.enabled()).append(' ').append(m.shouldBeEnabled()).append(' ').append(m.getRepo()).append(' ').append(dialog[0].hasUpdate(m)).append("; ");
             ArrayList<String> all = new ArrayList<>();
             for(String folder : new String[]{"tmp", "modIconCache", "mods"}) for(Fi file : Vars.dataDirectory.child(folder).list()) all.add(folder + "/" + file.name());
             for(Fi file : Core.files.cache("modIconCache").list()) all.add("cache/" + file.name());

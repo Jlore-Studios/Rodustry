@@ -479,22 +479,25 @@ return keep({ Core, Vars }, {
 		end
 
 		-- A type of bullet is content too, and a pack can have many. Here the game is made to have them, which is faster.
-		local world = create(with({}))
-		local bullets = Vars.content:getBy(ContentType.bullet)
-		world:close()
-		local size, one = bullets.size, bullets:first()
-		local gun = content('{"type": "flying", "weapons": [{"bullet": {}}]}', "unit")
-		for _ = size, 32766 - 1 do
-			bullets:add(one)
+		-- A world with packs leaves a copy of the lists, so they are asked for anew.
+		local function bullets(): any
+			local world = create(with({}))
+			local all = Vars.content:getBy(ContentType.bullet)
+			world:close()
+			return all
 		end
+		local gun = content('{"type": "flying", "weapons": [{"bullet": {}}]}', "unit")
+		local size, one = bullets().size, bullets():first()
 		local ok, err = pcall(function()
+			local all = bullets()
+			for _ = size, 32766 - 1 do
+				all:add(one)
+			end
 			create(using({ gun })):close()
+			bullets():add(one)
+			refuses({ gun }, "the packs bring bullets to 32768, and 32767 are the most")
 		end)
-		bullets:add(one)
-		local refused, why = pcall(create, using({ gun }))
-		bullets:truncate(size)
+		bullets():truncate(size)
 		assert.truthy(ok, tostring(err))
-		assert.equal(refused, false)
-		assert.equal(why, "World: the packs bring bullets to 32768, and 32767 are the most")
 	end),
 })

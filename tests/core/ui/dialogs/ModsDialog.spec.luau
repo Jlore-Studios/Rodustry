@@ -342,7 +342,7 @@ local function play(name: string)
 			tell(core.settings:getString("lastmod", nil) or "null")
 			for _, m in mods:list() do
 				local repo, version = m:getRepo() or "null", m.meta.version or "null"
-				tell(`{m.name} {version} {m:enabled()} {repo} {dialog:hasUpdate(m)};`)
+				tell(`{m.name} {version} {m:enabled()} {m:shouldBeEnabled()} {repo} {dialog:hasUpdate(m)};`)
 			end
 			local all = {}
 			local folders = { tmp = "tmp", modIconCache = "modIconCache", mods = "mods", cache = "cache/modIconCache" }
