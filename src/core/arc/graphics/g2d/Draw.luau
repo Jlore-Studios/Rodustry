@@ -273,13 +273,14 @@ function Draw.fbo(texture: any, worldWidth: number, worldHeight: number, tilesiz
 	local camera = Core.camera
 	local ww, wh = worldWidth * tilesize, worldHeight * tilesize
 	local x, y = camera.position.x + off, camera.position.y + off
-	local u, v = f32((x - camera.width / 2) / ww), f32((y - camera.height / 2) / wh)
-	local u2, v2 = f32((x + camera.width / 2) / ww), f32((y + camera.height / 2) / wh)
+	local width, height = camera.width + camera.margin * 2, camera.height + camera.margin * 2
+	local u, v = f32((x - width / 2) / ww), f32((y - height / 2) / wh)
+	local u2, v2 = f32((x + width / 2) / ww), f32((y + height / 2) / wh)
 
 	Tmp.tr1:set(texture)
 	Tmp.tr1:set(u, v2, u2, v)
 
-	Draw.rect(Tmp.tr1, camera.position.x, camera.position.y, camera.width, camera.height)
+	Draw.rect(Tmp.tr1, camera.position.x, camera.position.y, width, height)
 end
 
 -- On a sorting or queued batch implementation, this treats everything inside the runnable as one unit. Thus, it can be

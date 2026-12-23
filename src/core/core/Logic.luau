@@ -36,6 +36,9 @@ local Trigger = EventType.Trigger
 local Logic = {}
 Logic.__index = Logic
 
+-- The port's: what updates the units in place of Groups.unit:update(). A client sets it (src/view/FarUnits).
+Logic.updateUnits = nil :: (() -> ())?
+
 export type Logic = typeof(setmetatable({}, Logic))
 
 -- Modules that need Vars to be whole before they load.
@@ -622,6 +625,8 @@ function Logic.updateEntities(_self: Logic)
 		Groups.unit:update(function(u: any): boolean
 			return u:isPlayer() or u.spawnedByCore
 		end)
+	elseif Logic.updateUnits ~= nil then
+		Logic.updateUnits()
 	else
 		Groups.unit:update()
 	end

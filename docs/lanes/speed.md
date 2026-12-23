@@ -114,6 +114,39 @@ another part of their image and 121 sized and placed.
    - Pictures: the same to the byte with the interface drawn each frame. With every other frame, 31 pixels of 379,000 at most differ, by
      1 of 255.
 
+4. `lane/speed-06-far`: the units far outside the view (`src/view/FarUnits.luau`). With the camera away from the fight
+   (`look(20, 12)` in the script), and `FPS=15`, `Logic.update` went from 10.9 and 10.6 to 7.7 and 7.3 ms a frame. At 60 frames a
+   second it went from 9.8 to 6.5, in one run each.
+
+5. `lane/speed-07-glide`: the world is drawn in every other frame (`Stage.game`). `Renderer.update` and `WorldView.show` together
+   went from 18.3 to 10.6 ms a frame, with a gliding frame's 1.4 in it.
+   - In a frame where the world rests, the renderer moves its camera and doesn't draw. What units, bullets and the other entities
+     drew last goes as far as they went since (`SpriteFrame.glide`). For that the draw list says whose each sprite is
+     (`Batch.own`).
+   - **Two halves**: the interface has its turn while the world rests (`Turns.luau`, `Screen.turn`). So the two costly things don't
+     meet in one frame.
+   - It never rests twice in a row, nor with fewer than 14 frames a second, nor in a frame with a press, as a chunk of the
+     floor waits to be baked, with `pixelate`, or as something drew into its list between two frames. A camera that moves has the
+     world drawn a little past the view's edge (`Camera.margin`), as far as it will have gone by the next frame and as far again.
+     Where it went further, the world is drawn. Under light, weather or a planet's sky, which go by the edge, a moving camera has
+     it drawn in every frame.
+   - `Stage.RESTS = false` draws it in every frame. Pictures are then the same to the byte.
+
+## Where a client differs from upstream
+
+- **The world** is drawn in every other frame, and what moves glides between (`Stage.game`, 5. above). What only a new drawing
+  shows, such as a leg's step, a turning weapon or an effect that grows, changes at half the frames a second. `Time.delta` as it
+  draws is that of both frames.
+
+- **Far units** (`FarUnits`, by `Logic.updateUnits`, which only the client's entry script sets, and only in a server's game). A
+  unit more than 4 tiles outside the view takes its place and turn from the snapshots in every frame, as upstream's. The rest of
+  its update comes every 24 ticks, with `Time.delta` and its way being those of all the frames since: its weapons turn, its legs
+  walk, its steps raise dust and shake the view. Upstream does the same with as few frames a second. What shoots, builds, mines or
+  falls, players' units and tanks have every frame. So the shake of a heavy step far away can come 0.4 seconds late, and chance,
+  which all effects share, falls another way. With `FarUnits.SPAN` at 0.01 every unit is due in every frame, and pictures are the
+  same to the byte.
+- **The interface** has every other frame (`Screen.turn`, 3. above).
+
 ## What is there to gain
 
 - Of the scene's sprites, next to none are too small, too faint or outside the picture: under 10 of 1,478. Nearly all belong to

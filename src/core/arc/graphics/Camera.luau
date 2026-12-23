@@ -32,12 +32,15 @@ type Fields = {
 	-- The viewport width and height.
 	width: number,
 	height: number,
+	-- The port's: how far outside the viewport what is drawn is asked for too, on each side. 0 but while a renderer draws
+	-- for a frame that it doesn't draw itself (roblox/client/Stage).
+	margin: number,
 }
 export type Camera = typeof(setmetatable({} :: Fields, Camera))
 
 function Camera.new(): Camera
 	return setmetatable(
-		{ position = Vec2.new(), mat = Mat.new(), inv = Mat.new(), width = 0, height = 0 } :: Fields,
+		{ position = Vec2.new(), mat = Mat.new(), inv = Mat.new(), width = 0, height = 0, margin = 0 } :: Fields,
 		Camera
 	)
 end
@@ -114,7 +117,8 @@ end
 
 -- Sets the specified rectangle to this camera's bounds.
 function Camera.bounds(self: Camera, out: Rect.Rect): Rect.Rect
-	return out:setSize(self.width, self.height):setCenter(self.position)
+	local beside = self.margin * 2
+	return out:setSize(self.width + beside, self.height + beside):setCenter(self.position)
 end
 
 return Camera

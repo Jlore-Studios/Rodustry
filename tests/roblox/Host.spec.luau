@@ -828,6 +828,7 @@ local tests = {
 				end,
 			}
 			local drawn: { { seconds: number, ticks: number } } = {}
+			local rests: boolean? = nil
 			app:addListener({
 				update = function()
 					-- The game's clock, as Time.update has it.
@@ -835,7 +836,7 @@ local tests = {
 					local ticks = Time.delta
 					screen:turn(function()
 						table.insert(drawn, { seconds = Core.graphics:getDeltaTime(), ticks = Time.delta })
-					end)
+					end, rests)
 					assert.equal(Time.delta, ticks, "the game's frame is as long as it was")
 				end,
 			})
@@ -898,6 +899,27 @@ local tests = {
 			player.uis.InputEnded:fire(event("MouseButton1"), false)
 			fresh()
 			assert.equal(frames(1, 1 / 60), 0)
+
+			-- When the world is drawn in every other frame, it has the others.
+			for _, first in { true, false } do
+				fresh()
+				rests = first
+				for _ = 1, 10 do
+					local was = rests
+					local count = frames(1, 1 / 60)
+					assert.truthy(count == 0 or was, "both in one frame")
+					rests = not was
+				end
+				table.clear(drawn)
+				local both = 0
+				for _ = 1, 10 do
+					both += frames(1, 1 / 60)
+					rests = not rests
+				end
+				assert.equal(both, 5)
+				rests = nil
+			end
+			fresh()
 
 			-- And each frame while something in it has the finger, or is written in.
 			Core.scene.touchFocuses.size = 1

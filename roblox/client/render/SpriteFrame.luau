@@ -260,6 +260,18 @@ export type SpriteFrame = typeof(setmetatable(
 		moved: { Backend.Sprite },
 		placements: { number },
 		moves: number,
+		-- What owns the sprite that is shown next (DrawList.owners), and the sprites on the screen that have an owner: which,
+		-- and whose. The owners, and where they were as they drew.
+		owner: number,
+		ownedCount: number,
+		ownedSlots: { Slot },
+		ownedBy: { number },
+		entityCount: number,
+		entities: { any },
+		entityX: { number },
+		entityY: { number },
+		-- How far outside the frame's box sprites are shown too.
+		beside: number,
 		triangles: { Shapes.RightTriangle },
 		-- The width of the edge around what is drawn now, in the list's units, or 0, and the shapes that get it.
 		edge: number,
@@ -347,6 +359,15 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		moved = {},
 		placements = {},
 		moves = 0,
+		owner = 0,
+		ownedCount = 0,
+		ownedSlots = {},
+		ownedBy = {},
+		entityCount = 0,
+		entities = {},
+		entityX = {},
+		entityY = {},
+		beside = 0,
 		triangles = {},
 		edge = 0,
 		shields = Shields.new(),
@@ -670,6 +691,12 @@ local function show(
 			cutTop = 0,
 		}
 		pool.slots[used] = slot
+	end
+	local owner = self.owner
+	if owner ~= 0 then
+		local owned = self.ownedCount + 1
+		self.ownedCount = owned
+		self.ownedSlots[owned], self.ownedBy[owned] = slot, owner
 	end
 	local still = self.still
 	local dw, dh = slot.width - width, slot.height - height
@@ -1299,8 +1326,24 @@ local function transformed(
 		math.deg(math.atan2(ay, ax))
 end
 
+-- Takes from a list what its owners are, and where they were as they drew. The list gets the last one's tables for its next.
+local function take(self: SpriteFrame, list: any)
+	self.entityCount = list.owned
+	self.entities, list.entities = list.entities, self.entities
+	self.entityX, list.entityX = list.entityX, self.entityX
+	self.entityY, list.entityY = list.entityY, self.entityY
+	-- Those that are gone aren't held on to.
+	for n = #self.entities, list.owned + 1, -1 do
+		self.entities[n] = nil
+	end
+	for n = #self.ownedSlots, self.ownedCount + 1, -1 do
+		self.ownedSlots[n], self.ownedBy[n] = nil :: any, nil :: any
+	end
+end
+
 -- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in the list's units. pixels is
--- how many of the screen's go to a unit, which scissors are in: 1 if it's left out.
+-- how many of the screen's go to a unit, which scissors are in: 1 if it's left out. beside is how far outside that box
+-- sprites are shown too.
 function SpriteFrame.show(
 	self: SpriteFrame,
 	list: any,
@@ -1308,9 +1351,11 @@ function SpriteFrame.show(
 	bottom: number,
 	right: number,
 	top: number,
-	pixels: number?
+	pixels: number?,
+	beside: number?
 )
 	self.frame += 1
+	self.beside = beside or 0
 	local still = self.options.still
 	if still ~= nil then
 		-- A corner is half the width and the height from the middle at most.
@@ -1318,6 +1363,7 @@ function SpriteFrame.show(
 		self.stillTurn = math.deg(self.still) * 2
 	end
 	self:draw(list, left, bottom, right, top, pixels or 1, 0, nil)
+	take(self, list)
 
 	-- The kept lists that weren't in it.
 	local order = self.keptOrder
@@ -1336,6 +1382,49 @@ function SpriteFrame.show(
 	local finish = self.backend.finish
 	if finish ~= nil then
 		finish(self.backend)
+	end
+end
+
+-- For a frame that draws nothing: each sprite of the last one's that an entity owns goes as far as the entity went since it
+-- drew it. It keeps its level, its turn and its look.
+function SpriteFrame.glide(self: SpriteFrame)
+	local entities, ways, ups, still = self.entities, self.entityX, self.entityY, self.still
+	local went = false
+	for n = 1, self.entityCount do
+		local entity = entities[n]
+		local x, y = entity.x, entity.y
+		local dx, dy = x - ways[n], y - ups[n]
+		if dx > still or dx < -still or dy > still or dy < -still then
+			-- From here on, how far it goes.
+			ways[n], ups[n], went = dx, dy, true
+		else
+			ways[n], ups[n] = 0, 0
+		end
+	end
+	if went then
+		local slots, by, moved, placements = self.ownedSlots, self.ownedBy, self.moved, self.placements
+		local moves, at = 0, 0
+		for n = 1, self.ownedCount do
+			local owner = by[n]
+			local dx, dy = ways[owner], ups[owner]
+			if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
+				local slot = slots[n]
+				local x, y = slot.x + dx, slot.y + dy
+				slot.x, slot.y = x, y
+				moves += 1
+				moved[moves] = slot.sprite
+				placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
+					x, y, slot.level, slot.rotation
+				at += 4
+			end
+		end
+		if moves > 0 then
+			self.backend:move(moved, placements, moves)
+		end
+	end
+	-- They are there now.
+	for n = 1, self.entityCount do
+		ways[n], ups[n] = entities[n].x, entities[n].y
 	end
 end
 
@@ -1620,6 +1709,10 @@ function SpriteFrame.draw(
 	box[1], box[2], box[3], box[4] = left, bottom, right, top
 	levels:clear(base)
 	self.moves = 0
+	self.owner, self.ownedCount = 0, 0
+	local beside = self.beside
+	left, bottom, right, top = left - beside, bottom - beside, right + beside, top + beside
+	local owners: { number }? = if list.owned > 0 then list.owners else nil
 	for _, pool in self.order do
 		pool.last = pool.used
 		pool.used = 0
@@ -1649,6 +1742,9 @@ function SpriteFrame.draw(
 		local r = commands[i + 1]
 		local at = r * STRIDE
 		local kind = readu8(data, at)
+		if owners ~= nil then
+			self.owner = owners[r + 1]
+		end
 		if changed and kind == SPRITE then
 			changed = false
 			plain = self.mode == "screen" and self.transform == nil and not self.scissored and self.edge == 0
@@ -1751,7 +1847,7 @@ function SpriteFrame.draw(
 			end
 			-- A projection and a transform last after the buffer's end.
 			if kind == list.PROJECTION or kind == list.TRANSFORM or (self.mode == "mask" and kind == list.STENCIL) then
-				step(self, list, i, left, bottom, right, top, pixels)
+				step(self, list, i, box[1], box[2], box[3], box[4], pixels)
 				changed = true
 			end
 			continue
@@ -1850,7 +1946,7 @@ function SpriteFrame.draw(
 				self:quad(list, i, outside)
 			end
 		else
-			step(self, list, i, left, bottom, right, top, pixels)
+			step(self, list, i, box[1], box[2], box[3], box[4], pixels)
 			changed = true
 		end
 	end
