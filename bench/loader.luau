@@ -5,7 +5,7 @@
 -- `lune run` compiles every module to native code, and one with --!native at optimization level 2 on top. A Roblox server
 -- compiles all of them at level 2, and only one that says --!native to native code: the rest is interpreted. So this
 -- has a require of its own, which reads a module's file, compiles it at level 2 and asks for native code where the file
--- does. `kind` says otherwise: "native" compiles every module so, and "none" no module.
+-- does. `kind` says otherwise: "native" compiles every module so, and "none" no module, as on a player's computer.
 --
 -- A module gets its require as the chunk's argument, on the first line, so that line numbers stay the file's own.
 local fs = require("@lune/fs")
@@ -55,6 +55,16 @@ local function asksForNative(text: string): boolean
 	return false
 end
 
+-- Runs a module's source as Roblox does, with these names in front of its own, and returns what it does.
+function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
+	local bytecode = luau.compile(
+		`{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`,
+		{ optimizationLevel = 2, debugLevel = 1 }
+	)
+	local chunk: any = luau.load(bytecode, { debugName = file, codegenEnabled = native })
+	return chunk(table.unpack(values, 1, #names))
+end
+
 -- A require for modules by their path from the root: loader.new("server")("bench/scenarios/hex"). `watch` sees each
 -- module's value before anything else does (Profiler).
 function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (path: string) -> any
@@ -93,12 +103,7 @@ function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (pa
 			return found.value
 		end
 
-		local bytecode = luau.compile(
-			`{if native then "--!native\n" else "--!strict\n"}local require = ...; {text}`,
-			{ optimizationLevel = 2, debugLevel = 1 }
-		)
-		local chunk: any = luau.load(bytecode, { debugName = file, codegenEnabled = native })
-		local value = chunk(requireFrom)
+		local value = loader.run(file, text, native, { "require" }, { requireFrom })
 		if watch ~= nil then
 			watch(file, value)
 		end

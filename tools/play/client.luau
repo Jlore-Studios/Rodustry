@@ -56,6 +56,7 @@
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
+--   measure(name, n)          plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1)
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
@@ -87,8 +88,10 @@ local clients = require("../../tests/roblox/clients")
 local Core = require("../../src/core/arc/Core") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Icon = require("../../src/core/gen/Icon") :: any
+local Images = require("./images")
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
+local meter = require("../frame/meter")
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
 local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
@@ -169,7 +172,7 @@ local host = {
 		return serde.hash("sha256", bytes)
 	end,
 }
-local images = lib.images(host, json.decode(fs.readFile("data/upstream/sprites.json")), Pictures, { "hand" })
+local images = Images.get(host, Pictures)
 local ids: { [string]: string } = {}
 for i, image in images do
 	ids[host.hash(image.png)] = tostring(i)
@@ -403,6 +406,7 @@ local began = 0
 local function timed()
 	local took = math.round((os.clock() - began) * 1000)
 	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
+	meter.frame(os.clock() - began)
 	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
 	began = os.clock()
 end
@@ -1268,6 +1272,9 @@ local environment: any = {
 	parts = parts,
 	longest = longest,
 	stretches = stretches,
+	measure = function(name: string, count: number)
+		meter.measure(name, count, play)
+	end,
 	load = world.load,
 	texts = texts,
 	module = module,

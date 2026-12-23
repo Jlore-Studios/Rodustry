@@ -1,0 +1,173 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Light stand-ins for Roblox's datatypes and Instances, for tools/frame/client. Lune's own do what Roblox's do, and take
+-- many times as long, so a frame's time would be mostly theirs. These hold what they are given, count it, and do no more:
+-- no picture can be taken of them.
+--
+-- standins.told has how often each property was set and each object made or moved, by "Part.Size", since it was cleared.
+local roblox: any = require("@lune/roblox")
+
+local standins = {}
+
+standins.told = {} :: { [string]: number }
+local told = standins.told
+
+local function tell(name: string, count: number)
+	told[name] = (told[name] or 0) + count
+end
+standins.tell = tell
+
+-- A CFrame that is nowhere: what is made of it costs as much, and nobody looks.
+local Frame: any = {}
+Frame.__index = Frame
+local function frame(x: number, y: number, z: number): any
+	return setmetatable({ X = x, Y = y, Z = z }, Frame)
+end
+function Frame.__mul(a: any, _b: any): any
+	return frame(a.X, a.Y, a.Z)
+end
+function Frame.Inverse(self: any): any
+	return self
+end
+standins.CFrame = {
+	new = function(x: any, y: number?, z: number?): any
+		if type(x) == "number" then
+			return frame(x, y or 0, z or 0)
+		elseif x ~= nil then
+			return frame(x.X, x.Y, x.Z)
+		end
+		return frame(0, 0, 0)
+	end,
+	Angles = function(_x: number, _y: number, _z: number): any
+		return frame(0, 0, 0)
+	end,
+	fromMatrix = function(at: any, _x: any, _y: any, _z: any?): any
+		return frame(at.X, at.Y, at.Z)
+	end,
+}
+
+-- As in Roblox, a Vector3 is a value of the language's own, whose x is X too.
+standins.Vector3 = {
+	new = function(x: number?, y: number?, z: number?): any
+		return vector.create(x or 0, y or 0, z or 0)
+	end,
+	zero = vector.zero,
+	one = vector.one,
+}
+
+local Pair: any = {}
+local function pair(x: number?, y: number?): any
+	return setmetatable({ X = x or 0, Y = y or 0 }, Pair)
+end
+function Pair.__add(a: any, b: any): any
+	return pair(a.X + b.X, a.Y + b.Y)
+end
+function Pair.__sub(a: any, b: any): any
+	return pair(a.X - b.X, a.Y - b.Y)
+end
+function Pair.__mul(a: any, b: number): any
+	return pair(a.X * b, a.Y * b)
+end
+function Pair.__div(a: any, b: number): any
+	return pair(a.X / b, a.Y / b)
+end
+standins.Vector2 = { new = pair, zero = pair(0, 0), one = pair(1, 1) }
+
+standins.UDim2 = {
+	new = function(a: number?, b: number?, c: number?, d: number?): any
+		return { X = { Scale = a or 0, Offset = b or 0 }, Y = { Scale = c or 0, Offset = d or 0 } }
+	end,
+	fromScale = function(x: number, y: number): any
+		return { X = { Scale = x, Offset = 0 }, Y = { Scale = y, Offset = 0 } }
+	end,
+	fromOffset = function(x: number, y: number): any
+		return { X = { Scale = 0, Offset = x }, Y = { Scale = 0, Offset = y } }
+	end,
+}
+
+local function color(r: number?, g: number?, b: number?): any
+	return { R = r or 0, G = g or 0, B = b or 0 }
+end
+standins.Color3 = {
+	new = color,
+	fromRGB = function(r: number, g: number, b: number): any
+		return color(r / 255, g / 255, b / 255)
+	end,
+}
+
+-- Lune finds each enum by its name anew. Roblox's compiler keeps what a name leads to.
+standins.Enum = setmetatable({}, {
+	__index = function(enums: any, name: string): any
+		local enum = setmetatable({}, {
+			__index = function(items: any, item: string): any
+				local value = roblox.Enum[name][item]
+				rawset(items, item, value)
+				return value
+			end,
+		})
+		rawset(enums, name, enum)
+		return enum
+	end,
+})
+
+local PROPERTIES = "\0properties"
+local methods: any = {}
+
+-- What a new object of any class has of what the client reads of one.
+local function defaults(class: string): any
+	return {
+		ClassName = class,
+		Name = class,
+		Visible = true,
+		ZIndex = 1,
+		Transparency = 0,
+		Size = if string.find(class, "Part", 1, true) ~= nil then vector.create(4, 1, 2) else standins.UDim2.new(),
+		Position = standins.UDim2.new(),
+		CFrame = frame(0, 0, 0),
+		Color3 = color(1, 1, 1),
+	}
+end
+
+local Object: any = {}
+function Object.__index(self: any, name: string): any
+	local value = rawget(self, PROPERTIES)[name]
+	return if value ~= nil then value else methods[name]
+end
+function Object.__newindex(self: any, name: string, value: any)
+	local properties = rawget(self, PROPERTIES)
+	local key = `{properties.ClassName}.{name}`
+	told[key] = (told[key] or 0) + 1
+	properties[name] = value
+end
+
+local function make(class: string): any
+	tell(`new {class}`, 1)
+	return setmetatable({ [PROPERTIES] = defaults(class) }, Object)
+end
+
+function methods.Clone(self: any): any
+	local copy = make(self.ClassName)
+	for name, value in self[PROPERTIES] do
+		copy[PROPERTIES][name] = value
+	end
+	return copy
+end
+function methods.Destroy(self: any)
+	tell(`{self.ClassName}:Destroy`, 1)
+end
+function methods.GetChildren(_self: any): { any }
+	return {}
+end
+methods.GetDescendants = methods.GetChildren
+function methods.FindFirstChild(_self: any, _name: string): any
+	return nil
+end
+methods.FindFirstChildOfClass = methods.FindFirstChild
+function methods.IsA(self: any, class: string): boolean
+	return self.ClassName == class
+end
+function methods.SetAttribute(_self: any, _name: string, _value: any) end
+
+standins.Instance = { new = make }
+
+return standins

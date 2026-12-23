@@ -15,6 +15,9 @@
 # MODE and MAPS say what the place plays, as in Studio (MODE=hexPvp), and ADMINS=Ana,Bo who may use the game's admin
 # tools. More players come with friend() in a script, each a client of its own.
 #
+# FRAME=1 measures the client's frames as a player's computer runs them: tools/frame/client.luau says how. It takes no
+# picture.
+#
 # Needs upstream/ (sh tools/fetch-upstream.sh), its packed sprites (sh tools/sprites/run.sh) and the toolchain on PATH
 # (. tools/env.sh). A picture needs Node with Playwright and its Chromium too.
 set -eu
@@ -48,5 +51,7 @@ if [ -n "$picture" ]; then
 	done
 	exit "$failed"
 else
-	lune run tools/play/client "$port" "$script"
+	folder=play
+	[ -z "${FRAME:-}" ] || folder=frame
+	lune run "tools/$folder/client" "$port" "$script"
 fi
