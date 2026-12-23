@@ -4,9 +4,10 @@
 
 -- A headless implementation of an application, primarily intended to be used in servers.
 --
--- frame() is one pass of mainLoop(), without its sleep. Core.audio stays nil, and settings are never read or written.
+-- frame() is one pass of mainLoop(), without its sleep. Settings are never read from a file or written to one.
 local Application = require("../core/arc/Application")
 local Core = require("../core/arc/Core")
+local MockAudio = require("../core/arc/mock/MockAudio")
 local MockFiles = require("../core/arc/mock/MockFiles")
 local MockGraphics = require("../core/arc/mock/MockGraphics")
 local MockInput = require("../core/arc/mock/MockInput")
@@ -42,6 +43,7 @@ function HeadlessApplication.new(listener: any): any
 	Core.settings = MockSettings.new()
 	Core.app = self
 	Core.files = MockFiles.new()
+	Core.audio = MockAudio.new()
 	self.graphics = setmetatable(MockGraphics.new(), FrameGraphics)
 	Core.graphics = self.graphics
 	Core.input = MockInput.new()
