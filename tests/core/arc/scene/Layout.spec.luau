@@ -917,17 +917,6 @@ return {
 		scenes.hosted(function()
 			local t = Table.new()
 			local c = t:add(Element.new())
-			for _, make in { "label", "labelWrap", "image", "button", "check", "field", "area", "slider", "pane" } do
-				assert.errors(function()
-					t[make](t, "text")
-				end, `Table: not yet ported ({make}, which needs `)
-			end
-			assert.errors(function()
-				t:add("text")
-			end, "Table: not yet ported (add(text), which needs Label)")
-			assert.errors(function()
-				c:wrap()
-			end, "Cell: not yet ported (")
 			assert.errors(function()
 				t:table(function() end)
 			end, "table(cons) is tableCons(cons)")

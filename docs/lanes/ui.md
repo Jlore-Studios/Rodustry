@@ -16,6 +16,13 @@ See [LANES.md](../LANES.md).
 - **Names in `scene`** are arc's: see its notes. A field that shares a method's name takes `Field`. A class made in place
   (`new Element(){ ... }`) is an instance with its own functions. A `Runnable`, a `Cons` and their kind are functions.
 - **Text.** Roblox draws text with its own fonts, so a `Font` here will be widths a host measured, not a bitmap.
+- **Two halves of `scene/ui`.** The widgets without text came first (slice 6). Those with text wait for arc's `Font`,
+  `FontCache` and `GlyphLayout`.
+- **A class says who it is once.** `Class.define` describes a class that `src/core/java/ClassData.luau` doesn't have. For
+  one it has (`Button`, `ScrollPane`, `Dialog`, `Label`, ...) the call errors, but only if something asked for the class
+  first, so a spec run alone can miss it.
+- **A local ignore rule can hide vectors.** A pattern `upstream` in `.git/info/exclude` also matches `data/upstream`.
+  Write `/upstream`, and look for the vectors in `git status`.
 - **Vectors.** `tools/extract/VectorsUi.java` holds the lane's. Run it alone with
   `RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUi.java` (about 10 seconds). `inGame` boots a
   headless game with content. Upstream's scene elements run there too, given a scene, styles and an empty font: see
@@ -67,22 +74,90 @@ See [LANES.md](../LANES.md).
 
 - Slice 5, `lane/ui-05-mapview`: the map editor's `MapView` (clicks, drags, keys, scrolling, gestures and what it
   draws), `GridImage`, `Binding`, and `EditorTool` on real `KeyCode`s. `WaveGraph` scales by `Scl`.
-  - `MapView` is no `Element` yet. `view.listener` is its listener, and what holds it calls `setBounds`, `act` and `draw`
-    and clips it.
   - `Vars.mobile` and `Vars.android` are false until a host sets them, before the content loads.
   - Mutants that survive are equivalent: an `f32` of what a caller already rounded, and first values.
 
+- Slice 6, `lane/ui-07-widgets`: Arc's widgets without text: `Image`, `ColorImage`, `Button`, `ButtonGroup`, `ImageButton`,
+  `ProgressBar`, `Slider`, `ScrollPane`, `Touchpad`, `TreeElement`, `Tooltip` and `Selection`, and what `Table` and `Cell`
+  make of them.
+  - `tools/extract/VectorsUiWidgets.java` runs random calls, touches, frames and drawing on upstream's widgets, and
+    `tests/core/arc/scene/Widgets.spec.luau` runs the same on the port's, and compares every object after each step.
+    `RODUSTRY_SCRIPTS=400` makes a longer search. Its header has the format.
+  - A tooltip is shown and forgotten through `Timer`, so a host must run `Timer`'s thread (`arc`'s notes).
+  - Quirks of upstream's that are kept: a `ScrollPaneStyle`'s copy leaves out `corner`, a `TreeStyle`'s copy has only
+    `plus`, `minus` and `selection`, and `TreeElement.findExpandedObjects` always answers false.
+  - Mutants that survive (of some 70 per file) change nothing anyone can see: an `f32` of what is a float already, or
+    before a `round`; `<` for `<=` between random floats; first values that a constructor or a first layout sets again;
+    `opaque` in a type's description; `Pools.free`; a `Seq`'s capacity; `remove(x, true)` for `false` where nothing else
+    equals `x`; `Selection.changed`, which is empty; and in `Tooltip` a `pack` of what is packed and `showTooltip = nil`
+    where the task that reads it is cancelled.
+
+- Slice 7, `lane/ui-08-elements`: what `mindustry/ui` has without text: `BorderImage`, `WarningBar`, `ReqImage`,
+  `MultiReqImage`, `Displayable` and `IntFormat`. `GridImage` and `MapView` are `Element`s now. And `gen/Tex`.
+  - `Tex.pane` and the rest are nil until `Tex.load()`, which finds them in `Core.atlas`, as upstream's do. A module may
+    hold `Tex` before that, but not `Tex.pane`. `lune run tools/ui-data generate` writes it from upstream's sprites.
+  - `TextureAtlas.drawable(name)`, `getDrawable` and `getDrawables` are ported: `Core.atlas:drawable("pane")`.
+  - `VectorsUi.java`'s `elements()` writes `ui-elements.json`, and `Elements.spec.luau` runs it. What `Lines` and `Fill`
+    draw is compared with a tolerance (`tests/drawn.luau`).
+  - `IntFormat` throws what Java's bundle does when its string wants more values than it's given.
+
+- Slice 8, `lane/ui-09-text`: Arc's widgets with text: `Label`, `TextButton`, `CheckBox`, `TextField`, `TextArea`,
+  `Dialog` and `utils/Elem`, and what `Table`, `Cell`, `Scene`, `ButtonGroup` and `ScrollPane` waited for. All of Arc's
+  scene library is ported.
+  - Text is as wide as a `Font` says, and a host makes the fonts: what Roblox's fonts measure, as a `Font.FontData`.
+  - A `Label`'s text is a string. A char is a number (arc's fonts' rule): `field:typed(98, run)`, and a listener, a filter
+    and a validator are functions: `(field, char)`, `(field, char)` and `(text)`.
+  - An overload that takes a function is renamed, as elsewhere: `Label.setTextProv`, `Label.setEllipsisBool`,
+    `Table.fieldFilter`, `Table.labelWrapString`. Each file's header lists its own.
+  - `Character.isLetterOrDigit` holds for what Java 21's does.
+  - The same recorder as slice 6's writes `widgets-text.json`, with fonts it makes up, and `Text.spec.luau` runs it. Both
+    specs' runner is `tests/widgets.luau`.
+  - Quirks of upstream's that are kept: a `TextFieldStyle`'s copy leaves out `invalidBackground`, and a
+    `TextButtonStyle`'s copy writes `checkedOverFontColor` into `checkedFontColor`. A `TextArea` too low for a line
+    searches for its cursor's line forever, so give one room for a line.
+  - A script's number is the last thing in its record. The ones past the first 72 were picked: some from a search of 400
+    that found mutants the 72 miss, and from 1000 on aimed ones (a dialog dragged and resized, an area of two lines typed
+    in). An aimed script stops where upstream itself fails.
+  - Mutants that survive are of slice 6's kinds, and: `Dialog`'s clamp to the scene's top, which upstream never drags;
+    `TextButtonStyle.construct` in `CheckBoxStyle`, which only sets what is nil; a second `floor` of a whole number;
+    and in `TextField`, a new password character, which upstream too shows only for what is typed after it.
+
+- Slice 9, `lane/ui-10-styles`: `mindustry/ui/Fonts` and `Styles`, and the generated `gen/Icon`.
+  - A host sets `Fonts.loader` before `Fonts.loadDefaultFont()` and `Fonts.loadFonts()`: `(name, file, parameters) -> Font`.
+    `Fonts.luau`'s header lists the parameters. Then `Tex.load()`, `Icon.load()`, `Styles.load()` and `Tex.loadStyles()`,
+    in that order.
+  - `Icon.power` is a drawable of the icon font and `Icon.powerSmall` one of the text's. `Iconc.power` is the character's
+    code, a number, and so is a content's: `Iconc.blockRouter`. `tools/logic-data.luau` (the `logic` lane's) writes `Iconc`
+    from `icons.properties` too now. `Iconc.codes` is as it was.
+  - `UnlockableContent.emoji()`, `emojiChar()` and `hasEmoji()`, and `UI.formatIcons`, ask `Fonts`. They answer as before
+    until something loads the content's icons. A server has to call `Fonts.loadContentIconsHeadless()` once, as upstream's
+    `ServerLauncher` does. A host whose fonts are Roblox's needs those characters drawn some other way.
+  - `VectorsUiStyles.java` writes `styles.json`: each style's fields by what they're called, what each icon draws, and the
+    glyphs the content's icons become.
+  - `Fonts` is partial: `mergeFontAtlas` needs `PixmapPacker` (`lane/view-07-pixmaps`).
+  - For the lanes that waited for `Icon` or `Fonts` (`UnitCommand`, `UnitStance`, `Fx`, `ContentParser`, `LExecutor`'s
+    `Fonts.logic`, `UnitType`'s `Fonts.outline`): they're here, and nil until a host loads them.
+- Slice 10, `lane/ui-11-displays`: `Bar`, `ItemsDisplay`, `CoreItemsDisplay`, `MobileButton`, `Elems` and `Links`, and
+  `UI.formatAmount` and `formatTime`.
+  - A host calls `UI.loadUnits()` once `Core.bundle` is there, for the letters `formatAmount` writes.
+  - **The harness for every screen from here on:** `VectorsUiScreens.java` builds a table, takes steps with it (act, draw,
+    click, hover, leave, and the case's own) and writes down the whole tree and the drawing after each. `tests/screens.luau`
+    replays that, and `Screens.spec.luau` has the cases. A new screen is one `Case` in each. The two recorders run
+    together: `sh tools/upstream-test.sh tools/extract/VectorsUiStyles.java tools/extract/VectorsUiScreens.java`.
+
 ## Next
 
-1. `lane/ui-07-widgets`: Arc's `scene/ui`: `Image`, `Button` and its kinds, `Label`, `TextField`, `TextArea`, `Slider`,
-   `ProgressBar`, `ScrollPane`, `Dialog`, `Tooltip`, `TreeElement`, `CheckBox`, `Touchpad`; `utils/Elem` and `Selection`;
-   and what `Table`, `Cell` and `Scene` call not yet ported for want of them.
-2. `mindustry/ui`: `Bar`, `ItemsDisplay`, `Styles`, `Fonts` and the rest. `GridImage`, `MapView` and `WaveGraph` become
-   elements.
-3. Its fragments (`HintsFragment`, `PlacementFragment`, `ChatFragment`, `HudFragment`, ...).
-4. Its dialogs, and the editor's. The `systems` lane takes `ContentInfoDialog`, `DatabaseDialog`, `EffectsDialog` and
-   `CanvasEditDialog`, and the `ai` lane the rest of `mindustry/input`.
-5. The Roblox layer: showing a scene, input to intents (needs `src/net`, the `api` lane).
+The coordinator shared the menus out. This lane keeps:
+
+1. `Menus` with `ui/builder`'s `UiTreeBuilder` and `UiStyleLookup`, `UI`'s own methods, `Minimap`, `FileChooser`, and
+   `WaveGraph` as an element.
+2. The chat, console, player list, menu, loading, fade and performance fragments.
+3. The Roblox layer: showing a scene, input to intents.
+
+The others start from `lane/ui-11-displays`, whose history stays as it is: `arc` takes `BaseDialog` and the general
+dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap fragments, `defense`
+the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as `Screens.spec` proves
+the displays: a `Case` in `VectorsUiScreens.java` and one in a spec, played by `tests/screens.luau`.
 
 ## Needs
 

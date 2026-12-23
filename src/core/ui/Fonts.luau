@@ -11,8 +11,9 @@
 --   - UI.packer, the page the fonts and the interface's images share, is the host's too. So mergeFontAtlas asks the
 --     default font's page for a place for each image of the interface, if it has a pack(region), and leaves the atlas as
 --     it is: only the icons are drawn from there.
---   - "On the page of the logo" is the "ui" page here (Texture's page).
---   - icons.properties is a module, gen/IconProperties.
+--   - "On the page of the logo" is of the logo's texture if the atlas has one, or of a texture whose page is "ui"
+--     (Texture's page): Rodustry's sprites leave the logo out (LICENSES.md).
+--   - icons.properties is Iconc.ICONS.
 --   - A char is a number, as in Font, and a string of one is UTF-8.
 local AssetLoader = require("../arc/assets/loaders/AssetLoader")
 local AssetLoaderParameters = require("../arc/assets/AssetLoaderParameters")
@@ -23,9 +24,7 @@ local Draw = require("../arc/graphics/g2d/Draw")
 local Font = require("../arc/graphics/g2d/Font")
 local Graphics = require("../arc/Graphics")
 local Iconc = require("../gen/Iconc")
-local IconProperties = require("../gen/IconProperties")
 local IntMap = require("../arc/struct/IntMap")
-local Integer = require("../java/Integer")
 local Locale = require("../java/Locale")
 local Log = require("../arc/util/Log")
 local Num = require("../java/Num")
@@ -319,12 +318,12 @@ function Fonts.registerIcon(name: string, regionName: string, ch: number, region
 	Fonts.outline:getData():setGlyph(ch, glyph)
 end
 
--- Each line of icons.properties: the character, the icon's name and its sprite's.
-local function eachIcon(visit: (ch: number, name: string, texture: string) -> ())
-	for line in string.gmatch(IconProperties, "[^\n]+") do
-		local split = string.split(line, "=")
-		local nametex = string.split(split[2], "|")
-		visit(Integer.parseInt(split[1]), nametex[1], nametex[2])
+-- Whether a region is on the texture that has the interface's images.
+local function onLogosPage(atlas: any): (region: any) -> boolean
+	local uitex = if atlas:has("logo") then atlas:find("logo").texture else nil
+	return function(region: any): boolean
+		local texture = region.texture
+		return texture ~= nil and (texture == uitex or texture.page == "ui")
 	end
 end
 
@@ -339,24 +338,23 @@ local function loadTeamIcons()
 end
 
 function Fonts.loadContentIcons()
-	eachIcon(function(ch, name, texture)
-		local region = Core.atlas:find(texture)
+	local isUi = onLogosPage(Core.atlas)
 
-		if region.texture == nil or region.texture.page ~= "ui" then
-			return
+	for _, icon in Iconc.ICONS do
+		local region = Core.atlas:find(icon.region)
+		if isUi(region) then
+			Fonts.registerIcon(icon.name, icon.region, icon.code, merged[region] or region)
 		end
-
-		Fonts.registerIcon(name, texture, ch, merged[region] or region)
-	end)
+	end
 
 	loadTeamIcons()
 end
 
 function Fonts.loadContentIconsHeadless()
-	eachIcon(function(ch, name)
-		unicodeIcons:put(name, ch)
-		stringIcons:put(name, utf8.char(ch))
-	end)
+	for _, icon in Iconc.ICONS do
+		unicodeIcons:put(icon.name, icon.code)
+		stringIcons:put(icon.name, utf8.char(icon.code))
+	end
 
 	loadTeamIcons()
 end
@@ -435,8 +433,9 @@ function Fonts.mergeFontAtlas(atlas: any)
 	if page.pack == nil then
 		return
 	end
+	local isUi = onLogosPage(atlas)
 	for _, region in atlas:getRegions() do
-		if region.texture.page == "ui" then
+		if isUi(region) then
 			merged[region] = page:pack(region)
 		end
 	end

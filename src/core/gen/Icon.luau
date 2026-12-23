@@ -13,8 +13,8 @@ local Icon: { [string]: any } = {}
 Icon.icons = ObjectMap.new()
 
 function Icon.load()
-	for _, code in utf8.codes(Iconc.all) do
-		local name = Iconc.codeToName[code]
+	for _, name in Iconc.NAMES do
+		local code = Iconc.codes[name]
 		Icon[name .. "Small"] = Fonts.getGlyph(Fonts.def, code)
 		Icon[name] = Fonts.getGlyph(Fonts.icon, code)
 		Icon.icons:put(name, Icon[name])

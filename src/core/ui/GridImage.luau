@@ -1,36 +1,37 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/GridImage.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an element is a plain table with its bounds, not a scene's.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A grid of lines, one between every two cells of an image of imageWidth by imageHeight, or one every few cells where
--- they'd be closer than 10. setBounds is Element's, and draw() draws with Fill.
+-- they'd be closer than 10.
+local Class = require("../java/Class")
+local Element = require("../arc/scene/Element")
 local Fill = require("../arc/graphics/g2d/Fill")
 local Num = require("../java/Num")
 
 local f32, toInt = Num.f32, Num.toInt
 
-local GridImage = {}
+local GridImage: any = setmetatable({}, Element)
 GridImage.__index = GridImage
+GridImage.__newindex = Element.__newindex
 
-export type GridImage = typeof(setmetatable(
-	{} :: { imageWidth: number, imageHeight: number, x: number, y: number, width: number, height: number },
-	GridImage
-))
+export type GridImage = any
 
-function GridImage.new(w: number, h: number): GridImage
-	return setmetatable({ imageWidth = w, imageHeight = h, x = 0, y = 0, width = 0, height = 0 }, GridImage)
+function GridImage.construct(self: any, w: number, h: number)
+	Element.construct(self)
+	self.imageWidth = w
+	self.imageHeight = h
 end
 
-function GridImage.setBounds(self: GridImage, x: number, y: number, width: number, height: number)
-	self.x = f32(x)
-	self.y = f32(y)
-	self.width = f32(width)
-	self.height = f32(height)
+function GridImage.new(w: number, h: number): GridImage
+	local self = setmetatable({}, GridImage)
+	GridImage.construct(self, w, h)
+	return self
 end
 
 function GridImage.draw(self: GridImage)
-	local xspace = f32(self.width / self.imageWidth)
-	local yspace = f32(self.height / self.imageHeight)
+	local xspace = f32(self:getWidth() / self.imageWidth)
+	local yspace = f32(self:getHeight() / self.imageHeight)
 	local s = 1
 
 	local minspace = 10
@@ -43,12 +44,12 @@ function GridImage.draw(self: GridImage)
 			toInt(f32(f32(self.x + f32(xspace * x)) - s)),
 			self.y - s,
 			2,
-			self.height + (if x == self.imageWidth then 1 else 0)
+			self:getHeight() + (if x == self.imageWidth then 1 else 0)
 		)
 	end
 
 	for y = 0, self.imageHeight, jumpy do
-		Fill.crect(self.x - s, toInt(f32(f32(self.y + f32(y * yspace)) - s)), self.width, 2)
+		Fill.crect(self.x - s, toInt(f32(f32(self.y + f32(y * yspace)) - s)), self:getWidth(), 2)
 	end
 end
 
@@ -57,4 +58,11 @@ function GridImage.setImageSize(self: GridImage, w: number, h: number)
 	self.imageHeight = h
 end
 
-return GridImage
+Class.define(GridImage, {
+	name = "mindustry.ui.GridImage",
+	kind = "class",
+	super = "arc.scene.Element",
+	opaque = true,
+})
+
+return table.freeze(GridImage) :: any
