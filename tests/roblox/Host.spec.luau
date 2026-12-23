@@ -610,6 +610,16 @@ local tests = {
 		player.assets:add({ ["cursor/drill"] = { image = "rbxassetid://5", width = 32, height = 32 } })
 		run(player, function()
 			assert.equal(table.concat(Core.graphics:getSafeInsets(), " "), "0 3 10 4")
+			-- A phone's points have 1.5 units, or more where fewer than 500 would be left of the height.
+			local function scale(height: number): number
+				player.camera.ViewportSize = Vector2.new(800, height)
+				return Core.graphics:phoneScale()
+			end
+			assert.near(scale(1024), 2 / 3, 1e-9)
+			assert.near(scale(390), 2 / 3, 1e-9)
+			assert.near(scale(314), 0.6, 1e-9)
+			-- One too small for that isn't made unreadable.
+			assert.equal(scale(200), 0.5)
 			local drill = Core.graphics:newCursorString("drill", 1)
 			Core.graphics:cursor(drill)
 			assert.equal(player.uis.MouseIcon, "rbxassetid://5")
