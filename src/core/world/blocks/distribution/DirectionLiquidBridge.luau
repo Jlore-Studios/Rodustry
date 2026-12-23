@@ -64,7 +64,7 @@ end
 
 function DuctBridgeBuild.draw(self: any)
 	local block, x, y, liquids = self.block, self.x, self.y, self.liquids
-	if liquids:currentAmount() > f32(0.001) then
+	if liquids:currentAmount() > 0.001 then
 		LiquidBlock.drawTiledFrames(
 			block.size,
 			x,

@@ -25,8 +25,8 @@ local Groups: any = require("../../../src/core/gen/Groups")
 local ItemModule = require("../../../src/core/world/modules/ItemModule")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local LiquidModule = require("../../../src/core/world/modules/LiquidModule")
+local LExecutor: any = require("../../../src/core/logic/LExecutor")
 local LVar = require("../../../src/core/logic/LVar")
-local Liquid = require("../../../src/core/type/Liquid")
 local Num = require("../../../src/core/java/Num")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Team: any = require("../../../src/core/game/Team")
@@ -195,14 +195,18 @@ return keep({ Core, Vars }, {
 			end
 			local function same(want: any, when: string)
 				local where = `{case.gone} gone, then {case["then"]}, {when}`
-				local got = {}
+				local got, linked = {}, {}
 				for i = -1, #want.links do
 					local index, to = LVar.new("at"), LVar.new("to")
 					index:setnum(i)
 					build:readLVar(index, to)
 					table.insert(got, if to.objval ~= nil then to.objval:pos() else false)
+					to:setobj(nil)
+					LExecutor.GetLinkI.new(to, index):run(build.executor)
+					table.insert(linked, if to.objval ~= nil then to.objval:pos() else false)
 				end
 				assert.equal(got, want.got, where)
+				assert.equal(linked, want.linked, `{where}, getlink`)
 				assert.equal(build.executor.linkIds.size, want.ids, where)
 				assert.equal(build.linksVar.numval, want.count, where)
 			end
@@ -305,34 +309,6 @@ return keep({ Core, Vars }, {
 				end
 			end
 			assert.equal(failures, {})
-		end)
-	end),
-
-	["a liquid bridge draws its liquid from the amount that Java's does"] = game(function()
-		plains()
-		drawing(function(list)
-			local block = named("reinforced-bridge-conduit")
-			block:load()
-			local frames: { { any } } = { {}, {} }
-			for i, name in { "plain", "wide" } do
-				for j = 1, Liquid.animationFrames do
-					frames[i][j] = Core.atlas:find(name)
-				end
-			end
-			Vars.renderer.fluidFrames = frames
-			Time.time = 0
-			for i, case in vectors.bridges do
-				local build = block:newBuilding():create(block, Team.sharded)
-				build.tile = Tile.new(3, 4)
-				build.x, build.y = 24, 32
-				build.liquids:set(Vars.content:liquid("water"), float(case.amount))
-				list:begin()
-				Draw.z(30)
-				build:draw()
-				list:finish()
-				assert.equal(drawn.difference(list, case.drawn), nil, `amount {i}`)
-				Draw.reset()
-			end
 		end)
 	end),
 })

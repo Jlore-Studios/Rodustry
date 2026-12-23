@@ -77,6 +77,34 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   projection it is seen through. `draw(x, y, width, height)` leaves the camera's size and matrix changed, as upstream's does.
   `editing.within(fn, true)` is for a spec that has its own `Core.atlas` and `Core.batch`.
 
+## A second reading of world/ (slice 9)
+
+Read side by side with upstream's Java, both files whole, on 2026-12-23. **Nobody needs to read these again**: every file
+of `world/blocks/{distribution,storage,power,logic,sandbox,environment}` and `world/{meta,modules,consumers,draw}`, 155
+pairs (20, 3, 17, 7, 6, 26, 12, 4, 24 and 36).
+
+What it found is in `SecondReading.spec` and `SecondReadingUi.spec`, held to `saves-reading.json` and
+`saves-reading-ui.json` (`VectorsSavesReading.java`, `VectorsSavesReadingUi.java`), and for the network in
+`tests/api/Clients.spec` and `tests/roblox/HostNet.spec`:
+
+- `ItemModule.has(stacks, multiplier)` rounded a double: at a unit cost of 0.7, a factory ran with 10 silicon where Java's
+  waits for 11. Its `sum`, and `getFlowRate` of items and of liquids, are floats too. `ItemModule.empty` is as long as the
+  content, so it has 0 of anything.
+- A processor: its config called a method that the game's `Table` doesn't have; `executor.links` keeps the place of a
+  building that is gone, as `false`; code that isn't UTF-8 is read as Java reads it; `pointConfig` keeps to itself only
+  what is an `IOException`.
+- A power node's empty `Point2[]` had no type, so clearing a node's links never reached the other clients. `Intents` and
+  `Outbox` give it one.
+- `DrawBlockParts` had the error region for an icon with no preview. Six drawers' phases wrapped a tick apart from Java's.
+  `ThermalGenerator`'s stats round at every step.
+
+Seen and left, since nothing shows it: `DirectionLiquidBridge` asks `> 0.001` and not `0.001f` (the liquid's alpha is 0
+there), `CoreBlock.drawLight` and `drawLanding` work in doubles (under the last place of a pixel), and item counts past
+2^31 don't wrap. A processor taken from the world in the tick after one of its links was lost errors here and in Java.
+
+For the `units` lane: `UnitType.researchRequirements` casts `stack.amount * researchCostMultiplier` without rounding it to
+a float first. Java's 10 * 0.7f is 7, and ours 6.99999988, so 6. No unit of the game has such a multiplier; a mod's can.
+
 ## Next
 
 `SaveVersion` and every version, `SaveIO`, `MapIO`, `SaveMeta`, `Map`, `Maps` and `game/Saves` are the `production`

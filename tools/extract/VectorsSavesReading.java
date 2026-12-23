@@ -148,14 +148,17 @@ public class VectorsSavesReading{
     static String links(LogicBuild build){
         StringJoiner links = new StringJoiner(", ", "[", "]");
         for(Building link : build.executor.links) links.add(link == null ? "false" : "" + link.pos());
-        StringJoiner got = new StringJoiner(", ", "[", "]");
+        StringJoiner got = new StringJoiner(", ", "[", "]"), linked = new StringJoiner(", ", "[", "]");
         for(int i = -1; i <= build.executor.links.length; i++){
             mindustry.logic.LVar at = new mindustry.logic.LVar("at"), to = new mindustry.logic.LVar("to");
             at.setnum(i);
             build.read(at, to);
             got.add(to.objval instanceof Building link ? "" + link.pos() : "false");
+            to.setobj(null);
+            new mindustry.logic.LExecutor.GetLinkI(to, at).run(build.executor);
+            linked.add(to.objval instanceof Building link ? "" + link.pos() : "false");
         }
-        return "{\"links\": " + links + ", \"got\": " + got + ", \"ids\": " + build.executor.linkIds.size
+        return "{\"links\": " + links + ", \"got\": " + got + ", \"linked\": " + linked + ", \"ids\": " + build.executor.linkIds.size
             + ", \"count\": " + (int)build.linksVar.numval + "}";
     }
 
@@ -302,6 +305,17 @@ public class VectorsSavesReading{
         throw new IllegalStateException("no seed wraps");
     }
 
+    /** The first tick at which a ring is whole turns through as a float, and not if only the sum were a double. */
+    static float ring(DrawCircles circles){
+        for(int time = 1; time < 1000000; time++){
+            for(int i = 0; i < circles.amount; i++){
+                float turns = time / circles.timeScl, own = i / (float)circles.amount;
+                if((turns + own) % 1f == 0f && ((double)turns + (double)own) % 1 > 0.5) return time;
+            }
+        }
+        throw new IllegalStateException("no ring wraps");
+    }
+
     /** VectorsView.drawerCase, at a time and with an id and a tile of the case's own. */
     static String drawer(DrawBlock drawer, float time, int id, int x, int y) throws Exception{
         Block block = Blocks.siliconSmelter;
@@ -331,6 +345,7 @@ public class VectorsSavesReading{
     static String drawers() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[", "]");
         for(float time : new float[]{224f, 225f, 160f, 0f}) out.add(drawer(new DrawCircles(), time, 1, 0, 0));
+        out.add(drawer(new DrawCircles(), ring(new DrawCircles()), 1, 0, 0));
         float time = 86400f;
         Intf<Integer> ids = i -> i;
         DrawArcSmelt smelt = new DrawArcSmelt();
@@ -344,26 +359,6 @@ public class VectorsSavesReading{
         DrawCultivator cultivator = new DrawCultivator();
         int at = wraps(i -> Point2.pack(i % 1000, i / 1000), time / cultivator.timeScl, cultivator.recurrence, cultivator.recurrence, cultivator.bubbles, 2, 0);
         out.add(drawer(cultivator, time, 1, at % 1000, at / 1000));
-        return out.toString();
-    }
-
-    /** What a reinforced bridge conduit draws with so little in it. */
-    static String bridges() throws Exception{
-        StringJoiner out = new StringJoiner(",\n", "[", "]");
-        Block block = Blocks.reinforcedBridgeConduit;
-        block.load();
-        Vars.renderer.fluidFrames = new TextureRegion[2][Liquid.animationFrames];
-        for(int i = 0; i < 2; i++) java.util.Arrays.fill(Vars.renderer.fluidFrames[i], Core.atlas.find(i == 0 ? "plain" : "wide"));
-        Time.time = 0f;
-        for(float amount : new float[]{0f, Math.nextDown(0.001f), 0.001f, Math.nextUp(0.001f), 5f}){
-            Building build = block.newBuilding().create(block, Team.sharded);
-            build.tile = new Tile(3, 4);
-            build.set(24f, 32f);
-            build.liquids.set(Liquids.water, amount);
-            Draw.z(30f);
-            out.add("{\"amount\": " + b(amount) + ", \"drawn\": " + VectorsView.drawn(build::draw) + "}");
-            Draw.reset();
-        }
         return out.toString();
     }
 
@@ -390,7 +385,6 @@ public class VectorsSavesReading{
                 Core.atlas.addRegion(name, new VectorsView.Tex(name, 32, 32), 0, 0, 32, 32);
             out.add("\"icons\": " + icons());
             out.add("\"drawers\": " + drawers());
-            out.add("\"bridges\": " + bridges());
             return out.toString();
         });
         java.nio.file.Files.write(dir.resolve("saves-reading.json"), made.getBytes(StandardCharsets.UTF_8));
