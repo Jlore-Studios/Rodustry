@@ -8,30 +8,35 @@
 -- does that here: it takes nothing from outside on trust, and copies what it keeps. Then the call runs as any client's
 -- does, through Remote.handleServer, where the game's own rules are.
 --
--- Not here: what a client's transport sends (ping, requestDebugStatus), the packets mods define, and adminRequest and
--- setPlayerTeamEditor, which are the host's to do. Not yet: requestAssets and requestWorld, for maps with files of their
--- own, menuBuilderChoose, and clientPlanSnapshot, which shows a player's plans to the others.
+-- Not here: what a client's transport sends (ping, requestDebugStatus), the packets mods define, and setPlayerTeamEditor,
+-- which is the host's to do. Not yet: requestAssets and requestWorld, for maps with files of their own.
 local BuildPlan = require("../core/entities/units/BuildPlan")
 local CallData = require("../core/gen/CallData")
 local ControlBlock = require("../core/world/blocks/ControlBlock")
 local ContentType = require("../core/ctype/ContentType")
 local EntityProcess = require("../core/entities/EntityProcess")
+local JavaEnum = require("../core/java/JavaEnum")
 local Groups: any = require("../core/gen/Groups")
 local Log = require("../core/arc/util/Log")
+local MenuResult = require("../core/ui/builder/MenuResult")
+local Packets: any = require("../core/net/Packets")
 local Plain = require("./Plain")
 local Point2 = require("../core/arc/math/geom/Point2")
 local Queue = require("../core/arc/struct/Queue")
 local Remote = require("../core/gen/Remote")
 local Rounds = require("./Rounds")
+local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
+local TypeIO: any = require("../core/io/TypeIO")
 local Vars: any = require("../core/Vars")
 
 local Intents = {}
 
 export type Intent = { type: string, [string]: any }
 
--- TypeIO's limits: the longest array and queue of plans it reads.
-local MAX_ARRAY, MAX_PLANS = 1000, 20
+-- TypeIO's limits: the longest array and queue of plans it reads. And as many plans as NetClient shows the others in one
+-- packet.
+local MAX_ARRAY, MAX_PLANS, MAX_SHOWN = 1000, 20, 75
 
 type Read = Plain.Read
 
@@ -92,10 +97,97 @@ local function plans(what: string, value: any): any
 	return queue
 end
 
+-- Plans that the player's team sees, and nobody builds. As in TypeIO.writeClientPlans, a config that isn't a number, a
+-- boolean or content stays out: so nothing here is a text that would need a filter.
+local function shownPlans(what: string, value: any): any
+	local out = TypeIO.ClientBuildPlans.new()
+	for i, one in list(what, value, MAX_SHOWN, plan) do
+		local kind = type(one.config)
+		if one.breaking then
+			refuse(`{what}[{i}] is no block to build`)
+		elseif kind == "string" or kind == "buffer" or (kind == "table" and one.config.getContentType == nil) then
+			refuse(`{what}[{i}].config is a number, true, false or content`)
+		end
+		out:add(one)
+	end
+	return if out.size > 0 then out else nil
+end
+
 local function ints(one: Read): Read
 	return function(what: string, value: any): any
 		return list(what, value, MAX_ARRAY, one)
 	end
+end
+
+local function playerOf(what: string, value: any): any
+	return Groups.player:getByID(int(what, value)) or refuse(`{what}: no player has this id`)
+end
+
+local function adminAction(what: string, value: any): any
+	for _, action in JavaEnum.values(Packets.AdminAction) do
+		if action.name == value then
+			return action
+		end
+	end
+	return refuse(`{what} is "kick", "ban", "trace", "wave" or "switchTeam"`)
+end
+
+local function teamOf(what: string, value: any): any
+	for _, team in Team.all do
+		if team.name == value then
+			return team
+		end
+	end
+	return refuse(`{what} is the name of a team`)
+end
+
+-- One of a long's halves.
+local function half(what: string, value: any): number
+	if type(value) ~= "number" or value % 1 ~= 0 or value < 0 or value > 4294967295 then
+		refuse(`{what} is a whole number from 0 to 2^32 - 1`)
+	end
+	return value
+end
+
+local MENU, VALUE = { token = true, result = true, values = true }, { id = true, value = true }
+
+-- What a player chose in a menu that the server built, and the values of what is in it. The limits are readMenuResult's.
+local function menuResult(what: string, value: any): any
+	local fields = table_(what, value, MENU)
+	local left = MenuResult.maxTotalStringLen
+	local function short(called: string, one: any, most: number): string
+		local length = utf8.len(text(called, one)) :: number
+		if length > most then
+			refuse(`{called} is a text of up to {most} letters`)
+		end
+		left -= length
+		if left < 0 then
+			refuse(`{what} has more than {MenuResult.maxTotalStringLen} letters`)
+		end
+		return one
+	end
+	local token = list(`{what}.token`, fields.token or { 0, 0 }, 2, half)
+	if #token ~= 2 then
+		refuse(`{what}.token is two numbers`)
+	end
+	local out: any = MenuResult.new(
+		if fields.result ~= nil then short(`{what}.result`, fields.result, MenuResult.maxResultLen) else nil
+	)
+	out.tokenHi, out.tokenLo = token[1], token[2]
+	list(`{what}.values`, fields.values or {}, MenuResult.maxTotalValues, function(called: string, one: any): any
+		local entry = table_(called, one, VALUE)
+		local id, kind = short(`{called}.id`, entry.id, MenuResult.maxValueLen), type(entry.value)
+		out.values:put(
+			id,
+			if kind == "boolean"
+				then entry.value
+				elseif kind == "string" then short(`{called}.value`, entry.value, MenuResult.maxValueLen)
+				elseif kind == "number" then float(`{called}.value`, entry.value)
+				else refuse(`{called}.value is a text, a number, true or false`)
+		)
+		return true
+	end)
+	return out
 end
 
 -- How each Java type is read.
@@ -103,10 +195,14 @@ local READS: { [string]: Read } = {
 	Block = block,
 	Building = building,
 	Item = Plain.item,
+	MenuResult = menuResult,
 	Object = config,
+	["Packets.AdminAction"] = adminAction,
+	Player = playerOf,
 	["Queue<BuildPlan>"] = plans,
 	String = text,
 	Tile = tile,
+	["TypeIO.ClientBuildPlans"] = shownPlans,
 	Unit = unit,
 	UnitCommand = Plain.command,
 	UnitStance = content(ContentType.unitStance, "a unit stance"),
@@ -146,7 +242,22 @@ local function carrier(fields: any, player: any)
 end
 
 local KINDS: { [string]: Kind } = {
+	adminRequest = {
+		optional = { params = true },
+		reads = { params = teamOf },
+		fill = function(fields: { [string]: any }, by: any)
+			-- The server only logs these.
+			if not by.admin then
+				refuse("the player is no admin")
+			elseif fields.other.admin and not rawequal(fields.other, by) then
+				refuse("the other is an admin too")
+			elseif (fields.action == Packets.AdminAction.switchTeam) ~= (fields.params ~= nil) then
+				refuse('params is for "switchTeam", the team')
+			end
+		end,
+	},
 	buildingControlSelect = { fill = alive, otherwise = "the player can't control this building" },
+	clientPlanSnapshot = { optional = { plans = true } },
 	clientSnapshot = {
 		optional = {
 			x = true,
@@ -224,6 +335,7 @@ local KINDS: { [string]: Kind } = {
 	},
 	deletePlans = { reads = { positions = ints(position) } },
 	dropItem = { fill = alive },
+	menuBuilderChoose = {},
 	menuChoose = {},
 	pingLocation = { optional = { text = true } },
 	requestBlockSnapshot = { reads = { pos = position } },
@@ -266,7 +378,10 @@ for name, kind in KINDS do
 	for _, param in CallData[name][1].params do
 		local java, field = string.match(param, "^(%S+) (%S+)$")
 		assert(java ~= nil and field ~= nil, param)
-		if java == "Player" or (kind.hidden ~= nil and kind.hidden[field]) then
+		-- Whoever asks isn't told: only adminRequest's other is.
+		if
+			(java == "Player" and string.sub(field, 1, 6) == "player") or (kind.hidden ~= nil and kind.hidden[field])
+		then
 			continue
 		end
 		local read = (if kind.reads ~= nil then kind.reads[field] else nil) or READS[java]

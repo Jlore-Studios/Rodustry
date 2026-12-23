@@ -456,6 +456,68 @@ return keep({ Core, Vars }, {
 		assert.equal(#world:players(), 1)
 	end),
 
+	["a client hears what its team plans to build, when that changes"] = closing(function()
+		local world = create()
+		for _, id in { "a", "b", "c" } do
+			world:join({ id = id, name = id, client = true, team = if id == "c" then "crux" else nil })
+			world:apply(id, { type = "connectConfirm" })
+		end
+		local function hears(id: string): { string }
+			local out = {}
+			for _, one in world:packets(id) do
+				local packet = Api.readPacket(one.data)
+				if packet.call == "clientPlanSnapshotReceived" then
+					packet:handled()
+					assert.truthy(one.reliable)
+					local plans = {}
+					for _, plan in packet.plans or {} do
+						table.insert(plans, `{plan.block.name} {plan.x}`)
+					end
+					table.insert(out, `{packet.player.name}: {table.concat(plans, ", ")}`)
+				end
+			end
+			return out
+		end
+		local function shows(group: number, plans: any)
+			assert.equal(
+				{ world:apply("a", { type = "clientPlanSnapshot", groupId = group, plans = plans }) },
+				{ true }
+			)
+		end
+		-- Nobody plans anything, and nobody hears of it.
+		world:step(120)
+		assert.equal(hears("b"), {})
+		shows(0, { { x = 20, y = 10, block = "router" } })
+		shows(0, { { x = 21, y = 10, block = "duo" } })
+		world:step(60)
+		assert.equal(hears("b"), { "a: router 20, duo 21" })
+		assert.equal(hears("a"), {})
+		assert.equal(hears("c"), {})
+		world:step(120)
+		assert.equal(hears("b"), {})
+		-- Whoever comes later hears of them too, and the others again after a while.
+		world:join({ id = "d", name = "d", client = true })
+		world:apply("d", { type = "connectConfirm" })
+		world:step(60)
+		assert.equal(hears("d"), { "a: router 20, duo 21" })
+		world:step(180)
+		assert.equal(hears("b"), { "a: router 20, duo 21" })
+		-- More than one packet of them.
+		local many = {}
+		for i = 1, 40 do
+			many[i] = { x = i, y = 20, block = "duo" }
+		end
+		shows(1, many)
+		shows(1, many)
+		world:step(60)
+		assert.equal(#hears("b"), 2)
+		shows(2, nil)
+		world:step(60)
+		assert.equal(hears("b"), { "a: " })
+		world:step(600)
+		assert.equal(hears("b"), {})
+	end),
+
 	["a client asks for a building, and answers a menu and a question"] = closing(function()
 		local world = create()
 		world:join({ id = "a", name = "Ana", client = true })
