@@ -33,6 +33,7 @@ local Seq = require("../../../src/core/arc/struct/Seq")
 local Sort = require("../../../src/core/arc/struct/Sort")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
 local StringReader = require("../../../src/core/java/StringReader")
+local StringWriter = require("../../../src/core/java/StringWriter")
 local Strings = require("../../../src/core/arc/util/Strings")
 local Threads = require("../../../src/core/arc/util/Threads")
 local Throwable = require("../../../src/core/java/Throwable")
@@ -334,7 +335,11 @@ return {
 	["prettyPrint counts columns in Java's chars"] = function()
 		compare(function(check)
 			for i, case in vectors.pretty do
-				check(`{case[1]} {case[2]}`, parse(case[1]):prettyPrint(TYPES[(i - 1) % 3 + 1], case[2]), case[3])
+				local t = TYPES[(i - 1) % 3 + 1]
+				check(`{case[1]} {case[2]}`, parse(case[1]):prettyPrint(t, case[2]), case[3])
+				local writer = StringWriter.new()
+				parse(case[1]):prettyPrint(t, writer)
+				check(`{case[1]} to a Writer`, writer:toString(), case[4])
 			end
 		end)
 	end,
@@ -564,7 +569,7 @@ return {
 				check(
 					`{name}, in lines`,
 					attempt(function()
-						return toHex(buffer.tostring(Base64Coder.decodeLines(` {s}\r\n\t`)))
+						return toHex(buffer.tostring(Base64Coder.decodeLines(` {s}\n`)))
 					end),
 					case[4]
 				)

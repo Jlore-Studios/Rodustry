@@ -242,21 +242,21 @@ function JavaString.fromBytes(raw: string): string
 	return table.concat(parts)
 end
 
--- The code point that the char at i is half of, and whether that char is its first half; the char alone if it is no half.
-local function pointAt(chars: buffer, i: number, count: number): (number, boolean)
+-- The code point that the char at i is half of, or the char alone if it is no half.
+local function pointAt(chars: buffer, i: number, count: number): number
 	local c = readu16(chars, 2 * i)
 	if c >= 0xdc00 and c < 0xe000 and i > 0 then
 		local high = readu16(chars, 2 * i - 2)
 		if high >= 0xd800 and high < 0xdc00 then
-			return 0x10000 + (high - 0xd800) * 0x400 + (c - 0xdc00), false
+			return 0x10000 + (high - 0xd800) * 0x400 + (c - 0xdc00)
 		end
 	elseif c >= 0xd800 and c < 0xdc00 and i + 1 < count then
 		local low = readu16(chars, 2 * i + 2)
 		if low >= 0xdc00 and low < 0xe000 then
-			return 0x10000 + (c - 0xd800) * 0x400 + (low - 0xdc00), true
+			return 0x10000 + (c - 0xd800) * 0x400 + (low - 0xdc00)
 		end
 	end
-	return c, false
+	return c
 end
 
 -- 0 if two code points' uppercases, or the lowercases of those, are the same, and else those lowercases' difference.
@@ -276,26 +276,20 @@ local function isLatin1(chars: buffer, count: number): boolean
 end
 
 -- Java's StringUTF16.compareToCI: chars, and where two differ, the code points they are part of, but their chars alone
--- beside a string of Latin-1.
+-- beside a string of Latin-1. (Java then steps past the second halves of two that match by their first, but no letter's two
+-- cases differ in that half.)
 local function compareIgnoringCase(ca: buffer, count: number, cb: buffer, other: number): number
-	local i, j = 0, 0
-	while i < count and j < other do
-		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * j)
+	for i = 0, math.min(count, other) - 1 do
+		local x, y = readu16(ca, 2 * i), readu16(cb, 2 * i)
 		if x ~= y and comparePoints(x, y) ~= 0 then
 			if isLatin1(ca, count) or isLatin1(cb, other) then
 				return comparePoints(x, y)
 			end
-			local px, wholeX = pointAt(ca, i, count)
-			local py, wholeY = pointAt(cb, j, other)
-			local difference = comparePoints(px, py)
+			local difference = comparePoints(pointAt(ca, i, count), pointAt(cb, i, other))
 			if difference ~= 0 then
 				return difference
 			end
-			i += if wholeX then 1 else 0
-			j += if wholeY then 1 else 0
 		end
-		i += 1
-		j += 1
 	end
 	return count - other
 end

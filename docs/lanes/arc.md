@@ -138,7 +138,7 @@ Decisions other lanes meet:
 
 ## The second reading (arc-19)
 
-Every file of `arc/struct`, `arc/math` (with `extensions/g3d`), `arc/util` and `arc/files` that has a module, read whole next
+Every file of `arc/struct`, `arc/math` (with `extensions/g3d`'s), `arc/util` and `arc/files` that has a module, read whole next
 to its Java, but `VectorTable`, whose numbers a script compared. Of the primitive `Seq`s, queues and maps, `LongSeq`,
 `ShortSeq`, `ByteSeq`, `FloatSeq`, `LongMap`, `LongQueue`, `IntFloatMap` and `ObjectFloatMap` were read as differences from a
 sibling read whole. What it found is held to `arcreading.json` (`tools/extract/VectorsArcReading.java`) by
@@ -156,8 +156,8 @@ number for an int, so a double or a long for a writer with `quoteLongValues` goe
 
 ## Next
 
-The second reading of `src/core/arc/{struct,math,util,files}` next to the Java (docs/LANES.md). Every dialog given to this
-lane is in. `LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
+Nothing is given to this lane now. Every dialog given to it is in, and the second reading is done.
+`LaunchLoadoutDialog` (`game`) can use `SchematicImage` now.
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).

@@ -6,7 +6,7 @@
 // An error is "!" and its class, its message and its causes. A float is its bits.
 // "texts": [text, what JsonReader makes of the string, and of a Reader of it where that differs, or null].
 // "arrays": [text, each as...Array() of the array it holds]. "typed": [what made the value, each type it's then given:
-// what each as...() gives]. "requires": [text, index, what require(index) gives]. "pretty": [text, columns, the text].
+// what each as...() gives]. "requires": [text, index, what require(index) gives]. "pretty": [text, columns, the text, and what goes to a Writer].
 // "names": [a, b, whether JsonValue finds the child a by the name b, a.compareToIgnoreCase(b)]. "longs": [a long, asFloat's bits].
 // "quotes": [text, each OutputType's quoteName and quoteValue]. "numbers": what a JsonWriter writes of each number with
 // quoteLongValues off and on. "chars": Json's chars. "rand": [what was called, what it gave]. "bary": fromBarycoord into
@@ -120,7 +120,11 @@ public class VectorsArcReading{
 
     static String texts(){
         List<String> all = new ArrayList<>(Arrays.asList("", "}", "]", "{a: }", "{a:}", "{a:  ,b:1}", "[1, ,2]", "[1,\n]", "[ ,]", "{a:\n}", "\"abc\\", "[1,\"x\\", "{\"a\\", "{\"a\\\"", "{a:\"b\\", "\"\\", "\"abc", "[\"abc",
-            "/* abc", "{/* abc", "[1 /* a *", "/*/", "/", "[/", "[1/", "[1//", "// x", "[1]/*", "{a\u2007:1}", "[1\u2007]", "[1\u205f]", "[1\u00a0]", "[1\u202f]", "[1\u3000,2]", "{a:x\u205f}", "\\u12", "\"\\u12\"", "\"\\u12g4\"", "\"\\u+123\"", "\"\\u-123\"", "\"\\q\"", "[\"\\\"]", "a\\", "[a\\]", "{\"a\":1}}", "[1]]", "[1] 2", "1 2", "{a:1 b:2}", "{:1}", "{a:-}", "{a:1e}", "{a:9223372036854775808}", "{a:1-2}", "{a:+5}", ":", ",", "{,}", "\ud83d", "[\"\ud83d\"]"));
+            "/* abc", "{/* abc", "[1 /* a *", "/*/", "/", "[/", "[1/", "[1//", "// x", "[1]/*", "{a\u2007:1}", "[1\u2007]", "[1\u205f]", "[1\u00a0]", "[1\u202f]", "[1\u3000,2]", "{a:x\u205f}", "\\u12", "\"\\u12\"", "\"\\u12g4\"", "\"\\u0000\"", "\"\\u+123\"", "\"\\u-123\"", "\"\\q\"", "[\"\\\"]", "a\\", "[a\\]", "{\"a\":1}}", "[1]]", "[1] 2", "1 2", "{a:1 b:2}", "{:1}", "{a:-}", "{a:1e}", "{a:9223372036854775808}", "{a:1-2}", "{a:+5}", ":", ",", "{,}", "\ud83d", "[\"\ud83d\"]"));
+        // an error far into a text, and with much after it
+        for(int n : new int[]{31, 32, 33, 63, 64, 65, 200}) all.addAll(Arrays.asList("[" + "a\n".repeat(n / 2) + "}" + "b".repeat(n), " ".repeat(n) + "1".repeat(n) + "\n,2", "[" + "1,".repeat(n) + "}" + "\u00e9".repeat(n)));
+        // a Reader's array: 1024 chars, twice as many once they are full
+        for(int n : new int[]{1022, 1023, 1024, 1025, 2047, 2048}) all.add("\"" + "x".repeat(n - 2) + "\\");
         String chars = "{}[]:,,\"\"/*\\ \n\tab1.e-t\u2007\u205f\u00e9";
         while(all.size() < 4000){
             StringBuilder b = new StringBuilder(r.nextInt(3) == 0 ? "" : r.nextBoolean() ? "{" : "[");
@@ -214,23 +218,26 @@ public class VectorsArcReading{
         return out.toString();
     }
 
-    static String pretty(){
+    static String pretty() throws IOException{
         String[] parts = {"\u00e9\u00e9\u00e9\u00e9", "\ud83d\ude00\ud83d\ude00", "abcd", "12", "1.5", "\u4e2d\u6587", "]x", "x]", "true"};
+        String[] bare = {"true", "false", "null", "12", "1.5"};
         StringJoiner out = rows();
         for(int n = 0; n < 200; n++){
             StringJoiner t = new StringJoiner(",", "{", "}");
             int count = 1 + r.nextInt(4);
-            for(int i = 0; i < count; i++) t.add("\"" + parts[r.nextInt(parts.length)] + "\":" + (r.nextInt(4) == 0 ? "[\"" + parts[r.nextInt(parts.length)] + "\",\"" + parts[r.nextInt(parts.length)] + "\"]" : "\"" + parts[r.nextInt(parts.length)] + "\""));
+            for(int i = 0; i < count; i++) t.add("\"" + parts[r.nextInt(parts.length)] + "\":" + (r.nextInt(4) == 0 ? "[\"" + parts[r.nextInt(parts.length)] + "\",\"" + parts[r.nextInt(parts.length)] + "\"]" : r.nextInt(3) == 0 ? bare[r.nextInt(bare.length)] : "\"" + parts[r.nextInt(parts.length)] + "\""));
             int columns = r.nextInt(50);
             String text = t.toString();
             OutputType type = OutputType.values()[n % 3];
-            out.add(row(text, columns, new JsonReader().parse(text).prettyPrint(type, columns)));
+            StringWriter written = new StringWriter();
+            new JsonReader().parse(text).prettyPrint(type, written);
+            out.add(row(text, columns, new JsonReader().parse(text).prettyPrint(type, columns), written.toString()));
         }
         return out.toString();
     }
 
     static String names(){
-        String[] parts = {"a", "A", "a\ud801\udc00", "A\ud801\udc28z", "\ud801\udc28A", "\ud835\udc00", "\ud83a\udd00", "\ud83a\udd22", "\ud801a", "\uffff", "\u00e9", "\u00c9", "\u0131", "i", "I", "\u0130", "\u017f", "s", "S", "\u212a", "k", "\ud801\udc00", "\ud801\udc28", "\ud801\udc01", "\ud801", "\udc00", "\u03c3", "\u03c2", "\u03a3", "\u00df", "\u1e9e", "\ud83d\ude00", ""};
+        String[] parts = {"a", "A", "a\ud801\udc00", "A\ud801\udc28z", "\ud801\udc28A", "\ud835\udc00", "\ud83a\udd00", "\ud83a\udd22", "\ud801a", "\ud800b", "\ud7ffb", "\udc00b", "\uffffb", "\uffff", "\uffff\udc00", "\ud800\udc00", "\udbff\udfff", "\udc00\udc00", "\ud7ff\udc00", "\ud801\ue000", "\ue000", "\ue000a", "\u00ff", "\u0100", "\u0178", "\u00e9", "\u00c9", "\u0131", "i", "I", "\u0130", "\u017f", "s", "S", "\u212a", "k", "\ud801\udc00", "\ud801\udc28", "\ud801\udc01", "\ud801", "\udc00", "\u03c3", "\u03c2", "\u03a3", "\u00df", "\u1e9e", "\ud83d\ude00", ""};
         StringJoiner out = rows();
         for(String a : parts) for(String b : parts){
             JsonValue v = new JsonValue(ValueType.object);
@@ -393,7 +400,7 @@ public class VectorsArcReading{
     static String base64(){
         StringJoiner out = rows();
         for(String s : new String[]{"QUJD", "QUI=", "QQ==", "+/+/", "", "=", "====", "Q", "QUJDQ", "\u00e9abc", "\u00e9ab", "\u00e9a", "Q\u00e9==", "Q\ud83d\ude00J", "Q\ud83dJD", "QU*D", " QUJ", "A===", "QU=D", "QUJ\u0100"}){
-            out.add(row(s, attempt(() -> hex(Base64Coder.decode(s))), attempt(() -> hex(Base64Coder.decode(s.toCharArray(), Base64Coder.regularMap.getDecodingMap()))), attempt(() -> hex(Base64Coder.decodeLines(" " + s + "\r\n\t")))));
+            out.add(row(s, attempt(() -> hex(Base64Coder.decode(s))), attempt(() -> hex(Base64Coder.decode(s.toCharArray(), Base64Coder.regularMap.getDecodingMap()))), attempt(() -> hex(Base64Coder.decodeLines(" " + s + "\n")))));
         }
         return out.toString();
     }

@@ -93,6 +93,10 @@ return {
 		local ok4, err4 = pcall(parse, "}")
 		assert.equal(ok4, false)
 		assert.equal(err4, "StringIndexOutOfBoundsException: Range [0, 0 + -1) out of bounds for length 1")
+		-- A cause is an exception to ask, not a text.
+		local ok5, err5 = pcall(parse, "[1]/*")
+		assert.equal(ok5, false)
+		assert.equal((err5 :: any):getCause():getMessage(), "Index 6 out of bounds for length 5")
 	end,
 
 	["the rules text reads as Java's JsonReader wrote it"] = function()
