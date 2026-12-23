@@ -89,9 +89,9 @@ public class VectorsUnitsStats{
                         @Override public boolean hasEmoji(){ return true; }
                         @Override public String emoji(){ return "<U>"; }
                     };
-                    String abilities = abilities(), weapons = weapons();
+                    String abilities = abilities(), weapons = weapons(), splashes = splashes();
                     java.nio.file.Files.write(dir.resolve("units-stats.json"), ("{\"bundles\": " + texts + ",\n\"types\": [\n" + types
-                        + "\n],\n\"abilities\": [\n" + abilities + "\n],\n\"weapons\": [\n" + weapons + "\n]}\n").getBytes(StandardCharsets.UTF_8));
+                        + "\n],\n\"abilities\": [\n" + abilities + "\n],\n\"weapons\": [\n" + weapons + "\n],\n\"splashes\": [\n" + splashes + "\n]}\n").getBytes(StandardCharsets.UTF_8));
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -292,6 +292,28 @@ public class VectorsUnitsStats{
         return out.toString();
     }
 
+    static String splash(UnitType type){
+        type.checkStats();
+        for(var cat : type.stats.toMap().values()){
+            var values = cat.get(Stat.legSplashDamage);
+            if(values != null) return told(t -> values.first().display(t));
+        }
+        return "null";
+    }
+
+    // The content's own splashes are round numbers.
+    static String splashes() throws Exception{
+        StringJoiner out = new StringJoiner(",\n");
+        for(int i = 0; i < 20; i++){
+            StringJoiner fields = new StringJoiner(", ", "{", "}");
+            fields.add(set(UnitTypes.toxopid, "legSplashDamage", UnitType.class));
+            fields.add(set(UnitTypes.toxopid, "legSplashRange", UnitType.class));
+            int b = bundle(i);
+            out.add("{\"bundle\": " + b + ", \"fields\": " + fields + ", \"told\": " + splash(UnitTypes.toxopid) + "}");
+        }
+        return out.toString();
+    }
+
     static String types(){
         StringJoiner out = new StringJoiner(",\n");
         int i = 0;
@@ -300,12 +322,7 @@ public class VectorsUnitsStats{
             StringJoiner abilities = new StringJoiner(", ", "[", "]"), weapons = new StringJoiner(", ", "[", "]");
             for(Ability a : type.abilities) abilities.add("{\"name\": " + quote(a.localized()) + ", \"told\": " + told(a::addStats) + "}");
             for(Weapon w : type.weapons) weapons.add(told(t -> w.addStats(type, t)));
-            type.checkStats();
-            String splash = "null";
-            for(var cat : type.stats.toMap().values()){
-                var values = cat.get(Stat.legSplashDamage);
-                if(values != null) splash = told(t -> values.first().display(t));
-            }
+            String splash = splash(type);
             out.add("{\"type\": " + quote(type.name) + ", \"bundle\": " + b + ", \"abilities\": " + abilities + ", \"weapons\": " + weapons + ", \"splash\": " + splash + "}");
         }
         return out.toString();

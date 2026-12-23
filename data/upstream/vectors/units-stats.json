@@ -551,4 +551,26 @@
 {"kind": "Weapon", "bundle": 1, "fields": {"inaccuracy": {"f": 1065353216}, "reload": {"f": 1136490491}, "alwaysContinuous": {"b": false}, "mirror": {"b": false}}, "continuous": false, "shoot": {"shots": {"i": 5}}, "bullet": {"killShooter": {"b": true}}, "told": ["row", "+[lightgray]Stat inaccuracy: [white]1 ???unit.degrees???", "ammo"]},
 {"kind": "PointDefenseWeapon", "bundle": 1, "fields": {"inaccuracy": {"f": 1015601133}, "reload": {"f": 1057928262}, "alwaysContinuous": {"b": true}, "mirror": {"b": false}}, "continuous": false, "shoot": {"shots": {"i": 2511}}, "bullet": {"killShooter": {"b": true}}, "told": ["+[stat]Point Defense", "row", "+[lightgray]Stat inaccuracy: [white]0 ???unit.degrees???", "ammo"]},
 {"kind": "RepairBeamWeapon", "bundle": 1, "fields": {"inaccuracy": {"f": 0}, "reload": {"f": 1059060893}, "alwaysContinuous": {"b": true}, "mirror": {"b": true}, "repairSpeed": {"f": 996743615}}, "continuous": true, "shoot": {"shots": {"i": 4}}, "bullet": {"killShooter": {"b": false}}, "told": ["row", "+[lightgray]???stat.repairspeed???: 2x [white]0 unit perSecond"]}
+],
+"splashes": [
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 1065353216}, "legSplashRange": {"f": 0}}, "told": null},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 0}, "legSplashRange": {"f": 1065353216}}, "told": null},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 1164132524}, "legSplashRange": {"f": 0}}, "told": null},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1065353216}, "legSplashRange": {"f": 1073859591}}, "told": ["+[white]1[lightgray] area ~ [white]0.25[lightgray] tiles unit perLeg"]},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 1125307756}, "legSplashRange": {"f": 1075438800}}, "told": ["+[white]146.83[lightgray] area ~ [white]0.3[lightgray] tiles unit perLeg"]},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1065353216}, "legSplashRange": {"f": 1007852399}}, "told": ["+[white]1[lightgray] area ~ [white]0[lightgray] tiles unit perLeg"]},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 1150165246}, "legSplashRange": {"f": 1151643723}}, "told": ["+[white]1137.03[lightgray] area ~ [white]164.68[lightgray] tiles unit perLeg"]},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1076410120}, "legSplashRange": {"f": 1159236452}}, "told": ["+[white]2.63[lightgray] area ~ [white]305.07[lightgray] tiles unit perLeg"]},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 1157725141}, "legSplashRange": {"f": 1065353216}}, "told": ["+[white]2071.73[lightgray] area ~ [white]0.12[lightgray] tiles unit perLeg"]},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1126222008}, "legSplashRange": {"f": 1065353216}}, "told": ["+[white]160.78[lightgray] area ~ [white]0.12[lightgray] tiles unit perLeg"]},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 0}, "legSplashRange": {"f": 1077282476}}, "told": null},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1063580440}, "legSplashRange": {"f": 1158793623}}, "told": ["+[white]0.89[lightgray] area ~ [white]291.57[lightgray] tiles unit perLeg"]},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 1149312310}, "legSplashRange": {"f": 1164308610}}, "told": ["+[white]1032.91[lightgray] area ~ [white]459.87[lightgray] tiles unit perLeg"]},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1069353840}, "legSplashRange": {"f": 1057840938}}, "told": ["+[white]1.47[lightgray] area ~ [white]0.06[lightgray] tiles unit perLeg"]},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 981112562}, "legSplashRange": {"f": 1162618507}}, "told": ["+[white]0[lightgray] area ~ [white]408.3[lightgray] tiles unit perLeg"]},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1075970512}, "legSplashRange": {"f": 0}}, "told": null},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 1016735887}, "legSplashRange": {"f": 1076802730}}, "told": ["+[white]0.01[lightgray] area ~ [white]0.34[lightgray] tiles unit perLeg"]},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1067694714}, "legSplashRange": {"f": 1065353216}}, "told": ["+[white]1.27[lightgray] area ~ [white]0.12[lightgray] tiles unit perLeg"]},
+{"bundle": 0, "fields": {"legSplashDamage": {"f": 0}, "legSplashRange": {"f": 1137071719}}, "told": null},
+{"bundle": 1, "fields": {"legSplashDamage": {"f": 1150174743}, "legSplashRange": {"f": 1065353216}}, "told": ["+[white]1138.18[lightgray] area ~ [white]0.12[lightgray] tiles unit perLeg"]}
 ]}

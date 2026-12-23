@@ -96,6 +96,25 @@ local function told(show: (any) -> ()): { string }
 	return log
 end
 
+-- What a type's leg splash tells, if it has the stat.
+local function splashOf(type_: any): { string }?
+	type_:checkStats()
+	for _, category in type_.stats:toMap():values() do
+		local values = category:get(Stat.legSplashDamage)
+		if values ~= nil then
+			return told(function(t)
+				local show = values:first()
+				if type(show) == "function" then
+					show(t)
+				else
+					show:display(t)
+				end
+			end)
+		end
+	end
+	return nil
+end
+
 local bundles: { any } = {}
 for i, texts in vectors.bundles do
 	-- with the formatter of a bundle that is read from a file, as Java's are
@@ -220,25 +239,23 @@ return {
 					`{case.type}, weapon {i}`
 				)
 			end
-			type_:checkStats()
-			local splash = nil
-			for _, category in type_.stats:toMap():values() do
-				local values = category:get(Stat.legSplashDamage)
-				if values ~= nil then
-					splash = told(function(t)
-						local show = values:first()
-						if type(show) == "function" then
-							show(t)
-						else
-							show:display(t)
-						end
-					end)
-					splashes += 1
-				end
+			local splash = splashOf(type_)
+			if splash ~= nil then
+				splashes += 1
 			end
 			assert.equal(splash, case.splash, case.type)
 		end
 		assert.truthy(splashes > 0)
+
+		-- The content's own splashes are round numbers: these aren't.
+		local toxopid = Vars.content:unit("toxopid")
+		local damage, range = toxopid.legSplashDamage, toxopid.legSplashRange
+		for i, case in vectors.splashes do
+			Core.bundle = bundles[case.bundle + 1]
+			set(toxopid, case.fields)
+			assert.equal(splashOf(toxopid), case.told, `splash {i}`)
+		end
+		toxopid.legSplashDamage, toxopid.legSplashRange = damage, range
 	end),
 
 	["a status shows its tooltip, and an ability's panel waits for the styles"] = withStats(function()
