@@ -15,6 +15,7 @@ local KeptFiles = require("../../roblox/shared/KeptFiles")
 local place = require("./place")
 local rounds = require("../../roblox/server/Rounds")
 local Team = require("../../src/core/game/Team") :: any
+local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 type Fired = { remote: string, args: { any } }
@@ -135,6 +136,19 @@ tests["from the menu into the server's world, and out again"] = function()
 		player.remotes.Events:fire("textRefused", "other")
 		shown.frame(5)
 		assert.truthy(shown.reads("Thistextwasn'ttaken:other"))
+
+		-- What a processor prints on a message is there once the server says what Ana may see of it.
+		local asked: { string } = {}
+		player.world.replicated.RodustryPrinted = {
+			InvokeServer = function(_self: any, text: string): string
+				table.insert(asked, text)
+				return "the filter's"
+			end,
+		}
+		assert.equal(UI.shown("a word"), "the filter's")
+		assert.equal(UI.shown("a word"), "the filter's")
+		assert.equal(asked, { "a word" })
+		assert.equal(UI.shown("12 / 50"), "12 / 50")
 
 		-- Out to the menu. What is still on its way isn't for the menu.
 		Vars.ui.paused:runExitSave()

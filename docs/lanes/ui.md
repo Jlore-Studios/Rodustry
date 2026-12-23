@@ -283,6 +283,14 @@ See [LANES.md](../LANES.md).
   - The sprites stay in `ReplicatedStorage.RodustryImages`, for every client, and `Packs` adds to them. As a pack of the
     server's they would come after the menu is up.
 
+- Slice 21, `lane/ui-22-printed` (on slice 20): what a processor prints shows once Roblox's filter has seen it.
+  - `UI.printed` is a host's to set: what this player may see of a text. A message block and a display's `draw print` show
+    `UI.shown(text)`. On Roblox that is `client/Printed`, which asks the server. A message left as it was shown isn't
+    written over.
+  - Not covered: letters drawn one at a time (each alone passes any filter), and the texts of a world processor
+    (`setmarker`, `message`), which only a map's maker can place.
+  - Files of other lanes: `MessageBlock` and `LExecutor` (`systems`).
+
 ## Trying it in Studio
 
 Once, on a computer with this repository, JDK 21, Roblox Studio, and an account that may edit the place:
@@ -308,9 +316,8 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. The text of message blocks and displays through `client/Printed`.
-2. `SchematicsDialog` in `UI.init`, once `arc` has it. `LaunchLoadoutDialog` and `UIInit.spec`'s `ABSENT` follow.
-3. Whatever the first try in Studio shows.
+1. `SchematicsDialog` in `UI.init`, once `arc` has it. `LaunchLoadoutDialog` and `UIInit.spec`'s `ABSENT` follow.
+2. Whatever the first try in Studio shows.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as

@@ -1043,6 +1043,11 @@ function DrawI.run(self: any, exec: LExecutor)
 		exec.graphicsBuffer:add(DisplayCmd.get(LogicDisplay.commandColor, pack(r), pack(g), pack(b), pack(a), 0, 0))
 	elseif type == LogicDisplay.commandPrint then
 		local str = exec.textBuffer
+		if UI.printed ~= nil then
+			local text = UI.shown(str:toString())
+			str = StringBuilder.new()
+			str:append(text)
+		end
 		local length = str:length()
 
 		if length > 0 then
@@ -1099,9 +1104,8 @@ function DrawI.run(self: any, exec: LExecutor)
 					break
 				end
 			end
-
-			exec.textBuffer:setLength(0)
 		end
+		exec.textBuffer:setLength(0)
 	else
 		local num1, num4 = packSign(self.p1:numi()), packSign(self.p4:numi())
 		local xval, yval = packSign(self.x:numi()), packSign(self.y:numi())

@@ -24,6 +24,7 @@ local LogicOp = require("../../../src/core/logic/LogicOp")
 local Long = require("../../../src/core/java/Long")
 local LVar = require("../../../src/core/logic/LVar")
 local Team = require("../../../src/core/game/Team")
+local UI = require("../../../src/core/core/UI") :: any
 local Vars = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
 
@@ -524,6 +525,25 @@ return keep({}, {
 			local logic = Fonts.logic
 			Fonts.logic = gamefonts.font("logic", gamefonts.world())
 			exec:runOnce()
+			-- A host may show less of a text, or nothing yet.
+			local filtered: any = LExecutor.new()
+			filtered.privileged = true
+			filtered:load(LAssembler.assemble('print "xy"\ndraw print 0 0 @center 0 0 0', true))
+			local asked: { string } = {}
+			for _, answer in { "", "##" } do
+				UI.printed = function(text: string): string
+					table.insert(asked, text)
+					return answer
+				end
+				filtered.counter.numval = 0
+				filtered:runOnce()
+				filtered:runOnce()
+			end
+			UI.printed = nil
+			assert.equal(asked, { "xy", "xy" })
+			assert.equal(filtered.textBuffer:length(), 0)
+			assert.equal(filtered.graphicsBuffer.size, 2)
+			assert.equal(DisplayCmd.p1(filtered.graphicsBuffer:get(1)), string.byte("#"))
 			Fonts.logic = logic
 			vars.headless = true
 			assert.equal(exec.graphicsBuffer.size, 1)

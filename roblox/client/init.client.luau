@@ -20,6 +20,7 @@ local Launcher = require("@self/Launcher")
 local Link = require("@self/Link")
 local Notices = require("@self/Notices")
 local Packs = require("@self/Packs")
+local Printed = require("@self/Printed")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
@@ -28,6 +29,7 @@ local Stage = require("@self/Stage")
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
+local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -82,6 +84,11 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 files.close()
+-- What a processor prints is only shown once Roblox's filter has seen it.
+local printed = Printed.new(os.clock, task.spawn)
+UI.printed = function(text: string): string
+	return printed:get(text)
+end
 
 local provider: HostNet.HostNet
 local link = Link.new(function(packet: buffer)
