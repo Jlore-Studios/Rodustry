@@ -595,10 +595,31 @@ return keep({ Core, Vars }, {
 				frame()
 				assert.equal(#handled, count)
 				assert.equal(problems, {})
-				-- One that is cut off is.
+				-- One that is cut off is, and so is one of nothing.
 				it.client:receive(buffer.fromstring("\255\0"))
+				it.client:receive(buffer.create(0))
 				frame()
-				assert.equal(problems, { "mismatch" })
+				assert.equal(problems, { "mismatch", "mismatch" })
+				frame()
+
+				-- Those that come together are told of together, and what is no snapshot of changes isn't told of.
+				local told = #it.sent
+				play(36)
+				assert.equal(#posted, 4)
+				frame()
+				frame()
+				assert.equal(#it.sent, told + 1)
+				it.client:receive(PacketCodec.write({ call = "worldDataBegin" }))
+				assert.equal(#posted, 1)
+				frame()
+				-- A new connection has a reader of its own, and says what comes even if the last one was about to.
+				play(12)
+				assert.equal(#posted, 2)
+				it.client:disconnectClient()
+				it.client:connectClient("here", 1, function() end)
+				table.clear(posted)
+				play(12)
+				assert.equal(#posted, 2)
 			end)
 			Vars.net, Core.app = server, app
 			if not ok then
