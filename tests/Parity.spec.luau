@@ -9,6 +9,7 @@
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local Vars = require("../src/core/Vars")
 local assert = require("./assert")
 local coverage = require("../tools/parity/coverage")
 local digest = require("../tools/parity/digest")
@@ -196,6 +197,18 @@ return {
 			{ "s" }
 		)
 		assert.equal(report({ sample(0, 9, 0), sample(1, 8, 1), sample(2, 7, 2) }, {}).blocks.ItemTurret, {})
+	end,
+
+	["a run leaves no world behind, however it ends"] = function()
+		local before = Vars.world
+		lib.run("s", SCENARIO)
+		assert.truthy(rawequal(Vars.world, before), "after a run")
+		local broken: any = table.clone(SCENARIO)
+		broken.rules = { noSuchRule = 1 }
+		assert.errors(function()
+			lib.run("s", broken)
+		end, "noSuchRule")
+		assert.truthy(rawequal(Vars.world, before), "after a run that errors")
 	end,
 
 	["every block class and AI type has a scenario that moves it"] = function()
