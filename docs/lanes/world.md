@@ -26,18 +26,18 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   `ContentInitEvent`, `load`, and what a method raises; `World.filterContext`; a building's name and cursor; `Build`,
   which is complete. `VectorsWorldMaps.java` writes Java's constants, 36 maps loaded through every filter, and what 36
   buildings show.
+- Slice 7 (`lane/world-07-colors`): `ContentLoader.loadColors`, and `Vars.loadSettings`, `loadLogger` and
+  `loadFileLogger`, held to Java by `world-launch.json`. The world replays run on the real `Logic`.
 
 ## Next
 
 1. `World.loadSector` and `setSectorRules`, once `Map` and `SaveIO` are in (`lane/production-06-saves`, which has
    `loadMap` already).
-2. What waits for the ui lane's `Bar`, `Styles` and `Fonts`: `BuildingComp`'s `display`, `displayConsumption`,
-   `displayBars` and `drawDisabled`, `Tile.display`, `Block.drawPlaceText` and the bars' contents, and
-   `ItemSelection.buildTable`.
-3. `ContentLoader.loadColors`, which needs only the view lane's `Pixmap` now. `Vars.loadSettings`, the loggers and the
-   locales.
-4. `tests/worldreplay.luau` stands in for two of `Logic`'s listeners (`listenAsLogic`), and `world-ruin.json` compares
-   what an explosion set to run only when each is due. `Logic`, lightning and flying bullets are in: use them.
+2. The tables a player is shown (slice 8), now that `Bar`, `Styles` and `Fonts` are in: `BuildingComp`'s `display` and
+   `displayConsumption`, `Tile.display`, the bars' contents in `Block`, and the consumers' `build`.
+   `lane/payloads-08-menus` has `ItemSelection.buildTable` and `BuildingComp.deselect`.
+3. `Vars.locales`, once the ui lane has `LanguageDialog`'s names; `emptyMap` and `becontrol`, once their classes are
+   in.
 
 ## Decisions
 
@@ -63,6 +63,7 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   content's.
 - `Vars.init()` finds its directories in the settings' data directory. A host without settings, or without `Core.files`,
   has only the ones made anywhere (`maps/`, `previews/`, `saves/`, `assetCache`).
+- `Vars.loadLogger` prints with Luau's `print`, as `Log`'s own handler does.
 - `Vars.player` is read as the entities lane's Player will be: `team` is its field.
 
 ## Needs

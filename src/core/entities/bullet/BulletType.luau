@@ -16,12 +16,12 @@
 --   - Java's (int) cast of a float is Num.toInt, Math.max of floats Num.max, and every float step of calculateRange
 --     and init Num.f32.
 --   - unitSort is a function, which the dump only marks as one: titan's bullets get theirs in Blocks.sorts.
---
--- What heals or burns the buildings around a hit errors in a game without a Vars.indexer, which Vars.initWorld() makes.
 local Angles = require("../../arc/math/Angles")
+local Call = require("../../gen/Call")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
 local ContentType = require("../../ctype/ContentType")
+local ControlBlock: any = require("../../world/blocks/ControlBlock")
 local Damage = require("../Damage")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Drawf = require("../../graphics/Drawf")
@@ -61,16 +61,9 @@ BulletType.__index = BulletType
 
 export type BulletType = any
 
-local function notPorted(what: string): never
-	error(`BulletType: not yet ported ({what})`, 3)
-end
-
 -- What needs this module to load, required on first use.
 local missileAI = lazy(function(): any
 	return (require :: any)("../../ai/types/MissileAI")
-end)
-local controlBlock = lazy(function(): any
-	return (require :: any)("../../world/blocks/ControlBlock")
 end)
 
 local bulletClassModule: any = nil
@@ -87,10 +80,6 @@ local function constructBlock(): any
 		constructBlockModule = (require :: any)("../../world/blocks/ConstructBlock")
 	end
 	return constructBlockModule
-end
-
-local function indexer(): any
-	return Vars.indexer or notPorted("the block indexer")
 end
 
 local function damaged(build: any): boolean
@@ -772,14 +761,14 @@ function BulletType.createSplashDamage(self: BulletType, b: any, x: number, y: n
 		end
 
 		if self:heals() then
-			indexer():eachBlock(b.team, x, y, self.splashDamageRadius, damaged, function(other: any)
+			Vars.indexer:eachBlock(b.team, x, y, self.splashDamageRadius, damaged, function(other: any)
 				self.healEffect:at(other.x, other.y, 0, self.healColor, other.block)
 				other:heal(f32(f32(f32(self.healPercent / 100) * other.maxHealth) + self.healAmount))
 			end)
 		end
 
 		if self.makeFire then
-			indexer():eachBlock(nil, x, y, self.splashDamageRadius, function(other: any): boolean
+			Vars.indexer:eachBlock(nil, x, y, self.splashDamageRadius, function(other: any): boolean
 				return other.team ~= b.team
 			end, function(other: any)
 				Fires.create(other.tile)
@@ -1159,23 +1148,22 @@ function BulletType.createFull(
 	if self.spawnUnit ~= nil then
 		--don't spawn units clientside!
 		if not Vars.net:client() then
-			local spawnUnit = self.spawnUnit
-			local spawned = spawnUnit:create(team)
+			local spawned = self.spawnUnit:create(team)
 			spawned:set(x, y)
 			spawned.rotation = angle
 			--immediately spawn at top speed, since it was launched
-			if spawnUnit.missileAccelTime <= 0 then
-				spawned.vel:trns(angle, spawnUnit.speed)
+			if self.spawnUnit.missileAccelTime <= 0 then
+				spawned.vel:trns(angle, self.spawnUnit.speed)
 			end
 			--assign unit owner
-			local ai = spawned.controller
-			if missileAI().instanceOf(ai) then
+			local controller = spawned.controller
+			if missileAI().instanceOf(controller) then
 				if is(shooter, "UnitComp") then
-					ai.shooter = shooter
+					controller.shooter = shooter
 				end
 
-				if shooter ~= nil and (shooter :: any)[controlBlock()] == true then
-					ai.shooter = (shooter :: any):unit()
+				if shooter ~= nil and (shooter :: any)[ControlBlock] == true then
+					controller.shooter = (shooter :: any):unit()
 				end
 			end
 			spawned:add()
@@ -1252,7 +1240,6 @@ function BulletType.createFull(
 	return bullet
 end
 
--- Call.createBullet(this, ...): the server runs createBullet itself. Sending it is transport.
 function BulletType.createNet(
 	self: BulletType,
 	team: any,
@@ -1263,7 +1250,7 @@ function BulletType.createNet(
 	velocityScl: number,
 	lifetimeScl: number
 )
-	BulletType.createBullet(self, team, x, y, angle, damage, velocityScl, lifetimeScl)
+	Call.createBullet(self, team, x, y, angle, damage, velocityScl, lifetimeScl)
 end
 
 function BulletType.createBullet(

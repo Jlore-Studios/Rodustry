@@ -211,21 +211,17 @@ local function newPlayer(): any
 		self.team = team
 	end
 	player.dead = answer("playerDead")
-	-- the field upstream reads through unit(), so a read of it is logged
-	local function unit(): any
-		say("player unit")
-		return {
-			kill = function()
-				if now.client then
-					return
-				end
-				say("kill")
-				if now.server then
-					say("send", "UnitDeathCallPacket", true)
-				end
-			end,
-		}
-	end
+	local unit = {
+		kill = function()
+			if now.client then
+				return
+			end
+			say("kill")
+			if now.server then
+				say("send", "UnitDeathCallPacket", true)
+			end
+		end,
+	}
 	function player.set(self: any, x: any, y: any?)
 		if type(x) == "table" then
 			x, y = x:getX(), x:getY()
@@ -238,12 +234,16 @@ local function newPlayer(): any
 	function player.getY(self: any): number
 		return self.y
 	end
-	setmetatable(player, {
-		__index = function(_: any, name: string): any
-			return if name == "unit" then unit() else nil
+	-- A player's unit is a field, and reading it is written down, as Java's unit() is.
+	return setmetatable(player, {
+		__index = function(_: any, field: string): any
+			if field ~= "unit" then
+				return nil
+			end
+			say("player unit")
+			return unit
 		end,
 	})
-	return player
 end
 
 local function newSlot(): any

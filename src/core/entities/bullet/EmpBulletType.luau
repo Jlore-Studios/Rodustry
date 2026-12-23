@@ -1,10 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/EmpBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- An EMP bullet: boosts allies, slows the enemy's power.
---
--- hit errors in a game without a Vars.indexer, which Vars.initWorld() makes.
 local Damage = require("../Damage")
 local Fx = require("../../content/Fx")
 local Mathf = require("../../arc/math/Mathf")
@@ -19,10 +17,6 @@ local EmpBulletType = setmetatable({}, BasicBulletType)
 EmpBulletType.__index = EmpBulletType
 
 export type EmpBulletType = any
-
-local function notPorted(what: string): never
-	error(`EmpBulletType: not yet ported ({what})`, 3)
-end
 
 function EmpBulletType.construct(self: EmpBulletType)
 	BasicBulletType.construct(self, nil, nil, nil)
@@ -49,8 +43,7 @@ function EmpBulletType.hit(self: EmpBulletType, b: any, hitx: number?, hity: num
 	BasicBulletType.hit(self, b, x, y, createFrags)
 
 	if not b.absorbed then
-		local indexer = Vars.indexer or notPorted("the block indexer")
-		indexer:allBuildings(x, y, self.radius, function(other: any)
+		Vars.indexer:allBuildings(x, y, self.radius, function(other: any)
 			if other.team == b.team then
 				if other.block.hasPower and other.block.canOverdrive and other.timeScale < self.timeIncrease then
 					other:applyBoost(self.timeIncrease, self.timeDuration)

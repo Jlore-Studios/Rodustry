@@ -20,8 +20,6 @@
 --   - The @Remote methods are what Java's Call runs on the server. Sending them is transport.
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
---
--- What asks Vars.indexer errors in a game without one (Vars.initWorld() makes it).
 local Call = require("../gen/Call")
 local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")
@@ -52,10 +50,6 @@ local cdist, cpriority = 0, 0
 local intResult = 0
 local buildResult: any = nil
 
-local function notPorted(what: string): never
-	error(`Units: not yet ported ({what})`, 3)
-end
-
 -- Vars needs the content, which needs this module's users, so it is required on first use.
 local varsModule: any = nil
 local function vars(): any
@@ -66,7 +60,7 @@ local function vars(): any
 end
 
 local function indexer(): any
-	return vars().indexer or notPorted("the block indexer")
+	return vars().indexer
 end
 
 --prevents allocations in anyEntities

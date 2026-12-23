@@ -53,7 +53,6 @@ local EntityGroup = require("../src/core/entities/EntityGroup")
 local Env = require("../src/core/world/meta/Env")
 local Events = require("../src/core/arc/Events")
 local EventType = require("../src/core/game/EventType")
-local Fire = require("../src/core/entities/Fire")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local Items = require("../src/core/content/Items")
@@ -67,7 +66,6 @@ local NetConnection = require("../src/core/net/NetConnection")
 local Num = require("../src/core/java/Num")
 local Player = require("../src/core/entities/Player")
 local Pools = require("../src/core/arc/util/pooling/Pools")
-local Puddle = require("../src/core/entities/Puddle")
 local Rand = require("../src/core/arc/math/Rand")
 local Rules = require("../src/core/game/Rules")
 local Seq = require("../src/core/arc/struct/Seq")
@@ -778,8 +776,8 @@ end
 local content: any = nil
 local function play(test: () -> ())
 	-- A reused entity takes its ID as it is freed, so what earlier specs freed would shift the IDs.
-	Pools.get(Fire, Fire.new):clear()
-	Pools.get(Puddle, Puddle.new):clear()
+	Groups.updatePooling()
+	Pools.clear()
 	local headless, app, player = Vars.headless, Core.app, Vars.player
 	Vars.headless = true
 	local played = ConstructBlock.lastPlayed
