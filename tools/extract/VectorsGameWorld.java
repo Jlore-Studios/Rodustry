@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
 // Test vectors for the game lane (docs/LANES.md) that need a running headless game: what upstream's FogControl shows on
-// small worlds, written to RODUSTRY_OUT/vectors/game-fog.json. tests/core/game/FogControl.spec.luau checks the port
-// against it. Run it with VectorsPathfinding.java, whose worlds it uses:
+// small worlds, and what its Universe does to the campaign's sectors, written to RODUSTRY_OUT/vectors/game-fog.json and
+// game-universe.json. tests/core/game/FogControl.spec.luau and Universe.spec.luau check the port against them. Run it with VectorsPathfinding.java, whose worlds it uses:
 // RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsGameWorld.java tools/extract/VectorsPathfinding.java
 //
 // FogControl's threads never start here: their work is done on this thread as update() wakes them, since a thread's
@@ -37,6 +37,10 @@ public class VectorsGameWorld{
         java.nio.file.Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
         launch();
+        // As Vars.loadSettings does: this JSON knows a sector by its name.
+        Core.settings.setJson(mindustry.io.JsonIO.json);
+        java.nio.file.Files.write(dir.resolve("game-universe.json"),
+            ("{\n\"clock\": " + clock() + ",\n\"light\": " + light() + ",\n\"turns\": " + turns() + "\n}\n").getBytes(StandardCharsets.UTF_8));
         java.nio.file.Files.write(dir.resolve("game-fog.json"),
             ("{\n\"events\": " + events() + ",\n\"circles\": " + circles() + ",\n\"worlds\": " + worlds() + "\n}\n").getBytes(StandardCharsets.UTF_8));
     }
@@ -216,6 +220,167 @@ public class VectorsGameWorld{
             out.add("{" + w.json() + ",\"rules\":[" + rules[0] + "," + rules[1] + "," + rules[2] + "],\"steps\":" + steps + ",\"should\":[" + should + "," + without
                 + "],\"bytes\":" + quote(Base64.getEncoder().encodeToString(bytes.toByteArray())) + ",\"back\":" + snapshot(rand) + "}");
         }
+        return out.toString();
+    }
+
+    // Universe.
+
+    /** Its seconds and turns over frames of many lengths, with nothing captured. */
+    static String clock() throws Exception{
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        Core.settings.put("utimei", 1234567);
+        Core.settings.put("turn", 41);
+        Universe u = new Universe();
+        Rand rand = new Rand(3);
+        float delta = Time.delta;
+        for(int i = 0; i < 400; i++){
+            Time.delta = i % 40 == 39 ? rand.random(3000f, 9000f) : i % 3 == 0 ? 1f : rand.random(0.2f, 70f);
+            if(i == 200) u.setSeconds(98765.43f);
+            if(i == 300) u.setSeconds(16777216f * 3f);
+            u.update();
+            float mod = rand.random(1f, 400f), scale = rand.random(0.5f, 9f);
+            out.add("[" + bits(Time.delta) + "," + u.seconds() + "," + bits(u.secondsf()) + "," + u.turn() + "," + bits(mod) + "," + bits(scale) + "," + bits(u.secondsMod(mod, scale)) + ","
+                + Core.settings.getInt("utimei") + "," + Core.settings.getInt("turn") + "]");
+        }
+        Time.delta = delta;
+        return out.toString();
+    }
+
+    /** The rules' light on sectors of each planet, by the light that falls on them. */
+    static String light() throws Exception{
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        Rand rand = new Rand(9);
+        logic.reset();
+        for(int i = 0; i < 90; i++){
+            Planet planet = i % 3 == 0 ? Planets.erekir : Planets.serpulo;
+            Sector sector = planet.sectors.get(i % 9 == 1 ? 15 : rand.random(planet.sectors.size - 1));
+            universe.setSeconds(rand.random(0f, 100000f));
+            universe.updateGlobal();
+            state.rules = new Rules();
+            state.rules.sector = sector;
+            float light = sector.getLight(), clock = universe.secondsf();
+            Time.delta = 0f;
+            universe.update();
+            out.add("[" + quote(planet.name) + "," + sector.id + "," + bits(clock) + "," + bits(light) + "," + bits(state.rules.ambientLight.a) + "," + state.rules.lighting + "]");
+        }
+        // Where every planet is.
+        StringJoiner planets = new StringJoiner(",", "[", "]");
+        for(Planet planet : content.planets()){
+            planets.add("[" + quote(planet.name) + "," + bits(planet.getOrbitAngle()) + "," + bits(planet.getRotation()) + "," + bits(planet.position.x) + "," + bits(planet.position.y) + "," + bits(planet.position.z) + "]");
+        }
+        Time.delta = 1f;
+        logic.reset();
+        return "{\"sectors\":" + out + ",\"planets\":" + planets + "}";
+    }
+
+    static String stats(ObjectMap<Item, SectorInfo.ExportStat> map){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(Item item : content.items()) if(map.containsKey(item)) out.add("[" + item.id + "," + bits(map.get(item).mean) + "]");
+        return out.toString();
+    }
+
+    static String items(ItemSeq seq){
+        StringJoiner out = new StringJoiner(",", "[", "]");
+        for(Item item : content.items()) if(seq.get(item) != 0) out.add("[" + item.id + "," + seq.get(item) + "]");
+        return out.toString();
+    }
+
+    static String info(Sector sector){
+        SectorInfo info = sector.info;
+        StringJoiner rates = new StringJoiner(",", "[", "]");
+        if(info.importRateCache != null) for(float f : info.importRateCache) rates.add("" + bits(f));
+        return "{\"id\":" + sector.id + ",\"base\":" + sector.generateEnemyBase + ",\"save\":" + (sector.save != null) + ",\"hasCore\":" + info.hasCore + ",\"waves\":" + info.waves + ",\"attack\":" + info.attack
+            + ",\"hasSpawns\":" + info.hasSpawns + ",\"capacity\":" + info.storageCapacity + ",\"minutes\":" + bits(info.minutesCaptured) + ",\"wave\":" + info.wave + ",\"winWave\":" + info.winWave
+            + ",\"destination\":" + (info.destination == null ? -1 : info.destination.id) + ",\"items\":" + items(info.items) + ",\"imported\":" + items(info.lastImported)
+            + ",\"production\":" + stats(info.production) + ",\"export\":" + stats(info.export) + ",\"rates\":" + (info.importRateCache == null ? "null" : rates.toString()) + "}";
+    }
+
+    static void fill(Rand rand, ObjectMap<Item, SectorInfo.ExportStat> map, float min, float max){
+        for(int i = 0; i < 5; i++){
+            var stat = new SectorInfo.ExportStat();
+            stat.mean = rand.random(min, max);
+            map.put(content.items().get(rand.random(0, 9)), stat);
+        }
+    }
+
+    /** Turns over a group of sectors beside each other, some captured, with every rule that turns read. */
+    static String turns() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        Seq<Sector> invaded = new Seq<>();
+        int[] ended = {0};
+        Events.on(SectorInvasionEvent.class, e -> invaded.add(e.sector));
+        Events.on(TurnEvent.class, e -> ended[0] ++);
+        // A save, which only has to be there: a real one needs the client's assets.
+        Field unsafe = field(Class.forName("sun.misc.Unsafe"), "theUnsafe");
+        Saves.SaveSlot save = (Saves.SaveSlot)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(Saves.SaveSlot.class);
+        for(int c = 0; c < 24; c++){
+            Rand rand = new Rand(200 + c);
+            logic.reset();
+            Planet planet = c % 8 == 7 ? Planets.erekir : Planets.serpulo;
+            Seq<Sector> group = Seq.with(planet.sectors.get(rand.random(planet.sectors.size - 1)));
+            for(int i = 0; group.size < 14; i++) for(Sector near : group.get(i).near()) if(group.size < 14) group.addUnique(near);
+            CampaignRules rules = planet.campaignRules;
+            boolean pads = rules.legacyLaunchPads, invasion = rules.sectorInvasion;
+            rules.legacyLaunchPads = c % 3 != 0;
+            rules.sectorInvasion = c % 4 != 0;
+            StringJoiner before = new StringJoiner(",", "[", "]");
+            boolean[] bases = new boolean[group.size];
+            for(int i = 0; i < group.size; i++){
+                Sector sector = group.get(i);
+                bases[i] = sector.generateEnemyBase;
+                sector.generateEnemyBase = rand.chance(0.4);
+                sector.info = new SectorInfo();
+                SectorInfo info = sector.info;
+                if(rand.chance(0.65)) sector.save = save;
+                info.hasCore = rand.chance(0.9);
+                info.waves = rand.chance(0.2);
+                info.attack = rand.chance(0.1);
+                info.hasSpawns = rand.chance(0.85);
+                info.storageCapacity = rand.random(100, 4000);
+                info.minutesCaptured = rand.random(0f, 60f);
+                info.wave = rand.random(1, 60);
+                info.winWave = rand.random(-1, 40);
+                if(rand.chance(0.7)) info.destination = group.get(rand.random(group.size - 1));
+                for(int k = 0; k < 4; k++) info.items.set(content.items().get(rand.random(0, 9)), rand.random(0, info.storageCapacity));
+                fill(rand, info.production, -4f, 9f);
+                fill(rand, info.export, 0f, 3f);
+                if(rand.chance(0.5)) info.importRateCache = new float[content.items().size];
+                before.add(info(sector));
+            }
+            int played = c % 4 == 1 ? -1 : 0;
+            state.rules = new Rules();
+            if(played >= 0){
+                state.rules.sector = group.get(played);
+                state.rules.waves = c % 4 == 2;
+                state.rules.winWave = 3;
+                state.set(mindustry.core.GameState.State.playing);
+                state.wave = 17;
+            }
+            StringJoiner turns = new StringJoiner(",\n", "[\n", "\n]");
+            for(int t = 0; t < 12; t++){
+                Mathf.rand.setSeed(c * 100 + t);
+                invaded.clear();
+                ended[0] = 0;
+                universe.runTurn();
+                StringJoiner after = new StringJoiner(",", "[", "]"), who = new StringJoiner(",", "[", "]");
+                if(t % 4 == 3) for(Sector sector : group) after.add(info(sector));
+                for(Sector sector : invaded) who.add("" + sector.id);
+                turns.add("{\"after\":" + after + ",\"invaded\":" + who + ",\"ended\":" + ended[0] + ",\"next\":" + bits(Mathf.rand.nextFloat())
+                    + ",\"rules\":[" + state.rules.winWave + "," + state.rules.waves + "," + state.rules.attackMode + "]}");
+            }
+            out.add("{\"planet\":" + quote(planet.name) + ",\"pads\":" + rules.legacyLaunchPads + ",\"invasion\":" + rules.sectorInvasion + ",\"played\":" + played + ",\"waves\":" + (c % 4 == 2)
+                + ",\"before\":" + before + ",\"turns\":" + turns + "}");
+            state.set(mindustry.core.GameState.State.menu);
+            state.rules = new Rules();
+            for(int i = 0; i < group.size; i++){
+                group.get(i).save = null;
+                group.get(i).info = new SectorInfo();
+                group.get(i).generateEnemyBase = bases[i];
+            }
+            rules.legacyLaunchPads = pads;
+            rules.sectorInvasion = invasion;
+        }
+        logic.reset();
         return out.toString();
     }
 }

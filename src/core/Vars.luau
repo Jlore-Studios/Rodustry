@@ -56,8 +56,20 @@ Vars.steam = false
 -- content-init event, at Short.MAX_VALUE - 20 in both axes; BuildPayload makes it on first use here.
 Vars.emptyTile = nil :: any
 
--- The fog-of-war controller. Upstream's launcher makes it in Vars.init(); nil until it is ported.
+-- The fog-of-war controller. Upstream's launcher makes it in Vars.init(); nil until a game with a world makes one.
 Vars.fogControl = nil :: any
+
+-- The campaign's universe. Upstream's launcher makes it in Vars.init(); nil until a host that has settings makes one.
+Vars.universe = nil :: any
+
+-- Duration of one turn in ticks. Java's 2 * Time.toMinutes.
+Vars.turnDuration = 2 * 3600
+
+-- Chance of an invasion per turn, 1 = 100%. Java's 1f / 100f.
+Vars.baseInvasionChance = 0.009999999776482582
+
+-- How many minutes have to pass before invasions in a *captured* sector start.
+Vars.invasionGracePeriod = 20
 
 -- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.indexer = nil :: any

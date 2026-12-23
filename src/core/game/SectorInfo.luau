@@ -27,6 +27,8 @@ local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 local WindowedMean = require("../arc/math/WindowedMean")
 
+local f32 = Num.f32
+
 local SectorInfo = {}
 SectorInfo.__index = SectorInfo
 
@@ -176,12 +178,14 @@ function SectorInfo.handleItemExport(self: SectorInfo, stack: any, amount: numbe
 		self:handleItemExport(stack.item, stack.amount)
 		return
 	end
-	self.export:getProv(stack, ExportStat.new).counter += amount
+	local stat = self.export:getProv(stack, ExportStat.new)
+	stat.counter = f32(stat.counter + amount)
 end
 
 -- Updates import statistics.
 function SectorInfo.handleItemImport(self: SectorInfo, item: any, amount: number)
-	self.imports:getProv(item, ExportStat.new).counter += amount
+	local stat = self.imports:getProv(item, ExportStat.new)
+	stat.counter = f32(stat.counter + amount)
 end
 
 function SectorInfo.getExport(self: SectorInfo, item: any): number
@@ -204,7 +208,7 @@ function SectorInfo.refreshImportRates(self: SectorInfo, planet: any)
 	end
 	self:eachImport(planet, function(sector: any)
 		sector.info.export:each(function(item: any, stat: any)
-			self.importRateCache[item.id + 1] += stat.mean
+			self.importRateCache[item.id + 1] = f32(self.importRateCache[item.id + 1] + stat.mean)
 		end)
 	end)
 end
@@ -277,9 +281,9 @@ function SectorInfo.anyExports(self: SectorInfo): boolean
 	end
 	returnf = 0
 	self.export:each(function(_i: any, e: any)
-		returnf += e.mean
+		returnf = f32(returnf + e.mean)
 	end)
-	return returnf >= Num.f32(0.01)
+	return returnf >= f32(0.01)
 end
 
 -- a newly allocated map with import statistics. Use sparingly.
@@ -287,7 +291,8 @@ function SectorInfo.importStats(self: SectorInfo, planet: any): any
 	local imports = ObjectMap.new()
 	self:eachImport(planet, function(sector: any)
 		sector.info.export:each(function(item: any, stat: any)
-			imports:getProv(item, ExportStat.new).mean += stat.mean
+			local total = imports:getProv(item, ExportStat.new)
+			total.mean = f32(total.mean + stat.mean)
 		end)
 	end)
 	return imports
