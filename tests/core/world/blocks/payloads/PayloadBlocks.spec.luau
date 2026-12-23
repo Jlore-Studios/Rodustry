@@ -188,9 +188,28 @@ return keep({ Vars }, {
 			Payload.read(readsOf(function(rw: any)
 				rw:bool(true)
 				rw:b(Payload.payloadUnit)
-				rw:b(3)
+				rw:b(100)
 			end))
-		end, "not yet ported (EntityMapping)")
+		end, "No type with ID 100 found.")
+		-- A unit payload is its class's id and what the unit saves. A unit that mines nothing asks the world for no tile.
+		Vars.world = {
+			tile = function(): any
+				return nil
+			end,
+		} :: any
+		local flown: any = UnitPayload.new(UnitTypes.flare:create(Team.sharded))
+		flown.unit.health = 17
+		local wu, bytesu = writesTo()
+		Payload.write(flown, wu)
+		local landed: any = Payload.read(readsOf(function(rw: any)
+			Payload.write(flown, rw)
+		end))
+		assert.truthy(UnitPayload.instanceOf(landed))
+		assert.truthy(rawequal(landed.unit.type, UnitTypes.flare))
+		assert.equal(landed.unit.health, 17)
+		local wv, bytesv = writesTo()
+		Payload.write(landed, wv)
+		assert.equal(bytesv(), bytesu())
 		-- A block payload comes back as it was written, on the empty tile.
 		local router = Vars.content:block("router") :: any
 		local kept: any = BuildPayload.new(router, Team.sharded)

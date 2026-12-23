@@ -10,6 +10,7 @@ local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
+local ControlPathfinder = require("../src/core/ai/ControlPathfinder")
 local Core = require("../src/core/arc/Core")
 local ContentType = require("../src/core/ctype/ContentType")
 local DataInputStream = require("../src/core/java/DataInputStream")
@@ -22,6 +23,7 @@ local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
+local Pathfinder = require("../src/core/ai/Pathfinder")
 local Pools = require("../src/core/arc/util/pooling/Pools")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
@@ -103,6 +105,7 @@ end
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
 	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
+	local pathfinder, controlPath = Vars.pathfinder, Vars.controlPath
 	-- Java's static, which a placed node raises.
 	local maxRange = PowerNode.maxRange
 	launch()
@@ -115,12 +118,16 @@ local function launchedFor<T...>(test: () -> T...): T...
 		on(class, listener)
 	end
 	Vars.indexer = BlockIndexer.new()
+	Vars.pathfinder = Pathfinder.new()
+	Vars.controlPath = ControlPathfinder.new()
 	Events.on = on
 	local results = table.pack(pcall(test :: any))
 	for _, added in listening do
 		Events.remove(added[1], added[2])
 	end
+	ControlPathfinder.initialized = false
 	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
+	Vars.pathfinder, Vars.controlPath = pathfinder, controlPath
 	PowerNode.maxRange = maxRange
 	Groups.clear()
 	if not results[1] then

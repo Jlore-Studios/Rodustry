@@ -26,11 +26,23 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - Each spec has its share of the maps (`UnitRuns`, `UnitRunsMore`, `UnitJobs`), so that `--jobs` runs them at
     once.
 
+- **Slice 5, `lane/entities-05-io`:** `EntityIO`'s `read`, `write`, `readSync` and `writeSync`, over
+  `src/core/gen/EntityRevisions.luau`, which `lune run tools/entity-io extract` writes from upstream's revision files.
+  With it, `TypeIO`'s controllers, entity lookups and `readUnitContainer`, and `UnitPayload` out of a stream.
+  - `unitruns.saves()` holds it to Java's `io()`: every unit type written, read back, synced and snapped; every form a
+    controller was ever written in; three random saves of every revision of every entity.
+  - A comp's `syncLocal`, `noSync` and `noSerialize` name the fields with those annotations. `EntityComps.spec` checks
+    them.
+  - `RODUSTRY_ONLY=io` makes `VectorsEntities.java` write only that run (or `units`, `moments`, ...).
+
 ## Next
 
-1. A unit's bytes: `UnitComp`'s `read` and `write` through TypeIO, `EntityIO`'s four methods, `UnitPayload.read`.
-2. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes. `EntityMapping` errors for them, and for
-   `LaunchPayload` (`payloads`). `EntityMapping.spec`'s `MISSING` lists them.
+1. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes. `EntityMapping` errors for them.
+   `EntityMapping.spec`'s `MISSING` lists them. Their saves join `io()` (`SKIPPED` there), and so does a snapshot of the
+   player's own unit (`syncLocal`).
+2. What the mutation check of the unit comps showed isn't covered: a miner that offloads at once (it needs a player), a
+   tank crushing fragile blocks, a legged unit's explosion size, a carried unit put down beside a wall, `shootOnDeath`
+   weapons that have fired, a carrier's limit for a payload in `canPickupPayload`.
 3. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
@@ -55,6 +67,8 @@ Things to know:
 - In a run against Java, silence three things that Java doesn't repeat: `PhysicsWorld.rand` (unseeded there; the port
   seeds it by layer), `ConstructBlock.lastPlayed` (the real clock) and what `Tmp.v1` holds from the run before
   (`PayloadComp.canDropPayload` reads it).
+- Upstream can't read back a unit whose plan is off the map: `TypeIO.readPlan` leaves the rest of the plan in the stream.
+  The port does the same.
 - A pooled puddle or fire takes its next ID as it is freed. A spec that compares IDs with Java's empties those pools
   first, or it depends on which specs ran before it. A `BlockIndexer` made by hand goes in `Events.collect`, and is
   dropped after: a second one counts every building twice.

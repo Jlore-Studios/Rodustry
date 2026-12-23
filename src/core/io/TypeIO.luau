@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/TypeIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rules, objectives, menus, sounds, AIs and entity lookups; see below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rules, objectives, menus, sounds and units a client doesn't have; see below.
 
 -- Reads and writes each type that saves and packets hold. Entity I/O (data/upstream/entity-io.json) names these methods.
 --
