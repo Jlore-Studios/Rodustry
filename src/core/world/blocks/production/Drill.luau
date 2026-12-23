@@ -262,7 +262,7 @@ function Drill.getDrillTime(self: Drill, item: any): number
 	local ticks = f32(self.drillTime + f32(self.hardnessDrillMultiplier * item.hardness))
 	-- most drills have none
 	local multipliers = self.drillMultipliers
-	return if multipliers.size == 0 then ticks else f32(ticks // multipliers:get(item, 1))
+	return if multipliers.size == 0 then ticks else f32(ticks / multipliers:get(item, 1))
 end
 
 function Drill.setStats(self: Drill)
