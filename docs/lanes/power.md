@@ -56,6 +56,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 - `PowerDraws.spec` replays `powerdraws.json` (`tests/powerdraws.luau`): 9 worlds with every power block, on upstream's
   own sprite sizes, every sprite and light in Java's order, color and layer. The worlds themselves are held to the bit,
   as `powerworld.json`'s are.
+- Mutation of the new code: what survives draws nothing different. `Drawf.circles` sets its own stroke and color, and
+  no power block has a size that tells the rest apart.
 - What is left of the lane's files is their bars, which need the `ui` lane's `Bar`, and `LightBlock`'s color picker.
 
 ## Conventions and decisions
@@ -82,7 +84,8 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
 1. When bullets 03 and 04 are in: settle `reactor-thorium` and `reactor-neoplasia`, and drop `PowerWorld.spec`'s
    `waiting` list.
 2. `StatValues`' other displays (items, liquids, ammo, weapons...), once the scene's elements are there.
-3. The blocks' rendering, once `view` has `Drawf`, the drawers and `Block.load`.
+3. The blocks' bars, once `ui` has `Bar`, and `LightBlock.buildConfiguration`'s color picker, once it has the dialogs.
+4. `powerdraws.luau`'s two stand-ins go when `InputHandler.QueryEachable` and the fonts are in (see Needs).
 
 ## Needs
 
