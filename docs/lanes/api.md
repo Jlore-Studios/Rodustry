@@ -114,7 +114,7 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. Players (`lane/entities-06-player`): each is an upstream `Player` with a `NetConnection` that queues what it is sent. An
+1. Players (`lane/entities-06-player`, in train 1030): each is an upstream `Player` with a `NetConnection` that queues what it is sent. An
    intent is one of upstream's own client-to-server calls (`CallData`, `allows` "server" or "both"): `Remote.handleServer`
    runs it, and a `ValidateException` is the rejection's reason. Its arguments come from outside, so check them against the
    overload's `kinds` first. Snapshots are then what `NetServer.sync` sends, which already respects fog.
