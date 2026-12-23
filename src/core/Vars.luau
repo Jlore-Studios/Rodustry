@@ -22,6 +22,9 @@ local Vars = {}
 -- The tile size in pixels. Java's constant 8.
 Vars.tilesize = 8
 
+-- The size an item is drawn at on a belt. Java's constant 5.
+Vars.itemSize = 5
+
 -- The largest a block can be, in tiles: the construct blocks run from 1 to this. Java's constant 16.
 Vars.maxBlockSize = 16
 -- icon sizes for UI
@@ -53,6 +56,11 @@ Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
+
+-- Whether the application is running on a mobile device, and on Android. Upstream's Vars.init() asks Core.app; false
+-- until a host with touch controls says so.
+Vars.mobile = false
+Vars.android = false
 
 -- Whether lights are drawn.
 Vars.enableLight = true
@@ -113,6 +121,9 @@ Vars.unitPhysics = PhysicsProcess.new()
 -- Whether this game is hosted, joined or neither.
 Vars.net = Net.new()
 
+-- What a server does: its players' admins, commands and snapshots. Upstream's launcher makes it; nil until a host does.
+Vars.netServer = nil :: any
+
 -- The local player, which only a client has: nil here, as it is on upstream's server.
 Vars.player = nil :: any
 
@@ -134,6 +145,8 @@ Vars.logicVars = nil :: any
 Vars.assetCacheDirectory = nil :: any
 Vars.assetCache = nil :: any
 
+-- The port a server listens on, unless its config says otherwise. Java's constant 6567.
+Vars.port = 6567
 -- Maximum distance between mine and core that supports automatic transferring.
 Vars.mineTransferRange = 220
 
@@ -173,7 +186,6 @@ end
 -- The rest of upstream's Vars.init(): the world and what listens for its events, made in upstream's order. It is apart
 -- since most users of the content alone need no world. The last call's objects stop listening.
 -- The universe reads its time from the settings, so it is made only where the host has made those.
--- Not yet ported: the unit pathfinder.
 function Vars.initWorld()
 	if dropWorld ~= nil then
 		dropWorld()

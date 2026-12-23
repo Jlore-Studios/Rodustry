@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links, both configs and PowerNodeBuild; no rendering, Placement or bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, links, both configs and PowerNodeBuild; no bar contents.
 
 -- Joins power graphs with laser links, up to maxNodes of them inside laserRange: placed
 -- nodes link themselves, and a tap links or unlinks by hand.
@@ -9,21 +9,23 @@
 -- as statics are. Integer.class and Point2[].class, the config keys, are Block.INTEGER and
 -- Block.POINT2_ARRAY (Block's header). makePowerBalance and makeBatteryBalance, upstream's
 -- statics, are module functions handing back the bar function Block stores, as Turret's bars
--- are; BeamNode's setBars uses them too.
+-- are; BeamNode's setBars uses them too. drawLaser's two forms are one function, with light true by default.
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - changePlacementPath, which is Placement's.
---   - Rendering: drawPlace, drawLaser (both forms, one function), setupColor,
---     drawPlanConfigTop (and the private statics it searches plans with) and the building's
---     draws. UI: the bars' contents error, as every bar's do.
---     The laser regions stay nil, as every block's do.
+--   - UI: the bars' contents error, as every bar's do.
+local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Intersector = require("../../../arc/math/geom/Intersector")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Lod = require("../../../graphics/Lod")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local ObjectSet = require("../../../arc/struct/ObjectSet")
@@ -31,9 +33,12 @@ local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
 local PowerBlock = require("./PowerBlock")
 local PowerGraph = require("./PowerGraph")
+local Renderer = require("../../../core/Renderer")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Structs = require("../../../arc/util/Structs")
+local Team = require("../../../game/Team")
+local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 local World = require("../../../core/World")
@@ -181,30 +186,73 @@ function PowerNode.init(self: PowerNode)
 	self.clipSize = Num.max(self.clipSize, f32(self.laserRange * Vars.tilesize))
 end
 
-function PowerNode.drawPlace(_self: PowerNode, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function PowerNode.drawPlace(self: PowerNode, x: number, y: number, _rotation: number, _valid: boolean)
+	local tile = Vars.world:tile(x, y)
+
+	if tile == nil or not self.autolink then
+		return
+	end
+
+	local tilesize = Vars.tilesize
+	local px, py = f32(x * tilesize + self.offset), f32(y * tilesize + self.offset)
+	Lines.stroke(1)
+	Draw.color(Pal.placing)
+	Drawf.circles(px, py, self.laserRange * tilesize)
+
+	self:getPotentialLinks(tile, Vars.player:team(), function(other: any)
+		Draw.color(self.laserColor1, f32(Renderer.laserOpacity * 0.5))
+		self:drawLaser(px, py, other.x, other.y, self.size, other.block.size)
+
+		Drawf.square(other.x, other.y, other.block.size * tilesize / 2 + 2, Pal.place)
+	end)
+
+	Draw.reset()
 end
 
-function PowerNode.changePlacementPath(_self: PowerNode, _points: any, _rotation: number)
-	notPorted("Placement")
+function PowerNode.changePlacementPath(self: PowerNode, points: any, rotation: number, _diagonalOn: boolean?)
+	-- On first use: Placement needs the blocks.
+	local Placement = (require :: any)("../../../input/Placement")
+	Placement.calculateNodes(points, self, rotation, function(point: any, other: any): boolean
+		return self:overlaps(Vars.world:tile(point.x, point.y), Vars.world:tile(other.x, other.y))
+	end)
 end
 
-function PowerNode.setupColor(_self: PowerNode, _satisfaction: number)
-	notPorted("rendering")
+function PowerNode.setupColor(self: PowerNode, satisfaction: number)
+	Draw.color(
+		Tmp.c1
+			:set(self.laserColor1)
+			:lerp(self.laserColor2, f32(f32(f32(1 - satisfaction) * f32(0.86)) + Mathf.absin(3, f32(0.1))))
+			:aFloat(f32(Renderer.laserOpacity * (if self.useLod then Lod.alpha2 else 1)))
+	)
 end
 
 -- drawLaser(x1, y1, x2, y2, size1, size2) and the same with a light flag.
 function PowerNode.drawLaser(
-	_self: PowerNode,
-	_x1: number,
-	_y1: number,
-	_x2: number,
-	_y2: number,
-	_size1: number,
-	_size2: number,
-	_light: boolean?
+	self: PowerNode,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	size1: number,
+	size2: number,
+	light: boolean?
 )
-	notPorted("rendering")
+	local angle1 = Angles.angle(x1, y1, x2, y2)
+	local vx, vy = Mathf.cosDeg(angle1), Mathf.sinDeg(angle1)
+	local len1, len2 = size1 * Vars.tilesize / 2 - 1.5, size2 * Vars.tilesize / 2 - 1.5
+
+	Drawf.laser(
+		self.laser,
+		self.laserEnd,
+		self.laserEnd,
+		f32(x1 + f32(vx * len1)),
+		f32(y1 + f32(vy * len1)),
+		f32(x2 - f32(vx * len2)),
+		f32(y2 - f32(vy * len2)),
+		self.laserScale,
+		light ~= false,
+		self.useLod
+	)
 end
 
 -- The overlaps family: (srcx, srcy, other, otherBlock, range), (srcx, srcy, other, range),
@@ -406,8 +454,55 @@ function PowerNode.getNodeLinks(tile: any, block: any, team: any, others: (any) 
 	end)
 end
 
-function PowerNode.drawPlanConfigTop(_self: PowerNode, _plan: any, _list: any)
-	notPorted("rendering")
+local currentFindX, currentFindY = 0, 0
+local currentPlan: any = nil
+local function planFinder(other: any): boolean
+	local block = other.block
+	if block == nil then
+		return false
+	end
+	local before, after = Num.idiv(block.size - 1, 2), Num.idiv(block.size, 2)
+	return currentFindX >= other.x - before
+		and currentFindY >= other.y - before
+		and currentFindX <= other.x + after
+		and currentFindY <= other.y + after
+		and other ~= currentPlan
+		and block.hasPower
+end
+
+-- config instanceof Point2[]: a bare array, of points if it holds anything.
+local function isPoints(config: any): boolean
+	return type(config) == "table"
+		and getmetatable(config) == nil
+		and (config[1] == nil or getmetatable(config[1]) == Point2)
+end
+
+function PowerNode.drawPlanConfigTop(self: PowerNode, plan: any, list: any)
+	if isPoints(plan.config) then
+		self:setupColor(1)
+		for _, point in plan.config do
+			currentFindX = plan.x + point.x
+			currentFindY = plan.y + point.y
+			currentPlan = plan
+
+			local otherReq = Block.findPlan(list, currentFindX, currentFindY, planFinder)
+
+			if otherReq == nil or otherReq.block == nil then
+				continue
+			end
+
+			self:drawLaser(
+				plan:drawx(),
+				plan:drawy(),
+				otherReq:drawx(),
+				otherReq:drawy(),
+				self.size,
+				otherReq.block.size,
+				false
+			)
+		end
+		Draw.color()
+	end
 end
 
 function PowerNode.planConfigClipSize(self: PowerNode): number
@@ -515,20 +610,82 @@ function PowerNodeBuild.onConfigureBuildTapped(self: any, other: any): boolean
 	return true
 end
 
-function PowerNodeBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function PowerNodeBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+
+	if not self.block.drawRange then
+		return
+	end
+
+	Lines.stroke(1)
+
+	Draw.color(Pal.accent)
+	Drawf.circles(self.x, self.y, self.block.laserRange * Vars.tilesize)
+	Draw.reset()
 end
 
-function PowerNodeBuild.drawConfigure(_self: any)
-	notPorted("rendering")
+function PowerNodeBuild.drawConfigure(self: any)
+	local block, tilesize = self.block, Vars.tilesize
+	Drawf.circles(self.x, self.y, self.tile:block().size * tilesize / 2 + 1 + Mathf.absin(Time.time, 4, 1))
+
+	if block.drawRange then
+		Drawf.circles(self.x, self.y, block.laserRange * tilesize)
+
+		local tile, range = self.tile, block.laserRange
+		for x = Num.toInt(tile.x - range - 2), math.floor(tile.x + range + 2) do
+			for y = Num.toInt(tile.y - range - 2), math.floor(tile.y + range + 2) do
+				local link = Vars.world:build(x, y)
+
+				if link ~= self and block:linkValid(self, link, false) then
+					local linked = self:linked(link)
+
+					if linked then
+						Drawf.square(link.x, link.y, link.block.size * tilesize / 2 + 1, Pal.place)
+					end
+				end
+			end
+		end
+
+		Draw.reset()
+	else
+		local links = self.power.links
+		for i = 0, links.size - 1 do
+			local link = Vars.world:build(links:get(i))
+			if link ~= nil and block:linkValid(self, link, false) then
+				Drawf.square(link.x, link.y, link.block.size * tilesize / 2 + 1, Pal.place)
+			end
+		end
+	end
 end
 
-function PowerNodeBuild.drawCached(_self: any)
-	notPorted("rendering")
+function PowerNodeBuild.drawCached(self: any)
+	Building.draw(self)
 end
 
-function PowerNodeBuild.draw(_self: any)
-	notPorted("rendering")
+function PowerNodeBuild.draw(self: any)
+	if Mathf.zero(Renderer.laserOpacity) or self:isPayload() or self.team == Team.derelict then
+		return
+	end
+
+	local block = self.block
+	Draw.z(block.powerLayer)
+	block:setupColor(self.power.graph:getSatisfaction())
+
+	for i = 0, self.power.links.size - 1 do
+		local link = Vars.world:build(self.power.links:get(i))
+
+		if not block:linkValid(self, link) then
+			continue
+		end
+
+		if PowerNode.instanceOf(link.block) and link.id >= self.id then
+			continue
+		end
+
+		block:drawLaser(self.x, self.y, link.x, link.y, block.size, link.block.size)
+	end
+
+	Draw.reset()
 end
 
 function PowerNodeBuild.linked(self: any, other: any): boolean

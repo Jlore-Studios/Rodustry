@@ -11,6 +11,11 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
 - **Slice 2, the logic buildings** (`lane/systems-02-buildings`): processors, memory, messages, switches, displays
   (tiled ones too) and canvases, all but their drawing and dialogs. `logicblocks.json` has Java's worlds of them, a step
   at a time, with the bytes they save, and `tests/core/world/blocks/logic/LogicBuilds.spec.luau` replays them.
+- **Slice 3, live worlds** (`lane/systems-03-effects`): `ucontrol`, `ulocate`, `radar`, `uradar`, `spawn`, `bullet`,
+  `effect`, `explosion`, `spawnwave`, `setmarker`, `makemarker`, `weatherset`, and InputHandler's static methods on items,
+  liquids and payloads, which `Call` runs. `logicworld.json` and `logicweather.json` have Java's answers: every unit,
+  building, bullet, marker, variable and random number after each step. `tests/core/logic/LogicWorld.spec.luau` replays 62
+  worlds.
 - **Slice 4, the editor** (`lane/systems-04-editor`): every statement's UI, the canvas, LogicDialog and GlobalVarsDialog,
   as data for the Roblox layer to draw (`src/core/logic/EditorUi.luau`). Upstream's real editor runs headless in
   VectorsSystems.java, click by click, into `logiceditor.json`, and `tests/core/logic/LogicEditor.spec.luau` repeats it.
@@ -32,26 +37,23 @@ Decisions, each also in its module's header:
 
 ## Next
 
-- Slice 3, `setweather` (`lane/systems-03-effects`, no pull request yet), with the instructions that can be done by then.
-- `control` and `radar` on real buildings, now that `world` has landed theirs: vectors, in the next slice.
-- The instructions under Needs, as their pieces land. `WAITS` in Logic.spec.luau lists the programs that stop at
-  one: Java's answer is already recorded, and the spec fails once the piece lands, to say the entry can go.
+1. `lane/systems-05-sounds`: `Sounds`, `Musics`, `mindustry/audio` whole, then the "sounds aren't ported" stand-ins
+   across the port.
+2. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
+   CanvasEditDialog), once arc's Table lands. With them, the editor's popups that list sounds and marker types.
+3. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
 
 ## Needs
 
-- `arc`: the asset manager, for the popup that lists the sounds. `game`: `MapObjectives.allMarkerTypeNames`, for the
-  popup that lists the markers' types. Each errors "not yet ported".
-- `distribution`: RouterBuild. LogicBuilds.spec links to routers, with a bare `Building` for each until it lands.
-- `game`: TeamData's unit tree for `query`, MapMarkers for `setmarker` and `makemarker`.
-- `pathfinding`: WaveSpawner for `spawnwave`.
-- `mod`: MapLocales for `localeprint`.
-- `units`: `Units.nearby`, `UnitType.spawn` and a unit type's sample for `radar`, `spawn` and `payloadCapacity`.
-- `ai`: `LogicAI` for `ucontrol`, `uradar` and `ulocate`.
-- `bullets`: `Damage`, `BulletType.create` for `explosion` and `spawnbullet`.
-- `view`: the logic font's metrics for `draw print`; effects, sounds and music on a client.
+- `game`: Teams.updateTeamStats (`lane/game-03-universe`), `units` and `entities`: UnitType and the unit classes,
+  `bullets`: BulletType.create. Most worlds of LogicWorld.spec stop at one of the last two (its `WAITS`), and run to their
+  end once they land.
+- `mod`: MapLocales for `localeprint` and a mission text's `@`.
+- `view`: the logic font's metrics for `draw print`; the client's camera and messages.
 
 ## Open problems
 
-- A processor's and a display's edit dialogs still have to open this editor. No view draws it yet.
-- Each `not yet ported` in LExecutor names its milestone. The paths for live units (`ucontrol`, `radar`, `spawn` and the
-  rest under Needs, and a processor keeping its `@unit` over a new program) are unproven until units land.
+- Under Lune, each call of `require` reads the disk: 0.1 to 0.4 ms. An accessor such as `local function vars() return
+  require("../Vars") end` pays that every time. Keeping Tile's and Pathfinder's modules after the first call halved the time
+  of a spec that makes worlds. About 40 more accessors in `src/core` don't keep theirs.
+- A processor's and a display's edit dialogs still have to open the editor. No view draws it yet.

@@ -1,6 +1,5 @@
 {
   "about": "Liquids that meet in conduits: slag against water, against cryofluid and against oil, with the damage, the steam and the fire that follow.",
-  "pending": "walls (defense), a building's end: its explosion and what it spills (world), fireballs (bullets)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "actions": [

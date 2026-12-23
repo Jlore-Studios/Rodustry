@@ -4,6 +4,7 @@
 -- data/upstream/vectors/unitblocks.json (tools/extract/VectorsPayloads.java) runs again in the port, and every
 -- building's saved bytes and working fields must match at every sampled tick.
 
+local assert = require("../../../../assert")
 local fs = require("@lune/fs")
 local json = require("../../../../../tools/json")
 local payloadreplay = require("../../../../payloadreplay")

@@ -1,18 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ShieldWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A wall with a shield of its own: damage drains the shield first, the shield regrows while it is up,
 -- and a drained shield stays down for breakCooldown.
 --
 -- The translation: glowColor's a(0.5) is Color's aFloat beside its a field.
--- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the glow region stays nil, as every block's regions do).
 local Color = require("../../../arc/graphics/Color")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
+local Fill = require("../../../arc/graphics/g2d/Fill")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local Time = require("../../../arc/util/Time")
+local Vars = require("../../../Vars")
 local Wall = require("./Wall")
 
 local f32 = Num.f32
@@ -21,10 +25,6 @@ local ShieldWall = setmetatable({}, Wall)
 ShieldWall.__index = ShieldWall
 
 export type ShieldWall = any
-
-local function notPorted(what: string): never
-	error(`ShieldWall: not yet ported ({what})`, 3)
-end
 
 function ShieldWall.construct(self: ShieldWall, name: string)
 	Wall.construct(self, name)
@@ -71,8 +71,38 @@ function ShieldWallBuild.construct(self: any, block: any)
 	self.breakTimer = 0
 end
 
-function ShieldWallBuild.draw(_self: any)
-	notPorted("rendering")
+function ShieldWallBuild.draw(self: any)
+	if self.shieldRadius > 0 then
+		local block = self.block
+		local radius = self.shieldRadius * Vars.tilesize * block.size / 2
+
+		Draw.z(Layer.shields)
+
+		Draw.color(self.team.color, Color.white, Mathf.clamp(self.hit))
+
+		if Vars.renderer.animateShields then
+			Fill.square(self.x, self.y, radius)
+		else
+			Lines.stroke(1.5)
+			Draw.alpha(f32(f32(0.09) + Mathf.clamp(f32(f32(0.08) * self.hit))))
+			Fill.square(self.x, self.y, radius)
+			Draw.alpha(1)
+			Lines.poly(self.x, self.y, 4, radius, 45)
+			Draw.reset()
+		end
+
+		Draw.reset()
+
+		Drawf.additive(
+			block.glowRegion,
+			block.glowColor,
+			f32(f32(f32(1 - block.glowMag) + Mathf.absin(block.glowScl, block.glowMag)) * self.shieldRadius),
+			self.x,
+			self.y,
+			0,
+			Layer.blockAdditive
+		)
+	end
 end
 
 function ShieldWallBuild.updateTile(self: any)
