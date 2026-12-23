@@ -217,16 +217,13 @@ return {
 		assert.truthy(not AtlasRegion.instanceOf(TextureRegion.new()))
 	end,
 
-	["what needs a Pixmap or a Drawable errors"] = function()
+	["what needs a Pixmap errors"] = function()
 		local atlas = TextureAtlas.new()
 		for name, what in
 			{
 				getPixmap = "Pixmap",
 				getPixmaps = "Pixmap",
 				disposePixmap = "Pixmap",
-				drawable = "Drawable",
-				getDrawable = "Drawable",
-				getDrawables = "Drawable",
 			}
 		do
 			assert.errors(function()

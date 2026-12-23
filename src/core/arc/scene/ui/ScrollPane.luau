@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/ScrollPane.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but a TextField in the pane.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- A group that scrolls a child widget using scrollbars and/or mouse or touch dragging.
 --
@@ -31,6 +31,7 @@ local Rect = require("../../math/geom/Rect")
 local ScissorStack = require("../../graphics/g2d/ScissorStack")
 local Slider = require("./Slider")
 local Style = require("../style/Style")
+local TextField = require("./TextField")
 local Vec2 = require("../../math/geom/Vec2")
 local WidgetGroup = require("./layout/WidgetGroup")
 
@@ -243,14 +244,14 @@ local function wheelListener(self: any): any
 	return listener
 end
 
--- What keeps the pane from moving while a slider in it is dragged. Not yet ported: a TextField, of which there is none.
+-- What keeps the pane from moving while a slider or a text field in it is dragged.
 local function holdListener(self: any): any
 	local listener: any = InputListener.new()
 	local on = false
 	function listener.touchDown(_: any, _event: any, x: number, y: number, _pointer: number, _button: any): boolean
 		local actor = self:hit(x, y, true)
 		on = self.flickScroll
-		if on and actor ~= nil and Obj.instanceOf(actor, Slider) then
+		if on and actor ~= nil and (Obj.instanceOf(actor, Slider) or Obj.instanceOf(actor, TextField)) then
 			self:setFlickScroll(false)
 			return true
 		end

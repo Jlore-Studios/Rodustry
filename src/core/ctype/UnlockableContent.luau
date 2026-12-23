@@ -10,8 +10,6 @@
 --     simulation never runs as a network client).
 --   - Logic ids and icons (createIcons, makeOutline): the database, logic and rendering. Stats
 --     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
---   - Emoji: Fonts' icon maps are never loaded in the pure core, as Java's are headless, so emoji() is "",
---     hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
@@ -117,17 +115,18 @@ function UnlockableContent.getLogicId(self: UnlockableContent): number
 	return Vars.logicVars:lookupLogicId(self)
 end
 
--- Fonts' icon maps hold nothing in the pure core (the header's note), as Java's do headless.
-function UnlockableContent.emoji(_self: UnlockableContent): string
-	return ""
+-- The content's icon as a character: "", 0 and false until Fonts has loaded the content's icons (loadContentIconsHeadless on
+-- a server). Fonts is required here, since its own requires need the content's.
+function UnlockableContent.emoji(self: UnlockableContent): string
+	return (require :: any)("../ui/Fonts").getUnicodeStr(self.name)
 end
 
-function UnlockableContent.emojiChar(_self: UnlockableContent): number
-	return 0
+function UnlockableContent.emojiChar(self: UnlockableContent): number
+	return (require :: any)("../ui/Fonts").getUnicode(self.name)
 end
 
-function UnlockableContent.hasEmoji(_self: UnlockableContent): boolean
-	return false
+function UnlockableContent.hasEmoji(self: UnlockableContent): boolean
+	return (require :: any)("../ui/Fonts").hasUnicodeStr(self.name)
 end
 
 function UnlockableContent.displayDescription(_self: UnlockableContent): string

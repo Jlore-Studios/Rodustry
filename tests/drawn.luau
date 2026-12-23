@@ -238,6 +238,8 @@ function drawn.command(list: any, i: number): { any }
 			end
 		end
 		return out
+	elseif type(source) == "table" and source.name == "scissor" then
+		return { "c", source.x, source.y, source.width, source.height }
 	end
 	return { list:kind(i), source }
 end
