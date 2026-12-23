@@ -1,6 +1,5 @@
 {
   "about": "An impact drill on beryllium that gets ozone halfway, and an eruption drill on tungsten that runs out of hydrogen.",
-  "pending": "the world's tiles and buildings (world), drills (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 5, "x2": 8, "y": 5, "y2": 8, "overlay": "ore-beryllium"},
     {"x": 14, "x2": 18, "y": 8, "y2": 12, "overlay": "ore-tungsten"}

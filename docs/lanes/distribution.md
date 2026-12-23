@@ -9,10 +9,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - Every building class of the three folders, each in its block's module: conveyors, stack conveyors, ducts, junctions,
   routers, sorters, gates, bridges, mass drivers, unloaders, containers, cores and the sandbox sources and voids.
   `ChainedBuilding`, and `Autotiler`'s blending.
-- `tools/extract/VectorsDistribution.java` runs 40 small headless worlds in Java (scripted ones and random ones) into
+- `tools/extract/VectorsDistribution.java` runs 51 small headless worlds in Java (scripted ones and random ones) into
   `data/upstream/vectors/distribution{items,bridges,storage}.json`. `tests/distributionreplay.luau` replays them on the
-  port's own Building, Tile and World, from `ItemsReplay`, `BridgesReplay` and `StorageReplay`. Every sample is held to the bit: each building's
-  save bytes, the fields it doesn't save, the update order and the random numbers' state.
+  port's own Building, Tile and World, from `ItemsReplay`, `BridgesReplay` and `StorageReplay`. Every sample is held to
+  the bit: each building's save bytes, the fields it doesn't save, the update order and the random numbers' state.
 - What stays partial: drawing, the UI, Placement's paths, and what Needs lists.
 
 ## Conventions and decisions
@@ -51,4 +51,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 
 ## Open problems
 
-MUTATION
+- A mass driver's shot isn't proven: one world stops at `BulletType.create`. What a shot does as it lands is.
+- Unproven for the same kind of reason: `onDestroyed` of a core under `coreCapture`, a core's spawning, units riding
+  conveyors, `Autotiler.getTiling` (it needs plans), and a sector's core leaving its spawn is only a spec, not Java's.
+
+**Mutation check:** a random sample of 373 of the 1,494 one-token mutants, over every file but the drawing. What it found
+missing has a world now. By reading them, the survivors that are left change nothing a server shows (a client's
+branches, effects, roundings of exact values, sentinels) or wait for units or bullets. The other mutants weren't run.

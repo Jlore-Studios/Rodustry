@@ -967,7 +967,7 @@ return keep({ Vars }, {
 		end
 		assert.equal(seen, 3, "every Java payload case replayed")
 
-		-- The payload capacities are StatValues: calling one waits for the UI tables.
+		-- The payload capacities' text.
 		local function statValues(block: any, statName: string): any
 			for _, entry in block.stats:toMap():entries() do
 				for _, inner in entry.value:entries() do
@@ -981,9 +981,11 @@ return keep({ Vars }, {
 		for _, name in { "payloadConveyor", "payloadMassDriver" } do
 			local capacityValues = statValues(byName[name], "payloadCapacity")
 			assert.equal(capacityValues.size, 1, name)
-			assert.errors(function()
-				capacityValues:get(0)({})
-			end, "not yet ported (UI)", `{name}'s capacity value`)
+			assert.equal(
+				statshape.texts(byName[name].stats, "payloadCapacity"),
+				{ { "3x3", " ???unit.blockssquared???" } },
+				`{name}'s capacity`
+			)
 		end
 	end,
 

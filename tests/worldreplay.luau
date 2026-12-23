@@ -1,8 +1,9 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Replays data/upstream/vectors/world-buildings.json and world-construct.json: the operations
--- tools/extract/VectorsWorld.java ran on a small headless world, in the same order, in the port. After each, the same line of text as Java's must come out: what the
--- operation returned, the events it fired and every building it changed. The first that differs is an error.
+-- Replays data/upstream/vectors/world-buildings.json, world-construct.json and world-ruin.json: the operations
+-- tools/extract/VectorsWorld.java ran on a small headless world, in the same order, in the port. After each, the same
+-- line of text as Java's must come out: what the operation returned, the events it fired and every building it changed.
+-- The first that differs is an error.
 
 local fs = require("@lune/fs")
 
@@ -23,6 +24,7 @@ local Rect = require("../src/core/arc/math/geom/Rect")
 local Reads = require("../src/core/arc/util/io/Reads")
 local Rules: any = require("../src/core/game/Rules")
 local Writes = require("../src/core/arc/util/io/Writes")
+local bullets = require("./bullets")
 local longhex = require("./longhex")
 local Call = require("../src/core/gen/Call")
 local Events = require("../src/core/arc/Events")
@@ -35,6 +37,7 @@ local LAccess: any = require("../src/core/logic/LAccess")
 local Liquids = require("../src/core/content/Liquids")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
+local Puddles: any = require("../src/core/entities/Puddles")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerGraph = require("../src/core/world/blocks/power/PowerGraph")
 local Senseable: any = require("../src/core/logic/Senseable")
@@ -244,6 +247,59 @@ local function testBlocks()
 	place("c-gift", Category.effect, {}, { update = true, instantBuild = true, instantDeconstruct = true })
 	local prop: any = Block.new("c-prop")
 	prop.breakable, prop.alwaysReplace, prop.instantDeconstruct = true, true, true
+
+	-- these die as upstream's do
+	def("d-post", { solid = true, destructible = true, health = 25, baseExplosiveness = 6, buildClass = Building })
+	def("d-pipe", {
+		update = true,
+		rotate = true,
+		hasLiquids = true,
+		liquidCapacity = 30,
+		health = 12,
+		buildClass = Building,
+	})
+	def("d-vault", {
+		size = 2,
+		update = true,
+		solid = true,
+		hasItems = true,
+		hasLiquids = true,
+		itemCapacity = 40,
+		liquidCapacity = 120,
+		health = 70,
+		baseExplosiveness = 14,
+		flammabilityScale = f32(1.3),
+		explosivenessScale = f32(0.7),
+		buildClass = Building,
+	})
+	def("d-tank", {
+		size = 3,
+		update = true,
+		hasLiquids = true,
+		liquidCapacity = 200,
+		health = 110,
+		deconstructDropAllLiquid = true,
+		buildClass = Building,
+	})
+	def("d-cell", {
+		update = true,
+		hasItems = true,
+		hasPower = true,
+		outputsPower = true,
+		itemCapacity = 9,
+		health = 15,
+		baseExplosiveness = 9,
+		buildClass = Building,
+	}):consumePowerBuffered(4300)
+end
+
+-- The game's content with the test blocks, initialized together, since init sets a block's offset.
+local function loadContent()
+	Vars.headless = true
+	Vars.init()
+	Vars.content:createBaseContent()
+	testBlocks()
+	Vars.content:init()
 end
 
 local function block(name: string): any
@@ -384,7 +440,7 @@ end
 local function registry(): string
 	local indexer, blocks, present = Vars.indexer, {}, ""
 	for _, of in Vars.content:blocks() do
-		if string.find(of.name, "^[wc]%-") or string.find(of.name, "^build[123]$") then
+		if string.find(of.name, "^[wcd]%-") or string.find(of.name, "^build[123]$") then
 			table.insert(blocks, of)
 			present ..= if indexer:isBlockPresent(of) then "1" else "0"
 		end
@@ -562,11 +618,11 @@ function ops.health(): string
 end
 
 function ops.teams(): string
-	local places = {}
+	local changed = {}
 	for i = 1, arg() do
-		places[i] = arg()
+		changed[i] = arg()
 	end
-	Tile.setTeams(places, team())
+	Tile.setTeams(changed, team())
 	return ""
 end
 
@@ -954,6 +1010,127 @@ function ops.save(): string
 	return text
 end
 
+-- The delays of what is set to run, in order.
+local function pending(): string
+	local delays = {}
+	for _, run in Time.getRuns() do
+		table.insert(delays, bits(run.delay))
+	end
+	return table.concat(delays, ",")
+end
+
+-- The puddles that changed since the last time, "-" for one that is gone.
+local wet: { [number]: string } = {}
+local function puddles(): string
+	local all = {}
+	for _, tile in Vars.world.tiles do
+		local p = Puddles.get(tile)
+		local now = "-"
+		if p ~= nil then
+			local floats = { p.amount, p.accepting, p.lastRipple, p.x, p.y }
+			now = p.liquid.name
+			for _, value in floats do
+				now ..= "/" .. bits(value)
+			end
+		end
+		if now ~= (wet[tile:pos()] or "-") then
+			table.insert(all, `{tile:pos()}/{now}`)
+		end
+		wet[tile:pos()] = now
+	end
+	return table.concat(all, ",")
+end
+
+function ops.raise(): string
+	return ops.put()
+end
+
+function ops.explosions(): string
+	Vars.state.rules.damageExplosions = arg()
+	return ""
+end
+
+function ops.wait(): string
+	for _ = 1, arg() do
+		Time.update()
+	end
+	return `{bits(Time.time)} {pending()}`
+end
+
+function ops.dry(): string
+	for _ = 0, arg() do
+		local p = Puddles.get(Vars.world:tile(arg(), arg()))
+		if p ~= nil then
+			p:remove()
+		end
+	end
+	return ""
+end
+
+ops["fill-up"] = function(): string
+	local b = build()
+	local l = if b.liquids == nil then nil else liquid()
+	if b.items ~= nil then
+		local i = item()
+		b.items:set(i, arg())
+	end
+	if l ~= nil then
+		b.liquids:add(l, float())
+	end
+	return ""
+end
+
+function ops.pour(): string
+	local b = build()
+	if b.liquids ~= nil then
+		local l = liquid()
+		b:splashLiquid(l, float())
+	end
+	return ""
+end
+
+function ops.leak(): string
+	local b = build()
+	if b.liquids == nil then
+		return ""
+	end
+	local l = liquid()
+	return bits(b:moveLiquidForward(arg(), l))
+end
+
+function ops.drop(): string
+	build():onDeconstructed(nil)
+	return ""
+end
+
+function ops.die(): string
+	build():kill()
+	return pending()
+end
+
+function ops.fuse(): string
+	local b = build()
+	if b.liquids ~= nil then
+		arg() -- drawn before Java looks at what this operation is
+	end
+	if b.items ~= nil then
+		for _ = 1, 2 do
+			local i = item()
+			b.items:set(i, arg())
+		end
+	end
+	if b.liquids ~= nil then
+		b.liquids:add(Liquids.oil, float())
+	end
+	if b.power ~= nil then
+		b.power.status = float()
+	end
+	b:kill()
+	local left = pending()
+	Time.clear()
+	return left
+end
+
 -- What Logic's constructor listens for, here until the port's does: a destroyed building leaves its team a plan, and a
 -- finished one clears the plans it overlaps.
 local function listenAsLogic(listening: () -> boolean)
@@ -999,14 +1176,49 @@ function worldreplay.pitches(): ({ string }, { string })
 	return ours, java
 end
 
--- Replays one of the two files: "world-buildings" or "world-construct".
+-- Where units stop a block: Java's units, on the ported components they need (tests/bullets.luau), and for each block
+-- the answer at every tile, by row. Returns ours and Java's.
+function worldreplay.overlap(): ({ string }, { string })
+	local log: any = json.decode(fs.readFile("data/upstream/vectors/world-ruin.json"))
+	local ours, java = {}, {}
+	bullets.headless(function()
+		loadContent()
+		-- UnitType.init reads this off an example unit, which the units lane brings
+		Vars.content:unit("atrax").allowLegStep = true
+		bullets.emptyWorld(log.w, log.h)
+		for _, unit in log.overlap.units do
+			local type_ = Vars.content:unit(unit[1])
+			bullets.addUnit(
+				type_,
+				Team.crux,
+				toFloat(unit[2]),
+				toFloat(unit[3]),
+				toFloat(unit[4]),
+				toFloat(unit[5]),
+				100
+			)
+		end
+		Groups.unit:updatePhysics()
+		for _, check in log.overlap.checks do
+			local made = block(check[1])
+			made.solidifes = check[2]
+			local free = {}
+			for y = 0, log.h - 1 do
+				for x = 0, log.w - 1 do
+					table.insert(free, if Build.checkNoUnitOverlap(made, x, y) then "1" else "0")
+				end
+			end
+			table.insert(ours, table.concat(free))
+			table.insert(java, check[3])
+		end
+	end)()
+	return ours, java
+end
+
+-- Replays one of the three files: "world-buildings", "world-construct" or "world-ruin".
 function worldreplay.run(name: string)
 	local log: any = json.decode(fs.readFile(`data/upstream/vectors/{name}.json`))
-	Vars.headless = true
-	Vars.init()
-	Vars.content:createBaseContent()
-	testBlocks()
-	Vars.content:init()
+	loadContent()
 	Groups.clear()
 	PowerGraph.new()
 	Vars.initWorld()
@@ -1083,6 +1295,7 @@ function worldreplay.run(name: string)
 
 	local known: { [number]: string } = {}
 	local registered = ""
+	table.clear(wet)
 	local ok, err = pcall(function()
 		for i, op in log.ops do
 			args, at = op, 1
@@ -1133,6 +1346,12 @@ function worldreplay.run(name: string)
 				line ..= " | " .. now
 			end
 			registered = now
+			if name == "world-ruin" then
+				now = puddles()
+				if now ~= "" then
+					line ..= " | puddles" .. now
+				end
+			end
 			if line ~= log.out[i] then
 				error(`{what}:\n{line}\nnot\n{log.out[i]}`, 0)
 			end
@@ -1151,6 +1370,7 @@ function worldreplay.run(name: string)
 	listening = false
 	ConstructBlock.lastPlayed = 0
 	Groups.clear()
+	Time.clear()
 	Time.setDeltaProvider(function(): number
 		return 1
 	end)

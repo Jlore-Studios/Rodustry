@@ -118,8 +118,8 @@ end
 -- Java's SolidPump.SolidPumpBuild.
 --
 -- It declares a warmup field of its own, which hides PumpBuild's: this one moves, and the warmup() and totalProgress()
--- it inherits read PumpBuild's, which stay 0. Both fields are here, PumpBuild's as warmupField and this one as
--- solidWarmup.
+-- it inherits read PumpBuild's, which stay 0. This one is warmupField, as a class's own warmup field is everywhere, and
+-- PumpBuild's is pumpWarmup, which warmup() is overridden to read.
 local PumpBuild: any = Pump.PumpBuild
 local SolidPumpBuild: any = setmetatable({}, PumpBuild)
 SolidPumpBuild.__index = SolidPumpBuild
@@ -128,7 +128,8 @@ SolidPump.buildClass = SolidPumpBuild
 
 function SolidPumpBuild.construct(self: any, block: any)
 	PumpBuild.construct(self, block)
-	self.solidWarmup = 0
+	self.pumpWarmup = 0
+	self.warmupField = 0
 	self.pumpTime = 0
 	self.boost = 0
 	self.validTiles = 0
@@ -164,7 +165,7 @@ function SolidPumpBuild.updateTile(self: any)
 		)
 		self.liquids:add(result, maxPump)
 		self.lastPump = f32(maxPump / Time.delta)
-		self.solidWarmup = Mathf.lerpDelta(self.solidWarmup, 1, f32(0.02))
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 1, f32(0.02))
 		if Mathf.chance(f32(self:delta() * block.updateEffectChance)) then
 			block.updateEffect:at(
 				f32(self.x + Mathf.range(f32(block.size * 2))),
@@ -172,11 +173,11 @@ function SolidPumpBuild.updateTile(self: any)
 			)
 		end
 	else
-		self.solidWarmup = Mathf.lerpDelta(self.solidWarmup, 0, f32(0.02))
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 0, f32(0.02))
 		self.lastPump = 0
 	end
 
-	self.pumpTime = f32(self.pumpTime + f32(self.solidWarmup * self:edelta()))
+	self.pumpTime = f32(self.pumpTime + f32(self.warmupField * self:edelta()))
 
 	self:dumpLiquid(result)
 end
@@ -200,6 +201,11 @@ function SolidPumpBuild.onProximityUpdate(self: any)
 			self.validTiles = f32(self.validTiles + f32(block.baseEfficiency / (block.size * block.size)))
 		end
 	end
+end
+
+-- Not in upstream: PumpBuild's own warmup() reads the field this class hides.
+function SolidPumpBuild.warmup(self: any): number
+	return self.pumpWarmup
 end
 
 function SolidPumpBuild.typeLiquid(self: any): number

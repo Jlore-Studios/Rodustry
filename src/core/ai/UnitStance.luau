@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/UnitStance.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the stances are data; no bundle or icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the stances are data; no icon drawables.
 
 -- A stance an RTS-controlled unit holds alongside its command: hold fire, patrol, mine an item.
 --
@@ -9,11 +9,12 @@
 -- of the items, ItemUnitStance's, are among the dump's entries: ContentData makes each from its item, as upstream's
 -- loop over the items does. The keybinds are the dump's: Binding isn't ported.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": localized (the bundle), and getIcon and
--- getEmoji (icons).
+-- Partial (port/status.json), each missing path erroring "not yet ported": getIcon (the generated Icon's drawables).
 local Bits = require("../arc/struct/Bits")
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
+local Iconc = require("../gen/Iconc")
 local MappableContent = require("../ctype/MappableContent")
 local Seq = require("../arc/struct/Seq")
 local UnitCommand = require("./UnitCommand")
@@ -86,16 +87,17 @@ function UnitStance.isCompatible(self: UnitStance, other: any?): boolean
 	return other == nil or not self.incompatibleCommandBits:get((other :: any).id)
 end
 
-function UnitStance.localized(_self: UnitStance): string
-	return notPorted("the bundle")
+function UnitStance.localized(self: UnitStance): string
+	return Core.bundle:get("stance." .. self.name)
 end
 
 function UnitStance.getIcon(_self: UnitStance): any
-	return notPorted("icons")
+	return notPorted("Icon")
 end
 
-function UnitStance.getEmoji(_self: UnitStance): number
-	return notPorted("icons")
+-- The icon font's character: Java's char, as its code.
+function UnitStance.getEmoji(self: UnitStance): number
+	return Iconc.codes[self.icon] or Iconc.codes.cancel
 end
 
 function UnitStance.getContentType(_self: UnitStance): any

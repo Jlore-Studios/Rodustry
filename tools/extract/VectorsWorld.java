@@ -1,7 +1,7 @@
 // Rodustry: original file (GPL-3.0).
-// The world lane's test vectors (docs/LANES.md): what upstream's buildings and tiles do under two long runs of random
-// operations, written to RODUSTRY_OUT/vectors: world-buildings.json (setting blocks, items, liquids, power, damage) and
-// world-construct.json (placing, building up and breaking). Run it as Vectors.java is run:
+// The world lane's test vectors (docs/LANES.md): what upstream's buildings and tiles do under three long runs of random
+// operations, written to RODUSTRY_OUT/vectors: world-buildings.json (setting blocks, items, liquids, power, damage),
+// world-construct.json (placing, building up and breaking) and world-ruin.json (dying, leaking and splashing). Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsWorld.java
 //
 // The blocks are made here (testBlocks), and tests/worldreplay.luau makes the same ones. "ops" holds the operations with
@@ -11,8 +11,10 @@
 //
 // Upstream collects neighbors and linked buildings in ObjectSets of buildings, whose order (identity hashes) differs from
 // run to run. keepOrder() puts an OrderedSet in their place, so they come in the order they were added in, as they do in
-// the parity runner and the port. A building that dies here
-// skips onDestroyed, whose explosion the port doesn't have yet. No build sound may play, since when one does is the wall
+// the parity runner and the port. A building that dies in
+// the first two runs skips onDestroyed; in world-ruin.json it explodes. What burns or holds power there dies only in a
+// "fuse", which writes the delays of what the explosion set to run and drops it, since the port has no fireballs or
+// lightning yet; what the rest set to run runs in "wait". "overlap" there holds units, and where they stop a block. No build sound may play, since when one does is the wall
 // clock's to say and its pitch is drawn from Mathf.rand; "pitch" holds the pitches alone.
 package rodustry;
 
@@ -27,6 +29,7 @@ import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
+import mindustry.entities.*;
 import mindustry.entities.bullet.*;
 import mindustry.game.*;
 import mindustry.game.EventType.*;
@@ -64,6 +67,7 @@ public class VectorsWorld{
         try{
             Files.write(dir.resolve("world-buildings.json"), new Run().run(BUILDING_OPS, OPS).getBytes(StandardCharsets.UTF_8));
             Files.write(dir.resolve("world-construct.json"), new Run().run(CONSTRUCT_OPS, OPS).getBytes(StandardCharsets.UTF_8));
+            Files.write(dir.resolve("world-ruin.json"), new Run().run(RUIN_OPS, 2500).getBytes(StandardCharsets.UTF_8));
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -369,6 +373,47 @@ public class VectorsWorld{
         new Block("c-prop"){{
             breakable = alwaysReplace = instantDeconstruct = true;
         }};
+
+        // these die as upstream's do
+        new Block("d-post"){{
+            solid = destructible = true;
+            health = 25;
+            baseExplosiveness = 6f;
+        }};
+        new Block("d-pipe"){{
+            update = rotate = true;
+            hasLiquids = true;
+            liquidCapacity = 30f;
+            health = 12;
+        }};
+        new Block("d-vault"){{
+            size = 2;
+            update = solid = true;
+            hasItems = hasLiquids = true;
+            itemCapacity = 40;
+            liquidCapacity = 120f;
+            health = 70;
+            baseExplosiveness = 14f;
+            flammabilityScale = 1.3f;
+            explosivenessScale = 0.7f;
+        }};
+        new Block("d-tank"){{
+            size = 3;
+            update = true;
+            hasLiquids = true;
+            liquidCapacity = 200f;
+            health = 110;
+            deconstructDropAllLiquid = true;
+        }};
+        // init unbuffers one that doesn't output power
+        new Block("d-cell"){{
+            update = outputsPower = true;
+            hasItems = hasPower = true;
+            itemCapacity = 9;
+            health = 15;
+            baseExplosiveness = 9f;
+            consumePowerBuffered(4300f);
+        }};
     }
 
     static final String[] BUILDING_OPS = {
@@ -380,6 +425,9 @@ public class VectorsWorld{
         "place", "place", "place", "place", "place", "place", "place", "place", "place", "place", "break", "break", "build",
         "build", "build", "build", "build", "build", "build", "build", "build", "build", "build", "build", "build", "unbuild", "unbuild",
         "unbuild", "unbuild", "unbuild", "stock", "stock", "rules", "finish", "finish", "clear", "save", "update", "damage", "kill", "team", "team", "link", "link", "link",
+    }, RUIN_OPS = {
+        "raise", "raise", "raise", "raise", "raise", "floor", "fill-up", "fill-up", "fill-up", "fill-up", "pour", "pour", "pour",
+        "leak", "leak", "leak", "drop", "die", "fuse", "wait", "wait", "wait", "wait", "wait", "dry", "dry", "explosions",
     };
 
     /** Reads or writes a private field. */
@@ -576,7 +624,7 @@ public class VectorsWorld{
         /** What the indexer and the teams know of the buildings. A set of buildings has no order, so those are sorted. */
         static String registry(){
             StringJoiner s = new StringJoiner(" ");
-            Seq<Block> blocks = content.blocks().select(b -> b.name.startsWith("w-") || b.name.startsWith("c-") || b.name.matches("build[123]"));
+            Seq<Block> blocks = content.blocks().select(b -> b.name.startsWith("w-") || b.name.startsWith("c-") || b.name.startsWith("d-") || b.name.matches("build[123]"));
             StringBuilder present = new StringBuilder();
             for(Block block : blocks) present.append(indexer.isBlockPresent(block) ? 1 : 0);
             s.add(present);
@@ -661,6 +709,54 @@ public class VectorsWorld{
             return s.toString();
         }
 
+        /** The delays of what is set to run, in order. */
+        static String pending() throws Exception{
+            StringJoiner s = new StringJoiner(",");
+            for(Time.DelayRun run : Time.getRuns()) s.add(bits(field(Time.DelayRun.class, "delay").getFloat(run)));
+            return s.toString();
+        }
+
+        final IntMap<String> wet = new IntMap<>();
+
+        /** The puddles that changed since the last time, "-" for one that is gone. */
+        String puddles(){
+            StringJoiner s = new StringJoiner(",");
+            for(Tile tile : world.tiles){
+                Puddle p = Puddles.get(tile);
+                String now = p == null ? "-" : ( p.liquid.name + "/" + bits(p.amount) + "/" + bits(p.accepting) + "/" + bits(p.lastRipple) + "/" + bits(p.x) + "/" + bits(p.y));
+                if(!now.equals(wet.get(tile.pos(), "-"))) s.add(tile.pos() + "/" + now);
+                wet.put(tile.pos(), now);
+            }
+            return s.toString();
+        }
+
+        /** Units, and whether each of many blocks could be placed among them. */
+        static String overlap(){
+            java.util.Random random = new java.util.Random(9L);
+            StringJoiner units = new StringJoiner(", ", "[", "]"), checks = new StringJoiner(",\n", "[", "]");
+            UnitType[] types = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.atrax, UnitTypes.flare};
+            for(int i = 0; i < 9; i++){
+                UnitType type = types[i % 4];
+                Unit unit = type.create(Team.get(1 + i % 2));
+                unit.set(random.nextFloat() * W * 8, random.nextFloat() * H * 8);
+                unit.elevation = type.flying || i == 5 ? 1f : 0f;
+                unit.add();
+                units.add("[" + quote(type.name) + ", " + bits(unit.x) + ", " + bits(unit.y) + ", " + bits(unit.elevation) + ", " + bits(unit.hitSize) + "]");
+            }
+            Groups.unit.updatePhysics();
+            for(String name : new String[]{"w-wall", "d-vault", "c-hall", "w-huge", "d-post"}){
+                Block block = block(name);
+                boolean solidifies = name.equals("w-huge");
+                block.solidifes = solidifies;
+                StringBuilder at = new StringBuilder();
+                for(int y = 0; y < H; y++) for(int x = 0; x < W; x++) at.append(Build.checkNoUnitOverlap(block, x, y) ? 1 : 0);
+                block.solidifes = false;
+                checks.add("[" + quote(name) + ", " + solidifies + ", " + quote(at.toString()) + "]");
+            }
+            Groups.unit.clear();
+            return "{\"units\": " + units + ", \"checks\": " + checks + "}";
+        }
+
         /** Runs one operation, writing its arguments, and returns what it returned. */
         String step(String op, Seq<Building> all) throws Exception{
             switch(op){
@@ -702,6 +798,64 @@ public class VectorsWorld{
                     arg(positions.length);
                     for(int i = 0; i < positions.length; i++) positions[i] = arg(all.get(rand(all.size)).pos());
                     Tile.setTeams(positions, team());
+                    return "";
+                }
+            }
+
+            // what dies
+            switch(op){
+                case "raise" -> {
+                    Block block = block(arg(pick(new String[]{"d-post", "d-pipe", "d-pipe", "d-vault", "d-vault", "d-tank", "d-cell", "d-cell", "stone-wall", "stone-wall"})));
+                    world.tile(arg(rand(W)), arg(rand(H))).setBlock(block, team(), arg(rand(4)));
+                    return "";
+                }
+                case "explosions" -> {
+                    state.rules.damageExplosions = arg(rand(4) != 0);
+                    return "";
+                }
+                case "wait" -> {
+                    // a wait too short for a whole explosion leaves some of it for the next
+                    for(int i = arg(1 + rand(12)); i > 0; i--) Time.update();
+                    return bits(Time.time) + " " + pending();
+                }
+                case "dry" -> {
+                    for(int i = arg(rand(3)); i >= 0; i--){
+                        Puddle p = Puddles.get(world.tile(arg(rand(W)), arg(rand(H))));
+                        if(p != null) p.remove();
+                    }
+                    return "";
+                }
+                case "fill-up", "pour", "leak", "drop", "die", "fuse" -> {
+                    Building b = arg(all.get(rand(all.size)));
+                    Liquid liquid = b.liquids == null ? null : content.liquid(arg(pick(new String[]{"water", "slag", "cryofluid"})));
+                    switch(op){
+                        case "fill-up" -> {
+                            if(b.items != null) b.items.set(content.item(arg(pick(new String[]{"thorium", "copper"}))), arg(rand(60)));
+                            if(liquid != null) b.liquids.add(liquid, arg(real(150f)));
+                        }
+                        case "pour" -> {
+                            if(liquid != null) b.splashLiquid(liquid, arg(real(170f)));
+                        }
+                        case "leak" -> {
+                            if(liquid != null) return bits(b.moveLiquidForward(arg(rand(6) != 0), liquid));
+                        }
+                        case "drop" -> b.onDeconstructed(null);
+                        case "die" -> {
+                            b.kill();
+                            return pending();
+                        }
+                        default -> {
+                            if(b.items != null) for(int i = 0; i < 2; i++){
+                                b.items.set(content.item(arg(pick(new String[]{"coal", "surge-alloy", "blast-compound", "pyratite", "spore-pod"}))), arg(rand(30)));
+                            }
+                            if(liquid != null) b.liquids.add(Liquids.oil, arg(real(60f)));
+                            if(b.power != null) b.power.status = arg(random.nextFloat());
+                            b.kill();
+                            String left = pending();
+                            Time.clear();
+                            return left;
+                        }
+                    }
                     return "";
                 }
             }
@@ -1012,7 +1166,8 @@ public class VectorsWorld{
 
             for(int i = 0; i < count; i++){
                 Seq<Building> all = buildings();
-                String op = names == BUILDING_OPS && all.size < 6 ? "put" : names == CONSTRUCT_OPS && all.size < 3 ? "place" : pick(names);
+                String op = names == BUILDING_OPS && all.size < 6 ? "put" : names == CONSTRUCT_OPS && all.size < 3 ? "place"
+                    : names == RUIN_OPS && all.size < 6 ? "raise" : pick(names);
                 args = new StringJoiner(", ", "[", "]");
                 arg(op);
                 events.clear();
@@ -1041,11 +1196,15 @@ public class VectorsWorld{
                 String registry = names == CONSTRUCT_OPS || i % 8 == 7 ? registry() : registered;
                 if(!registry.equals(registered)) line.append(" | ").append(registry);
                 registered = registry;
+                if(names == RUIN_OPS){
+                    String now = puddles();
+                    if(!now.isEmpty()) line.append(" | puddles").append(now);
+                }
                 ops.add(args.toString());
                 outs.add(quote(line.toString()));
             }
             return "{\"w\": " + W + ", \"h\": " + H + ", \"rand\": [" + quote(Long.toHexString(Mathf.rand.getState(0))) + ", "
-                + quote(Long.toHexString(Mathf.rand.getState(1))) + "], \"groups\": " + Groups.build.size() + ",\n\"pitch\": " + pitches() + ",\n\"ops\": " + ops + ",\n\"out\": " + outs + "}\n";
+                + quote(Long.toHexString(Mathf.rand.getState(1))) + "], \"groups\": " + Groups.build.size() + ",\n" + (names == RUIN_OPS ? "\"overlap\": " + overlap() : "\"pitch\": " + pitches()) + ",\n\"ops\": " + ops + ",\n\"out\": " + outs + "}\n";
         }
     }
 }
