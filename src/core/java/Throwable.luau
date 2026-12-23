@@ -115,7 +115,6 @@ local PACKAGES: { [string]: string } = {
 	BufferUnderflowException = "java.nio.",
 	ArcRuntimeException = "arc.util.",
 	DataFormatException = "java.util.zip.",
-	ZipException = "java.util.zip.",
 	JsonParseException = "arc.util.serialization.Jval$",
 }
 
