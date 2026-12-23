@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/Door.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sound is nil.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- A wall a tap opens or shuts: solid only while shut (checkSolid), and chained to its neighbouring
 -- doors, so one tap moves them all.
