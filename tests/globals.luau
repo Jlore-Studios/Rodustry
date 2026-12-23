@@ -85,6 +85,7 @@ local Musics = require("../src/core/gen/Musics")
 local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Rect = require("../src/core/arc/math/geom/Rect")
 local Sounds = require("../src/core/gen/Sounds")
 local Styles = require("../src/core/ui/Styles")
 local Team = require("../src/core/game/Team")
@@ -242,6 +243,13 @@ local function mapChanged(state: MapState): boolean
 	return next(moved) ~= nil
 end
 
+-- Before each spec: the scratch values that a spec of the module reads as they are when it loads. Any layout writes to
+-- them, so a spec that leaves them otherwise has done nothing wrong.
+function globals.fresh()
+	Rect.tmp:set(0, 0, 0, 0)
+	Rect.tmp2:set(0, 0, 0, 0)
+end
+
 function globals.snapshot(): Snapshot
 	local fields = {}
 	for name, module in MODULES do
@@ -382,7 +390,12 @@ function globals.restoreHidden(before: Snapshot)
 	end
 	for _, state in before.maps do
 		if mapChanged(state) then
-			-- next, since a map iterates by its entries.
+			-- A field that was nil isn't in the clone. next, since a map iterates by its entries.
+			for field in next, table.clone(state.map) do
+				if state.fields[field] == nil then
+					state.map[field] = nil
+				end
+			end
 			for field, value in next, state.fields do
 				state.map[field] = value
 			end

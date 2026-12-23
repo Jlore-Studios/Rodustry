@@ -197,6 +197,13 @@ return keep({ Vars, Core }, {
 		assert.truthy(rawequal(Sounds.getSound(id), Sounds.none))
 		assert.equal(Fonts.getUnicode("zz"), 0)
 
+		globals.restoreHidden(before)
+		-- An IntMap has 0's value apart, and looking a sound up puts it there.
+		Sounds.getSound(0)
+		assert.equal(globals.changes(before), { "Sounds' idToSound holds 1, and held 0" })
+		globals.restoreHidden(before)
+		assert.equal(globals.changes(before), {})
+
 		-- A map whose size stays is looked through.
 		Sounds.registerSound(duo, 900)
 		assert.equal(#globals.changes(before), 2)

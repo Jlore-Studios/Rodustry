@@ -174,6 +174,7 @@ local passed, failed = 0, 0
 local times: { { spec: string, seconds: number } } = {}
 for _, spec in specs do
 	local started = os.clock()
+	globals.fresh()
 	local before = globals.snapshot()
 	-- What the spec has changed so far, and the test that did.
 	local since: { [string]: string } = {}
