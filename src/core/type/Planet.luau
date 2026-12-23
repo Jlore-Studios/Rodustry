@@ -21,7 +21,6 @@
 --   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
 --   - reloadMeshAsync's task runs on Core.executor, as UnitGroup's does (its header).
---   - getData reads no files: with loadPlanetData and no data it errors, and otherwise returns the data.
 --   - applyRules waits for the campaign rules: it errors without applying anything.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
@@ -33,6 +32,7 @@ local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local Blending = require("../arc/graphics/Blending")
 local Blocks = require("../content/Blocks")
+local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local Core = require("../arc/Core")
@@ -628,7 +628,18 @@ end
 
 function Planet.getData(self: Planet): any?
 	if self.loadPlanetData and self.data == nil then
-		return notPorted("planet data files")
+		local file = (require :: any)("../Vars").tree:get("planets/" .. self.name .. ".json")
+		if file:exists() then
+			-- JsonIO needs the content's classes, this one's included.
+			local JsonIO = (require :: any)("../io/JsonIO")
+			local data = JsonIO.read(Class.forName("mindustry.type.Planet$PlanetData"), file:readString())
+			self.data = data
+			for _, i in data.attackSectors do
+				if i >= 0 and i < self.sectors.size then
+					self.sectors:get(i).generateEnemyBase = true
+				end
+			end
+		end
 	end
 
 	return self.data

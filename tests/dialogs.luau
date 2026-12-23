@@ -28,7 +28,8 @@ local dialogs = {} :: any
 
 local BUNDLE = { back = "bac" }
 
-local vectors: any = nil
+-- The recorders' files read so far, by path.
+local files: { [string]: any } = {}
 local told: { string } = {}
 local posted: { () -> () } = {}
 local typing, online = false, false
@@ -137,9 +138,11 @@ local function play(steps: { any }, build: () -> (), ops: Ops)
 end
 
 -- Plays a case of dialogs.json, as its recorder does. build makes the case's dialogs and sets dialogs.all, and ops are its
--- own steps. Puts back what it set.
-function dialogs.play(case: string, build: () -> (), ops: Ops?)
-	vectors = vectors or json.decode(fs.readFile("data/upstream/vectors/dialogs.json"))
+-- own steps. file: another recorder's, whose cases go through the same steps. Puts back what it set.
+function dialogs.play(case: string, build: () -> (), ops: Ops?, file: string?)
+	local path = `data/upstream/vectors/{file or "dialogs"}.json`
+	files[path] = files[path] or json.decode(fs.readFile(path))
+	local vectors = files[path]
 	local core = Core :: any
 	local bundle, state, net, uiBack = core.bundle, Vars.state, Vars.net, Sounds.uiBack
 	local hidden = globals.snapshot()

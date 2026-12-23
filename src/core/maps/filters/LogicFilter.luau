@@ -1,9 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/LogicFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the code option's button.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none but the language's.
 
--- Partial (port/status.json): the code option's button opens the logic dialog, which the UI brings, and errors "not yet
--- ported" until then.
+-- A map's script, run over the world once it's made.
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
 local LExecutor = require("../../logic/LExecutor")
@@ -32,13 +31,27 @@ local CodeOption = setmetatable({}, FilterOption)
 CodeOption.__index = CodeOption
 
 -- Upstream's anonymous option: a button that opens the logic dialog on the filter's code.
-function CodeOption.build(_self: any, _table: any)
-	error("LogicFilter: not yet ported (UI)", 2)
+function CodeOption.build(self: any, parent: any)
+	local Icon = (require :: any)("../../gen/Icon")
+	local filter = self.filter
+	parent
+		:buttonCons(function(b: any)
+			b:image(Icon.pencil):size(Vars.iconSmall)
+		end, function()
+			Vars.ui.logic:show(filter.code, nil, true, function(code: string)
+				filter.code = code
+			end)
+		end)
+		:pad(4)
+		:margin(12)
+
+	parent:add("@filter.option.code")
 end
 
 function LogicFilter.options(self: any): { any }
-	local code = setmetatable({}, CodeOption)
+	local code: any = setmetatable({}, CodeOption)
 	FilterOption.construct(code)
+	code.filter = self
 	return {
 		code,
 		FilterOption.ToggleOption.new("loop", function(): boolean

@@ -15,6 +15,7 @@ local CampaignRules = require("../../../src/core/game/CampaignRules")
 local Item = require("../../../src/core/type/Item")
 local sounds = require("../../sounds")
 local Vec3 = require("../../../src/core/arc/math/geom/Vec3")
+local SectorPreset = require("../../../src/core/type/SectorPreset")
 local Vars = require("../../../src/core/Vars")
 
 return {
@@ -177,17 +178,15 @@ return {
 		assert.equal(p.clipRadius, Num.max(-1, Num.f32(Num.f32(4 + Num.f32(0.3)) + 0.5)))
 	end,
 
-	["getData returns the data, reading no files"] = function()
+	["getData returns the data it has, reading no files"] = function()
 		Vars.init()
 		local p = Planet.new("serpulo", nil, 1)
 		assert.equal(p:getData(), nil)
 		p.data = { presets = {} }
 		assert.truthy(p:getData() == p.data)
+		-- data it has already isn't read again
 		p.loadPlanetData = true
-		p.data = nil
-		assert.errors(function()
-			p:getData()
-		end, "planet data files")
+		assert.truthy(p:getData() == p.data)
 	end,
 
 	["stats follows the stat parent"] = function()
@@ -312,6 +311,80 @@ return {
 		Vars.headless, Core.app, Core.executor, Core.atlas = headless, app, executor, atlas
 		if not ok then
 			error(message, 0)
+		end
+	end,
+
+	["getData reads the planet's file once, and marks its attack sectors"] = function()
+		local tree = (Vars :: any).tree
+		local asked: { string } = {}
+		local text: string? = nil
+		(Vars :: any).tree = {
+			get = function(_: any, path: string): any
+				table.insert(asked, path)
+				return {
+					exists = function(): boolean
+						return text ~= nil
+					end,
+					readString = function(): string?
+						return text
+					end,
+				}
+			end,
+		}
+		local ok, message = pcall(function()
+			local p: any = Planet.new("mine", nil, 1, 1)
+			for i = 0, 3 do
+				p.sectors:add({ id = i, generateEnemyBase = false })
+			end
+			-- only a planet that says so has a file, which can be missing
+			assert.equal(p:getData(), nil)
+			assert.equal(asked, {})
+			p.loadPlanetData = true
+			assert.equal(p:getData(), nil)
+			assert.equal(asked, { "planets/mine.json" })
+
+			-- upstream's files leave the quotes out; a sector the planet lacks is passed over
+			text = "{presets:{one:3,two:0},attackSectors:[0,2,4,-1]}"
+			local size = p.sectors.size
+			local data = p:getData()
+			assert.equal(getmetatable(data), Planet.PlanetData)
+			assert.equal({ data.presets:get("one", -1), data.presets:get("two", -1), data.presets.size }, { 3, 0, 2 })
+			assert.equal(data.attackSectors, { 0, 2, 4, -1 })
+			for i = 0, size - 1 do
+				assert.equal(p.sectors:get(i).generateEnemyBase, i == 0 or i == 2 or i == 4, `sector {i}`)
+			end
+			assert.equal(p:getData(), data)
+			assert.equal(#asked, 2)
+		end);
+		(Vars :: any).tree = tree
+		if not ok then
+			error(message, 0)
+		end
+	end,
+
+	["Serpulo's data places a preset by its name"] = function()
+		Vars.init()
+		Vars.content:createBaseContent()
+		local serpulo: any = Vars.content:planet("serpulo")
+		assert.equal(getmetatable(serpulo:getData()), Planet.PlanetData)
+		assert.equal(#serpulo:getData().attackSectors, 45)
+		-- a mod's preset of the same name goes where upstream's went, and another where it asks
+		for name, sector in { groundZero = 170, windsweptIslands = 97, mine = 12 } do
+			local preset: any = SectorPreset.new(name)
+			preset.generator = {}
+			preset:initialize({
+				getData = function(): any
+					return serpulo:getData()
+				end,
+				sectors = {
+					size = 300,
+					get = function(_: any, i: number): number
+						return i
+					end,
+				},
+				preset = function() end,
+			}, 12)
+			assert.equal(preset.sector, sector, name)
 		end
 	end,
 

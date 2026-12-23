@@ -6,7 +6,7 @@ See [LANES.md](../LANES.md). Milestone M12. The lane's Java vectors come from `t
 compiled too: put them in `<overlay>/rodustry/` and set `RODUSTRY_OVERLAY=<overlay>`.
 
 The lane's work is split since 2026-12-23. The **distribution** lane has the planets' generators, `BaseGenerator`,
-`SectorDamage` and `FileMapGenerator` (`lane/distribution-07-planets`, which took over slices 3 and 4). The **liquids**
+`SectorDamage`, `FileMapGenerator` and `MapPreviewLoader` (`lane/distribution-07-planets`, which took over slices 3 and 4). The **liquids**
 lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings and campaign rules
 (`lane/liquids-08-control`). This lane has what draws the planets.
 
@@ -27,21 +27,15 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   scenes on an OpenGL that takes notes, and the port's list has the same meshes, uniforms and state in the same order,
   to the bit. `ContentParser.parseMesh`, whose `MatMesh` waited for `Mat3D`, makes Java's meshes too. The dump's planets have real generators now (`ContentData`), so `planet.generator` can be used as Java's.
 - **Slice 6, `lane/maps-06-filters`:** what the filters waited for: `LogicFilter`'s scripts over a world,
-  `MirrorFilter`'s line, the options' blocks on a client and the filters' names (`VectorsMapsFilters.java`). Partial: the
-  options' widgets.
+  `MirrorFilter`'s line, the options' blocks on a client and the filters' names (`VectorsMapsFilters.java`).
+- **Slice 7, `lane/maps-07-filter-options`:** the options' widgets and `LogicFilter`'s code button, built, dragged,
+  pressed and picked from in a scene as upstream's (`VectorsMapsFilterOptions.java`, on the arc lane's dialog harness).
+  Nothing in `maps/filters` is left. Also `Planet.getData`'s file, which gives Serpulo upstream's data.
 
 ## Next
 
-1. `FilterOption.build`, and `LogicFilter`'s code button: a slider and a toggle need `Label`, `CheckBox` and `Styles`
-   (`lane/ui-11-displays` has them), a block picker `BaseDialog`, and the code button the logic dialog.
-2. `Planet.getData`'s file, for a modded planet with `loadPlanetData`: needs `FileTree` (`lane/mod-07-services`).
-3. `MapPreviewLoader`, once pixmaps are in `main` (the view lane).
-
-## Needs
-
-- **ui**: the widgets above.
-- **mod**: `FileTree`.
-- **view**: pixmaps.
+Nothing of the lane's own is left once these land. `Planet`'s settings and campaign rules are in
+`lane/liquids-08-control`.
 
 ## Decisions
 

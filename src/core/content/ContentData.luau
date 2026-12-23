@@ -36,6 +36,7 @@ local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
 local Interp: any = require("../arc/math/Interp")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
+local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -393,6 +394,9 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.type.Planet"] = function()
 		return (require :: any)("../type/Planet")
+	end,
+	["mindustry.type.Planet$PlanetData"] = function()
+		return (require :: any)("../type/Planet").PlanetData
 	end,
 	["mindustry.type.Sector"] = function()
 		return (require :: any)("../type/Sector")
@@ -1567,7 +1571,7 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 				current:put(key, decode(pair[2], before[key], at, seen))
 			end
 			return current
-		elseif isA(current, ObjectFloatMap) then
+		elseif isA(current, ObjectFloatMap) or isA(current, ObjectIntMap) then
 			seen[path] = current
 			current:clear()
 			for i, pair in value["$map"] do
@@ -1628,11 +1632,13 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		end
 		-- A drawn part and what it holds: its class, which init gives nothing else a unit, a weapon or a bullet holds.
 		-- A tech node's objectives have only their class to say what they ask, and a planet's generator to say what to make.
+		-- A planet's data is its class's, whose presets SectorPreset asks.
 		local name = if value["$anon"] and #value["$overrides"] == 0 then value["$extends"] else value["$class"]
 		if
 			string.find(name, "^mindustry%.entities%.part%.")
 			or string.find(name, "^mindustry%.game%.Objectives%$")
 			or string.find(name, "^mindustry%.maps%.planet%.")
+			or name == "mindustry.type.Planet$PlanetData"
 		then
 			local class = ContentData.module(name)
 			if class ~= nil then
