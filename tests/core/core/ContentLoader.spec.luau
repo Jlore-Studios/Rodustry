@@ -313,11 +313,4 @@ return {
 			error(thrown, 0)
 		end
 	end,
-
-	["what isn't ported errors"] = function()
-		local loader = ContentLoader.new()
-		assert.errors(function()
-			loader:loadColors()
-		end, "not yet ported (Pixmap)")
-	end,
 }

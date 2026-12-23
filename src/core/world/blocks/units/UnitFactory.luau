@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitFactory.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- Builds the unit of the configured plan from the plan's items and slides
 -- it out as a payload. Neither the player nor the content sets its item
@@ -16,8 +16,7 @@
 -- its unit, its time and its item requirements; a content build's plans
 -- are the dump's plain values of that shape. The dynamic consumer is live
 -- over a fake building's currentPlan, clamped to the last plan.
---
--- Not yet ported, each path erroring so (port/status.json), all ui's: the bars' contents.
+local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local ButtonGroup = require("../../../arc/scene/ui/ButtonGroup")
@@ -28,7 +27,9 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
+local Fonts = require("../../../ui/Fonts")
 local Icon = require("../../../gen/Icon")
+local Iconc = require("../../../gen/Iconc")
 local ItemSelection = require("../ItemSelection")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
@@ -53,6 +54,7 @@ local UnitBlock = require("./UnitBlock")
 local UnitCommand = require("../../../ai/UnitCommand")
 local UnitPayload = require("../payloads/UnitPayload")
 local UnitType = require("../../../type/UnitType")
+local Units = require("../../../entities/Units")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -74,10 +76,6 @@ function UnitPlan.new(unit: any?, planTime: number?, requirements: { any }?): Un
 	self.time = planTime
 	self.requirements = requirements
 	return self
-end
-
-local function notPorted(what: string): never
-	error(`UnitFactory: not yet ported ({what})`, 3)
 end
 
 -- What a building's plan takes: Java's lambda in the constructor.
@@ -203,12 +201,34 @@ end
 
 function UnitFactory.setBars(self: UnitFactory)
 	UnitBlock.setBars(self)
-	self:addBar("progress", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.progress", { Strings.autoFixed(f32(e:fraction() * 100), 0) })
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e:fraction()
+		end)
 	end)
 
-	self:addBar("units", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("units", function(e: any): any
+		return Bar.new(function(): string
+			return if e:unit() == nil
+				then "[lightgray]" .. utf8.char(Iconc.cancel)
+				else Core.bundle:format("bar.unitcap", {
+					Fonts.getUnicodeStr(e:unit().name),
+					e.team:data():countType(e:unit()),
+					if e:unit().useUnitCap then Units.getStringCap(e.team) else "∞",
+				})
+		end, function(): any
+			return Pal.power
+		end, function(): number
+			return if e:unit() == nil
+				then 0
+				else if e:unit().useUnitCap
+					then f32(e.team:data():countType(e:unit()) / Units.getCap(e.team))
+					else 1
+		end)
 	end)
 end
 

@@ -85,27 +85,29 @@ See [LANES.md](../LANES.md).
   - `NetClient`'s header lists what a host's `Vars.ui`, `Vars.platform` and `Vars.control.input` need.
   - A spec that ends with units in the world clears `Groups` before `keep` takes `Vars.content` away.
 
+- **Slice 9, a pack's images** (`lane/mod-09-packs`): `DataImagePacker`, all of `DataManager`, and what the parser and the
+  patcher still left to other lanes (a unit's example unit, schematics, icons, sounds and music by file name):
+  - `tools/extract/VectorsImages.java` holds them to Java: `images-packer.json` is 12 random runs of 24 steps on a
+    `DataImagePacker` with real pixels, `images-content.json` the sprites of a pack's new content, `images-values.json`
+    what the parser reads by name on a client. `tests/images.luau` makes the same test images as the Java side.
+  - Upstream's `unload` leaves its regions in `Core.atlas`, and so does the port.
+  - `SoundControl.findMusic` finds a mod's music file, so `SoundControl` is now whole.
+
 ## Next
 
-1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
+1. `Mods` itself for data-only mods: `LoadedMod`, `ModMeta`, the loading order, the rules for versions and settings, and
+   content and patches from a mod's files. JavaScript, class files and Steam are skipped.
+2. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `Control`, whose rules start and leave a sector.
-3. `DataManager.reloadAudio` and `SoundControl.findMusic`'s modded files, now that sounds and `FileTree` are both there.
+3. `Control`, whose rules start and leave a sector.
 4. `NetworkIO.writeWorld` and `loadWorld`, once `SaveIO` is.
 
 ## Needs
 
-- For the patcher, from the units lane: `UnitType.init`'s example unit. Until it sets `sample`, patching one of the 21
-  units it makes naval or gives legs errors (`NEEDS_SAMPLE` in `DataPatcher`). From the entities lane: `LegsUnit`,
-  `MechUnit` and `TankUnit`, for the two checks `PatcherTests.unitType` and `DataAssetTests.basicUnit` still leave out:
-  each asserts the error it gets now, so it fails when they land.
-
-- For `DataManager`, from the view lane: what `DataImagePacker` draws with (`PixmapIO`, `MultiPacker`).
-
-- For the parser: `Objectives` (game), `ParticleEffect` and its kin (view), `FileMapGenerator` and `AsteroidGenerator`
-  (maps), `SpawnGroup.read` with legacy unit names (game, saves), `Loadouts` and `Schematics`, the AI types (ai), the
-  entity classes that a unit's `type` names (entities). Each is found by its module's path, so nothing here changes.
+- For the parser, from the maps lane: `Mat3D` and `MatMesh` (a planet's mesh with a placement), `AsteroidGenerator` and
+  `FileMapGenerator`. They are on `lane/maps-05` to `07` and in no train yet. The generators are found by their module's
+  path, so only the mesh needs a change here (`notPorted("Mat3D")`), and `ContentParser.spec`'s `PENDING`.
 
 - For a server and its clients, from the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. Until it lands,
   a client can join but not be sent the world.
