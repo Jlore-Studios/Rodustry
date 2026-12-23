@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/unit/MissileUnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the data; the AI controller waits for AI.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: data; the AI controller waits for AI.
 
 -- Field template for unit types. No new functionality.
 --
