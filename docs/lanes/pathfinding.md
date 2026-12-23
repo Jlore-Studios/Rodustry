@@ -38,14 +38,14 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - **How the renderers are held to Java.** Upstream's own run, headless: Arc's `Gl` calls go through an interface, and
   `VectorsRenderers.gl()` stands in for a driver, noting what is drawn into what. A chunk's contents are read back from
   its mesh. The next renderers can use the same.
-- **Cached chunks.** A chunk's layer of the floor, or of cached blocks, is a draw list of its own, and the frame draws it
-  with a step `{ name = "list", list, disposed }`. `FloorRenderer`'s header has what a host needs to know, and
+- **Cached chunks.** A chunk's layer of the floor, or of cached blocks, is a draw list of its own, and the frame draws
+  it with a step `{ name = "list", list, disposed }`. `FloorRenderer`'s header has what a host needs to know, and
   `FrameBuffer`'s the two steps that draw into a buffer.
 - **The environment's page.** Upstream draws an error in place of a floor sprite that isn't on the atlas's page for the
   environment. `Texture.page` says which sprites are: `tools/sprites` marks them in `SpriteData` with an `@`.
 - **What the renderers' mutation check leaves.** Checks that save work and change nothing (clearing `dirtyChunks`, which
   a chunk's `dirty` guards too), or that a caller has made already; `updateRender` of an overlay, which no upstream
-  overlay has; the least `brokenFade` that draws; and in `Voronoi`, ties that need two vertices at one height to the bit.
+  overlay has; the least `brokenFade` that draws; and in `Voronoi`, ties that need two vertices at one height.
 - **Threads.** Upstream's two pathfinding threads are a pass of their loop at the end of each game update. A pass takes
   at most `PathClock.maxSteps` tiles off a field's frontier, in place of upstream's time limit, so the same game always
   gives the same fields. Change it there if a big map's updates get too long. A whole field of a 500x500 map takes
@@ -80,7 +80,8 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 
 - `units`: nothing from here is in the way of `UnitType.initPathType` now: both pathfinders and their cost functions are
   in. `pathCost` is a function of `ControlPathfinder.costTypes`, and `pathCostId` its index there.
-- `view`: the host's part of the steps `list`, `bufferBegin` and `bufferEnd`; and `Drawf.text`, for `ControlPathfinder`'s debug overlay.
+- `view`: the host's part of the steps `list`, `bufferBegin` and `bufferEnd`; and `Drawf.text`, for
+  `ControlPathfinder`'s debug overlay.
 - `production`: `TiledFloor` and `TiledWall` still error where they have the floor's renderer cache a tile anew.
   `Vars.renderer.blocks.floor:recacheTile(other)` is there now.
 - `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
