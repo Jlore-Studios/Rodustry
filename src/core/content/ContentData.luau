@@ -36,6 +36,7 @@ local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
 local FloatingDecimal = require("../java/FloatingDecimal")
 local Interp: any = require("../arc/math/Interp")
+local KeyBind = require("../arc/input/KeyBind")
 local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
@@ -1623,6 +1624,11 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			and getmetatable(current) ~= nil
 		then
 			-- a generator's launch loadout: Loadouts' own, which its constructor put there and others share
+			seen[path] = current
+			return current
+		end
+		if isA(current, KeyBind) then
+			-- Binding's own, which the player's settings change, and which every command that names it shares.
 			seen[path] = current
 			return current
 		end

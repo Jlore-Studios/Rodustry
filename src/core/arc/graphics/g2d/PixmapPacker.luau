@@ -443,7 +443,11 @@ local function getSplitPoint(raster: any, startX: number, startY: number, startP
 			y = next_
 		end
 
-		if raster:getA(x, y) == breakA then
+		-- An image a pixel high or wide starts past its stop, and Java's then runs out of the pixels.
+		local inside, alpha = pcall(raster.getA, raster, x, y)
+		if not inside then
+			error("IndexOutOfBoundsException", 0)
+		elseif alpha == breakA then
 			return next_
 		end
 

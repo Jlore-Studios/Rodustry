@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- DataManager through a run of steps, headless, against Java's (data/upstream/vectors/mod-manager.json, from
--- tools/extract/VectorsMod.java), and what it doesn't do for a client yet.
+-- tools/extract/VectorsMod.java). What it does with images is DataImagePacker.spec's.
 local assert = require("../../assert")
 local json = require("../../../tools/json")
 local patches = require("../../patches")
@@ -113,14 +113,13 @@ return {
 		end
 	end),
 
-	["images a client would load aren't ported yet, and say so"] = withGame(function()
-		Vars.headless = false
-		assert.errors(function()
-			DataManager.new():load(Seq.with(asset(ImageAsset, "a.png", "x")))
-		end, "not yet ported (DataImagePacker)")
-		assert.errors(function()
-			DataManager.new():addTexture("a", buffer.create(1))
-		end, "not yet ported (DataImagePacker)")
+	["a server has no use for the images"] = withGame(function()
+		-- With no atlas to put one in, trying would error.
+		local data = DataManager.new()
+		data:load(Seq.with(asset(ImageAsset, "a.png", "x")))
+		data:addTexture("a", buffer.create(1))
+		data:removeTexture("a")
+		assert.equal(data.packer, nil)
 	end),
 
 	["the game's state has one, and a reset unloads it"] = withGame(function()

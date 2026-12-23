@@ -45,14 +45,20 @@ Decisions, each also in its module's header:
   `Core.audio` nothing plays, but Java's random pitch is drawn all the same. With no `Vars.control` nothing loops.
 - A spec that wants to know what was played uses `tests/sounds.luau`: `sounds.heard(run)` and `sounds.name(sound)`.
 - `src/core/logic/LogicIds.luau`, `src/core/gen/Iconc.luau` and `src/core/gen/SoundData.luau` are generated: `lune run tools/logic-data generate`.
+- **Slice 7, the displays and the client's instructions** (`lane/systems-07-displays`): what `LogicDisplay` and
+  `TileableLogicDisplay` draw, by `FrameBuffer`: `logicdisplays.json` has 24 scenes from upstream's own batch and frame
+  buffers. `localeprint`, a mission's `@` text, `fetch player`, `message`, `cutscene` and the `@client` variables:
+  `logicclient.json`. A display's clear is the draw list's step `clear` (`src/view/DrawList`).
+  - Java orders a building's neighbors by identity hash, and puts one in a tiled screen's layer. The recorder sorts the
+    neighbors as the port does, and writes such a layer as -1.
 
 ## Next
 
 1. The dialogs of `ui/dialogs` that belong to logic and content (ContentInfoDialog, DatabaseDialog, EffectsDialog,
    CanvasEditDialog), once arc's labels, fields and dialogs land (the ui lane's `lane/ui-09-text`).
-2. What the displays and canvases draw, once `lane/view-07-pixmaps` lands.
-3. The text on the map (a processor's tag and icon, the links' names, a message), once fonts are on `main` and `ui/Fonts` is
-   ported.
+2. Text: `draw print` and a display's characters (Fonts.logic), a processor's tag and icon, the links' names and a
+   message (Fonts.outline), once `ui/Fonts` is ported.
+3. The rest of what `lane/view-07-pixmaps` leaves of CanvasBlock: its edit dialog, with 1.
 4. RouterBuild in LogicBuilds.spec, in place of the bare `Building` it links to.
 
 ## Needs
@@ -65,8 +71,11 @@ Decisions, each also in its module's header:
   `Placement` call `Vars.player:team()`, which a real Player won't have.
 - `game`: Control.update calls `control.sound:update()`. `campaign`: Accelerator's charge, construct and launch sounds, and
   CoreBuild.beginLaunch's, wait for the paths they are in.
-- `mod`: FileTree, for a mod's own sound and music files (`SoundControl.findMusic`, ContentParser). MapLocales for `localeprint` and a mission text's `@`.
-- `view`: the logic font's metrics for `draw print`; the client's camera and messages.
+- `mod`: FileTree, for a mod's own sound and music files (`SoundControl.findMusic`, ContentParser).
+- `ui`: `Fonts.logic`'s metrics for `draw print`. `UI.hasAnnouncement`, `announce`, `showInfoToast` and
+  `HudFragment.hasToast`, `showToast`, which `message` calls on `Vars.ui`. Icon.info is passed as `"info"`.
+- `ai`: `InputHandler.logicCutscene`, `logicHideHud`, `logicCamPan`, `logicCamSpeed` and `logicCutsceneZoom`, which
+  `cutscene` sets on `Vars.control.input`.
 
 ## Open problems
 

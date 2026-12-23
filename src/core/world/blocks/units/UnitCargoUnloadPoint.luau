@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitCargoUnloadPoint.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- The drop a cargo drone flies to: cargo units bring it its configured
 -- item until it sits full for staleTimeDuration, when it stops being
@@ -9,15 +9,13 @@
 -- The translation: Item.class, the config key, is the Item module (Block's
 -- header), and the handlers are upstream's assignments to the building's
 -- item, live on anything holding that field, as Sorter's are.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Item = require("../../../type/Item")
+local ItemSelection = require("../ItemSelection")
 local Num = require("../../../java/Num")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
@@ -28,10 +26,6 @@ local UnitCargoUnloadPoint = setmetatable({}, Block)
 UnitCargoUnloadPoint.__index = UnitCargoUnloadPoint
 
 export type UnitCargoUnloadPoint = any
-
-local function notPorted(what: string): never
-	error(`UnitCargoUnloadPoint: not yet ported ({what})`, 3)
-end
 
 function UnitCargoUnloadPoint.construct(self: UnitCargoUnloadPoint, name: string)
 	Block.construct(self, name)
@@ -119,8 +113,12 @@ function UnitCargoUnloadPointBuild.acceptStack(
 	return math.min(self.block.itemCapacity - self.items:total(), amount)
 end
 
-function UnitCargoUnloadPointBuild.buildConfiguration(_self: UnitCargoUnloadPointBuild, _table: any)
-	notPorted("UI")
+function UnitCargoUnloadPointBuild.buildConfiguration(self: UnitCargoUnloadPointBuild, into: any)
+	ItemSelection.buildTable(self.block, into, Vars.content:items(), function(): any
+		return self.item
+	end, function(value: any)
+		self:configure(value)
+	end)
 end
 
 function UnitCargoUnloadPointBuild.config(self: UnitCargoUnloadPointBuild): any?

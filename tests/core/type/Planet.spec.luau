@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Planet (src/core/type/Planet.luau): the data, the constructor's orbit math and grid, init's clip radius,
--- tech-tree wiring and base coverage, and the data-only methods, and which mesh is loaded when; settings, sound and
--- campaign error. What it draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
+-- tech-tree wiring and base coverage, the data-only methods, the rules it sets, and which mesh is loaded when. What it
+-- draws, and how it answers a ray, is in tests/core/graphics/g3d/PlanetRenderer.spec.luau.
 
 local assert = require("../../assert")
 local Core = require("../../../src/core/arc/Core")
@@ -261,18 +261,9 @@ return {
 		Vars.universe = nil
 	end,
 
-	["settings error"] = function()
+	["a planet without sectors has no last one"] = function()
 		Vars.init()
-		local p = Planet.new("sun", nil, 4)
-		assert.errors(function()
-			p:saveRules()
-		end, "settings")
-		assert.errors(function()
-			p:loadStats()
-		end, "settings")
-		assert.errors(function()
-			p:getLastSector()
-		end, "settings")
+		assert.equal(Planet.new("sun", nil, 4):getLastSector(), nil)
 	end,
 
 	["draw gives the mesh its arguments, drawClouds only if there are any, and the default loaders make meshes"] = function()
