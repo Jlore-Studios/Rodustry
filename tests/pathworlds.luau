@@ -8,9 +8,12 @@
 -- lane's classes read. Once Tile and Building have them, this file should go through Tile.setBlock instead: the numbers
 -- the specs hold the port to are Java's either way.
 local BlockIndexer = require("../src/core/ai/BlockIndexer")
+local Blocks = require("../src/core/content/Blocks")
+local CacheLayer = require("../src/core/graphics/CacheLayer")
 local CoreBlock = require("../src/core/world/blocks/storage/CoreBlock")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
+local GameState = require("../src/core/core/GameState")
 local Num = require("../src/core/java/Num")
 local Position = require("../src/core/arc/math/geom/Position")
 local Team = require("../src/core/game/Team")
@@ -244,6 +247,8 @@ function pathworlds.apply(op: { any })
 		local build = world:tile(op[2], op[3]).build
 		build.health = Num.f32(op[4])
 		Vars.indexer:notifyHealthChanged(build)
+	elseif kind == "heal" then
+		world:tile(op[2], op[3]).build.health = Num.f32(op[4])
 	elseif kind == "team" then
 		-- Building.changeTeam, as far as the indexer goes.
 		local build = world:tile(op[2], op[3]).build
@@ -265,13 +270,23 @@ local function dropListeners()
 	table.clear(listening)
 end
 
--- The real content, made once. Block classes register listeners of their own as they load, which must stay.
+local function assign(to: any, from: any)
+	for key, value in from do
+		to[key] = value
+	end
+end
+
+-- The real content, with the cache layers its blocks are on (Vars.init makes new ones). Another spec can make its own
+-- content, and then Blocks' fields are that one's, so this one is made again. Block classes register listeners of their
+-- own as they load, which must stay.
+local layers: any = nil
 local function loadContent()
-	if content == nil then
+	if content == nil or content:block("air") ~= Blocks.air then
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		content = Vars.content
+		layers = table.clone(CacheLayer)
 	end
 end
 
@@ -283,7 +298,9 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 	for name, test in tests do
 		wrapped[name] = function()
 			local before = table.clone(vars)
+			local layersBefore = table.clone(CacheLayer)
 			loadContent()
+			assign(CacheLayer, layers)
 			local on, run = events.on, events.run
 			events.on = function(class: any, listener: any)
 				table.insert(listening, { class, listener })
@@ -300,9 +317,8 @@ function pathworlds.tests(tests: { [string]: () -> () }): { [string]: () -> () }
 			for key in table.clone(vars) do
 				vars[key] = before[key]
 			end
-			for key, value in before do
-				vars[key] = value
-			end
+			assign(vars, before)
+			assign(CacheLayer, layersBefore)
 			if not ok then
 				error(err, 0)
 			end
@@ -314,7 +330,7 @@ end
 -- Builds the world, with waves on, and nothing listening yet. Call loaded() once the listeners are.
 function pathworlds.load(w: any)
 	dropListeners()
-	Vars.init()
+	Vars.state = GameState.new()
 	Vars.content = content
 	local rules = Vars.state.rules
 	rules.waves = true

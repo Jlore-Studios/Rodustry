@@ -62,11 +62,11 @@ function WaveSpawner.new(): WaveSpawner
 	end)
 
 	Events.on(EventType.TileOverlayChangeEvent, function(e: any)
-		local spawn = Vars.content:block("spawn")
-		if e.previous == spawn then
+		local spawnBlock = Vars.content:block("spawn")
+		if e.previous == spawnBlock then
 			self.spawns:remove(e.tile)
 		end
-		if e.overlay == spawn then
+		if e.overlay == spawnBlock then
 			self.spawns:add(e.tile)
 		end
 	end)
@@ -192,12 +192,12 @@ function WaveSpawner.eachGroundSpawn(self: WaveSpawner, a: any, b: ((number, num
 	local filterPos: number, cons = a, b
 	local state, world = Vars.state, Vars.world
 	if state:hasSpawns() then
-		for _, spawn in self.spawns do
-			if filterPos ~= -1 and filterPos ~= spawn:pos() then
+		for _, tile in self.spawns do
+			if filterPos ~= -1 and filterPos ~= tile:pos() then
 				continue
 			end
 
-			cons(spawn:worldx(), spawn:worldy(), true)
+			cons(tile:worldx(), tile:worldy(), true)
 		end
 	end
 
@@ -307,9 +307,9 @@ function WaveSpawner.reset(self: WaveSpawner)
 	self.spawning = false
 	self.spawns:clear()
 
-	local spawn = Vars.content:block("spawn")
+	local spawnBlock = Vars.content:block("spawn")
 	for _, tile in Vars.world.tiles do
-		if tile:overlay() == spawn then
+		if tile:overlay() == spawnBlock then
 			self.spawns:add(tile)
 		end
 	end

@@ -476,8 +476,10 @@ public class VectorsPathfinding{
             .build("salvo", 30, 30, 2).build("mechanical-drill", 28, 27, 2).build("thorium-wall", 22, 22, 2)
             .build("copper-wall", 20, 24, 2).build("scrap-wall", 22, 14, 0).build("scrap-wall-huge", 26, 12, 0)
             .build("vault", 41, 8, 0).build("duo", 24, 20, 6).build("core-shard", 40, 21, 6);
+        // Enough turrets for their tree to split.
+        for(int i = 0; i < 9; i++) w.build(i % 3 == 0 ? "hail" : "duo", 2 + i * 5, i % 2 == 0 ? 2 : 40, 1);
         // Vents: a whole 3x3 one, and one with a corner missing.
-        w.floors = new String[]{"stone", "sand-floor", "darksand", "deep-water", "yellow-stone-vent"};
+        w.floors = new String[]{"stone", "sand-floor", "darksand", "deep-water", "yellow-stone-vent", "ice"};
         for(int x = 0; x < 3; x++){
             for(int y = 0; y < 3; y++){
                 w.floor[20 + x + (36 + y) * w.w] = 4;
@@ -485,6 +487,9 @@ public class VectorsPathfinding{
                 w.wall[20 + x + (36 + y) * w.w] = w.wall[26 + x + (37 + y) * w.w] = 0;
             }
         }
+        // A floor that only lies under a wall.
+        w.floor[30 + 3 * w.w] = 5;
+        w.wall[30 + 3 * w.w] = 1;
         return w;
     }
 
@@ -496,6 +501,13 @@ public class VectorsPathfinding{
         {"block", "duo", 25, 5, 2}, {"block", "air", 25, 5, 0}, {"block", "salvo", 11, 7, 1}, {"damage", 11, 7, 1f},
         {"team", 11, 7, 2}, {"floor", "yellow-stone-vent", 26, 37}, {"floor", "stone", 20, 36}, {"block", "air", 40, 21, 0},
         {"floor", "basalt", 27, 38}, {"team", 22, 14, 6}, {"block", "core-shard", 24, 32, 1}, {"block", "air", 38, 33, 0},
+        // A vent's center goes, and comes back.
+        {"floor", "yellow-stone-vent", 20, 36}, {"floor", "stone", 21, 37}, {"floor", "yellow-stone-vent", 21, 37},
+        // The only scrap goes, then two as far from a point as each other come.
+        {"block", "duo", 25, 5, 2}, {"overlay", "ore-scrap", 10, 25}, {"block", "air", 10, 25, 0},
+        {"overlay", "ore-scrap", 30, 25}, {"block", "air", 30, 25, 0},
+        // A building heals without telling the indexer.
+        {"heal", 34, 36, 7f}, {"damage", 34, 36, 8f}, {"heal", 34, 36, 9999f},
     };
 
     static void apply(Object[] op){
@@ -505,6 +517,7 @@ public class VectorsPathfinding{
                 b.health = (float)op[3];
                 indexer.notifyHealthChanged(b);
             }
+            case "heal" -> world.build((int)op[1], (int)op[2]).health = (float)op[3];
             case "block" -> world.tile((int)op[2], (int)op[3]).setBlock(content.block((String)op[1]), Team.get((int)op[4]));
             case "team" -> world.build((int)op[1], (int)op[2]).changeTeam(Team.get((int)op[3]));
             case "floor" -> world.tile((int)op[2], (int)op[3]).setFloor((Floor)content.block((String)op[1]));
@@ -628,6 +641,13 @@ public class VectorsPathfinding{
                 + ",\"flag\":" + flag + ",\"item\":" + item.id + ",\"yes\":" + yes + ",\"result\":[" + result + "]}");
         }
         out.append(",\"queries\":").append(queries);
+        // Fixed searches: a mine only its own side can target, the nearest wall ores to a corner, and two ores as far away.
+        out.append(",\"mine\":[");
+        for(int id : new int[]{0, 1, 2}){
+            out.append(id > 0 ? "," : "").append(build(indexer.findEnemyTile(Team.get(2), 96, 96, 3, b -> 1f, b -> true, id == 0 ? null : Team.get(id))));
+        }
+        out.append("],\"corner\":[").append(tile(indexer.findClosestWallOre(0, 0, Items.beryllium))).append(",")
+            .append(tile(indexer.findClosestWallOre(0, 0, Items.thorium))).append("],\"scrap\":").append(tile(indexer.findClosestOre(160, 200, Items.scrap)));
 
         // Without and with the teams that are present, whose order getEnemy follows.
         StringJoiner enemies = new StringJoiner(",", "[", "]");
@@ -652,10 +672,21 @@ public class VectorsPathfinding{
             w.load();
             StringJoiner snaps = new StringJoiner(",\n", "[\n", "\n]"), ops = new StringJoiner(",", "[", "]");
             snaps.add(indexed(1));
+            java.util.List<Object[]> todo = new ArrayList<>(Arrays.asList(INDEX_OPS).subList(0, capture ? 3 : INDEX_OPS.length));
+            if(!capture){
+                // The nearest walls with ore go, which stay in the index. Then a wall with ore on a floor without any.
+                for(Item item : new Item[]{Items.beryllium, Items.thorium}){
+                    Tile ore = indexer.findClosestWallOre(0, 0, item);
+                    todo.add(new Object[]{"block", "air", (int)ore.x, (int)ore.y, 0});
+                }
+                Tile bare = null;
+                for(Tile t : world.tiles) if(bare == null && t.block() == Blocks.air && t.drop() == null) bare = t;
+                todo.add(new Object[]{"block", "graphitic-wall", (int)bare.x, (int)bare.y, 0});
+            }
             // The second world only differs in who is an enemy.
-            for(int i = 0; i < (capture ? 3 : INDEX_OPS.length); i++){
-                apply(INDEX_OPS[i]);
-                ops.add(opJson(INDEX_OPS[i]));
+            for(int i = 0; i < todo.size(); i++){
+                apply(todo.get(i));
+                ops.add(opJson(todo.get(i)));
                 snaps.add(indexed(i + 2));
             }
             // A world that loads twice indexes the same.
@@ -729,7 +760,7 @@ public class VectorsPathfinding{
         one.spawn = Point2.pack(w.spawns.get(0)[0], w.spawns.get(0)[1]);
         other.team = Team.green;
         other.end = 3;
-        state.rules.spawns = Seq.with(ground, boss, air, one, other);
+        state.rules.spawns = Seq.with(ground, new Recorder(units, null), boss, air, one, other);
         state.wave = wave;
         if(difficulty != null){
             state.rules.sector = Planets.serpulo.sectors.first();
@@ -744,12 +775,16 @@ public class VectorsPathfinding{
 
     static String spawner() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
-        for(int i = 0; i < 2; i++){
-            W w = (i == 0 ? new W("two spawns", 40, 31, "stone", "sand-floor").noise(3, 6, 5).spawn(33, 25).spawn(4, 27)
+        for(int i = 0; i < 4; i++){
+            W w = i == 3 ? new W("no player", 24, 24, "stone").spawn(12, 3).build("core-shard", 12, 12, 2)
+                : i == 2 ? new W("sealed", 21, 80, "stone").spawn(18, 77).build("core-shard", 10, 5, 1).build("core-shard", 10, 74, 2)
+                : (i == 0 ? new W("two spawns", 40, 31, "stone", "sand-floor").noise(3, 6, 5).spawn(33, 25).spawn(4, 27)
                     .build("core-shard", 8, 5, 1).build("core-shard", 30, 6, 2)
                 : new W("walled in", 36, 44, "stone", "sand-floor").noise(9, 6, 4).spawn(18, 40)
                     .build("core-shard", 5, 5, 1).build("core-foundation", 28, 34, 2).build("core-shard", 6, 36, 2)
                     .build("scrap-wall-gigantic", 22, 28, 0).build("scrap-wall-gigantic", 18, 24, 0).build("scrap-wall-huge", 25, 29, 0));
+            // Farther than a core's units can be pushed.
+            if(i == 2) Arrays.fill(w.wall, 9 * w.w, 71 * w.w, 1);
             w.load();
             StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]");
             for(int j = 0; j < 8; j++){

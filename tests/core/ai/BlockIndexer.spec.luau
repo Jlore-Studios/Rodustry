@@ -8,8 +8,10 @@ local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local pathworlds = require("../../pathworlds")
 local BlockFlag = require("../../../src/core/world/meta/BlockFlag")
+local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
@@ -169,6 +171,22 @@ local function check(indexer: any, want: any, where: string)
 	for i, q in want.queries do
 		checkQuery(indexer, q, `{where}, query {i}`)
 	end
+	local function one(): number
+		return 1
+	end
+	local function any(): boolean
+		return true
+	end
+	for i, mine in want.mine do
+		local source = if i == 1 then nil else Team.get(i - 1)
+		local found = indexer:findEnemyTile(Team.get(2), 96, 96, 3, one, any, source)
+		assert.equal(at(found), mine, `{where}: the mine, from {i - 1}`)
+	end
+	assert.equal({
+		at(indexer:findClosestWallOre(0, 0, content:item("beryllium"))),
+		at(indexer:findClosestWallOre(0, 0, content:item("thorium"))),
+	}, want.corner, `{where}: wall ores from the corner`)
+	assert.equal(at(indexer:findClosestOre(160, 200, content:item("scrap"))), want.scrap, `{where}: scrap`)
 
 	local teams = Vars.state.teams
 	for pass = 0, 1 do
@@ -251,6 +269,41 @@ return pathworlds.tests({
 		end
 		assert.equal(find(), nil)
 		assert.equal(viewers, { Team.get(2) })
+	end,
+
+	["the turret tree finds the turrets whose range's square covers a place, however deep they are"] = function()
+		local rand = Rand.new(8)
+		local tree = BlockIndexer.TurretQuadtree.new(Rect.new(0, 0, 4000, 4000))
+		local turrets = {}
+		for i = 1, 60 do
+			local range = rand:randomInt(20, 300)
+			local turret = {
+				x = rand:randomInt(0, 4000),
+				y = rand:randomInt(0, 4000),
+				range = function(_self: any): number
+					return range
+				end,
+			}
+			turrets[i] = turret
+			tree:insert(turret)
+		end
+		assert.equal(tree.leaf, false)
+		local total = 0
+		for _ = 1, 200 do
+			local x, y = rand:randomInt(0, 4000), rand:randomInt(0, 4000)
+			local found = Seq.new()
+			tree:intersect(x, y, 1, 1, found)
+			for i, turret in turrets do
+				local range = turret:range()
+				local covers = turret.x - range < x + 1
+					and turret.x + range > x
+					and turret.y - range < y + 1
+					and turret.y + range > y
+				assert.equal(found:contains(turret, true), covers, `turret {i} at {x}, {y}`)
+				total += if covers then 1 else 0
+			end
+		end
+		assert.truthy(total > 50)
 	end,
 
 	["a prebuild AI's plans aren't sorted yet"] = function()

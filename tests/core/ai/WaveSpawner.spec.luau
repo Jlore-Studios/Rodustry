@@ -91,7 +91,9 @@ local function groups(w: any, out: { any }): Seq.Seq
 	one.spawn = Vars.world:tile(w.spawns[1][1], w.spawns[1][2]):pos()
 	other.team = Team.green
 	other["end"] = 3
-	return Seq.with(ground, boss, air, one, other)
+	local none: any = SpawnGroup.new()
+	none.type = nil
+	return Seq.with(ground, none, boss, air, one, other)
 end
 
 return pathworlds.tests({
