@@ -729,7 +729,16 @@ end
 function Schematics.readBase64(schematic: string): any
 	-- Java's trim: everything up to a space, off both ends.
 	local text = string.match(schematic, "^[%z\1-\32]*(.-)[%z\1-\32]*$") :: string
-	return Schematics.read(ByteArrayInputStream.new(Base64Coder.decode(text)))
+	local bytes = ByteArrayInputStream.new(Base64Coder.decode(text))
+	local ok, result = pcall(Schematics.read, bytes)
+	if ok then
+		return result
+	end
+	if not Throwable.isIOException(result) then
+		error(result, 0)
+	end
+	local cause = Throwable.of(result)
+	error(Throwable.new("java.lang.RuntimeException", cause:toString(), cause), 0)
 end
 
 -- Maps legacy int configs to new config objects.

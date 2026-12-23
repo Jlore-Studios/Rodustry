@@ -102,6 +102,7 @@ public class VectorsUiInit{
                 case 17 -> Vars.ui.load.show();
                 case 18 -> Vars.ui.paused.show();
                 case 19 -> Vars.ui.restart.show(mindustry.game.Team.sharded);
+                case 20 -> Vars.ui.schematics.show();
             }
         };
         ArrayList<Object> steps = new ArrayList<>(List.of("do", 0, "do", 1, "act", 0.1, "draw", 0, "state", PLAYING, "act", 0.1, "draw", 0, "act", 0.1, "state", MENU, "act", 0.1, "do", 2, "act", 0.1, "do", 3, "act", 0.1, "state", PLAYING, "act", 0.1, "do", 2, "draw", 0, "act", 0.1));
@@ -117,7 +118,7 @@ public class VectorsUiInit{
         }
         // and in a game
         Collections.addAll(steps, "state", PLAYING);
-        for(int i = 17; i <= 19; i++) Collections.addAll(steps, "do", i, "act", 0.5, "draw", 0, "do", 11, "act", 0.5);
+        for(int i = 17; i <= 20; i++) Collections.addAll(steps, "do", i, "act", 0.5, "draw", 0, "do", 11, "act", 0.5);
         Case c = scene(root -> {
             Vars.mobile = mobile;
             Version.build = 160;
@@ -148,6 +149,7 @@ public class VectorsUiInit{
                 VectorsUiFragments.set(Vars.mods, Mods.class, "mods", new Seq<Mods.LoadedMod>());
                 Vars.maps = blank(mindustry.maps.Maps.class);
                 VectorsUiFragments.set(Vars.maps, mindustry.maps.Maps.class, "maps", new Seq<mindustry.maps.Map>());
+                Vars.schematics = new Schematics();
                 Vars.control.input = new Plain();
                 Vars.logic = blank(Logic.class);
                 Vars.spawner = blank(mindustry.ai.WaveSpawner.class);
