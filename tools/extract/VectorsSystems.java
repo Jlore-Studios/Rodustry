@@ -536,7 +536,10 @@ public class VectorsSystems{
         }
 
         Site tick(int count){
+            Time.delta = 1f; // Loading a world leaves it at 0.
             for(int i = 0; i < count; i++){
+                // What an update loop gives a building that uses no power.
+                for(Building b : builds) b.efficiency = 1f;
                 for(Building b : builds) b.updateTile();
             }
             return step("\"do\": \"tick\", \"count\": " + count);
