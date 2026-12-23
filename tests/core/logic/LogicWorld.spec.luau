@@ -15,7 +15,6 @@ local Groups: any = require("../../../src/core/gen/Groups")
 local json = require("../../../tools/json")
 local LAssembler = require("../../../src/core/logic/LAssembler")
 local LExecutor = require("../../../src/core/logic/LExecutor")
-local Lightning = require("../../../src/core/entities/Lightning")
 local LogicAI: any = require("../../../src/core/ai/types/LogicAI")
 local LogicFx: any = require("../../../src/core/logic/LogicFx")
 local LVar = require("../../../src/core/logic/LVar")
@@ -506,9 +505,6 @@ local function runSite(site: any)
 		table.clear(effects)
 	end
 end
-
--- Java's counter, which its run started at 0: another spec's lightning has moved it on.
-Lightning.lastSeed = 0
 
 local cases: { [string]: () -> () } = {}
 for _, site in vectors.sites do

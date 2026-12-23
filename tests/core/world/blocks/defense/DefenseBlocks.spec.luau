@@ -90,7 +90,9 @@ return {
 		assert.equal(mend:outputsItems(), false)
 		mend:setStats()
 		assert.equal(mend.stats.useCategories, true, "setStats runs")
-		-- What it draws where it is placed is DefenseDraws.spec's.
+		assert.errors(function()
+			mend:drawPlace(0, 0, 0, true)
+		end, "not yet ported")
 	end,
 
 	["OverdriveProjector boosts, and its init stores the boost bar"] = function()
