@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/MassDriver.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the reload stat's text.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
 
 -- Shoots its items in a bolt to a linked driver up to range away: the two align,
 -- the shooter fires a full minDistribute, and the receiver takes them on landing.
@@ -11,14 +11,6 @@
 -- nested enum (its all, upstream's values()), and DriverBulletData the nested
 -- Poolable the bolt carries: made whole here, its items sized to the content as
 -- upstream's field initializer sizes them.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: the reload stat's text.
---   - The bolt: upstream's field initializer makes a MassDriverBolt, which registers
---     as bullet content. Here bullet stays nil in a hand-made driver, as a turret's
---     drawer does: a content build's dump carries the bolt as its own bullet entry
---     and the reference to it replaces the nil, where making one in construct would
---     register a second, orphan bolt in that build (HANDOFF.md, Open problems).
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
@@ -31,6 +23,7 @@ local JavaEnum = require("../../../java/JavaEnum")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Lines = require("../../../arc/graphics/g2d/Lines")
+local MassDriverBolt = require("../../../entities/bullet/MassDriverBolt")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local OrderedSet = require("../../../arc/struct/OrderedSet")
@@ -42,6 +35,7 @@ local RotBlock = require("../RotBlock")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Strings = require("../../../arc/util/Strings")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
@@ -83,10 +77,6 @@ function DriverBulletData.reset(self: DriverBulletData)
 	self.to = nil
 end
 
-local function notPorted(what: string): never
-	error(`MassDriver: not yet ported ({what})`, 3)
-end
-
 function MassDriver.construct(self: MassDriver, name: string)
 	Block.construct(self, name)
 	self.range = 0
@@ -95,7 +85,7 @@ function MassDriver.construct(self: MassDriver, name: string)
 	self.minDistribute = 10
 	self.knockback = f32(4)
 	self.reload = f32(100)
-	self.bullet = nil -- new MassDriverBolt() (the header says why it waits)
+	self.bullet = MassDriverBolt.new()
 	self.bulletSpeed = f32(5.5)
 	self.bulletLifetime = f32(200)
 	self.shootEffect = Fx.shootBig2
@@ -141,9 +131,14 @@ function MassDriver.setStats(self: MassDriver)
 	Block.setStats(self)
 
 	self.stats:add(Stat.shootRange, f32(self.range / Vars.tilesize), StatUnit.blocks)
-	-- The value is a StatValue (a function); displaying it needs the UI tables, as every StatValue's does.
-	self.stats:add(Stat.reload, function(_table: any)
-		notPorted("UI")
+	self.stats:add(Stat.reload, function(table: any)
+		local perSecond = f32(60 / self.reload)
+		table:add(
+			`{Strings.autoFixed(perSecond, 2)}{StatUnit.perSecond:localized()} ~ {Strings.autoFixed(
+				f32(self.itemCapacity * perSecond),
+				2
+			)} {StatUnit.itemsSecond:localized()}`
+		)
 	end)
 	self.stats:add(Stat.receiveRate, 60, StatUnit.itemsSecond)
 end

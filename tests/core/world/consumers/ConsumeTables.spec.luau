@@ -248,11 +248,14 @@ for name, make in cases do
 	end
 end
 
-tests["what payloads a block needs, in its stats"] = function()
+tests["what payloads and liquids a block needs, in its stats"] = function()
 	hosted(function()
 		screens.play(java.cases.displayed, function(root)
 			local stats = Stats.new()
 			ConsumePayloads.new(PayloadStack.list(Blocks.router, 2, UnitTypes.dagger, 13)):display(stats)
+			ConsumeLiquidFilter.new(function(l: any): boolean
+				return l.temperature <= 0.5 and not l.gas
+			end, 0.125):display(stats)
 			for _, category in stats:toMap():entries() do
 				for _, stat in category.value:entries() do
 					for _, value in stat.value do

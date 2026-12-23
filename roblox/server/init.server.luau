@@ -7,12 +7,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
+local Files = require("@self/Files")
 local Runner = require("@self/Runner")
 
 print(`Rodustry demo server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
 -- Players are units of the simulation, not Roblox characters.
 Players.CharacterAutoLoads = false
+Files.serve(os.clock)
 
 local ticks = 0
 Runner.new(function()
