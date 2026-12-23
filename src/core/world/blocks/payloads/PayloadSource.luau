@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadSource.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the UI.
 
 -- Generic building that produces other buildings (upstream's summary): a
 -- sandbox source that makes whichever block or unit it is configured with,
@@ -12,9 +12,10 @@
 -- Block, a UnitType) are one method, told apart as it runs.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: drawPlanRegion and draw. UI: buildConfiguration.
+--   - UI: buildConfiguration.
 local Block = require("../../Block")
 local BuildPayload = require("./BuildPayload")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Mathf = require("../../../arc/math/Mathf")
@@ -101,8 +102,10 @@ function PayloadSource.icons(self: PayloadSource): { any }
 	return { self.region, self.outRegion, self.topRegion }
 end
 
-function PayloadSource.drawPlanRegion(_self: PayloadSource, _plan: any, _list: any)
-	notPorted("rendering")
+function PayloadSource.drawPlanRegion(self: PayloadSource, plan: any, _list: any)
+	Draw.rect(self.region, plan:drawx(), plan:drawy())
+	Draw.rect(self.outRegion, plan:drawx(), plan:drawy(), plan.rotation * 90)
+	Draw.rect(self.topRegion, plan:drawx(), plan:drawy())
 end
 
 -- canProduce(block) and canProduce(unitType): what the source may make.
@@ -180,8 +183,15 @@ function PayloadSourceBuild.updateTile(self: PayloadSourceBuild)
 	self:moveOutPayload()
 end
 
-function PayloadSourceBuild.draw(_self: PayloadSourceBuild)
-	notPorted("rendering")
+function PayloadSourceBuild.draw(self: PayloadSourceBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+	Draw.rect(block.outRegion, self.x, self.y, self:rotdeg())
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	Draw.scl(self.scl)
+	self:drawPayload()
+	Draw.reset()
 end
 
 function PayloadSourceBuild.version(_self: PayloadSourceBuild): number

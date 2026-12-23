@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry tests/src/test/java/power/PowerTestFixture.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the factories live in PowerTestFixture.luau and are proved here.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the factories live in PowerTestFixture.luau and are proved here.
 
 -- Upstream's fixture has no tests of its own: it is the base class PowerTests extends. Its factories live in
 -- PowerTestFixture.luau (this spec's tracker `also`), since a spec's returned table is its tests; these two
@@ -9,15 +9,20 @@
 local assert = require("../../../assert")
 local Fixture = require("./PowerTestFixture")
 local Time = require("../../../../src/core/arc/util/Time")
+local Vars = require("../../../../src/core/Vars")
 
 return {
 	initializeDependencies = function()
+		local headless = Vars.headless
 		Fixture.initializeDependencies()
 		assert.equal(Time.delta, 0.5, "the fixture fixes delta at 0.5")
+		assert.equal(Vars.headless, true, "and runs headless")
+		Vars.headless = headless
 		Fixture.atDelta(function()
 			assert.equal(Time.delta, 0.5)
 		end)
 		assert.equal(Time.delta, 1, "atDelta puts a provider of 1 back")
+		assert.equal(Vars.headless, headless, "and headless as it was")
 	end,
 
 	["the fake factories make upstream's tiles, blocks and builds"] = function()

@@ -1,6 +1,5 @@
 {
   "about": "Duct routers, one that takes what comes and one that sorts, whose item changes on the way.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

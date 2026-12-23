@@ -1,6 +1,5 @@
 {
   "about": "An interplanetary accelerator that warms up on power, and slows without it.",
-  "pending": "the world's tiles and buildings (world), campaign (campaign), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

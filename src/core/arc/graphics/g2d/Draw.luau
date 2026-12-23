@@ -131,9 +131,9 @@ function Draw.z(z: number?): number
 	if z == nil then
 		return actualZ
 	end
-	actualZ = z
-	Core.batch:z(if zTransformer == nil then z else zTransformer(z))
-	return z
+	actualZ = f32(z)
+	Core.batch:z(if zTransformer == nil then actualZ else f32(zTransformer(actualZ)))
+	return actualZ
 end
 
 function Draw.getColorAlpha(): number
@@ -279,7 +279,7 @@ end
 function Draw.drawRange(z: number, a: any, b: any, c: any)
 	local range, first, last = a, b, c
 	if c == nil then
-		range, first, last = 0.001, a, b
+		range, first, last = f32(0.001), a, b
 	end
 	Draw.draw(z - range, first)
 	Draw.draw(z + range, last)
