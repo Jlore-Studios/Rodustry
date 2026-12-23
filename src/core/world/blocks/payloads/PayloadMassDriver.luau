@@ -37,6 +37,7 @@ local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Queue = require("../../../arc/struct/Queue")
+local RotBlock = require("../RotBlock")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -175,6 +176,7 @@ end
 local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
 local PayloadDriverBuild = setmetatable({}, PayloadBlockBuild)
 PayloadDriverBuild.__index = PayloadDriverBuild
+PayloadDriverBuild[RotBlock] = true
 PayloadMassDriver.PayloadDriverBuild = PayloadDriverBuild
 PayloadMassDriver.buildClass = PayloadDriverBuild
 

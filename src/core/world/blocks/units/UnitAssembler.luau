@@ -7,8 +7,8 @@
 -- builds is set by the assembler modules docked around the area, one
 -- plan per tier. A plan (AssemblerUnitPlan, upstream's nested class, here
 -- UnitAssembler.AssemblerUnitPlan) is its unit, its payload requirements
--- and its optional item and liquid requirements; a content build's plans
--- are the dump's plain values of that shape. YeetData, the other nested
+-- and its optional item and liquid requirements; init makes a
+-- content build's plans, the dump's plain values, into these. YeetData, the other nested
 -- class, is the target a drone throws an input to.
 --
 -- Not yet ported, each path erroring so (port/status.json):
@@ -203,7 +203,21 @@ function UnitAssembler.icons(self: UnitAssembler): { any }
 	return { self.region, self.sideRegion1, self.topRegion }
 end
 
+-- The dump's plans are plain values, and their requirements plain arrays, where upstream's are a Seq.
+local function adoptPlans(self: UnitAssembler)
+	for i = 0, self.plans.size - 1 do
+		local plan = self.plans:get(i)
+		if getmetatable(plan) ~= AssemblerUnitPlan then
+			local adopted = AssemblerUnitPlan.new(plan.unit, plan.time, Seq.withIterable(plan.requirements))
+			adopted.itemReq = plan.itemReq
+			adopted.liquidReq = plan.liquidReq
+			self.plans:set(i, adopted)
+		end
+	end
+end
+
 function UnitAssembler.init(self: UnitAssembler)
+	adoptPlans(self)
 	self:updateClipRadius(f32((self.areaSize + 1) * Vars.tilesize))
 
 	self.consPayload = ConsumePayloadDynamic.new(function(build: any): any

@@ -6,6 +6,7 @@
 -- an error that names the scenario, the tick, the building and the field.
 
 local Blocks = require("../src/core/content/Blocks")
+local BlockIndexer = require("../src/core/ai/BlockIndexer")
 local BuildPayload = require("../src/core/world/blocks/payloads/BuildPayload")
 local ByteArrayInputStream = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../src/core/java/ByteArrayOutputStream")
@@ -15,6 +16,7 @@ local DataInputStream = require("../src/core/java/DataInputStream")
 local DataOutputStream = require("../src/core/java/DataOutputStream")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local EntityProcess = require("../src/core/entities/EntityProcess")
+local Events = require("../src/core/arc/Events") :: any
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
@@ -98,11 +100,23 @@ end
 
 -- Runs a test in the launched game and leaves none of it to the next spec in its process but the content.
 local function launchedFor<T...>(test: () -> T...): T...
-	local headless, world, settings = Vars.headless, Vars.world, Core.settings
+	local headless, world, settings, indexer = Vars.headless, Vars.world, Core.settings, Vars.indexer
 	launch()
 	Core.settings = Settings.new()
+	-- The indexer listens for good, as nothing in Java makes a second one: what it adds here is taken away after.
+	local listening: { { any } } = {}
+	local on = Events.on
+	Events.on = function(class: any, listener: any)
+		table.insert(listening, { class, listener })
+		on(class, listener)
+	end
+	Vars.indexer = BlockIndexer.new()
+	Events.on = on
 	local results = table.pack(pcall(test :: any))
-	Vars.headless, Vars.world, Core.settings = headless, world, settings
+	for _, added in listening do
+		Events.remove(added[1], added[2])
+	end
+	Vars.headless, Vars.world, Core.settings, Vars.indexer = headless, world, settings, indexer
 	Groups.clear()
 	if not results[1] then
 		error(results[2], 0)
