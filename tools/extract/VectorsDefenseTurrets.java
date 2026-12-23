@@ -249,7 +249,7 @@ public class VectorsDefenseTurrets{
         for(int i = 0; i < sensed.length; i++) values[i + 1] = b.sense(sensed[i]);
         row(values);
         ((Unit)b.unit).team = Team.derelict;
-        row(STATE, b.unit() == b.unit, b.unit().team.id, b.unit().maxHealth);
+        row(STATE, b.unit() == b.unit, b.unit().team.id, b.unit().maxHealth, b.version());
     }
 
     static void efficient(Building b, int i){

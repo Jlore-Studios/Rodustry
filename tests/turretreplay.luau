@@ -303,7 +303,7 @@ local function asked(b: any)
 	end
 	row(S, table.unpack(values))
 	b.unitField.team = Team.derelict
-	row(S, b:unit() == b.unitField, int(b:unit().team.id), b:unit().maxHealth)
+	row(S, b:unit() == b.unitField, int(b:unit().team.id), b:unit().maxHealth, int(b:version()))
 end
 
 local function efficient(b: any, i: number)
