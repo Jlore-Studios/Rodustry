@@ -186,9 +186,13 @@ function SpawnGroup.write(self: SpawnGroup, json: any)
 	if self.payloads ~= nil and self.payloads:any() then
 		json:writeValueNamed(
 			"payloads",
-			self.payloads:map(function(u: any): string
-				return u.name
-			end)
+			self.payloads
+				:map(function(u: any): string
+					return u.name
+				end)
+				:toArray(),
+			nil,
+			"string"
 		)
 	end
 	if self.items ~= nil and self.items.amount > 0 then
