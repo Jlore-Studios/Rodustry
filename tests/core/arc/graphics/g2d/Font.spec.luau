@@ -30,7 +30,8 @@ local TextureRegion = require("../../../../../src/core/arc/graphics/g2d/TextureR
 local f32 = Num.f32
 local bits, float = scenes.bits, scenes.float
 
-local ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-[]#!\u{e9}\u{65e5}\u{f15c}\u{1f600}"
+local ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,-[]#!"
+	.. utf8.char(0xe9, 0x65e5, 0xf15c, 0x1f600)
 
 local HALIGNS = {
 	Align.left,
