@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the item config and minimapColor; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or configuration table.
 
 -- The ducts' sorter and router in one: unconfigured it sends what it takes to the
 -- sides in turn; configured with an item, that item goes straight.
@@ -10,19 +10,20 @@
 -- anything holding that field, as LightBlock's are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: DuctRouterBuild, upstream's inner class, comes with the
---     buildings, and with it the routing and its configuration table
---     (ItemSelection). minimapColor reads only the build's sortItem, so it is live.
---   - Rendering: drawPlanRegion. The regions stay nil, and icons hands them back
---     unset, as DirectionBridge's does.
+--   - Rendering: drawPlanRegion and the building's drawing. The regions stay nil, and
+--     icons hands them back unset, as DirectionBridge's does.
+--   - UI: buildConfiguration (ItemSelection).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building = require("../../../entities/Building")
+local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Vars = require("../../../Vars")
 
 local f32 = Num.f32
 
@@ -93,6 +94,139 @@ end
 
 function DuctRouter.rotatedOutput(_self: DuctRouter, _x: number, _y: number, _destination: any?): boolean
 	return false
+end
+
+-- Java's DuctRouter.DuctRouterBuild.
+local DuctRouterBuild = setmetatable({}, Building)
+DuctRouterBuild.__index = DuctRouterBuild
+DuctRouter.DuctRouterBuild = DuctRouterBuild
+DuctRouter.buildClass = DuctRouterBuild
+
+function DuctRouterBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.sortItem = nil
+
+	self.progressField = 0
+	self.current = nil
+end
+
+function DuctRouterBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function DuctRouterBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function DuctRouterBuild.updateTile(self: any)
+	local speed = self.block.speed
+	self.progressField = f32(self.progressField + f32(f32(self:edelta() / speed) * 2))
+
+	if self.current ~= nil then
+		if self.progressField >= f32(1 - f32(1 / speed)) then
+			local target = self:target()
+			if target ~= nil then
+				target:handleItem(self, self.current)
+				self.items:remove(self.current, 1)
+				self.current = nil
+				self.progressField = math.fmod(self.progressField, f32(1 - f32(1 / speed)))
+			end
+		end
+	else
+		self.progressField = 0
+	end
+
+	if self.current == nil and self.items:total() > 0 then
+		self.current = self.items:first()
+	end
+end
+
+function DuctRouterBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function DuctRouterBuild.configured(self: any, player: any, value: any)
+	Building.configured(self, player, value)
+
+	if not Vars.headless then
+		self:recache()
+		-- renderer.minimap.update(tile) is the view's.
+	end
+end
+
+function DuctRouterBuild.target(self: any): any?
+	local current = self.current
+	if current == nil then
+		return nil
+	end
+
+	local dump = self.cdump
+	local proximity = self.proximity
+
+	for i = 0, proximity.size - 1 do
+		local other = proximity:get((i + dump) % proximity.size)
+		local rel = self:relativeTo(other)
+
+		if
+			not (self.sortItem ~= nil and (current == self.sortItem) ~= (rel == self.rotation))
+			and rel ~= (self.rotation + 2) % 4
+			and other.team == self.team
+			and other:acceptItem(self, current)
+		then
+			self:incrementDump(proximity.size)
+			return other
+		end
+
+		self:incrementDump(proximity.size)
+	end
+
+	return nil
+end
+
+function DuctRouterBuild.acceptItem(self: any, source: any, _item: any): boolean
+	return self.current == nil
+		and self.items:total() == 0
+		and Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
+end
+
+function DuctRouterBuild.removeStack(self: any, item: any, amount: number): number
+	local removed = Building.removeStack(self, item, amount)
+	if item == self.current then
+		self.current = nil
+	end
+	return removed
+end
+
+function DuctRouterBuild.handleStack(self: any, item: any, amount: number, source: any)
+	Building.handleStack(self, item, amount, source)
+	self.current = item
+end
+
+function DuctRouterBuild.handleItem(self: any, _source: any, item: any)
+	self.current = item
+	self.progressField = -1
+	self.items:add(item, 1)
+	self:noSleep()
+end
+
+function DuctRouterBuild.config(self: any): any
+	return self.sortItem
+end
+
+function DuctRouterBuild.version(_self: any): number
+	return 1
+end
+
+function DuctRouterBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:s(if self.sortItem == nil then -1 else self.sortItem.id)
+end
+
+function DuctRouterBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	if revision >= 1 then
+		self.sortItem = Vars.content:item(read:s())
+	end
 end
 
 -- Whether x is a DuctRouter: its class, or a superclass of its class, is DuctRouter.

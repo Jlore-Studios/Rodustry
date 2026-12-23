@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Sorter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, the item config and minimapColor; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or configuration table.
 
 -- The conveyors' sorter: the configured item passes straight instantly, anything
 -- else goes to the sides; inverted, the configured item is the side one.
@@ -10,14 +10,17 @@
 -- sortItem, live on anything holding that field, as DuctRouter's are.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: SorterBuild, upstream's inner class, comes with the
---     buildings, and with it the instant sorting and its configuration table
---     (ItemSelection). minimapColor reads only the build's sortItem, so it is live.
---   - Rendering: drawPlanConfig and icons (the atlas's source-bottom). The cross
---     region stays nil, as every block's regions do.
+--   - Rendering: drawPlanConfig, icons (the atlas's source-bottom) and the
+--     building's drawing. The cross region stays nil, as every block's regions do.
+--   - UI: buildConfiguration (ItemSelection).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building = require("../../../entities/Building")
+local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
+local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
+local Mathf = require("../../../arc/math/Mathf")
+local Vars = require("../../../Vars")
 
 local Sorter = setmetatable({}, Block)
 Sorter.__index = Sorter
@@ -74,6 +77,114 @@ end
 
 function Sorter.icons(_self: Sorter): { any }
 	return notPorted("rendering")
+end
+
+-- Java's Sorter.SorterBuild.
+local SorterBuild = setmetatable({}, Building)
+SorterBuild.__index = SorterBuild
+Sorter.SorterBuild = SorterBuild
+Sorter.buildClass = SorterBuild
+
+function SorterBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.sortItem = nil
+end
+
+function SorterBuild.configured(self: any, player: any, value: any)
+	Building.configured(self, player, value)
+
+	if not Vars.headless then
+		self:recache()
+		-- renderer.minimap.update(tile) is the view's.
+	end
+end
+
+function SorterBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function SorterBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function SorterBuild.acceptItem(self: any, source: any, item: any): boolean
+	local to = self:getTileTarget(item, source, false)
+
+	return to ~= nil and to:acceptItem(self, item) and to.team == self.team
+end
+
+function SorterBuild.handleItem(self: any, source: any, item: any)
+	self:getTileTarget(item, source, true):handleItem(self, item)
+end
+
+function SorterBuild.isSame(_self: any, other: any): boolean
+	return other ~= nil and other.block.instantTransfer
+end
+
+function SorterBuild.getTileTarget(self: any, item: any, source: any, flip: boolean): any?
+	local dir = source:relativeTo(self.tile.x, self.tile.y)
+	if dir == -1 then
+		return nil
+	end
+	local to
+
+	if ((item == self.sortItem) ~= self.block.invert) == self.enabled then
+		--prevent 3-chains
+		if self:isSame(source) and self:isSame(self:nearby(dir)) then
+			return nil
+		end
+		to = self:nearby(dir)
+	else
+		local a = self:nearby(Mathf.modInt(dir - 1, 4))
+		local b = self:nearby(Mathf.modInt(dir + 1, 4))
+		local ac = a ~= nil
+			and not (a.block.instantTransfer and source.block.instantTransfer)
+			and a:acceptItem(self, item)
+		local bc = b ~= nil
+			and not (b.block.instantTransfer and source.block.instantTransfer)
+			and b:acceptItem(self, item)
+
+		if ac and not bc then
+			to = a
+		elseif bc and not ac then
+			to = b
+		elseif not bc then
+			return nil
+		else
+			to = if Integer.band(self.rotation, Integer.shl(1, dir)) == 0 then a else b
+			if flip then
+				self.rotation = Integer.bxor(self.rotation, Integer.shl(1, dir))
+			end
+		end
+	end
+
+	return to
+end
+
+function SorterBuild.buildConfiguration(_self: any, _table: any)
+	notPorted("UI")
+end
+
+function SorterBuild.config(self: any): any
+	return self.sortItem
+end
+
+function SorterBuild.version(_self: any): number
+	return 2
+end
+
+function SorterBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:s(if self.sortItem == nil then -1 else self.sortItem.id)
+end
+
+function SorterBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	self.sortItem = Vars.content:item(read:s())
+
+	if revision == 1 then
+		DirectionalItemBuffer.new(20):read(read)
+	end
 end
 
 -- Whether x is a Sorter: its class, or a superclass of its class, is Sorter.

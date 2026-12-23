@@ -138,6 +138,13 @@ function DirectionalItemBuffer.poll(self: DirectionalItemBuffer, buffer: number,
 	return nil
 end
 
+-- The first entry of a buffer, its item and its entry time: what JunctionBuild unpacks from buffers[buffer][0] with
+-- BufferItem.item and BufferItem.time, whose packing is this module's.
+function DirectionalItemBuffer.first(self: DirectionalItemBuffer, buffer: number): (any?, number)
+	local hi, lo = getAt(bufferOf(self, buffer), 0)
+	return Vars.content:item(bufferItemItem(hi, lo)), bufferItemTime(hi, lo)
+end
+
 function DirectionalItemBuffer.remove(self: DirectionalItemBuffer, buffer: number)
 	-- System.arraycopy(buffers[b], 1, buffers[b], 0, indexes[b] - 1), checks first: the
 	-- arraycopy call reads buffers[buffer] before indexes[buffer].

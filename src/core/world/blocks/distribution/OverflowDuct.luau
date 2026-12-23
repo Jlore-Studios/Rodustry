@@ -1,18 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/OverflowDuct.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and icons; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing.
 
 -- The ducts' overflow gate: items go straight while ahead takes them, else to the
 -- sides, one every speed ticks; inverted (an underflow duct) the sides come first.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: OverflowDuctBuild, upstream's inner class, comes with the
---     buildings, and with it the overflow choice.
---   - Rendering: drawPlanRegion. The regions stay nil, and icons hands them back
---     unset, as DirectionBridge's does.
+--   - Rendering: drawPlanRegion and the building's drawing. The regions stay nil, and
+--     icons hands them back unset, as DirectionBridge's does.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building = require("../../../entities/Building")
+local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -75,6 +76,116 @@ end
 
 function OverflowDuct.rotatedOutput(_self: OverflowDuct, _x: number, _y: number, _destination: any?): boolean
 	return false
+end
+
+-- Java's OverflowDuct.OverflowDuctBuild.
+local OverflowDuctBuild = setmetatable({}, Building)
+OverflowDuctBuild.__index = OverflowDuctBuild
+OverflowDuct.OverflowDuctBuild = OverflowDuctBuild
+OverflowDuct.buildClass = OverflowDuctBuild
+
+function OverflowDuctBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.progressField = 0
+	self.current = nil
+end
+
+function OverflowDuctBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function OverflowDuctBuild.updateTile(self: any)
+	local speed = self.block.speed
+	self.progressField = f32(self.progressField + f32(f32(self:edelta() / speed) * 2))
+
+	if self.current ~= nil then
+		if self.progressField >= f32(1 - f32(1 / speed)) then
+			local target = self:target()
+			if target ~= nil then
+				target:handleItem(self, self.current)
+				self.cdump = if self.cdump == 0 then 2 else 0
+				self.items:remove(self.current, 1)
+				self.current = nil
+				self.progressField = math.fmod(self.progressField, f32(1 - f32(1 / speed)))
+			end
+		end
+	else
+		self.progressField = 0
+	end
+
+	if self.current == nil and self.items:total() > 0 then
+		self.current = self.items:first()
+	end
+end
+
+function OverflowDuctBuild.target(self: any): any?
+	local current = self.current
+	if current == nil then
+		return nil
+	end
+
+	if self.block.invert then --Lots of extra code. Make separate UnderflowDuct class?
+		local l, r = self:left(), self:right()
+		local lc = l ~= nil and l.team == self.team and l:acceptItem(self, current)
+		local rc = r ~= nil and r.team == self.team and r:acceptItem(self, current)
+
+		if lc and not rc then
+			return l
+		elseif rc and not lc then
+			return r
+		elseif lc and rc then
+			return if self.cdump == 0 then l else r
+		end
+	end
+
+	local front = self:front()
+	if front ~= nil and front.team == self.team and front:acceptItem(self, current) then
+		return front
+	end
+
+	if self.block.invert then
+		return nil
+	end
+
+	for i = -1, 1 do
+		-- i + cdump + 1 is never negative, so Luau's % is Java's here.
+		local dir = Mathf.modInt(self.rotation + (((i + self.cdump + 1) % 3) - 1), 4)
+		if dir == self.rotation then
+			continue
+		end
+		local other = self:nearby(dir)
+		if other ~= nil and other.team == self.team and other:acceptItem(self, current) then
+			return other
+		end
+	end
+
+	return nil
+end
+
+function OverflowDuctBuild.acceptItem(self: any, source: any, _item: any): boolean
+	return self.current == nil
+		and self.items:total() == 0
+		and Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
+end
+
+function OverflowDuctBuild.removeStack(self: any, item: any, amount: number): number
+	local removed = Building.removeStack(self, item, amount)
+	if item == self.current then
+		self.current = nil
+	end
+	return removed
+end
+
+function OverflowDuctBuild.handleStack(self: any, item: any, amount: number, source: any)
+	Building.handleStack(self, item, amount, source)
+	self.current = item
+end
+
+function OverflowDuctBuild.handleItem(self: any, _source: any, item: any)
+	self.current = item
+	self.progressField = -1
+	self.items:add(item, 1)
+	self:noSleep()
 end
 
 -- Whether x is an OverflowDuct: its class, or a superclass of its class, is OverflowDuct.

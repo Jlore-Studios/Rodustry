@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/Autotiler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: SliceMode, the holder and the pure defaults; no Tile or regions.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the blending and facing; no regions to slice.
 
 -- How a block's sprite joins its neighbours: the blends() a block defines, and the default
 -- blending, slicing and facing reads around it.
@@ -12,13 +12,13 @@
 -- direction one). SliceMode is the nested enum, and AutotilerHolder the nested holder.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The world and plans: getTiling, buildBlending, blendsBuildPlan and blendsInt read a
---     Tile's neighbours and the input handler's plans.
 --   - Rendering: sliced, topHalf and botHalf cut TextureRegions through Tmp.tr1, and no
 --     regions are ported.
 local Edges = require("../Edges")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Integer = require("../../java/Integer")
 local JavaEnum = require("../../java/JavaEnum")
+local Mathf = require("../../arc/math/Mathf")
 local Point2 = require("../../arc/math/geom/Point2")
 
 local Autotiler = {}
@@ -77,12 +77,80 @@ function Autotiler.botHalf(_self: any, _input: any): any
 	return notPorted("rendering")
 end
 
-function Autotiler.getTiling(_self: any, _plan: any, _list: any): any
-	return notPorted("World")
+function Autotiler.getTiling(self: any, plan: any, list: any): { number }?
+	local tile = plan:tile()
+	if tile == nil then
+		return nil
+	end
+	local directionals: any = AutotilerHolder.directionals
+
+	table.clear(directionals)
+	AutotilerHolder.plan = plan
+	-- Block, on first use: it is loaded by the time any block tiles.
+	local Block = (require :: any)("../Block")
+	Block.findPlan(list, plan.x, plan.y, plan.block.size + 2, AutotilerHolder.blendFinder)
+
+	return self:buildBlending(tile, plan.rotation, directionals, plan.worldContext)
 end
 
-function Autotiler.buildBlending(_self: any, _tile: any, _rotation: number, _directional: any, _world: boolean): any
-	return notPorted("World")
+-- Returns an array of blending values, the same array each call (Java's indices, one lower than Luau's):
+-- [0]: the type of connection:
+--   - 0: straight
+--   - 1: curve (top)
+--   - 2: straight (bottom)
+--   - 3: all sides
+--   - 4: straight (top)
+-- [1]: X scale
+-- [2]: Y scale
+-- [3]: a 4-bit mask with bits 0-3 indicating blend state in that direction (0 being 0 degrees, 1 being 90, etc)
+-- [4]: same as [3] but only blends with non-square sprites
+function Autotiler.buildBlending(self: any, tile: any, rotation: number, directional: any, world: boolean): { number }
+	local blendresult = AutotilerHolder.blendresult
+	blendresult[1] = 0
+	blendresult[2] = 1
+	blendresult[3] = 1
+
+	local function blends(direction: number): boolean
+		return self:blendsBuildPlan(tile, rotation, directional, direction, world)
+	end
+
+	local num = if blends(2)
+			and blends(1)
+			and blends(3)
+		then 0
+		elseif blends(1) and blends(3) then 1
+		elseif blends(1) and blends(2) then 2
+		elseif blends(3) and blends(2) then 3
+		elseif blends(1) then 4
+		elseif blends(3) then 5
+		else -1
+	self:transformCase(num, blendresult)
+
+	-- Calculate bitmask for direction.
+
+	blendresult[4] = 0
+
+	for i = 0, 3 do
+		if blends(i) then
+			blendresult[4] = Integer.bor(blendresult[4], Integer.shl(1, i))
+		end
+	end
+
+	-- Calculate direction for non-square sprites.
+
+	blendresult[5] = 0
+
+	for i = 0, 3 do
+		local realDir = Mathf.modInt(rotation - i, 4)
+		if blends(i) and tile ~= nil then
+			local near = tile:nearbyBuild(realDir)
+			if near ~= nil and not near.block.squareSprite then
+				blendresult[5] = Integer.bor(blendresult[5], Integer.shl(1, i))
+			end
+		end
+	end
+
+	return blendresult
 end
 
 -- Transforms the autotiler setting the connection and the y-scale. bits keeps Java's
@@ -112,18 +180,28 @@ function Autotiler.facing(_self: any, x: number, y: number, rotation: number, x2
 end
 
 function Autotiler.blendsBuildPlan(
-	_self: any,
-	_tile: any,
-	_rotation: number,
-	_directional: any,
-	_direction: number,
-	_checkWorld: boolean
+	self: any,
+	tile: any,
+	rotation: number,
+	directional: any,
+	direction: number,
+	checkWorld: boolean
 ): boolean
-	return notPorted("World")
+	if directional ~= nil then
+		local req = directional[Mathf.modInt(rotation - direction, 4) + 1]
+		if req ~= nil and self:blends(tile, rotation, req.x, req.y, req.rotation, req.block) then
+			return true
+		end
+	end
+	return checkWorld and self:blendsInt(tile, rotation, direction)
 end
 
-function Autotiler.blendsInt(_self: any, _tile: any, _rotation: number, _direction: number): boolean
-	return notPorted("World")
+-- TODO docs -- use for direction?
+function Autotiler.blendsInt(self: any, tile: any, rotation: number, direction: number): boolean
+	local other = tile:nearbyBuild(Mathf.modInt(rotation - direction, 4))
+	return other ~= nil
+		and other.team == tile:team()
+		and self:blends(tile, rotation, other:tileX(), other:tileY(), other.rotation, other.block)
 end
 
 function Autotiler.blendsArmored(

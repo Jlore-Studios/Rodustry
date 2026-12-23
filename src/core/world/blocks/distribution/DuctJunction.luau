@@ -1,18 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctJunction.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and setStats; no building or load.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no load or drawing, and its save waits for TypeIO.
 
 -- The ducts' crossing: an item keeps the direction it came in on, one per side,
 -- crossing in speed ticks. No base block is one; Duct's junctionReplacement is
 -- upstream's commented-out seam for it.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: DuctJunctionBuild, upstream's inner class, comes with the
---     buildings, and with it the crossing flow.
---   - Rendering: load, which would also mark the sprite square, as every block's
---     load does its own work. The regions stay nil.
+--   - Rendering: load, which would also mark the sprite square, and the building's
+--     drawing. The regions stay nil.
+--   - Saves: the building's write and read go through TypeIO.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Env = require("../../meta/Env")
 local Num = require("../../../java/Num")
@@ -28,6 +28,11 @@ export type DuctJunction = any
 
 local function notPorted(what: string): never
 	error(`DuctJunction: not yet ported ({what})`, 3)
+end
+
+-- mindustry.io.TypeIO, which the save formats bring.
+local function typeIO(): any
+	return notPorted("TypeIO")
 end
 
 function DuctJunction.construct(self: DuctJunction, name: string)
@@ -73,6 +78,104 @@ end
 function DuctJunction.init(self: DuctJunction)
 	self.itemCapacity = 4
 	Block.init(self)
+end
+
+-- Java's DuctJunction.DuctJunctionBuild.
+local DuctJunctionBuild = setmetatable({}, Building)
+DuctJunctionBuild.__index = DuctJunctionBuild
+DuctJunction.DuctJunctionBuild = DuctJunctionBuild
+DuctJunction.buildClass = DuctJunctionBuild
+
+function DuctJunctionBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.itemdata = {}
+	self.times = { 0, 0, 0, 0 }
+end
+
+function DuctJunctionBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function DuctJunctionBuild.updateTile(self: any)
+	local speed = self.block.speed
+	local inc = f32(f32(self:edelta() / speed) * 2)
+	local itemdata, times = self.itemdata, self.times
+
+	for i = 0, 3 do
+		local item = itemdata[i + 1]
+		if item ~= nil then
+			times[i + 1] = f32(times[i + 1] + inc)
+			if times[i + 1] >= f32(1 - f32(1 / speed)) then
+				local next = self:nearby(i)
+
+				if next ~= nil and next.team == self.team and next:acceptItem(self, item) then
+					next:handleItem(self, item)
+					itemdata[i + 1] = nil
+					self.items:remove(item, 1)
+					times[i + 1] = math.fmod(times[i + 1], f32(1 - f32(1 / speed)))
+				end
+			end
+		else
+			--TODO: reset progress or not?
+			times[i + 1] = 0
+		end
+	end
+end
+
+function DuctJunctionBuild.handleItem(self: any, source: any, item: any)
+	local relative = source:relativeTo(self.tile)
+	if relative == -1 then
+		return
+	end
+	self.itemdata[relative + 1] = item
+	self.times[relative + 1] = -1
+	self.items:add(item, 1)
+end
+
+function DuctJunctionBuild.acceptItem(self: any, source: any, _item: any): boolean
+	local relative = source:relativeTo(self.tile)
+
+	if relative == -1 or self.itemdata[relative + 1] ~= nil then
+		return false
+	end
+	local to = self:nearby(relative)
+	return to ~= nil and to.team == self.team
+end
+
+function DuctJunctionBuild.acceptStack(_self: any, _item: any, _amount: number, _source: any): number
+	return 0
+end
+
+function DuctJunctionBuild.removeStack(self: any, item: any, amount: number): number
+	local removed = 0
+	for i = 1, 4 do
+		if amount <= 0 then
+			break
+		end
+		if self.itemdata[i] == item then
+			amount -= 1
+			removed += 1
+			self.itemdata[i] = nil
+			self.items:remove(item, 1)
+		end
+	end
+	return removed
+end
+
+function DuctJunctionBuild.write(self: any, write: any)
+	Building.write(self, write)
+	for i = 1, 4 do
+		write:f(self.times[i])
+		typeIO().writeItem(write, self.itemdata[i])
+	end
+end
+
+function DuctJunctionBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	for i = 1, 4 do
+		self.times[i] = read:f()
+		self.itemdata[i] = typeIO().readItem(read)
+	end
 end
 
 -- Whether x is a DuctJunction: its class, or a superclass of its class, is DuctJunction.

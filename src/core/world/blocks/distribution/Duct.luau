@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Duct.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init and blends; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing or placement line.
 
 -- Erekir's belt: one item at a time, an item every speed ticks, drawn under what it
 -- feeds. An armored one blends only head-on, as an armored conveyor does.
@@ -9,21 +9,23 @@
 -- defines blends and blendsArmored (Autotiler's header).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: DuctBuild, upstream's inner class, comes with the buildings,
---     and with it the item flow.
---   - Rendering: drawPlanRegion and icons read the regions, which stay nil.
---   - Placement: handlePlacementLine is Placement's, and getReplacement past an
---     unset, locked or hidden junctionReplacement reads BuildPlans and their tiles.
+--   - Rendering: drawPlanRegion, icons and the building's drawing read the regions,
+--     which stay nil.
+--   - Placement: handlePlacementLine is Placement's.
 local Autotiler = require("../Autotiler")
-local Edges = require("../../Edges")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")
+local Building = require("../../../entities/Building")
 local BuildingCacheLayer = require("../../../graphics/BuildingCacheLayer")
 local DuctBridge = require("./DuctBridge")
+local DuctJunction = require("./DuctJunction")
+local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local ItemBridge = require("./ItemBridge")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Stat = require("../../meta/Stat")
@@ -147,7 +149,7 @@ function Duct.icons(_self: Duct): { any }
 	return notPorted("rendering")
 end
 
-function Duct.getReplacement(self: Duct, _req: any, _plans: any): any
+function Duct.getReplacement(self: Duct, req: any, plans: any): any
 	if
 		self.junctionReplacement == nil
 		or not self.junctionReplacement:unlockedNow()
@@ -155,7 +157,23 @@ function Duct.getReplacement(self: Duct, _req: any, _plans: any): any
 	then
 		return self
 	end
-	return notPorted("BuildPlan")
+	-- Upstream asks for req's block, not the plan's it looks at, so this does too.
+	local function cont(p: any): boolean
+		return plans:containsBoolf(function(o: any): boolean
+			return o.x == req.x + p.x
+				and o.y == req.y + p.y
+				and (Duct.instanceOf(req.block) or DuctJunction.instanceOf(req.block))
+		end)
+	end
+	if not cont(Geometry.d4(req.rotation)) or not cont(Geometry.d4(req.rotation - 2)) then
+		return self
+	end
+	local tile = req:tile()
+	return if tile ~= nil
+			and Duct.instanceOf(tile:block())
+			and Mathf.modInt(tile.build.rotation - req.rotation, 2) == 1
+		then self.junctionReplacement
+		else self
 end
 
 function Duct.handlePlacementLine(self: Duct, _plans: any)
@@ -178,6 +196,145 @@ Duct.blendsInt = Autotiler.blendsInt
 Duct.notLookingAt = Autotiler.notLookingAt
 Duct.lookingAtEither = Autotiler.lookingAtEither
 Duct.lookingAt = Autotiler.lookingAt
+
+-- Java's Duct.DuctBuild.
+local DuctBuild = setmetatable({}, Building)
+DuctBuild.__index = DuctBuild
+Duct.DuctBuild = DuctBuild
+Duct.buildClass = DuctBuild
+
+function DuctBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.progressField = 0
+	self.current = nil
+	self.recDir = 0
+	self.blendbits = 0
+	self.xscl = 0
+	self.yscl = 0
+	self.blending = 0
+	self.next = nil
+	self.prev = nil
+	self.nextc = nil
+	self.capped = false
+	self.backCapped = false
+end
+
+-- draw() and draw(under), which drawCached calls: drawUnder is the second, drawAt what both call.
+function DuctBuild.draw(self: any)
+	self:drawUnder(false)
+end
+
+function DuctBuild.drawCached(self: any)
+	self:drawUnder(true)
+end
+
+function DuctBuild.drawUnder(_self: any, _under: boolean)
+	notPorted("rendering")
+end
+
+function DuctBuild.payloadDraw(_self: any)
+	notPorted("rendering")
+end
+
+function DuctBuild.updateTile(self: any)
+	local speed = self.block.speed
+	self.progressField = f32(self.progressField + f32(f32(self:edelta() / speed) * 2))
+
+	if self.current ~= nil and self.next ~= nil then
+		if self.progressField >= f32(1 - f32(1 / speed)) and self:moveForward(self.current) then
+			self.items:remove(self.current, 1)
+			self.current = nil
+			self.progressField = math.fmod(self.progressField, f32(1 - f32(1 / speed)))
+		end
+	else
+		self.progressField = 0
+	end
+
+	if self.current == nil and self.items:total() > 0 then
+		self.current = self.items:first()
+	end
+end
+
+function DuctBuild.acceptItem(self: any, source: any, _item: any): boolean
+	if self.current ~= nil or self.items:total() ~= 0 then
+		return false
+	end
+	if self.block.armored then
+		--armored acceptance
+		return (source.block.rotate and source:front() == self and source.block.hasItems and source.block.isDuct)
+			or Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
+	end
+	--standard acceptance - do not accept from front
+	if source.block.rotate and self.next == source then
+		return false
+	end
+	local facing = Edges.getFacingEdge(source.tile, self.tile)
+	return facing ~= nil and math.abs(facing:relativeTo(self.tile.x, self.tile.y) - self.rotation) ~= 2
+end
+
+function DuctBuild.removeStack(self: any, item: any, amount: number): number
+	local removed = Building.removeStack(self, item, amount)
+	if item == self.current then
+		self.current = nil
+	end
+	return removed
+end
+
+function DuctBuild.handleStack(self: any, item: any, amount: number, source: any)
+	Building.handleStack(self, item, amount, source)
+	self.current = item
+end
+
+function DuctBuild.handleItem(self: any, source: any, item: any)
+	self.current = item
+	self.progressField = -1
+	self.recDir = self:relativeToEdge(source.tile)
+	self.items:add(item, 1)
+	self:noSleep()
+end
+
+function DuctBuild.onProximityUpdate(self: any)
+	Building.onProximityUpdate(self)
+	self:recache()
+
+	local bits = self.block:buildBlending(self.tile, self.rotation, nil, true)
+	self.blendbits = bits[1]
+	self.xscl = bits[2]
+	self.yscl = bits[3]
+	self.blending = bits[5]
+	local next = self:front()
+	self.next = next
+	self.nextc = if Building.instanceOf(next, DuctBuild) then next else nil
+
+	local prev = self:back()
+	self.prev = prev
+	self.capped = next == nil or next.team ~= self.team or not next.block.hasItems
+	self.backCapped = self.blendbits == 0 and (prev == nil or prev.team ~= self.team or not prev.block.hasItems)
+end
+
+function DuctBuild.version(_self: any): number
+	return 1
+end
+
+function DuctBuild.write(self: any, write: any)
+	Building.write(self, write)
+	write:b(self.recDir)
+end
+
+function DuctBuild.read(self: any, read: any, revision: number)
+	Building.read(self, read, revision)
+	if revision >= 1 then
+		self.recDir = read:b()
+	end
+	self.current = self.items:first()
+end
+
+function DuctBuild.sense(self: any, sensor: any): number
+	if sensor == LAccess.progress then
+		return self.progressField
+	end
+	return Building.sense(self, sensor)
+end
 
 -- Whether x is a Duct: its class, or a superclass of its class, is Duct.
 function Duct.instanceOf(x: any): boolean
