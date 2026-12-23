@@ -1,0 +1,37 @@
+{
+  "about": "Water and slag that meet in conduits, a junction where two lines cross, and routers and tanks that share.",
+  "pending": "the world's tiles and buildings (world), conduits (liquids), puddles and fires (bullets)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "liquid-source", "x": 3, "y": 8, "config": {"liquid": "water"}},
+    {"block": "conduit", "x": 4, "x2": 6, "y": 8, "rotation": 0},
+    {"block": "liquid-junction", "x": 7, "y": 8},
+    {"block": "conduit", "x": 8, "x2": 9, "y": 8, "rotation": 0},
+    {"block": "liquid-container", "x": 10, "y": 8},
+    {"block": "liquid-router", "x": 12, "y": 8},
+    {"block": "liquid-tank", "x": 14, "y": 8},
+    {"block": "liquid-source", "x": 7, "y": 4, "config": {"liquid": "oil"}},
+    {"block": "conduit", "x": 7, "y": 5, "y2": 7, "rotation": 1},
+    {"block": "conduit", "x": 7, "y": 9, "y2": 10, "rotation": 1},
+    {"block": "liquid-router", "x": 7, "y": 11},
+    {"block": "liquid-source", "x": 3, "y": 16, "config": {"liquid": "water"}},
+    {"block": "conduit", "x": 4, "x2": 5, "y": 16, "rotation": 0},
+    {"block": "conduit", "x": 6, "x2": 7, "y": 16, "rotation": 2},
+    {"block": "liquid-source", "x": 8, "y": 16, "config": {"liquid": "slag"}}
+  ],
+  "actions": [
+    {"tick": 180, "do": "damage", "x": 7, "y": 8, "amount": 5},
+    {"tick": 240, "do": "config", "x": 3, "y": 8, "config": {"liquid": "slag"}}
+  ],
+  "ticks": 420,
+  "sample": 30,
+  "metrics": ["builds", "puddles", "fires", "rand"],
+  "probe": {
+    "conduit": ["liquids.current()", "smoothLiquid"],
+    "liquid-junction": ["enabled"],
+    "liquid-container": ["liquids.currentAmount()"],
+    "liquid-tank": ["liquids.currentAmount()"],
+    "liquid-router": ["liquids.current()"]
+  }
+}

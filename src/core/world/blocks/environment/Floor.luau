@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Floor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: floor data, init and the data-only methods; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
 
 -- A floor: the ground a tile has under its block, and what units walk or swim on.
 --
@@ -11,14 +11,15 @@
 --   getEdgesAt (Block has a getEdges of its own) and getEdge.
 -- - The walk sound is nil (sounds aren't ported), so init's choice of the water step sound does nothing.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": rendering (load, icons,
--- createIcons, every draw method, the edges and autotiling, variant without a max, which counts the variant regions)
--- and what reads a Tile (checkAutotileSame, realBlendId, doEdge, getDisplayName for a floor that drops nothing). The
--- texture fields stay nil, as a headless game's do.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": rendering
+-- (load, icons, createIcons, every draw method, the edges and autotiling, variant without a max, which counts the
+-- variant regions). getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil, as a
+-- headless game's do.
+local Bits = require("../../../arc/struct/Bits")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
-local Bits = require("../../../arc/struct/Bits")
 local Fx = require("../../../content/Fx")
+local Integer = require("../../../java/Integer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
@@ -197,8 +198,9 @@ function Floor.drawMain(_self: Floor, _tile: any)
 	notPorted("rendering")
 end
 
-function Floor.checkAutotileSame(_self: Floor, _tile: any, _other: any): boolean
-	return notPorted("Tile")
+function Floor.checkAutotileSame(self: Floor, tile: any, other: any): boolean
+	return other ~= nil
+		and (if self == tile:floor() then other:floor() else other:overlay()).blendGroup == self.blendGroup
 end
 
 -- variant(x, y), and variant(x, y, max): a random variant for a position, of max (the variant regions by default).
@@ -255,8 +257,13 @@ function Floor.drawBlended(_self: Floor, _tile: any, _checkId: boolean)
 	notPorted("rendering")
 end
 
-function Floor.realBlendId(_self: Floor, _tile: any): number
-	return notPorted("Tile")
+function Floor.realBlendId(self: Floor, tile: any): number
+	-- OreBlock is a Floor, so it can't load before this module: on first use.
+	local OreBlock = (require :: any)("./OreBlock")
+	if tile:floor().isLiquid and not tile:overlay():isAir() and not OreBlock.instanceOf(tile:overlay()) then
+		return Num.int32(-Integer.bor(tile:overlay().blendId, Integer.shl(tile:floor().blendId, 15)))
+	end
+	return self.blendId
 end
 
 -- Returns the edge array that should be used to draw at the specified tile position. Java's edges(x, y).
@@ -270,8 +277,8 @@ function Floor.getEdge(_self: Floor, _x: number, _y: number, _rx: number, _ry: n
 end
 
 -- Whether the edges from other should be drawn onto this tile.
-function Floor.doEdge(_self: Floor, _tile: any, _otherTile: any, _other: Floor): boolean
-	return notPorted("Tile")
+function Floor.doEdge(self: Floor, tile: any, otherTile: any, other: Floor): boolean
+	return other:realBlendId(otherTile) > self:realBlendId(tile) or self:getEdgesAt(tile.x, tile.y) == nil
 end
 
 -- Whether being on this floor can damage a unit.

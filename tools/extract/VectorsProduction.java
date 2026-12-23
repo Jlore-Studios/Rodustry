@@ -13,6 +13,9 @@
 // [block, field, x, y, rotation, rgba] and [block, "drillSound", x, y, pitch, volume]; and the random state, which
 // proves the draws and their order. A float is its bits as an unsigned int, a tile or a building its position.
 //
+// The environment blocks get a file of their own, RODUSTRY_OUT/vectors/environment.json (environment()): a map of floors,
+// overlays and walls, and what every block on it answers about every tile, for tests/environmentreplay.luau.
+//
 // Upstream walks its neighbors through an ObjectSet of buildings, which orders by identity hash and so differs from
 // run to run. Before every tick, both sides sort each building's proximity by position.
 package rodustry;
@@ -38,6 +41,7 @@ import mindustry.logic.*;
 import mindustry.net.Net;
 import mindustry.type.*;
 import mindustry.world.*;
+import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.heat.*;
 import mindustry.world.blocks.production.*;
 import mindustry.world.meta.*;
@@ -62,6 +66,7 @@ public class VectorsProduction{
         launch();
         try{
             Files.write(dir.resolve("productionworld.json"), scenarios().getBytes(StandardCharsets.UTF_8));
+            Files.write(dir.resolve("environment.json"), environment().getBytes(StandardCharsets.UTF_8));
         }finally{
             Time.setDeltaProvider(() -> Math.min(Core.graphics.getDeltaTime() * 60f, 3f));
         }
@@ -292,6 +297,10 @@ public class VectorsProduction{
             boostItemUseTime = 19f;
             itemConsumer = consumeItem(Items.graphite).boost();
         }};
+        // for environment(): no content block is tiled
+        new TiledFloor("test-tiles", 2, 4).mapColor.set(0.31f, 0.52f, 0.93f);
+        new TiledFloor("test-tiles-small");
+        new TiledWall("test-tiled-wall", 0, 5);
     }
 
     /** The fields each building class adds to what a save holds, by the class that declares them. */
@@ -1057,5 +1066,177 @@ public class VectorsProduction{
     /** A scenario's end without the questions, which a block of another lane or a changed save can't answer. */
     static String json(Scenario s){
         return s.json + "\n], \"rand\": " + Scenario.rand() + "}";
+    }
+
+    static void set(Tile tile, String field, Object value) throws Exception{
+        Field f = Tile.class.getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(tile, value);
+    }
+
+    /** Calls a method that isn't public, looked up by its name and its number of arguments. */
+    static Object call(Object on, String name, Object... args) throws Exception{
+        for(Class<?> c = on.getClass(); c != null; c = c.getSuperclass()){
+            for(Method m : c.getDeclaredMethods()){
+                if(!m.getName().equals(name) || m.getParameterCount() != args.length || m.isBridge()) continue;
+                m.setAccessible(true);
+                return m.invoke(on, args);
+            }
+        }
+        throw new NoSuchMethodException(on.getClass() + "." + name);
+    }
+
+    /** A value with its Java type, for the ones that are the port's to keep apart. */
+    static String typed(Object v){
+        return v == null ? "null" : "[" + quote(v.getClass().getSimpleName()) + ", " + (v instanceof String s ? quote(s) : v.toString()) + "]";
+    }
+
+    static String environment() throws Exception{
+        int w = 26, h = 22;
+        logic.reset();
+        Tiles tiles = world.resize(w, h);
+        tiles.fill();
+        Rand rand = new Rand(20261223L);
+        String[] floors = {"stone", "crater-stone", "basalt", "dacite", "deep-water", "sand-water", "tar", "colored-floor", "colored-floor", "stone-vent", "test-tiles", "space", "metal-floor"};
+        String[] overlays = {"air", "air", "air", "ore-copper", "ore-wall-beryllium", "character-overlay", "rune-overlay", "spawn", "test-tiles"};
+        String[] walls = {"air", "air", "air", "stone-wall", "colored-wall", "sand-wall", "cliff", "boulder", "test-tiled-wall", "copper-wall"};
+        int[] extras = {0, 1, 2, 0xff000001, 0x336699ff, 0x336699ff, 0x80aa5502, -1, 0x12345601};
+        for(Tile tile : tiles){
+            set(tile, "floor", block(floors[rand.random(floors.length - 1)]).asFloor());
+            set(tile, "overlay", block(overlays[rand.random(overlays.length - 1)]).asFloor());
+            set(tile, "block", block(walls[rand.random(walls.length - 1)]));
+            tile.extraData = extras[rand.random(extras.length - 1)];
+            tile.overlayData = (byte)rand.random(-128, 127);
+        }
+        // patches, for what takes several tiles: vents (a whole one, one short of a tile, one in a corner, one cut off by the edge), tiled areas, a wall
+        Object[][] patches = {{"floor", "stone-vent", 2, 2, 4, 4}, {"floor", "stone-vent", 7, 2, 9, 4}, {"floor", "basalt", 7, 2, 7, 2}, {"floor", "arkyic-vent", 23, 19, 25, 21},
+            {"floor", "test-tiles", 11, 1, 17, 6}, {"overlay", "test-tiles", 19, 1, 24, 5}, {"floor", "test-tiles-small", 1, 7, 8, 11}, {"block", "test-tiled-wall", 10, 8, 18, 14},
+            {"block", "stone-wall", 1, 14, 6, 19}, {"floor", "colored-floor", 9, 16, 15, 20}, {"block", "colored-wall", 17, 16, 21, 20},
+            {"floor", "arkyic-vent", 0, 19, 1, 21}, {"block", "stone-wall", 24, 8, 25, 9}};
+        for(Object[] patch : patches){
+            for(int y = (int)patch[3]; y <= (int)patch[5]; y++){
+                for(int x = (int)patch[2]; x <= (int)patch[4]; x++) set(tiles.get(x, y), (String)patch[0], block((String)patch[1]));
+            }
+        }
+
+        StringJoiner map = new StringJoiner(",\n", "[\n", "\n]");
+        for(Tile tile : tiles){
+            map.add("[" + quote(tile.floor().name) + ", " + quote(tile.overlay().name) + ", " + quote(tile.block().name) + ", " + tile.extraData + ", " + tile.overlayData + "]");
+        }
+
+        // what each block answers about each tile
+        StringJoiner answers = new StringJoiner(",\n", "[\n", "\n]");
+        for(Tile tile : tiles){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(String name : new String[]{"stone-vent", "arkyic-vent"}){
+                SteamVent vent = (SteamVent)block(name);
+                out.add(vent.checkAdjacent(tile) + "").add(vent.isCenterVent(tile) + "").add(vent.shouldIndex(tile) + "").add(vent.updateRender(tile) + "");
+            }
+            for(String name : new String[]{"remove-wall", "remove-ore", "ore-copper", "ore-wall-beryllium"}) out.add(block(name).canPlaceOn(tile, Team.sharded, 0) + "");
+            for(String name : new String[]{"cliff", "colored-floor", "colored-wall", "stone"}) out.add(block(name).minimapColor(tile) + "");
+            for(String name : new String[]{"colored-floor", "colored-wall", "character-overlay", "rune-overlay", "stone"}) out.add(typed(block(name).getConfig(tile)));
+            for(String name : new String[]{"colored-wall", "stone-wall"}) out.add(block(name).isDarkened(tile) + "");
+            for(String name : new String[]{"stone-wall", "test-tiled-wall"}) out.add(call(block(name), "eq", (int)tile.x, (int)tile.y) + "");
+            out.add(tile.floor().realBlendId(tile) + "").add(tile.overlay().realBlendId(tile) + "");
+            int floorSame = 0, overlaySame = 0, wallSame = 0, edges = 0, coloredWallSame = 0, coloredFloorSame = 0;
+            for(int i = 0; i < 8; i++){
+                Tile other = tile.nearby(Geometry.d8[i]);
+                if(tile.floor().checkAutotileSame(tile, other)) floorSame |= 1 << i;
+                if(tile.overlay().checkAutotileSame(tile, other)) overlaySame |= 1 << i;
+                if(tile.block() instanceof StaticWall wall && wall.checkAutotileSame(tile, other)) wallSame |= 1 << i;
+                if(((StaticWall)block("colored-wall")).checkAutotileSame(tile, other)) coloredWallSame |= 1 << i;
+                if(((Floor)block("colored-floor")).checkAutotileSame(tile, other)) coloredFloorSame |= 1 << i;
+                if(other != null && other.floor().realBlendId(other) > tile.floor().realBlendId(tile)) edges |= 1 << i;
+            }
+            out.add(floorSame + "").add(overlaySame + "").add(wallSame + "").add(coloredWallSame + "").add(coloredFloorSame + "").add(edges + "");
+            Method sample = ColoredFloor.class.getDeclaredMethod("sample", Block.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class, int.class);
+            sample.setAccessible(true);
+            int x = tile.x, y = tile.y;
+            out.add(bits((float)sample.invoke(null, block("colored-floor"), x, y, x - 1, y - 1, x, y - 1, x - 1, y)));
+            answers.add(out.toString());
+        }
+
+        // the packers
+        StringJoiner packers = new StringJoiner(", ", "[", "]");
+        for(int i = -3; i < 70; i += 3){
+            byte packed = mindustry.gen.CharOverlayData.get((byte)i, (byte)(i / 5));
+            packers.add("[" + i + ", " + (i / 5) + ", " + packed + ", " + mindustry.gen.CharOverlayData.character(packed) + ", " + mindustry.gen.CharOverlayData.rotation(packed) + "]");
+        }
+        StringJoiner states = new StringJoiner(", ", "[", "]");
+        for(int[] v : new int[][]{{0, 0, 1, 1}, {3, 2, 4, 70000}, {15, 15, 255, -1}, {17, 18, 257, Integer.MIN_VALUE}, {1, 2, 3, 0x12345678}}){
+            long packed = mindustry.gen.TiledState.get(v[0], v[1], v[2], v[3]);
+            states.add("[" + v[0] + ", " + v[1] + ", " + v[2] + ", " + v[3] + ", " + quote(String.format("%016x", packed)) + ", " + mindustry.gen.TiledState.x(packed) + ", "
+                + mindustry.gen.TiledState.y(packed) + ", " + mindustry.gen.TiledState.size(packed) + ", " + mindustry.gen.TiledState.changes(packed) + "]");
+        }
+
+        // what a placed, changed or picked block writes, over data that is and isn't there
+        StringJoiner writes = new StringJoiner(",\n", "[\n", "\n]");
+        Object[] configs = {null, 0, 5, 0x336699ff, -7, 300, 1.5f, "text", (byte)9};
+        Tile spot = tiles.get(0, 0);
+        for(String name : new String[]{"colored-floor", "colored-wall", "character-overlay", "rune-overlay"}){
+            Block block = block(name);
+            for(int extra : new int[]{0, 0x11223344}){
+                for(int c = 0; c < configs.length; c++){
+                    spot.extraData = extra;
+                    spot.overlayData = (byte)-90;
+                    Object before = block.lastConfig;
+                    if(block instanceof Floor floor) floor.floorChanged(spot);
+                    else block.blockChanged(spot);
+                    int changed = spot.extraData;
+                    block.placeEnded(spot, null, c, configs[c]);
+                    int placed = spot.extraData, overlay = spot.overlayData;
+                    block.editorPicked(spot);
+                    Object picked = block.lastConfig;
+                    // the picked config, used to place again
+                    spot.overlayData = 77;
+                    block.placeEnded(spot, null, 2, picked);
+                    writes.add("[" + quote(name) + ", " + extra + ", " + c + ", " + typed(configs[c]) + ", " + changed + ", " + placed + ", " + overlay + ", " + typed(picked) + ", "
+                        + spot.extraData + ", " + spot.overlayData + "]");
+                    block.lastConfig = before;
+                }
+            }
+        }
+
+        // the packed squares, scanned from tile after tile, then again once the world has changed
+        StringJoiner scans = new StringJoiner(",\n", "[\n", "\n]");
+        for(int pass = 0; pass < 3; pass++){
+            int changes = new int[]{1, 2, 70001}[pass];
+            world.floorChanges = world.tileChanges = changes;
+            for(Tile tile : tiles){
+                // some tiles only, in the later passes, so a square can start anywhere
+                if(pass > 0 && rand.random(2) != 0) continue;
+                String what = null;
+                if(tile.floor() instanceof TiledFloor f){
+                    if(mindustry.gen.TiledState.changes((long)call(f, "state", tile)) != changes){
+                        call(f, "scan", tile);
+                        what = "floor";
+                    }
+                }else if(tile.overlay() instanceof TiledFloor f){
+                    if(mindustry.gen.TiledState.changes((long)call(f, "state", tile)) != changes){
+                        call(f, "scan", tile);
+                        what = "overlay";
+                    }
+                }
+                if(what != null) scans.add("[" + changes + ", " + quote(what) + ", " + tile.x + ", " + tile.y + ", " + states(tiles, true) + "]");
+                if(tile.block() instanceof TiledWall wall && mindustry.gen.TiledState.changes((long)call(wall, "state", tile)) != changes){
+                    call(wall, "scan", tile);
+                    scans.add("[" + changes + ", \"block\", " + tile.x + ", " + tile.y + ", " + states(tiles, false) + "]");
+                }
+            }
+        }
+        return "{\"w\": " + w + ", \"h\": " + h + ", \"map\": " + map + ", \"answers\": " + answers + ",\n\"characters\": " + packers + ",\n\"states\": " + states
+            + ",\n\"writes\": " + writes + ",\n\"scans\": " + scans + "}\n";
+    }
+
+    /** A hash of every tile's packed state, and how many are set. */
+    static String states(Tiles tiles, boolean floor){
+        int hash = 1, count = 0;
+        for(Tile tile : tiles){
+            long state = floor ? tiles.getTmpFloorState(tile.array()) : tiles.getTmpBlockState(tile.array());
+            if(state != 0) count++;
+            hash = 31 * hash + (int)state;
+            hash = 31 * hash + (int)(state >>> 32);
+        }
+        return count + ", " + hash;
     }
 }

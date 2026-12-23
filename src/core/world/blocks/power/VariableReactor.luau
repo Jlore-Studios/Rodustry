@@ -1,26 +1,30 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/VariableReactor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats and the instability and heat bar slots; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the bar slots and VariableReactorBuild; no rendering or bar contents.
 
 -- A reactor fed by heat from its neighbours, cooled in proportion: starved of coolant it
 -- grows unstable, and at full instability it goes off.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: VariableReactorBuild, upstream's inner class (a HeatConsumer), comes
---     with the buildings and the heat blocks, and with it the drawing.
+--   - Rendering: the building's draw.
 --   - Its constructor's explodeEffect, a MultiEffect over a WrapEffect, isn't ported with
 --     Effect's subclasses, so it stays nil in a hand-made one; a content build's dumped
 --     effect replaces it. UI: setBars' bars are stored, their contents error. The regions
 --     stay nil, and the sounds are nil.
 -- explosionPuddleLiquid reads Liquids.slag as upstream's constructor does: the holder's
 -- field is nil until the liquids load, and a content build's dumped reference replaces it.
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local Fx = require("../../../content/Fx")
+local HeatConsumer = require("../heat/HeatConsumer")
+local LAccess = require("../../../logic/LAccess")
 local Liquids = require("../../../content/Liquids")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -88,6 +92,115 @@ function VariableReactor.setStats(self: VariableReactor)
 	PowerGenerator.setStats(self)
 
 	self.stats:add(Stat.input, self.maxHeat, StatUnit.heatUnits)
+end
+
+-- Upstream's inner class VariableReactorBuild, a HeatConsumer. Its fields sideHeat, warmup and
+-- totalProgress share their names with methods, so they take a Field suffix.
+--TODO: draw warmup fraction on block?
+local VariableReactorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
+VariableReactorBuild.__index = VariableReactorBuild
+VariableReactor.VariableReactorBuild = VariableReactorBuild
+VariableReactor.buildClass = VariableReactorBuild
+-- implements HeatConsumer
+VariableReactorBuild[HeatConsumer] = true
+
+function VariableReactorBuild.construct(self: any, block: any)
+	PowerGenerator.GeneratorBuild.construct(self, block)
+	self.sideHeatField = { 0, 0, 0, 0 }
+	self.heat = 0
+	self.instability = 0
+	self.totalProgressField = 0
+	self.warmupField = 0
+	self.flash = 0
+end
+
+function VariableReactorBuild.updateTile(self: any)
+	local block = self.block
+	self.heat = self:calculateHeat(self.sideHeatField)
+
+	self.productionEfficiency = self.efficiency
+	self.warmupField =
+		Mathf.lerpDelta(self.warmupField, if self.productionEfficiency > 0 then 1 else 0, block.warmupSpeed)
+
+	if self.instability >= 1 then
+		self:kill()
+	end
+
+	self.totalProgressField = f32(self.totalProgressField + f32(self.productionEfficiency * Time.delta))
+
+	if Mathf.chanceDelta(f32(block.effectChance * self.warmupField)) then
+		block.effect:at(self.x, self.y, block.effectColor)
+	end
+end
+
+function VariableReactorBuild.shouldExplode(self: any): boolean
+	return self.heat > 0
+end
+
+function VariableReactorBuild.draw(_self: any)
+	notPorted("rendering")
+end
+
+function VariableReactorBuild.totalProgress(self: any): number
+	return self.totalProgressField
+end
+
+function VariableReactorBuild.warmup(self: any): number
+	return self.warmupField
+end
+
+function VariableReactorBuild.updateEfficiencyMultiplier(self: any)
+	local block = self.block
+	--at this stage efficiency = how much coolant is provided
+
+	--target efficiency value
+	local target = Mathf.clamp(f32(self.heat / block.maxHeat))
+
+	--fraction of coolant provided (from what is needed)
+	local efficiencyMet = Mathf.clamp(if Mathf.zero(target) then 1 else f32(self.efficiency / target))
+	local met = efficiencyMet >= f32(0.99999)
+
+	--if all requirements are met, instability moves toward 0 at 50% of speed
+	--if requirements are not meant, instability approaches 1 at a speed scaled by how much efficiency is *not* met
+	self.instability = Mathf.approachDelta(
+		self.instability,
+		if met then 0 else 1,
+		if met then 0.5 else f32(block.unstableSpeed * f32(1 - efficiencyMet))
+	)
+
+	--now scale efficiency by target, so it consumes less depending on heat
+	self.efficiency = f32(self.efficiency * target)
+end
+
+function VariableReactorBuild.sideHeat(self: any): { number }
+	return self.sideHeatField
+end
+
+function VariableReactorBuild.heatRequirement(self: any): number
+	return self.block.maxHeat
+end
+
+function VariableReactorBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.heat
+	end
+	return Building.sense(self, sensor)
+end
+
+function VariableReactorBuild.write(self: any, write: any)
+	PowerGenerator.GeneratorBuild.write(self, write)
+
+	write:f(self.heat)
+	write:f(self.instability)
+	write:f(self.warmupField)
+end
+
+function VariableReactorBuild.read(self: any, read: any, revision: number)
+	PowerGenerator.GeneratorBuild.read(self, read, revision)
+
+	self.heat = read:f()
+	self.instability = read:f()
+	self.warmupField = read:f()
 end
 
 -- Whether x is a VariableReactor: its class, or a superclass of its class, is VariableReactor.

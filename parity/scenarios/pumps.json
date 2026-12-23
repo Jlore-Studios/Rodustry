@@ -1,0 +1,33 @@
+{
+  "about": "Pumps on water, on tar and half on land, into conduits and a tank.",
+  "pending": "the world's tiles and buildings (world), pumps and conduits (liquids), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 4, "x2": 4, "y": 4, "y2": 4, "floor": "shallow-water"},
+    {"x": 4, "x2": 4, "y": 8, "y2": 9, "floor": "shallow-water"},
+    {"x": 4, "x2": 6, "y": 13, "y2": 15, "floor": "tar"},
+    {"x": 12, "x2": 13, "y": 14, "y2": 15, "floor": "slag"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "mechanical-pump", "x": 4, "y": 4},
+    {"block": "conduit", "x": 5, "x2": 7, "y": 4, "rotation": 0},
+    {"block": "liquid-tank", "x": 9, "y": 4},
+    {"block": "rotary-pump", "x": 4, "y": 8},
+    {"block": "power-source", "x": 4, "y": 7},
+    {"block": "impulse-pump", "x": 5, "y": 14},
+    {"block": "power-source", "x": 5, "y": 12},
+    {"block": "reinforced-pump", "x": 12, "y": 14},
+    {"block": "liquid-source", "x": 11, "y": 14, "config": {"liquid": "hydrogen"}}
+  ],
+  "ticks": 300,
+  "sample": 30,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "mechanical-pump": ["warmup", "totalProgress", "amount", "liquidDrop"],
+    "rotary-pump": ["warmup", "totalProgress", "amount", "liquidDrop"],
+    "impulse-pump": ["warmup", "totalProgress", "amount", "liquidDrop"],
+    "reinforced-pump": ["warmup", "totalProgress", "amount", "liquidDrop"],
+    "conduit": ["liquids.currentAmount()"],
+    "liquid-tank": ["liquids.currentAmount()"]
+  }
+}

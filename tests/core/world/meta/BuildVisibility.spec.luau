@@ -1,12 +1,17 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- BuildVisibility (src/core/world/meta/BuildVisibility.luau) against BuildVisibility.java: the static conditions with
--- no state, with a fresh game state, and the paths that error not yet ported.
+-- no state, with a fresh game state, and in every case of data/upstream/vectors/buildvisibility.json, which
+-- tools/extract/VectorsPower.java writes from Java.
 
 local assert = require("../../../assert")
 local BuildVisibility = require("../../../../src/core/world/meta/BuildVisibility")
+local Blocks = require("../../../../src/core/content/Blocks")
 local GameState = require("../../../../src/core/core/GameState")
+local Planets = require("../../../../src/core/content/Planets")
 local Vars = require("../../../../src/core/Vars")
+local fs = require("@lune/fs")
+local json = require("../../../../tools/json")
 
 -- Runs fn with a fresh game state, then puts the old one back.
 local function withState(fn: (any) -> ())
@@ -55,6 +60,56 @@ return {
 			assert.equal(BuildVisibility.worldProcessorOnly:visible(), true)
 			assert.equal(BuildVisibility.fogOnly:visible(), true)
 		end)
+	end,
+
+	["every condition is Java's in every case"] = function()
+		local old = Vars.state
+		Vars.init()
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		-- Whether a map has core zones: no, as in Java's run, then yes.
+		local present = false
+		Vars.indexer = {
+			isBlockPresent = function(_self: any, block: any): boolean
+				assert.equal(block, Blocks.coreZone)
+				return present
+			end,
+		}
+		local ok, err = pcall(function()
+			withState(function(state)
+				local count = 0
+				local rules, campaign = state.rules, Planets.serpulo.campaignRules
+				local sector = { planet = Planets.serpulo }
+				for name, cases in json.decode(fs.readFile("data/upstream/vectors/buildvisibility.json")) do
+					count += 1
+					for i = 0, #cases - 1 do
+						local function bit(n: number): boolean
+							return bit32.btest(i, n)
+						end
+						state.state = if bit(1) then GameState.State.playing else GameState.State.menu
+						rules.sector = if bit(2) then sector else nil
+						campaign.legacyLaunchPads = bit(4)
+						Blocks.advancedLaunchPad.unlocked = bit(8)
+						rules.editor = bit(16)
+						rules.infiniteResources = bit(32)
+						rules.lighting = bit(64)
+						rules.fog = bit(128)
+						rules.allowEditWorldProcessors = bit(256)
+						local want = string.sub(cases, i + 1, i + 1) == "1"
+						assert.equal(BuildVisibility[name]:visible(), want, `{name}, case {i}`)
+					end
+				end
+				assert.equal(count, 12)
+				state.state = GameState.State.playing
+				present = true
+				assert.equal(BuildVisibility.coreZoneOnly:visible(), true)
+			end)
+		end)
+		Vars.state = old
+		Vars.indexer = nil
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["coreZoneOnly errors, and the Rules conditions read the new fields"] = function()
