@@ -1,19 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/FireComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the comp as a mixin.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin.
 
 -- A fire on a tile: it burns out on its own, faster on what doesn't burn, spreads and throws fireballs on what does, and
 -- hurts what it stands on.
---
--- Partial (port/status.json), erroring "not yet ported": draw (the presentation model, M14).
 local Attribute = require("../../world/meta/Attribute")
+local Core = require("../../arc/Core")
 local Damage = require("../Damage")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawComp = require("./DrawComp")
+local Drawf = require("../../graphics/Drawf")
 local Fires = require("../Fires")
 local Fx = require("../../content/Fx")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pal = require("../../graphics/Pal")
 local PosComp = require("./PosComp")
 local Puddles = require("../Puddles")
 local Sounds = require("../../gen/Sounds")
@@ -32,6 +35,9 @@ FireComp.frames = frames
 FireComp.duration = duration
 
 local spreadDelay, fireballDelay = 22, 40
+-- The atlas's, found on first use.
+local regions: { any } = {}
+local warmupDuration = 20
 local ticksPerFrame = f32(duration / frames)
 local damageDelay = 40
 local tileDamage, unitDamage = f32(1.8), 3
@@ -89,10 +95,6 @@ FireComp.component = {
 	},
 	replace = { clipSize = true },
 }
-
-local function notPorted(what: string): never
-	error(`FireComp: not yet ported ({what})`, 3)
-end
 
 -- Vars and Bullets need the content, which needs this module's users, so they are required on first use.
 local varsModule: any = nil
@@ -190,8 +192,24 @@ function FireComp.update(entity: any)
 	end
 end
 
-function FireComp.draw(_entity: any)
-	notPorted("rendering")
+function FireComp.draw(entity: any)
+	if regions[1] == nil then
+		for i = 0, frames - 1 do
+			regions[i + 1] = Core.atlas:find("fire" .. i)
+		end
+	end
+
+	local alpha = Mathf.clamp(entity.warmup / warmupDuration)
+	Draw.color(1, 1, 1, alpha)
+	Draw.z(Layer.effect)
+	Draw.rect(
+		regions[math.min(Num.toInt(entity.animation), #regions - 1) + 1],
+		entity.x + Mathf.randomSeedRange(Num.toInt(entity.y), 2),
+		entity.y + Mathf.randomSeedRange(Num.toInt(entity.x), 2)
+	)
+	Draw.reset()
+
+	Drawf.light(entity.x, entity.y, 50 + Mathf.absin(5, 5), Pal.lightFlame, f32(0.6) * alpha)
 end
 
 function FireComp.clipSize(_entity: any): number

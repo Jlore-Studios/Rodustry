@@ -6,6 +6,7 @@
 -- statement and its popups, the canvas's layout and arrows, and the program it saves.
 local assert = require("../../assert")
 local json = require("../../../tools/json")
+local Align = require("../../../src/core/arc/util/Align")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Core: any = require("../../../src/core/arc/Core")
 local EditorUi = require("../../../src/core/logic/EditorUi")
@@ -28,6 +29,7 @@ local LVar = require("../../../src/core/logic/LVar")
 local MockSettings: any = require("../../../src/core/arc/mock/MockSettings")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Rand = require("../../../src/core/arc/math/Rand")
+local Sounds: any = require("../../../src/core/gen/Sounds")
 local StringBuilder = require("../../../src/core/java/StringBuilder")
 local Team = require("../../../src/core/game/Team")
 local Vars: any = require("../../../src/core/Vars")
@@ -130,6 +132,7 @@ end
 local function editor(test: () -> ()): () -> ()
 	return function()
 		local core, vars = table.clone(Core), table.clone(Vars)
+		local uiButton, none = Sounds.uiButton, Sounds.none
 		local canvas = LCanvas.canvas
 		local ok, message = pcall(function()
 			setUp()
@@ -144,6 +147,8 @@ local function editor(test: () -> ()): () -> ()
 			end
 		end
 		LCanvas.canvas = canvas
+		Sounds.uiButton, Sounds.none = uiButton, none;
+		(LStatements :: any).PlaySoundStatement.lastPreview = nil
 		if not ok then
 			error(message, 0)
 		end
@@ -195,9 +200,12 @@ function describe(e: any): string
 	local kind = e.kind
 	local out
 	if kind == "imageButton" then
-		out = `imageButton {drawable(e.icon)} {e.style} {e.iconSize or 32}`
+		out = `imageButton {drawable(e:getIcon())} {e.style} {e.iconSize or 32}`
 	elseif kind == "textButton" then
 		out = `textButton {quote(e.text)}{if e.wrap then " wrap" else ""} {e.style} {drawable(e.icon)}`
+		if e.labelAlign == Align.left then
+			out ..= ` left {number(e.labelPadLeft)}`
+		end
 	elseif kind == "field" or kind == "area" then
 		out = `{kind} {quote(e:getText())} {e.style}`
 	elseif kind == "label" then
@@ -289,6 +297,50 @@ local function state(index: number): string
 	return vectors.states[index + 1]
 end
 
+-- VectorsSystems.Heard and soundFiles: sounds that note what they're asked, as Core.assets has them.
+local function soundFiles(): { string }
+	local heard: { string } = {}
+	local entries: { any } = {}
+	local bus = {}
+	for _, path in vectors.sounds do
+		local sound: any
+		local playing = false
+		sound = {
+			file = if string.find(path, "nofile", 1, true) then nil else {},
+			countPlaying = function(): number
+				return if playing then 1 else 0
+			end,
+			stop = function()
+				table.insert(heard, path .. " stop")
+				playing = false
+			end,
+			playAudioBus = function(_self: any, volume, pitch, pan, loop, checkFrame, on): number
+				local where = if on == bus then "ui" else "another bus"
+				table.insert(heard, `{path} {volume} {pitch} {pan} {loop} {checkFrame} {where}`)
+				playing = #path % 2 == 0
+				return 1
+			end,
+		}
+		table.insert(entries, { key = path, value = sound })
+		if path == "sounds/ui/uiButton.ogg" then
+			Sounds.uiButton = sound
+		elseif path == "sounds/none.ogg" then
+			Sounds.none = sound
+		end
+	end
+	Core.assets = {
+		getAllEntries = function(_self: any, _type: any, out: any): any
+			for _, entry in entries do
+				out:add(entry)
+			end
+			return out
+		end,
+	}
+	Vars.control = { sound = { uiBus = bus } }
+	(LStatements :: any).PlaySoundStatement.lastPreview = nil
+	return heard
+end
+
 -- One statement's session: its steps are { what it did..., the body's state, the popup's or null, its text }.
 local function replayStatement(session: any, prov: () -> any)
 	local canvas = LCanvas.canvas
@@ -296,6 +348,7 @@ local function replayStatement(session: any, prov: () -> any)
 	canvas:add(prov())
 	local e = canvas.statements:getChildren():first()
 	assert.equal(e.st.simpleName, session.statement)
+	local heard = soundFiles()
 
 	for i, step in session.steps do
 		local where = `{session.statement} at {session.width}, step {i} {tostring(step[1])} {tostring(step[2])}`
@@ -338,9 +391,8 @@ local function replayStatement(session: any, prov: () -> any)
 	end
 
 	same(describe(e.cells[1].element), session.title, session.statement .. "'s title")
+	assert.equal(heard, session.heard or {}, session.statement .. "'s sounds")
 end
-
-local WIDTHS = { 800, 1300, 2200 }
 
 -- The sessions of one in every four statements, from the given one.
 local function statements(part: number): () -> ()
@@ -352,7 +404,7 @@ local function statements(part: number): () -> ()
 		assert.equal(#vectors.statements, 2 * #provs)
 		for n = part, #vectors.statements - 1, 4 do
 			local round = n // #provs
-			screen.width = WIDTHS[(n + round) % 3 + 1]
+			screen.width = vectors.statements[n + 1].width
 			Core.settings:put("logiclocalization", round == 0 or n % 4 ~= 0)
 			Vars.state.rules.logicUnitBuild = n % 3 ~= 0
 			Vars.state.rules.logicUnitDeconstruct = n % 2 ~= 0
@@ -638,18 +690,16 @@ return {
 		assert.equal(texts, vectors.globals)
 	end),
 
-	["popups that wait for other lanes say so"] = editor(function()
+	["without sounds there is no list of them"] = editor(function()
 		local canvas = LCanvas.canvas
-		for name, at in { PlaySoundStatement = 2, MakeMarkerStatement = 1 } do
-			canvas:clearStatements()
-			canvas:add((LStatements :: any)[name].new())
-			local e = canvas.statements:getChildren():first()
-			local ok, message = pcall(function()
-				all(BUTTONS, e.body)[at]:click()
-			end)
-			assert.equal(ok, false)
-			assert.truthy(string.find(tostring(message), "not yet ported", 1, true))
+		soundFiles()
+		Core.assets.getAllEntries = function(_self: any, _type: any, out: any): any
+			return out
 		end
+		canvas:clearStatements()
+		canvas:add((LStatements :: any).PlaySoundStatement.new())
+		all(BUTTONS, canvas.statements:getChildren():first().body)[2]:click()
+		assert.equal(canvas.popup, nil)
 	end),
 
 	["the edit menu: the clipboard, a restart, a name"] = editor(function()

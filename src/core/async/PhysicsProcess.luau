@@ -35,8 +35,12 @@ PhysicsProcess.layerLegs = 1
 PhysicsProcess.layerFlying = 2
 PhysicsProcess.layerUnderwater = 3
 
+local varsModule: any = nil
 local function vars(): any
-	return (require :: any)("../Vars")
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule
 end
 
 local PhysicsBody = {}

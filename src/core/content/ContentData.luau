@@ -1149,14 +1149,24 @@ local CONFIG_KEYS: { [string]: string } = {
 	["[Larc.math.geom.Point2;"] = "POINT2_ARRAY",
 }
 
+-- What module() found for each class name asked for, so that each is required once: a build asks thousands of times, and
+-- a require costs far more than a lookup.
+local modules: { [string]: any } = {}
+
 -- The ported module for a Java class name, or nil.
 function ContentData.module(className: string): any
-	local get = MODULES[className]
-	if get ~= nil then
-		return get()
+	local module = modules[className]
+	if module == nil then
+		local get = MODULES[className]
+		if get ~= nil then
+			module = get()
+		else
+			local key = CONFIG_KEYS[className]
+			module = if key ~= nil then (require :: any)("../world/Block")[key] else nil
+		end
+		modules[className] = module
 	end
-	local key = CONFIG_KEYS[className]
-	return if key ~= nil then (require :: any)("../world/Block")[key] else nil
+	return module
 end
 
 -- The object a static field names ("mindustry.world.meta.BuildVisibility.shown"), or nil if its class isn't ported.
@@ -1166,11 +1176,11 @@ function ContentData.static(name: string): any
 	if module == nil then
 		return nil
 	end
-	local found = module[field :: string]
-	if found == nil then
+	local value = module[field :: string]
+	if value == nil then
 		error(`ContentData: {className} is ported but has no static {field}`, 2)
 	end
-	return found
+	return value
 end
 
 local function dataOf(typeName: string): Data
@@ -1264,7 +1274,7 @@ local DRAW_ONLY: { [string]: boolean } = { drawBody = true }
 
 local function construct(typeName: string, entry: Entry): any
 	local contentType = ContentType[typeName]
-	local class = MODULES[entry["$class"]]
+	local class = ContentData.module(entry["$class"])
 	if class == nil and entry["$anon"] then
 		local drawsOnly = true
 		for _, override in entry["$overrides"] do
@@ -1275,13 +1285,13 @@ local function construct(typeName: string, entry: Entry): any
 		if drawsOnly then
 			-- An anonymous class that only sets fields (Java's double-brace initializer) is its superclass,
 			-- and so is one that only overrides drawing.
-			class = MODULES[entry["$extends"]]
+			class = ContentData.module(entry["$extends"])
 		end
 	end
 	if class ~= nil then
 		-- Content takes its name, or nothing when unnamed (a bullet). Anything else takes nothing: a tech node's
 		-- name is its root's, not content's.
-		return if contentType ~= nil and entry.name ~= nil then class().new(entry.name) else class().new()
+		return if contentType ~= nil and entry.name ~= nil then class.new(entry.name) else class.new()
 	end
 	local object = setmetatable({ ["$class"] = entry["$class"] }, standInClass(typeName)) :: any
 	if contentType ~= nil then
@@ -1364,16 +1374,29 @@ local STACKS: { [string]: boolean } = {
 	["mindustry.type.PayloadStack"] = true,
 }
 
--- A table's own keys, but not its markers ("$class"), sorted: the dump's order, which "$same" paths count on.
-local function fieldNames(value: { [string]: any }): { string }
-	local names = {}
-	for key in value do
-		if string.sub(key, 1, 1) ~= "$" then
-			table.insert(names, key)
+-- What fill sets from one of the dump's tables, its markers ("$class") left out: the fields that hold plain values, and
+-- by name, the dump's order, which "$same" paths count on, those that hold tables. The dump never changes, so each
+-- table's are found once, for all the builds of a process.
+type Fields = { plain: { string }, values: { any }, tables: { string } }
+local fieldsOf: { [any]: Fields } = {}
+local function fieldsIn(value: { [string]: any }): Fields
+	local found = fieldsOf[value]
+	if found == nil then
+		found = { plain = {}, values = {}, tables = {} }
+		for key, held in value do
+			if string.sub(key, 1, 1) == "$" then
+				continue
+			elseif type(held) == "table" then
+				table.insert(found.tables, key)
+			else
+				table.insert(found.plain, key)
+				table.insert(found.values, held)
+			end
 		end
+		table.sort(found.tables)
+		fieldsOf[value] = found
 	end
-	table.sort(names)
-	return names
+	return found
 end
 
 local function resolveRef(ref: string): any
@@ -1420,9 +1443,16 @@ local GENERATOR_FIELDS: { [string]: { [string]: string } } = {
 local function fill(object: any, value: { [string]: any }, path: string, seen: { [string]: any })
 	seen[path] = object
 	local renamed = GENERATOR_FIELDS[value["$class"]]
-	for _, key in fieldNames(value) do
-		local held = if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
-		object[held] = decode(value[key], object[held], `{path}.{key}`, seen)
+	local function held(key: string): string
+		return if renamed ~= nil and renamed[key] ~= nil then renamed[key] else key
+	end
+	local found = fieldsIn(value)
+	local values = found.values
+	for i, key in found.plain do
+		object[held(key)] = values[i]
+	end
+	for _, key in found.tables do
+		object[held(key)] = decode(value[key], object[held(key)], `{path}.{key}`, seen)
 	end
 end
 

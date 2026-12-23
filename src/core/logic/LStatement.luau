@@ -32,9 +32,13 @@ LStatement.__index = LStatement
 
 export type LStatement = any
 
+local canvasModuleModule: any = nil
 -- LCanvas, which uses the statements.
 local function canvasModule(): any
-	return (require :: any)("./LCanvas")
+	if canvasModuleModule == nil then
+		canvasModuleModule = (require :: any)("./LCanvas")
+	end
+	return canvasModuleModule
 end
 
 LStatement.aligns = table.freeze({
@@ -455,8 +459,13 @@ end
 
 function LStatement.afterRead(_self: LStatement) end
 
+local logicIOModule: any = nil
+
 function LStatement.write(self: LStatement, builder: StringBuilder.StringBuilder)
-	local LogicIO = (require :: any)("./LogicIO")
+	if logicIOModule == nil then
+		logicIOModule = (require :: any)("./LogicIO")
+	end
+	local LogicIO = logicIOModule
 	LogicIO.write(self, builder)
 end
 

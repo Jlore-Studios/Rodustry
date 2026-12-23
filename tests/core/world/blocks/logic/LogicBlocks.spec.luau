@@ -321,10 +321,7 @@ return {
 		assert.equal(processor:checkForceDark(nil), false)
 		processor.privileged = true
 		processor:drawPlace(0, 0, 0, true) -- upstream draws nothing for a privileged processor
-		processor.privileged = false
-		assert.errors(function()
-			processor:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
+		-- LogicDraws.spec holds what the others draw to Java's.
 	end,
 
 	["LogicBlock names its links and sets their variables"] = function()

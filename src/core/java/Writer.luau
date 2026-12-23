@@ -10,6 +10,18 @@ Writer.__index = Writer
 
 export type Writer = any
 
+-- Whether x is a Writer, or of a subclass of it: Java's instanceof.
+function Writer.instanceOf(x: any): boolean
+	local class = if type(x) == "table" then getmetatable(x) else nil
+	while type(class) == "table" do
+		if rawequal(class, Writer) then
+			return true
+		end
+		class = getmetatable(class :: any)
+	end
+	return false
+end
+
 function Writer.writeString(_self: Writer, _s: string)
 	error("AbstractMethodError: Writer.writeString", 0)
 end
