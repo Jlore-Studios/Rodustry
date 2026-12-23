@@ -16,6 +16,8 @@ local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local Fonts: any = require("../../../src/core/ui/Fonts")
 local Icon: any = require("../../../src/core/gen/Icon")
+local IntSeq: any = require("../../../src/core/arc/struct/IntSeq")
+local KeyBind: any = require("../../../src/core/arc/input/KeyBind")
 local KeyCode: any = require("../../../src/core/arc/input/KeyCode")
 local Lines: any = require("../../../src/core/arc/graphics/g2d/Lines")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -27,6 +29,7 @@ local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local GameState = require("../../../src/core/core/GameState")
 local MockInput = require("../../../src/core/arc/mock/MockInput")
 local Binding: any = require("../../../src/core/input/Binding")
+local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Queue = require("../../../src/core/arc/struct/Queue")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Schematic: any = require("../../../src/core/game/Schematic")
@@ -34,6 +37,8 @@ local Schematics: any = require("../../../src/core/game/Schematics")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings: any = require("../../../src/core/arc/Settings")
 local StringMap: any = require("../../../src/core/arc/struct/StringMap")
+local Team: any = require("../../../src/core/game/Team")
+local Teams: any = require("../../../src/core/game/Teams")
 local Time: any = require("../../../src/core/arc/util/Time")
 local Tooltip: any = require("../../../src/core/arc/scene/ui/Tooltip")
 local ValidateException: any = require("../../../src/core/net/ValidateException")
@@ -185,6 +190,13 @@ local function press(rand: any)
 	keys.control = one(rand, 3)
 end
 
+-- What the last thing prepared needs of the keys: the first one's how, and the rest held.
+local wanted: { string } = {}
+local wantedHow = 0
+local function needs(how: number, ...: string)
+	wantedHow, wanted = how, { ... }
+end
+
 -- Something for the keys to act on.
 local preparations: { [number]: (rand: any, x: number, y: number) -> () } = {}
 preparations[0] = function(rand)
@@ -230,6 +242,10 @@ preparations[4] = function(rand, x, y)
 		local rotation = rand:randomInt(3)
 		on.selectPlans:add(BuildPlan.new(px, py, rotation, block, plannedConfig(rand)))
 	end
+	if one(rand, 1) then
+		local bridge = Vars.content:block("bridge-conveyor")
+		on.selectPlans:add(BuildPlan.new(x, y, 0, bridge, Point2.new(2, 0)))
+	end
 	on.schematicX = x + rand:randomInt(-1, 1)
 	on.schematicY = y
 	if one(rand, 1) then
@@ -251,6 +267,10 @@ preparations[5] = function(rand, x, y)
 	on.schemX = if one(rand, 3) then -1 else x + rand:randomInt(-6, 6)
 	on.schemY = if one(rand, 4) then -1 else y + rand:randomInt(-6, 6)
 	on.deleting = one(rand, 1)
+	if one(rand, 2) then
+		on.lastLineX, on.lastLineY = x, y
+		needs(rand:randomInt(1, 2), "diagonalPlacement")
+	end
 end
 preparations[6] = preparations[5]
 preparations[7] = function(rand)
@@ -262,6 +282,12 @@ preparations[7] = function(rand)
 		on.commandBuildings:add(builds:get(rand:randomInt(builds.size - 1)))
 	end
 	on.commandMode = true
+	if one(rand, 1) then
+		-- one that isn't in the world
+		local gone = Vars.content:unit("dagger"):create(Team.sharded)
+		gone.id = inputs.FIRST + 50
+		on.selectedUnits:add(gone)
+	end
 end
 preparations[8] = function(rand, x, y)
 	on.block = nil
@@ -272,12 +298,118 @@ preparations[8] = function(rand, x, y)
 		player.unit.mineTile = Vars.world:tile(x, y)
 	end
 	on.prevSelected = Vars.world:tile(x, y)
+	if one(rand, 1) then
+		player.unit.plans:clear()
+		needs(1, "deselect")
+	end
 end
-preparations[9] = function()
+preparations[-1] = function()
 	on.block = nil
 	on.selectPlans:clear()
 	on.mode = PlaceMode.none
 	player.unit.plans:clear()
+end
+
+preparations[14] = function(rand)
+	-- over something to take, or to leave it on
+	local over = if one(rand, 1)
+		then units[rand:randomInt(#units - 1) + 1]
+		else builds:get(rand:randomInt(builds.size - 1))
+	player.unit:set(over.x, over.y)
+	player:set(over.x, over.y)
+	local name = if one(rand, 2) then "dropCargo" else "pickupCargo"
+	needs(rand:randomInt(1), name)
+end
+preparations[15] = preparations[14]
+preparations[16] = function(rand)
+	-- a block that would shoot where others do, or has a config
+	if one(rand, 1) then
+		on.block = Vars.content:block("duo")
+		Vars.state.rules.placeRangeCheck = true
+		for _, b in builds do
+			b.wasVisible = true
+		end
+	else
+		on.block = Vars.content:block("sorter")
+		on.block.lastConfig = item(rand)
+	end
+	on.mode = PlaceMode.none
+end
+preparations[17] = function(rand)
+	-- a control group with units that are gone
+	on.block = nil
+	on.commandMode = true
+	local first = units[rand:randomInt(1, 5) + 1].id
+	on.controlGroups[1] = IntSeq.with(first, 5, 6, units[rand:randomInt(1, 5) + 1].id, 7)
+	needs(1, "blockSelect01", "commandMode")
+end
+preparations[18] = function(rand)
+	preparations[-1](rand, 0, 0)
+	on.isBuilding = one(rand, 1)
+	player.shooting = true
+	needs(1, "pauseBuilding")
+end
+preparations[9] = function(rand, x, y)
+	-- what is left of another team's, or of none, under the mouse
+	on.block = nil
+	on.selectPlans:clear()
+	local tile = Vars.world:tile(x, y)
+	if tile.build == nil then
+		local block = blockOf(rand, { "copper-wall", "router", "conveyor" })
+		local team = if one(rand, 3) then Team.crux else Team.derelict
+		tile:setBlock(block, team, rand:randomInt(3))
+	end
+	if one(rand, 1) then
+		needs(1, "select")
+	end
+end
+preparations[10] = function(rand, x, y)
+	-- what was destroyed around the mouse
+	on.block = nil
+	on.selectX, on.selectY = -1, -1
+	on.mode = PlaceMode.none
+	on.schemX = x + rand:randomInt(-6, 0)
+	on.schemY = y + rand:randomInt(-6, 0)
+	for _ = 0, rand:randomInt(3) do
+		local px = Mathf.clampInt(x + rand:randomInt(-6, 6), 0, W - 1)
+		local py = Mathf.clampInt(y + rand:randomInt(-6, 6), 0, H - 1)
+		local rotation = rand:randomInt(3)
+		local plans = Vars.state.teams:get(Team.sharded).plans
+		plans:addLast(Teams.BlockPlan.new(px, py, rotation, blockOf(rand, PLACED), nil))
+	end
+	needs(2, "rebuildSelect")
+end
+preparations[11] = function(rand)
+	Core.settings:put("detach-camera", one(rand, 1))
+	on.panning = true
+	needs(1, "detachCamera")
+end
+preparations[12] = function(rand, x, y)
+	-- the player's plans, the last of them under the mouse
+	on.block = nil
+	on.selectPlans:clear()
+	on.mode = PlaceMode.none
+	on.movedPlan = one(rand, 3)
+	for _ = 0, rand:randomInt(2) do
+		local px = rand:randomInt(W - 1)
+		local py = rand:randomInt(H - 1)
+		local rotation = rand:randomInt(3)
+		player.unit.plans:addLast(BuildPlan.new(px, py, rotation, blockOf(rand, PLACED)))
+	end
+	local rotation = rand:randomInt(3)
+	player.unit.plans:addLast(BuildPlan.new(x, y, rotation, blockOf(rand, PLACED)))
+	needs(2, "select")
+end
+preparations[13] = function(rand)
+	on.block = nil
+	on.commandMode = true
+	for _ = 0, rand:randomInt(2) do
+		on.selectedUnits:add(units[rand:randomInt(1, 7) + 1])
+	end
+	for _ = 0, rand:randomInt(2) do
+		on.commandBuildings:add(builds:get(rand:randomInt(builds.size - 1)))
+	end
+	needs(1, if one(rand, 1) then "commandQueue" else pick(rand, COMMAND_KEYS), "commandMode")
 end
 
 local function cursor(which: any): number
@@ -285,8 +417,8 @@ local function cursor(which: any): number
 	return if index ~= nil then 99 + index else which.ordinal
 end
 
-local function state()
-	inputs.state()
+-- The handler's own fields.
+local function own()
 	local last = on.lastSchematic
 	row(
 		STATE,
@@ -330,6 +462,11 @@ local function state()
 			row(FOUND, 21, group:get(j))
 		end
 	end
+end
+
+local function state()
+	inputs.state()
+	own()
 	local unit = player.unit
 	local shoot = 0
 	for _, mount in unit.mounts do
@@ -368,13 +505,22 @@ others[1] = function(rand)
 	local y = rand:randomInt(H - 1)
 	local x2 = rand:randomInt(W - 1)
 	local made = Vars.schematics:create(x, y, x2, rand:randomInt(H - 1))
-	on:useSchematic(made, one(rand, 1))
+	made.tiles:add(Schematic.Stile.new(Vars.content:block("item-source"), 0, 0, nil, 0))
+	local how = rand:randomInt(2)
+	if how == 2 then
+		on:useSchematic(made)
+	else
+		on:useSchematic(made, how == 1)
+	end
 end
 others[2] = function(rand)
 	local x = rand:random(100)
 	on:panCamera(Vec2.new(x, rand:random(100)))
 end
-others[3] = function()
+others[3] = function(rand)
+	if one(rand, 1) then
+		Vars.state:set(State.menu)
+	end
 	on:updateState()
 end
 others[4] = function(rand)
@@ -410,7 +556,7 @@ local function setting(rand: any, focuses: { any })
 	player.gone = one(rand, 9)
 	player.shooting = one(rand, 2)
 	flags.host = one(rand, 5)
-	flags.client = one(rand, 11)
+	flags.client = one(rand, 11) and not flags.host
 	if one(rand, 9) then
 		rules.editor = true
 	end
@@ -438,9 +584,14 @@ local function step(rand: any, i: number, focuses: { any })
 	inputs.aim(rand)
 	local x = Mathf.clampInt(World.toTile(Core.input:mouseWorldX()), 0, W - 1)
 	local y = Mathf.clampInt(World.toTile(Core.input:mouseWorldY()), 0, H - 1)
-	preparations[rand:randomInt(9)](rand, x, y)
+	wanted = {}
+	preparations[rand:randomInt(18)](rand, x, y)
 	keys:clear()
 	press(rand)
+	for j, name in wanted do
+		keys:press(name, if j == 1 then wantedHow else 0)
+	end
+	Binding.commandQueue.value = KeyBind.Axis.new(if one(rand, 1) then KeyCode.c else KeyCode.mouseMiddle)
 	local rules = Vars.state.rules
 	local editor = rules.editor
 	setting(rand, focuses)
@@ -484,6 +635,7 @@ local function draw(rand: any, list: any)
 	Core.camera:update()
 	list:begin()
 	on:drawBottom()
+	Lines.stroke(3)
 	on:drawTop()
 	Draw.rect("probe", 1, 2)
 	Lines.line(3, 4, 5, 6)
@@ -632,6 +784,16 @@ return keep({ Core, Fonts, Icon, Time, Vars }, {
 			Events.on(EventType.TapEvent, function(e: any)
 				row(EVENT, 5, code(e.tile))
 			end)
+			on = DesktopInput.new()
+			inputs.startLog(data.fresh)
+			for _, at in clocks() do
+				row(RESULT, at)
+			end
+			row(RESULT, bits(on.panScale), bits(on.panSpeed), bits(on.panBoostSpeed), bits(on.movement.x))
+			own()
+			assert.equal(inputs.endLog(data.fresh), nil, "a new handler")
+
+			local key = Binding.commandQueue.value
 			local wrong = {}
 			for _, case in data.cases do
 				local bad = runCase(case, data.steps, list, focuses)
@@ -639,6 +801,7 @@ return keep({ Core, Fonts, Icon, Time, Vars }, {
 					table.insert(wrong, `{case.seed}: {bad}`)
 				end
 			end
+			Binding.commandQueue.value = key
 			assert.equal(
 				#wrong,
 				0,
