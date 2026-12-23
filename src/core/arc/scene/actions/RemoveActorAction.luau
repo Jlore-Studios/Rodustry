@@ -5,6 +5,7 @@
 -- Removes an actor from the stage.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local RemoveActorAction: any = setmetatable({}, Action)
 RemoveActorAction.__index = RemoveActorAction
@@ -33,5 +34,13 @@ end
 function RemoveActorAction.restart(self: RemoveActorAction)
 	self.removed = false
 end
+
+Class.define(RemoveActorAction, {
+	name = "arc.scene.actions.RemoveActorAction",
+	kind = "class",
+	super = "arc.scene.Action",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(RemoveActorAction) :: any

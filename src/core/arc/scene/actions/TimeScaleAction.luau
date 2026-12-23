@@ -4,6 +4,7 @@
 
 -- Multiplies the delta of an action.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local DelegateAction = require("./DelegateAction")
 local Num = require("../../../java/Num")
 
@@ -36,5 +37,13 @@ end
 function TimeScaleAction.setScale(self: TimeScaleAction, scale: number)
 	self.scale = scale
 end
+
+Class.define(TimeScaleAction, {
+	name = "arc.scene.actions.TimeScaleAction",
+	kind = "class",
+	super = "arc.scene.actions.DelegateAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(TimeScaleAction) :: any

@@ -110,4 +110,12 @@ function Action.toString(self: Action): string
 	return (string.gsub(name, "Action$", ""))
 end
 
+Class.define(Action, {
+	name = "arc.scene.Action",
+	kind = "abstract",
+	interfaces = { "arc.util.pooling.Pool$Poolable" },
+	make = "0",
+	opaque = true,
+})
+
 return table.freeze(Action) :: any

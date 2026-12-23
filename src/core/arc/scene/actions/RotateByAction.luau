@@ -4,6 +4,7 @@
 
 -- Sets the actor's rotation from its current value to a relative value.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local RelativeTemporalAction = require("./RelativeTemporalAction")
 
@@ -36,5 +37,13 @@ end
 function RotateByAction.setAmount(self: RotateByAction, rotationAmount: number)
 	self.amount = rotationAmount
 end
+
+Class.define(RotateByAction, {
+	name = "arc.scene.actions.RotateByAction",
+	kind = "class",
+	super = "arc.scene.actions.RelativeTemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(RotateByAction) :: any

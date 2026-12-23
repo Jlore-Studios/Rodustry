@@ -5,6 +5,7 @@
 -- Sets the actor's color (or a specified color), from the current to the new color. Note this action transitions from the
 -- color at the time the action starts to the specified color.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Color = require("../../graphics/Color")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
@@ -74,5 +75,13 @@ end
 function ColorAction.setEndColor(self: ColorAction, color: any)
 	self.endField:set(color)
 end
+
+Class.define(ColorAction, {
+	name = "arc.scene.actions.ColorAction",
+	kind = "class",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(ColorAction) :: any

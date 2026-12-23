@@ -4,6 +4,7 @@
 
 -- Sets the actor's scale from its current value to a specific value.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
 
@@ -61,5 +62,13 @@ end
 function ScaleToAction.setY(self: ScaleToAction, y: number)
 	self.endY = y
 end
+
+Class.define(ScaleToAction, {
+	name = "arc.scene.actions.ScaleToAction",
+	kind = "class",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(ScaleToAction) :: any

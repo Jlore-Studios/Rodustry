@@ -8,6 +8,7 @@
 -- growing from 0 to 1 over the duration. If reversed, this will shrink from 1 to 0. Java's end() is end_().
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 
 local f32 = Num.f32
@@ -116,5 +117,16 @@ end
 function TemporalAction.setReverse(self: TemporalAction, reverse: boolean)
 	self.reverse = reverse
 end
+
+Class.define(
+	TemporalAction,
+	{
+		name = "arc.scene.actions.TemporalAction",
+		kind = "abstract",
+		super = "arc.scene.Action",
+		make = "0",
+		opaque = true,
+	}
+)
 
 return table.freeze(TemporalAction) :: any

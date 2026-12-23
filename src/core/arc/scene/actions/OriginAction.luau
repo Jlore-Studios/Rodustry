@@ -5,6 +5,7 @@
 -- Sets the actor's origin to its center.
 local Action = require("../Action")
 local Align = require("../../util/Align")
+local Class = require("../../../java/Class")
 
 local OriginAction: any = setmetatable({}, Action)
 OriginAction.__index = OriginAction
@@ -25,5 +26,10 @@ function OriginAction.act(self: OriginAction, _delta: number): boolean
 	self.actor:setOrigin(Align.center)
 	return true
 end
+
+Class.define(
+	OriginAction,
+	{ name = "arc.scene.actions.OriginAction", kind = "class", super = "arc.scene.Action", make = "0", opaque = true }
+)
 
 return table.freeze(OriginAction) :: any

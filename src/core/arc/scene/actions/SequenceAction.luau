@@ -6,6 +6,7 @@
 --
 -- new(...) takes the actions, as many as there are.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local ParallelAction = require("./ParallelAction")
 
 local SequenceAction: any = setmetatable({}, ParallelAction)
@@ -47,5 +48,13 @@ function SequenceAction.restart(self: SequenceAction)
 	ParallelAction.restart(self)
 	self.index = 0
 end
+
+Class.define(SequenceAction, {
+	name = "arc.scene.actions.SequenceAction",
+	kind = "class",
+	super = "arc.scene.actions.ParallelAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(SequenceAction) :: any

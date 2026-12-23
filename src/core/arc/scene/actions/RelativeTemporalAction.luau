@@ -5,6 +5,7 @@
 -- Base class for actions that transition over time using the percent complete since the last frame. A subclass has the
 -- method updateRelative(percentDelta).
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
 
@@ -28,5 +29,13 @@ function RelativeTemporalAction.update(self: RelativeTemporalAction, percent: nu
 	self:updateRelative(f32(percent - self.lastPercent))
 	self.lastPercent = percent
 end
+
+Class.define(RelativeTemporalAction, {
+	name = "arc.scene.actions.RelativeTemporalAction",
+	kind = "abstract",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(RelativeTemporalAction) :: any

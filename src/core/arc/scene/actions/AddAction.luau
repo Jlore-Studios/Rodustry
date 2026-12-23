@@ -5,6 +5,7 @@
 -- Adds an action to an actor.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local AddAction: any = setmetatable({}, Action)
 AddAction.__index = AddAction
@@ -45,5 +46,10 @@ function AddAction.reset(self: AddAction)
 	Action.reset(self)
 	self.action = nil
 end
+
+Class.define(
+	AddAction,
+	{ name = "arc.scene.actions.AddAction", kind = "class", super = "arc.scene.Action", make = "0", opaque = true }
+)
 
 return table.freeze(AddAction) :: any

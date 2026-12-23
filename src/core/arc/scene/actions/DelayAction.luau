@@ -4,6 +4,7 @@
 
 -- Delays execution of an action or inserts a pause in a SequenceAction.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local DelegateAction = require("./DelegateAction")
 local Num = require("../../../java/Num")
 
@@ -65,5 +66,13 @@ end
 function DelayAction.setDuration(self: DelayAction, duration: number)
 	self.duration = duration
 end
+
+Class.define(DelayAction, {
+	name = "arc.scene.actions.DelayAction",
+	kind = "class",
+	super = "arc.scene.actions.DelegateAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(DelayAction) :: any

@@ -5,6 +5,7 @@
 -- Adds a listener to an actor.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local AddListenerAction: any = setmetatable({}, Action)
 AddListenerAction.__index = AddListenerAction
@@ -52,5 +53,13 @@ function AddListenerAction.reset(self: AddListenerAction)
 	Action.reset(self)
 	self.listener = nil
 end
+
+Class.define(AddListenerAction, {
+	name = "arc.scene.actions.AddListenerAction",
+	kind = "class",
+	super = "arc.scene.Action",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(AddListenerAction) :: any

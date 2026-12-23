@@ -6,6 +6,7 @@
 --
 -- new(): from 0 to 1. new(start, end).
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
 
@@ -64,5 +65,13 @@ end
 function IntAction.setEnd(self: IntAction, value: number)
 	self.endField = value
 end
+
+Class.define(IntAction, {
+	name = "arc.scene.actions.IntAction",
+	kind = "class",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(IntAction) :: any

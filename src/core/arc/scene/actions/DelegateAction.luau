@@ -6,6 +6,7 @@
 -- alone.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local DelegateAction: any = setmetatable({}, Action)
 DelegateAction.__index = DelegateAction
@@ -59,5 +60,16 @@ end
 function DelegateAction.toString(self: DelegateAction): string
 	return Action.toString(self) .. if self.action == nil then "" else `({self.action:toString()})`
 end
+
+Class.define(
+	DelegateAction,
+	{
+		name = "arc.scene.actions.DelegateAction",
+		kind = "abstract",
+		super = "arc.scene.Action",
+		make = "0",
+		opaque = true,
+	}
+)
 
 return table.freeze(DelegateAction) :: any

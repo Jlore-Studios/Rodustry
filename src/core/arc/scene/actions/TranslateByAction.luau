@@ -4,6 +4,7 @@
 
 -- Moves an actor to a relative position.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local RelativeTemporalAction = require("./RelativeTemporalAction")
 
@@ -50,5 +51,13 @@ end
 function TranslateByAction.setAmountY(self: TranslateByAction, y: number)
 	self.amountY = y
 end
+
+Class.define(TranslateByAction, {
+	name = "arc.scene.actions.TranslateByAction",
+	kind = "class",
+	super = "arc.scene.actions.RelativeTemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(TranslateByAction) :: any

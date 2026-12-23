@@ -4,6 +4,7 @@
 
 -- Moves an actor from its current size to a relative size.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local RelativeTemporalAction = require("./RelativeTemporalAction")
 
@@ -50,5 +51,13 @@ end
 function SizeByAction.setAmountHeight(self: SizeByAction, height: number)
 	self.amountHeight = height
 end
+
+Class.define(SizeByAction, {
+	name = "arc.scene.actions.SizeByAction",
+	kind = "class",
+	super = "arc.scene.actions.RelativeTemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(SizeByAction) :: any

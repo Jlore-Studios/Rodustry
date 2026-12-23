@@ -4,6 +4,7 @@
 
 -- Moves an actor from its current size to a specific size.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
 
@@ -60,5 +61,13 @@ end
 function SizeToAction.setHeight(self: SizeToAction, height: number)
 	self.endHeight = height
 end
+
+Class.define(SizeToAction, {
+	name = "arc.scene.actions.SizeToAction",
+	kind = "class",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(SizeToAction) :: any

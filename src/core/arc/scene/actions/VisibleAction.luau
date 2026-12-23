@@ -5,6 +5,7 @@
 -- Sets the actor's visibility.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local VisibleAction: any = setmetatable({}, Action)
 VisibleAction.__index = VisibleAction
@@ -34,5 +35,10 @@ end
 function VisibleAction.setVisible(self: VisibleAction, visible: boolean)
 	self.visible = visible
 end
+
+Class.define(
+	VisibleAction,
+	{ name = "arc.scene.actions.VisibleAction", kind = "class", super = "arc.scene.Action", make = "0", opaque = true }
+)
 
 return table.freeze(VisibleAction) :: any

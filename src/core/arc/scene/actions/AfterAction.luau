@@ -4,6 +4,7 @@
 
 -- Executes an action only after all other actions on the actor at the time this action's target was set have finished.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local DelegateAction = require("./DelegateAction")
 local Seq = require("../../struct/Seq")
 
@@ -50,5 +51,13 @@ function AfterAction.delegate(self: AfterAction, delta: number): boolean
 	end
 	return waitForActions.size <= 0 and self.action:act(delta)
 end
+
+Class.define(AfterAction, {
+	name = "arc.scene.actions.AfterAction",
+	kind = "class",
+	super = "arc.scene.actions.DelegateAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(AfterAction) :: any

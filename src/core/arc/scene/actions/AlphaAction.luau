@@ -5,6 +5,7 @@
 -- Sets the alpha for an actor's color (or a specified color), from the current alpha to the new alpha. Note this action
 -- transitions from the alpha at the time the action starts to the specified alpha.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
 
@@ -60,5 +61,13 @@ end
 function AlphaAction.setAlpha(self: AlphaAction, alpha: number)
 	self.endField = alpha
 end
+
+Class.define(AlphaAction, {
+	name = "arc.scene.actions.AlphaAction",
+	kind = "class",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(AlphaAction) :: any

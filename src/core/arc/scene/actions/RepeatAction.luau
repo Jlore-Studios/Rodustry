@@ -4,6 +4,7 @@
 
 -- Repeats an action a number of times or forever.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local DelegateAction = require("./DelegateAction")
 
 local RepeatAction: any = setmetatable({}, DelegateAction)
@@ -66,5 +67,13 @@ end
 function RepeatAction.setCount(self: RepeatAction, count: number)
 	self.repeatCount = count
 end
+
+Class.define(RepeatAction, {
+	name = "arc.scene.actions.RepeatAction",
+	kind = "class",
+	super = "arc.scene.actions.DelegateAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(RepeatAction) :: any

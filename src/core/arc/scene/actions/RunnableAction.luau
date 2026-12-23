@@ -5,6 +5,7 @@
 -- An action that runs a function. Alternatively, the run() method can be overridden instead of setting a runnable.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local RunnableAction: any = setmetatable({}, Action)
 RunnableAction.__index = RunnableAction
@@ -57,5 +58,10 @@ end
 function RunnableAction.setRunnable(self: RunnableAction, runnable: () -> ())
 	self.runnable = runnable
 end
+
+Class.define(
+	RunnableAction,
+	{ name = "arc.scene.actions.RunnableAction", kind = "class", super = "arc.scene.Action", make = "0", opaque = true }
+)
 
 return table.freeze(RunnableAction) :: any

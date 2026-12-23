@@ -10,6 +10,7 @@
 -- If the action is instead set to useShortestDirection instead, it will rotate straight to the target angle, regardless of
 -- where the angle starts and stops. For example, starting at 350 and rotating to 10 will cause 20 degrees of rotation.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Mathf = require("../../math/Mathf")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
@@ -61,5 +62,13 @@ end
 function RotateToAction.setUseShortestDirection(self: RotateToAction, useShortestDirection: boolean)
 	self.useShortestDirection = useShortestDirection
 end
+
+Class.define(RotateToAction, {
+	name = "arc.scene.actions.RotateToAction",
+	kind = "class",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(RotateToAction) :: any

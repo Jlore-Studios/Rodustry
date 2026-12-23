@@ -7,6 +7,7 @@
 -- new(...) takes the actions, as many as there are.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 local Seq = require("../../struct/Seq")
 
 local ParallelAction: any = setmetatable({}, Action)
@@ -88,10 +89,15 @@ end
 
 function ParallelAction.toString(self: ParallelAction): string
 	local names = {}
-	for i, action in self.actions do
-		names[i] = action:toString()
+	for _, action in self.actions do
+		table.insert(names, action:toString())
 	end
 	return `{Action.toString(self)}({table.concat(names, ", ")})`
 end
+
+Class.define(
+	ParallelAction,
+	{ name = "arc.scene.actions.ParallelAction", kind = "class", super = "arc.scene.Action", make = "0", opaque = true }
+)
 
 return table.freeze(ParallelAction) :: any

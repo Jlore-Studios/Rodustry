@@ -5,6 +5,7 @@
 -- Removes a listener from an actor.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local RemoveListenerAction: any = setmetatable({}, Action)
 RemoveListenerAction.__index = RemoveListenerAction
@@ -52,5 +53,13 @@ function RemoveListenerAction.reset(self: RemoveListenerAction)
 	Action.reset(self)
 	self.listener = nil
 end
+
+Class.define(RemoveListenerAction, {
+	name = "arc.scene.actions.RemoveListenerAction",
+	kind = "class",
+	super = "arc.scene.Action",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(RemoveListenerAction) :: any

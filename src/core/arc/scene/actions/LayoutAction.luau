@@ -5,6 +5,7 @@
 -- Sets an actor's layout to enabled or disabled.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local LayoutAction: any = setmetatable({}, Action)
 LayoutAction.__index = LayoutAction
@@ -34,5 +35,10 @@ end
 function LayoutAction.setLayoutEnabled(self: LayoutAction, enabled: boolean)
 	self.enabled = enabled
 end
+
+Class.define(
+	LayoutAction,
+	{ name = "arc.scene.actions.LayoutAction", kind = "class", super = "arc.scene.Action", make = "0", opaque = true }
+)
 
 return table.freeze(LayoutAction) :: any

@@ -4,6 +4,7 @@
 
 -- Scales an actor's scale to a relative size.
 -- @author Nathan Sweet
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local RelativeTemporalAction = require("./RelativeTemporalAction")
 
@@ -54,5 +55,13 @@ end
 function ScaleByAction.setAmountY(self: ScaleByAction, y: number)
 	self.amountY = y
 end
+
+Class.define(ScaleByAction, {
+	name = "arc.scene.actions.ScaleByAction",
+	kind = "class",
+	super = "arc.scene.actions.RelativeTemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(ScaleByAction) :: any

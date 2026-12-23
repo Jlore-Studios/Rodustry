@@ -5,6 +5,7 @@
 -- Sets the actor's touchability.
 -- @author Nathan Sweet
 local Action = require("../Action")
+local Class = require("../../../java/Class")
 
 local TouchableAction: any = setmetatable({}, Action)
 TouchableAction.__index = TouchableAction
@@ -34,5 +35,16 @@ end
 function TouchableAction.touchable(self: TouchableAction, touchable: any)
 	self.touchableField = touchable
 end
+
+Class.define(
+	TouchableAction,
+	{
+		name = "arc.scene.actions.TouchableAction",
+		kind = "class",
+		super = "arc.scene.Action",
+		make = "0",
+		opaque = true,
+	}
+)
 
 return table.freeze(TouchableAction) :: any

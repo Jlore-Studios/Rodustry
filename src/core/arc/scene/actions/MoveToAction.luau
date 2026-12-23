@@ -5,6 +5,7 @@
 -- Moves an actor from its current position to a specific position.
 -- @author Nathan Sweet
 local Align = require("../../util/Align")
+local Class = require("../../../java/Class")
 local Num = require("../../../java/Num")
 local TemporalAction = require("./TemporalAction")
 
@@ -80,5 +81,13 @@ end
 function MoveToAction.setAlignment(self: MoveToAction, alignment: number)
 	self.alignment = alignment
 end
+
+Class.define(MoveToAction, {
+	name = "arc.scene.actions.MoveToAction",
+	kind = "class",
+	super = "arc.scene.actions.TemporalAction",
+	make = "0",
+	opaque = true,
+})
 
 return table.freeze(MoveToAction) :: any
