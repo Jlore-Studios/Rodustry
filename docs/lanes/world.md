@@ -41,6 +41,28 @@ See [LANES.md](../LANES.md). The rules for a block's building class are in
   them. `world-calls.json` (`VectorsWorldCalls.java`) holds each alone, as a server and as a client, with every packet.
   The specs lost their stand-ins and waits for classes that are here.
 
+## A second reading of editor/ and graphics/ (slice 11)
+
+Read side by side with upstream's Java, both files whole, on 2026-12-23. **Nobody needs to read these again**: every
+file of `core/src/mindustry/editor` with `data` (28) and of `graphics` with `g3d` (38; `IntelGpuCheck` and `NvGpuInfo` are
+`skip`).
+
+What it found in `graphics` is in `SecondReadingDrawf.spec` and `SecondReadingFloor.spec`, held to `world-reading.json`
+(`VectorsWorldReading.java`, which looks for the cases where sums in doubles give another answer):
+
+- `Drawf`'s dashed lines cast a length in doubles, so a line between two places off the grid could have a dash more or
+  less than Java's; `limitLine` compared with a sum in doubles, so it could draw a line where Java draws none, or none
+  where it draws one; and `spinSprite`'s second sprite could be a step of opacity off.
+- `FloorRenderer`'s range of chunks on screen was cast from doubles: with the camera's edge on a chunk's, it had a chunk
+  more than Java's.
+- `FloorRenderer` and `MenuRenderer` log how long they took, at the level debug.
+- `LoadRenderer.spec` failed when it ran alone: it needed the key bindings that another spec had loaded.
+
+Seen and left in `graphics`, since nothing shows it: `dashLineDst`'s 1.6 and the shadows' 0.4 are floats now, but two
+million random cases found none that differs. A comparison with `1f/255f` or `0.0001f` gives the same answer in doubles for
+every float. `MinimapRenderer.update` draws the whole pixmap once where Java goes pixel by pixel. `CubemapMesh.dispose` has
+no map to dispose of.
+
 ## Next
 
 Every file in the row is `tested`. What the sweep left is under Needs, each with its lane. After that, the bugs that
