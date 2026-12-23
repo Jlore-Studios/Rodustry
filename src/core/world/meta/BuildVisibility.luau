@@ -15,8 +15,9 @@ BuildVisibility.__index = BuildVisibility
 
 export type BuildVisibility = typeof(setmetatable({} :: { visibleField: () -> boolean }, BuildVisibility))
 
-local function notPorted(what: string): never
-	error(`BuildVisibility: not yet ported ({what})`, 3)
+-- For a global of Vars that the host hasn't made.
+local function missing(what: string): never
+	error(`BuildVisibility: {what} isn't set`, 3)
 end
 
 function BuildVisibility.new(visible: () -> boolean): BuildVisibility
@@ -47,7 +48,7 @@ end)
 BuildVisibility.coreZoneOnly = BuildVisibility.new(function()
 	local indexer = Vars.indexer
 	if indexer == nil then
-		return notPorted("Vars.init making the indexer")
+		return missing("Vars.indexer")
 	end
 	local Blocks = (require :: any)("../../content/Blocks")
 	return indexer:isBlockPresent(Blocks.coreZone) or not state():isGame()

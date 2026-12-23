@@ -7,7 +7,9 @@
 local process = require("@lune/process")
 
 local busyworld = require("../tests/roblox/busyworld")
+local Host = require("../tests/roblox/host")
 local CacheLayer = require("../src/core/graphics/CacheLayer")
+local Color: any = require("../src/core/arc/graphics/Color")
 local Floors = require("../roblox/client/render/Floors")
 local Shaders: any = require("../src/core/graphics/Shaders")
 local SpriteFrame = require("../roblox/client/render/SpriteFrame")
@@ -91,6 +93,14 @@ local floors = Floors.new(baker(), baker(), {
 	end,
 	limit = 24,
 })
+-- The lights' picture, without the writing of it into an image.
+local host = Host.new()
+host.services.AssetService = {
+	CreateEditableImage = function(_: any, options: any): any
+		return { Size = options.Size, WritePixelsBuffer = function() end }
+	end,
+}
+local lights = host.load("roblox/client/render/Lights").new(2)
 local sprites = SpriteFrame.new(backend, {
 	floors = floors,
 	shift = 4,
@@ -103,6 +113,7 @@ local sprites = SpriteFrame.new(backend, {
 		end,
 	} :: any,
 	fades = { [Shaders.shield] = 0.18 },
+	lights = lights,
 })
 
 local function frame(x: number, y: number): (number, number, number)
@@ -170,6 +181,13 @@ end)
 row("the camera moves too", FRAMES, function(i)
 	busyworld.step(busy)
 	return frame(X - i * 4, Y)
+end)
+-- Nearly black, with every light on.
+Vars.state.rules.lighting = true
+Vars.state.rules.ambientLight = Color.new(0.01, 0.01, 0.04, 0.99)
+row("in the dark", FRAMES, function(i)
+	busyworld.step(busy)
+	return frame(X - 240 + i * 4, Y)
 end)
 if process.args[2] == "looks" then
 	local function looks(name: string, of: any)

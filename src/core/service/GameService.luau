@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/service/GameService.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a boulder is told by its class, since sounds aren't ported; what needs the player does nothing without one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: what needs the player does nothing without one.
 
 -- Interface for handling game service across multiple platforms: what achievements and stats a player has earned.
 -- The default implementation keeps nothing. A host extends it to keep them (Roblox's badges and a data store, where
@@ -10,8 +10,6 @@
 -- - Upstream's service is a client's, whose player is Vars.player. Rodustry's core runs on the server, where Vars.player
 --   can be nil. Then what upstream asks of that player is false: a rule about the player's team, unit or core earns
 --   nothing, and the rest work. (Java would throw.)
--- - Breaking a boulder is told in Java by the block's break sound, Sounds.rockBreak, which Prop sets. The port has no
---   sounds: isBoulder names the props that keep Prop's.
 -- - A closure or Java's method reference is a Luau function, and the labelled block that looks for a circle of
 --   conveyors is the function circles.
 local AttributeCrafter: any = require("../world/blocks/production/AttributeCrafter")
@@ -32,18 +30,17 @@ local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Planets = require("../content/Planets")
-local Prop: any = require("../world/blocks/environment/Prop")
 local SStat = require("./SStat")
 local SectorPresets = require("../content/SectorPresets")
 local Seq = require("../arc/struct/Seq")
 local SolidPump: any = require("../world/blocks/production/SolidPump")
+local Sounds = require("../gen/Sounds")
 local TechTree: any = require("../content/TechTree")
 local Timer = require("../arc/util/Timer")
 local Turret: any = require("../world/blocks/defense/turrets/Turret")
 local UnitTypes = require("../content/UnitTypes")
 local Vars = require("../Vars")
 local Wall: any = require("../world/blocks/defense/Wall")
-local WobbleProp: any = require("../world/blocks/environment/WobbleProp")
 local a: any = require("./Achievement")
 
 local f32 = Num.f32
@@ -102,11 +99,6 @@ end
 -- Whether `team` is the local player's.
 local function isPlayerTeam(team: any): boolean
 	return Vars.player ~= nil and Vars.player.team == team
-end
-
--- Whether this block's break sound is a boulder's.
-local function isBoulder(block: any): boolean
-	return Obj.instanceOf(block, Prop) and not Obj.instanceOf(block, WobbleProp) and block ~= Blocks.sporeCluster
 end
 
 local function trigger(which: any, ach: any)
@@ -439,7 +431,7 @@ function GameService.registerEvents(self: GameService)
 		end
 
 		if campaign() and e.unit ~= nil and e.unit:isLocal() and e.breaking then
-			if isBoulder(e.tile:block()) then
+			if e.tile:block().breakSound == Sounds.rockBreak then
 				SStat.bouldersDeconstructed:add()
 			end
 		end

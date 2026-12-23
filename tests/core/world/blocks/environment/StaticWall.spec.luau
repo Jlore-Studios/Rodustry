@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The walls (src/core/world/blocks/environment/): StaticWall's solid cached defaults, its variant math, its
--- replacement rule, and StaticTree's and ColoredWall's forms. Drawing errors "not yet ported";
--- the content check holds the base game's walls after init.
+-- replacement rule, and StaticTree's and ColoredWall's forms. The
+-- content check holds the base game's walls after init.
 
 local assert = require("../../../../assert")
 local keep = require("../../../../keep")

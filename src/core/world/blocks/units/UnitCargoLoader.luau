@@ -8,6 +8,7 @@
 local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
+local Call = require("../../../gen/Call")
 local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
@@ -146,7 +147,7 @@ function UnitTransportSourceBuild.updateTile(self: UnitTransportSourceBuild)
 				unit:set(self.x, self.y)
 				unit.rotation = 90
 				unit:add()
-				UnitCargoLoader.unitTetherBlockSpawned(self.tile, unit.id)
+				Call.unitTetherBlockSpawned(self.tile, unit.id)
 			end
 		end
 	end
@@ -213,8 +214,7 @@ function UnitTransportSourceBuild.read(self: UnitTransportSourceBuild, read: any
 	self.readUnitId = read:i()
 end
 
--- Upstream's server remote (Call.unitTetherBlockSpawned): the drone of the tile's building is out. Sending it is
--- src/net's.
+-- Upstream's server remote (Call.unitTetherBlockSpawned): the drone of the tile's building is out.
 function UnitCargoLoader.unitTetherBlockSpawned(tile: any, id: number)
 	if tile == nil or type(tile.build) ~= "table" or tile.build[UnitTetherBlock] ~= true then
 		return

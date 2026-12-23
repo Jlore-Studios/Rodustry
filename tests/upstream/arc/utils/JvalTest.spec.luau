@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/test/utils/JvalTest.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: parseLongRules reads its text and JsonReader's output (JsonReader isn't ported) from the vectors; a long is compared as hex.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: parseLongRules reads its text and JsonReader's output from the vectors; a long is compared as hex.
 
 local fs = require("@lune/fs")
 local assert = require("../../../assert")

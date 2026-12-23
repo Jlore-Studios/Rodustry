@@ -16,6 +16,7 @@ local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building = require("../../../entities/Building")
+local Call = require("../../../gen/Call")
 local Color = require("../../../arc/graphics/Color")
 local ConstructBlock = require("../ConstructBlock")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
@@ -640,7 +641,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 				unit.rotation = 90
 				unit:add()
 				drones:add(unit)
-				UnitAssembler.assemblerDroneSpawned(self.tile, unit.id)
+				Call.assemblerDroneSpawned(self.tile, unit.id)
 			else
 				self.droneProgress = 0
 			end
@@ -688,7 +689,7 @@ function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
 			self.progressField + f32(f32(f32(self:edelta() * Rules.unitBuildSpeed(rules, self.team)) * eff) / plan.time)
 		)
 		if self.progressField >= 1 then
-			UnitAssembler.assemblerUnitSpawned(self.tile)
+			Call.assemblerUnitSpawned(self.tile)
 		end
 	else
 		self.warmupField = Mathf.lerpDelta(self.warmupField, 0, f32(0.1))
@@ -979,7 +980,7 @@ function UnitAssemblerBuild.read(self: UnitAssemblerBuild, read: any, revision: 
 	end
 end
 
--- Upstream's server remotes (Call.assemblerUnitSpawned, Call.assemblerDroneSpawned). Sending them is src/net's.
+-- Upstream's server remotes (Call.assemblerUnitSpawned, Call.assemblerDroneSpawned).
 function UnitAssembler.assemblerUnitSpawned(tile: any)
 	if tile == nil or not Building.instanceOf(tile.build, UnitAssemblerBuild) then
 		return

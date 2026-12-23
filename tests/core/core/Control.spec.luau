@@ -390,7 +390,7 @@ local function newUi(): any
 		chatfrag = { shown = answer("chatShown"), hide = sayer("chat hide") },
 		paused = { isShown = answer("pausedShown"), show = sayer("paused show") },
 		campaignComplete = {
-			show = function(_: any, p: any)
+			showPlanet = function(_: any, p: any)
 				say("complete show", p.name)
 			end,
 		},

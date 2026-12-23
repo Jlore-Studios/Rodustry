@@ -201,22 +201,27 @@ end
 -- multiplier): one method told apart by its arguments. An ItemSeq answers by get; anything else with each iterates
 -- stacks; an array iterates them directly.
 function ItemModule.has(self: ItemModule, stacks: any, amount: number?): boolean
+	local items = self.items
 	if amount ~= nil then
-		if Item.instanceOf(stacks) then
-			return self:get(stacks) >= amount
+		-- of the two, only an item has an id
+		local id = (stacks :: any).id
+		if id ~= nil then
+			return items[id + 1] >= amount
 		end
+		local length = #items
 		for _, stack in stacks :: { any } do
-			if stack.item.id >= #self.items or not self:has(stack.item, Mathf.round(stack.amount * amount)) then
+			local itemId = stack.item.id
+			if itemId >= length or items[itemId + 1] < Mathf.round(stack.amount * amount) then
 				return false
 			end
 		end
 		return true
 	end
 	if type(stacks) == "number" then
-		return self.items[stacks + 1] > 0
+		return items[stacks + 1] > 0
 	end
 	if Item.instanceOf(stacks) then
-		return self:get(stacks) > 0
+		return items[stacks.id + 1] > 0
 	end
 	if isItemSeq(stacks) or (type((stacks :: any).get) == "function" and getmetatable(stacks) == nil) then
 		-- An ItemSeq: answers by get, upstream's has(ItemSeq). A Seq answers below, by iteration.

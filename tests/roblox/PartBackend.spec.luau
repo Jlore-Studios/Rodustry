@@ -67,6 +67,28 @@ local function scenery(part: any)
 end
 
 return {
+	["a scene lies where the sprite is, and isn't the sprite's own"] = function()
+		local backend = setup()
+		local scene = roblox.Instance.new("Frame")
+		local what = look("rect")
+		what.scene = scene
+		local sprite = backend:create(what)
+		scenery(sprite.part)
+		assert.equal(sprite.part.Transparency, 1)
+		assert.equal(scene.Parent.ClassName, "SurfaceGui")
+		assert.equal(scene.Parent.Parent, sprite.part)
+		backend:setSize(sprite, 400, 200)
+		backend:setColor(sprite, 1, 1, 1, 1)
+		backend:setFlip(sprite, false, false)
+		backend:move({ sprite }, { 100, 50, 1, 0 }, 1)
+		pointAt(sprite.part, 1, 0, -1, 300, 150, "right top")
+		assert.equal(sprite.part.Transparency, 1)
+		backend:destroy(sprite)
+		assert.equal(scene.Parent, nil)
+		-- It can be another's.
+		scene.Parent = roblox.Instance.new("Folder")
+	end,
+
 	["a rectangle lies flat where the sprite is, turned counterclockwise, higher by its level"] = function()
 		local backend = setup()
 		local sprite = backend:create(look("rect"))

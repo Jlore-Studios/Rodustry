@@ -4,23 +4,24 @@
 -- and shows the loading screen, and once all are there the modules start, and the main menu is up.
 --
 --   Interface.prepare()
---   app:addListener(Launcher.new(stage, screen, send))     send(intent) takes it to the server
+--   app:addListener(Launcher.new(stage, screen, provider))     provider: host/HostNet, the way to the server
 --
 -- What differs from upstream's setup():
 --   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
 --   - Vars.renderer draws into Stage's list, and the interface into Screen's. What a module draws as it starts goes into
 --     the list of the frames it draws.
---   - No sounds or music load: the port ships none (LICENSES.md).
+--   - The sounds and the music are those of the place's SoundPack, through HostFiles. One that isn't in it is silent.
 --   - Maps and the enemies' base parts are the server's, which makes every world: a client doesn't get the files.
 --   - block_colors.png is made by upstream's packer (tools/sprites/run.sh). In a place built without it, a block's color on
 --     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
---   - Fingers have no MobileInput yet. The menus work without it, so a phone has the plain InputHandler and a warning.
+--   - There are no links: Roblox opens no web page, and its rules let a game send players to few. So the main menu has no
+--     button to upstream's Discord server, and the About dialog has its credits only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Screen = require("./Screen")
-local Silence = require("./host/Silence")
 local Stage = require("./Stage")
 local Textures = require("./Textures")
 
@@ -35,14 +36,13 @@ local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: a
 local ContentLoader = require(coreCore:WaitForChild("ContentLoader")) :: any
 local Control = require(coreCore:WaitForChild("Control")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
-local DesktopInput = require(core:WaitForChild("input"):WaitForChild("DesktopInput")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Events = require(arc:WaitForChild("Events")) :: any
 local EventType = require(game_:WaitForChild("EventType")) :: any
 local FileTree = require(coreCore:WaitForChild("FileTree")) :: any
 local Fill = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Fill")) :: any
 local Fonts = require(core:WaitForChild("ui"):WaitForChild("Fonts")) :: any
-local InputHandler = require(core:WaitForChild("input"):WaitForChild("InputHandler")) :: any
+local Links = require(core:WaitForChild("ui"):WaitForChild("Links")) :: any
 local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Logic = require(coreCore:WaitForChild("Logic")) :: any
@@ -50,14 +50,21 @@ local MapEditor = require(core:WaitForChild("editor"):WaitForChild("MapEditor"))
 local MapPreviewLoader = require(core:WaitForChild("maps"):WaitForChild("MapPreviewLoader")) :: any
 local Mods = require(core:WaitForChild("mod"):WaitForChild("Mods")) :: any
 local Net = require(core:WaitForChild("net"):WaitForChild("Net")) :: any
+local Music = require(arc:WaitForChild("audio"):WaitForChild("Music")) :: any
+local MusicLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):WaitForChild("MusicLoader")) :: any
+local Musics = require(core:WaitForChild("gen"):WaitForChild("Musics")) :: any
 local NetClient = require(coreCore:WaitForChild("NetClient")) :: any
 local NetServer = require(coreCore:WaitForChild("NetServer")) :: any
 local PerfCounter = require(coreCore:WaitForChild("PerfCounter")) :: any
 local PixmapPacker = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("PixmapPacker")) :: any
 local Renderer = require(coreCore:WaitForChild("Renderer")) :: any
 local Schematics = require(game_:WaitForChild("Schematics")) :: any
+local Sound = require(arc:WaitForChild("audio"):WaitForChild("Sound")) :: any
+local SoundLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):WaitForChild("SoundLoader")) :: any
+local Sounds = require(core:WaitForChild("gen"):WaitForChild("Sounds")) :: any
 local SoundPriority = require(core:WaitForChild("audio"):WaitForChild("SoundPriority")) :: any
 local Texture = require(arc:WaitForChild("graphics"):WaitForChild("Texture")) :: any
+local Throwable = require(core:WaitForChild("java"):WaitForChild("Throwable")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local UI = require(coreCore:WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -87,10 +94,10 @@ end
 
 export type Launcher = any
 
-function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, send: (intent: any) -> ()): Launcher
+function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, provider: HostNet.HostNet): Launcher
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
-	self.stage, self.screen, self.send = stage, screen, send
+	self.stage, self.screen, self.provider = stage, screen, provider
 	self.finished = false
 	self.loader = nil
 	self.beginTime = 0
@@ -121,6 +128,36 @@ local function listener(module: any, around: ((run: () -> ()) -> ())?, update: (
 	return setmetatable(out, { __index = ApplicationListener })
 end
 
+-- Loads a sound when it is first played.
+local function sounds(resolver: (name: string) -> any): any
+	local loader = SoundLoader.new(resolver)
+	function loader.loadAsync() end
+	function loader.loadSync(_self: any, _manager: any, _fileName: string, file: any, parameter: any?): any
+		local sound = if parameter ~= nil and parameter.sound ~= nil then parameter.sound else Sound.new()
+		sound:loadLazy(file)
+		return sound
+	end
+	return loader
+end
+
+-- Loads music apart from the rest.
+local function music(resolver: (name: string) -> any): any
+	local loader = MusicLoader.new(resolver)
+	function loader.loadAsync() end
+	function loader.loadSync(_self: any, _manager: any, _fileName: string, file: any, parameter: any?): any
+		local loaded = if parameter ~= nil and parameter.music ~= nil then parameter.music else Music.new()
+		Core.executor:submit(function(): any
+			local ok, thrown = pcall(loaded.load, loaded, file)
+			if not ok then
+				Log.errThrowable(`Error loading music: {file:path()}`, Throwable.of(thrown))
+			end
+			return nil
+		end)
+		return loaded
+	end
+	return loader
+end
+
 function Launcher.init(self: Launcher)
 	self:setup()
 end
@@ -139,8 +176,7 @@ function Launcher.setup(self: Launcher)
 	PerfCounter.nanos = function(): number
 		return os.clock() * 1e9
 	end
-	Silence.use()
-	Vars.platform = HostPlatform.new(self.send)
+	Vars.platform = HostPlatform.new(self.provider)
 	NetClient.randomBytes = HostPlatform.randomBytes
 	self.beginTime = Time.millis()
 
@@ -151,6 +187,9 @@ function Launcher.setup(self: Launcher)
 	end
 	assets:setLoader(Texture, Textures.new(resolver))
 	assets:setLoader(Texture, "." .. Vars.mapExtension, MapPreviewLoader.new())
+
+	assets:setLoader(Sound, sounds(resolver))
+	assets:setLoader(Music, music(resolver))
 
 	assets:load("sprites/error.png", Texture)
 	Vars.net = Net.new(Vars.platform:getNet())
@@ -166,6 +205,9 @@ function Launcher.setup(self: Launcher)
 	Vars.schematics = Schematics.new()
 
 	Fonts.loadDefaultFont()
+
+	Musics.load()
+	Sounds.load()
 
 	assets:loadRun("contentcreate", Content, function()
 		Vars.content:createBaseContent()
@@ -188,17 +230,6 @@ function Launcher.setup(self: Launcher)
 		end
 	end
 	add("logic", Logic.new())
-	Control.DesktopInput = DesktopInput
-	if Vars.mobile then
-		Log.warn("Fingers have only the menus so far: MobileInput isn't ported.")
-		Control.MobileInput = {
-			new = function(): any
-				local input = setmetatable({}, InputHandler)
-				InputHandler.construct(input)
-				return input
-			end,
-		}
-	end
 	add("control", Control.new())
 	add("renderer", Renderer.new(), nil, function()
 		stage:game()
@@ -243,9 +274,11 @@ local function start(self: Launcher)
 	self.loader:dispose()
 	self.loader = nil
 	SoundPriority.init()
+	Links.links = {}
 	for _, module in self.modules do
 		module:init()
 	end
+	Core.scene:find("discord"):remove()
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())
 	Log.info("Total time to load: @ms", { Time.timeSinceMillis(self.beginTime) })

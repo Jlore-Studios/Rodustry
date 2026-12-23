@@ -10,6 +10,9 @@
 local ContentType = require("../../src/core/ctype/ContentType")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
+local Files = require("../../src/api/Files")
+local GameState: any = require("../../src/core/core/GameState")
+local Gamemode: any = require("../../src/core/game/Gamemode")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
 local Num = require("../../src/core/java/Num")
@@ -23,13 +26,17 @@ local lib = {}
 
 local NULL = digest.NULL
 
+-- The bytes of one of Mindustry's own maps, by its place in core/assets/maps ("default/fork"): whoever runs the scenarios
+-- gives this, where one names a map.
+lib.mapFile = nil :: ((name: string) -> buffer)?
+
 export type Object = { [string]: any }
 
 export type Scenario = {
 	about: string?,
 	pending: string?,
 	-- nil where a campaign begins on a sector's own
-	map: { width: number, height: number, floor: string, tiles: { Object }? }?,
+	map: ({ width: number, height: number, floor: string, tiles: { Object }? } | { file: string, mode: string? })?,
 	rules: Object?,
 	sector: Object?,
 	seed: number?,
@@ -68,6 +75,7 @@ local KEYS = {
 	tolerances = true,
 }
 local MAP_KEYS = { width = true, height = true, floor = true, tiles = true }
+local FILE_KEYS = { file = true, mode = true }
 
 local function allow(text: string): { [string]: boolean }
 	local out = {}
@@ -113,12 +121,8 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	save = {},
 	unlock = allow("content"),
 	turn = {},
+	reload = {},
 }
-
--- One of upstream's assets, by its path in core/assets. tools/parity sets it: this module reads no file.
-lib.asset = function(path: string): buffer
-	return error(`no asset {path}: set lib.asset`, 0)
-end
 
 -- The game the scenarios run in. It is in the port's globals only while one runs (Host.enter): other users of the port in
 -- this process, the specs, have their own, or none.
@@ -154,7 +158,7 @@ function lib.validate(name: string, scenario: Scenario)
 		end
 	end
 	for key in map do
-		if not MAP_KEYS[key] then
+		if not (if map.file then FILE_KEYS else MAP_KEYS)[key] then
 			error(`{name}: unknown map key "{key}"`, 0)
 		end
 	end
@@ -167,6 +171,9 @@ function lib.validate(name: string, scenario: Scenario)
 	end
 	if scenario.sector then
 		check("sector", scenario.sector, allow("preset planet id difficulty rules info"))
+	end
+	if map.file and (scenario.blocks or scenario.sector) then
+		error(`{name}: a map's file brings its own blocks, and no sector`, 0)
 	end
 	for _, tile in map.tiles or {} do
 		check("a tile", tile, RECORD_KEYS.tiles)
@@ -459,7 +466,7 @@ local function setTile(t: Object)
 end
 
 local function loadMap(scenario: Scenario)
-	local map, world = scenario.map, Vars.world
+	local map, world = scenario.map :: any, Vars.world
 	local tiles = world:resize(map.width, map.height)
 	world:beginMapLoad()
 	tiles:fill()
@@ -476,6 +483,19 @@ local function loadMap(scenario: Scenario)
 		end)
 	end
 	world:endMapLoad()
+end
+
+-- ParityRun.loadFile(), by the API's own loader.
+local function loadFile(scenario: Scenario)
+	local map: any = scenario.map
+	if lib.mapFile == nil then
+		error("no map files here: set lib.mapFile", 0)
+	end
+	local mode = Gamemode[map.mode or "survival"]
+	local rules = Files.loadMap(lib.mapFile(map.file), mode)
+	Vars.state.rules = rules
+	setRules(rules, scenario.rules)
+	Events.fire(EventType.RulesLoadEvent.new(rules))
 end
 
 --#endregion
@@ -656,6 +676,10 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	weather = function(a)
 		named(ContentType.weather, "weather", a.weather):create(number(a.intensity or 1), number(a.duration or 600))
 	end,
+	reload = function()
+		Files.load(Files.save())
+		Vars.state:set(GameState.State.playing)
+	end,
 }
 
 --#endregion
@@ -673,7 +697,7 @@ end
 -- The saves of the campaign, which a server has none of.
 local saves: any = nil
 
--- ParityRun.beginJourney(). Its own Core.assets goes with the host.
+-- ParityRun.beginJourney(). What it puts in Core goes with the host.
 local function beginJourney()
 	local AssetManager = (require :: any)("../../src/core/arc/assets/AssetManager")
 	local Core: any = require("../../src/core/arc/Core")
@@ -699,11 +723,15 @@ local function beginJourney()
 end
 
 -- A preset's map is a file, which has to be there when it loads.
-local function mapFile(sector: any)
+local function writeMap(sector: any)
 	local file = if sector.preset == nil then nil else sector.preset.generator.map.file
 	if file ~= nil and not file:exists() then
+		if lib.mapFile == nil then
+			error("no map files here: set lib.mapFile", 0)
+		end
 		local Fi = require("../../src/core/arc/files/Fi")
-		Fi.new(file:path()):writeBytes(lib.asset(file:path()), false)
+		local name = string.match(file:path(), "^maps/(.+)%.msav$") :: string
+		Fi.new(file:path()):writeBytes(lib.mapFile(name), false)
 	end
 end
 
@@ -711,7 +739,7 @@ end
 local function travel(from: any?, to: any)
 	local logic = (Host.current() :: Host.Host).logic
 	local GameState = require("../../src/core/core/GameState")
-	mapFile(to)
+	writeMap(to)
 	if saves:getCurrent() ~= nil and Vars.state:isGame() then
 		saves:getCurrent():save()
 		saves:resetSave()
@@ -816,6 +844,7 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	PathClock.maxSteps = -1
 	table.clear(placed)
 	table.clear(digest.overs)
+	saves = nil
 
 	local rules = Rules.new()
 	setRules(rules, scenario.rules)
@@ -828,6 +857,8 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	if travels then
 		beginJourney()
 		travel(nil, sectorOf(scenario.sector :: Object))
+	elseif (scenario.map :: any).file then
+		loadFile(scenario)
 	else
 		loadMap(scenario)
 	end
