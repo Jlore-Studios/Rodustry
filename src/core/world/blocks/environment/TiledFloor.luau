@@ -1,13 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/TiledFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the constructors; no drawing, World or Tile.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing.
 
 -- A floor drawn in packed square tiles, as large as the area allows.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and drawMain (rendering),
--- and what reads the world's tiles (state, floorChanged, scan). The sized regions stay nil, and the packed tile
--- state (TiledState) comes with the Tile.
+-- TiledState is the packer upstream's annotation processor generates from TiledStateStruct: a long, here hi, lo, that
+-- holds x and y in 4 bits each, size in 8 and the world's change count in 32, from the low bit up.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": load and
+-- drawMain (rendering), and what a client's scan redraws. scan reads Tile.nearby, which is the world lane's and errors
+-- until it lands. The sized regions stay nil.
 local Floor = require("./Floor")
+local Integer = require("../../../java/Integer")
+local Vars: any = require("../../../Vars")
 
 local TiledFloor = setmetatable({}, Floor)
 TiledFloor.__index = TiledFloor
@@ -16,6 +21,31 @@ export type TiledFloor = any
 
 local function notPorted(what: string): never
 	error(`TiledFloor: not yet ported ({what})`, 3)
+end
+
+local TiledState = {}
+TiledFloor.TiledState = TiledState
+
+function TiledState.get(x: number, y: number, size: number, changes: number): (number, number)
+	local low =
+		bit32.bor(bit32.band(x, 0xf), bit32.lshift(bit32.band(y, 0xf), 4), bit32.lshift(bit32.band(size, 0xff), 8))
+	return bit32.rshift(changes, 16), bit32.bor(low, bit32.lshift(changes, 16))
+end
+
+function TiledState.x(_hi: number, lo: number): number
+	return bit32.band(lo, 0xf)
+end
+
+function TiledState.y(_hi: number, lo: number): number
+	return bit32.band(bit32.rshift(lo, 4), 0xf)
+end
+
+function TiledState.size(_hi: number, lo: number): number
+	return bit32.band(bit32.rshift(lo, 8), 0xff)
+end
+
+function TiledState.changes(hi: number, lo: number): number
+	return Integer.bor(bit32.lshift(hi, 16), bit32.rshift(lo, 16))
 end
 
 -- TiledFloor(name), and TiledFloor(name, variants, maxSize).
@@ -42,18 +72,64 @@ function TiledFloor.load(_self: TiledFloor)
 	notPorted("rendering")
 end
 
-function TiledFloor.state(_self: TiledFloor, _tile: any): number
-	-- world.tiles.getTmpFloorState(tile.array())
-	return notPorted("World")
+-- A long, as hi, lo.
+function TiledFloor.state(_self: TiledFloor, tile: any): (number, number)
+	return Vars.world.tiles:getTmpFloorState(tile:array())
 end
 
-function TiledFloor.floorChanged(_self: TiledFloor, _tile: any)
-	-- scans when the packed state is stale, unless the world is generating
-	notPorted("World")
+function TiledFloor.floorChanged(self: TiledFloor, tile: any)
+	-- TODO: none of this state needs to update on servers right now, but it could cause issues if blocks require a certain alignment
+	-- either way, this wouldn't be called on map load on servers, so it's broken there
+	if Vars.headless then
+		return
+	end
+
+	if not Vars.world:isGenerating() and TiledState.changes(self:state(tile)) ~= Vars.world.floorChanges then
+		self:scan(tile)
+	end
 end
 
-function TiledFloor.scan(_self: TiledFloor, _tile: any)
-	notPorted("World")
+function TiledFloor.scan(self: TiledFloor, tile: any)
+	-- max size possible
+	local size = self.maxSize
+	local changes = Vars.world.floorChanges
+	local isOverlay = tile:overlay() == self
+
+	-- scan to the top right for the biggest size possible. Java's loops read size again at every step.
+	local cx = 0
+	while cx < size do
+		local cy = 0
+		while cy < size do
+			local other = tile:nearby(cx, cy)
+			if
+				other == nil
+				or (if isOverlay then other:overlay() else other:floor()) ~= self
+				or TiledState.changes(self:state(other)) == changes
+			then
+				size = math.min(math.max(cx, cy), size)
+			end
+			cy += 1
+		end
+		cx += 1
+	end
+
+	-- assign roots based on max value
+	for x = 0, size - 1 do
+		for y = 0, size - 1 do
+			local other = tile:nearby(x, y)
+			if other ~= nil then
+				local hi, lo = self:state(other)
+
+				if not Vars.headless and (hi ~= 0 or lo ~= 0) then
+					-- renderer.blocks.floor.recacheTile(other), and its old root's
+					notPorted("rendering")
+				end
+
+				-- mark as updated
+				Vars.world.tiles:setTmpFloorState(other:array(), TiledState.get(x, y, size, changes))
+			end
+		end
+	end
 end
 
 function TiledFloor.drawMain(_self: TiledFloor, _tile: any)

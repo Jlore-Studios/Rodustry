@@ -1,0 +1,27 @@
+{
+  "about": "Duct unloaders that empty a container, one of any item and one of a chosen one.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution), storage (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "reinforced-container", "x": 8, "y": 8, "items": {"beryllium": 12, "tungsten": 30, "sand": 5}},
+    {"block": "duct-unloader", "x": 10, "y": 8, "rotation": 0},
+    {"block": "duct", "x": 11, "x2": 12, "y": 8, "rotation": 0},
+    {"block": "item-void", "x": 13, "y": 8},
+    {"block": "duct-unloader", "x": 8, "y": 10, "rotation": 1, "config": {"item": "tungsten"}},
+    {"block": "duct", "x": 8, "y": 11, "rotation": 1},
+    {"block": "item-void", "x": 8, "y": 12}
+  ],
+  "actions": [
+    {"tick": 60, "do": "config", "x": 8, "y": 10, "config": {"item": "beryllium"}},
+    {"tick": 100, "do": "build", "x": 8, "y": 8, "items": {"graphite": 20}}
+  ],
+  "ticks": 180,
+  "sample": 10,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "duct-unloader": ["unloadTimer", "unloadItem", "offset"],
+    "reinforced-container": ["items.total()"],
+    "duct": ["current"]
+  }
+}

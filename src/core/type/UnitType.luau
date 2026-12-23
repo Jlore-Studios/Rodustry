@@ -692,6 +692,11 @@ function UnitType.updatePayload(_self: UnitType, _unit: any, _unitHolder: any, _
 
 function UnitType.killed(_self: UnitType, _unit: any) end
 
+-- shieldColor(unit): get, as its field keeps the name.
+function UnitType.getShieldColor(self: UnitType, unit: any): any
+	return if self.shieldColor == nil then unit.team.color else self.shieldColor
+end
+
 function UnitType.landed(_self: UnitType, _unit: any) end
 
 function UnitType.display(_self: UnitType, _unit: any, _table: any)

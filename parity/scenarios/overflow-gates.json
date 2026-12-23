@@ -1,0 +1,41 @@
+{
+  "about": "An overflow gate and an underflow gate on two belts whose ends are blocked and opened again.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 4, "y": 14, "config": {"item": "copper"}},
+    {"block": "conveyor", "x": 5, "x2": 7, "y": 14, "rotation": 0},
+    {"block": "overflow-gate", "x": 8, "y": 14},
+    {"block": "conveyor", "x": 9, "x2": 10, "y": 14, "rotation": 0},
+    {"block": "conveyor", "x": 8, "y": 15, "rotation": 1},
+    {"block": "item-void", "x": 8, "y": 16},
+    {"block": "conveyor", "x": 8, "y": 13, "rotation": 3},
+    {"block": "container", "x": 8, "y": 11},
+    {"block": "item-source", "x": 4, "y": 6, "config": {"item": "lead"}},
+    {"block": "conveyor", "x": 5, "x2": 7, "y": 6, "rotation": 0},
+    {"block": "underflow-gate", "x": 8, "y": 6},
+    {"block": "conveyor", "x": 9, "x2": 10, "y": 6, "rotation": 0},
+    {"block": "item-void", "x": 11, "y": 6},
+    {"block": "conveyor", "x": 8, "y": 7, "rotation": 1},
+    {"block": "conveyor", "x": 8, "y": 5, "rotation": 3},
+    {"block": "item-void", "x": 8, "y": 4}
+  ],
+  "actions": [
+    {"tick": 220, "do": "place", "block": "item-void", "x": 11, "y": 14},
+    {"tick": 150, "do": "remove", "x": 8, "y": 16},
+    {"tick": 200, "do": "remove", "x": 8, "y": 4},
+    {"tick": 200, "do": "damage", "x": 8, "y": 14, "amount": 5},
+    {"tick": 240, "do": "remove", "x": 8, "y": 7},
+    {"tick": 240, "do": "damage", "x": 8, "y": 6, "amount": 7}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "overflow-gate": ["enabled"],
+    "underflow-gate": ["enabled"],
+    "conveyor": ["len", "ids"],
+    "container": ["items.total()"]
+  }
+}

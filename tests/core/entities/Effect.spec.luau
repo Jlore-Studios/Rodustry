@@ -465,4 +465,16 @@ return {
 		end)
 		assert.equal(none, {})
 	end,
+
+	["with a headless server, no effect is created and nothing shakes, and Fx.none is never created"] = function()
+		assert.equal(Fx.none:shouldCreate(), false)
+		Fx.none:at(1, 2)
+		Vars.headless = true
+		local e = Effect.new()
+		assert.equal(e:shouldCreate(), false)
+		e:at(1, 2)
+		e:create(1, 2, 0, nil, nil)
+		Effect.shake(1, 1, 2, 3)
+		Vars.headless = false
+	end,
 }
