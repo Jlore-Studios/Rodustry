@@ -490,7 +490,8 @@ On the client:
   between two frames, in the order they came, as `roblox/client/host/HostNet`'s `receive` does. In this repository,
   `src/net/PacketCodec`'s `read(data, true)` is the same. Its arguments are read as it is handled, so bytes that are
   wrong raise their error there. Upstream then shows it and closes the connection.
-- `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time they join. Its `read(data)` takes every
+- `Rodustry.packetReader()`: for a player who joined with `deltas`, a new one each time their client connects. It goes on from one
+  world of this server to the next. Its `read(data)` takes every
   packet, as `readPacket` does, and returns `nil` too for a snapshot that came so late that newer ones have replaced it. Its
   `received()` is the intent `packetsReceived`, for what came since the last call, or `nil`. Send it once for each batch of
   packets, some five times a second, over the `RemoteEvent`. Snapshots that are lost, late or doubled do no harm: nothing is

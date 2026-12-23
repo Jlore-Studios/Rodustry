@@ -381,6 +381,7 @@ function Crowd.new(options: Options): Crowd
 		seconds = 0,
 		visits = 0,
 		refused = 0,
+		unread = 0,
 		ids = 1000,
 		visitors = {} :: { Visitor },
 	}, Crowd) :: any
@@ -801,8 +802,8 @@ local function hear(self: Crowd, visitor: Visitor)
 	local machine = visitor.machine :: place.Machine
 	for _, packet in machine.packets do
 		local name = nameOf(packet)
-		if name == "entitySnapshot" then
-			machine.read(packet)
+		if name == "entitySnapshot" and machine.read(packet) == nil then
+			self.unread += 1
 		end
 		if name == "WorldStream" then
 			-- A client takes its time to load it.
