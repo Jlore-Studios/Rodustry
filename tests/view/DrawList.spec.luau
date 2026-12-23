@@ -136,6 +136,20 @@ return {
 		assert.equal({ DrawList.components(bits(Color.whiteFloatBits)) }, { 255, 255, 255, 255 })
 	end,
 
+	["rect gives the middle of the corners, whatever the origin"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		for i, rotation in { 0, 37, -210, 90 } do
+			Draw.rect(Core.atlas:find("plain"), 5, -8, 30, 12, i * 3, 7 - i, rotation)
+			local x, y, width, height = list:rect(i - 1)
+			local x1, y1 = list:corner(i - 1, 0)
+			local x2, y2 = list:corner(i - 1, 2)
+			assert.near(x, (x1 + x2) / 2, 1e-4)
+			assert.near(y, (y1 + y2) / 2, 1e-4)
+			assert.equal({ width, height }, { 30, 12 })
+		end
+	end,
+
 	["shaders can't change while draws are sorted, except in a runnable"] = function()
 		local list = drawn.setup()
 		Draw.reset()

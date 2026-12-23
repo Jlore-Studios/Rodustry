@@ -96,6 +96,17 @@ return {
 		assert.equal(TextureRegion.new():toString(), "TextureRegion{texture=null, width=0, height=0}")
 	end,
 
+	["a 1x1 region reads the middle of its pixel, and an empty one grows on from its corner"] = function()
+		local texture = Texture.new("t", 4, 2)
+		assert.equal(state(TextureRegion.newInt(texture, 1, 1, 1, 1)), { 0.3125, 0.625, 0.4375, 0.875, 1, 1, 1 })
+		local region = TextureRegion.newInt(texture, 1, 1, 0, 0)
+		region:setWidth(2)
+		region:setHeight(1)
+		assert.equal(state(region), { 0.25, 0.5, 0.75, 1, 2, 1, 1 })
+		region:scroll(0, 0)
+		assert.equal(state(region), { 0.25, 0.5, 0.75, 1, 2, 1, 1 })
+	end,
+
 	["scl, found and asAtlas"] = function()
 		local atlas = TextureAtlas.new()
 		local error_ = atlas:addRegion("error", Texture.new("error", 2, 2), 0, 0, 2, 2)

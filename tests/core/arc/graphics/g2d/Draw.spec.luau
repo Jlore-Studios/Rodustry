@@ -18,6 +18,7 @@ local Num = require("../../../../../src/core/java/Num")
 local Polygon = require("../../../../../src/core/arc/math/geom/Polygon")
 local Rect = require("../../../../../src/core/arc/math/geom/Rect")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
+local Tmp = require("../../../../../src/core/arc/util/Tmp")
 local Vec2 = require("../../../../../src/core/arc/math/geom/Vec2")
 
 local f32 = Num.f32
@@ -264,6 +265,21 @@ return {
 		end, "no overload")
 	end,
 
+	["Fill.quad takes a texture's coordinates at each corner"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		local white = Color.whiteFloatBits
+		local texture = Texture.new("t", 2, 2)
+		Fill.quad(texture, 1, 2, white, 0, 0.5, 3, 4, white, 0.25, 1, 5, 6, white, 0.5, 0, 7, 8, white, 1, 0.75)
+		assert.equal(list.count, 1)
+		assert.truthy(list:source(0) == texture)
+		local packed = bits(white)
+		assert.equal({ list:corner(0, 0) }, { 1, 2, packed, 0, 0.5 })
+		assert.equal({ list:corner(0, 1) }, { 3, 4, packed, 0.25, 1 })
+		assert.equal({ list:corner(0, 2) }, { 5, 6, packed, 0.5, 0 })
+		assert.equal({ list:corner(0, 3) }, { 7, 8, packed, 1, 0.75 })
+	end,
+
 	["zTransform changes the layer a draw gets, not the one z() gives back"] = function()
 		local list = drawn.setup()
 		Draw.reset()
@@ -370,6 +386,11 @@ return {
 		assert.near(region.v, (-7 + 90) / 400, 1e-6)
 		assert.near(region.v2, (-7 - 90) / 400, 1e-6)
 		assert.truthy(Draw.wrap(texture).texture == texture)
+		-- Offset by a tile and a half, which moves what is read and not where it is drawn.
+		Draw.fbo(texture, 100, 50, 8, 12)
+		assert.equal({ list:rect(1) }, { 13, -7, 320, 180, 0 })
+		assert.near(Tmp.tr1.u, (25 - 160) / 800, 1e-6)
+		assert.near(Tmp.tr1.v, (5 + 90) / 400, 1e-6)
 	end,
 
 	["drawRange runs its ends around a layer"] = function()
