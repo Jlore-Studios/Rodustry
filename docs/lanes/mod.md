@@ -112,19 +112,18 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-1. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
+1. `ModsDialog`, `ModBrowserDialog` and `ModListing.getMatchingRelease`. Entities has the network's dialogs.
+2. `NetworkIO.writeWorld` and `loadWorld`, now that `SaveIO` is there.
+3. `DataPatcher`: a null in an array.
+4. A dump of what each class's constructor sets, from Java, to hold the port's `new()` to: a pack's new content starts
    from those, and the content dump only shows upstream's own content. Known gaps: a turret's `drawer`, `MassDriver`'s
    bolt.
-2. `NetworkIO.writeWorld` and `loadWorld`, once `SaveIO` is (`lane/production-06-saves`).
 
 ## Needs
 
 - For the parser, from the maps lane: `Mat3D` and `MatMesh` (a planet's mesh with a placement), `AsteroidGenerator` and
   `FileMapGenerator`. They are on `lane/maps-05` to `07` and in no train yet. The generators are found by their module's
   path, so only the mesh needs a change here (`notPorted("Mat3D")`), and `ContentParser.spec`'s `PENDING`.
-
-- For a server and its clients, from the saves lane: `SaveIO`, for `NetworkIO.writeWorld` and `loadWorld`. Until it lands,
-  a client can join but not be sent the world.
 
 - For `GameService`, from the maps lane: a preset's `Sector.info` is the content dump's table and not a whole `SectorInfo` (its `production` is
   no `ObjectMap`), which `Planet.init` could make it.
