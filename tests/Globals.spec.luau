@@ -113,6 +113,23 @@ return keep({ Vars, Core }, {
 		assert.truthy(found, "the listener that makes Vars.emptyTile")
 	end,
 
+	["what a module listens for comes back though a spec clears the listeners after it loads"] = function()
+		local before = globals.snapshot()
+		-- Vars.init()'s stay as a module's do.
+		local count = 0
+		Vars.init()
+		for _, entry in globals.snapshot().entries do
+			count += if entry.stays then 1 else 0
+		end
+		Events.clear()
+		globals.restore(before)
+		local after = 0
+		for _, entry in globals.snapshot().entries do
+			after += if entry.stays then 1 else 0
+		end
+		assert.equal(after, count)
+	end,
+
 	["a world left behind is named by its constructor's listeners, and collect's are taken back"] = function()
 		local before = globals.snapshot()
 		local drop = Events.collect(function()

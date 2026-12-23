@@ -1,11 +1,15 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- SectorPreset (src/core/type/SectorPreset.luau): the data, initialize's remap and assignment, init's shield
--- targets; icons and mods error.
+-- targets, its icon, and the map of a dumped preset.
 
 local assert = require("../../assert")
+local maptiles = require("../../maptiles")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Core = require("../../../src/core/arc/Core")
 local FileMapGenerator = require("../../../src/core/maps/generators/FileMapGenerator")
+local Icon = require("../../../src/core/gen/Icon")
+local Map = require("../../../src/core/maps/Map")
 local SectorPreset = require("../../../src/core/type/SectorPreset")
 local Vars = require("../../../src/core/Vars")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -76,12 +80,43 @@ return {
 		assert.equal(SectorPreset.newModded("pack-y").minfo.mod, nil)
 	end,
 
-	["its icon waits for Icon"] = function()
+	["its icon is its sprite, or else the terrain's, once there are icons"] = function()
 		Vars.init()
+		local atlas, terrain = Core.atlas, Icon.terrain
+		local asked: { any } = {}
+		Core.atlas = {
+			find = function(_self: any, name: string, default: any): any
+				table.insert(asked, { name, default })
+				return "found"
+			end,
+		} :: any
 		local p = SectorPreset.new("groundZero")
-		assert.errors(function()
-			p:loadIcon()
-		end, "rendering")
+		Icon.terrain = nil
+		p:loadIcon()
+		local before = { #asked, p.uiIcon, p.fullIcon } :: { any }
+		Icon.terrain = {
+			getRegion = function(_self: any): any
+				return "terrain"
+			end,
+		}
+		p:loadIcon()
+		Core.atlas, Icon.terrain = atlas, terrain
+		assert.equal(before, { 0 } :: { any })
+		assert.equal(asked, { { "sector-groundZero", "terrain" } } :: { any })
+		assert.equal({ p.uiIcon, p.fullIcon }, { "found", "found" })
+	end,
+
+	["a dumped preset's map is a Map, by its file's place"] = function()
+		maptiles.withContent()
+		for _, preset in Vars.content:getBy(ContentType.sector) do
+			local map = (preset :: any).generator.map
+			assert.truthy(getmetatable(map) == Map, preset.name)
+			assert.equal(
+				map.file:path(),
+				`maps/{(preset :: any).planet.name}/{(preset :: any).fileName or preset.name}.msav`
+			)
+			assert.truthy(map:name() ~= "unknown" and map.width > 0, preset.name)
+		end
 	end,
 
 	["initialize assigns the planet and the sector, and presets it"] = function()

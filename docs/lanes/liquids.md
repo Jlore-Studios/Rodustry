@@ -84,6 +84,14 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - The consumers' tables, a payload stack's stats and a solid pump's bar. `ConsumeTables.spec` replays
     `liquids-tables.json`: every element after each of 158 steps.
   - `Control`'s question about a changed UI scale (`ControlQuestion.spec`), and `TechNode.getIcon` from its content's.
+- Slice 11 (`lane/liquids-11-frame`): the drawing half of `core/Renderer`, `graphics/Pixelator` and `Control.createPlayer`.
+  - `RendererFrame.spec` replays `liquids-frame.json`: 60 frames, with every step in its order, on its layer, and into its
+    buffer. Upstream's own sorting `SpriteBatch` runs there, on an OpenGL that only notes. What the renderer has others
+    draw are stand-ins on both sides, which tell when they are asked: each has a spec of its own.
+  - `takeMapScreenshot` draws the map into a buffer and errors there: the pixels and the file are the host's.
+  - Upstream's pixelated map picture ends a buffer it never began. The port does the same, and no vector shows it.
+  - A frame whose camera was lost (NaN) has the lost projection, as upstream's does: the camera is found after it is read.
+  - A lost sector is damaged by `SectorDamage` itself, in the lives of slice 8 too.
 - `lane/liquids-06-services` has no pull request: it is `mindustry/service`, `FileTree` and `PerfCounter`, held to Java
   (`liquids-services.json`, 14 lives of a service), which turned out to be the mod lane's. That lane may take what it wants.
 
@@ -98,17 +106,16 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `Control`'s stand-ins, as their classes land: `SectorDamage` (`lane/distribution-07-planets`), `Player`
-   (`lane/entities-06-player`), `Saves` and `SaveIO`, and the input handlers.
-2. The drawing half of `core/Renderer`, once the pathfinding lane's renderers and the maps lane's planets are in.
+1. `Renderer.construct` makes a `MinimapRenderer` once `lane/pathfinding-10-minimap` is in, and nothing errors for it.
+2. `Control` takes `DesktopInput` (`lane/ai-08-desktop`) and `MobileInput` as they land, in place of its two fields. The
+   production lane has its saves (`lane/production-07-savegames`).
 
 ## Needs
 
 - **view**, **power**: fonts for `Block.drawPlaceText` and the nodes' lasers for `Block.drawPotentialLinks`. A pump's
   `drawPlace` reaches both, and they error until then. `BuildingComp.drawLight`, for a pump's own light.
-- **saves**: `game/Saves` and `io/SaveIO`, for `Control.saves` and saving as the game ends.
+- **production**: `game/Saves` in `Control`, and a new save's name.
 - **ai**: `DesktopInput` and `MobileInput`. `Control` tells them apart by a field `desktop`.
-- **pathfinding**: the drawing half of `core/Renderer`, and its `MinimapRenderer` and `Pixelator`.
 - **world**: the contents of `Block`'s own bars, the liquids' among them, and `BuildingComp.displayConsumption`, which calls
   the consumers' `build`. Planet generators. `Universe.getLastLoadout` errors for a sector until its planet has a ported one.
 - **entities**: a player's team is a field (docs/ENTITY_COMPONENTS.md), and `InputHandler` reads `player.team`, but `Block`,

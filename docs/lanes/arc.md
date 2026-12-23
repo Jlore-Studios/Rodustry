@@ -39,6 +39,9 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
 - **arc-13, the small dialogs.** `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `LanguageDialog`,
   `AboutDialog`, `KeybindDialog` and `FileChooserDialog`. Java's overloads of `show` are `showText`, `showColor`, `showCons`
   and `showIntc`. A host sets `Vars.locales`, which `LanguageDialog` lists.
+- **arc-14, `SettingsMenuDialog`.** Whole but for what other lanes have (Needs). A mod's page is `addCategory(name, [icon,]
+  builder)`, whose table has `checkPref`, `sliderPref`, `textPref` and `areaTextPref`. `java/ZipOutputStream` writes a zip to
+  Java's bytes, for the export of a player's data. `FileChooser`'s own chooser is `FileChooserDialog`.
 
 Decisions other lanes meet:
 
@@ -110,16 +113,17 @@ Decisions other lanes meet:
 
 `mindustry/ui/dialogs`, at the coordinator's word, in this order:
 
-1. `SettingsMenuDialog`, a slice of its own.
-2. `LoadDialog`, `SaveDialog`, `MapListDialog`, `MapPlayDialog`, `EditorMapsDialog`, `CustomGameDialog`, `CustomRulesDialog`,
-   `PausedDialog`, `GameOverDialog`, `SchematicsDialog`.
+1. `CustomGameDialog`, `MapPlayDialog`, `MapListDialog`, `EditorMapsDialog`, `CustomRulesDialog`, `GameOverDialog`,
+   `PausedDialog` and `SchematicsDialog`, then `LoadDialog` and `SaveDialog`, which wait for `Saves`.
 
 Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
 the mods' (`mod`), `mindustry/editor` (`defense`).
 
 ## Needs
 
-- `mindustry/ui/fragments`, `FileChooser` and `UI`'s own methods (`ui`): a dialog reaches them through `Vars.ui`.
+- `JoinDialog` (`mod`): the settings' `communityservers`, turned on, calls `JoinDialog.fetchServers()`, which fills
+  `Vars.defaultServers`.
+- `DesktopInput` and `MobileInput`: a phone's `keyboard` setting picks one, for `Control.setInput`.
 
 ## Open problems
 

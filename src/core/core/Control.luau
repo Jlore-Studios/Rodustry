@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Control.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no saves, input or player of its own yet, which a host may give it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no input of its own yet, which a host may give it.
 
 -- Control module.
 -- Handles all input, saving and keybinds.
@@ -17,8 +17,8 @@
 -- - A SaveException is an error whose class, as Throwable.of() reads it, is mindustry.io.SaveIO$SaveException.
 --
 -- Partial (port/status.json), each erroring "not yet ported" until a host or another lane sets it:
--- - saves (game/Saves) and input (input/DesktopInput, MobileInput) are fields that error when used. createPlayer() needs
---   gen/Player, and a base that was lost needs SectorDamage.
+-- - input is a field that errors when used. createPlayer() makes it: a Control.MobileInput or a Control.DesktopInput, which
+--   are nil until those classes are ported, or a host has its own.
 local AttackIndicators = require("../game/AttackIndicators")
 local BaseDialog = require("../ui/dialogs/BaseDialog") :: any
 local Build = require("../world/Build") :: any
@@ -33,12 +33,17 @@ local Fx = require("../content/Fx") :: any
 local GameState = require("./GameState") :: any
 local Interval = require("../arc/util/Interval")
 local KeyCode = require("../arc/input/KeyCode") :: any
+local Locale = require("../java/Locale")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Music = require("../arc/audio/Music") :: any
 local Num = require("../java/Num")
 local Objectives = require("../game/Objectives") :: any
+local Player = require("../entities/Player") :: any
 local PowerGraph = require("../world/blocks/power/PowerGraph") :: any
+local SaveIO = require("../io/SaveIO")
+local Saves = require("../game/Saves") :: any
+local SectorDamage = require("../maps/SectorDamage")
 local Seq = require("../arc/struct/Seq")
 local SoundControl = require("../audio/SoundControl") :: any
 local Sounds = require("../gen/Sounds") :: any
@@ -61,6 +66,10 @@ local Control = {}
 Control.__index = Control
 
 export type Control = any
+
+-- input/MobileInput and input/DesktopInput.
+Control.MobileInput = nil :: any
+Control.DesktopInput = nil :: any
 
 local function notPorted(what: string): never
 	error(`Control: not yet ported ({what})`, 3)
@@ -275,7 +284,7 @@ local function listen(self: Control)
 end
 
 function Control.construct(self: Control)
-	self.saves = missing("Saves")
+	self.saves = Saves.new()
 	self.sound = SoundControl.new()
 	self.input = missing("DesktopInput")
 	self.indicators = AttackIndicators.new()
@@ -463,8 +472,32 @@ function Control.checkAutoUnlocks(_self: Control)
 	end
 end
 
-function Control.createPlayer(_self: Control)
-	notPorted("Player")
+function Control.createPlayer(self: Control)
+	local player = Player.create()
+	Vars.player = player
+	player.name = Core.settings:getString("name")
+
+	local locale = Core.settings:getString("locale")
+	if locale == "default" then
+		locale = Locale.getDefault():toString()
+	end
+	player.locale = locale
+
+	player.color:setInt(Core.settings:getInt("color-0"))
+
+	local handler = if Vars.mobile then Control.MobileInput else Control.DesktopInput
+	if handler == nil then
+		notPorted(if Vars.mobile then "MobileInput" else "DesktopInput")
+	end
+	self.input = handler.new()
+
+	if Vars.state:isGame() then
+		player:add()
+	end
+
+	Events.on(EventType.ClientLoadEvent, function(_: any)
+		self.input:add()
+	end)
 end
 
 function Control.setInput(self: Control, newInput: any)
@@ -494,8 +527,7 @@ function Control.playMap(_self: Control, map: any, rules: any, playtest: boolean
 		Events.fire(EventType.RulesLoadEvent.new(state.rules))
 		Vars.logic:play()
 		if Core.settings:getBool("savecreate") and not world:isInvalidMap() and not playtest then
-			-- Java's name is the map's and the date, as SimpleDateFormat("MMM dd h:mm") writes it: a host knows the date.
-			notPorted("a new save's name")
+			Vars.control.saves:addSave(`{map:name()} {Saves.nameFormat(Time.millis())}`)
 		end
 		Events.fire(Trigger.newGame)
 
@@ -650,7 +682,7 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 					spawnTile:setBlock(sector.planet.defaultCore, state.rules.defaultTeam)
 
 					-- apply damage to simulate the sector being lost
-					self:applySectorDamage(1)
+					SectorDamage.apply(1)
 
 					-- save the plans and buildings from the previous save; they will be used to re-populate the sector
 					local data = state.rules.defaultTeam:data()
@@ -701,11 +733,6 @@ function Control.playSectorReloader(self: Control, origin: any?, sector: any, re
 	end)
 end
 
--- SectorDamage.apply(fraction).
-function Control.applySectorDamage(_self: Control, _fraction: number)
-	notPorted("SectorDamage")
-end
-
 function Control.playNewSector(
 	self: Control,
 	origin: any?,
@@ -750,7 +777,14 @@ function Control.dispose(self: Control)
 		and not state:isMenu()
 		and not state.gameOver
 	then
-		notPorted("SaveIO")
+		local ok, err = pcall(function()
+			SaveIO.save(Vars.control.saves:getCurrent().file)
+			Core.settings:forceSave()
+			Log.info("Saved on exit.")
+		end)
+		if not ok then
+			Log.errThrowable(Throwable.of(err))
+		end
 	end
 
 	for _, music in Core.assets:getAll(Music, Seq.new()) do
