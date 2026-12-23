@@ -121,8 +121,13 @@ function Teams.closestCore(self: Teams, x: number, y: number, team: any): any?
 	return Geometry.findClosest(x, y, self:get(team).cores)
 end
 
+local rulesModule: any = nil
+
 function Teams.anyEnemyCoresWithinBuildRadius(self: Teams, team: any, x: number, y: number): boolean
-	local Rules = (require :: any)("./Rules")
+	if rulesModule == nil then
+		rulesModule = (require :: any)("./Rules")
+	end
+	local Rules = rulesModule
 	local rules = vars().state.rules
 	for _, data in self.active do
 		if team ~= data.team and data.team:rules().protectCores then

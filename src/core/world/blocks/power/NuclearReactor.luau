@@ -6,10 +6,7 @@
 -- carries the heat away, and at full heat it melts down.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Stats: setStats' heat-output line, past its heat and UI guard (Vars.ui is nil in the
---     pure core, as on a headless game): it reads the planet dialog's planet or the game's.
---     UI: setBars' heat bar is stored under its name, its
---     contents error. The regions stay nil, as every block's do.
+--   - UI: setBars' heat bar is stored under its name, its contents error.
 -- fuelItem reads Items.thorium as upstream's field initializer does: the holder's field is
 -- nil until the items load, and a content build's dumped reference replaces it either way.
 local BlockFlag = require("../../meta/BlockFlag")
@@ -25,10 +22,12 @@ local EventType = require("../../../game/EventType")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local HeatBlock = require("../heat/HeatBlock")
+local Iconc = require("../../../gen/Iconc")
 local Items = require("../../../content/Items")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Planets = require("../../../content/Planets")
 local PowerGenerator = require("./PowerGenerator")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
@@ -131,9 +130,25 @@ function NuclearReactor.setStats(self: NuclearReactor)
 	if self.hasItems then
 		self.stats:add(Stat.productionTime, f32(self.itemDuration / 60), StatUnit.seconds)
 	end
-	if self.heatOutput > 0 and Vars.ui ~= nil then
-		-- The planet the dialog shows, or the game's, against Planets.erekir (the header).
-		notPorted("UI")
+	local ui, state = Vars.ui, Vars.state
+	if self.heatOutput > 0 and ui ~= nil then
+		local planet = if ui.planet:isShown()
+			then ui.planet.state.planet
+			elseif state:isGame() then state:getPlanet()
+			else nil
+		if planet ~= nil and planet == Planets.erekir then
+			--using StatUnit.localized() strips the icon
+			self.stats:add(Stat.output, function(table_: any)
+				table_:add(Core.bundle:format("bar.upto", {
+					"[red]"
+						.. utf8.char(Iconc.codes.waves)
+						.. "[] "
+						.. Strings.fixed(self.heatOutput, 0)
+						.. " "
+						.. Core.bundle:get("unit.heatunitsperside"),
+				}))
+			end)
+		end
 	end
 end
 
