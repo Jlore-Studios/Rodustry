@@ -99,6 +99,8 @@ export type Options = {
 	edges: { [any]: number }?,
 	-- The images of discs whose color changes toward the edge.
 	discs: Discs?,
+	-- The atlas's region of a white disc, for a ring that is still a dot.
+	circle: (() -> any?)?,
 	-- Images' white shapes, for mix colors.
 	whites: Whites?,
 	-- How far off its place, in the screen's pixels, a sprite may stay before it is told: STILL if it's left out.
@@ -340,6 +342,8 @@ local STRIDE = 92
 local readu8, readu32, readf32 = buffer.readu8, buffer.readu32, buffer.readf32
 -- How far apart two corners of a disc's quads may be that are the same one, in the list's units.
 local AROUND = 0.01
+-- A ring has at least this many sides, and at this alpha it is solid.
+local LEAST_SIDES, SOLID = 8, 0.99
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
 local FAINT = 26
 -- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
@@ -1682,6 +1686,92 @@ local function disc(self: SpriteFrame, discs: Discs, list: any, i: number, count
 	return true
 end
 
+-- How many quads from command i on make a ring (Lines.circle) whose line is wider than its radius, as each that grows
+-- begins: every one crosses itself in the middle, and they fill all of it. Its middle and its radius too. 0 if they don't.
+local function dotAt(list: any, i: number): (number, number, number, number)
+	local data, order = list.data, list.order
+	local at = order[i + 1] * STRIDE
+	local x1, y1, x2, y2 =
+		readf32(data, at + 12), readf32(data, at + 16), readf32(data, at + 32), readf32(data, at + 36)
+	local x3, y3, x4, y4 =
+		readf32(data, at + 52), readf32(data, at + 56), readf32(data, at + 72), readf32(data, at + 76)
+	local ux, uy, vx, vy = x2 - x1, y2 - y1, x3 - x4, y3 - y4
+	if not (ux * vx + uy * vy < 0) then
+		return 0, 0, 0, 0
+	end
+	local color, mix = readu32(data, at + 20), readu32(data, at + 8)
+	-- Its sides are as long as they are far from the middle.
+	local inner, outer = math.sqrt(ux * ux + uy * uy), math.sqrt(vx * vx + vy * vy)
+	local part = inner / (inner + outer)
+	local x, y = x1 + (x4 - x1) * part, y1 + (y4 - y1) * part
+	local far, near = math.sqrt((x4 - x) ^ 2 + (y4 - y) ^ 2), math.sqrt((x1 - x) ^ 2 + (y1 - y) ^ 2)
+	local innerX, innerY, outerX, outerY = x1, y1, x4, y4
+	for n = i, list.count - 1 do
+		at = order[n + 1] * STRIDE
+		if
+			readu8(data, at) ~= list.QUAD
+			or readu32(data, at + 8) ~= mix
+			or readu32(data, at + 20) ~= color
+			or readu32(data, at + 40) ~= color
+			or readu32(data, at + 60) ~= color
+			or readu32(data, at + 80) ~= color
+			or math.abs(readf32(data, at + 12) - innerX) > AROUND
+			or math.abs(readf32(data, at + 16) - innerY) > AROUND
+			or math.abs(readf32(data, at + 72) - outerX) > AROUND
+			or math.abs(readf32(data, at + 76) - outerY) > AROUND
+		then
+			return 0, 0, 0, 0
+		end
+		innerX, innerY = readf32(data, at + 32), readf32(data, at + 36)
+		outerX, outerY = readf32(data, at + 52), readf32(data, at + 56)
+		if math.abs(math.sqrt((outerX - x) ^ 2 + (outerY - y) ^ 2) - far) > AROUND then
+			return 0, 0, 0, 0
+		end
+		if
+			n - i >= LEAST_SIDES - 1
+			and math.abs(outerX - x4) <= AROUND
+			and math.abs(outerY - y4) <= AROUND
+			and math.abs(innerX - x1) <= AROUND
+			and math.abs(innerY - y1) <= AROUND
+		then
+			return n - i + 1, x, y, if far > near then far else near
+		end
+	end
+	return 0, 0, 0, 0
+end
+
+-- Shows a ring that is still a dot as one image, in place of four triangles for each side. False if this isn't one.
+local function dot(
+	self: SpriteFrame,
+	list: any,
+	i: number,
+	outside: (number, number, number, number) -> boolean
+): boolean
+	local circle = self.options.circle
+	-- What is a little clear is clearer where the sides cover each other.
+	if circle == nil or self.transform ~= nil or self.edge > 0 or self.fade < 1 then
+		return false
+	end
+	local count, x, y, radius = dotAt(list, i)
+	if count == 0 then
+		return false
+	end
+	local _, _, packed = list:corner(i, 0)
+	local color, alpha = tint(list, packed, list:mixColor(i))
+	local region = circle()
+	if alpha < SOLID or region == nil or not finite(x, y, radius, 0, 0) then
+		return false
+	end
+	self.past = i + count
+	-- As wide as the polygon, between its corners and its sides.
+	local size = radius * (1 + math.cos(math.pi / count))
+	if not outside(x, y, size, size) then
+		local shown = shownOf(self, region.texture, region.u, region.v, region.u2, region.v2)
+		self:image(shown, region.texture, x, y, size, size, 0, false, false, color, alpha)
+	end
+	return true
+end
+
 function SpriteFrame.draw(
 	self: SpriteFrame,
 	list: any,
@@ -1942,7 +2032,7 @@ function SpriteFrame.draw(
 			local count = if discs ~= nil and readu32(data, at + 20) ~= readu32(data, at + 40)
 				then discAt(list, i)
 				else 0
-			if count == 0 or not disc(self, discs :: Discs, list, i, count) then
+			if (count == 0 or not disc(self, discs :: Discs, list, i, count)) and not dot(self, list, i, outside) then
 				self:quad(list, i, outside)
 			end
 		else
