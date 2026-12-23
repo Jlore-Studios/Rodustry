@@ -65,6 +65,10 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      already, or leave out `onNewPlan`, which no block of upstream's overrides.
    - A phone's setting for the keyboard makes a `DesktopInput` or a `MobileInput`, and `communityservers` fetches: the
      "settings" case of `VectorsArcDialogs.java`.
+10. **Speed for `mindustry/input`** (`lane/ai-10-input-speed`). `lune run tools/frame/input` measures a real handler in the
+    states a player can be in, with the modules compiled as the bench's "server" does. Most cost under 1.5 ms a frame. 400
+    belts in hand cost a phone 21.4 ms of drawing and now 13.8, since `validPlace` is asked once for each plan where
+    upstream asks three times in one drawing. A line of belts takes 15% less on both.
 
 ## Decisions
 
@@ -102,12 +106,14 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-`mindustry/ai`, `entities/units/AIController` and `mindustry/input` are ported and tested. What is left is speed (M17) for
-`mindustry/input`, where a client's frame shows any of it.
+Nothing that this lane can do alone. A schematic in hand is still the dearest thing in a client's frame (10 ms on a desktop
+and 14 on a phone for 400 belts), and what is left of it is in other lanes' files.
 
 ## Needs
 
-Nothing.
+- **distribution or liquids:** `Autotiler.buildBlending` asks `blendsBuildPlan` 14 times for a belt's four directions.
+  Asking once for each and keeping the four answers took 2.3 ms off a phone's 400 belts when tried. Buildings use it too.
+- **world:** `Build.validPlaceIgnoreUnits` takes about 20 us for a belt, most of the rest of a plan's cost.
 
 ## Open problems
 
