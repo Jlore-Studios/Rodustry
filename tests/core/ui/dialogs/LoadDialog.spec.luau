@@ -44,7 +44,7 @@ return keep({}, {
 		savedialogs.content()
 		local system = FileSystem.current
 		FileSystem.current = FileSystem.memory()
-		local root = Fi.new("/tmp/abcMaps/saves")
+		local root = Fi.new("/tmp/abcSaved/saves")
 		write(root:child("a.msav"), "saved", "5")
 		write(root:child("b.msav"), "saved", "5")
 		write(root:child("c.msav"), "saved", "5", "rules", "{sector:serpulo-15}")
