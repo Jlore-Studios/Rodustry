@@ -66,8 +66,8 @@ function ContentLoader.copy(self: ContentLoader): ContentLoader
 	return result
 end
 
--- Creates all base types. Each holder's load() constructs its
--- type's content from the dump in upstream's order, which gives each its id; ContentData.finish then sets every value.
+-- Creates all base types. Each holder's load() constructs its type's content from the dump in upstream's order, which
+-- gives each its id; ContentData.finish then sets every value.
 -- (Required here, on first use: the content classes require Vars, which holds this loader.)
 function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Blocks = (require :: any)("../content/Blocks")

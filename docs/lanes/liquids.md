@@ -47,6 +47,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   - It took what these blocks stop at elsewhere: `Autotiler`'s slices, `BuildingComp.drawCracks`, `Block.findPlan` with
     `InputHandler.QueryEachable`, and `Vars.iconSmall`.
 
+- Slice 5 (`lane/liquids-04-techtree`): `SerpuloTechTree`, `ErekirTechTree`, `SectorPresets` and `SectorSubmissions`, which
+  no lane had. The dump holds their 375 nodes and 95 presets, so each `load()` has `ContentData` build its own part.
+  - `TechTrees.spec` builds both trees again with `TechTree`'s builders, given only what upstream's code gives them. That
+    showed a cost multiplier that wasn't rounded as a float.
+  - A node's objectives are `Objectives` now and its cost multipliers an `ObjectFloatMap`, shared by its tree. Both were
+    plain tables that the content check couldn't tell apart. The check compares `shownPlanets` with the dump itself.
+  - `TechNode` saves and reads what has been paid, and finds its name in the bundle. `getIcon` without an icon of its own
+    waits for `TextureRegionDrawable` (`lane/arc-07-actions`).
+
 ## Decisions
 
 - `SolidPumpBuild` has two warmups, as in Java: its own field hides `PumpBuild`'s. Its own is `warmupField`, as in every
@@ -58,9 +67,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
 
 ## Next
 
-1. `liquid-reactions`, the last liquids world pending: see its `pending`.
-2. The consumers' `build(Building, Table)`, on the ui lane's tables.
-3. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
+1. `game/Schematic` and `game/Schematics`, on `lane/saves-04-jsonio`'s `JsonIO`. Then `Loadouts` can read its text.
+2. `liquid-reactions`, the last liquids world pending: see its `pending`.
+3. The consumers' `build(Building, Table)`, on the ui lane's tables.
+4. The liquid bars' contents, on `Core.bundle` and the ui lane's `Bar`.
 
 ## Needs
 
