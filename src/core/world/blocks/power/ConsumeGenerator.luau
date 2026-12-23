@@ -1,28 +1,33 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ConsumeGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the output liquid's bar slot; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, the output liquid's bar slot and ConsumeGeneratorBuild; no rendering.
 
 -- A generator that just takes in certain items or liquids: each item burns for itemDuration
 -- ticks, and an output liquid, if any, is produced as it runs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ConsumeGeneratorBuild, upstream's inner class, comes with the buildings.
+--   - Rendering: ConsumeGeneratorBuild's drawLight.
 --   - UI: the output liquid's bar is stored by Block's addLiquidBar, its contents error,
 --     as every bar's do.
 -- init reads its consumers (the item and liquid filters) before Block's init runs, so it first
 -- puts each dumped consumer back in its class (Block.convertConsumers), as BaseTurret's init
 -- does for its coolant lookup.
 local Block = require("../../Block")
+local Building: any = require("../../../entities/Building")
 local ConsumeItemEfficiency = require("../../consumers/ConsumeItemEfficiency")
 local ConsumeItemFilter = require("../../consumers/ConsumeItemFilter")
 local ConsumeLiquidFilter = require("../../consumers/ConsumeLiquidFilter")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
 local PowerGenerator = require("./PowerGenerator")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -123,6 +128,111 @@ function ConsumeGenerator.setStats(self: ConsumeGenerator)
 			StatValues.liquid(self.outputLiquid.liquid, f32(self.outputLiquid.amount * 60), true)
 		)
 	end
+end
+
+-- Upstream's inner class ConsumeGeneratorBuild. Its field warmup shares its name with the
+-- method warmup(), so the field is warmupField.
+local ConsumeGeneratorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
+ConsumeGeneratorBuild.__index = ConsumeGeneratorBuild
+ConsumeGenerator.ConsumeGeneratorBuild = ConsumeGeneratorBuild
+
+function ConsumeGeneratorBuild.construct(self: any)
+	PowerGenerator.GeneratorBuild.construct(self)
+	self.warmupField = 0
+	self.totalTime = 0
+	self.efficiencyMultiplier = 1
+	self.itemDurationMultiplier = 1
+end
+
+function ConsumeGeneratorBuild.new(): any
+	local self = setmetatable(Building.new() :: any, ConsumeGeneratorBuild)
+	ConsumeGeneratorBuild.construct(self)
+	return self
+end
+
+function ConsumeGeneratorBuild.updateEfficiencyMultiplier(self: any)
+	local block = self.block
+	if block.filterItem ~= nil then
+		local m = block.filterItem:efficiencyMultiplier(self)
+		if m > 0 then
+			self.efficiencyMultiplier = m
+		end
+	elseif block.filterLiquid ~= nil then
+		local m = block.filterLiquid:efficiencyMultiplier(self)
+		if m > 0 then
+			self.efficiencyMultiplier = m
+		end
+	end
+end
+
+function ConsumeGeneratorBuild.updateTile(self: any)
+	local block = self.block
+	local valid = self.efficiency > 0
+
+	self.warmupField = Mathf.lerpDelta(self.warmupField, if valid then 1 else 0, block.warmupSpeed)
+
+	self.productionEfficiency = f32(self.efficiency * self.efficiencyMultiplier)
+	self.totalTime = f32(self.totalTime + f32(self.warmupField * Time.delta))
+
+	--randomly produce the effect
+	local range = block.generateEffectRange
+	if valid and Mathf.chanceDelta(block.effectChance) then
+		local ex = f32(self.x + Mathf.range(range))
+		block.generateEffect:at(ex, f32(self.y + Mathf.range(range)))
+	end
+
+	--make sure the multiplier doesn't change when there is nothing to consume while it's still running
+	if
+		block.filterItem ~= nil
+		and valid
+		and block.itemDurationMultipliers.size > 0
+		and block.filterItem:getConsumed(self) ~= nil
+	then
+		self.itemDurationMultiplier = block.itemDurationMultipliers:get(block.filterItem:getConsumed(self), 1)
+	end
+
+	--take in items periodically
+	if block.hasItems and valid and self.generateTime <= 0 then
+		self:consume()
+		local ex = f32(self.x + Mathf.range(range))
+		block.consumeEffect:at(ex, f32(self.y + Mathf.range(range)))
+		self.generateTime = 1
+	end
+
+	local output = block.outputLiquid
+	if output ~= nil then
+		local added = Num.min(
+			f32(f32(self.productionEfficiency * self:delta()) * output.amount),
+			f32(block.liquidCapacity - self.liquids:get(output.liquid))
+		)
+		self.liquids:add(output.liquid, added)
+		self:dumpLiquid(output.liquid)
+
+		if block.explodeOnFull and self.liquids:get(output.liquid) >= f32(block.liquidCapacity - f32(0.01)) then
+			self:kill()
+			Events.fire(EventType.GeneratorPressureExplodeEvent.new(self))
+		end
+	end
+
+	--generation time always goes down, but only at the end so consumeTriggerValid doesn't assume fake items
+	self.generateTime =
+		f32(self.generateTime - f32(self:delta() / f32(block.itemDuration * self.itemDurationMultiplier)))
+end
+
+function ConsumeGeneratorBuild.consumeTriggerValid(self: any): boolean
+	return self.generateTime > 0
+end
+
+function ConsumeGeneratorBuild.warmup(self: any): number
+	return self.warmupField
+end
+
+function ConsumeGeneratorBuild.totalProgress(self: any): number
+	return self.totalTime
+end
+
+function ConsumeGeneratorBuild.drawLight(_self: any)
+	error("ConsumeGenerator: not yet ported (rendering)", 2)
 end
 
 -- Whether x is a ConsumeGenerator: its class, or a superclass of its class, is ConsumeGenerator.

@@ -126,4 +126,13 @@ function BuildRotateEvent.new(build: any, unit: any, previous: number): BuildRot
 end
 EventType.BuildRotateEvent = BuildRotateEvent
 
+-- Called when a neoplasia (or other pressure-based block, from mods) reactor explodes due to pressure.
+local GeneratorPressureExplodeEvent = {}
+GeneratorPressureExplodeEvent.__index = GeneratorPressureExplodeEvent
+export type GeneratorPressureExplodeEvent = typeof(setmetatable({} :: { build: any }, GeneratorPressureExplodeEvent))
+function GeneratorPressureExplodeEvent.new(build: any): GeneratorPressureExplodeEvent
+	return table.freeze(setmetatable({ build = build }, GeneratorPressureExplodeEvent))
+end
+EventType.GeneratorPressureExplodeEvent = GeneratorPressureExplodeEvent
+
 return table.freeze(EventType)

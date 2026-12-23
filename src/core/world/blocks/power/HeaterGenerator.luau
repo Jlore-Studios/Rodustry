@@ -1,19 +1,19 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/HeaterGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot and the drawer; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, setStats, the heat bar slot, the drawer and HeaterGeneratorBuild; no bar contents.
 
 -- A consume generator that also puts out heat on its facing side, warming toward heatOutput
 -- while it runs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: HeaterGeneratorBuild, upstream's inner class (a HeatBlock), comes with
---     the buildings and the heat blocks.
---   - The drawer its constructor installs (a DrawMulti with a DrawHeatOutput).
---     UI: setBars' heat bar is stored under its name, its contents error.
+--   - UI: setBars' heat bar is stored under its name, its contents error.
+local Building: any = require("../../../entities/Building")
 local ConsumeGenerator = require("./ConsumeGenerator")
 local DrawDefault = require("../../draw/DrawDefault")
 local DrawHeatOutput = require("../../draw/DrawHeatOutput")
 local DrawMulti = require("../../draw/DrawMulti")
+local LAccess = require("../../../logic/LAccess")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -63,6 +63,59 @@ function HeaterGenerator.setBars(self: HeaterGenerator)
 	self:addBar("heat", function(_entity: any): any
 		return notPorted("UI")
 	end)
+end
+
+-- Upstream's inner class HeaterGeneratorBuild, a HeatBlock. Its field heat shares its name
+-- with the method heat(), so the field is heatField.
+local HeaterGeneratorBuild: any = setmetatable({}, ConsumeGenerator.ConsumeGeneratorBuild)
+HeaterGeneratorBuild.__index = HeaterGeneratorBuild
+HeaterGenerator.HeaterGeneratorBuild = HeaterGeneratorBuild
+
+function HeaterGeneratorBuild.construct(self: any)
+	ConsumeGenerator.ConsumeGeneratorBuild.construct(self)
+	self.heatField = 0
+end
+
+function HeaterGeneratorBuild.new(): any
+	local self = setmetatable(Building.new() :: any, HeaterGeneratorBuild)
+	HeaterGeneratorBuild.construct(self)
+	return self
+end
+
+function HeaterGeneratorBuild.updateTile(self: any)
+	ConsumeGenerator.ConsumeGeneratorBuild.updateTile(self)
+
+	--heat approaches target at the same speed regardless of efficiency
+	self.heatField = Mathf.approachDelta(
+		self.heatField,
+		f32(self.block.heatOutput * self.efficiency),
+		f32(self.block.warmupRate * self:delta())
+	)
+end
+
+function HeaterGeneratorBuild.heatFrac(self: any): number
+	return f32(self.heatField / self.block.heatOutput)
+end
+
+function HeaterGeneratorBuild.heat(self: any): number
+	return self.heatField
+end
+
+function HeaterGeneratorBuild.sense(self: any, sensor: any): any
+	if sensor == LAccess.heat then
+		return self.heatField
+	end
+	return Building.sense(self, sensor)
+end
+
+function HeaterGeneratorBuild.write(self: any, write: any)
+	ConsumeGenerator.ConsumeGeneratorBuild.write(self, write)
+	write:f(self.heatField)
+end
+
+function HeaterGeneratorBuild.read(self: any, read: any, revision: number)
+	ConsumeGenerator.ConsumeGeneratorBuild.read(self, read, revision)
+	self.heatField = read:f()
 end
 
 -- Whether x is a HeaterGenerator: its class, or a superclass of its class, is HeaterGenerator.

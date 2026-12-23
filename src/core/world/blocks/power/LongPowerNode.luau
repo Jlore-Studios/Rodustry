@@ -1,15 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/LongPowerNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data; no building or drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and LongPowerNodeBuild; no rendering.
 
 -- A power node with a far longer reach, drawn with its own beam and a glow that breathes
 -- while it holds a link; it draws no range ring.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: LongPowerNodeBuild, upstream's inner class, comes with the buildings.
---   - Rendering: load, which finds the beam regions in the atlas. The glow region stays
+--   - Rendering: load, which finds the beam regions in the atlas, and the building's draw. The glow region stays
 --     nil, as every block's regions do.
+local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerNode = require("./PowerNode")
 
@@ -41,6 +42,28 @@ function LongPowerNode.new(name: string): LongPowerNode
 end
 
 function LongPowerNode.load(_self: LongPowerNode)
+	notPorted("rendering")
+end
+
+-- Upstream's inner class LongPowerNodeBuild. Its field warmup shares its name with the method
+-- warmup(), so the field is warmupField.
+local LongPowerNodeBuild: any = setmetatable({}, PowerNode.PowerNodeBuild)
+LongPowerNodeBuild.__index = LongPowerNodeBuild
+LongPowerNode.LongPowerNodeBuild = LongPowerNodeBuild
+
+function LongPowerNodeBuild.new(): any
+	local self = setmetatable(Building.new() :: any, LongPowerNodeBuild)
+	self.warmupField = 0
+	return self
+end
+
+function LongPowerNodeBuild.updateTile(self: any)
+	PowerNode.PowerNodeBuild.updateTile(self)
+
+	self.warmupField = Mathf.lerpDelta(self.warmupField, if self.power.links.size > 0 then 1 else 0, f32(0.05))
+end
+
+function LongPowerNodeBuild.draw(_self: any)
 	notPorted("rendering")
 end
 
