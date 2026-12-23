@@ -74,6 +74,9 @@ local largeIcons = ObjectMap.new()
 local merged: { [any]: any } = {}
 
 local Fonts = {
+	-- Private upstream: the icon of a content or an interface sprite, as text, by its name. For the specs.
+	stringIcons = stringIcons,
+
 	def = nil :: any,
 	outline = nil :: any,
 	icon = nil :: any,
@@ -357,6 +360,16 @@ function Fonts.loadContentIconsHeadless()
 	end
 
 	loadTeamIcons()
+end
+
+-- The port's: the maps of the icons it knows, for tests/globals.luau to watch and put back.
+function Fonts.maps(): { [string]: any }
+	return {
+		unicodeIcons = unicodeIcons,
+		unicodeToName = unicodeToName,
+		stringIcons = stringIcons,
+		largeIcons = largeIcons,
+	}
 end
 
 -- The port's: forgets every icon, as a new run of the game has none. A test puts things back with it.

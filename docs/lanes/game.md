@@ -30,6 +30,14 @@ See [LANES.md](../LANES.md).
 - Slice 7 (`lane/game-07-tower-defense`, on top of slice 6): Tower Defense, beside Hex PvP and with its events. Both
   modes' rules start from `ModeRules`.
 
+- Slice 8 (`lane/game-08-players`, on top of slice 7): both modes on upstream's server with real `Player`s, through
+  `ModeServer`.
+
+**On a server with `NetServer`**: `ModeServer.new(mode)` once, then its `start(which?)` for each round, and `stop()`. It joins
+and leaves players, adds Tower Defense's guard to the admins, and reloads the world as upstream does (`WorldReloader`).
+Don't call `mode:start` there: a new world drops every player from the game until their client confirms it, and in PvP
+upstream would then give out teams by size, not the mode's (`teamOf`). What follows is for a host without `NetServer`.
+
 **Hex PvP, for whoever hosts it** (`api`, and `ui` for the server): make one `HexPvp.new(logic, config?)`. Call
 `start(seed?)` for each round, `join(player)` and `leave(player)` as players come and go, and `stop()` to take it off the
 game. It follows the game's updates by itself. It fires `ModeEvents.RoundStartEvent`, `HexCaptureEvent`,
@@ -130,12 +138,16 @@ a stronger test. The others change nothing a round shows, such as a core's rotat
 **Mutation check (slice 7):** 290 one-token mutants of the slice's modules but the configs and maps. What survives changes
 nothing a round shows: where a clock starts, or `<` against `<=` on a distance.
 
+**Slice 8** took each statement of `ModeServer` out in turn, and each condition of `teamOf`: a test fails for every one.
+
 A mutation script must count a timed-out run apart from a failed one, and check that the unchanged specs pass first.
 This lane's first run of slice 2 did neither, and took timeouts for caught mutants.
 
 ## Next
 
-1. What Needs lists, as each lands. Both modes are done but for a round with real `Player`s.
+1. The campaign's dialogs (docs/LANES.md): PlanetDialog, ResearchDialog, SectorSelectDialog, LaunchLoadoutDialog,
+   LoadoutDialog, CampaignRulesDialog and CampaignCompleteDialog.
+2. What Needs lists, as each lands. WorldLabel has: hold where a marker's label goes, and its size, to Java.
 
 ## Needs
 
@@ -143,10 +155,8 @@ This lane's first run of slice 2 did neither, and took timeouts for caught mutan
   chunk of a save); `Saves.saveSector` (`Logic.sectorCapture` on a client).
 - `maps`: the planets' generators (`tellGenerator`, above), and `Sector.saveInfo` and `loadInfo`, which
   `SectorInfo.prepare` and `Universe.runTurn` call.
-- `entities`: `Player` (`lane/entities-06-player`). Hex PvP's specs have a stand-in with its `uuid`, `setTeam` and
-  `clearUnit`, and Tower Defense's units a stand-in `getPlayer`. Run a round of each with real ones when it is in.
 - `ui`: the game over screen (`Logic.gameOver`).
-- `view` and `ui`: WorldLabel (a marker's text) and `Vars.renderer.lights` (its light). `systems`: a logic display's or a
+- `view` and `ui`: `Vars.renderer.lights` (a marker's light). `systems`: a logic display's or a
   canvas's texture (a TextureMarker).
 
 ## Open problems

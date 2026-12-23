@@ -193,9 +193,8 @@ spec["each filter has Java's fields, flags and options"] = function()
 			local option = options[i]
 			local label = `{case.filter}.options[{i}]`
 			if want.kind == "" then
-				assert.errors(function()
-					option:build(nil)
-				end, "not yet ported (UI)")
+				-- upstream's anonymous option, a button (FilterOptions.spec)
+				assert.truthy(option.build ~= FilterOption.build, label)
 				continue
 			end
 			assert.equal(getmetatable(option), (FilterOption :: any)[want.kind], `{label} kind`)
@@ -407,17 +406,6 @@ spec["a filter copies, and draws a new seed"] = function()
 	filter:randomize()
 	Mathf.rand:setSeed(1)
 	assert.equal(filter.seed, Mathf.rand:nextInt(1000000000))
-end
-
-spec["what the filters can't do yet says so"] = function()
-	withContent()
-	assert.errors(function()
-		FilterOption.SliderOption
-			.new("scale", function(): number
-				return 0
-			end, function() end, 0, 1)
-			:build(nil)
-	end, "not yet ported (UI)")
 end
 
 spec["an input, a slider and LogicFilter's limit start as Java's"] = function()

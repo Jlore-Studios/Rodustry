@@ -403,6 +403,21 @@ return pathworlds.tests({
 		assert.truthy(universe:getLastLoadout() == generator.defaultLoadout)
 		assert.equal(universe:getLastLoadout().tiles, Loadouts.basicShard.tiles)
 		assert.truthy(loadout == schem)
+		-- each planet's own: its generator's class says which
+		for name, expected in
+			{
+				serpulo = Loadouts.basicShard,
+				erekir = Loadouts.basicBastion,
+				tantros = Loadouts.basicShard,
+				gier = Loadouts.basicNucleus,
+			}
+		do
+			universe:clearLoadoutInfo()
+			local of = planetNamed(name)
+			assert.truthy(expected ~= nil and of.generator ~= nil, name)
+			Vars.state.rules.sector = { planet = of }
+			assert.truthy(rawequal(universe:getLastLoadout(), expected), name)
+		end
 	end),
 
 	["it turns on the second, the turn and the minute"] = campaign(function(universe)

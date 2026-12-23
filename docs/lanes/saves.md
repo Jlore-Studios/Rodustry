@@ -65,16 +65,26 @@ See [LANES.md](../LANES.md). The production lane's session took this lane over o
   - An image shows as one that couldn't be packed until the mod lane's `DataImagePacker` gives it a region
     (`dp-<name>`). `MapImagesView` keeps that prefix itself till then.
 
+- `NetworkIO`, whole, with `Host`: the world a server sends and a client loads, and what a server says of itself.
+  `VectorsSavesWorlds.java` writes `save-worlds.json`: 24 worlds sent, loaded, saved and sent again; 40 cut short; 40
+  servers and 160 damaged answers. For other lanes:
+  - `NetworkIO.writeServerData()` returns a `ByteBuffer` for a host's own server list, and `readServerData(ping, address,
+    buffer)` a `Host`, for `ui`'s `JoinDialog`. What carries the bytes is the host's.
+  - A spec that saves a sector's world needs `Core.settings`, with `settings:setJson(JsonIO.json)`, as `Vars` does.
+- `MapEditor`, whole: `beginEdit(map)`, `beginEdit(pixmap)` and `createMap` (`MapEditorFiles.spec`).
+- `EditorRenderer` and `EditorSpriteCache`, whole. `VectorsSavesRender.java` plays two maps on the view lane's OpenGL that
+  only notes what it is told (`VectorsRenderers`), and `EditorRenderer.spec` compares each step, each kept list and the
+  projection it is seen through. `draw(x, y, width, height)` leaves the camera's size and matrix changed, as upstream's does.
+  `editing.within(fn, true)` is for a spec that has its own `Core.atlas` and `Core.batch`.
+
 ## Next
 
 `SaveVersion` and every version, `SaveIO`, `MapIO`, `SaveMeta`, `Map`, `Maps` and `game/Saves` are the `production`
-lane's now, on `lane/production-06-saves`. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and
-`MapObjectivesCanvas` are the `defense` lane's.
+lane's. `Schematic` and `Schematics` went to `liquids`. The editor's dialogs and `MapObjectivesCanvas` are the `defense`
+lane's.
 
-1. `lane/saves-07-worlds`, on top of `lane/production-06-saves`: what `MapEditor` lacks (`beginEdit(map)`,
-   `beginEdit(pixmap)`, `createMap`), `NetworkIO`'s worlds and `EditorRenderer.draw`.
-2. Once that is in `main`, M4's last check with `production`: every built-in map loads, and a save round-trips byte for
-   byte.
+M4's last check is done ([production.md](production.md), slice 8). Left: `LegacyIO.readServers`, once `ui` has
+`JoinDialog.Server`.
 
 ## Needs
 

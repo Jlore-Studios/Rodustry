@@ -223,6 +223,13 @@ function TowerDefense.admit(_self: TowerDefense, player: any): any
 	return team
 end
 
+-- A player's team now: everyone's while a round is on, and derelict otherwise.
+function TowerDefense.teamOf(self: TowerDefense, player: any): any
+	return if self.running and table.find(self.players, player) ~= nil
+		then vars().state.rules.defaultTeam
+		else Team.derelict
+end
+
 -- A player connects. Returns the team, which is everyone's. Between rounds they spectate.
 function TowerDefense.join(self: TowerDefense, player: any): any
 	if table.find(self.players, player) ~= nil then

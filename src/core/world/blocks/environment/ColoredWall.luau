@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/ColoredWall.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the UI.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- A static wall whose color each tile holds (in its extra data), set in the editor.
 --
 -- The translation: a config that is an Integer in Java is a whole number here.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's color picker
--- (buildEditorConfig).
 local Color = require("../../../arc/graphics/Color")
+local ColoredFloor = require("./ColoredFloor")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Integer = require("../../../java/Integer")
 local StaticWall = require("./StaticWall")
@@ -18,10 +16,6 @@ local ColoredWall = setmetatable({}, StaticWall)
 ColoredWall.__index = ColoredWall
 
 export type ColoredWall = any
-
-local function notPorted(what: string): never
-	error(`ColoredWall: not yet ported ({what})`, 3)
-end
 
 -- If the alpha value of the color is set to this value, different colors are ignored and no border is drawn.
 ColoredWall.flagIgnoreDifferentColor = 1
@@ -54,8 +48,8 @@ function ColoredWall.getConfig(_self: ColoredWall, tile: any): any
 	return tile.extraData
 end
 
-function ColoredWall.buildEditorConfig(_self: ColoredWall, _table: any)
-	notPorted("UI")
+function ColoredWall.buildEditorConfig(self: ColoredWall, table_: any)
+	ColoredFloor.showColorEdit(table_, self)
 end
 
 function ColoredWall.drawBase(self: ColoredWall, tile: any)
