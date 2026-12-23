@@ -25,6 +25,7 @@ local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
 local BufferedItemBridge = require("../../../../../src/core/world/blocks/distribution/BufferedItemBridge")
 local BuildingCacheLayer = require("../../../../../src/core/graphics/BuildingCacheLayer")
 local ContentData = require("../../../../../src/core/content/ContentData")
+local ContentType: any = require("../../../../../src/core/ctype/ContentType")
 local ControlBlock = require("../../../../../src/core/world/blocks/ControlBlock")
 local Conveyor = require("../../../../../src/core/world/blocks/distribution/Conveyor")
 local Core = require("../../../../../src/core/arc/Core")
@@ -898,7 +899,9 @@ return {
 		assert.equal(driver.minDistribute, 10)
 		assert.equal(driver.knockback, f32(4))
 		assert.equal(driver.reload, f32(100))
-		assert.equal(driver.bullet, nil, "the bolt waits (MassDriver's header); a content build's is its bolt below")
+		local ownBolt = driver.bullet
+		assert.truthy(MassDriverBolt.instanceOf(ownBolt), "its own bolt")
+		assert.truthy(rawequal(Vars.content:getBy(ContentType.bullet):peek(), ownBolt), "which is content")
 		assert.equal(driver.bulletSpeed, f32(5.5))
 		assert.equal(driver.bulletLifetime, f32(200))
 		assert.truthy(rawequal(driver.shootEffect, Fx.shootBig2))
@@ -919,7 +922,7 @@ return {
 		drawn.withAtlas({ "driverish-base" }, function()
 			driver:load()
 		end)
-		driver.bullet = nil
+		driver.bullet = ownBolt
 		assert.equal({ driver.baseRegion.name, bolt.loads }, { "driverish-base", 1 })
 		driver:setStats()
 		assert.equal(driver.stats.useCategories, true, "setStats runs")
@@ -1151,8 +1154,26 @@ return {
 		end
 		assert.equal(seen, 13, "every Java distribution case replayed")
 
-		-- Junction's second itemCapacity value and the driver's reload value are StatValues:
-		-- calling one waits for the UI tables, as every StatValue's display does.
+		-- Junction's second itemCapacity value and the driver's reload value are texts, which StatTexts.spec holds to
+		-- Java's for the game's own blocks.
+		local function textOf(value: any): string
+			local text = nil
+			local anyCore: any = Core
+			local bundle = anyCore.bundle
+			anyCore.bundle = {
+				get = function(_self: any, key: string): string
+					return `<{key}>`
+				end,
+			}
+			local ok, err = pcall(value, {
+				add = function(_self: any, added: string)
+					text = added
+				end,
+			})
+			anyCore.bundle = bundle
+			assert.truthy(ok, tostring(err))
+			return text :: any
+		end
 		local function statValues(block: any, statName: string): any
 			for _, entry in block.stats:toMap():entries() do
 				for _, inner in entry.value:entries() do
@@ -1165,13 +1186,9 @@ return {
 		end
 		local junctionValues = statValues(junction, "itemCapacity")
 		assert.equal(junctionValues.size, 2, "Block's number, then Junction's per-side value")
-		assert.errors(function()
-			junctionValues:get(1)({})
-		end, "not yet ported (UI)", "Junction's itemCapacity value")
+		assert.equal(textOf(junctionValues:get(1)), `{junction.capacity} <unit.items> <unit.perside>`)
 		local reloadValues = statValues(driver, "reload")
 		assert.equal(reloadValues.size, 1)
-		assert.errors(function()
-			reloadValues:get(0)({})
-		end, "not yet ported (UI)", "the driver's reload value")
+		assert.equal(textOf(reloadValues:get(0)), "0.6<unit.persecond> ~ 6 <unit.itemssecond>")
 	end,
 }
