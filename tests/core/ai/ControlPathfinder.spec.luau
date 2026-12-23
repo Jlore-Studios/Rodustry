@@ -252,12 +252,15 @@ local function walk(w: any)
 			elseif kind == "die" then
 				active[event[3] + 1] = false
 				units[event[3] + 1].added = false
-			elseif kind == "check" then
+			elseif kind == "check" or kind == "look" then
 				path:run()
 				path.lastInvalidCheck = -math.huge
 				path:run()
 				path.lastInvalidCheck = math.huge
-				path:run()
+				-- After a look, what it found is still to be calculated again.
+				if kind == "check" then
+					path:run()
+				end
 				snapshot(`the check at {n}`)
 			else
 				error(kind)
@@ -293,6 +296,18 @@ local function walk(w: any)
 			end
 			assert.equal(#results, at)
 		end)
+		local parts = 0
+		path.fields:eachValue(function(field: any)
+			parts += field.fields.size
+		end)
+		assert.equal({
+			path.unitRequests.size,
+			path.threadPathRequests.size,
+			path.fieldList.size,
+			path.fields.size,
+			parts,
+			path.invalidRequests.size,
+		}, w.counts[t], `{w.name}, the requests, fields and clusters after tick {n}`)
 		if n == 10 or n == 58 or t == #w.ticks then
 			snapshot(`tick {n}`)
 		end
@@ -323,6 +338,38 @@ return tests({
 
 	["units find and follow Java's paths over the limited world"] = function()
 		walk(worlds[3])
+	end,
+
+	["units find and follow Java's paths over the river world"] = function()
+		walk(worlds[4])
+	end,
+
+	["a broken path waits for its field to finish before it is calculated again"] = function()
+		local path = load(worlds[1])
+		PathClock.maxSteps = 20
+		local unit = newUnit(worlds[1].units[1])
+		path:getPathPosition(unit, unit.dest)
+		path:run()
+		local request = path.unitRequests:get(unit)
+		local field = path.fieldList:get(0)
+		assert.equal(field.frontier:isEmpty(), false)
+		local function look()
+			path.invalidRequests:add(request)
+			path.lastInvalidCheck = -math.huge
+			path:run()
+			path.lastInvalidCheck = math.huge
+		end
+		look()
+		assert.equal({ path.invalidRequests.size, path.fields.size, path.fieldList.size }, { 1, 1, 1 })
+		assert.equal(request.oldCache, nil)
+		PathClock.maxSteps = -1
+		path:run()
+		assert.equal(field.frontier:isEmpty(), true)
+		look()
+		assert.equal({ path.invalidRequests.size, path.fields.size, path.fieldList.size }, { 0, 0, 0 })
+		assert.equal(request.oldCache == field, true)
+		path:run()
+		assert.equal(path.fields.size, 1)
 	end,
 
 	["rays hit what Java's hit"] = function()
