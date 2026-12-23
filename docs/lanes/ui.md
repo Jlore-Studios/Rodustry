@@ -356,8 +356,8 @@ See [LANES.md](../LANES.md).
     a point, and upstream's phones have 1.5 units to a point, so a dialog was half again too large: a custom game's Play
     button was below the screen. `HostGraphics.phoneScale` is 2/3, or less where Roblox's top bar leaves under 500 units
     of height, but at least 1/2. `Interface` multiplies the UI Scaling setting by it, so 100% is what fits.
-  - A small icon in a text has its font's shadow (`Letters.down`, `ScreenSprite.shade`). One in the outlined font has no
-    border yet, which upstream's has.
+  - A small icon in a text has its font's shadow (`Letters.down`, `ScreenSprite.shade`), and one in the outlined font its
+    border: the icon again on eight sides (`ScreenSprite.rim`).
   - The play tool's phone is 844 by 390 points with Roblox's top bar of 58, and its touches are from below the bar, as
     Roblox's are thought to be. `PHONE=1` chooses it, and `answer(text)` answers a phone's prompt.
   - Pictures before this slice have a dark strip on the right. That is upstream's own strip for a notch
@@ -393,10 +393,9 @@ list what only Studio can show.
 
 The coordinator shared the menus out. This lane still has:
 
-1. The border of small icons in outlined texts, which upstream's have.
-2. More playing with `tools/play`: Developer Options, and a language kept after a restart.
-3. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
-4. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
+1. More playing with `tools/play`: Developer Options, and a language kept after a restart.
+2. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
+3. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as

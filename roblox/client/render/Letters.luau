@@ -62,6 +62,12 @@ function Letters.new(look: Backend.Look): Letter
 	return letter
 end
 
+-- How wide a character's border is in a box that is height pixels high.
+function Letters.border(look: Backend.Look, height: number): number
+	local parameter = look.font.parameter
+	return parameter.borderWidth * height / look.font.face.boxHeight(parameter.size)
+end
+
 -- How far below a character its font has the shadow, in a box that is height pixels high. 0 without one.
 function Letters.down(look: Backend.Look, height: number): number
 	local parameter = look.font.parameter
@@ -80,7 +86,7 @@ function Letters.fit(letter: Letter, look: Backend.Look, height: number): number
 	local size = parameter.size * face.line * scale
 	letter.text.TextSize = size
 	if letter.border ~= nil then
-		letter.border.Thickness = parameter.borderWidth * scale
+		letter.border.Thickness = Letters.border(look, height)
 	end
 	if letter.shadow == nil then
 		return 0

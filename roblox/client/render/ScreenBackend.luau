@@ -32,6 +32,8 @@ type ScreenSprite = {
 	image: ImageLabel?,
 	-- An icon's shadow, which holds the icon as a letter's holds the letter.
 	shade: ImageLabel?,
+	-- An icon's border: the icon again on every side of it, behind it. All are in a frame.
+	rim: { ImageLabel }?,
 	asset: Assets.Asset?,
 	letter: Letters.Letter?,
 	-- What a cut character is in, which clips it.
@@ -112,6 +114,10 @@ end
 
 local plain = Letters.plain
 
+local NONE: { ImageLabel } = {}
+-- Where an icon's border has it again, in border widths.
+local SIDES = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { -0.7, -0.7 }, { 0.7, -0.7 }, { -0.7, 0.7 }, { 0.7, 0.7 } }
+
 local function glyph(self: ScreenBackend, sprite: ScreenSprite)
 	local look = sprite.look
 	-- An icon is a sprite of its own.
@@ -128,7 +134,20 @@ local function glyph(self: ScreenBackend, sprite: ScreenSprite)
 			image.BackgroundColor3 = MISSING
 		end
 		sprite.image, sprite.object = image, image
-		if sprite.asset ~= nil and look.font.parameter.shadowOffsetY ~= 0 then
+		if sprite.asset ~= nil and look.font.parameter.borderWidth > 0 then
+			local frame = Instance.new("Frame")
+			plain(frame)
+			local rim = {}
+			image.Visible, image.ZIndex = true, 2
+			image.Size = UDim2.fromScale(1, 1)
+			for i = 1, #SIDES do
+				rim[i] = image:Clone()
+				rim[i].ZIndex = 1
+				rim[i].Parent = frame
+			end
+			image.Parent = frame
+			sprite.rim, sprite.object = rim, frame
+		elseif sprite.asset ~= nil and look.font.parameter.shadowOffsetY ~= 0 then
 			local shade = image:Clone()
 			image.Visible = true
 			image.Size = UDim2.fromScale(1, 1)
@@ -149,6 +168,7 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		object = nil :: any,
 		image = nil,
 		shade = nil,
+		rim = nil,
 		asset = nil,
 		letter = nil,
 		window = nil,
@@ -259,6 +279,10 @@ function ScreenBackend.setColor(
 			sprite.shade.ImageColor3 = Letters.tinted(around, color)
 			sprite.shade.ImageTransparency = 1 - alpha * around.a
 		end
+		for _, side in ipairs(sprite.rim or NONE) do
+			side.ImageColor3 = Letters.tinted(sprite.look.font.parameter.borderColor, color)
+			side.ImageTransparency = clear
+		end
 	elseif sprite.look.kind ~= "triangle" then
 		if sprite.look.kind == "rect" then
 			sprite.object.BackgroundColor3 = color
@@ -353,6 +377,14 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 			local icon = sprite.image :: ImageLabel
 			icon.Position = UDim2.fromOffset(0, -down)
 		end
+		if sprite.rim ~= nil then
+			-- A border isn't cut with its icon, so there is none where a scissor cuts.
+			local cut = sprite.cutLeft > 0 or bottomCut > 0 or sprite.cutRight > 0 or topCut > 0
+			local far = if cut then 0 else Letters.border(sprite.look, height)
+			for i, side in sprite.rim do
+				side.Position = UDim2.fromOffset(math.round(SIDES[i][1] * far), math.round(SIDES[i][2] * far))
+			end
+		end
 	end
 	if letter == nil and sprite.look.kind == "glyph" and height > width and width > 0 then
 		-- An icon among a text's letters is as high as it is wide, in the middle of the line.
@@ -363,6 +395,9 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 	end
 	region(sprite, sprite.image, bottomCut, topCut)
 	region(sprite, sprite.shade, bottomCut, topCut)
+	for _, side in ipairs(sprite.rim or NONE) do
+		region(sprite, side, bottomCut, topCut)
+	end
 	-- Down from the bottom edge.
 	local x, y = sprite.x, -sprite.y
 	if sprite.rotation ~= 0 then
