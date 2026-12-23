@@ -62,7 +62,7 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - Tests: making the content went from 0.32 s to 0.13 s (the suite does it about 500 times), a content dump is parsed
      once per process, and the content check no longer writes out classes for messages nobody reads. The largest single
      cost was `require` on first use: 8.4 million calls, 30% of the suite's time. `ContentData.module` and some 35 more
-     hot places now keep the module (CLAUDE.md, rule 3). About 780 are left as they were, none above 0.1 s a suite.
+     hot places now keep the module (CLAUDE.md, rule 3). The other 780 or so are left as they were: together they cost a few seconds a suite.
    - To find the next one, time it: a copy of the tree where every `require` inside a function is counted and timed by
      file and line showed this in one run, where reading the code pointed at the wrong lines twice.
    - Java: `tools/upstream-test.gradle` runs the vector classes in as many JVMs at once as there are cores, and the
@@ -76,7 +76,7 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 1. **One job for the five short ones** (format, lint, types, build, tracker), as steps that each run even if another
    failed (`if: success() || failure()`). A run then takes 4 runners instead of 8, so twice as many runs fit at once, and
-   one job of about 25 s replaces about 60 s of machine time. `main`'s branch protection names the jobs, so its list of
+   one checkout and setup replaces five (the five jobs add up to about 60 s; I expect one to take about half that). `main`'s branch protection names the jobs, so its list of
    required checks changes with it: a person has to do that.
 2. **Don't run Java again on inputs it has already passed.** What `content` writes depends only on `tools/extract/**`,
    `tools/upstream*`, `data/upstream/sprites.json` and upstream's pin, and what it checks is `data/upstream/**`. Save an
