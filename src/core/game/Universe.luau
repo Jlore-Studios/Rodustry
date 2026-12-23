@@ -328,7 +328,7 @@ function Universe.runTurn(self: Universe)
 							planet.campaignRules:apply(planet, state.rules)
 							-- update rules in multiplayer
 							if net:server() then
-								notPorted("Call.setRules")
+								(require :: any)("../gen/Call").setRules(state.rules)
 							end
 						else
 							info.winWave = waveMax

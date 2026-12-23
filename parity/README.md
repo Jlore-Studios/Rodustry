@@ -61,7 +61,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   spawn, walls, vents.
 - `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
-  `type`, and `loadout` items by name.
+  `type`, `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
 - `blocks`: placed while the map loads. Then, once every one is there, each gets its `config`, `items`, `liquids`, `ammo`
   (items by name, handed over one by one), `power` (its status, 0 to 1), `health`, and `set`, fields of the building.
 - `cores`: `{"team", "items"}`, what a team's core holds after `logic.play()`, in place of the loadout.
@@ -81,6 +81,9 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `ticks`: how many updates to run. `sample`: a digest every this many, and one at tick 0, after `logic.play()`.
 - `metrics`: what each digest holds.
   - Numbers: `wave`, `wavetime`, `enemies`, `updateId`, `gameOver`, `time`, `units`, `buildings`, `bullets`.
+  - `game`: how the game stands. `over` is each game over, the winner and the update it came in; then `tick`, the rules a
+    win changes (`waves`, `attackMode`), `GameStats`' counts, and the cooldown of each of the rules' weather entries.
+  - `plans`: what each team has queued to be rebuilt, in order.
   - `rand`: the state of `Mathf.rand`. It agrees only when both sides drew the same numbers in the same order, so it
     finds a slip long before anything else shows it. Give it to every scenario.
   - `cores`: each team's core items.
@@ -103,8 +106,8 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
   `logic.update()`, `asyncCore.end()`. The delta is 1 tick.
 - The clock moves a sixtieth of a second a frame and stands still within one. The port's is `Time.millis()`.
 - Upstream's threads run between frames, to completion: the pathfinder's loop once a frame, the control pathfinder's
-  every second frame, the fog's when it has work. In the port the pathfinders do this themselves at the end of the
-  game's update (`PathClock`), and `Host.frame` calls `FogControl.run()`, one turn of the fog's threads.
+  every second frame, the fog's when it has work. In the port they do this themselves at the end of the game's update
+  (`PathClock`, `FogControl.run`).
 - A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
   from 0, and the entity pools empty.
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
