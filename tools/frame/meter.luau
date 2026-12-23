@@ -8,6 +8,8 @@
 -- (bench/Profiler): it says where to look, and the stages say whether something is faster.
 local process = require("@lune/process") :: any
 
+local Groups = require("../../src/core/gen/Groups") :: any
+local kinds = require("../bases/kinds")
 local Profiler = require("../../bench/Profiler")
 
 local meter = {}
@@ -16,6 +18,8 @@ local meter = {}
 meter.STAGES = {
 	"HostApplication.frame",
 	"Logic.update",
+	"EntityGroup.update",
+	"PowerGraph.update",
 	"NetClient.update",
 	"Control.update",
 	"Stage.game",
@@ -117,7 +121,14 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 		profiler:start()
 	end
 	listening = frames
-	play(count)
+	local found = nil
+	if process.env.BY == "kind" then
+		found = kinds.measure(Groups.build, function()
+			play(count)
+		end)
+	else
+		play(count)
+	end
 	listening = nil
 	if profiler ~= nil then
 		profiler:stop()
@@ -147,6 +158,9 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 				drawn.sprites // count
 			)
 		)
+	end
+	if found ~= nil then
+		kinds.print(found, count, 32)
 	end
 	if profiler ~= nil then
 		local unit = if meter.memory then 1 else 1000

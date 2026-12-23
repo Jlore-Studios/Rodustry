@@ -164,6 +164,12 @@ another part of their image and 121 sized and placed.
    - `Teams.updateTeamStats` and `FarUnits` ask less of teams and units that have nothing: some 0.1 ms each.
    - Tried and left out: a short way in `SpriteFrame.quad` for upright letters (no gain), and the units' tree built only when
      somebody asks for it (the minimap asks in half of the frames, so 0.2 ms at most).
+9. `lane/speed-11-rings`: a ring whose line is wider than its radius, as each hit's begins, is one circle (`SpriteFrame`'s
+   `dotAt`). Its 11 sides cross themselves, and each was four wedges: 44 parts for a dot of 5 to 8 pixels. Parts moved a frame
+   went from 866 to 823, wedges given a size from 24 to 11. **In Lune this gains no time**: five pairs in turn gave a median of
+   14.70 ms before and 14.77 after. What Roblox itself saves can only be measured in Studio. 3 pixels of 379,000 differ in two of the three pictures, by 20 of 255 at most.
+   - Only a ring that goes all of the way around, in one solid color. A larger one is one rectangle a side, as before.
+   - Tried and left out: one indicator for all enemies in the same direction, to a quarter of a degree. It saved 8 of 42.
 
 ## Where a client differs from upstream
 
@@ -186,16 +192,19 @@ another part of their image and 121 sized and placed.
 
 ## What is there to gain
 
-- **Rings and indicators.** Of the some 1,150 commands of a drawn world, 255 are plain quads. 60 are the ring of
-  `hitBulletColor`: 13 trapezoids each, of which each is a rectangle and up to two wedges, told a new size as the ring grows. 78 are
-  the indicators around the player, one for each enemy out of view, many of them in the same place.
-
-Of the functions, the profile is flat: no function has more than 2 ms of its own, few more than 0.8. Of 22 ms a frame here (20 frames a second),
+The profile is flat: no function has more than 2 ms of its own, few more than 0.8. Of 22 ms a frame here (20 frames a second),
 `Logic.update` is 7, `Renderer.update` 4, `WorldView.show` 3.8, the interface 3 and the rest 2.5.
 
 - Turrets without a target could wait for the frame that doesn't draw, as units do: some 0.3 ms. They would find a target a frame
   later, so what they shoot on this client would too.
-- `QuadTree.intersect`, for what turrets look for, 0.7 ms.
+- **By kind of frame**, 60 frames in each of three runs: one that draws the world takes about 14.5 ms, one that draws the
+  interface 15.5, both 24, neither 9.5 (only 5 of 60, so a rough figure). The simulation runs in all of them. By these, the world
+  in every third frame, not every second, would save some 0.8 ms of 14.7, and what moves by itself would step more coarsely.
+- `QuadTree.intersect`, 0.8 ms with the functions timed. Most of it is needed. The 1,380 calls for a unit's hitbox could be done
+  in place, as for buildings (`tileSize`), for an estimated 0.1 to 0.2 ms.
+- The interface as a drawn list: no frame is the same as the last. Of 623 commands some 420 are, but the first that differs is the
+  14th: the minimap's 121 units, which do move, come before nearly all else. To skip the rest its order and overlaps would have to
+  be kept, for 0.5 ms at best.
 - The interface could have 15 frames a second in place of 30 while nobody touches it (`Screen`'s STANDS). That gains only above 30
   frames a second, some 2 ms a frame at 60, and its bars would move in coarser steps.
 - What a draw command costs, about 14 microseconds from `UnitType.draw` to `PartBackend`, is spread over many functions.

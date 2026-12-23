@@ -262,6 +262,14 @@ export of Mindustry's is a `state` too: only its campaign is read. Nothing else 
 time, and after `sectorCaptured`, `sectorLost` and `sectorStarted`. As with `save()`, a world made of it goes on from the
 same place but isn't the same to the bit.
 
+**What it weighs.** Hardly more than its sectors' maps, however much is built there. 10 of Serpulo's sectors with 1,500 buildings
+in each are 0.33 MB, and 0.43 MB as the Base64 text that a data store takes, a tenth of the 4 MB that one key holds. 26 sectors
+are 1.2 MB, and 1.6 MB as text. The 1,500 buildings are some 3 to 7 KB of a sector's 30, for the whole save is compressed.
+`saveCampaign()` takes a moment in which nothing else runs, longer for a large map and a little longer with each sector kept: with
+10 sectors 0.1 to 0.2 seconds on maps up to 432 tiles wide, and with 26 half a second or more on the largest, 512 to 600 wide. So
+save every few minutes, not every few seconds. This was measured with Lune (`lune run tools/weight`), its modules compiled as a
+Roblox server does it, and not on a Roblox server, where a busy one takes longer.
+
 ## Maps and saves
 
 Mindustry's maps and saves are one format, `.msav`, and the API takes and gives a file as a buffer of its bytes.
@@ -825,6 +833,20 @@ local server = Server.start({
   while a world is being made the `state` that you gave, or nil for a new campaign. So a server can start with an empty campaign
   and get its host's as they come, and what you keep for them is never the empty one. If the given one can't be made,
   `nextRound` returns `false`, and the server plays its last world, and its own campaign, as before.
+- **If you keep the campaign yourself**, without `store`, call `saveCampaign()` every few minutes, as the owner leaves, and as the
+  server closes, and keep what isn't nil. While a launch loads it is the campaign from before the launch. As the server closes,
+  call `server:status()` first, which waits until the sector is there, so that the launch isn't lost:
+
+  ```lua
+  game:BindToClose(function()
+  	server:status()
+  	local state = server:saveCampaign()
+  	if state ~= nil then
+  		keep(state) -- yours: a data store, say
+  	end
+  	server:stop("The server is closing.")
+  end)
+  ```
 
 What players write goes through the text filter as everywhere: the name that an owner gives a sector, and the texts in the blocks
 that a launch brings. One that isn't taken is left out, and the launch goes.

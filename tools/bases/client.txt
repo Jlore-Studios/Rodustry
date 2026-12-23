@@ -1,0 +1,9 @@
+-- For tools/play: a player who has just landed in a sector with a large base, and stands at their core. tools/bases/client.sh
+-- runs it, from the menu, since join() waits for more frames than a slow client has to.
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+pass(8)
+print("buildings updated", Groups.build:size(), "units", Groups.unit:size(), "delta", module("arc/util/Time").delta)
+measure("the base", 40)
