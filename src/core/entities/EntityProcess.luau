@@ -1,6 +1,5 @@
 --!strict
 --!native
---!native
 -- Rodustry: original file (GPL-3.0).
 -- Assembles entity classes from their components, as upstream's annotation processor does when Mindustry is built
 -- (annotations/src/main/java/mindustry/annotations/entity/EntityProcess.java; docs/ENTITY_COMPONENTS.md has the

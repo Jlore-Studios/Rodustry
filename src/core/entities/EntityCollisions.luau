@@ -60,7 +60,9 @@ end
 
 -- Java's Math.round(float).
 local function round(value: number): number
-	return Num.toInt(math.floor(value + 0.5))
+	local whole = math.floor(value + 0.5)
+	-- Num.toInt, but for what no map reaches
+	return if whole > -2147483648 and whole < 2147483647 then whole + 0 else Num.toInt(whole)
 end
 
 local updateCollision: (self: EntityCollisions, solid: any) -> ()
@@ -155,11 +157,12 @@ function EntityCollisions.moveDelta(
 	x: boolean,
 	solidCheck: SolidPred
 )
-	local r1, r2, tmp = self.r1, self.r2, self.tmp
+	local r1, tmp = self.r1, self.tmp
 	entity:hitboxTile(r1)
-	entity:hitboxTile(r2)
-	r1.x = f32(r1.x + deltax)
-	r1.y = f32(r1.y + deltay)
+	-- Java keeps the first corner in r2, the same hitbox asked for again
+	local startX, startY = r1.x, r1.y
+	r1.x = f32(startX + deltax)
+	r1.y = f32(startY + deltay)
 
 	local tilex = round(f32(f32(r1.x + f32(r1.width / 2)) / tilesize))
 	local tiley = round(f32(f32(r1.y + f32(r1.height / 2)) / tilesize))
@@ -179,7 +182,7 @@ function EntityCollisions.moveDelta(
 		end
 	end
 
-	entity:trns(f32(r1.x - r2.x), f32(r1.y - r2.y))
+	entity:trns(f32(r1.x - startX), f32(r1.y - startY))
 end
 
 function EntityCollisions.overlapsTile(self: EntityCollisions, rect: Rect.Rect, solidChecker: SolidPred?): boolean
@@ -227,7 +230,8 @@ function EntityCollisions.waterSolid(x: number, y: number): boolean
 end
 
 function EntityCollisions.solid(x: number, y: number): boolean
-	local tile = world():tile(x, y)
+	-- world.tile(x, y), in place: a unit that moves asks for eighteen tiles
+	local tile = vars().world.tiles:get(x, y)
 	return tile == nil or tile:solid()
 end
 

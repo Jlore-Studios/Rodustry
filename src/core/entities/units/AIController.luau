@@ -265,7 +265,8 @@ end
 
 function AIController.updateWeapons(self: AIController)
 	local unit = self.unit
-	local rotation = f32(unit.rotation - 90)
+	local radians = f32(f32(unit.rotation - 90) * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
 	local ret = self:retarget()
 
 	if ret then
@@ -301,8 +302,9 @@ function AIController.updateWeapons(self: AIController)
 			continue
 		end
 
-		local mountX = f32(unit.x + Angles.trnsx(rotation, weapon.x, weapon.y))
-		local mountY = f32(unit.y + Angles.trnsy(rotation, weapon.x, weapon.y))
+		-- Angles.trnsx and trnsy, with one look at the angle's sine and cosine
+		local mountX = f32(unit.x + f32(f32(weapon.x * cos) - f32(weapon.y * sin)))
+		local mountY = f32(unit.y + f32(f32(weapon.x * sin) + f32(weapon.y * cos)))
 
 		if unit.type.singleTarget then
 			mount.target = self.targetField

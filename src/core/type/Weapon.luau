@@ -372,7 +372,11 @@ end
 -- The mount's place in the world: the unit's, plus the weapon's offset turned with the unit.
 local function mountPos(self: Weapon, unit: any): (number, number)
 	local rotation = f32(unit.rotation - 90)
-	return f32(unit.x + Angles.trnsx(rotation, self.x, self.y)), f32(unit.y + Angles.trnsy(rotation, self.x, self.y))
+	-- Angles.trnsx and trnsy, with one look at the angle's sine and cosine
+	local radians = f32(rotation * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local x, y = self.x, self.y
+	return f32(unit.x + f32(f32(x * cos) - f32(y * sin))), f32(unit.y + f32(f32(x * sin) + f32(y * cos)))
 end
 
 -- unit.rotation - 90 + (rotate ? mount.rotation : baseRotation)
@@ -469,8 +473,12 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 	end
 
 	local weaponRotation = weaponRotationOf(self, unit, mount)
-	local bulletX = f32(mountX + Angles.trnsx(weaponRotation, self.shootX, self.shootY))
-	local bulletY = f32(mountY + Angles.trnsy(weaponRotation, self.shootX, self.shootY))
+	-- Angles.trnsx and trnsy of the shooting point, with one look at the angle's sine and cosine
+	local radians = f32(weaponRotation * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local shootX, shootY = self.shootX, self.shootY
+	local bulletX = f32(mountX + f32(f32(shootX * cos) - f32(shootY * sin)))
+	local bulletY = f32(mountY + f32(f32(shootX * sin) + f32(shootY * cos)))
 	local shootAngle = self:bulletRotation(unit, mount, bulletX, bulletY)
 
 	if self.alwaysShooting then
