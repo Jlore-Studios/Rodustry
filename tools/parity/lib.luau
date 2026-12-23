@@ -839,8 +839,9 @@ end
 local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local current = game.logic
 	game:reset(scenario.seed or 1)
-	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
-	PathClock.maxSteps = -1
+	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass, and a pass's searches are
+	-- all done before the game goes on.
+	PathClock.maxSteps, PathClock.maxSearch = -1, -1
 	table.clear(placed)
 	table.clear(digest.overs)
 	saves = nil

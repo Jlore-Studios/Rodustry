@@ -173,6 +173,7 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	-- A client's control takes it from its atlas.
 	{ name = "Draw.sclField", module = Draw, field = "sclField" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
+	{ name = "PathClock.maxSearch", module = PathClock, field = "maxSearch" },
 	-- The clock that a host gives the counters.
 	{ name = "PerfCounter.nanos", module = PerfCounter, field = "nanos" },
 }

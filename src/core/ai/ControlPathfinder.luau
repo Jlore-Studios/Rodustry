@@ -10,8 +10,9 @@
 --
 -- The translation:
 -- - The thread is a pass of its loop at the end of a game update, once updateInterval has gone by since the last;
---   PathClock says how time and the time limit work. start() and stop() turn the passes on and off, and run() is one
---   pass. What the loop posts to the main thread runs at once. An error in a pass is raised, not logged.
+--   PathClock says how time and the time limits work. start() and stop() turn the passes on and off, and run() is one
+--   pass. The passes run in a coroutine, which rests when its searches have used up an update (rest), as upstream's
+--   thread would still be at work then: the game goes on, and nothing behind it in the loop comes before it. What the loop posts to the main thread runs at once. An error in a pass is raised, not logged.
 -- - An int[] of a field's weights is a buffer of i32, 4 bytes a tile. innerCosts is a buffer of f32, a tile of the
 --   cluster each, in place of an IntFloatMap by tile: innerAstar never leaves its cluster. It takes no team or cost:
 --   loadCluster reads what the cluster's tiles cost before the first of its searches. Its heap is PathfindQueue's too.
@@ -159,6 +160,11 @@ ControlPathfinder.costTypes = Seq.with(
 	ControlPathfinder.costLegs,
 	ControlPathfinder.costNaval
 )
+
+-- What PathClock.maxSearch counts: a node looked at is 1. Making a cluster takes about as long as 200 of them, and a
+-- request without its search as 400.
+local CLUSTER_STEPS = 200
+local REQUEST_STEPS = 400
 
 -- milliseconds
 local updateFPS = 30
@@ -427,10 +433,24 @@ type Fields = {
 	invalidated: boolean,
 	-- When the last pass was, and when a pass last looked for invalid paths, in PathClock's ticks.
 	lastPass: number,
+	-- The coroutine that runs the passes, nil until the first and after an error; whether it rests inside a pass; and what
+	-- its searches have used of this update (PathClock.maxSearch).
+	thread: thread?,
+	resting: boolean,
+	steps: number,
 	lastInvalidCheck: number,
 }
 
 export type ControlPathfinder = typeof(setmetatable({} :: Fields, ControlPathfinder))
+
+-- Stops the thread here until the next update if its searches have used up this one. A pass that isn't the thread's,
+-- run() called by hand, never rests.
+local function rest(self: ControlPathfinder)
+	local limit = PathClock.maxSearch
+	if limit >= 0 and self.steps >= limit and self.thread ~= nil and coroutine.running() == self.thread then
+		coroutine.yield()
+	end
+end
 
 local function idToCost(costId: number): PathCost
 	return ControlPathfinder.costTypes:get(costId)
@@ -745,6 +765,33 @@ end
 
 -- this method is not run as the module loads because it must only happen after Pathfinder registers its events, which
 -- means it should happen in the ControlPathfinder constructor
+-- The thread's loop.
+local function loop(self: ControlPathfinder)
+	while true do
+		(self :: any):run()
+		-- Upstream sleeps after a pass.
+		self.lastPass = PathClock.ticks
+		self.resting = false
+		coroutine.yield()
+	end
+end
+
+-- An update's share of the thread's work.
+local function resume(self: ControlPathfinder)
+	local thread = self.thread or coroutine.create(loop)
+	self.thread = thread
+	self.resting = true
+	self.steps = 0
+	local ok, err = coroutine.resume(thread, self)
+	if not ok then
+		-- Upstream logs what goes wrong and starts its next pass.
+		self.thread = nil
+		self.resting = false
+		self.lastPass = PathClock.ticks
+		error(err, 0)
+	end
+end
+
 local function checkEvents()
 	if ControlPathfinder.initialized then
 		return
@@ -816,12 +863,12 @@ local function checkEvents()
 		end)
 	end
 
-	-- The thread: a pass once each updateInterval, after Pathfinder has counted the update.
+	-- The thread: a pass once each updateInterval, after Pathfinder has counted the update. One that rests goes on in the
+	-- next update: the last pass that ended is as long ago as it was.
 	Events.run(EventType.Trigger.afterGameUpdate, function()
 		local controlPath = vars().controlPath
 		if controlPath.running and PathClock.millisSince(controlPath.lastPass) >= updateInterval then
-			controlPath.lastPass = PathClock.ticks
-			controlPath:run()
+			resume(controlPath)
 		end
 	end)
 end
@@ -861,6 +908,9 @@ function ControlPathfinder.new(): ControlPathfinder
 			running = false,
 			invalidated = false,
 			lastPass = -math.huge,
+			thread = nil,
+			resting = false,
+			steps = 0,
 			lastInvalidCheck = 0,
 		} :: Fields,
 		ControlPathfinder
@@ -1164,6 +1214,7 @@ function ControlPathfinder.updateInnerEdges(
 	cluster.portalConnections = {}
 	cluster.edges = nil
 	self.clusterCount += 1
+	self.steps += CLUSTER_STEPS
 
 	self:loadCluster(team, cost, minX, minY, maxX, maxY)
 
@@ -1623,6 +1674,9 @@ function ControlPathfinder.clusterAstar(
 		end
 		writeu8(nodeDone, current, 1)
 
+		self.steps += 1
+		rest(self)
+
 		local cluster = current // NODE_SLOTS
 		local dir, portal = current // NODE_PORTALS % 4, current % NODE_PORTALS
 		local cx, cy = cluster % cwidth, cluster // cwidth
@@ -1976,6 +2030,13 @@ local function recalculatePath(self: ControlPathfinder, request: PathRequest)
 		return
 	end
 
+	self.steps += REQUEST_STEPS
+	rest(self)
+	-- while this rested
+	if request.invalidated then
+		return
+	end
+
 	local wwidth = Pathfinder.wwidth
 	initializePathRequest(
 		self,
@@ -2324,6 +2385,7 @@ local function eachCluster(
 			local dim2 = dim1[pathCost + 1]
 			local cluster = if dim2 == nil then nil else dim2[clusterIndex + 1]
 			if cluster ~= nil then
+				rest(self)
 				update(team, pathCost, cluster)
 				clusterChanged(self, team, pathCost, clusterIndex)
 			end

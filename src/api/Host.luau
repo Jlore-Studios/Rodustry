@@ -61,6 +61,7 @@ type Globals = {
 	core: Module,
 	vars: Module,
 	maxSteps: number,
+	maxSearch: number,
 	maxRange: number,
 	level: Log.LogLevel,
 	scale: number,
@@ -122,6 +123,7 @@ local function take(): Globals
 		core = table.clone(Core) :: any,
 		vars = table.clone(Vars) :: any,
 		maxSteps = PathClock.maxSteps,
+		maxSearch = PathClock.maxSearch,
 		maxRange = PowerNode.maxRange,
 		level = Log.level,
 		scale = Scl.getProduct(),
@@ -143,7 +145,8 @@ end
 local function put(globals: Globals)
 	putBack(Core :: any, globals.core)
 	putBack(Vars :: any, globals.vars)
-	PathClock.maxSteps, PowerNode.maxRange = globals.maxSteps, globals.maxRange
+	PathClock.maxSteps, PathClock.maxSearch = globals.maxSteps, globals.maxSearch
+	PowerNode.maxRange = globals.maxRange
 	Log.level = globals.level
 	Scl.setProduct(globals.scale)
 	putNames(globals.names)

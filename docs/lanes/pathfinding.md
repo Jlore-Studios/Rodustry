@@ -47,42 +47,15 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 14 (`lane/pathfinding-14-repeats`, on slice 13): `clusterAstar` follows edges compiled into a buffer for each
   cluster, doesn't follow a node's again at the same cost, and runs once for all the units a pass sends from one node to
   another. `serpulo`'s worst tick is 0.41 s, from 0.72 s.
+- Slice 15 (`lane/pathfinding-15-budget`, on slice 14 and merge train 1223-1900): a pass of `ControlPathfinder` rests
+  when its searches have looked at `PathClock.maxSearch` nodes in an update, and goes on in the next. `serpulo`'s worst
+  tick is 60 ms, from 411, and none after the first is over 48 ms.
 
 ## Next
 
 Every file of `ai/` that is this lane's is `tested`, and so are the renderers. The coordinator gave the lane performance
-in `src/core/ai`: first the searches, then, if a big order still stalls a tick, a proposal here for spreading requests
-over ticks. The searches are done (slices 12 to 14). **The proposal waits for the coordinator:** see "Proposal" below.
-Small things left meanwhile: `Pathfinder.run` (2 to 4 ms a tick on `serpulo`) and `getPathPosition` (1 to 2 ms).
-
-## Proposal: a big order over several ticks
-
-What is left of the tick in which 68 of `serpulo`'s units are sent off (0.41 s, of which 0.05 s is the rest of the game):
-
-- The first request: 127 ms, since its search makes most of the map's 1,000 clusters, 0.12 ms each.
-- Each other request that needs a search: 2 to 8 ms, 47 of them.
-- Each of the 20 that repeat one: 0.2 ms.
-
-Upstream does all of it on its thread, a pass each 33 ms, and units wait for their way meanwhile. So a way that comes some
-ticks later is what upstream's players see too, and the code that waits is all there (`getPathPosition` says not to move).
-
-**What to do:** a pass takes tasks off `queue` in their order, until `PathClock.maxRequests` of them were requests, and
-leaves the rest, in order, for the next pass. A task was a request if `threadPathRequests` grew as it ran. Tile changes
-and new flow clusters, some 100 a pass at times, take no time and don't count, but one behind the last request waits too.
-
-- With 4 requests a pass, a pass takes 10 to 30 ms, and the last of the 68 units has its way after 17 passes, 0.57 s.
-  With 8 it is 20 to 60 ms and 0.28 s. I would take 4.
-- In the port: `ControlPathfinder.run`, a constant in `PathClock`, and a way for `TaskQueue` to stop part way.
-- In parity: `ParityRun.java` puts a `TaskQueue` of its own in `controlPath.queue`, which stops by the same rule. It can
-  read `threadPathRequests.size`, so nothing of upstream's changes.
-- What changes: the digest of any scenario that sends more than 4 units in one pass, in Java and the port alike, and the
-  hash of the bench's worlds. `parity/expected/` is written anew by Java.
-
-**What it doesn't fix:** the first request's 127 ms. Two ways, either on top of it. Make the clusters of a team and cost
-some at a time as soon as one of its units exists, which has to be done in Java too, since a cluster made earlier can
-find other portals than one made later. Or let `clusterAstar` stop part way and go on in the next pass, which Java's
-can't. I would do the first, if at all, and only once a live server shows the need: it happens once a map for each team
-and cost.
+in `src/core/ai`: the searches are done (slices 12 to 15). Small things left: `Pathfinder.run` (2 to 4 ms a tick on
+`serpulo`) and `getPathPosition` (1 to 2 ms).
 
 ## Decisions
 
@@ -151,6 +124,13 @@ and cost.
   `PathfindQueue`'s, written out, since the order in which ties leave it decides the way. The spec holds it to a copy of
   upstream's search on upstream's maps, node by node. Where the goal is, in tiles, and what is left from a node to it are
   kept until the search makes a cluster, which can move the portals it shares.
+- **A big order over several updates.** Upstream's thread takes as long as it takes, and the game goes on meanwhile. So
+  the passes run in a coroutine that stops for the update when its searches have used up `PathClock.maxSearch`, inside a
+  search too, and goes on from there. Requests keep their order, and whatever comes behind them in the loop (changed
+  clusters, fields) waits, as upstream's would. The limit is a count, never a time: 1 for a node, 200 for a cluster made,
+  400 for a request. At 20000 the 68 units of `serpulo`'s order have their ways within 33 updates, 0.55 s.
+- **Where there is no limit:** in parity, whose Java loop does a whole pass before the game goes on, so no digest
+  changed; in `bench profile`, whose clock can't tell a rest from work; and in a pass a test runs with `run()`.
 - **A pass's repeated searches.** `repeatedSearch` keeps what each search of a pass gave, by team, cost, start and goal,
   until a cluster is calculated or the pass ends. The way depends on nothing else, so upstream's would be the same.
 - **What its mutation check leaves:** the guards for the map's edge (`cx ~= 0`, `cx >= cwidth`), where no portal is,
