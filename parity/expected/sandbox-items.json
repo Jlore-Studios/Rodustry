@@ -1,0 +1,56 @@
+{"scenario": "sandbox-items", "samples": [
+{"tick": 0, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 0.0, "items": {}, "len": 0},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "items": {}, "counter": 0.0, "outputItem": "copper"},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {}, "items.total()": 0},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 20, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 2}, "len": 2},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.19999921, "outputItem": "copper"},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 15}, "items.total()": 15},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 40, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "len": 3},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.39999843, "outputItem": "sand"},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 30, "sand": 1}, "items.total()": 31},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 60, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "len": 3},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.59999764, "outputItem": "sand"},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 30, "sand": 18}, "items.total()": 48},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 80, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "len": 3},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.39999688, "outputItem": null},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 30, "sand": 34}, "items.total()": 64},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 100, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "len": 3},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.39999688, "outputItem": null},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 31.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 30, "sand": 34}, "items.total()": 64},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 120, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "len": 3},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.39999688, "outputItem": null},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 31.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 30, "sand": 34}, "items.total()": 64},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 140, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "len": 3},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.39999688, "outputItem": null},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 31.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 30, "sand": 34}, "items.total()": 64},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 160, "builds": [
+  {"at": "6,5", "block": "conveyor", "team": "sharded", "rotation": 3, "health": 45.0, "efficiency": 1.0, "items": {"copper": 3}, "len": 3},
+  {"at": "6,6", "block": "item-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "items": {}, "counter": 0.39999688, "outputItem": null},
+  {"at": "7,6", "block": "item-void", "team": "sharded", "rotation": 0, "health": 31.0, "efficiency": 1.0, "enabled": true},
+  {"at": "6,7", "block": "container", "team": "sharded", "rotation": 0, "health": 220.0, "efficiency": 0.0, "items": {"copper": 30, "sand": 34}, "items.total()": 64},
+  {"at": "10,10", "block": "item-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "enabled": true}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"}
+]}

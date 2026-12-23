@@ -1,0 +1,27 @@
+{
+  "about": "An item source, set, changed and cleared, that hands items to a void, a container and a belt.",
+  "pending": "the world's tiles and buildings (world), sources and voids (distribution)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 6, "y": 6, "config": {"item": "copper"}},
+    {"block": "item-void", "x": 7, "y": 6},
+    {"block": "container", "x": 6, "y": 7},
+    {"block": "conveyor", "x": 6, "y": 5, "y2": 5, "rotation": 3},
+    {"block": "item-void", "x": 10, "y": 10}
+  ],
+  "actions": [
+    {"tick": 40, "do": "config", "x": 6, "y": 6, "config": {"item": "sand"}},
+    {"tick": 80, "do": "config", "x": 6, "y": 6, "config": null},
+    {"tick": 100, "do": "damage", "x": 7, "y": 6, "amount": 9}
+  ],
+  "ticks": 160,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "item-source": ["counter", "outputItem"],
+    "item-void": ["enabled"],
+    "container": ["items.total()"],
+    "conveyor": ["len"]
+  }
+}

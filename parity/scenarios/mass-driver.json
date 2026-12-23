@@ -1,0 +1,29 @@
+{
+  "about": "Two mass drivers that shoot at a third in turn, which passes the items on to a fourth.",
+  "pending": "the world's tiles and buildings (world), items through blocks (distribution), power (power), bullets (bullets)",
+  "map": {"width": 36, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "unitPayloadUpdate": false},
+  "blocks": [
+    {"block": "item-source", "x": 2, "y": 6, "config": {"item": "copper"}},
+    {"block": "item-source", "x": 2, "y": 16, "config": {"item": "titanium"}},
+    {"block": "mass-driver", "x": 4, "y": 6, "config": {"point": [16, 6]}},
+    {"block": "mass-driver", "x": 4, "y": 16, "config": {"point": [16, -4]}},
+    {"block": "mass-driver", "x": 20, "y": 12, "config": {"point": [10, 8]}},
+    {"block": "mass-driver", "x": 30, "y": 20},
+    {"block": "container", "x": 32, "y": 20},
+    {"block": "power-source", "x": 4, "y": 8},
+    {"block": "power-source", "x": 4, "y": 14},
+    {"block": "power-source", "x": 20, "y": 14},
+    {"block": "power-source", "x": 30, "y": 18}
+  ],
+  "actions": [
+    {"tick": 480, "do": "config", "x": 4, "y": 16, "config": -1}
+  ],
+  "ticks": 720,
+  "sample": 40,
+  "metrics": ["builds", "bulletList", "rand"],
+  "probe": {
+    "mass-driver": ["link", "rotation", "reloadCounter", "state", "waitingShooters"],
+    "bullet": ["vel.x", "vel.y", "lifetime"]
+  }
+}

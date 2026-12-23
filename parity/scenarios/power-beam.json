@@ -1,0 +1,33 @@
+{
+  "about": "Beam nodes that find each other in a line, a wall that comes between them, a beam tower, and a pair of beam links.",
+  "pending": "the world's tiles and buildings (world), power (power)",
+  "map": {"width": 36, "height": 30, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "power-source", "x": 4, "y": 4},
+    {"block": "beam-node", "x": 5, "y": 4},
+    {"block": "beam-node", "x": 12, "y": 4},
+    {"block": "beam-node", "x": 12, "y": 11},
+    {"block": "beam-tower", "x": 21, "y": 11},
+    {"block": "electric-heater", "x": 21, "y": 20},
+    {"block": "beam-link", "x": 5, "y": 18, "config": {"points": [[8, 3]]}},
+    {"block": "beam-link", "x": 13, "y": 21},
+    {"block": "power-source", "x": 5, "y": 16},
+    {"block": "battery", "x": 13, "y": 19}
+  ],
+  "actions": [
+    {"tick": 60, "do": "place", "block": "plastanium-wall", "x": 8, "y": 4},
+    {"tick": 120, "do": "remove", "x": 8, "y": 4},
+    {"tick": 180, "do": "place", "block": "copper-wall", "x": 12, "y": 8},
+    {"tick": 200, "do": "config", "x": 5, "y": 18, "config": {"pos": [13, 21]}}
+  ],
+  "ticks": 260,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "beam-node": ["links", "dests", "power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "beam-tower": ["links", "power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "beam-link": ["power.links", "warmup"],
+    "battery": ["power.graph.getSatisfaction()"]
+  }
+}

@@ -17,9 +17,11 @@ Consume.__index = Consume
 
 export type Consume = any
 
+-- The default multiplier, which Block puts back where the content dump has its marker.
 local function one(_build: any): number
 	return 1
 end
+Consume.one = one
 
 function Consume.construct(self: Consume)
 	-- If true, this consumer will not influence consumer validity.

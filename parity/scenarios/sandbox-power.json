@@ -1,0 +1,26 @@
+{
+  "about": "A battery charged by a power source and drained by a power void, linked and cut by configs.",
+  "pending": "the world's tiles and buildings (world), sources and voids (distribution), power (power)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "power-source", "x": 6, "y": 6, "config": {"points": [[4, 0]]}},
+    {"block": "battery", "x": 10, "y": 6},
+    {"block": "power-void", "x": 14, "y": 6},
+    {"block": "power-node", "x": 12, "y": 9, "config": {"points": [[2, -3]]}}
+  ],
+  "actions": [
+    {"tick": 40, "do": "config", "x": 6, "y": 6, "config": {"pos": [10, 6]}},
+    {"tick": 60, "do": "config", "x": 12, "y": 9, "config": {"pos": [10, 6]}},
+    {"tick": 100, "do": "config", "x": 6, "y": 6, "config": {"pos": [10, 6]}},
+    {"tick": 140, "do": "damage", "x": 6, "y": 6, "amount": 3}
+  ],
+  "ticks": 200,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "power-source": ["power.links", "power.graph.getSatisfaction()", "power.graph.getBatteryStored()"],
+    "power-void": ["power.graph.getPowerNeeded()", "power.graph.getPowerProduced()"],
+    "battery": ["power.graph.getBatteryStored()"]
+  }
+}

@@ -42,8 +42,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-3. `WeaponsComp` as a mixin. It depends on `StatusComp`, which is on `lane/bullets-01-status`, whose own `StatusComp`
-   vectors fail on CI. Then `UnitType`'s behavior: create, spawn, the controllers, stances, payload queries, sense.
+3. `WeaponsComp` as a mixin. It depends on `StatusComp`, which the bullets lane has landed. Then `UnitType`'s behavior: create, spawn, the controllers, stances, payload queries, sense.
 4. `Weather` with `WeatherState`, then drawing with the view lane's `Draw`.
 
 ## Needs
@@ -57,8 +56,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   `getRotation` on a bullet.
 - **world:** a building's `damageTeam(team, amount)`.
 - **mod** (or whoever ports `Call`): `Call.unitSafeDeath(unit)`.
-- **view, bullets:** `Effect.at` and `Effect.shake` still error, and every shot and most abilities call them. The bullets
-  branch makes them do nothing when headless, as Java's do.
+- **view:** `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
 - **ai:** `MissileAI`: a missile's bullets take its shooter (`Weapon.bulletUnit`).
 
 ## Open problems
