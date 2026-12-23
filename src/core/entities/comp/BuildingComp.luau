@@ -2291,6 +2291,13 @@ end
 
 --endregion
 
+-- Tells the renderer to draw this building again. A server has none, so it does nothing there.
+function BuildingComp.recache(_entity: any)
+	if not vars().headless then
+		notPorted("recache, a client's")
+	end
+end
+
 -- What only a client calls: drawing, the block's UI, and the renderer's own view of the fog.
 BuildingComp.clientOnly = table.freeze({
 	"drawStatus",
@@ -2300,7 +2307,6 @@ BuildingComp.clientOnly = table.freeze({
 	"drawDisabled",
 	"draw",
 	"drawCached",
-	"recache",
 	"payloadDraw",
 	"drawTeamTop",
 	"drawLight",
