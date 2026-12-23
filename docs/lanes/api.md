@@ -51,6 +51,9 @@ CI splits the specs over four processes, and the split moves as specs are added,
 5. `lane/api-05-spec-guard`: the runner holds every spec to that, by name.
    To look for what it can't see, run the specs in shuffled orders, each split over four processes. More than four at
    once run out of memory.
+6. `lane/api-07-runner-memory`: `tests/run --jobs 4` splits the specs into 16 parts and runs four at a time. A process
+   keeps the content its specs make until it ends, so four long ones reached 14.5 GB; these stay near 4 GB. Raise
+   `PARTS_PER_JOB` in `tests/run.luau` when the suite outgrows that.
 
 ## Next
 

@@ -4,8 +4,8 @@
 --
 --   lune run tests/run                 every spec
 --   lune run tests/run Purity Rand     only the specs whose name contains one of these words
---   lune run tests/run --jobs 4        every spec, split over four processes that run at once (what CI does)
---   lune run tests/run --part 2/4      one of those four parts, to run what a failing process ran
+--   lune run tests/run --jobs 4        every spec, split over processes of which four run at once (what CI does)
+--   lune run tests/run --part 2/16     one of those parts, to run what a failing process ran
 --
 -- A spec is any tests/**/<Name>.spec.luau. It returns a table of named test functions, and a test fails by erroring
 -- (tests/assert.luau has the helpers). Specs are found by name, so a new one needs no line here. Exits non-zero when
@@ -16,9 +16,16 @@
 -- leaves a field of Vars or Core, a listener of Events or the length of a frame changed fails here, by name, and the
 -- change is undone for the specs after it. tests/keep.luau puts such things back; tests/globals.luau says what may stay.
 
+-- What a spec makes (above all the game's content) stays in memory until its process ends, so --jobs starts more
+-- processes than it runs at once, each with a part small enough. With as many parts as jobs, the four that CI runs
+-- grew to 14.5 GB together.
+
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local task = require("@lune/task")
+
+-- How many parts --jobs makes for each process it runs at once.
+local PARTS_PER_JOB = 4
 
 local filters: { string } = {}
 local jobs, part, parts = 1, 1, 1
@@ -72,13 +79,19 @@ local function scan(dir: string, prefix: string)
 end
 scan("tests", "")
 table.sort(specs)
+if #specs == 0 then
+	print("0 specs: no spec has such a name")
+	process.exit(1)
+end
 
--- Runs `count` parts at once, each in a process of its own, prints what they print and adds up their last lines. A
--- part that ends without one, or parts that don't add up to every spec, is a failure.
+-- Runs `count` parts, each in a process of its own and `jobs` of them at once, prints what they print and adds up their
+-- last lines. A part that ends without one, or parts that don't add up to every spec, is a failure.
 local function runParts(count: number)
-	local ran, passed, failed, done = 0, 0, 0, 0
-	for k = 1, count do
-		task.spawn(function()
+	local ran, passed, failed, started, done = 0, 0, 0, 0, 0
+	local function runNext()
+		while started < count do
+			started += 1
+			local k = started
 			local args = { "run", "tests/run", "--part", `{k}/{count}` }
 			table.move(filters, 1, #filters, #args + 1, args)
 			local result = process.exec("lune", args)
@@ -94,7 +107,10 @@ local function runParts(count: number)
 				print(`FAIL part {k}/{count}: ended with code {result.code}`)
 			end
 			done += 1
-		end)
+		end
+	end
+	for _ = 1, math.min(jobs, count) do
+		task.spawn(runNext)
 	end
 	while done < count do
 		task.wait(0.1)
@@ -104,12 +120,12 @@ local function runParts(count: number)
 		print(`FAIL {ran} of {#specs} specs ran`)
 	end
 	print(`{ran} specs: {passed} passed, {failed} failed`)
-	process.exit(if failed == 0 and #specs > 0 then 0 else 1)
+	process.exit(if failed == 0 then 0 else 1)
 end
 
 if jobs > 1 then
 	assert(parts == 1, "--jobs and --part don't go together")
-	runParts(math.min(jobs, math.max(#specs, 1)))
+	runParts(jobs * PARTS_PER_JOB)
 end
 
 if parts > 1 then
@@ -192,4 +208,4 @@ for i = 1, math.min(5, #times) do
 	end
 end
 print(`{#specs} specs: {passed} passed, {failed} failed`)
-process.exit(if failed == 0 and #specs > 0 then 0 else 1)
+process.exit(if failed == 0 then 0 else 1)
