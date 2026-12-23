@@ -1,19 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BasicBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: data and the constructors; no drawing or regions.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the constructors are one.
 
 -- An extended BulletType for most ammo-based bullets shot from turrets and units. Draws 1-2 sprites that can spin
 -- or shrink.
 --
 -- The translation: BasicBulletType(speed, damage, bulletSprite), BasicBulletType(speed, damage) and
 -- BasicBulletType() are new(speed?, damage?, sprite?).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": drawing (load, draw: the atlas, regions).
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Interp = require("../../arc/math/Interp")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local BulletType = require("./BulletType")
+local Tmp = require("../../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -21,10 +23,6 @@ local BasicBulletType = setmetatable({}, BulletType)
 BasicBulletType.__index = BasicBulletType
 
 export type BasicBulletType = any
-
-local function notPorted(what: string): never
-	error(`BasicBulletType: not yet ported ({what})`, 3)
-end
 
 -- BasicBulletType(speed, damage, bulletSprite), BasicBulletType(speed, damage) and BasicBulletType(), for mods.
 function BasicBulletType.construct(self: BasicBulletType, speed: number?, damage: number?, sprite: string?)
@@ -61,12 +59,39 @@ function BasicBulletType.new(speed: number?, damage: number?, sprite: string?): 
 	return self
 end
 
-function BasicBulletType.load(_self: BasicBulletType)
-	notPorted("rendering")
+function BasicBulletType.load(self: BasicBulletType)
+	BulletType.load(self)
+
+	self.backRegion = Core.atlas:find(if self.backSprite == nil then self.sprite .. "-back" else self.backSprite)
+	self.frontRegion = Core.atlas:find(self.sprite)
 end
 
-function BasicBulletType.draw(_self: BasicBulletType, _b: any)
-	notPorted("rendering")
+function BasicBulletType.draw(self: BasicBulletType, b: any)
+	self:drawSized(b, self.width, self.height)
+end
+
+-- The port's own: draw with this class's width and height, which LaserBoltBulletType's fields hide in Java.
+function BasicBulletType.drawSized(self: BasicBulletType, b: any, fullWidth: number, fullHeight: number)
+	BulletType.draw(self, b)
+	local shrink = self.shrinkInterp(b:fout())
+	local height = fullHeight * ((1 - self.shrinkY) + self.shrinkY * shrink)
+	local width = fullWidth * ((1 - self.shrinkX) + self.shrinkX * shrink)
+	local spun = if self.spin ~= 0 then Mathf.randomSeed(b.id, 360) + b.time * self.spin else 0
+	local offset = -90 + spun + self.rotationOffset
+
+	local mix = Tmp.c1:set(self.mixColorFrom):lerp(self.mixColorTo, b:fin())
+
+	Draw.mixcol(mix, mix.a)
+
+	if self.backRegion:found() then
+		Draw.color(self.backColor)
+		Draw.rect(self.backRegion, b.x, b.y, width, height, b:rotation() + offset)
+	end
+
+	Draw.color(self.frontColor)
+	Draw.rect(self.frontRegion, b.x, b.y, width, height, b:rotation() + offset)
+
+	Draw.reset()
 end
 
 function BasicBulletType.instanceOf(x: any): boolean

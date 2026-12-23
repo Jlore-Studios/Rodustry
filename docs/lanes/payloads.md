@@ -36,7 +36,7 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   `unit-assembler-module`, `unit-cargo` and `unit-factory`, and with the whole `Logic` 130 of all 132. A building that
   holds a unit saves Java's bytes, and reads them back, in every world. Nothing of the unit blocks' worlds is exempt.
 
-- Slice 7, `lane/payloads-07-displays` (contains slice 6, `train/1223-0730`, `lane/power-06-stats` and
+- Slice 7, `lane/payloads-07-displays` (contains slice 6, `train/1223-0830` and
   `lane/distribution-05-core`):
   - the accelerator's launch, whole: `buildConfiguration` with the sector it's given, and the launch cutscene from
     `beginLaunch` to `endLaunch`. `acceleratorlaunch.json` records one tick by tick at two frame rates: its effects,
@@ -45,6 +45,10 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   - the tables of what a factory, reconstructor and assembler make (`unitoutputs.json`, `UnitOutputs.spec`): in and out
     of a campaign, with units banned and units unknown, and with assembler plans that no content has;
   - the warnings' icons, a unit taken apart (`UnitPayload` is whole), and the mouse cursors.
+
+  Checked: the full run gave 3359 passed and 0 failed, content parity has no mismatch, and 130 of 132 parity scenarios
+  agree. Of 416 mutations of the launch, 19 survive, each equivalent or a guard, but for the call of
+  `deselect`, which slice 8 tests.
 
 - Slice 8, `lane/payloads-08-menus` (contains slice 7 and `lane/ui-10-styles`): the menus. `ItemSelection` whole, every
   `buildConfiguration` and what each kind's `display` adds. `VectorsPayloads.java`'s `MenuScenario` opens them on real

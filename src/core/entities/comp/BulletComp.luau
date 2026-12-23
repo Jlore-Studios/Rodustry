@@ -1,16 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BulletComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the comp as a mixin; floats rounded per step.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin; floats rounded per step.
 
 -- A bullet: it flies, meets units through the group's collisions and buildings through a raycast over the tiles it
 -- crossed, and asks its type what to do. rotation() and rotation(angle) are one method, and the private field they share
 -- their name with is rotationField.
---
--- Partial (port/status.json): draw errors "not yet ported" (the presentation model, M14).
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local DamageComp = require("./DamageComp")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawComp = require("./DrawComp")
+local Drawf = require("../../graphics/Drawf")
 local EntityProcess = require("../EntityProcess")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Groups = require("../../gen/Groups")
@@ -117,10 +117,6 @@ BulletComp.component = {
 	replace = { isLocal = true, clipSize = true, collides = true },
 	priority = { collision = 100 },
 }
-
-local function notPorted(what: string): never
-	error(`BulletComp: not yet ported ({what})`, 3)
-end
 
 -- Vars and World need the content, which needs this module's users, so they are required on first use.
 local varsModule: any = nil
@@ -446,8 +442,20 @@ function BulletComp.tileRaycast(entity: any, x1: number, y1: number, x2: number,
 	end
 end
 
-function BulletComp.draw(_entity: any)
-	notPorted("rendering")
+function BulletComp.draw(entity: any)
+	local type_ = entity.type
+	Draw.z(type_.layer)
+
+	if type_.underwater then
+		Drawf.underwater(function()
+			type_:draw(entity)
+		end)
+	else
+		type_:draw(entity)
+	end
+	type_:drawLight(entity)
+
+	Draw.reset()
 end
 
 function BulletComp.initVel(entity: any, angle: number, amount: number)

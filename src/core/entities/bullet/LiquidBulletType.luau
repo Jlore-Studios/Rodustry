@@ -1,18 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/LiquidBulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but drawing; the constructors are one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one.
 
 -- A flying droplet: applies its liquid on hit.
 --
 -- The translation: LiquidBulletType(liquid) and LiquidBulletType() (nil) are new(liquid?).
 --
--- Partial (port/status.json): draw errors "not yet ported (rendering)".
+local Color = require("../../arc/graphics/Color")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local Fires = require("../Fires")
 local Fx = require("../../content/Fx")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Puddles = require("../Puddles")
+local Tmp = require("../../arc/util/Tmp")
 local Vars = require("../../Vars")
 local BulletType = require("./BulletType")
 
@@ -22,10 +25,6 @@ local LiquidBulletType = setmetatable({}, BulletType)
 LiquidBulletType.__index = LiquidBulletType
 
 export type LiquidBulletType = any
-
-local function notPorted(what: string): never
-	error(`LiquidBulletType: not yet ported ({what})`, 3)
-end
 
 -- LiquidBulletType(liquid), and LiquidBulletType().
 function LiquidBulletType.construct(self: LiquidBulletType, liquid: any?)
@@ -80,8 +79,22 @@ function LiquidBulletType.update(self: LiquidBulletType, b: any)
 	end
 end
 
-function LiquidBulletType.draw(_self: LiquidBulletType, _b: any)
-	notPorted("rendering")
+function LiquidBulletType.draw(self: LiquidBulletType, b: any)
+	BulletType.draw(self, b)
+	local liquid = self.liquid
+	if liquid:willBoil() then
+		Draw.color(
+			liquid.color,
+			Tmp.c3:set(liquid.gasColor):aFloat(f32(0.4)),
+			b.time / Mathf.randomSeed(b.id, self.boilTime)
+		)
+		Fill.circle(b.x, b.y, self.orbSize * (b:fin() * 1.1 + 1))
+	else
+		Draw.color(liquid.color, Color.white, b:fout() / 100)
+		Fill.circle(b.x, b.y, self.orbSize)
+	end
+
+	Draw.reset()
 end
 
 function LiquidBulletType.despawned(self: LiquidBulletType, b: any)

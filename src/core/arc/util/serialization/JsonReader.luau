@@ -1,26 +1,31 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/util/serialization/JsonReader.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial (text parsing only; see below).
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: text is read as UTF-16 units; overloads get names.
 --
 -- Lightweight JSON parser. The Ragel machine is translated line by line: its tables are copied verbatim (Luau
 -- arrays hold them, so every 0-based read adds one), and its gotos are a target variable in one loop. Text is read
 -- as UTF-16 units, as Jval reads it, and a Java char[] is those units in an array.
 --
 -- The translation:
--- - parse(text) parses text; parseUnits(units, offset?, length?) parses units from offset for length, as
---   parse(char[], int, int) does. Reading from a Reader, an InputStream or a Fi waits for those ports.
+-- - parse(input) parses a string, a Reader, an InputStream or a Fi, told apart as it runs; parseUnits(units, offset?,
+--   length?) parses units from offset for length, as parse(char[], int, int) does.
 -- - number(name, value, stringValue) is numberDouble for a double and numberLong for a long, hi and lo.
 -- - startObject, startArray, pop, string, numberDouble, numberLong and bool are methods, so a subclass overrides
 --   them for event-driven parsing, as Java's does; the parse methods then return nil.
--- - A long parses as Java's Long.parseLong does, and a double as Strings.parseDouble does through the same grammar
---   JsonValue's conversions check; hexadecimal floats error (Num.parseFloat, which it uses, doesn't read those).
+-- - A long parses as Java's Long.parseLong does, and a double as its Double.parseDouble (FloatingDecimal).
 -- - Errors are SerializationException tables (src/core/arc/util/serialization/SerializationException.luau).
 local Character = require("../../../java/Character")
+local Fi = require("../../files/Fi")
+local FloatingDecimal = require("../../../java/FloatingDecimal")
+local InputStream = require("../../../java/InputStream")
+local InputStreamReader = require("../../../java/InputStreamReader")
 local Integer = require("../../../java/Integer")
 local Long = require("../../../java/Long")
+local Reader = require("../../../java/Reader")
 local Seq = require("../../struct/Seq")
 local SerializationException = require("./SerializationException")
-local Strings = require("../../util/Strings")
+local Streams = require("../io/Streams")
+local Throwable = require("../../../java/Throwable")
 local JsonValue = require("./JsonValue")
 
 local ValueType = JsonValue.ValueType
@@ -980,59 +985,6 @@ local function parseLongThrow(s: string): (number, number)
 	return hi, lo
 end
 
--- Java's Double.parseDouble(s), with its message, through Strings.parseDouble (Num.parseFloat's exactness, without
--- hexadecimal floats yet). Anything Strings won't take errors first.
-local function parseDoubleThrow(s: string): number
-	if #s == 0 then
-		error(`For input string: "{s}"`, 0)
-	end
-	local sign = 1
-	local rest = s
-	local first = string.sub(s, 1, 1)
-	if first == "+" or first == "-" then
-		sign = if first == "-" then -1 else 1
-		rest = string.sub(s, 2)
-	end
-	if rest == "NaN" then
-		return 0 / 0
-	end
-	if rest == "Infinity" then
-		return sign * math.huge
-	end
-	local stripped = rest
-	local last = string.sub(stripped, -1)
-	if last == "f" or last == "F" or last == "d" or last == "D" then
-		stripped = string.sub(stripped, 1, -2)
-	end
-	if not string.find(stripped, "^%.?%d", 1) and not string.find(stripped, "^%d", 1) then
-		error(`For input string: "{s}"`, 0)
-	end
-	local seenDot, seenExp, seenDigit = false, false, false
-	local i = 1
-	while i <= #stripped do
-		local c = string.sub(stripped, i, i)
-		if c >= "0" and c <= "9" then
-			seenDigit = true
-		elseif c == "." and not seenDot and not seenExp then
-			seenDot = true
-		elseif (c == "e" or c == "E") and not seenExp and seenDigit then
-			seenExp, seenDigit = true, false
-			local n = string.sub(stripped, i + 1, i + 1)
-			if n == "+" or n == "-" then
-				i += 1
-			end
-		else
-			error(`For input string: "{s}"`, 0)
-		end
-		i += 1
-	end
-	if not seenDigit then
-		error(`For input string: "{s}"`, 0)
-	end
-	local unsigned = (if sign < 0 then "-" else "") .. stripped
-	return Strings.parseDouble(unsigned, 0)
-end
-
 function JsonReader.new(): JsonReader
 	return setmetatable({
 		elements = Seq.new(8),
@@ -1293,7 +1245,7 @@ function JsonReader.parseUnits(
 											i += 1
 										end
 										if couldBeDouble then
-											local ok, d = pcall(parseDoubleThrow, value)
+											local ok, d = pcall(FloatingDecimal.parseDouble, value)
 											if ok then
 												self:numberDouble(name, d :: number, value)
 												handled = true
@@ -1531,7 +1483,7 @@ function JsonReader.parseUnits(
 											i += 1
 										end
 										if couldBeDouble then
-											local ok, d = pcall(parseDoubleThrow, value)
+											local ok, d = pcall(FloatingDecimal.parseDouble, value)
 											if ok then
 												self:numberDouble(name, d :: number, value)
 												handled = true
@@ -1611,10 +1563,32 @@ function JsonReader.parseUnits(
 	return root
 end
 
--- Java's parse(String): the value the text holds.
-function JsonReader.parse(self: JsonReader, text: string): JsonValue.JsonValue?
-	local units = toUnits(text)
-	return self:parseUnits(units, 0, #units)
+-- parse(String), parse(Reader), parse(InputStream) and parse(Fi): the value the text holds. A reader or a stream is closed.
+function JsonReader.parse(self: JsonReader, input: any): JsonValue.JsonValue?
+	if type(input) == "string" then
+		local units = toUnits(input)
+		return self:parseUnits(units, 0, #units)
+	elseif Fi.instanceOf(input) then
+		local ok, result = pcall(function()
+			return self:parse(input:reader("UTF-8"))
+		end)
+		if not ok then
+			error(SerializationException.new(`Error parsing file: {input:toString()}`, Throwable.of(result)), 0)
+		end
+		return result
+	end
+	local reader = if InputStream.instanceOf(input) then InputStreamReader.new(input, "UTF-8") else input
+	local ok, result: any = pcall(Reader.readAll, reader)
+	if ok then
+		ok, result = pcall(self.parse, self, result)
+	elseif Throwable.isIOException(result) then
+		result = SerializationException.new(Throwable.of(result))
+	end
+	Streams.close(reader)
+	if not ok then
+		error(result, 0)
+	end
+	return result
 end
 
 return table.freeze(JsonReader)

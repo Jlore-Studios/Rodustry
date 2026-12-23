@@ -41,6 +41,7 @@ local STATE, CALL, EFFECT, CREATE, BYTES, RAND, SOUND = 1, 2, 3, 4, 5, 6, 7
 local CONSUME, RECACHE, DAMAGE, BOOST, ABSORB, REMOVE, INDEXER, INTERSECT, FOG = 1, 2, 3, 4, 5, 6, 7, 8, 9
 local PATH, TRIGGER, HEALED, COOLANT, KILL, MOVE, BOOSTING, LOOK, CONFIGURE, ADD, SPAWNED =
 	10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+local LOOP, VOICE, STOP, BEAM = 21, 22, 23, 24
 
 local files: { [string]: any } = {}
 local expected: { { number } } = {}
@@ -179,6 +180,18 @@ function ProbeSound.at(_self: any, a: any, b: any, c: any, d: any)
 		x, y, pitch, volume = a:getX(), a:getY(), b, c
 	end
 	row(int(SOUND), x, y, pitch or 1, volume or 1)
+end
+
+-- What a looping one does. How loud it is and where from only says that the place is passed on.
+function ProbeSound.calcVolume(_self: any, x: number, y: number): number
+	return f32(f32(x / 400) + f32(y / 1600))
+end
+function ProbeSound.calcPan(_self: any, x: number, y: number): number
+	return f32(f32(x / 500) - f32(y / 1000))
+end
+function ProbeSound.loop(_self: any, volume: number, pitch: number, pan: number): number
+	call(LOOP, volume, pitch, pan)
+	return 5
 end
 
 local function probeSound(): any
@@ -525,6 +538,9 @@ return {
 	CONFIGURE = CONFIGURE,
 	ADD = ADD,
 	SPAWNED = SPAWNED,
+	VOICE = VOICE,
+	STOP = STOP,
+	BEAM = BEAM,
 	CALL = CALL,
 	EFFECT = EFFECT,
 	CREATE = CREATE,

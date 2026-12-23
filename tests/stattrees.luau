@@ -267,6 +267,10 @@ local function tree(e: any): string
 	if e.updateField ~= nil then
 		put(" u")
 	end
+	-- A fold that is still moving.
+	if e:hasActions() then
+		put(" a")
+	end
 	if not button then
 		for _, listener in e:getListeners() do
 			if Obj.instanceOf(listener, Tooltip) then

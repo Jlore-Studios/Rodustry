@@ -69,9 +69,9 @@ function UBJsonWriter.object(self: UBJsonWriter, name: string?): UBJsonWriter
 	end
 	checkName(self)
 	local opened: JsonObject = { array = false }
+	self.out:writeByte(123) -- {
 	self.stack:add(opened)
 	self.current = opened
-	self.out:writeByte(123) -- {
 	return self
 end
 
@@ -81,9 +81,9 @@ function UBJsonWriter.array(self: UBJsonWriter, name: string?): UBJsonWriter
 	end
 	checkName(self)
 	local opened: JsonObject = { array = true }
+	self.out:writeByte(91) -- [
 	self.stack:add(opened)
 	self.current = opened
-	self.out:writeByte(91) -- [
 	return self
 end
 
