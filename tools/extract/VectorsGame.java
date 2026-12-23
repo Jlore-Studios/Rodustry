@@ -424,6 +424,39 @@ public class VectorsGame{
         }
         out.add("\"random\": " + random);
 
+        // Far waves, where the int to float casts and the float division round, and the hash of a group without
+        // content, whose own hashes are identities.
+        StringJoiner far = new StringJoiner(",\n", "[\n", "\n]");
+        for(int i = 0; i < 40; i++){
+            SpawnGroup g = new SpawnGroup(null);
+            g.begin = r.random(-100, 100);
+            g.max = Integer.MAX_VALUE;
+            g.unitAmount = r.random(0, 7);
+            g.unitScaling = i % 4 == 0 ? r.random(1, 9) : r.random(0.1f, 9f);
+            g.shields = r.random(-50f, 300f);
+            g.shieldScaling = r.random(-10f, 40f);
+            StringJoiner row = new StringJoiner(", ", "[", "]");
+            for(int k = 0; k < 20; k++){
+                int wave = r.random(16777216, 2000000000);
+                row.add("[" + wave + ", " + g.getSpawned(wave) + ", " + enc(g.getShield(wave)) + "]");
+            }
+            far.add("{\"begin\": " + g.begin + ", \"unitAmount\": " + g.unitAmount + ", \"unitScaling\": " + enc(g.unitScaling)
+                + ", \"shields\": " + enc(g.shields) + ", \"shieldScaling\": " + enc(g.shieldScaling)
+                + ", \"hash\": " + g.hashCode() + ", \"waves\": " + row + "}");
+        }
+        out.add("\"far\": " + far);
+
+        // equals over the floats Float.compare tells apart, or doesn't.
+        float[] odd = {0f, -0f, Float.NaN, 1f};
+        StringJoiner equal = new StringJoiner(", ", "[", "]");
+        for(float a : odd) for(float b : odd){
+            SpawnGroup x = new SpawnGroup(null), y = new SpawnGroup(null);
+            x.shields = a;
+            y.shields = b;
+            equal.add("[" + enc(a) + ", " + enc(b) + ", " + x.equals(y) + "]");
+        }
+        out.add("\"equal\": " + equal);
+
         // Generated waves, and where each leaves its Rand.
         StringJoiner generated = new StringJoiner(",\n", "[\n", "\n]");
         float[] difficulties = {0f, 0.1f, 0.25f, 0.4f, 0.5f, 0.6f, 0.75f, 0.8f, 0.81f, 0.9f, 1f, 1.3f};

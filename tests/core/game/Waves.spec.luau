@@ -7,6 +7,8 @@ local fs = require("@lune/fs")
 local assert = require("../../assert")
 local calls = require("../../calls")
 local json = require("../../../tools/json")
+local ItemStack = require("../../../src/core/type/ItemStack")
+local Items = require("../../../src/core/content/Items")
 local Json = require("../../../src/core/arc/util/serialization/Json")
 local JsonWriter = require("../../../src/core/arc/util/serialization/JsonWriter")
 local Long = require("../../../src/core/java/Long")
@@ -186,6 +188,91 @@ return {
 			local writer = Json.new(JsonWriter.OutputType.minimal)
 			assert.equal(writer:toJson(group, SpawnGroup), case.json, `case {i}'s JSON`)
 		end
+	end,
+
+	["far waves and the hash round as Java's do"] = function()
+		for i, case in vectors.far do
+			local group: any = SpawnGroup.new(UnitTypes.dagger)
+			group.type = nil
+			group.begin = case.begin
+			group.max = 2147483647
+			group.unitAmount = case.unitAmount
+			group.unitScaling = calls.float(case.unitScaling)
+			group.shields = calls.float(case.shields)
+			group.shieldScaling = calls.float(case.shieldScaling)
+			assert.equal(group:hashCode(), case.hash, `case {i}'s hash`)
+			for _, row in case.waves do
+				assert.equal(group:getSpawned(row[1]), row[2], `case {i}, wave {row[1]}`)
+				assert.truthy(calls.same(group:getShield(row[1]), calls.float(row[3])), `case {i}, wave {row[1]}'s shield`)
+			end
+		end
+		assert.equal(#vectors.far, 40)
+	end,
+
+	["equals tells floats apart as Float.compare does, and other values from a group"] = function()
+		for _, row in vectors.equal do
+			local a, b = SpawnGroup.new(UnitTypes.dagger), SpawnGroup.new(UnitTypes.dagger)
+			a.shields = calls.float(row[1])
+			b.shields = calls.float(row[2])
+			assert.equal(a:equals(b), row[3], `{a.shields} and {b.shields}`)
+		end
+		assert.equal(#vectors.equal, 16)
+		local group = SpawnGroup.new(UnitTypes.dagger)
+		assert.equal(group:equals(nil), false)
+		assert.equal(group:equals("dagger"), false)
+		assert.equal(group:equals({}), false)
+	end,
+
+	["createUnit spawns the type at the origin with the effect, the items and the wave's shield"] = function()
+		local function run(group: any): { any }
+			local log: { any } = {}
+			local unit = {
+				apply = function(_self: any, effect: any, duration: number)
+					table.insert(log, `apply {effect.name} {duration}`)
+				end,
+				addItem = function(_self: any, item: any, amount: number)
+					table.insert(log, `addItem {item.name} {amount}`)
+				end,
+			}
+			group.type = {
+				spawn = function(_self: any, team: any, x: number, y: number, rotation: number, cons: (any) -> ()): any
+					table.insert(log, `spawn {team.id} {x} {y} {rotation}`)
+					cons(unit)
+					return unit
+				end,
+			}
+			local made: any = group:createUnit(Team.crux, 12)
+			assert.truthy(rawequal(made, unit))
+			table.insert(log, `shield {made.shield}`)
+			return log
+		end
+		local group: any = SpawnGroup.new(UnitTypes.dagger)
+		assert.equal(run(group), { "spawn 2 0 0 0", "shield 0" })
+		group.effect = StatusEffects.boss
+		group.items = ItemStack.new(Items.copper, 4)
+		group.shields = 10
+		group.shieldScaling = 2
+		assert.equal(run(group), { "spawn 2 0 0 0", "apply boss 999999", "addItem copper 4", "shield 34" })
+		group.payloads = Seq.with(UnitTypes.nova)
+		assert.errors(function()
+			run(group)
+		end, "not yet ported (Payloadc)")
+	end,
+
+	["write leaves out an empty stack of items"] = function()
+		local written: { [string]: any } = {}
+		local sink = {
+			writeValueNamed = function(_self: any, name: string, value: any)
+				written[name] = value
+			end,
+		}
+		local group: any = SpawnGroup.new(UnitTypes.dagger)
+		group.items = ItemStack.new(Items.copper, 0)
+		group:write(sink)
+		assert.equal(written.items, nil)
+		group.items.amount = 1
+		group:write(sink)
+		assert.truthy(rawequal(written.items, group.items))
 	end,
 
 	["generated waves are Java's, and leave the Rand where Java's does"] = function()

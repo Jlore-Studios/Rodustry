@@ -319,6 +319,7 @@ return {
 		assert.none(differences(vectors.campaignStats, CampaignStats.new()), "CampaignStats' fields")
 		local stats, block = GameStats.new(), {}
 		assert.equal(stats:getPlaced(block), 0)
+		assert.equal(stats:getDestroyed(block), 0)
 		stats.placedBlockCount:increment(block, 3)
 		stats.destroyedBlockCount:increment(block, 2)
 		assert.equal(stats:getPlaced(block), 3)
