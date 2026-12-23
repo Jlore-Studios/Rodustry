@@ -22,6 +22,7 @@ local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
+local Pools = require("../src/core/arc/util/pooling/Pools")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
@@ -270,7 +271,7 @@ local function updateTeamStats()
 	local function count(unit: any)
 		unit.team:data():updateCount(unit.type, 1)
 		if EntityProcess.is(unit, "PayloadComp") then
-			for _, payload in unit:getPayloads() do
+			for _, payload in unit.payloads do
 				if UnitPayload.instanceOf(payload) then
 					count(payload.unit)
 				end
@@ -478,10 +479,15 @@ local function run(scenario: Scenario)
 	Groups.clear()
 	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
 	Groups.updatePooling()
+	-- A new entity takes an id and one from a pool doesn't, so the pools start empty, as Java's did.
+	Pools.clear()
 	Time.setInternalTime(0)
 	Time.time = 0
 	Time.delta = 1
 	Mathf.rand:setSeed(20261223)
+	-- The next id only goes up, but past the last int it starts at 0 again.
+	EntityGroup.checkNextId(2147483647)
+	EntityGroup.nextId()
 	EntityGroup.checkNextId(scenario.id - 1)
 	local tiles = Vars.world:resize(scenario.w, scenario.h)
 	Vars.world:beginMapLoad()
