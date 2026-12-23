@@ -1,0 +1,146 @@
+# Lane: server
+
+See [LANES.md](../LANES.md). The game behind the Roblox demo place: the server side of M16 of [PLAN.md](../PLAN.md), in
+`roblox/server` and `roblox/shared`. `ui` has `roblox/client`, and `view` its `render` folder.
+
+## How it works
+
+One world of the public API ([API.md](../API.md)) after another, a round each, on `Runner`'s sixty steps a second.
+
+| Module | What it does |
+|---|---|
+| `server/init.server` | The demo place's entry: puts the ones below together. |
+| `server/Game` | The rounds and the players in them: `enter`, `leave`, kicks, a round's end, a world that fails. |
+| `server/Link` | The remotes: intents that are well formed and not too many go in, a player's packets go out. |
+| `server/Texts` | Between a player's intents and the world: no text gets in before the filter has seen it. |
+| `server/Code` | The words in a processor's code, for the filter. |
+| `server/TextFilter` | The filter itself, a hook. `TextService` is the default. |
+| `server/Kept` | The files that players keep: to their machine when it asks, and their changes into the store. |
+| `server/Store` | Where those files are between visits: an interface. A `DataStoreService` one is the default. |
+| `server/Packs` | Content packs: the Roblox assets that show the content, for each player on demand. |
+| `server/ContentFilter` | Whose content an asset is, by its name, and whether a world's planets have it. |
+| `server/Rounds` | The demo's own map, until the API loads the game's. |
+| `shared/Plain` | An intent as bytes and back. |
+| `shared/Frames` | Packets as a stream cut into chunks, or in bundles. |
+| `shared/KeptFiles` | A player's files, and what changed in them, as chunks. |
+| `client/Link` | The client's end. |
+| `client/Kept` | The client's end of the kept files. |
+| `client/Packs` | The client's end of the packs: into `render/Assets`. |
+| `client/Printed` | What a player may see of a text that a processor prints. |
+
+What goes over the remotes (`shared/Remotes`):
+
+- `Intents`, client to server: one intent, a table as `Plain` encodes it. Two types are the server's own and no world's:
+  `{ type = "enter", session, mobile?, color? }` and `{ type = "leave" }`.
+- `Packets`, server to client, reliable: the player's session, then the next chunk of the stream of packets that must
+  arrive. A packet that may be lost but is too large for an unreliable event is in it too.
+- `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 900 bytes at most.
+- `Events`, server to client: a name and its data, for what isn't the game's own: `textRefused`, with why
+  (`"chat"`, `"code"`, `"filter"` or `"soon"`), and `notKept`, with the name of a file that there is no room for, or
+  with none when nothing more of this visit is kept.
+- `RodustryKept`, a `RemoteFunction`: chunk by chunk, the files that the player's last visit left.
+- `RodustryPacks`, a `RemoteFunction`: with no name, the packs there are for the player; with one, that pack. A pack's
+  Instances go into a folder of the player's `PlayerGui`, `RodustryPacks`.
+- `RodustryKeep`, client to server: the next chunk of what the player changed.
+
+## Done
+
+1. `lane/server-02-game`: the game. (The payloads lane was to do this and hadn't begun, so there is no 01.)
+2. `lane/server-03-files`: the files a player keeps.
+3. `lane/server-04-packs`: content packs, through the content filter.
+
+## Decisions
+
+- **A client asks to enter.** The world would be sent to a client that is still loading otherwise. The same way it can go
+  back to its menu and come again. Each `enter` has a number, the session, and what was still on its way for an earlier
+  one is dropped. A player may enter three times at once, then once in ten seconds, since the server sends the whole
+  world each time.
+- **Intents are bytes on the wire,** not tables, so that their size is known before anything looks at them. The world
+  checks what is in them.
+- **The world waits** while nobody is in it.
+- **A new round** is a new world. The players in the old one are told `worldDataBegin`, as upstream's `WorldReloader`
+  does, and then get the new one. A round that is over shows for 12 seconds, upstream's `roundExtraTime`.
+- **A world whose update errors** is given up for a new round, with the error as a warning in the server's log. The third
+  such round in a row, each within a minute, stops the server's game: the next one would fail too.
+- **Names:** Roblox's display names, which aren't unique, but upstream's server refuses a second player of the same name.
+  That one plays as `@` and their user name, which is.
+- **Texts are filtered on their way in,** once for all readers (`GetNonChatStringForBroadcastAsync`), so the world, its
+  packets, its saves and its events hold filtered text only. The world's packets are opaque bytes that go to many
+  players, so there is no place for a filter per reader on the way out.
+- **Chat isn't carried.** Roblox's rules ask that every way players can talk to each other goes through `TextChatService`
+  (its chat guidelines: no custom remote, filtered or not). So plain messages, `/t` and `/a` are refused, and the other
+  commands go through. Roblox's own chat window stays on in the demo place.
+- **One new text a minute** for each player, from the same guidelines, on what others can read: signs, pings, processor
+  code. A text that was filtered before is not a new one, and all the texts in one snapshot's plans count as one.
+- **A processor's code** is taken as it is or not at all, since a filtered program wouldn't run. The filter sees its
+  texts, comments and names, and all its texts in a row.
+- **What a processor prints** is put together on each player's machine, so the client asks the server what it may show
+  (`Printed`). It is taken for the text of whoever last set a processor's code, which is a guess.
+- **A config that inflates** past what a processor holds is refused before the game sees it, and a player may have two
+  megabytes inflated at once and half a megabyte a second. A few hundred bytes can hold 300,000. `Zlib.inflatePrefix` has
+  a limit for this now.
+- **A player's files are one key** of the data store, `player_<user id>`, in base 64. So they are saved together, and
+  deleted together when Roblox passes on that a player wants to be forgotten. That leaves some 3 MB of files for each.
+- **One server at a time** holds a player's files. The next one waits up to ten seconds for it to let go, and then takes
+  them, since a server that broke down never does. What the first one saves after that is refused.
+- **Files that couldn't be loaded** aren't saved in that visit either, for that would write over them. The client knows
+  (`Kept.get`'s second result) and can say so.
+- **Saves** are every 30 seconds at most, less often for large files (4 MB a minute is Roblox's limit), and as the player
+  leaves or the server closes.
+- **The content filter asks the content** (`UnlockableContent.isOnPlanet`), as the API's option `planets` does, and finds it
+  by an asset's name, which is the content's with what upstream's sprites add. So nobody has to sort a pack. A place
+  that holds a planet back leaves it out of its worlds' `planets`, and no player's machine is told of its assets. What
+  no content's name begins (the interface, effects, a unit's shared weapons) is everyone's. The texts and the names of
+  that content are in the code, which every client has.
+- **Packs are ModuleScripts** in `ServerStorage.RodustryPacks`, which the project file takes from `build/packs` when it is
+  there. Whoever uploads the images writes them. None are in this repository, and without any the place shows
+  plain rectangles.
+- `shared/Pieces`, one large snapshot in pieces that may be lost, isn't used any more: the API's packets are small ones
+  that stand alone. It is still there with its specs. Whoever agrees can take both out.
+
+## Next
+
+1. The game's own maps and the modes in `Rounds`, and the names of maps and schematics through `Texts`, once the API has
+   them.
+2. `Version.init(Version.RODUSTRY)` in the entry, once `lane/ui-19-launcher` is in: both ends then name one version.
+
+## Needs
+
+- `ui`, to have the client play (its Next 1):
+  - `local link = Link.new(function(packet) provider:receive(PacketCodec.read(packet, true)) end, { textRefused = ... })`
+    and `HostNet.new(function(intent) link:send(intent) end)`. `Outbox` makes the tables that `link:send` takes.
+  - The `ConnectPacket` that `NetClient` sends is `link:enter({ mobile, color })`, and a client that disconnects calls
+    `link:leave()`.
+  - `Outbox.QUIET` still drops `connectConfirm`, without which nobody is ever in the game, and `requestBlockSnapshot`.
+  - Say why a text wasn't taken (`textRefused`).
+  - The chat box: `TextChannel:SendAsync` for what a player says, and `TextChatService.MessageReceived` into
+    `ChatFragment`. What starts with `/`, but for `/t` and `/a`, is a `sendChatMessage` intent. Until then
+    Roblox's own chat window does.
+  - The kept files: `local kept, saving = Kept.get()` (`client/Kept`) before `HostFiles.new(kept, resource)`, and
+    `app.keep = Kept.keep`. When `saving` is false, tell the player that nothing they change stays. The event `notKept`
+    names a file that there was no room for, or none when nothing more is kept.
+  - The packs: `local packs = Packs.new(stage.assets)` (`client/Packs`), and `packs:update()` in a thread of its own, at the
+    start and whenever a world has loaded. `tools/upload` can write its table as a pack: `{ sprites = { ... } }` in a
+    ModuleScript under `build/packs`.
+- `view` or `ui`, whoever draws the text of a message block or of a display's `print`: draw `printed:get(text)`
+  (`client/Printed`), not the text itself. Nothing draws either today.
+- `api`:
+  - Who may see a map's name and a schematic's, once worlds have them: those texts go through `Texts` too.
+  - The game's own maps and the modes, for `Rounds`.
+
+## Only Roblox Studio can show
+
+- That a world of some 100 KB arrives well in chunks of 60,000 bytes. Roblox gives no limit for a `RemoteEvent`.
+- How long `TextService` takes, and what it leaves of a long list of words in one text (`Code.words`). Its limits aren't in
+  the docs.
+- That `TextService` takes a user's texts for the author's while the author is in the server, and what it does when a
+  printed text's author has left.
+- How data stores behave for real: the budget with a full place, and the 30 seconds a closing server has. A place needs
+  "Studio Access to API Services" on for them to work in Studio.
+- What a step costs on a Roblox server with a full place.
+
+## Open problems
+
+- **Pictures:** a canvas block and a processor's display let a player draw what others see, and no filter of Roblox's reads
+  a drawing. A place that shows them says so in its content questionnaire (free-form user creation), or bans the blocks. A
+  person has to decide it.
