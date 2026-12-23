@@ -27,6 +27,9 @@ See [LANES.md](../LANES.md).
   - A block's `changePlacementPath` and `handlePlacementLine` can now call `Placement` (they error "not yet ported
     (Placement)"): `ItemBridge`, `DirectionBridge`, `Conveyor`, `Duct`, `Conduit`, `BeamNode`, `PowerNode`,
     `LightBlock`. Their lanes wire them. `tests/core/input/Placement.spec.luau` has each call.
+  - The wave graph's spec adds a stand-in 70th unit until `BuildTurret` (`defense`) makes `turret-unit-build-tower`.
+  - Mutants that survive are equivalent: larger scratch arrays and `infCost`, a cost every path has, swaps of equal ends,
+    the graph's first values, what lies off its box, and an `f32` whose loss is under the drawing tolerance.
 
 ## Next
 

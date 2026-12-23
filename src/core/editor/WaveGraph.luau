@@ -2,7 +2,7 @@
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/WaveGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the graph's data and geometry, without a Table: layout() returns what the draw code draws.
 
--- The wave editor's graph: how many units of each type a list of spawn groups sends, wave by wave.
+-- The wave editor's graph: how many units of each type a list of group groups sends, wave by wave.
 --
 -- This is the graph's view-model. A screen keeps one, sets groups, passes its input on (scroll, panBy, zoomBy and
 -- zoomEnd, as upstream's listeners do) and draws what layout() returns. The translation:
@@ -253,15 +253,15 @@ function WaveGraph.rebuild(self: WaveGraph)
 		local healthsum = 0
 		local sum = 0
 
-		for _, spawn in self.groups do
-			local spawned = spawn:getSpawned(i)
-			local id = spawn.type.id + 1
+		for _, group in self.groups do
+			local spawned = group:getSpawned(i)
+			local id = group.type.id + 1
 			row[id] += spawned
 			if spawned > 0 then
-				self.used:add(spawn.type)
+				self.used:add(group.type)
 			end
 			self.max = math.max(self.max, row[id])
-			healthsum = f32(healthsum + f32(spawned * spawn.type.health))
+			healthsum = f32(healthsum + f32(spawned * group.type.health))
 			sum += spawned
 		end
 		self.maxTotal = math.max(self.maxTotal, sum)
