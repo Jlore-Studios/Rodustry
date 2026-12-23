@@ -142,6 +142,11 @@ local function classOf(self: any, type: any): any
 	return class
 end
 
+-- The port's own: the Class of a type argument, for a subclass that overrides readValueKeyed.
+function Json.toClass(self: Json, type: any): any
+	return classOf(self, type)
+end
+
 local OBJECT = Class.forName("java.lang.Object")
 local STRING = Class.forName("java.lang.String")
 local SERIALIZABLE = Class.forName("arc.util.serialization.Json$JsonSerializable")

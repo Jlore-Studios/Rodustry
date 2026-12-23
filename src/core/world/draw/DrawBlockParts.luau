@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawBlockParts.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, outlines, icons and the empty draw; the plan and load need rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- A block drawn from DrawParts off its warmup and progress, with a preview region for plans and
--- icons. DrawBlock's header covers what is partial: with no parts draw does nothing, and with parts
--- it fills DrawPart.params as Java's does, then each part's own draw errors on the renderer. A nil
--- preview is none found, so the plan draws nothing and icons fall back to DrawBlock's.
+-- A block drawn from DrawParts off its warmup and progress, with a preview region for plans and icons.
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
 local DrawPart = require("../../entities/part/DrawPart")
 local Num = require("../../java/Num")
@@ -13,19 +12,12 @@ local Seq = require("../../arc/struct/Seq")
 
 local f32 = Num.f32
 
+local found = DrawBlock.found
+
 local DrawBlockParts = setmetatable({}, DrawBlock)
 DrawBlockParts.__index = DrawBlockParts
 
 export type DrawBlockParts = any
-
-local function notPorted(what: string): never
-	error(`DrawBlockParts: not yet ported ({what})`, 3)
-end
-
--- A part list as a plain array: a hand-made drawer's Seq, or the array a content build decoded.
-local function partList(parts: any): { any }
-	return if Seq.instanceOf(parts) then parts:toArray() else parts
-end
 
 function DrawBlockParts.construct(self: DrawBlockParts)
 	DrawBlock.construct(self)
@@ -40,20 +32,19 @@ function DrawBlockParts.new(): DrawBlockParts
 end
 
 function DrawBlockParts.getRegionsToOutline(self: DrawBlockParts, _block: any, out: any)
-	for _, part in partList(self.parts) do
+	for _, part in self.parts do
 		part:getOutlines(out)
 	end
 end
 
-function DrawBlockParts.drawPlanBlock(self: DrawBlockParts, _block: any, _plan: any, _list: any)
-	if self.preview ~= nil then
-		return notPorted("rendering")
+function DrawBlockParts.drawPlanBlock(self: DrawBlockParts, block: any, plan: any, _list: any)
+	if found(self.preview) then
+		Draw.rect(self.preview, plan:drawx(), plan:drawy(), if block.rotate then plan.rotation * 90 - 90 else 0)
 	end
 end
 
 function DrawBlockParts.draw(self: DrawBlockParts, build: any)
-	local parts = partList(self.parts)
-	if #parts > 0 then
+	if self.parts.size > 0 then
 		local progress = build:progress()
 		local params = DrawPart.params:set(
 			build:warmup(),
@@ -66,14 +57,17 @@ function DrawBlockParts.draw(self: DrawBlockParts, build: any)
 			build.y,
 			build:rotdeg()
 		)
-		for _, part in parts do
+		for _, part in self.parts do
 			part:draw(params)
 		end
 	end
 end
 
-function DrawBlockParts.load(_self: DrawBlockParts, _block: any)
-	return notPorted("Core.atlas")
+function DrawBlockParts.load(self: DrawBlockParts, block: any)
+	self.preview = Core.atlas:find(block.name .. "-preview")
+	for _, part in self.parts do
+		part:load(block.name)
+	end
 end
 
 function DrawBlockParts.icons(self: DrawBlockParts, block: any): { any }

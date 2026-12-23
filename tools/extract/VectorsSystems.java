@@ -17,6 +17,7 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ctype.*;
 import mindustry.game.*;
+import mindustry.gen.Building;
 import mindustry.logic.*;
 import mindustry.logic.LExecutor.*;
 import mindustry.type.*;
@@ -34,7 +35,13 @@ public class VectorsSystems{
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
-        java.nio.file.Files.write(dir.resolve("logic.json"), boot(VectorsSystems::logic).getBytes(StandardCharsets.UTF_8));
+        // Both in one boot, before its application's loop starts: a running loop sets Time.delta from its own thread.
+        boot(() -> {
+            java.nio.file.Files.write(dir.resolve("logic.json"), logic().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logicblocks.json"), blocks().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("logiceditor.json"), restoring(VectorsSystems::editor).getBytes(StandardCharsets.UTF_8));
+            return "";
+        });
     }
 
     interface Job{
@@ -456,5 +463,1152 @@ public class VectorsSystems{
         return "{\n\"ops\": " + ops() + ",\n\"programs\": " + list(programs) + ",\n\"parse\": " + parses()
             + ",\n\"globals\": " + globals() + ",\n\"entries\": " + entries() + ",\n\"ids\": " + ids()
             + ",\n\"sense\": " + sense + "\n}\n";
+    }
+
+    // The buildings of world/blocks/logic: worlds of them, changed a step at a time, with what each step left.
+
+    /** A world of buildings and the steps taken in it, each written with every building's state after it. */
+    static final class Site{
+        final StringJoiner steps = new StringJoiner(",\n", "[\n", "\n]");
+        final java.util.List<Building> builds = new ArrayList<>();
+        final String name;
+
+        Site(String name){
+            this.name = name;
+            Vars.state = new GameState();
+            Vars.logicVars.update();
+            GlobalVars.rand.setSeed(7);
+            Time.delta = 1f;
+            Vars.world.loadGenerator(40, 40, tiles -> {
+                for(int x = 0; x < 40; x++){
+                    for(int y = 0; y < 40; y++) tiles.set(x, y, new Tile(x, y, Blocks.stone, Blocks.air, Blocks.air));
+                }
+            });
+        }
+
+        /** Writes a step: its action's JSON fields, and the state. */
+        Site step(String action){
+            StringJoiner states = new StringJoiner(", ", "[", "]");
+            for(Building b : builds) states.add(quote(state(b)));
+            steps.add("{" + action + ", \"after\": " + states + "}");
+            return this;
+        }
+
+        Building at(int x, int y){
+            return Vars.world.build(x, y);
+        }
+
+        Site place(String block, int x, int y, int team){
+            Tile tile = Vars.world.tile(x, y);
+            builds.remove(tile.build);
+            tile.setBlock(Vars.content.block(block), Team.all[team], 0);
+            tile.build.efficiency = 1f;
+            builds.add(tile.build);
+            return step("\"do\": \"place\", \"block\": " + quote(block) + ", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team);
+        }
+
+        Site place(String block, int x, int y){
+            return place(block, x, y, 1);
+        }
+
+        Site remove(int x, int y){
+            builds.remove(at(x, y));
+            Vars.world.tile(x, y).setAir();
+            return step("\"do\": \"remove\", \"x\": " + x + ", \"y\": " + y);
+        }
+
+        /** A config, as Block's handler for its class takes it. */
+        Site config(int x, int y, Object value){
+            Building b = at(x, y);
+            @SuppressWarnings("unchecked")
+            var handler = (arc.func.Cons2<Building, Object>)(Object)b.block.configurations.get(value.getClass());
+            handler.get(b, value);
+            String text = value instanceof byte[] bytes ? "\"hex\": " + quote(hex(bytes)) : value instanceof String str ? "\"text\": " + quote(str)
+                : value instanceof Character c ? "\"char\": " + (int)c : value instanceof Boolean bool ? "\"bool\": " + bool
+                : "\"int\": " + value;
+            return step("\"do\": \"config\", \"x\": " + x + ", \"y\": " + y + ", " + text);
+        }
+
+        /** Code and relative links, name, x and y each, as a schematic or the editor gives them. */
+        Site code(int x, int y, String code, Object... links){
+            Seq<mindustry.world.blocks.logic.LogicBlock.LogicLink> all = new Seq<>();
+            for(int i = 0; i < links.length; i += 3){
+                all.add(new mindustry.world.blocks.logic.LogicBlock.LogicLink((int)links[i + 1], (int)links[i + 2], (String)links[i], true));
+            }
+            return config(x, y, mindustry.world.blocks.logic.LogicBlock.compress(code, all));
+        }
+
+        Site link(int x, int y, int tx, int ty){
+            return config(x, y, arc.math.geom.Point2.pack(tx, ty));
+        }
+
+        Site tick(int count){
+            for(int i = 0; i < count; i++){
+                // What an update loop gives a building that uses no power.
+                for(Building b : builds) b.efficiency = 1f;
+                for(Building b : builds) b.updateTile();
+            }
+            return step("\"do\": \"tick\", \"count\": " + count);
+        }
+
+        Site rule(String name, boolean value) throws Exception{
+            Rules.class.getField(name).setBoolean(Vars.state.rules, value);
+            return step("\"do\": \"rule\", \"name\": " + quote(name) + ", \"value\": " + value);
+        }
+
+        Site team(int x, int y, int team){
+            at(x, y).team = Team.all[team];
+            return step("\"do\": \"team\", \"x\": " + x + ", \"y\": " + y + ", \"team\": " + team);
+        }
+
+        /** What a control instruction of the processor at (bx, by) leaves of a building it disabled. */
+        Site disable(int x, int y, int bx, int by){
+            at(x, y).enabled = false;
+            at(x, y).lastDisabler = at(bx, by);
+            return step("\"do\": \"disable\", \"x\": " + x + ", \"y\": " + y + ", \"bx\": " + bx + ", \"by\": " + by);
+        }
+
+        /** Reads bytes of an older save into a building. */
+        Site old(int x, int y, int revision, arc.func.Cons<arc.util.io.Writes> writer){
+            var out = new java.io.ByteArrayOutputStream();
+            writer.get(new arc.util.io.Writes(new java.io.DataOutputStream(out)));
+            byte[] bytes = out.toByteArray();
+            at(x, y).read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))), (byte)revision);
+            at(x, y).afterReadAll();
+            return step("\"do\": \"old\", \"x\": " + x + ", \"y\": " + y + ", \"revision\": " + revision + ", \"hex\": " + quote(hex(bytes)));
+        }
+
+        /** Saves a building and reads the bytes into a new one in its place. */
+        Site reload(int x, int y){
+            Building old = at(x, y);
+            var out = new java.io.ByteArrayOutputStream();
+            old.write(new arc.util.io.Writes(new java.io.DataOutputStream(out)));
+            byte[] bytes = out.toByteArray();
+            int index = builds.indexOf(old);
+            Tile tile = old.tile;
+            Team team = old.team;
+            tile.setBlock(old.block, team, 0);
+            Building fresh = tile.build;
+            fresh.efficiency = 1f;
+            fresh.read(new arc.util.io.Reads(new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytes))), old.version());
+            fresh.afterReadAll();
+            builds.set(index, fresh);
+            return step("\"do\": \"reload\", \"x\": " + x + ", \"y\": " + y + ", \"hex\": " + quote(hex(bytes)));
+        }
+
+        String json(){
+            return "{\"name\": " + quote(name) + ", \"steps\": " + steps + "}";
+        }
+    }
+
+    static String hex(byte[] bytes){
+        StringBuilder out = new StringBuilder();
+        for(byte b : bytes) out.append(String.format("%02x", b));
+        return out.toString();
+    }
+
+    /** A variable's value, a building with its place. */
+    static String placed(LVar v){
+        return v.isobj && v.objval instanceof Building b ? "=" + b.block.name + "@" + b.tileX() + "," + b.tileY() : value(v);
+    }
+
+    static final LAccess[] OWN_SENSES = {LAccess.memoryCapacity, LAccess.bufferSize, LAccess.displayWidth,
+        LAccess.displayHeight, LAccess.operations};
+
+    /** All a logic building holds that a program or a save can see. */
+    static String state(Building b){
+        StringBuilder out = new StringBuilder(b.block.name + " enabled=" + b.enabled);
+        if(b instanceof mindustry.world.blocks.logic.LogicBlock.LogicBuild l){
+            out.append(" code=").append(l.code.hashCode()).append(" accumulator=").append(bits(l.accumulator)).append(" ipt=").append(l.ipt)
+                .append(" tag=").append(l.tag).append(" icon=").append((int)l.iconTag).append(" counter=").append(l.executor.counter == null ? "-" : placed(l.executor.counter));
+            for(var link : l.links){
+                out.append("\nlink ").append(link.name).append(' ').append(link.x).append(' ').append(link.y).append(' ').append(link.valid);
+            }
+            out.append("\nlinks=").append(l.executor.links.length).append(' ').append(l.linksVar == null ? "-" : value(l.linksVar));
+            for(Building link : l.executor.links) out.append(' ').append(link.tileX()).append(',').append(link.tileY());
+            java.util.List<String> vars = new ArrayList<>();
+            for(LVar v : l.executor.vars) vars.add(v.name + (v.constant ? ":" : "=") + placed(v));
+            Collections.sort(vars);
+            for(String v : vars) out.append('\n').append(v);
+            for(var i : l.executor.instructions) if(i instanceof WaitI w) out.append("\nwait ").append(bits(w.curTime));
+            out.append("\ntext=").append(l.executor.textBuffer);
+        }else if(b instanceof mindustry.world.blocks.logic.MessageBlock.MessageBuild m){
+            out.append(" message=").append(m.message);
+        }else if(b instanceof mindustry.world.blocks.logic.MemoryBlock.MemoryBuild m){
+            LVar at = new LVar("at"), to = new LVar("to");
+            for(int i = 0; i < 12; i++){
+                at.numval = i;
+                m.read(at, to);
+                out.append(' ').append(placed(to));
+            }
+        }else if(b instanceof mindustry.world.blocks.logic.LogicDisplay.LogicDisplayBuild d){
+            out.append(" index=").append(d.index).append(" operations=").append(d.operations).append(" root=");
+            // Upstream picks the root of displays that don't fill a rectangle by the order of a set of identity hashes.
+            boolean anyRoot = d instanceof mindustry.world.blocks.logic.TileableLogicDisplay.TileableLogicDisplayBuild t && !t.rectangular && (t.tilesWidth > 1 || t.tilesHeight > 1);
+            out.append(anyRoot ? "any" : d.rootDisplay.tile.x + "," + d.rootDisplay.tile.y);
+            for(int i = 0; i < Math.min(d.commands.size, 8); i++) out.append(' ').append(String.format("%016x", d.commands.get(i)));
+            if(d instanceof mindustry.world.blocks.logic.TileableLogicDisplay.TileableLogicDisplayBuild t){
+                out.append(" tiles=").append(t.tilesWidth).append('x').append(t.tilesHeight).append('+').append(t.originX).append(',').append(t.originY)
+                    .append(" bits=").append(t.bits).append(" rectangular=").append(t.rectangular).append(" needs=").append(t.needsUpdate).append(" near=");
+                java.util.List<String> nears = new ArrayList<>(); // In a hash set's order.
+                for(Building near : t.proximity) nears.add(near.tileX() + "," + near.tileY() + ";");
+                Collections.sort(nears);
+                for(String near : nears) out.append(near);
+            }
+        }else if(b instanceof mindustry.world.blocks.logic.CanvasBlock.CanvasBuild c){
+            out.append(" blending=").append(c.blending).append(" data=").append(hex(c.data));
+        }
+        if(b.getClass().getPackageName().endsWith("blocks.logic")){
+            for(LAccess access : OWN_SENSES){
+                double d = b.sense(access);
+                if(!Double.isNaN(d)) out.append(' ').append(access.name()).append('=').append(bits(d));
+            }
+        }
+        return out.toString();
+    }
+
+    static String blocks() throws Exception{
+        java.util.List<String> out = new ArrayList<>();
+
+        out.add(new Site("a counter prints to a message and a cell")
+            .place("micro-processor", 10, 10).place("message", 12, 10).place("memory-cell", 10, 12)
+            .code(10, 10, "read n cell1 0\nop add n n 1\nwrite n cell1 0\nwrite \"text\" cell1 1\nwrite @copper cell1 2\nwrite null cell1 3\nwrite processor1 cell1 4\nwrite 1.5 cell1 100\nread far cell1 100\nread neg cell1 -1\nprint \"n = \"\nprint n\nprintflush message1\nsensor cap cell1 @memoryCapacity\nsensor len message1 @bufferSize\nread c message1 0\nread d message1 99\ngetlink l 0\ngetlink m 1\ngetlink o 2",
+                "message1", 2, 0, "cell1", 0, 2)
+            .tick(1).tick(10).tick(1).tick(1).tick(1).tick(1).tick(7).tick(40)
+            .reload(12, 10).tick(3).tick(30).remove(12, 10).tick(1).tick(30).place("message", 12, 10).tick(1).tick(40).json());
+
+        out.add(new Site("links come and go")
+            .place("logic-processor", 10, 10).place("router", 14, 10).place("router", 14, 12).place("copper-wall-large", 10, 14)
+            .place("duo", 39, 39).place("router", 14, 14, 2).place("world-processor", 8, 8)
+            .code(10, 10, "set a router1\nset b router2\nset c wall1\nset n @links\nset x @thisx\nset y @thisy\nset t @this\nwait 0.5")
+            .tick(1).link(10, 10, 14, 10).link(10, 10, 14, 12).link(10, 10, 11, 15).tick(4).link(10, 10, 39, 39).link(10, 10, 14, 14).link(10, 10, 8, 8)
+            .link(10, 10, 0, 0).tick(10).link(10, 10, 14, 10).tick(20).link(10, 10, 14, 10).tick(20)
+            .remove(14, 12).tick(1).place("duo", 14, 12).tick(1).tick(20).place("message", 14, 12).tick(1).team(14, 10, 2).tick(1).tick(30).team(14, 10, 1).tick(1).tick(30)
+            .link(10, 10, 10, 14).tick(20).json());
+
+        out.add(new Site("saved links get their names back")
+            .place("micro-processor", 10, 10).place("router", 12, 10).place("container", 14, 10).place("switch", 10, 12)
+            .code(10, 10, "set a router1\nset b wrong1\nset c container1\nset d switch1",
+                "wrong1", 2, 0, "container7", 4, 0, "container1", 5, 0, "switch1", 0, 2, "gone1", 3, 3)
+            .tick(1).tick(20).reload(10, 10).tick(1).tick(9).config(10, 12, false).config(10, 12, true).config(10, 12, false).reload(10, 12).tick(1).json());
+
+        out.add(new Site("processors read and write each other")
+            .place("micro-processor", 10, 10).place("hyper-processor", 14, 10)
+            .code(10, 10, "op add i i 1\nwrite i processor1 \"shared\"\nwrite 5 processor1 \"@counter\"\nwrite 1 processor1 \"absent\"\nread back processor1 \"twice\"\nread link processor1 \"processor1\"\nread index processor1 0\nread none processor1 \"nothing\"\nread num processor1 \"none9\"", "processor1", 4, 0)
+            .code(14, 10, "op mul twice shared 2\nset s \"x\"\nwait 0.1\nset w @waveNumber", "processor1", -4, 0)
+            .tick(1).tick(1).tick(1).tick(10).tick(40).reload(14, 10).tick(1).tick(25).json());
+
+        out.add(new Site("bad code runs nothing")
+            .place("micro-processor", 10, 10)
+            .code(10, 10, "jump nowhere always").tick(2).code(10, 10, "set a 1").tick(4).config(10, 10, new byte[]{1, 2, 3}).tick(1)
+            .code(10, 10, "set a \"open").tick(2).code(10, 10, "").tick(1).config(10, 10, "tag").json());
+
+        Site drawn = new Site("displays queue what processors draw")
+            .place("micro-processor", 10, 10).place("logic-display", 14, 10).place("large-logic-display", 10, 16).place("hyper-processor", 5, 10)
+            .code(10, 10, "draw clear 1 2 3 0 0 0\ndraw line 1 2 3 4 0 0\ndrawflush display1\nsensor w display1 @displayWidth\nsensor b display1 @bufferSize\nsensor o display1 @operations\nsensor h display1 @displayHeight\ndraw image 5 5 display1 32 0 0\ndrawflush display1", "display1", 4, 0)
+            .code(5, 10, "loop:\ndraw rect i 2 3 4 0 0\nop add i i 1\njump loop lessThan i 200\nset i 0\ndrawflush display1", "display1", 9, 0);
+        Vars.headless = false;
+        try{
+            drawn.tick(1).tick(12).tick(20).tick(100).tick(200).remove(14, 10).tick(1);
+        }finally{
+            Vars.headless = true;
+        }
+        out.add(drawn.json());
+
+        out.add(new Site("tiled displays join")
+            .place("tile-logic-display", 10, 10).place("tile-logic-display", 11, 10).place("tile-logic-display", 10, 11).tick(1)
+            .place("tile-logic-display", 11, 11).tick(1).place("tile-logic-display", 9, 12).tick(1).place("tile-logic-display", 10, 12).tick(1)
+            .remove(10, 11).tick(1).place("tile-logic-display", 10, 11, 2).tick(1).json());
+
+        out.add(new Site("a canvas holds pixels")
+            .place("canvas", 10, 10).place("large-canvas", 14, 10).place("micro-processor", 10, 14)
+            .code(10, 14, "write 3 canvas1 0\nwrite 7 canvas1 1\nwrite 5 canvas1 63\nwrite 8 canvas1 2\nwrite 1 canvas1 64\nwrite 1 canvas1 144\nwrite 1 canvas1 143\nwrite 1 canvas1 -1\nwrite 2 canvas1 9\nread a canvas1 1\nread b canvas1 63\nread c canvas1 999\nsensor w canvas1 @displayWidth\nwrite 0 canvas1 1", "canvas1", 0, -4)
+            .tick(30).reload(10, 10).config(10, 10, new byte[]{1, 2, 3}).json());
+
+        out.add(new Site("messages take text")
+            .place("message", 10, 10).config(10, 10, "  h\u00e9 \u20ac\n\nthere \n ").config(10, 10, "a\n".repeat(40)).config(10, 10, "x".repeat(401)).config(10, 10, "\u20ac".repeat(400))
+            .reload(10, 10).config(10, 10, "").json());
+
+        out.add(new Site("world blocks obey the rules")
+            .place("world-processor", 10, 10).place("world-cell", 12, 10).place("world-message", 14, 10).place("world-switch", 16, 10).place("message", 20, 20).place("micro-processor", 11, 13)
+            .code(10, 10, "set a 1").config(14, 10, "no").rule("allowEditWorldProcessors", true)
+            .code(10, 10, "print \"w\"\nprintflush message1\nwrite 4 cell1 511\nread r cell1 511\nset l @links\nsetrate 25\nset i @ipt\nset p message2", "message1", 4, 0, "cell1", 2, 0, "message2", 10, 10)
+            .config(10, 10, "a tag").config(10, 10, "t".repeat(32)).config(10, 10, 'Z').config(14, 10, "yes").tick(1).tick(4)
+            .code(11, 13, "read r cell1 0\nprint \"m\"\nprintflush message1\nset n @links", "cell1", 1, -3, "message1", 3, -3).tick(6)
+            .reload(10, 10).tick(2).rule("disableWorldProcessors", true).tick(3).rule("disableWorldProcessors", false).rule("worldProcessorPlayerLink", false).tick(1).tick(2)
+            .reload(12, 10).json());
+
+        out.add(new Site("canvases blend with their neighbors")
+            .place("canvas", 10, 10).place("canvas", 12, 10).place("canvas", 10, 12, 2).place("canvas", 8, 11).place("canvas", 10, 8).place("large-canvas", 20, 20)
+            .place("large-canvas", 23, 20).place("canvas", 14, 10).remove(12, 10).remove(10, 8).json());
+
+        out.add(new Site("cells save what they hold")
+            .place("micro-processor", 10, 10).place("memory-cell", 12, 10).place("message", 10, 12).place("memory-bank", 14, 10)
+            .code(10, 10, "write @copper cell1 0\nwrite \"a b\" cell1 1\nwrite null cell1 2\nwrite message1 cell1 3\nwrite @this cell1 63\nwrite @router cell1 4\nwrite @sharded cell1 5\nwrite @health cell1 6\nwrite 0.1 cell1 7\nwrite @unit cell1 64\nwrite message1 bank1 511\nwrite 3 bank1 @copper\nwrite 4 bank1 null\nread last cell1 63\nread obj cell1 @copper\nset held message1\nset team @crux\nset item @lead\nset text \"kept\"\nset none null\nset access @config\nstop",
+                "cell1", 2, 0, "message1", 0, 2, "bank1", 4, 0)
+            .tick(14).reload(12, 10).reload(14, 10).tick(1).tick(3).reload(10, 10).tick(1).tick(10).remove(10, 12).reload(12, 10).tick(2).reload(10, 10).tick(3).json());
+
+        out.add(new Site("a processor saves where it was")
+            .rule("allowEditWorldProcessors", true).place("world-processor", 10, 10).place("micro-processor", 12, 10).place("router", 10, 12).place("router", 12, 12)
+            .code(10, 10, "setrate 30\nop add i i 1\nwait 0.35\nwait 2\nset done i").config(10, 10, "h\u00e9 tag").config(10, 10, '\ue810')
+            .code(12, 10, "op add i i 0.1\nwait 0.2\nprint i\nset a router1\nset b router2\nset l @links", "router1", 0, 2, "router2", -2, 2, "router9", 0, 2)
+            .tick(1).tick(7).reload(10, 10).reload(12, 10).tick(1).tick(11).reload(10, 10).reload(12, 10).tick(40).reload(10, 10).tick(200)
+            .remove(10, 12).remove(12, 12).tick(1).place("router", 12, 12).place("message", 10, 12).tick(1).tick(30).json());
+
+        out.add(new Site("addresses that name nothing")
+            .place("micro-processor", 10, 10).place("micro-processor", 12, 10).place("world-processor", 14, 10).place("micro-processor", 10, 12, 2)
+            .code(12, 10, "set v 5\nset w \"w\"", "processor1", -2, 0)
+            .code(10, 10, "read a processor1 \"v\"\nread b processor1 @copper\nread c processor1 null\nread d processor1 -1\nread e processor1 1\nread f processor1 0.9\nread g processor1 \"\"\nread h processor1 \"processor\"\nread i processor1 \"processor2\"\nwrite 8 processor1 @copper\nwrite 9 processor1 \"@links\"\nwrite 7 processor1 \"w\"\nset k 1\nread k processor1 \"processor1\"\nread j processor1 \"@counter\"\nread m processor1 \"@links\"",
+                "processor1", 2, 0, "processor2", 4, 0, "processor3", 0, 2)
+            .tick(1).tick(9).tick(2).tick(20).json());
+
+        out.add(new Site("a link reaches as far as its range")
+            .place("micro-processor", 10, 10).place("router", 20, 10).place("router", 21, 10).place("container", 8, 21).place("container", 12, 20).place("vault", 20, 14).place("vault", 21, 6).place("copper-wall-large", 0, 10)
+            .code(10, 10, "set n @links").tick(1).link(10, 10, 20, 10).link(10, 10, 21, 10).link(10, 10, 8, 21).link(10, 10, 12, 20).link(10, 10, 20, 14).link(10, 10, 21, 6).link(10, 10, 0, 10).link(10, 10, 10, 10).tick(2).json());
+
+        out.add(new Site("links without a variable are read by name")
+            .place("micro-processor", 10, 10).place("micro-processor", 12, 10).place("router", 14, 10).place("router", 14, 12)
+            .code(12, 10, "op add x x 1").code(10, 10, "read a processor1 \"router1\"\nread b processor1 \"router2\"\nread c processor1 \"router\"\nread d processor1 \"router3\"\nread e processor1 0\nread f processor1 1\nread g processor1 2\nread h processor1 -1", "processor1", 2, 0)
+            .link(12, 10, 14, 10).link(12, 10, 14, 12).tick(1).tick(12).remove(14, 10).tick(1).tick(12).link(12, 10, 14, 12).tick(12).json());
+
+        out.add(new Site("a disabled building comes back when its processor goes")
+            .place("micro-processor", 10, 10).place("micro-processor", 10, 14).place("switch", 14, 10).place("router", 14, 12).place("message", 14, 14)
+            .code(10, 10, "set n @links", "switch1", 4, 0, "router1", 4, 2, "message1", 4, 4).tick(1)
+            .disable(14, 10, 10, 10).disable(14, 12, 10, 10).disable(14, 14, 10, 14).link(10, 10, 14, 10).link(10, 10, 14, 12).link(10, 10, 14, 14).tick(1).link(10, 10, 14, 12).disable(14, 12, 10, 14).link(10, 10, 14, 12)
+            .disable(14, 10, 10, 10).link(10, 10, 14, 14).link(10, 10, 14, 10).link(10, 10, 14, 12).tick(1).disable(14, 12, 10, 10).remove(10, 10).json());
+
+        out.add(new Site("what a cell remembers can change hands")
+            .place("micro-processor", 10, 10).place("memory-cell", 12, 10).place("memory-cell", 14, 10).place("micro-processor", 10, 12).place("world-processor", 20, 20).place("world-cell", 18, 20)
+            .code(10, 12, "op add x x 1")
+            .code(10, 10, "write cell2 cell1 0\nwrite processor1 cell1 1\nread c cell1 0\nread p cell1 1\nop add i i 1\nwrite i c 2\nread r c 2\nread x p \"x\"\nwrite 100 p \"x\"\njump 4 always", "cell1", 2, 0, "cell2", 4, 0, "processor1", 0, 2)
+            .rule("allowEditWorldProcessors", true).code(20, 20, "op add i i 1\nwrite i cell2 3\nread r cell2 3\nread x processor1 \"x\"\nwrite i cell1 0", "cell1", -2, 0, "cell2", -6, -10, "processor1", -10, -8)
+            .tick(1).tick(20).team(14, 10, 2).team(10, 12, 2).tick(10).remove(14, 10).remove(10, 12).tick(10).json());
+
+        out.add(new Site("older saves still read")
+            .rule("allowEditWorldProcessors", true).place("memory-cell", 10, 10).place("micro-processor", 12, 10).place("world-processor", 14, 10).place("router", 12, 12)
+            .old(10, 10, 0, w -> { w.i(3); w.d(1.5); w.d(-2); w.d(7); })
+            .old(10, 10, 0, w -> { w.i(70); for(int i = 0; i < 70; i++) w.d(i); })
+            .old(10, 10, 1, w -> { w.i(70); for(int i = 0; i < 70; i++) mindustry.io.TypeIO.writeObject(w, i % 2 == 0 ? Items.lead : (Object)(i * 3)); })
+            .old(12, 10, 0, w -> { w.str("set a 1\nset b c"); w.s(2); w.i(5); w.i(6); w.i(2); w.str("a"); mindustry.io.TypeIO.writeObject(w, 5); w.str("gone"); mindustry.io.TypeIO.writeObject(w, "x"); w.i(2); w.d(1); w.d(2); })
+            .old(12, 10, 1, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(1); w.str("a"); mindustry.io.TypeIO.writeObject(w, 5f); w.i(0); })
+            .old(14, 10, 2, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(1); w.str("a"); mindustry.io.TypeIO.writeObject(w, 12L); w.i(0); w.s(900); })
+            .old(14, 10, 3, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(0); w.i(0); w.s(-3); mindustry.io.TypeIO.writeString(w, "old tag"); w.s(65000); })
+            .old(12, 10, 4, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(0); w.i(0); mindustry.io.TypeIO.writeString(w, null); w.s(0); w.s(2); w.s(2); w.f(0.2f); w.s(1); w.f(0.3f); w.f(1.7f); })
+            .old(12, 10, 5, w -> { byte[] c = old1(12, 12); w.i(c.length); w.b(c); w.i(0); w.i(0); w.s(1); mindustry.io.TypeIO.writeString(w, ""); w.s(0); w.s(1); w.s(40); w.f(0.2f); w.f(0.4f); })
+            .tick(1).tick(5).json());
+
+        return "{\"sites\": " + list(out) + "}\n";
+    }
+
+    /** Code with a wait and a link to (x, y), as the editor compresses them. */
+    static byte[] old1(int x, int y){
+        return mindustry.world.blocks.logic.LogicBlock.compress("set a router1\nset b 2\nwait 0.5",
+            Seq.with(new mindustry.world.blocks.logic.LogicBlock.LogicLink(x, y, "router1", true)));
+    }
+
+    // The editor: upstream's LCanvas, LStatements' UI and LogicDialog, in a scene whose styles, icons and text are stand-ins
+    // that carry their names. A state is a line of text; the file holds each different one once.
+
+    static class Named extends arc.scene.style.TextureRegionDrawable{
+        final String label;
+
+        Named(String label){
+            super(new arc.graphics.g2d.TextureRegion());
+            this.label = label;
+        }
+
+        @Override
+        public float imageSize(){
+            return 32f;
+        }
+    }
+
+    /** A bundle that notes the keys it was asked for and has. */
+    static class Asked extends ObjectMap<String, String>{
+        final TreeSet<String> keys = new TreeSet<>();
+
+        @Override
+        public String get(String key){
+            String text = super.get(key);
+            if(text != null) keys.add(key);
+            return text;
+        }
+
+        @Override
+        public String get(String key, String other){
+            String text = get(key);
+            return text == null ? other : text;
+        }
+
+        @Override
+        public boolean containsKey(String key){
+            boolean has = super.containsKey(key);
+            if(has) keys.add(key);
+            return has;
+        }
+    }
+
+    /** What runs after the frame, and running it. */
+    static final java.util.List<Runnable> posted = new ArrayList<>();
+
+    static void runPosted(){
+        while(!posted.isEmpty()) posted.remove(0).run();
+    }
+
+    static final int[] screen = {1300, 900};
+    static final Asked asked = new Asked();
+    static final IdentityHashMap<Object, String> contentIcons = new IdentityHashMap<>();
+    static final LinkedHashMap<String, Integer> states = new LinkedHashMap<>();
+    static arc.func.Cons<Color> picking;
+    static Color shownColor;
+    static arc.func.Cons<LogicFx.EffectEntry> choosing;
+
+    static Object peek(Object from, Class<?> type, String name) throws Exception{
+        java.lang.reflect.Field field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(from);
+    }
+
+    static void poke(Object on, Class<?> type, String name, Object value) throws Exception{
+        java.lang.reflect.Field field = type.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(on, value);
+    }
+
+    @SuppressWarnings("unchecked")
+    static <T> T allocate(Class<T> type) throws Exception{
+        java.lang.reflect.Field unsafe = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        unsafe.setAccessible(true);
+        return (T)((sun.misc.Unsafe)unsafe.get(null)).allocateInstance(type);
+    }
+
+    /** Runs the job, and puts back the statics it changes: another lane's vectors may run after it. */
+    static String restoring(Job job) throws Exception{
+        LinkedHashMap<java.lang.reflect.Field, Object> before = new LinkedHashMap<>();
+        for(Class<?> type : new Class<?>[]{Core.class, Vars.class, mindustry.gen.Icon.class, mindustry.gen.Tex.class, mindustry.ui.Styles.class, mindustry.ui.Fonts.class}){
+            for(var field : type.getDeclaredFields()){
+                int modifiers = field.getModifiers();
+                if(!java.lang.reflect.Modifier.isStatic(modifiers) || java.lang.reflect.Modifier.isFinal(modifiers)) continue;
+                field.setAccessible(true);
+                before.put(field, field.get(null));
+            }
+        }
+        Rules rules = Vars.state.rules;
+        GameState.State state = Vars.state.getState();
+        HashMap<UnlockableContent, arc.graphics.g2d.TextureRegion> icons = new HashMap<>();
+        for(var type : ContentType.all) Vars.content.getBy(type).each(c -> {
+            if(c instanceof UnlockableContent u) icons.put(u, u.uiIcon);
+        });
+        try{
+            return job.run();
+        }finally{
+            for(var entry : before.entrySet()) entry.getKey().set(null, entry.getValue());
+            Vars.state.rules = rules;
+            Vars.state.set(state);
+            icons.forEach((content, icon) -> content.uiIcon = icon);
+        }
+    }
+
+    static void scene() throws Exception{
+        Core.graphics = new arc.mock.MockGraphics(){
+            @Override
+            public int getWidth(){
+                return screen[0];
+            }
+
+            @Override
+            public int getHeight(){
+                return screen[1];
+            }
+        };
+        Core.gl = Core.gl20 = new arc.mock.MockGL20();
+        Core.input = new arc.mock.MockInput();
+        Core.app = new arc.mock.MockApplication(){
+            @Override
+            public void post(Runnable task){
+                posted.add(task);
+            }
+        };
+        var data = new arc.graphics.g2d.Font.FontData();
+        data.capHeight = 13f;
+        data.lineHeight = 20f;
+        data.down = -20f;
+        for(char c = 32; c < 127; c++){
+            var glyph = new arc.graphics.g2d.Font.Glyph();
+            glyph.id = c;
+            glyph.width = 8;
+            glyph.height = 13;
+            glyph.xadvance = 9;
+            data.setGlyph(c, glyph);
+        }
+        Texture sheet = allocate(Texture.class);
+        sheet.width = sheet.height = 256;
+        Core.atlas = new arc.graphics.g2d.TextureAtlas();
+        for(String name : new String[]{"white", "error"}) Core.atlas.addRegion(name, sheet, 0, 0, 1, 1);
+        Core.atlas.setErrorRegion("error");
+        var region = new arc.graphics.g2d.TextureRegion();
+        region.texture = sheet;
+        var font = new arc.graphics.g2d.Font(data, region, false);
+        mindustry.ui.Fonts.outline = mindustry.ui.Fonts.def = font;
+
+        for(Class<?> type : new Class<?>[]{mindustry.gen.Icon.class, mindustry.gen.Tex.class, mindustry.ui.Styles.class}){
+            for(var field : type.getDeclaredFields()){
+                if(!java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                field.setAccessible(true);
+                Object value;
+                if(field.getType().isAssignableFrom(Named.class)){
+                    value = new Named(field.getName());
+                }else if(field.getType().getSimpleName().endsWith("Style")){
+                    value = field.getType().getConstructor().newInstance();
+                    for(var part : field.getType().getFields()){
+                        if(java.lang.reflect.Modifier.isStatic(part.getModifiers())) continue;
+                        if(part.getType() == arc.graphics.g2d.Font.class) part.set(value, font);
+                        if(part.getName().equals("fontColor") || part.getName().equals("titleFontColor")) part.set(value, Color.white);
+                        if(part.getName().equals("up") || value instanceof arc.scene.ui.TextField.TextFieldStyle && part.getName().equals("background")){
+                            part.set(value, new Named(field.getName()));
+                        }
+                    }
+                }else continue;
+                field.set(null, value);
+            }
+        }
+
+        Core.scene = new arc.scene.Scene();
+        Core.scene.addStyle(arc.scene.ui.Button.ButtonStyle.class, mindustry.ui.Styles.defaultb);
+        Core.scene.addStyle(arc.scene.ui.TextButton.TextButtonStyle.class, mindustry.ui.Styles.defaultt);
+        Core.scene.addStyle(arc.scene.ui.ImageButton.ImageButtonStyle.class, mindustry.ui.Styles.defaulti);
+        Core.scene.addStyle(arc.scene.ui.ScrollPane.ScrollPaneStyle.class, mindustry.ui.Styles.defaultPane);
+        Core.scene.addStyle(arc.scene.ui.Slider.SliderStyle.class, mindustry.ui.Styles.defaultSlider);
+        Core.scene.addStyle(arc.scene.ui.Label.LabelStyle.class, mindustry.ui.Styles.defaultLabel);
+        Core.scene.addStyle(arc.scene.ui.TextField.TextFieldStyle.class, mindustry.ui.Styles.defaultField);
+        Core.scene.addStyle(arc.scene.ui.CheckBox.CheckBoxStyle.class, mindustry.ui.Styles.defaultCheck);
+        Core.scene.addStyle(arc.scene.ui.Dialog.DialogStyle.class, mindustry.ui.Styles.defaultDialog);
+
+        // The real bundle's keys, each with its last word in capitals for text, so that a translation tells itself from the name.
+        var keys = arc.util.I18NBundle.createBundle(new arc.files.Fi(System.getProperty("user.dir")).parent().child("assets/bundles/bundle"), Locale.ENGLISH);
+        for(String key : keys.getKeys()) asked.put(key, key.substring(key.lastIndexOf('.') + 1).toUpperCase(Locale.ROOT));
+        Core.bundle = arc.util.I18NBundle.createEmptyBundle();
+        Core.bundle.setProperties(asked);
+        asked.keys.clear();
+
+        for(var type : new ContentType[]{ContentType.item, ContentType.liquid, ContentType.unit, ContentType.block, ContentType.status}){
+            for(var content : Vars.content.<UnlockableContent>getBy(type)){
+                content.uiIcon = new arc.graphics.g2d.TextureRegion();
+                contentIcons.put(content.uiIcon, content.name);
+            }
+        }
+
+        Vars.ui = allocate(UI.class);
+        Vars.ui.picker = new mindustry.ui.dialogs.ColorPicker(){
+            @Override
+            public void show(Color color, arc.func.Cons<Color> consumer){
+                shownColor = color.cpy();
+                picking = consumer;
+            }
+        };
+        Vars.ui.effects = new mindustry.ui.dialogs.EffectsDialog(){
+            @Override
+            public arc.scene.ui.Dialog show(arc.func.Cons<LogicFx.EffectEntry> listener){
+                choosing = listener;
+                return this;
+            }
+        };
+        Vars.ui.logic = new LogicDialog();
+    }
+
+    static String drawable(Object drawable){
+        if(drawable == null) return "-";
+        if(drawable instanceof Named n) return n.label;
+        if(drawable instanceof arc.scene.style.TextureRegionDrawable t && contentIcons.containsKey(t.getRegion())) return contentIcons.get(t.getRegion());
+        return "?";
+    }
+
+    static String number(float f){
+        return f == Float.NEGATIVE_INFINITY ? "-" : f == (int)f ? (int)f + "" : f + "";
+    }
+
+    static String numbers(Object from, Class<?> type, String... names) throws Exception{
+        StringJoiner out = new StringJoiner(",");
+        for(String name : names){
+            Object value = peek(from, type, name);
+            out.add(value instanceof Float f ? number(f) : value instanceof Boolean b ? (b ? "1" : "0") : value.toString());
+        }
+        return out.toString();
+    }
+
+    static String tip(arc.scene.Element e){
+        for(var listener : e.getListeners()){
+            if(listener instanceof arc.scene.ui.Tooltip t){
+                return "^" + ((arc.scene.ui.Label)t.container.getChildren().first()).getText();
+            }
+        }
+        return "";
+    }
+
+    /** An element and all in it: its kind, what it shows, and its cells. */
+    static void element(StringBuilder out, arc.scene.Element e) throws Exception{
+        Class<?> table = arc.scene.ui.layout.Table.class;
+        if(e == null){
+            out.append("none");
+        }else if(e instanceof LCanvas.JumpButton){
+            out.append("jump");
+        }else if(e instanceof arc.scene.ui.ImageButton b){
+            var image = b.getImageCell();
+            out.append("imageButton ").append(drawable(b.getStyle().imageUp)).append(' ').append(drawable(b.getStyle().up)).append(' ')
+                .append(number(((Float)peek(image, arc.scene.ui.layout.Cell.class, "maxWidth"))));
+        }else if(e instanceof arc.scene.ui.TextButton b){
+            var first = b.getCells().first().get();
+            out.append("textButton ").append(quote(b.getText().toString())).append((Boolean)peek(b.getLabel(), arc.scene.ui.Label.class, "wrap") ? " wrap " : " ").append(drawable(b.getStyle().up)).append(' ')
+                .append(first instanceof arc.scene.ui.Image i ? drawable(i.getDrawable()) : "-");
+        }else if(e instanceof arc.scene.ui.TextField f){
+            out.append(e instanceof arc.scene.ui.TextArea ? "area " : "field ").append(quote(f.getText())).append(' ').append(drawable(f.getStyle().background));
+        }else if(e instanceof arc.scene.ui.Label l){
+            out.append("label ").append(quote(l.getText().toString())).append(' ').append(peek(l, arc.scene.ui.Label.class, "labelAlign"))
+                .append(' ').append((Boolean)peek(l, arc.scene.ui.Label.class, "wrap") ? 1 : 0);
+        }else if(e instanceof arc.scene.ui.Image i){
+            out.append("image ").append(drawable(i.getDrawable()));
+        }else if(e instanceof arc.scene.ui.layout.Table t){
+            out.append(e instanceof arc.scene.ui.Button b ? "button " + drawable(b.getStyle().up) : e instanceof arc.scene.ui.layout.WrapTable ? "wrap" : "table");
+            out.append(' ').append(numbers(t, table, "marginTop", "marginLeft", "marginBot", "marginRight", "align").replace("-,-,-,-,", ""));
+        }else if(e instanceof arc.scene.ui.layout.Stack){
+            out.append("stack");
+        }else{
+            out.append("element");
+        }
+        if(e == null) return;
+        if(!e.color.equals(Color.white)) out.append(" #").append(e.color);
+        if(e instanceof arc.scene.ui.Button b && !(e instanceof LCanvas.JumpButton)) out.append(b.isChecked() ? " on" : "").append(b.isDisabled() ? " off" : "");
+        out.append(tip(e));
+        if(e instanceof arc.scene.ui.layout.Stack s){
+            out.append('{');
+            for(var child : s.getChildren()) element(out, child);
+            out.append('}');
+        }else if(e instanceof arc.scene.ui.layout.Table t && !(e instanceof arc.scene.ui.ImageButton) && !(e instanceof arc.scene.ui.TextButton)){
+            Class<?> type = arc.scene.ui.layout.Cell.class;
+            out.append('{');
+            for(int i = 0; i < t.getCells().size; i++){
+                var cell = t.getCells().get(i);
+                out.append(numbers(cell, type, "minWidth", "minHeight", "maxWidth", "maxHeight", "padTop", "padLeft", "padBottom", "padRight",
+                    "fillX", "fillY", "expandX", "expandY", "align", "colspan", "uniformX").replace("-,-,-,-,0,0,0,0,0,0,0,0,0,1,0", "").replace(",0,0,0,0,0,1,0", "*")).append(cell.isEndRow() && !ended(t, i) ? "/ " : " ");
+                element(out, cell.get());
+                out.append(';');
+            }
+            out.append('}');
+        }
+    }
+
+    /** Whether the row after the cell at i was ended by a layout, not by the statement. */
+    static boolean ended(arc.scene.ui.layout.Table t, int i) throws Exception{
+        return i == t.getCells().size - 1 && (Boolean)peek(t, arc.scene.ui.layout.Table.class, "implicitEndRow");
+    }
+
+    static String element(arc.scene.Element e) throws Exception{
+        StringBuilder out = new StringBuilder();
+        element(out, e);
+        return out.toString();
+    }
+
+    static int state(String text){
+        return states.computeIfAbsent(text, t -> states.size());
+    }
+
+    /** The buttons, or the text fields, of an element, in order. */
+    static <T> java.util.List<T> all(Class<T> type, arc.scene.Element in){
+        java.util.List<T> out = new ArrayList<>();
+        if(type.isInstance(in)){
+            if(!(in instanceof LCanvas.JumpButton)) out.add(type.cast(in));
+            return out;
+        }
+        if(in instanceof arc.scene.ui.ScrollPane p) return all(type, p.getWidget());
+        if(in instanceof arc.scene.Group g) for(var child : g.getChildren()) out.addAll(all(type, child));
+        return out;
+    }
+
+    static LCanvas canvas() throws Exception{
+        return (LCanvas)peek(null, LCanvas.class, "canvas");
+    }
+
+    static arc.scene.Element popup;
+
+    /** The body of a statement, which is its second cell. */
+    static arc.scene.ui.layout.Table body(LCanvas.StatementElem e){
+        return (arc.scene.ui.layout.Table)e.getCells().get(1).get();
+    }
+
+    /** A click on a button, and the popup it opened, or whether it closed the one that was open. */
+    static void click(arc.scene.ui.Button button){
+        int before = Core.scene.root.getChildren().size;
+        button.fireClick();
+        if(Core.scene.root.getChildren().size > before){
+            popup = Core.scene.root.getChildren().peek();
+            popup.clearActions();
+        }else if(popup != null && popup.hasActions()){
+            popup = null;
+        }
+        if(popup == null) Core.scene.root.clearChildren();
+    }
+
+    static final String[] TYPED = {"x1", "", ";", "\"a b\"", "a b#c;d\"e", "12.5", "%ff00aa", "@copper", "\"q\\n\\z\"", "@status-burning", "@status-boss", "@bottomLeft", "%zz", "%00ff0080"};
+
+    static String after(LCanvas.StatementElem e, String did) throws Exception{
+        runPosted();
+        e.act(0f);
+        StringBuilder code = new StringBuilder();
+        e.st.saveUI();
+        e.st.write(code);
+        String shown = "null";
+        if(popup != null){
+            var content = ((arc.scene.ui.ScrollPane)((arc.scene.ui.layout.Table)popup).getCells().first().get()).getWidget();
+            content.act(0f);
+            shown = "" + state(element(content));
+        }
+        return "[" + did + ", " + state(element(body(e))) + ", " + shown + ", " + quote(code.toString()) + "]";
+    }
+
+    /** Opens the button's popup, and picks from it until it closes. */
+    static void choose(java.util.List<String> steps, LCanvas.StatementElem e, int at, int option, Rand r) throws Exception{
+        click(all(arc.scene.ui.Button.class, body(e)).get(at));
+        if(picking != null){
+            // Twice: the second time, it shows the color it has.
+            for(int i = 0; i < 2; i++){
+                String was = shownColor.toString();
+                Color color = new Color();
+                color.set(r.random(1f), r.random(1f), r.random(1f), r.chance(0.5) ? 1f : r.random(0.9f));
+                color.set(color.rgba());
+                var consumer = picking;
+                picking = null;
+                consumer.get(color);
+                steps.add(after(e, "\"color\", " + at + ", " + quote(was) + ", " + quote(color.toString())));
+                if(i == 0) click(all(arc.scene.ui.Button.class, body(e)).get(at));
+            }
+            picking = null;
+            return;
+        }
+        if(choosing != null){
+            Seq<LogicFx.EffectEntry> entries = new Seq<>();
+            for(var known : LogicFx.entries()) entries.add(known);
+            int entry = option >= 0 ? option % entries.size : r.random(entries.size - 1);
+            var consumer = choosing;
+            choosing = null;
+            consumer.get(entries.get(entry));
+            steps.add(after(e, "\"effect\", " + at + ", " + entry));
+            return;
+        }
+        steps.add(after(e, "\"open\", " + at));
+        for(int i = 0; i < 4 && popup != null; i++){
+            var options = all(arc.scene.ui.Button.class, popup);
+            int pick = i == 0 && option >= 0 ? option % options.size() : r.random(options.size() - 1);
+            click(options.get(pick));
+            steps.add(after(e, "\"pick\", " + pick));
+        }
+        if(popup != null){
+            popup = null;
+            Core.scene.root.clearChildren();
+            steps.add(after(e, "\"hide\""));
+        }
+    }
+
+    /** Whether the port has no such popup yet: the lists of sounds and of markers' types. */
+    static boolean skipped(LStatement st, int at){
+        return st instanceof LStatements.PlaySoundStatement && at == 1 || st instanceof LStatements.MakeMarkerStatement;
+    }
+
+    static String statement(LStatement st, int width, boolean privileged, Rand r) throws Exception{
+        LCanvas canvas = canvas();
+        canvas.clearStatements();
+        canvas.add(st);
+        var e = (LCanvas.StatementElem)canvas.statements.getChildren().first();
+        java.util.List<String> steps = new ArrayList<>();
+        steps.add(after(e, "\"new\""));
+        int options = 1;
+        for(int option = 0; option < options; option++){
+            int buttons = all(arc.scene.ui.Button.class, body(e)).size();
+            for(int at = 0; at < buttons; at++){
+                buttons = all(arc.scene.ui.Button.class, body(e)).size();
+                if(at >= buttons || skipped(st, at)) continue;
+                if(at == 0 && option == 0){
+                    // How many there are to pick from.
+                    click(all(arc.scene.ui.Button.class, body(e)).get(0));
+                    options = choosing != null ? 45 : popup == null ? 3 : Math.min(all(arc.scene.ui.Button.class, popup).size(), 45);
+                    picking = null;
+                    choosing = null;
+                    steps.add(after(e, "\"open\", 0"));
+                    if(popup != null){
+                        popup = null;
+                        Core.scene.root.clearChildren();
+                        steps.add(after(e, "\"hide\""));
+                    }
+                }
+                choose(steps, e, at, at == 0 ? option : -1, r);
+                buttons = all(arc.scene.ui.Button.class, body(e)).size();
+            }
+            for(int at = 0; option % 4 == 0 && at < all(arc.scene.ui.TextField.class, body(e)).size(); at++){
+                var field = all(arc.scene.ui.TextField.class, body(e)).get(at);
+                String text = TYPED[r.random(TYPED.length - 1)];
+                field.setProgrammaticChangeEvents(true);
+                field.setText(text);
+                field.setProgrammaticChangeEvents(false);
+                steps.add(after(e, "\"type\", " + at + ", " + quote(text)));
+            }
+        }
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(String step : steps) out.add(step);
+        return "{\"statement\": " + quote(st.getClass().getSimpleName()) + ", \"width\": " + width + ", \"title\": " + quote(element(e.getCells().first().get()))
+            + ", \"steps\": " + out + "}";
+    }
+
+    static String editor() throws Exception{
+        Vars.state.rules = new Rules();
+        scene();
+        Rand r = new Rand(2024);
+        java.util.List<String> statements = new ArrayList<>();
+        int[] widths = {800, 1300, 2200};
+        int n = 0;
+        var provs = mindustry.gen.LogicIO.allStatements.copy();
+        for(int round = 0; round < 2; round++){
+            for(var prov : provs){
+                screen[0] = widths[(n + round) % 3];
+                Core.settings.put("logiclocalization", round == 0 || n % 4 != 0);
+                Vars.state.rules.logicUnitBuild = n % 3 != 0;
+                Vars.state.rules.logicUnitDeconstruct = n % 2 != 0;
+                canvas().rebuild();
+                statements.add(statement(prov.get(), screen[0], true, r));
+                n++;
+            }
+        }
+        java.util.List<String> sessions = new ArrayList<>();
+        Core.settings.put("logiclocalization", true);
+        for(int i = 0; i < 16; i++) sessions.add(session(i, r));
+        String kinds = kinds(), rows = globalRows();
+        StringJoiner bundle = new StringJoiner(", ", "{", "}");
+        for(String key : asked.keys) bundle.add(quote(key) + ": " + quote(asked.get(key)));
+        return "{\"bundle\": " + bundle + ",\n\"states\": " + list(states.keySet().stream().map(VectorsSystems::quote).toList())
+            + ",\n\"sanitized\": " + sanitized() + ",\n\"kinds\": " + kinds + ",\n\"globals\": " + rows + ",\n\"sessions\": " + list(sessions) + ",\n\"statements\": " + list(statements) + "}\n";
+    }
+
+    // The dialog and the canvas.
+
+    static String stamp(float f){
+        return Integer.toHexString(Float.floatToRawIntBits(f));
+    }
+
+    static arc.scene.event.InputListener listener(arc.scene.Element e){
+        for(var l : e.getListeners()){
+            if(l instanceof arc.scene.event.InputListener i && l.getClass().isAnonymousClass() && !(l instanceof arc.scene.event.ClickListener) && l.getClass().getName().contains("LCanvas")) return i;
+        }
+        throw new IllegalStateException("no listener on " + e);
+    }
+
+    static LCanvas.StatementElem elem(int i) throws Exception{
+        return (LCanvas.StatementElem)canvas().statements.getChildren().get(i);
+    }
+
+    static java.util.List<LCanvas.JumpButton> jumps(arc.scene.Element in){
+        java.util.List<LCanvas.JumpButton> out = new ArrayList<>();
+        if(in instanceof LCanvas.JumpButton b) out.add(b);
+        else if(in instanceof arc.scene.Group g) for(var child : g.getChildren()) out.addAll(jumps(child));
+        return out;
+    }
+
+    static class Drawn extends RuntimeException{
+    }
+
+    /** Where the canvas shows that a dragged statement will go. */
+    static String placement(LCanvas canvas) throws Exception{
+        String[] place = {""};
+        if(peek(canvas, LCanvas.class, "dragging") == null) return "";
+        mindustry.gen.Tex.pane = new Named("pane"){
+            @Override
+            public void draw(float x, float y, float width, float height){
+                place[0] = stamp(x) + " " + stamp(y) + " " + stamp(width) + " " + stamp(height);
+                throw new Drawn();
+            }
+        };
+        Core.batch = new Blank();
+        try{
+            canvas.statements.draw();
+        }catch(Drawn ignored){
+        }
+        Core.batch = null;
+        return place[0];
+    }
+
+    /** A batch that draws nothing. */
+    static class Blank extends arc.graphics.g2d.Batch{
+        @Override
+        protected void draw(Texture texture, float[] v, int offset, int count){
+        }
+
+        @Override
+        protected void draw(arc.graphics.g2d.TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+        }
+
+        @Override
+        protected void flush(){
+        }
+    }
+
+    /** The text, or if it is a full canvas's, its end. */
+    static String end(String text){
+        return text.length() > 20000 ? text.substring(text.length() - 1000) : text;
+    }
+
+    /** Lays the canvas out until nothing moves, and gives all it holds. ends are where a curve is drawn from and to. */
+    static String canvasState(String did, float[] ends) throws Exception{
+        runPosted();
+        LCanvas canvas = canvas();
+        var statements = canvas.statements;
+        for(int i = 0; i < 3; i++){
+            for(var e : statements.getChildren().copy()) e.act(0f);
+            statements.invalidate();
+            statements.validate();
+        }
+        // Each height, and how many statements in a row have it.
+        StringJoiner heights = new StringJoiner(" ", "\"", "\"");
+        var children = statements.getChildren();
+        for(int i = 0, from = 0; i < children.size; i++){
+            if(i + 1 < children.size && children.get(i + 1).getPrefHeight() == children.get(i).getPrefHeight()) continue;
+            heights.add(stamp(children.get(i).getPrefHeight()) + "*" + (i + 1 - from));
+            from = i + 1;
+        }
+        statements.invalidate();
+        statements.validate();
+        for(var e : statements.getChildren()) e.act(0f);
+
+        StringJoiner rows = new StringJoiner(" ");
+        for(var child : statements.getChildren()){
+            var e = (LCanvas.StatementElem)child;
+            var title = (arc.scene.ui.layout.Table)e.getCells().first().get();
+            rows.add(e.index + ":" + stamp(e.y) + ":" + stamp(e.getHeight()) + ":" + stamp(e.translation.x) + ":" + stamp(e.translation.y) + ":"
+                + ((arc.scene.ui.Label)title.getCells().first().get()).getText().toString().replace(' ', '_') + ":"
+                + ((arc.scene.ui.Label)title.getCells().get(2).get()).getText());
+        }
+        StringJoiner curves = new StringJoiner(" ");
+        for(var child : statements.jumps.getChildren()){
+            var curve = (LCanvas.JumpCurve)child;
+            Core.batch = new Blank();
+            curve.drawCurve(ends[0], ends[1], ends[2], ends[3]);
+            Core.batch = null;
+            FloatSeq line = (FloatSeq)peek(null, arc.graphics.g2d.Lines.class, "floatBuilder");
+            StringBuilder points = new StringBuilder();
+            for(int i = 0; i < line.size; i++) points.append(',').append(stamp(line.get(i)));
+            curves.add(curve.button.elem.index + ":" + curve.predHeight + ":" + curve.jumpUIBegin + ":" + curve.jumpUIEnd + ":" + (curve.flipped ? 1 : 0)
+                + ":" + points.substring(1));
+        }
+        return "{\"did\": [" + did + "], \"heights\": " + heights + ", \"placement\": " + quote(placement(canvas)) + ", \"ends\": \"" + stamp(ends[0]) + " " + stamp(ends[1]) + " " + stamp(ends[2]) + " " + stamp(ends[3])
+            + "\", \"size\": \"" + stamp(statements.getWidth()) + " " + stamp(statements.getHeight()) + " " + stamp((Float)peek(canvas, LCanvas.class, "targetWidth"))
+            + " " + peek(statements, LCanvas.DragLayout.class, "insertPosition") + "\", \"rows\": " + quote(end(rows.toString())) + ", \"curves\": " + quote(end(curves.toString())) + ", \"code\": " + quote(end(canvas.save())) + "}";
+    }
+
+    /** The dialog to add a statement: its list, a line for a category and a line for a button. */
+    static String adding(arc.scene.ui.Dialog dialog) throws Exception{
+        var table = (arc.scene.ui.layout.Table)dialog.cont.getCells().first().get();
+        var list = (arc.scene.ui.layout.Table)((arc.scene.ui.ScrollPane)table.getCells().get(1).get()).getWidget();
+        StringBuilder out = new StringBuilder();
+        for(var cell : list.getCells()){
+            var part = (arc.scene.ui.layout.Table)cell.get();
+            if(part.name == null){
+                for(var e : part.getChildren()){
+                    if(e instanceof arc.scene.ui.Label l) out.append("= ").append(l.getText()).append(tip(l));
+                    else if(e.getHeight() >= 0 && drawable(((arc.scene.ui.Image)e).getDrawable()).equals("whiteui")) out.append('\n');
+                    else out.append(drawable(((arc.scene.ui.Image)e).getDrawable())).append(' ');
+                }
+            }else{
+                for(var e : part.getChildren()){
+                    var b = (arc.scene.ui.TextButton)e;
+                    out.append(part.name).append(' ').append(b.getText()).append(' ').append(b.getStyle().fontColor).append(tip(b)).append('\n');
+                }
+            }
+        }
+        return out.toString();
+    }
+
+    static arc.scene.ui.Dialog top(){
+        return (arc.scene.ui.Dialog)Core.scene.root.getChildren().peek();
+    }
+
+    static String session(int n, Rand r) throws Exception{
+        LogicDialog dialog = Vars.ui.logic;
+        boolean privileged = n % 3 == 2;
+        screen[0] = n % 2 == 0 ? 1300 : 800;
+        screen[1] = 900;
+        Vars.state.rules.logicUnitControl = n % 5 != 0;
+        Vars.state.set(n % 4 == 0 ? GameState.State.menu : n % 4 == 1 ? GameState.State.paused : GameState.State.playing);
+        String paused = Vars.state.getState().name();
+        StringBuilder code = new StringBuilder();
+        int lines = 4 + r.random(8);
+        for(int i = 0; i < lines; i++){
+            code.append(r.chance(0.6) ? "jump " + r.random(-1, lines) + " " + ConditionOp.all[r.random(ConditionOp.all.length - 1)].name() + " x " + i
+                : pick(r, "set x " + i, "print \"a\"", "op add x x 1", "end", "sensor a b @health", "nonsense", "setrate 5", "draw color 1 2 3 4 0 0", "ubind @flare")).append('\n');
+        }
+        if(n == 7) code.append("jump 5 always 1 2\n".repeat(LExecutor.maxInstructions + 3 - lines));
+        String source = code.toString();
+        String[] got = {null};
+        LExecutor executor = new LExecutor();
+        executor.load(LAssembler.assemble(source, privileged));
+        for(int i = 0; i < 20; i++) executor.runOnce();
+        dialog.show(source, executor, privileged, result -> got[0] = result);
+        dialog.clearActions();
+        paused += " " + Vars.state.getState().name();
+
+        java.util.List<String> steps = new ArrayList<>();
+        java.util.List<String> added = new ArrayList<>();
+        steps.add(canvasState("\"show\"", new float[]{0, 0, 10, 50}));
+        int total = n == 7 ? 6 : 26;
+        for(int k = 0; k < total; k++){
+            LCanvas canvas = canvas();
+            int size = canvas.statements.getChildren().size;
+            int what = n == 7 ? new int[]{3, 0, 4, 0, 3, 3}[k] : size == 0 ? 0 : r.random(9);
+            float[] ends = {r.random(400f), r.random(400f), r.random(400f), r.chance(0.2) ? 0 : r.random(400f)};
+            if(what <= 1){
+                int at = size == 0 ? -1 : r.random(-1, size - 1);
+                if(at == -1){
+                    if(size >= LExecutor.maxInstructions) at = 0;
+                }
+                String did = "\"add\", " + at;
+                if(at == -1) dialog.showAddDialog();
+                else ((arc.scene.ui.Button)((arc.scene.ui.layout.Table)elem(at).getCells().first().get()).getCells().get(3).get()).fireClick();
+                if(Core.scene.root.getChildren().size < 2 && top() == dialog){
+                    steps.add(canvasState(did + ", \"full\"", ends));
+                    continue;
+                }
+                runPosted();
+                var box = top();
+                String text = pick(r, "", "", "u", "set", "SE", "radar", "zzz", "o", "unit r", "jum", ".", "%a");
+                var table = (arc.scene.ui.layout.Table)box.cont.getCells().first().get();
+                var field = all(arc.scene.ui.TextField.class, table.getCells().first().get()).get(0);
+                field.setProgrammaticChangeEvents(true);
+                field.setText(text);
+                did += ", " + quote(text) + ", " + state(adding(box));
+                var options = all(arc.scene.ui.Button.class, table.getCells().get(1).get());
+                if(options.isEmpty() || r.chance(0.4)){
+                    did += ", \"enter\"";
+                    for(var l : field.getListeners().copy()){
+                        if(l instanceof arc.scene.event.InputListener i && l.getClass().getName().startsWith("arc.scene.Element")) i.keyDown(new arc.scene.event.InputEvent(), arc.input.KeyCode.enter);
+                    }
+                }else{
+                    int pick = r.random(options.size() - 1);
+                    did += ", " + pick;
+                    options.get(pick).fireClick();
+                }
+                box.hide((arc.scene.Action)null);
+                steps.add(canvasState(did, ends));
+            }else if(what == 2 || what == 8){
+                int at = r.random(size - 1);
+                ((arc.scene.ui.Button)((arc.scene.ui.layout.Table)elem(at).getCells().first().get()).getCells().get(5).get()).fireClick();
+                steps.add(canvasState("\"remove\", " + at, ends));
+            }else if(what == 3){
+                int at = r.random(size - 1);
+                elem(at).copy();
+                steps.add(canvasState("\"copy\", " + at, ends));
+            }else if(what == 4 || what == 5){
+                // A drag, in the statements' coordinates.
+                int at = r.random(size - 1);
+                var e = elem(at);
+                var title = e.getCells().first().get();
+                var drag = listener(title);
+                var event = new arc.scene.event.InputEvent();
+                event.targetActor = title;
+                float x = r.random(100f), y = r.random(20f);
+                var v = e.localToParentCoordinates(new arc.math.geom.Vec2(x, y));
+                String did = "\"down\", " + at + ", \"" + stamp(v.x) + " " + stamp(v.y) + "\"";
+                drag.touchDown(event, x, y, 0, arc.input.KeyCode.mouseLeft);
+                steps.add(canvasState(did, ends));
+                for(int m = 0; m < 3; m++){
+                    x += r.random(-30f, 30f);
+                    y += r.random(-300f, 300f);
+                    v = e.localToParentCoordinates(new arc.math.geom.Vec2(x, y));
+                    did = "\"dragged\", \"" + stamp(v.x) + " " + stamp(v.y) + "\"";
+                    drag.touchDragged(event, x, y, 0);
+                    steps.add(canvasState(did, ends));
+                }
+                drag.touchUp(event, x, y, 0, arc.input.KeyCode.mouseLeft);
+                steps.add(canvasState("\"up\"", ends));
+            }else if(what == 6 || what == 9){
+                int at = -1;
+                for(int i = 0, from = r.random(size - 1); i < size; i++) if(!jumps(elem((from + i) % size)).isEmpty()){
+                    at = (from + i) % size;
+                    break;
+                }
+                if(at == -1) continue;
+                var button = jumps(elem(at)).get(0);
+                var touch = listener(button);
+                touch.touchDown(null, 3f, 4f, 0, arc.input.KeyCode.mouseLeft);
+                steps.add(canvasState("\"jumpdown\", " + at, ends));
+                int to = r.random(-1, size - 1);
+                poke(canvas, LCanvas.class, "hovered", to == -1 ? null : elem(to));
+                touch.touchUp(null, 3f, 4f, 0, arc.input.KeyCode.mouseLeft);
+                poke(canvas, LCanvas.class, "hovered", null);
+                steps.add(canvasState("\"jumpup\", " + at + ", " + to, ends));
+            }else{
+                screen[0] = pick(r, "700", "1000", "1079", "1081", "1300", "2200").length() == 3 ? 700 + r.random(380) : 1000 + r.random(1200);
+                screen[1] = 700 + r.random(500);
+                Events.fire(new EventType.ResizeEvent());
+                steps.add(canvasState("\"resize\", " + screen[0] + ", " + screen[1], ends));
+            }
+        }
+
+        StringJoiner variables = new StringJoiner(",\n", "[\n", "\n]");
+        if(!Vars.state.isMenu()){
+            ((arc.scene.ui.Button)dialog.buttons.find("variables")).fireClick();
+            paused += " " + Vars.state.getState().name();
+            var box = top();
+            var pane = ((arc.scene.ui.ScrollPane)box.cont.getCells().first().get()).getWidget();
+            pane.act(1f);
+            var labels = all(arc.scene.ui.Label.class, pane);
+            var images = all(arc.scene.ui.Image.class, pane);
+            for(int i = 0; i * 3 < labels.size(); i++){
+                variables.add("[" + quote(labels.get(i * 3).getText().toString()) + ", " + quote(labels.get(i * 3 + 1).getText().toString()) + ", "
+                    + quote(labels.get(i * 3 + 2).getText().toString()) + ", " + quote(images.get(i * 5 + 4).color.toString()) + "]");
+            }
+            box.hide();
+            box.remove();
+            paused += " " + Vars.state.getState().name();
+        }
+        dialog.hide();
+        paused += " " + Vars.state.getState().name();
+        dialog.remove();
+        Core.scene.root.clearChildren();
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(String step : steps) out.add(step);
+        return "{\"code\": " + quote(source) + ", \"privileged\": " + privileged + ", \"width\": " + (n % 2 == 0 ? 1300 : 800) + ", \"unitControl\": " + Vars.state.rules.logicUnitControl
+            + ", \"states\": " + quote(paused) + ", \"variables\": " + variables + ", \"result\": " + (got[0] == null ? "null" : quote(got[0])) + ",\n\"steps\": " + out + "}";
+    }
+
+    /** What a field's text becomes, so that it can't break the program. */
+    static String sanitized() throws Exception{
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        java.util.List<String> texts = new ArrayList<>(List.of("", "a", "\"", ";", " ", "\n", "\t", "#", "\\", "\"\"", "a;b", "a\tb\nc", "\"a\nb\"", "\"a\"b\"", "\"\\\"", "\"\\\\\"",
+            "\"\\u00e9\"", "\"\\u00eg\"", "\"\\u00e\"", "\"x\\u00E9y\"", "\"\\n\\t\"", "\"a", "a\"", "\u00e9 \u4e00"));
+        Rand r = new Rand(7);
+        String from = "\"\\nu0aF;# x\n";
+        for(int i = 0; i < 300; i++){
+            StringBuilder text = new StringBuilder(i % 3 == 0 ? "" : "\"");
+            for(int k = r.random(12); k >= 0; k--) text.append(from.charAt(r.random(from.length() - 1)));
+            texts.add(text + (i % 3 == 0 ? "" : "\""));
+        }
+        for(String text : texts) out.add("[" + quote(text) + ", " + quote(LStatement.sanitize(text)) + "]");
+        return out.toString();
+    }
+
+    /** What a variable's kind is called, and its color. */
+    static String kinds() throws Exception{
+        Tile tile = new Tile(0, 0);
+        Object[] values = {null, "text", Items.copper, Blocks.duo, UnitTypes.dagger, StatusEffects.burning, Team.crux, LAccess.health, LogicOp.add, 5.0, tile, new int[0],
+            Blocks.message.newBuilding(), UnitTypes.dagger.constructor.get()};
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        out.add("[" + quote(LogicDialog.typeName(num(1))) + ", " + quote(LogicDialog.typeColor(num(1), new Color()).toString()) + "]");
+        for(Object value : values) out.add("[" + quote(LogicDialog.typeName(obj(value))) + ", " + quote(LogicDialog.typeColor(obj(value), new Color()).toString()) + "]");
+        return out.toString();
+    }
+
+    static String globalRows() throws Exception{
+        var dialog = new GlobalVarsDialog();
+        var setup = GlobalVarsDialog.class.getDeclaredMethod("setup");
+        setup.setAccessible(true);
+        setup.invoke(dialog);
+        java.util.List<String> out = new ArrayList<>();
+        for(var label : all(arc.scene.ui.Label.class, dialog.cont)) out.add(quote(label.getText().toString()));
+        return list(out);
     }
 }

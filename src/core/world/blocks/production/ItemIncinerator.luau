@@ -1,18 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/ItemIncinerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the loading of its regions.
 
 -- An incinerator that accepts only items and optionally requires a liquid, e.g. slag:
 -- its building burns items while it has efficiency, over the liquid it holds.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: ItemIncineratorBuild is whole but for its drawing.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
---   - The regions stay nil, and icons hands them back unset, as LiquidBlock's does.
+--   - The building: ItemIncineratorBuild is whole.
+--     tests/productionreplay.luau holds it to Java, update by update.
+--   - The @Load regions are Block.load's to fill, which isn't ported. What is drawn with them is
+--     whole, and tests/productiondraws.luau holds it to Java.
 local Block = require("../../Block")
 local BlockStatus = require("../../meta/BlockStatus")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -23,10 +25,6 @@ local ItemIncinerator = setmetatable({}, Block)
 ItemIncinerator.__index = ItemIncinerator
 
 export type ItemIncinerator = any
-
-local function notPorted(what: string): never
-	error(`ItemIncinerator: not yet ported ({what})`, 3)
-end
 
 function ItemIncinerator.construct(self: ItemIncinerator, name: string)
 	Block.construct(self, name)
@@ -69,8 +67,22 @@ function ItemIncineratorBuild.status(self: any): any
 		else BlockStatus.noInput
 end
 
-function ItemIncineratorBuild.draw(_self: any)
-	notPorted("rendering")
+function ItemIncineratorBuild.draw(self: any)
+	local block = self.block
+	Building.draw(self)
+
+	if block.liquidRegion:found() then
+		Drawf.liquid(
+			block.liquidRegion,
+			self.x,
+			self.y,
+			f32(self.liquids:currentAmount() / block.liquidCapacity),
+			self.liquids:current().color
+		)
+	end
+	if block.topRegion:found() then
+		Draw.rect(block.topRegion, self.x, self.y)
+	end
 end
 
 function ItemIncineratorBuild.handleItem(self: any, _source: any, _item: any)

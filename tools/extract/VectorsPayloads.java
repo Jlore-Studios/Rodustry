@@ -1,0 +1,1573 @@
+// Rodustry: original file (GPL-3.0).
+// Test vectors for the payloads lane: what upstream's payload, unit and campaign blocks do in a small headless world,
+// written to RODUSTRY_OUT/vectors/payloadblocks.json, unitblocks.json and campaignblocks.json. tests/worldreplay.luau
+// replays each scenario in the port and holds it to these numbers bit for bit.
+//
+//   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsPayloads.java
+//
+// A scenario is a list of ops, run here as they are listed (Scenario's methods) and again by the replay. "step" runs n
+// ticks of a fixed delta and samples every so many: each sample is every building in Groups.build's order as
+// [x, y, block, bytes, watched], where bytes are what writeAll writes (so a carried payload's whole state is in them) and
+// watched are the values of the fields the scenario names for that block, which a save doesn't hold. A float is its bits
+// as an unsigned int, a Building its [tile x, tile y], a Payload its content's name, content its name, an enum its
+// name, a Unit its id. A scenario that watches units also samples each unit in Groups.unit's order as [id, type, x, y,
+// rotation, health, team]. "id" is the entity id a scenario starts from, the same in the replay.
+package rodustry;
+
+import arc.*;
+import arc.backend.headless.*;
+import arc.files.*;
+import arc.graphics.*;
+import arc.graphics.g2d.*;
+import arc.math.*;
+import arc.math.geom.*;
+import arc.struct.*;
+import arc.util.*;
+import arc.util.io.*;
+import mindustry.*;
+import mindustry.ai.*;
+import mindustry.content.*;
+import mindustry.core.*;
+import mindustry.ctype.*;
+import mindustry.entities.*;
+import mindustry.entities.units.*;
+import mindustry.game.*;
+import mindustry.gen.*;
+import mindustry.graphics.Layer;
+import mindustry.logic.*;
+import mindustry.net.Net;
+import mindustry.type.*;
+import mindustry.world.*;
+import mindustry.world.blocks.environment.*;
+import mindustry.world.blocks.payloads.*;
+import mindustry.world.blocks.units.*;
+import org.junit.jupiter.api.*;
+
+import java.io.*;
+import java.lang.reflect.*;
+import java.nio.charset.*;
+import java.nio.file.*;
+import java.util.*;
+
+import static mindustry.Vars.*;
+
+public class VectorsPayloads{
+    @Test
+    public void write() throws Throwable{
+        String out = System.getenv("RODUSTRY_OUT");
+        if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
+        java.nio.file.Path dir = Paths.get(out, "vectors");
+        java.nio.file.Files.createDirectories(dir);
+        launch();
+        java.nio.file.Files.write(dir.resolve("payloadblocks.json"), payloadBlocks().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("unitblocks.json"), unitBlocks().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("campaignblocks.json"), campaignBlocks().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("payloaddraws.json"), Draws.payloads().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("unitdraws.json"), Draws.units().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("campaigndraws.json"), Draws.campaign().getBytes(StandardCharsets.UTF_8));
+        java.nio.file.Files.write(dir.resolve("payloadrevisions.json"), revisions().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Starts Mindustry headless, as ParityRun does, then stops its loop so this thread steps it. */
+    static void launch() throws Throwable{
+        boolean[] begins = {false};
+        Throwable[] error = {null};
+
+        ApplicationCore core = new ApplicationCore(){
+            @Override
+            public void setup(){
+                try{
+                    Core.settings.setDataDirectory(new Fi(java.nio.file.Files.createTempDirectory("rodustry-vectors").toFile()));
+                }catch(Exception e){
+                    throw new RuntimeException(e);
+                }
+                headless = true;
+                net = new Net(null);
+                tree = new FileTree();
+                Vars.init();
+                world = new World();
+                content.createBaseContent();
+                add(logic = new Logic());
+                add(netServer = new NetServer());
+                content.init();
+            }
+
+            @Override
+            public void init(){
+                super.init();
+                begins[0] = true;
+                Thread.currentThread().interrupt();
+            }
+        };
+
+        new HeadlessApplication(core, t -> {
+            if(!begins[0]) error[0] = t;
+        });
+
+        while(!begins[0]){
+            if(error[0] != null) throw error[0];
+            Thread.sleep(10);
+        }
+        Thread.sleep(100);
+    }
+
+    static String quote(String s){
+        return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
+    static String bits(float f){
+        return Long.toString(Float.floatToIntBits(f) & 0xffffffffL);
+    }
+
+    static Block block(String name){
+        Block found = content.block(name);
+        if(found == null || !found.name.equals(name)) throw new IllegalArgumentException("no block " + name);
+        return found;
+    }
+
+    static UnlockableContent named(ContentType type, String name){
+        UnlockableContent found = content.getByName(type, name);
+        if(found == null) throw new IllegalArgumentException("no " + type + " " + name);
+        return found;
+    }
+
+    static class Scenario{
+        final StringBuilder json = new StringBuilder();
+        final Map<String, String[]> watch = new LinkedHashMap<>();
+        boolean first = true;
+        int tick = 0;
+        boolean units = false;
+        static int count = 0;
+
+        Scenario(String name, int w, int h){
+            logic.reset();
+            Groups.clear();
+            Time.setInternalTime(0);
+            Time.time = 0f;
+            Time.delta = 1f;
+            Mathf.rand.setSeed(20261223L);
+            int id = ++count * 1000000;
+            EntityGroup.checkNextId(id - 1);
+            Tiles tiles = world.resize(w, h);
+            world.beginMapLoad();
+            tiles.fill();
+            for(Tile tile : tiles) tile.setFloor(block("stone").asFloor());
+            world.endMapLoad();
+            state.set(GameState.State.playing);
+            json.append("{\"name\": ").append(quote(name)).append(", \"w\": ").append(w).append(", \"h\": ").append(h)
+                .append(", \"id\": ").append(id)
+                .append(", \"ops\": [\n");
+        }
+
+        /** The fields of a block's buildings that each sample holds beside their save bytes. */
+        Scenario watch(String block, String... fields){
+            watch.put(block, fields);
+            StringJoiner names = new StringJoiner(", ", "[", "]");
+            for(String f : fields) names.add(quote(f));
+            op("watch", "\"block\": " + quote(block) + ", \"fields\": " + names);
+            return this;
+        }
+
+        Scenario watchUnits(){
+            units = true;
+            op("watchUnits", "");
+            return this;
+        }
+
+        void op(String name, String args){
+            if(!first) json.append(",\n");
+            first = false;
+            json.append("{\"op\": ").append(quote(name)).append(args.isEmpty() ? "" : ", " + args).append("}");
+        }
+
+        static String at(int x, int y){
+            return "\"x\": " + x + ", \"y\": " + y;
+        }
+
+        static Building build(int x, int y){
+            Building b = world.build(x, y);
+            if(b == null) throw new IllegalArgumentException("no building at " + x + ", " + y);
+            return b;
+        }
+
+        /** A rule, by its field's name. */
+        void rule(String name, Object value) throws Exception{
+            Rules.class.getField(name).set(state.rules, value);
+            op("rule", "\"name\": " + quote(name) + ", \"value\": " + (value instanceof Float f ? "{\"f\": " + bits(f) + "}" : value));
+        }
+
+        /** Everything consumed is free for this team, so its blocks run at full efficiency. */
+        void cheat(Team team){
+            state.rules.teams.get(team).cheat = true;
+            op("cheat", "\"team\": " + team.id);
+        }
+
+        void place(String name, int x, int y, int rotation, Team team){
+            world.tile(x, y).setBlock(block(name), team, rotation);
+            op("place", "\"block\": " + quote(name) + ", " + at(x, y) + ", \"rot\": " + rotation + ", \"team\": " + team.id);
+        }
+
+        void place(String name, int x, int y, int rotation){
+            place(name, x, y, rotation, Team.sharded);
+        }
+
+        void remove(int x, int y){
+            world.tile(x, y).remove();
+            op("remove", at(x, y));
+        }
+
+        void config(int x, int y, Object value){
+            build(x, y).configured(null, value);
+            String text;
+            if(value == null) text = "null";
+            else if(value instanceof Block b) text = "{\"block\": " + quote(b.name) + "}";
+            else if(value instanceof UnitType u) text = "{\"unit\": " + quote(u.name) + "}";
+            else if(value instanceof Item i) text = "{\"item\": " + quote(i.name) + "}";
+            else if(value instanceof Point2 p) text = "{\"point\": [" + p.x + ", " + p.y + "]}";
+            else if(value instanceof Integer i) text = "{\"int\": " + i + "}";
+            else if(value instanceof UnitCommand c) text = "{\"command\": " + quote(c.name) + "}";
+            else throw new IllegalArgumentException("config " + value);
+            op("config", at(x, y) + ", \"value\": " + text);
+        }
+
+        void enabled(int x, int y, boolean on){
+            build(x, y).enabled = on;
+            op("enabled", at(x, y) + ", \"value\": " + on);
+        }
+
+        /** What a logic processor's control instruction does. */
+        void control(int x, int y, LAccess type, double p1){
+            build(x, y).control(type, p1, 0, 0, 0);
+            op("control", at(x, y) + ", \"type\": " + quote(type.name()) + ", \"p1\": " + p1);
+        }
+
+        void items(int x, int y, String item, int amount){
+            build(x, y).items.add((Item)named(ContentType.item, item), amount);
+            op("items", at(x, y) + ", \"item\": " + quote(item) + ", \"amount\": " + amount);
+        }
+
+        void liquid(int x, int y, String liquid, float amount){
+            build(x, y).liquids.add((Liquid)named(ContentType.liquid, liquid), amount);
+            op("liquid", at(x, y) + ", \"liquid\": " + quote(liquid) + ", \"amount\": " + bits(amount));
+        }
+
+        /** Whether a building takes an item, a liquid or a payload from itself, which neither side changes. */
+        void accepts(int x, int y, String kind, String name){
+            Building b = build(x, y);
+            boolean result = switch(kind){
+                case "item" -> b.acceptItem(b, (Item)named(ContentType.item, name));
+                case "liquid" -> b.acceptLiquid(b, (Liquid)named(ContentType.liquid, name));
+                default -> b.acceptPayload(b, new BuildPayload(block(name), b.team));
+            };
+            op("accepts", at(x, y) + ", \"kind\": " + quote(kind) + ", \"name\": " + quote(name) + ", \"out\": " + result);
+        }
+
+        /** Hands a building a new block as a payload, from another building (or itself), if it accepts it. */
+        void payload(int x, int y, int sx, int sy, String name, Object... fill){
+            Building to = build(x, y), from = build(sx, sy);
+            BuildPayload pay = new BuildPayload(block(name), to.team);
+            StringJoiner filled = new StringJoiner(", ", "[", "]");
+            for(int i = 0; i < fill.length; i += 2){
+                if(fill[i].equals("power")){
+                    pay.build.power.status = (Float)fill[i + 1];
+                    filled.add("{\"power\": " + bits((Float)fill[i + 1]) + "}");
+                }else if(fill[i + 1] instanceof Float amount){
+                    pay.build.liquids.add((Liquid)named(ContentType.liquid, (String)fill[i]), amount);
+                    filled.add("{\"liquid\": " + quote((String)fill[i]) + ", \"amount\": " + bits(amount) + "}");
+                }else{
+                    pay.build.items.add((Item)named(ContentType.item, (String)fill[i]), (Integer)fill[i + 1]);
+                    filled.add("{\"item\": " + quote((String)fill[i]) + ", \"amount\": " + fill[i + 1] + "}");
+                }
+            }
+            boolean accepted = to.acceptPayload(from, pay);
+            if(accepted) to.handlePayload(from, pay);
+            op("payload", at(x, y) + ", \"sx\": " + sx + ", \"sy\": " + sy + ", \"block\": " + quote(name)
+                + ", \"fill\": " + filled + ", \"out\": " + accepted);
+        }
+
+        /** Adds a unit to the world. */
+        void unit(String name, float x, float y, float rotation, float health, Team team){
+            Unit u = ((UnitType)named(ContentType.unit, name)).create(team);
+            u.set(x, y);
+            u.rotation = rotation;
+            u.health = health;
+            u.add();
+            op("unit", "\"type\": " + quote(name) + ", \"x\": " + bits(x) + ", \"y\": " + bits(y) + ", \"rot\": " + bits(rotation)
+                + ", \"health\": " + bits(health) + ", \"team\": " + team.id);
+        }
+
+        /** Removes every unit. */
+        void removeUnits(){
+            while(Groups.unit.size() > 0) Groups.unit.index(0).remove();
+            op("removeUnits", "");
+        }
+
+        /** Hands a building a new unit as a payload, from another building (or itself), if it accepts it. */
+        void unitPayload(int x, int y, int sx, int sy, String name){
+            Building to = build(x, y), from = build(sx, sy);
+            UnitPayload pay = new UnitPayload(((UnitType)named(ContentType.unit, name)).create(to.team));
+            boolean accepted = to.acceptPayload(from, pay);
+            if(accepted) to.handlePayload(from, pay);
+            op("unitPayload", at(x, y) + ", \"sx\": " + sx + ", \"sy\": " + sy + ", \"type\": " + quote(name) + ", \"out\": " + accepted);
+        }
+
+        /** Where a player tells a building's units to go. */
+        void command(int x, int y, float tx, float ty){
+            build(x, y).onCommand(new Vec2(tx, ty));
+            op("command", at(x, y) + ", \"tx\": " + bits(tx) + ", \"ty\": " + bits(ty));
+        }
+
+        /** What a logic processor reads off a building. */
+        void sense(int x, int y, LAccess type){
+            op("sense", at(x, y) + ", \"type\": " + quote(type.name()) + ", \"out\": " + quote(Long.toHexString(Double.doubleToLongBits(build(x, y).sense(type)))));
+        }
+
+        /** Makes this a sector of Serpulo's campaign that exports to another, and imports one item at a rate a second. */
+        void campaign(int sector, int destination, String item, float rate){
+            Sector current = Planets.serpulo.sectors.get(sector);
+            current.info = new SectorInfo();
+            current.info.destination = Planets.serpulo.sectors.get(destination);
+            current.info.destination.info = new SectorInfo();
+            current.info.importRateCache = new float[content.items().size];
+            current.info.importRateCache[named(ContentType.item, item).id] = rate;
+            state.rules.sector = current;
+            op("campaign", "\"sector\": " + sector + ", \"destination\": " + destination + ", \"item\": " + quote(item) + ", \"rate\": " + bits(rate));
+        }
+
+        /** The campaign's counts that the pads change: an item's cooldown timer, and what was exported and imported. */
+        void sectorInfo(String item) throws Exception{
+            SectorInfo info = state.rules.sector.info;
+            Item of = (Item)named(ContentType.item, item);
+            op("sectorInfo", "\"item\": " + quote(item) + ", \"timer\": " + bits(info.importCooldownTimers.get(of, -1f))
+                + ", \"exported\": " + counter(info.export, of) + ", \"imported\": " + counter(info.imports, of));
+        }
+
+        static String counter(ObjectMap<Item, SectorInfo.ExportStat> stats, Item item) throws Exception{
+            SectorInfo.ExportStat stat = stats.get(item);
+            return stat == null ? "null" : bits((Float)field(stat, "counter"));
+        }
+
+        /** Logic.updateEntities: the order the game updates its groups in, which isn't Groups.update()'s. */
+        static void updateEntities(){
+            Groups.updatePooling();
+            Groups.bullet.updatePhysics();
+            Groups.unit.updatePhysics();
+            Groups.player.update();
+            Groups.effect.update();
+            Groups.all.update();
+            Groups.unit.update();
+            Groups.powerGraph.update();
+            Groups.build.update();
+            Groups.bullet.update();
+            Groups.bullet.collide();
+        }
+
+        /** Runs n ticks of the given delta, sampling every so many (and at the last). */
+        void step(int n, int every, float delta) throws Exception{
+            Time.setDeltaProvider(() -> delta);
+            StringJoiner samples = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 1; i <= n; i++){
+                tick++;
+                state.tick += delta;
+                state.updateId++;
+                state.teams.updateTeamStats();
+                Time.update();
+                updateEntities();
+                if(i % every == 0 || i == n) samples.add("{\"tick\": " + tick + ", \"builds\": " + sample() + (units ? ", \"units\": " + unitSample() : "") + "}");
+            }
+            op("step", "\"n\": " + n + ", \"every\": " + every + ", \"delta\": " + bits(delta) + ", \"samples\": " + samples);
+        }
+
+        String sample() throws Exception{
+            StringJoiner builds = new StringJoiner(", ", "[", "]");
+            for(Building b : Groups.build){
+                StringJoiner watched = new StringJoiner(", ", "[", "]");
+                for(String f : watch.getOrDefault(b.block.name, new String[0])) watched.add(value(field(b, f)));
+                builds.add("[" + b.tile.x + ", " + b.tile.y + ", " + quote(b.block.name) + ", " + quote(bytes(b)) + ", " + watched + "]");
+            }
+            return builds.toString();
+        }
+
+        static String unitSample(){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            for(Unit u : Groups.unit){
+                out.add("[" + u.id + ", " + quote(u.type.name) + ", " + bits(u.x) + ", " + bits(u.y) + ", " + bits(u.rotation) + ", "
+                    + bits(u.health) + ", " + u.team.id + "]");
+            }
+            return out.toString();
+        }
+
+        static String bytes(Building b){
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            b.writeAll(new Writes(new DataOutputStream(stream)));
+            StringBuilder hex = new StringBuilder();
+            for(byte v : stream.toByteArray()) hex.append(Character.forDigit((v >> 4) & 15, 16)).append(Character.forDigit(v & 15, 16));
+            return hex.toString();
+        }
+
+        static Object field(Object of, String name) throws Exception{
+            for(Class<?> c = of.getClass(); c != null; c = c.getSuperclass()){
+                try{
+                    Field f = c.getDeclaredField(name);
+                    f.setAccessible(true);
+                    return f.get(of);
+                }catch(NoSuchFieldException ignored){
+                }
+            }
+            throw new NoSuchFieldException(of.getClass() + "." + name);
+        }
+
+        static String value(Object v){
+            if(v == null) return "null";
+            if(v instanceof Float f) return bits(f);
+            if(v instanceof Boolean || v instanceof Integer) return v.toString();
+            if(v instanceof Building b) return "[" + b.tile.x + ", " + b.tile.y + "]";
+            if(v instanceof Payload p) return quote(p.content().name);
+            if(v instanceof UnlockableContent c) return quote(c.name);
+            if(v instanceof Enum<?> e) return quote(e.name());
+            if(v instanceof Vec2 vec) return "[" + bits(vec.x) + ", " + bits(vec.y) + "]";
+            if(v instanceof float[] a){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(float x : a) out.add(bits(x));
+                return out.toString();
+            }
+            if(v instanceof Unit u) return Integer.toString(u.id);
+            if(v instanceof Seq<?> q){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(Object x : q) out.add(value(x));
+                return out.toString();
+            }
+            if(v instanceof arc.struct.Queue<?> q){
+                StringJoiner out = new StringJoiner(", ", "[", "]");
+                for(Object x : q) out.add(value(x));
+                return out.toString();
+            }
+            throw new IllegalArgumentException("can't write a " + v.getClass());
+        }
+
+        /** Each building's bytes read into a new building of its block and written again. */
+        void reread(){
+            StringJoiner builds = new StringJoiner(", ", "[", "]");
+            for(Building b : Groups.build){
+                ByteArrayOutputStream stream = new ByteArrayOutputStream();
+                b.writeAll(new Writes(new DataOutputStream(stream)));
+                Building other = b.block.newBuilding().create(b.block, b.team);
+                other.tile = b.tile;
+                other.readAll(new Reads(new DataInputStream(new ByteArrayInputStream(stream.toByteArray()))), b.version());
+                builds.add(quote(bytes(other)));
+            }
+            op("reread", "\"out\": " + builds);
+        }
+
+        /** The scenario's JSON, with where its random numbers ended. */
+        String end(){
+            return json + "\n], \"rand\": [\"" + Long.toHexString(Mathf.rand.getState(0)) + "\", \""
+                + Long.toHexString(Mathf.rand.getState(1)) + "\"]}";
+        }
+    }
+
+    static final String[] conveyorFields = {"rotation", "step", "stepAccepted", "animation", "curInterp", "lastInterp", "blocked", "next", "item"};
+    static final String[] routerFields = {"rotation", "step", "stepAccepted", "animation", "curInterp", "lastInterp", "blocked", "next", "item",
+        "matches", "smoothRot", "controlTime"};
+    static final String[] payloadFields = {"rotation", "efficiency", "payload"};
+    static final String[] driverFields = {"rotation", "efficiency", "payload", "targetSize", "curSize", "payLength", "effectDelayTimer", "lastOther",
+        "waitingShooters", "recPayload"};
+    static final String[] deconstructorFields = {"rotation", "efficiency", "payload", "deconstructing", "accum", "time", "speedScl", "overlayTime"};
+    static final String[] producerFields = {"rotation", "efficiency", "payload", "time", "heat"};
+    static final String[] loaderFields = {"rotation", "efficiency", "payload", "exporting"};
+    static final String[] unloaderFields = {"rotation", "efficiency", "payload", "exporting", "lastOutputPower"};
+
+    /**
+     * Every save revision of the lane's blocks: [block, version, bytes, reads], where bytes are what a building with the
+     * fields below set writes, and reads has, for each revision up to its version, what a new building that read the bytes
+     * at that revision writes, and how many bytes it left. A unit assembler's drone is on no map, so its readUnits are what
+     * is left of it: they come last.
+     */
+    static String revisions() throws Exception{
+        Object[] fields = {"progress", 0.625f, "commandPos", new Vec2(12.5f, -3.25f), "exporting", true, "turretRotation", 33.5f, "rotation", 71.25f,
+            "link", 77, "reloadCounter", 0.375f, "charge", 41.5f, "loaded", true, "charging", true, "sorted", Blocks.router, "recDir", 3,
+            "configBlock", Blocks.conveyor, "currentPlan", 1, "command", mindustry.ai.UnitCommand.mineCommand, "config", Items.lead, "priority", 6,
+            "cooldown", 0.8f, "arriving", Items.titanium, "arrivingTimer", 0.45f, "liquidRemoved", 9.5f, "launchCounter", 130.25f};
+        StringJoiner out = new StringJoiner(",\n", "{\"blocks\": [\n", "\n]}\n");
+        for(Block block : content.blocks()){
+            if(!block.hasBuilding() || !block.newBuilding().getClass().getName().matches("mindustry\\.world\\.blocks\\.(payloads|units|campaign)\\..*")) continue;
+            Building b = block.newBuilding().create(block, Team.sharded);
+            for(int i = 0; i < fields.length; i += 2){
+                for(Class<?> c = b.getClass(); c != Building.class && c != Object.class; c = c.getSuperclass()){
+                    Field f;
+                    try{
+                        f = c.getDeclaredField((String)fields[i]);
+                    }catch(NoSuchFieldException none){
+                        continue;
+                    }
+                    f.setAccessible(true);
+                    // A module's link is a building, a driver's an int.
+                    if(!f.getName().equals("link") || f.getType() == int.class) f.set(b, fields[i + 1]);
+                    break;
+                }
+            }
+            if(b instanceof mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild assembler){
+                Unit drone = UnitTypes.assemblyDrone.create(Team.sharded);
+                drone.id = 31;
+                assembler.units.add(drone);
+            }
+            ByteArrayOutputStream stream = new ByteArrayOutputStream();
+            b.writeAll(new Writes(new DataOutputStream(stream)));
+            StringJoiner reads = new StringJoiner(", ", "[", "]");
+            for(int r = 0; r <= b.version(); r++){
+                Building other = block.newBuilding().create(block, Team.sharded);
+                ByteArrayInputStream in = new ByteArrayInputStream(stream.toByteArray());
+                other.readAll(new Reads(new DataInputStream(in)), (byte)r);
+                String units = other instanceof mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild ? ", " + Scenario.field(other, "readUnits") : "";
+                reads.add("[" + quote(Scenario.bytes(other)) + ", " + in.available() + units + "]");
+            }
+            out.add("[" + quote(block.name) + ", " + b.version() + ", " + quote(Scenario.bytes(b)) + ", " + reads + "]");
+        }
+        return out.toString();
+    }
+
+    static String payloadBlocks() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
+        // A source feeding a belt that turns a corner into a void.
+        s = new Scenario("belt to void", 30, 20);
+        s.watch("payload-conveyor", conveyorFields).watch("payload-source", "rotation", "scl", "payload").watch("payload-void", payloadFields);
+        s.place("payload-source", 4, 5, 0);
+        s.place("payload-conveyor", 8, 5, 0);
+        s.place("payload-conveyor", 11, 5, 1);
+        s.place("payload-conveyor", 11, 8, 0);
+        s.place("payload-void", 15, 8, 0);
+        s.config(4, 5, block("repair-point"));
+        s.step(400, 9, 1f);
+        s.config(4, 5, block("payload-conveyor"));
+        s.accepts(11, 8, "payload", "payload-conveyor");
+        s.accepts(11, 8, "payload", "payload-source");
+        s.step(150, 10, 0.5f);
+        s.config(4, 5, null);
+        s.step(200, 25, 2.75f);
+        s.reread();
+        out.add(s.end());
+
+        // Belts that end at nothing, at a wall and at a bigger and a misaligned block, one of them disabled for a while.
+        s = new Scenario("belt ends", 40, 40);
+        s.watch("payload-conveyor", conveyorFields).watch("reinforced-payload-conveyor", conveyorFields).watch("payload-void", payloadFields);
+        s.place("payload-conveyor", 5, 5, 0);
+        s.place("payload-conveyor", 5, 10, 0);
+        s.place("repair-point", 7, 10, 0);
+        s.place("reinforced-payload-conveyor", 5, 20, 1);
+        s.place("payload-void", 6, 24, 0);
+        s.place("reinforced-payload-conveyor", 20, 20, 2);
+        s.place("payload-void", 16, 22, 0);
+        s.place("payload-conveyor", 30, 5, 0);
+        s.place("payload-conveyor", 33, 5, 2);
+        s.payload(5, 5, 5, 5, "repair-point");
+        s.payload(5, 10, 5, 10, "repair-point");
+        s.payload(5, 20, 5, 20, "payload-router");
+        s.payload(20, 20, 20, 20, "payload-router");
+        s.payload(30, 5, 33, 5, "repair-point");
+        s.step(100, 7, 1f);
+        s.enabled(5, 20, false);
+        s.payload(5, 20, 5, 20, "repair-point");
+        s.step(50, 10, 1f);
+        s.enabled(5, 20, true);
+        s.remove(7, 10);
+        s.remove(33, 5);
+        s.step(200, 13, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Routers: unsorted, sorted, inverted by content, and turned by logic.
+        s = new Scenario("routers", 40, 40);
+        s.watch("payload-conveyor", conveyorFields).watch("payload-router", routerFields).watch("reinforced-payload-router", routerFields)
+            .watch("payload-source", "rotation", "scl", "payload").watch("payload-void", payloadFields);
+        s.place("payload-source", 6, 12, 0);
+        s.place("payload-router", 10, 12, 0);
+        s.place("payload-conveyor", 13, 12, 0);
+        s.place("payload-conveyor", 10, 15, 1);
+        s.place("payload-conveyor", 10, 9, 3);
+        s.place("payload-void", 17, 12, 0);
+        s.place("payload-void", 10, 19, 0);
+        s.place("reinforced-payload-router", 10, 6, 0);
+        s.place("payload-void", 14, 6, 0);
+        s.config(6, 12, block("repair-point"));
+        s.step(500, 11, 1f);
+        s.config(10, 12, block("repair-point"));
+        s.step(300, 17, 1f);
+        s.config(10, 12, block("payload-conveyor"));
+        s.step(500, 17, 1f);
+        s.control(10, 12, LAccess.config, 3);
+        s.step(120, 10, 1f);
+        s.control(10, 12, LAccess.config, -2);
+        s.step(400, 20, 1.25f);
+        s.config(10, 12, null);
+        s.step(100, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // A constructor building onto a belt, fed by hand, then blocked, then given another recipe.
+        s = new Scenario("constructor", 40, 20);
+        s.cheat(Team.sharded);
+        s.watch("payload-conveyor", conveyorFields).watch("large-constructor", producerFields);
+        s.place("large-constructor", 6, 6, 0);
+        s.place("payload-conveyor", 10, 6, 0);
+        s.accepts(6, 6, "item", "graphite");
+        s.step(5, 1, 1f);
+        s.config(6, 6, block("payload-conveyor"));
+        s.accepts(6, 6, "item", "graphite");
+        s.accepts(6, 6, "item", "lead");
+        s.accepts(6, 6, "payload", "repair-point");
+        s.items(6, 6, "graphite", 20);
+        s.accepts(6, 6, "item", "graphite");
+        s.items(6, 6, "copper", 20);
+        s.step(250, 10, 1f);
+        s.config(6, 6, block("payload-router"));
+        s.step(60, 20, 1f);
+        s.config(6, 6, block("repair-point"));
+        s.step(60, 20, 0.75f);
+        s.config(6, 6, null);
+        s.step(20, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Deconstructors, small and large: items out of a belt's payloads, then full.
+        s = new Scenario("deconstructor", 40, 20);
+        s.cheat(Team.sharded);
+        s.watch("small-deconstructor", deconstructorFields).watch("deconstructor", deconstructorFields).watch("payload-conveyor", conveyorFields);
+        s.place("small-deconstructor", 8, 6, 0);
+        s.place("payload-conveyor", 5, 6, 0);
+        s.place("deconstructor", 20, 8, 0);
+        s.payload(5, 6, 5, 6, "payload-conveyor");
+        s.payload(20, 8, 20, 8, "payload-mass-driver", "power", 0.5f);
+        s.step(300, 9, 1f);
+        s.payload(5, 6, 5, 6, "payload-mass-driver");
+        s.payload(20, 8, 20, 8, "large-constructor");
+        s.payload(20, 8, 20, 8, "launch-pad");
+        s.step(300, 20, 1f);
+        s.payload(8, 6, 5, 6, "payload-mass-driver");
+        s.payload(8, 6, 8, 6, "payload-mass-driver");
+        s.payload(8, 6, 5, 6, "payload-router");
+        s.step(300, 20, 1.5f);
+        s.reread();
+        out.add(s.end());
+
+        // Loaders and unloaders over blocks with items, liquids and charge.
+        s = new Scenario("loader", 40, 30);
+        s.cheat(Team.sharded);
+        s.watch("payload-loader", loaderFields).watch("payload-unloader", unloaderFields).watch("payload-conveyor", conveyorFields);
+        s.place("payload-loader", 6, 6, 0);
+        s.place("payload-conveyor", 9, 6, 0);
+        s.place("payload-unloader", 12, 6, 0);
+        s.place("payload-conveyor", 15, 6, 0);
+        s.items(6, 6, "copper", 35);
+        s.items(6, 6, "lead", 9);
+        s.liquid(6, 6, "water", 63.5f);
+        s.accepts(6, 6, "item", "copper");
+        s.accepts(6, 6, "liquid", "water");
+        s.accepts(6, 6, "liquid", "oil");
+        s.accepts(6, 6, "payload", "repair-point");
+        s.accepts(6, 6, "payload", "payload-loader");
+        s.accepts(12, 6, "item", "copper");
+        s.accepts(12, 6, "liquid", "water");
+        s.payload(6, 6, 9, 6, "payload-loader");
+        s.payload(12, 6, 9, 6, "payload-loader", "titanium", 41, "cryofluid", 77.25f);
+        s.step(120, 5, 1f);
+        s.items(6, 6, "graphite", 60);
+        s.step(200, 15, 1f);
+        s.payload(6, 6, 9, 6, "unit-cargo-unload-point");
+        s.step(300, 20, 0.6f);
+        s.reread();
+        out.add(s.end());
+
+        // Mass drivers: linked by a relative point and by a position, two shooters to one receiver, and an unlinked one.
+        s = new Scenario("mass drivers", 60, 40);
+        s.cheat(Team.sharded);
+        s.watch("payload-mass-driver", driverFields).watch("payload-conveyor", conveyorFields).watch("payload-void", payloadFields);
+        s.place("payload-mass-driver", 6, 6, 0);
+        s.place("payload-mass-driver", 30, 14, 1);
+        s.place("payload-mass-driver", 9, 28, 2);
+        s.place("payload-void", 30, 18, 0);
+        s.config(6, 6, new Point2(24, 8));
+        s.config(9, 28, Point2.pack(30, 14));
+        s.accepts(6, 6, "payload", "repair-point");
+        s.accepts(6, 6, "payload", "payload-conveyor");
+        s.payload(6, 6, 6, 6, "repair-point");
+        s.payload(9, 28, 9, 28, "unit-cargo-unload-point");
+        s.step(260, 6, 1f);
+        s.payload(6, 6, 30, 14, "unit-cargo-unload-point");
+        s.step(400, 15, 1f);
+        s.payload(9, 28, 30, 14, "repair-point");
+        s.step(60, 15, 1f);
+        s.remove(30, 14);
+        s.step(200, 25, 1.4f);
+        s.config(6, 6, -1);
+        s.step(30, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        return out.toString();
+    }
+
+    static final String[] factoryFields = {"rotation", "efficiency", "payload", "progress", "currentPlan", "time", "speedScl", "commandPos"};
+    static final String[] reconstructorFields = {"rotation", "efficiency", "payload", "progress", "constructing", "time", "speedScl", "commandPos"};
+    static final String[] repairFields = {"efficiency", "target", "offset", "strength", "rotation"};
+    static final String[] towerFields = {"efficiency", "refresh", "warmup", "totalProgress", "targets"};
+    static final String[] cargoFields = {"efficiency", "buildProgress", "totalProgress", "warmup", "readyness", "unit"};
+    static final String[] pointFields = {"item", "staleTimer", "stale"};
+    static final String[] assemblerFields = {"efficiency", "payload", "units", "modules", "progress", "warmup", "droneWarmup", "powerWarmup",
+        "sameTypeWarmup", "invalidWarmup", "currentTier", "lastTier", "wasOccupied", "droneProgress", "totalDroneProgress"};
+    static final String[] moduleFields = {"efficiency", "payload", "link", "lastChange"};
+
+    static String unitBlocks() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
+        // Factories: a plan changed halfway, a unit walking out, one onto a belt, and one that nothing powers.
+        s = new Scenario("factories", 50, 40);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.rule("unitBuildSpeedMultiplier", 6f);
+        s.watchUnits().watch("ground-factory", factoryFields).watch("air-factory", factoryFields).watch("payload-conveyor", conveyorFields);
+        s.place("ground-factory", 8, 8, 0);
+        s.place("air-factory", 8, 20, 1);
+        s.place("payload-conveyor", 8, 23, 1);
+        s.place("ground-factory", 30, 8, 2, Team.crux);
+        s.accepts(8, 8, "item", "silicon");
+        s.accepts(8, 8, "item", "titanium");
+        s.items(8, 8, "silicon", 20);
+        s.accepts(8, 8, "item", "silicon");
+        s.step(100, 10, 1f);
+        s.sense(8, 8, LAccess.progress);
+        s.sense(8, 8, LAccess.itemCapacity);
+        s.config(8, 8, 1);
+        s.accepts(8, 8, "item", "coal");
+        s.step(180, 9, 1f);
+        s.config(8, 20, named(ContentType.unit, "mono"));
+        s.step(200, 20, 1.5f);
+        s.config(8, 20, -1);
+        s.step(40, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Reconstructors: fed by a factory, given what they take and don't, and told where units go.
+        s = new Scenario("reconstructors", 50, 40);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.rule("unitBuildSpeedMultiplier", 6f);
+        s.watchUnits().watch("air-factory", factoryFields).watch("additive-reconstructor", reconstructorFields)
+            .watch("multiplicative-reconstructor", reconstructorFields);
+        s.place("air-factory", 8, 8, 0);
+        s.place("additive-reconstructor", 11, 8, 0);
+        s.place("multiplicative-reconstructor", 20, 20, 1);
+        s.accepts(11, 8, "item", "silicon");
+        s.accepts(11, 8, "item", "copper");
+        s.accepts(11, 8, "payload", "repair-point");
+        s.unitPayload(11, 8, 8, 8, "zenith");
+        s.unitPayload(20, 20, 20, 20, "horizon");
+        s.command(20, 20, 300f, 300f);
+        s.config(11, 8, UnitCommand.moveCommand);
+        s.command(11, 8, 240f, 80f);
+        s.step(260, 10, 1f);
+        s.sense(11, 8, LAccess.progress);
+        s.sense(20, 20, LAccess.itemCapacity);
+        s.step(200, 20, 1f);
+        s.enabled(11, 8, false);
+        s.step(100, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // Repair points, a repair turret with coolant and a tower, over damaged units in and out of reach.
+        s = new Scenario("repair", 60, 40);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.watchUnits().watch("repair-point", repairFields).watch("repair-turret", repairFields).watch("unit-repair-tower", towerFields);
+        s.place("repair-point", 8, 8, 0);
+        s.place("repair-turret", 20, 20, 0);
+        s.place("unit-repair-tower", 40, 20, 0);
+        s.liquid(20, 20, "cryofluid", 10f);
+        s.unit("dagger", 100f, 70f, 0f, 50f, Team.sharded);
+        s.unit("mace", 200f, 200f, 90f, 100f, Team.sharded);
+        s.unit("dagger", 340f, 190f, 90f, 30f, Team.sharded);
+        s.unit("dagger", 320f, 100f, 90f, 30f, Team.crux);
+        s.step(200, 10, 1f);
+        s.removeUnits();
+        s.unit("fortress", 60f, 90f, 0f, 200f, Team.sharded);
+        s.step(100, 10, 1.3f);
+        s.reread();
+        out.add(s.end());
+
+        // The point cargo is taken to, dumping what it holds, and going stale once full with nowhere to dump.
+        s = new Scenario("unload points", 30, 20);
+        s.watch("unit-cargo-unload-point", pointFields);
+        s.place("unit-cargo-unload-point", 5, 5, 0);
+        s.place("container", 7, 5, 0);
+        s.place("unit-cargo-unload-point", 15, 5, 0);
+        s.config(5, 5, named(ContentType.item, "copper"));
+        s.config(15, 5, named(ContentType.item, "lead"));
+        s.items(5, 5, "copper", 60);
+        s.items(15, 5, "lead", 100);
+        s.accepts(15, 5, "item", "lead");
+        s.step(400, 25, 1f);
+        s.config(15, 5, null);
+        s.step(20, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // The cargo loader's drone, made and flying items to a point; then made again once it is lost.
+        s = new Scenario("cargo loader", 40, 30);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 20);
+        s.watchUnits().watch("unit-cargo-loader", cargoFields).watch("unit-cargo-unload-point", pointFields);
+        s.place("unit-cargo-loader", 6, 6, 0);
+        s.place("unit-cargo-unload-point", 24, 14, 0);
+        s.config(24, 14, named(ContentType.item, "copper"));
+        s.accepts(6, 6, "item", "copper");
+        s.items(6, 6, "copper", 200);
+        s.accepts(6, 6, "item", "copper");
+        s.step(1400, 40, 1f);
+        s.removeUnits();
+        s.step(100, 20, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // An assembler and its module: drones, what it needs handed in, the unit it makes, and a gap when both go.
+        s = new Scenario("assembler", 60, 50);
+        s.cheat(Team.sharded);
+        s.rule("unitCap", 40);
+        s.rule("unitBuildSpeedMultiplier", 10f);
+        s.watchUnits().watch("tank-assembler", assemblerFields).watch("basic-assembler-module", moduleFields);
+        s.place("tank-assembler", 12, 20, 0);
+        s.place("power-source", 9, 20, 0);
+        s.accepts(12, 20, "payload", "tungsten-wall-large");
+        s.accepts(12, 20, "payload", "carbide-wall-large");
+        s.accepts(12, 20, "payload", "repair-point");
+        s.step(200, 10, 1f);
+        for(int i = 0; i < 10; i++){
+            s.payload(12, 20, 12, 20, "tungsten-wall-large");
+            s.step(40, 40, 1f);
+        }
+        for(int i = 0; i < 5; i++){
+            s.unitPayload(12, 20, 12, 20, "stell");
+            s.step(100, 50, 1f);
+        }
+        s.sense(12, 20, LAccess.progress);
+        s.command(12, 20, 400f, 350f);
+        s.step(500, 20, 1f);
+        s.place("basic-assembler-module", 21, 11, 1);
+        s.step(60, 10, 1f);
+        s.accepts(21, 11, "payload", "carbide-wall-large");
+        s.payload(21, 11, 21, 11, "carbide-wall-large");
+        s.step(60, 10, 1f);
+        s.remove(21, 11);
+        s.step(40, 10, 1f);
+        s.reread();
+        out.add(s.end());
+
+        return out.toString();
+    }
+
+    static final String[] launchFields = {"efficiency", "launchCounter"};
+    static final String[] landingFields = {"efficiency", "config", "priority", "cooldown", "landParticleTimer", "arrivingTimer", "arriving", "liquidRemoved"};
+    static final String[] acceleratorFields = {"efficiency", "heat", "statusLerp", "progress", "time", "launchHeat", "launching", "launchTime"};
+
+    static String campaignBlocks() throws Exception{
+        StringJoiner out = new StringJoiner(",\n", "{\"scenarios\": [\n", "\n]}\n");
+        Scenario s;
+
+        // Outside the campaign: a launch pad's pod carries its items nowhere, and a landing pad makes its own.
+        s = new Scenario("custom game", 50, 40);
+        s.cheat(Team.sharded);
+        s.watch("launch-pad", launchFields).watch("advanced-launch-pad", launchFields).watch("landing-pad", landingFields)
+            .watch("interplanetary-accelerator", acceleratorFields);
+        s.place("launch-pad", 6, 6, 0);
+        s.place("advanced-launch-pad", 14, 6, 0);
+        s.cheat(Team.crux);
+        s.place("landing-pad", 24, 6, 0);
+        s.place("landing-pad", 34, 6, 0, Team.crux);
+        s.place("container", 37, 6, 0, Team.crux);
+        s.place("interplanetary-accelerator", 12, 24, 0);
+        s.items(6, 6, "copper", 60);
+        s.items(6, 6, "lead", 40);
+        s.items(14, 6, "copper", 50);
+        s.accepts(6, 6, "item", "lead");
+        s.accepts(14, 6, "item", "copper");
+        s.accepts(14, 6, "item", "lead");
+        s.accepts(24, 6, "item", "lead");
+        s.accepts(12, 24, "item", "silicon");
+        s.accepts(12, 24, "item", "sand");
+        s.config(24, 6, named(ContentType.item, "lead"));
+        s.config(34, 6, named(ContentType.item, "lead"));
+        s.liquid(34, 6, "water", 3000f);
+        s.step(600, 20, 1f);
+        s.sense(6, 6, LAccess.progress);
+        s.config(34, 6, null);
+        s.step(800, 40, 1f);
+        s.reread();
+        out.add(s.end());
+
+        // In a sector: the pod's items are exported, and two landing pads take turns at what arrives.
+        s = new Scenario("campaign", 50, 40);
+        s.campaign(15, 20, "copper", 90f);
+        s.cheat(Team.sharded);
+        s.watch("launch-pad", launchFields).watch("landing-pad", landingFields);
+        s.place("launch-pad", 6, 6, 0);
+        s.place("landing-pad", 14, 6, 0);
+        s.place("landing-pad", 24, 6, 0);
+        s.place("container", 17, 6, 0);
+        s.place("container", 27, 6, 0);
+        s.items(6, 6, "lead", 100);
+        s.config(14, 6, named(ContentType.item, "copper"));
+        s.config(24, 6, named(ContentType.item, "copper"));
+        s.liquid(14, 6, "water", 3000f);
+        s.liquid(24, 6, "water", 3000f);
+        s.step(500, 20, 1f);
+        s.sectorInfo("copper");
+        s.config(24, 6, named(ContentType.item, "lead"));
+        s.step(1000, 40, 1f);
+        s.sectorInfo("copper");
+        s.sectorInfo("lead");
+        s.reread();
+        out.add(s.end());
+
+        return out.toString();
+    }
+
+    // Drawing.
+    //
+    // payloaddraws.json: what a building draws, with its fields set by hand and no world around it. Core.batch writes down
+    // every call that reaches it, as VectorsView's does (tests/drawn.luau reads it), and every region of a block is a
+    // texture named "<block>.<field>" with a size and no image. A case is:
+    //   block, x, y (its tile), rot, time (Time.time), blends (what blends(0..3) answers), fields (the building's, set
+    //   before each call), regions ([name, w, h]) and draws ([method, what it drew] in order).
+    // A field's value is {"f": bits}, {"v": [bits, bits]}, {"i": int}, {"b": boolean}, {"content": [type, name]} or
+    // {"payload": block}, a new building of that block, whose fullIcon is all it draws, or a building [block, x, y, id] or
+    // a unit [x, y, rotation, hitSize, id] of its own. The field "copper" is an amount of it in the building's items, and
+    // "tile" at true puts the building on emptyTile, as a payload's is. A block's fields in "clear" are null, or a
+    // region that isn't found.
+
+    static final class Tex extends Texture{
+        final String name;
+
+        Tex(String name, int width, int height){
+            this.name = name;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public boolean isDisposed(){
+            return false;
+        }
+
+        @Override
+        public String toString(){
+            return name;
+        }
+    }
+    static String f(float value){
+        if(Float.isNaN(value) || Float.isInfinite(value)) return "\"" + value + "\"";
+        return Float.toString(value);
+    }
+    static String blend(Blending b){
+        return b == Blending.normal ? "\"normal\"" : b == Blending.additive ? "\"additive\"" : b == Blending.disabled ? "\"disabled\"" : "\"other\"";
+    }
+    static String name(TextureRegion region){
+        return region instanceof TextureAtlas.AtlasRegion a ? a.name : region.texture == null ? "null" : region.texture.toString();
+    }
+    static String sprite(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot, float color, float mix, float z, Blending blending){
+        return "[\"r\", \"" + name(region) + "\", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
+            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + f(z) + ", " + blend(blending)
+            + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]";
+    }
+    static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
+        for(int i = offset; i < offset + count; i += 24){
+            StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + f(z) + ", " + blend(blending) + ", " + bits(v[i + 5]));
+            for(int c = i; c < i + 24; c += 6){
+                s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(bits(v[c + 2]))
+                    .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
+            }
+            out.add(s.append("]").toString());
+        }
+    }
+    static final class Recorder extends Batch{
+        final Seq<String> out = new Seq<>();
+
+        @Override
+        protected void draw(Texture texture, float[] vertices, int offset, int count){
+            quads(out, texture, vertices, offset, count, z, blending);
+        }
+
+        @Override
+        protected void draw(TextureRegion region, float x, float y, float originX, float originY, float width, float height, float rotation){
+            out.add(sprite(region, x, y, originX, originY, width, height, rotation, colorPacked, mixColorPacked, z, blending));
+        }
+
+        @Override
+        protected void flush(){
+        }
+    }
+    static String take(){
+        Seq<String> out = ((Recorder)Core.batch).out;
+        String text = "[" + out.toString(", ") + "]";
+        out.clear();
+        return text;
+    }
+
+    static final class Draws{
+        final StringBuilder json = new StringBuilder("{\"cases\": [\n");
+        final Set<String> regions = new LinkedHashSet<>();
+        boolean first = true;
+
+        static Field field(Class<?> type, String name) throws Exception{
+            for(Class<?> c = type; c != null; c = c.getSuperclass()){
+                for(Field f : c.getDeclaredFields()){
+                    if(f.getName().equals(name)){
+                        f.setAccessible(true);
+                        return f;
+                    }
+                }
+            }
+            throw new IllegalArgumentException("no field " + name + " in " + type);
+        }
+
+        void region(String name, int w, int h){
+            Core.atlas.addRegion(name, new Tex(name, w, h), 0, 0, w, h);
+            regions.add("[" + quote(name) + ", " + w + ", " + h + "]");
+        }
+
+        /** Gives a block (or a unit type) its regions; those left out stay without a texture. */
+        void regions(UnlockableContent content, String... names) throws Exception{
+            int size = content instanceof Block b ? b.size * 32 : 40;
+            if(content instanceof Block b){
+                b.teamRegion = Core.atlas.find("none");
+                b.teamRegions = null;
+            }
+            for(int i = 0; i < names.length; i++){
+                String name = content.name + "." + names[i];
+                // Not square, and each its own size, so that no two could be taken for each other.
+                region(name, size + i * 2, size + i);
+                field(content.getClass(), names[i]).set(content, Core.atlas.find(name));
+            }
+        }
+
+        static BuildPayload payload(String name){
+            return new BuildPayload(block(name), Team.sharded);
+        }
+
+        String value(Object v){
+            if(v instanceof Float f) return "{\"f\": " + bits(f) + "}";
+            if(v instanceof Vec2 p) return "{\"v\": [" + bits(p.x) + ", " + bits(p.y) + "]}";
+            if(v instanceof Integer i) return "{\"i\": " + i + "}";
+            if(v instanceof Boolean b) return "{\"b\": " + b + "}";
+            if(v instanceof UnitPayload) return "{\"blank\": true}";
+            if(v instanceof BuildPayload p) return "{\"payload\": " + quote(p.block().name) + "}";
+            if(v instanceof Building b) return "{\"building\": [" + quote(b.block.name) + ", " + b.tile.x + ", " + b.tile.y + ", " + b.id + "]}";
+            if(v instanceof Unit u) return "{\"unit\": [" + bits(u.x) + ", " + bits(u.y) + ", " + bits(u.rotation) + ", " + bits(u.hitSize) + ", " + u.id + "]}";
+            if(v instanceof UnlockableContent c) return "{\"content\": [" + quote(c.getContentType().name()) + ", " + quote(c.name) + "]}";
+            throw new IllegalArgumentException("value " + v);
+        }
+
+        /** One case: calls are the building's methods, or "plan" for its block's drawPlanRegion. */
+        static Building building(String name, int x, int y, int id) throws Exception{
+            Block block = block(name);
+            Tile tile = new Tile(x, y);
+            field(Tile.class, "block").set(tile, block);
+            Building b = made(block.newBuilding(), block);
+            b.tile = tile;
+            b.set(tile.drawx(), tile.drawy());
+            b.id = id;
+            return b;
+        }
+
+        String[] clear = {};
+        /** The case's other buildings: each stands on a map of 60 by 60. */
+        Building[] near = {};
+        /** The building selected as a block is placed, or null. */
+        Building selected;
+
+        /** After each call: a sprite and a line, which show the color, layer, scale and stroke that the call left. */
+        void probe(){
+            Draw.rect("probe", 1f, 2f);
+            Lines.line(3f, 4f, 5f, 6f);
+        }
+
+        /** Shows b's settings, as a player who tapped it sees them. Null shows nothing. */
+        static void select(Building b) throws Exception{
+            Field unsafeField = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe");
+            unsafeField.setAccessible(true);
+            Object unsafe = unsafeField.get(null);
+            java.lang.reflect.Method make = unsafe.getClass().getMethod("allocateInstance", Class.class);
+            control = (mindustry.core.Control)make.invoke(unsafe, mindustry.core.Control.class);
+            control.input = (mindustry.input.InputHandler)make.invoke(unsafe, mindustry.input.DesktopInput.class);
+            Object config = make.invoke(unsafe, mindustry.ui.fragments.BlockConfigFragment.class);
+            Object table = make.invoke(unsafe, arc.scene.ui.layout.Table.class);
+            field(table.getClass(), "visible").set(table, true);
+            field(config.getClass(), "table").set(config, table);
+            field(config.getClass(), "selected").set(config, b);
+            field(mindustry.input.InputHandler.class, "config").set(control.input, config);
+        }
+
+        void add(Building b, int x, int y, int rot, float time, boolean[] blends, Object[] fields, String... calls) throws Exception{
+            Block block = b.block;
+            Tile tile = new Tile(x, y);
+            field(Tile.class, "block").set(tile, block);
+            Time.time = time;
+            StringJoiner cleared = new StringJoiner(", ", "[", "]");
+            for(String name : clear){
+                field(block.getClass(), name).set(block, name.endsWith("Region") ? Core.atlas.find("none") : null);
+                cleared.add(quote(name));
+            }
+            mindustry.world.Tiles map = world.tiles;
+            world.tiles = new mindustry.world.Tiles(60, 60);
+            world.tiles.fill();
+            StringJoiner others = new StringJoiner(", ", "[", "]");
+            for(Building other : near){
+                field(Tile.class, "block").set(world.tile(other.tile.x, other.tile.y), other.block);
+                world.tile(other.tile.x, other.tile.y).build = other;
+                other.tile = world.tile(other.tile.x, other.tile.y);
+                others.add("[" + quote(other.block.name) + ", " + other.tile.x + ", " + other.tile.y + ", " + other.rotation + "]");
+            }
+            select(selected);
+            StringJoiner sets = new StringJoiner(", ", "{", "}"), draws = new StringJoiner(",\n  ", "[", "]");
+            for(int i = 0; i < fields.length; i += 2) sets.add(quote((String)fields[i]) + ": " + value(fields[i + 1]));
+            for(String call : calls){
+                b.tile = tile;
+                b.rotation = rot;
+                b.set(tile.drawx(), tile.drawy());
+                for(int i = 0; i < fields.length; i += 2){
+                    if(fields[i].equals("copper")){
+                        b.items.set(Items.copper, (Integer)fields[i + 1]);
+                        continue;
+                    }
+                    if(fields[i].equals("tile")){
+                        b.tile = emptyTile;
+                        continue;
+                    }
+                    Field f = field(b.getClass(), (String)fields[i]);
+                    // Another building goes into the queue or the list.
+                    if(f.get(b) instanceof arc.struct.Queue<?> || f.get(b) instanceof Seq<?>){
+                        for(java.lang.reflect.Method m : f.get(b).getClass().getMethods()){
+                            if(m.getName().equals("clear") && m.getParameterCount() == 0) m.invoke(f.get(b));
+                        }
+                        if(f.get(b) instanceof arc.struct.Queue q) q.add(fields[i + 1]);
+                        if(f.get(b) instanceof Seq q) q.add(fields[i + 1]);
+                        continue;
+                    }
+                    if(fields[i + 1] instanceof Vec2 v) ((Vec2)f.get(b)).set(v);
+                    else f.set(b, fields[i + 1]);
+                }
+                Draw.reset();
+                Draw.scl();
+                Draw.z(Layer.block);
+                take();
+                if(call.equals("placeNear")){
+                    block.drawPlace(x, y, rot, true);
+                }else if(call.startsWith("place")){
+                    // Off the world, where no power node is near.
+                    block.drawPlace(x + 1000, y, rot, call.equals("place"));
+                }else if(call.equals("plan")){
+                    block.drawPlanRegion(new BuildPlan(x, y, rot, block), new Seq<>());
+                }else{
+                    b.getClass().getMethod(call).invoke(b);
+                }
+                probe();
+                draws.add("[" + quote(call) + ", " + take() + "]");
+            }
+            world.tiles = map;
+            control = null;
+            json.append(first ? "" : ",\n").append("{\"block\": ").append(quote(block.name)).append(", \"x\": ").append(x).append(", \"y\": ").append(y)
+                .append(", \"rot\": ").append(rot).append(", \"time\": ").append(bits(time)).append(", \"blends\": ").append(Arrays.toString(blends))
+                .append(", \"near\": ").append(others)
+                .append(selected == null ? "" : ", \"selected\": " + value(selected)).append(", \"clear\": ").append(cleared).append(", \"fields\": ").append(sets).append(",\n \"draws\": ").append(draws).append("}");
+            first = false;
+        }
+
+        /** A unit payload's warning over a unit type that draws nothing: [overlayTime, Time.delta, what it drew, overlayTime after]. */
+        /** Content can't be made twice. */
+        static UnitType blank;
+
+        /** A payload of a unit type that only draws one region: its size is the unit's elevation, and the scale. */
+        UnitPayload blank() throws Exception{
+            if(!Core.atlas.has("warned")) region("warned", 50, 34);
+            if(blank == null) blank = new UnitType("rodustry-blank"){
+                @Override public void draw(Unit unit){
+                    Draw.rect("warned", unit.x, unit.y, unit.elevation * 10f + 1f, Draw.xscl);
+                }
+            };
+            Unit unit = UnitTypes.mono.create(Team.sharded);
+            unit.type = blank;
+            unit.elevation = 0.75f;
+            unit.set(41.5f, -3f);
+            return new UnitPayload(unit);
+        }
+
+        /** A unit payload's warning: [overlayTime, delta, what it draws, overlayTime after, the unit's elevation, the layer]. */
+        void warnings() throws Exception{
+            UnitPayload pay = blank();
+            Unit unit = pay.unit;
+            pay.overlayRegion = Core.atlas.find("warned");
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            for(float[] at : new float[][]{{0f, 1f}, {1f, 1f}, {0.6f, 0.5f}, {0.35f, 1.7f}, {0.02f, 3f}}){
+                pay.overlayTime = at[0];
+                Time.delta = at[1];
+                Draw.reset();
+                Draw.scl(0.5f);
+                Draw.z(Layer.blockOver);
+                take();
+                pay.draw();
+                float layer = Draw.z();
+                probe();
+                out.add("[" + bits(at[0]) + ", " + bits(at[1]) + ", " + take() + ", " + bits(pay.overlayTime) + ", " + bits(unit.elevation) + ", " + bits(layer) + "]");
+            }
+            Time.delta = 1f;
+            Draw.scl();
+            extra = ", \"warnings\": " + out;
+        }
+
+        String extra = "";
+
+        String end(){
+            return json + "\n]" + extra + ", \"regions\": [" + String.join(", ", regions) + "]}\n";
+        }
+
+        static boolean[] sides(int bits){
+            return new boolean[]{(bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0};
+        }
+
+        static Draws start(){
+            Core.batch = new Recorder();
+            Core.atlas = new TextureAtlas();
+            Core.camera = new Camera();
+            Draws d = new Draws();
+            d.region("error", 32, 32);
+            Core.atlas.setErrorRegion("error");
+            for(String s : new String[]{"white", "circle", "circle-shadow", "square-shadow", "block-select", "probe"}) d.region(s, s.equals("white") ? 1 : 60, s.equals("white") ? 1 : 60);
+            return d;
+        }
+
+        static <T extends Building> T made(T b, Block block){
+            b.create(block, Team.sharded);
+            return b;
+        }
+
+        static String units() throws Exception{
+            Draws d = start();
+            d.regions(UnitTypes.dagger, "fullIcon", "uiIcon");
+            d.regions(UnitTypes.nova, "fullIcon", "uiIcon");
+            int n = 0;
+
+            Block factory = block("ground-factory");
+            d.regions(factory, "region", "topRegion", "outRegion");
+            for(int rot = 0; rot < 4; rot++){
+                d.add(made(factory.newBuilding(), factory), 7, 6, rot, 0f, sides(0), new Object[]{"currentPlan", -1}, "draw", "drawSelect", "plan");
+            }
+            d.add(made(factory.newBuilding(), factory), 7, 6, 0, 0f, sides(0), new Object[]{"currentPlan", 0}, "drawSelect");
+
+            for(String name : new String[]{"additive-reconstructor", "multiplicative-reconstructor"}){
+                Reconstructor maker = (Reconstructor)block(name);
+                d.regions(maker, "region", "topRegion", "inRegion", "outRegion");
+                for(int sides : new int[]{0, 4, 13}){
+                    boolean[] on = sides(sides);
+                    d.add(made(maker.new ReconstructorBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, maker), 9, 9, n++ % 4, 0f, on, new Object[0], "draw", "plan");
+                    // A unit it can't upgrade passes through.
+                    if(sides == 4) d.add(made(maker.new ReconstructorBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, maker), 9, 9, 1, 0f, on, new Object[]{"payload", d.blank(), "payVector", new Vec2(4f, -2.5f), "payRotation", 45f}, "draw");
+                }
+            }
+
+            Block tower = block("unit-repair-tower");
+            d.regions(tower, "region", "glow");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 5f, sides(0), new Object[]{"warmup", 0.001f, "totalProgress", 3f}, "draw", "drawSelect", "place");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 133.5f, sides(0), new Object[]{"warmup", 0.7f, "totalProgress", 12.34f}, "draw");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 7f, sides(0), new Object[]{"warmup", 0.25f, "totalProgress", 5.5f}, "draw");
+            d.add(made(tower.newBuilding(), tower), 12, 11, 0, 20000.25f, sides(0), new Object[]{"warmup", 1f, "totalProgress", 0.9f}, "draw");
+
+            Unit walker = UnitTypes.dagger.create(Team.sharded);
+            walker.set(88.5f, 140.25f);
+            walker.rotation = 37.5f;
+            walker.id = 4321;
+            Unit runner = UnitTypes.mono.create(Team.sharded);
+            runner.set(171.25f, 100f);
+            runner.rotation = -80f;
+            runner.id = 900;
+            for(String name : new String[]{"repair-point", "repair-turret"}){
+                Block turret = block(name);
+                d.regions(turret, "region", "baseRegion", "laser", "laserEnd", "laserTop", "laserTopEnd");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 0f, sides(0), new Object[]{"id", 50}, "draw", "drawSelect", "place");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 71.25f, sides(0),
+                    new Object[]{"id", 51, "rotation", 201.5f, "strength", 0.8f, "lastEnd", new Vec2(90f, 80f)}, "draw");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 912.7f, sides(0),
+                    new Object[]{"id", 52, "rotation", 118f, "strength", 0.35f, "target", runner}, "draw", "draw");
+                // One right at the turret's muzzle, which its beam is no shorter for.
+                Unit close = UnitTypes.dagger.create(Team.sharded);
+                close.set(15 * tilesize + turret.offset + Angles.trnsx(60f, ((RepairTurret)turret).length) + 0.5f, 13 * tilesize + turret.offset + Angles.trnsy(60f, ((RepairTurret)turret).length) - 0.25f);
+                close.id = 77;
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 44.5f, sides(0), new Object[]{"id", 54, "rotation", 60f, "strength", 1f, "target", close}, "draw");
+                d.add(made(turret.newBuilding(), turret), 15, 13, 0, 100001.5f, sides(0),
+                    new Object[]{"id", 53, "rotation", -12.5f, "strength", 1f, "target", walker}, "draw");
+            }
+
+            // drawBeam itself, at a building, as a unit's repair beam draws it.
+            RepairTurret point = (RepairTurret)block("repair-point");
+            Building hurt = building("ground-factory", 20, 16, 901);
+            Vec2 end = new Vec2(), off = new Vec2();
+            Time.time = 345.5f;
+            Draw.reset();
+            Draw.z(Layer.block);
+            take();
+            RepairTurret.drawBeam(100f, 90f, 33f, 5f, 7, hurt, Team.sharded, 0.9f, 2f, 6f, 1f, end, off, point.laserColor, point.laserTopColor,
+                point.laser, point.laserEnd, point.laserTop, point.laserTopEnd);
+            d.extra = ", \"beam\": {\"time\": " + bits(345.5f) + ", \"target\": " + d.value(hurt) + ", \"end\": " + d.value(end) + ", \"draws\": " + take() + "}";
+
+            for(String name : new String[]{"tank-assembler", "mech-assembler"}){
+                UnitAssembler maker = (UnitAssembler)block(name);
+                d.regions(maker, "region", "topRegion", "inRegion", "sideRegion1", "sideRegion2");
+                for(int rot = 0; rot < 4; rot++){
+                    boolean[] on = sides(new int[]{0, 9, 6, 15}[rot]);
+                    Object[] held = rot == 1 ? new Object[]{"tile", true} : new Object[]{"tile", true, "payload", payload("payload-conveyor"), "payVector", new Vec2(-7f, rot)};
+                    if(rot == 0) d.regions(block("payload-conveyor"), "fullIcon");
+                    d.add(made(maker.new UnitAssemblerBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, maker), 21, 22, rot, 0f, on, held, "draw");
+                    d.add(made(maker.newBuilding(), maker), 21, 22, rot, 0f, on, rot == 0 ? new Object[]{"modules", building("basic-assembler-module", 30, 20 + rot, 902)} : new Object[]{"invalidWarmup", rot * 0.3f}, "drawSelect", "plan", "place", "placeInvalid");
+                }
+            }
+
+            UnitAssemblerModule module = (UnitAssemblerModule)block("basic-assembler-module");
+            d.regions(module, "region", "topRegion", "inRegion", "sideRegion1", "sideRegion2");
+            for(int rot = 0; rot < 4; rot++){
+                boolean[] on = sides(new int[]{0, 9, 6, 15}[rot]);
+                d.add(made(module.new UnitAssemblerModuleBuild(){
+                    @Override public boolean blends(int i){ return on[i]; }
+                }, module), 17, 5, rot, 0f, on, rot == 2 ? new Object[]{"link", building("tank-assembler", 20, 9, 901)} : new Object[]{"payload", payload("payload-conveyor")}, "draw", "drawSelect", "plan");
+            }
+
+            Block loader = block("unit-cargo-loader");
+            d.regions(loader, "region");
+            d.add(made(loader.newBuilding(), loader), 4, 4, 0, 333.3f, sides(0), new Object[]{"unit", walker, "readyness", 0.45f}, "draw");
+            Block unload = block("unit-cargo-unload-point");
+            d.regions(unload, "region", "topRegion");
+            d.add(made(unload.newBuilding(), unload), 4, 4, 0, 0f, sides(0), new Object[0], "draw", "drawSelect");
+            d.regions(Items.titanium, "fullIcon");
+            d.add(made(unload.newBuilding(), unload), 4, 4, 0, 0f, sides(0), new Object[]{"item", Items.titanium}, "draw", "drawSelect");
+            return d.end();
+        }
+
+        /** Launch pads' pods: [x, y, id, time, lifetime, what each drew]. */
+        void pods() throws Exception{
+            region("launchpod", 44, 52);
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            for(float[] at : new float[][]{{0f, 120f}, {30f, 120f}, {77.7f, 120f}, {119f, 120f}, {120f, 120f}}){
+                LaunchPayload p = LaunchPayload.create();
+                // Off the world, so that no pad is under it.
+                p.set(-4000.5f, -3000.25f);
+                p.id = 70 + (int)at[0];
+                p.time = at[0];
+                p.lifetime = at[1];
+                Draw.reset();
+                Draw.z(Layer.block);
+                take();
+                p.draw();
+                out.add("[" + bits(p.x) + ", " + bits(p.y) + ", " + p.id + ", " + bits(p.time) + ", " + bits(p.lifetime) + ", " + take() + "]");
+            }
+            extra = ", \"pods\": " + out;
+        }
+
+        static String campaign() throws Exception{
+            Draws d = start();
+            Block accelerator = block("interplanetary-accelerator");
+            d.regions(accelerator, "region", "arrowRegion");
+            d.regions(((mindustry.world.blocks.campaign.Accelerator)accelerator).launchBlock, "fullIcon");
+            Object[][] launches = {
+                {"launching", true, "launchTime", 0f, "statusLerp", 0f, "heat", 0f},
+                {"launching", true, "launchTime", 77.5f, "statusLerp", 0.4f, "heat", 0.25f, "launchHeat", 0.1f, "time", 41.5f},
+                {"launching", true, "launchTime", 200f, "statusLerp", 1f, "heat", 1f, "launchHeat", 0.85f, "time", 2050.25f},
+                {"launching", true, "launchTime", 300f, "statusLerp", 0.9f, "heat", 0.6f, "launchHeat", 1f, "time", 3f},
+            };
+            for(int i = 0; i < launches.length; i++){
+                d.add(made(accelerator.newBuilding(), accelerator), 14, 15, 0, 51.75f * i, sides(0), launches[i], "draw");
+            }
+
+            Block landing = block("landing-pad");
+            d.regions(landing, "region", "podRegion");
+            d.clear = new String[]{"consumeLiquid"};
+            d.regions(Items.lead, "fullIcon");
+            Object[][] lands = {
+                {}, {"cooldown", 0.3f}, {"cooldown", 1f, "config", Items.lead},
+                {"id", 11, "arriving", Items.lead, "arrivingTimer", 0f}, {"id", 12, "arriving", Items.lead, "arrivingTimer", 0.37f, "cooldown", 0.5f},
+                {"id", 13, "arriving", Items.lead, "arrivingTimer", 0.8f}, {"id", 14, "arriving", Items.lead, "arrivingTimer", 1.02f},
+            };
+            for(Object[] land : lands){
+                d.add(made(landing.newBuilding(), landing), 18, 11, 0, 0f, sides(0), land, "draw", "drawSelect");
+            }
+
+            for(String name : new String[]{"launch-pad", "advanced-launch-pad"}){
+                Block pad = block(name);
+                d.regions(pad, "region", "podRegion");
+                d.clear = new String[]{"drawLiquid", "lightRegion"};
+                d.add(made(pad.newBuilding(), pad), 6, 8, 0, 0f, sides(0), new Object[]{"copper", 30, "launchCounter", 100f}, "draw");
+                d.regions(pad, "lightRegion");
+                d.clear = new String[]{"drawLiquid"};
+                d.add(made(pad.newBuilding(), pad), 6, 8, 0, 0f, sides(0), new Object[]{"copper", pad.itemCapacity / 2, "launchCounter", 1e6f}, "draw");
+                d.add(made(pad.newBuilding(), pad), 6, 8, 0, 0f, sides(0), new Object[]{"copper", pad.itemCapacity, "launchCounter", 130.5f}, "draw");
+            }
+            d.pods();
+            return d.end();
+        }
+
+        static Building driverAt(Block driver, int x, int y, int id) throws Exception{
+            return building(driver.name, x, y, id);
+        }
+
+        /** A belt's clipRegion: [bounds, sprite, a region's u, v, u2 and v2, its texture's side, the region out, its width and height]. */
+        void clips() throws Exception{
+            Rand rand = new Rand(42);
+            PayloadConveyor belt = (PayloadConveyor)block("payload-conveyor");
+            Object build = belt.newBuilding();
+            java.lang.reflect.Method clip = PayloadConveyor.PayloadConveyorBuild.class.getDeclaredMethod("clipRegion", Rect.class, Rect.class, TextureRegion.class);
+            clip.setAccessible(true);
+            StringJoiner out = new StringJoiner(",\n ", "[", "]");
+            for(int i = 0; i < 24; i++){
+                Rect bounds = new Rect(rand.random(-20f, 20f), rand.random(-20f, 20f), rand.random(5f, 24f), rand.random(5f, 24f));
+                Rect sprite = new Rect(rand.random(-20f, 20f), rand.random(-20f, 20f), rand.random(5f, 24f), rand.random(5f, 24f));
+                TextureRegion region = new TextureRegion(new Tex("clip", 256, 200));
+                region.set(rand.random(0f, 0.4f), rand.random(0f, 0.4f), rand.random(0.5f, 1f), rand.random(0.5f, 1f));
+                region.scale = i % 3 == 0 ? 0.5f : 1f;
+                TextureRegion got = (TextureRegion)clip.invoke(build, bounds, sprite, region);
+                float[] v = {bounds.x, bounds.y, bounds.width, bounds.height, sprite.x, sprite.y, sprite.width, sprite.height, region.u, region.v, region.u2, region.v2,
+                    region.scale, got.u, got.v, got.u2, got.v2, got.scale};
+                StringJoiner line = new StringJoiner(", ", "[", "]");
+                for(float f : v) line.add(bits(f));
+                out.add(line.add("" + got.width).add("" + got.height).toString());
+            }
+            extra += ", \"clips\": " + out;
+        }
+
+        static String payloads() throws Exception{
+            Draws d = start();
+            String cargo = "payload-conveyor", big = "reinforced-payload-conveyor";
+            d.regions(block(cargo), "region", "topRegion", "edgeRegion", "fullIcon", "uiIcon");
+            d.regions(block(big), "region", "topRegion", "edgeRegion", "fullIcon", "uiIcon");
+
+            for(int sides : new int[]{0, 5, 15}){
+                boolean[] on = sides(sides);
+                Block none = block("payload-void");
+                if(sides == 0) d.regions(none, "region", "topRegion", "inRegion");
+                PayloadVoid empty = (PayloadVoid)none;
+                Object[] held = sides == 0 ? new Object[0] : new Object[]{"payload", payload(cargo), "payVector", new Vec2(3.25f, -6.5f), "payRotation", 90f};
+                d.add(made(empty.new PayloadVoidBuild(){
+                    @Override public boolean blends(int i){ return on[i]; }
+                }, none), 9, 4, 0, 0f, on, held, "draw");
+            }
+
+            Block source = block("payload-source");
+            d.regions(source, "region", "topRegion", "outRegion");
+            for(int rot = 0; rot < 4; rot++){
+                d.add(made(source.newBuilding(), source), 6, 7, rot, 0f, sides(0),
+                    rot == 0 ? new Object[]{"scl", 0.4f} : new Object[]{"payload", payload(rot == 1 ? big : cargo), "scl", 0.3f * rot, "payVector", new Vec2(rot * 2.5f, 1f)}, "draw", "plan");
+            }
+
+            for(String name : new String[]{"payload-loader", "payload-unloader"}){
+                PayloadLoader loader = (PayloadLoader)block(name);
+                d.regions(loader, name.equals("payload-loader") ? new String[]{"region", "topRegion", "inRegion", "outRegion", "overRegion"} : new String[]{"region", "topRegion", "inRegion", "outRegion"});
+                if(name.equals("payload-unloader")) loader.overRegion = Core.atlas.find("none");
+                for(int sides : new int[]{0, 2, 11}){
+                    boolean[] on = sides(sides);
+                    d.add(made(loader.new PayloadLoaderBuild(){
+                        @Override public boolean blends(int i){ return on[i]; }
+                    }, loader), 12, 5, 1, 0f, on, sides == 0 ? new Object[0] : new Object[]{"payload", payload(cargo), "payVector", new Vec2(-4f, 2.125f)}, "draw", "plan");
+                }
+            }
+
+            for(String name : new String[]{"small-deconstructor", "deconstructor"}){
+                PayloadDeconstructor taker = (PayloadDeconstructor)block(name);
+                d.regions(taker, "region", "topRegion", "inRegion");
+                boolean[] on = sides(name.equals("deconstructor") ? 6 : 9);
+                d.add(made(taker.new PayloadDeconstructorBuild(){
+                    @Override public boolean blends(int i){ return on[i]; }
+                }, taker), 5, 5, 0, 0f, on, new Object[]{"payload", payload(cargo), "payVector", new Vec2(7f, 0f)}, "draw");
+            }
+
+            for(String name : new String[]{"constructor", "large-constructor"}){
+                Block maker = block(name);
+                d.regions(maker, "region", "topRegion", "outRegion");
+                d.add(made(maker.newBuilding(), maker), 8, 8, 3, 0f, sides(0), new Object[]{"payload", payload(cargo), "payVector", new Vec2(0f, -9f)}, "draw", "drawSelect", "plan");
+                d.add(made(maker.newBuilding(), maker), 8, 8, 2, 0f, sides(0), new Object[]{"recipe", block(big)}, "drawSelect");
+            }
+
+            for(String name : new String[]{"payload-mass-driver", "large-payload-mass-driver"}){
+                PayloadMassDriver driver = (PayloadMassDriver)block(name);
+                d.regions(driver, "region", "topRegion", "inRegion", "outRegion", "baseRegion", "capRegion", "leftRegion", "rightRegion", "capOutlineRegion",
+                    "leftOutlineRegion", "rightOutlineRegion", "arrow");
+                boolean[] on = sides(name.startsWith("large") ? 13 : 2);
+                Object[][] fields = {
+                    {"turretRotation", 90f, "curSize", 24f},
+                    {"turretRotation", 213.75f, "reloadCounter", 0.625f, "curSize", 31.3f, "payload", payload(cargo), "loaded", true},
+                    {"turretRotation", 5.5f, "reloadCounter", 0.1f, "curSize", 90f, "payload", payload(cargo), "loaded", false, "payVector", new Vec2(2f, 3f)},
+                    {"effectDelayTimer", 4f, "payload", payload(cargo)},
+                };
+                for(int i = 0; i < fields.length; i++){
+                    Building b = made(driver.new PayloadDriverBuild(){
+                        @Override public boolean blends(int side){ return on[side]; }
+                    }, driver);
+                    if(i == 0) d.selected = driverAt(driver, 1015, 14, 5);
+                    d.add(b, 10, 9, new int[]{0, 3, 1, 1}[i], new float[]{17f, 23.5f, 140.25f, 0f}[i], on, fields[i], i == 0 ? new String[]{"draw", "drawConfigure", "plan", "place"} : new String[]{"draw"});
+                    d.selected = null;
+                }
+                // One that shoots at another, which another shoots at.
+                d.near = new Building[]{driverAt(driver, 26, 17, 6), driverAt(driver, 5, 30, 7)};
+                for(float charge : new float[]{0f, 21.5f, driver.chargeTime}){
+                    d.add(made(driver.newBuilding(), driver), 10, 9, 2, 77.25f + charge, sides(0), new Object[]{"link", d.near[0].pos(), "charge", charge, "curSize", 29f,
+                        "turretRotation", 26.5f, "waitingShooters", d.near[1]}, "draw", "drawConfigure", "plan");
+                }
+                d.near = new Building[0];
+                d.selected = driverAt(block(name.startsWith("large") ? "payload-mass-driver" : "large-payload-mass-driver"), 1015, 14, 8);
+                d.add(made(driver.newBuilding(), driver), 10, 9, 0, 3f, sides(0), new Object[]{"charge", 9f}, "draw", "plan", "place");
+                d.selected = null;
+            }
+
+            // A carried building's layers: a driver's are under, around and over the units.
+            for(int i = 0; i < 2; i++){
+                d.add(made(source.newBuilding(), source), 6, 7, i, 0f, sides(0), new Object[]{"payload", payload("payload-mass-driver"), "scl", 1f, "payVector", new Vec2(i * 2.5f, 1f)}, "draw");
+            }
+            d.warnings();
+            d.clips();
+
+            // Placing a belt shows the belts it would feed or be fed by.
+            Block belts = block(cargo);
+            Building[] around = {building(cargo, 24, 20, 1), building("payload-router", 20, 23, 2), building(cargo, 17, 20, 3), building("payload-loader", 20, 17, 4),
+                building(cargo, 23, 20, 5), building("payload-void", 17, 20, 6), building(big, 20, 23, 7)};
+            int[] facing = {0, 1, 0, 3, 2, 0, 1};
+            for(int i = 0; i < around.length; i++) around[i].rotation = facing[i];
+            for(int rot = 0; rot < 4; rot++){
+                d.near = new Building[][]{{around[1], around[2], around[3], around[4]}, {around[0], around[5], around[6]}, {around[4], around[2], around[3]}, {around[1], around[5]}}[rot];
+                d.add(made(belts.newBuilding(), belts), 20, 20, rot, 0f, sides(0), new Object[]{"progress", 0f}, "placeNear", "drawBottom");
+            }
+            d.near = new Building[0];
+
+            // Belts: a router is one, and so are its rotations.
+            for(String name : new String[]{cargo, big, "payload-router", "reinforced-payload-router"}){
+                PayloadConveyor belt = (PayloadConveyor)block(name);
+                if(belt instanceof PayloadRouter) d.regions(belt, "region", "topRegion", "edgeRegion", "overRegion", "fullIcon");
+                for(int i = 0; i < 4; i++){
+                    boolean[] on = sides(new int[]{1, 6, 15, 8}[i]);
+                    Building b = belt instanceof PayloadRouter r ? r.new PayloadRouterBuild() : belt.new PayloadConveyorBuild(){
+                        @Override public boolean blends(int side){ return on[side]; }
+                    };
+                    Object[] fields = {"progress", belt.moveTime * new float[]{0f, 0.3f, 0.55f, 0.9f}[i]};
+                    if(belt instanceof PayloadRouter) fields = new Object[]{fields[0], fields[1], "smoothRot", i * 81.5f};
+                    if(i % 2 == 1){
+                        fields = Arrays.copyOf(fields, fields.length + 2);
+                        fields[fields.length - 2] = "item";
+                        fields[fields.length - 1] = payload(cargo);
+                    }
+                    d.add(made(b, belt), 11, 6, i, 0f, on, fields, "draw");
+                }
+            }
+            return d.end();
+        }
+    }
+}

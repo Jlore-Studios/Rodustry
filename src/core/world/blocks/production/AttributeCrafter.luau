@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/AttributeCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents and drawPlace.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars' contents.
 
 -- A crafter that gains efficiency from the attribute of the floors under it: its building
 -- crafts (and, with outputScale, yields) at baseEfficiency plus the floors' summed
@@ -12,13 +12,12 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: AttributeCrafterBuild is whole; its multipliers read
 --     Attribute.env (its header).
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
---   - Rendering: drawPlace draws its efficiency text.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - UI: setBars' efficiency and yield bars are stored under their names, their contents
 --     error, as every bar's do.
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
+local Core = require("../../../arc/Core")
 local GenericCrafter = require("./GenericCrafter")
 local Num = require("../../../java/Num")
 local Seq = require("../../../arc/struct/Seq")
@@ -61,8 +60,36 @@ function AttributeCrafter.new(name: string): AttributeCrafter
 	return self
 end
 
-function AttributeCrafter.drawPlace(_self: AttributeCrafter, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function AttributeCrafter.drawPlace(self: AttributeCrafter, x: number, y: number, rotation: number, valid: boolean)
+	GenericCrafter.drawPlace(self, x, y, rotation, valid)
+
+	if
+		(not self.displayEfficiency or self.boostScale <= 0)
+		and (not self.displayScaledOutput or self.outputScale <= 0)
+	then
+		return
+	end
+
+	local function percent(base: number, scale: number): number
+		local boost = Num.min(self.maxBoost, f32(scale * self:sumAttribute(self.attribute, x, y)))
+		return Num.toInt(f32(f32(base + boost) * 100))
+	end
+
+	self:drawPlaceText(
+		(
+			if self.displayEfficiency and self.boostScale > 0
+				then Core.bundle:format("bar.efficiency", { percent(self.baseEfficiency, self.boostScale) })
+				else ""
+		)
+			.. (
+				if self.displayScaledOutput and self.outputScale > 0
+					then "\n" .. Core.bundle:format("bar.yield", { percent(1, self.outputScale) })
+					else ""
+			),
+		x,
+		y,
+		valid
+	)
 end
 
 function AttributeCrafter.setBars(self: AttributeCrafter)

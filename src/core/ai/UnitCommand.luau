@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/UnitCommand.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the commands and their controllers; no bundle or icons.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: the commands and their controllers; no icon drawables.
 
 -- Defines a pattern of behavior that an RTS-controlled unit should follow. Shows up in the command UI.
 --
@@ -11,10 +11,11 @@
 -- UnitCommand(name, icon, controller) and UnitCommand(name, icon, keybind, controller) are one constructor, told apart
 -- by its third argument: a function is the controller; anything else is the keybind, and the controller follows it.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": localized (the bundle), and getIcon and
--- getEmoji (icons).
+-- Partial (port/status.json), each missing path erroring "not yet ported": getIcon (the generated Icon's drawables).
 local ContentData = require("../content/ContentData")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
+local Iconc = require("../gen/Iconc")
 local MappableContent = require("../ctype/MappableContent")
 local Seq = require("../arc/struct/Seq")
 
@@ -79,16 +80,17 @@ function UnitCommand.new(name: string, icon: string?, keybind: any?, controller:
 	return self
 end
 
-function UnitCommand.localized(_self: UnitCommand): string
-	return notPorted("the bundle")
+function UnitCommand.localized(self: UnitCommand): string
+	return Core.bundle:get("command." .. self.name)
 end
 
 function UnitCommand.getIcon(_self: UnitCommand): any
-	return notPorted("icons")
+	return notPorted("Icon")
 end
 
-function UnitCommand.getEmoji(_self: UnitCommand): number
-	return notPorted("icons")
+-- The icon font's character: Java's char, as its code.
+function UnitCommand.getEmoji(self: UnitCommand): number
+	return Iconc.codes[self.icon] or Iconc.codes.cancel
 end
 
 function UnitCommand.getContentType(_self: UnitCommand): any

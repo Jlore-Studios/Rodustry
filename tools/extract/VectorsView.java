@@ -26,14 +26,20 @@ import mindustry.core.*;
 import mindustry.entities.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.effect.*;
+import mindustry.entities.part.*;
+import mindustry.entities.part.DrawPart.*;
+import mindustry.entities.units.*;
 import mindustry.game.*;
 import mindustry.gen.*;
 import mindustry.graphics.*;
 import mindustry.type.*;
 import mindustry.world.*;
 import mindustry.world.blocks.defense.*;
+import mindustry.world.blocks.defense.turrets.*;
+import mindustry.world.blocks.heat.*;
 import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.units.UnitAssembler.*;
+import mindustry.world.draw.*;
 import org.junit.jupiter.api.*;
 
 import java.lang.reflect.*;
@@ -71,6 +77,13 @@ public class VectorsView{
             save(dir, "effects", effects());
             save(dir, "effectclasses", effectClasses());
             save(dir, "effectworld", effectWorld());
+            rand = new Rand(13);
+            Mathf.rand.setSeed(5);
+            save(dir, "drawerdraws", drawers());
+            sprites();
+            save(dir, "blockregions", blockRegions());
+            save(dir, "blockdraws", blockDraws());
+            save(dir, "blockmethods", blockMethods());
         });
     }
 
@@ -128,6 +141,15 @@ public class VectorsView{
         return Float.toString(value);
     }
 
+    /** A layer is a float to match exactly, brief or not. */
+    static String full(float value){
+        boolean was = brief;
+        brief = false;
+        String text = f(value);
+        brief = was;
+        return text;
+    }
+
     static String bits(float packed){
         return Integer.toUnsignedString(Float.floatToRawIntBits(packed));
     }
@@ -142,13 +164,13 @@ public class VectorsView{
 
     static String sprite(TextureRegion region, float x, float y, float ox, float oy, float w, float h, float rot, float color, float mix, float z, Blending blending){
         return "[\"r\", \"" + name(region) + "\", " + f(x) + ", " + f(y) + ", " + f(ox) + ", " + f(oy) + ", " + f(w) + ", " + f(h)
-            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + f(z) + ", " + blend(blending)
+            + ", " + f(rot) + ", " + bits(color) + ", " + bits(mix) + ", " + full(z) + ", " + blend(blending)
             + (region.u == 0f && region.v == 0f && region.u2 == 1f && region.v2 == 1f ? "" : ", " + f(region.u) + ", " + f(region.v) + ", " + f(region.u2) + ", " + f(region.v2)) + "]";
     }
 
     static void quads(Seq<String> out, Texture texture, float[] v, int offset, int count, float z, Blending blending){
         for(int i = offset; i < offset + count; i += 24){
-            StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + f(z) + ", " + blend(blending) + ", " + bits(v[i + 5]));
+            StringBuilder s = new StringBuilder("[\"q\", \"" + texture + "\", " + full(z) + ", " + blend(blending) + ", " + bits(v[i + 5]));
             for(int c = i; c < i + 24; c += 6){
                 s.append(", ").append(f(v[c])).append(", ").append(f(v[c + 1])).append(", ").append(bits(v[c + 2]))
                     .append(", ").append(f(v[c + 3])).append(", ").append(f(v[c + 4]));
@@ -288,7 +310,7 @@ public class VectorsView{
                 Draw.mixcol(mix, alpha);
                 Draw.z(z);
                 Draw.scl(xscl, yscl);
-                String state = "[" + f(stroke) + ", " + json('C', color) + ", " + json('C', mix) + ", " + f(alpha) + ", " + f(z) + ", " + f(xscl) + ", " + f(yscl) + "]";
+                String state = "[" + f(stroke) + ", " + json('C', color) + ", " + json('C', mix) + ", " + f(alpha) + ", " + full(z) + ", " + f(xscl) + ", " + f(yscl) + "]";
                 Method method = owner.getMethod(javaName, types);
                 Object result = method.invoke(null, args);
                 lights();
@@ -509,7 +531,7 @@ public class VectorsView{
             if(roll < 0.25f){
                 float z = rand.random(-20, 40) / 2f;
                 Draw.z(z);
-                out.add("[\"z\", " + f(z) + "]");
+                out.add("[\"z\", " + full(z) + "]");
             }else if(roll < 0.4f){
                 Color c = color();
                 Draw.color(c);
@@ -552,7 +574,7 @@ public class VectorsView{
                     script(rand.random(1, 6), depth + 1);
                     rand.setState(keep0, keep1);
                 });
-                out.add("[\"draw\", " + f(z) + ", " + inner + "]");
+                out.add("[\"draw\", " + full(z) + ", " + inner + "]");
             }
         }
         return out.toString();
@@ -1357,6 +1379,455 @@ public class VectorsView{
         StringJoiner cases = new StringJoiner(",\n", "[", "]");
         for(int m = 0; m < moments.length; m++) cases.add("{" + render(seq, "none", m) + "}");
         out.add("{\"class\": \"SeqEffect\", \"id\": " + seq.id + ", \"fields\": {}, \"clip\": " + f(seq.clip) + ", \"cases\": " + cases + "}");
+        return out + "\n";
+    }
+
+    // The drawers and the parts, and the blocks that hold them.
+
+    static final Class<?>[] drawerClasses = {
+        DrawArcSmelt.class, DrawBlockParts.class, DrawBlurSpin.class, DrawBubbles.class, DrawCells.class, DrawCircles.class,
+        DrawCrucibleFlame.class, DrawCultivator.class, DrawFade.class, DrawFlame.class, DrawFrames.class, DrawGlowRegion.class,
+        DrawHeatInput.class, DrawHeatOutput.class, DrawHeatRegion.class, DrawLiquidRegion.class, DrawLiquidTile.class,
+        DrawMultiWeave.class, DrawParticles.class, DrawPistons.class, DrawPlasma.class, DrawPower.class, DrawPulseShape.class,
+        DrawRegion.class, DrawShape.class, DrawSideRegion.class, DrawSoftParticles.class, DrawSpikes.class,
+        DrawWarmupRegion.class, DrawWeave.class,
+    };
+    static final Class<?>[] partClasses = {FlarePart.class, HaloPart.class, HoverPart.class, RegionPart.class, ShapePart.class, EffectSpawnerPart.class};
+
+    static final String[] progressNames = {"reload", "smoothReload", "warmup", "charge", "recoil", "heat", "life", "time"};
+
+    static float small(String name){
+        return
+            name.equals("recurrence") ? rand.random(0.8f, 2f) :
+            name.toLowerCase().contains("scl") || name.contains("Life") || name.equals("lifetime") || name.equals("phase") ? rand.random(0.5f, 40f) :
+            name.toLowerCase().contains("alpha") || name.contains("Margin") || name.contains("pulse") || name.contains("Pulse") || name.contains("pacity") || name.contains("Intensity") || name.contains("Chance") ? rand.random(0f, 1f) :
+            name.contains("Thresh") ? rand.random(0.2f, 0.8f) :
+            name.equals("layer") ? (rand.chance(0.5) ? -1f : rand.random(10f, 120f)) :
+            name.endsWith("LayerOffset") || name.equals("layerOffset") ? rand.random(-0.01f, 0.01f) :
+            name.toLowerCase().contains("rot") ? rand.random(-180f, 180f) :
+            name.endsWith("To") ? (rand.chance(0.5) ? -1f : rand.random(1f, 12f)) :
+            rand.random(name.length() < 3 || name.contains("move") || name.contains("origin") || name.contains("grow") || name.contains("Offset") ? -6f : 0.2f, 12f);
+    }
+
+    /** Sets most of an object's fields at random, and writes those it set. */
+    static String fields(Object object, int depth) throws Exception{
+        StringJoiner out = new StringJoiner(", ", "{", "}");
+        String[] skipped = {"turretHeatLayer", "iconOverride", "suffix", "name", "effectIntervalState", "weaponIndex", "recoilIndex"};
+        for(Field field : object.getClass().getFields()){
+            String name = field.getName();
+            Class<?> t = field.getType();
+            boolean region = t == TextureRegion.class || t == TextureRegion[].class;
+            if(Modifier.isStatic(field.getModifiers()) || Structs.contains(skipped, name) || (!region && rand.chance(0.35))) continue;
+            field.setAccessible(true);
+            Object value;
+            String text;
+            if(t == float.class){
+                value = small(name);
+                text = f((float)value);
+            }else if(t == int.class){
+                value = name.equals("sides") ? rand.random(3, 8) : name.equals("rotOffset") ? rand.random(0, 3) : rand.random(1, 5);
+                // The regions of these are made with as many as they had.
+                if(name.equals("frames") || name.equals("plasmas")) continue;
+                text = "" + value;
+            }else if(t == boolean.class){
+                value = rand.chance(0.5);
+                text = "" + value;
+            }else if(t == Color.class){
+                value = color();
+                text = json('C', value);
+            }else if(t == Interp.class){
+                text = interpNames[rand.random(interpNames.length - 1)];
+                value = Interp.class.getField(text).get(null);
+                text = "{\"interp\": \"" + text + "\"}";
+            }else if(t == PartProgress.class){
+                text = progressNames[rand.random(progressNames.length - 1)];
+                value = PartProgress.class.getField(text).get(null);
+                text = "{\"progress\": \"" + text + "\"}";
+            }else if(t == Blending.class){
+                value = rand.chance(0.5) ? Blending.normal : Blending.additive;
+                text = "{\"blending\": " + blend((Blending)value) + "}";
+            }else if(t == TextureRegion.class){
+                value = found();
+                text = "{\"region\": \"" + name((TextureRegion)value) + "\"}";
+            }else if(t == TextureRegion[].class){
+                int length = object instanceof DrawFrames d ? d.frames : object instanceof DrawPlasma d ? d.plasmas : 2;
+                TextureRegion[] made = new TextureRegion[length];
+                StringJoiner names = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < length; i++) names.add("\"" + name(made[i] = found()) + "\"");
+                value = made;
+                text = "{\"regions\": " + names + "}";
+            }else if(t == Liquid.class){
+                value = rand.chance(0.5) ? Liquids.water : Liquids.ozone;
+                text = "{\"liquid\": \"" + value + "\"}";
+            }else if(t == Effect.class){
+                value = Fx.smoke;
+                text = "{\"effect\": \"smoke\"}";
+            }else if(t == Seq.class && depth < 2){
+                Seq<Object> made = new Seq<>();
+                StringJoiner list = new StringJoiner(", ", "[", "]");
+                int size = rand.random(0, 2);
+                for(int i = 0; i < size; i++){
+                    Class<?> type = name.equals("moves") ? PartMove.class : partClasses[rand.random(partClasses.length - 2)];
+                    Object held = type.getConstructor().newInstance();
+                    made.add(held);
+                    list.add("{\"class\": \"" + type.getSimpleName() + "\", \"fields\": " + fields(held, depth + 1) + "}");
+                }
+                value = made;
+                text = "{\"" + (name.equals("moves") ? "moves" : "parts") + "\": " + list + "}";
+            }else continue;
+            field.set(object, value);
+            out.add("\"" + name + "\": " + text);
+        }
+        return out.toString();
+    }
+
+    /** One of the regions, and now and then the one that is drawn for a missing one. */
+    static TextureRegion found(){
+        return Core.atlas.find((String)regions[rand.random(regions.length - 1)][0]);
+    }
+
+    static Object get(Object object, String name) throws Exception{
+        for(Class<?> c = object.getClass(); c != null; c = c.getSuperclass()){
+            try{
+                return field(c, name).get(object);
+            }catch(NoSuchFieldException ignored){}
+        }
+        return null;
+    }
+
+    static String floats(float[] values){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(float v : values) out.add(f(v));
+        return out.toString();
+    }
+
+    /** A building of a block, not in the world, whose own state is random, and what drawing reads of it. */
+    static Building building(Block block, StringBuilder out) throws Exception{
+        Building b = block.newBuilding();
+        b.create(block, Team.sharded);
+        b.tile = new Tile(rand.random(0, 200), rand.random(0, 200));
+        b.x = rand.random(-40, 40) * 4f;
+        b.y = rand.random(-40, 40) * 4f;
+        b.rotation = block.rotate ? rand.random(0, 3) : 0;
+        b.id = rand.random(1, 100000);
+        for(Class<?> c = b.getClass(); c != Building.class && c != null; c = c.getSuperclass()){
+            for(Field field : c.getDeclaredFields()){
+                if(field.getType() != float.class || Modifier.isStatic(field.getModifiers())) continue;
+                field.setAccessible(true);
+                String name = field.getName().toLowerCase();
+                field.setFloat(b, name.contains("total") || name.contains("time") ? rand.random(0f, 900f) : name.contains("rotation") ? rand.random(0f, 360f) : rand.random(0.05f, 1f));
+            }
+            if(c.getName().startsWith("mindustry.gen")) break;
+        }
+        if(get(b, "sideHeat") instanceof float[] heat) for(int i = 0; i < heat.length; i++) heat[i] = rand.chance(0.4) ? 0f : rand.random(0f, 20f);
+        if(get(b, "curRecoils") instanceof float[] recoil) for(int i = 0; i < recoil.length; i++) recoil[i] = rand.random(0f, 1f);
+        out.append("\"x\": ").append(f(b.x)).append(", \"y\": ").append(f(b.y)).append(", \"id\": ").append(b.id);
+        out.append(", \"warmup\": ").append(f(b.warmup())).append(", \"progress\": ").append(f(b.progress())).append(", \"totalProgress\": ").append(f(b.totalProgress()));
+        out.append(", \"drawrot\": ").append(f(b.drawrot())).append(", \"rotdeg\": ").append(f(b.rotdeg())).append(", \"pos\": ").append(b.pos());
+        Object rotation = b instanceof Turret.TurretBuild t ? t.rotation : (Object)b.rotation;
+        out.append(", \"rotation\": ").append(rotation instanceof Float v ? f(v) : "" + rotation);
+        if(b.power != null){
+            b.power.status = rand.random(0f, 1f);
+            out.append(", \"status\": ").append(f(b.power.status));
+        }
+        if(b.liquids != null){
+            StringJoiner held = new StringJoiner(", ", "{", "}");
+            for(Liquid liquid : Vars.content.liquids()){
+                if(!block.consumesLiquid(liquid) && !(liquid == Liquids.water || liquid == Liquids.ozone)) continue;
+                float amount = rand.random(0f, block.liquidCapacity);
+                b.liquids.add(liquid, amount);
+                held.add("\"" + liquid + "\": " + f(b.liquids.get(liquid)));
+            }
+            out.append(", \"liquids\": ").append(held).append(", \"current\": \"").append(b.liquids.current()).append("\"");
+        }
+        if(b instanceof HeatBlock h) out.append(", \"HeatBlock\": true, \"heatFrac\": ").append(f(h.heatFrac())).append(", \"heat\": ").append(f(h.heat()));
+        if(b instanceof HeatConsumer h) out.append(", \"HeatConsumer\": true, \"sideHeat\": ").append(floats(h.sideHeat())).append(", \"heatRequirement\": ").append(f(h.heatRequirement()));
+        if(b instanceof mindustry.world.blocks.production.HeatCrafter.HeatCrafterBuild h) out.append(", \"HeatCrafterBuild\": true, \"heatField\": ").append(f(h.heat));
+        if(b instanceof mindustry.world.blocks.production.Pump.PumpBuild p){
+            p.liquidDrop = Liquids.water;
+            out.append(", \"liquidDrop\": \"water\"");
+        }
+        if(b instanceof Turret.TurretBuild t){
+            t.recoilOffset.set(rand.random(-3f, 3f), rand.random(-3f, 3f));
+            if(t instanceof ItemTurret.ItemTurretBuild i && ((ItemTurret)block).ammoTypes.size > 0){
+                Seq<Item> ammo = ((ItemTurret)block).ammoTypes.keys().toSeq();
+                i.handleItem(null, ammo.get(rand.random(ammo.size - 1)));
+            }
+            out.append(", \"recoilOffset\": ").append(json('V', t.recoilOffset)).append(", \"heatField\": ").append(f(t.heat)).append(", \"curRecoil\": ").append(f(t.curRecoil));
+            out.append(", \"charge\": ").append(f(t.charge)).append(", \"ammo\": ").append(t.getAmmoContent() == null ? "null" : "\"" + t.getAmmoContent().name + "\"");
+            if(t.curRecoils != null) out.append(", \"curRecoils\": ").append(floats(t.curRecoils));
+        }
+        return b;
+    }
+
+    static String drawn(Job job) throws Exception{
+        take();
+        brief = true;
+        try{
+            job.run();
+            return take();
+        }finally{
+            brief = false;
+        }
+    }
+
+    /** What a drawer draws of a building, its lights and its plan. The clock and the random numbers are the case's. */
+    static String drawerCase(DrawBlock drawer, Block block, int seed) throws Exception{
+        StringBuilder out = new StringBuilder("{");
+        // First, since some buildings' progress is the clock's.
+        Time.time = rand.random(0f, 2000f);
+        Time.globalTime = rand.random(0f, 2000f);
+        Time.delta = rand.random(0.5f, 2f);
+        Building b = building(block, out);
+        out.append(", \"time\": ").append(f(Time.time)).append(", \"seed\": ").append(seed);
+        Mathf.rand.setSeed(seed);
+        Draw.z(30f);
+        out.append(",\n\"drawn\": ").append(drawn(() -> drawer.draw(b)));
+        out.append(", \"z\": ").append(f(Draw.z()));
+        Draw.reset();
+        out.append(",\n\"lights\": ").append(drawn(() -> {
+            drawer.drawLight(b);
+            lights();
+        }));
+        BuildPlan plan = new BuildPlan(rand.random(-9, 9), rand.random(-9, 9), block.rotate ? rand.random(0, 3) : 0, block);
+        out.append(",\n\"plan\": [").append(plan.x).append(", ").append(plan.y).append(", ").append(plan.rotation).append(", ").append(drawn(() -> drawer.drawPlan(block, plan, null))).append("]");
+        Draw.reset();
+        return out.append("}").toString();
+    }
+
+    /** Every drawer and part with random fields. */
+    static String drawers() throws Exception{
+        float layer = Draw.z();
+        Draw.reset();
+        Draw.blend();
+        Lod.l1 = Lod.l2 = true;
+        Core.camera.position.set(0f, 0f);
+        Core.camera.width = Core.camera.height = 1000f;
+        Vars.renderer.fluidFrames = new TextureRegion[2][Liquid.animationFrames];
+        for(int i = 0; i < 2; i++) for(int j = 0; j < Liquid.animationFrames; j++) Vars.renderer.fluidFrames[i][j] = Core.atlas.find((String)regions[3 + i][0]);
+        // A crafter that has everything a drawer reads: heat, liquids and power.
+        Block block = Blocks.atmosphericConcentrator;
+        block.fullIcon = Core.atlas.find("wide");
+        StringJoiner drawers = new StringJoiner(",\n", "[\n", "\n]"), parts = new StringJoiner(",\n", "[\n", "\n]"), params = new StringJoiner(",\n", "[\n", "\n]");
+        for(Class<?> type : drawerClasses){
+            for(int i = 0; i < 6; i++){
+                DrawBlock drawer = (DrawBlock)type.getConstructor().newInstance();
+                Block of = type == DrawHeatOutput.class ? Blocks.electricHeater : block;
+                drawers.add("{\"class\": \"" + type.getSimpleName() + "\", \"block\": \"" + of.name + "\", \"fields\": " + fields(drawer, 0) + ",\n\"case\": " + drawerCase(drawer, of, i) + "}");
+            }
+        }
+        for(Class<?> type : partClasses){
+            for(int i = 0; i < 24; i++){
+                DrawPart part = (DrawPart)type.getConstructor().newInstance();
+                part.turretShading = rand.chance(0.5);
+                String fields = fields(part, 0);
+                PartParams p = new PartParams();
+                float[] values = new float[9];
+                for(int k = 0; k < 9; k++) values[k] = k < 6 ? rand.random(-0.2f, 1.2f) : k < 8 ? rand.random(-90f, 90f) : rand.random(0f, 360f);
+                p.set(values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7], values[8]);
+                p.life = rand.random(1f);
+                p.sideOverride = rand.random(-1, 1);
+                p.sideMultiplier = rand.chance(0.5) ? 1 : -1;
+                Time.time = rand.random(0f, 2000f);
+                Time.delta = rand.random(0.5f, 2f);
+                Mathf.rand.setSeed(i);
+                Groups.clear();
+                Vars.headless = false;
+                Draw.z(30f);
+                String drawn = drawn(() -> {
+                    part.draw(p);
+                    if(part instanceof EffectSpawnerPart) for(int k = 0; k < 12; k++) part.draw(p);
+                    lights();
+                });
+                Vars.headless = true;
+                parts.add("{\"class\": \"" + type.getSimpleName() + "\", \"turretShading\": " + part.turretShading + ", \"fields\": " + fields + ", \"params\": " + floats(values) + ", \"life\": " + f(p.life)
+                    + ", \"side\": [" + p.sideOverride + ", " + p.sideMultiplier + "], \"time\": " + f(Time.time) + ", \"delta\": " + f(Time.delta) + ", \"seed\": " + i + ",\n\"drawn\": " + drawn + ", \"z\": " + f(Draw.z()) + ", \"made\": " + entities() + "}");
+                Groups.clear();
+                Draw.reset();
+                Draw.blend();
+                Draw.scl();
+            }
+        }
+        Draw.z(layer);
+        return "{\"drawers\": " + drawers + ",\n\"parts\": " + parts + "}\n";
+    }
+
+    /** Core.atlas as the sprite manifest has it (data/upstream/sprites.json, which the port's atlas is made from too). */
+    static void sprites() throws Exception{
+        java.io.File folder = new java.io.File("").getAbsoluteFile();
+        while(!new java.io.File(folder, "data/upstream/sprites.json").exists()) folder = folder.getParentFile();
+        Core.atlas = new TextureAtlas();
+        for(arc.util.serialization.JsonValue s : new arc.util.serialization.JsonReader().parse(new Fi(new java.io.File(folder, "data/upstream/sprites.json")))){
+            String name = s.getString(0);
+            int width = s.getInt(2), height = s.getInt(3);
+            arc.util.serialization.JsonValue crop = s.size > 4 ? s.get(4) : null;
+            Core.atlas.addRegion(name, new Tex(name, width, height), crop == null ? 0 : crop.getInt(0), crop == null ? 0 : crop.getInt(1), crop == null ? width : crop.getInt(2), crop == null ? height : crop.getInt(3));
+        }
+        Core.atlas.setErrorRegion("error");
+        Vars.renderer.loadFluidFrames();
+    }
+
+    static String regionValue(Object value){
+        if(value instanceof TextureRegion r) return "\"" + (r == Core.atlas.find("error") ? "error" : name(r)) + "\"";
+        if(value instanceof Object[] list){
+            StringJoiner out = new StringJoiner(", ", "[", "]");
+            // Each team has one: those at the end that are the same are written once, with how many there are in all.
+            int end = list.length;
+            while(end > 1 && list[end - 1] == list[end - 2]) end--;
+            if(list.length - end < 4) end = list.length;
+            for(int i = 0; i < end; i++) out.add(regionValue(list[i]));
+            return end == list.length ? out.toString() : "{\"list\": " + out + ", \"length\": " + list.length + "}";
+        }
+        return "null";
+    }
+
+    /** The regions an object's fields hold, and those of the drawers and the parts it holds. */
+    static String regionsOf(Object object) throws Exception{
+        TreeMap<String, String> out = new TreeMap<>();
+        for(Class<?> c = object.getClass(); c != null && c != Object.class; c = c.getSuperclass()){
+            for(Field field : c.getDeclaredFields()){
+                // Not an anonymous class' reference to what it was made in.
+                if(Modifier.isStatic(field.getModifiers()) || field.isSynthetic()) continue;
+                Class<?> t = field.getType();
+                while(t.isArray()) t = t.getComponentType();
+                boolean region = t == TextureRegion.class;
+                boolean holds = DrawBlock.class.isAssignableFrom(t) || field.getName().equals("parts") || field.getName().equals("children");
+                if(!region && !holds) continue;
+                field.setAccessible(true);
+                Object value = field.get(object);
+                String name = out.containsKey(field.getName()) ? field.getName() + "@" + c.getSimpleName() : field.getName();
+                if(value == null) continue;
+                if(region){
+                    out.put(name, regionValue(value));
+                }else{
+                    StringJoiner list = new StringJoiner(", ", "[", "]");
+                    if(value instanceof DrawBlock d) list.add(regionsOf(d));
+                    else if(value instanceof DrawBlock[] ds) for(DrawBlock d : ds) list.add(regionsOf(d));
+                    else if(value instanceof Seq<?> seq) for(Object o : seq) list.add(regionsOf(o));
+                    out.put(name, "{\"holds\": " + list + "}");
+                }
+            }
+        }
+        if(object instanceof DrawTurret d && d.ammoParts.size > 0){
+            TreeMap<String, String> ammo = new TreeMap<>();
+            for(var entry : d.ammoParts){
+                StringJoiner list = new StringJoiner(", ", "[", "]");
+                for(DrawPart part : entry.value) list.add(regionsOf(part));
+                ammo.put(entry.key.name, list.toString());
+            }
+            StringJoiner text = new StringJoiner(", ", "{", "}");
+            ammo.forEach((k, v) -> text.add("\"" + k + "\": " + v));
+            out.put("ammoParts", "{\"ammo\": " + text + "}");
+        }
+        StringJoiner text = new StringJoiner(", ", "{", "}");
+        out.forEach((k, v) -> text.add("\"" + k + "\": " + v));
+        return text.toString();
+    }
+
+    /** Every block's regions after loadIcon and load, its icons, and what it has outlined. */
+    static String blockRegions() throws Exception{
+        float layer = Draw.z();
+        Draw.reset();
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(Block block : Vars.content.blocks()){
+            block.loadIcon();
+            block.load();
+            Seq<TextureRegion> outlined = new Seq<>();
+            block.getRegionsToOutline(outlined);
+            out.add("{\"name\": \"" + block.name + "\", \"icons\": " + regionValue(block.getGeneratedIcons()) + ", \"outlined\": " + regionValue(outlined.toArray(TextureRegion.class))
+                + ",\n\"plan\": " + plan(block) + ", \"lightClipSize\": " + f(block.lightClipSize) + ", \"emitLight\": " + block.emitLight + ",\n\"regions\": " + regionsOf(block) + "}");
+        }
+        Draw.z(layer);
+        return out + "\n";
+    }
+
+    /** What drawPlan draws of a plan, that can and that can't be built, or null where it needs a world. */
+    static String plan(Block block) throws Exception{
+        BuildPlan plan = new BuildPlan(rand.random(-9, 9), rand.random(-9, 9), rand.random(0, 3), block);
+        plan.animScale = rand.random(0.2f, 1f);
+        float scale = Draw.scl;
+        Time.globalTime = 37.5f;
+        String drawn;
+        try{
+            Draw.z(30f);
+            drawn = drawn(() -> {
+                block.drawPlan(plan, new Seq<BuildPlan>(), true);
+                block.drawPlan(plan, new Seq<BuildPlan>(), false, 0.5f);
+            });
+        }catch(NullPointerException e){
+            take();
+            drawn = "null";
+        }
+        // A drawPlan that throws leaves the scale of the plan.
+        Draw.reset();
+        Draw.scl = scale;
+        return "[" + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + f(plan.animScale) + ", " + drawn + "]";
+    }
+
+    /** The blocks with a drawer, as they are, three buildings each. */
+    static String blockDraws() throws Exception{
+        float layer = Draw.z();
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        for(Block block : Vars.content.blocks()){
+            if(!(get(block, "drawer") instanceof DrawBlock drawer)) continue;
+            StringJoiner cases = new StringJoiner(",\n", "[", "]");
+            for(int i = 0; i < 3; i++) cases.add(drawerCase(drawer, block, i));
+            out.add("{\"name\": \"" + block.name + "\", \"cases\": " + cases + "}");
+        }
+        Draw.z(layer);
+        return out + "\n";
+    }
+
+    /** Block's own drawing methods, which a block without a building, a drawer or a class of its own has. */
+    static String blockMethods() throws Exception{
+        float layer = Draw.z();
+        StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+        String[] names = {"duo", "router", "container", "silicon-smelter"};
+        Block block = new Block("vectors-block");
+        block.fullIcon = Core.atlas.find("router");
+        for(int i = 0; i < 16; i++){
+            block.size = rand.random(1, 4);
+            block.offset = ((block.size + 1) % 2) * Vars.tilesize / 2f;
+            block.region = Core.atlas.find(names[rand.random(3)]);
+            block.variants = i % 2 * 3;
+            block.variantRegions = new TextureRegion[]{Core.atlas.find(names[1]), Core.atlas.find(names[2]), Core.atlas.find(names[3])};
+            block.lightRadius = rand.random(5f, 80f);
+            block.lightColor = color();
+            block.rotate = rand.chance(0.5);
+            block.rotateDraw = rand.chance(0.5);
+            Tile tile = new Tile(rand.random(0, 99), rand.random(0, 99));
+            tile.setBlock(block);
+            tile.build = null;
+            float x = rand.random(-50f, 50f), y = rand.random(-50f, 50f), alpha = rand.random(0.1f, 1f);
+            int rotation = rand.random(-5, 5);
+            BuildPlan plan = new BuildPlan(rand.random(-9, 9), rand.random(-9, 9), rand.random(0, 3), block);
+            plan.animScale = rand.random(0.2f, 1f);
+            Item item = rand.chance(0.5) ? Items.copper : Items.titanium;
+            Time.globalTime = 37.5f;
+            Draw.z(30f);
+            StringJoiner drawn = new StringJoiner(",\n", "{", "}");
+            drawn.add("\"drawBase\": " + drawn(() -> block.drawBase(tile)));
+            drawn.add("\"drawBaseCached\": " + drawn(() -> block.drawBaseCached(tile)));
+            drawn.add("\"drawEnvironmentLight\": " + drawn(() -> {
+                block.drawEnvironmentLight(tile);
+                lights();
+            }));
+            drawn.add("\"drawPlace\": " + drawn(() -> block.drawPlace(3, 4, rotation, true)));
+            drawn.add("\"drawSideRegion\": " + drawn(() -> block.drawSideRegion(block.region, x, y, rotation)));
+            drawn.add("\"drawOtherPlayerPlan\": " + drawn(() -> block.drawOtherPlayerPlan(plan, new Seq<BuildPlan>(), alpha)));
+            drawn.add("\"drawPlanConfigCenter\": " + drawn(() -> {
+                block.drawPlanConfigCenter(plan, item, "unloader-center");
+                block.drawPlanConfigCenter(plan, Liquids.water, "unloader-center", true);
+                block.drawPlanConfigCenter(plan, null, "unloader-center", true);
+                block.drawPlanConfigCenter(plan, null, "unloader-center");
+                block.drawPlanConfigCenter(plan, Blocks.duo, "unloader-center", true);
+            }));
+            Draw.reset();
+            out.add("{\"size\": " + block.size + ", \"region\": \"" + name(block.region) + "\", \"variants\": " + block.variants + ", \"lightRadius\": " + f(block.lightRadius) + ", \"lightColor\": " + json('C', block.lightColor)
+                + ", \"rotate\": " + block.rotate + ", \"rotateDraw\": " + block.rotateDraw + ", \"tile\": [" + tile.x + ", " + tile.y + "], \"x\": " + f(x) + ", \"y\": " + f(y) + ", \"alpha\": " + f(alpha) + ", \"rotation\": " + rotation
+                + ", \"plan\": [" + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + f(plan.animScale) + "], \"item\": \"" + item + "\",\n\"drawn\": " + drawn + "}");
+        }
+        Draw.z(layer);
         return out + "\n";
     }
 }

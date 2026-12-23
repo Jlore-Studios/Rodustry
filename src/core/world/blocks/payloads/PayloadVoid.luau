@@ -1,14 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadVoid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the sound is nil, as every block's is.
 
 -- Incinerates whatever payload slides into it, with its effect and sound.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: PayloadVoidBuild, upstream's inner class, comes with
---     the buildings, and with it the incinerating. The sound is nil, as
---     every block's is.
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Layer = require("../../../graphics/Layer")
 local Num = require("../../../java/Num")
 local PayloadBlock = require("./PayloadBlock")
 
@@ -42,6 +39,44 @@ end
 
 function PayloadVoid.icons(self: PayloadVoid): { any }
 	return { self.region, self.topRegion }
+end
+
+local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
+local PayloadVoidBuild = setmetatable({}, PayloadBlockBuild)
+PayloadVoidBuild.__index = PayloadVoidBuild
+PayloadVoid.PayloadVoidBuild = PayloadVoidBuild
+PayloadVoid.buildClass = PayloadVoidBuild
+
+export type PayloadVoidBuild = any
+
+function PayloadVoidBuild.draw(self: PayloadVoidBuild)
+	local block = self.block
+	Draw.rect(block.region, self.x, self.y)
+
+	--draw input
+	for i = 0, 3 do
+		if self:blends(i) then
+			Draw.rect(block.inRegion, self.x, self.y, i * 90 - 180)
+		end
+	end
+
+	Draw.rect(block.topRegion, self.x, self.y)
+
+	Draw.z(Layer.blockOver)
+	self:drawPayload()
+end
+
+function PayloadVoidBuild.acceptUnitPayload(_self: PayloadVoidBuild, _unit: any): boolean
+	return true
+end
+
+function PayloadVoidBuild.updateTile(self: PayloadVoidBuild)
+	PayloadBlockBuild.updateTile(self)
+	if self:moveInPayload(false) and self.efficiency > 0 then
+		self.payload = nil
+		self.block.incinerateEffect:at(self)
+		-- incinerateSound.at(this): sounds aren't ported.
+	end
 end
 
 -- Whether x is a PayloadVoid: its class, or a superclass of its class, is PayloadVoid.

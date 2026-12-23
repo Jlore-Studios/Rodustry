@@ -1,6 +1,5 @@
 {
   "about": "A heat router between crucibles, one of them far too hot, and a loop of routers that must not feed itself.",
-  "pending": "the world's tiles and buildings (world), heat and crafters (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

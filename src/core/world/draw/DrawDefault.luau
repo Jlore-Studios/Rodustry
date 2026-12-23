@@ -1,19 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawDefault.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the hooks beside draw, which needs rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: none past the language's.
 
--- The plain block sprite: the drawer GenericCrafter and PowerGenerator start with. DrawBlock's header
--- covers what is partial: draw errors on rendering, the plan delegates to the block, icons give its region.
+-- The plain block sprite: the drawer GenericCrafter and PowerGenerator start with. The plan is the block's default
+-- one.
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
 
 local DrawDefault = setmetatable({}, DrawBlock)
 DrawDefault.__index = DrawDefault
 
 export type DrawDefault = any
-
-local function notPorted(what: string): never
-	error(`DrawDefault: not yet ported ({what})`, 3)
-end
 
 function DrawDefault.construct(self: DrawDefault)
 	DrawBlock.construct(self)
@@ -25,8 +22,8 @@ function DrawDefault.new(): DrawDefault
 	return self
 end
 
-function DrawDefault.draw(_self: DrawDefault, _build: any)
-	return notPorted("rendering")
+function DrawDefault.draw(_self: DrawDefault, build: any)
+	Draw.rect(build.block.region, build.x, build.y, build:drawrot())
 end
 
 function DrawDefault.drawPlanBlock(_self: DrawDefault, block: any, plan: any, list: any)

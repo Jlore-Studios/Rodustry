@@ -1,6 +1,5 @@
 {
   "about": "Regen projectors that heal in a square ahead, one with phase fabric, and stop once all is whole.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), power (power)",
   "map": {"width": 36, "height": 30, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [
