@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/OreFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: apply(GenerateInput) is applyGenerateInput.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: apply(GenerateInput) is applyGenerateInput; leaves() is added.
 local Blocks = require("../../content/Blocks")
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
@@ -72,6 +72,11 @@ end
 -- Iconc.blockOreCopper.
 function OreFilter.icon(_self: any): string
 	return utf8.char(63684)
+end
+
+function OreFilter.leaves(self: any, floor: any, _block: any, overlay: any): boolean
+	local target = self.target
+	return overlay == Blocks.spawn or (target ~= Blocks.air and floor ~= target and overlay ~= target)
 end
 
 function OreFilter.applyGenerateInput(self: any, input: any)

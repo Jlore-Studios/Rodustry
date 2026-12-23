@@ -38,6 +38,17 @@ local scratch = buffer.create(8)
 
 local bytesRead = ByteArrayInputStream.read
 
+-- readFully of the first bytes of a buffer that has room for them. Most streams give them all at once.
+local function fill(self: any, b: buffer, size: number)
+	local count = self.in_:read(b, 0, size)
+	if count ~= size then
+		if count < 0 then
+			error("EOFException", 0)
+		end
+		self:readFully(b, count, size - count)
+	end
+end
+
 -- The buffer to read the next size bytes from, and where in it.
 local function take(self: any, size: number): (buffer, number)
 	local input = self.in_
@@ -49,7 +60,7 @@ local function take(self: any, size: number): (buffer, number)
 		end
 	end
 	local b = self.readBuffer
-	self:readFully(b, 0, size)
+	fill(self, b, size)
 	return b, 0
 end
 
@@ -140,7 +151,7 @@ end
 -- A long, as hi, lo.
 function DataInputStream.readLong(self: DataInputStream): (number, number)
 	local b = self.readBuffer
-	self:readFully(b, 0, 8)
+	fill(self, b, 8)
 	return byteswap(readu32(b, 0)), byteswap(readu32(b, 4))
 end
 
@@ -152,7 +163,7 @@ end
 
 function DataInputStream.readDouble(self: DataInputStream): number
 	local b = self.readBuffer
-	self:readFully(b, 0, 8)
+	fill(self, b, 8)
 	buffer.writeu32(scratch, 0, byteswap(readu32(b, 4)))
 	buffer.writeu32(scratch, 4, byteswap(readu32(b, 0)))
 	return buffer.readf64(scratch, 0)

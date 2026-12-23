@@ -176,35 +176,66 @@ Decisions:
 
 ## How long a landing takes
 
-In Studio, slice 6's launch to The Onset ran into Roblox's limit on a script that doesn't pause, after 10 seconds. Measured
-as a Roblox server compiles (`bench/loader.luau`), in a cloud container, the middle of three: 6.7 seconds before, 3.2 now.
+Studio interprets all code: `--!native` does nothing there. So what counts is the work, measured with native code off
+(`bench/loader.luau`, "none"). A landing takes about 1.5 to 1.8 times as long in Studio as in a cloud container.
 
-| The Onset, 512 by 512, seconds | Before | Now |
-|---|---|---|
-| Its 14 filters (ground and boulders scattered over the map) | 5.5 | 0.9 |
-| Darkness at the walls' edges | 1.1 | 0.2 |
-| Reading the map's floors | 0.9 | 0.6 |
+**The ten slowest of the 95 presets**, interpreted, in a container, from Ground Zero to the first tick. "Before" and "after" are
+one run each with two such runs at once, before and after slice 8. "Alone" is the middle of three with nothing else running
+(two for 264); the container's speed varies by a third.
 
-The parts are from a run with a clock around each, which has Ground Zero's landing in it too.
+| Sector | Size | Before, s | After, s | Alone, s |
+|---|---|---|---|---|
+| serpulo 27 | 600 | 19.0 | 11.5 | 8.9 |
+| serpulo 245 | 350 | 14.1 | 11.5 | 8.4 |
+| serpulo 242 | 600 | 17.2 | 12.4 | 8.3 |
+| serpulo 263 | 480 | 22.3 | 10.8 | 7.9 |
+| serpulo 247 | 512 | 20.3 | 10.9 | 7.6 |
+| serpulo 92 | 450 | 21.5 | 8.4 | 7.3 |
+| planetaryTerminal (217) | 512 | 21.9 | 8.3 | 7.0 |
+| serpulo 244 | 520 | 17.3 | 11.5 | 6.7 |
+| serpulo 111 | 600 | 24.9 | 9.0 | 6.3 |
+| geothermalStronghold (264) | 470 | 16.5 | 7.1 | 6.1 |
 
-- **A filter leaves most tiles alone**, and upstream sets each of them again all the same. `GenerateFilter.applyMaking` doesn't:
-  while a world is being made, that changes nothing. `FilterPass.spec` compares the two on the tiles where it could.
-- **`Tile.setBlock`** has a short way while a world is made, for blocks without a building.
-- **`World.setSectorRules`** looks for a sector's resources once per kind of tile.
-- **Noise and path search are native** (`Simplex`, `Ridged`, `Astar`, `PQueue`, `GridBits`: 0.23 MB). `BasicGenerator`,
-  `SerpuloPlanetGenerator`, `Vec3` and `Noise` would take a generated sector from 23 seconds to 18, for 0.92 MB more, so they
-  aren't.
-- **The same worlds as before**: all 95 presets and nine generated sectors were landed in with the code before and after, one
-  after another, and compared by every tile, the sector's resources and where `Mathf.rand` ended.
-- **A host can pause** (`Threads.setRest`) at each row of tiles, before and after the save, and before each player is sent the
-  world. A save and a player's world are each written in one piece: with a pause in a save, whatever ticks the world
-  meanwhile would tear it. That is the longest piece: a quarter of a second for The Onset, 1.3 for the largest base, with two
-  such runs at once.
+The Onset takes 2.9 alone. All 95 together went from 842 seconds to 414.
+
+- **The goal, 5 seconds for the largest preset, isn't reached.** What is left is spread thin. In sector 27, with its 45,000
+  buildings, a third is the save and the world sent to the owner (mostly deflate), a quarter makes the buildings, and the rest is
+  `World.endMapLoad`.
+- **A generated sector is far slower than any preset**: serpulo 57 took 35.6 seconds and 22 took 33.3, one run each. Slice 8
+  did nothing for the generators. `BasicGenerator`, `Astar` and the noise are where to look next.
+
+What made it quicker:
+
+- **A flow field made ahead of time takes the cheapest tile first**, and so each tile once (`Pathfinder.finishSearch`). Upstream's
+  order comes to the same weights, but on a large map takes most tiles many times.
+- **Filters that look at one tile share a pass** (`GenerateFilter.applyAll`), and `leaves` says which kinds of tiles one can't
+  change. A filter must not have `leaves` if it looks at other tiles or draws from `Mathf.rand`.
+- **`World.endMapLoad` works out a building's neighbors once**, and at its other tiles only tells it and them again
+  (`repeatProximity`), as often and in the order upstream does.
+- **What depends only on a floor, an overlay and a block is asked once for each such kind**: in `Pathfinder.packTiles`,
+  `BlockIndexer`, `World.addDarkness`, `World.setSectorRules` and `PlanetGenerator.addWeather`.
+- **Floors and blocks are read by runs** (`Tile.newRun`, `Tile.setRun`), and `SaveVersion.writeMap` writes in pieces of 64 KB.
+- From slice 7: `GenerateFilter.applyMaking` and the short way of `Tile.setBlock`, both only while a world is made.
+
+**The same worlds as before.** All 95 presets gave the same hash of every tile, each building's team, health and rotation, the
+sector's resources and where `Mathf.rand` ended. One thing in a save differs from before slice 8: the order of `researched` in the
+rules, a set, which goes by identity hashes and so by how many objects asked for one earlier.
+
+**A host can pause** (`Threads.setRest`) at each row of tiles, at every 32nd run or building of a map that is read, and in
+`Zlib`, each 8192 bytes. A stream's bytes are gathered before they are deflated, so a pause can't tear a save or a world. The
+longest piece was half a second alone, for sector 27.
+
+**Tried and left**: deflating the sent world at level 2 would save about 0.4 of sector 247's seconds, and make what each player
+downloads a quarter larger. Native code for `BasicGenerator`, `SerpuloPlanetGenerator`, `Vec3` and `Noise` helps real servers with
+generated sectors (23 seconds to 18), for 0.92 MB.
 
 ## Open
 
 - **Loading is in one piece**, within `apply`, until the server sets `Threads.setRest`, which the host lane is doing. Then it
   mustn't tick, apply or let anyone in until `apply` has returned, and it should take the rest away again: path search rests
   while a game is played, too. In Studio, going to frozenForest stopped the server for 1.8 seconds and a save took 0.1.
-- **What only Studio shows**: how long The Onset and a generated sector take there now.
+- **What only Studio shows**: how long sector 27 and a generated sector take there. With the host's pauses, The Onset's launch
+  stands still for 1.5 seconds at most.
+- **A refused intent says nothing to the owner's client** (launch, travel, research, launchPadDestination), and the loadout
+  dialog offers items the server refuses. That is the next slice.
 - **Only the server's side is tested** of the landing pad's button that redirects exports, and of "Continue" after a lost sector.

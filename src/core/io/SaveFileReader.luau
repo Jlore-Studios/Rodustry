@@ -197,6 +197,18 @@ function SaveFileReader.writeRegion(self: SaveFileReader, name: string, stream: 
 	end
 end
 
+local function writeInto(dout: any, writes: any, runner: (writes: any) -> (), output: any)
+	-- Reset output position.
+	dout:reset()
+	-- Write the needed info.
+	runner(writes)
+
+	-- Write the length of the stream contents as an int, then write the contents.
+	local length = dout:size()
+	output:writeInt(length)
+	output:write(dout:getBytes(), 0, length)
+end
+
 -- Write a chunk of input to the stream. An integer of some length is written first, followed by the data.
 function SaveFileReader.writeChunk(_self: SaveFileReader, output: any, runner: (writes: any) -> ())
 	local wasNested = chunkNested
@@ -206,17 +218,7 @@ function SaveFileReader.writeChunk(_self: SaveFileReader, output: any, runner: (
 	-- Regions can be nested once, so use a different output if it's already nested.
 	local dout = if wasNested then byteOutput2 else byteOutput
 
-	local ok, err = pcall(function()
-		-- Reset output position.
-		dout:reset()
-		-- Write the needed info.
-		runner(if wasNested then writes2 else writes1)
-
-		-- Write the length of the stream contents as an int, then write the contents.
-		local length = dout:size()
-		output:writeInt(length)
-		output:write(dout:getBytes(), 0, length)
-	end)
+	local ok, err = pcall(writeInto :: any, dout, if wasNested then writes2 else writes1, runner, output)
 	chunkNested = wasNested
 	if not ok then
 		error(err, 0)

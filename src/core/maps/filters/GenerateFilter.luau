@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/GenerateFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest at each row; a tile that a filter leaves as it is isn't set again.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form; a host may rest at each row; a tile that a filter leaves as it is isn't set again; a load applies filters together (applyAll).
 
 -- A map generation filter: a pass over a map's tiles. A map keeps a list of them, which run each time it loads, and
 -- the editor applies them by hand.
@@ -180,6 +180,101 @@ function GenerateFilter.apply(self: any, tiles: any, input: any)
 			write(tile, input)
 		end
 	end
+end
+
+-- Upstream has no leaves(). Whether this filter leaves every tile with these three as it is, wherever the tile is. A
+-- filter that has it must do no more to a tile than its applyGenerateInput does to an input, must look at no other tile,
+-- and must draw nothing from Mathf.rand: then a load can run it together with the ones beside it.
+GenerateFilter.leaves = nil :: ((self: any, floor: any, block: any, overlay: any) -> boolean)?
+
+-- One pass over a world that is being made with all of these filters, for what a pass with each of them would do. A tile
+-- goes through them in turn, but only through those that don't leave its kind alone, and a map has few kinds of tiles.
+local function applyTogether(filters: { any }, tiles: any, input: any)
+	local count = #filters
+	local width = tiles.width
+	local array = tiles.array
+	-- By a tile's floor, overlay and block: for each filter, the first from it on that could change such a tile, or
+	-- count + 1. False if such a tile has to go through all of them.
+	local kinds: { [number]: any } = {}
+
+	local function nextOf(floor: any, block: any, overlay: any): any
+		if block.size > 1 or (overlay ~= Blocks.air and fitOverlay(floor, overlay) ~= overlay) then
+			return false
+		end
+		local nexts = table.create(count + 1, count + 1)
+		for i = count, 1, -1 do
+			nexts[i] = if filters[i]:leaves(floor, block, overlay) then nexts[i + 1] else i
+		end
+		return nexts
+	end
+
+	for i = 0, width * tiles.height - 1 do
+		if i % width == 0 then
+			Threads.rest()
+		end
+		local tile = array[i + 1]
+		local at = 1
+		if getmetatable(tile) == Tile and tile.build == nil then
+			while at <= count do
+				local floor, block, overlay = tile.floorField, tile.blockField, tile.overlayField
+				local kind = floor.id + overlay.id * 65536 + block.id * 4294967296
+				local nexts = kinds[kind]
+				if nexts == nil then
+					nexts = nextOf(floor, block, overlay)
+					kinds[kind] = nexts
+				end
+				if not nexts then
+					break
+				end
+				at = nexts[at]
+				-- input:set(tile), but for the packed data, which no filter here reads.
+				input.floor, input.block, input.overlay = floor, block, overlay
+				input.x, input.y = tile.x, tile.y
+				while at <= count do
+					local filter = filters[at]
+					filter:applyGenerateInput(input)
+					at += 1
+					if input.floor ~= floor or input.block ~= block or input.overlay ~= overlay then
+						input.packedHi, input.packedLo = tile:getPackedData()
+						write(tile, input)
+						break
+					end
+					at = nexts[at]
+				end
+			end
+		end
+		while at <= count do
+			input:set(tile)
+			filters[at]:applyGenerateInput(input)
+			write(tile, input)
+			at += 1
+		end
+	end
+end
+
+-- Gives each filter a seed and applies it, one after another: what a map's load does with its list.
+function GenerateFilter.applyAll(filters: any, tiles: any, input: any)
+	local world: any = Vars.world
+	local making = world ~= nil and world.tiles == tiles and world:isGenerating()
+
+	local together: { any } = {}
+	local function flush()
+		if #together > 0 then
+			applyTogether(together, tiles, input)
+			table.clear(together)
+		end
+	end
+	for _, filter in filters do
+		if making and filter.leaves ~= nil then
+			filter:randomize()
+			table.insert(together, filter)
+		else
+			flush()
+			filter:randomize()
+			filter:apply(tiles, input)
+		end
+	end
+	flush()
 end
 
 -- A new array of options for configuring this filter.

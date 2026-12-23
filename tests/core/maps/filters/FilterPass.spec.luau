@@ -5,6 +5,7 @@
 -- blocks of several tiles, tiles with data, blocks with a color of their own, and ores where none can stay.
 local Blocks = require("../../../../src/core/content/Blocks") :: any
 local GenerateFilter = require("../../../../src/core/maps/filters/GenerateFilter") :: any
+local Mathf = require("../../../../src/core/arc/math/Mathf") :: any
 local Rand = require("../../../../src/core/arc/math/Rand")
 local Team = require("../../../../src/core/game/Team") :: any
 local Tile = require("../../../../src/core/world/Tile") :: any
@@ -122,6 +123,68 @@ return keep(
 					assert.truthy(changes > 0 and changes < SIZE * SIZE, `{label} changes some of the map: {changes}`)
 				end
 				assert.equal(results[1], results[2], label)
+			end
+		end,
+
+		["filters applied together leave what they do one after another"] = function()
+			Vars.headless = true
+			maptiles.withContent()
+			Vars.world = World.new()
+			Vars.world:setGenerating(true)
+
+			-- Later ones find what the earlier ones made, and one in the middle can't go with the others.
+			local lists = {
+				{
+					{ "ScatterFilter", { flooronto = Blocks.stone, block = Blocks.boulder, chance = 0.4 } },
+					{ "ScatterFilter", { flooronto = Blocks.stone, floor = Blocks.sand, chance = 0.3 } },
+					{ "ScatterFilter", { flooronto = Blocks.sand, floor = Blocks.water, chance = 0.5 } },
+					{ "ClearFilter", { target = Blocks.water, replace = Blocks.space } },
+					{ "ScatterFilter", { chance = 1 } },
+				},
+				{
+					{ "NoiseFilter", { floor = Blocks.sand, block = Blocks.sandWall, target = Blocks.stone, scl = 3 } },
+					{ "OreFilter", { ore = Blocks.oreLead, target = Blocks.sand, scl = 3, threshold = 0.5 } },
+					{ "MirrorFilter", {} },
+					{ "RiverNoiseFilter", { scl = 5, target = Blocks.sandWall } },
+					{ "ClearFilter", { target = Blocks.oreLead, replace = Blocks.air } },
+					{ "OreFilter", { ore = Blocks.oreTitanium, target = Blocks.oreScrap, scl = 3, threshold = 0.4 } },
+				},
+				{
+					{ "OreFilter", { ore = Blocks.oreCoal, scl = 3, threshold = 0.5 } },
+					{ "ClearFilter", { target = Blocks.stone, replace = Blocks.deepwater, ignore = Blocks.oreCoal } },
+					{ "ClearFilter", { target = Blocks.coloredWall, replace = Blocks.stoneWall } },
+					{ "NoiseFilter", { floor = Blocks.air, block = Blocks.coloredWall, scl = 4 } },
+				},
+			}
+			for number, list in lists do
+				local results, draws = {}, {}
+				for _, together in { true, false } do
+					local tiles = build()
+					local before = state(tiles)
+					local input = GenerateFilter.GenerateInput.new()
+					input:begin(SIZE, SIZE, function(x: number, y: number): any
+						return tiles:getn(x, y)
+					end)
+					local filters = {}
+					for i, case in list do
+						filters[i] = filterOf(case[1] :: string, case[2] :: any)
+					end
+					Mathf.rand:setSeed(number)
+					if together then
+						GenerateFilter.applyAll(filters, tiles, input)
+					else
+						for _, filter in filters do
+							filter:randomize()
+							filter:apply(tiles, input)
+						end
+					end
+					local after = state(tiles)
+					assert.truthy(table.concat(after) ~= table.concat(before), `list {number} changes the map`)
+					table.insert(results, after)
+					table.insert(draws, Mathf.randomInt(999999999))
+				end
+				assert.equal(results[1], results[2], `list {number}`)
+				assert.equal(draws[1], draws[2], `list {number}: what was drawn`)
 			end
 		end,
 	})

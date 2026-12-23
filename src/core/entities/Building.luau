@@ -326,6 +326,7 @@ Building.pickedUp = BuildingComp.pickedUp
 Building.afterPickedUp = BuildingComp.afterPickedUp
 Building.removeFromProximity = BuildingComp.removeFromProximity
 Building.updateProximity = BuildingComp.updateProximity
+Building.repeatProximity = BuildingComp.repeatProximity
 Building.onNearbyBuildAdded = BuildingComp.onNearbyBuildAdded
 Building.consume = BuildingComp.consume
 Building.canConsume = BuildingComp.canConsume

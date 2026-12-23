@@ -169,6 +169,95 @@ return pathworlds.tests({
 		end)
 	end,
 
+	["a preloaded flow field has the weights that searching in updates gives"] = function()
+		withSteps(-1, function()
+			local floors = { "stone", "stone", "sand-water", "deep-water", "slag", "space" }
+			local walls = { "stone-wall", "copper-wall", "thorium-wall-large", "boulder", "door" }
+			local compared, several = 0, 0
+			-- A target beside another, as rules.randomWaveAI can make of a row of batteries.
+			local EnemyCoreField = Pathfinder.EnemyCoreField :: any
+			local getPositions = EnemyCoreField.getPositions
+			local beside = false
+			local function withBeside(field: any, out: any)
+				getPositions(field, out)
+				if beside then
+					local first = out:get(0)
+					out:add(first + 1)
+					out:add(first + field.width)
+					out:add(first + field.width + 1)
+				end
+			end
+			local function search(seed: number)
+				beside = false
+				local pathfinder = load(worlds[1])
+				beside = seed % 2 == 0
+				local rand = Rand.new(seed)
+				Vars.world:loadGenerator(40 + seed, 31, function(tiles: any)
+					tiles:fill()
+					for i = 0, tiles.width * tiles.height - 1 do
+						local tile = tiles:geti(i)
+						local patch = (tile.x // 6 + tile.y // 5 * 5 + seed) % #floors
+						tile:setFloor(Vars.content:block(floors[patch + 1]))
+					end
+					for _ = 1, 160 do
+						local tile = tiles:get(rand:randomInt(3, tiles.width - 4), rand:randomInt(3, tiles.height - 4))
+						local block = Vars.content:block(walls[rand:randomInt(#walls - 1) + 1])
+						tile:setBlock(block, Team.baseTeams[rand:randomInt(2) + 1], 0)
+					end
+					-- the naval field is only made ahead of time for a map with a spawn on water
+					tiles:get(1, 1):setFloor(Vars.content:block("deep-water"))
+					tiles:get(1, 1):setOverlay(Vars.content:block("spawn"))
+					for i = 1, seed % 3 + 1 do
+						local tile = tiles:get(rand:randomInt(3, tiles.width - 4), i * 9 - 4)
+						tile:setBlock(Vars.content:block("core-shard"), Vars.state.rules.defaultTeam, 0)
+					end
+				end)
+				local team = Vars.state.rules.waveTeam
+				-- One that knows the same tiles, and has searched nothing yet.
+				local other = Pathfinder.new()
+				other.tiles, other.tileCount = pathfinder.tiles, pathfinder.tileCount
+				for _, costType in { Pathfinder.costGround, Pathfinder.costNaval } do
+					local label = `seed {seed}, cost type {costType}`
+					local made = pathfinder.cache[team.id][costType][Pathfinder.fieldCore]
+					local searched = other:getField(team, costType, Pathfinder.fieldCore)
+					other:run()
+					assert.truthy(made:hasCompleteWeights() and searched:hasCompleteWeights(), label)
+					assert.truthy(made ~= searched and made.targets.size > 0, label)
+					several += if made.targets.size > 1 then 1 else 0
+					assert.equal(made.frontier.size, 0, label)
+					for _, name in { "weights", "completeWeights" } do
+						local want: { number } = {}
+						for i = 0, pathfinder.tileCount - 1 do
+							want[i + 1] = buffer.readi32((searched :: any)[name], i * 4)
+						end
+						same((made :: any)[name], want, `{label}, {name}`)
+					end
+					-- A target keeps 0 for a search until a neighbor reaches it, so these have to agree as well.
+					for i = 0, pathfinder.tileCount - 1 do
+						assert.equal(
+							buffer.readi16(made.searches, i * 2),
+							buffer.readi16(searched.searches, i * 2),
+							`{label}: search {i}`
+						)
+					end
+					compared += 1
+				end
+			end
+			EnemyCoreField.getPositions = withBeside
+			local ok, err = pcall(function()
+				for seed = 1, 8 do
+					search(seed)
+				end
+			end)
+			EnemyCoreField.getPositions = getPositions
+			if not ok then
+				error(err, 0)
+			end
+			assert.equal(compared, 16)
+			assert.truthy(several > 0, "some fields have several targets")
+		end)
+	end,
+
 	["a map's tiles are packed together as each is packed by itself"] = function()
 		local floors = { "stone", "deep-water", "deep-water", "deep-water", "shallow-water", "slag", "space", "empty" }
 		local blocks =

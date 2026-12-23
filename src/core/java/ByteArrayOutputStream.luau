@@ -43,9 +43,12 @@ end
 -- write(b) of a number writes its low 8 bits; of a buffer, all of it; write(b, off, len) writes b[off, off + len).
 function ByteArrayOutputStream.write(self: ByteArrayOutputStream, b: number | buffer, off: number?, len: number?)
 	if type(b) == "number" then
-		ensureCapacity(self, self.count + 1)
-		buffer.writeu8(self.buf, self.count, b)
-		self.count += 1
+		local count = self.count
+		if count >= buffer.len(self.buf) then
+			ensureCapacity(self, count + 1)
+		end
+		buffer.writeu8(self.buf, count, b)
+		self.count = count + 1
 		return
 	end
 	if off == nil or len == nil then
