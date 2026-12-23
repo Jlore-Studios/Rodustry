@@ -506,10 +506,10 @@ local function order(unit: any, u: Object)
 		unit.mineTile = tileAt(u.mine[1], u.mine[2])
 	end
 	if u.ai then
-		unit:controller((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
+		unit:setController((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
 	end
 	if u.command or u.stance or u.moveTo or u.attack then
-		local ai = unit:controller()
+		local ai = unit.controller
 		if u.command then
 			ai:command(named(ContentType.unitCommand, "unit command", u.command))
 		end

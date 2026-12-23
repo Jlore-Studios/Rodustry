@@ -39,7 +39,7 @@ function MinerAI.stanceChanged(self: any)
 	if self.targetItem == nil then
 		return
 	end
-	local ai = self.unit:controller()
+	local ai = self.unit.controller
 	if
 		CommandAI.instanceOf(ai)
 		and not ai:hasStance(UnitStance.mineAuto)
@@ -63,7 +63,7 @@ function MinerAI.updateMovement(self: any)
 		unit.mineTile = nil
 	end
 
-	local controller = unit:controller()
+	local controller = unit.controller
 	local ai = if CommandAI.instanceOf(controller) then controller else nil
 	local indexer = Vars.indexer
 

@@ -368,7 +368,7 @@ function Probe.collisionLayer(self: any): number
 	return if self:isGrounded() then 0 else 2
 end
 function Probe.isAI(self: any): boolean
-	return AIController.instanceOf(self.controllerNow)
+	return AIController.instanceOf(self.controller)
 end
 function Probe.isMissile(self: any): boolean
 	return self.components.TimedKillComp == true
@@ -377,17 +377,14 @@ function Probe.playerControllable(self: any): boolean
 	return self.type.playerControllable
 end
 function Probe.isCommandable(self: any): boolean
-	return CommandAI.instanceOf(self.controllerNow)
+	return CommandAI.instanceOf(self.controller)
 end
 function Probe.command(self: any): any
 	assert.truthy(self:isCommandable())
-	return self.controllerNow
-end
-function Probe.controller(self: any): any
-	return self.controllerNow
+	return self.controller
 end
 function Probe.setController(self: any, next: any)
-	self.controllerNow = next
+	self.controller = next
 	if next.unit ~= self then
 		next:setUnit(self)
 	end
@@ -1305,7 +1302,7 @@ local function poke(rand: any, name: string, ai: any, parent: any)
 					local dx = rand:range(12)
 					local dy = rand:range(12)
 					units[i]:set(f32(unit.x + dx), f32(unit.y + dy))
-					units[i]:controller().targetPos = ai.targetPos:cpy()
+					units[i].controller.targetPos = ai.targetPos:cpy()
 				end
 			end
 			updateTeams()
@@ -1511,7 +1508,7 @@ local function runController(case: any, data: any): string?
 			elseif name == "AssemblerAI" then
 				row(FIELDS, 4, bits(ai:inPosition()))
 			end
-			local ground, other = units[2]:controller(), units[3]:controller()
+			local ground, other = units[2].controller, units[3].controller
 			row(OTHER, bits(ground.stuckTime), bits(ground.stuckX))
 			row(OTHER, code(other.targetPos), code(other.attackTarget))
 			row(OTHER, units[6].plans.size, units[1].team:data().plans.size)
@@ -1580,7 +1577,7 @@ local function runRts(case: any, ticks: number): string?
 				u:set(x, f32(units[i - 1].y + rand:range(30)))
 			end
 			u.pass = rand:randomInt(11)
-			local c = u:controller()
+			local c = u.controller
 			if one(2) then
 				c:clearCommands()
 			end
@@ -1599,7 +1596,7 @@ local function runRts(case: any, ticks: number): string?
 		updateTeams()
 		ai:update()
 		for _, u in units do
-			local c = u:controller()
+			local c = u.controller
 			row(
 				OTHER,
 				u.flag,

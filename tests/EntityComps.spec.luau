@@ -48,6 +48,7 @@ local RENAMED: { [string]: { [string]: string } } = {
 -- The names here of an upstream method's other overloads, when they differ only in their arguments' types
 -- (CLAUDE.md, rule 3), and the method each is one of.
 local OVERLOADS: { [string]: { [string]: string } } = {
+	BulletComp = { setPropContent = "setProp", setPropObject = "setProp" },
 	UnitComp = { senseContent = "sense", setPropContent = "setProp", setPropObject = "setProp" },
 }
 
