@@ -1,12 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/AirBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: none.
 
 -- Air: the block of a tile that has none, and the floor of a tile that has none. Its init sets only its decoration
 -- (it doesn't call Floor's), and it is always hidden.
---
--- Partial (port/status.json): getVariantRegions (rendering) errors "not yet ported". drawBase and load do nothing,
--- as upstream's do.
+local Core = require("../../../arc/Core")
 local Floor = require("./Floor")
 
 local AirBlock = setmetatable({}, Floor)
@@ -45,8 +43,11 @@ function AirBlock.isHidden(_self: AirBlock): boolean
 	return true
 end
 
-function AirBlock.getVariantRegions(_self: AirBlock): { any }
-	error("AirBlock: not yet ported (rendering)", 2)
+function AirBlock.getVariantRegions(self: AirBlock): { any }
+	if self.variantRegions == nil then
+		self.variantRegions = { Core.atlas:find("clear") }
+	end
+	return self.variantRegions
 end
 
 return AirBlock

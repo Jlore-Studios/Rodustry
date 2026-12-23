@@ -1,6 +1,5 @@
 {
   "about": "Duct bridges in a row, with one more that is built between them later and takes the link over.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

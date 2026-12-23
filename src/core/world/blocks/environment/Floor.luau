@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/Floor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but createIcons.
 
 -- A floor: the ground a tile has under its block, and what units walk or swim on.
 --
@@ -11,20 +11,24 @@
 --   getEdgesAt (Block has a getEdges of its own) and getEdge.
 -- - The walk sound is nil (sounds aren't ported), so init's choice of the water step sound does nothing.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": rendering
--- (load, icons, createIcons, every draw method, the edges and autotiling, variant without a max, which counts the
--- variant regions). getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil, as a
--- headless game's do.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": createIcons, which paints the
+-- edge sprites into the packer. getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil
+-- until load, as a headless game's do.
 local Bits = require("../../../arc/struct/Bits")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
+local Core = require("../../../arc/Core")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
+local Geometry = require("../../../arc/math/geom/Geometry")
 local Integer = require("../../../java/Integer")
+local Log = require("../../../arc/util/Log")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Point2 = require("../../../arc/math/geom/Point2")
 local Seq = require("../../../arc/struct/Seq")
 local StatusEffects = require("../../../content/StatusEffects")
+local TileBitmask = require("../TileBitmask")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -141,8 +145,76 @@ function Floor.new(name: string, variants: number?): Floor
 	return self
 end
 
-function Floor.load(_self: Floor)
-	notPorted("rendering")
+function Floor.load(self: Floor)
+	Block.load(self)
+
+	local name = self.name
+	if self.autotile then
+		self.variants = 0
+	end
+
+	local tsize = Num.toInt(f32(Vars.tilesize / Draw.sclField))
+
+	if self.tilingVariants > 0 and not Vars.headless then
+		self.tilingRegions = table.create(self.tilingVariants)
+		for i = 0, self.tilingVariants - 1 do
+			local tile = Core.atlas:find(name .. "-tile" .. (i + 1))
+			self.tilingRegions[i + 1] = tile:split(tsize, tsize)
+			self.tilingSize = #self.tilingRegions[i + 1]
+		end
+
+		-- Java's loop reads tilingVariants again at every step, so the first bad tile ends it.
+		local i = 0
+		while i < self.tilingVariants do
+			if #self.tilingRegions[i + 1] ~= self.tilingSize or #self.tilingRegions[i + 1][1] ~= self.tilingSize then
+				Log.warn(
+					"Block: @: In order to prevent crashes, tiling regions must all be valid regions with the same size. Tiling has been disabled. Sprite '@' has a width or height inconsistent with other tiles.",
+					{ name, name .. "-tile" .. (i + 1) }
+				)
+				self.tilingVariants = 0
+			end
+			i += 1
+		end
+	end
+
+	if self.variants > 0 then
+		self.variantRegions = table.create(self.variants)
+
+		for i = 0, self.variants - 1 do
+			self.variantRegions[i + 1] = Core.atlas:find(name .. (i + 1))
+		end
+	else
+		self.variantRegions = { Core.atlas:find(name) }
+	end
+
+	if self.autotile then
+		self.autotileRegions = TileBitmask.load(name)
+
+		if self.autotileVariants > 1 then
+			self.autotileVariantRegions = TileBitmask.loadVariants(name, self.autotileVariants)
+		end
+
+		if self.autotileMidVariants > 1 then
+			self.autotileMidRegions = table.create(self.autotileMidVariants)
+			for i = 0, self.autotileMidVariants - 1 do
+				self.autotileMidRegions[i + 1] =
+					Core.atlas:find(if i == 0 then name .. "-13" else name .. "-mid-" .. (i + 1))
+			end
+		end
+	end
+
+	if Core.atlas:has(name .. "-edge") then
+		self.edges = Core.atlas:find(name .. "-edge"):split(tsize, tsize)
+
+		if #self.edges ~= 3 or #self.edges[1] ~= 3 then
+			-- edges must be 3x3
+			local err = Core.atlas:find("error")
+			self.edges = { { err, err, err }, { err, err, err }, { err, err, err } }
+		end
+	end
+
+	self.region = self.variantRegions[1]
+	self.edgeRegion = Core.atlas:find("edge")
 end
 
 function Floor.init(self: Floor)
@@ -175,8 +247,8 @@ function Floor.init(self: Floor)
 	-- A liquid's walk sound, when it has none, is Sounds.stepWater here: sounds aren't ported.
 end
 
-function Floor.getDisplayIcon(_self: Floor, _tile: any): any
-	return notPorted("rendering")
+function Floor.getDisplayIcon(self: Floor, tile: any): any
+	return if self.liquidDrop == nil then Block.getDisplayIcon(self, tile) else self.liquidDrop.uiIcon
 end
 
 function Floor.getDisplayName(self: Floor, tile: any): string
@@ -190,12 +262,56 @@ function Floor.createIcons(_self: Floor, _packer: any)
 	notPorted("rendering")
 end
 
-function Floor.drawBase(_self: Floor, _tile: any)
-	notPorted("rendering")
+function Floor.drawBase(self: Floor, tile: any)
+	self:drawMain(tile)
+
+	if self.drawEdgeIn then
+		self:drawEdges(tile)
+	end
+
+	self:drawOverlay(tile)
+
+	if tile:overlay() ~= Blocks.air and tile:floor() == self and self.isLiquid then
+		Draw.alpha(1 - self.overlayAlpha)
+		self:drawMain(tile)
+		Draw.color()
+	end
 end
 
-function Floor.drawMain(_self: Floor, _tile: any)
-	notPorted("rendering")
+function Floor.drawMain(self: Floor, tile: any)
+	if self.tilingVariants > 0 then
+		local size = self.tilingSize
+		local index =
+			Mathf.randomSeedInt(Point2.pack(Num.idiv(tile.x, size), Num.idiv(tile.y, size)), 0, self.tilingVariants - 1)
+		local regions = self.tilingRegions[index + 1]
+		Draw.rect(
+			regions[Num.imod(tile.x, size) + 1][size - 1 - Num.imod(tile.y, size) + 1],
+			tile:worldx(),
+			tile:worldy()
+		)
+	elseif self.autotile then
+		local bits = 0
+
+		local regions = if self.autotileVariants > 1
+			then self.autotileVariantRegions[self:variant(tile.x, tile.y, #self.autotileVariantRegions) + 1]
+			else self.autotileRegions
+
+		for i = 0, 7 do
+			local other = tile:nearby(Geometry.d8(i))
+			if self:checkAutotileSame(tile, other) then
+				bits = bit32.bor(bits, bit32.lshift(1, i))
+			end
+		end
+
+		local bit = TileBitmask.values[bits + 1]
+		local region = if bit == 13 and self.autotileMidVariants > 1
+			then self.autotileMidRegions[self:variant(tile.x, tile.y, #self.autotileMidRegions) + 1]
+			else regions[bit + 1]
+		Draw.rect(region, tile:worldx(), tile:worldy())
+	else
+		Draw.rect(self.variantRegions[self:variant(tile.x, tile.y) + 1], tile:worldx(), tile:worldy())
+	end
+	Draw.alpha(1)
 end
 
 function Floor.checkAutotileSame(self: Floor, tile: any, other: any): boolean
@@ -204,20 +320,20 @@ function Floor.checkAutotileSame(self: Floor, tile: any, other: any): boolean
 end
 
 -- variant(x, y), and variant(x, y, max): a random variant for a position, of max (the variant regions by default).
-function Floor.variant(_self: Floor, x: number, y: number, max: number?): number
-	if max == nil then
-		-- variantRegions.length
-		return notPorted("rendering")
+function Floor.variant(self: Floor, x: number, y: number, max: number?): number
+	local count = if max == nil then #self.variantRegions else max
+	return Mathf.randomSeedInt(Point2.pack(x, y), 0, math.max(0, count - 1))
+end
+
+function Floor.drawOverlay(self: Floor, tile: any)
+	local floor = tile:overlay()
+	if floor ~= Blocks.air and floor ~= self then
+		floor:drawBase(tile)
 	end
-	return Mathf.randomSeedInt(Point2.pack(x, y), 0, math.max(0, max - 1))
 end
 
-function Floor.drawOverlay(_self: Floor, _tile: any)
-	notPorted("rendering")
-end
-
-function Floor.icons(_self: Floor): { any }
-	return notPorted("rendering")
+function Floor.icons(self: Floor): { any }
+	return { Core.atlas:find(if Core.atlas:has(self.name) then self.name else self.name .. "1") }
 end
 
 -- Called when this floor is set on the specified tile.
@@ -245,16 +361,85 @@ function Floor.isDeep(self: Floor): boolean
 	return self.drownTime > 0
 end
 
-function Floor.drawNonLayer(_self: Floor, _tile: any, _layer: any)
-	notPorted("rendering")
+function Floor.drawNonLayer(self: Floor, tile: any, layer: any)
+	for i = 1, 8 do
+		self.dirs[i] = 0
+	end
+	self.blenders:clear()
+	self.blended:clear()
+
+	for i = 0, 7 do
+		local other = tile:nearby(Geometry.d8(i))
+		-- special case: empty is, well, empty, so never draw emptiness on top, as that would just be an incorrect black
+		-- texture
+		if
+			other ~= nil
+			and other:floor().drawEdgeOut
+			and other:floor().cacheLayer == layer
+			and other:floor():getEdgesAt(tile.x, tile.y) ~= nil
+		then
+			if not self.blended:getAndSet(other:floor().id) then
+				self.blenders:add(other:floor())
+				self.dirs[i + 1] = other:floorID()
+			end
+		end
+	end
+
+	self:drawBlended(tile, false)
 end
 
-function Floor.drawEdges(_self: Floor, _tile: any)
-	notPorted("rendering")
+function Floor.drawEdges(self: Floor, tile: any)
+	self.blenders:clear()
+	self.blended:clear()
+	for i = 1, 8 do
+		self.dirs[i] = 0
+	end
+	local realCache = tile:floor().cacheLayer
+
+	for i = 0, 7 do
+		local other = tile:nearby(Geometry.d8(i))
+		if other == nil then
+			continue
+		end
+		local ob = if self == tile:floor() or other:overlay() == Blocks.air then other:floor() else other:overlay()
+
+		if
+			ob.drawEdgeOut
+			and self:doEdge(tile, other, ob)
+			and other:floor().cacheLayer == realCache
+			and ob:getEdgesAt(tile.x, tile.y) ~= nil
+		then
+			if not self.blended:getAndSet(ob.id) then
+				self.blenders:add(ob)
+			end
+			self.dirs[i + 1] = ob.id
+		end
+	end
+
+	self:drawBlended(tile, true)
 end
 
-function Floor.drawBlended(_self: Floor, _tile: any, _checkId: boolean)
-	notPorted("rendering")
+function Floor.drawBlended(self: Floor, tile: any, checkId: boolean)
+	-- prioritize the "actual" floor over other floors to fix weird square corners
+	self.blenders:sortFloatf(function(a: any): number
+		return a.id + (if tile:floor() ~= self and a == tile:floor() then 99999 else 0)
+	end)
+
+	for _, block in self.blenders do
+		for i = 0, 7 do
+			local point = Geometry.d8(i)
+			local other = tile:nearby(point)
+			if other == nil then
+				continue
+			end
+			local ob = if self == tile:floor() or other:overlay() == Blocks.air then other:floor() else other:overlay()
+
+			if ob == block and (not checkId or self.dirs[i + 1] == block.id) then
+				local region = block:getEdge(tile.x, tile.y, 1 - point.x, 1 - point.y)
+				Draw.rect(region, tile:worldx(), tile:worldy())
+			end
+		end
+	end
 end
 
 function Floor.realBlendId(self: Floor, tile: any): number
@@ -272,8 +457,8 @@ function Floor.getEdgesAt(self: Floor, _x: number, _y: number): any
 end
 
 -- Java's edge(x, y, rx, ry).
-function Floor.getEdge(_self: Floor, _x: number, _y: number, _rx: number, _ry: number): any
-	return notPorted("rendering")
+function Floor.getEdge(self: Floor, x: number, y: number, rx: number, ry: number): any
+	return self:getEdgesAt(x, y)[rx + 1][2 - ry + 1]
 end
 
 -- Whether the edges from other should be drawn onto this tile.

@@ -1,6 +1,5 @@
 {
   "about": "Large nodes and surge towers that are tied, cut and lost: how graphs split and join, and who gets power when it is short.",
-  "pending": "the world's tiles and buildings (world), power (power), crafters (production)",
   "map": {"width": 36, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

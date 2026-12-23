@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Build.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the placement checks error where they ask for units, fog or the indexer.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: static fog and what a client shows and plays error.
 
 -- Placing and breaking blocks: the validity checks, and the server calls that start a placement or a break.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - Units (M9): checkNoUnitOverlap for a solid (or solidifying) block.
 --   - Fog: the static-fog clause of validPlaceIgnoreUnits (Vars.fogControl).
 --   - The indexer: getEnemyOverlap, and with it the place-range check's last term.
 --   - What a client shows and plays: the effects (Effect.at) and the rotate sound.
@@ -269,12 +268,18 @@ function Build.validPlace(
 end
 
 -- Whether a tile can be placed at this location by this team.
-function Build.checkNoUnitOverlap(blockType: any, _x: number, _y: number): boolean
+function Build.checkNoUnitOverlap(blockType: any, x: number, y: number): boolean
 	if not blockType.solid and not blockType.solidifes then
 		return true
 	end
-	-- !Units.anyEntities(x * tilesize + type.offset - type.size * tilesize / 2f, ..., type.size * tilesize, ...)
-	return notPorted("Units")
+	local ts = tilesize()
+	local size = blockType.size * ts
+	return not (require :: any)("../entities/Units").anyEntities(
+		f32(f32(x * ts + blockType.offset) - size / 2),
+		f32(f32(y * ts + blockType.offset) - size / 2),
+		size,
+		size
+	)
 end
 
 -- Whether a tile can be placed at this location by this team. Ignores units at this location.

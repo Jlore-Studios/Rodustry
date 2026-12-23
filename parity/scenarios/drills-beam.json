@@ -1,6 +1,5 @@
 {
   "about": "A plasma bore that reaches one ore wall in two, gets hydrogen, then has its wall taken away, and a large one with two ores.",
-  "pending": "the world's tiles and buildings (world), drills (production), consumers (liquids), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
     {"x": 9, "y": 5, "y2": 6, "block": "beryllic-stone-wall"},
     {"x": 9, "y": 5, "overlay": "ore-wall-beryllium"},

@@ -28,12 +28,13 @@
 -- static instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a
 -- table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a
 -- lambda or a random generator of a class not ported keeps its marker. A color is a new Color, its exact floats
--- where the dump has them.
+-- where the dump has them. An Interp and a part's PartProgress are the port's functions, built from what the dump
+-- says they are ("$fn").
 local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
-local Interp = require("../arc/math/Interp")
+local Interp: any = require("../arc/math/Interp")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -1309,13 +1310,6 @@ local function isA(x: any, cls: any): boolean
 	return false
 end
 
--- Arc's easing classes that the dump holds: an Interp is a function (HANDOFF.md), so one is made anew from its power.
-local INTERPS: { [string]: any } = {
-	["arc.math.Interp$Pow"] = Interp.Pow,
-	["arc.math.Interp$PowIn"] = Interp.PowIn,
-	["arc.math.Interp$PowOut"] = Interp.PowOut,
-}
-
 -- Stacks, which are plain values that nothing adopts later: they are made in their classes.
 local STACKS: { [string]: boolean } = {
 	["mindustry.type.ItemStack"] = true,
@@ -1367,6 +1361,59 @@ local function fill(object: any, value: { [string]: any }, path: string, seen: {
 	end
 end
 
+-- The combinators of a part's progress whose Java overloads the port tells apart by name, as DrawPart's header says.
+local PROGRESS_OVERLOADS = { add = "addPartProgress", mul = "mulPartProgress", curve = "curveInterp" }
+
+-- The function that a dumped lambda's "$fn" says it is: an Interp or a part's progress that upstream names, or a
+-- progress made from others.
+function ContentData.func(value: any, path: string, seen: { [string]: any }): any
+	local fn = value["$fn"]
+	if value["$lambda"] == "arc.math.Interp" then
+		return Interp[fn] or error(`ContentData: no Interp.{fn}`, 0)
+	end
+	local PartProgress = (require :: any)("../entities/part/DrawPart").PartProgress
+	if type(fn) == "string" then
+		return PartProgress[fn] or error(`ContentData: no PartProgress.{fn}`, 0)
+	end
+	local args = {}
+	for i = 2, #fn do
+		args[i - 1] = decode(fn[i], nil, `{path}({i - 2})`, seen)
+	end
+	local name = fn[1]
+	if type(args[2]) == "function" and PROGRESS_OVERLOADS[name] ~= nil then
+		name = PROGRESS_OVERLOADS[name]
+	end
+	local make = PartProgress[name] or error(`ContentData: no PartProgress.{name}`, 0)
+	return make(table.unpack(args))
+end
+
+local LAMBDA_HOLDERS: { [string]: () -> any } = {
+	Blocks = function()
+		return (require :: any)("./Blocks")
+	end,
+	UnitTypes = function()
+		return (require :: any)("./UnitTypes")
+	end,
+}
+
+-- The function of a lambda that a content class writes in place, or nil if the port hasn't written it: from that
+-- class's lambdas, made with the numbers it captured.
+function ContentData.ownLambda(value: any): any?
+	local name = value["$lambda"] or ""
+	local holder = LAMBDA_HOLDERS[string.match(name, "^mindustry%.content%.(%a+)%$") or ""]
+	if holder == nil then
+		return nil
+	end
+	local make = holder().lambdas[name]
+	return if make ~= nil then make(table.unpack(value["$held"] or {})) else nil
+end
+
+-- The function a dumped Interp object is, or nil if value isn't one of those the content has: the powers.
+function ContentData.interp(value: any): any?
+	local name = string.match(value["$class"] or "", "^arc%.math%.Interp%$(Pow%a*)$")
+	return if name ~= nil then Interp[name].new(value.power) else nil
+end
+
 decode = function(value: any, current: any, path: string, seen: { [string]: any }): any
 	if type(value) ~= "table" then
 		return value
@@ -1409,7 +1456,13 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			error(`ContentData: {path} is the same as {value["$same"]}, which isn't decoded`, 0)
 		end
 		return same
+	elseif value["$fn"] ~= nil then
+		return ContentData.func(value, path, seen)
 	elseif value["$lambda"] ~= nil or value["$rand"] ~= nil then
+		local own = ContentData.ownLambda(value)
+		if own ~= nil then
+			return own
+		end
 		-- Behavior and a clock-seeded generator: the port's own, where its constructor made one.
 		return if current ~= nil then current else value
 	elseif value["$enum"] ~= nil then
@@ -1446,15 +1499,16 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			entries[i] = { decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen) }
 		end
 		return out
-	elseif INTERPS[value["$class"]] ~= nil then
-		local interp = INTERPS[value["$class"]].new(value.power)
-		seen[path] = interp
-		return interp
 	elseif STACKS[value["$class"]] ~= nil and current == nil then
 		local stack = setmetatable({}, ContentData.module(value["$class"]))
 		fill(stack, value, path, seen)
 		return stack
 	elseif value["$class"] ~= nil then
+		local interp = ContentData.interp(value)
+		if interp ~= nil then
+			seen[path] = interp
+			return interp
+		end
 		if isA(current, Bits) then
 			seen[path] = current
 			current.bits = ContentData.longHalves(value.bits)
@@ -1476,6 +1530,16 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 		elseif type(current) == "table" and getmetatable(current) ~= nil and not ContentData.isStandIn(current) then
 			fill(current, value, path, seen)
 			return current
+		end
+		-- A drawn part and what it holds: its class, which init gives nothing else a unit, a weapon or a bullet holds.
+		local name = if value["$anon"] and #value["$overrides"] == 0 then value["$extends"] else value["$class"]
+		if string.find(name, "^mindustry%.entities%.part%.") then
+			local class = ContentData.module(name)
+			if class ~= nil then
+				local part = class.new()
+				fill(part, value, path, seen)
+				return part
+			end
 		end
 		local object = {
 			["$class"] = value["$class"],
