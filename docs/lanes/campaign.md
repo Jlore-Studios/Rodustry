@@ -148,7 +148,7 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   table all along, with the newest state in it, so that a round that fails, or one that can't be, falls back to that.
 - `roblox/server/CampaignStore.luau`: the data store. Parts of 4 MB with a number, and one key that says which number is the
   newest. A server holds the campaign and says so every two minutes. After five without a word the next one may have it.
-- `tests/roblox/ServerCampaign.spec.luau` and `CampaignStore.spec.luau`.
+- `tests/roblox/ServerCampaign.spec.luau`, `ServerCampaignKept.spec.luau` and `CampaignStore.spec.luau`.
 
 The specs of a campaign are slow for what a sector takes to make: onset's map filters go over 262,144 tiles each. So
 `CampaignOwner.spec` makes its two bases once and goes on from their state (`hostcampaign.twoBases`), and Erekir has a file of its
@@ -167,6 +167,11 @@ Decisions:
 - **What is refused is told again.** The owner's screens show a sector's name, its icon and a pad's destination at once. When the
   game refuses an intent of theirs, `OwnerNews.again` sends them what the sectors really are.
 - **A loadout brings 20 texts at most.** The filter is asked about each.
+- **A server can close while `begin` loads**, which may pause wherever the store or `Game.make` does. `BindToClose` is there before
+  `begin`, so `close` lets go of the campaign at once, or as soon as the store has answered. `begin` then errors, and closes the
+  world if one was made.
+- **A new sector is a new world for the texts that wait**, but the same round. `Game` hears of it as soon as the owner's intent is
+  through, before anyone can write there.
 
 ## Open
 

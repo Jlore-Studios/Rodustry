@@ -313,6 +313,18 @@ tests["a campaign's owner has upstream's screens for it, and their own campaign 
 		during("abandon")
 		assert.equal(frozen:hasBase(), false)
 
+		-- To a sector that nothing launches to, as another planet's first one, it is free. The map closes there too.
+		planet:show()
+		planet.findLauncher = function(): any
+			return nil
+		end
+		planet:selectSector(frozen)
+		planet:playSelected()
+		planet.findLauncher = nil
+		assert.equal(asked(), { { type = "playSector", sector = ASKED.launch.sector } })
+		shown.frame(30)
+		assert.equal(planet:isShown(), false)
+
 		-- What is written meanwhile is their own campaign.
 		Core.settings:forceSave()
 		local file = Settings.new()
