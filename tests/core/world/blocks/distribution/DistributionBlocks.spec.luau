@@ -65,6 +65,7 @@ local drawn = require("../../../../drawn")
 local fs = require("@lune/fs")
 local lib = require("../../../../../tools/content/lib")
 local parity = require("../../../../../tools/content/parity")
+local sounds = require("../../../../sounds")
 
 local f32 = Num.f32
 
@@ -324,7 +325,7 @@ return {
 		assert.equal(belt.priority, TargetPriority.transport)
 		assert.equal(belt.conveyorPlacement, true)
 		assert.equal(belt.underBullets, true)
-		assert.equal(belt.ambientSound, nil)
+		assert.equal(sounds.name(belt.ambientSound), "loopConveyor")
 		assert.equal(belt.ambientSoundVolume, f32(0.0022))
 		assert.equal(belt.unloadable, false)
 		assert.equal(belt.noUpdateDisabled, false)
@@ -903,7 +904,7 @@ return {
 		assert.truthy(rawequal(driver.shootEffect, Fx.shootBig2))
 		assert.truthy(rawequal(driver.smokeEffect, Fx.shootBigSmoke2))
 		assert.truthy(rawequal(driver.receiveEffect, Fx.mineBig))
-		assert.equal(driver.shootSound, nil)
+		assert.equal(sounds.name(driver.shootSound), "massdriver")
 		assert.equal(driver.shootSoundVolume, f32(0.5))
 		assert.equal(driver.shake, f32(3))
 		assert.equal(driver.outlineIcon, true)

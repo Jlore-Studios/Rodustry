@@ -5,8 +5,7 @@
 -- What a client does with the packets it is sent. A server runs two of its methods as well: sendMessage, for a chat
 -- that its own player sees, and sendChatMessage, for what a player says.
 --
--- sendMessage(message) and sendMessage(message, unformatted, playersender) are one method. The chat's sound isn't
--- played: sounds wait for their license.
+-- sendMessage(message) and sendMessage(message, unformatted, playersender) are one method.
 --
 -- Not yet ported: everything else, which is a client's.
 local CommandHandler = require("../arc/util/CommandHandler")
@@ -15,6 +14,7 @@ local EventType = require("../game/EventType")
 local JavaString = require("../java/JavaString")
 local Log = require("../arc/util/Log")
 local Packets = require("../net/Packets")
+local Sounds = require("../gen/Sounds")
 local Time = require("../arc/util/Time")
 local ValidateException = require("../net/ValidateException")
 
@@ -32,6 +32,7 @@ end
 function NetClient.sendMessage(message: string?, unformatted: string?, playersender: any?)
 	if vars().ui ~= nil then
 		Vars.ui.chatfrag:addMessage(message)
+		Sounds.uiChat:play()
 	end
 
 	if playersender ~= nil and unformatted ~= nil then

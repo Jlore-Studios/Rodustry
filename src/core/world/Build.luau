@@ -1,11 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Build.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: no sound for a rotated block.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three validPlace forms are one function.
 
 -- Placing and breaking blocks: the validity checks, and the server calls that start a placement or a break.
 --
--- Partial (port/status.json): the sound a client plays when a block is rotated errors "not yet ported". So does a check
--- that reads the world, the fog or the indexer in a game that has made none (Vars.initWorld() makes them).
+-- A check that reads the world, the fog or the indexer errors in a game that has made none (Vars.initWorld() makes them).
 --
 -- Where the port differs from Java:
 --   - The three validPlace forms are one function; checkVisible and checkCoreRadius default true, as the shorter
@@ -23,6 +22,7 @@ local Team = require("../game/Team")
 local Tmp = require("../arc/util/Tmp")
 local Edges = require("./Edges")
 local EventType = require("../game/EventType")
+local Sounds = require("../gen/Sounds")
 
 local f32 = Num.f32
 
@@ -154,9 +154,7 @@ function Build.beginPlace(unit: any, result: any, team: any, x: number, y: numbe
 		Fx.rotateBlock:at(tile.build.x, tile.build.y, tile.build.block.size)
 		Events.fire(EventType.BuildRotateEvent.new(tile.build, unit, previous))
 		if not vars().headless then
-			-- Sounds.blockRotate.at(tile.build, 1f + Mathf.range(0.1f), 1f): sounds aren't ported.
-			local _pitch = f32(1 + Mathf.range(f32(0.1)))
-			return notPorted("Sounds")
+			Sounds.blockRotate:at(tile.build, f32(1 + Mathf.range(f32(0.1))), 1)
 		end
 		return
 	end

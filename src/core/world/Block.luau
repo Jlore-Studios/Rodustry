@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no placement text, bar contents or sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no placement text or bar contents.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -21,8 +21,8 @@
 -- - Java's ItemStack[], boolean[] and Consume[] fields are Luau arrays; a Class key (configurations) is the class's
 --   module, void.class, the key a null config is handled under, is Block.VOID, Boolean.class is Block.BOOLEAN,
 --   int[].class is Block.INT_ARRAY, Integer.class is Block.INTEGER, and Point2[].class is Block.POINT2_ARRAY.
--- - Sounds aren't ported (LICENSES.md): every Sound field is nil, and init's choice of the destroy, place and break
---   sounds by size does nothing. The content check skips them (the dump writes sounds as assets).
+-- - ForceProjector has a breakSound of its own, its shield's, which hides this class's. There this class's is under the
+--   dump's name for it, BREAK_SOUND, and getBreakSound finds either.
 -- - ContentData decodes a map from the dump as a plain table of its pairs ({ ["$map"] = ... }), not into the map the
 --   constructor made; init first puts each of Block's maps (barMap, configurations, researchCostMultipliers) back in
 --   its class with those pairs.
@@ -89,7 +89,9 @@ local UnlockableContent = require("../ctype/UnlockableContent")
 local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 local Attributes = require("./blocks/Attributes")
+local RandomSound = require("../arc/audio/RandomSound")
 local Renderer = require("../core/Renderer")
+local Sounds = require("../gen/Sounds")
 
 local f32 = Num.f32
 local idiv = Num.idiv
@@ -209,6 +211,8 @@ Block.CHARACTER = table.freeze({})
 
 Block.tempTiles = Seq.new()
 Block.tempBuilds = Seq.new()
+
+Block.BREAK_SOUND = "breakSound@mindustry.world.Block"
 
 function Block.construct(self: Block, name: string)
 	UnlockableContent.construct(self, name)
@@ -431,7 +435,7 @@ function Block.construct(self: Block, name: string)
 	-- Whether the block can be tapped and selected to configure.
 	self.configurable = false
 	-- Sound played when this block is configured.
-	self.configureSound = nil -- Sounds.click (sounds aren't ported)
+	self.configureSound = Sounds.click
 	-- If true, this block does not have pointConfig with a transform called on map resize.
 	self.ignoreResizeConfig = false
 	-- If true, this building can be selected like a unit when commanding.
@@ -501,11 +505,11 @@ function Block.construct(self: Block, name: string)
 	-- Should the sound made when this block is deconstructed change in pitch.
 	self.breakPitchChange = true
 	-- Sound made when this block is built.
-	self.placeSound = nil -- Sounds.unset
+	self.placeSound = Sounds.unset
 	-- Sound made when this block is deconstructed.
-	self.breakSound = nil -- Sounds.unset
+	self.breakSound = Sounds.unset
 	-- Sounds made when this block is destroyed.
-	self.destroySound = nil -- Sounds.unset
+	self.destroySound = Sounds.unset
 	-- Volume of destruction sound.
 	self.destroySoundVolume = 1
 	-- Range of destroy sound.
@@ -526,7 +530,7 @@ function Block.construct(self: Block, name: string)
 	self.fogRadius = -1
 
 	-- The sound that this block makes while idle. Uses one sound loop for all blocks.
-	self.ambientSound = nil -- Sounds.none
+	self.ambientSound = Sounds.none
 	-- Idle sound base volume.
 	self.ambientSoundVolume = f32(0.05)
 
@@ -1597,6 +1601,11 @@ function Block.convertConsumers(self: Block): boolean
 	return all
 end
 
+-- What Java's block.breakSound reads of a Block (the header).
+function Block.getBreakSound(self: Block): any
+	return self[Block.BREAK_SOUND] or self.breakSound
+end
+
 function Block.init(self: Block)
 	self.barMap = adoptMap(self.barMap, OrderedMap)
 	self.configurations = adoptMap(self.configurations, ObjectMap)
@@ -1611,7 +1620,27 @@ function Block.init(self: Block)
 
 	UnlockableContent.init(self)
 
-	-- The destroy, place and break sounds, when unset, are chosen by size here: sounds aren't ported.
+	if self.destroySound == Sounds.unset then
+		self.destroySound = if self.size >= 3
+			then Sounds.blockExplode3
+			elseif self.size >= 2 then RandomSound.new({ Sounds.blockExplode2, Sounds.blockExplode2Alt })
+			else RandomSound.new({ Sounds.blockExplode1, Sounds.blockExplode1Alt })
+	end
+
+	if self.placeSound == Sounds.unset then
+		self.placeSound = if self.size >= 3
+			then Sounds.blockPlace3
+			elseif self.size >= 2 then Sounds.blockPlace2
+			else Sounds.blockPlace1
+	end
+
+	local breakSound = if self[Block.BREAK_SOUND] ~= nil then Block.BREAK_SOUND else "breakSound"
+	if self[breakSound] == Sounds.unset then
+		self[breakSound] = if self.size >= 3
+			then Sounds.blockBreak3
+			elseif self.size >= 2 then Sounds.blockBreak2
+			else Sounds.blockBreak1
+	end
 
 	-- disable standard shadow
 	if self.customShadow then

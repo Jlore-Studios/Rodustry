@@ -239,7 +239,8 @@ Vars.tree = nil :: any
 -- Whether a client has finished loading.
 Vars.clientLoaded = false
 
--- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then.
+-- The client's input, saves and sound (upstream's Control). Upstream's launcher makes it on a client; nil until then, and
+-- no sound loops while it is.
 Vars.control = nil :: any
 
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core

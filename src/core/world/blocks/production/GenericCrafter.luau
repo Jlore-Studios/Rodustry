@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/GenericCrafter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the ambient sound.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but what its stats and bars show.
 
 -- A block that crafts items and liquids over craftTime ticks: the consumers feed it, and
 -- outputItem(s) and outputLiquid(s) are what a finished craft (and, for liquids, the
 -- crafting itself) puts out.
 --
--- Partial (port/status.json): ambientSound is nil, as every block's sounds are until Sounds is ported. What setStats and
--- setBars store shows itself through StatValues and Block's addLiquidBar, which error until the UI's tables and bars are.
+-- Partial (port/status.json): what setStats and setBars store shows itself through StatValues and Block's addLiquidBar, which error until the UI's tables and bars are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
@@ -19,6 +18,7 @@ local Geometry = require("../../../arc/math/geom/Geometry")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -66,7 +66,7 @@ function GenericCrafter.construct(self: GenericCrafter, name: string)
 	self.update = true
 	self.solid = true
 	self.hasItems = true
-	self.ambientSound = nil -- Sounds.loopMachine (sounds aren't ported)
+	self.ambientSound = Sounds.loopMachine
 	self.sync = true
 	self.ambientSoundVolume = f32(0.03)
 	self.flags = EnumSet.of(BlockFlag.factory)

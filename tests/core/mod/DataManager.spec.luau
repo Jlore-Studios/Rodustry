@@ -113,14 +113,11 @@ return {
 		end
 	end),
 
-	["images and sounds a client would load aren't ported yet, and say so"] = withGame(function()
+	["images a client would load aren't ported yet, and say so"] = withGame(function()
 		Vars.headless = false
-		for _, case in { { ImageAsset, "a.png", "DataImagePacker" }, { SoundAsset, "b.ogg", "Sounds" } } do
-			local data = DataManager.new()
-			assert.errors(function()
-				data:load(Seq.with(asset(case[1], case[2], "x")))
-			end, `not yet ported ({case[3]})`)
-		end
+		assert.errors(function()
+			DataManager.new():load(Seq.with(asset(ImageAsset, "a.png", "x")))
+		end, "not yet ported (DataImagePacker)")
 		assert.errors(function()
 			DataManager.new():addTexture("a", buffer.create(1))
 		end, "not yet ported (DataImagePacker)")
