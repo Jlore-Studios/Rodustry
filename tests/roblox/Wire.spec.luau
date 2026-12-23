@@ -185,6 +185,16 @@ return {
 		assert.equal(texts(got), texts({ bytes(3, 1), bytes(0, 1), bytes(7, 2) }))
 	end,
 
+	["a stranger's stream ends at a packet longer than may be"] = function()
+		local reader = Frames.Reader.new(5)
+		local five, six = buffer.fromstring("12345"), buffer.fromstring("123456")
+		assert.equal(#reader:read(Frames.stream({ five, five })[1]), 2)
+		assert.equal(reader.broken, false)
+		assert.equal(#reader:read(Frames.stream({ five, six, five })[1]), 1)
+		assert.equal(reader.broken, true)
+		assert.equal(reader:read(Frames.stream({ five })[1]), {})
+	end,
+
 	["packets go in as few bundles as hold them in order, none too large"] = function()
 		assert.equal(Frames.bundle({}), {})
 		assert.equal(Frames.fits(buffer.create(898)), true)

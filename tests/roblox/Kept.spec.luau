@@ -122,6 +122,9 @@ local function setup(): Roblox
 			end
 		end
 		server.kept:serve()
+		for _, remote in remotes do
+			assert.truthy(remote.Parent ~= nil)
+		end
 		function server.client(player: any): any
 			local machine = host.new()
 			machine.replicated.RodustryKept = {
@@ -209,6 +212,74 @@ return {
 		roblox.now += 2
 		server.kept:update()
 		assert.equal(roblox.writes, writes + 3)
+	end,
+
+	["a save that fails is made up for, and one that is refused is the last"] = function()
+		local roblox = setup()
+		local first = roblox.server("one")
+		local client = first.client(ANA)
+		client.get()
+		client.keep({ { name = "a", bytes = bytes(3, 1) } })
+		roblox.before = function()
+			error("503: not now")
+		end
+		roblox.now += 100
+		first.kept:update()
+		assert.equal(#first.world.warnings, 1)
+		assert.equal(roblox.data.player_7.files, {})
+		roblox.before = function() end
+		roblox.now += 100
+		first.kept:update()
+		assert.equal(roblox.data.player_7.files.a ~= nil, true)
+		-- Another server takes the files.
+		roblox.server("two").client(ANA).get()
+		local tries = 0
+		roblox.before = function()
+			tries += 1
+		end
+		for i = 1, 3 do
+			client.keep({ { name = "a", bytes = bytes(3, 1 + i) } })
+			roblox.now += 100
+			first.kept:update()
+		end
+		assert.equal(tries, 1)
+		assert.equal(#first.world.warnings, 2)
+		assert.equal(first.kept.shelves[ANA].held, false)
+		assert.equal(roblox.data.player_7.holder, "two")
+	end,
+
+	["whose data it is, and how much room it takes"] = function()
+		local roblox = setup()
+		local server = roblox.server("one")
+		for id, owners in { [-1] = {}, [0] = {}, [1] = { 1 } } do
+			server.store:load(id)
+			assert.equal(roblox.owners[`player_{id}`], owners)
+		end
+		local Store = server.world.load("roblox/server/Store")
+		assert.equal(Store.sizeOf("ab", buffer.create(4)), 12 + 8 + 6)
+		local client = server.client(ANA)
+		client.get()
+		local shelf = server.kept.shelves[ANA]
+		-- What was handed out isn't kept twice.
+		assert.equal(shelf.chunks, {})
+		assert.equal({ shelf.size, shelf.count }, { 0, 0 })
+		client.keep({ { name = "gone" }, { name = "ab", bytes = buffer.create(4) } })
+		assert.equal({ shelf.size, shelf.count }, { 26, 1 })
+		client.keep({ { name = "ab", bytes = buffer.create(1) } })
+		assert.equal({ shelf.size, shelf.count }, { 22, 1 })
+		client.keep({ { name = "ab" } })
+		assert.equal({ shelf.size, shelf.count }, { 0, 0 })
+		-- All the room there is, to the character: 6 for each of the name's, and 4 for each 3 bytes.
+		server.Kept.MOST = 6 + 4 * 10 + 6
+		client.keep({ { name = "a", bytes = buffer.create(31) } })
+		assert.equal(server.refused, { "a" })
+		client.keep({ { name = "a", bytes = buffer.create(30) } })
+		assert.equal(shelf.size, server.Kept.MOST)
+		-- Were there less of it, a file could still change for one no larger.
+		server.Kept.MOST = 10
+		client.keep({ { name = "a", bytes = buffer.create(29) } })
+		assert.equal(buffer.len(shelf.files.a), 29)
+		assert.equal(server.refused, { "a" })
 	end,
 
 	["a server waits for the one before it to let go, and then takes the files"] = function()
@@ -504,8 +575,8 @@ return {
 		for _ = 1, 500 do
 			answers += if select(2, kept:get(bo, 1)) > 0 then 1 else 0
 		end
-		assert.truthy(answers < 250, tostring(answers))
-		assert.equal(#KeptFiles.pack({}), 1)
+		assert.equal(answers, 199)
+		assert.equal(KeptFiles.unpack(KeptFiles.pack({})), {})
 	end,
 
 	["a client that hears nothing has no files, and says so"] = function()
