@@ -15,7 +15,8 @@
 --   - The steps it doesn't know (stencil, blit, points, meshes, bloom) go to onStep, which a renderer may handle.
 --
 -- A list that is kept (a "list" step) has a SpriteFrame of its own, which is shown once and then left alone until the
--- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves.
+-- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves. But one
+-- whose step names no place in the world (spot), as the menu's background, is cut to what is seen, and stays.
 local Backend = require("./Backend")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
@@ -119,6 +120,8 @@ type Kept = {
 	base: number,
 	top: number,
 	transform: { number }?,
+	-- What was seen of it, if it is cut to that.
+	box: { number }?,
 	seen: number,
 	hidden: boolean,
 }
@@ -553,6 +556,10 @@ local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
 end
 
 -- Shows a list that is kept, or leaves it as it is.
+local function sameBox(a: { number }?, b: { number }): boolean
+	return a ~= nil and a[1] == b[1] and a[2] == b[2] and a[3] == b[3] and a[4] == b[4]
+end
+
 local function keep(self: SpriteFrame, given: any)
 	local levels = self.levels
 	-- Those of one layer that follow each other lie side by side, on one level.
@@ -587,9 +594,17 @@ local function keep(self: SpriteFrame, given: any)
 		table.insert(self.keptOrder, key)
 	end
 	kept.seen = self.frame
-	if kept.hidden or kept.step ~= given or kept.base ~= base or not sameTransform(kept.transform, self.transform) then
+	local box = if given.spot == nil then self.box else nil
+	if
+		kept.hidden
+		or kept.step ~= given
+		or kept.base ~= base
+		or not sameTransform(kept.transform, self.transform)
+		or (box ~= nil and not sameBox(kept.box, box))
+	then
 		kept.hidden, kept.step, kept.base, kept.transform = false, given, base, self.transform
-		kept.top = kept.frame:showKept(given.list, base, self.transform)
+		kept.box = if box ~= nil then table.clone(box) else nil
+		kept.top = kept.frame:showKept(given.list, base, self.transform, kept.box)
 	end
 	levels:reach(kept.top)
 end
@@ -775,10 +790,41 @@ function SpriteFrame.show(
 	end
 end
 
--- Shows all of a list that is kept, over a level. Returns the highest level in it.
-function SpriteFrame.showKept(self: SpriteFrame, list: any, base: number, transform: { number }?): number
-	self:draw(list, -math.huge, -math.huge, math.huge, math.huge, 1, base, transform)
+-- Shows a list that is kept, over a level: all of it, or what is in a box (left, bottom, right, top). Returns the
+-- highest level in it.
+function SpriteFrame.showKept(
+	self: SpriteFrame,
+	list: any,
+	base: number,
+	transform: { number }?,
+	box: { number }?
+): number
+	if box ~= nil then
+		self:draw(list, box[1], box[2], box[3], box[4], 1, base, transform)
+	else
+		self:draw(list, -math.huge, -math.huge, math.huge, math.huge, 1, base, transform)
+	end
 	return self.levels.top
+end
+
+-- Heeds only what a finished list draws into buffers. The rest of it isn't shown.
+function SpriteFrame.buffers(self: SpriteFrame, list: any)
+	self.mode = "screen"
+	table.clear(self.modes)
+	for i = 0, list.count - 1 do
+		local kind = list:kind(i)
+		local name = if kind == list.CALL then list:source(i).name else nil
+		if name == "bufferBegin" or name == "bufferEnd" then
+			target(self, list, i)
+		else
+			if self.mode == "draw" then
+				(self.options.images :: Images):draw(list, i)
+			end
+			if kind == list.PROJECTION then
+				self.projection = list:source(i).val
+			end
+		end
+	end
 end
 
 -- Hides everything, for a while.

@@ -26,12 +26,13 @@ export type Screen = typeof(setmetatable(
 	Screen
 ))
 
--- parent: the player's PlayerGui.
-function Screen.new(assets: Assets.Assets, parent: Instance): Screen
+-- parent: the player's PlayerGui. images: Stage's, for what is drawn into buffers, there and here, and for pixels made as
+-- the game runs (the minimap). Without them neither shows.
+function Screen.new(assets: Assets.Assets, parent: Instance, images: any?): Screen
 	local backend = ScreenBackend.new(assets, parent)
 	return setmetatable({
 		list = DrawList.new(),
-		sprites = SpriteFrame.new(backend :: any, { find = HostFonts.find, cell = CELL }),
+		sprites = SpriteFrame.new(backend :: any, { find = HostFonts.find, cell = CELL, images = images }),
 		backend = backend,
 	}, Screen)
 end

@@ -9,9 +9,12 @@ local keep = require("../keep")
 local pixels = require("./pixels")
 local roblox: any = require("@lune/roblox")
 local Assets = require("../../roblox/client/render/Assets")
+local Blocks = require("../../src/core/content/Blocks") :: any
 local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Space = require("../../roblox/shared/Space")
 local Color = require("../../src/core/arc/graphics/Color") :: any
+local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -352,6 +355,88 @@ local tests = {
 		end)
 	end,
 
+	["the menu's background is in the interface, cut to the screen, with the shadows that were drawn as it was made"] = function()
+		with(false, nil, function(shown)
+			local world = shown.host
+			local content = world.contents
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = world.load("roblox/client/Stage").new(camera, roblox.Instance.new("Folder"))
+			Core.atlas, Core.camera = atlas, seen
+			local player = roblox.Instance.new("Folder")
+			local screen = world.load("roblox/client/Screen").new(stage.assets, player, stage.images)
+			Vars.renderer.update = function() end
+			local state = Vars.state:getState()
+			Vars.state:set(require("../../src/core/core/GameState").State.menu)
+			-- Between two frames, as UI.init does.
+			local menu = MenuRenderer.new()
+			local function frame()
+				stage:game()
+				screen:frame(function()
+					Draw.proj(0, 0, WIDTH, HEIGHT)
+					menu:render()
+				end)
+			end
+			local gui = player:FindFirstChild("Rodustry")
+			local function visible(): number
+				local count = 0
+				for _, object in gui:GetChildren() do
+					count += if object.Visible then 1 else 0
+				end
+				return count
+			end
+			frame()
+			-- Of the 800 by 400 units it has, 320 by 180 around the middle are on the screen, at 4 pixels each.
+			local made = #gui:GetChildren()
+			local whole, within = 0, 0
+			for _, step in { menu.cacheFloor, menu.cacheWall } do
+				local list = step.list
+				for i = 0, list.count - 1 do
+					local x, y, w, h = list:rect(i)
+					whole += 1
+					within += if math.abs(x - 400) < 160 + w / 2 and math.abs(y - 200) < 90 + h / 2 then 1 else 0
+				end
+			end
+			assert.truthy(within > 700 and within < whole / 2)
+			-- With the shadow, the units and the dark over it all.
+			assert.truthy(made > within and made < within * 1.1 + 200, `{made} for {within}`)
+			local image = stage.images:find(menu.shadows:getTexture())
+			local tiles, dark = Vars.world.tiles, 0
+			for x = 0, menu.width - 1 do
+				for y = 0, menu.height - 1 do
+					local wall = tiles:get(x, y):block() ~= Blocks.air
+					assert.equal(select(4, pixels.at(image, x, menu.height - 1 - y)), if wall then 255 else 0)
+					dark += if wall then 1 else 0
+				end
+			end
+			assert.truthy(dark > 0)
+			local shadow = nil
+			for _, object in gui:GetChildren() do
+				if object:IsA("ImageLabel") and content[image] ~= nil and object.ImageContent == content[image] then
+					shadow = object
+				end
+			end
+			assert.near(shadow.Size.X.Offset, menu.width * 8 * 4, 1)
+			local before = visible()
+			menu.flyers = 0
+			frame()
+			local still = visible()
+			assert.truthy(still <= before)
+			frame()
+			assert.equal(visible(), still)
+			assert.truthy(#gui:GetChildren() <= made + 5, "nothing that is kept is made again")
+			-- A larger window sees more of it.
+			Core.graphics = setmetatable({
+				getWidth = function(): number
+					return WIDTH * 2
+				end,
+			}, { __index = Core.graphics })
+			frame()
+			assert.truthy(visible() > still + 400)
+			Vars.state:set(state)
+		end)
+	end,
+
 	["images that come later take the place of plain rectangles, and a menu shows nothing"] = function()
 		with(false, nil, function(shown)
 			shown.frame(240, 200)
@@ -368,7 +453,7 @@ local tests = {
 				drills += if textureOf(part) == "rbxassetid://6" then 1 else 0
 			end
 			assert.truthy(drills >= 10, tostring(drills))
-			shown.view:hide()
+			shown.view:hide(shown.busy.list)
 			assert.equal(#shown.parts(), 0)
 			assert.equal(floors(shown), 0)
 			shown.frame(240, 200)

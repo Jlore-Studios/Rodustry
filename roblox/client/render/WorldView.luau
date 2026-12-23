@@ -7,6 +7,9 @@
 --   local view = WorldView.new(assets, parent)
 --   local seen = view:show(list, width, height)     the finished list, and the screen's size in pixels
 --   list:begin()                                    at once: a world that loads draws before the next frame does
+--   view:hide(list)                                 in a menu, in place of show
+--
+--   WorldView.pictures(assets)                      every buffer's image: for new, and for the interface too
 --
 -- The renderer is Vars.renderer, whichever it is. seen is the box of the world that the list's camera saw: a shake moves
 -- the camera only while the frame is drawn, so nothing else knows it.
@@ -58,8 +61,6 @@ export type WorldView = typeof(setmetatable(
 		lights: Lights.Lights,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
-		width: number,
-		height: number,
 		hidden: boolean,
 		fades: { [any]: number },
 	},
@@ -89,22 +90,26 @@ local function cropped(texture: any): (number?, number?, number?, number?)
 	return region.u, region.v, region.u2, region.v2
 end
 
--- pause lets a frame go by (task.wait).
-function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?): WorldView
-	local sources = Sources.new(assets)
+-- The images of what is drawn into buffers.
+function WorldView.pictures(assets: Assets.Assets): Images.Images
+	return Images.new(maskOf, function(): (number, number)
+		return Core.graphics:getWidth(), Core.graphics:getHeight()
+	end, Sources.new(assets))
+end
+
+-- pause lets a frame go by (task.wait). images: pictures', to share them.
+function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?, images: Images.Images?): WorldView
+	local pictures = images or WorldView.pictures(assets)
+	local sources = pictures.sources :: Sources.Sources
 	local self: any = {
+		images = pictures,
 		assets = assets,
 		version = assets.version,
 		backend = PartBackend.new(assets, parent),
 		sources = sources,
-		width = 0,
-		height = 0,
 		hidden = false,
 		fades = {},
 	}
-	self.images = Images.new(maskOf, function(): (number, number)
-		return self.width, self.height
-	end, sources)
 	self.floors =
 		Floors.new(FloorBaker.new(assets, parent, sources) :: any, FloorBaker.new(assets, parent, sources) :: any, {
 			walls = CacheLayer.walls,
@@ -159,7 +164,6 @@ end
 
 -- Shows a finished list on a screen of so many pixels. Returns the box it sees, or nil if it has no camera.
 function WorldView.show(self: WorldView, list: any, width: number, height: number): Box?
-	self.width, self.height = width, height
 	if self.version ~= self.assets.version then
 		-- What was made without an image may have one now.
 		self.version = self.assets.version
@@ -185,8 +189,11 @@ function WorldView.show(self: WorldView, list: any, width: number, height: numbe
 	return seen
 end
 
--- Shows nothing until the next frame: a menu is up.
-function WorldView.hide(self: WorldView)
+-- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the
+-- interface shows the menu's own picture, which was drawn when that was made, between two frames.
+function WorldView.hide(self: WorldView, list: any)
+	self.images:next()
+	self.sprites:buffers(list)
 	if not self.hidden then
 		self.hidden = true
 		self.sprites:destroy()
