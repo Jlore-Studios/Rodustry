@@ -1,17 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/BaseTurret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats and the coolant wiring; no building, drawing or bars.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the activation bar.
 
 -- The base of every turret: a range, a rotation speed and an optional coolant consumer.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: BaseTurretBuild, upstream's inner class, comes with the buildings; Block's buildType
---     errors until then, as it does for every block.
---   - Rendering: drawPlace. UI: setBars' activation bar, for a turret with an
+--   - Rendering: drawPlace and the building's drawSelect. UI: setBars' activation bar, for a turret with an
 --     activationTime (Block's bars are stored, their contents error, as Block's header says).
+-- The building's float rotation hides Building's int one in Java. Here it is rotationField, and rotation stays Building's.
 -- init gives the dumped consumers their classes first (Block.convertConsumers), since the coolant lookup
 -- reads them before Block's init runs; upstream's are born instances.
 local Block = require("../../../Block")
+local BlockStatus = require("../../../meta/BlockStatus")
+local Building: any = require("../../../../entities/Building")
 local BlockFlag = require("../../../meta/BlockFlag")
 local BlockGroup = require("../../../meta/BlockGroup")
 local ConsumeCoolant = require("../../../consumers/ConsumeCoolant")
@@ -19,6 +20,8 @@ local EnumSet = require("../../../../arc/struct/EnumSet")
 local Fx = require("../../../../content/Fx")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
+local Ranged = require("../../../../logic/Ranged")
+local RotBlock = require("../../RotBlock")
 local Stat = require("../../../meta/Stat")
 local StatUnit = require("../../../meta/StatUnit")
 local TargetPriority = require("../../../../entities/TargetPriority")
@@ -123,8 +126,49 @@ function BaseTurret.setBars(self: BaseTurret)
 	Block.setBars(self)
 
 	if self.activationTime > 0 then
-		notPorted("UI")
+		self:addBar("activationtimer", function(_entity: any): any
+			return notPorted("UI")
+		end)
 	end
+end
+
+-- Upstream's inner class BaseTurretBuild (Ranged, RotBlock).
+local BaseTurretBuild: any = setmetatable({}, Building)
+BaseTurretBuild.__index = BaseTurretBuild
+BaseTurret.BaseTurretBuild = BaseTurretBuild
+BaseTurret.buildClass = BaseTurretBuild
+BaseTurretBuild[Ranged :: any] = true
+BaseTurretBuild[RotBlock :: any] = true
+
+function BaseTurretBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.rotationField = 90
+	self.activationTimer = 0
+end
+
+function BaseTurretBuild.placed(self: any)
+	Building.placed(self)
+	self.activationTimer = self.block.activationTime
+end
+
+function BaseTurretBuild.range(self: any): number
+	return self.block.range
+end
+
+function BaseTurretBuild.buildRotation(self: any): number
+	return self.rotationField
+end
+
+function BaseTurretBuild.drawSelect(_self: any)
+	notPorted("rendering")
+end
+
+function BaseTurretBuild.estimateDps(_self: any): number
+	return 0
+end
+
+function BaseTurretBuild.status(self: any): any
+	return if self.activationTimer <= 0 then Building.status(self) else BlockStatus.inactive
 end
 
 -- Whether x is a BaseTurret: its class, or a superclass of its class, is BaseTurret.

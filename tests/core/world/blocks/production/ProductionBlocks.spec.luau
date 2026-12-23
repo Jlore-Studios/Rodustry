@@ -48,6 +48,7 @@ local Vars = require("../../../../../src/core/Vars")
 local WallCrafter = require("../../../../../src/core/world/blocks/production/WallCrafter")
 local ConsumeItems = require("../../../../../src/core/world/consumers/ConsumeItems")
 local ConsumeLiquid = require("../../../../../src/core/world/consumers/ConsumeLiquid")
+local World = require("../../../../../src/core/core/World")
 local assert = require("../../../../assert")
 local draws = require("../../../../productiondraws")
 local drawn = require("../../../../drawn")
@@ -209,16 +210,14 @@ return {
 		assert.truthy(drill.flags:contains(BlockFlag.drill))
 		drill:setStats()
 		assert.equal(drill.stats.useCategories, true, "setStats runs")
-		-- Off the map there is no ore to tell of. What it draws on it: ProductionDraws.spec.
+		-- What drawPlace draws is ProductionDraws.spec's to check. Off the map there is no tile, so it counts no ore.
 		local world = Vars.world
-		Vars.world = {
-			tile = function(_self: any, _x: number, _y: number): any
-				return nil
-			end,
-		} :: any
-		local placed, why = pcall(drill.drawPlace, drill, 0, 0, 0, true)
+		Vars.world = World.new()
+		drill.returnCount = 7
+		drill:drawPlace(0, 0, 0, true)
+		assert.equal(drill.returnCount, 7, "the last count stays")
+		drill.returnCount = 0
 		Vars.world = world
-		assert.truthy(placed, tostring(why))
 
 		local copper = fakeItem(1, false)
 		local lead = fakeItem(2, false)

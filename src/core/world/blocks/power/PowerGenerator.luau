@@ -1,27 +1,28 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no explosion past its guards or bars.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, stats, drawer and GeneratorBuild; no bars.
 
 -- A block that makes power: powerProduction a tick at full efficiency, and an explosion on
 -- destruction shaped by the explosion fields.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - GeneratorBuild's onExplosion: Damage and Fires, then the puddles, which come with the
---     combat code, and each is reached only when the block's explosion fields ask for it.
 --   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
 --     do. The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Bullets = require("../../../content/Bullets")
+local Damage = require("../../../entities/Damage")
 local DrawDefault = require("../../draw/DrawDefault")
 local Effect = require("../../../entities/Effect")
 local EnumSet = require("../../../arc/struct/EnumSet")
+local Fires = require("../../../entities/Fires")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerDistributor = require("./PowerDistributor")
+local Puddles = require("../../../entities/Puddles")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local Team = require("../../../game/Team")
@@ -162,8 +163,7 @@ end
 function GeneratorBuild.onExplosion(self: any)
 	local block = self.block
 	if block.explosionDamage > 0 then
-		-- Damage.damage(x, y, explosionRadius * tilesize, explosionDamage)
-		notPorted("Damage")
+		Damage.damage(self.x, self.y, f32(block.explosionRadius * Vars.tilesize), block.explosionDamage)
 	end
 
 	if block.explosionIgnitionChance > 0 or block.explosionBreaksProps then
@@ -183,8 +183,7 @@ function GeneratorBuild.onExplosion(self: any)
 				)
 			then
 				Time.run(f32(dst / block.explosionSpeed), function()
-					-- Fires.create(t)
-					notPorted("Fires")
+					Fires.create(t)
 				end)
 			end
 
@@ -218,9 +217,8 @@ function GeneratorBuild.onExplosion(self: any)
 		for _ = 1, block.explosionPuddles do
 			local angle = Mathf.random(360)
 			Tmp.v1:trns(angle, Mathf.random(block.explosionPuddleRange))
-			local _tile = Vars.world:tileWorld(f32(self.x + Tmp.v1.x), f32(self.y + Tmp.v1.y))
-			-- Puddles.deposit(tile, explosionPuddleLiquid, explosionPuddleAmount)
-			notPorted("Puddles")
+			local tile = Vars.world:tileWorld(f32(self.x + Tmp.v1.x), f32(self.y + Tmp.v1.y))
+			Puddles.deposit(tile, block.explosionPuddleLiquid, block.explosionPuddleAmount)
 		end
 	end
 
