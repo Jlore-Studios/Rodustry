@@ -61,6 +61,8 @@ images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java`
   - Several recorders run at once, each in a JVM of its own: one that needs a fixed folder in `/tmp` takes one that no
     other class uses.
   - A text field drops what its font has no letter for, so a recorder that types one gives its font that letter first.
+- **arc-18, the open problems of the first weeks** (the end of [HISTORY.md](../HISTORY.md)). Lone surrogates and shared colors
+  were real, and their notes are below. The others were settled already: its pull request says by which commit.
 
 Decisions other lanes meet:
 
