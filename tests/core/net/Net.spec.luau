@@ -219,7 +219,7 @@ tests["servers are looked for through the provider, and without one there are no
 			failed("late")
 		end,
 	}, { __index = (net :: any).provider }) :: any)
-	provider:discoverServers(cons, done)
+	searched:discoverServers(cons, done)
 	searched:pingHost("a.b", 7000, cons, cons)
 	assert.equal(got, { "near", "done", "a.b 7000", "late" })
 

@@ -673,6 +673,10 @@ public class VectorsMod{
         {"power taken", "block/silicon-smelter block/duo", "patch", "block.silicon-smelter.consumes: {remove: 'power'}\nblock.duo.consumes: {power: 2}"},
         {"content twice", "item/dp-tin", "item", "tin", "{hardness: 1}", "item", "tin", "{hardness: 2}"},
         {"content that needs bad content", "block/dp-user", "block", "user", "{type: 'Wall', requirements: ['bad/3', 'copper/1']}", "item", "bad", "{color: [}"},
+        {"nulls in arrays", "unit/dagger unit/flare unit/horizon unit/zenith", "patch", "unit.dagger.targetFlags.+: shield\nunit.dagger.targetFlags.0: null\nunit.flare.targetFlags.0: null\nunit.horizon.targetFlags.+: null\nunit.horizon.targetFlags.+: [core, null, drill]\nunit.zenith.targetFlags: [null, turret, null]\nunit.zenith.targetFlags.2: core\nunit.zenith.targetFlags.3: core"},
+        {"null and nothing else", "unit/dagger unit/flare", "patch", "unit.dagger.targetFlags.0: generator\nunit.dagger.targetFlags.1: generator\nunit.flare.targetFlags: [null]\nunit.flare.targetFlags.+: []\nunit.flare.targetFlags.0.name: 3", "patch", "unit.dagger.targetFlags.+: null\nunit.flare.targetFlags: []\nunit.flare.targetFlags.+: null"},
+        {"null numbers", "block/canvas", "patch", "block.canvas.palette.1: null", "patch", "block.canvas.palette.+: null", "patch", "block.canvas.palette: [1, null]", "patch", "block.canvas.palette.+: [2, null]"},
+        {"null stacks", "block/duo block/router block/scatter", "patch", "block.duo.requirements.0: null", "patch", "block.router.requirements.+: null", "patch", "block.scatter.requirements: [null]", "patch", "block.scatter.requirements.0.amount: 3"},
     };
 
     /** A patch that was never read keeps the random name it was made with. */

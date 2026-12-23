@@ -98,6 +98,11 @@ function FrameBuffer.end_(self: FrameBuffer)
 	Core.batch:call({ name = "bufferEnd", buffer = self })
 end
 
+-- The buffer that is drawn into, or nil for the screen: Gl's, for ScreenUtils.
+function FrameBuffer.getBound(): any?
+	return currentBoundFramebuffer
+end
+
 function FrameBuffer.isBound(self: FrameBuffer): boolean
 	return currentBoundFramebuffer == self
 end

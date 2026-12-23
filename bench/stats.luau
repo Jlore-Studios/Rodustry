@@ -25,7 +25,7 @@ export type Run = {
 	buildings: number,
 	units: number,
 	hash: string,
-	-- ms that the speed test took on this machine then
+	-- ms that the speed test took between the ticks
 	speed: number,
 }
 
@@ -61,6 +61,15 @@ function stats.median(runs: { Run }): Run
 		return a.mean < b.mean
 	end)
 	return sorted[(#sorted + 1) // 2]
+end
+
+-- What each tick took at least, of two runs of the same ticks.
+function stats.least(a: { number }, b: { number }): { number }
+	local out = table.create(#a)
+	for i, value in a do
+		out[i] = math.min(value, b[i])
+	end
+	return out
 end
 
 -- How many times the baseline's time a run took, as if both had been on one machine.

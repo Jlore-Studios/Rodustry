@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/Predict.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: one intercept for the overloads, one interceptHitbox; floats rounded per step.
 
@@ -17,7 +18,10 @@ local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
 local Vec2 = require("../arc/math/geom/Vec2")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local Predict = {}
 
