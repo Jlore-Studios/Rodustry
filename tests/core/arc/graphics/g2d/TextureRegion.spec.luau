@@ -3,6 +3,7 @@
 -- TextureRegion and AtlasRegion (src/core/arc/graphics/g2d) against Java's: random setters on random regions, by
 -- textureregion.json (tools/extract/VectorsView.java), to the bit.
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local Core = require("../../../../../src/core/arc/Core")
 local Draw = require("../../../../../src/core/arc/graphics/g2d/Draw")
 local json = require("../../../../../tools/json")
@@ -27,7 +28,7 @@ local function floats(values: { any }): { any }
 	return out
 end
 
-return {
+return keep({ Core }, {
 	["every setter leaves what Java's does"] = function()
 		for i, case in vectors do
 			local texture = Texture.new("t", case.texture[1], case.texture[2])
@@ -127,4 +128,4 @@ return {
 		Draw.sclField = 1
 		assert.equal(region:scl(), 0.5)
 	end,
-}
+})

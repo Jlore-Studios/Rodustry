@@ -6,8 +6,8 @@
 //
 // The blocks are made here (testBlocks), and tests/worldreplay.luau makes the same ones. "ops" holds the operations with
 // every argument, so the replay draws nothing itself. "out" holds, for each, a line of text: what it returned, the
-// events it fired in order, who heard of a changed proximity, and each building it changed, whole (Run.describe). A
-// float is its bits as an unsigned int.
+// events it fired in order, who heard of a changed proximity, each building it changed, whole (Run.describe), and what
+// the block indexer and the teams know, if that changed (Run.registry; every eighth time in world-buildings.json). A float is its bits as an unsigned int.
 //
 // Upstream collects neighbors and linked buildings in ObjectSets of buildings, whose order (identity hashes) differs from
 // run to run. keepOrder() puts an OrderedSet in their place, so they come in the order they were added in, as they do in
@@ -343,6 +343,7 @@ public class VectorsWorld{
             health = 211;
             group = BlockGroup.transportation;
             buildCostMultiplier = 1.4f;
+            flags = EnumSet.of(BlockFlag.factory);
             requirements(Category.crafting, ItemStack.with(Items.copper, 41, Items.titanium, 25, Items.coal, 6));
         }};
         new PlaceBlock("c-hall"){{
@@ -399,6 +400,7 @@ public class VectorsWorld{
         final Builder[] builders = {null, new Builder(null, false), new Builder("ann", false), new Builder("bo", true)};
         final IntMap<String> known = new IntMap<>();
         StringJoiner args;
+        String registered = "";
 
         static String bits(float f){
             return Long.toString(Float.floatToIntBits(f) & 0xffffffffL);
@@ -564,6 +566,39 @@ public class VectorsWorld{
             return builder;
         }
 
+        static String positions(Iterable<Building> of, boolean sort){
+            IntSeq all = new IntSeq();
+            for(Building b : of) all.add(b.pos());
+            if(sort) all.sort();
+            return all.toString(",");
+        }
+
+        /** What the indexer and the teams know of the buildings. A set of buildings has no order, so those are sorted. */
+        static String registry(){
+            StringJoiner s = new StringJoiner(" ");
+            Seq<Block> blocks = content.blocks().select(b -> b.name.startsWith("w-") || b.name.startsWith("c-") || b.name.matches("build[123]"));
+            StringBuilder present = new StringBuilder();
+            for(Block block : blocks) present.append(indexer.isBlockPresent(block) ? 1 : 0);
+            s.add(present);
+            for(int id = 0; id < 3; id++){
+                Team team = Team.get(id);
+                var data = team.data();
+                s.add("T" + id + ":" + positions(data.buildings, false));
+                for(Block block : blocks){
+                    if(data.getCount(block) > 0) s.add(block.name + ":" + positions(data.getBuildings(block), false));
+                }
+                s.add("damaged" + positions(indexer.getDamaged(team), true));
+                s.add("factory" + positions(indexer.getFlagged(team, BlockFlag.factory), false));
+                Seq<Building> near = new Seq<>();
+                indexer.eachBlock(team, 48f, 40f, 30f, b -> true, near::add);
+                s.add("near" + positions(near, true));
+                StringJoiner plans = new StringJoiner(",", "plans", "");
+                for(var plan : data.plans) plans.add(plan.x + "/" + plan.y + "/" + plan.rotation + "/" + plan.block.name + "/" + object(plan.config));
+                s.add(plans.toString());
+            }
+            return s.toString();
+        }
+
         /** What the core holds. */
         String stock(){
             StringJoiner s = new StringJoiner(",", "core", "");
@@ -709,6 +744,8 @@ public class VectorsWorld{
                     state.rules.derelictRepair = arg(rand(4) != 0);
                     Team team = team();
                     state.rules.teams.get(team).infiniteResources = arg(rand(4) == 0);
+                    state.rules.blockLimits.put(block("c-gate"), arg(rand(3)));
+                    state.rules.ghostBlocks = arg(rand(3) != 0);
                     return "";
                 }
                 case "finish" -> {
@@ -1001,6 +1038,9 @@ public class VectorsWorld{
                     known.remove(gone.get(j));
                     line.append(" | -").append(gone.get(j));
                 }
+                String registry = names == CONSTRUCT_OPS || i % 8 == 7 ? registry() : registered;
+                if(!registry.equals(registered)) line.append(" | ").append(registry);
+                registered = registry;
                 ops.add(args.toString());
                 outs.add(quote(line.toString()));
             }

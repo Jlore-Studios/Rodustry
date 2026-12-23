@@ -383,20 +383,13 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "command" then
 		buildAt(op.x, op.y):onCommand(Vec2.new(toFloat(op.tx), toFloat(op.ty)))
 	elseif kind == "receive" then
-		-- The bolt itself is only asked where it is, and told it is gone.
+		-- The bolt itself is only asked where it is, for the effect there, and told it is gone.
 		local data = MassDriver.DriverBulletData.new()
 		for i, amount in op.items do
 			data.items[i] = amount
 		end
-		local bolt = {
-			getX = function()
-				return 0
-			end,
-			getY = function()
-				return 0
-			end,
-			remove = function() end,
-		}
+		local bolt: any = Vec2.new()
+		bolt.remove = function() end
 		buildAt(op.x, op.y):handlePayload(bolt, data)
 		same("leaves", table.move(data.items, 1, #op.items, 1, {}), op.out)
 	elseif kind == "set" then
@@ -472,7 +465,7 @@ local function play(scenario: Scenario)
 	launch()
 	logic:reset()
 	Groups.clear()
-	-- Entities that an earlier spec left to be pooled draw random numbers as they are: now, not after the seed.
+	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
 	Groups.updatePooling()
 	Time.setInternalTime(0)
 	Time.time = 0

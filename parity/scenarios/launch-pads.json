@@ -1,6 +1,5 @@
 {
   "about": "A launch pad and an advanced one that fill, launch what they hold, and start again.",
-  "pending": "the world's tiles and buildings (world), campaign (campaign), power (power), liquids (liquids)",
   "map": {"width": 24, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

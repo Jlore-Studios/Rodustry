@@ -1,6 +1,5 @@
 {
   "about": "An enemy team's landing pad, whose pods come from nowhere: it cools, dumps and lands the next.",
-  "pending": "the world's tiles and buildings (world), campaign (campaign), liquids (liquids)",
   "map": {"width": 24, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

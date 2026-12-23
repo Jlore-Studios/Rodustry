@@ -24,7 +24,7 @@ local function items(): (any, any, any)
 	return copper, lead, thorium
 end
 
-return {
+local tests: { [string]: () -> () } = {
 	["nodeRoot makes a root, and node nests under the context"] = function()
 		local copper, lead, thorium = items()
 		local root: any
@@ -216,3 +216,18 @@ return {
 		assert.truthy(TechTree.all:contains(node))
 	end,
 }
+
+-- Each test leaves the tree's lists as they were: specs after this one search them, and its nodes hold odd content.
+for name, test in tests do
+	tests[name] = function()
+		local all, roots = TechTree.all:copy(), TechTree.roots:copy()
+		local ok, err = pcall(test)
+		TechTree.all:set(all)
+		TechTree.roots:set(roots)
+		if not ok then
+			error(err, 0)
+		end
+	end
+end
+
+return tests
