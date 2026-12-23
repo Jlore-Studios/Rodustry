@@ -67,11 +67,11 @@ function CampaignState.read(data: any, mayPlay: (planet: string) -> boolean): { 
 	local ok, err: any = pcall(function()
 		file:writeBytes(data, false)
 		local zip = ZipFile.new(File.new("/tmp/campaign.zip"))
-		local settings = false
+		local hasSettings = false
 		for _, entry in zip:entries() do
 			local path = entry:getName()
 			if path == SETTINGS then
-				settings = true
+				hasSettings = true
 				local values = Fi.new("/tmp/campaign-settings.bin")
 				values:writeBytes(readEntry(zip, entry), false)
 				Core.settings:loadValues(values)
@@ -90,7 +90,7 @@ function CampaignState.read(data: any, mayPlay: (planet: string) -> boolean): { 
 			end
 		end
 		zip:close()
-		if not settings then
+		if not hasSettings then
 			error("it has no settings.bin", 0)
 		end
 	end)

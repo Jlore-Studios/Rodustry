@@ -54,7 +54,7 @@ local world = Api.createWorld({
 	campaign = {
 		-- what saveCampaign() gave, or a Mindustry data export; a new campaign if nil
 		state = data,
-		-- where to begin: { planet = "serpulo", sector = 15 } or a preset's name ("frozenForest"). If nil, the sector that
+		-- where to begin: { planet = "serpulo", id = 15 } or a preset's name ("frozenForest"). If nil, the sector that
 		-- was played last, or the planet's first
 		sector = nil,
 	},
@@ -72,8 +72,8 @@ local campaign = world:campaign() -- sectors, research, items: plain data
   owner is away: the sector goes on. Everyone else is upstream's guest, and the intents below are refused to them.
 - **Intents**: `research`, `playSector` (to a base, or a launch with `loadout` and `items`), and, later slices,
   `launchPadDestination`, `accelerate`, `abandonSector`, `campaignRules`.
-- **Events**: `sectorCaptured`, `sectorLost`, `unlocked`, `researched`, `sectorStarted` (a launch, or a return), and
-  `sectorSaveBroken`.
+- **Events**: `sectorCaptured`, `sectorLost`, `sectorInvaded`, `unlocked`, `researched`, `sectorStarted` (a launch, or a
+  return), and `saveBroken`.
 - **A lost sector** doesn't end the world. It stands as it is, with everyone in it, until the owner goes somewhere.
 - **`saveCampaign()`** is one buffer with everything: what is researched and paid for, each sector's save and info, the
   planets' rules and statistics, the universe's time. It is a zip laid out as upstream's own "export data" (`settings.bin`
@@ -92,3 +92,13 @@ local campaign = world:campaign() -- sectors, research, items: plain data
 - **`rules`, `mode`, `map` and `packs` aren't for a campaign.** The planet and the sector make the rules.
 - **Saving is part of the game**: `SectorInfo.prepare` caps the production it measured. Two worlds that save at the same
   ticks stay the same.
+
+- **`Control.playSectorReloader`** has one change: without a view there is no minimap to update.
+
+## Where it stands
+
+- **Slice 1** (`lane/campaign-01-server-world`): `campaign` as an option, `owner`, the intents `research` and `playSector`, the
+  events, `campaign()` and `saveCampaign()`. `src/api/Campaign.luau` is the campaign, `src/api/CampaignState.luau` its buffer.
+  `tests/api/CampaignStart.spec.luau` plays groundZero from its first copper to the launch to frozenForest, with a client
+  that is given nothing but packets. `tests/api/CampaignHost.spec.luau` has the rules, the planets and the state.
+- **To do**: the other intents of the owner, Erekir played, a parity scenario, the client's part, notes for the host lane.

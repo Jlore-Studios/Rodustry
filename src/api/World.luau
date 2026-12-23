@@ -123,7 +123,9 @@ export type Status = {
 	round: Rounds.Status?,
 }
 
+export type CampaignOptions = Campaign.Options
 export type CampaignStatus = Campaign.Status
+export type SectorStatus = Campaign.SectorStatus
 
 export type Hex = Rounds.Hex
 export type RoundStatus = Rounds.Status
