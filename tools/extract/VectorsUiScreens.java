@@ -345,7 +345,7 @@ public class VectorsUiScreens{
         for(float t : new float[]{0, 59, 60, 599.9f, 600, 3599, 3600, 3660, 36000, 215999, 216000, 219660, 1296000 * 10f, 1e9f, -300, -36000}) times.add("[" + str(bits(t)) + ", " + str(UI.formatTime(t)) + "]");
         out.add("\"times\": " + times);
 
-        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.made);
+        out.add("\"small\": " + str(small)).add("\"large\": " + str(large)).add("\"regions\": " + atlas.regions());
         return out.toString();
     }
 }
