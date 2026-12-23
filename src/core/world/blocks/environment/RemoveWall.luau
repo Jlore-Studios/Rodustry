@@ -31,11 +31,11 @@ function RemoveWall.new(name: string): RemoveWall
 	return self
 end
 
-function RemoveWall.drawPlan(self: RemoveWall, plan: any, list: any, valid: boolean, alpha: number)
+function RemoveWall.drawPlan(self: RemoveWall, plan: any, list: any, valid: boolean, alpha: number?)
 	Draw.reset()
-	Draw.alpha(alpha * (if valid then 1 else Num.f32(0.2)))
+	Draw.alpha((alpha or 1) * (if valid then 1 else Num.f32(0.2)))
 	local prevScale = Draw.sclField
-	Draw.sclField *= plan.animScale
+	Draw.sclField = Num.f32(Draw.sclField * plan.animScale)
 	self:drawPlanRegion(plan, list)
 	Draw.sclField = prevScale
 	Draw.reset()
