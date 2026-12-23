@@ -41,7 +41,14 @@ texts:serve()
 local link = Link.new(function(player: Player, intent: buffer)
 	current:take(player, intent)
 end, os.clock)
-current = Game.new({ link = link, texts = texts, clock = os.clock, rounds = rounds })
+current = Game.new({
+	link = link,
+	texts = texts,
+	clock = os.clock,
+	rounds = rounds,
+	name = "Rodustry",
+	most = Players.MaxPlayers,
+})
 Packs.new(Packs.read(ServerStorage:FindFirstChild("RodustryPacks")), function(_player: Player): { string }?
 	return current:planets()
 end, os.clock):serve()
