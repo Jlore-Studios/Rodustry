@@ -33,6 +33,7 @@ See [LANES.md](../LANES.md). It owns `world/blocks/liquid`, `Pump`, `SolidPump`,
   worlds ran for the first time, on the distribution lane's slice 3, the power lane's slice 2 (`Logic.updateEntities`)
   and the bullets lane's slice 2 (puddles). Every liquids world whose blocks are ported agrees with Java, `rand` included,
   the api lane's too. `moveLiquidForward` leaks into `Puddles`.
+  One leak mutant survives: `deposit`'s `initial`, which only decides whether a ripple effect shows.
 
 ## Decisions
 
