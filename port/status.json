@@ -561,7 +561,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/MinimapFragment.java", "status": "tested", "luau": "src/core/ui/fragments/MinimapFragment.luau", "tests": ["tests/core/ui/fragments/MinimapFragment.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/PerformanceFragment.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/PlacementFragment.java", "status": "todo"},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/PlanConfigFragment.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/PlanConfigFragment.java", "status": "tested", "luau": "src/core/ui/fragments/PlanConfigFragment.luau", "tests": ["tests/core/ui/fragments/PlanConfigFragment.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/fragments/PlayerListFragment.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/layout/BranchTreeLayout.java", "status": "tested", "luau": "src/core/ui/layout/BranchTreeLayout.luau", "tests": ["tests/core/ui/layout/TreeLayout.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ui/layout/RadialTreeLayout.java", "status": "tested", "luau": "src/core/ui/layout/RadialTreeLayout.luau", "tests": ["tests/core/ui/layout/TreeLayout.spec.luau"]},
