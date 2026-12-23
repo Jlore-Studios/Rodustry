@@ -169,6 +169,8 @@ function RepairBeamWeapon.checkTarget(
 	)
 end
 
+local worldModule: any = nil
+
 function RepairBeamWeapon.update(self: RepairBeamWeapon, unit: any, mount: any)
 	Weapon.update(self, unit, mount)
 
@@ -197,7 +199,10 @@ function RepairBeamWeapon.update(self: RepairBeamWeapon, unit: any, mount: any)
 
 		if self.targetBuildings then
 			-- snap to closest building
-			local World = (require :: any)("../../core/World")
+			if worldModule == nil then
+				worldModule = (require :: any)("../../core/World")
+			end
+			local World = worldModule
 			World.raycastEachWorld(wx, wy, heal.lastEnd.x, heal.lastEnd.y, function(x: number, y: number)
 				local build = Vars.world:build(x, y) :: any
 				if build ~= nil and build.team == unit.team and build:damaged() then

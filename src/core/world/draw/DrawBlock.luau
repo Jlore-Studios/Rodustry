@@ -92,15 +92,20 @@ local function isDrawerClass(class: any): boolean
 	return false
 end
 
+local drawPartModule: any, objectMapModule: any, seqModule: any = nil, nil, nil
+
 -- A part-based drawer's dumped parts (DrawTurret's and DrawBlockParts', ammo parts included) take
 -- their classes the same way, and the lists and maps a decode left plain become Java's Seq and ObjectMap.
 local function adoptParts(drawer: any)
 	if type(drawer.parts) ~= "table" and type(drawer.ammoParts) ~= "table" then
 		return
 	end
-	local DrawPart = (require :: any)("../../entities/part/DrawPart")
-	local ObjectMap = (require :: any)("../../arc/struct/ObjectMap")
-	local Seq = (require :: any)("../../arc/struct/Seq")
+	if seqModule == nil then
+		drawPartModule = (require :: any)("../../entities/part/DrawPart")
+		objectMapModule = (require :: any)("../../arc/struct/ObjectMap")
+		seqModule = (require :: any)("../../arc/struct/Seq")
+	end
+	local DrawPart, ObjectMap, Seq = drawPartModule, objectMapModule, seqModule
 	local function each(parts: any)
 		for i, part in parts do
 			parts[i] = DrawPart.adopt(part)
@@ -130,6 +135,8 @@ local function adoptParts(drawer: any)
 	end
 end
 
+local contentDataModule: any = nil
+
 function DrawBlock.adopt(drawer: any): any
 	if type(drawer) ~= "table" or type(drawer["$class"]) ~= "string" or getmetatable(drawer) ~= nil then
 		-- Already an instance (a constructor-made drawer ContentData filled from a dump of
@@ -144,7 +151,10 @@ function DrawBlock.adopt(drawer: any): any
 		end
 		return drawer
 	end
-	local ContentData = (require :: any)("../../content/ContentData")
+	if contentDataModule == nil then
+		contentDataModule = (require :: any)("../../content/ContentData")
+	end
+	local ContentData = contentDataModule
 	local class = ContentData.module(drawer["$class"])
 	if class == nil and drawer["$anon"] and drawer["$overrides"] ~= nil and #drawer["$overrides"] == 0 then
 		class = ContentData.module(drawer["$extends"])
