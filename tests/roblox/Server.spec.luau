@@ -934,5 +934,13 @@ return keep({ Core, Vars }, {
 			assert.equal(it.place.functions.RodustryPacks.OnServerInvoke({ UserId = 1 }), {})
 			assert.equal(it.Server.playlist()(1).mode, "survival")
 		end)
+		setup(function(it)
+			local sprites = { button = { image = "rbxassetid://1", width = 32, height = 32 } }
+			it.start({ rounds = noting({}), name = "Ana's place", packs = { { name = "mine", sprites = sprites } } })
+			assert.truthy(string.find(buffer.tostring(it.server.game:about()), "Ana's place", 1, true))
+			local packs = it.place.functions.RodustryPacks
+			assert.equal(packs.OnServerInvoke({ UserId = 1 })[1].name, "mine")
+			assert.equal(packs.OnServerInvoke({ UserId = 1, FindFirstChild = function() end }, "mine").sprites, sprites)
+		end)
 	end,
 })
