@@ -38,8 +38,12 @@ type Fields = {
 export type Team = typeof(setmetatable({} :: Fields, Team))
 
 -- Vars, on first use: Vars requires Rules, which requires this module.
+local varsModule: any = nil
 local function state(): any
-	return (require :: any)("../Vars").state
+	if varsModule == nil then
+		varsModule = (require :: any)("../Vars")
+	end
+	return varsModule.state
 end
 
 local function teams(): any

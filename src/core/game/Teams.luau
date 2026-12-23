@@ -19,7 +19,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Units (M9): updateTeamStats (Groups.unit, Groups.player), count (payloads), and the sample it reads.
---   - The world: tree (Vars.world), destroyToDerelict, timeDestroy and scheduleDerelict (buildings, tiles, net).
+--   - The world: destroyToDerelict, timeDestroy and scheduleDerelict (buildings, tiles, net).
 --   - Net (Call): destroyPayload and finishScheduleDerelict's setTeams.
 --   - AI (BaseBuilderAI, RtsAI): buildAi and rtsAi stay nil.
 --   - Block plans (BlockPlan's users): the plans queue itself is data.
@@ -29,7 +29,9 @@ local IntIntMap = require("../arc/struct/IntIntMap")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
+local QuadTree = require("../arc/math/geom/QuadTree")
 local Queue = require("../arc/struct/Queue")
+local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local Team = require("./Team")
 local Time = require("../arc/util/Time")
@@ -338,8 +340,11 @@ function TeamData.updateCount(self: TeamData, unitType: any, amount: number)
 	counts[unitType.id + 1] = math.max(amount + counts[unitType.id + 1], 0)
 end
 
-function TeamData.tree(_self: TeamData): any
-	return notPorted("the world")
+function TeamData.tree(self: TeamData): any
+	if self.unitTree == nil then
+		self.unitTree = QuadTree.new(vars().world:getQuadBounds(Rect.new()))
+	end
+	return self.unitTree
 end
 
 function TeamData.countType(self: TeamData, unitType: any): number

@@ -108,8 +108,8 @@ return {
 					interfaces[comp] = true
 				end
 			end
-			-- every component depends on EntityComp
-			depends.EntityComp, interfaces.EntityComp = nil, nil
+			-- every component depends on EntityComp, and one that names its own interface (PuddleComp) needs nothing more
+			depends.EntityComp, interfaces.EntityComp, interfaces[name] = nil, nil, nil
 			assert.equal(sorted(depends), sorted(interfaces), `{name}: depends`)
 
 			local methods: { [string]: any } = {}

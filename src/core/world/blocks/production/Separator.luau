@@ -7,8 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: SeparatorBuild is whole.
---     It runs on Building's behavior, which the world lane is porting: until that lands
---     an update errors, and tests/productionreplay.luau holds only the rest to Java.
+--     tests/productionreplay.luau holds it to Java, update by update.
 --   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - Stats: the output value's display needs the UI tables, as every StatValue's does.
 local Block = require("../../Block")
