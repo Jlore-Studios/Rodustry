@@ -678,6 +678,33 @@ return {
 		assert.truthy(lines.size > 2 and lines.size < 20)
 	end),
 
+	["lightning jumps to eight units, then wanders the way it was sent"] = bullets.headless(function()
+		bullets.emptyWorld(32, 16)
+		local dagger = Vars.content:unit("dagger")
+		for i = 1, 10 do
+			bullets.addUnit(dagger, Team.crux, 40 + 14 * i, 24, 0, 4, 1e6)
+		end
+		Groups.unit:updatePhysics()
+		bullets.updateTeams()
+		local lines: any = nil
+		local shown = bullets.shown({ "lightning" }, function()
+			Lightning.create(Team.sharded, Pal.lancerLaser, 5, 40, 24, 90, 24)
+		end)
+		for _, row in shown do
+			if row[1] == "lightning" then
+				lines = row[6]
+			end
+		end
+		assert.equal(lines.size, 12)
+		for i = 1, 8 do
+			local point = lines:get(i)
+			assert.truthy(math.abs(point.x - (40 + 14 * i)) <= 3 and math.abs(point.y - 24) <= 3, `jump {i}`)
+		end
+		for i = 9, 11 do
+			assert.truthy(lines:get(i).y > 30, `step {i}`)
+		end
+	end),
+
 	["it is pooled"] = bullets.headless(function()
 		local first = Bullet.create()
 		first.frags, first.hit = 3, true

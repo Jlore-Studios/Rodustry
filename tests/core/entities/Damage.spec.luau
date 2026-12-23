@@ -448,10 +448,51 @@ return {
 		local b = Bullet.create()
 		b.type, b.team = type_, Team.sharded
 		b:set(8, 40)
-		b.originX, b.originY = 8, 40
+		b.originX, b.originY, b.damage = 8, 40, 10
 		b:initVel(0, 1)
 		b.aimX, b.aimY, b.aimTile = 80, 40, Vars.world:tile(10, 5)
 		assert.equal({ Damage.findPierceLength(b, 1, 110), Damage.findPierceLength(b, 2, 110) }, { 80, 110 })
+		bullets.takeLog()
+		Damage.collideLine(b, Team.sharded, 8, 40, 0, 110)
+		local hits = {}
+		for _, row in bullets.takeLog() do
+			table.insert(hits, row[2])
+		end
+		assert.equal(hits, { 1 })
+	end),
+
+	["a line hits no more than its cap, in order of distance"] = bullets.headless(function()
+		bullets.emptyWorld(16, 16)
+		local dagger = Vars.content:unit("dagger")
+		-- in each other, so the length the cap leaves reaches them all
+		for i = 0, 3 do
+			bullets.addUnit(dagger, Team.crux, 60 + i, 40, 0, 12, 1000)
+		end
+		Groups.unit:updatePhysics()
+		bullets.updateTeams()
+		local type_: any = BulletType.new(2, 10)
+		type_.pierce = true
+		type_:init()
+		local function heard(cap: number?, damage: number): { number }
+			local b = type_:create(nil, Team.sharded, 8, 40, 0)
+			b.damage = damage
+			bullets.takeLog()
+			Damage.collideLine(b, Team.sharded, 8, 40, 0, 100, false, true, cap)
+			local out = {}
+			for _, row in bullets.takeLog() do
+				if row[1] == "heard" then
+					table.insert(out, row[2])
+				end
+			end
+			return out
+		end
+		assert.equal(heard(2, 10), { 0, 1 })
+		assert.equal(heard(1, 0.5), { 0 })
+		for _, cap in { 0, -1 } do
+			assert.equal(#heard(cap, 10), 4)
+		end
+		assert.equal(#heard(nil, 10), 4)
+		assert.equal(#heard(3, 0), 0)
 	end),
 
 	["damage to tiles reaches no further than a hundred of them"] = bullets.headless(function()
