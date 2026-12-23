@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
 
 -- The ducts' sorter and router in one: unconfigured it sends what it takes to the
 -- sides in turn; configured with an item, that item goes straight.
@@ -8,9 +8,6 @@
 -- The translation: Item.class, the config key, is the Item module (Block's header),
 -- and the handlers are upstream's assignments to the building's sortItem, live on
 -- anything holding that field, as LightBlock's are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: buildConfiguration (ItemSelection).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -18,6 +15,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Item = require("../../../type/Item")
+local ItemSelection = require("../ItemSelection")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -30,10 +28,6 @@ local DuctRouter = setmetatable({}, Block)
 DuctRouter.__index = DuctRouter
 
 export type DuctRouter = any
-
-local function notPorted(what: string): never
-	error(`DuctRouter: not yet ported ({what})`, 3)
-end
 
 function DuctRouter.construct(self: DuctRouter, name: string)
 	Block.construct(self, name)
@@ -150,8 +144,13 @@ function DuctRouterBuild.updateTile(self: any)
 	end
 end
 
-function DuctRouterBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function DuctRouterBuild.buildConfiguration(self: any, table: any)
+	local block = self.block
+	ItemSelection.buildTable(block, table, Vars.content:items(), function(): any
+		return self.sortItem
+	end, function(value: any)
+		self:configure(value)
+	end)
 end
 
 function DuctRouterBuild.configured(self: any, player: any, value: any)
@@ -159,7 +158,8 @@ function DuctRouterBuild.configured(self: any, player: any, value: any)
 
 	if not Vars.headless then
 		self:recache()
-		-- renderer.minimap.update(tile) is the view's.
+		local renderer: any = Vars.renderer
+		renderer.minimap:update(self.tile)
 	end
 end
 

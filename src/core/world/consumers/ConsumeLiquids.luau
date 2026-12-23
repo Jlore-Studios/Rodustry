@@ -1,16 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/consumers/ConsumeLiquids.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: build waits for the UI tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update(build) is updateBuilding.
 
 -- A consumer of a fixed set of liquid stacks, each at its own rate.
 --
 -- The translation: liquids (a LiquidStack[]) is a Luau array, and update(build) is updateBuilding, as
--- Consume's is. Not yet ported, erroring "not yet ported": build(build, table) (the UI tables).
+-- Consume's is.
 local Consume = require("./Consume")
 local LiquidStack = require("../../type/LiquidStack")
 local Num = require("../../java/Num")
+local ReqImage = require("../../ui/ReqImage") :: any
 local Stat = require("../meta/Stat")
 local StatValues = require("../meta/StatValues")
+local Vars = require("../../Vars")
 
 local f32 = Num.f32
 
@@ -18,10 +20,6 @@ local ConsumeLiquids = setmetatable({}, Consume)
 ConsumeLiquids.__index = ConsumeLiquids
 
 export type ConsumeLiquids = any
-
-local function notPorted(what: string): never
-	error(`ConsumeLiquids: not yet ported ({what})`, 3)
-end
 
 -- new(liquids) is the public form; new() is Java's protected ConsumeLiquids(), which the content dump's
 -- instances take before their fields are set.
@@ -45,8 +43,23 @@ function ConsumeLiquids.apply(self: ConsumeLiquids, block: any)
 	end
 end
 
-function ConsumeLiquids.build(_self: ConsumeLiquids, _build: any, _table: any)
-	notPorted("UI")
+function ConsumeLiquids.build(self: ConsumeLiquids, build: any, table_: any)
+	table_
+		:tableCons(function(c: any)
+			local i = 0
+			for _, stack in self.liquids do
+				c:add(ReqImage.new(stack.liquid.uiIcon, function(): boolean
+					return build.liquids:get(stack.liquid) > 0
+				end))
+					:size(Vars.iconMed)
+					:padRight(8)
+				i += 1
+				if i % 4 == 0 then
+					c:row()
+				end
+			end
+		end)
+		:left()
 end
 
 function ConsumeLiquids.updateBuilding(self: ConsumeLiquids, build: any)

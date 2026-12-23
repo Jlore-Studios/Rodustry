@@ -58,9 +58,6 @@ end
 -- What the port still lacks, each in a file of the lane named: a content (or "*"), and the start of its problem. Any
 -- other difference fails, and one that lands is compared from then on, so its line here can go whenever a lane sees it.
 local WAITS: { { string } } = {
-	-- distribution
-	{ "block", "junction", "itemCapacity: Junction: not yet ported (UI)" },
-	{ "block", "mass-driver", "reload: MassDriver: not yet ported (UI)" },
 	-- production: Pump.setStats rounds its product once where Java rounds each step.
 	{ "block", "impulse-pump", "output shows" },
 }

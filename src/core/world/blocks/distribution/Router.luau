@@ -1,13 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Router.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; the proxy unit waits for the units.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
 
 -- One item in, one item out to a neighbour in turn, at most one held and one every
 -- speed ticks at full rate. Its building carries a proxy unit a player can aim
 -- (upstream's ControlBlock, beside this module's own).
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The proxy unit: unit() makes a BlockUnitUnit, which comes with the units.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")

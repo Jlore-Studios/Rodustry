@@ -37,6 +37,10 @@
 --     "points"       ParticleRenderer's dots, whose header says what is in vertices.
 --     "clear"        fills what is drawn into, the screen or a buffer, with the color clear: a logic display's.
 --     "lightBegin", "lightEnd"  LightRenderer's.
+--     "mesh"         a mesh in 3D space (src/core/arc/graphics/Mesh says what it holds): the planets are drawn with these.
+--     "gl"           what OpenGL does from here on: a viewport, and for meshes depth, blending and a texture
+--                    (src/core/arc/graphics/Gl).
+--     "bloomBegin", "bloomPause", "bloomEnd"  the scene between them glows (src/core/arc/graphics/g2d/Bloom).
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
 -- a host reads every frame's list, and calls begin() for the next as soon as it has read one.

@@ -4,6 +4,7 @@
 -- saw upstream's buildings draw, and what placing one of the blocks shows. Draws the same on the port's buildings and
 -- compares the lists (tests/drawn.luau).
 local Block: any = require("../src/core/world/Block")
+local BaseDrawable: any = require("../src/core/arc/scene/style/BaseDrawable")
 local Blocks: any = require("../src/core/content/Blocks")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
 local Camera: any = require("../src/core/arc/graphics/Camera")
@@ -17,6 +18,7 @@ local InputHandler: any = require("../src/core/input/InputHandler")
 local Layer = require("../src/core/graphics/Layer")
 local Lines = require("../src/core/arc/graphics/g2d/Lines")
 local Liquid = require("../src/core/type/Liquid")
+local MirrorFilter = require("../src/core/maps/filters/MirrorFilter")
 local Num = require("../src/core/java/Num")
 local QuadTree: any = require("../src/core/arc/math/geom/QuadTree")
 local Rect: any = require("../src/core/arc/math/geom/Rect")
@@ -66,9 +68,11 @@ function distributiondraws.load(extra: any)
 			load(block)
 		end
 	end
-	load(extra)
-	-- It has no sprites of its own.
-	extra.bottomRegion, extra.topRegion = atlas:find("duct-router"), atlas:find("duct-router-top")
+	if extra ~= nil then
+		load(extra)
+		-- It has no sprites of its own.
+		extra.bottomRegion, extra.topRegion = atlas:find("duct-router"), atlas:find("duct-router-top")
+	end
 	Core.atlas = saved
 end
 
@@ -206,6 +210,44 @@ function distributiondraws.run(op: any)
 			selected[1] = if entry[7] then Vars.world:build(entry[5], entry[6]) else nil
 			compare(list, `{name} placed at {x}, {y}, {rotation}`, entry[8], function()
 				Vars.content:block(name):drawPlace(x, y, rotation, true)
+			end)
+		end
+	end)
+end
+
+-- What MirrorFilter's guides draw (mirrorguides.json), and the rectangle each preview's map takes.
+function distributiondraws.guides(cases: { any }, float: (number) -> number)
+	viewed(function(list: any)
+		for i, case in cases do
+			local filter = MirrorFilter.new()
+			filter.angle, filter.axisX, filter.axisY = case.angle, float(case.axis[1]), float(case.axis[2])
+			-- An Image, as far as the guide asks.
+			local drawable = BaseDrawable.new()
+			drawable:setMinWidth(float(case.min[1]))
+			drawable:setMinHeight(float(case.min[2]))
+			local image = {
+				x = float(case.image[1]),
+				y = float(case.image[2]),
+				getWidth = function(_self: any): number
+					return float(case.image[3])
+				end,
+				getHeight = function(_self: any): number
+					return float(case.image[4])
+				end,
+				getDrawable = function(_self: any): any
+					return drawable
+				end,
+			}
+			local rect = Rect.new()
+			MirrorFilter.getDrawRect(image, rect)
+			check.equal({ rect.x, rect.y, rect.width, rect.height }, {
+				float(case.rect[1]),
+				float(case.rect[2]),
+				float(case.rect[3]),
+				float(case.rect[4]),
+			}, `rectangle {i}`)
+			compare(list, `guide {i}`, case.drawn, function()
+				filter:draw(image)
 			end)
 		end
 	end)
