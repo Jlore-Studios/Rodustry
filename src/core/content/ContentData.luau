@@ -1355,6 +1355,8 @@ local function resolveRef(ref: string): any
 	return found
 end
 
+local PATTERNS = "mindustry.entities.pattern."
+
 local FLOATS = { NaN = 0 / 0, Infinity = math.huge, ["-Infinity"] = -math.huge }
 
 local decode: (value: any, current: any, path: string, seen: { [string]: any }) -> any
@@ -1533,6 +1535,16 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 				fill(current, value, path, seen)
 				return current
 			end
+		elseif
+			string.find(value["$class"], PATTERNS, 1, true) == 1
+			or value["$extends"] ~= nil and string.find(value["$extends"], PATTERNS, 1, true) == 1
+		then
+			-- A shoot pattern, which nothing adopts later: a turret's constructor makes a plain ShootPattern, which must
+			-- not keep its class when upstream's block has another.
+			local class = ContentData.module(value["$class"]) or ContentData.module(value["$extends"])
+			local pattern = if type(current) == "table" and getmetatable(current) == class then current else class.new()
+			fill(pattern, value, path, seen)
+			return pattern
 		elseif type(current) == "table" and getmetatable(current) ~= nil and not ContentData.isStandIn(current) then
 			fill(current, value, path, seen)
 			return current
