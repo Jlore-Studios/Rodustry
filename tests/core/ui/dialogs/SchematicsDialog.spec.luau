@@ -13,8 +13,10 @@ local Button = require("../../../../src/core/arc/scene/ui/Button")
 local ClickListener = require("../../../../src/core/arc/scene/event/ClickListener")
 local ContentType = require("../../../../src/core/ctype/ContentType")
 local Core = require("../../../../src/core/arc/Core") :: any
+local Dialog = require("../../../../src/core/arc/scene/ui/Dialog")
 local Fi = require("../../../../src/core/arc/files/Fi")
 local FileSystem = require("../../../../src/core/java/FileSystem")
+local Fonts = require("../../../../src/core/ui/Fonts")
 local Icon = require("../../../../src/core/gen/Icon") :: any
 local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
 local InputEvent = require("../../../../src/core/arc/scene/event/InputEvent")
@@ -26,6 +28,7 @@ local Obj = require("../../../../src/core/java/Obj")
 local Schematic = require("../../../../src/core/game/Schematic") :: any
 local Schematics = require("../../../../src/core/game/Schematics") :: any
 local SchematicsDialog = require("../../../../src/core/ui/dialogs/SchematicsDialog")
+local ScrollPane = require("../../../../src/core/arc/scene/ui/ScrollPane")
 local Seq = require("../../../../src/core/arc/struct/Seq")
 local StringMap = require("../../../../src/core/arc/struct/StringMap")
 local TextField = require("../../../../src/core/arc/scene/ui/TextField")
@@ -173,6 +176,11 @@ return keep({}, {
 		local had = { Vars.schematics, Vars.defaultContentIcons, Vars.schematicDirectory }
 		local names = {}
 		local ok, thrown = pcall(savedialogs.play, "schematics", function()
+			-- a field keeps only what its font has
+			local def = Fonts.def:getData()
+			for _, ch in { string.byte("ABC-[", 1, -1) } do
+				def:setGlyph(ch, def:getGlyph(string.byte("b")))
+			end
 			local page = Core.atlas:find("a").texture
 			Core.assets = {
 				setLoader = function() end,
@@ -288,6 +296,11 @@ return keep({}, {
 				end
 				table.clear(pictures)
 			end,
+			empty = function()
+				Vars.schematics:all():clear()
+				Core.settings:putJson("schematic-tags", "java.lang.String", Seq.new())
+				dialogs.all[1] = SchematicsDialog.new()
+			end,
 			core = function(v: number)
 				core = if v < 0 then nil else cores[v + 1]
 			end,
@@ -326,6 +339,18 @@ return keep({}, {
 			end,
 			away = function()
 				scenes.pointer.x, scenes.pointer.y = 0, 0
+			end,
+			hidden = function()
+				for i = 0, screens.count() - 1 do
+					local e = screens.element(i)
+					if Obj.instanceOf(e, ScrollPane) then
+						tell(`{e.disableX},{e.disableY}`)
+					elseif Obj.instanceOf(e, Label) then
+						tell(if e.wrap then "w" else "-")
+					elseif Obj.instanceOf(e, Dialog) then
+						tell(tostring(e.fillParent))
+					end
+				end
 			end,
 			focus = function(v: number)
 				Core.scene:setKeyboardFocus(if v < 0 then nil else dialogs.nth(TextField, v))
