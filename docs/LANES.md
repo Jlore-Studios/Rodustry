@@ -36,32 +36,27 @@ Paths are under `core/src/mindustry` upstream and `src/core` here. "blocks" is `
 
 ## Who has what now (2026-12-23)
 
-Where this list differs from the table above, this list wins.
+Where this list differs from the table above, this list wins. Every file is ported, so most lanes play the game
+(`tools/play`), fix what is wrong, and add a test for each fault.
 
 | Lane | Now |
 |---|---|
-| `world` | A second reading, next to the Java, of `editor` and `graphics`; bugs that others find in its folders |
-| `production` | A second reading, next to the Java, of `logic` and `ctype` |
-| `saves` | A second reading, next to the Java, of `world/blocks/{distribution,storage,power,logic,sandbox,environment}` and `world/{meta,modules,consumers,draw}`; bugs in saves |
-| `entities` | M17 for bullets, statuses and `Groups`, with `maps` |
-| `distribution` | A second reading, next to the Java, of `world/blocks/{production,heat,liquid,units}` |
-| `maps` | M17 for `src/core/entities` and the parts of `src/core/arc` under it: units, weapons, bullets, collisions, quadtrees |
-| `liquids` | M17 for the client's frame: `src/core/graphics` and what blocks and units draw (`lune run tools/frame`); `core/Control` takes `DesktopInput` and `MobileInput` |
-| `mod` | Content packs on `src/api`, `ModListing`, `GenericModTest` |
-| `pathfinding` | M17 for `src/core/ai` and the path threads |
-| `view` | A second reading, next to the Java, of `arc/scene` and `arc/graphics`; then the client's world on Roblox (M16) as before |
-| `arc` | A second reading, next to the Java, of `arc/{struct,math,util,files}` |
-| `ui` | The client's launcher, screens and input on Roblox (M16): the rest of `roblox/client` |
-| `systems` | A second reading, next to the Java, of `io`, `core` and `async` |
-| `power` | A second reading, next to the Java, of `entities` itself and `entities/{bullet,effect,part,pattern,units}` |
-| `ai` | M17 for `mindustry/input` |
-| `units` | A second reading, next to the Java, of `world/blocks/{payloads,campaign}` and `input` |
-| `defense` | `EditorWaves.spec` in a full run, mutation checks of the last three dialogs, then M17 for `BlockIndexer` and `Teams` |
-| `game` | `LaunchLoadoutDialog`, the last partial file; then the campaign played through, on `src/api` |
-| `bullets` | The server side of M16: `roblox/server`, `roblox/shared`, `demo.project.json`; now a full place of 30 players over several rounds: time, bytes and memory |
-| `payloads` | A second reading, next to the Java, of `world/blocks/defense` with its turrets |
-| `bench` | M17: `bench/` with its scenarios and baseline, then `BuildingComp`, `core/World`, and what crosses every folder, such as `--!native` |
-| `api` | Snapshots, presets, schematics, appearance (M15) |
+| `liquids` | Repeating textures: weather, clouds and the schematics' background |
+| `production` | Plays Erekir; the longest stretch without a pause while a sector loads |
+| `entities` | How units, their weapons, abilities, deaths and effects look |
+| `power` | Plays with power, light and research, and the Serpulo campaign |
+| `defense` | Plays every turret, waves, and the core lost |
+| `maps` | Plays custom games: every map, the rules, Map Info in the editor |
+| `world` | Plays on a phone's screen, with fingers |
+| `bullets` | Several players in one place, in every mode; a team's plans |
+| `view` | The editor's buildings and the menu as images; seams between sectors |
+| `ui` | The menus at a phone's size; the icons' shadows |
+| `api` | Appearance: a skin and a name's style, which the renderer reads (docs/API.md, "To come") |
+| `arc` | The old open problems (docs/HISTORY.md, at its end), then a second reading, next to the Java, of `arc/{struct,math,util,files}` |
+| `bench` | M17: the server's tick, and what clients cost |
+| `pathfinding` | Mutation checks of `ai` |
+| `game`, `units`, `systems`, `saves`, `payloads`, `mod`, `ai` | Done; bugs that others find in their folders |
+| `distribution` | Closed: its work is on `main` |
 
 - **A pull request that is joined on a train is done:** leave it. Merging `main` or the train into it, or pushing to it
   again, only makes the checks of the train wait. What you find later goes on a new branch from the newest train.
@@ -120,7 +115,7 @@ stacked on another stays valid.
 
 All lanes share one account's limits.
 
-- Read long files by section. In `HANDOFF.md` (over 1,200 lines), search for your folders and read those parts.
+- Read long files by section. In `docs/HISTORY.md` (over 1,200 lines), search for your folders and read those parts.
 - Work alone by default. Use a subagent only for a part big enough to be its own slice, and at most two at once.
 - Never start a command with a long `sleep`, and never run one that can wait for input: several sessions went silent
   for an hour or more on one. Run long tests in the background and read their output.
