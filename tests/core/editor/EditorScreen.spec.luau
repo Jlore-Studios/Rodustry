@@ -23,6 +23,7 @@ local GameState = require("../../../src/core/core/GameState") :: any
 local Groups = require("../../../src/core/gen/Groups") :: any
 local ImageButton = require("../../../src/core/arc/scene/ui/ImageButton")
 local Input = require("../../../src/core/arc/Input")
+local InputListener = require("../../../src/core/arc/scene/event/InputListener")
 local Items = require("../../../src/core/content/Items") :: any
 local JsonIO = require("../../../src/core/io/JsonIO")
 local KeyCode = require("../../../src/core/arc/input/KeyCode")
@@ -204,7 +205,7 @@ local function works()
 	rules.disableUnitCap = true
 	rules.planet = Planets.serpulo
 	Items.beryllium.shownPlanets:add(Planets.erekir)
-	Time.time = 0
+	Time.setInternalTime(0)
 	Vars.state.teams:registerCore(world:tile(7, 4).build)
 	Vars.state.rules.teams:get(sharded).fillItems = true
 	Time.run(5, function()
@@ -428,6 +429,13 @@ local function screenSteps(): { [string]: (number) -> () }
 		worked = worked,
 		scroll = function(v)
 			Core.scene:setScrollFocus(if v == 0 then screen.paneField else screen:getView())
+		end,
+		gone = function()
+			for _, listener in screen.paneField:getListeners() do
+				if Obj.instanceOf(listener, InputListener) then
+					listener:exit(nil, 0, 0, -1, nil)
+				end
+			end
 		end,
 		keyboard = function()
 			Core.scene:setKeyboardFocus(nil)
@@ -666,7 +674,7 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 	local phase, coolant = force.itemConsumer, force.coolantConsumer
 	force.itemConsumer, force.coolantConsumer = nil, nil
 	local settings, camera, logger, hasProp = Core.settings, Core.camera, Log.logger, OS.hasProp
-	local time, delta = Time.time, Time.delta
+	local time, internal, delta = Time.time, Time.getInternalTime(), Time.delta
 	local seed0, seed1 = { Mathf.rand:getState(0) }, { Mathf.rand:getState(1) }
 	local modes = {}
 	for _, tool in EditorTool.all do
@@ -728,6 +736,7 @@ local function play(name: string, before: (() -> ())?, after: (() -> ())?)
 		Vars[key] = vars[key]
 	end
 	Core.settings, Core.camera, Log.logger, OS.hasProp = settings, camera, logger, hasProp
+	Time.setInternalTime(internal)
 	Time.time, Time.delta = time, delta
 	if not ok then
 		error(e, 0)
@@ -742,7 +751,11 @@ return keep({ Core, Vars, Version }, {
 		play("tools")
 	end,
 	["the blocks are listed, looked for and configured as in Java"] = function()
-		play("blocks")
+		play("blocks", nil, function()
+			-- what the list does as it's dragged and left alone
+			local pane = screen.paneField
+			assert.equal({ pane.fadeScrollBars, pane.overscrollX, pane.overscrollY }, { false, true, false })
+		end)
 	end,
 	["the keys do what they do in Java"] = function()
 		play("keys")

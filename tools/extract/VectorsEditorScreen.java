@@ -358,7 +358,7 @@ public class VectorsEditorScreen{
         Vars.state.rules.disableUnitCap = true;
         Vars.state.rules.planet = Planets.serpulo;
         Items.beryllium.shownPlanets.add(Planets.erekir);
-        Time.time = 0f;
+        Time.setInternalTime(0);
         Vars.state.teams.registerCore((mindustry.world.blocks.storage.CoreBlock.CoreBuild)world.tile(7, 4).build);
         Vars.state.rules.teams.get(Team.sharded).fillItems = true;
         Time.run(5f, () -> told.append("ran "));
@@ -418,7 +418,7 @@ public class VectorsEditorScreen{
             repeat(0, 5, i -> new Object[]{"write", i, "act", 0.1, "draw", 0}), "write", 0, "rebuild", 0, "act", 0.1,
             repeat(0, 6, i -> new Object[]{"block", i, "act", 0.1, "draw", 0, "act", 0.5, "draw", 0, "icon", 1000, "act", 0.1}),
             // the wheel goes back to the map once the mouse leaves the list
-            "x", 700, "y", 200, "act", 0.1, "state", 0, "scroll", 0, "state", 0, "x", 400, "act", 0.1, "state", 0, "scroll", 1, "x", 700, "act", 0.1, "x", 400, "act", 0.1, "state", 0);
+            "scroll", 0, "state", 0, "gone", 0, "state", 0, "gone", 0, "state", 0);
     }
 
     static Case keys(){
@@ -559,6 +559,10 @@ public class VectorsEditorScreen{
 
     static final Case with(Case c){
         c.ops.put("scroll", v -> Core.scene.setScrollFocus(v == 0 ? (Element)of(screen, "pane") : screen.getView()));
+        // a mouse hovers over nothing without a window, so the pane is told that it's gone
+        c.ops.put("gone", v -> {
+            for(var listener : ((Element)of(screen, "pane")).getListeners()) if(listener instanceof arc.scene.event.InputListener input) input.exit(null, 0f, 0f, -1, null);
+        });
         c.ops.put("keyboard", v -> Core.scene.setKeyboardFocus(null));
         return c;
     }
@@ -577,7 +581,7 @@ public class VectorsEditorScreen{
         Control control = Vars.control;
         Player player = Vars.player;
         Renderer renderer = Vars.renderer;
-        float time = Time.time;
+        double time = Time.getInternalTime();
         java.util.concurrent.ExecutorService executor = Vars.mainExecutor;
         Runnable undressed = VectorsEditorGenerate.dressed();
         dir = Fi.tempDirectory("rodustry");
@@ -618,7 +622,7 @@ public class VectorsEditorScreen{
         });
         Groups.clear();
         undressed.run();
-        Time.time = time;
+        Time.setInternalTime(time);
         Items.beryllium.shownPlanets.remove(Planets.erekir);
         Vars.world = world;
         Vars.maps = maps;
