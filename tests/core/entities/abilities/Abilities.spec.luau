@@ -72,15 +72,11 @@ return keep({ Vars }, {
 		assert.equal(copy.data, 7, "the fields are copied")
 		copy.data = 8
 		assert.equal(ability.data, 7, "shallow, under the same class")
-		assert.errors(function()
-			ability:addStats(nil)
-		end, "not yet ported (stats)")
+		-- What it tells a table is UnitStats.spec's.
+		assert.equal(ability:getBundle(), "ability.")
 		assert.errors(function()
 			ability:displayTable(nil)
-		end, "not yet ported (stats)")
-		assert.errors(function()
-			ability:localized()
-		end, "not yet ported (the bundle)")
+		end, "not yet ported (Styles)")
 	end,
 
 	["EmptyDataAbility is an ability with nothing of its own"] = function()
@@ -340,16 +336,23 @@ return keep({ Vars }, {
 		}
 		local arc = ShieldArcAbility.new()
 		arc.data = 1
+		local lightning = MoveLightningAbility.new()
+		lightning.chance = 1
+		lightning.shootEffect = { at = function() end }
 		local bullet = MoveLightningAbility.new()
 		bullet.chance = 1
 		bullet.length = 0
-		bullet.shootEffect = { at = function() end }
+		bullet.shootEffect = lightning.shootEffect
 		bullet.bullet = BulletType.new(1, 1)
-		Time.delta = delta
-		-- the bullets lane's: the ability shoots its bullet
+		-- the bullets lane's: the ability shoots its bullet, or its lightning's, one for each two of its length
 		Groups.clear()
 		bullet:update(unit)
 		assert.equal(Groups.bullet:size(), 1)
+		Groups.clear()
+		lightning.length = 7
+		lightning:update(unit)
+		assert.equal(Groups.bullet:size(), 3)
+		Time.delta = delta
 		Groups.clear()
 		Vars.world = world
 		assert.errors(function()

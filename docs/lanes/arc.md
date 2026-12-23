@@ -1,7 +1,7 @@
 # Lane: arc
 
-See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `VectorsArcScene.java` for `scene` and
-`VectorsArcLayout.java` for its tables.
+See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
+`VectorsArcLayout.java` for its tables and `VectorsArcFont.java` for fonts.
 
 ## Done
 
@@ -21,6 +21,7 @@ See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, and `Vector
 - **arc-07, actions and drawables.** All of `scene/actions`, and `scene/style`.
 - **arc-08, layout.** All of `scene/ui/layout`, `Group.fill` and `Scene.table`. `Table`'s methods that make a widget
   (`label`, `button`, `image`, `pane`, `field`), and `Cell`'s for one, error until it's ported.
+- **arc-09, fonts.** `Font`, `FontCache` and `GlyphLayout`. A `Font` that loads its own image errors until `Texture` can.
 
 Decisions other lanes meet:
 
@@ -74,25 +75,31 @@ Decisions other lanes meet:
     must require a widget inside the method that makes it, since the widget extends `Table`.
   - A style is kept by its class table: `Core.scene:getStyle(Label.LabelStyle)`.
   - A touch's y goes up from the bottom of the screen, as everywhere in Arc.
+- **Fonts.** `Font.new(data, regions, integer)` or `Font.new(fontFile, region, flip)`, with `Font.FontData.new(fontFile, flip)`
+  read from a BMFont text file. A char is its number, `data:getGlyph(string.byte("x"))`, and a text's indices count UTF-16
+  units. `GlyphLayout.new(font, text)` measures with no screen. `Font.draw`, `FontCache.addText` and `GlyphLayout.setText`
+  are each one method for all of Java's overloads. A font whose `FontData` a host fills itself (from Roblox's own fonts,
+  say) needs `setGlyph`, the fields `lineHeight`, `capHeight`, `ascent`, `descent` and `down`, and one region.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. `arc/graphics`' `Pixmap`, `PixmapIO`, `PixmapPacker`, `Font`, `FontCache` and `GlyphLayout`, which view left to this
-   lane (nobody had started them). Then the loaders that wait for them, and `PixmapTest`.
+1. When view-07 lands (`lane/view-07-pixmaps` has `Pixmap`, `PixmapIO`, `Pixmaps`, `PixmapPacker`, `PixmapRegion` and a
+   `Texture` with pixels): `Font`'s images from files, `FontLoader`, `PixmapLoader`, `TextureAtlasLoader`, `AssetManager`'s
+   default loaders, `Graphics.newCursor`, and `PixmapTest`.
 2. The ui lane has `scene/ui`'s widgets, `utils/Elem` and `Selection`. As each lands, it fills in what `Table` and `Cell`
    call not yet ported.
-3. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for
-   `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
+3. Leftovers: `Strings`' capital sigma, an exact `parseFloat` for `Jval`, a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
 
 ## Needs
 
-- `Pixmap` (view), for `Graphics.newCursor` and `PixmapLoader`, and `PixmapIO`, for `Fi.writePng`.
-- `TextureAtlasData` and `Font` (view), for `TextureAtlasLoader` and `FontLoader`. Until then a host sets its own loaders.
+- `lane/view-07-pixmaps` (view) in main, for everything in Next 1.
 
 ## Open problems
 
+- git ignores what `.git/info/exclude` lists: a line `upstream` there hides `data/upstream/` too, and new vectors stay
+  uncommitted. Check `git ls-files data/upstream/vectors` for them before a push.
 - `ConstructBlock` (blocks) still errors on `Time.millis`, which there now is. `Host.frame` (api) can run
   `Core.app`'s posted tasks, which it calls not yet ported.
 - These can now use `Core.graphics`, which they call not yet ported: `EntityGroup.fixedUpdate` and `Logic`'s `state.tick`.

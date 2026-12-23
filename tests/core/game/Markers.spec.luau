@@ -379,12 +379,6 @@ return {
 			assert.errors(function()
 				MapObjectives.LightMarker.new(0, 0, Color.white):drawLight(1)
 			end, "not yet ported (renderer.lights)")
-			assert.errors(function()
-				MapMarkers.new():write(nil)
-			end, "not yet ported (JsonIO)")
-			assert.errors(function()
-				MapMarkers.new():read(nil)
-			end, "not yet ported (JsonIO)")
 		end)
 	end,
 

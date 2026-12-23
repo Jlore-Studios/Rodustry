@@ -478,7 +478,8 @@ public class VectorsGameWorld{
             state.rules.winWave = c * 4;
             state.wave = 5 + c;
             Seq<Block> kinds = Seq.with(Blocks.stone, Blocks.sand);
-            for(var entry : Planets.serpulo.sectorCaptureReplacements) if(c != 4) kinds.add(entry.key);
+            // By id: the map's own order is that of its blocks' identity hashes, another one in every process.
+            if(c != 4) kinds.addAll(Planets.serpulo.sectorCaptureReplacements.keys().toSeq().sort(b -> b.id));
             world.loadGenerator(width, height, tiles -> {
                 tiles.fill();
                 for(Tile tile : tiles) tile.setFloor(kinds.random(rand).asFloor());

@@ -952,7 +952,8 @@ function Table.computeSize(self: Table)
 			local last = c.column + c.colspanField
 			local expands = false
 			for ii = column, last do
-				if expandWidth[ii] ~= 0 then
+				-- A colspan past the columns is an error, as Java's index is.
+				if item(expandWidth, ii - 1) ~= 0 then
 					expands = true
 					break
 				end

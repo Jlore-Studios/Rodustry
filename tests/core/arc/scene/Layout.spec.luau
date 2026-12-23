@@ -18,9 +18,11 @@ local Core = require("../../../../src/core/arc/Core")
 local Draw = require("../../../../src/core/arc/graphics/g2d/Draw")
 local Element = require("../../../../src/core/arc/scene/Element")
 local Group = require("../../../../src/core/arc/scene/Group")
+local Mat = require("../../../../src/core/arc/math/Mat")
 local Num = require("../../../../src/core/java/Num")
 local Scene = require("../../../../src/core/arc/scene/Scene")
 local Scl = require("../../../../src/core/arc/scene/ui/layout/Scl")
+local ScissorStack = require("../../../../src/core/arc/graphics/g2d/ScissorStack")
 local Stack = require("../../../../src/core/arc/scene/ui/layout/Stack")
 local Table = require("../../../../src/core/arc/scene/ui/layout/Table")
 local Touchable = require("../../../../src/core/arc/scene/event/Touchable")
@@ -100,7 +102,14 @@ function Leaf.layout(self: any)
 end
 function Leaf.draw(self: any)
 	Element.draw(self)
-	tell("draw", id(self), bits(self.x, self.y, self.parentAlpha))
+	-- It refuses an empty stack.
+	local clipped, clip = pcall(ScissorStack.peek)
+	local trans = Draw.trans().val
+	local at = bits(self.x, self.y, self.parentAlpha, trans[Mat.M02 + 1], trans[Mat.M12 + 1])
+	if clipped then
+		at ..= " in " .. bits(clip.x, clip.y, clip.width, clip.height)
+	end
+	tell("draw", id(self), at)
 end
 function Leaf.isDisabled(self: any): boolean
 	return self.disabled
@@ -332,7 +341,16 @@ function ops.remove(o)
 	return o.e:remove()
 end
 function ops.getRow(o)
-	return o.e:getRow(f32(o.a[1] * 3))
+	local rows = {}
+	for i = 0, 11 do
+		rows[i + 1] = o.e:getRow(f32(f32(o.a[1] / 3) + i * 17))
+	end
+	return table.concat(rows, " ")
+end
+function ops.resize(o)
+	o.e.sizes = leaf(o, 0).sizes
+	o.e:invalidateHierarchy()
+	return ""
 end
 function ops.counts(o)
 	return `{o.e:getRows()} {o.e:getColumns()}`
@@ -360,7 +378,54 @@ function ops.sizes(o)
 		e:getMaxHeight()
 	)
 end
-for _, name in { "clearChildren", "reset", "pack", "validate", "invalidate", "invalidateHierarchy" } do
+function ops.reset(o)
+	if o.k < 6 then
+		o.e:align(ALIGNS[o.m + 1]):margin(o.a[5])
+	end
+	o.e:reset()
+	return ""
+end
+function ops.swapBack(o)
+	o.e:validate()
+	local old = o.e:getBackground()
+	if old == nil then
+		return ""
+	end
+	local new = Back.new()
+	local left, right, top, bottom = old:getLeftWidth(), old:getRightWidth(), old:getTopHeight(), old:getBottomHeight()
+	if o.k < 5 then
+		left, right = right, left
+	else
+		top, bottom = bottom, top
+	end
+	new:setLeftWidth(left)
+	new:setRightWidth(right)
+	new:setTopHeight(top)
+	new:setBottomHeight(bottom)
+	new:setMinWidth(old:getMinWidth())
+	new:setMinHeight(old:getMinHeight())
+	o.e:setBackground(new)
+	return ""
+end
+function ops.alpha(o)
+	o.e.color.a = f32(o.a[1] / 100)
+	return ""
+end
+function ops.grid(o)
+	local t, a, k, m = o.e, o.a, o.k, o.m
+	for i = 0, 8 do
+		local c = t:add(leaf(o, i % 4)):expand((i * k + m) % 4, (i + k * m) % 4)
+		if i % 2 == 0 then
+			c:pad(f32(a[5] / 20)):fill(f32(a[1] / 90), f32(a[2] / 90))
+		end
+		cellId(c)
+		if i % 3 == 2 then
+			t:row()
+		end
+	end
+	return ""
+end
+for _, name in { "clearChildren", "pack", "validate", "invalidate", "invalidateHierarchy" } do
 	ops[name] = function(o)
 		o.e[name](o.e)
 		return ""
@@ -383,7 +448,21 @@ function ops.setFillParent(o)
 	return ""
 end
 function ops.hit(o)
-	return id(o.e:hit(o.a[1], o.a[2], o.k < 5))
+	local e, x, y = o.e, o.a[1], o.a[2]
+	local points = {
+		{ x, y },
+		{ 0, y },
+		{ x, 0 },
+		{ f32(-x / 9), y },
+		{ x, f32(-y / 9) },
+		{ e:getWidth(), y },
+		{ x, e:getHeight() },
+	}
+	local hits = {}
+	for i, point in points do
+		hits[i] = tostring(id(e:hit(point[1], point[2], o.k < 5)))
+	end
+	return table.concat(hits, " ")
 end
 function ops.sceneHit(o)
 	return id(Core.scene:hit(f32(o.a[1] * 6), f32(o.a[2] * 5), o.k < 5))
@@ -804,7 +883,7 @@ local function replay(script: any, number: number)
 				return if isElement then ops[op](o) else cellOp(op, o)
 			end
 			if want == "out of bounds" then
-				assert.errors(run, "")
+				assert.errors(run, nil, where)
 				return
 			end
 			local got: any

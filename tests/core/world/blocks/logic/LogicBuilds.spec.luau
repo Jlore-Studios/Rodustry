@@ -4,6 +4,7 @@
 -- worlds of processors, memory, messages, displays, switches and canvases, changed a step at a time, with all that each
 -- building holds after every step, and the bytes it saves.
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local json = require("../../../../../tools/json")
 local Building: any = require("../../../../../src/core/entities/Building")
 local ByteArrayInputStream = require("../../../../../src/core/java/ByteArrayInputStream")
@@ -472,4 +473,4 @@ for name, case in cases do
 	end
 end
 
-return cases
+return keep({}, cases)
