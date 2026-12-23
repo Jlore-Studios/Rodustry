@@ -453,6 +453,8 @@ return keep({ Core, Vars, Time }, {
 			background = background,
 		})
 		set.params.viewW, set.params.viewH, set.params.drawUi = WIDTH, WIDTH, false
+		-- Another planet with an atmosphere, over it.
+		Planets.erekir.position:set(Planets.serpulo.position):add(0, 2, 0)
 		local list = set.list
 		-- Renderer.drawBackground's: the planet is drawn into it once.
 		local function frame(): any
@@ -495,7 +497,18 @@ return keep({ Core, Vars, Time }, {
 		end
 		assert.truthy(count_() > first, `{first} meshes, then {count_()}`)
 		-- The planet is in the middle, and so is its air.
-		local label = background.holder:FindFirstChildOfClass("ImageLabel")
+		local labels = {}
+		for _, child in background.holder:GetChildren() do
+			if child:IsA("ImageLabel") then
+				table.insert(labels, child)
+			end
+		end
+		table.sort(labels, function(a, b): boolean
+			return a.Position.Y.Scale > b.Position.Y.Scale
+		end)
+		assert.equal(#labels, 2)
+		assert.truthy(labels[2].Position.Y.Scale + labels[2].Size.Y.Scale / 2 < 0.4)
+		local label = labels[1]
 		assert.near(label.Position.X.Scale + label.Size.X.Scale / 2, 0.5, 1e-3)
 		assert.near(label.Position.Y.Scale + label.Size.Y.Scale / 2, 0.5, 1e-3)
 		assert.near(label.Size.X.Scale, label.Size.Y.Scale, 1e-3)

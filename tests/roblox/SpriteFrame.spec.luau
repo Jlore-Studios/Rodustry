@@ -759,20 +759,21 @@ return {
 		-- A scissor cuts it too, and is there again afterwards.
 		assert.equal(
 			boxes(function()
-				list:call({ name = "scissor", x = 0, y = 0, width = 10, height = 10 })
+				list:call({ name = "scissor", x = 1006, y = 1003, width = 10, height = 8 })
 				masked()
 				Fill.rect(5, 5, 60, 60)
 				list:call({ name = "scissor" })
 				Fill.rect(40, 40, 2, 2)
 			end),
 			boxes(function()
-				list:call({ name = "scissor", x = 0, y = 0, width = 10, height = 10 })
+				list:call({ name = "scissor", x = 1006, y = 1003, width = 10, height = 8 })
 				Fill.rect(11, 7.5, 18, 15)
 				Fill.rect(5, 5, 60, 60)
 				list:call({ name = "scissor" })
 				Fill.rect(40, 40, 2, 2)
 			end)
 		)
+		assert.equal(#backend.visible(), 3)
 		-- One that is moved, by a transform.
 		assert.equal(
 			boxes(function()
