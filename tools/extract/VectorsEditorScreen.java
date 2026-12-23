@@ -270,6 +270,7 @@ public class VectorsEditorScreen{
                 case 6 -> Vars.editor.tags.put("name", "   ");
                 case 7 -> Vars.editor.tags.put("width", "3");
                 case 8 -> Vars.editor.tags.put("height", "4");
+                case 9 -> Vars.editor.tags.put("genfilters", "[{class:mindustry.maps.filters.NoiseFilter,seed:5,scl:3,threshold:0.4,octaves:2,falloff:0.5,floor:sand,block:sand-wall}]");
             }
         });
         // maps with that name: a custom one, one of the game's, one of the workshop's, and a custom one that's on it
@@ -440,6 +441,10 @@ public class VectorsEditorScreen{
             // one of the maps there are
             "maps", 0, "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 0, "act", 0.5, "other", 1, "act", 0.1, "choice", 1, "act", 0.1, CLOSED, "state", 0,
             "icon", 0, "act", 0.5, "choice", 4, "act", 0.5, "choice", 0, "act", 0.5, "other", 0, "act", 0.1, "choice", 1, "act", 0.1, CLOSED, "state", 0,
+            // only as wide, then only moved
+            "small", 0, "icon", 0, "act", 0.5, "choice", 3, "act", 0.5, "write", 9, "choice", 1, CLOSED, "state", 0, "icon", 0, "act", 0.5, "choice", 3, "act", 0.5, "write", 205, "choice", 1, CLOSED, "state", 0,
+            // what its filters make
+            "small", 0, "tag", 9, "icon", 0, "act", 0.5, "choice", 2, "act", 0.5, "choice", 1, CLOSED, "tiles", 0, "state", 0,
             // out
             "icon", 0, "act", 0.5, "choice", 9, CLOSED, "state", 0, "tag", 0, "again", 0, "few", 0, "act", 0.1, "state", 0, "again", 2, "act", 0.1, "state", 0, "generateDialog", 0, "resetSaved", 0, "state", 0, "dispose", 0);
     }

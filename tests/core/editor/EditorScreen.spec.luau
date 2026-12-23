@@ -49,6 +49,7 @@ local Settings = require("../../../src/core/arc/Settings")
 local StringMap = require("../../../src/core/arc/struct/StringMap") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Teams = require("../../../src/core/game/Teams") :: any
+local TextButton = require("../../../src/core/arc/scene/ui/TextButton")
 local Texture = require("../../../src/core/arc/graphics/Texture") :: any
 local Throwable = require("../../../src/core/java/Throwable")
 local Time = require("../../../src/core/arc/util/Time") :: any
@@ -249,6 +250,12 @@ local TAGS: { (tags: any) -> () } = {
 	end,
 	function(tags)
 		tags:put("height", "4")
+	end,
+	function(tags)
+		tags:put(
+			"genfilters",
+			"[{class:mindustry.maps.filters.NoiseFilter,seed:5,scl:3,threshold:0.4,octaves:2,falloff:0.5,floor:sand,block:sand-wall}]"
+		)
 	end,
 }
 
@@ -728,7 +735,47 @@ return keep({ Core, Vars, Version }, {
 		play("keys")
 	end,
 	["the menu imports, exports, resizes and leaves as in Java"] = function()
-		play("menu")
+		play("menu", nil, function()
+			-- Java's pictures leave no trace of being freed, so these are the port's own checks.
+			local function press(text: string)
+				for _, button in dialogs.all(TextButton) do
+					if string.find(button:getText(), text, 1, true) ~= nil then
+						button:fireClick()
+						return
+					end
+				end
+				error(`no button says {text}`)
+			end
+			local picture: any, freed = nil, true
+			local editor = Vars.editor
+			function editor.beginEdit(_self: any, pixmap: any)
+				picture, freed = pixmap, pixmap:isDisposed()
+			end
+			file = 1
+			screen.menu:show()
+			press("editor.import")
+			press("editor.importimage")
+			assert.equal({ freed, picture:isDisposed() }, { false, true })
+			-- and the one that's written
+			for _ = 1, 3 do
+				Core.scene:act(1)
+			end
+			local written: any = nil
+			freed = true
+			function Vars.platform.showFileChooser(_self: any, params: any)
+				params:handleChooseResult({
+					{
+						writePng = function(_file: any, pixmap: any)
+							written, freed = pixmap, pixmap:isDisposed()
+						end,
+					},
+				})
+			end
+			screen.menu:show()
+			press("editor.export")
+			press("editor.exportimage")
+			assert.equal({ freed, written:isDisposed() }, { false, true })
+		end)
 	end,
 	["a map is saved and playtested as in Java"] = function()
 		play("saves")
