@@ -472,6 +472,8 @@ end
 local function run(scenario: Scenario)
 	logic:reset()
 	Groups.clear()
+	-- An earlier spec's entities may still wait to be pooled, and a fire draws new timers as it is.
+	Groups.updatePooling()
 	Time.setInternalTime(0)
 	Time.time = 0
 	Time.delta = 1
