@@ -12,7 +12,7 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   run on them.
 - Slice 3 (`lane/pathfinding-03-control`, stacked on slice 2): `ControlPathfinder`, held to Java's clusters, rays and
   every step of 33 units crossing four worlds that change as they go, and `UnitGroup`, held to Java's places to the
-  bit. Left out: the overlay `showDebug` draws, which needs `Drawf.text`.
+  bit. Slice 10 has the overlay `showDebug` draws.
 - Slice 4 (`lane/pathfinding-04-world`, on slice 3, `lane/world-04-indexer`, `lane/ai-01-controllers` and merge train
   6): the specs run on the port's own `World`, `Tile` and `Building`, `WaveSpawner`'s shockwave does its damage,
   `BlockIndexer` sorts a prebuild AI's plans, and `Vars.initWorld()` makes `controlPath` too.
@@ -25,7 +25,7 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   to what is in each chunk. `Voronoi`, held to Java's to the bit.
 - Slice 7 (`lane/pathfinding-07-schematics`, on slice 6 and merge train 1223-0535): `BaseRegistry` and `BaseBuilderAI`
   on the port's own `Schematics` and `UnitType.create`, with the game's own files of the base parts, each read as Java
-  reads it. The rest of `ItemUnitStance`. In `ai/`, only `ControlPathfinder`'s debug overlay is left of this lane's.
+  reads it. The rest of `ItemUnitStance`.
 - Slice 8 (`lane/pathfinding-08-fog`, on slice 7): `FogRenderer`, `EnvRenderers`, `ParticleRenderer` and
   `OverlayRenderer`, each held to Java's step by step. `tests/frames.luau` is the comparison all the renderers' specs
   share.
@@ -34,14 +34,14 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - Slice 10 (`lane/pathfinding-10-minimap`, on slice 9, `lane/view-08-fonts`, `lane/maps-05-planet-drawing` and
   `lane/production-06-saves`): `MinimapRenderer`, held to Java's by every pixel of its picture over three worlds as they
   change, and by all it draws in 42 frames. A sorter, a duct router and a light have it paint them anew.
+  `ControlPathfinder`'s debug overlay, with which `ai/` has nothing left of this lane's.
 
 ## Next
 
 1. `LoadRenderer`. What it needs (`Camera3D`, `MeshBuilder` and the fonts) is on slice 10's branch.
-2. `ControlPathfinder`'s debug overlay, now that `Drawf.text` can be had.
-3. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
+2. What is partial in `entities/bullet`'s and `world/consumers`' drawing and display, with the bullets lane's branches
    in: the coordinator gave it to this lane. `core/Renderer` is the liquids lane's.
-4. A parity scenario with a wave walking to a core.
+3. A parity scenario with a wave walking to a core.
 
 ## Decisions
 
@@ -56,7 +56,7 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 - **A player's `team` and `unit` are fields**, as the entities lane's `Player` has them. `FogRenderer`, `BlockRenderer`
   and `OverlayRenderer` read them so. Much of the older code here still calls `player:team()`.
 - **What `OverlayRenderer` asks for and doesn't have yet:** the input handler's and the HUD's methods it calls (ui),
-  `Block.drawPlaceText` (fonts), and `drawDisabled` (the interface's icons). The last two error "not yet ported".
+  and until `lane/view-08-fonts` is in, `Block.drawPlaceText` and `drawDisabled`, which error "not yet ported".
 - **`MenuRenderer.spec`'s player** has a `team` that is a field and can be called, since `UnitType.draw` still calls it.
   Once the entities lane's `Player` is in `main` (#175), a plain field does.
 - **A menu belongs where no game runs.** `MenuRenderer.new()` puts its world in `Vars.world` and draws from
@@ -107,8 +107,11 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 
 - `units`: nothing from here is in the way of `UnitType.initPathType` now: both pathfinders and their cost functions are
   in. `pathCost` is a function of `ControlPathfinder.costTypes`, and `pathCostId` its index there.
-- `view`: the host's part of the steps `list`, `bufferBegin` and `bufferEnd`; and `Drawf.text`, for
-  `ControlPathfinder`'s debug overlay.
+- `view`: the host's part of the steps `list`, `bufferBegin` and `bufferEnd`.
+- `production`: `SaveVersion.spec` and `SaveVersions.spec` fail after two other specs in the same process, on
+  `lane/production-06-saves` itself: `lune run tests/run core/entities/abilities/AbilityVectors core/gen/Groups
+  core/io/SaveVersion`. The entities region has other bytes, and as many. Neither spec does it alone, and it isn't the
+  identity hashes.
 - `production`: `TiledFloor` and `TiledWall` still error where they have the floor's renderer cache a tile anew.
   `Vars.renderer.blocks.floor:recacheTile(other)` is there now.
 - `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
@@ -118,4 +121,6 @@ renderers' from `tools/extract/VectorsRenderers.java`.
 
 ## Open problems
 
-None.
+`lane/pathfinding-10-minimap` holds three lanes' open branches, and five specs fail on it that this lane's work doesn't
+touch: `BundledMaps4`, `LogicDraws`, `EntityIO`, `Universe` and `World`. They fail the same on the merge commit before
+any of it (f08c1e88). `maps` and `production` conflict with merge train 1223-1030 too, in eight files.

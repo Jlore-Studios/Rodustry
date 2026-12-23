@@ -8,7 +8,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/BaseBuilderAI.java", "status": "tested", "luau": "src/core/ai/BaseBuilderAI.luau", "tests": ["tests/core/ai/BaseBuilderAI.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/BaseRegistry.java", "status": "tested", "luau": "src/core/ai/BaseRegistry.luau", "tests": ["tests/core/ai/BaseRegistry.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/BlockIndexer.java", "status": "tested", "luau": "src/core/ai/BlockIndexer.luau", "tests": ["tests/core/ai/BlockIndexer.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/ai/ControlPathfinder.java", "status": "partial", "luau": "src/core/ai/ControlPathfinder.luau", "tests": ["tests/core/ai/ControlPathfinder.spec.luau"]},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/ai/ControlPathfinder.java", "status": "tested", "luau": "src/core/ai/ControlPathfinder.luau", "tests": ["tests/core/ai/PathOverlay.spec.luau", "tests/core/ai/ControlPathfinder.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/ItemUnitStance.java", "status": "tested", "luau": "src/core/ai/ItemUnitStance.luau", "tests": ["tests/core/ai/ItemUnitStance.spec.luau", "tests/ContentParity.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/PathfindQueue.java", "status": "tested", "luau": "src/core/ai/PathfindQueue.luau", "tests": ["tests/core/ai/PathfindQueue.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/ai/Pathfinder.java", "status": "tested", "luau": "src/core/ai/Pathfinder.luau", "tests": ["tests/core/ai/Pathfinder.spec.luau"]},

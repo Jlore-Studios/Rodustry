@@ -104,6 +104,7 @@ public class VectorsRenderers{
                 save(dir, "menus", menus());
                 save(dir, "collisions", collisions());
                 save(dir, "minimaps", minimaps());
+                save(dir, "pathoverlay", pathOverlay());
                 Core.graphics = graphics;
             });
         }finally{
@@ -1784,6 +1785,176 @@ public class VectorsRenderers{
         Vars.avoidance = null;
         Vars.player = null;
         return worlds.toString();
+    }
+
+    // ControlPathfinder's debug overlay.
+
+    /** Clusters and fields of made up contents: what draws them asks no more of them. */
+    static String pathOverlay() throws Exception{
+        Rand rand = new Rand(83);
+        Class<?> type = mindustry.ai.ControlPathfinder.class, clusterType = null, fieldType = null;
+        for(Class<?> inner : type.getDeclaredClasses()){
+            if(inner.getSimpleName().equals("Cluster")) clusterType = inner;
+            if(inner.getSimpleName().equals("FieldCache")) fieldType = inner;
+        }
+        Font outline = mindustry.ui.Fonts.outline;
+        // VectorsView's world font.
+        Rand shared = VectorsView.rand;
+        VectorsView.rand = new Rand(37);
+        mindustry.ui.Fonts.outline = VectorsView.font("outline", VectorsView.fnt("", false));
+        VectorsView.rand = shared;
+        Vars.player = Player.create();
+        arc.Input input = Core.input;
+        float[] mouse = new float[2];
+        Core.input = new arc.mock.MockInput(){
+            @Override public float mouseWorldX(){ return mouse[0]; }
+            @Override public float mouseWorldY(){ return mouse[1]; }
+        };
+        int width = 40, height = 30;
+        Groups.clear();
+        Vars.world.resize(width, height);
+        Vars.world.beginMapLoad();
+        Vars.world.tiles.fill();
+        for(Tile tile : Vars.world.tiles) tile.setFloor(block("stone").asFloor());
+        Vars.world.endMapLoad();
+        mindustry.ai.Pathfinder pathfinder = Vars.pathfinder;
+        mindustry.ai.ControlPathfinder controlPath = Vars.controlPath;
+        Vars.pathfinder = (mindustry.ai.Pathfinder)unsafe(mindustry.ai.Pathfinder.class);
+        int wwidth = (int)read(null, mindustry.ai.Pathfinder.class, "wwidth");
+        VectorsView.field(mindustry.ai.Pathfinder.class, "wwidth").setInt(null, width);
+        int[] packed = new int[width * height];
+        for(int i = 0; i < packed.length; i++) packed[i] = rand.nextInt() & ~0xff00 | rand.random(1, 3) << 8; // of three teams
+        set2(Vars.pathfinder, mindustry.ai.Pathfinder.class, "tiles", packed);
+
+        // The listener it adds the first time one is made.
+        ObjectMap<Object, Seq<Cons<?>>> listeners = (ObjectMap<Object, Seq<Cons<?>>>)read(null, Events.class, "events");
+        ObjectMap<Object, Seq<Cons<?>>> had = new ObjectMap<>();
+        for(var entry : listeners) had.put(entry.key, entry.value.copy());
+        boolean initialized = (boolean)read(null, type, "initialized");
+        set2(null, type, "initialized", false);
+        mindustry.ai.ControlPathfinder.showDebug = true;
+        Vars.controlPath = new mindustry.ai.ControlPathfinder();
+        mindustry.ai.ControlPathfinder.showDebug = false;
+        set2(null, type, "initialized", initialized);
+        Cons<?> draws = listeners.get(Trigger.draw).peek();
+        listeners.clear();
+        listeners.putAll(had);
+
+        Object[][][] all = (Object[][][])read(Vars.controlPath, type, "clusters");
+        Seq<Object> fieldList = (Seq<Object>)read(Vars.controlPath, type, "fieldList");
+        StringJoiner frames = new StringJoiner(",\n", "[\n", "\n]");
+        for(int f = 0; f < 8; f++){
+            // None, one with nothing in it, and some with holes.
+            StringJoiner clusters = new StringJoiner(", ", "[", "]");
+            Object[][] costs = f == 0 ? null : (Object[][])Array.newInstance(clusterType, 4, 0);
+            if(f != 0) costs[0] = null;
+            if(f > 1){
+                costs[0] = (Object[])Array.newInstance(clusterType, 12);
+                for(int i = 0; i < 12; i++){
+                    if(rand.chance(0.75)) continue;
+                    Object cluster = unsafe(clusterType);
+                    IntSeq[] portals = new IntSeq[4];
+                    LongSeq[][] connections = new LongSeq[4][];
+                    StringJoiner sides = new StringJoiner(", ", "[", "]");
+                    int[] counts = new int[4];
+                    for(int d = 0; d < 4; d++){
+                        if(rand.chance(0.25)) continue;
+                        portals[d] = new IntSeq();
+                        counts[d] = rand.random(1, 3);
+                        for(int j = 0; j < counts[d]; j++) portals[d].add(Point2.pack(rand.random(0, 11), rand.random(0, 11)));
+                    }
+                    for(int d = 0; d < 4; d++){
+                        if(portals[d] == null){
+                            sides.add("null");
+                            continue;
+                        }
+                        StringJoiner side = new StringJoiner(", ", "[", "]"), own = new StringJoiner(", ", "[", "]");
+                        for(int j = 0; j < counts[d]; j++) side.add("" + portals[d].items[j]);
+                        if(rand.chance(0.8)){
+                            connections[d] = new LongSeq[counts[d]];
+                            for(int j = 0; j < counts[d]; j++){
+                                if(rand.chance(0.3)){
+                                    own.add("null");
+                                    continue;
+                                }
+                                connections[d][j] = new LongSeq();
+                                StringJoiner cons = new StringJoiner(", ", "[", "]");
+                                for(int k = rand.random(0, 3); k > 0; k--){
+                                    int to = rand.random(3);
+                                    if(portals[to] == null) continue;
+                                    int portal = rand.random(counts[to] - 1);
+                                    float cost = rand.random(1f, 40f);
+                                    connections[d][j].add(to | (long)portal << 8 | (Float.floatToIntBits(cost) & 0xFFFFFFFFL) << 16);
+                                    cons.add("[" + to + ", " + portal + ", " + full(cost) + "]");
+                                }
+                                own.add(cons.toString());
+                            }
+                        }
+                        sides.add("[" + side + ", " + (connections[d] == null ? "null" : own.toString()) + "]");
+                    }
+                    set2(cluster, clusterType, "portals", portals);
+                    set2(cluster, clusterType, "portalConnections", connections);
+                    costs[0][i] = cluster;
+                    clusters.add("[" + i + ", " + sides + "]");
+                }
+            }
+            Team team = f % 3 == 2 ? Team.crux : Team.sharded;
+            for(int i = 0; i < 256; i++) all[i] = null;
+            all[team.id] = (Object[][])costs;
+            // The clusters of another team aren't shown.
+            set(Vars.player, "team", f == 7 ? Team.malis : team);
+
+            fieldList.clear();
+            // In a cluster, past the world's edge in one, and off the map: what is there has no cost to ask for.
+            int mx = f == 5 ? 45 : rand.random(0, width - 1), my = f == 5 ? 29 : f == 6 ? -1 : rand.random(0, height - 1);
+            mouse[0] = mx * 8f + rand.random(-3f, 3f);
+            mouse[1] = my * 8f + rand.random(-3f, 3f);
+            int under = mx / 12 + my / 12 * 4;
+            StringJoiner fields = new StringJoiner(",\n", "[", "]");
+            for(int i = 0; i < (f == 1 ? 0 : 2); i++){
+                Object cache = unsafe(fieldType);
+                IntMap<int[]> weights = new IntMap<>();
+                StringJoiner parts = new StringJoiner(", ", "[", "]");
+                for(int j = 0; j < 2 - i; j++){
+                    int key = j == 0 && f != 3 ? under : rand.random(11);
+                    if(f == 3 && key == under) key = (under + 1) % 12;
+                    if(weights.containsKey(key)) continue;
+                    int[] values = new int[144];
+                    StringJoiner text = new StringJoiner(", ", "[", "]");
+                    for(int k = 0; k < 144; k++){
+                        values[k] = f == 4 && i == 0 ? -100 - rand.random(60) : rand.chance(0.2) ? 0 : rand.random(1, rand.chance(0.1) ? 9000 : 130);
+                        text.add("" + values[k]);
+                    }
+                    weights.put(key, values);
+                    parts.add("[" + key + ", " + text + "]");
+                }
+                int costId = rand.random(3);
+                set2(cache, fieldType, "cost", mindustry.ai.ControlPathfinder.costTypes.get(costId));
+                set2(cache, fieldType, "fields", weights);
+                fieldList.add(cache);
+                fields.add("[" + costId + ", " + parts + "]");
+            }
+            Arrays.fill(((Noted)Core.batch).noted, 0f);
+            events.clear();
+            Draw.reset();
+            Draw.z(3f);
+            Core.camera.position.set(160f, 120f);
+            Core.camera.resize(320f, 240f);
+            Core.camera.update();
+            Draw.proj(Core.camera);
+            ((Cons<Object>)draws).get(Trigger.draw);
+            // How it leaves the batch.
+            Fill.rect(10f, 20f, 30f, 40f);
+            Lines.line(1f, 2f, 3f, 4f);
+            frames.add("{\"made\": " + (f != 0) + ", \"holds\": " + (f > 1) + ", \"clusters\": " + clusters + ", \"of\": " + team.id + ", \"team\": " + Vars.player.team().id + ", \"mouse\": [" + full(mouse[0]) + ", " + full(mouse[1]) + "],\n\"fields\": " + fields + ",\n\"drawn\": " + take(events) + "}");
+        }
+        Vars.pathfinder = pathfinder;
+        Vars.controlPath = controlPath;
+        VectorsView.field(mindustry.ai.Pathfinder.class, "wwidth").setInt(null, wwidth);
+        mindustry.ui.Fonts.outline = outline;
+        Core.input = input;
+        Vars.player = null;
+        return "{\"width\": " + width + ", \"height\": " + height + ", \"packed\": " + Arrays.toString(packed) + ",\n\"frames\": " + frames + "}\n";
     }
 
     // MinimapRenderer.
