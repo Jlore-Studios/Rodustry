@@ -12,7 +12,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Schematic, Schematics: the schematic of a core alone (updateLoadout without one), and getLoadout once there are
 --     schematics to look in. Loadouts.basicShard is nil until Loadouts can read its text, and then errors too.
---   - Call.setRules, which tells a server's clients of an invasion.
 --   - Sector.saveInfo and the planets' angles error in their own modules until they are ported.
 local Core = require("../arc/Core")
 local EventType = require("./EventType")
@@ -314,7 +313,7 @@ function Universe.runTurn(self: Universe)
 							planet.campaignRules:apply(planet, state.rules)
 							-- update rules in multiplayer
 							if net:server() then
-								notPorted("Call.setRules")
+								(require :: any)("../gen/Call").setRules(state.rules)
 							end
 						else
 							info.winWave = waveMax

@@ -8,7 +8,6 @@
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
 local fs = require("@lune/fs")
-local BlockIndexer = require("../../src/core/ai/BlockIndexer")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Host = require("../../src/api/Host")
@@ -22,7 +21,6 @@ local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
-local World = require("../../src/core/core/World")
 local digest = require("./digest")
 local listeners = require("../listeners")
 
@@ -118,11 +116,10 @@ local logic: Logic.Logic? = nil
 -- The content the last launch made: another user of the port in this process may have replaced it since, in Vars or in
 -- the static fields (Blocks.air).
 local launched: any = nil
--- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
--- specs, start without one.
-local ownWorld: any = nil
--- Its block indexer, the same way. Not yet ported: Vars.init() making it.
-local ownIndexer: any = nil
+-- The harness's own world and what goes with it, by their names in Vars. They are there only while a scenario runs:
+-- other users of the port in this process, the specs, start without a world.
+local WORLD_FIELDS = { "world", "universe", "spawner", "indexer", "pathfinder", "fogControl" }
+local own: { [string]: any } = {}
 -- What those and the logic listen to, only while a scenario runs.
 local ownListeners: listeners.Listeners = {}
 
@@ -133,10 +130,12 @@ local function launch(): Logic.Logic
 		Vars.content:createBaseContent()
 		Vars.content:init()
 		local _, registered = listeners.capture(function()
-			ownWorld = World.new()
-			ownIndexer = BlockIndexer.new()
+			Vars.initWorld()
 			logic = Logic.new()
 		end)
+		for _, field in WORLD_FIELDS do
+			own[field], (Vars :: any)[field] = (Vars :: any)[field], nil
+		end
 		ownListeners = registered
 		launched = Vars.content
 	end
@@ -743,13 +742,20 @@ end
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-	local headless, before, indexer, steps = Vars.headless, Vars.world, Vars.indexer, PathClock.maxSteps
+	local headless, steps = Vars.headless, PathClock.maxSteps
+	local before: { [string]: any } = {}
+	for _, field in WORLD_FIELDS do
+		before[field], (Vars :: any)[field] = (Vars :: any)[field], own[field]
+	end
 	-- ParityRun runs headless.
-	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
+	Vars.headless = true
 	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
 	listeners.remove(ownListeners)
-	Vars.headless, Vars.world, Vars.indexer, PathClock.maxSteps = headless, before, indexer, steps
+	Vars.headless, PathClock.maxSteps = headless, steps
+	for _, field in WORLD_FIELDS do
+		(Vars :: any)[field] = before[field]
+	end
 	if not ok then
 		error(result, 0)
 	end

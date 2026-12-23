@@ -1,21 +1,39 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Logic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: the wave countdown and the entities' updates so far.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no builder AI, data patches or administration yet.
 
 -- Logic module. Handles all logic for entities and waves. Handles game state events. Does not store any game state
 -- itself.
 --
 -- This class should not call any outside methods to change state of modules, but instead fire events.
 --
--- Partial (port/status.json): play(), reset(), runWave(), isWaitingWave(), updateEntities(), and in update() the wave
--- countdown, the weather's attributes and the entities. The other steps are marked "not yet ported" where they go.
+-- The translation:
+--   - Java makes one Logic a process, which listens for good. Here a process can hold one game after another, so a new
+--     Logic stops the last one's listeners.
+--   - Core.settings and the universe are nil where the host has made none: nothing is saved then, and only a campaign
+--     needs the universe. Without Core.graphics a frame is Time.delta long.
+--   - Core.app runs what is posted to it at the start of the next frame. Only a team or a core that dies under
+--     coreDestroyClear, or under cleanupDeadTeams in PvP, needs one.
+--   - PerfCounter's timings and MapPreviewLoader.checkPreviews are left out: only a display uses them.
+--
+-- Partial (port/status.json), each erroring "not yet ported": buildAi (BaseBuilderAI), gameOver's screen (UI),
+-- saving a captured sector on a client (Saves), and what the listeners call in Planet and Sector for a save that loads.
+-- state.data.unload() comes with DataManager, and saving the server's administration with NetServer: until then there
+-- is nothing to unload or save.
+local Core = require("../arc/Core")
 local Events = require("../arc/Events")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
 local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
 local EventType = require("../game/EventType")
 local GameState = require("./GameState")
+local GameStats = require("../game/GameStats")
 local Groups = require("../gen/Groups")
+local Team = require("../game/Team")
+local Tiles = require("../world/Tiles")
 
 local f32 = Num.f32
 local Trigger = EventType.Trigger
@@ -26,43 +44,365 @@ Logic.__index = Logic
 export type Logic = typeof(setmetatable({}, Logic))
 
 local function notPorted(what: string): never
-	error(`Logic: {what} is not ported yet`, 2)
+	error(`Logic: not yet ported ({what})`, 2)
 end
 
+-- Modules that need Vars to be whole before they load.
+local function call(): any
+	return (require :: any)("../gen/Call")
+end
+
+local function isCore(build: any): boolean
+	local CoreBlock = (require :: any)("../world/blocks/storage/CoreBlock")
+	return (require :: any)("../entities/Building").instanceOf(build, CoreBlock.CoreBuild)
+end
+
+local function post(runnable: () -> ())
+	if Core.app == nil then
+		error("Logic: Core.app is nil, and this must run at the start of the next frame", 2)
+	end
+	Core.app:post(runnable)
+end
+
+local function manualSave()
+	if Core.settings ~= nil then
+		Core.settings:manualSave()
+	end
+end
+
+local function checkCampaignStats(): boolean
+	return Vars.state:isCampaign() and not Vars.net:client()
+end
+
+local function campaignStats(): any
+	return Vars.state:getPlanet():getStats()
+end
+
+local function checkOverlappingPlans(team: any, tile: any)
+	local data = team:data()
+	local bounds = tile:block():bounds(tile.x, tile.y, Tmp.r1)
+	data.plans:removeAll(function(b: any): boolean
+		if bounds:overlaps(b.block:bounds(b.x, b.y, Tmp.r2)) then
+			b.removed = true
+			return true
+		end
+		return false
+	end)
+end
+
+local function listen()
+	Events.on(EventType.BlockDestroyEvent, function(event: any)
+		-- skip if rule is off
+		if not Vars.state.rules.ghostBlocks then
+			return
+		end
+
+		-- blocks that get broken are appended to the team's broken block queue
+		local tile = event.tile
+		-- skip null entities or un-rebuildables, for obvious reasons
+		if tile.build == nil or not tile:block().rebuildable then
+			return
+		end
+
+		tile.build:addPlan(true)
+	end)
+
+	Events.on(EventType.BlockBuildEndEvent, function(event: any)
+		if not event.breaking then
+			checkOverlappingPlans(event.team, event.tile)
+
+			if event.team == Vars.state.rules.defaultTeam then
+				Vars.state.stats.placedBlockCount:increment(event.tile:block())
+			end
+		end
+	end)
+
+	Events.on(EventType.PayloadDropEvent, function(e: any)
+		if e.build ~= nil then
+			checkOverlappingPlans(e.build.team, e.build.tile)
+		end
+	end)
+
+	-- when loading a 'damaged' sector, propagate the damage
+	Events.on(EventType.SaveLoadEvent, function(e: any)
+		local state = Vars.state
+		if state:isCampaign() then
+			state.rules.coreIncinerates = true
+			state.rules.canGameOver = true
+			state.rules.allowEditRules = false
+
+			-- fresh map has no sector info
+			if not e.isMap then
+				local info = state.rules.sector.info
+				info:write()
+
+				state:getSector().planet:applyRules(state.rules)
+
+				info.hasCore = true
+
+				state.rules.sector:saveInfo()
+			end
+		end
+	end)
+
+	Events.on(EventType.PlayEvent, function(_: any)
+		-- reset weather on play
+		local randomWeather = Vars.state.rules.weather:copy():shuffle()
+		local sum = 0
+		for _, weather in randomWeather do
+			weather.cooldown = f32(sum + Mathf.random(weather.maxFrequency))
+			sum = f32(sum + weather.cooldown)
+		end
+		-- tick resets on new save play
+		Vars.state.tick = 0
+	end)
+
+	Events.on(EventType.WorldLoadEvent, function(_: any)
+		local state = Vars.state
+		if state:isCampaign() then
+			-- enable building AI on campaign unless the preset disables it
+			state.rules.coreIncinerates = true
+			state.rules.infiniteResources = false
+			state.rules.allowEditRules = false
+			state.rules.allowEditWorldProcessors = false
+			state.rules.worldProcessorPlayerLink = false
+
+			local planet, waveRules = state:getPlanet(), state.rules.waveTeam:rules()
+			if planet.enemyInfiniteItems then
+				waveRules.infiniteResources = true
+				waveRules.fillItems = true
+			end
+			waveRules.buildSpeedMultiplier = f32(waveRules.buildSpeedMultiplier * planet.enemyBuildSpeedMultiplier)
+
+			if planet.enemyFactoryActivationDelay > 0 and waveRules.unitFactoryActivationDelay == 0 then
+				waveRules.unitFactoryActivationDelay = planet.enemyFactoryActivationDelay
+			end
+		end
+
+		-- save settings
+		manualSave()
+	end)
+
+	-- sync research
+	Events.on(EventType.UnlockEvent, function(e: any)
+		if Vars.net:server() then
+			call().researched(e.content)
+		end
+	end)
+
+	Events.on(EventType.SectorCaptureEvent, function(e: any)
+		local state = Vars.state
+		if not Vars.net:client() and e.sector == state:getSector() and e.sector:isBeingPlayed() then
+			state.rules.waveTeam:data():destroyToDerelict()
+		end
+
+		if e.sector.planet.sectorCaptureReplacements.size > 0 then
+			local any = false
+			-- faster mapping, avoids objectmap per-tile
+			local map: { [number]: any } = {}
+			for _, entry in e.sector.planet.sectorCaptureReplacements:entries() do
+				if Vars.indexer:isBlockPresent(entry.key) then
+					map[entry.key.id] = entry.value:asFloor()
+					any = true
+				end
+			end
+			if any then
+				Vars.world.tiles:eachTile(function(t: any)
+					local result = map[t:floor().id]
+					if result ~= nil then
+						t:setFloor(result)
+					end
+				end)
+			end
+		end
+
+		if not Vars.net:client() and e.sector.planet.generator ~= nil then
+			e.sector.planet.generator:onSectorCaptured(e.sector)
+		end
+
+		if checkCampaignStats() then
+			campaignStats().sectorsCaptured += 1
+		end
+	end)
+
+	Events.on(EventType.SectorLoseEvent, function(e: any)
+		if not Vars.net:client() and e.sector.planet.generator ~= nil then
+			e.sector.planet.generator:onSectorLost(e.sector)
+		end
+	end)
+
+	Events.on(EventType.BlockDestroyEvent, function(e: any)
+		local core = e.tile.build
+		if isCore(core) and core.team:isAI() and Vars.state.rules.coreDestroyClear then
+			post(function()
+				core.team:data():timeDestroy(core.x, core.y, Vars.state.rules.enemyCoreBuildRadius)
+			end)
+		end
+	end)
+
+	-- listen to core changes; if all cores have been destroyed, set to derelict.
+	Events.on(EventType.CoreChangeEvent, function(e: any)
+		-- Without an application to post to, the rules are read a frame early, and nothing is posted that would do
+		-- nothing.
+		if Core.app == nil and not (Vars.state.rules.cleanupDeadTeams and Vars.state.rules.pvp) then
+			return
+		end
+		post(function()
+			local rules, team = Vars.state.rules, e.core.team
+			if
+				rules.cleanupDeadTeams
+				and rules.pvp
+				and not e.core:isAdded()
+				and team ~= Team.derelict
+				and team:cores():isEmpty()
+			then
+				team:data():destroyToDerelict()
+			end
+		end)
+	end)
+
+	Events.on(EventType.BlockBuildEndEvent, function(e: any)
+		local state = Vars.state
+		if e.team == state.rules.defaultTeam or (e.unit ~= nil and e.unit.team == state.rules.defaultTeam) then
+			if e.breaking then
+				state.stats.buildingsDeconstructed += 1
+			else
+				state.stats.buildingsBuilt += 1
+			end
+
+			if checkCampaignStats() then
+				local stats = campaignStats()
+				local counts = if e.breaking then stats.buildingsDeconstructed else stats.buildingsBuilt
+				counts:increment(e.tile:block())
+			end
+		end
+	end)
+
+	Events.on(EventType.BlockDestroyEvent, function(e: any)
+		local state = Vars.state
+		if e.tile:team() == state.rules.defaultTeam then
+			state.stats.buildingsDestroyed += 1
+
+			if checkCampaignStats() then
+				campaignStats().buildingsDestroyed:increment(e.tile:block())
+			end
+		else -- ...should derelict blocks count as 'destroyed'? technically, they could be destroyed by the enemy, but
+			-- that is very rare
+			state.stats.destroyedBlockCount:increment(e.tile:block())
+
+			if checkCampaignStats() then
+				campaignStats().enemyBuildingsDestroyed:increment(e.tile:block())
+			end
+		end
+	end)
+
+	Events.on(EventType.UnitDestroyEvent, function(e: any)
+		local enemy = e.unit.team ~= Vars.state.rules.defaultTeam
+		if enemy then
+			Vars.state.stats.enemyUnitsDestroyed += 1
+		end
+
+		if checkCampaignStats() then
+			local stats = campaignStats()
+			local counts = if enemy then stats.enemyUnitsDestroyed else stats.unitsDestroyed
+			counts:increment(e.unit.type)
+		end
+	end)
+
+	Events.on(EventType.UnitCreateEvent, function(e: any)
+		if e.unit.team == Vars.state.rules.defaultTeam then
+			Vars.state.stats.unitsCreated += 1
+
+			if checkCampaignStats() then
+				campaignStats().unitsProduced:increment(e.unit.type)
+			end
+		end
+	end)
+
+	Events.on(EventType.WaveEvent, function(_: any)
+		if checkCampaignStats() then
+			campaignStats().wavesLasted += 1
+		end
+	end)
+
+	Events.on(EventType.GameOverEvent, function(_: any)
+		if checkCampaignStats() then
+			campaignStats().sectorsLost += 1
+		end
+	end)
+end
+
+-- Drops the last Logic's listeners.
+local dropListeners: (() -> ())? = nil
+
 function Logic.new(): Logic
-	-- Not yet ported: the constructor's listeners (blocks destroyed and built, sector capture and loss, the campaign's
-	-- launch and research events). Each needs the world or the campaign.
+	if dropListeners ~= nil then
+		dropListeners()
+	end
+	dropListeners = Events.collect(listen)
 	return setmetatable({}, Logic)
 end
 
 -- The campaign's wave time multiplier, or 1 outside the campaign.
 local function waveTimeMultiplier(state: GameState.GameState): number
-	if state:isCampaign() then
-		return notPorted("the campaign's wave time multiplier")
-	end
-	return 1
+	return if state:isCampaign() then state:getPlanet().campaignRules.difficulty.waveTimeMultiplier else 1
 end
 
--- Starts the game: the state goes to playing, and the first wave waits twice the wave spacing (or the initial spacing).
+-- Adds starting items, resets wave time, and sets state to playing.
 function Logic.play(_self: Logic)
 	local state = Vars.state
 	state:set(GameState.State.playing)
 	-- grace period of 2x wave time before game starts
 	state.wavetime = f32(
-		(if state.rules.initialWaveSpacing <= 0 then state.rules.waveSpacing * 2 else state.rules.initialWaveSpacing)
-			* waveTimeMultiplier(state)
+		(
+			if state.rules.initialWaveSpacing <= 0
+				then f32(state.rules.waveSpacing * 2)
+				else state.rules.initialWaveSpacing
+		) * waveTimeMultiplier(state)
 	)
-	-- Not yet ported: state.stats = new GameStats().
+	state.stats = GameStats.new()
 	Events.fire(EventType.PlayEvent.new())
+	state = Vars.state
 
-	-- Not yet ported: adding the starting items to each team's core. There are no cores yet.
+	-- add starting items
+	local sector = state.rules.sector
+	if
+		not state:isCampaign()
+		or not sector.planet.allowLaunchLoadout
+		or (sector.preset ~= nil and sector.preset.addStartingItems)
+	then
+		for _, team in state.teams:getActive() do
+			if team:hasCore() then
+				local entity = team:core()
+				entity.items:clear()
+
+				for _, stack in state.rules.loadout do
+					-- make sure to cap storage
+					entity.items:add(
+						stack.item,
+						math.min(stack.amount, entity.storageCapacity - entity.items:get(stack.item))
+					)
+				end
+			end
+		end
+	end
+
+	-- heal all cores on game start
+	for _, team in state.teams:getActive() do
+		for _, entity in team.cores do
+			entity:heal()
+		end
+	end
 end
 
 function Logic.reset(_self: Logic)
 	Groups.clear()
 	Time.clear()
 	Events.fire(EventType.ResetEvent.new())
-	-- Not yet ported: world.tiles = new Tiles(0, 0) and state.data.unload().
+	-- Java's world is there from its launch on. A game that has none yet has no tiles to drop.
+	if (Vars :: any).world ~= nil then
+		Vars.world.tiles = Tiles.new(0, 0)
+	end
 
 	local prev = Vars.state:getState()
 	-- recreate gamestate - sets state to menu
@@ -70,7 +410,7 @@ function Logic.reset(_self: Logic)
 	-- fire change event, since it was technically changed
 	Events.fire(EventType.StateChangeEvent.new(prev, GameState.State.menu))
 
-	-- Core.settings.manualSave(): the core keeps no settings.
+	manualSave()
 end
 
 function Logic.skipWave(self: Logic)
@@ -78,22 +418,168 @@ function Logic.skipWave(self: Logic)
 end
 
 function Logic.runWave(_self: Logic)
+	Vars.spawner:spawnEnemies()
 	local state = Vars.state
-	-- Not yet ported: spawner.spawnEnemies(). There are no spawns yet.
 	state.wave += 1
 	state.wavetime = f32(state.rules.waveSpacing * waveTimeMultiplier(state))
 
 	Events.fire(EventType.WaveEvent.new())
 end
 
--- Whether the wave timer is paused due to enemies.
-function Logic.isWaitingWave(_self: Logic): boolean
-	local state = Vars.state
-	return (state.rules.waitEnemies or (state.wave >= state.rules.winWave and state.rules.winWave > 0))
-		and state.enemies > 0
+-- Whether the last wave to survive is here, and none of its enemies.
+local function reachedWinWave(state: GameState.GameState): boolean
+	return state.enemies == 0
+		and state.rules.winWave > 0
+		and state.wave >= state.rules.winWave
+		and not Vars.spawner:isSpawning()
 end
 
--- Not yet ported: PerfCounter's timings, which only a display reads.
+local function isAliveTeam(t: any): boolean
+	return t:isAlive() and t.team ~= Team.derelict
+end
+
+function Logic.checkGameState(_self: Logic)
+	local state = Vars.state
+	-- campaign maps do not have a 'win' state!
+	if state:isCampaign() then
+		-- gameover only when cores are dead
+		if state.teams:playerCores().size == 0 and not state.gameOver then
+			state.gameOver = true
+			Events.fire(EventType.GameOverEvent.new(state.rules.waveTeam))
+		end
+
+		-- check if there are no enemy spawns
+		if state.rules.waves and Vars.spawner:countSpawns() + state.teams:cores(state.rules.waveTeam).size <= 0 then
+			-- if yes, waves get disabled
+			state.rules.waves = false
+		end
+
+		-- if there's a "win" wave and no enemies are present, win automatically
+		if
+			(state.rules.waves and reachedWinWave(state))
+			or (state.rules.attackMode and not state.rules.waveTeam:isAlive())
+		then
+			local preset = state.rules.sector.preset
+			if preset ~= nil and preset.attackAfterWaves and not state.rules.attackMode then
+				-- activate attack mode to destroy cores after waves are done.
+				state.rules.attackMode = true
+				state.rules.waves = false
+				call().setRules(state.rules)
+			else
+				call().sectorCapture()
+			end
+		end
+	else
+		if not state.rules.attackMode and state.teams:playerCores().size == 0 and not state.gameOver then
+			state.gameOver = true
+			Events.fire(EventType.GameOverEvent.new(state.rules.waveTeam))
+		elseif state.rules.attackMode then
+			-- count # of teams alive
+			local countAlive = state.teams:getActive():count(isAliveTeam)
+
+			if
+				(countAlive <= 1 or (not state.rules.pvp and state.rules.defaultTeam:core() == nil))
+				and not state.gameOver
+			then
+				-- find team that won
+				local left = state.teams:getActive():find(isAliveTeam)
+				Events.fire(EventType.GameOverEvent.new(if left == nil then Team.derelict else left.team))
+				Vars.state.gameOver = true
+			end
+		elseif not state.gameOver and state.rules.waves and reachedWinWave(state) then
+			state.gameOver = true
+			Events.fire(EventType.GameOverEvent.new(state.rules.defaultTeam))
+		end
+	end
+end
+
+function Logic.updateWeather(_self: Logic)
+	local rules = Vars.state.rules
+	rules.weather:removeAll(function(w: any): boolean
+		return w.weather == nil
+	end)
+
+	for _, entry in rules.weather do
+		-- update cooldown
+		entry.cooldown = f32(entry.cooldown - Time.delta)
+
+		-- create new event when not active
+		if (entry.cooldown < 0 or entry.always) and not entry.weather:isActive() then
+			local duration = if entry.always then math.huge else Mathf.random(entry.minDuration, entry.maxDuration)
+			entry.cooldown = f32(duration + Mathf.random(entry.minFrequency, entry.maxFrequency))
+			Tmp.v1:setToRandomDirection()
+			call().createWeather(entry.weather, entry.intensity, duration, Tmp.v1.x, Tmp.v1.y)
+		end
+	end
+end
+
+-- The sector has been conquered. (Remote: called on the server.)
+function Logic.sectorCapture()
+	local state = Vars.state
+	-- the sector has been conquered - waves get disabled
+	state.rules.waves = false
+
+	if state.rules.sector == nil then
+		-- disable attack mode
+		state.rules.attackMode = false
+		return
+	end
+
+	local initial = not state.rules.sector.info.wasCaptured
+
+	state.rules.sector.info.wasCaptured = true
+
+	-- fire capture event
+	Events.fire(EventType.SectorCaptureEvent.new(state.rules.sector, initial))
+	state = Vars.state
+
+	-- disable attack mode
+	state.rules.attackMode = false
+
+	-- map is over, no more world processor objective stuff
+	state.rules.disableWorldProcessors = true
+	state.markers:clear()
+
+	call().clearObjectives()
+
+	-- save, just in case
+	if not Vars.headless and not Vars.net:client() then
+		notPorted("Saves.saveSector")
+	end
+end
+
+-- (Remote: called on both sides.)
+function Logic.updateGameOver(winner: any)
+	Vars.state.gameOver = true
+	if not Vars.headless then
+		Vars.state.won = Vars.player.team == winner
+	end
+end
+
+-- (Remote: called on both sides.) What a client shows when the game ends; a headless game has no player to show it.
+function Logic.gameOver(_winner: any)
+	notPorted("UI")
+end
+
+-- Called when the remote server researches something. (Remote: called on the clients.)
+function Logic.researched(content: any)
+	if not Obj.instanceOf(content, (require :: any)("../ctype/UnlockableContent")) then
+		return
+	end
+
+	local was = content:unlockedNowHost()
+	Vars.state.rules.researched:add(content)
+
+	if not was then
+		Events.fire(EventType.UnlockEvent.new(content))
+	end
+end
+
+function Logic.dispose(_self: Logic)
+	-- save the settings before quitting
+	manualSave()
+end
+
 function Logic.updateEntities(_self: Logic)
 	local editor = Vars.state:isEditor()
 
@@ -130,37 +616,117 @@ function Logic.updateEntities(_self: Logic)
 	end
 end
 
-function Logic.update(self: Logic)
-	local state = Vars.state
-	Events.fire(Trigger.update)
-	-- Not yet ported: universe.updateGlobal() (the campaign) and saving settings (the core keeps none).
+-- update()'s loop over the teams: what the rules do for each active team, every update.
+local function updateTeams(state: GameState.GameState)
+	for _, data in state.teams:getActive() do
+		local rules = data.team:rules()
+		if rules.fillItems and data.cores.size > 0 then
+			local core = data.cores:first()
+			for _, i in Vars.content:items() do
+				if i:isOnPlanet(Vars.state:getPlanet()) and not i:isHidden() then
+					core.items:set(i, core:getMaximumAccepted(i))
+				end
+			end
+		end
+		-- does not work on PvP so built-in attack maps can have it on by default without issues
+		if rules.buildAi and not state.rules.pvp then
+			notPorted("BaseBuilderAI")
+		end
 
-	-- Upstream also needs !net.client() and !world.isInvalidMap(): the core only runs on the server, and has no world
-	-- yet.
-	local runStateCheck = not state:isEditor() and state.rules.canGameOver
+		if rules.rtsAi then
+			if data.rtsAi == nil then
+				data.rtsAi = (require :: any)("../ai/RtsAI").new(data)
+			end
+			data.rtsAi:update()
+		end
+
+		-- spawn units for prebuild AI cores
+		if rules.prebuildAi and not state:isEditor() then
+			for _, core in data.cores do
+				local unitType = core.block.unitType
+				local units = data:getUnits(unitType)
+				if
+					units == nil
+					or not units:containsBoolf(function(u: any): boolean
+						return u.flag == core:pos()
+					end)
+				then
+					local unit = unitType:spawn(core, data.team)
+					unit.flag = core:pos()
+					unit:add();
+					(require :: any)("../entities/Units").notifyUnitSpawn(unit);
+					(require :: any)("../content/Fx").spawn:at(unit)
+				end
+			end
+		end
+	end
+end
+
+function Logic.update(self: Logic)
+	Events.fire(Trigger.update)
+	if Vars.universe ~= nil then
+		Vars.universe:updateGlobal()
+	end
+
+	local state, net = Vars.state, Vars.net
+	if Core.settings ~= nil and Core.settings:modified() and not state:isPlaying() then
+		Core.settings:forceSave()
+	end
+
+	local runStateCheck = not net:client()
+		and not ((Vars :: any).world ~= nil and Vars.world:isInvalidMap())
+		and not state:isEditor()
+		and state.rules.canGameOver
 
 	if state:isGame() then
-		-- Not yet ported: state.enemies, the count of the wave team's enemy units. There are no units yet.
+		if not net:client() then
+			state.enemies = Groups.unit:count(function(u: any): boolean
+				return u.team == state.rules.waveTeam and u:isEnemy()
+			end)
+		end
 
 		if not state:isPaused() then
 			Events.fire(Trigger.beforeGameUpdate)
+			-- What each step runs may reset the game, which makes a new state.
+			state = Vars.state
 
-			-- Not yet ported: state.tick, which counts the frame's real time from Core.graphics.
+			local delta = if Core.graphics ~= nil then Core.graphics:getDeltaTime() else nil
+			if delta == nil then
+				state.tick += Time.delta
+			elseif delta == delta and math.abs(delta) ~= math.huge then
+				state.tick += f32(delta * 60)
+			end
 			state.updateId += 1
-			-- Not yet ported: team stats, fog, the sector's info and the universe.
-			Time.update()
-
-			-- Not yet ported: logic variables, weather, and the team rules (fillItems, buildAi, rtsAi, prebuildAi).
+			state.teams:updateTeamStats()
 
 			if state.rules.fog then
-				notPorted("fog")
+				Vars.fogControl:update()
 			end
+
 			if state:isCampaign() then
-				notPorted("the campaign")
+				state.rules.sector.info:update()
+			end
+
+			if state:isCampaign() then
+				Vars.universe:update()
+			end
+			Time.update()
+			state = Vars.state
+
+			if Vars.logicVars ~= nil then
+				Vars.logicVars:update()
+			end
+
+			-- weather is serverside
+			if not net:client() and not state:isEditor() then
+				self:updateWeather()
+
+				updateTeams(state)
 			end
 
 			if not state:isEditor() then
 				state.rules.objectives:update()
+				state = Vars.state
 			end
 
 			if state.rules.waves and state.rules.waveTimer and not state.gameOver then
@@ -169,8 +735,9 @@ function Logic.update(self: Logic)
 				end
 			end
 
-			if state.wavetime <= 0 and state.rules.waves then
+			if not net:client() and state.wavetime <= 0 and state.rules.waves then
 				self:runWave()
+				state = Vars.state
 			end
 
 			-- apply weather attributes
@@ -186,10 +753,17 @@ function Logic.update(self: Logic)
 		end
 
 		if runStateCheck then
-			notPorted("checkGameState() (set the rules' canGameOver to false)")
+			self:checkGameState()
 		end
 	end
-	-- Not yet ported: netServer.isWaitingForPlayers(), for PvP.
+	-- Upstream also checks while the server waits for players, but never does so in the menu, so that changes nothing.
+end
+
+-- Whether the wave timer is paused due to enemies.
+function Logic.isWaitingWave(_self: Logic): boolean
+	local state = Vars.state
+	return (state.rules.waitEnemies or (state.wave >= state.rules.winWave and state.rules.winWave > 0))
+		and state.enemies > 0
 end
 
 return Logic
