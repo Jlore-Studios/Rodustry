@@ -468,18 +468,21 @@ return keep({ Core, Vars }, {
 					local fullIcon, useUnitCap = made.fullIcon, made.useUnitCap
 					made.fullIcon, made.useUnitCap = Core.atlas:find(made.name .. "-full"), case.capped
 					local shades = {}
+					local list: any = nil
 					drawAbility(case, `{case.kind} {i}`, function(ability)
 						if case.kind == "UnitSpawn" then
 							ability.unit = made
 						end
-					end, function(list)
-						for at = 0, list.count - 1 do
-							local shader = list:shader(at)
-							if shader ~= nil then
-								table.insert(shades, { at = at, shader = shader })
-							end
-						end
+					end, function(drawing)
+						list = drawing
 					end)
+					-- After the probe, which no shader draws.
+					for at = 0, list.count - 1 do
+						local shader = list:shader(at)
+						if shader ~= nil then
+							table.insert(shades, { at = at, shader = shader })
+						end
+					end
 					made.fullIcon, made.useUnitCap = fullIcon, useUnitCap
 					assert.equal(#shades, #case.shades, `{case.kind} {i}, shaders`)
 					for k, want in case.shades do
