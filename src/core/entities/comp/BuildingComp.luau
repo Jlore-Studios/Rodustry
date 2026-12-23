@@ -44,6 +44,7 @@ local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Graphics = require("../../arc/Graphics")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
@@ -2593,6 +2594,12 @@ function BuildingComp.updateFogVisibility(entity: any)
 	end
 end
 
+function BuildingComp.getCursor(entity: any): any
+	return if entity.block.configurable and entity:interactable(vars().player.team)
+		then Graphics.Cursor.SystemCursor.hand
+		else Graphics.Cursor.SystemCursor.arrow
+end
+
 --endregion
 
 -- What only a client calls, and isn't ported: the block's UI, and the icon that drawDisabled draws.
@@ -2602,7 +2609,6 @@ BuildingComp.clientOnly = table.freeze({
 	"displayConsumption",
 	"displayBars",
 	"updateTableAlign",
-	"getCursor",
 })
 for _, name in BuildingComp.clientOnly do
 	(BuildingComp :: any)[name] = function(): never

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LStatements.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: LogicIO, the class upstream generates from LStatements, driven by a table of fields.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: LogicIO, the class upstream generates from LStatements, driven by a table of fields.
 
 -- Reads and writes statements as program text. Upstream's annotation processor (LogicStatementProcessor) generates
 -- LogicIO, two long if chains over the statements LStatements registers, each field in declaration order and a
