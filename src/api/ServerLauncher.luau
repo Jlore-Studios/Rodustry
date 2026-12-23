@@ -50,6 +50,7 @@ function ServerLauncher.init(self: any)
 		Vars.asyncCore:begin()
 	end))
 	self.logic = Logic.new()
+	Vars.logic = self.logic
 	Core.app:addListener(setmetatable({
 		update = function(_self: any)
 			self.logic:update()

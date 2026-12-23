@@ -2,15 +2,19 @@
 -- Rodustry: original file (GPL-3.0).
 -- The Luau side of the parity harness (docs/PLAN.md, M2; parity/README.md): runs a scenario in the port and compares
 -- its digest with the one real Mindustry wrote (tools/parity/ParityRun.java, whose steps this follows one for one).
--- It reads no file, so a spec can run it.
+-- It reads no file but the map a scenario names, so a spec can run it.
 --
 -- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
 -- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
 -- can't outlive its reason.
+local fs = require("@lune/fs")
 local ContentType = require("../../src/core/ctype/ContentType")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
+local Fi = require("../../src/core/arc/files/Fi")
+local Gamemode = require("../../src/core/game/Gamemode")
 local Host = require("../../src/api/Host")
+local MapIO = require("../../src/core/io/MapIO")
 local PathClock = require("../../src/core/ai/PathClock")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
@@ -28,7 +32,7 @@ export type Object = { [string]: any }
 export type Scenario = {
 	about: string?,
 	pending: string?,
-	map: { width: number, height: number, floor: string, tiles: { Object }? },
+	map: { width: number, height: number, floor: string, tiles: { Object }?, file: string?, mode: string? },
 	rules: Object?,
 	sector: Object?,
 	seed: number?,
@@ -67,6 +71,7 @@ local KEYS = {
 	tolerances = true,
 }
 local MAP_KEYS = { width = true, height = true, floor = true, tiles = true }
+local FILE_KEYS = { file = true, mode = true }
 
 local function allow(text: string): { [string]: boolean }
 	local out = {}
@@ -138,9 +143,12 @@ function lib.validate(name: string, scenario: Scenario)
 		end
 	end
 	for key in scenario.map :: any do
-		if not MAP_KEYS[key] then
+		if not (if scenario.map.file then FILE_KEYS else MAP_KEYS)[key] then
 			error(`{name}: unknown map key "{key}"`, 0)
 		end
+	end
+	if scenario.map.file and scenario.blocks then
+		error(`{name}: a map's file has its own blocks; place more by an action`, 0)
 	end
 	local function check(what: string, record: Object, allowed: { [string]: boolean })
 		for key in record do
@@ -459,6 +467,17 @@ local function loadMap(scenario: Scenario)
 	world:endMapLoad()
 end
 
+-- One of upstream's own maps, as its dedicated server starts one (ServerControl's "host"). It is read from upstream/
+-- (tools/fetch-upstream.sh). Returns the rules it is played with, before the scenario's.
+local function loadFile(values: any): any
+	local file = Fi.new("parity/map.msav")
+	file:writeBytes(buffer.fromstring(fs.readFile(`upstream/mindustry/core/assets/{values.file}`)), false)
+	local map: any = MapIO.createMap(file, false)
+	local mode = (Gamemode :: any)[values.mode or "survival"]
+	Vars.world:loadMap(map, map:applyRules(mode))
+	return map:applyRules(mode)
+end
+
 --#endregion
 --#region units and actions
 
@@ -675,14 +694,17 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	table.clear(placed)
 	table.clear(digest.overs)
 
-	local rules = Rules.new()
+	local rules = if scenario.map.file then loadFile(scenario.map) else Rules.new()
 	setRules(rules, scenario.rules)
 	Vars.state.rules = rules
 	if scenario.sector then
 		setSector(rules, scenario.sector)
 	end
-
-	loadMap(scenario)
+	if scenario.map.file then
+		Events.fire(EventType.RulesLoadEvent.new(rules))
+	else
+		loadMap(scenario)
+	end
 
 	for _, b in scenario.blocks or {} do
 		eachPlace(b, function(x, y)

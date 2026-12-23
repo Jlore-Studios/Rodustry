@@ -1,0 +1,13 @@
+{
+  "about": "The largest base that a scenario plays: a sector's of 7,751 buildings, with the player's bombers over it.",
+  "map": {"file": "maps/serpulo/hidden/240.msav"},
+  "rules": {"initialWaveSpacing": 60, "waveSpacing": 240, "waveTimer": true},
+  "units": [
+    {"type": "zenith", "team": "sharded", "x": 80, "y": 215, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "quad", "team": "sharded", "x": 90, "y": 212, "rotation": 90, "ai": "GroundAI"},
+    {"type": "eclipse", "team": "sharded", "x": 70, "y": 205, "rotation": 90, "ai": "FlyingAI"}
+  ],
+  "ticks": 480,
+  "sample": 120,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

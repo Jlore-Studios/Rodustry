@@ -1,0 +1,25 @@
+{
+  "about": "Upstream's first sector, played through: a poly builds what the objectives ask for, the turrets get their ammo, and the flags of the map's processors bring its first enemies.",
+  "map": {"file": "maps/serpulo/groundZero.msav"},
+  "cores": [
+    {"team": "sharded", "items": {"copper": 900, "lead": 200}}
+  ],
+  "units": [
+    {"type": "poly", "team": "sharded", "x": 129, "y": 58, "rotation": 90, "plans": [{"block": "mechanical-drill", "x": 128, "y": 44}, {"block": "duo", "x": 124, "y": 62}, {"block": "duo", "x": 134, "y": 62}, {"block": "duo", "x": 129, "y": 48}, {"block": "copper-wall", "x": 124, "y": 65}, {"block": "copper-wall", "x": 125, "y": 65}, {"block": "copper-wall", "x": 126, "y": 65}, {"block": "copper-wall", "x": 127, "y": 65}, {"block": "copper-wall", "x": 128, "y": 65}, {"block": "copper-wall", "x": 129, "y": 65}, {"block": "scatter", "x": 130, "y": 62}]}
+  ],
+  "actions": [
+    {"tick": 700, "do": "place", "block": "item-source", "x": 131, "y": 55, "config": {"item": "copper"}},
+    {"tick": 700, "do": "place", "block": "item-source", "x": 127, "y": 55, "config": {"item": "lead"}},
+    {"tick": 880, "do": "remove", "x": 131, "y": 55},
+    {"tick": 880, "do": "remove", "x": 127, "y": 55},
+    {"tick": 900, "do": "build", "x": 124, "y": 62, "ammo": {"copper": 14}},
+    {"tick": 900, "do": "build", "x": 134, "y": 62, "ammo": {"copper": 14}},
+    {"tick": 900, "do": "build", "x": 129, "y": 48, "ammo": {"copper": 14}},
+    {"tick": 1500, "do": "build", "x": 130, "y": 62, "ammo": {"scrap": 10}},
+    {"tick": 1700, "do": "spawn", "type": "flare", "team": "crux", "x": 126, "y": 72, "ai": "FlyingAI"},
+    {"tick": 1700, "do": "spawn", "type": "flare", "team": "crux", "x": 132, "y": 72, "ai": "FlyingAI"}
+  ],
+  "ticks": 2400,
+  "sample": 150,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

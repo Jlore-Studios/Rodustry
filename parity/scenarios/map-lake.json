@@ -1,0 +1,15 @@
+{
+  "about": "An Erekir map of upstream's whose enemy builds units and sends them out by RtsAI: tanks and mechs attack its base.",
+  "map": {"file": "maps/erekir/lake.msav"},
+  "units": [
+    {"type": "stell", "team": "sharded", "x": 150, "y": 190, "rotation": 90, "ai": "GroundAI"},
+    {"type": "locus", "team": "sharded", "x": 146, "y": 190, "rotation": 90, "ai": "GroundAI"},
+    {"type": "merui", "team": "sharded", "x": 154, "y": 190, "rotation": 90, "ai": "GroundAI"},
+    {"type": "cleroi", "team": "sharded", "x": 150, "y": 186, "rotation": 90, "ai": "GroundAI"},
+    {"type": "elude", "team": "sharded", "x": 160, "y": 190, "rotation": 90, "ai": "FlyingAI"},
+    {"type": "avert", "team": "sharded", "x": 140, "y": 190, "rotation": 90, "ai": "FlyingAI"}
+  ],
+  "ticks": 1500,
+  "sample": 125,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

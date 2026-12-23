@@ -42,6 +42,7 @@ import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.io.*;
 import mindustry.net.*;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -83,6 +84,8 @@ public class ParityRun{
         METRICS.put("game", ParityRun::game);
         METRICS.put("plans", ParityRun::plans);
         METRICS.put("campaign", ParityRun::campaign);
+        METRICS.put("bases", ParityRun::bases);
+        METRICS.put("objectives", ParityRun::objectives);
     }
 
     /** The clock, in frames. It starts well past 0, where upstream's "time of the last ..." fields do. */
@@ -292,12 +295,16 @@ public class ParityRun{
             }
         }
 
-        Rules rules = new Rules();
-        setRules(rules, scenario.get("rules"));
-        state.rules = rules;
-        if(scenario.get("sector") != null) setSector(rules, scenario.get("sector"));
+        if(map.get("file") != null){
+            loadFile(scenario, map);
+        }else{
+            Rules rules = new Rules();
+            setRules(rules, scenario.get("rules"));
+            state.rules = rules;
+            if(scenario.get("sector") != null) setSector(rules, scenario.get("sector"));
 
-        loadMap(name, scenario, map);
+            loadMap(name, scenario, map);
+        }
         stopThreads();
 
         // Configs and contents, now that every building is there to be linked to.
@@ -451,6 +458,18 @@ public class ParityRun{
             for(Jval b : scenario.get("blocks").asArray()) eachPlace(b, (x, y) -> put(b, x, y));
         }
         world.endMapLoad();
+    }
+
+    /** One of upstream's own maps, as its dedicated server starts one (ServerControl's "host"), and the rules over it. */
+    static void loadFile(Jval scenario, Jval values) throws Exception{
+        mindustry.maps.Map map = MapIO.createMap(new Fi("../../core/assets/" + values.getString("file")), false);
+        Gamemode mode = Gamemode.valueOf(values.getString("mode", "survival"));
+        world.loadMap(map, map.applyRules(mode));
+        Rules rules = map.applyRules(mode);
+        setRules(rules, scenario.get("rules"));
+        state.rules = rules;
+        if(scenario.get("sector") != null) setSector(rules, scenario.get("sector"));
+        Events.fire(new RulesLoadEvent(rules));
     }
 
     /** A tile's floor, overlay and block, of no team. */
@@ -978,6 +997,65 @@ public class ParityRun{
         List<Object> cooldowns = new ArrayList<>();
         for(Weather.WeatherEntry entry : state.rules.weather) cooldowns.add(entry.cooldown);
         r.put("weatherCooldowns", cooldowns);
+        return r;
+    }
+
+    /** What each team has in all: for a map whose buildings are too many to list. */
+    static Object bases(){
+        Map<Team, Base> all = new HashMap<>();
+        for(Tile tile : world.tiles){
+            Building build = tile.build;
+            if(build == null || build.tile != tile) continue;
+            Base base = all.computeIfAbsent(build.team, t -> new Base());
+            base.buildings++;
+            base.health += build.health;
+            base.efficiency += build.efficiency;
+            if(build.power != null) base.power += build.power.status;
+            if(build.items != null){
+                build.items.each((item, amount) -> {
+                    if(amount != 0) base.items.merge(item.name, amount, Integer::sum);
+                });
+            }
+            if(build.liquids != null){
+                for(Liquid liquid : content.liquids()){
+                    double amount = build.liquids.get(liquid);
+                    if(amount != 0) base.liquids.merge(liquid.name, amount, Double::sum);
+                }
+            }
+        }
+        Map<String, Object> out = new TreeMap<>();
+        for(var entry : all.entrySet()){
+            Base base = entry.getValue();
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("buildings", base.buildings);
+            r.put("health", base.health);
+            r.put("efficiency", base.efficiency);
+            r.put("power", base.power);
+            r.put("items", base.items);
+            r.put("liquids", base.liquids);
+            out.put(entry.getKey().name, r);
+        }
+        return out;
+    }
+
+    /** A team's totals, for bases(). */
+    static class Base{
+        int buildings;
+        double health, efficiency, power;
+        Map<String, Integer> items = new TreeMap<>();
+        Map<String, Double> liquids = new TreeMap<>();
+    }
+
+    /** The map's objectives: for each whether it is completed, and the flags that are set. */
+    static Object objectives(){
+        Map<String, Object> r = new LinkedHashMap<>();
+        List<Object> completed = new ArrayList<>();
+        for(MapObjectives.MapObjective objective : state.rules.objectives) completed.add(objective.isCompleted());
+        r.put("completed", completed);
+        List<String> flags = new ArrayList<>();
+        for(String flag : state.rules.objectiveFlags) flags.add(flag);
+        Collections.sort(flags);
+        r.put("flags", flags);
         return r;
     }
 

@@ -59,6 +59,10 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 
 - `map`: every tile gets the named `floor`. `tiles` changes some: `{"x", "y", "floor", "overlay", "block"}`, for ores, a
   spawn, walls, vents.
+  Or `{"file": "maps/serpulo/groundZero.msav", "mode": "survival"}`: one of upstream's own maps, by its path in
+  `core/assets`, started as upstream's server starts one, with the scenario's `rules` over the map's. It is read from
+  `upstream/`, which `tools/fetch-upstream.sh` fetches. It has its own blocks, so `blocks` can't add any: a `place`
+  action can. A map whose rules let the enemy build bases needs their schematics, which the harness doesn't load.
 - `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
   `type`, `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
@@ -92,6 +96,9 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   - `rand`: the state of `Mathf.rand`. It agrees only when both sides drew the same numbers in the same order, so it
     finds a slip long before anything else shows it. Give it to every scenario.
   - `cores`: each team's core items.
+  - `bases`: what each team has in all: how many buildings, their health, efficiency and power, and the items and liquids
+    in them. For a map whose buildings are too many for `builds`.
+  - `objectives`: whether each of the map's objectives is completed, and the flags that are set.
   - `builds`: every building, by position: team, rotation, health, efficiency, items, liquids, power status.
   - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order. A unit's `ai` is
     the class that drives it, and the one its command gave it: `CommandAI/MinerAI`.

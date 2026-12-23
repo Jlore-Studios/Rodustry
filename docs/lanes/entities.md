@@ -82,11 +82,19 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - `SegmentComp`, `WaterCrawlComp` and `UnitTetherComp` belong to no unit upstream, so Java makes no class of them and
     there is no run to compare with. `SegmentComp.spec` and `UnusedUnitComps.spec` build such units and hold them to
     what the Java files say. A team without a core has a unit cap of 0: a spec that adds units sets `rules.unitCap`.
+- **Slice 11, `lane/entities-11-maps`:** nine parity scenarios, `map-*`, play upstream's own maps as its server does: the
+  tutorial through 13 of its 17 objectives, a base of 7,751 buildings under bombers, waves until the core falls.
+  - `map` takes a `file` for this, and two metrics are new: `bases` (each team's totals) and `objectives`
+    (`parity/README.md`).
+  - They found that the host left `Vars.logic` unset, so no world of `src/api` could load a saved map.
+  - What an objective counts: `BuildCount` only what a unit builds (give a poly `plans`), `CoreItem` only what comes into
+    the core (an item source beside it).
 
 ## Next
 
-Nothing that this lane knows of: its files are all `tested`, but for a few that hold no behavior of their own. More
-scenarios are always worth having. Upstream's own maps, played by their waves, would be the next.
+1. A map whose rules let the enemy build its bases (`default/veins.msav`, `default/glacier.msav`): `BaseBuilderAI` needs
+   `bases.load()`, in `ParityRun.launch` and in the host's launcher.
+2. More maps, or longer games.
 
 Things to know:
 
