@@ -203,7 +203,10 @@ return {
 			assert.equal(group:hashCode(), case.hash, `case {i}'s hash`)
 			for _, row in case.waves do
 				assert.equal(group:getSpawned(row[1]), row[2], `case {i}, wave {row[1]}`)
-				assert.truthy(calls.same(group:getShield(row[1]), calls.float(row[3])), `case {i}, wave {row[1]}'s shield`)
+				assert.truthy(
+					calls.same(group:getShield(row[1]), calls.float(row[3])),
+					`case {i}, wave {row[1]}'s shield`
+				)
 			end
 		end
 		assert.equal(#vectors.far, 40)
@@ -302,6 +305,23 @@ return {
 			for i = 0, want.size - 1 do
 				assert.truthy(first:get(i):equals(want:get(i)))
 				assert.truthy(again:get(i):equals(want:get(i)))
+			end
+		end)
+	end,
+
+	["generate(difficulty) isn't for an attack map, whose hard waves would have megas"] = function()
+		withNaval(function()
+			local difficulty = Mathf.pow(Num.f32(0.9), Num.f32(1.12))
+			for seed = 1, 5 do
+				Mathf.rand:setSeed(seed)
+				local groups = Waves.generate(Num.f32(0.9))
+				Mathf.rand:setSeed(seed)
+				local seeded = Rand.new()
+				seeded:setSeedLong(Mathf.rand:nextLong())
+				assert.equal(groups.size, Waves.generate(difficulty, seeded, false).size)
+				for group in groups:iterator() do
+					assert.truthy(group.type ~= UnitTypes.mega)
+				end
 			end
 		end)
 	end,
