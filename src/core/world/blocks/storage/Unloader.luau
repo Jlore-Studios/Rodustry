@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/Unloader.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: all but the configuration table.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: none but the language.
 
 -- Balances one item (the configured one, or each in turn) between the blocks around
 -- it, cores and core-linked storage included unless allowCoreUnload is off, one item
@@ -11,9 +11,6 @@
 -- anything holding that field, as Sorter's are. allItems, upstream's static cache of
 -- content.items(), is a module field, (re)filled by init; nil until then, as Java's
 -- null is.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - UI: buildConfiguration (ItemSelection). setBars still takes the items bar away.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
@@ -21,6 +18,7 @@ local CoreBlock = require("./CoreBlock")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
+local ItemSelection = require("../ItemSelection")
 local Num = require("../../../java/Num")
 local Pool = require("../../../arc/util/pooling/Pool")
 local Pools = require("../../../arc/util/pooling/Pools")
@@ -36,10 +34,6 @@ local Unloader = setmetatable({}, Block)
 Unloader.__index = Unloader
 
 export type Unloader = any
-
-local function notPorted(what: string): never
-	error(`Unloader: not yet ported ({what})`, 3)
-end
 
 -- Cached result of content.items()
 Unloader.allItems = nil :: any
@@ -362,8 +356,13 @@ function UnloaderBuild.configured(self: any, builder: any, value: any)
 	end
 end
 
-function UnloaderBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function UnloaderBuild.buildConfiguration(self: any, table: any)
+	local block = self.block
+	ItemSelection.buildTable(block, table, Vars.content:items(), function(): any
+		return self.sortItem
+	end, function(value: any)
+		self:configure(value)
+	end, block.selectionRows, block.selectionColumns)
 end
 
 function UnloaderBuild.config(self: any): any

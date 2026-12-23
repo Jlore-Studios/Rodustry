@@ -2,7 +2,8 @@
 
 See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
 `VectorsArcLayout.java` for its tables, `VectorsArcFont.java` for fonts, `VectorsArcLoaders.java` for the assets made of
-images and `VectorsArcSigma.java` for the case of a sigma.
+images, `VectorsArcSigma.java` for the case of a sigma, `VectorsArcReaders.java` for JSON's readers and writers and
+`VectorsArcDialogs.java` for `mindustry/ui/dialogs`.
 
 ## Done
 
@@ -24,6 +25,15 @@ images and `VectorsArcSigma.java` for the case of a sigma.
 - **arc-09, fonts.** `Font`, `FontCache` and `GlyphLayout`.
 - **arc-10, what images were in the way of.** The loaders of fonts, images, textures and atlases, a `Font`'s own images,
   `Graphics.newCursor`, and `Strings` on a capital sigma (`src/core/java/WordBreak.luau`, Java's words).
+- **arc-11, JSON's inputs and outputs.** `JsonReader`, `UBJsonReader`, `Json` and `Jval` read a `Reader`, a stream or a `Fi`,
+  and `Json`, `JsonWriter`, `JsonValue` and `Jval` write to a `Writer` or a `Fi`. `Double.parseDouble` and `Float.parseFloat`,
+  to the bit, are `src/core/java/FloatingDecimal.luau`, which `Num.parseFloat` uses.
+- **arc-12, `BaseDialog`.** **Every other dialog waited for it, in every lane: it's here.** A dialog sets its metatable to
+  `BaseDialog`, copies `__newindex` and calls `BaseDialog.construct(self, title, style?)`, then sets `shouldPause`.
+  - Its proof is a harness for any dialog. `VectorsArcDialogs.java` makes dialogs in a scene, and after each step (show,
+    hide, act, draw, click, hover, a key, a resize, the game's state, online or not) writes the whole tree, the drawing, who
+    has the focus and the game's state. `tests/dialogs.luau` replays that: `dialogs.play(case, build, ops)`. A new dialog is
+    one `Play` there and one spec here. Another lane that wants it copies the class into its own `Vectors<Lane>.java`.
 
 Decisions other lanes meet:
 
@@ -85,14 +95,23 @@ Decisions other lanes meet:
   units. `GlyphLayout.new(font, text)` measures with no screen. `Font.draw`, `FontCache.addText` and `GlyphLayout.setText`
   are each one method for all of Java's overloads. A font whose `FontData` a host fills itself (from Roblox's own fonts,
   say) needs `setGlyph`, the fields `lineHeight`, `capHeight`, `ascent`, `descent` and `down`, and one region.
+- **JSON.** `Json.toJson` closes what it writes to, and closes the objects a serializer left open, as Java's does. `toUBJson`
+  writes nothing, as Java's: set a `UBJsonWriter` with `setWriter` instead. An IOException is an error whose text begins with
+  its name, and `Throwable.isIOException` tells one.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. arc-11: an exact `parseFloat` for `Jval`, and a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
-2. The ui lane has `scene/ui`'s widgets, `utils/Elem`, `Selection` and `TextureAtlas`'s drawables. As each lands, it fills
-   in what `Table`, `Cell` and `Scene` call not yet ported.
+`mindustry/ui/dialogs`, at the coordinator's word, in this order:
+
+1. `FullTextDialog`, `ColorPicker`, `PaletteDialog`, `IconSelectDialog`, `FileChooserDialog`, `KeybindDialog`,
+   `LanguageDialog`, `SettingsMenuDialog`, `AboutDialog`.
+2. `LoadDialog`, `SaveDialog`, `MapListDialog`, `MapPlayDialog`, `EditorMapsDialog`, `CustomGameDialog`, `CustomRulesDialog`,
+   `PausedDialog`, `GameOverDialog`, `SchematicsDialog`.
+
+Not this lane's: content info, the database, effects and the canvas (`systems`), the campaign's (`game`), the network's and
+the mods' (`mod`), `mindustry/editor` (`defense`).
 
 ## Needs
 
