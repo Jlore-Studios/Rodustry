@@ -1,5 +1,5 @@
 {
-  "about": "The start of Serpulo's campaign as its tutorial has it: groundZero's objectives are met one after the other by what is built, mined and loaded, until they let the waves come. Its win wave captures it. Then the launch to frozenForest, a save loaded there, and back to groundZero.",
+  "about": "The start of Serpulo's campaign as its tutorial has it: groundZero's objectives are met one after the other by what is built, mined and loaded, until they let the waves come. Its win wave captures it. Then the launch to frozenForest, back to groundZero from its save, and to frozenForest from its own.",
   "sector": {"preset": "groundZero"},
   "actions": [
     {"tick": 30, "do": "unlock", "content": [{"block": "conveyor"}, {"block": "junction"}, {"block": "router"}, {"block": "mechanical-drill"}, {"block": "duo"}, {"block": "copper-wall"}, {"block": "scatter"}]},
@@ -32,10 +32,10 @@
     {"tick": 12400, "do": "unlock", "content": [{"sector": "frozenForest"}]},
     {"tick": 12401, "do": "launch", "preset": "frozenForest", "resources": {"copper": 300, "lead": 100}},
     {"tick": 12700, "do": "turn"},
-    {"tick": 12800, "do": "reload"},
-    {"tick": 12900, "do": "travel", "preset": "groundZero"}
+    {"tick": 12900, "do": "travel", "preset": "groundZero"},
+    {"tick": 13100, "do": "travel", "preset": "frozenForest"}
   ],
-  "ticks": 13100,
+  "ticks": 13400,
   "sample": 400,
   "metrics": ["wave", "wavetime", "enemies", "gameOver", "game", "campaign", "journey", "objectives", "cores", "rand"]
 }
