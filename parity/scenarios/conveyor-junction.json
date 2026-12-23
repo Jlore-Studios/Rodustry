@@ -1,6 +1,5 @@
 {
   "about": "Two belts that cross at a junction, one of them blocked at its end after a while: the junction's four buffers.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

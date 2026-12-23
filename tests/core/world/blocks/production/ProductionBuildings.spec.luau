@@ -8,9 +8,7 @@ local assert = require("../../../../assert")
 local replay = require("../../../../productionreplay")
 
 -- The error a scenario stops at: Autotiler's buildBlending, the distribution lane's.
-local WAITING: { [string]: string } = {
-	["rotated output"] = "Autotiler: not yet ported (World)",
-}
+local WAITING: { [string]: string } = {}
 
 local tests: { [string]: () -> () } = {}
 

@@ -28,8 +28,8 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The rendering and UI methods, Sounds, Puddles, Damage (so a building that dies errors in onDestroyed) and the
---   units' payload grab.
+-- - The rendering and UI methods, Sounds, a building that spills its liquids as it goes (Puddles), Damage (so a
+--   building that dies errors in onDestroyed) and the units' payload grab.
 -- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
 --   ported.
 -- Vars.indexer and Vars.pathfinder are nil until they are ported. What only tells them of a change is skipped until
@@ -180,7 +180,7 @@ local function fogControl(): any
 end
 
 -- Modules that need Building, or load the content, required on first use.
-local Call_: any, Edges_: any, Fx_: any
+local Call_: any, Edges_: any, Fx_: any, Puddles_: any
 local function Call(): any
 	Call_ = Call_ or (require :: any)("../../gen/Call")
 	return Call_
@@ -192,6 +192,10 @@ end
 local function Fx(): any
 	Fx_ = Fx_ or (require :: any)("../../content/Fx")
 	return Fx_
+end
+local function Puddles(): any
+	Puddles_ = Puddles_ or (require :: any)("../Puddles")
+	return Puddles_
 end
 local function blockClass(path: string): any
 	return (require :: any)(path)
@@ -1066,9 +1070,9 @@ function BuildingComp.moveLiquidForward(entity: any, leaks: boolean, liquid: any
 	if next.build ~= nil then
 		return entity:moveLiquid(next.build, liquid)
 	elseif leaks and not next:block().solid and not next:block().hasLiquids then
-		-- leakAmount is the liquid / 1.5f: Puddles.deposit(next, tile, liquid, leakAmount, true, true), then
-		-- liquids.remove(liquid, leakAmount).
-		notPorted("Puddles")
+		local leakAmount = f32(entity.liquids:get(liquid) / 1.5)
+		Puddles().deposit(next, entity.tile, liquid, leakAmount, true, true)
+		entity.liquids:remove(liquid, leakAmount)
 	end
 	return 0
 end
