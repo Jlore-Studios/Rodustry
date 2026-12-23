@@ -92,17 +92,9 @@ end
 -- Fields the port holds under another name than the dump's, by Java class: Java keeps a subclass's field
 -- and the hidden superclass field it shadows side by side (the dump writes the shadowed one "field@class"),
 -- where one Luau table holds one of them under the plain name and the other under the port's own
--- (ConsumePowerDynamic's header: usage the number, usageFunc the function). A generator's method ore takes the name of
--- its field.
+-- (ConsumePowerDynamic's header: usage the number, usageFunc the function).
 local RENAMED: { [string]: { [string]: string } } = {
-	["mindustry.world.blocks.environment.Cliff"] = {
-		size = "cliffSize",
-		["size@mindustry.world.Block"] = "size",
-	},
-	["mindustry.world.consumers.ConsumePowerDynamic"] = {
-		usage = "usageFunc",
-		["usage@mindustry.world.consumers.ConsumePower"] = "usage",
-	},
+	-- BasicGenerator has a method ore too.
 	["mindustry.maps.planet.AsteroidGenerator"] = {
 		ore = "oreField",
 		rand = "asteroidRand",
@@ -113,6 +105,14 @@ local RENAMED: { [string]: { [string]: string } } = {
 	["mindustry.maps.planet.ErekirPlanetGenerator"] = { ore = "oreField" },
 	["mindustry.maps.planet.SerpuloPlanetGenerator"] = { ore = "oreField" },
 	["mindustry.maps.planet.TantrosPlanetGenerator"] = { ore = "oreField" },
+	["mindustry.world.blocks.environment.Cliff"] = {
+		size = "cliffSize",
+		["size@mindustry.world.Block"] = "size",
+	},
+	["mindustry.world.consumers.ConsumePowerDynamic"] = {
+		usage = "usageFunc",
+		["usage@mindustry.world.consumers.ConsumePower"] = "usage",
+	},
 }
 
 local compare: (expected: any, actual: any, path: string, seen: { [string]: any }) -> string?
