@@ -608,7 +608,7 @@ end
 -- @return approximate number of clustered ground units at a specific position
 function TeamData.getClustered(self: TeamData, x: number, y: number): number
 	-- update based on ticks passed (no increment)
-	if Time.time > self.lastClusterUpdateTimer + 10 then
+	if Time.time > f32(self.lastClusterUpdateTimer + 10) then
 		self.lastClusterUpdateTimer = Time.time
 		self.clusteredCounts:clear()
 		for _, u in self.units do

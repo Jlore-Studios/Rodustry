@@ -182,7 +182,7 @@ function ItemModule.sum(self: ItemModule, calc: (any, number) -> number): number
 	local sum = 0
 	for i = 1, #self.items do
 		if self.items[i] > 0 then
-			sum += calc(Vars.content:item(i - 1), self.items[i])
+			sum = Num.f32(sum + calc(Vars.content:item(i - 1), self.items[i]))
 		end
 	end
 	return sum
@@ -211,7 +211,7 @@ function ItemModule.has(self: ItemModule, stacks: any, amount: number?): boolean
 		local length = #items
 		for _, stack in stacks :: { any } do
 			local itemId = stack.item.id
-			if itemId >= length or items[itemId + 1] < Mathf.round(stack.amount * amount) then
+			if itemId >= length or items[itemId + 1] < Mathf.round(Num.f32(stack.amount * amount)) then
 				return false
 			end
 		end
