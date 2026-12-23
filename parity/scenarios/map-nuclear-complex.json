@@ -1,0 +1,8 @@
+{
+  "about": "Waves cross a map of upstream's that is full of derelict buildings.",
+  "map": {"file": "serpulo/nuclearComplex"},
+  "rules": {"initialWaveSpacing": 60, "waveSpacing": 240, "waveTimer": true},
+  "ticks": 2400,
+  "sample": 240,
+  "metrics": ["game", "objectives", "wave", "enemies", "updateId", "rand", "cores", "bases", "unitList", "bulletList", "fires", "puddles", "weather"]
+}

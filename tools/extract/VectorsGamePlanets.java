@@ -537,6 +537,11 @@ public class VectorsGamePlanets{
         // the first sector is shielded by the second
         c.ops.put("shield", v -> all[(int)v / 100].shieldTarget = all[(int)v % 100]);
         c.ops.put("removed", v -> erekir.removed = v > 0);
+        // a second star, with a planet of its own
+        c.ops.put("star", v -> erekir.solarSystem = v > 0 ? erekir : Planets.sun);
+        // what the second tap on a sector does, whatever its button says, and what is left to take along
+        c.ops.put("play", v -> { Reflect.invoke(PlanetDialog.class, d[0], "playSelected", new Object[]{}); told.append(Vars.universe.getLaunchResources().total).append(' '); });
+        c.ops.put("played", v -> all[1].save.meta.timePlayed = (int)v);
         // turns the camera so that a planet is straight behind this one
         c.ops.put("behind", v -> {
             Vec3 other = (v == 1 ? erekir : v == 2 ? serpulo : Planets.sun).position;
@@ -554,6 +559,7 @@ public class VectorsGamePlanets{
             SomeNet.on = Vars.mobile = map = shift = ctrl = Vars.hadSerpuloRemaps = Vars.showSectorSubmissions = false;
             PlanetDialog.debugSelect = PlanetDialog.debugShowNumbers = PlanetDialog.debugSectorAttackEdit = false;
             erekir.removed = false;
+            erekir.solarSystem = Planets.sun;
             held = null;
             width = 800;
             SomeSaves.current = null;
@@ -657,6 +663,21 @@ public class VectorsGamePlanets{
         // a planet the game no longer has, and one behind another
         out.put("gone", () -> planets(NONE, "campaign", 1, "based", 9, "show", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "draw", 0, "removed", 1, "show", 0, "act", 0.1, "draw", 0, "debug", 1, "show", 0, "act", 0.1, "draw", 0, "removed", 0, "show", 0, "act", 0.1, "draw", 0, "view", 1, "delta", 200, "act", 0.1, "delta", 1.5,
             "behind", 2, "draw", 0, "planet", 1, "wait", 2, "down", 0, "up", 0, "act", 0.1, "tell", 0));
+        // no base is asked about once there is one; a base that is attacked comes first, however long the others were played
+        out.put("asked", () -> planets(new String[]{"ac"}, "game", -1, "show", 0, "act", 0.1, "act", 0.5, "draw", 0, "tell", 0, "campaign", 1, "played", 3, "show", 0, "act", 0.1, "text", 3, "act", 0.5, "draw", 0, "type", 0, "act", 0.1, "tell", 0, "setup", 0, "tell", 0, "act", 0.1, "press", 2, "tell", 0,
+            "sector", 1, "act", 0.1, "press", 2, "act", 0.5, "press", 12, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0));
+        // leaving a base that nothing was written of yet
+        out.put("left", () -> planets(NONE, "campaign", 1, "game", -1, "show", 0, "act", 0.1, "act", 0.5, "sector", 8, "tell", 0, "press", 3, "act", 0.5, "press", 13, "act", 0.5, "tell", 0));
+        // playing what can't be, and a launch from nowhere
+        out.put("played", () -> planets(NONE, "campaign", 1, "game", -1, "show", 0, "act", 0.1, "act", 0.5, "resources", 50, "sector", -1, "play", 0, "tell", 0, "sector", 3, "play", 0, "tell", 0, "lock", 9, "sector", 9, "play", 0, "tell", 0, "based", 3, "sector", 3, "play", 0, "tell", 0, "based", -1, "show", 0, "sector", 4, "play", 0, "act", 0.1, "tell", 0,
+            "show", 0, "resources", 50, "sector", 5, "play", 0, "act", 0.1, "tell", 0));
+        // from planet to planet with a sector picked, zoomed out, and one that has no sectors
+        out.put("roam", () -> planets(NONE, "campaign", 1, "star", 1, "based", 9, "show", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "draw", 0, "sector", 0, "act", 0.1, "scroll", 50, "act", 0.1, "map", 1, "look", 7, "draw", 0, "mouse", 7, "act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "view", 1, "tell", 0, "act", 0.1, "draw", 0, "tell", 0, "lock", 9, "draw", 0,
+            "delta", 200, "act", 0.1, "tell", 0, "draw", 0, "launchto", 200, "act", 0.1, "delta", 1.5, "view", 0, "view", 11, "act", 0.1, "act", 0.1, "tell", 0, "debug", 1, "view", 2, "sector", 0, "act", 0.1, "tell", 0, "show", 0, "act", 0.1, "draw", 0));
+        // what players have made of an enemy's sector
+        out.put("links", () -> planets(NONE, "campaign", 1, "links", 1, "game", -1, "show", 0, "act", 0.1, "act", 0.5, "submitted", 76, "act", 0.1, "tell", 0, "draw", 0, "debug", 1, "submitted", 76, "act", 0.1, "draw", 0, "press", 3, "submitted", 47, "act", 0.1, "submitted", 225, "act", 0.1, "submitted", 5, "act", 0.1, "draw", 0));
+        // another sector is given a preset, which its own loses
+        out.put("presets", () -> planets(NONE, "campaign", 1, "edit", 1, "show", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "map", 1, "look", 7, "act", 0.1, "draw", 0, "mouse", 7, "act", 0.1, "act", 0.1, "wait", 2, "down", 10, "up", 10, "act", 0.5, "press", 12, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0, "draw", 0));
         out.put("client", () -> planets(NONE, "client", 1, "show", 0, "act", 0.1, "tell", 0));
         return out;
     }

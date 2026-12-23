@@ -59,6 +59,7 @@ local Vec2 = require("../arc/math/geom/Vec2")
 
 local readi32, writei32 = buffer.readi32, buffer.writei32
 local readf32, writef32 = buffer.readf32, buffer.writef32
+local readu8, writeu8 = buffer.readu8, buffer.writeu8
 local band, bor, lshift, rshift = bit32.band, bit32.bor, bit32.lshift, bit32.rshift
 local f32, idiv, imod, int32 = Num.f32, Num.idiv, Num.imod, Num.int32
 local pack, unpackX, unpackY = Point2.pack, Point2.x, Point2.y
@@ -255,6 +256,12 @@ end
 -- portals.
 local NODE_PORTALS = 8
 local NODE_SLOTS = 4 * NODE_PORTALS
+-- Every byte of a cost that is more than any way's: 3.4e38.
+local NO_COST_BYTE = 0x7F
+
+local function slotOf(node: number): number
+	return NodeIndex.cluster(node) * NODE_SLOTS + NodeIndex.dir(node) * NODE_PORTALS + NodeIndex.portal(node)
+end
 
 -- A cluster's tiles as innerAstar numbers them: row by row, with impassable ones round them, so that a step off the
 -- cluster needs no check. Two rows more on either side, for a search that starts on the edge round it.
@@ -352,6 +359,8 @@ export type Cluster = {
 	portals: { [number]: IntSeq.IntSeq? },
 	-- maps rotation + 1, then index of portal + 1, to a list of IntraEdges
 	portalConnections: { [number]: { [number]: LongSeq.LongSeq? } },
+	-- The same edges as clusterAstar takes them (compileEdges), once it has.
+	edges: buffer?,
 }
 
 export type PathfindResult = {
@@ -391,11 +400,17 @@ type Fields = {
 	-- Its frontier, a heap: the tiles, and their weights.
 	innerQueue: buffer,
 	innerWeights: buffer,
-	-- clusterAstar's, by slot: the number of the last search that reached the node, its cost, and the slot it came from.
-	nodeSearch: buffer,
+	-- clusterAstar's, by slot: the cost of the way to a node, more than any way's if none was found, the slot it came from, and 1 if
+	-- its edges were followed at that cost.
 	nodeCosts: buffer,
 	nodeFrom: buffer,
-	searches: number,
+	nodeDone: buffer,
+	-- The heuristic from a node to the goal, more than any way's until it is asked for.
+	nodeLeft: buffer,
+	-- The searches of this pass, by where they go (repeatedSearch), and how many clusters were calculated until then.
+	passSearches: { [number]: { number } | false },
+	passClusters: number,
+	clusterCount: number,
 	-- Its frontier, a heap: the slots, and their weights.
 	heapSlots: buffer,
 	heapWeights: buffer,
@@ -830,10 +845,13 @@ function ControlPathfinder.new(): ControlPathfinder
 			innerCosts = buffer.create(GRID_SIZE * 4),
 			innerQueue = buffer.create(256 * 4),
 			innerWeights = buffer.create(256 * 4),
-			nodeSearch = buffer.create(slots * 4),
 			nodeCosts = buffer.create(slots * 4),
 			nodeFrom = buffer.create(slots * 4),
-			searches = 0,
+			nodeDone = buffer.create(slots),
+			nodeLeft = buffer.create(slots * 4),
+			passSearches = {},
+			passClusters = 0,
+			clusterCount = 0,
 			heapSlots = buffer.create(1024 * 4),
 			heapWeights = buffer.create(1024 * 4),
 			clustersToUpdate = IntSet.new(),
@@ -1144,6 +1162,8 @@ function ControlPathfinder.updateInnerEdges(
 
 	-- clear all connections, since portals changed, they need to be recomputed.
 	cluster.portalConnections = {}
+	cluster.edges = nil
+	self.clusterCount += 1
 
 	self:loadCluster(team, cost, minX, minY, maxX, maxY)
 
@@ -1247,8 +1267,7 @@ function ControlPathfinder.innerAstar(
 	local queue: buffer, weights: buffer = self.innerQueue, self.innerWeights
 	local capacity = buffer.len(queue) // 4
 
-	-- More than any way costs.
-	buffer.fill(costs, 0, 0x7F)
+	buffer.fill(costs, 0, NO_COST_BYTE)
 
 	local first = GRID_FIRST + startX + startY * GRID_WIDTH
 	writef32(costs, first * 4, 0)
@@ -1462,6 +1481,53 @@ local function nodePosition(
 			+ nextOffsets[d + 2] / 2
 end
 
+-- A cluster's edges by the portal they leave from: for each (dir * NODE_PORTALS + portal) where its edges start, and at
+-- the next one where they end, then the edges in portalConnections' order: the slot an edge leads to, and its cost.
+local function compileEdges(cluster: Cluster, cx: number, cy: number, cwidth: number): buffer
+	local count = 0
+	for dir = 1, 4 do
+		local connections = cluster.portalConnections[dir]
+		if connections ~= nil then
+			for portal = 1, NODE_PORTALS do
+				local edges = connections[portal]
+				count += if edges == nil then 0 else edges.size
+			end
+		end
+	end
+
+	local at = (NODE_SLOTS + 1) * 4
+	local out = buffer.create(at + count * 8)
+	for dir = 0, 3 do
+		local connections = cluster.portalConnections[dir + 1]
+		for portal = 0, NODE_PORTALS - 1 do
+			writei32(out, (dir * NODE_PORTALS + portal) * 4, at)
+			local edges = if connections == nil then nil else connections[portal + 1]
+			if edges == nil then
+				continue
+			end
+			for i = 0, edges.size - 1 do
+				local hi, lo = edges:get(i)
+				-- makeNodeIndex(): a portal on the left or the bottom is the neighbor's on the right or the top.
+				local nextDir, nextCx, nextCy = IntraEdge.dir(hi, lo), cx, cy
+				if nextDir == 2 and cx ~= 0 then
+					nextDir = 0
+					nextCx -= 1
+				elseif nextDir == 3 and cy ~= 0 then
+					nextDir = 1
+					nextCy -= 1
+				end
+				local slot = (nextCx + nextCy * cwidth) * NODE_SLOTS + nextDir * NODE_PORTALS + IntraEdge.portal(hi, lo)
+				writei32(out, at, slot)
+				writef32(out, at + 4, IntraEdge.cost(hi, lo))
+				at += 8
+			end
+		end
+	end
+	writei32(out, NODE_SLOTS * 4, at)
+	cluster.edges = out
+	return out
+end
+
 -- The nodes from one to another, in request.resultPath, or nil if there is no way.
 function ControlPathfinder.clusterAstar(
 	self: ControlPathfinder,
@@ -1481,32 +1547,32 @@ function ControlPathfinder.clusterAstar(
 	local team = request.team
 	local cwidth, cheight = self.cwidth, self.cheight
 
-	local nodeSearch, nodeCosts, nodeFrom = self.nodeSearch, self.nodeCosts, self.nodeFrom
+	local nodeCosts, nodeFrom, nodeDone, nodeLeft = self.nodeCosts, self.nodeFrom, self.nodeDone, self.nodeLeft
 	local slots: buffer, weights: buffer = self.heapSlots, self.heapWeights
 	local capacity = buffer.len(slots) // 4
-	local startCluster, startDir = NodeIndex.cluster(startNodeIndex), NodeIndex.dir(startNodeIndex)
+	local startCluster = NodeIndex.cluster(startNodeIndex)
 	-- invalid cluster index: findClosestNode found no node, since nothing leads out of the cluster the unit is in
 	if startCluster >= cwidth * cheight then
 		return nil
 	end
-	local startSlot = startCluster * NODE_SLOTS + startDir * NODE_PORTALS + NodeIndex.portal(startNodeIndex)
+	local startSlot = slotOf(startNodeIndex)
 	local goalCluster, goalDir = NodeIndex.cluster(endNodeIndex), NodeIndex.dir(endNodeIndex)
 	local goalPortal = NodeIndex.portal(endNodeIndex)
-	local goalSlot = goalCluster * NODE_SLOTS + goalDir * NODE_PORTALS + goalPortal
+	local goalSlot = slotOf(endNodeIndex)
 
-	-- Nothing is cleared: what an earlier search knew has another number.
-	local search = self.searches + 1
-	self.searches = search
+	buffer.fill(nodeCosts, 0, NO_COST_BYTE)
+	buffer.fill(nodeDone, 0, 0)
+	buffer.fill(nodeLeft, 0, NO_COST_BYTE)
 
 	-- The clusters by index. The start's is made if it is the first of this team and cost: its table comes with it.
 	self:getCreateClusterAt(team, pathCost, startCluster)
 	local clusters: { Cluster } = (self.clusters[team + 1] :: any)[pathCost + 1]
 
-	-- Where the goal is, in tiles, once goalKnown. Making a cluster finds the portals it shares with its neighbors again.
+	-- Where the goal is, in tiles, once goalKnown. Making a cluster finds the portals it shares with its neighbors again,
+	-- so then this and nodeLeft are asked anew.
 	local goalKnown = false
 	local goalX, goalY = 0, 0
 
-	writei32(nodeSearch, startSlot * 4, search)
 	writei32(nodeFrom, startSlot * 4, startSlot)
 	writef32(nodeCosts, startSlot * 4, 0)
 	writei32(slots, 0, startSlot)
@@ -1550,6 +1616,13 @@ function ControlPathfinder.clusterAstar(
 			break
 		end
 
+		-- A node is in the frontier once for each way to it that was the best so far. Following its edges again at the same
+		-- cost finds nothing better.
+		if readu8(nodeDone, current) == 1 then
+			continue
+		end
+		writeu8(nodeDone, current, 1)
+
 		local cluster = current // NODE_SLOTS
 		local dir, portal = current // NODE_PORTALS % 4, current % NODE_PORTALS
 		local cx, cy = cluster % cwidth, cluster // cwidth
@@ -1572,56 +1645,53 @@ function ControlPathfinder.clusterAstar(
 			if clust == nil then
 				clust = self:updateCluster(team, pathCost, cx, cy)
 				goalKnown = false
+				buffer.fill(nodeLeft, 0, NO_COST_BYTE)
 			end
-			local connections = clust.portalConnections[dir + 1]
-			local edges = if connections == nil then nil else connections[portal + 1]
-			if edges == nil then
-				continue
-			end
+			local edges = clust.edges or compileEdges(clust, cx, cy, cwidth)
 
-			-- checkEdges(). An edge is an IntraEdge, its low half first.
-			local items = edges.items
-			for i = 1, edges.size * 2, 2 do
-				local lo = items[i]
-				buffer.writeu32(scratch, 0, bor(lshift(items[i + 1], 16), rshift(lo, 16)))
-				writef32(scratch, 0, currentCost + readf32(scratch, 0))
-				local newCost = readf32(scratch, 0)
-
-				-- makeNodeIndex(): a portal on the left or the bottom is the neighbor's on the right or the top.
-				local nextDir, nextPortal = band(lo, 0xFF), band(rshift(lo, 8), 0xFF)
-				local nextCx, nextCy = cx, cy
-				if nextDir == 2 and cx ~= 0 then
-					nextDir = 0
-					nextCx -= 1
-				elseif nextDir == 3 and cy ~= 0 then
-					nextDir = 1
-					nextCy -= 1
-				end
-				local nextCluster = nextCx + nextCy * cwidth
-				local next_ = nextCluster * NODE_SLOTS + nextDir * NODE_PORTALS + nextPortal
-
-				if readi32(nodeSearch, next_ * 4) == search and newCost >= readf32(nodeCosts, next_ * 4) then
+			-- checkEdges()
+			local at = (dir * NODE_PORTALS + portal) * 4
+			for edge = readi32(edges, at), readi32(edges, at + 4) - 8, 8 do
+				local next_ = readi32(edges, edge)
+				local newCost = currentCost + readf32(edges, edge + 4)
+				local oldCost = readf32(nodeCosts, next_ * 4)
+				-- Rounding a sum doesn't bring it below a float that it is no less than: most edges end here.
+				if newCost >= oldCost then
 					continue
 				end
-				writei32(nodeSearch, next_ * 4, search)
+				writef32(scratch, 0, newCost)
+				newCost = readf32(scratch, 0)
+				if newCost >= oldCost then
+					continue
+				end
 				writef32(nodeCosts, next_ * 4, newCost)
 				writei32(nodeFrom, next_ * 4, current)
+				writeu8(nodeDone, next_, 0)
 
 				-- distance heuristic: manhattan. Every number here is a multiple of a half, so no float rounds.
-				local owner = clusters[nextCluster + 1]
-				if owner == nil then
-					owner = self:updateCluster(team, pathCost, nextCx, nextCy)
-					goalKnown = false
-				end
-				if not goalKnown then
-					if clusters[goalCluster + 1] == nil then
-						self:updateCluster(team, pathCost, goalCluster % cwidth, goalCluster // cwidth)
+				local left = readf32(nodeLeft, next_ * 4)
+				if left > 1e38 then
+					local nextCluster = next_ // NODE_SLOTS
+					local owner = clusters[nextCluster + 1]
+					if owner == nil then
+						owner = self:updateCluster(team, pathCost, nextCluster % cwidth, nextCluster // cwidth)
+						goalKnown = false
+						buffer.fill(nodeLeft, 0, NO_COST_BYTE)
 					end
-					goalX, goalY = nodePosition(self, clusters[goalCluster + 1], goalCluster, goalDir, goalPortal)
-					goalKnown = true
+					if not goalKnown then
+						if clusters[goalCluster + 1] == nil then
+							self:updateCluster(team, pathCost, goalCluster % cwidth, goalCluster // cwidth)
+							buffer.fill(nodeLeft, 0, NO_COST_BYTE)
+						end
+						goalX, goalY = nodePosition(self, clusters[goalCluster + 1], goalCluster, goalDir, goalPortal)
+						goalKnown = true
+					end
+					local nextDir, nextPortal = next_ // NODE_PORTALS % 4, next_ % NODE_PORTALS
+					local nodeX, nodeY = nodePosition(self, owner, nextCluster, nextDir, nextPortal)
+					left = math.abs(nodeX - goalX) + math.abs(nodeY - goalY)
+					writef32(nodeLeft, next_ * 4, left)
 				end
-				local nodeX, nodeY = nodePosition(self, owner, nextCluster, nextDir, nextPortal)
-				writef32(scratch, 0, newCost + (math.abs(nodeX - goalX) + math.abs(nodeY - goalY)))
+				writef32(scratch, 0, newCost + left)
 				local weight = readf32(scratch, 0)
 
 				-- frontier.add()
@@ -1801,6 +1871,42 @@ local function addFlowCluster(
 	end
 end
 
+-- clusterAstar, once for all the units that a pass sends from one node to another: an order to a group asks for the same
+-- way many times. What a search gave stands until a cluster is calculated.
+local function repeatedSearch(
+	self: ControlPathfinder,
+	request: PathRequest,
+	costId: number,
+	node: number,
+	dest: number
+): IntSeq.IntSeq?
+	local searches = self.passSearches
+	if self.passClusters ~= self.clusterCount then
+		table.clear(searches)
+		self.passClusters = self.clusterCount
+	end
+
+	-- A slot is less than 2^20 on any map upstream takes, a cost id less than 4 and a team less than 2^8: under 2^50.
+	-- No node at all (INT_MAX) is a slot past those, with no way to anywhere.
+	local key = ((slotOf(node) * 1048576 + slotOf(dest)) * 4 + costId) * 256 + request.team
+	local known = searches[key]
+	if known == nil then
+		local path = self:clusterAstar(request, costId, node, dest)
+		-- If the search made a cluster, it could go another way now: the next request clears this.
+		searches[key] = if path == nil then false else table.move(path.items, 1, path.size, 1, {})
+		return path
+	elseif known == false then
+		return nil
+	end
+
+	local result = request.resultPath
+	result:clear()
+	for _, item in known :: { number } do
+		result:add(item)
+	end
+	return result
+end
+
 local function initializePathRequest(
 	self: ControlPathfinder,
 	request: PathRequest,
@@ -1825,7 +1931,7 @@ local function initializePathRequest(
 		return
 	end
 
-	local nodePath = self:clusterAstar(request, costId, node, dest)
+	local nodePath = repeatedSearch(self, request, costId, node, dest)
 
 	-- no result found, bail out.
 	if nodePath == nil then
@@ -2320,6 +2426,8 @@ function ControlPathfinder.run(self: ControlPathfinder)
 		self.lastInvalidCheck = PathClock.ticks
 		checkInvalid(self)
 	end
+
+	table.clear(self.passSearches)
 
 	-- each update time (not total!) no longer than maxSteps
 	self.fields:eachValue(function(cache: FieldCache)
