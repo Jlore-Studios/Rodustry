@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The demo place's client entry (demo.project.json): the game, from its loading screen to its main menu, on Roblox's
--- camera, screen, keyboard and mouse. There is no world to join yet, so nothing goes to the server.
+-- The demo place's client entry (demo.project.json): the game, from its loading screen to its main menu and into the
+-- server's world, on Roblox's camera, screen, keyboard and mouse.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,11 +12,20 @@ local Assets = require("@self/render/Assets")
 local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
+local HostNet = require("@self/host/HostNet")
 local Interface = require("@self/Interface")
+local Kept = require("@self/Kept")
 local Launcher = require("@self/Launcher")
+local Link = require("@self/Link")
+local Notices = require("@self/Notices")
+local Packs = require("@self/Packs")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
 local Stage = require("@self/Stage")
+
+local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
+local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 
 print(`Rodustry demo client: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
@@ -43,15 +52,35 @@ local images = ReplicatedStorage:FindFirstChild("RodustryImages")
 if images ~= nil then
 	stage.assets:add(Assets.parse(require(images) :: any))
 end
+local packs = Packs.new(stage.assets)
+local function getPacks()
+	task.spawn(function()
+		packs:update()
+	end)
+end
+getPacks()
+
 local files = Files.new()
-local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, files.resource))
+local kept, saving = Kept.get()
+local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(kept, files.resource))
+if saving then
+	app.keep = Kept.keep
+else
+	Notices.notSaving()
+end
 local screen = Screen.new(stage.assets, playerGui)
 Interface.prepare()
 files.close()
-app:addListener(Launcher.new(stage, screen, function(intent: any)
-	error(`There is no world to send "{intent.type}" to yet`, 0)
-end))
+
+local provider: HostNet.HostNet
+local link = Link.new(function(packet: buffer)
+	provider:receive(packet)
+end, { textRefused = Notices.refused, notKept = Notices.notKept })
+provider = HostNet.new(link :: any)
+app:addListener(Launcher.new(stage, screen, provider))
 app:init()
+-- Another round may allow other planets, whose content has packs of its own.
+Events.on(EventType.WorldLoadEvent, getPacks)
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:frame(seconds)
 end)

@@ -9,6 +9,7 @@
 --   Interface.resize(w, h)    the window's new size
 --   Interface.update()        acts and draws the scene: what Screen.frame shows
 local LocalizationService = game:GetService("LocalizationService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Faces = require("./Faces")
@@ -60,6 +61,13 @@ local function loadSettings()
 	Vars.loadSettings()
 end
 
+-- What isn't the player's to choose here: their name is Roblox's, and a client can't reach the web, so it lists none of the
+-- community's servers.
+local function settle()
+	Core.settings:put("name", Players.LocalPlayer.DisplayName)
+	Core.settings:put("communityservers", false)
+end
+
 -- What comes before the fonts, and all that asks the server for a file. Core.assets is empty.
 function Interface.prepare()
 	-- A frame's length in ticks, as upstream's client has it.
@@ -69,6 +77,7 @@ function Interface.prepare()
 	UI.loadColors()
 	Vars.mobile = Core.app:isMobile()
 	loadSettings()
+	settle()
 	Core.atlas = Sprites.atlas()
 	Core.assets = AssetManager.new()
 	Fonts.generator = HostFonts.generator(Faces.all(Iconc.codeToName))

@@ -8,6 +8,7 @@ local json = require("../../../tools/json")
 local keep = require("../../keep")
 local scenes = require("../../scenes")
 local stages = require("../../stages")
+local Administration = require("../../../src/core/net/Administration") :: any
 local BlockIndexer = require("../../../src/core/ai/BlockIndexer")
 local Camera = require("../../../src/core/arc/graphics/Camera")
 local Class = require("../../../src/core/java/Class")
@@ -20,6 +21,7 @@ local KeyboardDevice = require("../../../src/core/arc/input/KeyboardDevice")
 local MenuRenderer = require("../../../src/core/graphics/MenuRenderer") :: any
 local Obj = require("../../../src/core/java/Obj")
 local Player = require("../../../src/core/entities/Player") :: any
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
 local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
@@ -39,24 +41,10 @@ local BUNDLE = { ["unit.billions"] = "b", ["unit.millions"] = "mm", ["unit.thous
 
 -- The dialogs that init has only a stand-in for. A change that ports one takes it out of here.
 local ABSENT = {
-	effects = "EffectsDialog",
 	editor = "MapEditorDialog",
-	restart = "GameOverDialog",
-	join = "JoinDialog",
 	discord = "DiscordDialog",
-	load = "LoadDialog",
-	custom = "CustomGameDialog",
-	database = "DatabaseDialog",
-	host = "HostDialog",
-	paused = "PausedDialog",
-	bans = "BansDialog",
-	admins = "AdminsDialog",
-	traces = "TraceDialog",
-	maps = "EditorMapsDialog",
-	content = "ContentInfoDialog",
 	planet = "PlanetDialog",
 	research = "ResearchDialog",
-	mods = "ModsDialog",
 	schematics = "SchematicsDialog",
 	campaignComplete = "CampaignCompleteDialog",
 	campaignRules = "CampaignRulesDialog",
@@ -189,14 +177,17 @@ local function play(case: string, mobile: boolean)
 		Vars.locales = {}
 		Vars.player = Player.create()
 		Vars.world = setmetatable({ tiles = Tiles.new(20, 10) }, World)
-		Vars.mods = { hasContentErrors = no }
 		Vars.logic = { isWaitingWave = no }
 		Vars.spawner = { playerNear = no, isSpawning = no }
-		Vars.netServer = { isWaitingForPlayers = no }
+		Vars.netServer = { isWaitingForPlayers = no, admins = Administration.new() }
 		local input: any = setmetatable({}, InputHandler)
 		InputHandler.construct(input)
 		Vars.netClient = { getPing = zero }
-		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero }, input = input }
+		local function none(): any
+			return Seq.new()
+		end
+		Vars.mods = { hasContentErrors = no, list = none }
+		Vars.control = { saves = { isSaving = no, getTotalPlaytime = zero, getSaveSlots = none }, input = input }
 		Vars.indexer = BlockIndexer.new()
 		Vars.renderer = { isCutscene = no, minimap = {
 			getRegion = function(): any
@@ -211,7 +202,10 @@ local function play(case: string, mobile: boolean)
 			end
 		end)
 		UI.billions, UI.millions, UI.thousands = nil, nil, nil
+		-- EffectsDialog measures every effect on a batch of its own, and leaves that if one can't be drawn, as here
+		local batch = Core.batch
 		Vars.ui:init()
+		Core.batch = batch
 		-- the editor's blocks are in the HUD's own vectors
 		Core.scene:find("waves/editor"):getChildren():each(function(e: any)
 			if e.clearChildren ~= nil and e.name == "editor" then

@@ -4,7 +4,7 @@
 -- and shows the loading screen, and once all are there the modules start, and the main menu is up.
 --
 --   Interface.prepare()
---   app:addListener(Launcher.new(stage, screen, send))     send(intent) takes it to the server
+--   app:addListener(Launcher.new(stage, screen, provider))     provider: host/HostNet, the way to the server
 --
 -- What differs from upstream's setup():
 --   - Interface.prepare() has done what waits for the server's files: the settings, the texts and the atlas.
@@ -18,6 +18,7 @@
 --   - Fingers have no MobileInput yet. The menus work without it, so a phone has the plain InputHandler and a warning.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Screen = require("./Screen")
 local Silence = require("./host/Silence")
@@ -87,10 +88,10 @@ end
 
 export type Launcher = any
 
-function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, send: (intent: any) -> ()): Launcher
+function Launcher.new(stage: Stage.Stage, screen: Screen.Screen, provider: HostNet.HostNet): Launcher
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
-	self.stage, self.screen, self.send = stage, screen, send
+	self.stage, self.screen, self.provider = stage, screen, provider
 	self.finished = false
 	self.loader = nil
 	self.beginTime = 0
@@ -140,7 +141,7 @@ function Launcher.setup(self: Launcher)
 		return os.clock() * 1e9
 	end
 	Silence.use()
-	Vars.platform = HostPlatform.new(self.send)
+	Vars.platform = HostPlatform.new(self.provider)
 	NetClient.randomBytes = HostPlatform.randomBytes
 	self.beginTime = Time.millis()
 
