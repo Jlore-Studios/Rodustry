@@ -5,8 +5,8 @@
 -- Speeds up every overdriveable allied block in range, on a reload cycle, with an optional item
 -- booster that widens the range and strengthens the boost.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": UI (setBars stores the boost bar under its name, and the bar
--- itself errors, as every bar does). The ambient sound is nil, as every sound is.
+-- Partial (port/status.json), each missing path erroring "not yet ported": UI: the contents
+-- of the boost bar, which setBars stores under its name.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -20,6 +20,7 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -36,15 +37,6 @@ export type OverdriveProjector = any
 
 local function notPorted(what: string): never
 	error(`OverdriveProjector: not yet ported ({what})`, 3)
-end
-
--- The block indexer, which a game with a world has.
-local function indexer(): any
-	local found: any = Vars.indexer
-	if found == nil then
-		return notPorted("Vars.indexer")
-	end
-	return found
 end
 
 function OverdriveProjector.construct(self: OverdriveProjector, name: string)
@@ -69,7 +61,7 @@ function OverdriveProjector.construct(self: OverdriveProjector, name: string)
 	self.emitLight = true
 	self.lightRadius = 50
 	self.envEnabled = Num.int32(bit32.bor(self.envEnabled, Env.space))
-	self.ambientSound = nil -- Sounds.loopCircuit (sounds aren't ported)
+	self.ambientSound = Sounds.loopCircuit
 	self.ambientSoundVolume = f32(0.13)
 end
 
@@ -93,7 +85,7 @@ function OverdriveProjector.drawPlace(self: OverdriveProjector, x: number, y: nu
 	local cx, cy = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
 	Drawf.dashCircle(cx, cy, self.range, self.baseColor)
 
-	indexer():eachBlock(Vars.player:team(), cx, cy, self.range, boostable, function(other: any)
+	Vars.indexer:eachBlock(Vars.player:team(), cx, cy, self.range, boostable, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 end
@@ -177,7 +169,7 @@ function OverdriveBuild.updateTile(self: any)
 		local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
 		self.charge = 0
-		indexer():eachBlock(self, realRange, function(other: any): boolean
+		Vars.indexer:eachBlock(self, realRange, function(other: any): boolean
 			return other.block.canOverdrive
 		end, function(other: any)
 			other:applyBoost(self:realBoost(), f32(block.reload + 1))
@@ -203,7 +195,7 @@ function OverdriveBuild.drawSelect(self: any)
 	local block = self.block
 	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
-	indexer():eachBlock(self, realRange, boostable, function(other: any)
+	Vars.indexer:eachBlock(self, realRange, boostable, function(other: any)
 		Drawf.selected(other, Tmp.c1:set(block.baseColor):aFloat(Mathf.absin(4, 1)))
 	end)
 

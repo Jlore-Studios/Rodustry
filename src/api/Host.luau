@@ -14,8 +14,8 @@
 -- its empty game: after enter() it needs a new map, as after Logic.reset().
 --
 -- Upstream also runs threads: the flow-field pathfinder's, the control pathfinder's and the fog's. The core has none.
--- The pathfinders make a pass of their thread's loop at the end of each game update (core/ai/PathClock), and the fog
--- does its work inside FogControl.update(). tools/parity/ParityRun.java runs Java's threads as often, so the two can be
+-- The pathfinders make a pass of their thread's loop at the end of each game update (core/ai/PathClock), and the fog a
+-- turn of its two (FogControl.run). tools/parity/ParityRun.java runs Java's threads as often, so the two can be
 -- compared.
 local Blocks = require("../core/content/Blocks")
 local Core = require("../core/arc/Core")

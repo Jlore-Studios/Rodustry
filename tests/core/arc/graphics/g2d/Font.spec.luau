@@ -17,7 +17,6 @@ local Font = require("../../../../../src/core/arc/graphics/g2d/Font")
 local FontCache = require("../../../../../src/core/arc/graphics/g2d/FontCache")
 local GlyphLayout = require("../../../../../src/core/arc/graphics/g2d/GlyphLayout")
 local JavaString = require("../../../../../src/core/java/JavaString")
-local MockFiles = require("../../../../../src/core/arc/mock/MockFiles")
 local Num = require("../../../../../src/core/java/Num")
 local Obj = require("../../../../../src/core/java/Obj")
 local Pools = require("../../../../../src/core/arc/util/pooling/Pools")
@@ -562,24 +561,5 @@ return {
 		assert.errors(function()
 			Font.new(Font.FontData.new(), nil, true)
 		end, "IllegalArgumentException: If no regions are specified, the font data must have an images path.")
-		local core: any = Core
-		local files = core.files
-		core.files = MockFiles.new()
-		for _, make in
-			{
-				function()
-					Font.new(file(SMALL))
-				end,
-				function()
-					Font.new(file(SMALL), true)
-				end,
-				function()
-					Font.new(file(SMALL), Fi.new("fonts/a.png"), false)
-				end,
-			}
-		do
-			assert.errors(make, "Font: not yet ported (the image ")
-		end
-		core.files = files
 	end,
 }

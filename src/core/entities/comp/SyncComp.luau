@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/SyncComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but readSync and writeSync, which wait for TypeIO.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but telling the NetClient what a client removed.
 
 -- An entity whose state a server sends to its clients. EntityProcess gives snapSync, snapInterpolation, readSync,
 -- writeSync, readSyncManual, writeSyncManual and interpolate their bodies (entities/EntityIO), as upstream's

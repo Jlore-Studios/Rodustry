@@ -10,6 +10,8 @@
 local fs = require("@lune/fs")
 local ContentType = require("../../src/core/ctype/ContentType")
 local EntityGroup = require("../../src/core/entities/EntityGroup")
+local Events = require("../../src/core/arc/Events")
+local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -325,6 +327,16 @@ local function setRules(rules: any, values: Object?)
 				setFields(group, "SpawnGroup field", s, "type")
 				rules.spawns:add(group)
 			end
+		elseif key == "weather" then
+			local Seq = require("../../src/core/arc/struct/Seq")
+			local WeatherEntry = require("../../src/core/type/Weather").WeatherEntry
+			rules.weather = Seq.new()
+			for _, w in v do
+				local entry = WeatherEntry.new()
+				entry.weather = named(ContentType.weather, "weather", w.weather)
+				setFields(entry, "WeatherEntry field", w, "weather")
+				rules.weather:add(entry)
+			end
 		elseif key == "loadout" then
 			local ItemStack = require("../../src/core/type/ItemStack")
 			local Seq = require("../../src/core/arc/struct/Seq")
@@ -377,9 +389,18 @@ local function contents(build: any, b: Object)
 			build.liquids:add(liquid, number(amount))
 		end
 	end
-	for _, it in Vars.content:items() do
-		for _ = 1, b.ammo and b.ammo[it.name] or 0 do
-			build:handleItem(build, it)
+	-- By item id too, unless it's a list of { item, amount }: a turret shoots what it was given last.
+	if b.ammo and b.ammo[1] then
+		for _, one in b.ammo do
+			for _ = 1, one[2] do
+				build:handleItem(build, named(ContentType.item, "item", one[1]))
+			end
+		end
+	else
+		for _, it in Vars.content:items() do
+			for _ = 1, b.ammo and b.ammo[it.name] or 0 do
+				build:handleItem(build, it)
+			end
 		end
 	end
 	if b.power then
@@ -634,6 +655,8 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	current:reset()
 	-- What was posted for a next frame that never came.
 	game.app.runnables:run()
+	-- A pooled entity draws its random fields when it's made and when it's freed, so none carries over, nor waits to be
+	-- freed.
 	Groups.updatePooling()
 	Pools.clear()
 	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
@@ -660,6 +683,7 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 		GlobalVars.rand:setSeed(scenario.seed or 1)
 	end
 	table.clear(placed)
+	table.clear(digest.overs)
 
 	local rules = Rules.new()
 	setRules(rules, scenario.rules)
@@ -725,7 +749,14 @@ function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local steps, maxRange = PathClock.maxSteps, PowerNode.maxRange
 	local game = enter()
-	local ok, result = pcall(play, game, name, scenario)
+	local ok, result
+	local stop = Events.collect(function()
+		Events.on(EventType.GameOverEvent, function(e: any)
+			table.insert(digest.overs, `{e.winner.name} at {Vars.state.updateId}`)
+		end)
+		ok, result = pcall(play, game, name, scenario)
+	end)
+	stop()
 	game:leave()
 	PathClock.maxSteps, PowerNode.maxRange = steps, maxRange
 	Time.setDeltaProvider(function()
@@ -872,11 +903,11 @@ function lib.compare(
 			table.insert(problems, text)
 		end
 	end
-	local own = scenario.tolerances or {}
+	local ofScenario = scenario.tolerances or {}
 	local function tolerance(path: string): Tolerance?
 		local at: string? = path
 		while at do
-			local found = own[at] or tolerances[at]
+			local found = ofScenario[at] or tolerances[at]
 			if found then
 				return found
 			end
