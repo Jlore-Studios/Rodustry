@@ -91,8 +91,9 @@ See [LANES.md](../LANES.md).
   `EditableImage` each, whose rows are written again only where they change. What the team's units see is drawn every sixth
   frame. A buffer as large as the screen (shields, build beams, water) isn't one: what is drawn into it shows as it is
   drawn, as faint as its shader makes it. Any other (logic displays, the menu's shadows) has its shapes and images drawn
-  one by one. An image's pixels are read once (`Sources`), which can take a moment: one that comes late is drawn over what
-  came after it. An image that is stretched along another axis than its own can't be drawn so, and is off by the shear.
+  one by one. An image's pixels are read once (`Sources`, which cuts a sprite out of its page and keeps the last page it
+  read), which can take a moment: one that comes late is drawn over what came after it. An image that is stretched along
+  another axis than its own can't be drawn so, and is off by the shear.
 - **Lights** (`Lights`, `LightMap`): the dark is one small image over what is seen, a pixel to a tile, with upstream's
   blending. It is drawn every other frame, and costs up to 3 ms more with every light of `tools/frame` on. A light is a
   round glow, by a formula within 0.04 of `circle-shadow`'s alpha, whatever region it has.
@@ -172,12 +173,10 @@ See [LANES.md](../LANES.md).
 `audio/` are done. Left:
 
 1. What waited for drawing in other folders is done, or changed on a branch of its owner's: the logic and message blocks'
-   texts (`lane/systems-09-logic-text`), `Tile` (`lane/world-08-displays`), `EditorRenderer` (`lane/defense-14-editor`),
-   a schematic's picture and `Renderer`'s minimap (`lane/ui-19-launcher`).
+   texts, `Tile`, `EditorRenderer`, a schematic's picture and `Renderer`'s minimap. All of it is in `train/1223-1700`.
 2. Steps that no host shows yet: planets (meshes in a frame buffer, `graphics/g3d`), and a frame buffer's pixels read back
    (`ScreenUtils`: a map's screenshot, a schematic's preview as a file).
-3. What `ui` asks for: `sprites/block_colors.png`, which upstream's packer makes, and the loading screen's planet, glow and
-   stencils.
+3. What `ui` asks for: the loading screen's planet, glow and stencils.
 4. On Roblox, only Studio can show: that an image drawn into another turns clockwise in degrees, that a sound around a fixed
    listener pans, and which tones an equalizer's bands hold. Roblox's docs say none of it.
 
