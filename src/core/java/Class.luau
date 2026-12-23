@@ -446,6 +446,9 @@ local function findModule(name: string): any
 	return module
 end
 
+-- The class table that ports the class of this name, known to ClassData or not, or nil if it isn't ported yet.
+Class.moduleOf = findModule
+
 -- The class table that ports this class, or nil if it isn't ported yet.
 function Class.findModule(self: Class): any
 	local loaded = self.loaded

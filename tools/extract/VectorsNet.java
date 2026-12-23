@@ -12,9 +12,10 @@
 //   "runs": [[config changes, steps], ...], each on a new server. A step is [operation, its arguments, its result, what
 //     happened: packets, closed connections and events], and every so often the state after it (state()). Times are
 //     in tenths of a second from now, 0 for never. A step [wait, ms] stands for time that passes.
-//   "saved": what forceSave() leaves in the settings, in hex, and the state it was. ip-kicks has a java.lang.Long's class
-//     written with each time, which the port leaves out.
+//   "saved": what forceSave() leaves in the settings, in hex, and the state it was.
 //   "lower": [[text, toLowerCase(), trim()], ...].
+//
+// net-calls.json is what upstream's annotation processor made of every @Remote method, for tools/calls: calls() says how.
 package rodustry;
 
 import arc.*;
@@ -48,6 +49,7 @@ public class VectorsNet{
         Files.createDirectories(dir);
         save("regex", regex());
         save("admin", admin());
+        save("calls", calls());
     }
 
     static void save(String name, String text) throws Exception{
@@ -136,6 +138,94 @@ public class VectorsNet{
             results.add("[" + quote(text) + ", " + pattern.matcher(text).matches() + ", [" + String.join(", ", finds) + "]]");
         }
         return start + "[" + String.join(", ", results) + "]]";
+    }
+
+    // Call -------------------------------------------------------------------------------------------------------------
+
+    static final Pattern CALL = Pattern.compile("\n  (public )?static void (\\w+)\\(([^)]*)\\) \\{\n(.*?)\n  \\}\n", Pattern.DOTALL);
+    static final String SERVER = "mindustry.Vars.net.server()", CLIENT = "mindustry.Vars.net.client()", OFFLINE = "!mindustry.Vars.net.active()";
+
+    static List<String[]> parameters(String text){
+        List<String[]> result = new ArrayList<>();
+        for(String one : text.trim().split("\\s*,\\s*")) if(!one.isEmpty()) result.add(one.trim().split("\\s+"));
+        return result;
+    }
+
+    static String first(String regex, String text, int group){
+        Matcher m = Pattern.compile(regex).matcher(text);
+        return m.find() ? m.group(group) : null;
+    }
+
+    /**
+     * What each method of the generated Call does, read from the generated source, in its order. For each: its name; its
+     * parameters' [type, name]; the class whose method of the same name it and its packet run, when it does ("server" is a server or no net,
+     * "client" a client or no net, "always", or null for never) and with which arguments; who sends its packet ("server",
+     * "client" or "both"), the packet's class name, its fields (one only a server fills in has a "?"), to whom ("all",
+     * "one" or "except") and whether reliably; then the packet's priority, who may be sent it ("server", "client" or
+     * "both"), and how a server forwards one it is sent, null if it doesn't.
+     */
+    static String calls() throws Throwable{
+        Path root = Paths.get("").toAbsolutePath();
+        while(!Files.exists(root.resolve("core/build/generated"))) root = root.getParent();
+        String source = Files.readString(root.resolve("core/build/generated/source/kapt/main/mindustry/gen/Call.java"));
+        LinkedHashMap<String, String> forwards = new LinkedHashMap<>();
+        List<Object[]> rows = new ArrayList<>();
+        Matcher m = CALL.matcher(source);
+        while(m.find()){
+            String name = m.group(2), body = m.group(4).replaceAll("\\s+", " ");
+            if(name.equals("registerPackets")) continue;
+            String packet = first("new (\\w+)\\(\\);", body, 1), to = body.contains("playerConnection.send(") ? "one" : body.contains("net.sendExcept(") ? "except" : "all";
+            if(name.endsWith("__forward")){
+                forwards.put(packet, to);
+                continue;
+            }
+            String run = null, runs = null;
+            List<Object> arguments = new ArrayList<>();
+            Matcher call = Pattern.compile("(if\\(([^{]*)\\) \\{ )?(mindustry\\.(?!Vars)[\\w.]+)\\." + name + "\\(([^;]*)\\);").matcher(body);
+            if(call.find()){
+                String when = call.group(2);
+                run = when == null ? "always" : when.equals(SERVER + " || " + OFFLINE) ? "server" : when.equals(CLIENT + " || " + OFFLINE) ? "client" : null;
+                if(run == null) throw new IllegalStateException(name + " runs if " + when);
+                runs = call.group(3);
+                for(String argument : call.group(4).split(", ")) if(!argument.isEmpty()) arguments.add(argument.replace("mindustry.Vars.", ""));
+            }
+            String sending = body.substring(0, body.indexOf(packet + " packet"));
+            sending = sending.substring(sending.lastIndexOf("if(") + 3, sending.lastIndexOf(") {"));
+            String sends = sending.equals(SERVER) ? "server" : sending.equals(CLIENT) ? "client" : sending.equals(SERVER + " || " + CLIENT) ? "both" : null;
+            if(sends == null) throw new IllegalStateException(name + " is sent if " + sending);
+            List<Object> fields = new ArrayList<>();
+            Matcher field = Pattern.compile("(if\\(mindustry\\.Vars\\.net\\.server\\(\\)\\) \\{ )?packet\\.(\\w+) = (\\w+);").matcher(body);
+            while(field.find()){
+                if(!field.group(2).equals(field.group(3))) throw new IllegalStateException(name + ": " + field.group());
+                fields.add(field.group(2) + (field.group(1) != null ? "?" : ""));
+            }
+            // The packet runs the method with its fields: on a server, with the player who sent it first.
+            String handler = Files.readString(root.resolve("core/build/generated/source/kapt/main/mindustry/gen/" + packet + ".java")).replaceAll("\\s+", " ");
+            Matcher handles = Pattern.compile("void handle(Server\\(NetConnection con|Client\\()\\) \\{ (if[^}]*\\} mindustry.gen.Player player = con.player; )?(mindustry\\.(?!Vars|gen)[\\w.]+)\\." + name + "\\(([^;]*)\\);").matcher(handler);
+            int handlers = 0;
+            while(handles.find()){
+                handlers++;
+                if(runs == null) runs = handles.group(3);
+                List<String> given = new ArrayList<>();
+                if(handles.group(1).startsWith("Server")) given.add("player");
+                for(Object f : fields) if(given.isEmpty() || !f.equals("player?")) given.add(((String)f).replace("?", ""));
+                if(!runs.equals(handles.group(3)) || !String.join(", ", given).equals(handles.group(4))) throw new IllegalStateException(packet + ": " + handles.group());
+            }
+            Class<?> type = Class.forName("mindustry.gen." + packet);
+            Packet made = (Packet)type.getConstructor().newInstance();
+            boolean server = made.allow(true), client = made.allow(false);
+            if(handlers != (server && client ? 2 : 1)) throw new IllegalStateException(packet + " has " + handlers + " handlers");
+            List<Object> parameters = new ArrayList<>();
+            for(String[] parameter : parameters(m.group(3))) parameters.add(parameter);
+            rows.add(new Object[]{name, parameters, runs, run, arguments, sends, packet, fields, to, body.contains("(packet, true)") || body.contains(", packet, true)"), made.getPriority(), server && client ? "both" : server ? "server" : "client"});
+        }
+        List<String> out = new ArrayList<>();
+        for(Object[] r : rows){
+            List<Object> one = new ArrayList<>(Arrays.asList(r));
+            one.add(forwards.get((String)r[6]));
+            out.add(json(one));
+        }
+        return "[\n" + String.join(",\n", out) + "\n]\n";
     }
 
     // Administration -----------------------------------------------------------------------------------------------

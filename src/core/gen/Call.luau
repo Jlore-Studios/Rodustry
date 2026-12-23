@@ -1,13 +1,14 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The remote calls: mindustry.gen.Call, which upstream's annotation processor generates from every @Remote method.
--- Java's Call.x(...) runs x here and sends it to whoever else is in the game. The core sends nothing (the host's
--- remotes do that, docs/PLAN.md M16), so a call only runs its method. A lane that ports a @Remote method adds its
--- call here, under the method's name, requiring the method's module on first use.
+-- Java's Call.x(...) runs x here and sends it to whoever else is in the game, by the rules Remote.luau has for each.
+-- Every call is there: one whose method isn't ported errors where it would run it. The functions here are the methods
+-- themselves, for those that their class's module doesn't have under the same name.
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
+local Remote = require("./Remote")
 
-local Call = {}
+local Call: { [string]: any } = {}
 
 -- Tile.buildDestroyed
 function Call.buildDestroyed(build: any)
@@ -66,27 +67,4 @@ function Call.tileConfig(player: any?, build: any, value: any)
 	Events.fire(EventType.ConfigEvent.new(build, player, value))
 end
 
--- A call to one client, which only a server makes: it runs nothing here, and sends the connection a packet with the
--- method's name in call, and the arguments under their names. How they travel is the host's connection's to say.
-local function sendTo(connection: any, packet: { call: string, [string]: any }, unreliable: boolean?)
-	if (require :: any)("../Vars").net:server() then
-		connection:send(packet, not unreliable)
-	end
-end
-
--- NetClient's: a chat message, already formatted, with what the player who sent it wrote.
-function Call.sendMessage(playerConnection: any, message: string, unformatted: string?, playersender: any?)
-	sendTo(playerConnection, {
-		call = "sendMessage",
-		message = message,
-		unformatted = unformatted,
-		playersender = playersender,
-	})
-end
-
--- NetClient's. The reason is a KickReason or a string.
-function Call.kick(playerConnection: any, reason: any)
-	sendTo(playerConnection, { call = "kick", reason = reason })
-end
-
-return Call
+return Remote.wrap(Call)

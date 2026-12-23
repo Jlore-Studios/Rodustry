@@ -3,6 +3,7 @@
 -- A server's side of its players for specs, until Player is ported (the entities lane's PlayerComp): connections that
 -- write down what they are sent, and stand-ins with the parts of Player that net/ calls.
 local Call = require("../src/core/gen/Call")
+local CallData = require("../src/core/gen/CallData")
 local NetConnection = require("../src/core/net/NetConnection")
 local Strings = require("../src/core/arc/util/Strings")
 local Vars = require("../src/core/Vars") :: any
@@ -20,25 +21,40 @@ function players.connection(address: string, happened: { string }): any
 	return self
 end
 
-local FIELDS = { "message", "unformatted", "playersender", "reason" }
+-- A value in a packet, as tools/extract/VectorsNet.java writes one: a constant, a content or a player by its name.
+local function show(value: any): string
+	if type(value) == "table" then
+		return if value.name ~= nil then value.name elseif value.toString ~= nil then value:toString() else "{}"
+	end
+	return tostring(value)
+end
 
-function Connection.send(self: any, packet: any, reliable: boolean)
-	local name = string.upper(string.sub(packet.call, 1, 1)) .. string.sub(packet.call, 2)
-	local line = `{self.uuid} {if reliable then "gets" else "may get"} {name}`
-	local known = 1
-	for _, field in FIELDS do
-		local value = packet[field]
-		if value ~= nil then
-			known += 1
-			line ..= ` {field}={if type(value) == "table" then value.name else value}`
+-- "SendMessage message=...": a packet's fields in Java's order.
+function players.packet(packet: any): string
+	local text = string.upper(string.sub(packet.call, 1, 1)) .. string.sub(packet.call, 2)
+	local known = if packet.overload ~= nil then 2 else 1
+	for _, overload in CallData[packet.call] do
+		if overload.packet == (packet.overload or 1) then
+			for _, param in overload.params do
+				local field = string.match(param, "%S+$") :: string
+				if packet[field] ~= nil then
+					known += 1
+					text ..= ` {field}={show(packet[field])}`
+				end
+			end
+			break
 		end
 	end
 	local count = 0
 	for _ in packet do
 		count += 1
 	end
-	assert(count == known, `a field of {name} that players.luau doesn't know`)
-	table.insert(self.happened, line)
+	assert(count == known, `{text}: a field its overload doesn't have`)
+	return text
+end
+
+function Connection.send(self: any, packet: any, reliable: boolean)
+	table.insert(self.happened, `{self.uuid} {if reliable then "gets" else "may get"} {players.packet(packet)}`)
 end
 
 function Connection.close(self: any)
