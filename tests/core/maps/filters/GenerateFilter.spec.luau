@@ -7,9 +7,11 @@
 
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
+local distributiondraws = require("../../../distributiondraws")
 local json = require("../../../../tools/json")
 local maptiles = require("../../../maptiles")
 local Blocks = require("../../../../src/core/content/Blocks")
+local Core = require("../../../../src/core/arc/Core")
 local FilterOption = require("../../../../src/core/maps/filters/FilterOption")
 local GenerateFilter = require("../../../../src/core/maps/filters/GenerateFilter")
 local ItemModule = require("../../../../src/core/world/modules/ItemModule")
@@ -19,9 +21,11 @@ local Long = require("../../../../src/core/java/Long")
 local Mathf = require("../../../../src/core/arc/math/Mathf")
 local MirrorFilter = require("../../../../src/core/maps/filters/MirrorFilter")
 local Num = require("../../../../src/core/java/Num")
+local Rect = require("../../../../src/core/arc/math/geom/Rect")
 local Team = require("../../../../src/core/game/Team")
 local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
+local World = require("../../../../src/core/core/World")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
 
 local classes: { [string]: any } = {
@@ -43,6 +47,7 @@ local classes: { [string]: any } = {
 	TerrainFilter = require("../../../../src/core/maps/filters/TerrainFilter"),
 }
 
+local guides = json.decode(fs.readFile("data/upstream/vectors/mirrorguides.json")).scenarios
 local vectors = json.decode(fs.readFile("data/upstream/vectors/filters.json"))
 local float, floatBits = Num.intBitsToFloat, Num.floatToRawIntBits
 
@@ -188,9 +193,8 @@ spec["each filter has Java's fields, flags and options"] = function()
 			local option = options[i]
 			local label = `{case.filter}.options[{i}]`
 			if want.kind == "" then
-				assert.errors(function()
-					option:build(nil)
-				end, "not yet ported (UI)")
+				-- upstream's anonymous option, a button (FilterOptions.spec)
+				assert.truthy(option.build ~= FilterOption.build, label)
 				continue
 			end
 			assert.equal(getmetatable(option), (FilterOption :: any)[want.kind], `{label} kind`)
@@ -216,7 +220,7 @@ spec["each filter has Java's fields, flags and options"] = function()
 	assert.equal(count, 16)
 end
 
-spec["the block filters pick Java's blocks headless, and need the atlas on a client"] = function()
+spec["the block filters pick Java's blocks headless, and those with an icon on a client"] = function()
 	withContent()
 	local bad: { string } = {}
 	Vars.headless = true
@@ -240,11 +244,30 @@ spec["the block filters pick Java's blocks headless, and need the atlas on a cli
 	assert.equal(FilterOption.wallsOnly(stone), false)
 	assert.equal(FilterOption.oresOnly(stone), false)
 	assert.equal(FilterOption.oresFloorsOptional(wall), false)
+	local atlas = Core.atlas
+	local asked: { any } = {}
+	Core.atlas = {
+		isFound = function(_self: any, region: any): boolean
+			table.insert(asked, region)
+			return region == "an icon"
+		end,
+	} :: any
+	local icons = {}
 	for _, pair in { { "floorsOnly", stone }, { "wallsOnly", wall }, { "oresOnly", Blocks.oreCopper } } :: { any } do
-		assert.errors(function()
-			(FilterOption :: any)[pair[1]](pair[2])
-		end, "not yet ported (the atlas)")
+		local block = pair[2]
+		icons[block] = block.fullIcon
+		block.fullIcon = "an icon"
+		local found = (FilterOption :: any)[pair[1]](block)
+		block.fullIcon = "none"
+		local missing = (FilterOption :: any)[pair[1]](block)
+		block.fullIcon = icons[block]
+		table.insert(asked, { found, missing })
 	end
+	Core.atlas = atlas
+	assert.equal(
+		asked,
+		{ "an icon", "none", { true, false }, "an icon", "none", { true, false }, "an icon", "none", { true, false } }
+	)
 end
 
 spec["the noise helpers match Java's to the bit"] = function()
@@ -338,6 +361,36 @@ spec["the spawn and item filters draw as Java's do"] = function()
 	end
 end
 
+spec["SpawnPathFilter carves Java's paths, from every core but the wave team's"] = function()
+	withContent()
+	for n, case in vectors.paths do
+		local tiles = makeTiles(case)
+		Vars.world = World.new() :: any
+		Vars.world.tiles = tiles
+		for _, core in case.cores do
+			local x, y = core[1], core[2]
+			local build = {
+				team = Team.all[core[3] + 1],
+				tile = tiles:getn(x, y),
+				checkSolid = function(): boolean
+					return false
+				end,
+			}
+			for dx = -1, 1 do
+				for dy = -1, 1 do
+					tiles:getn(x + dx, y + dy).build = build
+				end
+			end
+		end
+		local filter = classes.SpawnPathFilter.new()
+		filter.radius = case.radius
+		filter.block = Vars.content:block(case.wall)
+		filter:apply(tiles, GenerateFilter.GenerateInput.new())
+		local wrong, first = maptiles.differences(vectors.palette, tiles, case.after)
+		assert.equal(wrong, 0, `map {n}: {first}`)
+	end
+end
+
 spec["a filter copies, and draws a new seed"] = function()
 	withContent()
 	local filter = classes.NoiseFilter.new()
@@ -355,30 +408,6 @@ spec["a filter copies, and draws a new seed"] = function()
 	assert.equal(filter.seed, Mathf.rand:nextInt(1000000000))
 end
 
-spec["what the filters can't do yet says so"] = function()
-	withContent()
-	local function refuses(name: string, method: string, message: string)
-		assert.errors(function()
-			local filter = classes[name].new()
-			filter[method](filter, nil, nil)
-		end, message, `{name}.{method}`)
-	end
-	refuses("LogicFilter", "apply", "not yet ported (LExecutor)")
-	refuses("SpawnPathFilter", "apply", "not yet ported (Astar)")
-	refuses("MirrorFilter", "draw", "not yet ported (rendering)")
-	refuses("OreFilter", "name", "not yet ported (the bundle)")
-	assert.errors(function()
-		MirrorFilter.getDrawRect(nil, nil)
-	end, "not yet ported (Scaling)")
-	assert.errors(function()
-		FilterOption.SliderOption
-			.new("scale", function(): number
-				return 0
-			end, function() end, 0, 1)
-			:build(nil)
-	end, "not yet ported (UI)")
-end
-
 spec["an input, a slider and LogicFilter's limit start as Java's"] = function()
 	withContent()
 	local input = GenerateFilter.GenerateInput.new() :: any
@@ -393,6 +422,32 @@ spec["an input, a slider and LogicFilter's limit start as Java's"] = function()
 	assert.equal(slider:display(), slider)
 	assert.equal(slider.displayField, true)
 	assert.equal(classes.LogicFilter.maxInstructionsExecution, 6250000)
+end
+
+spec["a filter's name is the bundle's, and the mirror's guide needs a preview"] = function()
+	withContent()
+	local bundle = Core.bundle
+	Core.bundle = {
+		get = function(_self: any, key: string): string
+			return `<{key}>`
+		end,
+	} :: any
+	local ore, median = classes.OreFilter.new():name(), classes.OreMedianFilter.new():name()
+	Core.bundle = bundle
+	assert.equal(ore, "<filter.ore>")
+	assert.equal(median, "<filter.oremedian>")
+
+	local rect = Rect.new(1, 2, 3, 4)
+	MirrorFilter.getDrawRect(nil, nil)
+	MirrorFilter.getDrawRect(nil, rect)
+	assert.equal({ rect.x, rect.y, rect.width, rect.height }, { 0, 0, 0, 0 })
+end
+
+-- MirrorFilter's guides, against Java's (tools/extract/VectorsDistribution.java).
+spec["the mirror's guide draws Java's lines over a preview of any shape"] = function()
+	withContent()
+	distributiondraws.load()
+	distributiondraws.guides(guides, Num.intBitsToFloat)
 end
 
 return maptiles.spec(spec)

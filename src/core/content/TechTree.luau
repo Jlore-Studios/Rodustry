@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/content/TechTree.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no icon made from content's.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: icon() is getIcon, since a node has a field of that name.
 
 -- The research trees: serpulo's, erekir's. ContentData builds the base game's nodes from the dump
 -- (src/core/content/data/techtree.luau) as TechNodes, for SerpuloTechTree and ErekirTechTree. nodeRoot and node build
@@ -23,9 +23,6 @@
 --     matters if loading continued after an error, which it never does.
 --   - save and reset need Core.settings, which a host makes, and error without one.
 --   - The node's icon() shares its name with the icon field, so it is getIcon (CLAUDE.md, rule 3).
---
--- Partial (port/status.json), erroring "not yet ported": getIcon for a node with no icon of its own, which upstream
--- makes from its content's (TextureRegionDrawable).
 local ContentData = require("./ContentData")
 local Core = require("../arc/Core")
 local ItemStack = require("../type/ItemStack")
@@ -34,25 +31,18 @@ local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local SectorPreset = require("../type/SectorPreset")
 local Seq = require("../arc/struct/Seq")
+local TextureRegionDrawable = require("../arc/scene/style/TextureRegionDrawable") :: any
 
 local TechTree = {}
 
 export type TechNode = any
 
-local function notPorted(what: string): never
-	error(`TechTree: not yet ported ({what})`, 3)
-end
-
 -- The node the builders are adding children to, or nil.
 local context: any? = nil
 
--- Research, SectorComplete and Produce, the Objectives classes, once they are ported.
+-- Research, SectorComplete and Produce, the Objectives classes.
 local function objectivesClass(name: string): any
-	local found = ContentData.module("mindustry.game.Objectives$" .. name)
-	if found == nil then
-		return notPorted("Objectives")
-	end
-	return found
+	return ContentData.module("mindustry.game.Objectives$" .. name)
 end
 
 TechTree.all = Seq.new()
@@ -166,7 +156,7 @@ function TechNode.addPlanet(self: any, planet: any)
 end
 
 function TechNode.getIcon(self: any): any
-	return if self.icon == nil then notPorted("rendering: TextureRegionDrawable") else self.icon
+	return if self.icon == nil then TextureRegionDrawable.new(self.content.uiIcon) else self.icon
 end
 
 function TechNode.localizedName(self: any): string
