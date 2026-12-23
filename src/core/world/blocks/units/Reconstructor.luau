@@ -24,6 +24,7 @@ local Effect = require("../../../entities/Effect")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Icon = require("../../../gen/Icon")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
@@ -231,17 +232,15 @@ function ReconstructorBuild.acceptPayload(self: ReconstructorBuild, source: any,
 	local upgrade = self:upgrade(payload.unit.type)
 
 	if upgrade ~= nil then
-		-- The icons an overlay shows are drawing: showOverlay(Icon.tree) and showOverlay(Icon.cancel) do nothing for
-		-- a nil one.
 		if not upgrade:unlockedNowHost() and not self.team:isAI() then
 			--flash "not researched"
-			payload:showOverlay(nil)
+			payload:showOverlay(Icon.tree)
 			Events.fire(EventType.Trigger.cannotUpgrade)
 		end
 
 		if upgrade:isBanned() then
 			--flash an X, meaning 'banned'
-			payload:showOverlay(nil)
+			payload:showOverlay(Icon.cancel)
 		end
 	end
 

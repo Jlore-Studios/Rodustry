@@ -302,7 +302,7 @@ return keep({ Core, Vars, Lod, Time }, {
 		assert.equal({ hidden.wasVisible, #told } :: { any }, { false, 0 } :: { any })
 	end,
 
-	["a building selected draws its block's overlay, and an inactive unit factory needs a font"] = function()
+	["a building selected draws its block's overlay, and nothing else"] = function()
 		Vars.init()
 		local got: { any } = {}
 		local b = Building.new()
@@ -317,14 +317,5 @@ return keep({ Core, Vars, Lod, Time }, {
 		end
 		b:drawSelect()
 		assert.equal(got, { 3, 4, 2 })
-		b.status = function()
-			return BlockStatus.inactiveUnitFactory
-		end
-		assert.errors(function()
-			b:drawSelect()
-		end, "not yet ported (fonts)")
-		assert.errors(function()
-			b:drawDisabled()
-		end, "not yet ported (drawDisabled, a client's)")
 	end,
 })

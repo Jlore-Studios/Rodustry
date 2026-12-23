@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LStatements.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: every statement and its editor UI, but for two popups.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the editor's UI is data (EditorUi).
 
 -- The statements of the logic language: each one's fields, as the program text gives them, and the instruction it
 -- builds. LogicIO reads and writes them by the names they are registered under.
@@ -10,13 +10,11 @@
 --
 -- The editor's UI is build(Table), LStatement's buildTable: it fills an EditorUi.Table. What upstream repeats in many of
 -- them is a function here, above the statements.
---
--- Partial (port/status.json), each erroring "not yet ported": the popup that lists the sounds, and the one that lists the
--- markers' types.
 local Align = require("../arc/util/Align")
 local BlockFlag = require("../world/meta/BlockFlag")
 local ConditionOp = require("./ConditionOp")
 local ContentType = require("../ctype/ContentType")
+local Core = require("../arc/Core")
 local CutsceneAction = require("./CutsceneAction")
 local EditorUi = require("./EditorUi")
 local FetchType = require("./FetchType")
@@ -36,14 +34,22 @@ local LogicOp = require("./LogicOp")
 local LogicRule = require("./LogicRule")
 local MessageType = require("./MessageType")
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
+local ObjectMap = require("../arc/struct/ObjectMap")
 local QueryShape = require("./QueryShape")
 local QueryType = require("./QueryType")
 local RadarSort = require("./RadarSort")
 local RadarTarget = require("./RadarTarget")
 local Scl = require("../arc/scene/ui/layout/Scl")
+local Seq = require("../arc/struct/Seq")
+local Sound = require("../arc/audio/Sound")
+local Sounds = require("../gen/Sounds")
 local StatusEffects = require("../content/StatusEffects")
+local Strings = require("../arc/util/Strings")
 local TileLayer = require("./TileLayer")
 local Vars = require("../Vars")
+
+local f32 = Num.f32
 
 local GraphicsType = LogicDisplay.GraphicsType
 
@@ -61,10 +67,6 @@ end
 
 local function privileged(_self: Statement): boolean
 	return true
-end
-
-local function notPorted(what: string): never
-	error(`LStatements: not yet ported ({what})`, 3)
 end
 
 -- What upstream's build(Table) methods repeat, once each. A statement's field is given by its name.
@@ -2701,7 +2703,7 @@ function PlaySoundStatement.buildTable(self: Statement, table: any)
 		t:button(function(b)
 			b:image("pencilSmall")
 			b:clicked(function()
-				notPorted("the list of sounds, Core.assets")
+				self:showSoundSelect(b, table)
 			end)
 		end, "logict")
 			:size(40)
@@ -2738,6 +2740,176 @@ function PlaySoundStatement.build(self: Statement, builder: any): any
 end
 
 PlaySoundStatement.privileged = privileged
+
+-- The sound that the list played last, or nil.
+PlaySoundStatement.lastPreview = nil :: any
+
+type SoundChoice = { category: string, name: string, sound: any }
+
+-- The folder a sound's file is in, or "data patch" if none.
+local function soundCategory(entryName: string): string
+	local normalized = string.gsub(entryName, "\\", "/")
+	local folders = string.match(normalized, "^(.*)/[^/]*$")
+	if folders == nil then
+		return "data patch"
+	end
+	return string.match(folders, "[^/]*$") :: string
+end
+
+local function previewSound(sound: any)
+	if sound == nil or sound == Sounds.none then
+		return
+	end
+
+	local lastPreview = PlaySoundStatement.lastPreview
+	if lastPreview ~= nil and lastPreview:countPlaying() > 0 and lastPreview ~= Sounds.uiButton then
+		lastPreview:stop()
+		if lastPreview == sound then
+			return --double tap = stop
+		end
+	end
+
+	PlaySoundStatement.lastPreview = sound
+	--don't play the button sound every time
+	if sound ~= Sounds.uiButton then
+		Sounds.uiButton:stop()
+	end
+
+	--play sound on the UI bus as the main one is paused
+	sound:playAudioBus(1, 1, 0, false, true, (Vars :: any).control.sound.uiBus)
+end
+
+function PlaySoundStatement.showSoundSelect(self: Statement, button: any, table_: any)
+	local choices = Seq.new()
+	local categories = ObjectMap.new()
+
+	for _, entry in Core.assets:getAllEntries(Sound, Seq.new()) do
+		local sound = entry.value
+		if sound == Sounds.none or sound == nil or sound.file == nil then
+			continue
+		end
+
+		local category = soundCategory(entry.key)
+		local choice: SoundChoice =
+			{ category = category, name = Strings.getFileNameWithoutExtension(entry.key), sound = sound }
+		choices:add(choice)
+		categories:getProv(category, Seq.new):add(choice)
+	end
+
+	if choices:isEmpty() then
+		return
+	end
+
+	choices:sort(function(a: SoundChoice, b: SoundChoice): number
+		local cmp = Obj.compareTo(a.category, b.category)
+		return if cmp == 0 then Obj.compareTo(a.name, b.name) else cmp
+	end)
+
+	local categoryNames = categories:keys():toSeq():sort()
+	categoryNames:insert(0, "all")
+
+	for _, seq in categories:values() do
+		seq:sortComparing(function(a: SoundChoice): string
+			return a.name
+		end)
+	end
+
+	local current = if string.sub(self.id, 1, 5) == "@sfx-" then string.sub(self.id, 6) else self.id
+	local selected = "all"
+	for _, choice in choices do
+		if choice.name == current then
+			selected = choice.category
+			break
+		end
+	end
+
+	self.showSelectTable(button, function(root, hide)
+		root:left():top()
+
+		local soundList = EditorUi.Table.new()
+		local tabGroup = EditorUi.ButtonGroup.new()
+
+		local function rebuild()
+			soundList:clearChildren()
+			soundList:defaults():left():pad(2)
+			soundList:top()
+
+			local visible = if selected == "all" then choices else categories:get(selected)
+			for _, choice: SoundChoice in visible do
+				soundList
+					:table(function(row)
+						row:left():top()
+						row:defaults():left()
+
+						row:imageButton(
+							function(): string
+								local lastPreview = PlaySoundStatement.lastPreview
+								return if choice.sound == lastPreview and choice.sound:countPlaying() > 0
+									then "pause"
+									else "play"
+							end,
+							"cleari",
+							28,
+							function()
+								previewSound(choice.sound)
+							end
+						)
+							:size(40)
+							:padRight(6)
+
+						local label = if selected == "all"
+							then bundle(choice.category) .. "/" .. choice.name
+							else choice.name
+						row:textButton(label, "logicTogglet", function()
+							self.id = "@sfx-" .. choice.name
+							self:buildTable(table_)
+							hide()
+						end)
+							:growX()
+							:height(40)
+							:left()
+							:checked(choice.name == current)
+							:with(function(t)
+								t:labelLeft(10)
+							end)
+							:padRight(4)
+					end)
+					:growX()
+					:height(40)
+					:padBottom(3)
+					:row()
+			end
+		end
+
+		root:table(function(tabRow)
+			tabRow:left():top()
+			tabRow:defaults():size(140, 34):left()
+
+			for _, category in categoryNames do
+				tabRow
+					:textButton(bundle(category), "logicTogglet", function()
+						selected = category
+						rebuild()
+					end)
+					:checked(selected == category)
+					:group(tabGroup)
+					:growX()
+					:row()
+			end
+		end)
+			:top()
+			:left()
+			:width(160)
+
+		root:add(soundList):top():width(math.min(f32(f32(Core.graphics:getWidth() / Scl.scl(1)) * f32(0.9)), 450))
+
+		rebuild()
+	end, function()
+		if PlaySoundStatement.lastPreview ~= nil then
+			PlaySoundStatement.lastPreview:stop()
+		end
+	end)
+end
 
 function PlaySoundStatement.category(_self: Statement): any
 	return LCategory.world
@@ -2884,7 +3056,20 @@ function MakeMarkerStatement.buildTable(self: Statement, table: any)
 			end)
 
 			b:clicked(function()
-				notPorted("MapObjectives.allMarkerTypeNames")
+				local names = (require :: any)("../game/MapObjectives").allMarkerTypeNames
+				self:showSelect(
+					b,
+					names:toArray(),
+					self.type,
+					function(t)
+						self.type = t
+						self:buildTable(table)
+					end,
+					2,
+					function(cell)
+						cell:size(160, 50)
+					end
+				)
 			end)
 		end, "logict")
 		:size(180, 40)

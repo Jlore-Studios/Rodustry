@@ -93,7 +93,8 @@ public class VectorsDefense{
     static final int STATE = 1, CALL = 2, EFFECT = 3, CREATE = 4, BYTES = 5, RAND = 6, SOUND = 7;
     // What a CALL row's call is: its second value.
     static final int CONSUME = 1, RECACHE = 2, DAMAGE = 3, BOOST = 4, ABSORB = 5, REMOVE = 6, INDEXER = 7, INTERSECT = 8, FOG = 9,
-        PATH = 10, TRIGGER = 11, HEALED = 12, COOLANT = 13, KILL = 14, MOVE = 15, BOOSTING = 16, LOOK = 17, CONFIGURE = 18, ADD = 19, SPAWNED = 20;
+        PATH = 10, TRIGGER = 11, HEALED = 12, COOLANT = 13, KILL = 14, MOVE = 15, BOOSTING = 16, LOOK = 17, CONFIGURE = 18, ADD = 19, SPAWNED = 20,
+        LOOP = 21, VOICE = 22, STOP = 23, BEAM = 24;
 
     static StringJoiner rows;
     /** The inputs' random numbers, apart from the game's. */
@@ -182,6 +183,10 @@ public class VectorsDefense{
         @Override public int at(Position pos){ return at(pos.getX(), pos.getY(), 1f, 1f); }
         @Override public int at(Position pos, float pitch){ return at(pos.getX(), pos.getY(), pitch, 1f); }
         @Override public int at(Position pos, float pitch, float volume){ return at(pos.getX(), pos.getY(), pitch, volume); }
+        // What a looping one does. How loud it is and where from only says that the place is passed on.
+        @Override public float calcVolume(float x, float y){ return x / 400f + y / 1600f; }
+        @Override public float calcPan(float x, float y){ return x / 500f - y / 1000f; }
+        @Override public int loop(float volume, float pitch, float pan){ row(CALL, LOOP, volume, pitch, pan); return 5; }
     }
 
     static class ProbeBullet extends Bullet{

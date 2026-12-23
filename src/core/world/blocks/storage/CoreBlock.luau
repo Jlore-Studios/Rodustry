@@ -17,7 +17,6 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Units and players: playerSpawn past its guard, and onControlSelect.
---   - Fonts: drawPlace's reason a core can't be placed.
 --   - UI: buildConfiguration, a client's fade in beginLaunch, and the capacity bar's contents, as every bar's.
 local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
@@ -284,15 +283,30 @@ function CoreBlock.beforePlaceBegan(self: CoreBlock, tile: any, _previous: any)
 	end
 end
 
-function CoreBlock.drawPlace(self: CoreBlock, x: number, y: number, rotation: number, _valid: boolean)
+function CoreBlock.drawPlace(self: CoreBlock, x: number, y: number, rotation: number, valid: boolean)
 	local tile = Vars.world:tile(x, y)
 	if tile == nil then
 		return
 	end
 
 	if not self:canPlaceOn(tile, (Vars.player :: any):team(), rotation) then
-		-- Its reason, by Block.drawPlaceText: bar.corefloor, bar.corereq or bar.noresources.
-		notPorted("fonts")
+		local core = (Vars.player :: any):team():core()
+		local rules = Vars.state.rules
+		self:drawPlaceText(
+			Core.bundle:get(
+				--TODO better message
+				if self.isFirstTier
+					then "bar.corefloor"
+					elseif
+						(core ~= nil and core.items:has(self.requirements, rules.buildCostMultiplier))
+						or rules.infiniteResources
+					then "bar.corereq"
+					else "bar.noresources"
+			),
+			x,
+			y,
+			valid
+		)
 	end
 end
 

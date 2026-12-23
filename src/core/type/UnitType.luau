@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but icons, the item count's font and the UI's display.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: everything but the UI's display.
 --
 -- A unit type: dagger, flare, scepter: what its units are made from, and what they ask of it (docs/ENTITY_COMPONENTS.md:
 -- a type holds data and doesn't implement components).
@@ -25,9 +25,9 @@
 --     drawBody, is built as a UnitType (ContentData's note), and content/UnitTypes gives it its own.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The count drawItems writes for the local player (Fonts).
 --   - Stats: setStats' drillables filter runs only inside its display, so it errors there, as a drill's does.
 --   - UI: display.
+local Align = require("../arc/util/Align")
 local Angles = require("../arc/math/Angles")
 local Color = require("../arc/graphics/Color")
 local ContentData = require("../content/ContentData")
@@ -39,6 +39,7 @@ local DrawPart = require("../entities/part/DrawPart")
 local EntityProcess = require("../entities/EntityProcess")
 local Env = require("../world/meta/Env")
 local Fill = require("../arc/graphics/g2d/Fill")
+local Fonts = require("../ui/Fonts")
 local Fx = require("../content/Fx")
 local Items = require("../content/Items")
 local ItemSeq = require("./ItemSeq")
@@ -50,6 +51,7 @@ local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Pal = require("../graphics/Pal")
+local Scl = require("../arc/scene/ui/layout/Scl")
 local Senseable = require("../logic/Senseable")
 local Seq = require("../arc/struct/Seq")
 local Sounds = require("../gen/Sounds")
@@ -122,13 +124,23 @@ local AI: { [string]: () -> any } = {
 	end,
 }
 
+local aiModules: { [string]: any } = {}
 local function ai(name: string): any
-	return AI[name]()
+	local module = aiModules[name]
+	if module == nil then
+		module = AI[name]()
+		aiModules[name] = module
+	end
+	return module
 end
 
+local entityMappingModule: any = nil
 -- mindustry.gen.EntityMapping, required on first use: the unit classes it loads use this module.
 local function entityMapping(): any
-	return (require :: any)("../gen/EntityMapping")
+	if entityMappingModule == nil then
+		entityMappingModule = (require :: any)("../gen/EntityMapping")
+	end
+	return entityMappingModule
 end
 
 -- The constructor EntityMapping has for a unit type's name, or else the one of the class named fallback.
@@ -1022,8 +1034,13 @@ Invalid class ID for `@` detected (found: @). Potential fixes:
 	end
 end
 
+local pathfinderModule: any, controlPathfinderModule: any = nil, nil
+
 function UnitType.initPathType(self: UnitType)
-	local Pathfinder = (require :: any)("../ai/Pathfinder")
+	if pathfinderModule == nil then
+		pathfinderModule = (require :: any)("../ai/Pathfinder")
+	end
+	local Pathfinder = pathfinderModule
 	if self.flowfieldPathType == -1 then
 		self.flowfieldPathType = if self.naval
 			then Pathfinder.costNaval
@@ -1033,7 +1050,10 @@ function UnitType.initPathType(self: UnitType)
 			else Pathfinder.costGround
 	end
 
-	local ControlPathfinder = (require :: any)("../ai/ControlPathfinder")
+	if controlPathfinderModule == nil then
+		controlPathfinderModule = (require :: any)("../ai/ControlPathfinder")
+	end
+	local ControlPathfinder = controlPathfinderModule
 	if self.pathCost == nil then
 		self.pathCost = if self.naval
 			then ControlPathfinder.costNaval
@@ -2099,7 +2119,15 @@ function UnitType.drawUnitItems(self: UnitType, unit: any)
 		Draw.rect(self.itemCircleRegion, x, y, size, size)
 
 		if unit:isLocal() and not Vars.renderer.pixelate then
-			notPorted("Fonts.outline")
+			Fonts.outline:draw(
+				tostring(unit.stack.amount),
+				x,
+				f32(y - 3),
+				Pal.accent,
+				f32(f32(0.25 * unit.itemTime) / Scl.scl(1)),
+				false,
+				Align.center
+			)
 		end
 
 		Draw.reset()

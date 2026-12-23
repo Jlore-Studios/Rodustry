@@ -402,7 +402,7 @@ return keep({ Core, Vars }, {
 		assert.equal(seen, { { 0, 0, 0, 0, 0, 0, 100, 120, 35 } })
 	end),
 
-	["the count of items a local player's unit carries waits for a font"] = withBodies(function()
+	["a pixelated view leaves out the count of items a local player's unit carries"] = withBodies(function()
 		local type_ = byName(ContentType.unit, "mono")
 		local u = type_:create(Team.sharded)
 		u.stack = ItemStack.new(byName(ContentType.item, "copper"), 3)
@@ -410,9 +410,7 @@ return keep({ Core, Vars }, {
 		u.isLocal = function()
 			return true
 		end
-		assert.errors(function()
-			type_:drawUnitItems(u)
-		end, "UnitType: not yet ported (Fonts.outline)")
+		-- Fonts.spec holds the count to Java's.
 		unitdraws.renderer.pixelate = true
 		type_:drawUnitItems(u)
 	end),

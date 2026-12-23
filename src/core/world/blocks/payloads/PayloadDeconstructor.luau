@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadDeconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the warning icon and the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the field progress is progressField.
 
 -- Takes a payload apart for its requirements, at deconstructSpeed, up to
 -- maxPayloadSize across: the items it recovers pile up (itemBuffer lets a
@@ -15,6 +15,7 @@ local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
+local Icon = require("../../../gen/Icon")
 local Interp = require("../../../arc/math/Interp")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
@@ -155,7 +156,7 @@ function PayloadDeconstructorBuild.draw(self: PayloadDeconstructorBuild)
 	if self.overlayTime > 0 and self.deconstructing == nil then
 		local z = Draw.z()
 		Draw.z(Layer.flyingUnitLow + 2)
-		local region = notPorted("Icon")
+		local region = Icon.warning:getRegion()
 		Draw.color(Color.scarlet)
 		Draw.alpha(f32(f32(0.8) * Interp.exp5Out(self.overlayTime)))
 

@@ -130,7 +130,11 @@ return {
 			local renamed = RENAMED[name] or {}
 			local declarations: { [string]: number } = {}
 			local methods: { [string]: any } = {}
+			local statics: { [string]: boolean } = {}
 			for _, method in java.methods do
+				if method.static then
+					statics[method.name] = not method.private
+				end
 				if method.private or method.static then
 					continue
 				end
@@ -228,7 +232,7 @@ return {
 				local overload = (OVERLOADS[name] or {})[method] ~= nil
 				if type(value) == "function" and methods[method] == nil and not overload then
 					assert.truthy(
-						value == (Position :: any)[method] or value == (Scaled :: any)[method],
+						value == (Position :: any)[method] or value == (Scaled :: any)[method] or statics[method],
 						`{name}.{method} is upstream's`
 					)
 				end

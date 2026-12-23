@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/graphics/g2d/TextureAtlas.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: regions by name, pack files, pixmaps and nine patches; no drawables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a host adds the regions, or a pack file does.
 
 -- Images by name. Upstream loads them from a pack file its TexturePacker wrote, several images to a texture; here a
 -- host adds each one (addRegion), and tools/sprites' manifest gives each its own texture.
@@ -19,9 +19,6 @@
 --     and errors, unless its host sets its data (Texture's header).
 --   - putRegion(region) is the port's, for PixmapPacker, which upstream has add to getRegions() and getRegionMap().
 --   - white() keeps its name, and the field it caches in is whiteField (CLAUDE.md, rule 3).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": drawable, getDrawable and getDrawables
--- (arc.scene.style).
 local JavaEnum = require("../../../java/JavaEnum")
 local NinePatch = require("./NinePatch")
 local ObjectMap = require("../../struct/ObjectMap")
@@ -250,10 +247,6 @@ TextureAtlas.TextureAtlasData = TextureAtlasData
 
 export type TextureAtlas = any
 
-local function notPorted(what: string): never
-	error(`TextureAtlas: not yet ported ({what})`, 3)
-end
-
 local function load(self: TextureAtlas, data: TextureAtlasData)
 	for _, page in data.pages do
 		if page.texture == nil then
@@ -298,6 +291,7 @@ function TextureAtlas.new(from: any?, imagesDir: any?, flip: boolean?): TextureA
 	local self: any = setmetatable({}, TextureAtlas)
 	self.textures = ObjectSet.new(4)
 	self.regions = Seq.new(false)
+	self.drawables = ObjectMap.new()
 	self.regionmap = ObjectMap.new()
 	-- By texture, its image.
 	self.pixmaps = ObjectMap.new()
@@ -445,17 +439,50 @@ function TextureAtlas.has(self: TextureAtlas, s: string): boolean
 	return self.byName[s] ~= nil
 end
 
-function TextureAtlas.getDrawable(_self: TextureAtlas, _name: string): any
-	return notPorted("Drawable")
+function TextureAtlas.getDrawable(self: TextureAtlas, name: string): any
+	return self:drawable(name)
 end
 
--- Creates and caches a new drawable by name.
-function TextureAtlas.drawable(_self: TextureAtlas, _name: string): any
-	return notPorted("Drawable")
+-- Creates and caches a new drawable by name. If nothing is found, returns an 'error' texture region drawable.
+function TextureAtlas.drawable(self: TextureAtlas, name: string): any
+	if self.drawables:containsKey(name) then
+		return self.drawables:get(name)
+	end
+
+	-- These need Core, which a host may be loading this for.
+	local ScaledNinePatchDrawable = require("../../scene/style/ScaledNinePatchDrawable")
+	local TextureRegionDrawable = require("../../scene/style/TextureRegionDrawable")
+	local out: any = nil
+
+	if self:has(name) then
+		local region = self:find(name)
+
+		local splits, pads = region.splits, region.pads
+		if splits ~= nil then
+			local patch = NinePatch.new(region, splits[1], splits[2], splits[3], splits[4])
+			if pads ~= nil then
+				patch:setPadding(pads[1], pads[2], pads[3], pads[4])
+			end
+			out = ScaledNinePatchDrawable.new(patch, self.drawableScale)
+		else
+			out = TextureRegionDrawable.new(region, self.drawableScale)
+		end
+	end
+
+	if self.error == nil and out == nil then
+		error(`IllegalArgumentException: No drawable '{name}' found.`, 2)
+	end
+	if out == nil then
+		out = TextureRegionDrawable.new(self.error)
+	end
+	self.drawables:put(name, out)
+
+	return out
 end
 
-function TextureAtlas.getDrawables(_self: TextureAtlas): any
-	return notPorted("Drawable")
+-- The drawables made so far, by name: an ObjectMap.
+function TextureAtlas.getDrawables(self: TextureAtlas): any
+	return self.drawables
 end
 
 -- Returns the first region found with the specified name as a NinePatch. The region must have been packed with ninepatch

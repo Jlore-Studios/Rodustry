@@ -28,7 +28,7 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The UI methods, and drawDisabled (its icon).
+-- - The UI methods.
 -- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
 --   ported.
 -- Vars.indexer and Vars.pathfinder are nil until they are ported. What only tells them of a change is skipped until
@@ -44,7 +44,9 @@ local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local Fill = require("../../arc/graphics/g2d/Fill")
 local Geometry = require("../../arc/math/geom/Geometry")
+local Graphics = require("../../arc/Graphics")
 local HeatBlock = require("../../world/blocks/heat/HeatBlock")
+local Icon = require("../../gen/Icon")
 local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
 local ItemModule = require("../../world/modules/ItemModule")
@@ -67,6 +69,7 @@ local Seq = require("../../arc/struct/Seq")
 local Sounds = require("../../gen/Sounds")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
+local UI = require("../../core/UI")
 
 local f32 = Num.f32
 
@@ -2473,12 +2476,16 @@ end
 function BuildingComp.drawSelect(entity: any)
 	entity.block:drawOverlay(entity.x, entity.y, entity.rotation)
 	if entity:status() == BlockStatus.inactiveUnitFactory then
-		notPorted("fonts")
+		local state = vars().state
+		entity.block:drawPlaceText(
+			Core.bundle:format("rules.unitfactoryactivation.objective", {
+				UI.formatTime(f32(math.max(0, state.rules:unitActivationDelay(entity.team) - state.tick))),
+			}),
+			entity.tile.x,
+			entity.tile.y,
+			false
+		)
 	end
-end
-
-function BuildingComp.drawDisabled(_entity: any)
-	notPorted("Icon.cancel")
 end
 
 function BuildingComp.drawItemSelection(entity: any, selection: any)
@@ -2578,6 +2585,16 @@ function BuildingComp.drawConfigure(entity: any)
 	Draw.reset()
 end
 
+function BuildingComp.drawDisabled(entity: any)
+	Draw.color(Color.scarlet)
+	Draw.alpha(f32(0.8))
+
+	local size = 6
+	Draw.rect(Icon.cancel:getRegion(), entity.x, entity.y, size, size)
+
+	Draw.reset()
+end
+
 function BuildingComp.updateFogVisibility(entity: any)
 	local team = vars().player:team()
 	if not entity.wasVisible and not entity:inFogTo(team) then
@@ -2593,16 +2610,20 @@ function BuildingComp.updateFogVisibility(entity: any)
 	end
 end
 
+function BuildingComp.getCursor(entity: any): any
+	return if entity.block.configurable and entity:interactable(vars().player.team)
+		then Graphics.Cursor.SystemCursor.hand
+		else Graphics.Cursor.SystemCursor.arrow
+end
+
 --endregion
 
--- What only a client calls, and isn't ported: the block's UI, and the icon that drawDisabled draws.
+-- What only a client calls, and isn't ported: the block's UI.
 BuildingComp.clientOnly = table.freeze({
-	"drawDisabled",
 	"display",
 	"displayConsumption",
 	"displayBars",
 	"updateTableAlign",
-	"getCursor",
 })
 for _, name in BuildingComp.clientOnly do
 	(BuildingComp :: any)[name] = function(): never

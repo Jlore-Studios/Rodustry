@@ -3,6 +3,8 @@
 -- The logic package against upstream's own answers (tools/extract/VectorsSystems.java, logic.json): every operation and
 -- condition on every kind of value, whole programs run a step at a time, the text every statement reads and writes, the
 -- global variables, and what each content answers to a sensor.
+local Fonts: any = require("../../../src/core/ui/Fonts")
+local gamefonts = require("../../gamefonts")
 local assert = require("../../assert")
 local keep = require("../../keep")
 local json = require("../../../tools/json")
@@ -510,7 +512,7 @@ return keep({}, {
 		assert.equal(DisplayCmd.p4(hi, lo), 512)
 	end,
 
-	["a print drawn on a display errors not yet ported"] = function()
+	["a print drawn on a display is a command for each character"] = function()
 		restoring(function()
 			makeWorld()
 			local exec: any = LExecutor.new()
@@ -518,10 +520,15 @@ return keep({}, {
 			exec:load(LAssembler.assemble('print "x"\ndraw print 0 0 @center 0 0 0', true))
 			exec:runOnce()
 			vars.headless = false
-			assert.errors(function()
-				exec:runOnce()
-			end, "not yet ported")
+			-- Fonts.spec holds where each is to Java's.
+			local logic = Fonts.logic
+			Fonts.logic = gamefonts.font("logic", gamefonts.world())
+			exec:runOnce()
+			Fonts.logic = logic
 			vars.headless = true
+			assert.equal(exec.graphicsBuffer.size, 1)
+			local hi, lo = exec.graphicsBuffer:get(0)
+			assert.equal({ DisplayCmd.type(hi, lo), DisplayCmd.p1(hi, lo) }, { 11, string.byte("x") })
 		end)
 	end,
 
