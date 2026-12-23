@@ -3,10 +3,6 @@
 -- The buildings of world/blocks/logic against upstream's own (tools/extract/VectorsSystems.java, logicblocks.json):
 -- worlds of processors, memory, messages, displays, switches and canvases, changed a step at a time, with all that each
 -- building holds after every step, and the bytes it saves.
---
--- Tile.setBlock and the parts of Building that a placed building calls aren't ported (the world lane's). Until they
--- are, the site below places a building with what upstream's do, and lends Building the methods it lacks. A block whose
--- building class isn't ported gets a bare Building: here it is only something to link to.
 local assert = require("../../../../assert")
 local json = require("../../../../../tools/json")
 local Building: any = require("../../../../../src/core/entities/Building")
@@ -15,12 +11,11 @@ local ByteArrayOutputStream = require("../../../../../src/core/java/ByteArrayOut
 local CanvasBlock = require("../../../../../src/core/world/blocks/logic/CanvasBlock")
 local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../../../src/core/java/DataOutputStream")
-local Edges = require("../../../../../src/core/world/Edges")
 local fs = require("@lune/fs")
-local Geometry = require("../../../../../src/core/arc/math/geom/Geometry")
 local GlobalVars = require("../../../../../src/core/logic/GlobalVars")
 local LAccess = require("../../../../../src/core/logic/LAccess")
 local LExecutor = require("../../../../../src/core/logic/LExecutor")
+local Logic = require("../../../../../src/core/core/Logic")
 local LogicBlock = require("../../../../../src/core/world/blocks/logic/LogicBlock")
 local LogicDisplay = require("../../../../../src/core/world/blocks/logic/LogicDisplay")
 local LVar = require("../../../../../src/core/logic/LVar")
@@ -28,9 +23,7 @@ local MemoryBlock = require("../../../../../src/core/world/blocks/logic/MemoryBl
 local MessageBlock = require("../../../../../src/core/world/blocks/logic/MessageBlock")
 local Block = require("../../../../../src/core/world/Block")
 local Obj = require("../../../../../src/core/java/Obj")
-local PosComp = require("../../../../../src/core/entities/comp/PosComp")
 local Reads = require("../../../../../src/core/arc/util/io/Reads")
-local Senseable = require("../../../../../src/core/logic/Senseable")
 local SwitchBlock = require("../../../../../src/core/world/blocks/logic/SwitchBlock")
 local Team = require("../../../../../src/core/game/Team")
 local TileableLogicDisplay = require("../../../../../src/core/world/blocks/logic/TileableLogicDisplay")
@@ -173,88 +166,7 @@ local function stateOf(b: any): string
 	return table.concat(out)
 end
 
--- The buildings beside b, each once.
-local function beside(b: any): { any }
-	local out: { any } = {}
-	for _, point in Edges.getEdges(b.block.size) do
-		local other = Vars.world:build(b.tile.x + point.x, b.tile.y + point.y)
-		if other ~= nil and table.find(out, other) == nil then
-			table.insert(out, other)
-		end
-	end
-	return out
-end
-
--- What upstream's Building has for a method the port's lacks.
-local LENT: { [string]: any } = {
-	getX = PosComp.getX,
-	getY = PosComp.getY,
-	within = PosComp.within,
-	onProximityUpdate = function() end,
-	afterReadAll = function() end,
-	senseObject = Senseable.senseObject,
-	sense = function(_self: any, _sensor: any): number
-		return 0 / 0
-	end,
-	removeFromProximity = function(self: any)
-		self:onProximityRemoved()
-		for _, other in beside(self) do
-			other.proximity:remove(self, true)
-			other:onProximityUpdate()
-		end
-		self.proximity:clear()
-	end,
-	updateProximity = function(self: any)
-		self.proximity:clear()
-		local others = {}
-		for _, other in beside(self) do
-			if other.team == self.team then
-				other.proximity:addUnique(self)
-				table.insert(others, other)
-				self.proximity:add(other)
-			end
-		end
-		self:onProximityAdded()
-		self:onProximityUpdate()
-		for _, other in others do
-			other:onProximityUpdate()
-		end
-	end,
-}
-
--- Runs fn with Building's missing methods lent, and with Tile's for the tiles beside one.
-local function lending(fn: () -> ())
-	local Tile: any = require("../../../../../src/core/world/Tile")
-	local lent = {}
-	for name, method in LENT do
-		if Building[name] == nil then
-			Building[name] = method
-			table.insert(lent, name)
-		end
-	end
-	local nearby = Tile.nearby
-	Tile.nearby = function(self: any, a: any): any
-		return Vars.world:tile(self.x + a.x, self.y + a.y)
-	end
-	local ok, err = pcall(fn :: any)
-	Tile.nearby = nearby
-	for _, name in lent do
-		Building[name] = nil
-	end
-	if not ok then
-		error(err, 0)
-	end
-end
-
-local function linked(tile: any, block: any, fn: (tile: any) -> ())
-	local offset = -((block.size - 1) // 2)
-	for dx = 0, block.size - 1 do
-		for dy = 0, block.size - 1 do
-			fn(Vars.world:tile(tile.x + dx + offset, tile.y + dy + offset))
-		end
-	end
-end
-
+-- The block's building, or a bare one if its class isn't ported (the router's): here it is only something to link to.
 local function newBuilding(block: any): any
 	local ok, b = pcall(block.newBuilding, block)
 	if not ok then
@@ -267,54 +179,27 @@ local function newBuilding(block: any): any
 	return b
 end
 
--- Tile.changed() on a tile left without a building: the buildings on its four sides look again.
-local function changed(tile: any)
-	for i = 0, 3 do
-		local other = Vars.world:build(tile.x + Geometry.d4x(i), tile.y + Geometry.d4y(i))
-		if other ~= nil then
-			other:onProximityUpdate()
-		end
+-- Runs fn as a server does: on a client, a tile that changes is the renderer's to draw again.
+local function asServer(fn: () -> ())
+	local headless = Vars.headless
+	Vars.headless = true
+	local ok, err = pcall(fn :: any)
+	Vars.headless = headless
+	if not ok then
+		error(err, 0)
 	end
 end
 
-local function clear(tile: any)
-	local b = tile.build
-	if b == nil then
-		return
-	end
-	local near = beside(b)
-	b:removeFromProximity()
-	b:remove()
-	local air = Vars.content:block("air")
-	linked(b.tile, b.block, function(other: any)
-		other.build = nil
-		other.blockField = air
-	end)
-	for _, other in near do
-		other:updateProximity()
-	end
-	changed(b.tile)
-end
-
+-- Tile.setBlock, which takes away what stood there and tells the neighbours.
 local function place(block: any, x: number, y: number, team: any): any
 	local tile = Vars.world:tile(x, y)
-	clear(tile)
-	tile.blockField = block
-	local b = newBuilding(block):create(block, team)
-	b:init(tile, team, block.update, 0)
-	tile.build = b
-	linked(tile, block, function(other: any)
-		if other ~= tile then
-			changed(other)
-		end
+	asServer(function()
+		tile:setBlock(block, team, 0, function()
+			return newBuilding(block)
+		end)
 	end)
-	linked(tile, block, function(other: any)
-		other.build = b
-		other.blockField = block
-	end)
-	b:updateProximity()
-	b.efficiency = 1
-	return b
+	tile.build.efficiency = 1
+	return tile.build
 end
 
 local CONFIGS: { { any } } = {
@@ -365,7 +250,9 @@ local function runSite(site: any)
 		remove = function(step)
 			local b = world:build(step.x, step.y)
 			table.remove(builds, table.find(builds, b))
-			clear(b.tile)
+			asServer(function()
+				b.tile:remove()
+			end)
 		end,
 		config = function(step)
 			local b = world:build(step.x, step.y)
@@ -433,9 +320,7 @@ end
 local cases: { [string]: () -> () } = {}
 for _, site in vectors.sites do
 	cases[site.name] = function()
-		lending(function()
-			runSite(site)
-		end)
+		runSite(site)
 	end
 end
 
@@ -533,6 +418,52 @@ cases["a tap closes, links or toggles"] = function()
 	end
 	assert.equal(processor:onConfigureBuildTapped(switch), false)
 	did({ "configure 77" }, "a processor, on what it can link")
+end
+
+cases["a reset takes the displays away"] = function()
+	Vars.init()
+	Vars.headless = true
+	Vars.content:createBaseContent()
+	Vars.content:init()
+	built = Vars.content
+	local world: any = World.new()
+	Vars.world = world
+	world:resize(20, 20)
+	world.tiles:fill()
+	for _, tile in world.tiles do
+		tile.floorField = built:block("stone")
+		tile.overlayField = built:block("air")
+		tile.blockField = built:block("air")
+	end
+	LogicDisplay.displays:clear()
+	local first = place(built:block("logic-display"), 4, 4, Team.sharded)
+	local second = place(built:block("logic-display"), 10, 10, Team.sharded)
+	assert.equal({ first.index, second.index }, { 0, 1 })
+	Logic.new():reset()
+	-- Logic.reset clears the entity groups before it fires the event that empties the list, or a display would be left
+	-- with an index into nothing, and fail when its tile is taken.
+	assert.equal({ first.index, second.index }, { -1, -1 })
+	assert.equal(LogicDisplay.displays.size, 0)
+end
+
+-- Each case puts back what it set: Vars' fields (its world, state, content and headless), the time a tick takes, and the
+-- displays that wait to be drawn. Specs after this one run in the same process.
+for name, case in cases do
+	cases[name] = function()
+		local vars, delta = table.clone(Vars), Time.delta
+		local ok, err = pcall(case)
+		for key in table.clone(Vars) do
+			Vars[key] = vars[key]
+		end
+		for key, was in vars do
+			Vars[key] = was
+		end
+		Time.delta = delta
+		LogicDisplay.displays:clear()
+		if not ok then
+			error(err, 0)
+		end
+	end
 end
 
 return cases

@@ -1,0 +1,21 @@
+{
+  "about": "Crawlers that run at a unit, at a wall in their way, and at the core behind it.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
+  "map": {"width": 32, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 12},
+    {"block": "titanium-wall", "x": 12, "y": 4, "y2": 17},
+    {"block": "router", "x": 20, "y": 8}
+  ],
+  "units": [
+    {"type": "crawler", "x": 26, "y": 8, "team": "crux", "rotation": 180, "ai": "SuicideAI"},
+    {"type": "crawler", "x": 27, "y": 16, "team": "crux", "rotation": 180, "ai": "SuicideAI"},
+    {"type": "crawler", "x": 14, "y": 20, "team": "crux", "rotation": 180, "ai": "SuicideAI"},
+    {"type": "dagger", "x": 10, "y": 21}
+  ],
+  "ticks": 300,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {"crawler": ["controller().target", "vel.x", "vel.y"]}
+}

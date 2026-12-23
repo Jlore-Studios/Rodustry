@@ -1,0 +1,27 @@
+{
+  "about": "An afflict with a little of the heat it asks for and a malign with all of it.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power), heat (production)",
+  "map": {"width": 60, "height": 36, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "afflict", "x": 8, "y": 8},
+    {"block": "power-source", "x": 8, "y": 11},
+    {"block": "electric-heater", "x": 5, "y": 8, "rotation": 0},
+    {"block": "power-source", "x": 5, "y": 7},
+    {"block": "malign", "x": 9, "y": 22},
+    {"block": "power-source", "x": 9, "y": 25},
+    {"block": "heat-source", "x": 6, "y": 22, "rotation": 0}
+  ],
+  "units": [
+    {"type": "locus", "x": 36, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "locus", "x": 40, "y": 22, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "afflict": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target", "heatReq", "sideHeat"],
+    "malign": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target", "heatReq", "sideHeat"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

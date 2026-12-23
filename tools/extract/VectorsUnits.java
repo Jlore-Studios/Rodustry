@@ -19,6 +19,7 @@ import mindustry.*;
 import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.ai.*;
+import mindustry.ai.types.*;
 import mindustry.entities.*;
 import mindustry.entities.abilities.*;
 import mindustry.entities.bullet.*;
@@ -70,6 +71,7 @@ public class VectorsUnits{
                     save(dir, "plans", plans());
                     save(dir, "abilities", abilities());
                     save(dir, "weather", weather());
+                    save(dir, "mounts", mounts());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -1104,5 +1106,66 @@ public class VectorsUnits{
 
     static void entry(Weather.WeatherEntry e){
         log.row(ENTRY, e.weather.id, e.minFrequency, e.maxFrequency, e.minDuration, e.maxDuration, e.cooldown, e.intensity, e.always);
+    }
+
+    static final int MOUNT_STEPS = 60;
+
+    /** A unit's own use of its mounts, for every unit type with weapons: making, aiming, controlling and removing them. */
+    static String mounts() throws Exception{
+        List<String> cases = new ArrayList<>();
+        int count = 0;
+        for(UnitType type : Vars.content.units()){
+            if(type.weapons.isEmpty()) continue;
+            int caseSeed = seed + count++;
+            Rand rand = new Rand(caseSeed);
+            log = new Log(32);
+            UnitEntity u = new UnitEntity(){};
+            UnitEntity other = new UnitEntity(){};
+            u.type = type;
+            u.team = Team.sharded;
+            u.controller(new NoAI());
+            u.setupWeapons(type);
+            log.row(CREATE, u.mounts.length);
+            for(int i = 0; i < u.mounts.length; i++) log.row(CREATE, u.mounts[i].weapon == type.weapons.get(i), u.mounts[i] instanceof mindustry.type.weapons.RepairBeamWeapon.HealBeamMount);
+            for(int step = 0; step < MOUNT_STEPS; step++){
+                if(rand.random(2) == 0) u.set(rand.random(400f), rand.random(400f));
+                for(WeaponMount mount : u.mounts){
+                    if(rand.random(2) == 0) mount.target = other;
+                    if(rand.random(2) == 0){
+                        mount.bullet = new ProbeBullet();
+                        mount.bullet.owner = rand.random(2) == 0 ? other : u;
+                        // a short one, less 10, is a float only once it is rounded
+                        mount.bullet.lifetime = rand.random(1f, rand.random(1) == 0 ? 4f : 90f);
+                    }
+                }
+                // on the unit, inside its least distance or anywhere
+                float reach = rand.random(4) == 0 ? 0f : rand.random(1) == 0 ? 6f : 300f;
+                float x = u.x + rand.range(reach), y = u.y + rand.range(reach), rotation = rand.random(360f);
+                boolean first = rand.random(1) == 0, second = rand.random(1) == 0;
+                List<Bullet> bullets = new ArrayList<>();
+                for(WeaponMount mount : u.mounts) bullets.add(mount.bullet);
+                switch(rand.random(8)){
+                    case 0 -> u.aim(x, y);
+                    case 1 -> u.aim(x, y, first);
+                    case 2 -> u.aim(new Vec2(x, y));
+                    case 3 -> u.controlWeapons(first);
+                    case 4 -> u.controlWeapons(first, second);
+                    case 5 -> u.setWeaponRotation(rotation);
+                    case 6 -> u.disarmed = first;
+                    default -> {
+                        field(u, "added").set(u, true);
+                        u.remove();
+                    }
+                }
+                log.row(UNIT, u.x, u.y, u.aimX, u.aimY, u.isRotate(), u.isShooting, u.canShoot());
+                for(int i = 0; i < u.mounts.length; i++){
+                    WeaponMount m = u.mounts[i];
+                    log.row(MOUNT, m.rotation, m.rotate, m.shoot, m.aimX, m.aimY, m.target != null, m.bullet != null, bullets.get(i) == null ? 0f : bullets.get(i).time);
+                }
+            }
+            log.row(DRAWS, rand.nextInt());
+            cases.add("{\"unit\": " + quote(type.name) + ", \"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
+        }
+        return "{\"steps\": " + MOUNT_STEPS + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
     }
 }

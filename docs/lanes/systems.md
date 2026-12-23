@@ -13,6 +13,9 @@ See [LANES.md](../LANES.md). This lane owns `logic/` and `world/blocks/logic`.
   at a time, with the bytes they save, and `tests/core/world/blocks/logic/LogicBuilds.spec.luau` replays them.
 - **Slice 3, what other lanes unblock** (`lane/systems-03-effects`, in progress): `weatherset`, held to
   `logicweather.json`.
+- **Slice 4, the editor** (`lane/systems-04-editor`): every statement's UI, the canvas, LogicDialog and GlobalVarsDialog,
+  as data for the Roblox layer to draw (`src/core/logic/EditorUi.luau`). Upstream's real editor runs headless in
+  VectorsSystems.java, click by click, into `logiceditor.json`, and `tests/core/logic/LogicEditor.spec.luau` repeats it.
 - The tracker entries docs/PLAN.md (M2) lets be `skip` have their reasons.
 
 Decisions, each also in its module's header:
@@ -26,27 +29,20 @@ Decisions, each also in its module's header:
   varies from run to run. The vectors leave it out there.
 - `LogicScript` stops after 100000 instructions, where upstream stops after 200 ms: the pure layers have no clock.
 - `log`, `pow` and the trigonometry are held to 1 or 2 ulp, since HotSpot's intrinsics are not C's.
+- The editor is a view-model. LCanvas's header says what a view does for it: heights, touches, hovering and scrolling.
 - `src/core/logic/LogicIds.luau` and `src/core/gen/Iconc.luau` are generated: `lune run tools/logic-data generate`.
 
 ## Next
 
+- `control` and `radar` on real buildings, now that `world` has landed theirs: vectors, in the next slice.
 - The instructions under Needs, as their pieces land. `WAITS` in Logic.spec.luau lists the programs that stop at
   one: Java's answer is already recorded, and the spec fails once the piece lands, to say the entry can go.
 
-- Slice 4, the logic editor's view-models, by the ui lane's convention (a dialog's own logic is a pure module at
-  upstream's path, and `roblox/` shows it). `LCanvas`: the statements' order, insert and drag, jump targets as they move,
-  the jump arrows' heights (`setJumpHeights`), save and load. `LogicDialog`: `typeName`, `typeColor`, a variable's text,
-  the add dialog's filter and first match, and what closing it saves. `GlobalVarsDialog`: its entries. Statement names
-  and the search over them need `Core.bundle` (the `arc` lane).
-
 ## Needs
 
-- `world`: Tile's setters (`setNet`, `setFloorNet`, `setOverlayNet`) for `setblock`. Building's `within`, `sense`,
-  `control`, `damage`, `configure`, `deselect` and proximity: the logic buildings call them, LogicBuilds.spec lends what
-  is missing until they land, and `control` and `radar` wait for them.
-- Pushed by their lanes, to take up as soon as their checks are green: `world` (PR 77), `pathfinding` (PR 72's
-  WaveSpawner), `bullets` (Damage, `BulletType.create`), `game` (MapMarkers), `ai` (LogicAI). `view`'s effects (PR 69)
-  are green but conflict with the merge train in `entities/Effect.luau`, which is that lane's to settle.
+- `arc`: the asset manager, for the popup that lists the sounds. `game`: `MapObjectives.allMarkerTypeNames`, for the
+  popup that lists the markers' types. Each errors "not yet ported".
+- `distribution`: RouterBuild. LogicBuilds.spec links to routers, with a bare `Building` for each until it lands.
 - `game`: TeamData's unit tree for `query`, MapMarkers for `setmarker` and `makemarker`.
 - `pathfinding`: WaveSpawner for `spawnwave`.
 - `mod`: MapLocales for `localeprint`.
@@ -57,5 +53,6 @@ Decisions, each also in its module's header:
 
 ## Open problems
 
+- A processor's and a display's edit dialogs still have to open this editor. No view draws it yet.
 - Each `not yet ported` in LExecutor names its milestone. The paths for live units (`ucontrol`, `radar`, `spawn` and the
   rest under Needs, and a processor keeping its `@unit` over a new program) are unproven until units land.

@@ -29,6 +29,11 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      of random fields that start in every way, overlap, end, are removed and come back from the pool, to the bit.
    - All 35 mutants fail their specs.
 
+4. **`lane/units-04-weaponscomp`: `WeaponsComp` as a mixin**, which the entity lane's `UnitComp` needs.
+   - Proof: `WeaponsComp.spec`. Every unit type with weapons under 60 random operations, to the bit. The spec checks
+     `update` and a client's sounds itself.
+   - 32 of 33 mutants fail the spec. The last, `<=` for `<` on the least aim distance, sets a length to what it already is.
+
 ## Decisions
 
 - **Names that clash with a field** (CLAUDE.md, rule 3): `Weapon`'s protected `shoot` and `bullet` are `shootUnit` and
@@ -51,9 +56,10 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-4. `WeaponsComp` as a mixin, on the bullets lane's `StatusComp`. Then `UnitType`'s behavior: create, spawn,
-   the controllers, stances, payload queries, sense.
-5. Drawing, with the view lane's `Draw`.
+5. `UnitType`'s behavior: create, spawn, the controllers, stances, payload queries, sense and init's example unit. The
+   unit comps are on `lane/entities-03-unitcomp`, the controllers on `lane/ai-01-controllers` and `Units` on
+   `lane/bullets-02-damage`.
+6. Drawing, with the view lane's `Draw`.
 
 ## Needs
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/LogicBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild; no drawing or edit dialog.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, configs, accessibility, link names, the code compression, setStats and LogicBuild with its edit dialog; no drawing.
 
 -- A logic processor: its building holds program text and named links to
 -- nearby buildings and runs instructionsPerTick of them a tick within
@@ -26,7 +26,7 @@
 -- playtestingMap yet, so accessible reads it as the field it will be.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Its drawing, and the edit dialog and table (UI).
+--   - Its drawing and its cursor.
 --   - Rendering: drawPlace past its privileged return.
 local Block = require("../../Block")
 local Bits = require("../../../arc/struct/Bits")
@@ -34,6 +34,7 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local ByteArrayInputStream = require("../../../java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../java/ByteArrayOutputStream")
+local Core = require("../../../arc/Core")
 local DataInputStream = require("../../../java/DataInputStream")
 local DataOutputStream = require("../../../java/DataOutputStream")
 local DeflaterOutputStream = require("../../../java/DeflaterOutputStream")
@@ -804,12 +805,31 @@ function LogicBuild.shouldShowConfigure(self: any, _player: any): boolean
 	return self.block:accessible()
 end
 
-function LogicBuild.buildConfiguration(_self: any, _table: any)
-	notPorted("UI")
+function LogicBuild.buildConfiguration(self: any, table: any)
+	table
+		:imageButton("pencil", "cleari", nil, function()
+			self:showEditDialog()
+		end)
+		:size(40)
 end
 
-function LogicBuild.showEditDialog(_self: any, _forceEditor: boolean?)
-	notPorted("UI")
+function LogicBuild.showEditDialog(self: any, forceEditor: boolean?)
+	Vars.ui.logic:show(self.code, self.executor, self.block.privileged, function(code: string)
+		local prev = Vars.state.rules.editor
+		--this is a hack to allow configuration to work correctly in the editor for privileged processors
+		if forceEditor then
+			Vars.state.rules.editor = true
+		end
+		local bytes = LogicBlock.compress(code, self:relativeConnections())
+		if buffer.len(bytes) > maxCompressedLen then
+			Vars.ui:showErrorMessage(
+				Core.bundle:format("logic.error.toolong", { maxCompressedLen, buffer.len(bytes) } :: { any })
+			)
+		else
+			self:configure(bytes)
+			Vars.state.rules.editor = prev
+		end
+	end)
 end
 
 function LogicBuild.onConfigureBuildTapped(self: any, other: any): boolean

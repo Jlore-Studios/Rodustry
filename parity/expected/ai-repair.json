@@ -1,0 +1,145 @@
+{"scenario": "ai-repair", "samples": [
+{"tick": 0, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 112.0, "y": 112.0, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "controller().commandController.target": null, "controller().commandController.avoid": null, "controller().commandController.retreatTimer": null},
+  {"type": "poly", "team": "sharded", "x": 160.0, "y": 160.0, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "controller().commandController.target": null, "controller().commandController.avoid": null, "controller().commandController.retreatTimer": null},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 180.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [], "rand": "b463e00d661948c3,6b05d8b2ad42be66"},
+{"tick": 60, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 860.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 252.19998, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 113.07938, "y": 109.9348, "rotation": 108.836754, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": null, "controller().commandController.retreatTimer": 0.0},
+  {"type": "poly", "team": "sharded", "x": 160.00368, "y": 157.66972, "rotation": 177.91486, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": null, "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 195.20844, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 167.28271, "y": 159.80191, "rotation": 196.84215, "time": 49.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 199.30237, "y": 165.8801, "rotation": 193.83186, "time": 36.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 117.44529, "y": 158.839, "rotation": 176.04759, "time": 19.0, "damage": 12.0},
+  {"type": 6, "team": "crux", "x": 232.04364, "y": 178.66446, "rotation": 197.54527, "time": 22.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 264.8237, "y": 182.05746, "rotation": 193.74397, "time": 9.0, "damage": 9.0},
+  {"type": 39, "team": "sharded", "x": 101.93819, "y": 136.58894, "rotation": 104.22738, "time": 5.0, "damage": 8.0},
+  {"type": 38, "team": "sharded", "x": 116.64257, "y": 118.907326, "rotation": 116.66372, "time": 3.0, "damage": 10.0}], "rand": "5a1288f39702496e,865d61c529be6263"},
+{"tick": 120, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 860.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 110.88851, "y": 110.72863, "rotation": 106.81352, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": null, "controller().commandController.retreatTimer": 0.0},
+  {"type": "poly", "team": "sharded", "x": 158.42697, "y": 159.38554, "rotation": 179.43614, "health": 355.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": null, "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 193.21149, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 249.7511, "y": 179.9935, "rotation": 191.4807, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 217.11887, "y": 176.79301, "rotation": 195.39194, "time": 28.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 184.07523, "y": 164.68234, "rotation": 192.51344, "time": 42.0, "damage": 9.0},
+  {"type": 39, "team": "sharded", "x": 102.8628, "y": 127.37266, "rotation": 101.87621, "time": 3.0, "damage": 8.0},
+  {"type": 6, "team": "crux", "x": 282.21793, "y": 194.75089, "rotation": 195.01842, "time": 1.0, "damage": 9.0}], "rand": "7a40dac7760e4fd6,06376495025bdd6d"},
+{"tick": 180, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1308.8002, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 113.0402, "y": 111.62313, "rotation": 319.4354, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall-large@20,8", "controller().commandController.avoid": null, "controller().commandController.retreatTimer": 0.0},
+  {"type": "poly", "team": "sharded", "x": 161.02396, "y": 153.62097, "rotation": 271.9907, "health": 319.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall-large@20,8", "controller().commandController.avoid": null, "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 198.7322, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 165.17108, "y": 120.639854, "rotation": 266.12192, "time": 17.0, "damage": 12.0},
+  {"type": 6, "team": "crux", "x": 267.93454, "y": 188.91348, "rotation": 200.55545, "time": 7.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 236.67061, "y": 172.16408, "rotation": 196.7982, "time": 21.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 204.50897, "y": 165.9168, "rotation": 200.07205, "time": 34.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 171.33206, "y": 154.84242, "rotation": 195.72154, "time": 48.0, "damage": 9.0},
+  {"type": 38, "team": "sharded", "x": 115.73913, "y": 119.414894, "rotation": 313.1873, "time": 1.0, "damage": 10.0},
+  {"type": 39, "team": "sharded", "x": 121.58896, "y": 109.316345, "rotation": 315.75806, "time": 1.0, "damage": 8.0}], "rand": "a653bc8b81f4cc7e,bc168958c221420a"},
+{"tick": 240, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 112.05776, "y": 109.51012, "rotation": 321.05795, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 10.0},
+  {"type": "poly", "team": "sharded", "x": 159.18933, "y": 151.83853, "rotation": 272.80142, "health": 274.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 15.0},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 196.51866, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 190.38327, "y": 160.87872, "rotation": 200.00613, "time": 40.0, "damage": 9.0},
+  {"type": 38, "team": "sharded", "x": 155.30981, "y": 76.800354, "rotation": 314.70337, "time": 12.0, "damage": 10.0},
+  {"type": 37, "team": "sharded", "x": 172.14252, "y": 93.89827, "rotation": 259.8235, "time": 16.0, "damage": 12.0},
+  {"type": 6, "team": "crux", "x": 222.00386, "y": 168.66646, "rotation": 196.07309, "time": 27.0, "damage": 9.0},
+  {"type": 39, "team": "sharded", "x": 171.67044, "y": 62.58265, "rotation": 324.70087, "time": 14.0, "damage": 8.0},
+  {"type": 6, "team": "crux", "x": 253.65506, "y": 184.65063, "rotation": 198.86359, "time": 13.0, "damage": 9.0}], "rand": "8592ae829619abc9,b7022ba492304f8d"},
+{"tick": 300, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 111.354965, "y": 111.731865, "rotation": 321.05795, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 70.0},
+  {"type": "poly", "team": "sharded", "x": 159.59213, "y": 154.12354, "rotation": 272.80142, "health": 238.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 75.0},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 196.46938, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 239.20831, "y": 180.87143, "rotation": 197.61118, "time": 19.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 174.90652, "y": 160.31458, "rotation": 197.6771, "time": 46.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 206.6162, "y": 167.55258, "rotation": 193.91975, "time": 33.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 272.2131, "y": 183.64679, "rotation": 194.42513, "time": 6.0, "damage": 9.0}], "rand": "74dd149cb87762a6,05a8c2645cf73c87"},
+{"tick": 360, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 113.37395, "y": 110.56829, "rotation": 321.05795, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 130.0},
+  {"type": "poly", "team": "sharded", "x": 160.84555, "y": 152.15874, "rotation": 272.80142, "health": 193.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 135.0},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 198.1313, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 193.01418, "y": 160.86612, "rotation": 195.76549, "time": 39.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 225.58649, "y": 173.83008, "rotation": 199.89629, "time": 25.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 258.13736, "y": 178.8281, "rotation": 196.49059, "time": 12.0, "damage": 9.0}], "rand": "f6f06121335fbe88,1762d9a560c9e362"},
+{"tick": 420, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 111.09924, "y": 110.06256, "rotation": 321.05795, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 190.0},
+  {"type": "poly", "team": "sharded", "x": 158.01855, "y": 152.21527, "rotation": 272.80142, "health": 157.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 288.0, "y": 192.0, "rotation": 196.66515, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 243.17096, "y": 176.12613, "rotation": 194.49106, "time": 18.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 178.61299, "y": 156.66846, "rotation": 195.8314, "time": 45.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 210.97214, "y": 170.45567, "rotation": 198.59991, "time": 31.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 274.94455, "y": 192.04082, "rotation": 198.33626, "time": 4.0, "damage": 9.0}], "rand": "32d8a67ec05f3322,fcd1043f5f4de07d"},
+{"tick": 480, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 112.435, "y": 111.971954, "rotation": 321.05795, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 250.0},
+  {"type": "poly", "team": "sharded", "x": 159.0953, "y": 152.3515, "rotation": 272.80142, "health": 117.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 263.66083, "y": 187.94347, "rotation": 201.6493, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 173.45505, "y": 158.36201, "rotation": 198.82315, "time": 37.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 205.29233, "y": 165.68051, "rotation": 195.76071, "time": 24.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 236.9005, "y": 181.02194, "rotation": 200.98952, "time": 10.0, "damage": 9.0}], "rand": "3c36bdf29a50949b,74e13be5079f50b0"},
+{"tick": 540, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 190.59999, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 112.73973, "y": 109.66172, "rotation": 108.39435, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 0.0},
+  {"type": "poly", "team": "sharded", "x": 158.25323, "y": 150.11832, "rotation": 170.98056, "health": 63.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 234.06915, "y": 183.01152, "rotation": 205.85796, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 226.68135, "y": 175.33647, "rotation": 200.18144, "time": 3.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 111.311745, "y": 158.42575, "rotation": 170.67763, "time": 24.0, "damage": 12.0},
+  {"type": 6, "team": "crux", "x": 194.86838, "y": 166.63942, "rotation": 205.31224, "time": 16.0, "damage": 9.0},
+  {"type": 38, "team": "sharded", "x": 96.85486, "y": 155.67764, "rotation": 101.15108, "time": 11.0, "damage": 10.0},
+  {"type": 39, "team": "sharded", "x": 104.262566, "y": 126.20295, "rotation": 103.74396, "time": 3.0, "damage": 8.0}], "rand": "9b7ef19c8cb0c55f,ba92fb8751581363"},
+{"tick": 600, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 388.60007, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 110.95454, "y": 111.15945, "rotation": 107.0242, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 0.0},
+  {"type": "poly", "team": "sharded", "x": 157.35924, "y": 152.26915, "rotation": 172.81902, "health": 18.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 204.47748, "y": 178.07957, "rotation": 212.12999, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 184.08371, "y": 163.60632, "rotation": 202.53325, "time": 9.0, "damage": 9.0},
+  {"type": 39, "team": "sharded", "x": 105.03881, "y": 117.70347, "rotation": 102.073975, "time": 1.0, "damage": 8.0}], "rand": "6eb492a0c976f23c,f506bda994b79471"},
+{"tick": 660, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 113.28259, "y": 111.26088, "rotation": 109.37415, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 10.0},
+  {"type": "poly", "team": "sharded", "x": 158.21921, "y": 152.61617, "rotation": 173.23213, "health": -18.0, "shield": 0.0, "elevation": 0.26199973, "ai": "CommandAI/RepairAI", "controller().commandController.target": "titanium-wall@12,20", "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 0.0},
+  {"type": "dagger", "team": "crux", "x": 194.94269, "y": 176.49042, "rotation": 219.7409, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 39, "team": "sharded", "x": 70.6677, "y": 264.98032, "rotation": 103.56818, "time": 30.0, "damage": 8.0},
+  {"type": 38, "team": "sharded", "x": 75.76265, "y": 270.404, "rotation": 100.38201, "time": 33.0, "damage": 10.0},
+  {"type": 37, "team": "sharded", "x": 93.1423, "y": 173.07487, "rotation": 179.78165, "time": 22.0, "damage": 12.0},
+  {"type": 6, "team": "crux", "x": 181.7081, "y": 161.13158, "rotation": 217.29869, "time": 7.0, "damage": 9.0},
+  {"type": 39, "team": "sharded", "x": 86.012726, "y": 182.17537, "rotation": 114.24675, "time": 14.0, "damage": 8.0}], "rand": "1626e4ed1f775147,5623f4103b2e86c3"},
+{"tick": 720, "builds": [
+  {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "20,8", "block": "titanium-wall-large", "team": "sharded", "rotation": 0, "health": 1760.0, "efficiency": 0.0},
+  {"at": "12,20", "block": "titanium-wall", "team": "sharded", "rotation": 0, "health": 440.0, "efficiency": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 111.63445, "y": 109.6136, "rotation": 109.37415, "health": 448.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/RepairAI", "controller().commandController.target": null, "controller().commandController.avoid": "dagger", "controller().commandController.retreatTimer": 70.0},
+  {"type": "dagger", "team": "crux", "x": 194.94269, "y": 176.49042, "rotation": 217.77304, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 6, "team": "crux", "x": 169.29282, "y": 152.5411, "rotation": 216.17807, "time": 13.0, "damage": 9.0},
+  {"type": 6, "team": "crux", "x": 141.58386, "y": 135.19533, "rotation": 221.29768, "time": 26.0, "damage": 9.0}], "rand": "42b61bc30d6b141b,c791234a41070f9b"}
+]}
