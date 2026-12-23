@@ -416,13 +416,18 @@ local function setSectorRules(self: World, sector: any, saveInfo: boolean)
 	local border = state.rules.limitMapArea
 	state.rules.limitMapArea = false
 
+	local counted: { [number]: boolean } = {}
 	for _, tile in self.tiles do
 		if tile.x == 0 then
 			Threads.rest()
 		end
-		if self:getDarkness(tile.x, tile.y) >= 3 then
+		-- A map has few different tiles, and one like another that counted adds nothing. This is all of a tile that counts
+		-- below, so its darkness is asked for the first of a kind that is light enough.
+		local kind = tile:floor().id + tile:overlay().id * 65536 + tile:block().id * 4294967296
+		if counted[kind] or self:getDarkness(tile.x, tile.y) >= 3 then
 			continue
 		end
+		counted[kind] = true
 
 		local static = tile:block():isStatic()
 		local liquid = tile:floor().liquidDrop
@@ -607,67 +612,77 @@ function World.loadMap(self: World, map: any, checkRules: any?)
 	end
 end
 
+-- Upstream asks each tile up to four times whether it's darkened, and each of its neighbors through the tiles. Here it is
+-- asked once, for nothing in here changes the answer, and a tile without darkness is done at once: it can't get less.
 function World.addDarkness(_self: World, tiles: any)
 	local radius = darkRadius()
-	local n = tiles.width * tiles.height
+	local width, height = tiles.width, tiles.height
+	local n = width * height
 	local dark = buffer.create(n)
 	local writeBuffer = buffer.create(n)
+	local darkened = buffer.create(n)
 
 	local darkIterations: number = radius
 
 	for i = 0, n - 1 do
-		if i % tiles.width == 0 then
+		if i % width == 0 then
 			Threads.rest()
 		end
 		if tiles:geti(i):isDarkened() then
+			buffer.writeu8(darkened, i, 1)
 			buffer.writeu8(dark, i, darkIterations)
 		end
 	end
 
 	for _ = 1, darkIterations do
-		for _, tile in tiles do
-			if tile.x == 0 then
-				Threads.rest()
-			end
-			local idx = tile.y * tiles.width + tile.x
-			local min = false
-			for _, point in Geometry.d4Field do
-				local neighborX, neighborY = tile.x + point.x, tile.y + point.y
-				local neighbor = neighborY * tiles.width + neighborX
-				if tiles:inInt(neighborX, neighborY) and buffer.readu8(dark, neighbor) < buffer.readu8(dark, idx) then
-					min = true
-					break
+		for y = 0, height - 1 do
+			Threads.rest()
+			local row = y * width
+			for x = 0, width - 1 do
+				local idx = row + x
+				local own = buffer.readu8(dark, idx)
+				if
+					own > 0
+					and (
+						(x + 1 < width and buffer.readu8(dark, idx + 1) < own)
+						or (y + 1 < height and buffer.readu8(dark, idx + width) < own)
+						or (x > 0 and buffer.readu8(dark, idx - 1) < own)
+						or (y > 0 and buffer.readu8(dark, idx - width) < own)
+					)
+				then
+					own -= 1
 				end
+				buffer.writeu8(writeBuffer, idx, own)
 			end
-			buffer.writeu8(writeBuffer, idx, math.max(0, buffer.readu8(dark, idx) - Mathf.num(min)))
 		end
 
 		buffer.copy(dark, 0, writeBuffer, 0, n)
 	end
 
-	for _, tile in tiles do
-		if tile.x == 0 then
-			Threads.rest()
-		end
-		local idx = tile.y * tiles.width + tile.x
+	for y = 0, height - 1 do
+		Threads.rest()
+		for x = 0, width - 1 do
+			local idx = y * width + x
+			local isDarkened = buffer.readu8(darkened, idx) ~= 0
+			local own = buffer.readu8(dark, idx)
 
-		if tile:isDarkened() then
-			tile.data = buffer.readu8(dark, idx)
-		end
-
-		if buffer.readu8(dark, idx) == radius then
-			local full = true
-			for _, p in Geometry.d4Field do
-				local px, py = p.x + tile.x, p.y + tile.y
-				local neighbor = py * tiles.width + px
-				if tiles:inInt(px, py) and not (tile:isDarkened() and buffer.readu8(dark, neighbor) == 4) then
-					full = false
-					break
-				end
+			if isDarkened then
+				tiles:geti(idx).data = own
 			end
 
-			if full then
-				tile.data = radius + 1
+			if own == radius then
+				local full = true
+				for _, p in Geometry.d4Field do
+					local px, py = p.x + x, p.y + y
+					if tiles:inInt(px, py) and not (isDarkened and buffer.readu8(dark, py * width + px) == 4) then
+						full = false
+						break
+					end
+				end
+
+				if full then
+					tiles:geti(idx).data = radius + 1
+				end
 			end
 		end
 	end

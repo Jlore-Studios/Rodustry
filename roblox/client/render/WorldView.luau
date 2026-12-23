@@ -73,6 +73,8 @@ export type WorldView = typeof(setmetatable(
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
 		hidden: boolean,
+		-- Whether nothing of the floor waits to be baked.
+		settled: boolean,
 		fades: { [any]: number },
 		edges: { [any]: number },
 		whites: Whites.Whites,
@@ -175,6 +177,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		backend = PartBackend.new(assets, parent),
 		sources = sources,
 		hidden = false,
+		settled = false,
 		fades = {},
 		edges = {},
 		whites = Whites.new(sources),
@@ -242,8 +245,9 @@ local function seenBy(list: any): Box?
 	return { x = -val[7] * width / 2, y = -val[8] * height / 2, width = width, height = height }
 end
 
--- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera.
-function WorldView.show(self: WorldView, list: any, width: number): Box?
+-- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera. margin is how
+-- far outside that sprites are shown too.
+function WorldView.show(self: WorldView, list: any, width: number, margin: number?): Box?
 	if self.version ~= self.assets.version then
 		-- What was made without an image may have one now.
 		self.version = self.assets.version
@@ -259,7 +263,7 @@ function WorldView.show(self: WorldView, list: any, width: number): Box?
 		self.fades[Shaders.shield], self.fades[Shaders.buildBeam] = SHIELD, BUILD_BEAM
 		self.edges[Shaders.shield] = SHIELD_EDGE
 	end
-	self.hidden = false
+	self.hidden, self.settled = false, false
 	self.images:next()
 	local seen = seenBy(list)
 	if seen == nil then
@@ -267,10 +271,15 @@ function WorldView.show(self: WorldView, list: any, width: number): Box?
 	end
 	local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
 	local right, top = left + seen.width, bottom + seen.height
-	self.sprites:show(list, left, bottom, right, top, width / seen.width)
-	self.floors:finish(left, bottom, right, top)
+	self.sprites:show(list, left, bottom, right, top, width / seen.width, margin)
+	self.settled = not self.floors:finish(left, bottom, right, top) and not self.floors.busy
 	self.background:next()
 	return seen
+end
+
+-- For a frame without a list: what entities drew in the last one goes where they went since.
+function WorldView.glide(self: WorldView)
+	self.sprites:glide()
 end
 
 -- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the

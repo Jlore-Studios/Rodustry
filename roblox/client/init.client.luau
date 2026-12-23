@@ -33,6 +33,9 @@ local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
+local FarUnits =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view"):WaitForChild("FarUnits")) :: any
+local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -98,6 +101,7 @@ end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
 BlockRenderer.joins = true
+Logic.updateUnits = FarUnits.update
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

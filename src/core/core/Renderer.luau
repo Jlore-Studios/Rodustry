@@ -183,7 +183,10 @@ local function passes(self: Renderer): { [string]: () -> () }
 end
 
 local function drawEntity(d: any)
+	local batch = Core.batch
+	batch:own(d)
 	d:draw()
+	batch:own(nil)
 end
 
 function Renderer.construct(self: Renderer)

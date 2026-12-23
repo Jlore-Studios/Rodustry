@@ -148,6 +148,10 @@ function Batch.newList(_self: Batch): any
 	return abstract("newList")
 end
 
+-- The port's: whose what comes next is, until it is another's: an entity's, with x and y, or nil. A host can then show it
+-- where the entity has gone since, without drawing it again (src/view/DrawList).
+function Batch.own(_self: Batch, _entity: any?) end
+
 -- The port's: a step between draws that Gl does upstream, for whatever renders the list.
 function Batch.call(_self: Batch, _what: any)
 	abstract("call")

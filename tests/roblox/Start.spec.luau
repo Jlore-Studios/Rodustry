@@ -236,7 +236,13 @@ return keep({ Core, Vars }, {
 			assert.equal({ first(), second() }, { false, false })
 			count(it, first)
 			assert.equal({ first() }, { true, true })
+			assert.equal(second(), false)
+			-- The clients hear of each that it takes a while.
+			it.beat(3)
+			assert.truthy(it.server.game.loading ~= nil)
+			assert.equal(it.place.remotes.About:GetAttribute("Making"), true)
 			count(it, second)
+			assert.equal(it.place.remotes.About:GetAttribute("Making"), false)
 			assert.equal({ second() }, { true, true })
 			it.look = 0
 			it.beat(3)
