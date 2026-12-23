@@ -15,15 +15,21 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -44,6 +50,11 @@ local function indexer(): any
 		return notPorted("Vars.indexer")
 	end
 	return found
+end
+
+-- Marks a block the MendProjector reaches.
+local function drawSelected(self: MendProjector, other: any)
+	Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 end
 
 function MendProjector.construct(self: MendProjector, name: string)
@@ -116,8 +127,17 @@ function MendProjector.setStats(self: MendProjector)
 	end
 end
 
-function MendProjector.drawPlace(_self: MendProjector, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function MendProjector.drawPlace(self: MendProjector, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(centerX, centerY, self.range, self.baseColor)
+
+	indexer():eachBlock((Vars :: any).player:team(), centerX, centerY, self.range, function(_other: any): boolean
+		return true
+	end, function(other: any)
+		drawSelected(self, other)
+	end)
 end
 
 -- Upstream's inner class MendBuild (Ranged).
@@ -185,20 +205,45 @@ function MendBuild.sense(self: any, sensor: any): any
 	return Building.sense(self, sensor)
 end
 
-function MendBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function MendBuild.drawSelect(self: any)
+	local block = self.block
+	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
+
+	indexer():eachBlock(self, realRange, function(_other: any): boolean
+		return true
+	end, function(other: any)
+		drawSelected(block, other)
+	end)
+
+	Drawf.dashCircle(self.x, self.y, realRange, block.baseColor)
 end
 
-function MendBuild.drawCached(_self: any)
-	notPorted("rendering")
+function MendBuild.drawCached(self: any)
+	Building.draw(self)
 end
 
-function MendBuild.draw(_self: any)
-	notPorted("rendering")
+function MendBuild.draw(self: any)
+	local block = self.block
+	local f = 1 - (Time.time / 100) % 1
+
+	if not Lod.l2 then
+		return
+	end
+
+	Draw.color(block.baseColor, block.phaseColor, self.phaseHeat)
+	Draw.alpha(self.heat * Mathf.absin(Time.time, 50 / Mathf.PI2, 1) * 0.5 * Lod.alpha2)
+	Draw.rect(block.topRegion, self.x, self.y)
+	Draw.alpha(Lod.alpha2)
+	Lines.stroke((2 * f + 0.2) * self.heat)
+	local half = block.size * Vars.tilesize / 2
+	Lines.square(self.x, self.y, math.min(1 + (1 - f) * half, half))
+
+	Draw.reset()
 end
 
-function MendBuild.drawLight(_self: any)
-	notPorted("rendering")
+function MendBuild.drawLight(self: any)
+	local block = self.block
+	Drawf.light(self.x, self.y, block.lightRadius * self.smoothEfficiency, block.baseColor, 0.7 * self.smoothEfficiency)
 end
 
 function MendBuild.write(self: any, write: any)

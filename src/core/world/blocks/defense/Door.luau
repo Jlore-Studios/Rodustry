@@ -11,6 +11,7 @@
 -- draw; the open region stays nil, as every block's regions do) and UI (getCursor). The sound is nil, as every sound is.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
@@ -173,8 +174,8 @@ function DoorBuild.updateChained(self: any)
 	end
 end
 
-function DoorBuild.draw(_self: any)
-	notPorted("rendering")
+function DoorBuild.draw(self: any)
+	Draw.rect(if self.open then self.block.openRegion else self.block.region, self.x, self.y)
 end
 
 function DoorBuild.getCursor(_self: any): any

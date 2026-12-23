@@ -16,7 +16,10 @@
 local Angles = require("../../../../arc/math/Angles")
 local BaseTurret = require("./BaseTurret")
 local Color = require("../../../../arc/graphics/Color")
+local Draw = require("../../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../../graphics/Drawf")
 local Env = require("../../../meta/Env")
+local Layer = require("../../../../graphics/Layer")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
 local Stat = require("../../../meta/Stat")
@@ -214,8 +217,33 @@ function TractorBeamBuild.estimateDps(self: any): number
 	return f32(f32(f32(self.block.damage * 60) * self.efficiency) * self.coolantMultiplier)
 end
 
-function TractorBeamBuild.draw(_self: any)
-	notPorted("rendering")
+function TractorBeamBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	local shift, angle = block.size / 2, self.rotationField - 90
+	Draw.rect(block.baseRegion, x, y)
+	Drawf.shadow(block.region, x - shift, y - shift, angle)
+	Draw.rect(block.region, x, y, angle)
+
+	--draw laser if applicable
+	if self.any and not self:isPayload() then
+		Draw.z(Layer.bullet)
+		local ang = self:angleTo(self.lastX, self.lastY)
+
+		Draw.mixcol(block.laserColor, Mathf.absin(4, 0.6))
+
+		Drawf.laser(
+			block.laser,
+			block.laserStart,
+			block.laserEnd,
+			x + Angles.trnsx(ang, block.shootLength),
+			y + Angles.trnsy(ang, block.shootLength),
+			self.lastX,
+			self.lastY,
+			self.strength * self.efficiency * block.laserWidth
+		)
+
+		Draw.mixcol()
+	end
 end
 
 function TractorBeamBuild.write(self: any, write: any)

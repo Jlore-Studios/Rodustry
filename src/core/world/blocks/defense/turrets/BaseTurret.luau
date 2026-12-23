@@ -16,10 +16,12 @@ local Building: any = require("../../../../entities/Building")
 local BlockFlag = require("../../../meta/BlockFlag")
 local BlockGroup = require("../../../meta/BlockGroup")
 local ConsumeCoolant = require("../../../consumers/ConsumeCoolant")
+local Drawf = require("../../../../graphics/Drawf")
 local EnumSet = require("../../../../arc/struct/EnumSet")
 local Fx = require("../../../../content/Fx")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
+local Pal = require("../../../../graphics/Pal")
 local Ranged = require("../../../../logic/Ranged")
 local RotBlock = require("../../RotBlock")
 local Stat = require("../../../meta/Stat")
@@ -109,8 +111,15 @@ function BaseTurret.checkInitCoolant(self: BaseTurret)
 	end
 end
 
-function BaseTurret.drawPlace(_self: BaseTurret, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function BaseTurret.drawPlace(self: BaseTurret, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(centerX, centerY, self.range, Pal.placing)
+
+	if self.fogRadiusMultiplier < f32(0.99) and (Vars :: any).state.rules.fog then
+		Drawf.dashCircle(centerX, centerY, self.range * self.fogRadiusMultiplier, Pal.lightishGray)
+	end
 end
 
 function BaseTurret.setStats(self: BaseTurret)
@@ -159,8 +168,8 @@ function BaseTurretBuild.buildRotation(self: any): number
 	return self.rotationField
 end
 
-function BaseTurretBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function BaseTurretBuild.drawSelect(self: any)
+	Drawf.dashCircle(self.x, self.y, self:range(), self.team.color)
 end
 
 function BaseTurretBuild.estimateDps(_self: any): number

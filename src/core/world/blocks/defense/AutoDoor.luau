@@ -9,6 +9,7 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
 -- draw; the open region stays nil, as every block's regions do). The sound is nil, as every sound is.
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
@@ -29,10 +30,6 @@ AutoDoor.rect = Rect.new()
 AutoDoor.units = Seq.new()
 AutoDoor.groundCheck = function(u: any): boolean
 	return u:isGrounded() and not u.type.allowLegStep
-end
-
-local function notPorted(what: string): never
-	error(`AutoDoor: not yet ported ({what})`, 3)
 end
 
 -- Upstream's inner class AutoDoorBuild, whose methods are below the block.
@@ -124,8 +121,8 @@ function AutoDoorBuild.setOpen(self: any, open: boolean)
 	self:recache()
 end
 
-function AutoDoorBuild.draw(_self: any)
-	notPorted("rendering")
+function AutoDoorBuild.draw(self: any)
+	Draw.rect(if self.open then self.block.openRegion else self.block.region, self.x, self.y)
 end
 
 function AutoDoorBuild.checkSolid(self: any): boolean

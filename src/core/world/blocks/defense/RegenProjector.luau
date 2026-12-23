@@ -17,6 +17,7 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local ConsumeItems = require("../../consumers/ConsumeItems")
 local DrawDefault = require("../../draw/DrawDefault")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
@@ -59,6 +60,11 @@ local function indexer(): any
 	return found
 end
 
+-- Marks a block the RegenProjector reaches.
+local function drawSelected(self: RegenProjector, other: any)
+	Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
+end
+
 function RegenProjector.construct(self: RegenProjector, name: string)
 	Block.construct(self, name)
 	self.range = 14
@@ -93,8 +99,23 @@ function RegenProjector.new(name: string): RegenProjector
 	return self
 end
 
-function RegenProjector.drawPlace(_self: RegenProjector, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function RegenProjector.drawPlace(self: RegenProjector, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	local size = self.range * Vars.tilesize
+
+	Drawf.dashSquare(self.baseColor, centerX, centerY, size)
+	indexer():eachBlock(
+		(Vars :: any).player:team(),
+		Tmp.r1:setCentered(centerX, centerY, size),
+		function(_b: any): boolean
+			return true
+		end,
+		function(t: any)
+			drawSelected(self, t)
+		end
+	)
 end
 
 function RegenProjector.drawPlanRegion(self: RegenProjector, plan: any, list: any)
@@ -256,8 +277,14 @@ function RegenProjectorBuild.shouldConsume(self: any): boolean
 	return self.anyTargets
 end
 
-function RegenProjectorBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function RegenProjectorBuild.drawSelect(self: any)
+	Building.drawSelect(self)
+
+	local block = self.block
+	Drawf.dashSquare(block.baseColor, self.x, self.y, block.range * Vars.tilesize)
+	for _, target in self.targets do
+		drawSelected(block, target)
+	end
 end
 
 function RegenProjectorBuild.warmup(self: any): number

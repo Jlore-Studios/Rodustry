@@ -16,7 +16,10 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Build = require("../../Build")
 local BuildPlan = require("../../../entities/units/BuildPlan")
 local ControlBlock = require("../ControlBlock")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -98,8 +101,8 @@ function BuildTurret.setStats(self: BuildTurret)
 	self.stats:addPercent(Stat.buildSpeed, self.buildSpeed)
 end
 
-function BuildTurret.icons(_self: BuildTurret): { any }
-	return notPorted("rendering")
+function BuildTurret.icons(self: BuildTurret): { any }
+	return { self.baseRegion, self.region }
 end
 
 -- Upstream's inner class BuildTurretBuild (ControlBlock, RotBlock).
@@ -291,8 +294,24 @@ function BuildTurretBuild.shouldConsume(self: any): boolean
 	return self.unitField.plans.size > 0 and not self:isHealSuppressed()
 end
 
-function BuildTurretBuild.draw(_self: any)
-	notPorted("rendering")
+function BuildTurretBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	local angle = self.rotationField - 90
+	Draw.rect(block.baseRegion, x, y)
+	Draw.color()
+
+	Draw.z(Layer.turret)
+
+	Drawf.shadow(block.region, x - block.elevation, y - block.elevation, angle)
+	Draw.rect(block.region, x, y, angle)
+
+	if block.glowRegion:found() then
+		Drawf.additive(block.glowRegion, block.heatColor, self.warmupField, x, y, angle, Layer.turretHeat)
+	end
+
+	if self.efficiency > 0 then
+		self.unitField:drawBuilding()
+	end
 end
 
 function BuildTurretBuild.warmup(self: any): number

@@ -13,13 +13,19 @@ local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
+local Geometry = require("../../../arc/math/geom/Geometry")
+local Lines = require("../../../arc/graphics/g2d/Lines")
+local Lod = require("../../../graphics/Lod")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
 local Time = require("../../../arc/util/Time")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -40,6 +46,11 @@ local function indexer(): any
 		return notPorted("Vars.indexer")
 	end
 	return found
+end
+
+-- Marks a block the OverdriveProjector reaches.
+local function drawSelected(self: OverdriveProjector, other: any)
+	Drawf.selected(other, Tmp.c1:set(self.baseColor):aFloat(Mathf.absin(4, 1)))
 end
 
 function OverdriveProjector.construct(self: OverdriveProjector, name: string)
@@ -78,14 +89,17 @@ function OverdriveProjector.outputsItems(_self: OverdriveProjector): boolean
 	return false
 end
 
-function OverdriveProjector.drawPlace(
-	_self: OverdriveProjector,
-	_x: number,
-	_y: number,
-	_rotation: number,
-	_valid: boolean
-)
-	notPorted("rendering")
+function OverdriveProjector.drawPlace(self: OverdriveProjector, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Drawf.dashCircle(centerX, centerY, self.range, self.baseColor)
+
+	indexer():eachBlock((Vars :: any).player:team(), centerX, centerY, self.range, function(other: any): boolean
+		return other.block.canOverdrive
+	end, function(other: any)
+		drawSelected(self, other)
+	end)
 end
 
 function OverdriveProjector.setStats(self: OverdriveProjector)
@@ -142,8 +156,9 @@ function OverdriveBuild.range(self: any): number
 	return self.block.range
 end
 
-function OverdriveBuild.drawLight(_self: any)
-	notPorted("rendering")
+function OverdriveBuild.drawLight(self: any)
+	local block = self.block
+	Drawf.light(self.x, self.y, block.lightRadius * self.smoothEfficiency, block.baseColor, 0.7 * self.smoothEfficiency)
 end
 
 function OverdriveBuild.updateTile(self: any)
@@ -182,12 +197,48 @@ function OverdriveBuild.realBoost(self: any): number
 	return f32(f32(block.speedBoost + f32(self.phaseHeat * block.speedBoostPhase)) * self.efficiency)
 end
 
-function OverdriveBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function OverdriveBuild.drawSelect(self: any)
+	local block = self.block
+	local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
+
+	indexer():eachBlock(self, realRange, function(other: any): boolean
+		return other.block.canOverdrive
+	end, function(other: any)
+		drawSelected(block, other)
+	end)
+
+	Drawf.dashCircle(self.x, self.y, realRange, block.baseColor)
 end
 
-function OverdriveBuild.draw(_self: any)
-	notPorted("rendering")
+function OverdriveBuild.draw(self: any)
+	Building.draw(self)
+
+	if not Lod.l2 then
+		return
+	end
+
+	local block, x, y = self.block, self.x, self.y
+	local f = 1 - (Time.time / 100) % 1
+
+	Draw.color(block.baseColor, block.phaseColor, self.phaseHeat)
+	Draw.alpha(self.heat * Mathf.absin(Time.time, 50 / Mathf.PI2, 1) * 0.5 * Lod.alpha2)
+	Draw.rect(block.topRegion, x, y)
+	Draw.alpha(Lod.alpha2)
+	Lines.stroke((2 * f + 0.1) * self.heat)
+
+	local r = math.max(0, Mathf.clamp(2 - f * 2) * block.size * Vars.tilesize / 2 - f - 0.2)
+	local w = Mathf.clamp(0.5 - f) * block.size * Vars.tilesize
+	Lines.beginLine()
+	for i = 0, 3 do
+		local p = Geometry.d4(i)
+		Lines.linePoint(x + p.x * r + p.y * w, y + p.y * r - p.x * w)
+		if f < 0.5 then
+			Lines.linePoint(x + p.x * r - p.y * w, y + p.y * r + p.x * w)
+		end
+	end
+	Lines.endLine(true)
+
+	Draw.reset()
 end
 
 function OverdriveBuild.write(self: any, write: any)

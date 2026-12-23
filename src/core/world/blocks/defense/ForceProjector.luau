@@ -16,22 +16,29 @@
 -- errors, as every bar does) and stats (setStats' item-booster line reads StatUnit.shieldHealth's bundle text beside an
 -- item consumer, and its second booster value builds the coolant table). The sounds are nil, but their random pitch is
 -- still drawn from the game's random numbers.
+local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local Color = require("../../../arc/graphics/Color")
 local ConsumeCoolant = require("../../consumers/ConsumeCoolant")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local ExplosionShield = require("../ExplosionShield")
+local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
 local Intersector = require("../../../arc/math/geom/Intersector")
 local LAccess = require("../../../logic/LAccess")
+local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
@@ -194,8 +201,17 @@ function ForceProjector.setStats(self: ForceProjector)
 	end
 end
 
-function ForceProjector.drawPlace(_self: ForceProjector, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function ForceProjector.drawPlace(self: ForceProjector, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	local centerX, centerY = x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset
+	Draw.color(Pal.gray)
+	Lines.stroke(3)
+	Lines.poly(centerX, centerY, self.sides, self.radius, self.shieldRotation)
+	Draw.color((Vars :: any).player:team().color)
+	Lines.stroke(1)
+	Lines.poly(centerX, centerY, self.sides, self.radius, self.shieldRotation)
+	Draw.color()
 end
 
 -- Upstream's inner class ForceBuild (Ranged, ExplosionShield). Its field warmup is warmupField, as every building's is:
@@ -361,12 +377,46 @@ function ForceBuild.sense(self: any, sensor: any): any
 	return Building.sense(self, sensor)
 end
 
-function ForceBuild.draw(_self: any)
-	notPorted("rendering")
+function ForceBuild.draw(self: any)
+	Building.draw(self)
+
+	if self.buildup > 0 then
+		Draw.alpha(self.buildup / self.block.shieldHealth * 0.75)
+		Draw.z(Layer.blockAdditive)
+		Draw.blend(Blending.additive)
+		Draw.rect(self.block.topRegion, self.x, self.y)
+		Draw.blend()
+		Draw.z(Layer.block)
+		Draw.reset()
+	end
+
+	self:drawShield()
 end
 
-function ForceBuild.drawShield(_self: any)
-	notPorted("rendering")
+function ForceBuild.drawShield(self: any)
+	if not self.broken then
+		local block = self.block
+		local radius = self:realRadius()
+
+		if radius > f32(0.001) then
+			Draw.color(self.team.color, Color.white, Mathf.clamp(self.hit))
+
+			if (Vars :: any).renderer.animateShields then
+				Draw.z(Layer.shields + 0.001 * self.hit)
+				Fill.poly(self.x, self.y, block.sides, radius, block.shieldRotation)
+			else
+				Draw.z(Layer.shields)
+				Lines.stroke(1.5)
+				Draw.alpha(0.09 + Mathf.clamp(0.08 * self.hit))
+				Fill.poly(self.x, self.y, block.sides, radius, block.shieldRotation)
+				Draw.alpha(1)
+				Lines.poly(self.x, self.y, block.sides, radius, block.shieldRotation)
+				Draw.reset()
+			end
+		end
+	end
+
+	Draw.reset()
 end
 
 function ForceBuild.overwrote(self: any, previous: any)

@@ -11,7 +11,10 @@
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
+local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -66,8 +69,15 @@ function Radar.icons(self: Radar): { any }
 	return { self.baseRegion, self.region }
 end
 
-function Radar.drawPlace(_self: Radar, _x: number, _y: number, _rotation: number, _valid: boolean)
-	notPorted("rendering")
+function Radar.drawPlace(self: Radar, x: number, y: number, rotation: number, valid: boolean)
+	Block.drawPlace(self, x, y, rotation, valid)
+
+	Drawf.dashCircle(
+		x * Vars.tilesize + self.offset,
+		y * Vars.tilesize + self.offset,
+		self.fogRadius * Vars.tilesize,
+		Pal.accent
+	)
 end
 
 -- Upstream's inner class RadarBuild. Its field progress shares its name with the method, so it is progressField.
@@ -106,12 +116,18 @@ function RadarBuild.canPickup(_self: any): boolean
 	return false
 end
 
-function RadarBuild.drawSelect(_self: any)
-	notPorted("rendering")
+function RadarBuild.drawSelect(self: any)
+	Drawf.dashCircle(self.x, self.y, self:fogRadius() * Vars.tilesize, Pal.accent)
 end
 
-function RadarBuild.draw(_self: any)
-	notPorted("rendering")
+function RadarBuild.draw(self: any)
+	local block = self.block
+	local angle = block.rotateSpeed * self.totalProgressField
+	Draw.rect(block.baseRegion, self.x, self.y)
+	Draw.rect(block.region, self.x, self.y, angle)
+
+	local glow = block.glowColor.a * (1 - block.glowMag + Mathf.absin(block.glowScl, block.glowMag))
+	Drawf.additive(block.glowRegion, block.glowColor, glow, self.x, self.y, angle, Layer.blockAdditive)
 end
 
 function RadarBuild.progress(self: any): number

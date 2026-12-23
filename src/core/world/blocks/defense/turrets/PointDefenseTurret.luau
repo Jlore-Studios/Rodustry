@@ -11,6 +11,8 @@
 --     shoot sound is nil, as every block's is.
 local Angles = require("../../../../arc/math/Angles")
 local Color = require("../../../../arc/graphics/Color")
+local Draw = require("../../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../../graphics/Drawf")
 local Fx = require("../../../../content/Fx")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
@@ -22,10 +24,6 @@ local Vars = require("../../../../Vars")
 local Vec2 = require("../../../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
-
-local function notPorted(what: string): never
-	error(`PointDefenseTurret: not yet ported ({what})`, 3)
-end
 
 -- Required on first use: the entity groups hold bullets, whose modules reach the blocks.
 local function groups(): any
@@ -155,8 +153,12 @@ function PointDefenseBuild.shouldConsume(self: any): boolean
 	return ReloadTurretBuild.shouldConsume(self) and self.target ~= nil
 end
 
-function PointDefenseBuild.draw(_self: any)
-	notPorted("rendering")
+function PointDefenseBuild.draw(self: any)
+	local block, x, y = self.block, self.x, self.y
+	local shift, angle = block.size / 2, self.rotationField - 90
+	Draw.rect(block.baseRegion, x, y)
+	Drawf.shadow(block.region, x - shift, y - shift, angle)
+	Draw.rect(block.region, x, y, angle)
 end
 
 function PointDefenseBuild.write(self: any, write: any)

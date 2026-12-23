@@ -29,6 +29,7 @@ local Block = require("../../../Block")
 local BlockStatus = require("../../../meta/BlockStatus")
 local Building: any = require("../../../../entities/Building")
 local ControlBlock = require("../../ControlBlock")
+local Drawf = require("../../../../graphics/Drawf")
 local DrawTurret = require("../../../draw/DrawTurret")
 local Effect: any = require("../../../../entities/Effect")
 local EventType = require("../../../../game/EventType")
@@ -302,7 +303,7 @@ function Turret.drawPlace(self: Turret, x: number, y: number, rotation: number, 
 	BaseTurret.drawPlace(self, x, y, rotation, valid)
 
 	if self.drawMinRange then
-		notPorted("rendering")
+		Drawf.dashCircle(x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset, self.minRange, Pal.placing)
 	end
 end
 
@@ -567,7 +568,7 @@ function TurretBuild.drawSelect(self: any)
 	ReloadTurretBuild.drawSelect(self)
 
 	if self.block.drawMinRange then
-		notPorted("rendering")
+		Drawf.dashCircle(self.x, self.y, self:minRange(), self.team.color)
 	end
 end
 

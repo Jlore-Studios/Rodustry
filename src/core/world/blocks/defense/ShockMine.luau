@@ -10,6 +10,7 @@
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Bullets = require("../../../content/Bullets")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -78,8 +79,11 @@ function ShockMineBuild.drawTeam(_self: any)
 	--no
 end
 
-function ShockMineBuild.draw(_self: any)
-	notPorted("rendering")
+function ShockMineBuild.draw(self: any)
+	Building.draw(self)
+	Draw.color(self.team.color, self.block.teamAlpha)
+	Draw.rect(self.block.teamTopRegion, self.x, self.y)
+	Draw.color()
 end
 
 function ShockMineBuild.drawCracks(_self: any)
