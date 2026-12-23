@@ -45,9 +45,21 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    - `ControllerVectors`' units are real ones now, with only what `VectorsAi`'s probes override on top.
    - About 600 random mutants in five batches. Each gap a survivor showed was covered. Those still alive drop a rounding
      step that is exact here, unset a field that starts as nil, or leave out a check that is made again later.
+6. **`InputHandler`'s drawing, `add` and `remove`** (`lane/ai-06-drawing`, stacked on `lane/ai-05-placement`).
+   - `VectorsAiInput.java` writes a second file, `ai-input-draws.json`: 40 worlds of 30 steps, each an operation and then one
+     of 12 drawings, from the same seeded stream on both sides. The file holds some of each drawing's commands, and a hash of
+     every command's name and colors.
+   - The same file has the handler's place in the scene: `add` and `remove` with and without a scene, with a second
+     handler, and what reaches the handler from presses, drags and two fingers.
+   - Not ported, and an error by name: `drawSelection`'s text (`Fonts`), the icons of a looping payload order (`Icon`), and
+     `showSchematicSave`.
 
 ## Decisions
 
+- **A gesture's `touchDown` is `touchDownGesture`** on a handler. Java has two overloads, ints from `InputProcessor` and
+  floats from `GestureListener`. The detector's listener is a small table that forwards to the handler, in its `handler`.
+- **`add` takes out only the first processor that is a handler's**, as upstream's does, so a second handler added before
+  the first is removed leaves one of the first's behind.
 - **`unit.controller` is a field**, as the entities lane's `UnitComp` has it, and `setController` its setter.
   `player.unit(unit)` is `player:setUnit(unit)`.
 - **`Call` only runs the method.** Nothing is sent. In a game that isn't hosted that is all upstream's does.
@@ -72,9 +84,6 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 The coordinator gave this lane all of `mindustry/input` but `Placement` and `PlaceMode`, which ui ported.
 
-6. `InputHandler`'s drawing (`drawSelection`'s text waits for `Font`), then `add` and `remove`, which put it in the scene.
-   `GestureDetector` calls `touchDown` with floats and `InputProcessor` with ints, under one name: give the detector a
-   listener of its own that forwards to the handler.
 7. `showSchematicSave`, once the ui lane has its dialog.
 8. `DesktopInput` and `MobileInput`, as far as they can be tested without a screen.
 9. `UnitCommand.getIcon` and `UnitStance.getIcon`, once `Icon` lands. The ui lane has it, held to Java, with `Fonts`
@@ -85,7 +94,7 @@ When entities' real `Player` lands (`lane/entities-06-player`, #175), `player.un
 
 ## Needs
 
-- **arc:** `Font`, for the sizes `drawSelection` writes.
+- **ui:** `Fonts`, for the sizes `drawSelection` writes.
 - **ui:** the three block fragments (`BlockInventoryFragment`, `BlockConfigFragment`, `PlanConfigFragment`).
 - **world:** `ConstructBuild.tapped` is ported here, since a tap on a site reaches it. `getCursor` is still that lane's.
 - **pathfinding:** `Vars.init` making `Vars.pathfinder`, `Vars.controlPath`, `Vars.spawner` and `Vars.indexer`.
