@@ -1,0 +1,163 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A client's end of the appearances (src/view/Appearances) in a game that the port's own renderer draws: what each unit,
+-- building and name of a player's is marked with in the draw list.
+local Appearances = require("../../src/view/Appearances")
+local Core: any = require("../../src/core/arc/Core")
+local Color = require("../../src/core/arc/graphics/Color")
+local DrawList = require("../../src/view/DrawList")
+local EventType = require("../../src/core/game/EventType")
+local Events = require("../../src/core/arc/Events")
+local Fonts: any = require("../../src/core/ui/Fonts")
+local Groups: any = require("../../src/core/gen/Groups")
+local Layer = require("../../src/core/graphics/Layer")
+local Team: any = require("../../src/core/game/Team")
+local Vars: any = require("../../src/core/Vars")
+local assert = require("../assert")
+local busyworld = require("../roblox/busyworld")
+local gamefonts = require("../gamefonts")
+local keep = require("../keep")
+
+type Scene = {
+	appearances: Appearances.Appearances,
+	say: (text: string) -> (),
+	-- A frame, by the skin or name style of its draws, the names of their sprites, the kept lists' too.
+	frame: () -> { [string]: { [string]: boolean } },
+	letters: () -> { [string]: number },
+}
+
+local function with(fn: (scene: Scene) -> ())
+	local busy = busyworld.new(0, 1280, 720)
+	local outline = Fonts.outline
+	local ok, why = pcall(function()
+		Fonts.outline = gamefonts.font("outline", gamefonts.world())
+		local handler: any = nil
+		local appearances = Appearances.listen({
+			addPacketHandler = function(_: any, _type: string, given: any)
+				handler = given
+			end,
+		})
+		local function gather(list: any, each: (list: any, i: number) -> ())
+			for i = 0, list.count - 1 do
+				local kind = list:kind(i)
+				if kind == list.CALL and list:source(i).name == "list" then
+					gather(list:source(i).list, each)
+				elseif kind == list.SPRITE or kind == list.QUAD then
+					each(list, i)
+				end
+			end
+		end
+		local function draw(each: (list: any, i: number) -> ())
+			busy.list:begin()
+			appearances:update()
+			busyworld.frame(busy, 56 * 8, 30 * 8, 4)
+			gather(busy.list, each)
+			assert.equal(DrawList.who, nil)
+		end
+		fn({
+			appearances = appearances,
+			say = handler,
+			frame = function()
+				local out: { [string]: { [string]: boolean } } = {}
+				draw(function(list, i)
+					local look = list:look(i)
+					if look ~= nil and look.skin ~= nil then
+						out[look.skin] = out[look.skin] or {}
+						out[look.skin][list:source(i).name] = true
+					end
+				end)
+				return out
+			end,
+			letters = function()
+				local out = {}
+				draw(function(list, i)
+					local look = list:look(i)
+					if list:layer(i) >= Layer.playerName and list:source(i) == Fonts.outline:getRegion().texture then
+						local style = if look ~= nil then look.nameStyle or "none" else "none"
+						out[style] = (out[style] or 0) + 1
+					end
+				end)
+				return out
+			end,
+		} :: any)
+	end)
+	Fonts.outline = outline
+	busy.close()
+	if not ok then
+		error(why, 0)
+	end
+end
+
+return keep({ Core, Vars, Fonts }, {
+	["a unit's and a building's sprites have their looks, those drawn once and kept too"] = function()
+		with(function(scene)
+			assert.equal(scene.frame(), {})
+			local unit = Vars.content:unit("dagger"):spawn(Team.sharded, 52 * 8, 30 * 8)
+			-- A turret, and a wall, whose chunk is kept.
+			local wall = Vars.world:build(60, 30)
+			assert.truthy(wall.block.drawCached and not Vars.world:build(57, 32).block.drawCached)
+			scene.frame()
+			scene.say(`U {unit.id}\tgold\t\nB 57 32\twood\t\nB 60 30\tstone\t`)
+			local seen = scene.frame()
+			assert.truthy(seen.gold["dagger"] and seen.gold["dagger-base"] and seen.gold["dagger-leg"])
+			assert.equal(seen.gold["duo"], nil)
+			assert.truthy(seen.wood["duo"])
+			assert.truthy(seen.stone["titanium-wall"])
+			assert.equal(seen.stone["copper-wall"], nil)
+			assert.equal(scene.frame(), seen)
+			-- Another, none, and one that is gone.
+			scene.say(`B 57 32\t\t\nB 60 30\tmoss\t`)
+			unit:remove()
+			seen = scene.frame()
+			assert.equal({ seen.gold, seen.wood, seen.stone }, {})
+			assert.truthy(seen.moss["titanium-wall"])
+			assert.equal(rawget(unit, "draw"), nil)
+			-- What is said before it is there waits for it.
+			scene.say(`U {unit.id + 1000}\tlater\t`)
+			assert.equal(scene.frame().later, nil)
+			Events.fire(EventType.ResetEvent.new())
+			assert.equal(scene.frame(), {})
+			assert.equal(rawget(wall, "drawCached"), nil)
+		end)
+	end,
+
+	["a name is in its player's style, and what they say isn't"] = function()
+		with(function(scene)
+			local Player: any = require("../../src/core/entities/Player")
+			local player = Player.create()
+			player.name, player.color = "Ana", Color.new(1, 0, 0, 1)
+			player:setTeam(Team.sharded)
+			player:add()
+			local unit = Vars.content:unit("dagger"):spawn(Team.sharded, 52 * 8, 30 * 8)
+			player:setUnit(unit)
+			player:set(unit.x, unit.y)
+			assert.equal(scene.letters(), { none = 3 })
+			scene.say(`P {player.id}\tgold\troyal`)
+			assert.equal(scene.letters(), { royal = 3 })
+			player.lastText, player.textFadeTime = "Ana", 1
+			local settings = Core.settings
+			Core.settings = setmetatable({
+				getBool = function(_: any, name: string, default: any): any
+					return name == "playerchat" or settings:getBool(name, default)
+				end,
+			}, { __index = settings }) :: any
+			local letters = scene.letters()
+			Core.settings = settings
+			assert.equal(letters, { royal = 3, none = 3 })
+			assert.equal(rawget(Fonts.outline, "draw"), nil)
+
+			-- Their unit has their skin, unless it has its own. Their name has its style, unless they have theirs.
+			assert.truthy(scene.frame().gold["dagger"])
+			scene.say(`U {unit.id}\twood\tplain`)
+			local seen = scene.frame()
+			assert.truthy(seen.wood["dagger"])
+			assert.truthy(seen.gold == nil or not seen.gold["dagger"])
+			assert.equal(scene.letters().royal, 3)
+			scene.say(`P {player.id}\tgold\t`)
+			assert.equal(scene.letters().plain, 3)
+			player:remove()
+			scene.frame()
+			assert.equal(scene.appearances:of(player), nil)
+		end)
+	end,
+})

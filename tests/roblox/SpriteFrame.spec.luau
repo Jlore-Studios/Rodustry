@@ -8,6 +8,7 @@ local drawn = require("../drawn")
 local newBackend = require("./backend")
 local Core = require("../../src/core/arc/Core")
 local Color = require("../../src/core/arc/graphics/Color")
+local DrawList = require("../../src/view/DrawList")
 local Draw = require("../../src/core/arc/graphics/g2d/Draw")
 local Gl = require("../../src/core/arc/graphics/Gl")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill")
@@ -946,6 +947,85 @@ return {
 		assert.equal(shown[4].look.kind, "image")
 		assert.equal(shown[4].look.image, "wide")
 		assert.equal(shown[4].look.u2, region.u2)
+		cleanup()
+	end,
+
+	["a sprite shows in its look's skin, also in a list that is kept, and a letter in its name style"] = function()
+		local list = drawn.setup()
+		local backend = newBackend()
+		local page = { font = { file = "a" } }
+		local gold = { name = "wide@gold" }
+		local sprites = SpriteFrame.new(backend, {
+			find = function(texture: any): (number?, any)
+				return if texture == page then 64 else nil, nil
+			end,
+			skinned = function(texture: any, skin: string): any?
+				return if texture.name == "wide" and skin == "gold" then gold else nil
+			end,
+			nameColor = function(nameStyle: string): number?
+				return if nameStyle == "royal" then 0xff8040 else nil
+			end,
+		})
+		local red = Color.new(1, 0, 0, 0.5):toFloatBits()
+		local function letter(x: number)
+			-- stylua: ignore
+			Core.batch:drawVertices(page, {
+				x, 20, red, 0.75, 0.6, 0,
+				x, 28, red, 0.75, 0.5, 0,
+				x + 8, 28, red, 0.8, 0.5, 0,
+				x + 8, 20, red, 0.8, 0.6, 0,
+			}, 0, 24)
+		end
+		local function all()
+			for i, look in
+				{ false, { skin = "gold", nameStyle = "royal" }, { skin = "none", nameStyle = "none" } } :: { any }
+			do
+				DrawList.who = look or nil
+				Draw.rect(Core.atlas:find("wide"), i * 40, 0)
+				Draw.rect(Core.atlas:find("plain"), i * 40, 50)
+				letter(i * 40)
+			end
+			DrawList.who = nil
+		end
+		local function check()
+			local images, letters = {}, {}
+			for _, sprite in backend.visible() do
+				if sprite.look.kind == "glyph" then
+					table.insert(letters, { sprite.r, sprite.g, sprite.b })
+					assert.near(sprite.a, 0.5, 0.01)
+				else
+					table.insert(images, sprite.look.image)
+				end
+			end
+			table.sort(images)
+			assert.equal(images, { "plain", "plain", "plain", "wide", "wide", "wide@gold" })
+			table.sort(letters, function(a: any, b: any)
+				return a[3] < b[3]
+			end)
+			assert.equal(#letters, 3)
+			assert.equal(letters[1], letters[2])
+			assert.near(letters[3][1] * 255, 0x40, 0.6)
+			assert.near(letters[3][2] * 255, 0x80, 0.6)
+			assert.near(letters[3][3] * 255, 0xff, 0.6)
+		end
+		frame(list, sprites, all)
+		check()
+		-- What nobody has a look in after it shows as it is.
+		frame(list, sprites, function()
+			Draw.rect(Core.atlas:find("wide"), 40, 0)
+		end)
+		assert.equal(backend.visible()[1].look.image, "wide")
+		assert.equal(#backend.visible(), 1)
+		-- As the blocks that are drawn once and kept.
+		local cache = list:newList()
+		Core.batch = cache
+		all()
+		cache:finish()
+		Core.batch = list
+		frame(list, sprites, function()
+			list:call({ name = "list", list = cache })
+		end)
+		check()
 		cleanup()
 	end,
 

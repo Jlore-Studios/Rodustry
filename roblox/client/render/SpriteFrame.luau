@@ -77,6 +77,11 @@ export type Options = {
 	background: Background?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
+	-- The texture that shows a sprite in a skin, by the skin's id, or nil for the sprite's own.
+	skinned: ((texture: any, skin: string) -> any?)?,
+	-- The color of a name in a name style, by the style's id, in place of the player's (red in the lowest 8 bits, then
+	-- green and blue), or nil for the player's own.
+	nameColor: ((nameStyle: string) -> number?)?,
 }
 
 -- Background.luau's side of this.
@@ -371,6 +376,15 @@ end
 
 local NO_TEXTURE = table.freeze({})
 
+-- What shows a texture in the look of what it is a part of.
+local function dressed(self: SpriteFrame, look: any, texture: any): any
+	local skinned = self.options.skinned
+	if look == nil or look.skin == nil or skinned == nil or texture == nil then
+		return texture
+	end
+	return skinned(texture, look.skin) or texture
+end
+
 local function shownOf(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Shown
 	local minU, minV, maxU, maxV = math.min(u, u2), math.min(v, v2), math.max(u, u2), math.max(v, v2)
 	local all = self.shown[texture or NO_TEXTURE]
@@ -659,6 +673,8 @@ local function keep(self: SpriteFrame, given: any)
 				shift = self.levels.shift,
 				cropped = self.options.cropped,
 				images = self.options.images,
+				skinned = self.options.skinned,
+				nameColor = self.options.nameColor,
 			}),
 			step = nil,
 			base = 0,
@@ -1107,6 +1123,9 @@ function SpriteFrame.draw(
 				self:object(images, list, i, x, y, width, height, rotation, flipX, flipY, color, alpha)
 				continue
 			end
+			if list.looked then
+				texture = dressed(self, list:look(i), texture)
+			end
 			local shown = shownOf(self, texture, u, v, u2, v2)
 			local pool = shown.pool
 			if pool == nil then
@@ -1300,9 +1319,16 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		if plain then
 			pool = imagePool(self, "white", 0, 0, 1, 1)
 		else
-			local shown = shownOf(self, list:source(i), u1, v1, u3, v3)
+			local look, texture = if list.looked then list:look(i) else nil, list:source(i)
+			local shown = shownOf(self, dressed(self, look, texture), u1, v1, u3, v3)
 			local at = shown.at
 			pool = if at ~= nil then imagePool(self, shown.image :: string, at[1], at[2], at[3], at[4]) else shown.pool
+			local nameColor = self.options.nameColor
+			if look ~= nil and look.nameStyle ~= nil and nameColor ~= nil then
+				if pool ~= nil and pool.look.kind == "glyph" then
+					color = nameColor(look.nameStyle) or color
+				end
+			end
 		end
 		if pool == nil then
 			return
