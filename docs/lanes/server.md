@@ -90,7 +90,9 @@ What goes over the remotes (`shared/Remotes`):
 - `RodustryMode`: `survival` (the default), `attack`, `sandbox`, `pvp`, `hexPvp` or `towerDefense`.
 - `RodustryMaps`: maps by name with commas between them, played in turn. For upstream's modes they are files of
   `maps/default` without the ending (`fork, glacier`), which `lune run tools/files` puts in the place, and `ridges`, the
-  demo's own, which is also what they play without any. `attack` and `pvp` need upstream's (`veins`, `glacier`, `passage`).
+  demo's own, which is also what they play without any. `attack` and `pvp` need a map with
+  cores of two teams: of upstream's `veins`, `glacier` and `passage`, or one that is added. The API's `mapSuits` counts them, as
+  upstream does.
   `towerDefense` has `Switchback`, `Spiral` and `Longshore`, and plays all three without any. `hexPvp` takes none.
 
 - `RodustryAdmins`: the user ids of the place's admins, with commas between them. Nobody is one without it.

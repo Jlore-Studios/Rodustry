@@ -78,6 +78,7 @@ local Api = {
 	upstream = Upstream,
 	createWorld = World.create,
 	loadWorld = World.load,
+	mapSuits = World.mapSuits,
 	readMap = World.readMap,
 	useFiles = World.useFiles,
 	packetReader = packetReader,
