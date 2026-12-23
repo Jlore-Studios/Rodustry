@@ -37,7 +37,6 @@
 --   text with one errors.
 -- - count(str, "") and replace(builder, "", replace) loop forever in Java; here they error. undeflate errors on a
 --   stream that stops short, where Java's would wait for more forever.
--- - deflate writes Zlib's bytes, not Java's Deflater's; undeflate reads either.
 local Character = require("../../java/Character")
 local Color = require("../graphics/Color")
 local Colors = require("../graphics/Colors")
@@ -1389,8 +1388,7 @@ function Strings.checkNewerSemver(version: string?, target: string?): boolean
 	return false
 end
 
--- The string's UTF-8 as a zlib stream, as signed bytes. Zlib writes it, not Java's Deflater, so the bytes differ from
--- Java's, though each reads the other's.
+-- The string's UTF-8 as a zlib stream, as signed bytes.
 function Strings.deflate(str: string): { number }
 	local deflated = Zlib.deflate(buffer.fromstring(JavaString.getBytes(str)))
 	local out = table.create(buffer.len(deflated))

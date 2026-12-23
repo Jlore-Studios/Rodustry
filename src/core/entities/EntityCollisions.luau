@@ -1,0 +1,361 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/entities/EntityCollisions.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: floats rounded per step; collide(EntityGroup) is collideEntityGroup.
+
+-- Moves entities against solid tiles, and finds the entities that hit each other.
+--
+-- The translation:
+--   - SolidPred, a functional interface, is a Luau function (x, y) -> boolean, x and y in tiles.
+--   - move(entity, deltax, deltay) checks against EntityCollisions.solid, as Java's shorter overload does.
+--   - collide(floats, out) keeps the name, and collide(EntityGroup) is collideEntityGroup (CLAUDE.md, rule 3).
+--   - The scratch rectangles belong to the instance (Vars.collisions), as Java's fields do. overlapsTile reads the
+--     width move last left in r1: that is upstream's code, and it is kept.
+local Geometry = require("../arc/math/geom/Geometry")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local Rect = require("../arc/math/geom/Rect")
+local Seq = require("../arc/struct/Seq")
+local Vec2 = require("../arc/math/geom/Vec2")
+
+local f32 = Num.f32
+
+local EntityCollisions = {}
+EntityCollisions.__index = EntityCollisions
+
+export type SolidPred = (x: number, y: number) -> boolean
+
+-- move in 1-unit chunks (can this be made more efficient?)
+local seg, maxDelta = 1, 1000
+-- Vars.tilesize
+local tilesize = 8
+
+type Fields = {
+	-- tile collisions
+	vector: any,
+	l1: any,
+	r1: Rect.Rect,
+	r2: Rect.Rect,
+	tmp: Rect.Rect,
+	-- entity collisions
+	arrOut: Seq.Seq,
+	hitCons: (any) -> (),
+	treeCons: (any) -> (),
+}
+
+export type EntityCollisions = typeof(setmetatable({} :: Fields, EntityCollisions))
+
+-- Vars, on first use: it requires this module.
+local function world(): any
+	return (require :: any)("../Vars").world
+end
+
+-- Java's Math.round(float).
+local function round(value: number): number
+	return Num.toInt(math.floor(value + 0.5))
+end
+
+local updateCollision: (self: EntityCollisions, solid: any) -> ()
+
+function EntityCollisions.new(): EntityCollisions
+	local self = setmetatable(
+		{
+			vector = Vec2.new(),
+			l1 = Vec2.new(),
+			r1 = Rect.new(),
+			r2 = Rect.new(),
+			tmp = Rect.new(),
+			arrOut = Seq.new(),
+			hitCons = nil :: any,
+			treeCons = nil :: any,
+		} :: Fields,
+		EntityCollisions
+	)
+	self.hitCons = function(solid: any)
+		updateCollision(self, solid)
+	end
+	self.treeCons = function(tree: any)
+		tree:intersect(self.r2, self.arrOut)
+	end
+	return self
+end
+
+function EntityCollisions.moveCheck(
+	self: EntityCollisions,
+	entity: any,
+	deltax: number,
+	deltay: number,
+	solidCheck: SolidPred
+)
+	if not solidCheck(entity:tileX(), entity:tileY()) then
+		self:move(entity, deltax, deltay, solidCheck)
+	end
+end
+
+-- move(entity, deltax, deltay) and move(entity, deltax, deltay, solidCheck).
+function EntityCollisions.move(
+	self: EntityCollisions,
+	entity: any,
+	deltax: number,
+	deltay: number,
+	solidCheck: SolidPred?
+)
+	local check: SolidPred = if solidCheck ~= nil then solidCheck else EntityCollisions.solid
+	-- check for NaN
+	if (math.abs(deltax) < f32(0.0001) and math.abs(deltay) < f32(0.0001)) or deltax ~= deltax or deltay ~= deltay then
+		return
+	end
+
+	deltax = Mathf.clamp(deltax, -maxDelta, maxDelta)
+	deltay = Mathf.clamp(deltay, -maxDelta, maxDelta)
+
+	local movedx = false
+	entity:hitboxTile(self.r1)
+	local r = math.max(round(f32(self.r1.width / tilesize)), 1)
+
+	while math.abs(deltax) > 0 or not movedx do
+		movedx = true
+		self:moveDelta(entity, Num.min(math.abs(deltax), seg) * Mathf.sign(deltax), 0, r, true, check)
+
+		if math.abs(deltax) >= seg then
+			deltax = f32(deltax - seg * Mathf.sign(deltax))
+		else
+			deltax = 0
+		end
+	end
+
+	local movedy = false
+
+	while math.abs(deltay) > 0 or not movedy do
+		movedy = true
+		self:moveDelta(entity, 0, Num.min(math.abs(deltay), seg) * Mathf.sign(deltay), r, false, check)
+
+		if math.abs(deltay) >= seg then
+			deltay = f32(deltay - seg * Mathf.sign(deltay))
+		else
+			deltay = 0
+		end
+	end
+end
+
+function EntityCollisions.moveDelta(
+	self: EntityCollisions,
+	entity: any,
+	deltax: number,
+	deltay: number,
+	r: number,
+	x: boolean,
+	solidCheck: SolidPred
+)
+	local r1, r2, tmp = self.r1, self.r2, self.tmp
+	entity:hitboxTile(r1)
+	entity:hitboxTile(r2)
+	r1.x = f32(r1.x + deltax)
+	r1.y = f32(r1.y + deltay)
+
+	local tilex = round(f32(f32(r1.x + f32(r1.width / 2)) / tilesize))
+	local tiley = round(f32(f32(r1.y + f32(r1.height / 2)) / tilesize))
+
+	for dx = -r, r do
+		for dy = -r, r do
+			local wx, wy = dx + tilex, dy + tiley
+			if solidCheck(wx, wy) then
+				tmp:setSize(tilesize):setCenter(wx * tilesize, wy * tilesize)
+
+				if tmp:overlaps(r1) then
+					local v = Geometry.overlap(r1, tmp, x)
+					r1.x = f32(r1.x + v.x)
+					r1.y = f32(r1.y + v.y)
+				end
+			end
+		end
+	end
+
+	entity:trns(f32(r1.x - r2.x), f32(r1.y - r2.y))
+end
+
+function EntityCollisions.overlapsTile(self: EntityCollisions, rect: Rect.Rect, solidChecker: SolidPred?): boolean
+	if solidChecker == nil then
+		return false
+	end
+
+	local vector = self.vector
+	rect:getCenter(vector)
+	local r = math.max(round(f32(self.r1.width / tilesize)), 1)
+
+	-- assumes tiles are centered
+	local tilex = round(f32(vector.x / tilesize))
+	local tiley = round(f32(vector.y / tilesize))
+
+	for dx = -r, r do
+		for dy = -r, r do
+			local wx, wy = dx + tilex, dy + tiley
+			if solidChecker(wx, wy) then
+				if self.r2:setCentered(wx * tilesize, wy * tilesize, tilesize):overlaps(rect) then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+function EntityCollisions.updatePhysics(_self: EntityCollisions, group: any)
+	group:tree():fill(group:rawSeq())
+
+	group:each(function(entity: any)
+		entity:updateLastPosition()
+	end)
+end
+
+function EntityCollisions.legsSolid(x: number, y: number): boolean
+	local tile = world():tile(x, y)
+	return tile == nil or tile:legSolid()
+end
+
+function EntityCollisions.waterSolid(x: number, y: number): boolean
+	local tile = world():tile(x, y)
+	return tile == nil or tile:solid() or not tile:floor().isLiquid
+end
+
+function EntityCollisions.solid(x: number, y: number): boolean
+	local tile = world():tile(x, y)
+	return tile == nil or tile:solid()
+end
+
+local function checkCollide(self: EntityCollisions, a: any, b: any)
+	local r1, r2, l1 = self.r1, self.r2, self.l1
+	a:hitbox(r1)
+	b:hitbox(r2)
+
+	r1.x = f32(r1.x + f32(a.lastX - a:getX()))
+	r1.y = f32(r1.y + f32(a.lastY - a:getY()))
+	r2.x = f32(r2.x + f32(b.lastX - b:getX()))
+	r2.y = f32(r2.y + f32(b.lastY - b:getY()))
+
+	local vax = f32(a:getX() - a.lastX)
+	local vay = f32(a:getY() - a.lastY)
+	local vbx = f32(b:getX() - b.lastX)
+	local vby = f32(b:getY() - b.lastY)
+
+	if a ~= b and a:collides(b) and b:collides(a) then
+		l1:set(a:getX(), a:getY())
+		local collide = r1:overlaps(r2)
+			or EntityCollisions.collide(
+				r1.x,
+				r1.y,
+				r1.width,
+				r1.height,
+				vax,
+				vay,
+				r2.x,
+				r2.y,
+				r2.width,
+				r2.height,
+				vbx,
+				vby,
+				l1
+			)
+		if collide then
+			a:collision(b, l1.x, l1.y)
+			b:collision(a, l1.x, l1.y)
+		end
+	end
+end
+
+-- Whether two moving boxes touch within a frame, and where the first one's center is when they do.
+function EntityCollisions.collide(
+	x1: number,
+	y1: number,
+	w1: number,
+	h1: number,
+	vx1: number,
+	vy1: number,
+	x2: number,
+	y2: number,
+	w2: number,
+	h2: number,
+	vx2: number,
+	vy2: number,
+	out: any
+): boolean
+	local px, py = vx1, vy1
+
+	vx1 = f32(vx1 - vx2)
+	vy1 = f32(vy1 - vy2)
+
+	local xInvEntry, yInvEntry
+	local xInvExit, yInvExit
+
+	if vx1 > 0 then
+		xInvEntry = f32(x2 - f32(x1 + w1))
+		xInvExit = f32(f32(x2 + w2) - x1)
+	else
+		xInvEntry = f32(f32(x2 + w2) - x1)
+		xInvExit = f32(x2 - f32(x1 + w1))
+	end
+
+	if vy1 > 0 then
+		yInvEntry = f32(y2 - f32(y1 + h1))
+		yInvExit = f32(f32(y2 + h2) - y1)
+	else
+		yInvEntry = f32(f32(y2 + h2) - y1)
+		yInvExit = f32(y2 - f32(y1 + h1))
+	end
+
+	local xEntry = f32(xInvEntry / vx1)
+	local xExit = f32(xInvExit / vx1)
+	local yEntry = f32(yInvEntry / vy1)
+	local yExit = f32(yInvExit / vy1)
+
+	local entryTime = Num.max(xEntry, yEntry)
+	local exitTime = Num.min(xExit, yExit)
+
+	if entryTime > exitTime or xExit < 0 or yExit < 0 or xEntry > 1 or yEntry > 1 then
+		return false
+	else
+		local dx = f32(f32(x1 + f32(w1 / 2)) + f32(px * entryTime))
+		local dy = f32(f32(y1 + f32(h1 / 2)) + f32(py * entryTime))
+
+		out:set(dx, dy)
+
+		return true
+	end
+end
+
+-- collide(EntityGroup).
+function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any)
+	groupa:each(self.hitCons)
+end
+
+function updateCollision(self: EntityCollisions, solid: any)
+	local r1, r2, arrOut = self.r1, self.r2, self.arrOut
+	solid:hitbox(r1)
+	r1.x = f32(r1.x + f32(solid.lastX - solid:getX()))
+	r1.y = f32(r1.y + f32(solid.lastY - solid:getY()))
+
+	solid:hitbox(r2)
+	r2:merge(r1)
+
+	arrOut:clear()
+
+	-- get all targets based on what entity wants to collide with
+	solid:getCollisions(self.treeCons)
+
+	-- Java holds the array and its size here, so a collision that starts another pass doesn't cut this one short
+	local items = arrOut.items
+	local size = arrOut.size
+
+	for i = 1, size do
+		local sc = items[i]
+		sc:hitbox(r1)
+		if r2:overlaps(r1) then
+			checkCollide(self, solid, sc)
+			-- break out of loop when this object hits something
+			if not solid:isAdded() then
+				return
+			end
+		end
+	end
+end
+
+return EntityCollisions
