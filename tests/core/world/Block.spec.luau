@@ -1044,6 +1044,7 @@ return {
 					block[name](block, nil)
 				end, `not yet ported ({what})`, name)
 			end
+			-- A block without power has no links to draw. PowerDraws.spec holds one with power to Java's.
 			block:drawPotentialLinks(0, 0)
 			block:setStats()
 			assert.equal(block.stats.useCategories, true, "setStats runs")

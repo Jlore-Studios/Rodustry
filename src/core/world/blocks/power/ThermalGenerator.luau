@@ -1,11 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ThermalGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, canPlaceOn and ThermalGeneratorBuild; no placement text.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A generator fed by the ground's heat attribute under it, optionally turning some of it
 -- into an output liquid.
---
--- Partial (port/status.json): drawPlace's efficiency text is Block.drawPlaceText's, which errors "not yet ported".
 local Attribute = require("../../meta/Attribute")
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
@@ -166,7 +164,7 @@ function ThermalGeneratorBuild.drawLight(self: any)
 	Drawf.light(
 		self.x,
 		self.y,
-		(40 + Mathf.absin(10, 5)) * math.min(self.productionEfficiency, 2) * self.block.size,
+		f32(f32(f32(40 + Mathf.absin(10, 5)) * Num.min(self.productionEfficiency, 2)) * self.block.size),
 		Color.scarlet,
 		f32(0.4)
 	)
