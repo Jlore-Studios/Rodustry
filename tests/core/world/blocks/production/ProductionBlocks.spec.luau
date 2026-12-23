@@ -209,9 +209,16 @@ return {
 		assert.truthy(drill.flags:contains(BlockFlag.drill))
 		drill:setStats()
 		assert.equal(drill.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			drill:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
+		-- Off the map there is no ore to tell of. What it draws on it: ProductionDraws.spec.
+		local world = Vars.world
+		Vars.world = {
+			tile = function(_self: any, _x: number, _y: number): any
+				return nil
+			end,
+		} :: any
+		local placed, why = pcall(drill.drawPlace, drill, 0, 0, 0, true)
+		Vars.world = world
+		assert.truthy(placed, tostring(why))
 
 		local copper = fakeItem(1, false)
 		local lead = fakeItem(2, false)

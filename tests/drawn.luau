@@ -244,30 +244,52 @@ local function show(command: { any }): string
 	return table.concat(out, " ")
 end
 
--- The first difference between the list's commands and Java's, or nil. skipLayer leaves the layers out.
-function drawn.difference(list: any, want: { any }, skipLayer: boolean?): string?
+-- How the list's command i differs from Java's, or nil. skipLayer leaves the layers out.
+local function commandDifference(list: any, i: number, expected: { any }, skipLayer: boolean?): string?
+	local got = drawn.command(list, i)
+	for k = 1, math.max(#got, #expected) do
+		local layer = k == (if got[1] == "r" then 12 else 3)
+		local same
+		if layer then
+			same = skipLayer == true or got[k] == f32(expected[k])
+		elseif near(got[1], k) and type(got[k]) == "number" then
+			same = drawn.near(got[k], expected[k])
+		else
+			same = got[k] == expected[k]
+		end
+		if not same then
+			return `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
+		end
+	end
+	return nil
+end
+
+-- The first difference between the list's commands and Java's, or nil. skipLayer leaves the layers out. Of a long list,
+-- VectorsView.sampled writes how many commands there are and only some of them, evenly.
+function drawn.difference(list: any, want: any, skipLayer: boolean?): string?
+	if want.count ~= nil then
+		if list.count ~= want.count then
+			return `drew {list.count}, Java {want.count}`
+		end
+		for i, expected in want.some do
+			local why = commandDifference(list, (i - 1) * want.every, expected, skipLayer)
+			if why ~= nil then
+				return why
+			end
+		end
+		return nil
+	end
 	for i = 0, math.max(list.count, #want) - 1 do
 		local expected = want[i + 1]
 		if i >= list.count then
 			return `drew {list.count}, Java {#want}; the first missing is {show(expected)}`
 		end
-		local got = drawn.command(list, i)
 		if expected == nil then
-			return `drew {list.count}, Java {#want}; the first extra is {show(got)}`
+			return `drew {list.count}, Java {#want}; the first extra is {show(drawn.command(list, i))}`
 		end
-		for k = 1, math.max(#got, #expected) do
-			local layer = k == (if got[1] == "r" then 12 else 3)
-			local same
-			if layer then
-				same = skipLayer == true or got[k] == f32(expected[k])
-			elseif near(got[1], k) and type(got[k]) == "number" then
-				same = drawn.near(got[k], expected[k])
-			else
-				same = got[k] == expected[k]
-			end
-			if not same then
-				return `draw {i}, entry {k}: got {show(got)}, Java {show(expected)}`
-			end
+		local why = commandDifference(list, i, expected, skipLayer)
+		if why ~= nil then
+			return why
 		end
 	end
 	return nil
