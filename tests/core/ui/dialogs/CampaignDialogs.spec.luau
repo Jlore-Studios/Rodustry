@@ -184,7 +184,7 @@ return keep({ Core, Vars }, {
 						total = ItemSeq.new(ItemStack.list(Items.copper, 9000, Items.lead, 170))
 						total:remove(Items.metaglass, 5)
 					end
-					d:showInt(
+					d:showStacks(
 						4000,
 						total,
 						stacks,
@@ -203,7 +203,7 @@ return keep({ Core, Vars }, {
 					)
 				end,
 				plain = function(v)
-					d:showInt(v, stacks, function(i: any): boolean
+					d:showStacks(v, stacks, function(i: any): boolean
 						return i.id < 2
 					end, resets, updates, nil)
 				end,

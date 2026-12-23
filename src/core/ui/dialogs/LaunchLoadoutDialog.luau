@@ -186,7 +186,7 @@ function LaunchLoadoutDialog.showCoreBlock(
 					realItems:remove(item, amount)
 				end)
 
-				self.loadout:showInt(self.lastCapacity, realItems, out, function(i: any): boolean
+				self.loadout:showStacks(self.lastCapacity, realItems, out, function(i: any): boolean
 					return i:isUnlocked() and i:isOnPlanet(sector.planet)
 				end, function()
 					out:clear()

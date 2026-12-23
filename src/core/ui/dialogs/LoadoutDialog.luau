@@ -1,11 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/LoadoutDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(capacity, ...) is showInt, with or without total.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show with stacks is showStacks.
 
--- Picks how many of each item to take.
+-- Asks how much of each item to have.
+--
+-- Java's show(int, Seq, Boolf, Runnable, Runnable, Runnable), and the one with an ItemSeq after the int, are
+-- showStacks(capacity, [total,] stacks, validator, reseter, updater, hider), since Dialog's show takes a Scene.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
-local Core = require("../../arc/Core")
+local Core = require("../../arc/Core") :: any
 local Icon = require("../../gen/Icon")
 local ItemStack = require("../../type/ItemStack")
 local KeyCode = require("../../arc/input/KeyCode")
@@ -15,7 +18,7 @@ local Strings = require("../../arc/util/Strings")
 local Structs = require("../../arc/util/Structs")
 local Styles = require("../Styles")
 local Tex = require("../../gen/Tex")
-local Vars = require("../../Vars")
+local Vars = require("../../Vars") :: any
 
 local int32 = Num.int32
 
@@ -37,8 +40,11 @@ local function step(amount: number): number
 	end
 end
 
+-- Copies the stacks it's given, and adds one of none for each item that has none.
 local function reseed(self: any)
-	self.stacks = self.originalStacks:map(ItemStack.copy)
+	self.stacks = self.originalStacks:map(function(stack: any): any
+		return stack:copy()
+	end)
 	self.stacks:addAll(Vars.content
 		:items()
 		:select(function(i: any): boolean
@@ -56,7 +62,99 @@ local function reseed(self: any)
 	end))
 end
 
--- Package-private.
+function LoadoutDialog.construct(self: any)
+	BaseDialog.construct(self, "@configure")
+	self.hider = nil
+	self.resetter = nil
+	self.updater = nil
+	self.stacks = Seq.new()
+	self.originalStacks = Seq.new()
+	self.validator = function(_i: any): boolean
+		return true
+	end
+	self.items = nil
+	self.capacity = 0
+	self.total = nil
+
+	self:setFillParent(true)
+
+	local function hide()
+		self:hide()
+	end
+
+	self:keyDown(function(key: any)
+		if key == KeyCode.escape or key == KeyCode.back then
+			Core.app:post(hide)
+		end
+	end)
+
+	self.cont
+		:paneCons(function(t: any)
+			self.items = t:margin(10)
+		end)
+		:left()
+
+	self:shown(function()
+		self:setup()
+	end)
+	self:hidden(function()
+		self.originalStacks:selectFrom(self.stacks, function(s: any): boolean
+			return s.amount > 0
+		end)
+		self.updater()
+		if self.hider ~= nil then
+			self.hider()
+		end
+	end)
+
+	self.buttons:button("@back", Icon.left, hide):size(210, 64)
+
+	self.buttons
+		:button("@max", Icon.export, function()
+			self:maxItems()
+		end)
+		:size(210, 64)
+
+	self.buttons
+		:button("@settings.reset", Icon.refresh, function()
+			self.resetter()
+			reseed(self)
+			self.updater()
+			self:setup()
+		end)
+		:size(210, 64)
+end
+
+function LoadoutDialog.new(): LoadoutDialog
+	local self = setmetatable({}, LoadoutDialog)
+	LoadoutDialog.construct(self)
+	return self
+end
+
+function LoadoutDialog.maxItems(self: LoadoutDialog)
+	for _, stack in self.stacks do
+		stack.amount = if self.total == nil
+			then self.capacity
+			else math.max(math.min(self.capacity, self.total:get(stack.item)), 0)
+	end
+end
+
+function LoadoutDialog.showStacks(self: LoadoutDialog, capacity: number, ...: any)
+	local total, stacks, validator, reseter, updater, hider = nil :: any, ...
+	if select("#", ...) == 6 then
+		total, stacks, validator, reseter, updater, hider = ...
+	end
+	self.originalStacks = stacks
+	self.validator = validator
+	self.resetter = reseter
+	self.updater = updater
+	self.capacity = capacity
+	self.total = total
+	self.hider = hider
+	reseed(self)
+	self:show()
+end
+
 function LoadoutDialog.setup(self: LoadoutDialog)
 	local items = self.items
 	items:clearChildren()
@@ -95,7 +193,7 @@ function LoadoutDialog.setup(self: LoadoutDialog)
 									return
 								end
 							end
-							Vars.ui:showInfo(Core.bundle:format("configure.invalid", { tostring(self.capacity) }))
+							Vars.ui:showInfo(Core.bundle:format("configure.invalid", { self.capacity }))
 						end
 					)
 				end):size(bsize)
@@ -116,107 +214,6 @@ function LoadoutDialog.setup(self: LoadoutDialog)
 			items:row()
 		end
 	end
-end
-
-function LoadoutDialog.construct(self: any)
-	BaseDialog.construct(self, "@configure")
-	self.hider = nil
-	self.resetter = nil
-	self.updater = nil
-	-- TODO use itemseqs
-	self.stacks = Seq.new()
-	self.originalStacks = Seq.new()
-	self.validator = function(_i: any): boolean
-		return true
-	end
-	self.items = nil
-	self.capacity = 0
-	self.total = nil
-
-	self:setFillParent(true)
-
-	self:keyDown(function(key: any)
-		if key == KeyCode.escape or key == KeyCode.back then
-			Core.app:post(function()
-				self:hide()
-			end)
-		end
-	end)
-
-	self.cont
-		:paneCons(function(t: any)
-			self.items = t:margin(10)
-		end)
-		:left()
-
-	self:shown(function()
-		self:setup()
-	end)
-	self:hidden(function()
-		self.originalStacks:selectFrom(self.stacks, function(s: any): boolean
-			return s.amount > 0
-		end)
-		self.updater()
-		if self.hider ~= nil then
-			self.hider()
-		end
-	end)
-
-	self.buttons
-		:button("@back", Icon.left, function()
-			self:hide()
-		end)
-		:size(210, 64)
-
-	self.buttons
-		:button("@max", Icon.export, function()
-			self:maxItems()
-		end)
-		:size(210, 64)
-
-	self.buttons
-		:button("@settings.reset", Icon.refresh, function()
-			self.resetter()
-			reseed(self)
-			self.updater()
-			self:setup()
-		end)
-		:size(210, 64)
-end
-
-function LoadoutDialog.new(): LoadoutDialog
-	local self = setmetatable({}, LoadoutDialog)
-	LoadoutDialog.construct(self)
-	return self
-end
-
-function LoadoutDialog.maxItems(self: LoadoutDialog)
-	for _, stack in self.stacks do
-		stack.amount = if self.total == nil
-			then self.capacity
-			else math.max(math.min(self.capacity, self.total:get(stack.item)), 0)
-	end
-end
-
--- show(capacity, stacks, validator, reseter, updater, hider), and show(capacity, total, stacks, ...), whose total, an
--- ItemSeq, may be nil. hider may be nil.
-function LoadoutDialog.showInt(self: LoadoutDialog, capacity: number, ...: any)
-	local total = nil
-	local stacks, validator, reseter, updater, hider
-	if select("#", ...) > 5 then
-		total, stacks, validator, reseter, updater, hider = ...
-	else
-		stacks, validator, reseter, updater, hider = ...
-	end
-	self.originalStacks = stacks
-	self.validator = validator
-	self.resetter = reseter
-	self.updater = updater
-	self.capacity = capacity
-	self.total = total
-	self.hider = hider
-	reseed(self)
-	self:show()
 end
 
 Class.define(LoadoutDialog, {

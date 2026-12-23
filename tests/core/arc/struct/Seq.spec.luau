@@ -8,6 +8,7 @@
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
 local json = require("../../../../tools/json")
+local keep = require("../../../keep")
 local Mathf = require("../../../../src/core/arc/math/Mathf")
 local Num = require("../../../../src/core/java/Num")
 local Rand = require("../../../../src/core/arc/math/Rand")
@@ -208,7 +209,7 @@ local function collect(s: Seq.Seq): { any }
 	return out
 end
 
-return {
+return keep({}, {
 	["seq.json: every op of every script, result and items, as Arc's Seq"] = function()
 		local ran = 0
 		for _, script in vectors.scripts do
@@ -753,4 +754,4 @@ return {
 			it:next()
 		end, "NoSuchElementException: 2")
 	end,
-}
+})

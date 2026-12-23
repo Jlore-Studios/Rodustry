@@ -298,7 +298,9 @@ function SaveVersion.readMeta(self: SaveVersion, stream: any, saveState: any)
 		end
 
 		local groups = JsonIO.read(INT_SEQ_ARRAY, map:get("controlGroups", "null"))
-		if groups ~= nil and #groups == #control.input.controlGroups then
+		-- With nulls among them, an array has its length as n (Json, InputHandler).
+		local held = control.input.controlGroups
+		if groups ~= nil and (groups.n or #groups) == (held.n or #held) then
 			control.input.controlGroups = groups
 		end
 	end

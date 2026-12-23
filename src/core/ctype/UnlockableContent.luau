@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ctype/UnlockableContent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no icon generation.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: unlocked() is isUnlocked, as the field has the name; what is saved needs a host's Core.settings.
 
 -- Content that the tech tree can unlock and the core database shows.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
+-- What differs without a host:
 --   - Settings: with no Core.settings, which a host makes, unlock, quietUnlock and clearUnlock error where they would
 --     save what is unlocked, and unlocked starts false, as in Java.
---   - Logic ids: the database and logic. Stats
---     (the Stats instance, checkStats/computeStats and afterPatch's reset) are live.
 --   - Emoji: Fonts' maps hold nothing until a host loads them (Fonts.loadContentIcons, or loadContentIconsHeadless for a
 --     server), so before that emoji() is "", hasEmoji() false and emojiChar() 0, as Java's empty maps answer.
 local Core = require("../arc/Core")
@@ -136,9 +134,10 @@ function UnlockableContent.hasEmoji(self: UnlockableContent): boolean
 end
 
 function UnlockableContent.displayDescription(self: UnlockableContent): string
-	return if self.minfo.mod == nil or self:isPatchContent()
+	local mod = self.minfo.mod
+	return if mod == nil or self:isPatchContent()
 		then self.description
-		else self.description .. "\n" .. Core.bundle:format("mod.display", { self.minfo.mod.meta.displayName })
+		else `{self.description}\n{Core.bundle:format("mod.display", { mod.meta.displayName })}`
 end
 
 function UnlockableContent.afterPatch(self: UnlockableContent)
@@ -159,6 +158,9 @@ function UnlockableContent.computeStats(self: UnlockableContent): any
 	self:setStats()
 	return self.stats
 end
+
+-- Display any extra info after details.
+function UnlockableContent.displayExtra(_self: UnlockableContent, _table: any) end
 
 -- Generate any special icons for this content. Called synchronously. No regions are loaded at this point; grab pixmaps
 -- from the packer.

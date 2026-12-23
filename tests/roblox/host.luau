@@ -51,6 +51,8 @@ export type World = {
 	replicated: { [string]: any },
 	-- Instances that Lune lacks a part of (a TextBox has no events there): what makes the test's own, by class.
 	makers: { [string]: () -> any },
+	-- Roblox's task, as far as the test needs it.
+	task: any,
 	load: (path: string) -> any,
 }
 
@@ -61,6 +63,7 @@ function host.new(): World
 	world.workspace = {}
 	world.contents = {}
 	world.makers = {}
+	world.task = { wait = function() end }
 	world.replicated = {}
 	local objects = 0
 	world.services = {
@@ -89,6 +92,7 @@ function host.new(): World
 				end,
 			},
 			workspace = world.workspace,
+			task = world.task,
 			print = function() end,
 			warn = function(...: any)
 				table.insert(world.warnings, table.concat({ ... } :: { any }, " "))

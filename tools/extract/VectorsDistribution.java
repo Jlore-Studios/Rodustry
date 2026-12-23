@@ -2085,6 +2085,163 @@ public class VectorsDistribution{
         return out;
     }
 
+    /** MirrorFilter's guide over previews of many shapes, and the rectangle a preview's map takes. */
+    static List<String> mirrorGuides() throws Exception{
+        List<String> out = new ArrayList<>();
+        java.util.Random rand = new java.util.Random(12);
+        View.show(true, null);
+        for(int i = 0; i < 48; i++){
+            mindustry.maps.filters.MirrorFilter filter = new mindustry.maps.filters.MirrorFilter();
+            filter.angle = i < 25 ? i * 15 : rand.nextInt(361);
+            filter.axisX = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
+            filter.axisY = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
+            arc.scene.style.BaseDrawable drawable = new arc.scene.style.BaseDrawable();
+            drawable.setMinWidth(40 + rand.nextInt(400));
+            drawable.setMinHeight(40 + rand.nextInt(400));
+            arc.scene.ui.Image image = new arc.scene.ui.Image(drawable);
+            float x = rand.nextInt(90) * 0.5f, y = rand.nextInt(90) * 0.5f, w = i % 11 == 10 ? 0f : 100 + rand.nextInt(500), h = 100 + rand.nextInt(500);
+            image.x = x;
+            image.y = y;
+            image.setSize(w, h);
+            arc.math.geom.Rect rect = new arc.math.geom.Rect();
+            mindustry.maps.filters.MirrorFilter.getDrawRect(image, rect);
+            String drawn = View.drawn(() -> filter.draw(image));
+            out.add("{\"angle\": " + filter.angle + ", \"axis\": [" + bits(filter.axisX) + ", " + bits(filter.axisY) + "], \"min\": [" + bits(drawable.getMinWidth()) + ", " + bits(drawable.getMinHeight())
+                + "], \"image\": [" + bits(x) + ", " + bits(y) + ", " + bits(w) + ", " + bits(h) + "], \"rect\": [" + bits(rect.x) + ", " + bits(rect.y) + ", " + bits(rect.width) + ", " + bits(rect.height)
+                + "], \"drawn\": " + drawn + "}");
+        }
+        View.show(false, null);
+        return out;
+    }
+
+    /** What MapPreviewLoader's listeners make of three rules, as a client, a host and alone. Only its listeners hear it. */
+    static List<String> previewGuards() throws Exception{
+        List<String> out = new ArrayList<>();
+        arc.struct.ObjectMap<Object, Object> events = Reflect.get(arc.Events.class, "events");
+        arc.struct.ObjectMap<Object, Object> kept = events.copy();
+        events.clear();
+        java.util.Random rand = new java.util.Random(8);
+        boolean[] joined = {false};
+        mindustry.net.Net known = net;
+        net = new mindustry.net.Net(null){
+            @Override public boolean client(){ return joined[0]; }
+        };
+        String[] names = {"check", "load", "reset", "update", "fog", "schematicsAllowed", "staticFog", "client"};
+        int[] often = {0, 1, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 1, 0, 0, 3};
+        StringJoiner ops = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < 1200; i++){
+            // Set up, and updated before any map has loaded.
+            int kind = i == 0 ? 0 : i == 1 ? -1 : i == 2 ? 6 : i == 3 ? 3 : often[rand.nextInt(often.length)];
+            boolean value = i != 2 && rand.nextBoolean();
+            if(kind == -1) mindustry.maps.MapPreviewLoader.setupLoaders();
+            else if(kind == 0) mindustry.maps.MapPreviewLoader.checkPreviews();
+            else if(kind == 1) arc.Events.fire(new mindustry.game.EventType.WorldLoadEvent());
+            else if(kind == 2) arc.Events.fire(new mindustry.game.EventType.ResetEvent());
+            else if(kind == 3) arc.Events.fire(mindustry.game.EventType.Trigger.update);
+            else if(kind == 7){
+                joined[0] = rand.nextInt(4) != 0;
+            }else Rules.class.getField(names[kind]).set(state.rules, value);
+            ops.add("[" + quote(kind == -1 ? "setup" : names[kind]) + ", " + (kind == 7 ? net.client() : value) + ", " + state.rules.fog + ", " + state.rules.schematicsAllowed + ", " + state.rules.staticFog + "]");
+        }
+        out.add(ops.toString());
+        net = known;
+        state.rules = new Rules();
+        events.clear();
+        events.putAll(kept);
+        return out;
+    }
+
+    /** A base among cliffs, water and ruins, attacked over and over. */
+    static String attacked(String name, long seed, int size, int spawns, boolean core, boolean enemyCore, float... fractions) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start(name, size, size);
+        int home = size / 2;
+        for(int i = 0; i < size * size / 5; i++){
+            int x = rand.nextInt(size), y = rand.nextInt(size), kind = rand.nextInt(10);
+            if(Math.abs(x - home) < 4 && Math.abs(y - home) < 4) continue;
+            if(kind < 5) s.terrain(x, y, "block", "stone-wall");
+            else if(kind < 6) s.terrain(x, y, "block", "boulder");
+            else if(kind < 8) s.terrain(x, y, "floor", "shallow-water");
+            else if(kind < 9) s.terrain(x, y, "floor", "deep-water");
+            else s.terrain(x, y, "floor", "space");
+        }
+        if(core) s.place("core-shard", home, home, 0);
+        String[] blocks = {"copper-wall", "copper-wall", "titanium-wall-large", "conveyor", "conveyor", "router", "container", "thorium-wall", "vault", "junction"};
+        for(int i = 0; i < size * size / 6; i++){
+            Block block = block(blocks[rand.nextInt(blocks.length)]);
+            int x = 2 + rand.nextInt(size - 4), y = 2 + rand.nextInt(size - 4), rotation = rand.nextInt(4), of = rand.nextInt(12);
+            boolean free = true;
+            for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
+                Tile tile = world.tile(x + dx + block.sizeOffset, y + dy + block.sizeOffset);
+                free &= tile.block() == mindustry.content.Blocks.air && !tile.floor().isDeep();
+            }
+            if(!free) continue;
+            s.place(block.name, x, y, block.rotate ? rotation : 0, of == 0 ? Team.derelict : of == 1 ? Team.crux : Team.sharded);
+            if(rand.nextInt(3) == 0) s.health(x, y, world.build(x, y).health * (rand.nextInt(64) + 1) / 64f);
+        }
+        for(int i = 0; i < spawns; i++){
+            int x = rand.nextInt(size), y = i % 2 == 0 ? 0 : size - 1;
+            s.terrain(x, y, "overlay", "spawn");
+        }
+        if(enemyCore){
+            for(int x = 1; x <= 3; x++) for(int y = 1; y <= 3; y++) if(world.tile(x, y).build != null) s.remove(world.tile(x, y).build.tile.x, world.tile(x, y).build.tile.y);
+            s.place("core-shard", 2, 2, 0, Team.crux);
+        }
+        for(float fraction : fractions) s.sectorDamage(fraction);
+        return s.end();
+    }
+
+    /** A base against the edges of a map that isn't square, of any health, rebuilt where it fell and attacked again. */
+    static String besieged(String name, long seed, int w, int h, float... fractions) throws Exception{
+        java.util.Random rand = new java.util.Random(seed);
+        Scenario s = start(name, w, h);
+        boolean left = rand.nextBoolean(), low = rand.nextBoolean();
+        s.place("core-shard", left ? 1 : w - 2, low ? 1 : h - 2, 0);
+        for(int i = 0; i < w * h / 12; i++){
+            int x = rand.nextInt(w), y = rand.nextInt(h);
+            boolean wet = rand.nextInt(3) == 0;
+            if(world.build(x, y) == null) s.terrain(x, y, wet ? "floor" : "block", wet ? "shallow-water" : "stone-wall");
+        }
+        String[] blocks = {"copper-wall", "copper-wall", "copper-wall", "titanium-wall", "router", "conveyor", "copper-wall-large"};
+        for(int i = 0; i < w * h / 3; i++) wall(s, rand, blocks[rand.nextInt(blocks.length)], w, h);
+        for(int i = 0; i < 1 + seed % 3; i++) s.terrain(left ? w - 1 - i : i, low ? h - 1 : 0, "overlay", "spawn");
+        for(float fraction : fractions){
+            s.sectorDamage(fraction);
+            List<mindustry.game.Teams.BlockPlan> plans = new ArrayList<>();
+            for(mindustry.game.Teams.BlockPlan plan : state.rules.defaultTeam.data().plans) plans.add(plan);
+            for(int i = 0; i < plans.size(); i += 2){
+                if(world.build(plans.get(i).x, plans.get(i).y) == null && plans.get(i).block.size == 1) s.place(plans.get(i).block.name, plans.get(i).x, plans.get(i).y, plans.get(i).rotation);
+            }
+        }
+        return s.end();
+    }
+
+    static void wall(Scenario s, java.util.Random rand, String name, int w, int h) throws Exception{
+        Block block = block(name);
+        int x = rand.nextInt(w - block.size + 1), y = rand.nextInt(h - block.size + 1);
+        for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
+            if(world.tile(x + dx, y + dy).block() != mindustry.content.Blocks.air) return;
+        }
+        s.place(name, x, y, 0);
+        if(rand.nextInt(4) != 0) s.health(x, y, world.build(x, y).health * (0.02f + rand.nextFloat()));
+    }
+
+    static List<String> sectorDamage() throws Exception{
+        List<String> out = new ArrayList<>();
+        out.add(attacked("a base with one spawn", 1, 26, 1, true, false, 0.05f, 0.1f, 0.15f, 0.3f, 0.6f));
+        out.add(attacked("a base with three spawns", 2, 32, 3, true, false, 0.02f, 0.2f, 0.2f, 0.4f, 1f));
+        out.add(attacked("a base by an enemy core", 3, 30, 0, true, true, 0.01f, 0.12f, 0.16f, 0.5f, 0.9995f));
+        out.add(attacked("a base by a core and spawns", 4, 34, 2, true, true, 0.35f, 0.8f, 2f));
+        out.add(attacked("a base with no way in", 5, 28, 0, true, false, 0.1f, 0.9f, 1f));
+        out.add(attacked("walls without a core", 6, 28, 2, false, false, 0.1f, 0.5f, 1f));
+        for(int seed = 0; seed < 6; seed++) out.add(attacked("a base at random " + seed, 70 + seed, 24 + seed * 3, 1 + seed % 3, true, seed % 2 == 1, 0.04f + seed * 0.03f, 0.1f + seed * 0.1f, 0.05f, 0.95f));
+        for(int seed = 0; seed < 8; seed++){
+            float f = 0.03f + seed * 0.043f;
+            out.add(besieged("a base at the edge " + seed, 90 + seed, 12 + seed % 3 * 7, 26 - seed % 4 * 5, f, 0.16f + f, f * 0.7f, 0.3f + f, seed % 2 == 0 ? 0.998f : 1f));
+        }
+        return out;
+    }
+
     static final String[] mixedItems = {"copper", "lead", "sand", "coal", "titanium"};
 
     /** Blocks of a palette thrown together, which run while they are set, filled, boosted, switched off and torn down. */
@@ -2501,162 +2658,6 @@ public class VectorsDistribution{
         s.cores(Team.sharded.id, cores);
         s.reread();
         return s.end();
-    }
-
-    /** MirrorFilter's guide over previews of many shapes, and the rectangle a preview's map takes. */
-    static List<String> mirrorGuides() throws Exception{
-        List<String> out = new ArrayList<>();
-        java.util.Random rand = new java.util.Random(12);
-        View.show(true, null);
-        for(int i = 0; i < 48; i++){
-            mindustry.maps.filters.MirrorFilter filter = new mindustry.maps.filters.MirrorFilter();
-            filter.angle = i < 25 ? i * 15 : rand.nextInt(361);
-            filter.axisX = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
-            filter.axisY = i % 5 == 0 ? 0.5f : rand.nextFloat() * 1.4f - 0.2f;
-            arc.scene.style.BaseDrawable drawable = new arc.scene.style.BaseDrawable();
-            drawable.setMinWidth(40 + rand.nextInt(400));
-            drawable.setMinHeight(40 + rand.nextInt(400));
-            arc.scene.ui.Image image = new arc.scene.ui.Image(drawable);
-            float x = rand.nextInt(90) * 0.5f, y = rand.nextInt(90) * 0.5f, w = i % 11 == 10 ? 0f : 100 + rand.nextInt(500), h = 100 + rand.nextInt(500);
-            image.x = x;
-            image.y = y;
-            image.setSize(w, h);
-            arc.math.geom.Rect rect = new arc.math.geom.Rect();
-            mindustry.maps.filters.MirrorFilter.getDrawRect(image, rect);
-            String drawn = View.drawn(() -> filter.draw(image));
-            out.add("{\"angle\": " + filter.angle + ", \"axis\": [" + bits(filter.axisX) + ", " + bits(filter.axisY) + "], \"min\": [" + bits(drawable.getMinWidth()) + ", " + bits(drawable.getMinHeight())
-                + "], \"image\": [" + bits(x) + ", " + bits(y) + ", " + bits(w) + ", " + bits(h) + "], \"rect\": [" + bits(rect.x) + ", " + bits(rect.y) + ", " + bits(rect.width) + ", " + bits(rect.height)
-                + "], \"drawn\": " + drawn + "}");
-        }
-        View.show(false, null);
-        return out;
-    }
-
-    /** What MapPreviewLoader's listeners make of three rules, as a client, a host and alone. Only its listeners hear it. */
-    static List<String> previewGuards() throws Exception{
-        List<String> out = new ArrayList<>();
-        arc.struct.ObjectMap<Object, Object> events = Reflect.get(arc.Events.class, "events");
-        arc.struct.ObjectMap<Object, Object> kept = events.copy();
-        events.clear();
-        java.util.Random rand = new java.util.Random(8);
-        boolean[] joined = {false};
-        mindustry.net.Net known = net;
-        net = new mindustry.net.Net(null){
-            @Override public boolean client(){ return joined[0]; }
-        };
-        String[] names = {"check", "load", "reset", "update", "fog", "schematicsAllowed", "staticFog", "client"};
-        int[] often = {0, 1, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 1, 0, 0, 3};
-        StringJoiner ops = new StringJoiner(", ", "[", "]");
-        for(int i = 0; i < 1200; i++){
-            int kind = i == 0 ? 0 : i == 1 ? -1 : often[rand.nextInt(often.length)];
-            boolean value = rand.nextBoolean();
-            if(kind == -1) mindustry.maps.MapPreviewLoader.setupLoaders();
-            else if(kind == 0) mindustry.maps.MapPreviewLoader.checkPreviews();
-            else if(kind == 1) arc.Events.fire(new mindustry.game.EventType.WorldLoadEvent());
-            else if(kind == 2) arc.Events.fire(new mindustry.game.EventType.ResetEvent());
-            else if(kind == 3) arc.Events.fire(mindustry.game.EventType.Trigger.update);
-            else if(kind == 7){
-                joined[0] = rand.nextInt(4) != 0;
-            }else Rules.class.getField(names[kind]).set(state.rules, value);
-            ops.add("[" + quote(kind == -1 ? "setup" : names[kind]) + ", " + (kind == 7 ? net.client() : value) + ", " + state.rules.fog + ", " + state.rules.schematicsAllowed + ", " + state.rules.staticFog + "]");
-        }
-        out.add(ops.toString());
-        net = known;
-        state.rules = new Rules();
-        events.clear();
-        events.putAll(kept);
-        return out;
-    }
-
-    /** A base among cliffs, water and ruins, attacked over and over. */
-    static String attacked(String name, long seed, int size, int spawns, boolean core, boolean enemyCore, float... fractions) throws Exception{
-        java.util.Random rand = new java.util.Random(seed);
-        Scenario s = start(name, size, size);
-        int home = size / 2;
-        for(int i = 0; i < size * size / 5; i++){
-            int x = rand.nextInt(size), y = rand.nextInt(size), kind = rand.nextInt(10);
-            if(Math.abs(x - home) < 4 && Math.abs(y - home) < 4) continue;
-            if(kind < 5) s.terrain(x, y, "block", "stone-wall");
-            else if(kind < 6) s.terrain(x, y, "block", "boulder");
-            else if(kind < 8) s.terrain(x, y, "floor", "shallow-water");
-            else if(kind < 9) s.terrain(x, y, "floor", "deep-water");
-            else s.terrain(x, y, "floor", "space");
-        }
-        if(core) s.place("core-shard", home, home, 0);
-        String[] blocks = {"copper-wall", "copper-wall", "titanium-wall-large", "conveyor", "conveyor", "router", "container", "thorium-wall", "vault", "junction"};
-        for(int i = 0; i < size * size / 6; i++){
-            Block block = block(blocks[rand.nextInt(blocks.length)]);
-            int x = 2 + rand.nextInt(size - 4), y = 2 + rand.nextInt(size - 4), rotation = rand.nextInt(4), of = rand.nextInt(12);
-            boolean free = true;
-            for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
-                Tile tile = world.tile(x + dx + block.sizeOffset, y + dy + block.sizeOffset);
-                free &= tile.block() == mindustry.content.Blocks.air && !tile.floor().isDeep();
-            }
-            if(!free) continue;
-            s.place(block.name, x, y, block.rotate ? rotation : 0, of == 0 ? Team.derelict : of == 1 ? Team.crux : Team.sharded);
-            if(rand.nextInt(3) == 0) s.health(x, y, world.build(x, y).health * (rand.nextInt(64) + 1) / 64f);
-        }
-        for(int i = 0; i < spawns; i++){
-            int x = rand.nextInt(size), y = i % 2 == 0 ? 0 : size - 1;
-            s.terrain(x, y, "overlay", "spawn");
-        }
-        if(enemyCore){
-            for(int x = 1; x <= 3; x++) for(int y = 1; y <= 3; y++) if(world.tile(x, y).build != null) s.remove(world.tile(x, y).build.tile.x, world.tile(x, y).build.tile.y);
-            s.place("core-shard", 2, 2, 0, Team.crux);
-        }
-        for(float fraction : fractions) s.sectorDamage(fraction);
-        return s.end();
-    }
-
-    /** A base against the edges of a map that isn't square, of any health, rebuilt where it fell and attacked again. */
-    static String besieged(String name, long seed, int w, int h, float... fractions) throws Exception{
-        java.util.Random rand = new java.util.Random(seed);
-        Scenario s = start(name, w, h);
-        boolean left = rand.nextBoolean(), low = rand.nextBoolean();
-        s.place("core-shard", left ? 1 : w - 2, low ? 1 : h - 2, 0);
-        for(int i = 0; i < w * h / 12; i++){
-            int x = rand.nextInt(w), y = rand.nextInt(h);
-            boolean wet = rand.nextInt(3) == 0;
-            if(world.build(x, y) == null) s.terrain(x, y, wet ? "floor" : "block", wet ? "shallow-water" : "stone-wall");
-        }
-        String[] blocks = {"copper-wall", "copper-wall", "copper-wall", "titanium-wall", "router", "conveyor", "copper-wall-large"};
-        for(int i = 0; i < w * h / 3; i++) wall(s, rand, blocks[rand.nextInt(blocks.length)], w, h);
-        for(int i = 0; i < 1 + seed % 3; i++) s.terrain(left ? w - 1 - i : i, low ? h - 1 : 0, "overlay", "spawn");
-        for(float fraction : fractions){
-            s.sectorDamage(fraction);
-            List<mindustry.game.Teams.BlockPlan> plans = new ArrayList<>();
-            for(mindustry.game.Teams.BlockPlan plan : state.rules.defaultTeam.data().plans) plans.add(plan);
-            for(int i = 0; i < plans.size(); i += 2){
-                if(world.build(plans.get(i).x, plans.get(i).y) == null && plans.get(i).block.size == 1) s.place(plans.get(i).block.name, plans.get(i).x, plans.get(i).y, plans.get(i).rotation);
-            }
-        }
-        return s.end();
-    }
-
-    static void wall(Scenario s, java.util.Random rand, String name, int w, int h) throws Exception{
-        Block block = block(name);
-        int x = rand.nextInt(w - block.size + 1), y = rand.nextInt(h - block.size + 1);
-        for(int dx = 0; dx < block.size; dx++) for(int dy = 0; dy < block.size; dy++){
-            if(world.tile(x + dx, y + dy).block() != mindustry.content.Blocks.air) return;
-        }
-        s.place(name, x, y, 0);
-        if(rand.nextInt(4) != 0) s.health(x, y, world.build(x, y).health * (0.02f + rand.nextFloat()));
-    }
-
-    static List<String> sectorDamage() throws Exception{
-        List<String> out = new ArrayList<>();
-        out.add(attacked("a base with one spawn", 1, 26, 1, true, false, 0.05f, 0.1f, 0.15f, 0.3f, 0.6f));
-        out.add(attacked("a base with three spawns", 2, 32, 3, true, false, 0.02f, 0.2f, 0.2f, 0.4f, 1f));
-        out.add(attacked("a base by an enemy core", 3, 30, 0, true, true, 0.01f, 0.12f, 0.16f, 0.5f, 0.9995f));
-        out.add(attacked("a base by a core and spawns", 4, 34, 2, true, true, 0.35f, 0.8f, 2f));
-        out.add(attacked("a base with no way in", 5, 28, 0, true, false, 0.1f, 0.9f, 1f));
-        out.add(attacked("walls without a core", 6, 28, 2, false, false, 0.1f, 0.5f, 1f));
-        for(int seed = 0; seed < 6; seed++) out.add(attacked("a base at random " + seed, 70 + seed, 24 + seed * 3, 1 + seed % 3, true, seed % 2 == 1, 0.04f + seed * 0.03f, 0.1f + seed * 0.1f, 0.05f, 0.95f));
-        for(int seed = 0; seed < 8; seed++){
-            float f = 0.03f + seed * 0.043f;
-            out.add(besieged("a base at the edge " + seed, 90 + seed, 12 + seed % 3 * 7, 26 - seed % 4 * 5, f, 0.16f + f, f * 0.7f, 0.3f + f, seed % 2 == 0 ? 0.998f : 1f));
-        }
-        return out;
     }
 
     static List<String> storage() throws Exception{
