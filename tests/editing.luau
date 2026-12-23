@@ -2,12 +2,16 @@
 -- Rodustry: original file (GPL-3.0).
 -- For the map editor's specs: a game to edit in, as tools/extract/VectorsUi.java makes one, whose renderer notes what it
 -- is told, and the map as the text that recorder hashes.
+local Core = require("../src/core/arc/Core") :: any
+local DrawList = require("../src/view/DrawList")
 local EditorTool = require("../src/core/editor/EditorTool")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local Num = require("../src/core/java/Num")
 local Point2 = require("../src/core/arc/math/geom/Point2")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Texture = require("../src/core/arc/graphics/Texture")
+local TextureAtlas = require("../src/core/arc/graphics/g2d/TextureAtlas")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
 local latest = require("./latest")
@@ -87,20 +91,36 @@ local renderer: any = {
 }
 
 local content: any = nil
+-- As VectorsUi's: a block's icon is 32 units across for each tile of its size, and the border 32.
+local atlas: any = nil
 
--- Runs fn with content, an empty world and a renderer that notes what it is told, in the menu, as the editor runs.
-function editing.within(fn: () -> ())
+local function region(name: string, size: number): any
+	return atlas:addRegion(name, Texture.new(name, size, size), 0, 0, size, size)
+end
+
+-- Runs fn with content, an empty world and a renderer that notes what it is told, in the menu, as the editor runs. What
+-- draws is made here too, unless the caller says it has its own (Core.atlas and Core.batch).
+function editing.within(fn: () -> (), drawing: boolean?)
 	-- Made once for all the maps, unless another spec has made its own since.
 	if Vars.content ~= content or not latest(content) then
 		Vars.init()
 		content = Vars.content
 		content:createBaseContent()
 		content:init()
+		atlas = TextureAtlas.new()
+		region("block-border", 32)
+		for _, block in content:blocks() do
+			block.fullIcon = region("icon-" .. block.name, block.size * 32)
+		end
 	end
 	for _, name in { "colored-floor", "colored-wall" } do
 		content:block(name).lastConfig = -1
 	end
 	local world, headless, maxRange = Vars.world, Vars.headless, PowerNode.maxRange
+	local lastAtlas, lastBatch = Core.atlas, Core.batch
+	if not drawing then
+		Core.atlas, Core.batch = atlas, DrawList.new()
+	end
 	Vars.world = World.new()
 	Vars.headless = false
 	Vars.renderer = renderer
@@ -113,6 +133,7 @@ function editing.within(fn: () -> ())
 	local ok, err = pcall(fn)
 	Groups.clear()
 	Vars.world, Vars.headless, Vars.renderer, Vars.editor = world, headless, nil, nil
+	Core.atlas, Core.batch = lastAtlas, lastBatch
 	PowerNode.maxRange = maxRange
 	for _, tool in EditorTool.all do
 		tool.mode = -1
