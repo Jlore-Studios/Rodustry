@@ -40,7 +40,7 @@ lane has the tech trees, `SectorPresets`, and `Planet`'s and `Sector`'s settings
   42.6 ms to 31.4.
 - **Slice 9, `lane/maps-10-hot-paths`** (M17): the hash maps place an int key in a seventh of the time, a quadtree's query
   compares its children's shared edges once, `fill` adds in place, and `Mathf`'s lerps, `Vec2.rotate`, `Angles`, `Weapon`,
-  `EntityCollisions` and `HitboxComp` do small steps in place. 6 to 10% off a tick in each world.
+  `EntityCollisions` and `HitboxComp` do small steps in place. 10% off a tick of the large map, 7% off a hex round's, 6% off tower defense's.
 
 ## Next
 
