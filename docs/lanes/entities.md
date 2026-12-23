@@ -44,15 +44,16 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - `NetServer.spec` keeps `tests/players.luau`'s stand-in: a real Player is among the entities a server syncs, and that
     spec counts which it sends.
 
+- **Slice 7, `lane/entities-07-gaps`:** `unitruns.gaps()`, over Java's `gaps()`: what faults put in the unit comps on
+  purpose showed no run reached. With it, `BulletType.create`'s bullet that is a unit (the bullets lane's file; only units
+  were missing), which the parity worlds `ai-follow` and `turret-scathe` needed, and `Units.notifyUnitSpawn` on a server.
+
 ## Next
 
-1. A snapshot of the player's own unit (`syncLocal`) held to Java.
-2. What the mutation check of the unit comps showed isn't covered: a tank crushing
-   fragile blocks, a legged unit's explosion size, a carried unit put down beside a wall, `shootOnDeath` weapons that
-   have fired, a carrier's limit for a payload in `canPickupPayload`.
-3. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
+1. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
+2. Text over players and in labels (`PlayerComp.drawName`, `WorldLabelComp.drawAt`), once `Fonts` is ported.
 
 Things to know:
 

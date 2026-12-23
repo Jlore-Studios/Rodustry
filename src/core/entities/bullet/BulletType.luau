@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but drawing, sounds and bullets that are units; create's overloads are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but drawing and sounds; create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -20,8 +20,7 @@
 --     Blocks.sorts.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": load, every draw method and a client's trail
--- (rendering), a client's sounds, a bullet that is a unit (spawnUnit, which needs MissileAI), and what heals or burns the
--- buildings around a hit, until Vars has the block indexer.
+-- (rendering), a client's sounds, and what heals or burns the buildings around a hit, until Vars has the block indexer.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Content = require("../../ctype/Content")
@@ -50,6 +49,7 @@ local Units = require("../Units")
 local UnitSorts = require("../UnitSorts")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
+local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
 local is = EntityProcess.is
@@ -64,6 +64,13 @@ local function notPorted(what: string): never
 end
 
 -- What needs this module to load, required on first use.
+local missileAI = lazy(function(): any
+	return (require :: any)("../../ai/types/MissileAI")
+end)
+local controlBlock = lazy(function(): any
+	return (require :: any)("../../world/blocks/ControlBlock")
+end)
+
 local bulletClassModule: any = nil
 local function bulletClass(): any
 	if bulletClassModule == nil then
@@ -1126,7 +1133,27 @@ function BulletType.createFull(
 	if self.spawnUnit ~= nil then
 		--don't spawn units clientside!
 		if not Vars.net:client() then
-			return notPorted("a bullet that is a unit")
+			local spawnUnit = self.spawnUnit
+			local spawned = spawnUnit:create(team)
+			spawned:set(x, y)
+			spawned.rotation = angle
+			--immediately spawn at top speed, since it was launched
+			if spawnUnit.missileAccelTime <= 0 then
+				spawned.vel:trns(angle, spawnUnit.speed)
+			end
+			--assign unit owner
+			local ai = spawned.controller
+			if missileAI().instanceOf(ai) then
+				if is(shooter, "UnitComp") then
+					ai.shooter = shooter
+				end
+
+				if shooter ~= nil and (shooter :: any)[controlBlock()] == true then
+					ai.shooter = (shooter :: any):unit()
+				end
+			end
+			spawned:add()
+			Units.notifyUnitSpawn(spawned)
 		end
 		--Since bullet init is never called, handle killing shooter here
 		if self.killShooter and is(owner, "HealthComp") and not (owner :: any).dead then

@@ -248,10 +248,7 @@ return {
 		assert.errors(function()
 			b:updateTrail({})
 		end, "not yet ported (Trail)")
-		b.spawnUnit = {}
-		assert.errors(function()
-			b:create(nil, nil, 0, 0, 0)
-		end, "not yet ported (a bullet that is a unit)")
+		-- a bullet that is a unit: tests/unitruns.luau's gaps, and parity's turret-scathe
 	end,
 
 	["what a bullet does to buildings and shields is its damage by the type's multipliers"] = function()
