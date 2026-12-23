@@ -37,6 +37,11 @@ function CampaignContent.isKey(key: string): boolean
 	return false
 end
 
+-- Whether it is a sector's info.
+function CampaignContent.isInfo(key: string): boolean
+	return string.find(key, "%-s%-%d+%-info$") ~= nil
+end
+
 -- Calls run with all content that can be unlocked.
 function CampaignContent.unlockable(run: (content: any) -> ())
 	for _, kind in ContentType.all do

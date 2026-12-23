@@ -25,6 +25,8 @@ local TRIANGLE = 64
 
 -- Texture coordinates that span less than this, in images, span this.
 local NARROWEST = 1 / 1024
+-- No sprite is there.
+local NOWHERE = -math.huge
 
 -- The color of an image that isn't there, so that it is seen to be missing.
 local MISSING = Color3.new(1, 0, 1)
@@ -55,8 +57,17 @@ type ScreenSprite = {
 	cutBottom: number,
 	cutRight: number,
 	cutTop: number,
-	-- Whether it is to be placed again when the frame ends.
+	-- Whether it is to be placed again when the frame ends, and whether the part of its image may be another.
 	moved: boolean,
+	redrawn: boolean,
+	-- What Roblox was told of the object: whether it is seen, its ZIndex, its turn, and its place and its size in pixels.
+	seen: boolean,
+	level: number,
+	turned: number,
+	left: number,
+	top: number,
+	wide: number,
+	tall: number,
 }
 
 export type ScreenBackend = typeof(setmetatable(
@@ -191,6 +202,14 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		cutRight = 0,
 		cutTop = 0,
 		moved = false,
+		redrawn = true,
+		seen = false,
+		level = -1,
+		turned = 0,
+		left = NOWHERE,
+		top = NOWHERE,
+		wide = NOWHERE,
+		tall = NOWHERE,
 	}
 	if look.scene ~= nil then
 		sprite.object = look.scene
@@ -265,7 +284,7 @@ function ScreenBackend.setPart(self: ScreenBackend, sprite: ScreenSprite, u: num
 end
 
 function ScreenBackend.setFlip(self: ScreenBackend, sprite: ScreenSprite, flipX: boolean, flipY: boolean)
-	sprite.flipX, sprite.flipY = flipX, flipY
+	sprite.flipX, sprite.flipY, sprite.redrawn = flipX, flipY, true
 	change(self, sprite)
 end
 
@@ -278,6 +297,7 @@ function ScreenBackend.setCut(
 	top: number
 )
 	sprite.cutLeft, sprite.cutBottom, sprite.cutRight, sprite.cutTop = left, bottom, right, top
+	sprite.redrawn = true
 	change(self, sprite)
 end
 
@@ -411,6 +431,18 @@ local function tile(sprite: ScreenSprite, left: number, top: number)
 	image.TileSize = UDim2.fromScale(1 / columns, 1 / rows)
 end
 
+-- Tells an object where it is, from the left and down from the bottom edge, and how large, if that is news.
+local function lay(sprite: ScreenSprite, object: GuiObject, left: number, top: number, wide: number, tall: number)
+	if sprite.left ~= left or sprite.top ~= top then
+		sprite.left, sprite.top = left, top
+		object.Position = UDim2.new(0, left, 1, top)
+	end
+	if sprite.wide ~= wide or sprite.tall ~= tall then
+		sprite.wide, sprite.tall = wide, tall
+		object.Size = UDim2.fromOffset(wide, tall)
+	end
+end
+
 local function place(self: ScreenBackend, sprite: ScreenSprite)
 	local object, width, height = sprite.object, sprite.width, sprite.height
 	local bottomCut, topCut = sprite.cutBottom, sprite.cutTop
@@ -440,10 +472,14 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		topCut = math.clamp((topCut * height - above) / width, 0, 0.999)
 		height = width
 	end
-	region(sprite, sprite.image, bottomCut, topCut)
-	region(sprite, sprite.shade, bottomCut, topCut)
-	for _, side in ipairs(sprite.rim or NONE) do
-		region(sprite, side, bottomCut, topCut)
+	-- An icon's part goes by its size too.
+	if sprite.redrawn or sprite.look.kind == "glyph" then
+		sprite.redrawn = false
+		region(sprite, sprite.image, bottomCut, topCut)
+		region(sprite, sprite.shade, bottomCut, topCut)
+		for _, side in ipairs(sprite.rim or NONE) do
+			region(sprite, side, bottomCut, topCut)
+		end
 	end
 	-- Down from the bottom edge.
 	local x, y = sprite.x, -sprite.y
@@ -453,13 +489,18 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		end
 		-- It turns around its middle, clockwise.
 		local w, h = math.max(1, math.round(width)), math.max(1, math.round(height))
-		object.Size = UDim2.fromOffset(w, h)
-		object.Position = UDim2.new(0, math.round(x - w / 2), 1, math.round(y - h / 2) + down)
-		object.Rotation = -sprite.rotation
+		lay(sprite, object, math.round(x - w / 2), math.round(y - h / 2) + down, w, h)
+		if sprite.turned ~= sprite.rotation then
+			sprite.turned = sprite.rotation
+			object.Rotation = -sprite.rotation
+		end
 		tile(sprite, 0, 0)
 		return
 	end
-	object.Rotation = 0
+	if sprite.turned ~= 0 then
+		sprite.turned = 0
+		object.Rotation = 0
+	end
 	local left, top = math.round(x - width / 2), math.round(y - height / 2)
 	local right, bottom = math.round(x + width / 2), math.round(y + height / 2)
 	local cutLeft = math.round(x - width / 2 + sprite.cutLeft * width)
@@ -468,19 +509,19 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 	local cutBottom = math.round(y + height / 2 - bottomCut * height)
 	if letter ~= nil then
 		local frame = window(self, sprite)
-		object.Size = UDim2.fromOffset(right - left, bottom - top)
 		if frame ~= nil then
+			sprite.left, sprite.wide = NOWHERE, NOWHERE
+			object.Size = UDim2.fromOffset(right - left, bottom - top)
 			frame.Position = UDim2.new(0, cutLeft, 1, cutTop)
 			frame.Size = UDim2.fromOffset(cutRight - cutLeft, cutBottom - cutTop)
 			object.Position = UDim2.fromOffset(left - cutLeft, top - cutTop + down)
 		else
-			object.Position = UDim2.new(0, left, 1, top + down)
+			lay(sprite, object, left, top + down, right - left, bottom - top)
 		end
 		return
 	end
 	-- Something thinner than a pixel is still seen.
-	object.Position = UDim2.new(0, cutLeft, 1, cutTop + down)
-	object.Size = UDim2.fromOffset(math.max(1, cutRight - cutLeft), math.max(1, cutBottom - cutTop))
+	lay(sprite, object, cutLeft, cutTop + down, math.max(1, cutRight - cutLeft), math.max(1, cutBottom - cutTop))
 	tile(sprite, x - width / 2 - cutLeft, y - height / 2 - cutTop)
 end
 
@@ -489,9 +530,15 @@ function ScreenBackend.move(self: ScreenBackend, sprites: { ScreenSprite }, plac
 		local sprite, at = sprites[i], (i - 1) * 4
 		sprite.x, sprite.y = placements[at + 1], placements[at + 2]
 		sprite.rotation = placements[at + 4]
-		local shown = shownOf(sprite)
-		shown.ZIndex = placements[at + 3]
-		shown.Visible = true
+		local level = placements[at + 3]
+		if sprite.level ~= level then
+			sprite.level = level
+			shownOf(sprite).ZIndex = level
+		end
+		if not sprite.seen then
+			sprite.seen = true
+			shownOf(sprite).Visible = true
+		end
 		change(self, sprite)
 	end
 end
@@ -505,6 +552,7 @@ function ScreenBackend.finish(self: ScreenBackend)
 end
 
 function ScreenBackend.hide(_self: ScreenBackend, sprite: ScreenSprite)
+	sprite.seen = false
 	shownOf(sprite).Visible = false
 end
 

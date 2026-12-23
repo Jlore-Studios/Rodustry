@@ -814,6 +814,141 @@ local tests = {
 			assert.equal(#kept, 2)
 		end)
 	end,
+
+	["in a game, the interface has every other frame, and each while it is touched or moves"] = function()
+		local player = setup()
+		player.camera.ViewportSize = Vector2.new(800, 600)
+		run(player, function(app)
+			player.world.load("roblox/client/Interface").load()
+			local screen = player.world.load("roblox/client/Screen").new(player.assets, player.parent)
+			local menu = false
+			Vars.state = {
+				isMenu = function(): boolean
+					return menu
+				end,
+			}
+			local drawn: { { seconds: number, ticks: number } } = {}
+			app:addListener({
+				update = function()
+					-- The game's clock, as Time.update has it.
+					Time.delta = Core.graphics:getDeltaTime() * 60
+					local ticks = Time.delta
+					screen:turn(function()
+						table.insert(drawn, { seconds = Core.graphics:getDeltaTime(), ticks = Time.delta })
+					end)
+					assert.equal(Time.delta, ticks, "the game's frame is as long as it was")
+				end,
+			})
+			local function frames(count: number, seconds: number): number
+				table.clear(drawn)
+				for _ = 1, count do
+					app:frame(seconds)
+				end
+				return #drawn
+			end
+			-- To just after one of its frames: it would stand in the next.
+			local function fresh()
+				local count = 0
+				while count == 0 do
+					count = frames(1, 1 / 60)
+				end
+			end
+			-- Every other one at 60 a second, which hears of both.
+			fresh()
+			assert.equal(frames(60, 1 / 60), 30)
+			for _, one in drawn do
+				assert.near(one.seconds, 1 / 30, 1e-9)
+				assert.near(one.ticks, 2, 1e-9)
+			end
+			-- Every other one with fewer too, but each when it would stand for longer than a seventh of a second. 30 a second
+			-- at most.
+			fresh()
+			assert.equal(frames(30, 1 / 30), 15)
+			fresh()
+			assert.equal(frames(20, 1 / 20), 10)
+			for _, one in drawn do
+				assert.near(one.seconds, 1 / 10, 1e-9)
+				assert.near(one.ticks, 6, 1e-9)
+			end
+			fresh()
+			assert.equal(frames(30, 1 / 15), 15)
+			assert.equal(frames(10, 1 / 10), 10)
+			fresh()
+			assert.equal(frames(120, 1 / 120), 30)
+			-- Each while the menu is up.
+			menu = true
+			assert.equal(frames(60, 1 / 60), 60)
+			menu = false
+
+			-- A key, a click and a wheel are heard in the frame they come in.
+			local function heard(what: string, fire: () -> ())
+				fresh()
+				fire()
+				assert.equal(frames(1, 1 / 60), 1, what)
+			end
+			heard("a key", function()
+				player.uis.InputBegan:fire(event("Keyboard", "F7"), false)
+			end)
+			heard("its end", function()
+				player.uis.InputEnded:fire(event("Keyboard", "F7"), false)
+			end)
+			heard("a click", function()
+				player.uis.InputBegan:fire(event("MouseButton1"), false)
+			end)
+			player.uis.InputEnded:fire(event("MouseButton1"), false)
+			fresh()
+			assert.equal(frames(1, 1 / 60), 0)
+
+			-- And each frame while something in it has the finger, or is written in.
+			Core.scene.touchFocuses.size = 1
+			assert.equal(frames(10, 1 / 60), 10)
+			Core.scene.touchFocuses.size = 0
+			-- A list that was let go of may slide for a second.
+			assert.equal(frames(30, 1 / 60), 30)
+			frames(60, 1 / 60)
+			fresh()
+			assert.equal(frames(10, 1 / 60), 5)
+			local field = Element.new()
+			Core.scene:add(field)
+			Core.scene:setKeyboardFocus(field)
+			assert.equal(frames(10, 1 / 60), 10)
+			Core.scene:setKeyboardFocus(nil)
+			fresh()
+			assert.equal(frames(10, 1 / 60), 5)
+
+			-- And while something in it fades, if it is seen.
+			local action = {
+				setActor = function() end,
+			}
+			field.actionsField:add(action)
+			assert.equal(frames(10, 1 / 60), 10)
+			field.visibleField = false
+			fresh()
+			assert.equal(frames(10, 1 / 60), 5)
+			field.actionsField:clear()
+
+			-- And while the mouse moves over it, but not beside it.
+			local over = true
+			function Core.scene.hasMouse(): boolean
+				return over
+			end
+			local function mice(): number
+				local count = 0
+				for i = 1, 10 do
+					Core.input.mouseX = function(): number
+						return i
+					end
+					count += frames(1, 1 / 60)
+				end
+				Core.input.mouseX = nil
+				return count
+			end
+			assert.equal(mice(), 10)
+			over = false
+			fresh()
+			assert.equal(mice(), 5)
+		end)
+	end,
 }
 
 return keep({ Core, Vars, FileSystem, Soloud }, tests)
