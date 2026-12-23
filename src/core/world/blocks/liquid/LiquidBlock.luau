@@ -24,10 +24,6 @@ LiquidBlock.__index = LiquidBlock
 
 export type LiquidBlock = any
 
-local function notPorted(what: string): never
-	error(`LiquidBlock: not yet ported ({what})`, 3)
-end
-
 function LiquidBlock.construct(self: LiquidBlock, name: string)
 	Block.construct(self, name)
 	self.liquidRegion = nil
