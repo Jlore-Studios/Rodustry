@@ -1,29 +1,38 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/EntityComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: added and add/remove/isAdded; id and the rest wait for M9.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the comp as a mixin (docs/ENTITY_COMPONENTS.md).
 
--- The base component of every entity (docs/ENTITY_COMPONENTS.md): the added flag with add/remove/isAdded, and the
--- empty update hook the update loop calls (that loop is M9).
+-- The base component of every entity: its id, whether it is in the world, and empty hooks the others fill in.
 --
--- What it leaves out, and why:
--- - id (transient int = EntityGroup.nextId()): pooling and groups are M9, so there is no id yet.
--- - self()/as(): Luau methods take the entity first, so there is no such call.
--- - isLocal()/isRemote(): they read Vars.player and Unitc, which aren't ported.
--- - classId()/serialize(): @InternalImpl; Building's serialize is false and its save id (6) lives in the extraction.
--- - read/write/beforeWrite/afterRead/afterReadAll: every body is empty; Building's merged read/write chain them and
---   stay empty too (see Building.read/write).
+-- The translation: self() and as() cast in Java, so there is nothing to call. classId() and serialize() come from the
+-- definition (EntityProcess). `player == nil` is a server's, as it is upstream: nothing is local there.
+local EntityGroup = require("../EntityGroup")
+
 local EntityComp = {}
 
 export type Fields = {
 	added: boolean,
+	id: number,
 }
 
 EntityComp.fields = {
 	added = false,
-} :: Fields
+}
 
-local function notPorted(what: string): never
-	error(`EntityComp: not yet ported ({what})`, 3)
+EntityComp.component = {
+	name = "EntityComp",
+	fresh = { { name = "id", make = EntityGroup.nextId, primitive = true } },
+	priority = { read = 1 },
+	empty = { update = true, write = true, beforeWrite = true, afterRead = true, afterReadAll = true },
+}
+
+-- Vars, on first use: requiring it at load would run before the game state exists.
+local function vars(): any
+	return (require :: any)("../../Vars")
+end
+
+local function isUnit(entity: any): boolean
+	return entity.components ~= nil and entity.components.UnitComp == true
 end
 
 function EntityComp.isAdded(entity: any): boolean
@@ -40,12 +49,26 @@ function EntityComp.add(entity: any)
 	entity.added = true
 end
 
-function EntityComp.isLocal(_entity: any): boolean
-	return notPorted("Vars.player, Unitc")
+function EntityComp.isLocal(entity: any): boolean
+	local player = vars().player
+	return entity == player or (isUnit(entity) and entity.controller == player)
 end
 
-function EntityComp.isRemote(_entity: any): boolean
-	return notPorted("Unitc")
+function EntityComp.isRemote(entity: any): boolean
+	return isUnit(entity) and entity:isPlayer() and not entity:isLocal()
 end
+
+function EntityComp.read(entity: any, _read: any)
+	entity:afterRead()
+end
+
+function EntityComp.write(_entity: any, _write: any) end
+
+function EntityComp.beforeWrite(_entity: any) end
+
+function EntityComp.afterRead(_entity: any) end
+
+-- called after all entities have been read (useful for ID resolution)
+function EntityComp.afterReadAll(_entity: any) end
 
 return EntityComp

@@ -1,14 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/meta/Attribute.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: env() needs GameState's envAttrs.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: Vars is required on first use.
 
 -- A kind of environmental resource a floor has (heat, water, ...), each a shared instance with an id: Attribute.all
 -- holds them by id, from 1, and map by name.
---
--- Partial (port/status.json): env(), the sector's environmental value, errors "not yet ported" while GameState has no
--- envAttrs.
+-- GameState holds an Attributes, which reads this module, so env() requires Vars when it is called.
 local ObjectMap = require("../../arc/struct/ObjectMap")
-local Vars = require("../../Vars")
 
 local Attribute = {}
 Attribute.__index = Attribute
@@ -25,15 +22,11 @@ end
 
 -- The environmental value for this attribute.
 function Attribute.env(self: Attribute): number
-	local state = Vars.state :: any
+	local state = (require :: any)("../../Vars").state
 	if state == nil then
 		return 0
 	end
-	local envAttrs = state.envAttrs
-	if envAttrs == nil then
-		error("Attribute: not yet ported (GameState.envAttrs)", 2)
-	end
-	return envAttrs:get(self)
+	return state.envAttrs:get(self)
 end
 
 function Attribute.toString(self: Attribute): string

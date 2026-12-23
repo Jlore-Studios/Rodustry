@@ -1,0 +1,26 @@
+{
+  "about": "A poly builds a duo, a turned conveyor and a sorter with a config, then takes the duo down.",
+  "pending": "construction (world), units (units, ai)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 12, "y": 12}
+  ],
+  "cores": [
+    {"items": {"copper": 400, "lead": 400, "graphite": 100}}
+  ],
+  "units": [
+    {"type": "poly", "x": 16, "y": 16, "plans": [{"x": 18, "y": 18, "block": "duo"}, {"x": 19, "y": 18, "rotation": 1, "block": "conveyor"}, {"x": 20, "y": 18, "block": "sorter", "config": {"item": "lead"}}]}
+  ],
+  "actions": [
+    {"tick": 420, "do": "unit", "unit": 0, "plans": [{"x": 18, "y": 18, "breaking": true}]}
+  ],
+  "ticks": 660,
+  "sample": 30,
+  "metrics": ["cores", "builds", "unitList", "rand"],
+  "probe": {
+    "build1": ["progress", "buildCost", "current"],
+    "poly": ["plans().size", "updateBuilding"],
+    "sorter": ["sortItem"]
+  }
+}
