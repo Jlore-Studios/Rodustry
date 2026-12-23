@@ -1,17 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/net/NetworkIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no server list.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: writeString takes its default length written out.
 
--- What a server sends a player who joins, in Java's bytes: the assets of the map's data packs, then the world.
---
--- Not yet ported: writeServerData and readServerData, which are what a server answers a ping with. That is transport, and
--- isn't here.
+-- What a server sends, in Java's bytes: to a player who joins, the assets of the map's data packs, then the world; and to
+-- anyone who asks, what it is (writeServerData, in a ByteBuffer).
+local Administration = require("./Administration")
+local ByteBuffer = require("../java/ByteBuffer")
 local ContentType = require("../ctype/ContentType")
+local Core: any = require("../arc/Core")
 local DataAssetCache = require("../mod/DataAssetCache")
 local DataInputStream = require("../java/DataInputStream")
 local DataOutputStream = require("../java/DataOutputStream")
+local Gamemode: any = require("../game/Gamemode")
 local GlobalVars = require("../logic/GlobalVars")
 local Groups: any = require("../gen/Groups")
+local Host = require("./Host")
+local JavaString = require("../java/JavaString")
 local JsonIO = require("../io/JsonIO")
 local Map = require("../maps/Map")
 local MapLocales = require("../type/MapLocales")
@@ -25,6 +29,7 @@ local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time")
 local UnlockableContent = require("../ctype/UnlockableContent")
 local Vars: any = require("../Vars")
+local Version = require("../core/Version")
 local Writes = require("../arc/util/io/Writes")
 
 local NetworkIO = {}
@@ -196,6 +201,88 @@ function NetworkIO.packTexture(os: any, name: string, pngData: buffer)
 	stream:writeInt(buffer.len(pngData))
 	stream:write(pngData)
 	stream:close()
+end
+
+local function writeString(into: ByteBuffer.ByteBuffer, string: string, maxlen: number)
+	local bytes = JavaString.getBytes(string)
+	--todo truncating this way may lead to wierd encoding errors at the ends of strings...
+	if #bytes > maxlen then
+		bytes = bytes:sub(1, maxlen)
+	end
+
+	into:put(#bytes)
+	into:put(buffer.fromstring(bytes))
+end
+
+local function readString(from: ByteBuffer.ByteBuffer): string
+	local length = from:get() % 256
+	local bytes = buffer.create(length)
+	from:get(bytes)
+	return JavaString.fromBytes(buffer.tostring(bytes))
+end
+
+function NetworkIO.writeServerData(): ByteBuffer.ByteBuffer
+	local state, settings, Config = Vars.state, Core.settings, Administration.Config
+	local name = if Vars.headless then Config.serverName:string() else Vars.player.name
+	local description = if Vars.headless and Config.desc:string() ~= "off" then Config.desc:string() else ""
+	local map = state.map:name()
+
+	local out = ByteBuffer.allocate(500)
+
+	writeString(out, name, 100)
+	writeString(out, map, 64)
+
+	out:putInt(settings:getInt("totalPlayers", Groups.player:size()))
+	out:putInt(state.wave)
+	out:putInt(Version.build)
+	writeString(out, Version.type, 32)
+
+	out:put(state.rules:mode().ordinal)
+	out:putInt(Vars.netServer.admins:getPlayerLimit())
+
+	writeString(out, description, 100)
+	writeString(out, if state.rules.modeName == nil then "" else state.rules.modeName, 50)
+	out:putShort(settings:getInt("port", Vars.port))
+	return out
+end
+
+function NetworkIO.readServerData(ping: number, hostAddress: string?, from: ByteBuffer.ByteBuffer): Host.Host
+	local host = readString(from)
+	local map = readString(from)
+
+	local players = from:getInt()
+	local wave = from:getInt()
+	local version = from:getInt()
+	local vertype = readString(from)
+
+	local mode = from:get()
+	local all = Gamemode.all
+	if mode < 0 then
+		error(`ArrayIndexOutOfBoundsException: Index {mode} out of bounds for length {#all}`, 0)
+	end
+	local gamemode = all[(if mode < #all then mode else 0) + 1]
+	local limit = from:getInt()
+
+	local description = readString(from)
+	local modeName = readString(from)
+	local port = from:getShort()
+	local hostPort = if port ~= 0 then port else Vars.port
+
+	return Host.new(
+		ping,
+		host,
+		hostAddress,
+		hostPort,
+		map,
+		wave,
+		players,
+		version,
+		vertype,
+		gamemode,
+		limit,
+		description,
+		if modeName == "" then nil else modeName
+	)
 end
 
 return NetworkIO

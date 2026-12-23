@@ -14,6 +14,10 @@
 // "edits": what MapEditor makes of a map's file, or of its picture, in a game that isn't headless: [what is edited, the size,
 //   the tags, what the renderer is told, the player, the camera and the unit the player controls, the map createMap makes,
 //   and "written" of the world]
+// "servers": what a server says of itself: {the game's state: "headless", its name, "desc", "map", "total" and "port" (null
+//   where the settings have none), "wave", "build", "type", "mode" (applied to new rules), "limit", "modeName", and
+//   "players" in the game}, "bytes" up to the buffer's position, and "host", what a client reads of it: each of Host's fields
+// "answers": [an answer that is damaged, in hex, what a client reads of it or throws]
 // "cut": [seed, how many bytes of the world there are, what loading them throws]
 package rodustry;
 
@@ -48,7 +52,7 @@ public class VectorsSavesWorlds{
         if(out == null) throw new IllegalStateException("set RODUSTRY_OUT to the output folder");
         java.nio.file.Path dir = Paths.get(out, "vectors");
         java.nio.file.Files.createDirectories(dir);
-        inGame(() -> save(dir, "worlds", "{\n\"worlds\": " + worlds().trim() + ",\n\"edits\": " + edits().trim() + ",\n\"cut\": " + cut().trim() + "\n}\n"));
+        inGame(() -> save(dir, "worlds", "{\n\"worlds\": " + worlds().trim() + ",\n\"edits\": " + edits().trim() + ",\n\"cut\": " + cut().trim() + ",\n\"servers\": " + servers().trim() + ",\n\"answers\": " + answers().trim() + "\n}\n"));
     }
 
     static byte[] sent(Player player){
@@ -135,6 +139,106 @@ public class VectorsSavesWorlds{
             rows.add("[" + seed + ", " + Math.min(length, world.length) + ", " + thrown + "]");
             Vars.netClient = null;
             Vars.player = null;
+        }
+        return rows(rows);
+    }
+
+    static final String[] WORDS = {"", "Server", "a", "\u00e9t\u00e9 [accent]caf\u00e9[]", "\u6d4b\u8bd5\u670d\u52a1\u5668", "\ud83d\ude00!", "off", "0123456789"};
+    static final List<byte[]> answered = new ArrayList<>();
+
+    static String words(Rand r){
+        StringBuilder out = new StringBuilder();
+        for(int i = r.random(0, 3) == 0 ? 14 : r.random(0, 3); i >= 0; i--) out.append(WORDS[r.random(WORDS.length - 1)]);
+        return out.toString();
+    }
+
+    static String host(Host h){
+        return "[" + h.ping + ", " + quote(h.name) + ", " + quote(h.address) + ", " + h.port + ", " + quote(h.mapname) + ", " + h.wave + ", " + h.players + ", " + h.version + ", " + quote(h.versionType) + ", "
+            + quote(h.mode.name()) + ", " + h.playerLimit + ", " + quote(h.description) + ", " + (h.modeName == null ? "null" : quote(h.modeName)) + "]";
+    }
+
+    static String read(byte[] bytes){
+        try{
+            return host(NetworkIO.readServerData(bytes.length, "10.0.0.1", java.nio.ByteBuffer.wrap(bytes)));
+        }catch(Throwable t){
+            return quote(causes(t));
+        }
+    }
+
+    static String servers() throws Exception{
+        List<String> rows = new ArrayList<>();
+        Rand r = new Rand(43);
+        boolean headless = Vars.headless;
+        int build = Version.build;
+        String type = Version.type;
+        for(int i = 0; i < 40; i++){
+            begin(i);
+            Groups.clear();
+            Vars.netServer = bare(NetServer.class);
+            setFinal(Vars.netServer, NetServer.class, "admins", new Administration());
+            String name = words(r), desc = i % 4 == 1 ? "off" : words(r), map = words(r), mode = i % 2 == 0 ? null : words(r);
+            Integer total = r.chance(0.5) ? r.random(-3, 70000) : null, port = r.chance(0.5) ? r.random(0, 70000) : null;
+            int players = r.random(0, 3), limit = r.random(0, 100000), wave = r.random(0, 100000);
+            Version.build = i % 5 == 0 ? -1 : r.random(0, 200);
+            Version.type = i % 7 == 0 ? words(r) + "official official official official" : "official";
+            Gamemode rules = Gamemode.all[i % 5];
+            Vars.state.rules = new Rules();
+            rules.apply(Vars.state.rules);
+            Vars.state.rules.modeName = mode;
+            Vars.state.map = new Map(arc.struct.StringMap.of("name", map));
+            Vars.state.wave = wave;
+            Administration.Config.serverName.set(name);
+            Administration.Config.desc.set(desc);
+            Vars.netServer.admins.setPlayerLimit(limit);
+            if(total == null) Core.settings.remove("totalPlayers");
+            else Core.settings.put("totalPlayers", total);
+            if(port == null) Core.settings.remove("port");
+            else Core.settings.put("port", port);
+            for(int p = 0; p < players; p++){
+                Player player = Player.create();
+                player.name = p + name;
+                player.add();
+                Vars.player = player;
+            }
+            if(players == 0) (Vars.player = Player.create()).name = name;
+            String shown = Vars.player.name;
+            Vars.headless = i % 3 != 0;
+            java.nio.ByteBuffer buffer = NetworkIO.writeServerData();
+            boolean silent = Vars.headless;
+            Vars.headless = true;
+            byte[] bytes = Arrays.copyOf(buffer.array(), buffer.position());
+            answered.add(bytes);
+            rows.add("{\"headless\": " + silent + ", \"name\": " + quote(name) + ", \"desc\": " + quote(desc) + ", \"map\": " + quote(map) + ", \"total\": " + total + ", \"port\": " + port
+                + ", \"wave\": " + wave + ", \"build\": " + Version.build + ", \"type\": " + quote(Version.type) + ", \"mode\": " + quote(rules.name()) + ", \"limit\": " + limit
+                + ", \"modeName\": " + (mode == null ? "null" : quote(mode)) + ", \"players\": " + players + ", \"player\": " + quote(shown) + ", \"capacity\": " + buffer.capacity()
+                + ",\n\"bytes\": \"" + hex(bytes) + "\", \"host\": " + read(bytes) + "}");
+            Groups.clear();
+            Vars.netServer = null;
+            Vars.player = null;
+        }
+        Vars.headless = headless;
+        Version.build = build;
+        Version.type = type;
+        return rows(rows);
+    }
+
+    static String answers(){
+        List<String> rows = new ArrayList<>();
+        Rand r = new Rand(44);
+        for(int i = 0; i < 160; i++){
+            byte[] bytes = answered.get(i % answered.size()).clone();
+            if(i % 4 == 0) bytes = Arrays.copyOf(bytes, r.random(0, bytes.length));
+            else for(int k = r.random(0, 3); k >= 0; k--) bytes[r.random(0, bytes.length - 1)] = (byte)r.random(0, 255);
+            // the game mode, after the strings before it
+            if(i % 4 == 1){
+                bytes = answered.get(i % answered.size()).clone();
+                int at = (bytes[0] & 0xff) + 1;
+                at += (bytes[at] & 0xff) + 1 + 12;
+                at += (bytes[at] & 0xff) + 1;
+                bytes[at] = (byte)r.random(-6, 8);
+                if(i % 8 == 1) bytes[bytes.length - 1] = bytes[bytes.length - 2] = 0;
+            }
+            rows.add("[\"" + hex(bytes) + "\", " + read(bytes) + "]");
         }
         return rows(rows);
     }
