@@ -35,7 +35,7 @@ return {
 		assert.equal(Attribute.sand:toString(), "sand")
 	end,
 
-	["env is 0 with no state, and not yet ported without GameState.envAttrs"] = function()
+	["env is 0 with no state, and the state's envAttrs' value with one"] = function()
 		local old = Vars.state
 		Vars.state = nil
 		local ok, value = pcall(Attribute.env, Attribute.heat)
@@ -43,12 +43,12 @@ return {
 		assert.truthy(ok)
 		assert.equal(value, 0)
 		local fresh = GameState.new()
-		assert.equal(fresh.envAttrs, nil)
+		fresh.envAttrs:set(Attribute.heat, 0.25)
 		Vars.state = fresh
-		local ok2, err = pcall(Attribute.env, Attribute.heat)
+		local heat, water = Attribute.heat:env(), Attribute.water:env()
 		Vars.state = old
-		assert.truthy(not ok2)
-		assert.truthy(string.find(err, "not yet ported", 1, true) ~= nil, err)
+		assert.equal(heat, 0.25)
+		assert.equal(water, 0)
 	end,
 
 	["add registers the next id, and the test restores the registry"] = function()
