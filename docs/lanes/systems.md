@@ -55,8 +55,10 @@ Decisions, each also in its module's header:
 - `game`: Teams.updateTeamStats (`lane/game-03-universe`), `units` and `entities`: UnitType and the unit classes,
   `bullets`: BulletType.create. Most worlds of LogicWorld.spec stop at one of the last two (its `WAITS`), and run to their
   end once they land.
-- `units`, `entities`: the comps that landed or will land without their sounds (`UnitComp`, `LegsComp`, `MechComp`,
-  `TankComp`, `BuilderComp`, `MinerComp`, `PayloadComp`) can play them now: `require("../../gen/Sounds")`.
+- `entities`: the client's steps and tread dust (`LegsComp`, `MechComp`, `TankComp`) still error as not yet ported; their
+  sounds are inside them: `type.stepSound`, `floor.walkSound`, and `control.sound:loop(type.tankMoveSound, ...)`.
+- `Vars.player`'s team is the field `team` (ENTITY_COMPONENTS.md), and about 25 places in the blocks, `UnitType` and
+  `Placement` call `Vars.player:team()`, which a real Player won't have.
 - `game`: Control.update calls `control.sound:update()`. `campaign`: Accelerator's charge, construct and launch sounds, and
   CoreBuild.beginLaunch's, wait for the paths they are in.
 - `mod`: FileTree, for a mod's own sound and music files (`SoundControl.findMusic`, ContentParser). MapLocales for `localeprint` and a mission text's `@`.

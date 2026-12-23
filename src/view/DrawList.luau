@@ -25,7 +25,16 @@
 --   PROJECTION and TRANSFORM   the matrix (a copy) from here on.
 --   STENCIL  "begin", "contents" or "end": what is drawn after "begin" masks what is drawn after "contents".
 --   BLIT     a shader over the whole screen: source(i) is { texture = Texture or nil, shader = the shader }.
---   CALL     a step the drawing code gives a renderer (list:call): { name = string, ... }.
+--   CALL     a step the drawing code gives a renderer (list:call): { name = string, ... }. These are:
+--     "list"         draws list, which was drawn once and is kept: a chunk of the floor or of cached blocks. The table is
+--                    the same each frame until what it shows changes, so what a host makes of it can be kept by it.
+--                    disposed says it is out of use.
+--     "bufferBegin"  what follows, to "bufferEnd", goes into buffer (FrameBuffer), which is first filled with the color
+--                    clear if there is one. "bufferEnd" goes back to what was drawn into before.
+--     "lightBegin", "lightEnd"  LightRenderer's.
+--
+-- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
+-- a host reads every frame's list, and calls begin() for the next as soon as it has read one.
 --
 -- A sprite's colors are ABGR ints, as upstream's vertices hold them (alpha's lowest bit is always 0). The pixel is
 -- color * mix(texture, mixColor.rgb, mixColor.a), alpha from the texture. A width or height below 0 flips the sprite.
@@ -211,13 +220,15 @@ function DrawList.draw(
 	end
 end
 
+-- Quads of 24 numbers, 6 a corner, or one of 20: 5 a corner, with no mix color, as the floor's batch takes them.
 function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number }, offset: number, count: number)
-	for first = offset, offset + count - 1, 24 do
+	local size = if count == 20 then 5 else 6
+	for first = offset, offset + count - 1, size * 4 do
 		local r = record(self, QUAD, texture)
 		local data, at = self.data, r * STRIDE
-		writef32(data, at + 8, vertices[first + 6])
+		writef32(data, at + 8, if size == 5 then 0 else vertices[first + 6])
 		for corner = 0, 3 do
-			local from, to = first + corner * 6, at + 12 + corner * 20
+			local from, to = first + corner * size, at + 12 + corner * 20
 			writef32(data, to, vertices[from + 1])
 			writef32(data, to + 4, vertices[from + 2])
 			writef32(data, to + 8, vertices[from + 3])
@@ -316,6 +327,10 @@ end
 function DrawList.call(self: DrawList, what: any)
 	self:flush()
 	step(self, DrawList.CALL, what)
+end
+
+function DrawList.newList(_self: DrawList): DrawList
+	return DrawList.new()
 end
 
 -- Reading a finished list. i is a command's number, from 0.

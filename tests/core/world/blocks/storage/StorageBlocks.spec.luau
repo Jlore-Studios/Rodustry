@@ -243,9 +243,6 @@ return {
 
 		core:setStats()
 		assert.equal(core.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			core:drawPlace(0, 0, 0, true)
-		end, "not yet ported (rendering)")
 	end,
 
 	["a core replaces smaller cores, breaks only with another left, and syncs its planets"] = function()
@@ -333,6 +330,52 @@ return {
 		held.items:remove(Items.copper, 10)
 		rules.infiniteResources = true
 		assert.equal(core:canPlaceOn(fakeTile(false, small, team), team, 0), true, "free with infinite resources")
+	end,
+
+	["the last core of a client's own player sounds everywhere at its full volume, and the rest sound as buildings"] = function()
+		build()
+		local base: any = Building
+		local before, player = rawget(base, "playDestroySound"), Vars.player
+		local rules: any = Vars.state.rules
+		local sounded = 0
+		base.playDestroySound = function()
+			sounded += 1
+		end
+		local cores = Seq.new()
+		local core: any = setmetatable({
+			block = CoreBlock.new("loudcorish"),
+			team = {
+				data = function(): any
+					return { cores = cores }
+				end,
+			},
+		}, CoreBlock.CoreBuild)
+		local mine: any = {
+			team = core.team,
+		}
+		cores:add(core)
+		local ok, err = pcall(function()
+			Vars.player = nil
+			core:playDestroySound()
+			Vars.player = mine
+			local heard = sounds.heard(function()
+				core:playDestroySound()
+			end)
+			assert.equal(#heard, 1)
+			assert.equal({ heard[1][1], heard[1][2] }, { sounds.name(core.block.destroySound), "play" })
+			assert.equal(sounded, 1)
+			rules.canGameOver = false
+			core:playDestroySound()
+			rules.canGameOver = true
+			cores:add(core)
+			core:playDestroySound()
+			assert.equal(sounded, 3)
+		end)
+		base.playDestroySound, Vars.player = before, player
+		rules.canGameOver = true
+		if not ok then
+			error(err, 0)
+		end
 	end,
 
 	["the spawn hook stops at its guard, and an upgrade keeps the items less its cost"] = function()
@@ -550,10 +593,6 @@ return {
 		unloader:setBars()
 		assert.equal(unloader.barMap:containsKey("health"), true)
 		assert.equal(unloader.barMap:containsKey("items"), false, "setBars removes it: it holds nothing")
-
-		assert.errors(function()
-			unloader:drawPlanConfig({}, nil)
-		end, "not yet ported (rendering)")
 	end,
 
 	["the unloader's setStats adds Java's entries"] = function()

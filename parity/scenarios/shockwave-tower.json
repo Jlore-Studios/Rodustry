@@ -1,6 +1,5 @@
 {
   "about": "A shockwave tower that waits for enough bullets and then clears them.",
-  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), damage and bullets (bullets), units (units, ai)",
   "map": {"width": 36, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

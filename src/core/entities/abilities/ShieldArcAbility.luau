@@ -1,14 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ShieldArcAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars.
 
 -- An arc shield in front of the unit that absorbs or deflects bullets and pushes enemy units out. The
 -- shield's remaining health is the synced data float.
 --
--- Units, Call and a bullet's shieldDamage are other lanes', and error until they land (entities/units/Needs).
---
 -- Partial (port/status.json), each missing path erroring "not yet ported":
--- displayBars (the UI bars) and addStats (Ability's, which errors the same way).
+-- displayBars (the ui lane's Bar).
 local Ability = require("./Ability")
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
@@ -22,6 +20,7 @@ local Needs = require("../units/Needs")
 local Num = require("../../java/Num")
 local Rules = require("../../game/Rules")
 local Sounds = require("../../gen/Sounds")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
 local Vars = require("../../Vars")
@@ -216,6 +215,19 @@ function ShieldArcAbility.new(): ShieldArcAbility
 	local self = setmetatable({}, ShieldArcAbility)
 	ShieldArcAbility.construct(self)
 	return self
+end
+
+function ShieldArcAbility.addStats(self: ShieldArcAbility, t: any)
+	Ability.addStats(self, t)
+	t:add(self:abilityStat("shield", { Strings.autoFixed(self.max, 2) }))
+	t:row()
+	t:add(self:abilityStat("repairspeed", { Strings.autoFixed(f32(self.regen * 60), 2) }))
+	t:row()
+	t:add(self:abilityStat("cooldown", { Strings.autoFixed(f32(self.cooldown / 60), 2) }))
+	if self.chanceDeflect > 0 then
+		t:row()
+		t:add(self:abilityStat("deflectchance", { Strings.autoFixed(f32(self.chanceDeflect * 100), 2) }))
+	end
 end
 
 function ShieldArcAbility.scaledMax(self: ShieldArcAbility, unit: any): number

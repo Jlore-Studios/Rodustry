@@ -1,6 +1,5 @@
 {
   "about": "A thorium reactor that is cooled, then is not, and explodes beside walls and a container.",
-  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids), damage and fires (bullets)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

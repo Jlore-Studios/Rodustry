@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/TypeIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rules, objectives, menus, AIs and entity lookups; see below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but objectives, menus, AIs and entity lookups; see below.
 
 -- Reads and writes each type that saves and packets hold. Entity I/O (data/upstream/entity-io.json) names these methods.
 --
@@ -22,14 +22,16 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Looking an entity up by its id (Groups), so reading a unit, a player or an entity; readUnitContainer.
 --   - The unit controllers but a player (LogicAI, CommandAI, AssemblerAI, GroundAI).
---   - Rules, objectives and markers (JsonIO).
+--   - Objectives and markers, which need MapObjectives.
 --   - UI builders' and menus' reading, TraceInfo, KickReason, AdminAction and LMarkerControl's; the ByteBuffer forms.
+local Class = require("../java/Class")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local IntSeq = require("../arc/struct/IntSeq")
 local JavaArray = require("../java/JavaArray")
 local JavaNumber = require("../java/JavaNumber")
 local JavaString = require("../java/JavaString")
+local JsonIO = require("./JsonIO")
 local LAccess = require("../logic/LAccess")
 local Obj = require("../java/Obj")
 local Point2 = require("../arc/math/geom/Point2")
@@ -69,6 +71,10 @@ local TypeIO = {
 	objectArrayType = 22,
 	unitCommandType = 23,
 }
+
+local RULES = Class.forName("mindustry.game.Rules")
+local MAP_OBJECTIVES = Class.forName("mindustry.game.MapObjectives")
+local OBJECTIVE_MARKER = Class.forName("mindustry.game.MapObjectives$ObjectiveMarker")
 
 local MAX_ARRAY_SIZE, MAX_BYTE_ARRAY_SIZE, MAX_SYNCED_PLANS = 1000, 40000, 20
 
@@ -902,28 +908,52 @@ function TypeIO.readMarkerControl(_read: any): any
 	return notPorted("LMarkerControl")
 end
 
-function TypeIO.writeRules(_write: any, _rules: any)
-	notPorted("JsonIO")
+-- The JSON of what these write and read, as its length and its UTF-8 bytes.
+local function writeText(write: any, text: string)
+	local bytes = buffer.fromstring(JavaString.getBytes(text))
+	write:i(buffer.len(bytes))
+	write:b(bytes)
 end
 
-function TypeIO.readRules(_read: any): any
-	return notPorted("JsonIO")
+local function readText(read: any, length: number): string
+	return JavaString.fromBytes(buffer.tostring(read:b(buffer.create(newLength(length)))))
 end
 
-function TypeIO.writeObjectives(_write: any, _executor: any)
-	notPorted("JsonIO")
+function TypeIO.writeRules(write: any, rules: any)
+	writeText(write, JsonIO.write(rules))
 end
 
-function TypeIO.readObjectives(_read: any): any
-	return notPorted("JsonIO")
+function TypeIO.readRules(read: any): any
+	local length = read:i()
+	-- this is only called clientside, but the byte limit is reasonable either way...
+	if length > 100000 then
+		arcRuntime("Rules too long")
+	end
+	return JsonIO.read(RULES, readText(read, length))
 end
 
-function TypeIO.writeObjectiveMarker(_write: any, _marker: any)
-	notPorted("JsonIO")
+function TypeIO.writeObjectives(write: any, executor: any)
+	writeText(write, JsonIO.write(executor))
 end
 
-function TypeIO.readObjectiveMarker(_read: any): any
-	return notPorted("JsonIO")
+function TypeIO.readObjectives(read: any): any
+	local length = read:i()
+	if length >= 60000 then
+		runtime(`Objectives bytes too long: {length}`)
+	end
+	return JsonIO.read(MAP_OBJECTIVES, readText(read, length))
+end
+
+function TypeIO.writeObjectiveMarker(write: any, marker: any)
+	writeText(write, JsonIO.json:toJson(marker, OBJECTIVE_MARKER))
+end
+
+function TypeIO.readObjectiveMarker(read: any): any
+	local length = read:i()
+	if length > MAX_BYTE_ARRAY_SIZE then
+		arcRuntime("Objective marker too long")
+	end
+	return JsonIO.read(OBJECTIVE_MARKER, readText(read, length))
 end
 
 function TypeIO.writeVecNullable(write: any, v: any)

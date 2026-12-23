@@ -1,15 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/weapons/RepairBeamWeapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but findTarget and addStats' row.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
 --
 -- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?).
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - findTarget searches with Units (the bullets lane).
---   - Stats: addStats starts a row of the UI table, then its repair-speed line in bundle text.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
@@ -19,7 +15,10 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Sounds = require("../../gen/Sounds")
+local Stat = require("../../world/meta/Stat")
+local StatUnit = require("../../world/meta/StatUnit")
 local Time = require("../../arc/util/Time")
+local Units = require("../../entities/Units")
 local Vars = require("../../Vars")
 local Vec2 = require("../../arc/math/geom/Vec2")
 local Weapon = require("../Weapon")
@@ -31,10 +30,6 @@ local RepairBeamWeapon = setmetatable({}, Weapon)
 RepairBeamWeapon.__index = RepairBeamWeapon
 
 export type RepairBeamWeapon = any
-
-local function notPorted(what: string): never
-	error(`RepairBeamWeapon: not yet ported ({what})`, 3)
-end
 
 -- `x instanceof` a component's interface: an entity class lists its components (docs/ENTITY_COMPONENTS.md).
 local function has(x: any, component: string): boolean
@@ -103,9 +98,12 @@ function RepairBeamWeapon.new(name: string?): RepairBeamWeapon
 	return self
 end
 
-function RepairBeamWeapon.addStats(_self: RepairBeamWeapon, _u: any, _w: any)
-	-- A row of the table, then the repair-speed line in bundle text.
-	notPorted("UI")
+function RepairBeamWeapon.addStats(self: RepairBeamWeapon, _u: any, w: any)
+	w:row()
+	w:add(
+		`[lightgray]{Stat.repairSpeed:localized()}: {if self.mirror then "2x " else ""}[white]`
+			.. `{Num.toInt(f32(self.repairSpeed * 60))} {StatUnit.perSecond:localized()}`
+	)
 end
 
 function RepairBeamWeapon.dps(_self: RepairBeamWeapon): number
@@ -133,15 +131,25 @@ function RepairBeamWeapon.shootUnit(
 end
 
 function RepairBeamWeapon.findTarget(
-	_self: RepairBeamWeapon,
-	_unit: any,
-	_x: number,
-	_y: number,
-	_range: number,
+	self: RepairBeamWeapon,
+	unit: any,
+	x: number,
+	y: number,
+	range: number,
 	_air: boolean,
 	_ground: boolean
 ): any
-	return notPorted("Units")
+	local out = if self.targetUnits
+		then Units.closest(unit.team, x, y, range, function(u: any): boolean
+			return u ~= unit and u:damaged()
+		end)
+		else nil
+	if out ~= nil or not self.targetBuildings then
+		return out
+	end
+	return Units.findAllyTile(unit.team, x, y, range, function(b: any): boolean
+		return b:damaged()
+	end)
 end
 
 function RepairBeamWeapon.checkTarget(

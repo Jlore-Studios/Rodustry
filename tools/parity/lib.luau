@@ -11,6 +11,8 @@ local fs = require("@lune/fs")
 local BlockIndexer = require("../../src/core/ai/BlockIndexer")
 local Blocks = require("../../src/core/content/Blocks")
 local ContentType = require("../../src/core/ctype/ContentType")
+local EntityGroup = require("../../src/core/entities/EntityGroup")
+local Groups: any = require("../../src/core/gen/Groups")
 local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
 local PathClock = require("../../src/core/ai/PathClock")
@@ -506,10 +508,10 @@ local function order(unit: any, u: Object)
 		unit.mineTile = tileAt(u.mine[1], u.mine[2])
 	end
 	if u.ai then
-		unit:controller((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
+		unit:setController((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
 	end
 	if u.command or u.stance or u.moveTo or u.attack then
-		local ai = unit:controller()
+		local ai = unit.controller
 		if u.command then
 			ai:command(named(ContentType.unitCommand, "unit command", u.command))
 		end
@@ -654,8 +656,10 @@ end
 -- ParityRun.runScenario(), step for step, in Vars.world.
 local function play(current: any, name: string, scenario: Scenario): Digest
 	current:reset()
-	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
+	Groups.updatePooling()
 	Pools.clear()
+	-- Entity ids from 0, as Java's run sets lastId: past the last int, the next one starts over.
+	EntityGroup.checkNextId(2147483647)
 	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
 	Time.setInternalTime(0)
 	Time.setDeltaProvider(function()

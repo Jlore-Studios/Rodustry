@@ -11,6 +11,8 @@
 
 local assert = require("../../../../assert")
 local drawn = require("../../../../drawn")
+local keep = require("../../../../keep")
+local Drawf = require("../../../../../src/core/graphics/Drawf") :: any
 local BaseShield = require("../../../../../src/core/world/blocks/defense/BaseShield")
 local Block = require("../../../../../src/core/world/Block")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
@@ -59,7 +61,7 @@ local function initializedBlock(name: string): { [string]: any }
 	error(`no block {name} in the initialized dump`, 2)
 end
 
-return {
+return keep({ Vars }, {
 	["MendProjector has upstream's defaults and constructor values"] = function()
 		Vars.init()
 		local mend = MendProjector.new("menderish")
@@ -90,9 +92,53 @@ return {
 		assert.equal(mend:outputsItems(), false)
 		mend:setStats()
 		assert.equal(mend.stats.useCategories, true, "setStats runs")
-		assert.errors(function()
-			mend:drawPlace(0, 0, 0, true)
-		end, "not yet ported")
+	end,
+
+	["MendProjector circles its range where it is placed, and marks its team's buildings in it"] = function()
+		Vars.init()
+		local mend = MendProjector.new("menderish")
+		local team = Team.sharded
+		local calls: { any } = {}
+		Vars.world = {
+			tile = function()
+				return nil
+			end,
+		} :: any
+		Vars.player = {
+			team = function()
+				return team
+			end,
+		} :: any
+		local other = {}
+		Vars.indexer = {
+			eachBlock = function(_self: any, of: any, x: number, y: number, range: number, pred: any, cons: any)
+				assert.truthy(of == team)
+				assert.truthy(pred(other), "any building will do")
+				table.insert(calls, { "each", x, y, range })
+				cons(other)
+			end,
+		} :: any
+		local dashCircle, selected = Drawf.dashCircle, Drawf.selected
+		Drawf.dashCircle = function(x: number, y: number, radius: number, color: any)
+			table.insert(calls, { "circle", x, y, radius, color:toString() } :: { any })
+		end
+		Drawf.selected = function(marked: any, color: any)
+			assert.truthy(marked == other)
+			table.insert(calls, { "selected", string.sub(color:toString(), 1, 6) } :: { any })
+		end
+		local ok, err = pcall(function()
+			mend:drawPlace(3, 5, 0, true)
+		end)
+		Drawf.dashCircle, Drawf.selected = dashCircle, selected
+		assert.truthy(ok, tostring(err))
+		assert.equal(
+			calls,
+			{
+				{ "circle", 24, 40, 60, "84f491ff" },
+				{ "each", 24, 40, 60 },
+				{ "selected", "84f491" },
+			} :: { any }
+		)
 	end,
 
 	["OverdriveProjector boosts, and its init stores the boost bar"] = function()
@@ -164,9 +210,6 @@ return {
 		local icons = radar:icons()
 		assert.equal(icons[1], "base")
 		assert.equal(icons[2], "dish")
-		assert.errors(function()
-			radar:drawPlace(0, 0, 0, true)
-		end, "not yet ported")
 	end,
 
 	["ShockMine waits armed but not solid, with no bullet"] = function()
@@ -492,4 +535,4 @@ return {
 			"no booster without a boost of its own"
 		)
 	end,
-}
+})

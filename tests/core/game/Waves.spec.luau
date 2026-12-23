@@ -10,6 +10,7 @@ local json = require("../../../tools/json")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local Items = require("../../../src/core/content/Items")
 local Json = require("../../../src/core/arc/util/serialization/Json")
+local JsonIO = require("../../../src/core/io/JsonIO")
 local JsonWriter = require("../../../src/core/arc/util/serialization/JsonWriter")
 local Long = require("../../../src/core/java/Long")
 local Mathf = require("../../../src/core/arc/math/Mathf")
@@ -257,9 +258,8 @@ return {
 		group.shieldScaling = 2
 		assert.equal(run(group), { "spawn 2 0 0 0", "apply boss 999999", "addItem copper 4", "shield 34" })
 		group.payloads = Seq.with(UnitTypes.nova)
-		assert.errors(function()
-			run(group)
-		end, "not yet ported (Payloadc)")
+		-- Only a unit that carries payloads gets them (UnitJobs.spec has the real units).
+		assert.equal(#run(group), 4)
 	end,
 
 	["write leaves out an empty stack of items"] = function()
@@ -365,13 +365,19 @@ return {
 		end
 	end,
 
-	["reading a group and making its unit error not yet ported"] = function()
-		local group = SpawnGroup.new()
-		assert.errors(function()
-			group:read(nil, nil)
-		end, "not yet ported")
-		assert.errors(function()
-			group:createUnit(Team.crux, 1)
-		end, "not yet ported")
+	["a group read from Java's JSON is that group"] = function()
+		for i, case in vectors.random do
+			local group, built = JsonIO.read(SpawnGroup, case.json), build(case)
+			-- A group without an effect reads as one with the effect named none.
+			built.effect = built.effect or StatusEffects.none
+			assert.truthy(group:equals(built), `case {i}: {case.json}`)
+			assert.equal(group.spawn, built.spawn, `case {i}'s spawn`)
+			assert.equal(group.team, built.team, `case {i}'s team`)
+			assert.equal(
+				if group.payloads == nil then "" else group.payloads:toString(),
+				if built.payloads == nil then "" else built.payloads:toString(),
+				`case {i}'s payloads`
+			)
+		end
 	end,
 }

@@ -1,13 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/BaseBuilderAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: placing a turned part waits for Schematics.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
 -- Builds a team's base: keeps its cores full, makes their units, finds the way its enemies' ground units take, and plans
 -- random base parts off that way, on the ores they need.
---
--- Partial (port/status.json): tryPlace errors "not yet ported" until the port has game/Schematics, whose rotate() turns
--- a part. BaseRegistry.schematics can stand in for it.
-local BaseRegistry = require("./BaseRegistry")
 local Build = require("../world/Build")
 local CoreBlock = require("../world/blocks/storage/CoreBlock")
 local Drill = require("../world/blocks/production/Drill")
@@ -23,6 +19,7 @@ local Pathfinder = require("./Pathfinder")
 local PayloadBlock = require("../world/blocks/payloads/PayloadBlock")
 local PayloadConveyor = require("../world/blocks/payloads/PayloadConveyor")
 local Point2 = require("../arc/math/geom/Point2")
+local Schematics = require("../game/Schematics")
 local Seq = require("../arc/struct/Seq")
 local Teams = require("../game/Teams")
 local Time = require("../arc/util/Time")
@@ -97,7 +94,6 @@ end
 -- Private in upstream.
 function BaseBuilderAI.tryPlace(self: BaseBuilderAI, part: any, x: number, y: number): boolean
 	local world, data = Vars.world, self.data
-	local Schematics = BaseRegistry.schematics or error("BaseBuilderAI: not yet ported (Schematics)", 2)
 
 	local rotation = Mathf.rangeInt(2)
 	axis:set(toInt(part.schematic.width / 2), toInt(part.schematic.height / 2))

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/EnergyFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Periodically zaps or heals everything in range with chain lightning.
 --
@@ -8,12 +8,9 @@
 -- are new(damage?, reload?, range?). status (StatusEffects.electrified) and the Fx effects are
 -- the holders' fields, nil until the content build sets them, as BulletType's status is.
 --
--- A building's damage(Team, float) is damageTeam. Units and Damage are other lanes', and error until they land
--- (entities/units/Needs).
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats
--- (Ability's, which errors the same way).
+-- A building's damage(Team, float) is damageTeam.
 local Ability = require("./Ability")
+local Core = require("../../arc/Core")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local Drawf = require("../../graphics/Drawf")
 local Fill = require("../../arc/graphics/g2d/Fill")
@@ -28,6 +25,8 @@ local Rules = require("../../game/Rules")
 local Seq = require("../../arc/struct/Seq")
 local Sounds = require("../../gen/Sounds")
 local StatusEffects = require("../../content/StatusEffects")
+local StatValues = require("../../world/meta/StatValues")
+local Strings = require("../../arc/util/Strings")
 local Team = require("../../game/Team")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
@@ -92,6 +91,37 @@ function EnergyFieldAbility.new(damage: number?, reload: number?, range: number?
 	local self = setmetatable({}, EnergyFieldAbility)
 	EnergyFieldAbility.construct(self, damage, reload, range)
 	return self
+end
+
+function EnergyFieldAbility.addStats(self: EnergyFieldAbility, t: any)
+	local description = if self.displayHeal then ".healdescription" else ".description"
+	t:add(Core.bundle:get(self:getBundle() .. description)):wrap():width(Ability.descriptionWidth)
+	t:row()
+
+	t:add(Core.bundle:format("bullet.range", { Strings.autoFixed(f32(self.range / Vars.tilesize), 2) }))
+	t:row()
+	t:add(self:abilityStat("firingrate", { Strings.autoFixed(f32(60 / self.reload), 2) }))
+	t:row()
+	t:add(self:abilityStat("maxtargets", { self.maxTargets }))
+	t:row()
+	t:add(Core.bundle:format("bullet.damage", { self.damage }))
+	local status = self.status
+	if status ~= StatusEffects.none then
+		t:row()
+		t:add((if status:hasEmoji() then status:emoji() else "") .. "[stat]" .. status.localizedName)
+			:with(function(l: any)
+				StatValues.withTooltip(l, status)
+			end)
+	end
+	if self.displayHeal then
+		t:row()
+		t:add(Core.bundle:format("bullet.healpercent", { Strings.autoFixed(self.healPercent, 2) }))
+		t:row()
+		t:add(self:abilityStat("sametypehealmultiplier", {
+			(if self.sameTypeHealMult < 1 then "[negstat]" else "")
+				.. Strings.autoFixed(f32(self.sameTypeHealMult * 100), 2),
+		}))
+	end
 end
 
 function EnergyFieldAbility.draw(self: EnergyFieldAbility, unit: any)

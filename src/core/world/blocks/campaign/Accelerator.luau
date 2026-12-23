@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/campaign/Accelerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the launch cutscene, the build shader and the UI; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the launch cutscene and the UI; the field progress is progressField.
 
 -- The interplanetary accelerator: fed one core's worth of items and a
 -- battery buffer of power, it builds that core and launches it to a
@@ -15,13 +15,13 @@
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
 --     renderer runs (beginLaunch, updateLaunch, zoomLaunch).
---   - Rendering: draw while it builds its launchBlock (Shaders, view's lane), and drawLaunch, the renderer's. UI: the
---     bar's contents, getCursor, drawSelect's text.
+--   - Rendering: drawLaunch, the renderer's. UI: the bar's contents, getCursor. drawSelect's text waits in Block.drawPlaceText, for fonts.
 local Angles = require("../../../arc/math/Angles")
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
 local Building = require("../../../entities/Building")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Fill = require("../../../arc/graphics/g2d/Fill")
@@ -33,6 +33,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
 local RandomSound = require("../../../arc/audio/RandomSound")
+local Shaders = require("../../../graphics/Shaders")
 local Sounds = require("../../../gen/Sounds")
 local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
@@ -241,7 +242,22 @@ function AcceleratorBuild.draw(self: AcceleratorBuild)
 		Draw.rect(launchBlock.fullIcon, x, y)
 		Draw.reset()
 	else
-		notPorted("Shaders.blockbuild")
+		Drawf.shadow(x, y, launchBlock.size * Vars.tilesize * 2, self.progressField)
+		Draw.draw(Layer.blockBuilding, function()
+			Draw.color(Pal.accent, self.heat)
+
+			local shader = Shaders.blockbuild
+			for _, region in launchBlock:getGeneratedIcons() do
+				shader.region = region
+				shader.time = self.time
+				shader.progress = self.progressField
+
+				Draw.rect(region, x, y)
+				Draw.flush()
+			end
+
+			Draw.color()
+		end)
 	end
 
 	Draw.reset()
@@ -298,7 +314,7 @@ function AcceleratorBuild.drawSelect(self: AcceleratorBuild)
 	(Building :: any).drawSelect(self)
 
 	if self.power.graph:getBatteryStored() < self.block.powerBufferRequirement and not self.launching then
-		notPorted("UI")
+		self.block:drawPlaceText(Core.bundle:get("bar.nobatterypower"), self.tile.x, self.tile.y, false)
 	end
 end
 

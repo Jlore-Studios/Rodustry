@@ -16,7 +16,8 @@
 --   true (as Poolable does) and defines write(json) and read(json, jsonData). Serializers are tables with write(json,
 --   object, knownType) and read(json, jsonData, type).
 -- - Where the known type doesn't say a string's or a boolean's class, Java writes { class, value }, and so does this. A
---   number writes bare there: Luau can't tell an Integer from a Float. It reads back as the same number.
+--   number that a float holds writes bare there, since Luau can't tell an Integer from a Float: it reads back as the
+--   same number. A whole one that a float doesn't hold is an Integer or a Long, and writes its class.
 -- - A Java array is a Luau array, whose element type Luau can't tell: elementType, or the known type's component, is
 --   what it writes its elements by, and an untyped array of strings alone is a String[]. The java.util collections
 --   aren't ported, so a Collection reads as a Seq.
@@ -37,6 +38,7 @@
 local Class = require("../../../java/Class")
 local Integer = require("../../../java/Integer")
 local JavaEnum = require("../../../java/JavaEnum")
+local Long = require("../../../java/Long")
 local Num = require("../../../java/Num")
 local Obj = require("../../../java/Obj")
 local OrderedMap = require("../../struct/OrderedMap")
@@ -149,6 +151,8 @@ end
 
 local OBJECT = Class.forName("java.lang.Object")
 local STRING = Class.forName("java.lang.String")
+local FLOAT = Class.forName("float")
+local INT = Class.forName("int")
 local SERIALIZABLE = Class.forName("arc.util.serialization.Json$JsonSerializable")
 local COLLECTION = Class.forName("java.util.Collection")
 
@@ -496,15 +500,44 @@ function Json.writeField(self: Json, object: any, fieldName: string, jsonName: s
 	end
 end
 
--- Writes a number as Java does: a float by its own shortest text (0.1, where the double it is has more digits). With no
--- known type, a number a float holds exactly is taken for one, as Obj.toString takes it.
+-- How UBJSON writes a number of each type that isn't an int or a float.
+local UBJSON_FORMS: { [any]: (writer: any, value: number) -> () } = {
+	byte = function(writer, value)
+		writer:valueByte(value)
+	end,
+	short = function(writer, value)
+		writer:valueShort(value)
+	end,
+	long = function(writer, value)
+		writer:valueLong(Long.fromNumber(value))
+	end,
+	double = function(writer, value)
+		writer:valueDouble(value)
+	end,
+}
+
+-- Writes a number as Java's writer writes one of the known type. A float is its own shortest text (0.1, where the double
+-- it is has more digits), and in UBJSON each type has its own form. With no known type, a fraction a float holds
+-- exactly is taken for a float, as Obj.toString takes it.
 local function writeNumber(writer: any, value: number, known: any)
 	local primitive = if known ~= nil then known:primitiveName() else nil
-	if primitive == "float" or (primitive == nil and Num.f32(value) == value) then
+	if primitive == "float" or (primitive == nil and value % 1 ~= 0 and Num.f32(value) == value) then
 		writer:valueFloat(value)
+	elseif getmetatable(writer) == UBJsonWriter and UBJSON_FORMS[primitive or "none"] ~= nil then
+		UBJSON_FORMS[primitive :: any](writer, value)
 	else
 		writer:value(value)
 	end
+end
+
+-- Writes a whole number no float holds where nothing tells its class: with it, as Java does, or it would read as a
+-- float. A fraction can't be: Java writes a Double's class too, but resolveClass refuses to read it.
+local function writeBoxed(json: Json, value: number)
+	local isInt = value >= -2 ^ 31 and value < 2 ^ 31
+	local class = Class.forName(if isInt then "java.lang.Integer" else "java.lang.Long")
+	json:writeObjectStart(class, nil)
+	json:writeValueNamed("value", value, class)
+	json:writeObjectEnd()
 end
 
 -- Java's writeValue(Object, Class, Class): the value, writing its class when it differs from the known type. A nil
@@ -525,7 +558,10 @@ function Json.writeValue(self: Json, value: any, ...: any)
 			or (known ~= nil and (known:primitiveName() ~= nil or known == STRING))
 			or valueType == "number"
 		then
-			if valueType == "number" then
+			local told = select("#", ...) == 0 or (known ~= nil and known:primitiveName() ~= nil)
+			if valueType == "number" and not told and Num.f32(value) ~= value and value % 1 == 0 then
+				writeBoxed(self, value)
+			elseif valueType == "number" then
 				writeNumber(writer, value, known)
 			else
 				writer:value(value)
@@ -661,11 +697,7 @@ function Json.writeValue(self: Json, value: any, ...: any)
 		self:writeObjectStart(actualType, known or Class.forName(map))
 		for _, entry in value:entries() do
 			writer:name(self:convertToString(entry.key))
-			if ints then
-				writer:value(entry.value)
-			else
-				writer:valueFloat(entry.value)
-			end
+			writeNumber(writer, entry.value, if ints then INT else FLOAT)
 		end
 		self:writeObjectEnd()
 		return

@@ -189,6 +189,19 @@ return {
 		lit.lightRadius = 30
 		lit:init()
 		assert.equal(lit.lightRadius, 30)
+
+		-- the least of each: one pierced, one bolt, a splash under a unit wide, and a light no smaller than 18
+		local least = BasicBulletType.new(3, 1)
+		least.pierceCap, least.lightning, least.hitSize, least.trailLength = 1, 1, 1, 10
+		least:init()
+		assert.equal(least.pierce, true)
+		assert.truthy(least.status == StatusEffects.shocked)
+		assert.equal(least.lightRadius, 18)
+		assert.equal(least.drawSize, 60)
+		local small = BasicBulletType.new(1, 1)
+		small.splashDamageRadius = 0.5
+		small:init()
+		assert.equal(small.despawnHit, true)
 	end,
 
 	["what isn't ported says so"] = function()
@@ -202,13 +215,35 @@ return {
 		assert.errors(function()
 			b:load()
 		end, "DrawPart")
-		-- every kind that does something else with a bullet, until its own is ported
+		-- the kinds that draw themselves; those with their own light draw none
+		for _, kind in
+			{
+				ContinuousFlameBulletType,
+				ContinuousLaserBulletType,
+				FireBulletType,
+				LaserBulletType,
+				LiquidBulletType,
+				PointLaserBulletType,
+				SapBulletType,
+				ShrapnelBulletType,
+				SpaceLiquidBulletType,
+			} :: { any }
+		do
+			local made = kind.new()
+			assert.errors(function()
+				made:draw({})
+			end, "not yet ported (rendering)")
+		end
+		for _, kind in
+			{ ContinuousFlameBulletType, ContinuousLaserBulletType, LaserBulletType, SapBulletType } :: { any }
+		do
+			kind.new():drawLight({})
+		end
+		local pointed = PointLaserBulletType.new()
+		pointed.trailLength = 4
 		assert.errors(function()
-			LaserBulletType.new():init({})
-		end, "entities (M9)")
-		assert.errors(function()
-			FireBulletType.new():init({})
-		end, "entities (M9)")
+			pointed:updateTrail({})
+		end, "not yet ported (Trail)")
 		-- a client's trail
 		b.trailLength = 4
 		assert.errors(function()
@@ -308,7 +343,7 @@ return {
 		assert.equal(emp.radius, 100)
 		assert.equal(emp.timeIncrease, f32(2.5))
 		assert.equal(emp.timeDuration, 600)
-		assert.equal(emp.powerDamageScl, f32(0.2))
+		assert.equal(emp.powerDamageScl, 2)
 		assert.equal(emp.hitUnits, true)
 		assert.equal(emp.unitDamageScl, f32(0.7))
 
@@ -343,9 +378,6 @@ return {
 		assert.equal(flak.explodeRange, 30)
 		assert.equal(flak.width, 8)
 		assert.equal(flak.collidesGround, false)
-		assert.errors(function()
-			flak:update({})
-		end, "entities (M9)")
 
 		local interceptor = InterceptorBulletType.new(4, 5, "missile")
 		assert.equal(interceptor.sprite, "missile")
@@ -371,17 +403,13 @@ return {
 		assert.equal(point.scaleLife, true)
 		assert.equal(point.lifetime, 100)
 		assert.equal(point.trailSpacing, 10)
-		assert.errors(function()
-			point:init({})
-		end, "entities (M9)")
 
 		local rail = RailBulletType.new()
 		assert.equal(rail.pierceBuilding, true)
 		assert.equal(rail.length, 100)
 		assert.equal(rail:calculateRange(), 100)
-		assert.errors(function()
-			rail:testCollision({}, {})
-		end, "entities (M9)")
+		assert.equal(rail:testCollision({ team = 1 }, { team = 1 }), false)
+		assert.equal(rail:testCollision({ team = 1 }, { team = 2 }), true)
 
 		local space = SpaceLiquidBulletType.new()
 		assert.equal(space.speed, 3.5)
@@ -460,9 +488,6 @@ return {
 		assert.truthy(flame.hitColor ~= flame.colors[2])
 		flame:init()
 		assert.equal(flame.drawSize, 420)
-		assert.errors(function()
-			flame:currentLength({})
-		end, "entities (M9)")
 
 		local beam = ContinuousLaserBulletType.new()
 		assert.equal(beam.shake, 1)
@@ -479,9 +504,6 @@ return {
 		assert.equal(point.beamEffectInterval, 3)
 		assert.equal(point:continuousDamage(), point.damage / 5 * 60)
 		assert.equal(point:estimateDPS(), point.damage * 100 / 5 * 3)
-		assert.errors(function()
-			point:updateBulletInterval({})
-		end, "entities (M9)")
 	end,
 
 	["multi bullets fan out over their array"] = function()
@@ -502,6 +524,55 @@ return {
 		assert.equal(#none.bullets, 0)
 		assert.equal(none:estimateDPS(), 0)
 		assert.equal(none:calculateRange(), 0)
+	end,
+
+	["each kind knows its own, and what extends it"] = function()
+		-- a kind, and the one upstream's extends
+		local PARENTS = {
+			ArtilleryBulletType = "BasicBulletType",
+			BasicBulletType = "BulletType",
+			BombBulletType = "BasicBulletType",
+			ContinuousBulletType = "BulletType",
+			ContinuousFlameBulletType = "ContinuousBulletType",
+			ContinuousLaserBulletType = "ContinuousBulletType",
+			EmpBulletType = "BasicBulletType",
+			EmptyBulletType = "BulletType",
+			ExplosionBulletType = "BulletType",
+			FireBulletType = "BulletType",
+			FlakBulletType = "BasicBulletType",
+			InterceptorBulletType = "BasicBulletType",
+			LaserBoltBulletType = "BasicBulletType",
+			LaserBulletType = "BulletType",
+			LightningBulletType = "BulletType",
+			LiquidBulletType = "BulletType",
+			MassDriverBolt = "BasicBulletType",
+			MissileBulletType = "BasicBulletType",
+			MultiBulletType = "BulletType",
+			PointBulletType = "BulletType",
+			PointLaserBulletType = "BulletType",
+			RailBulletType = "BulletType",
+			SapBulletType = "BulletType",
+			ShrapnelBulletType = "BulletType",
+			SpaceLiquidBulletType = "BulletType",
+		}
+		local classes: { [string]: any } = { BulletType = BulletType }
+		for name in PARENTS do
+			classes[name] = (require :: any)(`../../../../src/core/entities/bullet/{name}`)
+		end
+		for name, class in classes do
+			-- an instance is a table whose metatable is its class
+			local instance = setmetatable({}, class)
+			local above: { [string]: boolean } = {}
+			local at: string? = name
+			while at ~= nil do
+				above[at] = true
+				at = (PARENTS :: any)[at]
+			end
+			for other, otherClass in classes do
+				assert.equal(otherClass.instanceOf(instance), above[other] == true, `a {name} is a {other}`)
+			end
+			assert.equal(class.instanceOf({}), false, name)
+		end
 	end,
 
 	["heals reads the heal fields, and Bullets.load names the six"] = function()

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/StackConveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the block and its building; no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- A conveyor for stacks: a loading dock gathers a full stack, the line moves it in
 -- steps, and an unloading dock (or, outputRouter off, a router end) hands it out.
@@ -9,19 +9,19 @@
 -- The translation: StackConveyor implements Autotiler, so it copies its defaults
 -- below and defines blends (Autotiler's header). The protected statics stateMove,
 -- stateLoad and stateUnload are module fields, as statics are.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: drawPlanRegion and the building's drawing read the regions, which
---     stay nil, and the glow with them.
 local Autotiler = require("../Autotiler")
+local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local BuildingCacheLayer = require("../../../graphics/BuildingCacheLayer")
 local Conveyor = require("./Conveyor")
+local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Integer = require("../../../java/Integer")
+local Interp = require("../../../arc/math/Interp")
+local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
@@ -30,9 +30,12 @@ local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+local tilesize = Vars.tilesize
+local SliceMode = Autotiler.SliceMode
 
 local StackConveyor = setmetatable({}, Block)
 StackConveyor.__index = StackConveyor
@@ -46,10 +49,6 @@ StackConveyor.stateUnload = 2
 local stateMove = StackConveyor.stateMove
 local stateLoad = StackConveyor.stateLoad
 local stateUnload = StackConveyor.stateUnload
-
-local function notPorted(what: string): never
-	error(`StackConveyor: not yet ported ({what})`, 3)
-end
 
 function StackConveyor.construct(self: StackConveyor, name: string)
 	Block.construct(self, name)
@@ -141,8 +140,21 @@ function StackConveyor.blends(
 		and StackConveyor.instanceOf(otherblock)
 end
 
-function StackConveyor.drawPlanRegion(_self: StackConveyor, _plan: any, _list: any)
-	notPorted("rendering")
+function StackConveyor.drawPlanRegion(self: StackConveyor, plan: any, list: any)
+	local bits = self:getTiling(plan, list)
+
+	if bits == nil then
+		return
+	end
+
+	local region = self.regions[1]
+	Draw.rect(region, plan:drawx(), plan:drawy(), plan.rotation * 90)
+
+	for i = 0, 3 do
+		if bit32.band(bits[4], bit32.lshift(1, i)) == 0 then
+			Draw.rect(self.edgeRegion, plan:drawx(), plan:drawy(), (plan.rotation - i) * 90)
+		end
+	end
 end
 
 function StackConveyor.rotatedOutput(self: StackConveyor, x: number, y: number, _destination: any?): boolean
@@ -186,12 +198,102 @@ function StackConveyorBuild.construct(self: any, block: any)
 	self.proxUpdating = false
 end
 
-function StackConveyorBuild.drawCached(_self: any)
-	notPorted("rendering")
+function StackConveyorBuild.drawCached(self: any)
+	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
+	local blendprox = self.blendprox
+
+	Draw.rect(block.regions[self.state + 1], x, y, self:rotdeg())
+
+	for i = 0, 3 do
+		if bit32.band(blendprox, bit32.lshift(1, i)) == 0 then
+			Draw.rect(block.edgeRegion, x, y, (rotation - i) * 90)
+		end
+	end
+
+	--draw inputs
+	if self.state == stateLoad then
+		for i = 0, 3 do
+			local dir = Mathf.modInt(rotation - i, 4)
+			local near = self:nearby(dir)
+			if
+				bit32.band(blendprox, bit32.lshift(1, i)) ~= 0
+				and i ~= 0
+				and near ~= nil
+				and not near.block.squareSprite
+			then
+				Draw.rect(
+					block:sliced(block.regions[1], SliceMode.bottom),
+					x + Geometry.d4x(dir) * tilesize * 0.75,
+					y + Geometry.d4y(dir) * tilesize * 0.75,
+					dir * 90
+				)
+			end
+		end
+	elseif self.state == stateUnload then --front unload
+		--TOOD hacky front check
+		if bit32.band(blendprox, 1) ~= 0 and self:front() ~= nil and not self:front().block.squareSprite then
+			Draw.rect(
+				block:sliced(block.regions[1], SliceMode.top),
+				x + Geometry.d4x(rotation) * tilesize * 0.75,
+				y + Geometry.d4y(rotation) * tilesize * 0.75,
+				rotation * 90
+			)
+		end
+	end
 end
 
-function StackConveyorBuild.draw(_self: any)
-	notPorted("rendering")
+function StackConveyorBuild.draw(self: any)
+	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
+	Draw.z(Layer.block - 0.1)
+
+	local from = Vars.world:tile(self.link)
+
+	if block.glowRegion:found() and self.power ~= nil and self.power.status > 0 then
+		Draw.z(Layer.blockAdditive)
+		Draw.color(block.glowColor, block.glowAlpha * self.power.status)
+		Draw.blend(Blending.additive)
+		Draw.rect(if self.state == stateLoad then block.edgeGlowRegion else block.glowRegion, x, y, rotation * 90)
+		Draw.blend()
+		Draw.color()
+		Draw.z(Layer.block - 0.1)
+	end
+
+	if self.link == -1 or from == nil or self.lastItem == nil then
+		return
+	end
+
+	local fromRot = if from.build == nil then rotation else from.build.rotation
+
+	--offset
+	Tmp.v1:set(from:worldx(), from:worldy())
+	Tmp.v2:set(x, y)
+	Tmp.v1:interpolate(Tmp.v2, f32(1 - self.cooldown), Interp.linear)
+
+	--rotation
+	local a = fromRot % 4 * 90
+	local b = rotation % 4 * 90
+	if fromRot % 4 == 3 and rotation % 4 == 0 then
+		a = -1 * 90
+	end
+	if fromRot % 4 == 0 and rotation % 4 == 3 then
+		a = 4 * 90
+	end
+
+	if block.glowRegion:found() then
+		Draw.z(Layer.blockAdditive + 0.01)
+	end
+
+	--stack
+	Draw.rect(
+		block.stackRegion,
+		Tmp.v1.x,
+		Tmp.v1.y,
+		Mathf.lerp(a, b, Interp.smooth(f32(1 - Mathf.clamp(f32(self.cooldown * 2), 0, 1))))
+	)
+
+	--item
+	local size = Vars.itemSize * Mathf.lerp(math.min(self.items:total() / block.itemCapacity, 1), 1, 0.4)
+	Draw.rect(self.lastItem.fullIcon, Tmp.v1.x, Tmp.v1.y, size, size, 0)
 end
 
 function StackConveyorBuild.dropped(self: any)
@@ -205,12 +307,13 @@ function StackConveyorBuild.dropped(self: any)
 	end
 end
 
-function StackConveyorBuild.drawCracks(_self: any)
-	notPorted("rendering")
+function StackConveyorBuild.drawCracks(self: any)
+	Draw.z(Layer.block - 0.15)
+	Building.drawCracks(self)
 end
 
-function StackConveyorBuild.payloadDraw(_self: any)
-	notPorted("rendering")
+function StackConveyorBuild.payloadDraw(self: any)
+	Draw.rect(self.block.fullIcon, self.x, self.y)
 end
 
 function StackConveyorBuild.onProximityUpdate(self: any)

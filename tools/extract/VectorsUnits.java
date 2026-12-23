@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // The units lane's test vectors (docs/LANES.md): what upstream's weapons, mounts, build plans,
-// abilities and weather do for fixed inputs, written to RODUSTRY_OUT/vectors/units-<name>.json. Run it as Vectors.java is run:
+// abilities, weather and unit types do for fixed inputs, written to RODUSTRY_OUT/vectors/units-<name>.json. Run it as Vectors.java is run:
 //   RODUSTRY_OUT=<folder> sh tools/upstream-test.sh tools/extract/VectorsUnits.java
 //
 // Floats are written as their bits (Float.floatToRawIntBits), so the specs compare them exactly.
@@ -9,6 +9,7 @@ package rodustry;
 import arc.*;
 import arc.backend.headless.*;
 import arc.files.*;
+import arc.func.*;
 import arc.graphics.*;
 import arc.math.*;
 import arc.math.geom.*;
@@ -72,6 +73,8 @@ public class VectorsUnits{
                     save(dir, "abilities", abilities());
                     save(dir, "weather", weather());
                     save(dir, "mounts", mounts());
+                    save(dir, "types", types());
+                    save(dir, "targeting", targeting());
                 }catch(Throwable t){
                     error[0] = t;
                 }
@@ -1167,5 +1170,574 @@ public class VectorsUnits{
             cases.add("{\"unit\": " + quote(type.name) + ", \"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
         }
         return "{\"steps\": " + MOUNT_STEPS + ", \"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    // Controllers a unit type gives, in the order a log numbers them.
+    static final List<Class<?>> CONTROLLERS = List.of(GroundAI.class, FlyingAI.class, CommandAI.class, SuicideAI.class, DefenderAI.class,
+        BuilderAI.class, FlyingFollowAI.class, HugAI.class, CargoAI.class, AssemblerAI.class, NoAI.class, MissileAI.class);
+    static final String[] UNIT_CLASSES = {"UnitEntity", "MechUnit", "LegsUnit", "UnitWaterMove", "PayloadUnit", "TimedKillUnit", "TankUnit",
+        "ElevationMoveUnit", "BuildingTetherPayloadUnit", "CrawlUnit", "BlockUnitUnit", "TargetDummyUnit", "MechUnitLegacyNova", "PayloadUnitLegacyQuad"};
+    static final int CONTROLLER = 21, STANCE = 22, REQUIRE = 23, SENSE = 24, PATH = 25, QUERY = 26, CHILD = 27, TYPE = 28;
+    static final int[] TEAMS = {0, 1, 2, 5, 100};
+    static final int CREATE_ROUNDS = 10, STANCE_ROUNDS = 8, PATHS = 300, QUERIES = 200, SEGMENTED = 120, MADE = 160;
+
+    /** A unit in segments, which no unit type of the base game is. It logs the segments it is given. */
+    static class SegmentUnit extends UnitEntity implements Segmentc{
+        static int made;
+        final int index = made++;
+        @Override public void addChild(Unit other){ log.row(CHILD, index, other instanceof SegmentUnit s ? s.index : -1); }
+        @Override public Segmentc childSegment(){ return null; }
+        @Override public Segmentc headSegment(){ return null; }
+        @Override public Segmentc parentSegment(){ return null; }
+        @Override public boolean isHead(){ return true; }
+        @Override public int parentId(){ return -1; }
+        @Override public int segmentIndex(){ return 0; }
+        @Override public void checkParent(){}
+        @Override public void childSegment(Segmentc s){}
+        @Override public void headSegment(Segmentc s){}
+        @Override public void parentId(int id){}
+        @Override public void parentSegment(Segmentc s){}
+        @Override public void segmentIndex(int i){}
+        @Override public void updateSegment(Segmentc head, Segmentc parent, int index){}
+    }
+
+    /** Units whose class id isn't registered, and is registered for a class with another. */
+    static class UnlistedUnit extends UnitEntity{ @Override public int classId(){ return 200; } }
+    static class MislistedUnit extends UnitEntity{ @Override public int classId(){ return 201; } }
+
+    static int typeId(@Nullable UnitType type){ return type == null ? -1 : type.id; }
+
+    /** A unit a type made. */
+    static void madeUnit(Unit u){
+        log.row(UNIT, u.classId(), u.type.id, u.team.id, u.x, u.y, u.rotation, u.elevation, u.health, u.maxHealth, u.armor, u.drag, u.hitSize,
+            u instanceof TimedKillc t ? t.lifetime() : -1f, u.shield, u.mounts.length, u.isAdded());
+        for(Ability a : u.abilities) log.row(MOUNT, a.data);
+        controller(u.controller(), u);
+    }
+
+    static void controller(UnitController c, Unit u){
+        if(c == null) throw new IllegalStateException("no controller: " + u);
+        int kind = -1;
+        for(int i = 0; i < CONTROLLERS.size(); i++) if(c.getClass() == CONTROLLERS.get(i)) kind = i;
+        if(kind == -1) throw new IllegalStateException("a controller no list has: " + c.getClass());
+        UnitCommand command = c instanceof CommandAI ai ? ai.command : null;
+        log.row(CONTROLLER, kind, c.unit() == u, command == null ? -1 : command.id);
+        if(c instanceof BuilderAI b) log.row(CONTROLLER, b.alwaysFlee, b.fleeRange, b.onlyAssist);
+    }
+
+    static final int TARGET = 29, TARGETING = 160, TARGET_TICKS = 24, AROUND = 10;
+
+    static class TargetBuilding extends AbilityBuilding{
+        boolean valid, discovered;
+        TargetBuilding(int index){ super(index); }
+        @Override public boolean isValid(){ return valid; }
+        @Override public boolean isDiscovered(Team viewer){ return discovered; }
+    }
+
+    /** What a weapon found: 0, or 1 + a unit's place among units, a building's 20 + its index or a bullet's 200. */
+    static int found(Object t, Unit[] units){
+        if(t == null) return 0;
+        for(int i = 0; i < units.length; i++) if(t == units[i]) return 1 + i;
+        return (t instanceof AbilityBullet b ? 200 : 20) + ((t instanceof AbilityBullet b ? b.index : ((Target)t).index()));
+    }
+
+    /** Weapons that find their own targets, among real units, and buildings and bullets that only their trees hold. */
+    static String targeting() throws Exception{
+        java.lang.reflect.Method find = Weapon.class.getDeclaredMethod("findTarget", Unit.class, float.class, float.class, float.class, boolean.class, boolean.class);
+        java.lang.reflect.Method check = Weapon.class.getDeclaredMethod("checkTarget", Unit.class, Teamc.class, float.class, float.class, float.class);
+        String[] names = {"auto", "defense", "defenseBullet", "repair"};
+        String[] unitTypes = {"dagger", "flare", "mono", "nova", "zenith", "risso", "crawler", "quasar", "horizon", "stell"};
+        Block[] blocks = {Blocks.duo, Blocks.conveyor, Blocks.router, Blocks.scrapWallLarge, Blocks.shockMine, Blocks.thoriumReactor};
+        Team[] teams = {Team.sharded, Team.crux, Team.derelict, Team.malis};
+        Rect bounds = new Rect(-500f, -500f, 1000f, 1000f);
+        BlockIndexer indexer = Vars.indexer;
+        List<String> cases = new ArrayList<>();
+        for(int c = 0; c < TARGETING; c++){
+            int caseSeed = seed + 5000 + c, kind = c % 4;
+            Rand rand = new Rand(caseSeed);
+            Groups.clear();
+            Time.clear();
+            Vars.state.rules = new Rules();
+            Vars.state.teams = new Teams();
+            Vars.state.rules.unitCap = 1000;
+            Vars.indexer = new BlockIndexer();
+            Seq<Team> active = new Seq<>(Team.class);
+            for(Team team : teams){
+                Vars.state.teams.present.add(team.data());
+                team.data().unitTree = new QuadTree<>(bounds);
+                team.data().buildingTree = new QuadTree<>(bounds);
+                active.add(team);
+            }
+            field(Vars.indexer, "activeTeams").set(Vars.indexer, active);
+            Bullet resident = new Bullet(){};
+            Groups.bullet.add(resident);
+
+            Mathf.rand.setSeed(caseSeed);
+            Unit[] units = new Unit[AROUND];
+            for(int i = 0; i < units.length; i++){
+                units[i] = Vars.content.unit(unitTypes[rand.random(unitTypes.length - 1)]).create(teams[i == 0 ? 0 : rand.random(teams.length - 1)]);
+                units[i].add();
+            }
+            Unit unit = units[0];
+            owner = unit;
+            // a missile's bullets are its shooter's
+            if(rand.random(2) == 0){
+                MissileAI ai = new MissileAI();
+                ai.shooter = rand.random(3) == 0 ? unit : units[1];
+                unit.controller(ai);
+            }
+            TargetBuilding[] builds = new TargetBuilding[AROUND];
+            for(int i = 0; i < builds.length; i++){
+                TargetBuilding b = builds[i] = new TargetBuilding(i);
+                b.block = blocks[rand.random(blocks.length - 1)];
+                b.team = teams[rand.random(teams.length - 1)];
+                b.maxHealth = 100f;
+                b.set(rand.random(-20, 20) * 8f, rand.random(-20, 20) * 8f);
+                b.team.data().buildingTree.insert(b);
+            }
+
+            Weapon w = kind == 0 ? new Weapon() : kind == 1 ? new PointDefenseWeapon() : kind == 2 ? new PointDefenseBulletWeapon() : new RepairBeamWeapon();
+            BulletType shot = new BulletType(rand.random(1f, 9f), rand.random(1f, 30f));
+            ProbeBulletType b = ProbeBulletType.of(shot, 30f);
+            b.range = rand.random(40f, 260f);
+            b.keepVelocity = rand.random(1) == 0;
+            b.collidesAir = rand.random(3) != 0;
+            b.collidesGround = rand.random(3) != 0;
+            w.bullet = b;
+            w.ejectEffect = new ProbeEffect(5);
+            if(w instanceof PointDefenseWeapon p) p.beamEffect = new ProbeEffect(6);
+            if(w instanceof RepairBeamWeapon r){
+                r.healEffect = new ProbeEffect(6);
+                r.targetUnits = rand.random(3) != 0;
+                r.targetBuildings = rand.random(3) != 0;
+            }
+            if(w instanceof PointDefenseBulletWeapon p) p.damageTargetWeight = rand.random(400f);
+            w.autoTarget = true;
+            w.controllable = false;
+            w.rotate = true;
+            w.predictTarget = rand.random(3) != 0;
+            w.x = rand.range(12f);
+            w.y = rand.range(12f);
+            w.shootY = rand.range(30f);
+            w.reload = rand.random(1f, 6f);
+            w.rotateSpeed = 360f;
+            w.shootCone = 60f;
+            w.targetInterval = rand.random(1f, 6f);
+            w.targetSwitchInterval = rand.random(1f, 6f);
+            w.init();
+            WeaponMount mount = w.mountType.get(w);
+            unit.mounts = new WeaponMount[]{mount};
+            boolean under = unit.type.targetUnderBlocks;
+            log = new Log(24);
+            for(int tick = 0; tick < TARGET_TICKS; tick++){
+                float delta = deltas[rand.random(deltas.length - 1)];
+                Time.setDeltaProvider(() -> delta);
+                Time.update();
+                for(Team team : teams) team.data().unitTree.clear();
+                for(int i = 0; i < units.length; i++){
+                    Unit u = units[i];
+                    // some stand close enough to tie on what counts
+                    u.set(rand.range(i == 0 ? 20f : 200f), rand.range(i == 0 ? 20f : 200f));
+                    u.rotation = rand.random(360f);
+                    u.elevation = rand.random(1);
+                    u.deltaX = rand.range(8f);
+                    u.deltaY = rand.range(8f);
+                    u.health = rand.random(2) == 0 ? u.maxHealth : u.maxHealth * rand.random(0.1f, 1f);
+                    u.dead = i != 0 && rand.random(6) == 0;
+                    u.team.data().unitTree.insert(u);
+                }
+                for(TargetBuilding o : builds){
+                    o.health = rand.random(1) == 0 ? 100f : rand.random(10f, 99f);
+                    o.valid = rand.random(5) != 0;
+                    o.discovered = rand.random(5) != 0;
+                }
+                Groups.bullet.tree().clear();
+                AbilityBullet[] bullets = new AbilityBullet[AROUND];
+                for(int i = 0; i < bullets.length; i++){
+                    AbilityBullet o = bullets[i] = new AbilityBullet(i);
+                    o.type = new BulletType(1f, 1f);
+                    o.type.hittable = rand.random(4) != 0;
+                    o.type.collidesAir = rand.random(2) != 0;
+                    o.type.collidesTiles = rand.random(1) != 0;
+                    o.team = teams[rand.random(teams.length - 1)];
+                    o.damage = rand.random(1f, 80f);
+                    o.hitSize = 4f;
+                    o.set(rand.range(200f), rand.range(200f));
+                    Groups.bullet.tree().insert(o);
+                }
+                unit.type.targetUnderBlocks = rand.random(1) == 0;
+
+                float x = rand.range(100f), y = rand.range(100f), range = rand.random(20f, 300f);
+                boolean air = rand.random(2) != 0, ground = rand.random(2) != 0;
+                log.row(TARGET, found(find(w, find, unit, x, y, range, air, ground), units));
+                Teamc[] some = {units[rand.random(AROUND - 1)], builds[rand.random(AROUND - 1)], bullets[rand.random(AROUND - 1)], null};
+                // update never asks about none, which only Weapon's own can take
+                for(Teamc t : some) if(t != null || kind == 0) log.row(TARGET, find(w, check, unit, t, x, y, range));
+
+                w.update(unit, mount);
+                log.row(TARGET, found(mount.target, units), mount.aimX, mount.aimY, mount.shoot, mount.rotation, mount.retarget, mount.reload);
+                for(Unit u : units) log.row(TARGET, u.health);
+                for(AbilityBullet o : bullets) log.row(TARGET, o.damage);
+            }
+            log.row(DRAWS, Mathf.rand.nextInt());
+            unit.type.targetUnderBlocks = under;
+            cases.add("{\"name\": " + quote(names[kind] + " " + c) + ", \"seed\": " + caseSeed + ", \"log\": " + log.json() + "}");
+        }
+        Groups.clear();
+        Time.clear();
+        Vars.indexer = indexer;
+        return "{\"cases\": [\n" + String.join(",\n", cases) + "\n]}\n";
+    }
+
+    /** Calls the weapon's own override of a protected method. */
+    static <T> T find(Weapon w, java.lang.reflect.Method base, Object... args) throws Exception{
+        for(Class<?> c = w.getClass(); c != null; c = c.getSuperclass()){
+            try{
+                java.lang.reflect.Method m = c.getDeclaredMethod(base.getName(), base.getParameterTypes());
+                m.setAccessible(true);
+                @SuppressWarnings("unchecked") T out = (T)m.invoke(w, args);
+                return out;
+            }catch(NoSuchMethodException e){
+                // the superclass has it
+            }
+        }
+        throw new IllegalStateException(base.getName());
+    }
+
+    /** Rules that decide who is an AI. */
+    static void typeRules(Rand rand){
+        Groups.clear();
+        Vars.state.rules = new Rules();
+        Vars.state.teams = new Teams();
+        Vars.state.rules.unitCap = 1000;
+        Vars.state.rules.waves = rand.random(2) != 0;
+        Vars.state.rules.attackMode = rand.random(3) == 0;
+        Vars.state.rules.pvp = rand.random(5) == 0;
+        Vars.state.rules.defaultTeam = Team.get(TEAMS[rand.random(TEAMS.length - 1)]);
+        for(int team : TEAMS) Vars.state.rules.teams.get(Team.get(team)).rtsAi = rand.random(2) == 0;
+    }
+
+    static Team someTeam(Rand rand){ return Team.get(TEAMS[rand.random(TEAMS.length - 1)]); }
+
+    /** Every way a type makes a unit, one of them each round. */
+    static void makeUnit(Rand rand, UnitType type){
+        Team team = someTeam(rand);
+        float x = rand.random(-500f, 500f), y = rand.random(-500f, 500f), rotation = rand.random(-400f, 400f);
+        Vec2 pos = new Vec2(x, y);
+        Cons<Unit> cons = u -> log.row(SPAWN, u.type.id, u.x, u.y, u.rotation, u.isAdded());
+        int way = rand.random(8);
+        // a block's own unit can't join the game
+        switch(type == UnitTypes.block ? 0 : way){
+            case 0 -> madeUnit(type.create(team));
+            case 1 -> madeUnit(type.spawn(team, x, y, rotation, cons));
+            case 2 -> madeUnit(type.spawn(team, x, y, rotation, null));
+            case 3 -> madeUnit(type.spawn(team, x, y, rotation));
+            case 4 -> madeUnit(type.spawn(team, x, y));
+            case 5 -> madeUnit(type.spawn(x, y));
+            case 6 -> madeUnit(type.spawn(team, pos));
+            case 7 -> madeUnit(type.spawn(pos));
+            default -> madeUnit(type.spawn(pos, team));
+        }
+    }
+
+    static String typeCase(String name, int caseSeed){
+        return "{\"name\": " + quote(name) + ", \"seed\": " + caseSeed + ", \"log\": " + log.json() + "}";
+    }
+
+    static void stacks(ItemStack[] stacks){
+        if(stacks == null){
+            log.row(REQUIRE, -1);
+            return;
+        }
+        for(ItemStack s : stacks) log.row(REQUIRE, s.item.id, s.amount);
+        log.row(REQUIRE, stacks.length);
+    }
+
+    static void messageOf(Throwable t){
+        while(t instanceof InvocationTargetException) t = t.getCause();
+        int hash = 0x811c9dc5;
+        byte[] text = (t.getClass().getSimpleName() + ": " + t.getMessage()).getBytes(StandardCharsets.UTF_8);
+        for(byte b : text) hash = (hash ^ (b & 255)) * 0x01000193;
+        log.row(EVENT, text.length, hash);
+    }
+
+    /** What unit types do: the units they make and what controls those, stances, requirements, logic, paths and init. */
+    static String types() throws Exception{
+        List<UnitType> all = new ArrayList<>();
+        // the base game's, less the one BuildTurret makes and the abilities' own SpawnType
+        for(UnitType type : Vars.content.units()) if(!type.name.startsWith("turret-unit") && !(type instanceof SpawnType)) all.add(type);
+        Seq<UnitCommand> commands = Vars.content.unitCommands();
+        Seq<UnitStance> stances = Vars.content.unitStances();
+        List<String> made = new ArrayList<>(), told = new ArrayList<>(), data = new ArrayList<>();
+        int count = 0;
+        BlockIndexer indexer = Vars.indexer;
+        List<UnitType> spawned = new ArrayList<>(all);
+        spawned.remove(UnitTypes.block);
+
+        for(UnitType type : all){
+            int caseSeed = seed + count++;
+            Rand rand = new Rand(caseSeed);
+            log = new Log(24);
+            boolean flying = type.flying, playerControllable = type.playerControllable;
+            UnitCommand usual = type.defaultCommand;
+            Mathf.rand.setSeed(caseSeed);
+            for(int round = 0; round < CREATE_ROUNDS; round++){
+                typeRules(rand);
+                if(rand.random(2) == 0) type.flying = rand.random(1) == 0;
+                if(rand.random(2) == 0) type.playerControllable = rand.random(1) == 0;
+                if(rand.random(2) == 0) type.defaultCommand = rand.random(3) == 0 ? null : commands.get(rand.random(commands.size - 1));
+                makeUnit(rand, type);
+                Unit u = type.create(someTeam(rand));
+                controller(type.createController(u), null);
+                type.flying = flying;
+                type.playerControllable = playerControllable;
+                type.defaultCommand = usual;
+            }
+            log.row(DRAWS, Mathf.rand.nextInt());
+            made.add(typeCase(type.name, caseSeed));
+        }
+
+        for(int i = 0; i < SEGMENTED; i++){
+            int caseSeed = seed + count++;
+            Rand rand = new Rand(caseSeed);
+            log = new Log(24);
+            UnitType head = spawned.get(rand.random(spawned.size() - 1)), body = spawned.get(rand.random(spawned.size() - 1)), end = spawned.get(rand.random(spawned.size() - 1));
+            Prov<? extends Unit>[] provs = new Prov[]{head.constructor, body.constructor};
+            Unit sample = head.sample;
+            float spacing = head.segmentSpacing;
+            typeRules(rand);
+            Mathf.rand.setSeed(caseSeed);
+            SegmentUnit.made = 0;
+            // the example may be in segments while the unit isn't, and the other way round
+            boolean segmented = rand.random(4) != 0;
+            if(rand.random(4) != 0) head.sample = new SegmentUnit();
+            if(segmented) head.constructor = SegmentUnit::new;
+            body.constructor = segmented ? SegmentUnit::new : body.constructor;
+            head.segmentUnits = rand.random(1, 5);
+            head.segmentUnit = rand.random(1) == 0 ? null : body;
+            head.segmentEndUnit = rand.random(1) == 0 ? null : end;
+            head.segmentSpacing = rand.random(1f, 40f);
+            for(int round = 0; round < 3; round++) makeUnit(rand, head);
+            log.row(DRAWS, Mathf.rand.nextInt());
+            body.constructor = provs[1];
+            head.constructor = provs[0];
+            head.sample = sample;
+            head.segmentUnits = 1;
+            head.segmentUnit = head.segmentEndUnit = null;
+            head.segmentSpacing = spacing;
+            made.add(typeCase(head.name + "," + body.name + "," + end.name, caseSeed));
+        }
+
+        for(UnitType type : all){
+            int caseSeed = seed + count++;
+            Rand rand = new Rand(caseSeed);
+            log = new Log(48);
+            int tier = type.mineTier;
+            boolean floor = type.mineFloor, walls = type.mineWalls;
+            for(int round = 0; round < STANCE_ROUNDS; round++){
+                typeRules(rand);
+                ObjectSet<Item> floors = new ObjectSet<>(), onWalls = new ObjectSet<>();
+                Seq<Item> present = new Seq<>();
+                for(Item item : Vars.content.items()){
+                    if(rand.random(2) == 0) floors.add(item);
+                    if(rand.random(2) == 0) onWalls.add(item);
+                    if(rand.random(3) != 0) present.add(item);
+                }
+                Vars.indexer = new BlockIndexer(){
+                    @Override public Seq<Item> getAllPresentOres(){ return present; }
+                    @Override public boolean hasOre(Item item){ return floors.contains(item); }
+                    @Override public boolean hasWallOre(Item item){ return onWalls.contains(item); }
+                };
+                type.mineTier = rand.random(-1, 5);
+                type.mineFloor = rand.random(2) != 0;
+                type.mineWalls = rand.random(2) != 0;
+                Unit u = type.create(someTeam(rand));
+                if(rand.random(5) != 0) u.controller(new CommandAI());
+                if(u.controller() instanceof CommandAI ai){
+                    int command = rand.random(commands.size + 2);
+                    ai.command = command < commands.size ? commands.get(command) : command == commands.size ? null : UnitCommand.mineCommand;
+                }
+                Seq<UnitStance> out = new Seq<>();
+                type.getUnitStances(u, out);
+                for(UnitStance stance : out) log.row(STANCE, stance.id);
+                for(UnitStance stance : stances) log.row(STANCE, stance.id, type.allowStance(u, stance));
+                for(UnitCommand command : commands) log.row(STANCE, command.id, type.allowCommand(u, command));
+            }
+            type.mineTier = tier;
+            type.mineFloor = floor;
+            type.mineWalls = walls;
+            told.add(typeCase(type.name, caseSeed));
+        }
+        Vars.indexer = indexer;
+        typeRules(new Rand(seed));
+
+        for(UnitType type : all){
+            log = new Log(16);
+            type.beforeParse();
+            field(type, "buildTime").set(type, -1f);
+        }
+        for(UnitType type : all){
+            log = new Log(16);
+            UnitType[] prev = {null};
+            float[] time = {-1f};
+            stacks(type.getRequirements(prev, time));
+            log.row(REQUIRE, typeId(prev[0]), time[0]);
+            stacks(type.getRequirements(null, null));
+            stacks(type.getFirstRequirements());
+            log.row(REQUIRE, type.getBuildTime());
+            stacks(type.getTotalRequirements());
+            log.row(REQUIRE, type.getBuildTime());
+            stacks(type.researchRequirements());
+            type.getDependencies(c -> log.row(REQUIRE, c.getContentType().ordinal(), c.id));
+            for(mindustry.logic.LAccess access : mindustry.logic.LAccess.all){
+                long value = Double.doubleToLongBits(type.sense(access));
+                Object object = type.senseObject(access);
+                log.row(SENSE, access.ordinal(), (int)(value >>> 32), (int)value, object == mindustry.logic.Senseable.noSensed, type.name.equals(object));
+            }
+            log.row(TYPE, type.isBanned());
+            Vars.state.rules.bannedUnits.add(type);
+            log.row(TYPE, type.isBanned());
+            Vars.state.rules.unitWhitelist = true;
+            log.row(TYPE, type.isBanned());
+            typeRules(new Rand(seed));
+            type.stats = new mindustry.world.meta.Stats();
+            type.setStats();
+            StringJoiner shown = new StringJoiner(";");
+            for(var cat : type.stats.toMap()) for(var stat : cat.value) shown.add(cat.key.name + ">" + stat.key.name + ":" + stat.value.size);
+            data.add("{\"name\": " + quote(type.name) + ", \"stats\": " + quote(shown.toString()) + ", \"log\": " + log.json() + "}");
+        }
+
+        Rand rand = new Rand(seed);
+        Log paths = log = new Log(16);
+        Method initPathType = UnitType.class.getDeclaredMethod("initPathType");
+        initPathType.setAccessible(true);
+        UnitType walker = UnitTypes.dagger;
+        Pathfinder.PathCost foreign = (team, tile) -> 1;
+        for(int i = 0; i < PATHS; i++){
+            walker.naval = rand.random(3) == 0;
+            walker.allowLegStep = rand.random(3) == 0;
+            walker.flying = rand.random(3) == 0;
+            walker.hovering = rand.random(3) == 0;
+            walker.flowfieldPathType = rand.random(-1, 5) < 2 ? -1 : rand.random(5);
+            int cost = rand.random(8);
+            walker.pathCost = cost < 4 ? ControlPathfinder.costTypes.get(cost) : cost == 4 ? foreign : null;
+            walker.pathCostId = 77;
+            if(rand.random(3) == 0) walker.afterPatch();
+            else initPathType.invoke(walker);
+            log.row(PATH, walker.flowfieldPathType, walker.pathCost == foreign ? 9 : ControlPathfinder.costTypes.indexOf(walker.pathCost), walker.pathCostId);
+        }
+        walker.naval = walker.allowLegStep = walker.flying = walker.hovering = false;
+        walker.afterPatch();
+
+        Log queries = log = new Log(16);
+        for(int i = 0; i < QUERIES; i++){
+            UnitType type = rand.random(1) == 0 ? UnitTypes.mega : UnitTypes.dagger;
+            type.targetable = rand.random(1) == 0;
+            type.hittable = rand.random(1) == 0;
+            type.killable = rand.random(1) == 0;
+            type.vulnerableWithPayloads = rand.random(1) == 0;
+            Unit u = type.create(Team.sharded);
+            if(rand.random(1) == 0 && u instanceof Payloadc p) p.addPayload(new mindustry.world.blocks.payloads.UnitPayload(UnitTypes.flare.create(Team.sharded)));
+            log.row(QUERY, type.targetable(u, Team.crux), type.killable(u), type.hittable(u));
+            for(UnitType t : new UnitType[]{UnitTypes.mega, UnitTypes.dagger}){
+                t.targetable = t.hittable = t.killable = true;
+                t.vulnerableWithPayloads = false;
+            }
+        }
+
+        Log errors = log = new Log(1);
+        Method check = UnitType.class.getDeclaredMethod("checkEntityMapping", Unit.class);
+        check.setAccessible(true);
+        Prov<? extends Unit> constructor = walker.constructor;
+        EntityMapping.idMap[201] = UnitEntity::create;
+        for(int i = 0; i < 4; i++){
+            walker.constructor = i == 0 ? null : constructor;
+            Unit example = i == 1 ? new UnlistedUnit() : i == 2 ? new MislistedUnit() : UnitEntity.create();
+            try{
+                check.invoke(walker, example);
+                log.row(EVENT, 0);
+            }catch(InvocationTargetException e){
+                messageOf(e);
+            }
+        }
+        EntityMapping.idMap[201] = null;
+        walker.constructor = constructor;
+
+        // types of random fields, made and initialized last: they join the content
+        List<String> inits = new ArrayList<>();
+        for(int i = 0; i < MADE; i++) inits.add(madeType(i, seed + 5000 + i, all, commands, stances));
+
+        return "{\"seed\": " + seed + ", \"createRounds\": " + CREATE_ROUNDS + ", \"stanceRounds\": " + STANCE_ROUNDS + ", \"paths\": " + PATHS + ", \"queries\": " + QUERIES
+            + ",\n\"made\": [\n" + String.join(",\n", made) + "\n],\n\"told\": [\n" + String.join(",\n", told) + "\n],\n\"data\": [\n" + String.join(",\n", data)
+            + "\n],\n\"path\": " + paths.json() + ",\n\"query\": " + queries.json() + ",\n\"error\": " + errors.json()
+            + ",\n\"init\": [\n" + String.join(",\n", inits) + "\n]}\n";
+    }
+
+    /** One of a few values that decide something, or any. */
+    static float setting(Rand rand, float usual, float from, float to){ return rand.random(1) == 0 ? usual : rand.random(from, to); }
+
+    static String madeType(int index, int caseSeed, List<UnitType> all, Seq<UnitCommand> commands, Seq<UnitStance> stances) throws Exception{
+        Rand rand = new Rand(caseSeed);
+        log = new Log(8);
+        String unit = UNIT_CLASSES[index % UNIT_CLASSES.length];
+        String name = "rodustry-" + index;
+        UnitType type = new UnitType(name);
+        log.row(TYPE, type.constructor.get().classId());
+        Prov<? extends Unit> prov = EntityMapping.map(unit);
+        type.constructor = prov;
+        type.flying = rand.random(1) == 0;
+        type.hovering = rand.random(3) == 0;
+        type.allowLegStep = rand.random(3) == 0;
+        type.naval = rand.random(5) == 0;
+        type.canBoost = rand.random(2) == 0;
+        type.lowAltitude = rand.random(1) == 0;
+        type.allowedInPayloads = rand.random(2) != 0;
+        type.forceMultiTarget = rand.random(3) == 0;
+        type.buildSpeed = setting(rand, -1f, 0f, 3f);
+        type.mineTier = rand.random(-1, 3);
+        type.shadowElevation = setting(rand, -1f, 0f, 1f);
+        type.hitSize = rand.random(1f, 60f);
+        type.lightRadius = setting(rand, -1f, 0f, 200f);
+        type.flyingLayer = setting(rand, -1f, 0f, 200f);
+        type.clipSize = setting(rand, -1f, 0f, 300f);
+        type.itemCapacity = rand.random(1) == 0 ? -1 : rand.random(100);
+        type.range = setting(rand, -1f, 0f, 300f);
+        type.maxRange = setting(rand, -1f, 0f, 300f);
+        type.mineRange = rand.random(300f);
+        type.fogRadius = setting(rand, -1f, 0f, 90f);
+        type.mechStride = setting(rand, -1f, 0f, 20f);
+        type.segmentSpacing = setting(rand, -1f, 0f, 30f);
+        type.aimDst = setting(rand, -1f, 0f, 30f);
+        type.stepShake = setting(rand, -1f, 0f, 3f);
+        type.engineSize = setting(rand, 2.5f, -1f, 6f);
+        type.engineOffset = rand.random(20f);
+        type.mineBeamOffset = setting(rand, Float.NEGATIVE_INFINITY, 0f, 9f);
+        type.databaseTag = rand.random(2) == 0 ? "" : null;
+        if(rand.random(2) == 0) for(int i = rand.random(1, 3); i > 0; i--) type.commands.add(commands.get(rand.random(commands.size - 1)));
+        if(rand.random(2) == 0) type.defaultCommand = commands.get(rand.random(commands.size - 1));
+        if(rand.random(2) == 0) for(int i = rand.random(1, 3); i > 0; i--) type.stances.add(stances.get(rand.random(stances.size - 1)));
+        for(int i = rand.random(3); i > 0; i--){
+            UnitType from = all.get(rand.random(all.size() - 1));
+            if(from.weapons.isEmpty()) continue;
+            Weapon w = from.weapons.get(rand.random(from.weapons.size - 1)).copy();
+            w.mirror = rand.random(1) == 0;
+            w.useAttackRange = rand.random(3) != 0;
+            w.recoilTime = setting(rand, -1f, 1f, 60f);
+            type.weapons.add(w);
+        }
+
+        type.init();
+        type.postInit();
+
+        log.row(TYPE, type.naval, type.allowLegStep, type.canDrown, type.emitWalkSound, type.omniMovement, type.canHeal, type.canAttack, type.singleTarget, type.mechStepParticles);
+        log.row(TYPE, type.immunities.size, type.immunities.contains(StatusEffects.wet), type.flowfieldPathType, ControlPathfinder.costTypes.indexOf(type.pathCost), type.pathCostId, type.envEnabled, type.itemCapacity);
+        log.row(TYPE, type.shadowElevation, type.lightRadius, type.flyingLayer, type.clipSize, type.range, type.maxRange, type.fogRadius, type.mechStride, type.segmentSpacing, type.aimDst, type.stepShake, type.mineBeamOffset, type.dpsEstimate);
+        log.row(TYPE, type.engines.size, type.commands.size, type.stances.size, type.weapons.size, type.defaultCommand == null ? -1 : type.defaultCommand.id);
+        for(UnitCommand c : type.commands) log.row(TYPE, c.id);
+        for(UnitStance s : type.stances) log.row(TYPE, s.id);
+        for(Weapon w : type.weapons) log.row(TYPE, w.reload, w.recoilTime, w.otherSide, w.x, w.mirror);
+        log.row(TYPE, type.sample.classId(), type.sample.type == UnitTypes.alpha, EntityMapping.map(name) == prov,
+            type.databaseTag.equals("unit-air") ? 1 : type.databaseTag.equals("unit-naval") ? 2 : 3, type.treadEffect != null);
+        return "{\"name\": " + quote(name) + ", \"unit\": " + quote(unit) + ", \"seed\": " + caseSeed + ", \"log\": " + log.json() + "}";
     }
 }

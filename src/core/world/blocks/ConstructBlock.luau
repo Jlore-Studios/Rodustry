@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/ConstructBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no drawing, input or display name.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no input or display name.
 
 -- A block in the process of construction: one per size ("build1" to "build16"), standing in a
 -- tile while its real block is built up or torn down. Its building holds the block being
@@ -27,16 +27,20 @@
 --   - A game whose rules have no fog shows every tile to everyone (FogControl.isVisibleTile's first line), so
 --     Vars.fogControl is asked only for one that has.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the building's drawing, cursor, tap and
+-- Partial (port/status.json), each missing path erroring "not yet ported": the building's cursor, tap and
 -- display name, and what only the local player's own builds do.
 local Block = require("../Block")
 local Building: any = require("../../entities/Building")
 local Call = require("../../gen/Call")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local LAccess = require("../../logic/LAccess")
+local Layer = require("../../graphics/Layer")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pal = require("../../graphics/Pal")
+local Shaders = require("../../graphics/Shaders")
 local Sounds = require("../../gen/Sounds")
 local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
@@ -338,8 +342,39 @@ function ConstructBuild.updateTile(self: any)
 	self.activeDeconstruct = false
 end
 
-function ConstructBuild.draw(_self: any)
-	notPorted("rendering")
+function ConstructBuild.draw(self: any)
+	local current, previous, air = self.current, self.previous, Vars.content:block("air")
+	--do not draw air
+	if current == air then
+		return
+	end
+
+	if previous ~= current and previous ~= air and previous.fullIcon:found() then
+		Draw.rect(previous.fullIcon, self.x, self.y, if previous.rotate then self:rotdeg() else 0)
+	end
+
+	Draw.draw(Layer.blockBuilding, function()
+		Draw.color(Pal.accent, Pal.remove, self.constructColor)
+		local noOverrides = current.regionRotated1 == -1 and current.regionRotated2 == -1
+
+		for i, region in current:getGeneratedIcons() do
+			local shader = Shaders.blockbuild
+			shader.region = region
+			shader.time = Time.time
+			shader.progress = self.progress
+
+			local rotated = noOverrides or current.regionRotated2 == i - 1 or current.regionRotated1 == i - 1
+			Draw.rect(
+				region,
+				self.x,
+				self.y,
+				if current.rotate and rotated then self:rotdeg() + current.visualRotationOffset else 0
+			)
+			Draw.flush()
+		end
+
+		Draw.color()
+	end)
 end
 
 -- Java's construct(Unit, Building, float, Object): builds by amount, a fraction of the whole, as far as the core can pay.

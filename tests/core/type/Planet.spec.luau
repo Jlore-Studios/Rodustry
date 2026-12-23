@@ -8,8 +8,10 @@ local ContentType = require("../../../src/core/ctype/ContentType")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local Planet = require("../../../src/core/type/Planet")
 local TechTree = require("../../../src/core/content/TechTree")
+local CampaignRules = require("../../../src/core/game/CampaignRules")
 local Item = require("../../../src/core/type/Item")
 local sounds = require("../../sounds")
+local Vec3 = require("../../../src/core/arc/math/geom/Vec3")
 local Vars = require("../../../src/core/Vars")
 
 return {
@@ -44,7 +46,9 @@ return {
 		assert.equal(p.techTree, nil)
 		assert.equal(p.statParent, nil)
 		assert.equal(p.data, nil)
-		assert.equal(p.campaignRules, nil)
+		assert.equal(p.campaignRules, CampaignRules.new())
+		assert.equal(p.campaignRuleDefaults, CampaignRules.new())
+		assert.truthy(getmetatable(p.campaignRules) == CampaignRules)
 		assert.equal(p.loadPlanetData, false)
 		assert.truthy(p.solarSystem == p)
 		assert.truthy(Planet.instanceOf(p))
@@ -194,7 +198,30 @@ return {
 		assert.equal(parent:getStats(), parent.campaignStats)
 	end,
 
-	["settings, campaign, universe and rendering error"] = function()
+	["its angles go around with the universe's time"] = function()
+		Vars.init()
+		local sun = Planet.new("sun", nil, 4)
+		local p = Planet.new("serpulo", sun, 1)
+		p.orbitTime, p.rotateTime = 3600, 720
+		local seconds = 0
+		Vars.universe = {
+			secondsf = function(): number
+				return seconds
+			end,
+		}
+		local offset, own = p.orbitOffset, Mathf.randomSeed(p.id + 1, 360)
+		assert.equal({ p:getOrbitAngle(), p:getRotation() }, { offset, own })
+		seconds = 100
+		assert.near(p:getOrbitAngle(), (offset + 10) % 360, 1e-3)
+		assert.near(p:getRotation(), (own + 50) % 360, 1e-3)
+		p.tidalLock = true
+		assert.near(p:getRotation(), 90 - (offset + 10) % 360, 1e-3)
+		p.position:set(0, 0, 5)
+		assert.equal(p:getLightNormal(), Vec3.new(0, 0, -1))
+		Vars.universe = nil
+	end,
+
+	["settings, campaign and rendering error"] = function()
 		Vars.init()
 		local p = Planet.new("sun", nil, 4)
 		assert.errors(function()
@@ -209,12 +236,6 @@ return {
 		assert.errors(function()
 			p:applyRules({})
 		end, "CampaignRules")
-		assert.errors(function()
-			p:getOrbitAngle()
-		end, "universe")
-		assert.errors(function()
-			p:getRotation()
-		end, "universe")
 		assert.errors(function()
 			p:draw(nil, nil, nil)
 		end, "rendering")

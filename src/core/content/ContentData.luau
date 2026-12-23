@@ -35,6 +35,7 @@ local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
 local DrawBlock = require("../world/draw/DrawBlock")
 local Interp: any = require("../arc/math/Interp")
+local ObjectFloatMap = require("../arc/struct/ObjectFloatMap")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
@@ -308,6 +309,12 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.entities.pattern.ShootSummon"] = function()
 		return (require :: any)("../entities/pattern/ShootSummon")
+	end,
+	["mindustry.game.CampaignRules"] = function()
+		return (require :: any)("../game/CampaignRules")
+	end,
+	["mindustry.game.Difficulty"] = function()
+		return (require :: any)("../game/Difficulty")
 	end,
 	["mindustry.game.Objectives$OnPlanet"] = function()
 		return (require :: any)("../game/Objectives").OnPlanet
@@ -1239,9 +1246,8 @@ local function setField(entry: Entry, object: any, holderName: string?, holder: 
 	end
 end
 
--- Overrides that only draw: the superclass's drawing errors "not yet ported" across the port, so an anonymous
--- class overriding nothing else (UnitTypes' dummy, the one case in the dump) behaves the same in the pure core
--- as its superclass. When drawing lands, dummy needs its drawBody for real and this fallback must go.
+-- Overrides that only draw: an anonymous class overriding nothing else (UnitTypes' dummy, the one case in the dump) is
+-- built as its superclass, and UnitTypes.load gives dummy its own drawBody.
 local DRAW_ONLY: { [string]: boolean } = { drawBody = true }
 
 local function construct(typeName: string, entry: Entry): any
@@ -1279,11 +1285,22 @@ local function construct(typeName: string, entry: Entry): any
 end
 
 -- Constructs every entry of a type, in id order, setting each one a holder's field names on that holder (holderName is
--- its class's simple name, "Items"). finish sets their values.
-function ContentData.load(typeName: string, holderName: string?, holder: { [string]: any }?)
+-- its class's simple name, "Items"). finish sets their values. With include, only the entries it accepts: for a type
+-- whose content several of upstream's classes make, each loading its own in turn (SerpuloTechTree and ErekirTechTree).
+-- It returns the objects made.
+function ContentData.load(
+	typeName: string,
+	holderName: string?,
+	holder: { [string]: any }?,
+	include: ((entry: Entry) -> boolean)?
+): { any }
 	local data = dataOf(typeName)
 	local contentType = ContentType[typeName]
+	local made = {}
 	for i, entry in data.entries do
+		if include ~= nil and not include(entry) then
+			continue
+		end
 		local object = construct(typeName, entry)
 		if contentType ~= nil and object.id ~= entry.id then
 			error(`ContentData: {typeName} '{entry.name}' got id {object.id}, upstream's is {entry.id}`, 2)
@@ -1296,7 +1313,19 @@ function ContentData.load(typeName: string, holderName: string?, holder: { [stri
 		end
 		setField(entry, object, holderName, holder)
 		table.insert(building, { entry = entry, object = object })
+		table.insert(made, object)
 	end
+	return made
+end
+
+-- Loads the nodes of the tech tree of this name, and returns its root.
+function ContentData.loadTree(name: string): any
+	local entries = dataOf("techtree").entries
+	local made = ContentData.load("techtree", nil, nil, function(entry: Entry): boolean
+		local root = if entry.rootNode == nil then entry else entries[entry.rootNode["$tech"] + 1]
+		return root.name == name
+	end)
+	return made[1] or error(`ContentData: no tech tree {name}`, 2)
 end
 
 -- Values -----------------------------------------------------------------------------------------------------------
@@ -1498,6 +1527,14 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 				current:put(key, decode(pair[2], before[key], at, seen))
 			end
 			return current
+		elseif isA(current, ObjectFloatMap) then
+			seen[path] = current
+			current:clear()
+			for i, pair in value["$map"] do
+				local at = `{path}\{{i - 1}}`
+				current:put(decode(pair[1], nil, at, seen), decode(pair[2], nil, at, seen))
+			end
+			return current
 		end
 		local entries = {}
 		local out = { ["$map"] = entries }
@@ -1550,8 +1587,9 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 			return current
 		end
 		-- A drawn part and what it holds: its class, which init gives nothing else a unit, a weapon or a bullet holds.
+		-- A tech node's objectives have only their class to say what they ask.
 		local name = if value["$anon"] and #value["$overrides"] == 0 then value["$extends"] else value["$class"]
-		if string.find(name, "^mindustry%.entities%.part%.") then
+		if string.find(name, "^mindustry%.entities%.part%.") or string.find(name, "^mindustry%.game%.Objectives%$") then
 			local class = ContentData.module(name)
 			if class ~= nil then
 				local part = class.new()
@@ -1591,6 +1629,17 @@ function ContentData.finish()
 	building = {}
 	for _, built in done do
 		fill(built.object, built.entry, "", {})
+	end
+	for _, built in done do
+		if built.entry["$tech"] ~= nil then
+			-- What TechNode's constructor does with the values it takes: a node shares its root's cost multipliers, and
+			-- reads what has been paid of its requirements from the settings.
+			local node = built.object
+			if node.rootNode ~= nil then
+				node.researchCostMultipliers = node.rootNode.researchCostMultipliers
+			end
+			node:setupRequirements(node.requirements)
+		end
 	end
 	-- A new build's inits make their effects again, after Fx's: drop the last build's (registerCreatedEffect).
 	for i = #effects, baseEffectCount + 1, -1 do

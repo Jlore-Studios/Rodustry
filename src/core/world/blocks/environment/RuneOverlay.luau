@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RuneOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the UI, onPicked and the loading of its letters.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the editor's UI.
 
 -- A floor overlay that draws runes per tile, set in the editor.
 --
@@ -13,14 +13,17 @@
 -- that holds the byte, so they do too.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's number field
--- (buildEditorConfig) and onPicked, which sets the player's input (Vars.control). letterRegions is an @Load field:
--- Block.load fills it, once that is ported.
+-- (buildEditorConfig).
+local CharacterOverlay = require("./CharacterOverlay")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Integer = require("../../../java/Integer")
 local JavaString = require("../../../java/JavaString")
 local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
+local Vars = require("../../../Vars")
+
+local CharOverlayData = CharacterOverlay.CharOverlayData
 
 local readu16, writeu16 = buffer.readu16, buffer.writeu16
 
@@ -102,9 +105,8 @@ function RuneOverlay.drawPlanRegion(self: RuneOverlay, plan: any, _list: any)
 	end
 end
 
-function RuneOverlay.onPicked(_self: RuneOverlay, _tile: any)
-	-- Vars.control.input.rotation = CharOverlayData.rotation(tile.overlayData)
-	notPorted("Vars.control")
+function RuneOverlay.onPicked(_self: RuneOverlay, tile: any)
+	(Vars :: any).control.input.rotation = CharOverlayData.rotation(tile.overlayData)
 end
 
 function RuneOverlay.buildEditorConfig(_self: RuneOverlay, _table: any)

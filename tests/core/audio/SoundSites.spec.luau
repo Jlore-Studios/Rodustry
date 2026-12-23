@@ -17,12 +17,15 @@ local DataAudioLoader = require("../../../src/core/mod/DataAudioLoader")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../src/core/java/DataOutputStream")
 local GlobalVars = require("../../../src/core/logic/GlobalVars")
+local InputHandler: any = require("../../../src/core/input/InputHandler")
+local keep = require("../../keep")
 local LExecutor = require("../../../src/core/logic/LExecutor")
 local LMarkerControl: any = require("../../../src/core/logic/LMarkerControl")
 local Log = require("../../../src/core/arc/util/Log")
 local LVar = require("../../../src/core/logic/LVar")
 local Music = require("../../../src/core/arc/audio/Music")
 local Musics = require("../../../src/core/gen/Musics")
+local NetClient = require("../../../src/core/core/NetClient")
 local Num = require("../../../src/core/java/Num")
 local Reads = require("../../../src/core/arc/util/io/Reads")
 local Seq = require("../../../src/core/arc/struct/Seq")
@@ -106,7 +109,7 @@ local function file(name: string, length: number): any
 	}
 end
 
-return {
+return keep({ Core, Vars }, {
 	["logic plays a sound at a place or anywhere, and music"] = client(bare, function()
 		local id = 100001
 		local beep = Sound.new() -- "?", as it's no field of Sounds
@@ -387,4 +390,144 @@ return {
 		LExecutor.updateMarkerText(4, LMarkerControl.flushText, true, "gone")
 		assert.equal(calls, { { "hello", true } } :: { any })
 	end),
-}
+
+	["units sound as they work, move, crash and die"] = client(bullets.headless, function()
+		bullets.emptyWorld(20, 20)
+		Vars.state.rules.unitCap = 99
+		local function unit(name: string): any
+			local u = Vars.content:unit(name):create(Team.sharded)
+			u:set(80, 72)
+			u:add()
+			return u
+		end
+
+		-- What flies falls as a wreck, and what walks dies where it stands.
+		local flare = unit("flare")
+		local type = flare.type
+		assert.equal(
+			sounds.heard(function()
+				flare:killed()
+			end),
+			{ { sounds.name(type.wreckSound), 80, 72, 1, type.wreckSoundVolume } } :: { any }
+		)
+		local dagger = unit("dagger")
+		dagger.type.createScorch = false
+		local explode = Damage.dynamicExplosion
+		Damage.dynamicExplosion = function() end
+		local ok, died = pcall(sounds.heard, function()
+			dagger:killed()
+		end)
+		dagger.type.createScorch, Damage.dynamicExplosion = true, explode
+		assert.truthy(ok, tostring(died))
+		assert.equal((died :: any)[1], { "unitExplode1", 80, 72, 1, dagger.type.deathSoundVolume } :: { any })
+
+		-- A unit's own loop, and one for how fast it moves.
+		local mover = unit("flare")
+		-- Whatever its AI would look for.
+		mover.controller.updateUnit = function() end
+		mover.vel:set(f32(type.speed / 2), 0)
+		local was = { type.loopSound, type.moveSound, type.moveSoundVolume, type.moveSoundPitchMax }
+		type.loopSound, type.moveSound, type.moveSoundVolume = Sounds.loopHum, Sounds.loopThruster, f32(0.6)
+		local looped = sounds.heard(function()
+			mover:update()
+		end)
+		type.loopSound, type.moveSound, type.moveSoundVolume, type.moveSoundPitchMax = table.unpack(was)
+		local volumes: { [string]: number } = {}
+		for _, one in looped do
+			if one[2] == "loop" then
+				volumes[one[1] :: string] = one[5] :: number
+			end
+		end
+		assert.equal(volumes.loopHum, type.loopSoundVolume)
+		local progress = f32(mover.vel:len() / type.speed)
+		assert.truthy(volumes.loopThruster ~= nil and volumes.loopThruster > 0 and volumes.loopThruster < f32(0.6))
+		assert.truthy(progress > 0 and progress < 1)
+	end),
+
+	["payloads are heard as they are picked up and dropped, by their size"] = client(bullets.headless, function()
+		bullets.emptyWorld(20, 20)
+		Vars.state.rules.unitCap = 99
+		local mega = Vars.content:unit("mega"):create(Team.sharded)
+		mega:set(80, 72)
+		mega:add()
+		for _, case: any in
+			{ { 12, "payloadDrop1" }, { 12.5, "payloadDrop2" }, { 20, "payloadDrop2" }, { 20.5, "payloadDrop3" } }
+		do
+			local heard = sounds.heard(function()
+				mega:playPayloadDropSound({
+					size = function()
+						return case[1]
+					end,
+				})
+			end)
+			assert.equal(#heard, 1)
+			assert.equal({ heard[1][1], heard[1][2], heard[1][3], heard[1][5] }, { case[2], 80, 72, 1 } :: { any })
+			local pitch = heard[1][4] :: number
+			assert.truthy(pitch >= f32(0.9) and pitch <= f32(1.1), pitch)
+		end
+
+		local dagger = Vars.content:unit("dagger"):create(Team.sharded)
+		dagger:set(80, 72)
+		dagger:add()
+		local heard = sounds.heard(function()
+			mega:pickup(dagger)
+		end)
+		assert.equal(#heard, 1)
+		assert.equal({ heard[1][1], heard[1][2], heard[1][3] }, { "payloadPickup", 80, 72 } :: { any })
+	end),
+
+	["a block that turns is heard on a client"] = client(bullets.headless, function()
+		bullets.emptyWorld(8, 8)
+		local build: any = {
+			x = 32,
+			y = 24,
+			rotation = 1,
+			block = { size = 1 },
+			updateProximity = function() end,
+			noSleep = function() end,
+			getX = function()
+				return 32
+			end,
+			getY = function()
+				return 24
+			end,
+		}
+		local function turned(): any
+			return sounds.heard(function()
+				InputHandler.rotateBlock(nil, build, true)
+			end)
+		end
+		local heard = turned()
+		assert.equal(build.rotation, 2)
+		assert.equal(#heard, 1)
+		assert.equal({ heard[1][1], heard[1][2], heard[1][3], heard[1][5] }, { "blockRotate", 32, 24, 1 } :: { any })
+		assert.truthy(math.abs(heard[1][4] - 1) <= f32(0.1) + 1e-6, heard[1][4])
+		Vars.headless = true
+		assert.equal(turned(), {})
+	end),
+
+	["a chat message is heard where it is shown"] = client(bare, function()
+		local shown = {}
+		Vars.ui = {
+			chatfrag = {
+				addMessage = function(_: any, message: string)
+					table.insert(shown, message)
+				end,
+			},
+		}
+		assert.equal(
+			sounds.heard(function()
+				NetClient.sendMessage("hello")
+			end),
+			{ { "uiChat", "play", 1, 1 } } :: { any }
+		)
+		assert.equal(shown, { "hello" })
+		Vars.ui = nil
+		assert.equal(
+			sounds.heard(function()
+				NetClient.sendMessage("hello")
+			end),
+			{}
+		)
+	end),
+})

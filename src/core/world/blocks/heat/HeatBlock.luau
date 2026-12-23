@@ -4,7 +4,7 @@
 
 -- Basic interface for any block that produces heat. The translation: HeatBlock has no
 -- default methods, so its module is its type. A building that implements it (a heater's,
--- a conductor's) defines heat and heatFrac itself; the buildings come with the entities.
+-- a conductor's) defines heat and heatFrac itself.
 local HeatBlock = {}
 
 export type HeatBlock = {
