@@ -259,6 +259,46 @@ return {
 		assert.equal({ lib.derivedFrom("--!strict\n-- Rodustry: original file (GPL-3.0).\nlocal x = 1\n") }, {})
 	end,
 
+	["merge3 joins two branches' entries and names the ones both changed"] = function()
+		local function entry(name: string, state: string, luau: string?): lib.Entry
+			return { upstream = "Mindustry", path = `core/src/mindustry/{name}.java`, status = state, luau = luau }
+		end
+		local base = status({ entry("A", "todo"), entry("B", "todo"), entry("C", "todo"), entry("D", "todo") })
+		local ours = status({
+			entry("A", "partial", "src/core/A.luau"),
+			entry("B", "todo"),
+			entry("C", "partial", "src/core/C.luau"),
+			entry("D", "ported", "src/core/D.luau"),
+		})
+		local theirs = status({
+			entry("A", "todo"),
+			entry("B", "tested", "src/core/B.luau"),
+			entry("C", "ported", "src/core/C.luau"),
+			entry("D", "ported", "src/core/D.luau"),
+			entry("E", "todo"),
+		})
+		local merged, conflicts = lib.merge3(base, ours, theirs)
+		local states = {}
+		for _, e in merged.entries do
+			table.insert(states, e.status)
+		end
+		assert.equal(states, { "partial", "tested", "partial", "ported", "todo" })
+		assert.equal(conflicts, { "Mindustry:core/src/mindustry/C.java" })
+	end,
+
+	["merge3 keeps a removal, and reports an entry removed on one side and changed on the other"] = function()
+		local function entry(name: string, state: string): lib.Entry
+			return { upstream = "Mindustry", path = `core/src/mindustry/{name}.java`, status = state }
+		end
+		local base = status({ entry("A", "todo"), entry("B", "todo"), entry("C", "todo"), entry("D", "todo") })
+		local ours = status({ entry("A", "todo"), entry("C", "skip") })
+		local theirs = status({ entry("B", "todo"), entry("D", "skip") })
+		local merged, conflicts = lib.merge3(base, ours, theirs)
+		assert.equal(#merged.entries, 1, "A is gone on their side, B on ours, D on ours")
+		assert.equal(merged.entries[1].status, "skip")
+		assert.equal(conflicts, { "Mindustry:core/src/mindustry/C.java", "Mindustry:core/src/mindustry/D.java" })
+	end,
+
 	["the committed tracker is consistent with this repository"] = function()
 		local committed = serde.decode("json", fs.readFile("port/status.json")) :: lib.Status
 		local derived = {}
