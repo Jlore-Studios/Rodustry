@@ -1,6 +1,5 @@
 {
   "about": "A poly builds a duo, a turned conveyor and a sorter with a config, then takes the duo down.",
-  "pending": "construction (world), units (units, ai)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -9,9 +9,9 @@ local assert = require("../../../assert")
 local keep = require("../../../keep")
 local Ability = require("../../../../src/core/entities/abilities/Ability")
 local ArmorPlateAbility = require("../../../../src/core/entities/abilities/ArmorPlateAbility")
-local BulletType = require("../../../../src/core/entities/bullet/BulletType")
 local Color = require("../../../../src/core/arc/graphics/Color")
 local EmptyDataAbility = require("../../../../src/core/entities/abilities/EmptyDataAbility")
+local BulletType = require("../../../../src/core/entities/bullet/BulletType")
 local EnergyFieldAbility = require("../../../../src/core/entities/abilities/EnergyFieldAbility")
 local ForceFieldAbility = require("../../../../src/core/entities/abilities/ForceFieldAbility")
 local Fx = require("../../../../src/core/content/Fx")
@@ -340,22 +340,11 @@ return keep({ Vars }, {
 		}
 		local arc = ShieldArcAbility.new()
 		arc.data = 1
-		local lightning = MoveLightningAbility.new()
-		lightning.chance = 1
-		lightning.shootEffect = { at = function() end }
 		local bullet = MoveLightningAbility.new()
 		bullet.chance = 1
 		bullet.length = 0
-		bullet.shootEffect = lightning.shootEffect
+		bullet.shootEffect = { at = function() end }
 		bullet.bullet = BulletType.new(1, 1)
-		local cases: { { any } } = {
-			{ lightning, "Lightning.create" },
-		}
-		for _, case in cases do
-			assert.errors(function()
-				case[1]:update(unit)
-			end, `not yet ported ({case[2]})`)
-		end
 		Time.delta = delta
 		-- the bullets lane's: the ability shoots its bullet
 		Groups.clear()

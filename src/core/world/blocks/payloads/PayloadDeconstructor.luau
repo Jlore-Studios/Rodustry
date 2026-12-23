@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/PayloadDeconstructor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the build shader, icons and the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the warning icon and the bar's contents; the field progress is progressField.
 
 -- Takes a payload apart for its requirements, at deconstructSpeed, up to
 -- maxPayloadSize across: the items it recovers pile up (itemBuffer lets a
@@ -8,18 +8,20 @@
 -- dumpRate at a time.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - Rendering: draw while it takes a payload apart (Shaders, view's lane) or warns (gen.Icon). UI: the progress
---     bar's contents.
+--   - Rendering: draw while it warns (gen.Icon). UI: the progress bar's contents.
 local Angles = require("../../../arc/math/Angles")
 local BuildPayload = require("./BuildPayload")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local Drawf = require("../../../graphics/Drawf")
 local Fx = require("../../../content/Fx")
 local Interp = require("../../../arc/math/Interp")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
+local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
+local Pal = require("../../../graphics/Pal")
 local Payload = require("./Payload")
 local PayloadBlock = require("./PayloadBlock")
 local Puddles = require("../../../entities/Puddles")
@@ -115,8 +117,38 @@ function PayloadDeconstructorBuild.draw(self: PayloadDeconstructorBuild)
 
 	Draw.z(Layer.blockOver)
 	self:drawPayload()
-	if self.deconstructing ~= nil then
-		notPorted("Shaders.build")
+	local deconstructing = self.deconstructing
+	if deconstructing ~= nil then
+		deconstructing:set(f32(self.x + self.payVector.x), f32(self.y + self.payVector.y), self.payRotation)
+
+		Draw.z(Layer.blockOver)
+		deconstructing:drawShadow(1 - self.progressField)
+
+		--TODO looks really bad
+		Draw.draw(Layer.blockOver, function()
+			Drawf.construct(
+				self.x,
+				self.y,
+				deconstructing:icon(),
+				Pal.remove,
+				if BuildPayload.instanceOf(deconstructing) then 0 else self.payRotation - 90,
+				1 - self.progressField,
+				1 - self.progressField,
+				self.time
+			)
+			Draw.color(Pal.remove)
+			Draw.alpha(1)
+
+			local tilesize = Vars.tilesize
+			Lines.lineAngleCenter(
+				self.x + Mathf.sin(self.time, 20, tilesize / 2 * block.size - 3),
+				self.y,
+				90,
+				block.size * tilesize - 6
+			)
+
+			Draw.reset()
+		end)
 	end
 
 	--draw warning
