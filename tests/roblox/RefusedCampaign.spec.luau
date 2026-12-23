@@ -2,61 +2,33 @@
 -- Rodustry: original file (GPL-3.0).
 -- What the server refuses the owner of a campaign, with the server and the whole client (docs/API.md, "The campaign"):
 -- the client shows why, and the loadout screen offers nothing that would be refused.
---
--- The server plays first (serving.luau), and is asked for just what the client is seen to ask for after it.
 
-local Api = require("../../src/api")
 local assert = require("../assert")
-local baseparts = require("../baseparts")
 local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
-local fs = require("@lune/fs")
 local keep = require("../keep")
 local OwnedCampaign = require("../../src/core/net/OwnedCampaign")
+local owning = require("./owning")
 local Schematics = require("../../src/core/game/Schematics") :: any
 local SchematicText = require("../../src/api/SchematicText")
 local serving = require("./serving")
 local Vars = require("../../src/core/Vars") :: any
 
-local ASSETS = "upstream/mindustry/core/assets/"
-
-local function read(path: string): buffer?
-	if string.sub(path, 1, 5) == "maps/" and fs.isFile(ASSETS .. path) then
-		return buffer.fromstring(fs.readFile(ASSETS .. path))
-	end
-	return baseparts.read(path)
-end
-
-local function rounds(): any
-	return { campaign = {}, planets = { "serpulo" }, seed = 1 }
-end
+local sent = owning.sent
 
 -- What the server is sent, and what it answered, by moment.
 local asked: { [string]: any } = {}
-local moments: { [string]: { { serving.Fired } } }? = nil
+local moments: owning.Moments? = nil
 
 -- Ground Zero, captured, with something of Erekir's in its core.
-local function serve(): { [string]: { { serving.Fired } } }
+local function serve(): owning.Moments
 	if moments ~= nil then
 		return moments
 	end
-	local before = FileSystem.current.resource
-	Api.useFiles(read)
-	local ok, out = pcall(serving.play, rounds, function(served: serving.Served): any
-		local all: { [string]: { { serving.Fired } } } = {}
+	local out = owning.serve(function(served: serving.Served, during, enter)
 		local world, link = served.game.world, served.ana.link
-		local function during(name: string, ticks: number)
-			local now = { served.take() }
-			for _ = 1, ticks do
-				table.insert(now, served.tick())
-			end
-			all[name] = now
-		end
-		local first = served.take()
-		link:send({ type = "connectConfirm" })
-		during("joined", 40)
-		table.insert(all.joined, 1, first)
+		enter("joined")
 		local items = Vars.state.rules.defaultTeam:core().items
 		for name, amount in { copper = 3000, lead = 2500, beryllium = 700 } do
 			items:set(Vars.content:item(name), amount)
@@ -92,13 +64,7 @@ local function serve(): { [string]: { { serving.Fired } } }
 		served.tick()
 		assert.equal(world:campaign().sector.name, "frozenForest")
 		assert.equal(world:campaign().sector.items, asked.most.items)
-		world:close()
-		return all
-	end, { "Ana" })
-	Api.useFiles(before)
-	if not ok then
-		error(out, 0)
-	end
+	end)
 	moments = out
 	return out
 end
@@ -106,38 +72,12 @@ end
 -- The owner's client, in Ground Zero.
 local function owner(test: (shown: clients.Shown, during: (name: string) -> ()) -> ()): () -> ()
 	return function()
-		local all = serve()
-		clients.playing(false, function(shown: clients.Shown)
-			shown.load()
-			shown.frame(30)
-			Vars.ui.join:connect("roblox", Vars.port)
-			shown.frame(5)
-			local function during(name: string)
-				serving.show(shown.player, shown.frame, all[name])
-			end
-			during("joined")
+		owning.client(serve(), function(shown, during)
 			during("captured")
-			assert.equal(OwnedCampaign.ask ~= nil, true)
 			table.clear(shown.player.sent)
 			test(shown, during)
-		end, function(player)
-			local files = table.clone(player.files)
-			files["bundles/bundle.properties"] = fs.readFile(ASSETS .. "bundles/bundle.properties")
-			player.files = files
-		end)()
+		end)
 	end
-end
-
--- What the client has asked the server for, of this type.
-local function sent(shown: clients.Shown, kind: string): { any }
-	local out = {}
-	for _, intent in shown.player.sent do
-		if intent.type == kind then
-			table.insert(out, intent)
-		end
-	end
-	table.clear(shown.player.sent)
-	return out
 end
 
 -- The texts in an element of the screen.
@@ -238,15 +178,7 @@ return keep({ Core, Vars, FileSystem }, {
 		count(loadouts.cont)
 		assert.equal(offered, Vars.schematics:getLoadouts():get(shard).size - 1)
 
-		local pressed = false
-		for _, button in loadouts.buttons:getChildren() do
-			if button.getText ~= nil and button:getText() == Core.bundle:get("launch.text") then
-				assert.equal(button:isDisabled(), false)
-				button:fireClick()
-				pressed = true
-			end
-		end
-		assert.equal(pressed, true)
+		owning.press(loadouts, "launch.text")
 		-- The server took just this.
 		assert.equal(sent(shown, "playSector"), { asked.most })
 	end),

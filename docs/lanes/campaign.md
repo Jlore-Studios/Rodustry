@@ -135,6 +135,9 @@ local campaign = world:campaign() -- sectors, research, items: plain data
     launch with its loadout, a way back, a sector given up, and the player's own campaign afterwards.
     `tests/view/OwnerCampaign.spec.luau` and `CampaignOwner.spec` have the rest. `tools/play` with `OWNERS=Ana` was looked at
     on Serpulo (computer) and Erekir (phone).
+  - `tests/roblox/RefusedCampaign.spec.luau` has what the server refuses, as the client shows it, and the loadout screen.
+    `tests/roblox/OwnerButtons.spec.luau` has a landing pad's button and "Continue" after a loss. `tests/roblox/owning.luau` is
+    what both begin with.
 - **Slice 6** (`lane/campaign-06-server-start`): a place starts a campaign through `Server.start`. See "A place's server".
 - **Slice 7** (`lane/campaign-07-onset`): a landing takes half the time. See "How long a landing takes".
 
@@ -242,4 +245,3 @@ generated sectors (23 seconds to 18), for 0.92 MB.
   while a game is played, too. In Studio, going to frozenForest stopped the server for 1.8 seconds and a save took 0.1.
 - **What only Studio shows**: how long sector 27 and a generated sector take there. With the host's pauses, The Onset's launch
   stands still for 1.5 seconds at most.
-- **Only the server's side is tested** of the landing pad's button that redirects exports, and of "Continue" after a lost sector.
