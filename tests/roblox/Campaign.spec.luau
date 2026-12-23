@@ -63,6 +63,17 @@ return keep({ Core, Vars }, {
 				local ana, bo = it.enter("ana"), it.enter("bo")
 				it.beat(5)
 
+				-- A sector has its own objectives. What there is to do in a round of survival isn't what they are told.
+				local heard: { string } = {}
+				for _, data in ana.packets do
+					local packet = ana.read(data)
+					if packet ~= nil and packet.call == "sendMessage" then
+						packet:handled()
+						table.insert(heard, packet.message)
+					end
+				end
+				assert.equal(heard, { "[accent]ana[accent] has connected.", "[accent]bo[accent] has connected." })
+
 				-- Only the owner's.
 				bo.link:send({ type = "renameSector", sector = "groundZero", name = "Mine" })
 				assert.truthy(it.server:campaign().sector.name ~= "Mine")

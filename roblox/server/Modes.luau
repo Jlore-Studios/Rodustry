@@ -76,8 +76,11 @@ local function nameOf(players: { any }, id: string): string
 	return "someone who left"
 end
 
--- What whoever enters a world is told of it in the chat: what there is to do.
+-- What whoever enters a world is told of it in the chat: what there is to do. A campaign's sector has objectives for that.
 function Modes.goal(world: any): string?
+	if Vars.state:isCampaign() then
+		return nil
+	end
 	local round = world:status().round
 	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
 end
