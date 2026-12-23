@@ -239,11 +239,15 @@ return {
 		local sector = { id = 7 }
 		local ctx = world:makeSectorContext(sector)
 		assert.equal(ctx.getSector(), sector)
+		Vars.headless = true
+		world.context.resize(2, 2)
+		world.tiles:fill()
 		world.context.begin()
 		assert.equal(world:isGenerating(), true, "begin is beginMapLoad")
 		Vars.world = world
 		world.context.finish()
 		Vars.world = nil :: any
+		Vars.headless = false
 		assert.equal(world:isGenerating(), false, "end is endMapLoad")
 	end,
 

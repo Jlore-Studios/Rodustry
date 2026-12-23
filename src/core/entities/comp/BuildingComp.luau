@@ -1643,8 +1643,10 @@ function BuildingComp.collision(entity: any, other: any): boolean
 
 	local damage = t:buildingDamage(other)
 	if not t.pierceArmor then
-		-- Damage.applyArmor(damage, block.armor * t.armorMultiplier * t.blockArmorMultiplier)
-		notPorted("Damage.applyArmor")
+		damage = blockClass("../Damage").applyArmor(
+			damage,
+			f32(f32(entity.block.armor * t.armorMultiplier) * t.blockArmorMultiplier)
+		)
 	end
 
 	entity:damageBullet(other, other.team, damage)

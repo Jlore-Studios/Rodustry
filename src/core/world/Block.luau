@@ -93,9 +93,9 @@ local function notPorted(what: string): never
 end
 
 local function world(): any
-	local found = Vars.world
+	local found: any = Vars.world
 	if found == nil then
-		return notPorted("Vars.world")
+		return notPorted("World")
 	end
 	return found
 end
