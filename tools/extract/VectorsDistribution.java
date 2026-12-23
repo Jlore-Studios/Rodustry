@@ -2177,7 +2177,9 @@ public class VectorsDistribution{
     static String left() throws Exception{
         Scenario s = start("what was left", 100, 60);
         s.cheat(Team.sharded);
-        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters");
+        s.watch("mass-driver", "rotation", "reloadCounter", "state", "waitingShooters", "efficiency");
+        s.watch("unloader", "unloadTimer", "rotations");
+        s.watch("conveyor", "clogHeat");
         // Drivers whose target is too full from the start, by one, and one whose target has just the room.
         for(int i = 0; i < 3; i++){
             s.place("mass-driver", 5, 5 + i * 8, 0);
@@ -2232,6 +2234,39 @@ public class VectorsDistribution{
             if(i > 0) s.config(60 + (i + 1) / 2, 44, i == 2 ? null : content.item("lead"));
             for(int j = 0; j < 3; j++) for(String item : new String[]{"copper", "lead"}) s.offer(60 + j, 44, 61 + j, 44, item, 1);
         }
+        // A driver with a trickle of power, which turns slowly.
+        s.place("mass-driver", 70, 52, 0, Team.crux);
+        s.place("mass-driver", 85, 42, 0, Team.crux);
+        s.place("power-node", 73, 52, 0, Team.crux);
+        s.place("solar-panel-large", 76, 54, 0, Team.crux);
+        s.config(73, 52, Point2.pack(70, 52));
+        s.config(73, 52, Point2.pack(76, 54));
+        s.items(70, 52, "sand", 60);
+        s.config(70, 52, Point2.pack(85, 42));
+        s.step(30, 10, 1f);
+        // What a router takes from another team, and with an item it was given.
+        s.place("router", 90, 30, 0);
+        s.place("conveyor", 89, 30, 0, Team.crux);
+        s.place("conveyor", 91, 30, 2);
+        s.offer(89, 30, 90, 30, "copper", 1);
+        s.items(90, 30, "lead", 1);
+        s.offer(91, 30, 90, 30, "copper", 1);
+        // An unloader between two that can only take from each other, as full as each other.
+        s.place("graphite-press", 80, 27, 0);
+        s.place("unloader", 82, 27, 0);
+        s.place("graphite-press", 83, 27, 0);
+        s.config(82, 27, content.item("coal"));
+        s.items(80, 27, "coal", 5);
+        s.items(83, 27, "coal", 5);
+        s.step(3, 1, 13f);
+        // A stack conveyor over a belt with something on it and over one without.
+        for(int i = 0; i < 2; i++){
+            s.place("plastanium-conveyor", 90, 34 + i * 2, 0);
+            s.place("conveyor", 93, 34 + i * 2, 0);
+            if(i == 0) s.stack(93, 34, "coal", 2);
+            s.overwrote(90, 34 + i * 2, 93, 34 + i * 2);
+        }
+        s.step(4, 2, 1f);
         // Three sorters in a row that would all let it straight on, which no item may do, and two, which it may.
         for(int n = 2; n < 4; n++){
             s.place("conveyor", 70, 40 + n * 2, 0);
@@ -2258,6 +2293,7 @@ public class VectorsDistribution{
         }
         for(int round = 0; round < 4; round++){
             for(int i = 0; i < 3; i++) for(int j = 0; j < 4; j++){
+                if(j < 2) s.stack(50 + j * 3, 5 + i * 3, "copper", 4);
                 s.ride(50 + j * 3, 5 + i * 3, "dagger", 0f, 0f, 1f, 2f, -2f, -1f);
                 s.sense(50 + j * 3, 5 + i * 3, LAccess.progress);
                 s.senseObject(50 + j * 3, 5 + i * 3, LAccess.firstItem, LAccess.config, LAccess.type);
@@ -2283,7 +2319,6 @@ public class VectorsDistribution{
         s.step(2, 1, 1f);
         View.every = false;
         // An unloader that a long frame owes more trades than there are items, from one store or two.
-        s.watch("unloader", "unloadTimer", "rotations");
         for(int i = 0; i < 3; i++){
             s.place("container", 80, 5 + i * 5, 0);
             s.place("unloader", 82, 5 + i * 5, 0);
