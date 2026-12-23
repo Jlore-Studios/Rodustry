@@ -13,7 +13,7 @@ local keep = require("../keep")
 local Vars = require("../../src/core/Vars") :: any
 
 local setup, slowly, campaign, capture = campaigns.setup, campaigns.slowly, campaigns.campaign, campaigns.capture
-local sector, pass, kept, settle = campaigns.sector, campaigns.pass, campaigns.kept, campaigns.settle
+local sector, pass, settle = campaigns.sector, campaigns.pass, campaigns.settle
 
 local BOTH = { "serpulo", "erekir" }
 
