@@ -1,13 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/RegenAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data and update's healing; no stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: translated to Luau.
 
 -- Heals the unit by a percent and a flat amount each tick.
---
--- Partial (port/status.json), each missing path erroring "not yet ported": addStats (Ability's, which
--- errors the same way).
 local Ability = require("./Ability")
 local Num = require("../../java/Num")
+local Strings = require("../../arc/util/Strings")
 local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
@@ -29,6 +27,21 @@ function RegenAbility.new(): RegenAbility
 	local self = setmetatable({}, RegenAbility)
 	RegenAbility.construct(self)
 	return self
+end
+
+function RegenAbility.addStats(self: RegenAbility, t: any)
+	Ability.addStats(self, t)
+
+	local flat = self.amount >= f32(0.001)
+	local percent = self.percentAmount >= f32(0.001)
+
+	if flat or percent then
+		t:add(self:abilityStat("regen", {
+			(if flat
+				then Strings.autoFixed(f32(self.amount * 60), 2) .. (if percent then " [lightgray]+[stat] " else "")
+				else "") .. (if percent then Strings.autoFixed(f32(self.percentAmount * 60), 2) .. "%" else ""),
+		}))
+	end
 end
 
 function RegenAbility.update(self: RegenAbility, unit: any)
