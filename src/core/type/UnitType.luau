@@ -69,6 +69,7 @@ local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
 local World = require("../core/World")
 
+
 local f32 = Num.f32
 local is = EntityProcess.is
 -- Java's static legOffset, which draw and the legs share.

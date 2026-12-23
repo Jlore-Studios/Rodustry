@@ -494,7 +494,7 @@ return {
 		assert.equal(seen, 3, "the Java unit type cases replayed")
 	end,
 
-	["a type makes units of the class its name has, and packing icons and UI error"] = function()
+	["a type makes units of the class its name has, and display errors"] = function()
 		loadBase()
 		local u = UnitType.new("dagger")
 		local made = u:create(Team.crux)
@@ -514,7 +514,7 @@ return {
 		assert.truthy(GroundAI.instanceOf(u.aiController()))
 		assert.errors(function()
 			other:createIcons(nil)
-		end, "No constructor set up for unit 'unmapped-rodustry'")
+		end, "No constructor set up for unit 'unmapped-rodustry', add this argument")
 		assert.equal(u:sense(LAccess.payloadCapacity), 0)
 		assert.equal(u:sense(LAccess.health), u.health)
 		assert.equal(u:senseObject(LAccess.name), u.name)
