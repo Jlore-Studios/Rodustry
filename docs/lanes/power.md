@@ -41,6 +41,9 @@ See [LANES.md](../LANES.md). It owns `world/blocks/power`, the power graph and i
   only runs on a graph a test builds by hand. `PowerGraph.spec` holds it.
 - The core only runs on the server, so upstream's `net.client()` checks are left out, and `headless` ones that redraw the
   minimap are the view's.
+- Specs share a process in CI (`lune run tests/run --jobs 4`): run that before a slice's last push, since each spec alone
+  hides what one leaves behind. A class that listens to events (`BlockIndexer`, `World`, `Logic`) is made inside
+  `tools/listeners.luau`'s `capture`, and listens only while the replay or the harness runs.
 
 ## Next
 

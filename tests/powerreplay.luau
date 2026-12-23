@@ -45,6 +45,7 @@ local Time = require("../src/core/arc/util/Time")
 local VariableReactor = require("../src/core/world/blocks/power/VariableReactor")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
+local listeners = require("../tools/listeners")
 local Writes = require("../src/core/arc/util/io/Writes")
 
 local f32 = Num.f32
@@ -130,19 +131,26 @@ end
 
 -- The indexer every scenario uses, which fills the teams' building trees.
 local indexer: any = nil
+-- What the replay listens to, only while a scenario runs.
+local listening: listeners.Listeners = {}
+-- What the running scenario's world listens to.
+local worldListening: listeners.Listeners = {}
 
 -- Makes the content with the test blocks in it.
 function powerreplay.launch()
 	Vars.init()
-	indexer = BlockIndexer.new()
 	Vars.content:createBaseContent()
 	testBlocks()
 	Vars.content:init()
-	for i, name in { "impactPower", "thoriumReactorOverheat" } do
-		Events.run((EventType :: any).Trigger[name], function()
-			fired[i] += 1
-		end)
-	end
+	local _, registered = listeners.capture(function()
+		indexer = BlockIndexer.new()
+		for i, name in { "impactPower", "thoriumReactorOverheat" } do
+			Events.run((EventType :: any).Trigger[name], function()
+				fired[i] += 1
+			end)
+		end
+	end)
+	listening = registered
 end
 
 -- The harness's WATCHED, each field under its name here.
@@ -407,7 +415,8 @@ local function reset(scenario: any)
 	PowerNode.maxRange = 0
 	Vars.state = GameState.new()
 	Mathf.rand:setSeed(20261223)
-	Vars.world = World.new()
+	Vars.world, worldListening = listeners.capture(World.new)
+	listeners.add(worldListening)
 	local world: any = Vars.world
 	local tiles = world:resize(scenario.w, scenario.h)
 	world:beginMapLoad()
@@ -699,6 +708,7 @@ function powerreplay.run(scenario: any)
 	local headless, world, wasIndexer = Vars.headless, Vars.world, Vars.indexer
 	Vars.headless = true
 	Vars.indexer = indexer
+	listeners.add(listening)
 	local ok, err = pcall(function()
 		reset(scenario)
 		for i, o in scenario.ops do
@@ -709,6 +719,8 @@ function powerreplay.run(scenario: any)
 		checkRand(scenario.rand, `{scenario.name}, end`)
 	end)
 	Groups.clear()
+	listeners.remove(listening)
+	listeners.remove(worldListening)
 	Vars.headless, Vars.world, Vars.indexer = headless, world, wasIndexer
 	Time.setDeltaProvider(function(): number
 		return 1

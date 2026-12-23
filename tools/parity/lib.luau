@@ -22,6 +22,7 @@ local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
 local World = require("../../src/core/core/World")
 local digest = require("./digest")
+local listeners = require("../listeners")
 
 local lib = {}
 
@@ -119,6 +120,8 @@ local launched: any = nil
 local ownWorld: any = nil
 -- Its block indexer, the same way. Not yet ported: Vars.init() making it.
 local ownIndexer: any = nil
+-- What those and the logic listen to, only while a scenario runs.
+local ownListeners: listeners.Listeners = {}
 
 -- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
@@ -126,11 +129,13 @@ local function launch(): Logic.Logic
 		Vars.init()
 		Vars.content:createBaseContent()
 		Vars.content:init()
-		ownWorld = World.new()
-		-- One for good: each one made listens to the events from then on.
-		ownIndexer = ownIndexer or BlockIndexer.new()
+		local _, registered = listeners.capture(function()
+			ownWorld = World.new()
+			ownIndexer = BlockIndexer.new()
+			logic = Logic.new()
+		end)
+		ownListeners = registered
 		launched = Vars.content
-		logic = Logic.new()
 	end
 	return logic :: Logic.Logic
 end
@@ -741,7 +746,9 @@ function lib.run(name: string, scenario: Scenario): Digest
 	local headless, before, indexer = Vars.headless, Vars.world, Vars.indexer
 	-- ParityRun runs headless.
 	Vars.headless, Vars.world, Vars.indexer = true, ownWorld, ownIndexer
+	listeners.add(ownListeners)
 	local ok, result = pcall(play, current, name, scenario)
+	listeners.remove(ownListeners)
 	Vars.headless, Vars.world, Vars.indexer = headless, before, indexer
 	if not ok then
 		error(result, 0)
