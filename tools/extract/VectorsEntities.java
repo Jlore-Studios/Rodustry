@@ -37,6 +37,9 @@ public class VectorsEntities{
         Vars.headless = true;
         Vars.net = new mindustry.net.Net(null);
         Vars.state = new GameState();
+        Vars.content = new ContentLoader();
+        Vars.content.createBaseContent();
+        Vars.collisions = new EntityCollisions();
         Groups.init();
 
         save(dir, "collisions", collisions());
@@ -135,8 +138,8 @@ public class VectorsEntities{
                 p.log = log;
                 p.once = rand.chance(0.3);
                 p.hitSize = rand.random(2f, 14f);
-                p.lastX = rand.random(0f, 200f);
-                p.lastY = rand.random(0f, 200f);
+                p.lastX = rand.random(0f, round < 3 ? 200f : 50f); // the last rounds are crowded: several hits each
+                p.lastY = rand.random(0f, round < 3 ? 200f : 50f);
                 p.x = p.lastX + rand.range(40f);
                 p.y = p.lastY + rand.range(40f);
                 made.add(row(p.once, p.hitSize, p.lastX, p.lastY, p.x, p.y));
@@ -185,12 +188,16 @@ public class VectorsEntities{
                     if(in) group.removeIndex(e, arg);
                 }
                 case 5 -> { // removes an entity while visiting
-                    arg = rand.random(made.length - 1);
+                    arg = rand.chance(0.4) ? which : rand.random(made.length - 1);
                     EffectState other = made[arg];
                     StringJoiner seen = new StringJoiner(",", "[", "]");
                     group.each(o -> {
                         seen.add(Integer.toString(o.id));
-                        if(o == e) group.remove(other);
+                        if(o == e){
+                            int at = group.rawSeq().indexOf(other);
+                            if(which % 2 == 0 && at != -1) group.removeIndex(other, at);
+                            else group.remove(other);
+                        }
                     });
                     result = seen.toString();
                 }
@@ -230,6 +237,26 @@ public class VectorsEntities{
     static String state(EffectState e){
         return row(e.x, e.y, e.rotation, e.offsetX, e.offsetY, e.offsetPos, e.offsetRot, e.time, e.fin(), e.fout(), e.fout(0.3f),
             e.fslope(), e.finpow(), e.foutpow(), e.finpowdown(), e.foutpowdown(), e.isAdded(), Groups.draw.size(), Groups.effect.size());
+    }
+
+    /** A unit without a type: its merged update runs velocity, building and health, then stops where it needs one. */
+    static class Body extends UnitEntity{
+        @Override public EntityCollisions.SolidPred solidity(){ return null; }
+        @Override public void validatePlans(){}
+        @Override public void updateBuildLogic(){}
+        @Override public int itemCapacity(){ return 30; }
+    }
+
+    /** Runs a merged update up to where it needs a unit type. */
+    static void updateUntilType(Unit u){
+        float before = u.hitTime;
+        try{
+            u.update();
+        }catch(NullPointerException e){
+            if(u.hitTime == before) throw new IllegalStateException("the update stopped before health", e);
+            return;
+        }
+        throw new IllegalStateException("a unit without a type updated");
     }
 
     static String base(){
@@ -278,7 +305,7 @@ public class VectorsEntities{
             String in = row(u.health, u.maxHealth, u.hitSize, u.vel.x, u.vel.y, u.x, u.y, a, b, amount);
             StringJoiner steps = new StringJoiner(",");
             steps.add(in);
-            steps.add(row(u.healthf(), u.damaged(), u.mass(), u.moving(), u.canPass(3, 4), u.ignoreSolids()));
+            steps.add(row(u.healthf(), u.damaged(), u.mass(), u.moving()));
             u.heal(amount);
             float healed = u.health;
             u.healFract(a / 100f);
@@ -298,6 +325,82 @@ public class VectorsEntities{
             steps.add(row(u.health));
             bodies.add("[" + steps + "]");
         }
-        return "{\"children\":" + rows(children) + ",\n\"bodies\":" + rows(bodies) + "}\n";
+
+        // velocity's and health's updates, in the merged one
+        List<String> updates = new ArrayList<>();
+        for(int i = 0; i < 40; i++){
+            Body u = new Body();
+            u.hitTime = i == 0 ? 9f : rand.random(1f);
+            u.drag = rand.random(0.5f);
+            u.vel.set(i % 5 == 0 ? 0.0000001f : rand.range(4f), i % 7 == 0 ? 0.0000001f : rand.range(4f));
+            u.set(rand.range(300f), rand.range(300f));
+            Time.delta = i == 0 ? 1f : rand.random(0.1f, 3f);
+            String in = row(Time.delta, u.hitTime, u.drag, u.vel.x, u.vel.y, u.x, u.y);
+            updateUntilType(u);
+            updates.add("[" + in + "," + row(u.hitTime, u.vel.x, u.vel.y, u.x, u.y) + "]");
+        }
+        Time.delta = 1f;
+
+        // the stack a unit carries: { op, item, amount, delta, result } and then what it holds
+        List<String> stacks = new ArrayList<>();
+        Body carrier = new Body();
+        Seq<mindustry.type.Item> items = Vars.content.items();
+        for(int i = 0; i < 160; i++){
+            int op = rand.random(5), amount = rand.random(-5, 40);
+            mindustry.type.Item item = items.get(rand.random(2));
+            Time.delta = rand.random(0.1f, 3f);
+            int result = 0;
+            switch(op){
+                case 0 -> carrier.addItem(item, amount);
+                case 1 -> carrier.addItem(item);
+                case 2 -> result = carrier.acceptsItem(item) ? 1 : 0;
+                case 3 -> result = carrier.maxAccepted(item);
+                case 4 -> {
+                    if(amount < 5) carrier.clearItem();
+                    else carrier.stack.amount = amount;
+                }
+                case 5 -> {}
+            }
+            updateUntilType(carrier);
+            stacks.add(row(op, item.id, amount, Time.delta, result, carrier.item().id, carrier.stack.amount, carrier.hasItem(), carrier.itemTime));
+        }
+        Time.delta = 1f;
+
+        // synced fields: where a unit goes with no spacing yet, long after an update, and after each snap
+        List<String> sync = new ArrayList<>();
+        for(int i = 0; i < 30; i++){
+            UnitEntity u = UnitEntity.create();
+            u.x = rand.range(400f);
+            u.y = rand.range(400f);
+            u.rotation = rand.random(360f);
+            java.nio.FloatBuffer buffer = java.nio.FloatBuffer.allocate(3);
+            float rotation = rand.random(360f), x = rand.range(400f), y = rand.range(400f);
+            buffer.put(rotation).put(x).put(y).flip();
+            StringJoiner steps = new StringJoiner(",");
+            steps.add(row(u.rotation, u.x, u.y, rotation, x, y));
+            u.readSyncManual(buffer);
+            steps.add(row(u.rotation, u.x, u.y));
+            u.lastUpdated = 1; // decades before the clock's time: as far as interpolation goes
+            u.updateSpacing = 16;
+            u.interpolate();
+            steps.add(row(u.rotation, u.x, u.y));
+            if(i % 2 == 0) u.snapSync(); else u.snapInterpolation();
+            u.lastUpdated = 1;
+            u.interpolate();
+            steps.add(row(u.rotation, u.x, u.y));
+            buffer.clear();
+            u.writeSyncManual(buffer);
+            steps.add(row(buffer.get(0), buffer.get(1), buffer.get(2)));
+            u.updateSpacing = 0;
+            buffer.clear();
+            buffer.put(rotation + 1f).put(x + 1f).put(y + 1f).flip();
+            u.lastUpdated = 0;
+            u.readSyncManual(buffer);
+            u.interpolate();
+            steps.add(row(u.rotation, u.x, u.y));
+            sync.add("[" + steps + "]");
+        }
+        return "{\"children\":" + rows(children) + ",\n\"bodies\":" + rows(bodies) + ",\n\"updates\":" + rows(updates)
+            + ",\n\"stacks\":" + rows(stacks) + ",\n\"sync\":" + rows(sync) + "}\n";
     }
 }

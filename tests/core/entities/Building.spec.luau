@@ -20,6 +20,7 @@ local Writes = require("../../../src/core/arc/util/io/Writes")
 local Building = require("../../../src/core/entities/Building")
 local BuildingComp = require("../../../src/core/entities/comp/BuildingComp")
 local EntityComp = require("../../../src/core/entities/comp/EntityComp")
+local Groups = require("../../../src/core/gen/Groups")
 local HealthComp = require("../../../src/core/entities/comp/HealthComp")
 local PosComp = require("../../../src/core/entities/comp/PosComp")
 local TeamComp = require("../../../src/core/entities/comp/TeamComp")
@@ -406,7 +407,23 @@ return {
 		assert.truthy(Building.delta == BuildingComp.delta)
 		assert.truthy(Building.getPowerConnections == BuildingComp.getPowerConnections)
 		assert.truthy(Building.cheating == TeamComp.cheating)
-		assert.truthy(Building.remove == EntityComp.remove)
+		-- remove: EntityComp's, after leaving Groups.build, as the generated class does.
+		assert.equal(
+			Groups.build:contains(function(e: any)
+				return e == entity
+			end),
+			true,
+			"add joins Groups.build"
+		)
+		Building.remove(entity)
+		assert.truthy(not entity.added, "Building.remove runs EntityComp.remove")
+		assert.equal(
+			Groups.build:contains(function(e: any)
+				return e == entity
+			end),
+			false,
+			"remove leaves Groups.build"
+		)
 		assert.truthy(Building.isAdded == EntityComp.isAdded)
 	end,
 }

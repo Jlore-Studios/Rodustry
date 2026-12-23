@@ -6,7 +6,8 @@
 -- path that differs between them.
 --
 -- Partial (port/status.json): the connections, packets and streams are transport, which Roblox's remotes replace
--- (docs/PLAN.md, M2 and M16). host() and connect() set only the state, which is what the simulation reads.
+-- (docs/PLAN.md, M2 and M16). host() and connect(), which set the state, come with whatever replaces them, so for now
+-- it is always inactive, a local game's.
 local Net = {}
 Net.__index = Net
 

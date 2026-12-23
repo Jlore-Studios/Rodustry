@@ -84,8 +84,8 @@ function EntityIO.define(class: any, fields: { SyncField })
 
 	function class.interpolate(self: any)
 		if self.lastUpdated ~= 0 and self.updateSpacing ~= 0 then
-			local timeSinceUpdate = EntityIO.millis() - self.lastUpdated
-			local alpha = Num.min(f32(timeSinceUpdate / self.updateSpacing), 2)
+			local timeSinceUpdate = f32(EntityIO.millis() - self.lastUpdated)
+			local alpha = Num.min(f32(timeSinceUpdate / f32(self.updateSpacing)), 2)
 			for i, field in fields do
 				local move: any = if field.angle then Mathf.slerp else Mathf.lerp
 				self[field.name] = move(self[lasts[i]], self[targets[i]], alpha)

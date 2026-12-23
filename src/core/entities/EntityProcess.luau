@@ -21,7 +21,7 @@
 -- first, and the rest of its values are its statics. A field that shares its name with a method takes a Field suffix.
 --
 -- tests/EntityComps.spec.luau holds each component's declarations to upstream's sources
--- (data/upstream/entity-comps.json).
+-- (data/entities/comps.json).
 local Groups = require("../gen/Groups")
 local EntityIO = require("./EntityIO")
 local GroupDefs = require("./GroupDefs")
@@ -124,8 +124,9 @@ local function has(set: { [string]: boolean }?, method: string): boolean
 	return set ~= nil and set[method] == true
 end
 
--- The components whose implementations of a method an entity runs, in order: one, or every void one. Java also
--- resolves several implementations that return a value; those carry @Replace on the winner, or it is ambiguous.
+-- The components whose implementations of a method an entity runs, in order: one, or every void one. Java also picks one
+-- of several that return a value when none has @Replace. No upstream class has such a method (tests/EntityComps.spec.luau
+-- checks), and a module can't say that a function returns a value, so a component that made one would need @Replace here.
 function EntityProcess.resolve(components: { any }, method: string): { any }
 	local found: { any } = {}
 	local replaced = false

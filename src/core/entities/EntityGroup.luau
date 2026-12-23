@@ -95,8 +95,7 @@ end
 
 -- Vars.collisions, on first use: Vars requires the groups.
 local function collisions(): any
-	local Vars = (require :: any)("../Vars")
-	return Vars.collisions
+	return ((require :: any)("../Vars") :: any).collisions
 end
 
 function EntityGroup.collide(self: EntityGroup)
@@ -132,7 +131,7 @@ function EntityGroup.copy(self: EntityGroup, arr: Seq.Seq?): Seq.Seq
 end
 
 -- each(cons) and each(filter, cons).
-function EntityGroup.each(self: EntityGroup, a: (any) -> any, b: ((any) -> ())?)
+function EntityGroup.each(self: EntityGroup, a: (any) -> ...any, b: ((any) -> ())?)
 	local array = self.array
 	self.indexField = 0
 	while self.indexField < array.size do

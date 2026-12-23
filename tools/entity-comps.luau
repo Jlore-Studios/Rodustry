@@ -2,16 +2,16 @@
 -- Rodustry: original file (GPL-3.0).
 -- The entity-component extraction (docs/ENTITY_COMPONENTS.md), run from the repository root:
 --
---   lune run tools/entity-comps extract   write data/upstream/entity-comps.json from upstream's component sources
+--   lune run tools/entity-comps extract   write data/entities/comps.json from upstream's component sources
 --   lune run tools/entity-comps check      fail if the extraction isn't what extract writes (a stale one fails)
---   lune run tools/entity-comps generated  write data/upstream/entity-classes.json from the classes the processor
+--   lune run tools/entity-comps generated  write data/entities/classes.json from the classes the processor
 --                                          generated (any tools/upstream-test.sh run builds them)
 --
 -- Upstream's annotation processor (EntityProcess.java) reads every @Component class's fields, methods and annotations,
 -- and merges them into one class per @EntityDef. This tool reads the same declarations from the same files: for each
 -- component its interfaces, whether it is a base class, its fields (name, type, modifiers) and its methods (name,
 -- parameter types, whether it returns a value, @Replace, @MethodPriority, abstract, @InternalImpl, an empty body);
--- and for each definition its components and flags. entity-classes.json is the processor's own answer for each class:
+-- and for each definition its components and flags. classes.json is the processor's own answer for each class:
 -- the order it runs a merged method's components in, the groups add() joins, its save id, and the order a pool's
 -- reset() goes through the fields. No upstream code is copied, only names.
 --
@@ -25,9 +25,9 @@ local COMPS = `{ROOT}/entities/comp`
 -- The components and definitions outside entities/comp.
 local OTHERS = { "content/UnitTypes.java", "type/Weather.java", "world/blocks/campaign/LaunchPad.java" }
 local GROUPS = `{ROOT}/entities/GroupDefs.java`
-local TARGET = "data/upstream/entity-comps.json"
+local TARGET = "data/entities/comps.json"
 local GENERATED = "upstream/mindustry/core/build/generated/source/kapt/main/mindustry/gen"
-local GENERATED_TARGET = "data/upstream/entity-classes.json"
+local GENERATED_TARGET = "data/entities/classes.json"
 
 type Flags = { [string]: string }
 type Member = { flags: Flags, annotations: { [string]: string }, text: string, body: string? }
