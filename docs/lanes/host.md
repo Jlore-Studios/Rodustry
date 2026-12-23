@@ -130,7 +130,8 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    left change a line's look at most.
 
 5. `lane/host-07-start`: "A world takes seconds to make", above.
-7. `lane/host-09-given`: a campaign given by `nextRound`, there too. Six faults put into it by hand, each found by a spec.
+7. `lane/host-09-given`: a campaign given by `nextRound`, there too. Six faults put into `Campaign` by hand, each found by a
+   spec by now. A store is taken away in the specs with `store = false`: they said nil, which a table can't hold, and had one.
 
 ## Needs a person
 

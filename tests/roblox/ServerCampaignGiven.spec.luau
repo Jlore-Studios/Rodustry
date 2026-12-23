@@ -260,7 +260,7 @@ return keep({ Core, Vars, FileSystem }, {
 				if bad then
 					capture()
 					it.beat(1)
-					local none = { campaign = { state = buffer.fromstring("no campaign") } }
+					local none = { campaign = { sector = "nowhere" } }
 					assert.equal((it.server:nextRound(none)), false)
 				else
 					assert.equal(it.server:nextRound(theirs()), true)
