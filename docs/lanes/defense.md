@@ -2,6 +2,19 @@
 
 See [LANES.md](../LANES.md). It owns `world/blocks/defense` and `world/blocks/defense/turrets`.
 
+## For the ui lane: the editor's dialogs are here
+
+The coordinator gave this lane the editor's dialogs. It does these, so leave them alone, in this order:
+
+1. `ui/dialogs/BaseDialog`, which they all extend. `systems` and `ui` need it too: take it from the branch below.
+2. `MapResizeDialog`, `MapLoadDialog`, `BannedContentDialog`, `WaveInfoDialog`, and `WaveGraph` as an element.
+3. `MapGenerateDialog`, `SectorGenerateDialog`.
+4. `MapObjectivesCanvas`, `MapObjectivesDialog`.
+5. `MapLocalesDialog`, `MapProcessorsDialog`, `MapInfoDialog`, `MapEditorDialog`.
+
+The first two are on `lane/defense-09-dialogs`. `mindustry/editor/data` is the `saves` lane's. The dialogs these open
+stay with `ui`: `CustomRulesDialog`, `IconSelectDialog`, `MapPlayDialog`, and the rest of `mindustry/ui`.
+
 ## Done
 
 `lane/defense-01-buildings`: the building classes of every block in `world/blocks/defense` but `BuildTurret`: walls,
