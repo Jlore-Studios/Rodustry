@@ -77,6 +77,8 @@ public class VectorsDistribution{
         save(dir, "sectordamage.json", sectorDamage());
         save(dir, "previewguards.json", previewGuards());
         save(dir, "mirrorguides.json", mirrorGuides());
+        // Last, as it gives the content icons and the client's styles.
+        save(dir, "distributionmenus.json", Menus.all());
     }
 
     static void save(java.nio.file.Path dir, String name, List<String> scenarios) throws IOException{
@@ -3059,5 +3061,292 @@ public class VectorsDistribution{
         s.step(4, 2, 1f);
         out.add(s.end());
         return out;
+    }
+
+    /** distributionmenus.json: what a client's player sees of the lane's blocks, by way of VectorsPayloads' MenuScenario. */
+    static class Menus{
+        static final List<String> log = new ArrayList<>();
+
+        static class Shown extends UI{
+            @Override
+            public void announce(String text, float duration){
+                log.add(text + " for " + duration);
+            }
+        }
+
+        static class Info extends mindustry.ui.dialogs.ContentInfoDialog{
+            @Override
+            public void show(UnlockableContent content){
+                log.add("show " + content.name);
+            }
+        }
+
+        /** Says which tiles are drawn again. */
+        static class Redrawn extends BlockRenderer{
+            @Override
+            public void recacheBuilding(BuildingCacheLayer layer, Tile tile){
+                VectorsPayloads.Menus.log.add("redraw " + layer + " " + tile.x + " " + tile.y);
+            }
+        }
+
+        static class Mapped extends MinimapRenderer{
+            @Override
+            public void update(Tile tile){
+                VectorsPayloads.Menus.log.add("map " + tile.x + " " + tile.y);
+            }
+        }
+
+        static class World extends VectorsPayloads.MenuScenario{
+            World(String name, int w, int h){
+                super(name, w, h);
+            }
+
+            @Override
+            void menu(int x, int y, String... acts) throws Exception{
+                renderer = (Renderer)VectorsPayloads.unmade(Renderer.class);
+                VectorsPayloads.field(Renderer.class, renderer, "blocks", VectorsPayloads.unmade(Redrawn.class));
+                VectorsPayloads.field(Renderer.class, renderer, "minimap", VectorsPayloads.unmade(Mapped.class));
+                super.menu(x, y, acts);
+                renderer = null;
+            }
+
+            static CoreBlock.CoreBuild core(int x, int y){
+                return (CoreBlock.CoreBuild)world.build(x, y);
+            }
+
+            /** The table of a core's unit in its stats, as it is and once "?" is clicked. */
+            void unitStat(String name, String unitName, boolean console, boolean unlocked) throws Exception{
+                CoreBlock block = (CoreBlock)content.block(name);
+                block.unitType.localizedName = unitName;
+                Core.settings.put("console", console);
+                VectorsPayloads.field(UnlockableContent.class, block.unitType, "unlocked", unlocked);
+                ui = (UI)VectorsPayloads.unmade(Shown.class);
+                ui.content = (Info)VectorsPayloads.unmade(Info.class);
+                log.clear();
+                var table = new arc.scene.ui.layout.Table();
+                Core.scene.add(table);
+                block.checkStats();
+                for(var in : block.stats.toMap().values()){
+                    if(in.containsKey(mindustry.world.meta.Stat.unitType)) in.get(mindustry.world.meta.Stat.unitType).first().display(table);
+                }
+                table.pack();
+                Core.scene.act(1f / 60f);
+                var button = VectorsPayloads.Menus.all(table, arc.scene.ui.TextButton.class).first();
+                button.fireClick();
+                op("unitStat", "\"block\": " + quote(name) + ", \"name\": " + quote(unitName) + ", \"console\": " + console + ", \"unlocked\": " + unlocked
+                    + ", \"out\": [" + quote(VectorsPayloads.Menus.tree(table)) + ", " + button.visible + ", " + quote(log.toString()) + "]");
+                table.remove();
+                Core.settings.remove("console");
+            }
+
+            /** The color of each button of a core's teams, and whether the configuration hides. */
+            void teams(int x, int y) throws Exception{
+                var table = new arc.scene.ui.layout.Table();
+                core(x, y).buildConfiguration(table);
+                StringJoiner colors = new StringJoiner(", ", "[", "]");
+                for(var button : VectorsPayloads.Menus.all(table, arc.scene.ui.ImageButton.class)) colors.add("" + (button.getStyle().imageUpColor.rgba() & 0xffffffffL));
+                op("teams", at(x, y) + ", \"out\": [" + colors + ", " + core(x, y).shouldHideConfigure(player) + "]");
+            }
+
+            /**
+             * A core as a launch or a landing begins: its sound, and each tick the image over the screen (its alpha, null once
+             * it's gone, and whether it is over the loading screen), the effects, the shake, the thrusters and the text told.
+             */
+            void fade(int x, int y, boolean launching, boolean leaving, int sector, String preset, boolean info, int menuAt, String... resources) throws Exception{
+                var b = core(x, y);
+                CoreBlock block = (CoreBlock)b.block;
+                Object[] was = {Core.camera, renderer, ui, block.landSound, block.launchSound, showSectorLandInfo};
+                log.clear();
+                for(int i = 0; i < 2; i++){
+                    String name = i == 0 ? "land" : "launch";
+                    var sound = new arc.audio.Sound(){
+                        @Override
+                        public int at(float x, float y, float pitch, float volume){
+                            log.add(name + " " + bits(x) + " " + bits(y) + " " + bits(pitch) + " " + bits(volume));
+                            return 0;
+                        }
+                    };
+                    if(i == 0) block.landSound = sound;
+                    else block.launchSound = sound;
+                }
+                Core.camera = new arc.graphics.Camera();
+                Core.camera.width = Core.camera.height = 10000f;
+                Core.camera.position.set(100f, 50f);
+                renderer = (Renderer)VectorsPayloads.unmade(VectorsPayloads.Scenario.Show.class);
+                renderer.enableEffects = true;
+                VectorsPayloads.field(Renderer.class, renderer, "launching", leaving);
+                ui = (UI)VectorsPayloads.unmade(Shown.class);
+                ui.loadfrag = (mindustry.ui.fragments.LoadingFragment)VectorsPayloads.unmade(VectorsPayloads.Scenario.NoLoad.class);
+                var over = new arc.scene.ui.layout.Table();
+                VectorsPayloads.field(mindustry.ui.fragments.LoadingFragment.class, ui.loadfrag, "table", over);
+                Core.scene.add(over);
+                showSectorLandInfo = info;
+                Sector at = sector == -1 ? null : mindustry.content.Planets.serpulo.sectors.get(sector);
+                state.rules.sector = at;
+                SectorInfo own = at == null ? null : at.info;
+                SectorPreset of = at == null ? null : at.preset;
+                if(at != null){
+                    at.info = new SectorInfo();
+                    at.info.name = "Landing " + sector;
+                    for(String name : resources) at.info.resources.add(content.item(name));
+                    at.preset = null;
+                    if(!preset.isEmpty()){
+                        at.preset = (SectorPreset)VectorsPayloads.unmade(SectorPreset.class);
+                        at.preset.showSectorLandInfo = preset.equals("tells");
+                    }
+                }
+                Map<Effect, String> effects = new IdentityHashMap<>();
+                for(Field f : mindustry.content.Fx.class.getFields()) if(f.get(null) instanceof Effect e) effects.put(e, f.getName());
+                Time.setDeltaProvider(() -> 1f);
+                b.thrusterTime = 0f;
+                headless = false;
+                b.beginLaunch(launching);
+                var image = (arc.scene.ui.Image)Core.scene.root.getChildren().peek();
+                Core.scene.add(new arc.scene.Element());
+                String begun = "[" + quote(image.touchable.name()) + ", " + image.fillParent + ", " + bits(image.color.a) + ", " + quote("" + log) + ", " + bits((Float)VectorsPayloads.Draws.field(b.getClass(), "cloudSeed").get(b)) + "]";
+                log.clear();
+                StringJoiner ticks = new StringJoiner(",\n", "[\n", "\n]");
+                for(int i = 0; i < 175; i++){
+                    if(i == menuAt) state.set(GameState.State.menu);
+                    Time.update();
+                    Core.scene.act(1f / 60f);
+                    for(EffectState e : Groups.effect.copy(new Seq<>())){
+                        log.add(effects.get(e.effect) + " " + bits(e.x) + " " + bits(e.y) + " " + bits(e.rotation));
+                        e.remove();
+                    }
+                    float shook = (Float)VectorsPayloads.Draws.field(Renderer.class, "shakeIntensity").get(renderer);
+                    if(shook != 0f) log.add("shake " + bits(shook) + " " + bits((Float)VectorsPayloads.Draws.field(Renderer.class, "shakeTime").get(renderer)));
+                    VectorsPayloads.field(Renderer.class, renderer, "shakeIntensity", 0f);
+                    VectorsPayloads.field(Renderer.class, renderer, "shakeTime", 0f);
+                    ticks.add("[" + (image.parent == null ? "null" : bits(image.color.a)) + ", " + (image.getZIndex() - over.getZIndex()) + ", " + bits(b.thrusterTime) + ", " + quote("" + log) + "]");
+                    log.clear();
+                }
+                state.set(GameState.State.playing);
+                headless = true;
+                image.remove();
+                over.remove();
+                Time.clear();
+                if(at != null){
+                    at.info = own;
+                    at.preset = of;
+                }
+                state.rules.sector = null;
+                Core.camera = (arc.graphics.Camera)was[0];
+                renderer = (Renderer)was[1];
+                ui = (UI)was[2];
+                block.landSound = (arc.audio.Sound)was[3];
+                block.launchSound = (arc.audio.Sound)was[4];
+                showSectorLandInfo = (Boolean)was[5];
+                StringJoiner names = new StringJoiner(", ", "[", "]");
+                for(String name : resources) names.add(quote(name));
+                op("fade", at(x, y) + ", \"launching\": " + launching + ", \"leaving\": " + leaving + ", \"sector\": " + sector + ", \"preset\": " + quote(preset) + ", \"info\": " + info
+                    + ", \"menuAt\": " + menuAt + ", \"resources\": " + names + ", \"begun\": " + begun + ", \"ticks\": " + ticks);
+            }
+        }
+
+        static List<String> all() throws Exception{
+            VectorsPayloads.Menus.setup();
+            mindustry.ui.Styles.clearTogglei = VectorsPayloads.Menus.button("clearTogglei");
+            mindustry.ui.Styles.grayPanel = VectorsPower.Trees.drawable("panel");
+            mindustry.ui.Styles.flatBordert = new arc.scene.ui.TextButton.TextButtonStyle();
+            mindustry.ui.Styles.flatBordert.font = VectorsPayloads.Menus.font();
+            mindustry.ui.Styles.flatBordert.up = VectorsPower.Trees.drawable("bordered");
+            Core.bundle.getProperties().put("bar.capacity", "holds {0}");
+            Core.bundle.getProperties().put("sectors.resources", "Has:");
+            UI.thousands = "k";
+            UI.millions = "m";
+            UI.billions = "b";
+            @SuppressWarnings("unchecked")
+            var icons = (ObjectMap<String, String>)VectorsPayloads.Draws.field(mindustry.ui.Fonts.class, "stringIcons").get(null);
+            icons.put("copper", "<copper>");
+            icons.put("titanium", "<titanium>");
+
+            List<String> out = new ArrayList<>();
+            String[] pickers = {"sorter", "inverted-sorter", "unloader", "item-source", "liquid-source", "duct-unloader", "duct-router"};
+            World s = new World("the pickers", 60, 20);
+            for(int i = 0; i < pickers.length; i++){
+                String planet = pickers[i].startsWith("duct") ? "erekir" : "serpulo";
+                s.planet(planet);
+                s.place(pickers[i], 4 + i * 7, 8, 0);
+                s.menu(4 + i * 7, 8, "wait", "click 2", "wait", "click 3", "wait", "click 3", "wait");
+                s.planet(planet.equals("serpulo") ? "erekir" : "serpulo");
+                s.menu(4 + i * 7, 8, "click 1", "wait");
+            }
+            // One picked before, and a planet that shows everything, whose items take a scroll.
+            s.planet("sun");
+            s.config(4, 8, content.item("titanium"));
+            s.menu(4, 8, "scroll 40", "wait", "click 17", "leave");
+            s.menu(4, 8, "wait", "pass");
+            out.add(s.end());
+
+            s = new World("a core's teams", 60, 40);
+            s.place("core-shard", 8, 8, 0);
+            s.menu(8, 8);
+            s.teams(8, 8);
+            s.rule("coreBuildAndConfig", true);
+            // The only core of the players' team keeps it.
+            s.menu(8, 8);
+            s.teams(8, 8);
+            s.place("core-foundation", 20, 8, 0);
+            s.place("core-nucleus", 34, 8, 0, Team.crux);
+            s.place("core-shard", 48, 8, 0);
+            s.teams(8, 8);
+            s.menu(8, 8, "wait", "click 2", "wait", "click 2", "wait", "click 5", "wait");
+            s.menu(20, 8, "wait", "click 3", "wait");
+            s.menu(34, 8, "wait", "click 0", "scroll 10", "wait", "click 1", "wait");
+            s.teams(34, 8);
+            out.add(s.end());
+
+            s = new World("the bars", 90, 60);
+            String[] names = {"conveyor", "titanium-conveyor", "armored-conveyor", "plastanium-conveyor", "junction", "bridge-conveyor", "phase-conveyor", "sorter", "inverted-sorter", "router", "distributor", "overflow-gate", "underflow-gate",
+                "mass-driver", "duct", "armored-duct", "duct-router", "overflow-duct", "underflow-duct", "duct-bridge", "duct-unloader", "surge-conveyor", "surge-router", "container", "vault", "unloader", "reinforced-container", "reinforced-vault",
+                "item-source", "item-void", "liquid-source", "liquid-void", "power-source", "power-void", "reinforced-bridge-conduit"};
+            for(int i = 0; i < names.length; i++){
+                int x = 5 + i % 10 * 8, y = 5 + i / 10 * 8;
+                s.place(names[i], x, y, 0);
+                s.bars(x, y);
+            }
+            String[] cores = {"core-shard", "core-foundation", "core-nucleus", "core-bastion", "core-citadel", "core-acropolis"};
+            for(int i = 0; i < cores.length; i++){
+                int x = 8 + i * 13, y = 50;
+                s.place(cores[i], x, y, 0, Team.get(i + 1));
+                s.bars(x, y);
+                s.items(x, y, "copper", 1234 * (i + 1));
+                s.items(x, y, "lead", 77);
+                s.bars(x, y);
+            }
+            // A container by the core is more room.
+            s.place("container", 11, 50, 0, Team.get(1));
+            s.bars(8, 50);
+            // In a campaign only what's unlocked counts.
+            s.campaign(20, 21, "copper", 0f);
+            for(String name : new String[]{"copper", "lead", "sand"}) s.unlock("item", name, true);
+            s.bars(8, 50);
+            out.add(s.end());
+
+            s = new World("a core's unit in its stats", 20, 20);
+            s.unitStat("core-shard", "Alpha", false, true);
+            s.unitStat("core-foundation", "Beta", true, false);
+            s.unitStat("core-bastion", "Evoke", true, true);
+            s.campaign(20, 21, "copper", 0f);
+            s.unitStat("core-foundation", "Beta", false, false);
+            s.unitStat("core-foundation", "Beta", false, true);
+            out.add(s.end());
+
+            s = new World("a core lands and launches", 30, 30);
+            s.place("core-shard", 12, 12, 0);
+            s.place("core-citadel", 20, 20, 0);
+            s.fade(12, 12, false, false, -1, "", true, -1);
+            s.fade(12, 12, true, true, -1, "", true, -1);
+            s.fade(20, 20, true, false, 20, "", true, -1);
+            s.fade(20, 20, false, false, 20, "", true, -1, "copper", "titanium", "sand");
+            s.fade(12, 12, false, false, 20, "tells", true, -1, "titanium");
+            s.fade(12, 12, false, false, 20, "keeps", true, -1, "titanium");
+            s.fade(12, 12, false, false, 20, "", false, -1, "titanium");
+            s.fade(12, 12, false, false, -1, "", true, 10);
+            s.fade(12, 12, true, true, 20, "", true, 150);
+            out.add(s.end());
+            return out;
+        }
     }
 }

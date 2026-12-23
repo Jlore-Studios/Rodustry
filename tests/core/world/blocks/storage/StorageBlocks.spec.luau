@@ -13,6 +13,7 @@
 -- the same init, so a core's barMap and stats are set aside there until Stats land)
 -- and the unloader's missing items bar.
 
+local Bar: any = require("../../../../../src/core/ui/Bar")
 local Block = require("../../../../../src/core/world/Block")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
 local BlockGroup = require("../../../../../src/core/world/meta/BlockGroup")
@@ -237,9 +238,12 @@ return {
 		core:setBars()
 		assert.equal(core.barMap:containsKey("health"), true)
 		assert.equal(core.barMap:containsKey("capacity"), true)
-		assert.errors(function()
-			core.barMap:get("capacity")(nil)
-		end, "not yet ported (UI)")
+		local bar = core.barMap:get("capacity")({ storageCapacity = 4000, items = {
+			total = function()
+				return 0
+			end,
+		} })
+		assert.truthy(getmetatable(bar) == Bar, "a Bar, which CoreMenus.spec holds to Java's")
 
 		core:setStats()
 		assert.equal(core.stats.useCategories, true, "setStats runs")

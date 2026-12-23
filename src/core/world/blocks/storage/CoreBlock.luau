@@ -223,7 +223,7 @@ function CoreBlock.setBars(self: CoreBlock)
 
 	self:addBar("capacity", function(e: any): any
 		return Bar.new(function(): string
-			return Core.bundle:format("bar.capacity", UI.formatAmount(e.storageCapacity))
+			return Core.bundle:format("bar.capacity", { UI.formatAmount(e.storageCapacity) })
 		end, function(): any
 			return Pal.items
 		end, function(): number
@@ -504,7 +504,7 @@ function CoreBuild.beginLaunch(self: any, launching: boolean)
 		sound:at((Core.camera :: any).position, 1, if launching then block.launchSoundVolume else block.landSoundVolume)
 		-- Add fade-in and fade-out foreground when landing or launching.
 		local image: any = Image.new()
-		image.touchable = Touchable.disabled
+		image.touchableField = Touchable.disabled
 		image:setFillParent(true)
 		local leaving = vars.renderer:isLaunching()
 		if leaving then

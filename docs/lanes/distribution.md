@@ -64,6 +64,15 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - Vectors: `VectorsMaps.java` has the sectors, the bases, the file maps and the scripts. `VectorsDistribution.java` has
   the attacks, the mirror's guides and the preview's guards.
 
+`lane/distribution-08-core-ui` (on slice 7): what a client's player sees of the lane's blocks.
+
+- `CoreBlock` is whole: the teams that it can be set to, the capacity bar, the unit's table in its stats, and the image
+  that fades and the text that is told as it lands and launches.
+- `CoreMenus.spec` holds these to Java, with the lane's six pickers and every bar of its blocks, in
+  `distributionmenus.json`. `VectorsDistribution.java`'s `Menus` writes it by way of `VectorsPayloads.java`'s
+  `MenuScenario`, so running it alone needs `VectorsPayloads.java`, `VectorsPower.java` and `VectorsView.java` with it.
+- A sorter and a duct router tell the minimap when they are configured, which they hadn't.
+
 ## Conventions and decisions
 
 - A building's field that hides one of Building's takes the `Field` suffix, and Building's keeps the name:
@@ -87,13 +96,10 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 
 ## Next
 
-1. `CoreBlock`'s UI, all of which can be ported now: `buildConfiguration` (the teams a core can be set to), the capacity
-   bar, the unit stat's table and `beginLaunch`'s fade. `lane/distribution-08-core-ui` starts on them.
-2. Replay the pickers against Java's elements, as `VectorsPayloads.java`'s `MenuScenario` does its own blocks'.
-3. A router that a player controls: `RouterBuild`'s aim, now that `Player` is in.
-4. `AsteroidGenerator` past its core: its background is a `PlanetParams` (`lane/maps-05-planet-drawing`). The rest of
+1. A router that a player controls: `RouterBuild`'s aim, now that `Player` is in.
+2. `AsteroidGenerator` past its core: its background is a `PlanetParams` (`lane/maps-05-planet-drawing`). The rest of
    its `generate` is in its Java file's last ten lines.
-5. `FileMapGenerator.load`, `named` and `new(preset)`: SaveIO, `Maps.loadInternalMap`, `Vars.emptyMap`, and
+3. `FileMapGenerator.load`, `named` and `new(preset)`: SaveIO, `Maps.loadInternalMap`, `Vars.emptyMap`, and
    `World.FilterContext` (`lane/world-06-root` has it). The spec's `load` stands in for them and says what each does.
 
 ## Needs

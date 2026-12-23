@@ -89,8 +89,9 @@ function SorterBuild.configured(self: any, player: any, value: any)
 	Building.configured(self, player, value)
 
 	if not Vars.headless then
+		local renderer = (Vars :: any).renderer
 		self:recache()
-		-- renderer.minimap.update(tile) is the view's.
+		renderer.minimap:update(self.tile)
 	end
 end
 
