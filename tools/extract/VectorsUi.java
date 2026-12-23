@@ -894,6 +894,14 @@ public class VectorsUi{
         @Override public void addAmbientSource(mindustry.audio.AmbientSource source){}
     }
 
+    /** A world whose tiles EditorRenderer.recacheChunk doesn't see: it would make meshes, which need native buffers. */
+    static class EditorWorld extends World{
+        @Override public Tile tile(int x, int y){
+            boolean chunk = StackWalker.getInstance().walk(frames -> frames.skip(1).findFirst().get().getMethodName().equals("recacheChunk"));
+            return chunk ? null : super.tile(x, y);
+        }
+    }
+
     /** A tile as text: its blocks, data and building, with a node's or bridge's links. */
     static String tileText(Tile tile){
         StringBuilder b = new StringBuilder();
@@ -929,9 +937,10 @@ public class VectorsUi{
         Vars.renderer = renderer;
         Vars.control = allocate(Control.class);
         Vars.control.sound = allocate(SoundNotes.class);
-        Core.gl = Core.gl20 = new arc.mock.MockGL20();
-        Core.atlas = arc.graphics.g2d.TextureAtlas.blankAtlas();
-        for(var block : Vars.content.blocks()) block.fullIcon = Core.atlas.find("white");
+        Vars.world = new EditorWorld();
+        Core.atlas = new arc.graphics.g2d.TextureAtlas();
+        for(String name : new String[]{"error", "block-border"}) Core.atlas.addRegion(name, new Sheet(), 0, 0, 32, 32);
+        Core.atlas.setErrorRegion("error");
         Vars.headless = false;
         Vars.state.set(GameState.State.menu);
 
