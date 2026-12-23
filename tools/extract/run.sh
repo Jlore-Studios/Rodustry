@@ -11,9 +11,8 @@ cd "$(dirname "$0")/../.."
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-for run in a b; do
-	RODUSTRY_OUT="$work/$run" sh tools/upstream-test.sh tools/extract/ContentDump.java tools/extract/Vectors*.java
-done
+RODUSTRY_OUT="$work/a" RODUSTRY_OUT_AGAIN="$work/b" \
+	sh tools/upstream-test.sh tools/extract/ContentDump.java tools/extract/Vectors*.java
 if ! diff -r "$work/a" "$work/b" >/dev/null; then
 	echo "extract: two runs wrote different dumps; something in it is not deterministic:" >&2
 	diff -r "$work/a" "$work/b" | head -20 >&2

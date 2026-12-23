@@ -563,12 +563,14 @@ end
 
 local function tractor(wet: boolean)
 	scenario(`tractor-{wet}`, if wet then 209 else 208, function()
+		local headless, before = Vars.headless, Vars.control
 		local block = TractorBeamTurret.new(`vectors-tractor-{wet}`)
 		block.range = 110
 		block.rotateSpeed = 11
 		block.force = 4
 		block.targetGround = wet
 		block.shootSound = probeSound()
+		block.shootSoundVolume = f32(0.6)
 		block.coolEffect = probeEffect(14)
 		if wet then
 			block.scaledForce = 6
@@ -593,6 +595,14 @@ local function tractor(wet: boolean)
 			unit.hitSize = 45
 		end
 		b:placed()
+		-- A client's beam can be heard. Only the update runs as a client's.
+		local control = {
+			sound = {
+				loop = function(_: any, sound: any, pos: any, volume: number)
+					call(replay.BEAM, sound == block.shootSound, pos:getX(), pos:getY(), volume)
+				end,
+			},
+		}
 		for i = 0, 259 do
 			tick()
 			if i == 60 then
@@ -614,7 +624,12 @@ local function tractor(wet: boolean)
 			if wet and i % 5 == 0 and i % 130 < 100 then
 				b.liquids:add(if i < 130 then Liquids.water else Liquids.cryofluid, if i % 60 < 30 then f32(1.2) else 9)
 			end
-			b:updateTile()
+			Vars.headless, Vars.control = i % 7 > 4, control
+			local ok, err = pcall(b.updateTile, b)
+			Vars.headless, Vars.control = headless, before
+			if not ok then
+				error(err, 0)
+			end
 			row(
 				S,
 				which(b.target),
