@@ -60,15 +60,24 @@ See [LANES.md](../LANES.md). Upstream's `world/blocks/payloads`, `units` and `ca
   Checked with `train/1223-1030`: the full run gave 3477 passed and 2 failed, the two launches, whose lightning is
   since seeded. All 137 parity scenarios agree, and content parity has no mismatch.
 
+- Slice 9, `lane/payloads-09-blockbars` (contains slice 8 and `train/1223-1030`): every bar the lane's blocks add, the
+  cursors with the real `getCursor`, and the picture of the water a landing pad needs. `blockbars.json` has each bar's
+  text, colors and fraction in the states that change them, for `BlockBars.spec`. Also the two texts the lane's blocks
+  write in the world, a cargo loader's at the unit cap and an accelerator's short of power (`unitdraws.json`,
+  `campaigndraws.json`). With it every file of the lane is `tested`. `lane/payloads-09-bars` was the same on other lanes' branches: leave it.
+
+  Checked: the full run gave 3485 passed and 0 failed, content parity has no mismatch, and all 137 parity scenarios
+  agree.
+
 ## Next
 
-What is left in the files that are `partial`, each named in its header, as its lane lands it (Needs).
+No file of the lane is `partial` or `todo`. What is left waits for other lanes (Needs), and is theirs to land. Once each
+is in, check the lane's side of it.
 
 ## Needs
 
-- `ui`: `Bar`, for every `setBars`; fonts, for `Block.drawPlaceText`.
-- `entities`: `BuildingComp`'s `getCursor` and `display`, which are stand-ins.
-- `liquids`: `Control`, for the line a payload mass driver draws where it's placed.
+- `world`: what `Building.display` shows of every building, above what this lane's kinds add.
+- `game`: `PlanetDialog` (`Vars.ui.planet`), which the accelerator and the launch pad open.
 
 Other lanes' blocks that wait for `ItemSelection` (sorters, unloaders, the sandbox sources, duct routers) can use it.
 
@@ -118,6 +127,10 @@ a sector of another planet, a unit whose command can't be changed, an import und
 that is cleared before its buttons are, a row ended twice, a check that `isFake` makes again, a step of two that ends the
 same rows of five.
 
+The bars: 121 changes. What survives `BlockBars.spec` and the blocks' own specs: two in a block
+producer's `init`, which `PayloadBuildings.spec` catches, one in a landing pad's stats, which `StatElements.spec` catches, a power use for a loader without power, which no loader is, and a liquid bar
+that a landing pad has already. The two texts: five changes, none survives.
+
 ## Open problems
 
-- `Vars.control` (the deconstructor's and loader's selection) is a stand-in in the draw tests until the ui lane has it.
+None in the lane's files.
