@@ -38,6 +38,12 @@ See [LANES.md](../LANES.md).
    fields and as the game's blocks have them, `BlockRegions.spec` every block's regions, icons and
    plan, and `Block.spec` the methods that draw a block itself.
 
+5. `lane/view-05-buildings`: `BuildingComp`'s drawing (all but `drawDisabled`, which needs an icon), `Block.drawShadow`,
+   `Drawf.construct`, an item's animated icon, and `Shaders`: a shader is a name and its parameters, for the host to draw
+   by. A draw list copies the parameters of one that changes from draw to draw (`capture`), as `apply()` hands them to Gl
+   upstream. `BuildingDraws.spec` holds them to Java's over 90 buildings.
+   `VectorsView`'s Recorder also lists which draws had a shader (`shaded`).
+
 ## The sprites
 
 - `sh tools/sprites/run.sh` runs upstream's sprite generator and packer in `upstream/`, then writes
@@ -53,15 +59,24 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-1. The block classes' own `load`, `icons`, `drawPlanRegion` and `drawPlace`, each still a stub in its module.
-   `BlockRegions.spec` counts the blocks that wait for one (its `waiting`): bring that to 0.
-2. A view must not move the simulation's random numbers. Upstream's drawing code uses the shared `Mathf.rand` in places
-   (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it
-   draws.
-3. The renderers in `graphics/`, `Pixmap`, sounds and music, then `graphics/g3d`.
+Each block lane draws its own blocks (`load`, `icons`, `drawPlace`, `draw`), as `payloads` and `production` have done.
+`BlockRegions.spec` counts the blocks that still wait for that (its `waiting`).
+
+1. `FloorRenderer` and `BlockRenderer`: a floor chunk and a chunk of cached blocks are each a draw list of their own, which
+   the frame's list says to draw, so a host bakes or keeps one until it is made anew. A frame buffer is two steps of the
+   list. Upstream's `CacheBatch` ignores layers, blending and mix colors, and so should the port's.
+   The branch `lane/view-05-environment` waits for them and for `production`'s slice 4, whose floors and walls it took. It
+   has a second check on those: `environmentdraws.json`, 22 maps of every floor, overlay and wall. That found
+   `RemoveOre` and `RemoveWall` drawing a plan without an alpha wrong.
+2. The other renderers in `graphics/`, and `core/Renderer`. A view must not move the simulation's random numbers.
+   Upstream's drawing code uses the shared `Mathf.rand` in places (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so
+   the renderer should put a state of its own in it while it draws.
+3. `Pixmap` (`arc` waits for it), sounds and music, then `graphics/g3d`.
 
 ## Needs
 
+- `production`: slice 4 finished, for the renderers' proof. On its branch, `draws.of("empty")` fails when it runs alone: a
+  tiled floor makes its squares as it is first drawn, so replaying some of a map's draws makes others than Java did.
 - `entities`: `Decal`, for `Effect.decal` with a renderer.
 - `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
 - `units`: `UnitType.drawSoftShadow`, for `Fx.payloadDriver`'s thrown units, and units themselves (`Fx.spec` has stand-ins).

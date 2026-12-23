@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/Drawf.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but text, pixmaps and the build shader.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but text and pixmaps.
 
 -- Drawing helpers the game shares: target markers, dashed lines, lasers, shadows, lights.
 --
@@ -10,8 +10,8 @@
 --   - text() with nothing is the one that sets the text layer.
 --   - Vars.renderer is nil in a game without a view, where light does nothing, as it does upstream.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": text drawn with a font (Fonts), checkBleed
--- (Pixmaps) and construct (Shaders.build).
+-- Partial (port/status.json), each missing path erroring "not yet ported": text drawn with a font (Fonts) and checkBleed
+-- (Pixmaps).
 local Angles = require("../arc/math/Angles")
 local Blending = require("../arc/graphics/Blending")
 local Color = require("../arc/graphics/Color")
@@ -25,6 +25,7 @@ local Lod = require("./Lod")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Pal = require("./Pal")
+local Shaders = require("./Shaders")
 local Time = require("../arc/util/Time")
 local Tmp = require("../arc/util/Tmp")
 local Vec2 = require("../arc/math/geom/Vec2")
@@ -506,9 +507,50 @@ function Drawf.tri(x: number, y: number, width: number, length: number, rotation
 	Fill.tri(x + rx, y + ry, x + fx, y + fy, x - rx, y - ry)
 end
 
--- Every construct(...) form, erroring: the build shader.
-function Drawf.construct(_block: any, _region: any)
-	notPorted("Shaders.build")
+local function buildShader(region: any, color: any, progress: number, alpha: number, time: number)
+	local shader = Shaders.build
+	shader.region = region
+	shader.progress = progress
+	shader.color:set(color)
+	shader.color.a = Num.f32(alpha)
+	shader.time = -time / 20
+	Draw.shader(shader)
+end
+
+-- Draws something being made, as far as its progress, in the build shader's outline:
+-- construct(x, y, region, color?, rotation, progress, alpha, time), or with a scanning line over it,
+-- construct(building, content, rotation, progress, alpha, time) and
+-- construct(building, region, color?, rotation, progress, alpha, time, size?). color is Pal.accent when left out.
+function Drawf.construct(a: any, b: any, c: any, d: any, ...: any)
+	if type(a) == "number" then
+		if type(d) == "number" then
+			Drawf.construct(a, b, c, Pal.accent, d, ...)
+			return
+		end
+		local rotation, progress, alpha, time = ...
+		buildShader(c, d, progress, alpha, time)
+		Draw.rect(c, a, b, rotation)
+		Draw.shader()
+
+		Draw.reset()
+		return
+	end
+	if type(c) == "number" then
+		Drawf.construct(a, b.fullIcon or b, Pal.accent, c, d, ...)
+		return
+	end
+	local progress, alpha, time, given = ...
+	local size = given or a.block.size * tilesize - 4
+	buildShader(b, c, progress, alpha, time)
+	Draw.rect(b, a.x, a.y, d)
+	Draw.shader()
+
+	Draw.color(Pal.accent)
+	Draw.alpha(alpha)
+
+	Lines.lineAngleCenter(a.x + Mathf.sin(time, 20, size / 2), a.y, 90, size)
+
+	Draw.reset()
 end
 
 -- Draws a sprite that should be light-wise correct, when rotated. Provided sprite must be symmetrical in shape.
