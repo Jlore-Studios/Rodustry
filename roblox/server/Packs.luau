@@ -30,7 +30,8 @@ Packs.FOLDER = "RodustryPacks"
 -- How often a player may ask: a burst, and how many more each second.
 Packs.ASKS, Packs.ASKS_PER_SECOND = 40, 1
 
-export type Asset = { image: string, width: number, height: number }
+-- As client/render/Assets takes it: left and top are for a sprite on a page of many.
+export type Asset = { image: string, width: number, height: number, left: number?, top: number? }
 export type Pack = {
 	name: string,
 	planets: { string }?,

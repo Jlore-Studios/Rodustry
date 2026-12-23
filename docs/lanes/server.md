@@ -106,7 +106,7 @@ What goes over the remotes (`shared/Remotes`):
 
 1. The game's own maps and the modes in `Rounds`, and the names of maps and schematics through `Texts`, once the API has
    them.
-2. `Version.init(Version.RODUSTRY)` in the entry, once `lane/ui-19-launcher` is in: both ends then name one version.
+2. `Version.init(Version.RODUSTRY)` in the entry, as `client/Launcher` does, so that both ends name one version.
 
 ## Needs
 
@@ -124,8 +124,10 @@ What goes over the remotes (`shared/Remotes`):
     `app.keep = Kept.keep`. When `saving` is false, tell the player that nothing they change stays. The event `notKept`
     names a file that there was no room for, or none when nothing more is kept.
   - The packs: `local packs = Packs.new(stage.assets)` (`client/Packs`), and `packs:update()` in a thread of its own, at the
-    start and whenever a world has loaded. `tools/upload` can write its table as a pack: `{ sprites = { ... } }` in a
-    ModuleScript under `build/packs`.
+    start and whenever a world has loaded.
+  - `tools/upload` puts all the sprites into `ReplicatedStorage.RodustryImages`, which every client gets, and on pages that
+    planets share. That suits a place that shows everything. A place that holds a planet back needs that planet's
+    sprites on pages of their own, and as packs (a ModuleScript each under `build/packs`), not in `RodustryImages`.
 - `view` or `ui`, whoever draws the text of a message block or of a display's `print`: draw `printed:get(text)`
   (`client/Printed`), not the text itself. Nothing draws either today.
 - `api`:
