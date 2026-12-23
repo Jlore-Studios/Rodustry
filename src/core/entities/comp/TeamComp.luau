@@ -1,9 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/TeamComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the team field and its readers; inFogTo waits for fogControl.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: none.
 
 -- An entity's team (docs/ENTITY_COMPONENTS.md): the team field, defaulting to derelict as upstream's does, with its
--- readers. inFogTo() reads Vars.fogControl, which isn't ported yet, and errors past its same-team term.
+-- readers. inFogTo() errors past its same-team term in a game without a Vars.fogControl, which Vars.initWorld() makes.
 local PosComp = require("./PosComp")
 local Team = require("../../game/Team")
 local lazy = require("../../java/lazy")

@@ -23,7 +23,7 @@
 -- - map() is a buffer of the file's bytes, for the one mode it's called with, reading.
 -- - The class loader Java finds classpath files with is FileSystem.current.resource.
 -- - Windows' several roots, which parent() lists, have no part in FileSystem's paths, so every path is under one root.
--- - An ArcRuntimeException is an error, "ArcRuntimeException: message". Its cause, where there is one, is not kept.
+-- - An ArcRuntimeException is an error, "ArcRuntimeException: message", or a Throwable where it has a cause.
 local ByteArrayInputStream = require("../../java/ByteArrayInputStream")
 local BufferedReader = require("../../java/BufferedReader")
 local DataInputStream = require("../../java/DataInputStream")
@@ -43,6 +43,7 @@ local OutputStreamWriter = require("../../java/OutputStreamWriter")
 local Reads = require("../util/io/Reads")
 local Seq = require("../struct/Seq")
 local Streams = require("../util/io/Streams")
+local Throwable = require("../../java/Throwable")
 local Time = require("../util/Time")
 local Writes = require("../util/io/Writes")
 
@@ -57,8 +58,20 @@ export type Fi = any
 
 local Core: any -- it requires what this module's users do, so on first use
 
-local function arcError(message: string): never
+-- thrown: its cause, as pcall caught it, if it has one.
+local function arcError(message: string, thrown: any?): never
+	if thrown ~= nil then
+		return error(Throwable.new("arc.util.ArcRuntimeException", message, Throwable.of(thrown)), 0)
+	end
 	return error(`ArcRuntimeException: {message}`, 0)
+end
+
+-- Java's catch(IOException): anything else goes on as it is.
+local function ioError(message: string, thrown: any): never
+	if not Throwable.isIOException(thrown) then
+		return error(thrown, 0)
+	end
+	return arcError(message, thrown)
 end
 
 function Fi.new(file: any, type_: any?): Fi
@@ -90,7 +103,7 @@ function Fi.tempFile(prefix: string): Fi
 		if string.find(tostring(file), "IllegalArgumentException", 1, true) then
 			error(file, 0)
 		end
-		return arcError("Unable to create temp file.")
+		return arcError("Unable to create temp file.", file)
 	end
 	return Fi.new(file)
 end
@@ -127,11 +140,11 @@ local function where(fi: Fi): string
 end
 
 local function copyFile(source: Fi, dest: Fi)
-	local ok = pcall(function()
+	local ok, e = (pcall :: any)(function()
 		dest:write(source:read(), false)
 	end)
 	if not ok then
-		arcError(`Error copying source file: {where(source)}\nTo destination: {where(dest)}`)
+		arcError(`Error copying source file: {where(source)}\nTo destination: {where(dest)}`, e)
 	end
 end
 
@@ -233,9 +246,9 @@ function Fi.read(self: Fi, _bufferSize: number?): any
 	local ok, input = pcall(FileInputStream.new, self:file())
 	if not ok then
 		if self:file():isDirectory() then
-			return arcError(`Cannot open a stream to a directory: {where(self)}`)
+			return arcError(`Cannot open a stream to a directory: {where(self)}`, input)
 		end
-		return arcError(`Error reading file: {where(self)}`)
+		return arcError(`Error reading file: {where(self)}`, input)
 	end
 	return input
 end
@@ -253,7 +266,7 @@ function Fi.reader(self: Fi, a: (number | string)?, charset: string?): any
 	local ok, reader = pcall(InputStreamReader.new, stream, charset or "UTF-8")
 	if not ok then
 		Streams.close(stream)
-		return arcError(`Error reading file: {self:toString()}`)
+		return ioError(`Error reading file: {self:toString()}`, reader)
 	end
 	return if bufferSize ~= nil then BufferedReader.new(reader, bufferSize) else reader
 end
@@ -267,7 +280,7 @@ function Fi.readString(self: Fi, charset: string?): string
 	end)
 	Streams.close(input)
 	if not ok then
-		return arcError(`Error reading layout file: {self:toString()}`)
+		return ioError(`Error reading layout file: {self:toString()}`, text)
 	end
 	return text
 end
@@ -287,7 +300,7 @@ function Fi.readBytes(self: Fi, bytes: buffer?, offset: number?, size: number?):
 		end)
 		Streams.close(input)
 		if not ok then
-			return arcError(`Error reading file: {self:toString()}`)
+			return ioError(`Error reading file: {self:toString()}`, result)
 		end
 		return result
 	end
@@ -304,7 +317,7 @@ function Fi.readBytes(self: Fi, bytes: buffer?, offset: number?, size: number?):
 	end)
 	Streams.close(input)
 	if not ok then
-		error(e, 0)
+		ioError(`Error reading file: {self:toString()}`, e)
 	end
 	return position - from
 end
@@ -358,14 +371,14 @@ end
 function Fi.write(self: Fi, a: any, b: any): any
 	if type(a) == "table" then
 		local output: any = nil
-		local ok = pcall(function()
+		local ok, e = (pcall :: any)(function()
 			output = self:write(b)
 			Streams.copy(a, output)
 		end)
 		Streams.close(a)
 		Streams.close(output)
 		if not ok then
-			arcError(`Error stream writing to file: {where(self)}`)
+			arcError(`Error stream writing to file: {where(self)}`, e)
 		end
 		return nil
 	end
@@ -374,9 +387,9 @@ function Fi.write(self: Fi, a: any, b: any): any
 	local ok, output = pcall(FileOutputStream.new, self:file(), a == true)
 	if not ok then
 		if self:file():isDirectory() then
-			return arcError(`Cannot open a stream to a directory: {where(self)}`)
+			return arcError(`Cannot open a stream to a directory: {where(self)}`, output)
 		end
-		return arcError(`Error writing file: {where(self)}`)
+		return arcError(`Error writing file: {where(self)}`, output)
 	end
 	return output
 end
@@ -387,7 +400,7 @@ function Fi.writer(self: Fi, append: boolean, charset: string?): any
 	local output = self:write(append)
 	local ok, writer = pcall(OutputStreamWriter.new, output, charset)
 	if not ok then
-		return arcError(`Error writing file: {where(self)}`)
+		return ioError(`Error writing file: {where(self)}`, writer)
 	end
 	return writer
 end
@@ -401,13 +414,13 @@ end
 -- write does.
 function Fi.writeString(self: Fi, text: string, append: boolean?, charset: string?)
 	local writer: any = nil
-	local ok = pcall(function()
+	local ok, e = (pcall :: any)(function()
 		writer = self:writer(append == true, charset)
 		writer:write(text)
 	end)
 	Streams.close(writer)
 	if not ok then
-		arcError(`Error writing file: {where(self)}`)
+		arcError(`Error writing file: {where(self)}`, e)
 	end
 end
 
@@ -425,7 +438,7 @@ function Fi.writeBytes(self: Fi, bytes: buffer, a: any, length: number?, append:
 	end)
 	Streams.close(output)
 	if not ok then
-		error(e, 0)
+		ioError(`Error writing file: {where(self)}`, e)
 	end
 end
 
