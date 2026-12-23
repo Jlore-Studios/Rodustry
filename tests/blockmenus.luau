@@ -53,6 +53,8 @@ local blockmenus = {}
 local log: { string } = {}
 local bases: { any } = {}
 local chosen: any = nil
+-- The two items' selectionSize before prepare.
+local sizes: { [string]: number } = {}
 -- A button style's name, by its drawable.
 local styles: { [any]: string } = {}
 
@@ -143,6 +145,11 @@ function blockmenus.prepare()
 		core.bundle:getProperties():put(key, text)
 	end
 	table.clear(bases)
+
+	-- Icons past what a button has room for, either way.
+	sizes = { sand = Vars.content:item("sand").selectionSize, lead = Vars.content:item("lead").selectionSize }
+	Vars.content:item("sand").selectionSize = 45
+	Vars.content:item("lead").selectionSize = -2
 end
 
 -- A whole number as it is, and any other's bits (Trees.number).
@@ -201,7 +208,7 @@ local function tree(e: any): string
 		out = `L '{e:getText()}' {e.wrap}`
 	elseif Obj.instanceOf(e, Table) then
 		out = if Obj.instanceOf(e, ImageButton)
-			then `B {styles[e:getStyle().up]} {e:isChecked()}`
+			then `B {styles[e:getStyle().up]} {icon(e:getStyle().imageUp)} {e:isChecked()}`
 			else `T {icon(e:getBackground())}`
 		out ..= ` {e:getAlign()} {cells(e, 0)}`
 	else
@@ -443,8 +450,11 @@ blockmenus.ops = {
 	end,
 } :: { [string]: (any, Same) -> () }
 
--- Takes the bases away again.
+-- Takes what prepare and the operations left away again.
 function blockmenus.clear()
+	for name, size in sizes do
+		Vars.content:item(name).selectionSize = size
+	end
 	for _, sector in bases do
 		sector.save = nil
 		sector.info = SectorInfo.new()

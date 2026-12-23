@@ -521,7 +521,7 @@ end
 function UnitAssemblerBuild.display(self: UnitAssemblerBuild, into: any)
 	(PayloadBlockBuild :: any).display(self, into)
 
-	if self.team ~= (Vars.player :: any):team() then
+	if self.team ~= (Vars.player :: any).team then
 		return
 	end
 

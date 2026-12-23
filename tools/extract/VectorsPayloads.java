@@ -1690,6 +1690,9 @@ public class VectorsPayloads{
             VectorsPower.Trees.setup();
             // The unit Draws made up.
             for(UnitType unit : content.units()) if(unit.name.startsWith("rodustry-")) unit.hidden = true;
+            // Icons past what a button has room for, either way.
+            Items.sand.selectionSize = 45f;
+            Items.lead.selectionSize = -2f;
             // As a client does as it starts: a sector's destination is saved as its name.
             Core.settings.setJson(mindustry.io.JsonIO.json);
             Core.gl = Core.gl20 = new arc.mock.MockGL20();
@@ -1744,7 +1747,7 @@ public class VectorsPayloads{
             }else if(e instanceof arc.scene.ui.Label label){
                 out.append("L '").append(label.getText()).append("' ").append(get(label, "wrap"));
             }else if(e instanceof arc.scene.ui.layout.Table table){
-                if(e instanceof arc.scene.ui.ImageButton button) out.append("B ").append(styles.get(button.getStyle().up)).append(" ").append(button.isChecked());
+                if(e instanceof arc.scene.ui.ImageButton button) out.append("B ").append(styles.get(button.getStyle().up)).append(" ").append(VectorsPower.Trees.icon(button.getStyle().imageUp)).append(" ").append(button.isChecked());
                 else out.append("T ").append(VectorsPower.Trees.icon(table.getBackground()));
                 out.append(" ").append(table.getAlign()).append(" ").append(cells(table, 0));
             }else throw new IllegalArgumentException(e.getClass().getName());
