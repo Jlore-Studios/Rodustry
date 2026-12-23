@@ -443,9 +443,18 @@ local function contents(build: any, b: Object)
 			build.liquids:add(liquid, number(amount))
 		end
 	end
-	for _, it in Vars.content:items() do
-		for _ = 1, b.ammo and b.ammo[it.name] or 0 do
-			build:handleItem(build, it)
+	-- By item id too, unless it's a list of { item, amount }: a turret shoots what it was given last.
+	if b.ammo and b.ammo[1] then
+		for _, one in b.ammo do
+			for _ = 1, one[2] do
+				build:handleItem(build, named(ContentType.item, "item", one[1]))
+			end
+		end
+	else
+		for _, it in Vars.content:items() do
+			for _ = 1, b.ammo and b.ammo[it.name] or 0 do
+				build:handleItem(build, it)
+			end
 		end
 	end
 	if b.power then
@@ -977,11 +986,11 @@ function lib.compare(
 			table.insert(problems, text)
 		end
 	end
-	local overrides = scenario.tolerances or {}
+	local ofScenario = scenario.tolerances or {}
 	local function tolerance(path: string): Tolerance?
 		local at: string? = path
 		while at do
-			local found = overrides[at] or tolerances[at]
+			local found = ofScenario[at] or tolerances[at]
 			if found then
 				return found
 			end

@@ -43,6 +43,7 @@ local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local Core = require("../../../src/core/arc/Core")
 local Draw = require("../../../src/core/arc/graphics/g2d/Draw")
 local Num = require("../../../src/core/java/Num")
+local sounds = require("../../sounds")
 local Tile = require("../../../src/core/world/Tile")
 local Time = require("../../../src/core/arc/util/Time")
 local Sprites = require("../../../src/view/Sprites")
@@ -169,7 +170,7 @@ return {
 			assert.equal(block.obstructsLight, true)
 			assert.equal(block.lightRadius, 60)
 			assert.equal(block.fogRadius, -1)
-			assert.equal(block.ambientSound, nil)
+			assert.equal(sounds.name(block.ambientSound), "none")
 			-- Java's 0.05f, not the double 0.05.
 			assert.equal(block.ambientSoundVolume, 0.05000000074505806)
 			assert.equal(block.albedo, 0)
@@ -1031,19 +1032,12 @@ return {
 		end)
 	end,
 
-	["drawing with a font or a pixmap errors by name"] = function()
+	["drawing with a font errors by name"] = function()
 		withWorld(function()
 			local block = newBlock()
-			for name, what in
-				{
-					createIcons = "Pixmap",
-					drawPlaceText = "fonts",
-				}
-			do
-				assert.errors(function()
-					block[name](block, nil)
-				end, `not yet ported ({what})`, name)
-			end
+			assert.errors(function()
+				block:drawPlaceText(nil)
+			end, "not yet ported (fonts)")
 			-- A block without power has no links to draw. PowerDraws.spec holds one with power to Java's.
 			block:drawPotentialLinks(0, 0)
 			block:setStats()

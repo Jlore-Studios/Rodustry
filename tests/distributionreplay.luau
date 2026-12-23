@@ -20,11 +20,11 @@ local distributiondraws = require("./distributiondraws")
 local DuctJunction = require("../src/core/world/blocks/distribution/DuctJunction")
 local EntityGroup = require("../src/core/entities/EntityGroup")
 local EventType: any = require("../src/core/game/EventType")
+local Events = require("../src/core/arc/Events")
 local Fx = require("../src/core/content/Fx")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
 local LAccess = require("../src/core/logic/LAccess")
-local Events = require("../src/core/arc/Events")
 local Logic = require("../src/core/core/Logic")
 local MassDriver = require("../src/core/world/blocks/distribution/MassDriver")
 local Mathf = require("../src/core/arc/math/Mathf")
@@ -339,7 +339,7 @@ local function look(clock: any, out: { any }, body: () -> ())
 		shakeTime = math.max(shakeTime, duration)
 	end
 	local camera, wasRenderer, playDestroySound = Core.camera, Vars.renderer, Building.playDestroySound
-	-- The sounds aren't ported. Upstream's draws a pitch, too.
+	-- Notes the sound in place of playing it. Upstream's draws a pitch, too.
 	Building.playDestroySound = function(b: any)
 		local died = b.block
 		local pitch = Mathf.random(died.destroyPitchMin, died.destroyPitchMax)

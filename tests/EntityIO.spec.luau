@@ -8,6 +8,7 @@ local fs = require("@lune/fs")
 local assert = require("./assert")
 
 local json = require("../tools/json")
+local EntityRevisions = require("../src/core/gen/EntityRevisions")
 local Jval = require("../src/core/arc/util/serialization/Jval")
 
 local REVISIONS = "upstream/mindustry/annotations/src/main/resources/revisions"
@@ -117,6 +118,34 @@ return {
 			end
 		end
 		assert.none(failures, "stale entity-io extraction")
+	end,
+
+	["the core's module has the extraction's revisions, by save id"] = function()
+		local data = extraction()
+		local held = 0
+		for name, entity in data.entities do
+			local id = data.classIds[name] or data.classIds[`mindustry.entities.comp.{name}`]
+			if id == nil then
+				continue
+			end
+			held += 1
+			local entry = EntityRevisions[id]
+			assert.equal(entry.name, name)
+			assert.equal(#entry.revisions, #entity.revisions, `{name}'s revisions`)
+			for i, revision in entity.revisions do
+				local fields = {}
+				for _, field in revision.fields do
+					-- without its packages
+					table.insert(fields, `{field.name}:{(string.gsub(field.type, "[%l%d_]+%.", ""))}`)
+				end
+				assert.equal(entry.revisions[i], table.concat(fields, " "), `{name}, revision {i - 1}`)
+			end
+		end
+		local count = 0
+		for _ in EntityRevisions do
+			count += 1
+		end
+		assert.equal(count, held)
 	end,
 
 	["classids.properties replays against the extraction"] = function()

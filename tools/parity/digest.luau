@@ -98,6 +98,9 @@ function plain(v: any): any
 		return `{v.block.name}@{at(v.tile)}`
 	elseif v.type ~= nil and hasMethod(v, "isPlayer") then
 		return v.type.name
+	elseif type(v.orderedItems) == "function" then
+		-- An OrderedSet, whose items are a Seq of its own.
+		return plain(v:orderedItems())
 	elseif type(v.items) == "table" and type(v.size) == "number" then
 		return list(v.items, v.size)
 	elseif hasMethod(v, "getX") and hasMethod(v, "getY") then

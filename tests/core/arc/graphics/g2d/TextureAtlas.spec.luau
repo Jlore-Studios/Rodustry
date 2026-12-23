@@ -6,8 +6,10 @@ local assert = require("../../../../assert")
 local ByteArrayInputStream = require("../../../../../src/core/java/ByteArrayInputStream")
 local DataInputStream = require("../../../../../src/core/java/DataInputStream")
 local drawn = require("../../../../drawn")
+local images = require("../../../../images")
 local json = require("../../../../../tools/json")
 local Num = require("../../../../../src/core/java/Num")
+local Pixmap = require("../../../../../src/core/arc/graphics/Pixmap")
 local Reads = require("../../../../../src/core/arc/util/io/Reads")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
 local TextureAtlas = require("../../../../../src/core/arc/graphics/g2d/TextureAtlas")
@@ -28,6 +30,9 @@ local function fi(name: string, hex: string?): any
 	end
 	function file.parent(_self: any): any
 		return fi("parent")
+	end
+	function file.toString(_self: any): string
+		return name
 	end
 	function file.reads(_self: any): any
 		local bytes = string.gsub(hex :: string, "..", function(pair)
@@ -138,7 +143,7 @@ return {
 	["a file that isn't a pack file is refused"] = function()
 		assert.errors(function()
 			TextureAtlas.new(fi("x", "4141544c5400"))
-		end, "Invalid binary header. Have you re-packed sprites?")
+		end, "ArcRuntimeException: Error reading pack file: x")
 	end,
 
 	["find gives a region, the default, the error region, or throws"] = function()
@@ -217,13 +222,10 @@ return {
 		assert.truthy(not AtlasRegion.instanceOf(TextureRegion.new()))
 	end,
 
-	["what needs a Pixmap or a Drawable errors"] = function()
+	["what needs a Drawable errors"] = function()
 		local atlas = TextureAtlas.new()
 		for name, what in
 			{
-				getPixmap = "Pixmap",
-				getPixmaps = "Pixmap",
-				disposePixmap = "Pixmap",
 				drawable = "Drawable",
 				getDrawable = "Drawable",
 				getDrawables = "Drawable",
@@ -233,6 +235,49 @@ return {
 				atlas[name](atlas, "x")
 			end, `not yet ported ({what})`, name)
 		end
+	end,
+
+	["a region's pixels are its texture's, read once"] = function()
+		local atlas = TextureAtlas.new()
+		local image = images.image(20, 12, 4, 0)
+		local texture = Texture.new(image)
+		local region = atlas:addRegion("part", texture, 3, 2, 9, 7)
+		atlas:addRegion("other", texture, 0, 0, 5, 5)
+		atlas:setErrorRegion("other")
+		local pixmap = atlas:getPixmap("part")
+		assert.equal(images.result(pixmap:crop()), images.result(image:crop(3, 2, 9, 7)))
+		assert.truthy(atlas:getPixmap(region) == pixmap and region.pixmapRegion == pixmap)
+		assert.truthy(atlas:getPixmap("other").pixmap == pixmap.pixmap, "one image for the texture")
+		assert.truthy(atlas:getPixmap("missing") == atlas:getPixmap("other"))
+		assert.equal(atlas:getPixmaps().size, 1)
+		atlas:disposePixmap(texture)
+		assert.equal(atlas:getPixmaps().size, 0)
+		atlas:disposePixmap(texture)
+		atlas:addRegion("bare", Texture.new("bare", 4, 4), 0, 0, 4, 4)
+		assert.errors(function()
+			atlas:getPixmap("bare")
+		end, "has no pixels")
+	end,
+
+	["a Texture of pixels keeps what each load and draw gave it"] = function()
+		local image = images.image(6, 5, 9, 0)
+		local texture = Texture.new(image)
+		assert.equal(texture.width, 6)
+		assert.equal(texture.height, 5)
+		local first = texture.image
+		assert.truthy(first ~= image)
+		image:setRaw(0, 0, 123)
+		assert.truthy(first:getRaw(0, 0) ~= 123, "a copy")
+		texture:draw(image)
+		assert.equal(texture.image:getRaw(0, 0), 123)
+		assert.truthy(first:getRaw(0, 0) ~= 123, "and one for each draw")
+		local small = Pixmap.new(2, 1)
+		small:fill(-1)
+		texture:draw(small, 3, 4)
+		assert.equal(texture.image:getRaw(3, 4), -1)
+		assert.equal(texture.image:getRaw(4, 4), -1)
+		assert.equal(texture.image:getRaw(5, 4), image:getRaw(5, 4))
+		assert.equal(texture.width, 6)
 	end,
 
 	["a Texture's filters and wraps"] = function()

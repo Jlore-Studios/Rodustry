@@ -338,6 +338,12 @@ local MODULES: { [string]: () -> any } = {
 	["mindustry.game.Team"] = function()
 		return (require :: any)("../game/Team")
 	end,
+	["mindustry.gen.Musics"] = function()
+		return (require :: any)("../gen/Musics")
+	end,
+	["mindustry.gen.Sounds"] = function()
+		return (require :: any)("../gen/Sounds")
+	end,
 	["mindustry.graphics.BuildingCacheLayer"] = function()
 		return (require :: any)("../graphics/BuildingCacheLayer")
 	end,

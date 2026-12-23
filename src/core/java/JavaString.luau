@@ -9,6 +9,7 @@
 -- Chars live in a buffer, each a u16 at byte 2 * i, so a char[] costs no table: toChars fills one, fromChars reads one.
 
 local Character = require("./Character")
+local WordBreak = require("./WordBreak")
 
 local JavaString = {}
 
@@ -251,33 +252,6 @@ end
 
 local CAPITAL_SIGMA, FINAL_SIGMA, SMALL_SIGMA = 0x3a3, 0x3c2, 0x3c3
 
-local function cased(ch: number): boolean
-	return Character.toLowerCase(ch) ~= ch or Character.toUpperCase(ch) ~= ch
-end
-
--- What Unicode has a sigma look past: apostrophes, points and the marks that combine.
-local function ignorable(ch: number): boolean
-	return ch == 0x27
-		or ch == 0x2e
-		or ch == 0x3a
-		or ch == 0xad
-		or ch == 0xb7
-		or ch == 0x2019
-		or ch >= 0x300 and ch <= 0x36f
-end
-
--- Whether a capital sigma ends its word: a letter before it and none after.
-local function endsWord(chars: { number }, at: number): boolean
-	local before, after = at - 1, at + 1
-	while before >= 1 and ignorable(chars[before]) do
-		before -= 1
-	end
-	while after <= #chars and ignorable(chars[after]) do
-		after += 1
-	end
-	return before >= 1 and cased(chars[before]) and not (after <= #chars and cased(chars[after]))
-end
-
 -- s.toLowerCase(), in a locale without Turkish or Lithuanian rules (Locale.ROOT, en).
 function JavaString.toLowerCase(s: string): string
 	if utf8.len(s) == nil then
@@ -292,7 +266,7 @@ function JavaString.toLowerCase(s: string): string
 		if ch == 0x130 then
 			lower[i] = "i" .. utf8.char(0x307) -- a dot above, on its own
 		elseif ch == CAPITAL_SIGMA then
-			lower[i] = utf8.char(if endsWord(chars, i) then FINAL_SIGMA else SMALL_SIGMA)
+			lower[i] = utf8.char(if WordBreak.endsWord(chars, i) then FINAL_SIGMA else SMALL_SIGMA)
 		else
 			lower[i] = utf8.char(Character.toLowerCase(ch))
 		end
