@@ -92,10 +92,14 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
 local Fonts = require("../src/core/ui/Fonts")
+local Colors = require("../src/core/arc/graphics/Colors")
+local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
+local Dialog = require("../src/core/arc/scene/ui/Dialog") :: any
 local GroupDefs = require("../src/core/entities/GroupDefs")
 local Groups = require("../src/core/gen/Groups")
 local Icon = require("../src/core/gen/Icon")
 local Lightning = require("../src/core/entities/Lightning")
+local Locale = require("../src/core/java/Locale")
 local Musics = require("../src/core/gen/Musics")
 local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
@@ -180,6 +184,9 @@ for _, field in globals.MADE_BY_INIT do
 end
 -- Made once the content is initialized, and dropped by Vars.init().
 mayChange["Vars.emptyTile"] = true
+
+-- What a click runs until a game's UI says otherwise.
+local clicked = ClickListener.clickedField
 
 -- Time's own to begin with: a tick a frame.
 local provider: () -> number = function()
@@ -283,6 +290,12 @@ function globals.fresh()
 		end
 	end
 	Tooltips.forgetInstance()
+	-- What UI.init and Vars.loadSettings set for the game they start.
+	Colors.reset()
+	Dialog.setShowAction(nil)
+	Dialog.setHideAction(nil)
+	ClickListener.clickedField = clicked
+	Locale.setDefault(Locale.ENGLISH)
 	-- Draw remembers the layer apart from the batch it tells of it.
 	local batch = Core.batch :: any
 	Core.batch = { z = function() end } :: any
