@@ -5,7 +5,10 @@
 -- (tests/ContentParity.spec.luau).
 
 local assert = require("../../assert")
+local BuilderAI = require("../../../src/core/ai/types/BuilderAI")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local MinerAI = require("../../../src/core/ai/types/MinerAI")
+local RepairAI = require("../../../src/core/ai/types/RepairAI")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Vars = require("../../../src/core/Vars")
@@ -109,7 +112,7 @@ return {
 		assert.equal(UnitCommand.moveCommand.extraStances.size, 0)
 	end,
 
-	["the commands with no AI of their own give none; the AIs the rest give aren't ported"] = function()
+	["the commands with no AI of their own give none; the rest give theirs"] = function()
 		build()
 		for _, name in
 			{
@@ -123,16 +126,13 @@ return {
 		do
 			assert.equal(UnitCommand[name].controller({}), nil, name)
 		end
-		local ais = {
-			repairCommand = "RepairAI",
-			rebuildCommand = "BuilderAI",
-			assistCommand = "BuilderAI",
-			mineCommand = "MinerAI",
-		}
-		for name, ai in ais do
-			assert.errors(function()
-				UnitCommand[name].controller({})
-			end, `not yet ported ({ai})`)
+		local ais =
+			{ repairCommand = RepairAI, rebuildCommand = BuilderAI, assistCommand = BuilderAI, mineCommand = MinerAI }
+		for name, class in ais do
+			local ai = UnitCommand[name].controller({})
+			assert.equal(getmetatable(ai), class, name)
+			assert.equal(UnitCommand[name].controller({}) ~= ai, true, `{name} makes one per unit`)
+			assert.equal(ai.onlyAssist, if class == BuilderAI then name == "assistCommand" else nil, name)
 		end
 	end,
 

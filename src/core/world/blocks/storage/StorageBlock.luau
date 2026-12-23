@@ -7,8 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: StorageBuild, upstream's inner class, comes with the buildings,
---     and with it the core linking. incinerateEffect is live over Edges; the burn it
---     plays errors with Effect's at (M9) once the chance and the edges pass.
+--     and with it the core linking.
 local Block = require("../../Block")
 local Edges = require("../../Edges")
 local Fx = require("../../../content/Fx")
