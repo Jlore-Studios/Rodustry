@@ -338,7 +338,7 @@ local function runSite(site: any)
 	Vars.content = built
 	Vars.logicVars:init()
 	Vars.logicVars:update();
-	(GlobalVars :: any).rand:setSeed(0, 7)
+	(GlobalVars :: any).rand:setSeed(7)
 	LogicDisplay.displays:clear()
 	local world: any = World.new()
 	Vars.world = world
@@ -533,6 +533,26 @@ cases["a tap closes, links or toggles"] = function()
 	end
 	assert.equal(processor:onConfigureBuildTapped(switch), false)
 	did({ "configure 77" }, "a processor, on what it can link")
+end
+
+-- Each case puts back what it set: Vars' fields (its world, state, content and headless), the time a tick takes, and the
+-- displays that wait to be drawn. Specs after this one run in the same process.
+for name, case in cases do
+	cases[name] = function()
+		local vars, delta = table.clone(Vars), Time.delta
+		local ok, err = pcall(case)
+		for key in table.clone(Vars) do
+			Vars[key] = vars[key]
+		end
+		for key, was in vars do
+			Vars[key] = was
+		end
+		Time.delta = delta
+		LogicDisplay.displays:clear()
+		if not ok then
+			error(err, 0)
+		end
+	end
 end
 
 return cases
