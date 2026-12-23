@@ -1,16 +1,17 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no sectors, maps or filters.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no loading of sectors or maps.
 
 -- The world grid and the queries over it.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": the sector, planet, map and filter systems
--- (loadSector, loadMap, filterContext), SaveIO, and the fog, pathfinder, indexer, campaign rules and UI they reach.
+-- Partial (port/status.json), each missing path erroring "not yet ported": loadSector, which needs Map, and loadMap,
+-- which needs SaveIO.
 --
 -- Where the port differs from Java:
 -- - A Java byte[] is a buffer: addDarkness works over two Luau buffers, read and written a byte at a time.
 -- - Java's Math.round(float) in toTile rounds half up; a local rounds as Java's does.
--- - The inner Context is the context field's table of closures over the world; FilterContext waits for Map.
+-- - The inner Context is the context field's table of closures over the world, whose end() is finish(). filterContext's
+--   has applyFilters() too.
 local Num = require("../java/Num")
 local Angles = require("../arc/math/Angles")
 local Events = require("../arc/Events")
@@ -60,19 +61,11 @@ local function vars(): any
 end
 
 local function tilesize(): number
-	local found = vars().tilesize
-	if found == nil then
-		return notPorted("Vars.tilesize")
-	end
-	return found
+	return vars().tilesize
 end
 
 local function darkRadius(): number
-	local found = vars().darkRadius
-	if found == nil then
-		return notPorted("Vars.darkRadius")
-	end
-	return found
+	return vars().darkRadius
 end
 
 -- Java's Math.round(float): the closest int, ties rounding up. Used for world-to-tile coordinates.
@@ -93,8 +86,7 @@ local function air(): any
 	return content:block("air")
 end
 
--- The inner Context (and FilterContext's base), as a table of closures over the world. begin/end fire the
--- world-load events, which EventType doesn't have yet.
+-- The inner Context (and FilterContext's base), as a table of closures over the world.
 local function makeContext(world: World, sector: any): any
 	return {
 		tile = function(index: number): any
@@ -382,8 +374,39 @@ function World.loadSector(_self: World, _sector: any, _params: any?)
 	return notPorted("Sector")
 end
 
-function World.filterContext(_self: World, _map: any): any
-	return notPorted("Map")
+-- World context that applies filters after generation end.
+function World.filterContext(self: World, map: any): any
+	local context = makeContext(self, nil)
+	local finish = context.finish
+
+	function context.applyFilters()
+		local filters = map:filters()
+
+		if not filters:isEmpty() then
+			-- input for filter queries
+			local input = (require :: any)("../maps/filters/GenerateFilter").GenerateInput.new()
+
+			for _, filter in filters do
+				filter:randomize()
+				input:begin(self:width(), self:height(), function(x: number, y: number): any
+					return self.tiles:getn(x, y)
+				end)
+				filter:apply(self.tiles, input)
+			end
+		end
+	end
+
+	function context.finish()
+		context.applyFilters()
+
+		finish()
+	end
+
+	function context.isMap(): boolean
+		return true
+	end
+
+	return context
 end
 
 function World.loadMap(_self: World, _map: any, _checkRules: any?)
@@ -556,9 +579,6 @@ end
 -- Whether the coordinates are inside the map's defined limit rect.
 function World.isInMapArea(self: World, x: number, y: number): boolean
 	local rules = vars().state.rules
-	if rules.limitMapArea == nil then
-		return notPorted("Rules.limitMapArea")
-	end
 	return self.tiles:inInt(x, y)
 		and (
 			not rules.limitMapArea

@@ -369,6 +369,7 @@ Building.drawLiquidLight = BuildingComp.drawLiquidLight
 Building.drawTeam = BuildingComp.drawTeam
 Building.drawConfigure = BuildingComp.drawConfigure
 Building.drawDisabled = BuildingComp.drawDisabled
+Building.updateTableAlign = BuildingComp.updateTableAlign
 Building.getCursor = BuildingComp.getCursor
 Building.updateFogVisibility = BuildingComp.updateFogVisibility
 -- What only a client calls and isn't ported: each errors here.

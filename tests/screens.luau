@@ -283,12 +283,39 @@ function screens.record(batch: any)
 	end
 end
 
+-- For tests/dialogs.luau, which plays its own steps: compares a whole tree, and numbers its elements.
+function screens.compare(names: { [any]: string }, root: any, want: any, where: string)
+	table.clear(order)
+	count = 0
+	tree(names, root, want, where)
+end
+
+-- Numbers a tree's elements.
+function screens.follow(root: any)
+	table.clear(order)
+	count = 0
+	follow(root)
+end
+
+-- The element with a number.
+function screens.element(number: number): any
+	return order[number]
+end
+
+-- What was drawn since the last call.
+function screens.takeDrawn(): string
+	local all = table.concat(drawn, ";")
+	table.clear(drawn)
+	return all
+end
+
 local function pointer(e: any, kind: any)
 	local event = InputEvent.new()
 	event.type = kind
 	event.pointer = -1
 	e:fire(event)
 end
+screens.pointer = pointer
 
 -- A case's steps. build(root) builds it, and ops are its own steps, each given a number. told: what its listeners told.
 function screens.play(steps: { any }, build: (any) -> (), ops: { [string]: (number) -> () }, told: { string }?)

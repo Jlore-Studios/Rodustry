@@ -57,8 +57,6 @@ end
 -- What the port still lacks, each in a file of the lane named: a content (or "*"), and the start of its problem. Any
 -- other difference fails, and one that lands is compared from then on, so its line here can go whenever a lane sees it.
 local WAITS: { { string } } = {
-	-- world: Block.setStats' "none. unable to clog" line, for a block that holds items without a capacity.
-	{ "block", "*", "Block: not yet ported (Core.bundle)" },
 	-- distribution
 	{ "block", "junction", "itemCapacity: Junction: not yet ported (UI)" },
 	{ "block", "mass-driver", "reload: MassDriver: not yet ported (UI)" },
