@@ -238,8 +238,8 @@ return keep({ Core, Vars }, {
 			whole:close()
 		end)
 		-- As it was, for whatever runs next.
-		for _, world in open do
-			world:close()
+		for _, opened in open do
+			opened:close()
 		end
 		Api.useFiles(before)
 		if not ok then
