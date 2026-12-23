@@ -521,7 +521,7 @@ public class VectorsEditorScreen{
     }
 
     static Case info(){
-        Case c = acted("", "abc", "a name that is a good deal longer than the fifty letters it may have", "{bundles:{en:{a:b}}}", "[abc", "[{class:NoiseFilter,seed:0}]");
+        Case c = acted("", "abc", "a name that is a good deal longer than the fifty letters it may have", "{bundles:{en:{a:b}}}", "[abc", "[{class:NoiseFilter,seed:0}]", "ab".repeat(700));
         c.build = root -> {
             begin();
             Vars.editor.beginEdit(9, 7);
@@ -545,7 +545,7 @@ public class VectorsEditorScreen{
                 told.append(rules[0].winWave).append(' ').append(Vars.state.rules == rules[0]).append(' ').append(Vars.state.rules.winWave).append(' ');
             }
         });
-        Seq<Object> s = Seq.with("show", 0, "act", 0.5, "draw", 0, "tags", 0, "write", 1, "write", 102, "write", 202, "tags", 0, "act", 0.1, "draw", 0);
+        Seq<Object> s = Seq.with("show", 0, "act", 0.5, "draw", 0, "tags", 0, "write", 2, "write", 106, "tags", 0, "write", 1, "write", 102, "write", 202, "tags", 0, "act", 0.1, "draw", 0);
         // waves, objectives, filters, texts, processors and assets
         for(int i : new int[]{1, 2, 3, 4, 5, 6}) s.addAll("choice", i, "act", 0.1, "act", 1, "act", 0, "act", 0, "back", 0).addAll(CLOSED).addAll("tags", 0, "show", 0, "act", 0.5);
         s.addAll("filters", 0, "choice", 3, "act", 0.1, "act", 1, "act", 0, "act", 0, "back", 0).addAll(CLOSED).addAll("tags", 0);

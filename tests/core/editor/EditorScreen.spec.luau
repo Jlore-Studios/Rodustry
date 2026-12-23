@@ -96,6 +96,7 @@ local WRITTEN = {
 	"{bundles:{en:{a:b}}}",
 	"[abc",
 	"[{class:NoiseFilter,seed:0}]",
+	string.rep("ab", 700),
 }
 
 local screen: any, info: any
@@ -745,7 +746,47 @@ end
 
 return keep({ Core, Vars, Version }, {
 	["a map's information is written, and opens its dialogs, as in Java"] = function()
-		play("info")
+		play("info", nil, function()
+			-- The seeds are random, and what's edited is another lane's dialog's, so these are the port's own checks.
+			local function press(text: string)
+				info:show()
+				for _, button in dialogs.all(TextButton) do
+					if string.find(button:getText(), text, 1, true) ~= nil then
+						button:fireClick()
+					end
+				end
+				for _ = 1, 3 do
+					Core.scene:act(1)
+				end
+			end
+			local made = Seq.with(MapObjectives.FlagObjective.new())
+			local all = Vars.state.rules.objectives.all
+			info.objectives = {
+				showObjectives = function(_self: any, shown: any, out: (any) -> ())
+					assert.truthy(shown == all)
+					out(made)
+				end,
+			}
+			all:clear()
+			press("editor.objectives")
+			assert.equal(all.size, 1)
+			assert.truthy(all:first() == made:first())
+
+			local filters: any = nil
+			info.generate = {
+				show = function(_self: any, given: any)
+					filters = given
+				end,
+			}
+			Vars.editor.tags:put(
+				"genfilters",
+				"[{class:mindustry.maps.filters.NoiseFilter,seed:0},{class:mindustry.maps.filters.NoiseFilter,seed:0}]"
+			)
+			press("editor.generation")
+			assert.equal(filters.size, 2)
+			local one, two = filters:get(0).seed, filters:get(1).seed
+			assert.truthy(one ~= 0 and two ~= 0 and one ~= two, "each its own seed")
+		end)
 	end,
 	["the screen's tools, modes, teams and checks are as in Java"] = function()
 		play("tools")
