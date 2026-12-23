@@ -101,7 +101,7 @@ public class VectorsGameScreens{
             // all there is, and none of what's owed
             "stacks", 1, "total", 1, "act", 0.5, "press", 1, "press", 16, "act", 0.1, "draw", 0, "press", 17, "act", 0.1, "draw", 0, "press", 13, "act", 0.1, "key", 0, "act", 0.5, "key", 1, "act", 0.5, "act", 0.1, "tell", 0,
             "stacks", 1, "plain", 777, "act", 0.5, "tell", 0, "size", 500, "again", 0, "act", 0.1, "mobile", 1, "again", 0, "act", 0.1, "draw", 0, "size", 800, "again", 0, "act", 0.1, "mobile", 0, "text", 9, "act", 0.1, "tell", 0, "text", 10, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0,
-            "stacks", 0, "plain", 50, "act", 0.5, "press", 1, "press", 1, "press", 3, "act", 0.1, "back", 0, "act", 0.5, "act", 0.1, "tell", 0,
+            "stacks", 1, "plain", 50, "act", 0.5, "text", 8, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0, "stacks", 0, "plain", 50, "act", 0.5, "press", 1, "press", 1, "press", 3, "act", 0.1, "back", 0, "act", 0.5, "act", 0.1, "tell", 0,
             "stacks", 2, "plain", 9000, "act", 0.5);
         for(int i = 0; i < 3; i++) steps.addAll("press", i * 3 + 1, "act", 0.1, "press", i * 3, "act", 0.1, "press", i * 3, "act", 0.1);
         // only digits can be typed
@@ -198,9 +198,10 @@ public class VectorsGameScreens{
         c.build = root -> d[0] = new SectorSelectDialog();
         c.ops.put("plain", v -> d[0].show());
         c.ops.put("show", v -> d[0].show(v > 0 ? Planets.erekir : Planets.serpulo, s -> told.append(s.name).append(' ')));
+        c.ops.put("focus", v -> told.append(Core.scene.getKeyboardFocus() instanceof TextField).append(' '));
         c.ops.put("enter", v -> told.append(Core.scene.keyDown(KeyCode.enter)).append(' '));
         c.after = () -> after.each(Runnable::run);
-        c.steps = new Object[]{"show", 1, "act", 0.5, "draw", 0, "type", 1, "act", 0.1, "press", 1, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "act", 0.5, "draw", 0, "type", 2, "act", 0.1, "type", 3, "act", 0.1, "type", 4, "act", 0.1, "enter", 0, "act", 0.1, "type", 5, "act", 0.1, "draw", 0, "enter", 0, "act", 0.5, "act", 0.1,
+        c.steps = new Object[]{"show", 1, "focus", 0, "act", 0.5, "focus", 0, "draw", 0, "type", 1, "act", 0.1, "press", 1, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "act", 0.5, "draw", 0, "type", 2, "act", 0.1, "type", 3, "act", 0.1, "type", 4, "act", 0.1, "enter", 0, "act", 0.1, "type", 5, "act", 0.1, "draw", 0, "enter", 0, "act", 0.5, "act", 0.1,
             "show", 0, "act", 0.1, "type", 7, "act", 0.1, "enter", 0, "type", 6, "enter", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 0, "type", 8, "act", 0.1, "type", 3, "enter", 0, "act", 0.1, "act", 0.5, "act", 0.1, "show", 1, "enter", 0, "act", 0.5, "act", 0.1, "plain", 0, "act", 0.5, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1};
         return c;
     }
@@ -233,6 +234,14 @@ public class VectorsGameScreens{
             after.add(() -> item.alwaysUnlocked = was);
             item.alwaysUnlocked = item.id % 2 == 0;
         }
+        // beryllium is no use where the others are
+        ObjectSet<Planet> shown = Items.beryllium.shownPlanets.copy();
+        Items.beryllium.shownPlanets.clear();
+        Items.beryllium.shownPlanets.add(Planets.erekir);
+        after.add(() -> {
+            Items.beryllium.shownPlanets.clear();
+            Items.beryllium.shownPlanets.addAll(shown);
+        });
         c.build = root -> {
             Core.settings.clear();
             Vars.universe = new Universe();
@@ -283,13 +292,15 @@ public class VectorsGameScreens{
             // enough of all but one, then of all; with as much as fits, then as much as a player picks
             "has", 700, "show", 3, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.1, "launch", 300, "text", 1, "text", 1, "act", 0.1, "draw", 0, "has", 3000, "show", 0, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.1, "tell", 0, "text", 2, "act", 0.5, "draw", 0, "press", 4, "press", 4, "press", 5, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0,
             // all put back, then one of them picked
-            "text", 2, "act", 0.1, "press", 45, "act", 0.1, "press", 1, "press", 4, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0,
+            "text", 2, "act", 0.1, "press", 42, "act", 0.1, "press", 1, "press", 4, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0,
             "show", 0, "act", 0.1, "launch", 90000, "show", 0, "act", 0.5, "tell", 0, "text", 3, "act", 0.5, "act", 0.1, "tell", 0,
             // what the sector gives, on the planet and not
             "show", 1, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.5, "act", 0.1, "show", 2, "act", 0.5, "draw", 0, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "show", 101, "act", 0.5, "draw", 0, "text", 1, "tell", 0, "act", 0.5, "act", 0.1,
             "launch", 10, "show", 211, "act", 0.5, "draw", 0, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "launch", 10, "show", 214, "act", 0.5, "draw", 0, "tell", 0, "text", 1, "act", 0.5, "act", 0.1, "tell", 0, "launch", 10, "show", 213, "act", 0.5, "tell", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5,
             // as much of an item as the core costs, and one
             "show", 3, "text", 1, "launch", 1000, "show", 3, "act", 0.1, "launch", 1, "show", 3, "act", 0.1, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1,
+            // more than fits; then what's left over once the core is paid for, all of it; and the button back
+            "launch", 90000, "show", 3, "act", 0.1, "tell", 0, "has", 1500, "launch", 0, "show", 3, "act", 0.1, "text", 2, "act", 0.5, "draw", 0, "press", 1, "press", 4, "press", 7, "press", 10, "act", 0.1, "draw", 0, "back", 0, "act", 0.1, "act", 0.5, "act", 0.1, "tell", 0, "text", 0, "act", 0.1, "act", 0.5, "act", 0.1,
             // a tall phone's buttons, on two rows
             "has", 0, "debug", 1, "mobile", 1, "show", 0, "act", 0.1, "draw", 0, "back", 0, "act", 0.5, "act", 0.1, "act", 0.5, "size", 500, "show", 0, "act", 0.1, "draw", 0, "debug", 0, "mobile", 0, "show", 0, "act", 0.1, "size", 800};
         return c;

@@ -5,9 +5,12 @@
 -- or out of it, is held to Java's by data/upstream/vectors/liquids-control.json (tools/extract/VectorsLiquidsControl.java).
 
 local Core = require("../../../src/core/arc/Core")
+local DataPatcher = require("../../../src/core/mod/DataPatcher") :: any
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
+local I18NBundle = require("../../../src/core/arc/util/I18NBundle")
 local Item = require("../../../src/core/type/Item")
+local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Settings = require("../../../src/core/arc/Settings")
 local Vars: any = require("../../../src/core/Vars")
 local assert = require("../../assert")
@@ -35,6 +38,19 @@ local function withSettings(test: (told: { string }) -> ()): () -> ()
 end
 
 return keep({ Core, Vars }, {
+	["a mod's content is described with the mod's name"] = withSettings(function()
+		local bundle: any = I18NBundle.createEmptyBundle()
+		bundle:setProperties(ObjectMap.of("mod.display", "from {0}"))
+		Core.bundle = bundle
+		local item: any = Item.new("thing")
+		item.description = "a thing"
+		assert.equal(item:displayDescription(), "a thing")
+		item.minfo.mod = { meta = { displayName = "some mod" } }
+		assert.equal(item:displayDescription(), "a thing\nfrom some mod")
+		item.minfo.mod = DataPatcher.dpMod
+		assert.equal(item:displayDescription(), "a thing")
+	end),
+
 	["what is unlocked is what Java says, on a client as well"] = withSettings(function()
 		local cases = json.decode(require("@lune/fs").readFile("data/upstream/vectors/liquids-control.json")).unlocks
 		assert.equal(#cases, 48)

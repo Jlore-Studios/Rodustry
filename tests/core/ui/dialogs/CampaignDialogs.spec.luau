@@ -25,6 +25,8 @@ local LaunchLoadoutDialog = require("../../../../src/core/ui/dialogs/LaunchLoado
 local LoadoutDialog = require("../../../../src/core/ui/dialogs/LoadoutDialog")
 local Loadouts = require("../../../../src/core/content/Loadouts") :: any
 local Map = require("../../../../src/core/maps/Map")
+local Obj = require("../../../../src/core/java/Obj")
+local ObjectSet = require("../../../../src/core/arc/struct/ObjectSet")
 local PlanetDialog = require("../../../../src/core/ui/dialogs/PlanetDialog") :: any
 local PlanetGrid = require("../../../../src/core/graphics/g3d/PlanetGrid")
 local Planets = require("../../../../src/core/content/Planets") :: any
@@ -36,6 +38,7 @@ local Seq = require("../../../../src/core/arc/struct/Seq")
 local Settings = require("../../../../src/core/arc/Settings")
 local StringMap = require("../../../../src/core/arc/struct/StringMap")
 local Tex = require("../../../../src/core/gen/Tex")
+local TextField = require("../../../../src/core/arc/scene/ui/TextField")
 local UI = require("../../../../src/core/core/UI") :: any
 local Universe = require("../../../../src/core/game/Universe")
 local Vars = require("../../../../src/core/Vars")
@@ -108,11 +111,13 @@ local function hosted(run: (server: { on: boolean }) -> ())
 		end
 		for _, item in Vars.content:items() do
 			set(item, "alwaysUnlocked", item.id % 2 == 0)
+			set(item, "shownPlanets", ObjectSet.new())
 		end
 		for _, s in Vars.content:sectors() do
 			set(s, "localizedName", (if s.id % 3 == 0 then "aBc " else "Mx ") .. s.id)
 			set(s, "uiIcon", (Core.atlas :: any):find("sector-" .. s.name))
 		end
+		Items.beryllium.shownPlanets:add(Planets.erekir)
 		set(Items.graphite, "hidden", false)
 		run(net)
 	end, vectors.bundle)
@@ -325,6 +330,9 @@ return keep({ Core, Vars }, {
 					d:showPlanet(if v > 0 then Planets.erekir else Planets.serpulo, function(s: any)
 						tell(s.name)
 					end)
+				end,
+				focus = function()
+					tell(Obj.instanceOf(Core.scene:getKeyboardFocus(), TextField))
 				end,
 				enter = function()
 					tell(Core.scene:keyDown(KeyCode.enter))

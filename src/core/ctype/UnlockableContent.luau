@@ -135,8 +135,10 @@ function UnlockableContent.hasEmoji(self: UnlockableContent): boolean
 	return Fonts.hasUnicodeStr(self.name)
 end
 
-function UnlockableContent.displayDescription(_self: UnlockableContent): string
-	return notPorted("the bundle")
+function UnlockableContent.displayDescription(self: UnlockableContent): string
+	return if self.minfo.mod == nil or self:isPatchContent()
+		then self.description
+		else self.description .. "\n" .. Core.bundle:format("mod.display", { self.minfo.mod.meta.displayName })
 end
 
 function UnlockableContent.afterPatch(self: UnlockableContent)
