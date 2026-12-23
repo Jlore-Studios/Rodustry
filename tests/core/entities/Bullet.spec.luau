@@ -557,6 +557,8 @@ return keep({}, {
 						unit.dead = row[8] == 1
 					elseif row[1] == "build" then
 						bullets.addBuild(Vars.content:block("copper-wall"), Team.get(row[2]), 8, 8, 200)
+					elseif row[1] == "wall" then
+						bullets.addBuild(Vars.content:block("copper-wall"), Team.crux, row[2], row[3], 60)
 					end
 				end
 				local type_: any = class(KINDS[case.kind + 1]).new()
@@ -602,9 +604,9 @@ return keep({}, {
 					{
 						bits(b.x),
 						bits(b.y),
-				bits(b.vel.x),
-				bits(b.vel.y),
-				Groups.bullet:size(),
+						bits(b.vel.x),
+						bits(b.vel.y),
+						Groups.bullet:size(),
 						bit(b:isAdded()),
 						bit(b.hit),
 						bits(b.damage),

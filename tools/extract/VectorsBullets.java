@@ -1856,6 +1856,16 @@ public class VectorsBullets{
                 addBuild(Blocks.copperWall, team, 8, 8, 200f);
                 start.add(row("build", team.id));
             }
+            if(c % 3 == 1 && rand.chance(0.6)){
+                // walls in the rail's way and beside it, in pairs
+                int ty = 0;
+                for(int i = 0; i < 6; i++){
+                    int tx = 3 + i / 2 * 4;
+                    ty = i % 2 == 0 ? rand.random(6, 9) : ty + 1;
+                    addBuild(Blocks.copperWall, Team.crux, tx, ty, 60f);
+                    start.add(row("wall", tx, ty));
+                }
+            }
             put(type, f, "damage", rand.random(5f, 80f));
             if(rand.chance(0.3)) put(type, f, "collidesAir", false);
             if(rand.chance(0.3)) put(type, f, "collidesGround", false);
