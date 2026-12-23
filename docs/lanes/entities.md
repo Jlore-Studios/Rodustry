@@ -56,13 +56,25 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
   - Faults put in it on purpose are all caught but one that Java can't show either: a leg's explosion has no
     explosiveness, so its `damage` flag does nothing.
 
+- **Slice 9, `lane/entities-09-join`:** the network's dialogs (`JoinDialog` with `JoinDialog.Server`, `HostDialog`,
+  `AdminsDialog`, `BansDialog`, `TraceDialog`), Arc's `Http`, `ServerGroup`, `Net.discoverServers` and `pingHost`, the
+  server lists' fields in `Vars`, `LegacyIO.readServers`, and all of `ApplicationTests`.
+  - The dialogs, `Http` and `LegacyIO` are held to Java's by `tools/extract/VectorsEntitiesDialogs.java`, whose header has
+    the format, and `tests/netdialogs.luau`, which replays it. The net, the web and the interface are stand-ins there, and
+    nothing answers until a step does.
+  - The web is the host's: `Http.transport(request, respond, fail)` (its header says how) sends every request. Without
+    one, requests fail as they do offline. Servers nearby and pings are the host's too, in the net's provider.
+  - An upstream slip is kept: a prioritized community server that answers before the list was first drawn throws in
+    `addCommunityHost`.
+  - `ApplicationTests`' `conveyorBench` takes 45 s of the spec's 85: it is upstream's 300,000 updates of 129 blocks.
+    `testSectorValidity` loads every sector's map, about eight minutes in all, so it is apart:
+    `tests/sectorvalidity.luau`, which `SectorValidity1` to `8` run in parts.
+
 ## Next
 
 1. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
-2. `BuildingComp` is the last partial comp: its `display` and `displayConsumption` are with the payloads and systems
-   lanes (`lane/payloads-08-menus`, `lane/systems-07-displays`).
 
 Things to know:
 
@@ -95,8 +107,8 @@ Things to know:
 - Upstream can't read back a unit whose plan is off the map: `TypeIO.readPlan` leaves the rest of the plan in the stream.
   The port does the same.
 - A pooled puddle or fire takes its next ID as it is freed. A spec that compares IDs with Java's empties those pools
-  first, or it depends on which specs ran before it. A `BlockIndexer` made by hand goes in `Events.collect`, and is
-  dropped after: a second one counts every building twice.
+  first, or it depends on which specs ran before it. `savefiles.inGame` does. A `BlockIndexer` made by hand goes in
+  `Events.collect`, and is dropped after: a second one counts every building twice.
 - To find where a run parts from Java's, log every row (`new Log(1)`) and every unit in every tick on both sides.
 - If Maven Central answers 404 for jars that exist, fetch them with curl into a local Maven repository, and name that in
   `~/.gradle/init.d`.

@@ -1,6 +1,6 @@
 // Rodustry: original file (GPL-3.0).
 // The systems lane's vectors for the dialogs of logic and content: ContentInfoDialog, DatabaseDialog, EffectsDialog and
-// CanvasEditDialog, each driven step by step in a scene. Written to RODUSTRY_OUT/vectors/logicdialogs.json for their specs in
+// CanvasEditDialog, each driven step by step in a scene, and what logic's blocks do with fonts and the interface ("blocks"). Written to RODUSTRY_OUT/vectors/logicdialogs.json for their specs in
 // tests/core/ui/dialogs/ (tests/logicdialogs.luau replays it). VectorsArcDialogs plays the cases, VectorsUiScreens writes the
 // tree, and VectorsUiStyles makes the fonts and the atlas:
 //
@@ -63,7 +63,7 @@ import static rodustry.VectorsUiScreens.*;
 import static rodustry.VectorsUiStyles.*;
 
 public class VectorsSystemsDialogs{
-    static final String[] BUNDLE = {"back", "bac", "open", "abc", "save", "cab", "info.title", "abM", "database", "Mab", "all", "aaa", "players.search", "bcab", "none.found", "xxx", "database.patched", "abc cab",
+    static final String[] BUNDLE = {"empty", "bac", "editmessage", "cab bca", "ok", "MM", "bar.displaytoolarge", "abc {0} cab {1}", "back", "bac", "open", "abc", "save", "cab", "info.title", "abM", "database", "Mab", "all", "aaa", "players.search", "bcab", "none.found", "xxx", "database.patched", "abc cab",
         "category.purpose", "Ea", "category.general", "Ma", "stat.health", "cab", "stat.health.info", "abc bca", "stat.hardness", "bab", "unlock.incampaign", "abc abc", "content.createdby", "by {0}", "viewfields", "cba",
         "mod.display", "a mod: {0}", "import", "ab", "export", "ba", "team.crux.log", "abc cab bca", "name.token.warn", "caMb", "copied", "bb"};
 
@@ -476,6 +476,130 @@ public class VectorsSystemsDialogs{
 
     // The whole -------------------------------------------------------------------------------------------------------
 
+    // The blocks ------------------------------------------------------------------------------------------------------
+
+    static final String[] TEXTS = {"", "abc", "a\nb", "ab :water: c", "cab\rbca", "abc cab bca abc cab bca abc cab", "\n".repeat(23), "a".repeat(399), " cab ", "abc cab bca ".repeat(9)};
+    static final int MESSAGE = 0, WORLD_MESSAGE = 1, WORLD_PROCESSOR = 2, PROCESSOR = 3, CANVAS = 4, DISPLAY = 5, TILES = 6;
+    static Input.TextInput wanted;
+
+    /** A display's buffer, without a Gl. */
+    static class Buffer extends arc.graphics.gl.FrameBuffer{
+        @Override public void begin(){ tell("begin"); }
+        @Override public void end(){ tell("end"); }
+        @Override public int getWidth(){ return 80; }
+        @Override public int getHeight(){ return 60; }
+    }
+
+    static mindustry.gen.Building building(Block block, int n, mindustry.gen.Building b){
+        b.create(block, Team.sharded);
+        b.tile = new Tile(5 + n * 7, 9 + n);
+        b.tile.build = b;
+        b.x = b.tile.worldx() + block.offset;
+        b.y = b.tile.worldy() + block.offset;
+        return b;
+    }
+
+    /** What logic's blocks do with fonts and the interface: texts, tags, icons, printed characters and edit buttons. */
+    static Play blocks(){
+        mindustry.gen.Building[] bs = new mindustry.gen.Building[7];
+        Seq<Cons<ConfigEvent>> heard = new Seq<>();
+        Play c = play(() -> {
+            dialogs = new Dialog[0];
+            wanted = null;
+            Vars.world = new World();
+            Vars.player = mindustry.gen.Player.create();
+            Vars.player.team(Team.crux);
+            Vars.state.rules = new Rules();
+            try{
+                Vars.renderer = bare(Renderer.class);
+                ((ObjectMap<?, ?>)hidden(Fonts.class, "largeIcons")).clear();
+                bs[MESSAGE] = building(Blocks.message, 0, ((MessageBlock)Blocks.message).new MessageBuild(){ @Override public void deselect(){ tell("deselects"); } });
+                bs[WORLD_MESSAGE] = building(Blocks.worldMessage, 1, ((MessageBlock)Blocks.worldMessage).new MessageBuild(){ @Override public void deselect(){ tell("deselects"); } });
+                for(int i = 2; i < bs.length; i++){
+                    Block block = new Block[]{null, null, Blocks.worldProcessor, Blocks.microProcessor, Blocks.canvas, Blocks.logicDisplay, Blocks.tileLogicDisplay}[i];
+                    bs[i] = building(block, i, block.newBuilding());
+                }
+                ((LogicDisplay.LogicDisplayBuild)bs[DISPLAY]).buffer = bare(Buffer.class);
+            }catch(Exception e){
+                throw new RuntimeException(e);
+            }
+            if(heard.isEmpty()){
+                heard.add(e -> { if(e.tile == bs[MESSAGE] || e.tile == bs[WORLD_MESSAGE]) tell("config " + str((String)e.value) + " " + str(((MessageBlock.MessageBuild)e.tile).message.toString())); });
+                Events.on(ConfigEvent.class, heard.first());
+            }
+            Core.camera.position.set(100f, 60f);
+            Core.camera.resize(320f, 180f);
+            Core.camera.update();
+            Core.scene.marginLeft = 3f;
+            Core.scene.marginBottom = 5f;
+        },
+            // a message: empty, short, on lines, with an icon, too wide
+            "select", 0, "select", 0, "said", 1, "select", 0, "said", 2, "select", 0, "said", 3, "select", 0, "said", 5, "select", 0, "said", 9, "select", 0, "pixelate", 1, "select", 0, "pixelate", 0,
+            // a world processor's tag, and none in one that isn't, or when it's pixelated
+            "select", 2, "editor", 1, "select", 2, "tag", 1, "select", 2, "tag", 5, "select", 2, "tag", 9, "select", 2, "tag", 0, "select", 2, "tag", 1, "pixelate", 1, "select", 2, "icon", 1, "select", 2, "pixelate", 0, "select", 2, "select", 3,
+            // an icon: a letter's own, a content's as the default letter, then the atlas' with the letter gone, and none
+            "tag", 0, "icon", 2, "select", 2, "select", 3, "icon", 1, "select", 2, "lack", 0, "icon", 3, "select", 2, "icon", 4, "select", 2, "icon", 0, "select", 2, "editor", 0, "tag", 1, "select", 2,
+            // characters
+            "print", (int)'a', "print", (int)'M', "print", (int)'E', "print", (int)'q', "print", -5, "print", (int)'x',
+            // the message's button and its dialog
+            "said", 4, "config", 0, "act", 0.1, "draw", 0, "image", 0, "act", 0.5, "act", 0.1, "draw", 0, "typed", (int)'a', "typed", (int)'b', "act", 0.1, "text", 0, "act", 0.6, "act", 0.1, "act", 0.1,
+            "image", 0, "act", 0.5, "act", 0.1, "text", 0, "act", 0.6, "act", 0.1, "act", 0.1,
+            "said", 6, "image", 0, "act", 0.5, "typed", (int)'\n', "typed", (int)'\n', "typed", (int)'c', "act", 0.1, "text", 0, "act", 0.6, "act", 0.1, "act", 0.1,
+            "said", 7, "image", 0, "act", 0.5, "typed", (int)'a', "typed", (int)'a', "act", 0.1, "text", 0, "act", 0.6, "act", 0.1, "act", 0.1,
+            "said", 1, "image", 0, "act", 0.5, "act", 0.1, "write", 8, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "act", 0.1, "image", 0, "act", 0.5, "gone", 1, "act", 0.1, "act", 0.6, "act", 0.1, "act", 0.1, "gone", 0,
+            // on a phone
+            "mobile", 1, "said", 2, "image", 0, "answer", 2, "answer", 5, "answer", 0, "mobile", 0, "clear", 0,
+            // a world message, which only an editor may change
+            "config", 1, "act", 0.1, "image", 0, "act", 0.5, "act", 0.1, "write", 1, "text", 0, "act", 0.6, "act", 0.1, "act", 0.1, "editor", 1, "image", 0, "act", 0.5, "act", 0.1, "write", 1, "text", 0, "act", 0.6, "act", 0.1, "act", 0.1, "clear", 0,
+            "config", 4, "act", 0.1, "image", 0, "act", 0.5, "act", 0.1, "draw", 0, "key", KeyCode.escape.ordinal(), "act", 0.6, "act", 0.1, "act", 0.1, "clear", 0,
+            // a display of tiles that's too wide, or too tall
+            "label", 0, "act", 0.1, "clear", 0, "label", 1, "act", 0.1, "draw", 0, "clear", 0, "label", 2, "act", 0.1, "clear", 0, "label", 3, "act", 0.1, "clear", 0);
+        MessageBlock.MessageBuild[] message = {null};
+        int[] icons = {0, 0xf000 + Liquids.water.id, Iconc.pencil, 0xf000 + Liquids.slag.id, 0xf000 + Liquids.oil.id};
+        c.ops.put("said", v -> ((MessageBlock.MessageBuild)bs[MESSAGE]).handleString(TEXTS[(int)v]));
+        c.ops.put("select", v -> { Draw.color(0.25f, 0.5f, 0.75f, 1f); bs[(int)v].drawSelect(); tell(bits(Draw.getColor().toFloatBits(), Fonts.outline.getScaleX()) + " " + Fonts.outline.usesIntegerPositions()); Draw.reset(); });
+        c.ops.put("pixelate", v -> Vars.renderer.pixelate = v > 0);
+        c.ops.put("editor", v -> Vars.state.rules.editor = v > 0);
+        c.ops.put("tag", v -> { for(int i = WORLD_PROCESSOR; i <= PROCESSOR; i++) ((LogicBlock.LogicBuild)bs[i]).tag = v == 0 ? "" : TEXTS[(int)v]; });
+        c.ops.put("icon", v -> { for(int i = WORLD_PROCESSOR; i <= PROCESSOR; i++) ((LogicBlock.LogicBuild)bs[i]).iconTag = (char)icons[(int)v]; });
+        c.ops.put("lack", v -> Fonts.iconLarge.getData().setGlyph(0xf8d4, null));
+        c.ops.put("print", v -> {
+            LogicDisplay.LogicDisplayBuild display = (LogicDisplay.LogicDisplayBuild)bs[DISPLAY];
+            int ch = (int)v;
+            display.commands.addLast(DisplayCmd.get(LogicDisplay.commandPrint, 11, 512 | 7, Math.abs(ch) | (ch < 0 ? 512 : 0), 0, 0, 0));
+            display.processCommands();
+        });
+        c.ops.put("config", v -> {
+            Table table = new Table();
+            bs[(int)v].buildConfiguration(table);
+            Core.scene.add(table);
+            table.pack();
+            bs[(int)v].updateTableAlign(table);
+        });
+        c.ops.put("clear", v -> Core.scene.root.clearChildren());
+        c.ops.put("typed", v -> { Core.scene.setKeyboardFocus(nth(TextArea.class, 0)); Core.scene.keyTyped((char)v); tell(str(nth(TextArea.class, 0).getText())); });
+        c.ops.put("write", v -> type(0, TEXTS[(int)v]));
+        c.ops.put("gone", v -> bs[MESSAGE].tile.build = v > 0 ? null : bs[MESSAGE]);
+        c.ops.put("answer", v -> wanted.accepted.get(TEXTS[(int)v]));
+        c.ops.put("label", v -> {
+            TileableLogicDisplay.TileableLogicDisplayBuild tiles = (TileableLogicDisplay.TileableLogicDisplayBuild)bs[TILES];
+            int max = ((TileableLogicDisplay)tiles.block).maxDisplayDimensions;
+            tiles.tilesWidth = v == 1 || v == 3 ? max + 1 : max;
+            tiles.tilesHeight = v >= 2 ? max + 1 : max;
+            Table table = new Table();
+            tiles.display(table);
+            table.pack();
+            Core.scene.add(table);
+        });
+        return c;
+    }
+
+    static Object hidden(Class<?> from, String name) throws Exception{
+        Field f = from.getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(null);
+    }
+
     static String pack(JsonValue tree){
         if(tree.isNumber()) return "0";
         StringJoiner own = new StringJoiner(", ", "{", "}"), out = new StringJoiner(", ", "[", "]");
@@ -531,6 +655,10 @@ public class VectorsSystemsDialogs{
             @Override public boolean keyDown(KeyCode key){ return held; }
             @Override public int mouseX(){ return mouseX; }
             @Override public int mouseY(){ return mouseY; }
+            @Override public void getTextInput(TextInput input){
+                wanted = input;
+                tell("asks " + str(input.text) + " " + input.multiline + " " + input.maxLength);
+            }
         };
         Core.gl = Core.gl20 = new MockGL20();
         Core.batch = new Moving();
@@ -607,7 +735,11 @@ public class VectorsSystemsDialogs{
         cases.add("\"canvas\": " + packed(canvas(canvas, "canvas-", false, SMALL)));
         cases.add("\"large\": " + packed(canvas(largeCanvas, "large-canvas-", false, LARGE)));
         cases.add("\"mobile\": " + packed(canvas(canvas, "canvas-", true, MOBILE)));
+        atlas.absent.add("oil");
+        cases.add("\"blocks\": " + packed(blocks()));
+        Vars.renderer = null;
         out.add("\"cases\": " + cases);
+        out.add("\"texts\": [" + Arrays.stream(TEXTS).map(VectorsUiStyles::str).collect(java.util.stream.Collectors.joining(", ")) + "]");
         out.add("\"elements\": [\n" + String.join(",\n", elements.keySet()) + "\n]");
         StringJoiner hexes = new StringJoiner(",\n", "{\n", "\n}"), bundle = new StringJoiner(", ", "{", "}");
         files.forEach((name, bytes) -> hexes.add(str(name) + ": " + str(hex(bytes))));
