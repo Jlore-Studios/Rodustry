@@ -187,6 +187,8 @@ local function all(class: any, filter: ((any) -> boolean)?): { any }
 	return found
 end
 
+dialogs.all = all
+
 local function click(class: any, n: number, filter: ((any) -> boolean)?)
 	local found = all(class, filter)
 	if #found == 0 then

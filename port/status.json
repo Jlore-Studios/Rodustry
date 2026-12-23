@@ -95,7 +95,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/editor/OperationStack.java", "status": "tested", "luau": "src/core/editor/OperationStack.luau", "tests": ["tests/core/editor/MapEditor.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/editor/SectorGenerateDialog.java", "status": "tested", "luau": "src/core/editor/SectorGenerateDialog.luau", "tests": ["tests/core/editor/EditorDialogs.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/editor/WaveGraph.java", "status": "tested", "luau": "src/core/editor/WaveGraph.luau", "tests": ["tests/core/editor/WaveGraph.spec.luau", "tests/core/ui/Maps.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/editor/WaveInfoDialog.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/editor/WaveInfoDialog.java", "status": "tested", "luau": "src/core/editor/WaveInfoDialog.luau", "tests": ["tests/core/editor/EditorWaves.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/editor/data/AssetView.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/editor/data/MapAssetsDialog.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/editor/data/MapAudioView.java", "status": "todo"},
