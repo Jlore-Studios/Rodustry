@@ -1317,4 +1317,97 @@ return {
 		assert.equal({ shown[1].flipX, shown[1].flipY }, { false, false })
 		cleanup()
 	end,
+
+	["in a frame without a list, what an entity drew goes where it went, and nothing else moves"] = function()
+		local list, sprites, backend = setup()
+		local one: any, two: any = { x = 10, y = 20 }, { x = -40, y = 0 }
+		list:setSort(true)
+		frame(list, sprites, function()
+			Draw.z(1)
+			Fill.rect(0, 0, 4, 4)
+			list:own(one)
+			Fill.rect(one.x, one.y, 8, 6)
+			-- Over what the second draws, and in a runnable, a triangle.
+			Draw.z(3)
+			Fill.rect(one.x + 3, one.y - 1, 2, 2)
+			Draw.draw(2, function()
+				Fill.tri(one.x, one.y, one.x + 6, one.y, one.x, one.y + 6)
+			end)
+			list:own(two)
+			Draw.z(2)
+			Fill.rect(two.x, two.y, 5, 5)
+			list:own(nil)
+			Fill.rect(50, 50, 7, 7)
+		end)
+		local function places(): { [number]: { number } }
+			local out = {}
+			for i, sprite in backend.sprites do
+				out[i] = { sprite.x, sprite.y, sprite.level, sprite.rotation, sprite.width }
+			end
+			return out
+		end
+		local before = places()
+		-- The triangle is two.
+		assert.equal(#before, 7)
+		local function gone(dx: number, dy: number, moved: number)
+			local calls = backend.calls.moved
+			sprites:glide()
+			assert.equal(backend.calls.moved - calls, moved)
+			local after, own = places(), 0
+			for i, was in before do
+				-- What the first drew is near it.
+				local near = math.abs(was[1] - 10) < 8 and math.abs(was[2] - 20) < 8
+				own += if near then 1 else 0
+				local x, y = if near then dx else 0, if near then dy else 0
+				assert.equal(after[i], { was[1] + x, was[2] + y, was[3], was[4], was[5] })
+			end
+			assert.equal(own, 4)
+		end
+		gone(0, 0, 0)
+		one.x, one.y = 12, 21
+		gone(2, 1, 4)
+		gone(2, 1, 0)
+		one.x = 13
+		gone(3, 1, 4)
+		-- One that is nowhere stays.
+		two.x = 0 / 0
+		gone(3, 1, 0)
+		-- The next frame draws them where they are, and tells only what is news.
+		two.x = -40
+		local calls = backend.calls.moved
+		frame(list, sprites, function()
+			list:own(one)
+			Draw.z(1)
+			Fill.rect(one.x, one.y, 8, 6)
+			list:own(nil)
+		end)
+		assert.equal(#backend.visible(), 1)
+		assert.equal({ backend.visible()[1].x, backend.visible()[1].y }, { 13, 21 })
+		assert.truthy(backend.calls.moved - calls <= 1)
+		-- What isn't in the last frame isn't moved.
+		one.x = 20
+		calls = backend.calls.moved
+		sprites:glide()
+		assert.equal(backend.calls.moved - calls, 1)
+		cleanup()
+	end,
+
+	["what lies a little outside the view is shown if it is asked for"] = function()
+		local list, sprites, backend = setup()
+		local function draw()
+			Fill.rect(-108, 0, 4, 4)
+			Fill.rect(0, 0, 4, 4)
+			Fill.rect(120, 0, 4, 4)
+		end
+		local function count(beside: number?): number
+			list:begin()
+			Draw.reset()
+			draw()
+			list:finish()
+			sprites:show(list, -100, -100, 100, 100, 1, beside)
+			return #backend.visible()
+		end
+		assert.equal({ count(nil), count(10), count(30), count(0) }, { 1, 2, 3, 1 })
+		cleanup()
+	end,
 }

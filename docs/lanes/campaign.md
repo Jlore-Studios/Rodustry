@@ -130,6 +130,7 @@ local campaign = world:campaign() -- sectors, research, items: plain data
     `tests/view/OwnerCampaign.spec.luau` and `CampaignOwner.spec` have the rest. `tools/play` with `OWNERS=Ana` was looked at
     on Serpulo (computer) and Erekir (phone).
 - **Slice 6** (`lane/campaign-06-server-start`): a place starts a campaign through `Server.start`. See "A place's server".
+- **Slice 7** (`lane/campaign-07-onset`): a landing takes half the time. See "How long a landing takes".
 
 ## Decisions for the owner's screens
 
@@ -173,10 +174,37 @@ Decisions:
 - **A new sector is a new world for the texts that wait**, but the same round. `Game` hears of it as soon as the owner's intent is
   through, before anyone can write there.
 
+## How long a landing takes
+
+In Studio, slice 6's launch to The Onset ran into Roblox's limit on a script that doesn't pause, after 10 seconds. Measured
+as a Roblox server compiles (`bench/loader.luau`), in a cloud container, the middle of three: 6.7 seconds before, 3.2 now.
+
+| The Onset, 512 by 512, seconds | Before | Now |
+|---|---|---|
+| Its 14 filters (ground and boulders scattered over the map) | 5.5 | 0.9 |
+| Darkness at the walls' edges | 1.1 | 0.2 |
+| Reading the map's floors | 0.9 | 0.6 |
+
+The parts are from a run with a clock around each, which has Ground Zero's landing in it too.
+
+- **A filter leaves most tiles alone**, and upstream sets each of them again all the same. `GenerateFilter.applyMaking` doesn't:
+  while a world is being made, that changes nothing. `FilterPass.spec` compares the two on the tiles where it could.
+- **`Tile.setBlock`** has a short way while a world is made, for blocks without a building.
+- **`World.setSectorRules`** looks for a sector's resources once per kind of tile.
+- **Noise and path search are native** (`Simplex`, `Ridged`, `Astar`, `PQueue`, `GridBits`: 0.23 MB). `BasicGenerator`,
+  `SerpuloPlanetGenerator`, `Vec3` and `Noise` would take a generated sector from 23 seconds to 18, for 0.92 MB more, so they
+  aren't.
+- **The same worlds as before**: all 95 presets and nine generated sectors were landed in with the code before and after, one
+  after another, and compared by every tile, the sector's resources and where `Mathf.rand` ended.
+- **A host can pause** (`Threads.setRest`) at each row of tiles, before and after the save, and before each player is sent the
+  world. A save and a player's world are each written in one piece: with a pause in a save, whatever ticks the world
+  meanwhile would tear it. That is the longest piece: a quarter of a second for The Onset, 1.3 for the largest base, with two
+  such runs at once.
+
 ## Open
 
-- **What only Studio shows**: how long groundZero, frozenForest and a generated sector take to load on a real server, and how
-  long a save takes. Under Lune, going to frozenForest took 0.8 seconds and a save 50 to 90 ms. Loading is in one piece, within
-  `apply`, and Roblox stops a piece of ten seconds. If the server ever sets `Threads.setRest`, it mustn't tick, apply or let
-  anyone in until `apply` has returned.
+- **Loading is in one piece**, within `apply`, until the server sets `Threads.setRest`, which the host lane is doing. Then it
+  mustn't tick, apply or let anyone in until `apply` has returned, and it should take the rest away again: path search rests
+  while a game is played, too. In Studio, going to frozenForest stopped the server for 1.8 seconds and a save took 0.1.
+- **What only Studio shows**: how long The Onset and a generated sector take there now.
 - **Only the server's side is tested** of the landing pad's button that redirects exports, and of "Continue" after a lost sector.
