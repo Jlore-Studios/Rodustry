@@ -68,6 +68,9 @@ Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
 
+-- A client's map editor: nil until a client makes it.
+Vars.editor = nil :: any
+
 -- Current game state.
 Vars.state = GameState.new()
 

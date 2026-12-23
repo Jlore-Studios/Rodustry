@@ -52,6 +52,7 @@ public class VectorsUi{
         inGame(() -> {
             java.nio.file.Files.write(dir.resolve("wavegraph.json"), waveGraph().getBytes(StandardCharsets.UTF_8));
             java.nio.file.Files.write(dir.resolve("placement.json"), placement().getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Files.write(dir.resolve("editor.json"), editor().getBytes(StandardCharsets.UTF_8));
         });
     }
 
@@ -874,5 +875,301 @@ public class VectorsUi{
         for(var type : Vars.content.units()) tints.add("[" + string(type.name) + ", " + ((arc.graphics.Color)color.invoke(plain, type)).rgba() + "]");
         Core.batch = null;
         return "{\"steps\": " + steps + ",\n\"colors\": " + tints + ",\n\"graphs\": " + graphs + "}\n";
+    }
+
+    // editor: MapEditor, its tools, tiles and operations
+
+    static void setFinal(Object object, Class<?> type, String name, Object value) throws Exception{
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        var unsafe = (sun.misc.Unsafe)field.get(null);
+        unsafe.putObject(object, unsafe.objectFieldOffset(type.getDeclaredField(name)), value);
+    }
+
+    /** What the editor told the renderer since the last step, a call a line. */
+    static StringBuilder told = new StringBuilder();
+
+    static void tell(String name, int... values){
+        told.append(name);
+        for(int value : values) told.append(' ').append(value);
+        told.append('\n');
+    }
+
+    /**
+     * What was told, with each run of buildings to draw anew sorted: updateProximity goes over a building's neighbors in
+     * the order of a hash set, which the port doesn't keep (Tile.luau's header).
+     */
+    static String toldInOrder(){
+        String[] lines = told.toString().split("\n");
+        for(int i = 0; i < lines.length; i++){
+            int end = i;
+            while(end < lines.length && lines[end].startsWith("building")) end++;
+            Arrays.sort(lines, i, end);
+            i = Math.max(i, end - 1);
+        }
+        return told.length() == 0 ? "" : String.join("\n", lines) + "\n";
+    }
+
+    /** The vertices of the last chunk the editor's renderer made. */
+    static float[] vertices;
+
+    static class FloorNotes extends mindustry.graphics.FloorRenderer{
+        @Override public float[] getVertexBuffer(){ return vertices = new float[1 << 16]; }
+        @Override public void recacheTile(Tile tile){ recacheTile(tile.x, tile.y); }
+        @Override public void recacheTile(int x, int y){ tell("floor", x, y); }
+        @Override public void reload(boolean ignoreWalls){ tell("reloadFloor", ignoreWalls ? 1 : 0); }
+    }
+
+    static class BlockNotes extends mindustry.graphics.BlockRenderer{
+        @Override public void invalidateTile(Tile tile){ tell("invalidate", tile.x, tile.y); }
+        @Override public void addFloorIndex(Tile tile){ tell("addFloor", tile.x, tile.y); }
+        @Override public void removeFloorIndex(Tile tile){ tell("removeFloor", tile.x, tile.y); }
+        @Override public void recacheWall(Tile tile){ tell("wall", tile.x, tile.y); }
+        @Override public void recacheBuilding(mindustry.graphics.BuildingCacheLayer layer, Tile tile){ tell("building", layer.ordinal(), tile.x, tile.y); }
+        @Override public void updateShadowTile(Tile tile){ tell("shadow", tile.x, tile.y); }
+        @Override public void updateShadows(boolean buildings, boolean terrain){ tell("shadows", buildings ? 1 : 0, terrain ? 1 : 0); }
+        @Override public void reload(){ tell("reload"); }
+    }
+
+    static class MinimapNotes extends mindustry.graphics.MinimapRenderer{
+        @Override public void update(Tile tile){ tell("minimap", tile.x, tile.y); }
+    }
+
+    static class SoundNotes extends mindustry.audio.SoundControl{
+        @Override public void addAmbientSource(mindustry.audio.AmbientSource source){}
+    }
+
+    /**
+     * A world whose tiles EditorRenderer.recacheChunk doesn't see, unless seen is set: it would make meshes, which need
+     * native buffers.
+     */
+    static class EditorWorld extends World{
+        boolean seen;
+
+        @Override public Tile tile(int x, int y){
+            if(seen) return super.tile(x, y);
+            boolean chunk = StackWalker.getInstance().walk(frames -> frames.skip(1).findFirst().get().getMethodName().equals("recacheChunk"));
+            return chunk ? null : super.tile(x, y);
+        }
+    }
+
+    /** A tile as text: its blocks, data and building, with a node's links. */
+    static String tileText(Tile tile){
+        StringBuilder b = new StringBuilder();
+        b.append(tile.x).append(' ').append(tile.y).append(' ').append(tile.floor().name).append(' ').append(tile.overlay().name).append(' ').append(tile.block().name);
+        b.append(' ').append(tile.data).append(' ').append(tile.floorData).append(' ').append(tile.overlayData).append(' ').append(tile.extraData);
+        if(tile.build != null){
+            b.append(' ').append(tile.build.tile.x).append(' ').append(tile.build.tile.y).append(' ').append(tile.build.rotation).append(' ').append(tile.build.team.id);
+            b.append(' ').append((int)tile.build.x).append(' ').append((int)tile.build.y).append(' ').append(tile.build.enabled ? 1 : 0).append(tile.build.wasVisible ? 1 : 0);
+            if(tile.isCenter() && tile.build.config() instanceof Point2 p) b.append(' ').append(p.x).append(',').append(p.y);
+            if(tile.isCenter() && tile.build.config() instanceof Point2[] ps) for(Point2 p : ps) b.append(' ').append(p.x).append(',').append(p.y);
+        }
+        return b.toString();
+    }
+
+    /**
+     * The sprites of a chunk: the x and y of the first corner, from (0, 0) in quarter units, how it is turned in degrees,
+     * its width in units and its color's bits. The native buffer that a chunk's mesh needs is missing here, but the
+     * vertices are written before it is asked for.
+     */
+    static String chunkSprites(mindustry.editor.MapEditor editor, int cx, int cy) throws Exception{
+        var world = (EditorWorld)Vars.world;
+        world.seen = true;
+        Method recache = mindustry.editor.EditorRenderer.class.getDeclaredMethod("recacheChunk", int.class, int.class);
+        recache.setAccessible(true);
+        try{
+            recache.invoke(editor.renderer, cx, cy);
+        }catch(InvocationTargetException e){
+            if(!(e.getCause() instanceof LinkageError)) throw e;
+        }
+        world.seen = false;
+        StringJoiner sprites = list();
+        float pad = Vars.tilesize * 10f, w = editor.width() * Vars.tilesize + pad * 2, h = editor.height() * Vars.tilesize + pad * 2;
+        for(int i = 0; vertices[i] != 0f || vertices[i + 1] != 0f; i += 12){
+            float[] at = new float[4];
+            for(int v = 0; v < 4; v++){
+                // The first corner, then the last: along the sprite's width.
+                int packed = Float.floatToRawIntBits(vertices[i + (v < 2 ? 0 : 9)]);
+                int part = v % 2 == 0 ? packed & 0xffff : packed >>> 16;
+                at[v] = part / 65535f * (v % 2 == 0 ? w : h) - pad;
+            }
+            int turned = Math.round(arc.math.Mathf.angle(at[2] - at[0], at[3] - at[1])) % 360;
+            sprites.add("[" + Math.round(at[0] * 4) + ", " + Math.round(at[1] * 4) + ", " + turned + ", " + Math.round(arc.math.Mathf.dst(at[0], at[1], at[2], at[3])) + ", "
+                + bits(vertices[i + 1]) + "]");
+        }
+        return sprites.toString();
+    }
+
+    static final String[] editorBlocks = {
+        "stone", "grass", "sand-floor", "deep-water", "shallow-water", "tar", "ice", "colored-floor",
+        "ore-copper", "ore-lead", "spawn", "pebbles", "ore-wall-tungsten", "remove-ore", "remove-wall",
+        "stone-wall", "dune-wall", "cliff", "colored-wall", "boulder", "air",
+        "pulverizer", "heat-source", "diode", "battery", "power-node", "power-node-large", "graphite-press", "kiln", "electric-heater", "thorium-reactor", "impact-reactor"
+    };
+
+    /**
+     * Random strokes of each tool on new maps, with undoing, redoing, resizing and the rest between them. After a step,
+     * the hashes of the map (every tile's text) and of what the renderer was told, and the editor's own state.
+     */
+    static String editor() throws Exception{
+        var floor = allocate(FloorNotes.class);
+        var blocks = allocate(BlockNotes.class);
+        setFinal(blocks, mindustry.graphics.BlockRenderer.class, "floor", floor);
+        var renderer = allocate(Renderer.class);
+        setFinal(renderer, Renderer.class, "blocks", blocks);
+        setFinal(renderer, Renderer.class, "minimap", allocate(MinimapNotes.class));
+        Vars.renderer = renderer;
+        Vars.control = allocate(Control.class);
+        Vars.control.sound = allocate(SoundNotes.class);
+        Core.atlas = new arc.graphics.g2d.TextureAtlas();
+        for(String name : new String[]{"error", "block-border"}) Core.atlas.addRegion(name, new Sheet(), 0, 0, 32, 32);
+        Core.atlas.setErrorRegion("error");
+        for(var block : Vars.content.blocks()) block.fullIcon = Core.atlas.addRegion("icon-" + block.name, new Sheet(), 0, 0, block.size * 32, block.size * 32);
+        Groups.clear();
+        Vars.headless = false;
+        Vars.state.set(GameState.State.menu);
+
+        String dump = System.getenv("RODUSTRY_EDITOR_DUMP");
+        StringBuilder full = new StringBuilder();
+        Random rand = new Random(4096);
+
+        StringJoiner packed = lines();
+        for(int i = 0; i < 40; i++){
+            int x = rand.nextInt(16384), y = rand.nextInt(16384), type = rand.nextInt(7), value = i % 2 == 0 ? rand.nextInt() : rand.nextInt(600) - 300;
+            long op = mindustry.gen.TileOp.get(x, y, (byte)type, value);
+            byte data = (byte)rand.nextInt(), floorData = (byte)rand.nextInt(), overlayData = (byte)rand.nextInt();
+            packed.add("[" + x + ", " + y + ", " + type + ", " + value + ", " + (op >>> 32) + ", " + (op & 0xffffffffL) + ", "
+                + data + ", " + floorData + ", " + overlayData + ", " + mindustry.gen.TileOpData.get(data, floorData, overlayData) + "]");
+        }
+
+        StringJoiner maps = lines();
+        for(int m = 0; m < 9; m++){
+            int width = m == 8 ? 125 : 9 + rand.nextInt(9), height = m == 8 ? 64 : 9 + rand.nextInt(9);
+            arc.math.Mathf.rand.setSeed(m);
+            Vars.world = new EditorWorld();
+            for(String name : new String[]{"colored-floor", "colored-wall"}) Vars.content.block(name).lastConfig = -1;
+            for(var tool : mindustry.editor.EditorTool.all) tool.mode = -1;
+            var editor = Vars.editor = new mindustry.editor.MapEditor();
+            told.setLength(0);
+            editor.beginEdit(width, height);
+            Field chunks = mindustry.editor.EditorRenderer.class.getDeclaredField("recacheChunks");
+            chunks.setAccessible(true);
+            StringJoiner steps = lines();
+            for(int i = 0; i < (m == 8 ? 16 : 120); i++){
+                String did;
+                int choice = i < 8 ? 9 : rand.nextInt(30);
+                // Two nodes, linked, in a map that is then resized; and walls with data, which a resize clears.
+                boolean node = m < 4 && (i == 8 || i == 9);
+                if(m < 4 && i == 10) choice = 7;
+                boolean resize = m < 4 && i == 12;
+                if(m < 4 && i == 11){
+                    StringJoiner walls = list();
+                    for(int y = 1; y < 7; y++){
+                        // The corners too.
+                        Tile tile = y == 1 ? Vars.world.tile(0, 0) : y == 2 ? Vars.world.tile(editor.width() - 1, editor.height() - 1) : Vars.world.tile(5, y);
+                        tile.setBlock(Vars.content.block("stone-wall"));
+                        tile.data = (byte)(1 + rand.nextInt(4));
+                        walls.add("[" + tile.x + ", " + tile.y + ", " + tile.data + "]");
+                    }
+                    did = "[\"dark\", " + walls + "]";
+                }else if(node){
+                    editor.drawBlock = Vars.content.block("power-node");
+                    editor.drawTeam = Team.sharded;
+                    editor.rotation = 0;
+                    editor.brushSize = 1f;
+                    var tool = mindustry.editor.EditorTool.pencil;
+                    tool.mode = -1;
+                    int x = i == 8 ? 4 : 7, y = i == 8 ? 4 : 5;
+                    did = "[\"tool\", \"pencil\", -1, \"power-node\", " + editor.drawTeam.id + ", 0, " + bits(1f) + ", " + x + ", " + y + ", 0, 0, true]";
+                    tool.touched(x, y);
+                    tool.touchedLine(x, y, 0, 0);
+                    editor.flushOp();
+                }else if(choice == 0 || choice == 1){
+                    editor.undo();
+                    did = "[\"undo\"]";
+                }else if(choice == 2){
+                    editor.redo();
+                    did = "[\"redo\"]";
+                }else if(resize || choice == 3 && rand.nextInt(3) == 0){
+                    int w = editor.width() + rand.nextInt(7) - 3, h = editor.height() + rand.nextInt(7) - 3, sx = rand.nextInt(5) - 2, sy = rand.nextInt(5) - 2;
+                    if(resize && m == 0){
+                        w = editor.width();
+                        h = editor.height();
+                        sx = sy = 0;
+                    }
+                    editor.resize(w, h, sx, sy);
+                    did = "[\"resize\", " + w + ", " + h + ", " + sx + ", " + sy + "]";
+                }else if(choice == 4 && rand.nextInt(3) == 0){
+                    editor.updateRenderer();
+                    did = "[\"updateRenderer\"]";
+                }else if(choice == 5 && rand.nextInt(3) == 0){
+                    editor.addCliffs();
+                    did = "[\"addCliffs\"]";
+                }else if(choice == 6){
+                    editor.showBuildings = rand.nextBoolean();
+                    editor.showTerrain = rand.nextBoolean();
+                    did = "[\"show\", " + editor.showBuildings + ", " + editor.showTerrain + "]";
+                }else if(choice == 7){
+                    // Links two of the nodes, or two of the large ones.
+                    Seq<Building> found = new Seq<>();
+                    String name = m < 4 && i == 10 || rand.nextBoolean() ? "power-node" : "power-node-large";
+                    for(Tile tile : Vars.world.tiles) if(tile.build != null && tile.isCenter() && tile.block().name.equals(name)) found.add(tile.build);
+                    did = "[\"none\"]";
+                    if(found.size > 1){
+                        int from = rand.nextInt(found.size);
+                        Building a = found.get(from), b = found.get(i == 10 ? (from + 1) % found.size : rand.nextInt(found.size));
+                        did = "[\"link\", " + a.tile.x + ", " + a.tile.y + ", " + b.tile.x + ", " + b.tile.y + "]";
+                        a.configureAny(b.pos());
+                    }
+                }else if(choice == 8){
+                    editor.drawBlock.lastConfig = null;
+                    int config = rand.nextInt();
+                    var block = Vars.content.block(rand.nextBoolean() ? "colored-floor" : "colored-wall");
+                    block.lastConfig = config;
+                    did = "[\"config\", " + string(block.name) + ", " + config + "]";
+                }else{
+                    var tool = mindustry.editor.EditorTool.all[rand.nextInt(4) == 0 ? 3 : 1 + rand.nextInt(6)];
+                    tool.mode = rand.nextInt(tool.altModes.length + 1) - 1;
+                    if(tool != mindustry.editor.EditorTool.pick && rand.nextInt(4) != 0) editor.drawBlock = Vars.content.block(editorBlocks[rand.nextInt(editorBlocks.length)]);
+                    editor.drawTeam = Team.baseTeams[rand.nextInt(3)];
+                    editor.rotation = rand.nextInt(4);
+                    editor.brushSize = mindustry.editor.MapEditor.brushSizes[rand.nextInt(m == 8 ? 9 : 5)];
+                    int x = rand.nextInt(editor.width() + 2) - 1, y = rand.nextInt(editor.height() + 2) - 1, x2 = rand.nextInt(editor.width()), y2 = rand.nextInt(editor.height());
+                    if(m == 8){
+                        // Around where its chunks meet.
+                        x = 50 + rand.nextInt(20);
+                        y = 52 + rand.nextInt(12);
+                        editor.brushSize = mindustry.editor.MapEditor.brushSizes[5 + rand.nextInt(4)];
+                        if(i % 2 == 0) editor.drawBlock = Vars.content.block(i % 4 == 0 ? "boulder" : "battery");
+                    }
+                    did = "[\"tool\", " + string(tool.name()) + ", " + tool.mode + ", " + string(editor.drawBlock.name) + ", " + editor.drawTeam.id + ", " + editor.rotation + ", "
+                        + bits(editor.brushSize) + ", " + x + ", " + y + ", " + x2 + ", " + y2 + "]";
+                    tool.touched(x, y);
+                    tool.touchedLine(x, y, x2, y2);
+                    if(rand.nextInt(5) != 0){
+                        editor.flushOp();
+                        did = did.substring(0, did.length() - 1) + ", true]";
+                    }
+                }
+                StringBuilder map = new StringBuilder();
+                for(Tile tile : Vars.world.tiles) map.append(tileText(tile)).append('\n');
+                var ids = ((IntSet)chunks.get(editor.renderer)).iterator().toArray().toArray();
+                Arrays.sort(ids);
+                String config = editor.drawBlock.lastConfig instanceof Integer c ? c + "" : "null";
+                steps.add("{\"did\": " + did + ", \"map\": " + map.toString().hashCode() + ", \"told\": " + toldInOrder().hashCode() + ", \"chunks\": " + Arrays.toString(ids)
+                    + ", \"state\": [" + editor.ops() + ", " + editor.canUndo() + ", " + editor.canRedo() + ", " + string(editor.drawBlock.name) + ", " + config + ", "
+                    + Vars.world.tileChanges + ", " + Vars.world.floorChanges + ", " + Groups.build.size() + "]}");
+                if(dump != null) full.append("== ").append(m).append(' ').append(i).append(' ').append(did).append('\n').append(map).append("--\n").append(toldInOrder());
+                told.setLength(0);
+            }
+            StringJoiner sprites = lines();
+            for(int cx = 0; cx * 60 < editor.width(); cx++) for(int cy = 0; cy * 60 < editor.height(); cy++) sprites.add("[" + cx + ", " + cy + ", " + chunkSprites(editor, cx, cy) + "]");
+            maps.add("{\"sprites\": " + sprites + ",\n\"width\": " + width + ", \"height\": " + height + ", \"steps\": " + steps + "}");
+            Vars.world.clearBuildings();
+            Groups.clear();
+        }
+        if(dump != null) java.nio.file.Files.write(Paths.get(dump), full.toString().getBytes(StandardCharsets.UTF_8));
+        Vars.headless = true;
+        return "{\"ops\": " + packed + ",\n\"maps\": " + maps + "}\n";
     }
 }

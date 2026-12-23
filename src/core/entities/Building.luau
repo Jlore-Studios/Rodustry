@@ -209,6 +209,7 @@ Building.right = BuildingComp.right
 Building.fogRadius = BuildingComp.fogRadius
 Building.pos = BuildingComp.pos
 Building.rotdeg = BuildingComp.rotdeg
+Building.recache = BuildingComp.recache
 Building.drawrot = BuildingComp.drawrot
 Building.floor = BuildingComp.floor
 Building.interactable = BuildingComp.interactable
@@ -324,7 +325,6 @@ Building.pickedUp = BuildingComp.pickedUp
 Building.afterPickedUp = BuildingComp.afterPickedUp
 Building.removeFromProximity = BuildingComp.removeFromProximity
 Building.updateProximity = BuildingComp.updateProximity
-Building.recache = BuildingComp.recache
 Building.onNearbyBuildAdded = BuildingComp.onNearbyBuildAdded
 Building.consume = BuildingComp.consume
 Building.canConsume = BuildingComp.canConsume
@@ -356,7 +356,6 @@ Building.update = BuildingComp.update
 Building.getAmbientVolume = BuildingComp.getAmbientVolume
 Building.getAmbientSound = BuildingComp.getAmbientSound
 Building.hitbox = BuildingComp.hitbox
-Building.recache = BuildingComp.recache
 -- What only a client calls: each errors here.
 for _, name in BuildingComp.clientOnly do
 	(Building :: any)[name] = (BuildingComp :: any)[name]
