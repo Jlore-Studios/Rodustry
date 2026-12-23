@@ -208,6 +208,21 @@ return {
 		assert.equal(ground.baked, 1)
 	end,
 
+	["all chunks of the floor lie at one level, one without the lowest layer too"] = function()
+		local floors, ground, walls = setup()
+		local both, upper = newChunk(0, 0, { "sand", "water", "rock" }), newChunk(1, 0, { [2] = "water", [3] = "rock" })
+		for _ = 1, 3 do
+			see(floors, { upper, both }, 0, 1)
+			assert.equal(ground.levels, { ["0 0"] = 10, ["1 0"] = 10 })
+			assert.equal(walls.levels, { ["0 0"] = 30, ["1 0"] = 30 })
+		end
+		-- Where no chunk that is seen has that layer, the next one is the lowest.
+		see(floors, { upper }, 1, 1)
+		assert.equal(ground.levels["1 0"], 20)
+		see(floors, { upper, both }, 0, 1)
+		assert.equal(ground.levels, { ["0 0"] = 10, ["1 0"] = 10 })
+	end,
+
 	["a bake can take frames, and a map that goes meanwhile takes its image along"] = function()
 		local waiting: thread? = nil
 		local floors, ground, _, size = setup(function()
