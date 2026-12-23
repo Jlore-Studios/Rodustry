@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/RuneOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the rune text codec; no drawing, Tile or UI.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the drawing, the UI and onPicked.
 
 -- A floor overlay that draws runes per tile, set in the editor.
 --
@@ -8,9 +8,13 @@
 -- Java String is a Luau string, read and written as Java's UTF-16 units (JavaString). bytesToString and
 -- stringToBytes convert between the two.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase and drawPlanRegion
--- (rendering), the editor's number field (buildEditorConfig), and what reads or sets a Tile's data (getConfig,
--- placeEnded, editorPicked, onPicked). The letter regions stay nil.
+-- A config that is an Integer in Java is a whole number here. editorPicked stores the tile's
+-- byte as a Byte in Java, which is no Integer: placeEnded and the editor's field then ignore it. Here it is a table
+-- that holds the byte, so they do too.
+--
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase
+-- and drawPlanRegion (rendering), the editor's number field (buildEditorConfig) and onPicked, which sets the player's
+-- input (Vars.control). The letter regions stay nil.
 local Color = require("../../../arc/graphics/Color")
 local Integer = require("../../../java/Integer")
 local JavaString = require("../../../java/JavaString")
@@ -71,9 +75,8 @@ function RuneOverlay.drawBase(_self: RuneOverlay, _tile: any)
 	notPorted("rendering")
 end
 
-function RuneOverlay.getConfig(_self: RuneOverlay, _tile: any): any
-	-- (int)tile.overlayData
-	return notPorted("Tile")
+function RuneOverlay.getConfig(_self: RuneOverlay, tile: any): any
+	return tile.overlayData
 end
 
 function RuneOverlay.drawPlanRegion(_self: RuneOverlay, _plan: any, _list: any)
@@ -82,21 +85,21 @@ end
 
 function RuneOverlay.onPicked(_self: RuneOverlay, _tile: any)
 	-- Vars.control.input.rotation = CharOverlayData.rotation(tile.overlayData)
-	notPorted("Tile")
+	notPorted("Vars.control")
 end
 
 function RuneOverlay.buildEditorConfig(_self: RuneOverlay, _table: any)
 	notPorted("UI")
 end
 
-function RuneOverlay.placeEnded(_self: RuneOverlay, _tile: any, _builder: any, _rotation: number, _config: any)
-	-- tile.overlayData = config's byte
-	notPorted("Tile")
+function RuneOverlay.placeEnded(_self: RuneOverlay, tile: any, _builder: any, _rotation: number, config: any)
+	if type(config) == "number" and config % 1 == 0 then
+		tile.overlayData = Num.int8(config)
+	end
 end
 
-function RuneOverlay.editorPicked(_self: RuneOverlay, _tile: any)
-	-- lastConfig = tile.overlayData
-	notPorted("Tile")
+function RuneOverlay.editorPicked(self: RuneOverlay, tile: any)
+	self.lastConfig = table.freeze({ byte = tile.overlayData })
 end
 
 return RuneOverlay

@@ -1,0 +1,28 @@
+{
+  "about": "A wave on water that puts fires out and wets units, and a tsunami on slag that burns them.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), liquids (liquids)",
+  "map": {"width": 36, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "wave", "x": 6, "y": 8},
+    {"block": "liquid-source", "x": 6, "y": 10, "config": {"liquid": "water"}},
+    {"block": "tsunami", "x": 6, "y": 18},
+    {"block": "liquid-source", "x": 6, "y": 20, "config": {"liquid": "slag"}}
+  ],
+  "units": [
+    {"type": "dagger", "x": 16, "y": 8, "team": "crux", "rotation": 180},
+    {"type": "dagger", "x": 20, "y": 18, "team": "crux", "rotation": 180}
+  ],
+  "actions": [
+    {"tick": 5, "do": "fire", "x": 14, "y": 9},
+    {"tick": 100, "do": "killUnit", "unit": 0}
+  ],
+  "ticks": 200,
+  "sample": 20,
+  "metrics": ["builds", "unitList", "bulletList", "puddles", "fires", "rand"],
+  "probe": {
+    "wave": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "tsunami": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

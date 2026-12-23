@@ -1,17 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tile.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the data, the pure queries and packed data.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no renderer calls or display.
 
 -- A tile in the world grid.
 --
--- Partial (port/status.json). What the port has: the data fields, the constructors that need no world, the pure
--- position, range and predicate queries, the packed tile data, and the multiblock link walk over a single tile.
--- Everything through Vars.world (setBlock, setFloor, setOverlay, remove, the link walks over several tiles, the
--- nearby and circle walks, inMapArea, interactable, changed, preChanged, changeBuild past its no-op path, the
--- fire/change events), Vars.headless and the renderers (recache, recacheWall), the Building entity (a non-nil
--- build's behavior), net Call, and world-gen (TileGen, map and save loading) errors "not yet ported", as do the
--- display (UI) and the @Remote statics' world paths. The constructor with content (Tile(x, y, floor, overlay, wall))
--- assigns its fields, then reaches changed(), which needs Vars.world, and errors there.
+-- Partial (port/status.json), each missing path erroring "not yet ported": a client's renderer (recache, recacheWall
+-- and setFloor's index, which a headless game skips) and the display (UI). Vars.pathfinder and Vars.indexer are nil
+-- until they are ported, and what only tells them of a change is skipped until then.
 --
 -- Where the port differs from Java:
 -- - block, floor and overlay are both fields and methods in Java; here the fields take a Field suffix (CLAUDE.md,
@@ -25,16 +20,32 @@
 --   then data, floorData and overlayData a byte each going up).
 -- - Position's default methods the tile doesn't define itself are copied (Tile.angleTo = Position.angleTo).
 -- - The @Remote statics (setTileBlocks, fillTileFloors, buildHealthUpdate and the rest) are module functions;
---   each errors on the world, entity or net path it needs. setFloor, setOverlay and setTeam each cover their static
---   @Remote form too, told from the instance one by the receiver.
+--   Call runs them. setFloor, setOverlay and setTeam each cover their static @Remote form too.
+-- - tileSet is an ordered set, as BuildingComp's tmpTiles is and for its reason: Java's order is arbitrary.
+local Events = require("../arc/Events")
+local EventType = require("../game/EventType")
+local Geometry = require("../arc/math/geom/Geometry")
+local IntSet = require("../arc/struct/IntSet")
+local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local OrderedSet = require("../arc/struct/OrderedSet")
 local Point2 = require("../arc/math/geom/Point2")
 local Position = require("../arc/math/geom/Position")
 local Team = require("../game/Team")
 
+local f32 = Num.f32
+local idiv = Num.idiv
 local int8 = Num.int8
 local int16 = Num.int16
 local int32 = Num.int32
+
+local tileChange = EventType.TileChangeEvent.new()
+local preChange = EventType.TilePreChangeEvent.new()
+local floorChange = EventType.TileFloorChangeEvent.new()
+local overlayChange = EventType.TileOverlayChangeEvent.new()
+
+local tileSet = OrderedSet.new()
+local staleGraphs = IntSet.new()
 
 local Tile = {}
 Tile.__index = Tile
@@ -46,7 +57,7 @@ type Fields = {
 	overlayData: number,
 	-- Even more data for blocks.
 	extraData: number,
-	-- Tile entity, usually nil. A Building once Building is ported.
+	-- Tile entity, usually nil.
 	build: any,
 	x: number,
 	y: number,
@@ -84,13 +95,20 @@ local function air(): any
 	return content:block("air")
 end
 
--- Vars.world, which lands with the rest of the world wiring.
 local function world(): any
 	local found = vars().world
 	if found == nil then
 		return notPorted("Vars.world")
 	end
 	return found
+end
+
+local function Call(): any
+	return (require :: any)("../gen/Call")
+end
+
+local function newGraph(): any
+	return (require :: any)("./blocks/power/PowerGraph").new()
 end
 
 local function tilesize(): number
@@ -240,7 +258,35 @@ function Tile.getFlammability(self: Tile): number
 		end
 		return 0
 	elseif self.build ~= nil then
-		return notPorted("Building")
+		local result = 0
+		local block, build = self.blockField, self.build
+
+		if block.hasItems and build.items:total() > 0 then
+			local sum = build.items:sum(function(item: any, amount: number): number
+				return f32(item.flammability * amount)
+			end)
+			result = f32(
+				result
+					+ f32(
+						f32(sum / math.max(block.itemCapacity, 1))
+							* Mathf.clamp(f32(block.itemCapacity / f32(2.4)), 1, 3)
+					)
+			)
+		end
+
+		if block.hasLiquids then
+			local sum = build.liquids:sum(function(liquid: any, amount: number): number
+				return f32(f32(liquid.flammability * amount) / f32(1.6))
+			end)
+			result = f32(
+				result
+					+ f32(
+						f32(sum / Num.max(block.liquidCapacity, 1)) * Mathf.clamp(f32(block.liquidCapacity / 30), 1, 2)
+					)
+			)
+		end
+
+		return result
 	end
 	return 0
 end
@@ -297,13 +343,16 @@ end
 
 -- Do not call unless you know what you are doing! This does not update the indexer! The static
 -- setTeam(build, team) is the @Remote one; one method covers both, told apart by the receiver's metatable.
-function Tile.setTeam(self: Tile, a: any, _b: any?)
+function Tile.setTeam(self: any, a: any)
 	if getmetatable(self) ~= Tile then
-		-- The static form, through the Building entity.
-		return notPorted("Building")
+		-- The static form, for a building.
+		if self ~= nil then
+			self:changeTeam(a)
+		end
+		return
 	end
 	if self.build ~= nil then
-		self.build:team(a)
+		self.build.team = a
 	end
 end
 
@@ -323,14 +372,106 @@ function Tile.getTeamID(self: Tile): number
 	return self:team().id
 end
 
-function Tile.setBlock(_self: Tile, _type: any, _team: any, _rotation: number?, _entityprov: any?)
-	return notPorted("Vars.world")
+-- team is derelict and rotation 0 when left out, and entityprov the block's newBuilding.
+function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, entityprov: (() -> any)?)
+	self.changing = true
+
+	if type:isStatic() or self.blockField:isStatic() then
+		self:recache()
+		self:recacheWall()
+	end
+
+	local buildTeam = if type.forceTeam ~= nil then type.forceTeam elseif team == nil then Team.derelict else team
+
+	self:preChanged()
+
+	self.blockField = type
+	self:changeBuild(buildTeam, entityprov or function(): any
+		return type:newBuilding()
+	end, Mathf.modInt(if rotation == nil then 0 else rotation, 4))
+
+	if self.build ~= nil then
+		self.build.team = buildTeam
+	end
+
+	-- set up multiblock
+	if self.blockField:isMultiblock() then
+		local block = self.blockField
+		local offset = -idiv(block.size - 1, 2)
+		local entity = self.build
+
+		-- two passes: first one clears, second one sets
+		for pass = 0, 1 do
+			for dx = 0, block.size - 1 do
+				for dy = 0, block.size - 1 do
+					local worldx = dx + offset + self.x
+					local worldy = dy + offset + self.y
+					if not (worldx == self.x and worldy == self.y) then
+						local other = world():tile(worldx, worldy)
+
+						if other ~= nil then
+							if pass == 0 then
+								-- first pass: delete existing blocks - this should automatically trigger removal if
+								-- overlap exists
+								--TODO pointless setting air to air?
+								other:setBlock(air())
+							else
+								-- second pass: assign changed data
+								-- assign entity and type to blocks, so they act as proxies for this one
+								other.build = entity
+								other.blockField = block
+							end
+						end
+					end
+				end
+			end
+		end
+
+		self.build = entity
+		self.blockField = block
+	end
+
+	self:changed()
+	self.changing = false
+
+	self.blockField:blockChanged(self)
 end
 
 -- setFloor(Floor) sets this tile's floor; the static setFloor(tile, floor, overlay) is the @Remote one. One
 -- method covers both, told apart by the overlay argument, as Vec2's statics are by theirs.
-function Tile.setFloor(_self: Tile, _a: any, _b: any?)
-	return notPorted("Vars.world")
+function Tile.setFloor(self: Tile, type: any, overlay: any?)
+	if overlay ~= nil then
+		self:setFloor(type:asFloor())
+		self:setOverlay(overlay)
+		return
+	end
+	if self.floorField == type then
+		return
+	end
+
+	local prev = self.floorField
+	self.floorField = type
+
+	if not vars().headless and not world():isGenerating() and not self:isEditorTile() then
+		notPorted("renderer")
+	end
+
+	self:recache()
+	if self.build ~= nil then
+		self.build:onProximityUpdate()
+	end
+	local pathfinder = vars().pathfinder
+	if not world():isGenerating() and pathfinder ~= nil and not vars().state:isEditor() then
+		pathfinder:updateTile(self)
+	end
+
+	if not world():isGenerating() then
+		Events.fire(floorChange:set(self, prev, type))
+	end
+
+	if self.floorField ~= prev then
+		self.floorField:floorChanged(self)
+	end
 end
 
 -- Whether this tile is an editor tile. Always false in the game; the editor's tile subclass says true.
@@ -339,12 +480,20 @@ function Tile.isEditorTile(_self: Tile): boolean
 end
 
 -- Sets the block to air.
-function Tile.setAir(_self: Tile)
-	return notPorted("Vars.world")
+function Tile.setAir(self: Tile)
+	self:setBlock(air())
 end
 
-function Tile.circle(_self: Tile, _radius: number, _cons: (any) -> ())
-	return notPorted("Vars.world")
+-- circle(int, Cons<Tile>). Java's circle(int, Intc2), which hands out coordinates, is circleIntc2.
+function Tile.circle(self: Tile, radius: number, cons: (any) -> ())
+	local found = world()
+	self:circleIntc2(radius, function(x: number, y: number)
+		cons(found:rawTile(x, y))
+	end)
+end
+
+function Tile.circleIntc2(self: Tile, radius: number, cons: (number, number) -> ())
+	Geometry.circle(self.x, self.y, world():width(), world():height(), radius, cons)
 end
 
 function Tile.getFloorColor(self: Tile): any
@@ -352,35 +501,40 @@ function Tile.getFloorColor(self: Tile): any
 end
 
 function Tile.recacheWall(_self: Tile)
-	return notPorted("Vars.headless")
+	if not vars().headless and not world():isGenerating() then
+		notPorted("renderer")
+	end
 end
 
 function Tile.recache(_self: Tile)
-	return notPorted("Vars.headless")
+	if not vars().headless and not world():isGenerating() then
+		notPorted("renderer")
+	end
 end
 
-function Tile.remove(_self: Tile)
-	return notPorted("Vars.world")
+function Tile.remove(self: Tile)
+	-- this automatically removes multiblock references to this block
+	self:setBlock(air())
 end
 
 -- remove()s this tile, except it's synced across the network.
-function Tile.removeNet(_self: Tile)
-	return notPorted("Vars.world")
+function Tile.removeNet(self: Tile)
+	Call().removeTile(self)
 end
 
 -- set()s this tile, except it's synced across the network.
-function Tile.setNet(_self: Tile, _block: any, _team: any?, _rotation: number?)
-	return notPorted("Vars.world")
+function Tile.setNet(self: Tile, block: any, team: any?, rotation: number?)
+	Call().setTile(self, block, if team == nil then Team.derelict else team, if rotation == nil then 0 else rotation)
 end
 
 -- set()s this tile, except it's synced across the network.
-function Tile.setFloorNet(_self: Tile, _floor: any, _overlay: any?)
-	return notPorted("Vars.world")
+function Tile.setFloorNet(self: Tile, floor: any, overlay: any?)
+	Call().setFloor(self, floor, if overlay == nil then air() else overlay)
 end
 
 -- set()s this tile, except it's synced across the network.
-function Tile.setOverlayNet(_self: Tile, _overlay: any)
-	return notPorted("Vars.world")
+function Tile.setOverlayNet(self: Tile, overlay: any)
+	Call().setOverlay(self, overlay)
 end
 
 function Tile.overlayID(self: Tile): number
@@ -395,10 +549,25 @@ function Tile.floorID(self: Tile): number
 	return self.floorField.id
 end
 
--- setOverlay(Block) sets this tile's overlay; the static setOverlay(tile, overlay) is the @Remote one. One
--- method covers both, told apart by the overlay argument.
-function Tile.setOverlay(_self: Tile, _a: any, _b: any?)
-	return notPorted("Vars.world")
+-- The static @Remote setOverlay(tile, overlay) does the same, so it is this one.
+function Tile.setOverlay(self: Tile, block: any)
+	if self.overlayField == block then
+		return
+	end
+
+	local prev = self.overlayField
+
+	self.overlayField = block
+
+	self:recache()
+
+	if not world():isGenerating() then
+		Events.fire(overlayChange:set(self, prev, self.overlayField))
+	end
+
+	if not world():isGenerating() and self.build ~= nil then
+		self.build:onProximityUpdate()
+	end
 end
 
 -- Sets the overlay without a recache.
@@ -406,8 +575,8 @@ function Tile.setOverlayQuiet(self: Tile, block: any)
 	self.overlayField = block
 end
 
-function Tile.clearOverlay(_self: Tile)
-	return notPorted("Vars.world")
+function Tile.clearOverlay(self: Tile)
+	self:setOverlay(air())
 end
 
 function Tile.passable(self: Tile): boolean
@@ -423,10 +592,7 @@ function Tile.synthetic(self: Tile): boolean
 end
 
 function Tile.solid(self: Tile): boolean
-	if self.build ~= nil then
-		return notPorted("Building")
-	end
-	return self.blockField.solid or self.floorField.solid
+	return self.blockField.solid or self.floorField.solid or (self.build ~= nil and self.build:checkSolid())
 end
 
 function Tile.breakable(self: Tile): boolean
@@ -446,31 +612,33 @@ end
 -- The result contains all linked tiles, including this tile itself. The Seq forms are the same method, told from
 -- the Cons one by their argument: a Seq is cleared, filled and returned.
 function Tile.getLinkedTiles(self: Tile, cons: any): any
-	if self.blockField:isMultiblock() then
-		return notPorted("Vars.world")
-	end
-	if type(cons) == "function" then
-		cons(self)
-		return nil
-	end
-	cons:clear()
-	cons:add(self)
-	return cons
+	return self:getLinkedTilesAs(self.blockField, cons)
 end
 
 -- Returns the list of all tiles linked to this multiblock if it were this block. The result contains all linked
 -- tiles, including this tile itself. As above, a Seq is cleared, filled and returned.
 function Tile.getLinkedTilesAs(self: Tile, block: any, cons: any): any
+	if type(cons) ~= "function" then
+		cons:clear()
+		self:getLinkedTilesAs(block, function(tile: any)
+			cons:add(tile)
+		end)
+		return cons
+	end
 	if block:isMultiblock() then
-		return notPorted("Vars.world")
-	end
-	if type(cons) == "function" then
+		local size, o = block.size, block.sizeOffset
+		for dx = 0, size - 1 do
+			for dy = 0, size - 1 do
+				local other = world():tile(self.x + dx + o, self.y + dy + o)
+				if other ~= nil then
+					cons(other)
+				end
+			end
+		end
+	else
 		cons(self)
-		return nil
 	end
-	cons:clear()
-	cons:add(self)
-	return cons
+	return nil
 end
 
 function Tile.getHitbox(self: Tile, rect: any): any
@@ -487,13 +655,26 @@ function Tile.hitbox(self: Tile, rect: any)
 	self:getHitbox(rect)
 end
 
--- nearby(Point2), nearby(int, int) and nearby(int rotation) are one method; every form reads the world.
-function Tile.nearby(_self: Tile, _a: any, _b: number?): any
-	return notPorted("Vars.world")
+-- nearby(Point2), nearby(int, int) and nearby(int rotation) are one method.
+function Tile.nearby(self: Tile, a: any, b: number?): any
+	if type(a) == "table" then
+		return world():tile(self.x + a.x, self.y + a.y)
+	elseif b ~= nil then
+		return world():tile(self.x + a, self.y + b)
+	end
+	if a < 0 or a > 3 then
+		return nil
+	end
+	local d = Geometry.d4(a)
+	return world():tile(self.x + d.x, self.y + d.y)
 end
 
-function Tile.nearbyBuild(_self: Tile, _rotation: number): any
-	return notPorted("Vars.world")
+function Tile.nearbyBuild(self: Tile, rotation: number): any
+	if rotation < 0 or rotation > 3 then
+		return nil
+	end
+	local d = Geometry.d4(rotation)
+	return world():build(self.x + d.x, self.y + d.y)
 end
 
 function Tile.interactable(self: Tile, team: any): boolean
@@ -545,28 +726,102 @@ function Tile.adjacentTo(self: Tile, tile: Tile): boolean
 	return self:relativeTo(tile) ~= -1
 end
 
-function Tile.preChanged(_self: Tile)
-	return notPorted("Vars.world")
-end
+function Tile.preChanged(self: Tile)
+	self:firePreChanged()
 
-function Tile.changeBuild(self: Tile, _team: any, _entityprov: () -> any, _rotation: number)
-	if self.build ~= nil or self.blockField:hasBuilding() then
-		return notPorted("Vars.world")
+	local build = self.build
+	if build ~= nil then
+		-- only call removed() for the center block - this only gets called once.
+		build:onRemoved()
+		build:removeFromProximity()
+
+		-- remove this tile's dangling entities
+		if build.block:isMultiblock() then
+			local cx, cy = build:tileX(), build:tileY()
+			local size = build.block.size
+			local offset = -idiv(size - 1, 2)
+			for dx = 0, size - 1 do
+				for dy = 0, size - 1 do
+					local other = world():tile(cx + dx + offset, cy + dy + offset)
+					-- reset entity and block *manually* - thus, preChanged() will not be called anywhere else, for
+					-- multiblocks. Do not remove own entity so it can be processed in changed()
+					if other ~= nil and other ~= self then
+						-- manually call pre-change event for other tile
+						other:firePreChanged()
+
+						other.build = nil
+						other.blockField = air()
+
+						-- manually call changed event
+						other:fireChanged()
+					end
+				end
+			end
+		end
 	end
-	-- Java assigns build = entityprov.get().init(...) only where block.hasBuilding(); with no building and no
-	-- entity there is nothing to do.
 end
 
-function Tile.changed(_self: Tile)
-	return notPorted("Vars.world")
+function Tile.changeBuild(self: Tile, team: any, entityprov: () -> any, rotation: number)
+	if self.build ~= nil then
+		local size = self.build.block.size
+		self.build:remove()
+		self.build = nil
+
+		-- update edge entities
+		tileSet:clear()
+
+		for _, edge in (require :: any)("./Edges").getEdges(size) do
+			local other = world():build(self.x + edge.x, self.y + edge.y)
+			if other ~= nil then
+				tileSet:add(other)
+			end
+		end
+
+		-- update proximity, since multiblock was just removed
+		for _, t in tileSet.items do
+			t:updateProximity()
+		end
+	end
+
+	if self.blockField:hasBuilding() then
+		self.build = entityprov():init(self, team, self.blockField.update and not vars().state:isEditor(), rotation)
+	end
 end
 
-function Tile.fireChanged(_self: Tile)
-	return notPorted("Vars.world")
+function Tile.changed(self: Tile)
+	if not world():isGenerating() then
+		if self.build ~= nil then
+			self.build:updateProximity()
+		else
+			-- since the entity won't update proximity for us, update proximity for all nearby tiles manually
+			for i = 0, 3 do
+				local p = Geometry.d4(i)
+				local build = world():build(self.x + p.x, self.y + p.y)
+				if build ~= nil and not build.tile.changing then
+					build:onProximityUpdate()
+				end
+			end
+		end
+	end
+
+	self:fireChanged()
+
+	-- recache when static block is added
+	if self.blockField:isStatic() then
+		self:recache()
+	end
 end
 
-function Tile.firePreChanged(_self: Tile)
-	return notPorted("Vars.world")
+function Tile.fireChanged(self: Tile)
+	if not world():isGenerating() then
+		Events.fire(tileChange:set(self))
+	end
+end
+
+function Tile.firePreChanged(self: Tile)
+	if not world():isGenerating() then
+		Events.fire(preChange:set(self))
+	end
 end
 
 -- All extra tile data, packed into a single long for data transfer convenience.
@@ -626,57 +881,186 @@ end
 Tile.__tostring = Tile.toString
 
 -- Positions are in 'packed position' format - left bits x, right bits y.
-function Tile.setTileBlocks(_block: any, _team: any, _positions: { number })
-	return notPorted("Vars.world")
+function Tile.setTileBlocks(block: any, team: any, positions: { number })
+	if block == nil or positions == nil then
+		return
+	end
+	for _, pos in positions do
+		local tile = world():tile(pos)
+		if tile ~= nil then
+			tile:setBlock(block, team, 0)
+		end
+	end
 end
 
 -- Positions are in 'packed position' format - left bits x, right bits y.
-function Tile.setTileFloors(_block: any, _positions: { number })
-	return notPorted("Vars.world")
+function Tile.setTileFloors(block: any, positions: { number })
+	if positions == nil or not (require :: any)("./blocks/environment/Floor").instanceOf(block) then
+		return
+	end
+	for _, pos in positions do
+		local tile = world():tile(pos)
+		if tile ~= nil then
+			tile:setFloor(block)
+		end
+	end
 end
 
 -- Positions are in 'packed position' format - left bits x, right bits y.
-function Tile.setTileOverlays(_block: any, _positions: { number })
-	return notPorted("Vars.world")
+function Tile.setTileOverlays(block: any, positions: { number })
+	if positions == nil or not (require :: any)("./blocks/environment/OverlayFloor").instanceOf(block) then
+		return
+	end
+	for _, pos in positions do
+		local tile = world():tile(pos)
+		if tile ~= nil then
+			tile:setOverlay(block)
+		end
+	end
 end
 
 -- Fills an area. x2/y2 are inclusive.
-function Tile.fillTileBlocks(_x: number, _y: number, _x2: number, _y2: number, _block: any, _team: any)
-	return notPorted("Vars.world")
+function Tile.fillTileBlocks(x: number, y: number, x2: number, y2: number, block: any, team: any)
+	for tx = x, x2 do
+		for ty = y, y2 do
+			local tile = world():tile(tx, ty)
+			if tile == nil then
+				return -- out of bounds; return instead of breaking since it's a rectangle
+			end
+			tile:setBlock(block, team, 0)
+		end
+	end
 end
 
 -- Fills an area. x2/y2 are inclusive.
-function Tile.fillTileFloors(_x: number, _y: number, _x2: number, _y2: number, _block: any)
-	return notPorted("Vars.world")
+function Tile.fillTileFloors(x: number, y: number, x2: number, y2: number, block: any)
+	if not (require :: any)("./blocks/environment/Floor").instanceOf(block) then
+		return
+	end
+	for tx = x, x2 do
+		for ty = y, y2 do
+			local tile = world():tile(tx, ty)
+			if tile == nil then
+				return -- out of bounds; return instead of breaking since it's a rectangle
+			end
+			tile:setFloor(block)
+		end
+	end
 end
 
 -- Fills an area. x2/y2 are inclusive.
-function Tile.fillTileOverlays(_x: number, _y: number, _x2: number, _y2: number, _block: any)
-	return notPorted("Vars.world")
+function Tile.fillTileOverlays(x: number, y: number, x2: number, y2: number, block: any)
+	if not (require :: any)("./blocks/environment/OverlayFloor").instanceOf(block) then
+		return
+	end
+	for tx = x, x2 do
+		for ty = y, y2 do
+			local tile = world():tile(tx, ty)
+			if tile == nil then
+				return -- out of bounds; return instead of breaking since it's a rectangle
+			end
+			tile:setOverlay(block)
+		end
+	end
 end
 
-function Tile.removeTile(_tile: any)
-	return notPorted("Vars.world")
+function Tile.removeTile(tile: any)
+	tile:remove()
 end
 
-function Tile.setTile(_tile: any, _block: any, _team: any, _rotation: number)
-	return notPorted("Vars.world")
+function Tile.setTile(tile: any, block: any, team: any, rotation: number)
+	if tile == nil then
+		return
+	end
+	tile:setBlock(block, team, rotation)
 end
 
-function Tile.setTeams(_positions: { number }, _team: any)
-	return notPorted("Building")
+function Tile.setTeams(positions: { number }, team: any)
+	if positions == nil then
+		return
+	end
+
+	staleGraphs:clear()
+	tileSet:clear()
+
+	for _, pos in positions do
+		local build = world():build(pos)
+		if build ~= nil then
+			local power = build.power
+			if power ~= nil then
+				staleGraphs:add(power.graph:getID())
+
+				for i = 0, power.links.size - 1 do
+					local other = world():build(power.links:get(i))
+					if other ~= nil and other.power ~= nil then
+						tileSet:add(other)
+						staleGraphs:add(other.power.graph:getID())
+					end
+				end
+			end
+			build:changeTeam(team, false)
+		end
+	end
+
+	for _, external in tileSet.items do
+		Tile.reflowPower(team, external)
+	end
+
+	-- update power graphs in a second pass
+	for _, pos in positions do
+		Tile.reflowPower(team, world():build(pos))
+	end
 end
 
-function Tile.reflowPower(_team: any, _build: any)
-	return notPorted("Building")
+function Tile.reflowPower(team: any, build: any)
+	if build ~= nil and build.power ~= nil and staleGraphs:contains(build.power.graph:getID()) then
+		local links = build.power.links
+		local i = 0
+		while i < links.size do
+			local other = world():build(links:get(i))
+
+			-- only reflow links that were connected to the old power graph; ones that have a new one were already
+			-- covered.
+			if
+				other ~= nil
+				and other.team ~= team
+				and other.power ~= nil
+				and staleGraphs:contains(other.power.graph:getID())
+			then
+				links:removeIndex(i)
+				other.power.links:removeValue(build:pos())
+
+				newGraph():reflow(other)
+			else
+				i += 1
+			end
+		end
+		newGraph():reflow(build)
+
+		build:updatePowerGraph()
+	end
 end
 
-function Tile.buildDestroyed(_build: any)
-	return notPorted("Building")
+function Tile.buildDestroyed(build: any)
+	if build == nil then
+		return
+	end
+	build:killed()
 end
 
-function Tile.buildHealthUpdate(_buildings: any)
-	return notPorted("Vars.world")
+-- buildings holds pairs: a packed position, then the health's float bits.
+function Tile.buildHealthUpdate(buildings: any)
+	for i = 0, buildings.size - 1, 2 do
+		local health = Num.intBitsToFloat(buildings:get(i + 1))
+		local build = world():build(buildings:get(i))
+		if build ~= nil and build.health ~= health then
+			build.health = health
+			local indexer = vars().indexer
+			if indexer ~= nil then
+				indexer:notifyHealthChanged(build)
+			end
+		end
+	end
 end
 
 return Tile

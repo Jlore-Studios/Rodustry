@@ -1,0 +1,57 @@
+{"scenario": "sandbox-power", "samples": [
+{"tick": 0, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getPowerNeeded()": 0.0, "power.graph.getPowerProduced()": 0.0},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 20, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 1.0, "power.graph.getBatteryStored()": 4000.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.0, "power.graph.getBatteryStored()": 4000.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 0.0},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 40, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.links": [], "power.graph.getSatisfaction()": 1.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.0, "power.graph.getBatteryStored()": 4000.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 0.0},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 60, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.links": [], "power.graph.getSatisfaction()": 1.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.1754944E-35, "power": 1.1754944E-35, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 0.0},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 80, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.links": [], "power.graph.getSatisfaction()": 1.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 0.0},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 100, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 4.8978935E-35, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 4.8978935E-35, "power": 4.8978935E-35, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 16666.666},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 120, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 4.8978935E-35, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 4.8978935E-35, "power": 4.8978935E-35, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 16666.666},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 140, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 37.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 4.8978935E-35, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 4.8978935E-35, "power": 4.8978935E-35, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 16666.666},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 160, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 37.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 4.8978935E-35, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 4.8978935E-35, "power": 4.8978935E-35, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 16666.666},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 180, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 37.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 4.8978935E-35, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 4.8978935E-35, "power": 4.8978935E-35, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 16666.666},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"},
+{"tick": 200, "builds": [
+  {"at": "6,6", "block": "power-source", "team": "sharded", "rotation": 0, "health": 37.0, "efficiency": 0.0, "power": 0.0, "power.links": [655366], "power.graph.getSatisfaction()": 4.8978935E-35, "power.graph.getBatteryStored()": 0.0},
+  {"at": "10,6", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getBatteryStored()": 0.0},
+  {"at": "14,6", "block": "power-void", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 4.8978935E-35, "power": 4.8978935E-35, "power.graph.getPowerNeeded()": 3.4028235E38, "power.graph.getPowerProduced()": 16666.666},
+  {"at": "12,9", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "rand": "b456bcfc34c2cb2c,7d6e4ac38b2b1be2"}
+]}

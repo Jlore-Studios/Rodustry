@@ -1874,7 +1874,7 @@ end
 -- each malformed sequence replaced by one U+FFFD, over as many bytes as Java's decoder takes for it.
 local REPLACEMENT = 0xfffd
 
-local function decodeUtf8(bytes: buffer): { number }
+local function fromBytes(bytes: buffer): { number }
 	local units: { number } = {}
 	local n = buffer.len(bytes)
 	local sp = 0
@@ -1976,7 +1976,7 @@ local function decodeUtf8(bytes: buffer): { number }
 	return units
 end
 
-Jval.decodeUtf8 = decodeUtf8
+Jval.fromBytes = fromBytes
 
 -- read(text): reads a Hjson value from the given string (Java's read(String), and read(Reader) on the Reader's
 -- text). read(bytes): from a buffer of UTF-8 (Java's read(byte[])).
@@ -1987,7 +1987,7 @@ function Jval.read(input: string | buffer): Jval
 		end
 		return Hparser.new(toUnits(input)):parse()
 	end
-	return Hparser.new(decodeUtf8(input)):parse()
+	return Hparser.new(fromBytes(input)):parse()
 end
 
 ------------------------------------------------------------------------------------------------------------------------

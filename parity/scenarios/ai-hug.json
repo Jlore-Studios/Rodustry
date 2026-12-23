@@ -1,0 +1,22 @@
+{
+  "about": "A crab that hugs the walls on its way, goes round one, and circles what it attacks.",
+  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
+  "map": {"width": 40, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 5, "y": 12},
+    {"block": "titanium-wall", "x": 18, "y": 8, "y2": 16}
+  ],
+  "units": [
+    {"type": "latum", "x": 30, "y": 12, "team": "crux", "rotation": 180, "ai": "HugAI"},
+    {"type": "renale", "x": 28, "y": 18, "team": "crux", "rotation": 180, "ai": "HugAI"},
+    {"type": "mace", "x": 14, "y": 18}
+  ],
+  "ticks": 600,
+  "sample": 60,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "latum": ["controller().target", "vel.x", "vel.y"],
+    "renale": ["controller().target", "vel.x", "vel.y"]
+  }
+}

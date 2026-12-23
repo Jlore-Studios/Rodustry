@@ -1,0 +1,27 @@
+{
+  "about": "A force projector that grows its shield, takes shells until it breaks, cools with water beside it, and comes back.",
+  "pending": "the world's tiles and buildings (world), blocks (defense), power (power), damage and bullets (bullets), units (units, ai)",
+  "map": {"width": 40, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "force-projector", "x": 10, "y": 10, "items": {"phase-fabric": 2}, "health": 20000},
+    {"block": "power-source", "x": 10, "y": 12, "health": 20000},
+    {"block": "copper-wall", "x": 14, "y": 10}
+  ],
+  "units": [
+    {"type": "fortress", "x": 28, "y": 10, "team": "crux", "rotation": 180},
+    {"type": "scepter", "x": 30, "y": 13, "team": "crux", "rotation": 180}
+  ],
+  "actions": [
+    {"tick": 260, "do": "place", "block": "liquid-source", "x": 10, "y": 8, "config": {"liquid": "water"}},
+    {"tick": 300, "do": "killUnit", "unit": 0},
+    {"tick": 300, "do": "killUnit", "unit": 1},
+    {"tick": 420, "do": "build", "x": 10, "y": 10, "set": {"buildup": 20}}
+  ],
+  "ticks": 720,
+  "sample": 40,
+  "metrics": ["builds", "bulletList", "rand"],
+  "probe": {
+    "force-projector": ["broken", "buildup", "radscl", "hit", "warmup", "phaseHeat", "realRadius()"]
+  }
+}

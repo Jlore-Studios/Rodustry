@@ -1,0 +1,24 @@
+{
+  "about": "A spectre and a foreshadow: one that fills the air, and one that shoots the toughest unit in reach.",
+  "pending": "the world's tiles and buildings (world), turrets (defense), damage and bullets (bullets), units (units, ai), power (power)",
+  "map": {"width": 48, "height": 28, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "spectre", "x": 7, "y": 8, "ammo": {"thorium": 8}},
+    {"block": "foreshadow", "x": 7, "y": 18, "ammo": {"surge-alloy": 45}},
+    {"block": "power-source", "x": 7, "y": 21}
+  ],
+  "units": [
+    {"type": "dagger", "x": 26, "y": 8, "team": "crux", "rotation": 180, "health": 3000},
+    {"type": "fortress", "x": 34, "y": 18, "team": "crux", "rotation": 180, "health": 4000},
+    {"type": "dagger", "x": 30, "y": 20, "team": "crux", "rotation": 180}
+  ],
+  "ticks": 300,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "rand"],
+  "probe": {
+    "spectre": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "foreshadow": ["totalAmmo", "rotation", "reloadCounter", "heat", "curRecoil", "shootWarmup", "totalShots", "barrelCounter", "target"],
+    "bullet": ["vel.x", "vel.y", "lifetime", "time"]
+  }
+}

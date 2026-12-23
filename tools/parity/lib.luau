@@ -1,26 +1,47 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The Luau side of the parity harness (docs/PLAN.md, M2; parity/README.md): runs a scenario in the port and compares
--- its digest with the one real Mindustry wrote (tools/parity/ParityRun.java). Pure, so tests/Parity.spec.luau runs it.
+-- its digest with the one real Mindustry wrote (tools/parity/ParityRun.java, whose steps this follows one for one).
+-- It reads no file but to see whether a module another lane is porting is there, so a spec can run it.
 --
--- The port runs a scenario the way ParityRun does: once, the launch (Vars.init() and one Logic); then for each
--- scenario logic.reset(), game time 0, a delta of 1, the scenario's rules, the map, logic.play(), and `ticks` updates,
--- with a digest at tick 0 and every `sample` ticks. A scenario that needs something the port doesn't have yet (a
--- metric, a rule, a map feature) is an error naming it, never a silent pass.
+-- A scenario that needs something the port doesn't have yet errors, and never passes silently. One another lane is
+-- still porting says so ("pending" in its file), and judge() holds it to that: it must still fail, so a pending mark
+-- can't outlive its reason.
+local fs = require("@lune/fs")
+local ContentType = require("../../src/core/ctype/ContentType")
+local Host = require("../../src/api/Host")
 local Logic = require("../../src/core/core/Logic")
+local Mathf = require("../../src/core/arc/math/Mathf")
+local Num = require("../../src/core/java/Num")
+local Point2 = require("../../src/core/arc/math/geom/Point2")
+local Pools = require("../../src/core/arc/util/pooling/Pools")
 local Rules = require("../../src/core/game/Rules")
+local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
+local World = require("../../src/core/core/World")
+local digest = require("./digest")
 
 local lib = {}
 
+local NULL = digest.NULL
+
+export type Object = { [string]: any }
+
 export type Scenario = {
 	about: string?,
-	map: { width: number, height: number, floor: string },
-	rules: { [string]: any }?,
+	pending: string?,
+	map: { width: number, height: number, floor: string, tiles: { Object }? },
+	rules: Object?,
+	seed: number?,
+	blocks: { Object }?,
+	cores: { Object }?,
+	units: { Object }?,
+	actions: { Object }?,
 	ticks: number,
 	sample: number,
 	metrics: { string },
+	probe: digest.Probes?,
 	tolerances: { [string]: Tolerance }?,
 }
 
@@ -30,49 +51,92 @@ export type Sample = { [string]: any }
 
 export type Digest = { scenario: string, samples: { Sample } }
 
--- What each metric reads in the port. ParityRun.METRICS has the same names; one the port can't read yet is listed
--- in NOT_YET with what it waits for.
-local METRICS: { [string]: () -> any } = {
-	wave = function()
-		return Vars.state.wave
-	end,
-	wavetime = function()
-		return Vars.state.wavetime
-	end,
-	enemies = function()
-		return Vars.state.enemies
-	end,
-	updateId = function()
-		return Vars.state.updateId
-	end,
-	gameOver = function()
-		return Vars.state.gameOver
-	end,
-	time = function()
-		return Time.time
-	end,
+local KEYS = {
+	about = true,
+	pending = true,
+	map = true,
+	rules = true,
+	seed = true,
+	blocks = true,
+	cores = true,
+	units = true,
+	actions = true,
+	ticks = true,
+	sample = true,
+	metrics = true,
+	probe = true,
+	tolerances = true,
 }
+local MAP_KEYS = { width = true, height = true, floor = true, tiles = true }
 
-local NOT_YET: { [string]: string } = {
-	units = "the entity groups (M9)",
-	buildings = "the entity groups (M4)",
-	bullets = "the entity groups (M8)",
+local function allow(text: string): { [string]: boolean }
+	local out = {}
+	for word in string.gmatch(text, "%w+") do
+		out[word] = true
+	end
+	return out
+end
+
+local CONTENTS = "items liquids ammo power health set"
+local ORDERS = "health shield items status payload plans mine ai command stance moveTo attack set"
+-- What each kind of record may hold: a key nothing reads is a mistake in the scenario.
+local RECORD_KEYS = {
+	tiles = allow("x y x2 y2 floor overlay block"),
+	blocks = allow("block x y x2 y2 rotation team config " .. CONTENTS),
+	cores = allow("team items"),
+	units = allow("type team x y rotation " .. ORDERS),
 }
-
-local MAP_KEYS = { width = true, height = true, floor = true }
+local ACTION_KEYS: { [string]: { [string]: boolean } } = {
+	place = allow("block x y x2 y2 rotation team config " .. CONTENTS),
+	remove = allow("x y x2 y2"),
+	tile = allow("x y x2 y2 floor overlay block"),
+	config = allow("x y config"),
+	build = allow("x y " .. CONTENTS),
+	damage = allow("x y amount"),
+	kill = allow("x y"),
+	rotate = allow("x y rotation"),
+	spawn = allow("type team x y rotation " .. ORDERS),
+	unit = allow("unit " .. ORDERS),
+	damageUnit = allow("unit amount"),
+	killUnit = allow("unit"),
+	rules = allow("rules"),
+	runWave = {},
+	bullet = allow("bullet team x y rotation"),
+	areaDamage = allow("team x y radius amount complete"),
+	lightning = allow("team x y amount rotation length"),
+	explosion = allow("x y flammability explosiveness power radius"),
+	fire = allow("x y"),
+	puddle = allow("x y liquid amount"),
+	weather = allow("weather intensity duration"),
+}
 
 local logic: Logic.Logic? = nil
+-- The content the last launch made: another user of the port in this process may have replaced it since.
+local launched: any = nil
+-- The harness's own world. It is Vars.world only while a scenario runs: other users of the port in this process, the
+-- specs, start without one.
+local ownWorld: any = nil
 
--- ParityRun.launch(): once per process.
+-- ParityRun.launch(): Mindustry's own start, once per process.
 local function launch(): Logic.Logic
-	if logic == nil then
+	if logic == nil or Vars.content ~= launched then
 		Vars.init()
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		ownWorld = World.new()
+		launched = Vars.content
 		logic = Logic.new()
 	end
 	return logic :: Logic.Logic
 end
 
--- Checks that the port can run `scenario`; errors naming the first thing it can't.
+-- Whether a scenario has anything for a world to hold: a plain floor has no tiles the ported loop reads yet.
+-- Not yet ported: World.beginMapLoad and Tile.setFloor (M4). Every scenario loads its map once they are.
+local function needsWorld(scenario: Scenario): boolean
+	return scenario.map.tiles ~= nil or scenario.blocks ~= nil or scenario.units ~= nil or scenario.actions ~= nil
+end
+
+-- Checks a scenario's shape; errors naming the first thing wrong.
 function lib.validate(name: string, scenario: Scenario)
 	if type(scenario.map) ~= "table" or type(scenario.ticks) ~= "number" or type(scenario.sample) ~= "number" then
 		error(`{name}: needs map, ticks and sample`, 0)
@@ -80,67 +144,606 @@ function lib.validate(name: string, scenario: Scenario)
 	if scenario.ticks <= 0 or scenario.sample <= 0 then
 		error(`{name}: ticks and sample must be positive`, 0)
 	end
-	for key in scenario.map do
-		if not MAP_KEYS[key] then
-			error(`{name}: the map's "{key}" is not supported yet: the port has no world (M4)`, 0)
+	for key in scenario :: any do
+		if not KEYS[key] then
+			error(`{name}: unknown key "{key}"`, 0)
 		end
+	end
+	for key in scenario.map :: any do
+		if not MAP_KEYS[key] then
+			error(`{name}: unknown map key "{key}"`, 0)
+		end
+	end
+	local function check(what: string, record: Object, allowed: { [string]: boolean })
+		for key in record do
+			if not allowed[key] then
+				error(`{name}: unknown key "{key}" in {what}`, 0)
+			end
+		end
+	end
+	for _, tile in scenario.map.tiles or {} do
+		check("a tile", tile, RECORD_KEYS.tiles)
+	end
+	for _, list in { "blocks", "cores", "units" } do
+		for _, record in (scenario :: any)[list] or {} do
+			check(list, record, RECORD_KEYS[list])
+		end
+	end
+	for _, action in scenario.actions or {} do
+		local allowed = ACTION_KEYS[action["do"]]
+		if allowed == nil then
+			error(`{name}: no action "{action["do"]}"`, 0)
+		end
+		local rest = table.clone(action)
+		rest.tick, rest["do"] = nil, nil
+		check(`a "{action["do"]}" action`, rest, allowed)
 	end
 	for _, metric in scenario.metrics do
-		if NOT_YET[metric] then
-			error(`{name}: metric "{metric}" needs {NOT_YET[metric]}`, 0)
-		elseif not METRICS[metric] then
+		if not digest.METRICS[metric] then
 			error(`{name}: unknown metric "{metric}"`, 0)
-		end
-	end
-	local defaults = Rules.new() :: any
-	for key, value in scenario.rules or {} do
-		if defaults[key] == nil then
-			error(`{name}: rule "{key}" is not ported yet (src/core/game/Rules.luau)`, 0)
-		elseif type(defaults[key]) ~= type(value) then
-			error(`{name}: rule "{key}" is a {type(defaults[key])}, not a {type(value)}`, 0)
 		end
 	end
 end
 
-local function sample(tick: number, metrics: { string }): Sample
-	local out: Sample = { tick = tick }
-	for _, metric in metrics do
-		out[metric] = METRICS[metric]()
+--#region values
+
+local function named(kind: any, what: string, name: string): any
+	local found = Vars.content:getByName(kind, name)
+	if found == nil then
+		error(`no {what} {name}`, 0)
 	end
-	return out
+	return found
+end
+
+local function blockOf(name: string): any
+	return named(ContentType.block, "block", name)
+end
+
+local function item(name: string): any
+	return named(ContentType.item, "item", name)
+end
+
+local function teamOf(name: string?): any
+	for _, team in Team.all do
+		if team.name == (name or "sharded") then
+			return team
+		end
+	end
+	return error(`no team {name}`, 0)
+end
+
+local function tileAt(x: number, y: number): any
+	local tile = Vars.world:tile(x, y)
+	if tile == nil then
+		error(`no tile at {x},{y}`, 0)
+	end
+	return tile
+end
+
+local function buildAt(a: Object): any
+	local build = tileAt(a.x or 0, a.y or 0).build
+	if build == nil then
+		error(`no building at {a.x},{a.y}`, 0)
+	end
+	return build
+end
+
+-- Java's asFloat() or asInt(), as the number asks: a float field takes the nearest 32-bit float, and an int past 2^24
+-- (SpawnGroup.never) stays whole.
+local function number(v: number): number
+	return if v % 1 == 0 then v else Num.f32(v)
+end
+
+-- ParityRun.value(): a config or a field's value.
+local VALUES: { [string]: (any) -> any } = {
+	item = item,
+	block = blockOf,
+	team = teamOf,
+	float = Num.f32,
+	liquid = function(v)
+		return named(ContentType.liquid, "liquid", v)
+	end,
+	unit = function(v)
+		return named(ContentType.unit, "unit type", v)
+	end,
+	command = function(v)
+		return named(ContentType.unitCommand, "unit command", v)
+	end,
+	planet = function(v)
+		return named(ContentType.planet, "planet", v)
+	end,
+	code = function(v)
+		local Seq = require("../../src/core/arc/struct/Seq")
+		return (require :: any)("../../src/core/world/blocks/logic/LogicBlock").compress(v, Seq.new())
+	end,
+	build = function(v)
+		return tileAt(v[1], v[2]).build
+	end,
+	point = function(v)
+		return Point2.new(v[1], v[2])
+	end,
+	pos = function(v)
+		return Point2.pack(v[1], v[2])
+	end,
+	ints = function(v)
+		return table.clone(v)
+	end,
+	-- The port's byte[] is a buffer (Block.BYTE_ARRAY).
+	bytes = function(v)
+		local bytes = buffer.create(#v)
+		for i, byte in v do
+			buffer.writei8(bytes, i - 1, byte)
+		end
+		return bytes
+	end,
+	points = function(v)
+		local points = {}
+		for _, p in v do
+			table.insert(points, Point2.new(p[1], p[2]))
+		end
+		return points
+	end,
+}
+
+local function value(v: any): any
+	if v == NULL then
+		return nil
+	elseif type(v) == "number" then
+		return number(v)
+	elseif type(v) ~= "table" then
+		return v
+	end
+	local kind, inner = next(v)
+	local read = VALUES[kind]
+	if read == nil then
+		error(`unknown kind of value "{kind}"`, 0)
+	end
+	return read(inner)
+end
+
+--#endregion
+--#region rules and fields
+
+local function setFields(target: any, what: string, values: Object?, skip: string?)
+	for key, v in values or {} do
+		if key == skip then
+			continue
+		end
+		-- An object's field may be null, which Luau can't tell from one the port lacks. A plain one never is.
+		if type(v) ~= "table" and target[key] == nil then
+			error(`{what} "{key}" is not ported yet`, 0)
+		elseif type(v) ~= "table" and type(target[key]) ~= type(v) then
+			error(`{what} "{key}" is a {type(target[key])}, not a {type(v)}`, 0)
+		end
+		target[key] = value(v)
+	end
+end
+
+local function setRules(rules: any, values: Object?)
+	for key, v in values or {} do
+		if key == "teams" then
+			for team, fields in v do
+				setFields(rules.teams:get(teamOf(team)), "team rule", fields)
+			end
+		elseif key == "spawns" then
+			local Seq = require("../../src/core/arc/struct/Seq")
+			local SpawnGroup = (require :: any)("../../src/core/game/SpawnGroup")
+			rules.spawns = Seq.new()
+			for _, s in v do
+				local group = SpawnGroup.new(named(ContentType.unit, "unit type", s.type))
+				setFields(group, "SpawnGroup field", s, "type")
+				rules.spawns:add(group)
+			end
+		elseif key == "loadout" then
+			local ItemStack = require("../../src/core/type/ItemStack")
+			local Seq = require("../../src/core/arc/struct/Seq")
+			rules.loadout = Seq.new()
+			for name, amount in v do
+				rules.loadout:add(ItemStack.new(item(name), amount))
+			end
+		else
+			setFields(rules, "rule", { [key] = v })
+		end
+	end
+end
+
+--#endregion
+--#region the world
+
+-- The scenario's units, in the order it made them, which "unit" in an action counts from 0.
+local placed: { any } = {}
+
+-- Calls `place` for each origin of a placement: "x" and "y", or every step from there to "x2" and "y2".
+local function eachPlace(p: Object, place: (number, number) -> ())
+	local x, y = p.x or 0, p.y or 0
+	local step = if p.block ~= nil and p.block ~= "air" then blockOf(p.block).size else 1
+	for ty = y, p.y2 or y, step do
+		for tx = x, p.x2 or x, step do
+			place(tx, ty)
+		end
+	end
+end
+
+local function put(b: Object, x: number, y: number)
+	tileAt(x, y):setBlock(blockOf(b.block), teamOf(b.team), b.rotation or 0)
+end
+
+local function addItems(build: any, items: Object?)
+	-- By item id: JSON's order is lost, and Java's is the file's, so a scenario that depends on it isn't one.
+	for _, it in Vars.content:items() do
+		local amount = items and items[it.name]
+		if amount then
+			build.items:add(it, amount)
+		end
+	end
+end
+
+local function contents(build: any, b: Object)
+	addItems(build, b.items)
+	for _, liquid in Vars.content:liquids() do
+		local amount = b.liquids and b.liquids[liquid.name]
+		if amount then
+			build.liquids:add(liquid, number(amount))
+		end
+	end
+	for _, it in Vars.content:items() do
+		for _ = 1, b.ammo and b.ammo[it.name] or 0 do
+			build:handleItem(build, it)
+		end
+	end
+	if b.power then
+		build.power.status = number(b.power)
+	end
+	if b.health then
+		build.health = number(b.health)
+	end
+	setFields(build, "building field", b.set)
+end
+
+-- The rest of a placement: its config, then what it holds, then fields set outright.
+local function fill(b: Object, x: number, y: number)
+	local build = tileAt(x, y).build
+	if b.config ~= nil then
+		build:configured(nil, value(b.config))
+	end
+	contents(build, b)
+end
+
+-- A tile's floor, overlay and block, of no team.
+local function setTile(t: Object)
+	eachPlace(t, function(x, y)
+		local tile = tileAt(x, y)
+		if t.floor then
+			tile:setFloor(blockOf(t.floor))
+		end
+		if t.overlay then
+			tile:setOverlay(blockOf(t.overlay))
+		end
+		if t.block then
+			tile:setBlock(blockOf(t.block))
+		end
+	end)
+end
+
+local function loadMap(scenario: Scenario)
+	local map, world = scenario.map, Vars.world
+	local tiles = world:resize(map.width, map.height)
+	world:beginMapLoad()
+	tiles:fill()
+	local floor = blockOf(map.floor)
+	for _, tile in tiles :: any do
+		tile:setFloor(floor)
+	end
+	for _, t in map.tiles or {} do
+		setTile(t)
+	end
+	for _, b in scenario.blocks or {} do
+		eachPlace(b, function(x, y)
+			put(b, x, y)
+		end)
+	end
+	world:endMapLoad()
+end
+
+--#endregion
+--#region units and actions
+
+local function world(tiles: number?): number
+	return Num.f32((tiles or 0) * Vars.tilesize)
+end
+
+-- What a unit is given or told: at its spawn, or later by the "unit" action.
+local function order(unit: any, u: Object)
+	if u.health then
+		unit.health = number(u.health)
+	end
+	if u.shield then
+		unit.shield = number(u.shield)
+	end
+	for name, amount in u.items or {} do
+		unit:addItem(item(name), amount)
+	end
+	for _, effect in Vars.content:statusEffects() do
+		local duration = u.status and u.status[effect.name]
+		if duration then
+			unit:apply(effect, number(duration))
+		end
+	end
+	for _, p in u.payload or {} do
+		local v = value(p)
+		if v:getContentType() == ContentType.unit then
+			unit:pickup(v:create(unit.team))
+		else
+			local BuildPayload = require("../../src/core/world/blocks/payloads/BuildPayload") :: any
+			unit:addPayload(BuildPayload.new(v, unit.team))
+		end
+	end
+	for _, p in u.plans or {} do
+		local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+		local plan = if p.breaking
+			then BuildPlan.new(p.x, p.y)
+			else BuildPlan.new(p.x, p.y, p.rotation or 0, blockOf(p.block))
+		if p.config ~= nil then
+			plan.config = value(p.config)
+		end
+		unit:addBuild(plan)
+	end
+	if u.mine then
+		unit.mineTile = tileAt(u.mine[1], u.mine[2])
+	end
+	if u.ai then
+		unit:controller((require :: any)(`../../src/core/ai/types/{u.ai}`).new())
+	end
+	if u.command or u.stance or u.moveTo or u.attack then
+		local ai = unit:controller()
+		if u.command then
+			ai:command(named(ContentType.unitCommand, "unit command", u.command))
+		end
+		for _, name in u.stance or {} do
+			ai:setStance(named(ContentType.unitStance, "unit stance", name))
+		end
+		if u.moveTo then
+			local Vec2 = require("../../src/core/arc/math/geom/Vec2")
+			ai:commandPosition(Vec2.new(world(u.moveTo[1]), world(u.moveTo[2])))
+		end
+		if u.attack then
+			local target = value(u.attack)
+			ai:commandTarget(if type(target) == "number" then placed[target + 1] else target)
+		end
+	end
+	setFields(unit, "unit field", u.set)
+end
+
+local function spawnUnit(u: Object)
+	local type = named(ContentType.unit, "unit type", u.type)
+	local unit = type:spawn(teamOf(u.team), world(u.x), world(u.y), number(u.rotation or 0))
+	table.insert(placed, unit)
+	order(unit, u)
+end
+
+local function placedUnit(a: Object): any
+	local unit = placed[(a.unit or 0) + 1]
+	if unit == nil then
+		error(`no unit {a.unit}`, 0)
+	end
+	return unit
+end
+
+-- One of a scenario's "actions", by its "do", before its tick's update. ParityRun.act().
+local ACTIONS: { [string]: (a: Object) -> () } = {
+	place = function(a)
+		eachPlace(a, function(x, y)
+			put(a, x, y)
+		end)
+		eachPlace(a, function(x, y)
+			fill(a, x, y)
+		end)
+	end,
+	remove = function(a)
+		eachPlace(a, function(x, y)
+			tileAt(x, y):remove()
+		end)
+	end,
+	tile = setTile,
+	config = function(a)
+		buildAt(a):configured(nil, value(a.config))
+	end,
+	build = function(a)
+		contents(buildAt(a), a)
+	end,
+	damage = function(a)
+		buildAt(a):damage(number(a.amount or 0))
+	end,
+	kill = function(a)
+		buildAt(a):kill()
+	end,
+	rotate = function(a)
+		local build = buildAt(a)
+		build.rotation = a.rotation or 0
+		build:updateProximity()
+	end,
+	spawn = spawnUnit,
+	unit = function(a)
+		order(placedUnit(a), a)
+	end,
+	damageUnit = function(a)
+		placedUnit(a):damage(number(a.amount or 0))
+	end,
+	killUnit = function(a)
+		placedUnit(a):kill()
+	end,
+	rules = function(a)
+		setRules(Vars.state.rules, a.rules)
+	end,
+	runWave = function(_)
+		(logic :: any):runWave()
+	end,
+	bullet = function(a)
+		Vars.content
+			:getByID(ContentType.bullet, a.bullet or 0)
+			:create(nil, teamOf(a.team), world(a.x), world(a.y), number(a.rotation or 0))
+	end,
+	areaDamage = function(a)
+		local Damage = (require :: any)("../../src/core/entities/Damage")
+		local team = if a.team then teamOf(a.team) else nil
+		Damage.damage(team, world(a.x), world(a.y), world(a.radius), number(a.amount or 0), a.complete == true)
+	end,
+	lightning = function(a)
+		local Color = require("../../src/core/arc/graphics/Color")
+		local Lightning = (require :: any)("../../src/core/entities/Lightning")
+		Lightning.create(
+			teamOf(a.team),
+			Color.white,
+			number(a.amount or 0),
+			world(a.x),
+			world(a.y),
+			number(a.rotation or 0),
+			a.length or 10
+		)
+	end,
+	explosion = function(a)
+		local Damage = (require :: any)("../../src/core/entities/Damage")
+		Damage.dynamicExplosion(
+			world(a.x),
+			world(a.y),
+			number(a.flammability or 0),
+			number(a.explosiveness or 0),
+			number(a.power or 0),
+			world(a.radius),
+			true
+		)
+	end,
+	fire = function(a)
+		(require :: any)("../../src/core/entities/Fires").create(tileAt(a.x, a.y))
+	end,
+	puddle = function(a)
+		local Puddles = (require :: any)("../../src/core/entities/Puddles")
+		Puddles.deposit(tileAt(a.x, a.y), VALUES.liquid(a.liquid), number(a.amount or 0))
+	end,
+	weather = function(a)
+		named(ContentType.weather, "weather", a.weather):create(number(a.intensity or 1), number(a.duration or 600))
+	end,
+}
+
+--#endregion
+
+-- A line of `text` that says where it is in the port, without the path to this checkout.
+local function short(text: string): string
+	return (string.gsub(string.split(text, "\n")[1], "^.-/?(src/[%w_/]+%.?%w*:%d+)", "%1"))
+end
+
+-- A module of src/core, or nil until its lane's pull request is in.
+local function landed(path: string): any
+	return if fs.isFile(`src/core/{path}.luau`) then (require :: any)(`../../src/core/{path}`) else nil
+end
+
+-- ParityRun.runScenario(), step for step, in Vars.world.
+local function play(current: any, name: string, scenario: Scenario): Digest
+	current:reset()
+	-- Not yet ported: Groups.updatePooling() here, and entity ids from 0 (EntityGroup's lastId), with the entity groups.
+	Pools.clear()
+	-- Each scenario starts at game time 0, whatever ran before it, and an hour of clock after it.
+	Time.setInternalTime(0)
+	Time.setDeltaProvider(function()
+		return 60 * 60 * 60
+	end)
+	Time.updateGlobal()
+	Time.setDeltaProvider(function()
+		return 1
+	end)
+	Mathf.rand:setSeed(scenario.seed or 1)
+	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass.
+	local PathClock = landed("ai/PathClock")
+	if PathClock then
+		PathClock.maxSteps = -1
+	end
+	local Lightning = landed("entities/Lightning")
+	if Lightning then
+		assert(type(Lightning.lastSeed) == "number", "Lightning.lastSeed is a field of the module, for this to reset")
+		Lightning.lastSeed = 0
+	end
+	local GlobalVars = landed("logic/GlobalVars")
+	if GlobalVars then
+		GlobalVars.rand:setSeed(scenario.seed or 1)
+	end
+	table.clear(placed)
+
+	local rules = Rules.new()
+	setRules(rules, scenario.rules)
+	Vars.state.rules = rules
+
+	if needsWorld(scenario) then
+		loadMap(scenario)
+	end
+
+	for _, b in scenario.blocks or {} do
+		eachPlace(b, function(x, y)
+			fill(b, x, y)
+		end)
+	end
+
+	current:play()
+
+	for _, c in scenario.cores or {} do
+		local core: any = teamOf(c.team):core()
+		core.items:clear()
+		addItems(core, c.items)
+	end
+	for _, u in scenario.units or {} do
+		spawnUnit(u)
+	end
+
+	local actions: { [number]: { Object } } = {}
+	for _, a in scenario.actions or {} do
+		if not (a.tick and a.tick >= 1 and a.tick <= scenario.ticks) then
+			error(`an action at tick {a.tick}`, 0)
+		end
+		actions[a.tick] = actions[a.tick] or {}
+		table.insert(actions[a.tick], a)
+	end
+
+	local probes = scenario.probe or {}
+	local function sample(tick: number): Sample
+		local out: Sample = { tick = tick }
+		for _, metric in scenario.metrics do
+			out[metric] = digest.plain(nil)
+			out[metric] = digest.METRICS[metric](probes)
+		end
+		return out
+	end
+
+	local samples = { sample(0) }
+	for tick = 1, scenario.ticks do
+		for _, a in actions[tick] or {} do
+			local act = ACTIONS[a["do"]]
+			if act == nil then
+				error(`unknown action "{a["do"]}"`, 0)
+			end
+			act(a)
+		end
+		Host.frame(current)
+		if tick % scenario.sample == 0 then
+			table.insert(samples, sample(tick))
+		end
+	end
+	return { scenario = name, samples = samples }
 end
 
 -- Runs `scenario` in the port and returns its digest.
 function lib.run(name: string, scenario: Scenario): Digest
 	lib.validate(name, scenario)
 	local current = launch()
-
-	current:reset()
-	-- Each scenario starts at game time 0, whatever ran before it.
-	Time.setInternalTime(0)
-	Time.setDeltaProvider(function()
-		return 1
-	end)
-
-	local rules = Rules.new() :: any
-	for key, value in scenario.rules or {} do
-		rules[key] = value
+	local before = Vars.world
+	Vars.world = ownWorld
+	local ok, result = pcall(play, current, name, scenario)
+	Vars.world = before
+	if not ok then
+		error(result, 0)
 	end
-	Vars.state.rules = rules
-
-	-- Not yet ported: the world. A generated map of one floor has no tiles the ported loop reads.
-
-	current:play()
-
-	local samples = { sample(0, scenario.metrics) }
-	for tick = 1, scenario.ticks do
-		current:update()
-		if tick % scenario.sample == 0 then
-			table.insert(samples, sample(tick, scenario.metrics))
-		end
-	end
-	return { scenario = name, samples = samples }
+	return result :: any
 end
+
+--#region comparing
 
 local function within(java: number, luau: number, tolerance: Tolerance?): boolean
 	local abs = if tolerance and tolerance.abs then tolerance.abs else 0
@@ -148,8 +751,119 @@ local function within(java: number, luau: number, tolerance: Tolerance?): boolea
 	return math.abs(luau - java) <= abs + rel * math.abs(java)
 end
 
+local function show(v: any): string
+	if v == nil or v == NULL then
+		return "null"
+	elseif type(v) == "string" then
+		return `"{v}"`
+	elseif type(v) ~= "table" then
+		return tostring(v)
+	elseif #v > 0 then
+		local parts = {}
+		for i, x in v do
+			parts[i] = show(x)
+		end
+		return "[" .. table.concat(parts, ", ") .. "]"
+	end
+	local keys = {}
+	for key in v do
+		table.insert(keys, key)
+	end
+	table.sort(keys)
+	local parts = {}
+	for i, key in keys do
+		parts[i] = `{key}: {show(v[key])}`
+	end
+	return "{" .. table.concat(parts, ", ") .. "}"
+end
+lib.show = show
+
+local function isList(v: any): boolean
+	return type(v) == "table" and v ~= NULL and (#v > 0 or next(v) == nil)
+end
+
+-- Reports each difference between `java` and `luau`, two values of one form, to `problem`. `path` names the tolerance:
+-- "builds.health", without the places in lists; `where` is the path a person reads.
+local function differ(
+	java: any,
+	luau: any,
+	path: string,
+	where: string,
+	tolerance: (path: string) -> Tolerance?,
+	problem: (text: string) -> ()
+)
+	if java == nil then
+		java = NULL
+	end
+	if luau == nil then
+		luau = NULL
+	end
+	if type(java) == "number" and type(luau) == "number" then
+		if within(java, luau, tolerance(path)) then
+			return
+		end
+	elseif type(java) == "table" and type(luau) == "table" and java ~= NULL and luau ~= NULL then
+		if java.class ~= nil and luau.class ~= nil then
+			-- Two objects a digest has no form for: only that both are there.
+			return
+		end
+		if isList(java) and isList(luau) then
+			-- Records with a place ("at") are matched by it, so one missing building doesn't shift the rest.
+			if
+				(java[1] and type(java[1]) == "table" and java[1].at)
+				or (luau[1] and type(luau[1]) == "table" and luau[1].at)
+			then
+				local there = {}
+				for _, record in luau do
+					there[record.at] = record
+				end
+				for _, record in java do
+					if there[record.at] == nil then
+						problem(`{where} at {record.at}: {show(record)} in Java, not in Luau`)
+					else
+						differ(record, there[record.at], path, `{where} at {record.at}`, tolerance, problem)
+						there[record.at] = nil
+					end
+				end
+				for _, record in luau do
+					if there[record.at] ~= nil then
+						problem(`{where} at {record.at}: {show(record)} in Luau, not in Java`)
+					end
+				end
+				return
+			end
+			for i = 1, math.max(#java, #luau) do
+				differ(java[i], luau[i], path, `{where}[{i - 1}]`, tolerance, problem)
+			end
+			return
+		end
+		local keys = {}
+		for key in java do
+			keys[key] = true
+		end
+		for key in luau do
+			keys[key] = true
+		end
+		local sorted = {}
+		for key in keys do
+			table.insert(sorted, key)
+		end
+		table.sort(sorted, function(a, b)
+			return tostring(a) < tostring(b)
+		end)
+		for _, key in sorted do
+			differ(java[key], luau[key], `{path}.{key}`, `{where}.{key}`, tolerance, problem)
+		end
+		return
+	elseif java == luau then
+		return
+	end
+	problem(`{where} is {show(java)} in Java, {show(luau)} in Luau`)
+end
+
 -- The differences between Java's digest and the port's for `scenario`, at most `limit` (default 20). Empty when they
--- agree within the tolerances: `tolerances` from parity/tolerances.json, overridden by the scenario's own.
+-- agree within the tolerances: `tolerances` from parity/tolerances.json, overridden by the scenario's own. A metric's
+-- tolerance covers what is under it, unless that has its own: "builds" covers "builds.health".
 function lib.compare(
 	scenario: Scenario,
 	java: Digest,
@@ -164,6 +878,18 @@ function lib.compare(
 			table.insert(problems, text)
 		end
 	end
+	local own = scenario.tolerances or {}
+	local function tolerance(path: string): Tolerance?
+		local at: string? = path
+		while at do
+			local found = own[at] or tolerances[at]
+			if found then
+				return found
+			end
+			at = string.match(at, "^(.+)%.[^.]+$")
+		end
+		return nil
+	end
 
 	if #java.samples ~= #luau.samples then
 		problem(`Java has {#java.samples} samples, Luau {#luau.samples}`)
@@ -175,20 +901,46 @@ function lib.compare(
 			continue
 		end
 		for _, metric in scenario.metrics do
-			local jv, lv = j[metric], l[metric]
-			local tolerance = (scenario.tolerances and scenario.tolerances[metric]) or tolerances[metric]
-			local same
-			if type(jv) == "number" and type(lv) == "number" then
-				same = within(jv, lv, tolerance)
-			else
-				same = jv == lv
-			end
-			if not same then
-				problem(`tick {j.tick}: {metric} is {tostring(jv)} in Java, {tostring(lv)} in Luau`)
-			end
+			differ(j[metric], l[metric], metric, `tick {j.tick}: {metric}`, tolerance, problem)
+		end
+		if #problems >= max then
+			break
 		end
 	end
 	return problems
 end
+
+export type Verdict = {
+	-- "ok", "pending" (it still fails, as its file says it will), "stale" (its file says it fails, and it doesn't) or
+	-- "fail".
+	status: string,
+	problems: { string },
+}
+
+-- Runs `scenario` in the port and holds it to `java`, or to its own "pending".
+function lib.judge(name: string, scenario: Scenario, java: Digest?, tolerances: { [string]: Tolerance }): Verdict
+	if java == nil then
+		return { status = "fail", problems = { `no parity/expected/{name}.json: run sh tools/parity/run.sh {name}` } }
+	end
+	-- A misspelled scenario isn't one the port will ever run, so "pending" doesn't cover it.
+	local valid, why = pcall(lib.validate, name, scenario)
+	if not valid then
+		return { status = "fail", problems = { tostring(why) } }
+	end
+	local ok, result = pcall(lib.run, name, scenario)
+	local problems = if ok then lib.compare(scenario, java, result :: any, tolerances) else { short(tostring(result)) }
+	if scenario.pending ~= nil then
+		if #problems == 0 then
+			return {
+				status = "stale",
+				problems = { `it agrees with Java now: delete its "pending" (lune run tools/parity settle)` },
+			}
+		end
+		return { status = "pending", problems = problems }
+	end
+	return { status = if #problems == 0 then "ok" else "fail", problems = problems }
+end
+
+--#endregion
 
 return lib
