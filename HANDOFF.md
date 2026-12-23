@@ -2,7 +2,7 @@
 
 Where the port stands. Every session reads this first and updates it before it stops.
 
-**Since 2026-12-23, Part 1 runs in three lanes: read [docs/LANES.md](docs/LANES.md) first.** A lane keeps its notes in
+**Since 2026-12-23, Part 1 runs in parallel lanes: read [docs/LANES.md](docs/LANES.md) first.** A lane keeps its notes in
 `docs/lanes/`, not here.
 
 ## Done
