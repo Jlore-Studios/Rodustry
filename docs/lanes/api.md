@@ -156,6 +156,9 @@ CI splits the specs over four processes, and the split moves as specs are added,
      The sync is every twelfth tick, so there it is some 1.5 ms more. A client reads for 1 ms a second. Most players have
      the same, so a packet is made once for them and only its number differs: that halved what the deltas cost.
      `--!native` made a client's reading take 1.0 ms instead of 1.7.
+   - Proof: `tests/net/EntityDeltas.spec` (lost, late and doubled packets, wrong bytes, what both ends keep) and `Clients.spec`,
+     where a client that loses a fifth of its snapshots has the server's game. The whole suite: 650 specs, 4,736 tests.
+     17 faults put in by hand are caught, but for one that only leaves a loop later.
    - The first try named a version by its packet's number. By its snapshot's it is a byte, and packets can be shared.
    - I had written here that `server`'s place measures 40 KB a second. It measures 28 to 29, and 37.6 at most. 40 is the limit
      over which `roblox/server/Game` has the snapshots come less often.
