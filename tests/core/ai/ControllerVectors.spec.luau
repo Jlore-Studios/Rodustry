@@ -30,7 +30,6 @@ local Building = require("../../../src/core/entities/Building")
 local CargoAI = require("../../../src/core/ai/types/CargoAI")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local ConstructBlock = require("../../../src/core/world/blocks/ConstructBlock")
-local ControlPathfinder = require("../../../src/core/ai/ControlPathfinder")
 local CoreBlock = require("../../../src/core/world/blocks/storage/CoreBlock")
 local DefenderAI = require("../../../src/core/ai/types/DefenderAI")
 local EventType = require("../../../src/core/game/EventType")
@@ -72,6 +71,7 @@ local Teams = require("../../../src/core/game/Teams")
 local Tile = require("../../../src/core/world/Tile")
 local Time = require("../../../src/core/arc/util/Time")
 local UnitCommand = require("../../../src/core/ai/UnitCommand")
+local BuildPayload = require("../../../src/core/world/blocks/payloads/BuildPayload")
 local UnitPayload = require("../../../src/core/world/blocks/payloads/UnitPayload")
 local UnitStance = require("../../../src/core/ai/UnitStance")
 local Units = require("../../../src/core/entities/Units")
@@ -91,8 +91,12 @@ local LiquidModule = require("../../../src/core/world/modules/LiquidModule")
 local LiquidStack = require("../../../src/core/type/LiquidStack")
 local Liquids = require("../../../src/core/content/Liquids")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
-local UnitType = require("../../../src/core/type/UnitType")
-local ItemUnitStance = require("../../../src/core/ai/ItemUnitStance")
+local Administration = require("../../../src/core/net/Administration")
+local ValidateException = require("../../../src/core/net/ValidateException")
+local Net = require("../../../src/core/net/Net")
+local Obj = require("../../../src/core/java/Obj")
+local Settings = require("../../../src/core/arc/Settings")
+local Pools = require("../../../src/core/arc/util/pooling/Pools")
 local f32 = Num.f32
 local scratch = buffer.create(4)
 
@@ -109,7 +113,7 @@ end
 
 -- What a row is: its first value.
 local MOVE, MOVEAT, LOOK, CALL, UNIT, MOUNT, FIELDS, OTHER, DRAWS = 1, 2, 3, 4, 5, 6, 7, 8, 9
-local EVENT, EFFECT, REMOTE, STATE = 10, 11, 12, 13
+local EVENT, EFFECT, REMOTE, STATE, HOST = 10, 11, 12, 13, 14
 
 type Log = { hash: number, rows: number, kept: { [number]: { any } }, bad: string? }
 
@@ -552,6 +556,9 @@ function PlayerProbe.checkSpawn(self: any)
 end
 function PlayerProbe.bestCore(_self: any): any
 	return if pass % 3 == 0 then nil else builds[pass % 2 + 1]
+end
+function PlayerProbe.isLocal(self: any): boolean
+	return Vars.player == self
 end
 function PlayerProbe.coloredName(self: any): string
 	return `player {self.index}`
@@ -1089,7 +1096,7 @@ local function step(rand: any)
 	if unit.components.PayloadComp and one(9) then
 		if unit.payloads.size < 3 then
 			-- a building's payload, or a unit's
-			unit.payloads:add(if one(3) then {} else UnitPayload.new(units[2]))
+			unit.payloads:add(if one(3) then BuildPayload.new(builds[5]) else UnitPayload.new(units[2]))
 		end
 	end
 	for _, m in unit.mounts do
@@ -1915,6 +1922,12 @@ local function remote(rand: any, call: number, team: any)
 	ask.flag = rand:randomInt(1) == 0
 	ask.other = rand:randomInt(1) == 0
 	ask.pos = Vec2.new(ask.x, ask.y)
+	if (call == 20 or call == 21) and ask.flag and ask.player ~= nil then
+		ask.build = builds[6 * rand:randomInt(1) + rand:randomInt(1) + 1]
+		ask.player.of.stack.item = ask.item
+		ask.player.of.stack.amount = ask.amount
+		ask.player.x, ask.player.y = f32(ask.build.x + 20), ask.build.y
+	end
 	local player, build = ask.player, ask.build
 	if player ~= nil and build ~= nil and rand:randomInt(1) == 0 then
 		player.x, player.y = f32(build.x + 20), build.y
@@ -1922,6 +1935,16 @@ local function remote(rand: any, call: number, team: any)
 	end
 	if player ~= nil and ask.target ~= nil and rand:randomInt(1) == 0 then
 		ask.target:set(f32(player.of.x + rand:random(90)), player.of.y)
+	end
+	if (call == 23 or call == 24) and ask.flag and player ~= nil and player.of.components.PayloadComp then
+		player.of.payloads:clear()
+		player.of.pick = true
+		if ask.target ~= nil then
+			ask.target.elevation = 0
+		end
+		if build ~= nil and ask.other then
+			build.payloadNow = UnitPayload.new(units[3])
+		end
 	end
 	for _, u in units do
 		local ai = u.controller
@@ -2103,8 +2126,77 @@ local LISTENERS: { { any } } = {
 	},
 }
 
--- Runs one of the remote methods' cases, on a client that shows effects.
-local function runRemotes(case: any, ticks: number, dock: any): string?
+-- Java's Arrays.hashCode, or -1 for none.
+local function hashOf(values: { number }?): number
+	if values == nil then
+		return -1
+	end
+	local out = 1
+	for _, v in values do
+		out = Num.int32(out * 31 + v)
+	end
+	return out
+end
+
+-- The admins of a hosted game, who refuse some of what players do.
+local function hostAdmins(): any
+	local settings = Core.settings
+	Core.settings = Settings.new()
+	local admins: any = Administration.new()
+	Core.settings = settings
+	admins.actionFilters:clear()
+	admins:addActionFilter(function(a: any): boolean
+		row(
+			HOST,
+			1,
+			code(a.player),
+			a.type.ordinal,
+			code(a.tile),
+			a.rotation,
+			if a.config == nil then -1 else a.config,
+			code(a.item),
+			a.itemAmount,
+			code(a.unit),
+			if a.payload == nil
+				then -1
+				elseif UnitPayload.instanceOf(a.payload) then code(a.payload.unit)
+				else code(a.payload.build),
+			hashOf(a.plans),
+			hashOf(a.unitIDs),
+			code(a.unitCommand),
+			hashOf(a.buildingPositions),
+			if a.pingText == nil then -1 else JavaString.length(a.pingText),
+			bits(a.pingX),
+			bits(a.pingY)
+		)
+		return (pass + a.type.ordinal) % 3 ~= 0
+	end)
+	return admins
+end
+
+-- A limit that goes by the tick, not the clock.
+local hostRate = {
+	allow = function(_self: any, spacing: number, cap: number): boolean
+		row(HOST, 4, spacing, cap)
+		return pass % 4 ~= 0
+	end,
+}
+
+-- commandUnits, transferInventory, requestUnitPayload and requestBuildPayload, which do most
+local OFTEN = { 14, 21, 23, 24 }
+
+-- A remote player's connection.
+local function hostConnection(): any
+	return {
+		send = function(_self: any, packet: any, reliable: boolean)
+			assert.equal(packet.call, "tileConfig")
+			row(HOST, 2, code(packet.player), code(packet.build), code(packet.value), bits(reliable))
+		end,
+	}
+end
+
+-- Runs one of the remote methods' cases, on a client that shows effects, or as its host.
+local function runRemotes(case: any, ticks: number, dock: any, hosted: boolean): string?
 	local rand = Rand.new(case.seed)
 	startLog(case.log)
 	startClock()
@@ -2157,6 +2249,19 @@ local function runRemotes(case: any, ticks: number, dock: any): string?
 	end
 	(Groups :: any).player = Seq.new()
 	Vars.player = if rand:randomInt(3) == 0 then nil else players[1]
+	local quiet = Vars.net
+	if hosted then
+		Vars.net = Net.new()
+		Vars.net.serverField, Vars.net.activeField = true, true
+		Vars.state.rules.possessionAllowed = rand:randomInt(3) ~= 0
+		Vars.state.rules.itemDepositCooldown = rand:random(5)
+		for _, p in players do
+			p.itemDepositRate = hostRate
+		end
+		players[2].con = hostConnection()
+		-- a used action keeps some of its fields
+		Pools.get(Administration.PlayerAction, Administration.PlayerAction.new):clear()
+	end
 	Mathf.rand:setSeed(case.seed + 1)
 	groupUnits()
 	for i, u in units do
@@ -2183,8 +2288,15 @@ local function runRemotes(case: any, ticks: number, dock: any): string?
 				units[4].stack.item = Vars.content:item(rand:randomInt(6))
 				units[4].stack.amount = rand:randomInt(60)
 			end
-			local call = rand:randomInt(37)
-			remote(rand, call, team)
+			local call = if rand:randomInt(3) == 0 then pick(rand, OFTEN) else rand:randomInt(37)
+			local done, problem: any = pcall(remote, rand, call, team)
+			if not done then
+				if not hosted or getmetatable(problem) ~= ValidateException then
+					error(problem, 0)
+				end
+				local text = problem:getMessage()
+				row(HOST, 3, code(problem.player), #text, Obj.hashCode(text))
+			end
 			logState(dock)
 			if log.bad ~= nil then
 				bad = `tick {tick}, call {call}, {log.bad}`
@@ -2195,49 +2307,13 @@ local function runRemotes(case: any, ticks: number, dock: any): string?
 		bad = endLog(case.log)
 	end)
 	shard.unitType = alpha
+	Vars.net = quiet
 	for i, b in builds do
 		b.tile = real[i]
 	end
 	clearBuilds()
 	Time.clear()
 	return if ok then bad else tostring(err)
-end
-
--- UnitType's stances, which the units lane is porting.
-local function getUnitStances(self: any, unit: any, out: any)
-	local ai = unit.controller
-	if not CommandAI.instanceOf(ai) then
-		return
-	end
-	local current = ai:currentCommand()
-	if current == UnitCommand.mineCommand then
-		out:add(UnitStance.mineAuto)
-		for _, item in Vars.indexer:getAllPresentOres() do
-			if
-				unit:canMine(item)
-				and (
-					(self.mineFloor and Vars.indexer:hasOre(item)) or (self.mineWalls and Vars.indexer:hasWallOre(item))
-				)
-			then
-				local mining = ItemUnitStance.getByItem(item)
-				if mining ~= nil then
-					out:add(mining)
-				end
-			end
-		end
-	else
-		for _, able in self.stances do
-			if able:isCompatible(current) then
-				out:add(able)
-			end
-		end
-	end
-	out:addAll(current.extraStances)
-end
-local function allowStance(self: any, unit: any, asked: any): boolean
-	local out = Seq.new()
-	self:getUnitStances(unit, out)
-	return asked == UnitStance.stop or out:contains(asked)
 end
 
 -- Runs the cases with the game, and everything the AI waits for, replaced, and puts it all back.
@@ -2250,8 +2326,6 @@ local function withGame(body: () -> ())
 		{ CoreBlock, "CoreBuild", CoreProbe },
 		{ ConstructBlock, "ConstructBuild", ConstructProbe },
 		{ BaseTurret, "BaseTurretBuild", TurretProbe },
-		{ UnitType, "getUnitStances", getUnitStances },
-		{ UnitType, "allowStance", allowStance },
 	}
 	local before = {}
 	local wide, high = Pathfinder.wwidth, Pathfinder.wheight
@@ -2313,22 +2387,20 @@ local function withGame(body: () -> ())
 	end
 end
 
--- UnitType.init reads some fields off a unit's entity class, which has no Luau yet: the types get Java's.
-local function setTypes(types: { [string]: { [string]: any } })
+-- The types the cases draw from are Java's, in what UnitType.init reads off a unit's entity class.
+local function checkTypes(types: { [string]: { [string]: any } })
 	for name, fields in types do
 		local unitType = Vars.content:unit(name) :: any
 		for field, value in fields do
-			assert.truthy(unitType[field] ~= nil, field)
+			local ours = unitType[field]
 			if field == "commands" then
-				unitType.commands:clear()
-				for _, id in value do
-					unitType.commands:add(Vars.content:unitCommand(id))
+				ours = {}
+				for _, of in unitType.commands do
+					table.insert(ours, of.id)
 				end
-			else
-				unitType[field] = value
 			end
+			assert.equal(ours, value, `{name}.{field}`)
 		end
-		unitType.pathCost = ControlPathfinder.costTypes:get(unitType.pathCostId)
 	end
 end
 
@@ -2342,7 +2414,7 @@ return keep({}, {
 			local data = read("controllers")
 			assert.equal(data.size, size)
 			assert.truthy(#data.cases > 200)
-			setTypes(data.types)
+			checkTypes(data.types)
 			makeWorld(data.seed)
 			local wrong = {}
 			for _, case in data.cases do
@@ -2362,7 +2434,7 @@ return keep({}, {
 	["RtsAI gives a team's units the orders Java's gives"] = function()
 		withGame(function()
 			local shared = read("controllers")
-			setTypes(shared.types)
+			checkTypes(shared.types)
 			makeWorld(shared.seed)
 			local data = read("rts")
 			assert.equal(#data.cases, 40)
@@ -2374,10 +2446,10 @@ return keep({}, {
 
 	["a remote call does to units, buildings and players what Java's does"] = function()
 		withGame(function()
-			setTypes(read("controllers").types)
+			checkTypes(read("controllers").types)
 			makeWorld(read("controllers").seed)
 			local data = read("remotes")
-			assert.equal(#data.cases, 80)
+			assert.equal(#data.cases, 112)
 			local alpha = Vars.content:unit("alpha")
 			local dock: any = setmetatable(
 				{ coreUnitDock = true, flying = true, itemCapacity = 30 },
@@ -2389,7 +2461,8 @@ return keep({}, {
 				u.x, u.y, u.rotation, u.elevation = 0, 0, 0, 0
 				return u
 			end
-			local before = { Vars.headless, Vars.renderer, Vars.player, Core.camera }
+			local before = { Vars.headless, Vars.renderer, Vars.player, Core.camera, Vars.netServer }
+			Vars.netServer = { admins = hostAdmins() } :: any
 			Vars.headless = false
 			Vars.renderer = { enableEffects = true }
 			Core.camera = Camera.new()
@@ -2399,7 +2472,7 @@ return keep({}, {
 			end
 			local wrong = {}
 			for _, case in data.cases do
-				local bad = runRemotes(case, data.ticks, dock)
+				local bad = runRemotes(case, data.ticks, dock, case.seed - data.cases[1].seed >= 80)
 				if bad ~= nil then
 					table.insert(wrong, `{case.seed}: {bad}`)
 				end
@@ -2408,6 +2481,7 @@ return keep({}, {
 				Events.remove(listener[1], listener[2])
 			end
 			Vars.headless, Vars.renderer, Vars.player, Core.camera = before[1], before[2], before[3], before[4]
+			Vars.netServer = before[5]
 			assert.equal(
 				#wrong,
 				0,

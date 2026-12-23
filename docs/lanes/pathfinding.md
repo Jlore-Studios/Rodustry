@@ -1,6 +1,7 @@
 # Lane: pathfinding
 
-See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/VectorsPathfinding.java`.
+See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/VectorsPathfinding.java`, and the
+renderers' from `tools/extract/VectorsRenderers.java`.
 
 ## Done
 
@@ -17,19 +18,34 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
   `BlockIndexer` sorts a prebuild AI's plans, and `Vars.initWorld()` makes `controlPath` too.
 - Slice 5 (`lane/pathfinding-05-bases`, on slice 4 and merge train 1223-0420): `BaseRegistry`, held to how Java sorts all
   210 base parts, and `BaseBuilderAI`, held to Java's runs in six worlds, to thousands of tries at placing a part and to
-  the units its cores make. Both wait only for `Schematics`: until then `BaseRegistry.schematics` is nil and loading or
-  placing errors "not yet ported". `tests/baseparts.luau` puts a stand-in there that holds what Java read.
+  the units its cores make. Slice 7 finished both.
+- Slice 6 (`lane/pathfinding-06-renderers`, on slice 5 and `lane/view-06-blocks`): the coordinator gave this lane the
+  renderers, which draw as [view.md](view.md) says. `BlockRenderer`, `FloorRenderer` and `CacheLayer`'s shader layers,
+  with Arc's `FrameBuffer` and `CacheBatch`, held to every step of Java's in 104 frames of five worlds that change, and
+  to what is in each chunk. `Voronoi`, held to Java's to the bit.
+- Slice 7 (`lane/pathfinding-07-schematics`, on slice 6 and merge train 1223-0535): `BaseRegistry` and `BaseBuilderAI`
+  on the port's own `Schematics` and `UnitType.create`, with the game's own files of the base parts, each read as Java
+  reads it. The rest of `ItemUnitStance`. In `ai/`, only `ControlPathfinder`'s debug overlay is left of this lane's.
 
 ## Next
 
-1. A parity scenario with a wave walking to a core.
-2. The renderers in `graphics/` and `core/Renderer` (`lane/pathfinding-06-renderers`), which the coordinator gave this
-   lane. They draw as [view.md](view.md) says.
-3. Once `Schematics` is in: have `BaseRegistry` and `BaseBuilderAI` require it in place of `BaseRegistry.schematics`,
-   and give `Core.files` the files `basepartnames` and `baseparts/`. Then the rest of `ItemUnitStance`.
+1. The rest of the renderers, a slice or two: `EnvRenderers` and `ParticleRenderer`, `FogRenderer`, `MinimapRenderer`,
+   `MenuRenderer`, `LoadRenderer`, `OverlayRenderer`, `core/Renderer`.
+2. A parity scenario with a wave walking to a core.
 
 ## Decisions
 
+- **How the renderers are held to Java.** Upstream's own run, headless: Arc's `Gl` calls go through an interface, and
+  `VectorsRenderers.gl()` stands in for a driver, noting what is drawn into what. A chunk's contents are read back from
+  its mesh. The next renderers can use the same.
+- **Cached chunks.** A chunk's layer of the floor, or of cached blocks, is a draw list of its own, and the frame draws
+  it with a step `{ name = "list", list, disposed }`. `FloorRenderer`'s header has what a host needs to know, and
+  `FrameBuffer`'s the two steps that draw into a buffer.
+- **The environment's page.** Upstream draws an error in place of a floor sprite that isn't on the atlas's page for the
+  environment. `Texture.page` says which sprites are: `tools/sprites` marks them in `SpriteData` with an `@`.
+- **What the renderers' mutation check leaves.** Checks that save work and change nothing (clearing `dirtyChunks`, which
+  a chunk's `dirty` guards too), or that a caller has made already; `updateRender` of an overlay, which no upstream
+  overlay has; the least `brokenFade` that draws; and in `Voronoi`, ties that need two vertices at one height.
 - **Threads.** Upstream's two pathfinding threads are a pass of their loop at the end of each game update. A pass takes
   at most `PathClock.maxSteps` tiles off a field's frontier, in place of upstream's time limit, so the same game always
   gives the same fields. Change it there if a big map's updates get too long. A whole field of a 500x500 map takes
@@ -37,7 +53,9 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
 - **The clock.** `PathClock.ticks` counts the game's ticks (`Time.delta` each update). Upstream's milliseconds are read
   as 60 ticks a second.
 - **`vars()` keeps `Vars`.** A `require` on every call took most of the time: keeping the module made a path query 8
-  times faster and cluster building 5 times. Any lane's hot path can gain the same way.
+  times faster and cluster building 5 times. In slice 6 `Tile`, `World` and `Floor` keep theirs too: caching a chunk of
+  the floor went from about 0.34 s to about 0.01 s. A `require` costs 18 us under Lune, and `PosComp`, `BuildingComp`,
+  `TeamComp`, `VelComp`, `Block` and some thirty more modules still pay it on each call.
 - **What a command costs.** On a 300x300 map under Lune: about 50 ms for the first path across it, 25 ms for the next to
   another place (most of it the flow field, which `PathClock.maxSteps` spreads over passes), 0.2 ms for a unit to ask
   where to go as it enters a tile.
@@ -56,19 +74,23 @@ See [LANES.md](../LANES.md). The lane's Java vectors come from `tools/extract/Ve
   in place of cutting it, which is a whole number anyway.
 - **Payload blocks look at the wrong place.** Before placing a payload block, upstream looks for buildings about its
   position in the schematic, not in the world. The port keeps that, and the vectors show it.
+- **The base parts' files.** `BaseRegistry.load` reads `basepartnames` and `baseparts/` (210 files, 101 KB) from
+  `Core.files`, so a host has to have them among its assets (`FileSystem.resource`). The specs take them from
+  `pathbases.json`, where Java put their bytes.
 - **Loading the base parts twice** makes the ores count as floors, in upstream too.
 
 ## Needs
 
 - `units`: nothing from here is in the way of `UnitType.initPathType` now: both pathfinders and their cost functions are
   in. `pathCost` is a function of `ControlPathfinder.costTypes`, and `pathCostId` its index there.
-- `view`: `Drawf.text`, for `ControlPathfinder`'s debug overlay.
+- `view`: the host's part of the steps `list`, `bufferBegin` and `bufferEnd`; and `Drawf.text`, for
+  `ControlPathfinder`'s debug overlay.
+- `production`: `TiledFloor` and `TiledWall` still error where they have the floor's renderer cache a tile anew.
+  `Vars.renderer.blocks.floor:recacheTile(other)` is there now.
 - `distribution` and `defense`: `CoreBuild`, `DoorBuild` and the turrets' buildings. Until a block names its own,
   `tests/pathworlds.luau` gives it a small stand-in, which goes away by itself.
 - `entities`: `AvoidanceProcess.getAvoidance()` must return a buffer of i32 (4 bytes a tile, from tile 0), or nil.
-- `saves`: `Schematics` (`read`, `rotate`), for `BaseRegistry` and `BaseBuilderAI`.
 - `game`: `Logic.update`'s part that makes and updates each team's `buildAi` (and `rtsAi`). Both classes are in.
-- `units`: `UnitType.create`, for the units a builder's cores make.
 
 ## Open problems
 

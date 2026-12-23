@@ -331,6 +331,52 @@ return {
 		assert.equal(core:canPlaceOn(fakeTile(false, small, team), team, 0), true, "free with infinite resources")
 	end,
 
+	["the last core of a client's own player errors at its full sound until sounds land, and the rest sound as buildings"] = function()
+		build()
+		local base: any = Building
+		local before, player = rawget(base, "playDestroySound"), Vars.player
+		local rules: any = Vars.state.rules
+		local sounded = 0
+		base.playDestroySound = function()
+			sounded += 1
+		end
+		local cores = Seq.new()
+		local core: any = setmetatable({
+			block = CoreBlock.new("loudcorish"),
+			team = {
+				data = function(): any
+					return { cores = cores }
+				end,
+			},
+		}, CoreBlock.CoreBuild)
+		local mine: any = {
+			team = function(): any
+				return core.team
+			end,
+		}
+		cores:add(core)
+		local ok, err = pcall(function()
+			Vars.player = nil
+			core:playDestroySound()
+			Vars.player = mine
+			assert.errors(function()
+				core:playDestroySound()
+			end, "not yet ported (sounds)")
+			assert.equal(sounded, 1)
+			rules.canGameOver = false
+			core:playDestroySound()
+			rules.canGameOver = true
+			cores:add(core)
+			core:playDestroySound()
+			assert.equal(sounded, 3)
+		end)
+		base.playDestroySound, Vars.player = before, player
+		rules.canGameOver = true
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
 	["the spawn hook stops at its guard, and an upgrade keeps the items less its cost"] = function()
 		build()
 		local core = CoreBlock.new("guardcorish")

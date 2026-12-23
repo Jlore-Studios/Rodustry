@@ -25,7 +25,16 @@
 --   PROJECTION and TRANSFORM   the matrix (a copy) from here on.
 --   STENCIL  "begin", "contents" or "end": what is drawn after "begin" masks what is drawn after "contents".
 --   BLIT     a shader over the whole screen: source(i) is { texture = Texture or nil, shader = the shader }.
---   CALL     a step the drawing code gives a renderer (list:call): { name = string, ... }.
+--   CALL     a step the drawing code gives a renderer (list:call): { name = string, ... }. These are:
+--     "list"         draws list, which was drawn once and is kept: a chunk of the floor or of cached blocks. The table is
+--                    the same each frame until what it shows changes, so what a host makes of it can be kept by it.
+--                    disposed says it is out of use.
+--     "bufferBegin"  what follows, to "bufferEnd", goes into buffer (FrameBuffer), which is first filled with the color
+--                    clear if there is one. "bufferEnd" goes back to what was drawn into before.
+--     "lightBegin", "lightEnd"  LightRenderer's.
+--
+-- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
+-- a host reads every frame's list, and calls begin() for the next as soon as it has read one.
 --
 -- A sprite's colors are ABGR ints, as upstream's vertices hold them (alpha's lowest bit is always 0). The pixel is
 -- color * mix(texture, mixColor.rgb, mixColor.a), alpha from the texture. A width or height below 0 flips the sprite.
@@ -318,6 +327,10 @@ end
 function DrawList.call(self: DrawList, what: any)
 	self:flush()
 	step(self, DrawList.CALL, what)
+end
+
+function DrawList.newList(_self: DrawList): DrawList
+	return DrawList.new()
 end
 
 -- Reading a finished list. i is a command's number, from 0.

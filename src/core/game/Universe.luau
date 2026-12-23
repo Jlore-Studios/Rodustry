@@ -31,10 +31,6 @@ Universe.__index = Universe
 
 export type Universe = any
 
-local function notPorted(what: string): never
-	error(`Universe: not yet ported ({what})`, 3)
-end
-
 local function load(self: Universe)
 	self.secondsField = Core.settings:getInt("utimei")
 	self.turnField = Core.settings:getInt("turn")
