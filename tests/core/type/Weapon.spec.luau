@@ -1,8 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Weapon and its subclasses (src/core/type/Weapon.luau, src/core/type/weapons/): the defaults, dps off a real
--- bullet, flip, copy and init, addStats' rows in upstream's order, and the subclasses' instance initializers. Every path that needs a unit, a mount,
--- the atlas or the stats table errors. The base game's weapons are held to Java's by tests/ContentParity.spec, through
+-- bullet, flip, copy and init, addStats' rows in upstream's order, and the subclasses' instance initializers. Every path that needs the search for
+-- targets, the atlas or the stats table errors. WeaponVectors.spec holds the weapons at work to Java's. The base game's weapons are held to Java's by tests/ContentParity.spec, through
 -- UnitType.init's mirrors and UnitType.estimateDps.
 
 local assert = require("../../assert")
@@ -185,19 +185,41 @@ return {
 		end, "RepairBeamWeapon: not yet ported (UI)")
 	end,
 
-	["units, mounts and drawing aren't ported"] = function()
+	["what other systems own isn't ported"] = function()
 		local w = Weapon.new()
 		assert.errors(function()
-			w:update(nil, nil)
-		end, "not yet ported")
-		assert.errors(function()
 			w:draw(nil, nil)
-		end, "not yet ported")
+		end, "Weapon: not yet ported (rendering)")
+		assert.errors(function()
+			w:drawOutline(nil, nil)
+		end, "Weapon: not yet ported (rendering)")
 		assert.errors(function()
 			w:load()
-		end, "not yet ported")
+		end, "Weapon: not yet ported (rendering)")
 		assert.errors(function()
-			w.mountType(w)
-		end, "not yet ported")
+			w:findTarget(nil, 0, 0, 10, true, true)
+		end, "Weapon: not yet ported (Units)")
+		assert.errors(function()
+			w:checkTarget(nil, nil, 0, 0, 10)
+		end, "Weapon: not yet ported (Units)")
+		assert.errors(function()
+			PointDefenseWeapon.new():findTarget(nil, 0, 0, 10, true, true)
+		end, "PointDefenseWeapon: not yet ported (Groups)")
+		assert.errors(function()
+			PointDefenseBulletWeapon.new():findTarget(nil, 0, 0, 10, true, true)
+		end, "PointDefenseBulletWeapon: not yet ported (Groups)")
+		assert.errors(function()
+			RepairBeamWeapon.new():findTarget(nil, 0, 0, 10, true, true)
+		end, "RepairBeamWeapon: not yet ported (Units)")
+	end,
+
+	["an interceptor bullet is handed the bullet it goes for"] = function()
+		local w = PointDefenseBulletWeapon.new()
+		local target, fired = { components = { BulletComp = true } }, {} :: any
+		w:handleBullet(nil, { target = target }, fired)
+		assert.equal(fired.data, target)
+		fired = {}
+		w:handleBullet(nil, { target = { components = { UnitComp = true } } }, fired)
+		assert.equal(fired.data, nil)
 	end,
 }
