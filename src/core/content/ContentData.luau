@@ -28,7 +28,8 @@
 -- static instance and a class are the ported module's (MODULES). Elsewhere, an array is a Luau array, an object is a
 -- table that keeps its "$class", a map is { ["$map"] = { { key, value }, ... } }, and an enum, a static, a class, a
 -- lambda or a random generator of a class not ported keeps its marker. A color is a new Color, its exact floats
--- where the dump has them. An Interp and a part's PartProgress are the port's functions, built from what the dump
+-- where the dump has them, or the object it is in Java where others hold it too: a static field's (Pal.heal), or the
+-- one of its number. A data patch that sets a color's r changes it for all of them. An Interp and a part's PartProgress are the port's functions, built from what the dump
 -- says they are ("$fn").
 local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
@@ -101,6 +102,9 @@ local DATA: { [string]: () -> Data } = {
 local MODULES: { [string]: () -> any } = {
 	["arc.graphics.Blending"] = function()
 		return (require :: any)("../arc/graphics/Blending")
+	end,
+	["arc.graphics.Color"] = function()
+		return Color
 	end,
 	["arc.math.geom.Plane"] = function()
 		return (require :: any)("../arc/math/geom/Plane")
@@ -355,6 +359,9 @@ local MODULES: { [string]: () -> any } = {
 	end,
 	["mindustry.graphics.Layer"] = function()
 		return (require :: any)("../graphics/Layer")
+	end,
+	["mindustry.graphics.Pal"] = function()
+		return (require :: any)("../graphics/Pal")
 	end,
 	["mindustry.graphics.g3d.PlanetGrid"] = function()
 		return (require :: any)("../graphics/g3d/PlanetGrid")
@@ -1195,6 +1202,13 @@ function ContentData.static(name: string): any
 	return value
 end
 
+-- The color a dump's "static" names: a static field of Color or Pal, or a team's ("mindustry.game.Team.crux.color").
+function ContentData.color(name: string): any
+	local team = string.match(name, "^(mindustry%.game%.Team%.%w+)%.color$")
+	local color = if team ~= nil then ContentData.static(team).color else ContentData.static(name)
+	return assert(color, name)
+end
+
 local function dataOf(typeName: string): Data
 	local get = DATA[typeName]
 	if get == nil then
@@ -1258,6 +1272,11 @@ local techNodes: { any } = {}
 
 -- How many effects the dump has: Fx's own, and the ones the base content's constructors make.
 local baseEffectCount = 0
+
+-- The colors that more than one field holds, by the dump's number, and the ones of them that an effect holds, which
+-- stay from one build of the content to the next as the effects do.
+local colors: { [number]: any } = {}
+local effectColors: { [number]: any } = {}
 
 -- Every object a holder's static field names, by "Holder.field".
 local fields: { [string]: any } = {}
@@ -1534,11 +1553,20 @@ decode = function(value: any, current: any, path: string, seen: { [string]: any 
 	elseif value["$ref"] ~= nil then
 		return resolveRef(value["$ref"])
 	elseif value["$color"] ~= nil then
-		local rgba = value.rgba
-		if rgba ~= nil then
-			return Color.new(rgba[1], rgba[2], rgba[3], rgba[4])
+		if value.static ~= nil then
+			return ContentData.color(value.static)
 		end
-		return Color.valueOf(value["$color"])
+		local found = if value.shared ~= nil then colors[value.shared] else nil
+		if found == nil then
+			local rgba = value.rgba
+			found = if rgba ~= nil
+				then Color.new(rgba[1], rgba[2], rgba[3], rgba[4])
+				else Color.valueOf(value["$color"])
+			if value.shared ~= nil then
+				colors[value.shared] = found
+			end
+		end
+		return found
 	elseif value["$static"] ~= nil then
 		local found = ContentData.static(value["$static"])
 		return if found ~= nil then found else value
@@ -1726,6 +1754,7 @@ end
 function ContentData.finish()
 	local done = building
 	building = {}
+	colors = table.clone(effectColors)
 	local named = {}
 	for _, built in done do
 		local object, entry = built.object, built.entry
@@ -1806,6 +1835,7 @@ function ContentData.loadEffects(holder: { [string]: any })
 		setField(entry, object, "Fx", holder)
 	end
 	baseEffectCount = #data.entries
+	colors = {}
 	-- A renderer is a lambda, which the dump only names: Fx's effects have theirs in Fx.renderers, by field, and one
 	-- made inside another content class has its own in that class's renderers, by lambda and then in order.
 	local seen: { [string]: number } = {}
@@ -1824,6 +1854,7 @@ function ContentData.loadEffects(holder: { [string]: any })
 			end
 		end
 	end
+	effectColors = colors
 end
 
 -- The object a holder's static field names ("Blocks.scrapWall"), as the last load made it.

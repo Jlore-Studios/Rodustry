@@ -14,9 +14,11 @@
 --   the 4-byte form). A table is not a value: Java throws "Unknown object type." for one.
 -- - valueBytes takes a buffer, and valueInts, valueShorts, valueLongs (flat hi and lo pairs, as LongSeq's items
 --   are), valueFloats, valueDoubles, valueBools, valueChars (codes) and valueStrings take arrays.
--- - set(name, value) writes a named value the same way value does; setByte and the rest name and write one type.
+-- - set(name, value) writes a named value the same way value does; Java's set of one type is
+--   name(name) and then that type's value.
 -- - setOutputType and setQuoteLongValues do nothing, as Java's do (they are irrelevant to UBJSON).
 local DataOutputStream = require("../../../java/DataOutputStream")
+local JavaString = require("../../../java/JavaString")
 local Long = require("../../../java/Long")
 local Seq = require("../../struct/Seq")
 
@@ -92,7 +94,7 @@ function UBJsonWriter.name(self: UBJsonWriter, name: string): UBJsonWriter
 	if current == nil or current.array then
 		error("IllegalStateException: Current item must be an object.", 0)
 	end
-	local bytes = buffer.fromstring(name)
+	local bytes = buffer.fromstring(JavaString.getBytes(name))
 	local length = buffer.len(bytes)
 	if length <= 127 then
 		self.out:writeByte(105) -- i
@@ -175,7 +177,7 @@ end
 -- Java's value(String).
 function UBJsonWriter.valueString(self: UBJsonWriter, value: string): UBJsonWriter
 	checkName(self)
-	local bytes = buffer.fromstring(value)
+	local bytes = buffer.fromstring(JavaString.getBytes(value))
 	local length = buffer.len(bytes)
 	self.out:writeByte(83) -- S
 	if length <= 127 then
@@ -397,7 +399,7 @@ function UBJsonWriter.valueStrings(self: UBJsonWriter, values: { string }): UBJs
 	self.out:writeByte(35) -- #
 	self:value(#values)
 	for _, v in values do
-		local bytes = buffer.fromstring(v)
+		local bytes = buffer.fromstring(JavaString.getBytes(v))
 		local length = buffer.len(bytes)
 		if length <= 127 then
 			self.out:writeByte(105) -- i

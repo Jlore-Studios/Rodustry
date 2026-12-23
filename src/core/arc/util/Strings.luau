@@ -725,7 +725,7 @@ function Strings.join(separator: string, strings: any): string
 		end
 	end
 	if #parts == 0 and separator ~= "" then
-		error(`StringIndexOutOfBoundsException: length {-#chars(separator)}`, 2)
+		error(`StringIndexOutOfBoundsException: String index out of range: {-#chars(separator)}`, 0)
 	end
 	return table.concat(parts, separator)
 end

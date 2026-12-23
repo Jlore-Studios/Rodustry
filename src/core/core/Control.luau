@@ -49,6 +49,7 @@ local SoundControl = require("../audio/SoundControl") :: any
 local Sounds = require("../gen/Sounds") :: any
 local Team = require("../game/Team") :: any
 local TechTree = require("../content/TechTree") :: any
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
@@ -201,12 +202,13 @@ local function listen(self: Control)
 		end
 	end)
 
-	-- autohost for pvp maps
+	-- autohost for pvp maps, where a game can be hosted
 	Events.on(EventType.WorldLoadEvent, function(_: any)
 		Core.app:post(function()
 			local state, net = Vars.state, Vars.net
 			if
 				state.rules.pvp
+				and net:canHost()
 				and not net:active()
 				and not state.rules.pauseDisabled
 				and not state:isEditor()
@@ -773,6 +775,7 @@ function Control.playNewSector(
 
 	Events.fire(EventType.RulesLoadEvent.new(Vars.state.rules))
 	Vars.logic:play()
+	Threads.rest()
 	self.saves:saveSector(sector)
 	Events.fire(EventType.SectorLaunchEvent.new(sector))
 	Events.fire(Trigger.newGame)

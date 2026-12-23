@@ -261,6 +261,9 @@ local function play(case: string, mobile: boolean)
 		Vars.spawner = { playerNear = no, isSpawning = no }
 		Vars.netServer = { isWaitingForPlayers = no, admins = Administration.new() }
 		Vars.net = setmetatable({
+			canHost = function(): boolean
+				return true
+			end,
 			discoverServers = function()
 				tell("discoverServers")
 			end,

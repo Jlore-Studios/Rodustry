@@ -64,6 +64,8 @@ export type Player = {
 	buttons: { any },
 	assets: any,
 	camera: any,
+	edges: { number },
+	bars: { number },
 	mouse: any,
 	files: { [string]: string },
 	asked: { string },
@@ -90,6 +92,9 @@ function players.setup(): Player
 	local player: any = { world = world, boxes = {}, buttons = {}, assets = Assets.new() }
 	player.parent = roblox.Instance.new("Folder")
 	player.camera = { ViewportSize = Vector2.new(200, 100) }
+	-- What a phone's edges take of the screen, and what Roblox's own interface takes of the rest: left, top, right, bottom.
+	-- camera.ViewportSize is the screen without the first.
+	player.edges, player.bars = { 0, 0, 0, 0 }, { 0, 10, 3, 4 }
 	player.mouse = Vector2.new(0, 0)
 	local uis: any = {
 		TouchEnabled = false,
@@ -106,8 +111,18 @@ function players.setup(): Player
 	player.uis = uis
 	world.services.UserInputService = uis
 	world.services.GuiService = {
-		GetGuiInset = function(): (any, any)
-			return Vector2.new(0, 10), Vector2.new(3, 4)
+		TouchControlsEnabled = true,
+		-- As Roblox's docs have it: a rectangle of the screen, from the corner of the part that nothing covers.
+		GetInsetArea = function(_self: any, insets: any): any
+			local size, edges, bars = player.camera.ViewportSize, player.edges, player.bars
+			local left, top, right, bottom = -bars[1], -bars[2], size.X - bars[1], size.Y - bars[2]
+			if insets == roblox.Enum.ScreenInsets.None then
+				return roblox.Rect.new(left - edges[1], top - edges[2], right + edges[3], bottom + edges[4])
+			end
+			if insets ~= roblox.Enum.ScreenInsets.CoreUISafeInsets then
+				error("players: another part of the screen")
+			end
+			return roblox.Rect.new(0, 0, right - bars[3], bottom - bars[4])
 		end,
 	}
 	world.services.AssetService = {}

@@ -148,7 +148,7 @@ local function buildings(list: any, scenario: any, placed: { any }, failures: { 
 				for i = math.max(list.count - icons, 0), list.count - 1 do
 					local shader: any = list:shader(i)
 					assert.equal(shader.region.name, drawn.command(list, i)[2], where)
-					assert.equal({ shader.progress, shader.time }, { b.progress, Time.time }, where)
+					assert.equal({ shader.progress, shader.time }, { f32(case.fields.progress), Time.time }, where)
 				end
 			end
 		end

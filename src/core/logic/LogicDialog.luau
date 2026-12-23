@@ -1,62 +1,101 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LogicDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a view-model: what the dialog and its popups hold and do, without their layout.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show is one method for both of upstream's, and typeColor and typeName share their rules.
 
--- The logic editor: the canvas, and what its buttons do.
+-- The logic editor: the canvas, and the buttons under it.
 --
--- The translation. What upstream lays out in setup() is here as methods for whatever shows the dialog:
--- - show(code, executor, privileged, modified) opens it, and hide() closes it, which gives modified the program if it
---   changed.
--- - The edit button's choices are canEditName and editName, canvas:clearStatements(), copyClipboard, loadClipboard and
---   restart.
--- - The game is paused while the dialog is open, but for the list of variables (setVariablesShown).
--- - The variables button shows variables(), or globalsDialog's rows if there are none to show (shouldShowVariables).
--- - showAddDialog(position) sets addDialog, an AddDialog: its search box, and the statements to add, by category. It is
---   nil once one is picked.
+-- The translation: show(code, executor, privileged, modified) opens the editor on a program, and gives modified the new
+-- one once the dialog closes, if it changed. show() with none of these is Dialog's.
+local Actions = require("../arc/scene/actions/Actions")
+local BaseDialog = require("../ui/dialogs/BaseDialog")
 local Color = require("../arc/graphics/Color")
 local Content = require("../ctype/Content")
-local Core = require("../arc/Core")
+local Core = require("../arc/Core") :: any
+local Element = require("../arc/scene/Element")
+local Fonts = require("../ui/Fonts") :: any
 local GameState = require("../core/GameState")
 local GlobalVarsDialog = require("./GlobalVarsDialog")
+local Icon = require("../gen/Icon") :: any
+local Image = require("../arc/scene/ui/Image")
+local JavaString = require("../java/JavaString")
+local KeyCode = require("../arc/input/KeyCode")
 local LCanvas = require("./LCanvas")
 local LCategory = require("./LCategory")
 local LExecutor = require("./LExecutor")
 local LStatements = require("./LStatements")
 local LVar = require("./LVar")
+local Label = require("../arc/scene/ui/Label")
 local Log = require("../arc/util/Log")
 local LogicBlock = require("../world/blocks/logic/LogicBlock")
 local LogicIO = require("./LogicIO")
+local Num = require("../java/Num")
 local Obj = require("../java/Obj")
 local Pal = require("../graphics/Pal")
+local Styles = require("../ui/Styles") :: any
 local Team = require("../game/Team")
+local Tex = require("../gen/Tex") :: any
+local TextButton = require("../arc/scene/ui/TextButton")
 local Throwable = require("../java/Throwable")
+local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 
-local LogicDialog: any = {}
+local f32 = Num.f32
+local lower = JavaString.toLowerCase
+
+local LogicDialog: any = setmetatable({}, BaseDialog)
 LogicDialog.__index = LogicDialog
+LogicDialog.__newindex = (Element :: any).__newindex
 
-local AddDialog: any = {}
-AddDialog.__index = AddDialog
-LogicDialog.AddDialog = AddDialog
+export type LogicDialog = any
 
-function LogicDialog.new(): any
+function LogicDialog.new(): LogicDialog
 	local self: any = setmetatable({}, LogicDialog)
-	self.canvas = LCanvas.new()
-	self.consumer = function(_result: string) end
+	BaseDialog.construct(self, "logic")
+	self.consumer = function(_s: string) end
 	self.privileged = false
 	self.executor = nil
 	self.globalsDialog = GlobalVarsDialog.new()
-	self.wasRows = false
-	self.wasPortrait = false
-	self.forceRestart = false
-	self.wasPaused = false
-	self.shown = false
-	self.addDialog = nil
-	return self
-end
+	self.wasRows, self.wasPortrait, self.forceRestart = false, false, false
 
-function LogicDialog.isShown(self: any): boolean
-	return self.shown
+	self:clearChildren()
+
+	self.canvas = LCanvas.new()
+	self.shouldPause = true
+
+	self:addCloseListener()
+
+	self:shown(function()
+		self:setup()
+	end)
+	self:shown(function()
+		self.wasRows = LCanvas.isCompact()
+		self.wasPortrait = Core.graphics:isPortrait()
+	end)
+	self:hidden(function()
+		self.consumer(self.canvas:save())
+	end)
+	self:onResize(function()
+		if self.wasRows ~= LCanvas.isCompact() or self.wasPortrait ~= Core.graphics:isPortrait() then
+			self:setup()
+			self.canvas:rebuild()
+			self.wasPortrait = Core.graphics:isPortrait()
+			self.wasRows = LCanvas.isCompact()
+		end
+	end)
+
+	--show add instruction on shift+enter
+	self:keyDown(KeyCode.enter, function()
+		if Core.input:shift() then
+			self:showAddDialog()
+		end
+	end)
+
+	self:add(self.canvas):grow():name("canvas")
+
+	self:row()
+
+	self:add(self.buttons):growX():name("canvas")
+	return self
 end
 
 local function isEnum(value: any): boolean
@@ -101,100 +140,402 @@ function LogicDialog.typeName(s: any): string
 	return kindOf(s)
 end
 
--- A variable's value as the list of variables shows it.
-function LogicDialog.valueText(s: any): string
-	return if s.isobj then LExecutor.PrintI.toString(s.objval) else LExecutor.PrintI.numberText(s.numval)
+-- The edit button's dialog.
+local function showEdit(self: LogicDialog)
+	local dialog = BaseDialog.new("@editor.export")
+	dialog.cont:paneCons(function(p)
+		p:margin(10)
+		p:table(Tex.button, function(t)
+			local style = Styles.flatt
+			t:defaults():size(280, 60):left()
+
+			if
+				self.privileged
+				and self.executor ~= nil
+				and self.executor.build ~= nil
+				and not Vars.ui.editor:isShown()
+			then
+				t:button("@editor.worldprocessors.editname", Icon.edit, style, function()
+					local tag = self.executor.build.tag
+					Vars.ui:showTextInput(
+						"",
+						"@editor.name",
+						LogicBlock.maxNameLength,
+						if tag == nil then "" else tag,
+						function(name: string)
+							if self.privileged and self.executor ~= nil and self.executor.build ~= nil then
+								self.executor.build:configure(name)
+								--just in case of privilege shenanigans...
+								self.executor.build.tag = name
+							end
+						end
+					)
+					dialog:hide()
+				end)
+					:marginLeft(12)
+					:row()
+			end
+
+			t:button("@clear", Icon.cancel, style, function()
+				Vars.ui:showConfirm("@logic.clear.confirm", function()
+					self.canvas:clearStatements()
+				end)
+				dialog:hide()
+			end)
+				:marginLeft(12)
+				:row()
+
+			t:button("@copy.clipboard", Icon.copy, style, function()
+				dialog:hide()
+				Core.app:setClipboardText(self.canvas:save())
+			end)
+				:marginLeft(12)
+				:row()
+
+			t:button("@load.clipboard", Icon.download, style, function()
+				dialog:hide()
+				local ok, thrown = pcall(function()
+					self.canvas:load(Core.app:getClipboardText())
+				end)
+				if not ok then
+					Vars.ui:showException(Throwable.of(thrown))
+				end
+			end)
+				:marginLeft(12)
+				:disabledBoolf(function(): boolean
+					return Core.app:getClipboardText() == nil
+				end)
+				:row()
+
+			t:button("@logic.restart", Icon.refresh, style, function()
+				self.forceRestart = true
+				dialog:hide()
+				self:hide()
+			end):marginLeft(12)
+		end)
+	end)
+
+	dialog:addCloseButton()
+	dialog:show()
 end
 
--- Called when the window's size changes.
-function LogicDialog.resize(self: any)
-	local portrait = Core.graphics:isPortrait()
-	if self.wasRows ~= LCanvas.isCompact() or self.wasPortrait ~= portrait then
+-- A variable's row in the variables' dialog.
+local function variableRow(t: any, s: any)
+	local varColor = Pal.gray
+	local stub, mul, pad = 8, 0.5, 4
+
+	t:add(Image.new(Tex.whiteui, varColor:cpy():mul(mul))):width(stub)
+	local name = Label.new(" " .. s.name .. " ", Styles.outlineLabel)
+	name:setColor(Pal.accent)
+	t:stack({ Image.new(Tex.whiteui, varColor), name }):padRight(pad)
+
+	t:add(Image.new(Tex.whiteui, Pal.gray:cpy():mul(mul))):width(stub)
+	t:table(Tex.pane, function(out)
+		local period = 15
+		local counter = -1
+		local label = out:add(""):style(Styles.outlineLabel):padLeft(4):padRight(4):width(140):wrap():get()
+		label:update(function()
+			local due = counter < 0
+			if not due then
+				counter = f32(counter + Time.delta)
+				due = counter >= period
+			end
+			if due then
+				local text = if s.isobj
+					then LExecutor.PrintI.toString(s.objval)
+					else LExecutor.PrintI.numberText(s.numval)
+				if not label:textEquals(text) then
+					label:setText(text)
+					if counter >= 0 then
+						label:actions({ Actions.color(Pal.accent), Actions.color(Color.white, f32(0.2)) })
+					end
+				end
+				counter = 0
+			end
+		end)
+		label:act(1)
+	end):padRight(pad)
+
+	t:add(Image.new(Tex.whiteui, LogicDialog.typeColor(s, Color.new()):mul(mul)))
+		:update(function(i)
+			i:setColor(LogicDialog.typeColor(s, i.color):mul(mul))
+		end)
+		:width(stub)
+
+	local kind = Image.new(Tex.whiteui, LogicDialog.typeColor(s, Color.new()))
+	kind:update(function()
+		kind:setColor(LogicDialog.typeColor(s, kind.color))
+	end)
+	local kindName = Label.new(function(): string
+		return " " .. LogicDialog.typeName(s) .. " "
+	end)
+	kindName:setStyle(Styles.outlineLabel)
+	t:stack({ kind, kindName }):minWidth(120)
+
+	t:row()
+
+	t:add():growX():colspan(6):height(4):row()
+end
+
+-- The variables button's dialog.
+local function showVariables(self: LogicDialog)
+	--in the editor, it should display the global variables only (the button text is different)
+	if not self:shouldShowVariables() then
+		self.globalsDialog:show()
+		return
+	end
+
+	local function setState(to: any)
+		if not self.wasPaused and not Vars.net:active() and not Vars.state:isMenu() then
+			Vars.state:set(to)
+		end
+	end
+
+	local dialog = BaseDialog.new("@variables")
+	dialog:hidden(function()
+		setState(GameState.State.paused)
+	end)
+
+	dialog:shown(function()
+		setState(GameState.State.playing)
+	end)
+
+	dialog.cont:paneCons(function(p)
+		p:margin(10):marginRight(16)
+		p:table(Tex.button, function(t)
+			t:defaults():fillX():height(45)
+			for _, s in self.executor.vars do
+				if not s.constant then
+					variableRow(t, s)
+				end
+			end
+		end)
+	end)
+
+	dialog:addCloseButton()
+	dialog.buttons
+		:button("@logic.globals", Icon.list, function()
+			self.globalsDialog:show()
+		end)
+		:size(210, 64)
+
+	dialog:show()
+end
+
+-- Private.
+function LogicDialog.setup(self: LogicDialog)
+	local buttons = self.buttons
+	buttons:clearChildren()
+	buttons:defaults():size(160, 64)
+	buttons
+		:button("@back", Icon.left, function()
+			self:hide()
+		end)
+		:name("back")
+
+	buttons
+		:button("@edit", Icon.edit, function()
+			showEdit(self)
+		end)
+		:name("edit")
+
+	if Core.graphics:isPortrait() then
+		buttons:row()
+	end
+
+	buttons
+		:button("@variables", Icon.menu, function()
+			showVariables(self)
+		end)
+		:name("variables")
+		:update(function(b)
+			if self:shouldShowVariables() then
+				b:setText("@variables")
+			else
+				b:setText("@logic.globals")
+			end
+		end)
+
+	buttons
+		:button("@add", Icon.add, function()
+			self:showAddDialog()
+		end)
+		:disabledBoolf(function(): boolean
+			return self.canvas.statements:getChildren().size >= LExecutor.maxInstructions
+		end)
+
+	Core.app:post(function()
 		self.canvas:rebuild()
-		self.wasPortrait = portrait
-		self.wasRows = LCanvas.isCompact()
-	end
+	end)
 end
 
-function LogicDialog.canEditName(self: any): boolean
-	return self.privileged
-		and self.executor ~= nil
-		and self.executor.build ~= nil
-		and not (Vars.ui ~= nil and Vars.ui.editor ~= nil and Vars.ui.editor:isShown())
-end
-
-LogicDialog.maxNameLength = LogicBlock.maxNameLength
-
-function LogicDialog.editName(self: any, tag: string)
-	if self.privileged and self.executor ~= nil and self.executor.build ~= nil then
-		self.executor.build:configure(tag)
-		--just in case of privilege shenanigans...
-		self.executor.build.tag = tag
-	end
-end
-
-function LogicDialog.copyClipboard(self: any)
-	Core.app:setClipboardText(self.canvas:save())
-end
-
--- Loads the clipboard's program. An error is the caller's to show.
-function LogicDialog.loadClipboard(self: any)
-	self.canvas:load(Core.app:getClipboardText())
-end
-
--- Closes the dialog, and starts the program again even if it is the same.
-function LogicDialog.restart(self: any)
-	self.forceRestart = true
-	self:hide()
-end
-
-function LogicDialog.shouldShowVariables(self: any): boolean
+function LogicDialog.shouldShowVariables(self: LogicDialog): boolean
 	return self.executor ~= nil and #self.executor.vars > 0 and not Vars.state:isMenu()
 end
 
--- The variables the list shows, in order. A row's value and type change as the program runs: read them with valueText,
--- typeName and typeColor.
-function LogicDialog.variables(self: any): { any }
-	local out = {}
-	for _, s in self.executor.vars do
-		if not s.constant then
-			table.insert(out, s)
-		end
+-- Whether the dialog to add a statement leaves this one out, when text, in lower case, is searched for.
+local function leftOut(self: LogicDialog, example: any, text: string): boolean
+	local privileged = self.privileged
+	return getmetatable(example) == LStatements.InvalidStatement
+		or example:hidden()
+		or (example:privileged() and not privileged)
+		or (example:nonPrivileged() and privileged)
+		or (text ~= "" and string.find(lower(example:localizedName()), text, 1, true) == nil and string.find(
+			lower(example:typeName()),
+			text,
+			1,
+			true
+		) == nil)
+		or (not privileged and not Vars.state.rules.logicUnitControl and example:category() == LCategory.unit)
+end
+
+-- position: -1, or none given, to add at the end.
+function LogicDialog.showAddDialog(self: LogicDialog, at: number?)
+	local position = at or -1
+	local canvas = self.canvas
+	local dialog = BaseDialog.new("@add")
+
+	local function add(prov: () -> any)
+		canvas:addAt(if position == -1 then canvas.statements:getChildren().size else position, prov())
+		dialog:hide()
 	end
-	return out
+
+	dialog.cont
+		:tableCons(function(outer)
+			local searchText = ""
+			local matched: (() -> any)? = nil
+			local rebuild = function() end
+
+			outer:background(Tex.button)
+
+			outer
+				:tableCons(function(s)
+					s:image(Icon.zoom):padRight(8)
+					local search = s:field(nil, function(text: string)
+						searchText = text
+						rebuild()
+					end)
+						:growX()
+						:get()
+					search:setMessageText("@players.search")
+
+					--auto add first match on enter key
+					if not Vars.mobile then
+						--don't focus on mobile (it may cause issues with a popup keyboard)
+						Core.app:post(function()
+							search:requestKeyboard()
+						end)
+
+						search:keyDown(KeyCode.enter, function()
+							if searchText ~= "" and matched ~= nil then
+								add(matched)
+							end
+						end)
+					end
+				end)
+				:growX()
+				:padBottom(4)
+				:row()
+
+			outer
+				:paneCons(function(t)
+					rebuild = function()
+						t:clear()
+
+						local text = lower(searchText)
+
+						matched = nil
+
+						for _, prov in LogicIO.allStatements do
+							local example = prov()
+							if leftOut(self, example, text) then
+								continue
+							end
+
+							if matched == nil then
+								matched = prov
+							end
+
+							local category = example:category()
+							local cat: any = t:find(category.name)
+							if cat == nil then
+								t
+									:tableCons(function(s)
+										if category.icon ~= nil then
+											s:image(Icon[category.icon], Pal.darkishGray):left():size(15):padRight(10)
+										end
+										s:add(category:localized())
+											:color(Pal.darkishGray)
+											:left()
+											:tooltip(category:description())
+										s:image(Tex.whiteui, Pal.darkishGray):left():height(5):growX():padLeft(10)
+									end)
+									:growX()
+									:pad(5)
+									:padTop(10)
+
+								t:row()
+
+								cat = t:tableCons(function(c)
+									c:top():left()
+								end)
+									:name(category.name)
+									:top()
+									:left()
+									:growX()
+									:fillY()
+									:get()
+								t:row()
+							end
+
+							local style = TextButton.TextButtonStyle.new(Styles.flatt)
+							style.fontColor = category.color
+							style.font = Fonts.outline
+
+							cat:button(example:localizedName(), style, function()
+								add(prov)
+							end)
+								:size(130, 50)
+								:self(function(c)
+									LCanvas.tooltip(c, "lst." .. example:statementKey())
+								end)
+								:top()
+								:left()
+
+							if cat:getChildren().size % 3 == 0 then
+								cat:row()
+							end
+						end
+					end
+
+					rebuild()
+				end)
+				:grow()
+		end)
+		:fill()
+		:maxHeight(f32(Core.graphics:getHeight() * f32(0.8)))
+	dialog:addCloseButton()
+	dialog:show()
 end
 
--- Opening the list of variables lets a single player's game run, which the dialog paused, and closing it pauses it again.
-function LogicDialog.setVariablesShown(self: any, shown: boolean)
-	if not self.wasPaused and not Vars.net:active() and not Vars.state:isMenu() then
-		Vars.state:set(if shown then GameState.State.playing else GameState.State.paused)
+function LogicDialog.show(self: LogicDialog, code: any, executor: any, privileged: any, modified: any): any
+	if type(code) ~= "string" then
+		return if code == nil then BaseDialog.show(self) else BaseDialog.show(self, code, executor)
 	end
-end
-
--- Whether the program can take another statement.
-function LogicDialog.canAdd(self: any): boolean
-	return self.canvas.statements:getChildren().size < LExecutor.maxInstructions
-end
-
-function LogicDialog.showAddDialog(self: any, position: number?): any
-	self.addDialog = AddDialog.new(self, position or -1)
-	return self.addDialog
-end
-
-function LogicDialog.show(self: any, code: string, executor: any, privileged: boolean, modified: (string) -> ())
 	self.executor = executor
 	self.privileged = privileged
 	self.forceRestart = false
-	self.canvas.statements:clearChildren()
-	self.canvas.pane.scrollY = 0
-	self.canvas:rebuild()
-	self.canvas.privileged = privileged
+	local canvas = self.canvas
+	canvas.statements:clearChildren()
+	canvas.paneField:setScrollYForce(0)
+	canvas:rebuild()
+	canvas.privileged = privileged
 	local ok, thrown = pcall(function()
-		self.canvas:load(code)
+		canvas:load(code)
 	end)
 	if not ok then
 		Log.errThrowable(Throwable.of(thrown))
-		self.canvas:load("")
+		canvas:load("")
 	end
 	self.consumer = function(result: string)
 		if self.forceRestart or result ~= code then
@@ -202,108 +543,7 @@ function LogicDialog.show(self: any, code: string, executor: any, privileged: bo
 		end
 	end
 
-	self.shown = true
-	-- BaseDialog's shouldPause: the game is paused while the dialog is open.
-	if Vars.state:isGame() and not Vars.net:active() then
-		self.wasPaused = Vars.state:is(GameState.State.paused)
-		Vars.state:set(GameState.State.paused)
-	end
-	self.wasRows = LCanvas.isCompact()
-	self.wasPortrait = Core.graphics:isPortrait()
-	self.canvas:rebuild()
-end
-
-function LogicDialog.hide(self: any)
-	if self.shown then
-		self.shown = false
-		self.addDialog = nil
-		if Vars.state:isGame() and not Vars.net:active() and not self.wasPaused then
-			Vars.state:set(GameState.State.playing)
-		end
-		self.consumer(self.canvas:save())
-	end
-end
-
--- AddDialog
-
-function AddDialog.new(dialog: any, position: number): any
-	local self: any = setmetatable({}, AddDialog)
-	self.dialog = dialog
-	self.position = position
-	-- The first statement the search finds, which enter() adds.
-	self.matched = nil
-	self.searchText = ""
-	-- { category, statements = { { prov, name, tip, category } } }, in the order they show.
-	self.categories = {}
-	self:rebuild()
-	return self
-end
-
-function AddDialog.search(self: any, text: string)
-	self.searchText = text
-	self:rebuild()
-end
-
-function AddDialog.rebuild(self: any)
-	local text = string.lower(self.searchText)
-	local privileged = self.dialog.privileged
-
-	self.matched = nil
-	self.categories = {}
-	local byCategory: { [any]: any } = {}
-
-	for _, prov in LogicIO.allStatements do
-		local example = prov()
-		if
-			getmetatable(example) == LStatements.InvalidStatement
-			or example:hidden()
-			or (example:privileged() and not privileged)
-			or (example:nonPrivileged() and privileged)
-			or (text ~= "" and string.find(string.lower(example:localizedName()), text, 1, true) == nil and string.find(
-				string.lower(example:typeName()),
-				text,
-				1,
-				true
-			) == nil)
-			or (not privileged and not Vars.state.rules.logicUnitControl and example:category() == LCategory.unit)
-		then
-			continue
-		end
-
-		if self.matched == nil then
-			self.matched = prov
-		end
-
-		local category = example:category()
-		local cat = byCategory[category]
-		if cat == nil then
-			cat = { category = category, statements = {} }
-			byCategory[category] = cat
-			table.insert(self.categories, cat)
-		end
-
-		local key = "lst." .. example:statementKey()
-		table.insert(cat.statements, {
-			prov = prov,
-			name = example:localizedName(),
-			color = category.color,
-			tip = if Core.bundle:has(key) then "[lightgray]" .. Core.bundle:get(key) else nil,
-		})
-	end
-end
-
--- Adds a new statement where the dialog was asked to, and closes it.
-function AddDialog.add(self: any, prov: () -> any)
-	local canvas = self.dialog.canvas
-	canvas:addAt(if self.position == -1 then canvas.statements:getChildren().size else self.position, prov())
-	self.dialog.addDialog = nil
-end
-
--- The enter key: adds the first statement the search found. An empty search adds nothing.
-function AddDialog.enter(self: any)
-	if self.searchText ~= "" and self.matched ~= nil then
-		self:add(self.matched)
-	end
+	return self:show()
 end
 
 return LogicDialog

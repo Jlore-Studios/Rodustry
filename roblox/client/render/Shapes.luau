@@ -53,6 +53,41 @@ function Shapes.rect(
 	}
 end
 
+-- The rectangle nearest to a quad whose corners, in order as rect has them, are each a little off one's: a tree's sway.
+-- Nil where one is off by more than a quarter of the shorter side, which is another shape.
+function Shapes.near(
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number
+): Rect?
+	-- The middles of opposite sides are this far apart.
+	local wx, wy, hx, hy =
+		(x4 + x3 - x1 - x2) / 2, (y4 + y3 - y1 - y2) / 2, (x2 + x3 - x1 - x4) / 2, (y2 + y3 - y1 - y4) / 2
+	local width, height = math.sqrt(wx * wx + wy * wy), math.sqrt(hx * hx + hy * hy)
+	if width < TINY or height < TINY then
+		return nil
+	end
+	local x, y = (x1 + x2 + x3 + x4) / 4, (y1 + y2 + y3 + y4) / 4
+	local up = if wx * hy - wy * hx < 0 then -1 else 1
+	-- Between where the width points and where the height has it.
+	local angle = math.atan2(wy + -hx * up, wx + hy * up)
+	local cos, sin = math.cos(angle), math.sin(angle)
+	local most = math.min(width, height) / 4
+	local function off(cornerX: number, cornerY: number, across: number, along: number): boolean
+		local dx, dy = across * width / 2, along * up * height / 2
+		return math.abs(x + dx * cos - dy * sin - cornerX) > most or math.abs(y + dx * sin + dy * cos - cornerY) > most
+	end
+	if off(x1, y1, -1, -1) or off(x2, y2, -1, 1) or off(x3, y3, 1, 1) or off(x4, y4, 1, -1) then
+		return nil
+	end
+	return { x = x, y = y, width = width, height = height, rotation = math.deg(angle), flipped = up < 0 }
+end
+
 local function stripOf(
 	-- One of the parallel sides, and the other in the same direction.
 	ax: number,
@@ -110,6 +145,82 @@ function Shapes.strip(
 	return stripOf(x1, y1, x2, y2, x4, y4, x3, y3, true) or stripOf(x1, y1, x4, y4, x2, y2, x3, y3, false)
 end
 
+-- A segment of a line whose ends are cut askew where it bends: a quad with two parallel sides, far longer than it is
+-- thick. The rectangle between them, and into `ends` the triangles that are left at either end. As triangles alone, each
+-- as long as the line, it would show a seam along it. Nil for any other quad.
+local function barOf(
+	ends: { { number } },
+	ax: number,
+	ay: number,
+	bx: number,
+	by: number,
+	cx: number,
+	cy: number,
+	dx: number,
+	dy: number
+): Rect?
+	-- Along a to b, and c to d.
+	local ux, uy = bx - ax, by - ay
+	local long = math.sqrt(ux * ux + uy * uy)
+	if long < TINY then
+		return nil
+	end
+	ux, uy = ux / long, uy / long
+	local cAlong, dAlong = (cx - ax) * ux + (cy - ay) * uy, (dx - ax) * ux + (dy - ay) * uy
+	local thick, thick2 = (cy - ay) * ux - (cx - ax) * uy, (dy - ay) * ux - (dx - ax) * uy
+	local from, to = math.max(0, cAlong), math.min(long, dAlong)
+	if
+		math.abs(thick) < TINY
+		or math.abs(thick - thick2) > 0.02 * math.abs(thick)
+		or to - from < 4 * math.abs(thick)
+	then
+		return nil
+	end
+	local nx, ny = -uy * thick, ux * thick
+	-- The longer side's end, and the corners of the rectangle's end.
+	local function add(at: number, x: number, y: number)
+		local x1, y1 = ax + ux * at, ay + uy * at
+		local offX, offY = x - x1, y - y1
+		local low, high = offX * offX + offY * offY, (offX - nx) ^ 2 + (offY - ny) ^ 2
+		if low > TINY * TINY and high > TINY * TINY then
+			table.insert(ends, { x, y, x1, y1, x1 + nx, y1 + ny })
+		end
+	end
+	if cAlong > 0 then
+		add(from, ax, ay)
+	else
+		add(from, cx, cy)
+	end
+	if dAlong < long then
+		add(to, bx, by)
+	else
+		add(to, dx, dy)
+	end
+	local middle = (from + to) / 2
+	return {
+		x = ax + ux * middle + nx / 2,
+		y = ay + uy * middle + ny / 2,
+		width = to - from,
+		height = math.abs(thick),
+		rotation = math.deg(math.atan2(uy, ux)),
+		flipped = false,
+	}
+end
+
+function Shapes.bar(
+	ends: { { number } },
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	x3: number,
+	y3: number,
+	x4: number,
+	y4: number
+): Rect?
+	return barOf(ends, x1, y1, x2, y2, x4, y4, x3, y3) or barOf(ends, x1, y1, x4, y4, x2, y2, x3, y3)
+end
+
 local function rightTriangle(
 	out: { RightTriangle },
 	-- The base's far end, the right angle, and the top.
@@ -156,6 +267,31 @@ function Shapes.triangle(out: { RightTriangle }, x1: number, y1: number, x2: num
 	local fx, fy = x1 + bx * t, y1 + by * t
 	rightTriangle(out, x1, y1, fx, fy, x3, y3)
 	rightTriangle(out, x2, y2, fx, fy, x3, y3)
+end
+
+-- What of a convex shape, of points as x, y after x, y, is within a box: left, bottom, right, top. Nothing of it is no
+-- points.
+function Shapes.within(points: { number }, box: { number }): { number }
+	for side = 1, 4 do
+		local axis = (side - 1) % 2
+		local edge, sign = box[side], if side <= 2 then 1 else -1
+		local out = {}
+		for i = 1, #points, 2 do
+			local n = if i + 2 > #points then 1 else i + 2
+			local here, there = (points[i + axis] - edge) * sign, (points[n + axis] - edge) * sign
+			if here >= 0 then
+				table.insert(out, points[i])
+				table.insert(out, points[i + 1])
+			end
+			if (here > 0 and there < 0) or (here < 0 and there > 0) then
+				local t = here / (here - there)
+				table.insert(out, points[i] + (points[n] - points[i]) * t)
+				table.insert(out, points[i + 1] + (points[n + 1] - points[i + 1]) * t)
+			end
+		end
+		points = out
+	end
+	return points
 end
 
 -- A quad that isn't a rectangle, as right triangles.

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LStatement.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the editor's UI builds EditorUi's tables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: build(Table) is buildTable.
 
 -- A statement is an intermediate representation of an instruction, to be used mostly in UI. Contains all relevant
 -- variable information. Its kinds are in LStatements.
@@ -8,29 +8,41 @@
 -- The translation:
 -- - build(Table) is buildTable, and build(LAssembler) keeps its name. A class's simpleName field is Java's
 --   getClass().getSimpleName().
--- - The editor's UI is data: build(Table) and the layout helpers under it fill an EditorUi.Table, whose header says what
---   a style and an icon are. showSelectTable's popup is LCanvas.canvas's popup until it goes.
 -- - bundle(String) keeps its name, and bundle(Enum) is bundleEnum. fields is one function: a text is described when desc
 --   isn't nil, and its nameAfterField is nil for the canvas's own choice.
 -- - self:name() isn't called on a statement whose class has a field of that name: LStatement.name(self).
+local Actions = require("../arc/scene/actions/Actions")
 local Align = require("../arc/util/Align")
+local ButtonGroup = require("../arc/scene/ui/ButtonGroup")
 local Character = require("../java/Character")
 local Color = require("../arc/graphics/Color")
 local Core = require("../arc/Core")
-local EditorUi = require("./EditorUi")
+local Element = require("../arc/scene/Element")
+local Icon = require("../gen/Icon") :: any
 local IntMap = require("../arc/struct/IntMap")
+local Interp = require("../arc/math/Interp")
 local JavaString = require("../java/JavaString")
 local LCategory = require("./LCategory")
+local Num = require("../java/Num")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local Pal = require("../graphics/Pal")
 local StringBuilder = require("../java/StringBuilder")
 local Strings = require("../arc/util/Strings")
+local Styles = require("../ui/Styles") :: any
+local Table = require("../arc/scene/ui/layout/Table")
+local Tex = require("../gen/Tex") :: any
+local Tmp = require("../arc/util/Tmp")
 local Vars = require("../Vars")
+
+local f32 = Num.f32
 
 local LStatement: { [string]: any } = { simpleName = "LStatement" }
 LStatement.__index = LStatement
 
 export type LStatement = any
+
+-- What a button does that has its own listener: () -> {}.
+local function NOTHING() end
 
 local canvasModuleModule: any = nil
 -- LCanvas, which uses the statements.
@@ -284,7 +296,7 @@ end
 
 function LStatement.field(_self: LStatement, table: any, value: string, setter: (string) -> ()): any
 	return table
-		:field(value, "nodeField", function(s)
+		:field(value, Styles.nodeField, function(s)
 			setter(LStatement.sanitize(s))
 		end)
 		:size(180, 40)
@@ -307,7 +319,7 @@ function LStatement.fields(
 		nameAfterField = canvasModule().isCompact()
 	end
 
-	local sub = EditorUi.Table.new()
+	local sub = Table.new()
 	sub:setColor(table.color)
 	table:add(sub)
 	local width = 180
@@ -329,8 +341,8 @@ end
 -- Adds color edit button
 function LStatement.col(_self: LStatement, table: any, value: string, setter: (any) -> ()): any
 	return table
-		:button(function(b)
-			b:image("pencilSmall")
+		:buttonCons(function(b)
+			b:image(Icon.pencilSmall)
 			b:clicked(function()
 				local current = Pal.accent:cpy()
 				if string.sub(value, 1, 1) == "%" then
@@ -342,7 +354,7 @@ function LStatement.col(_self: LStatement, table: any, value: string, setter: (a
 
 				Vars.ui.picker:showColor(current, setter)
 			end)
-		end, "logict")
+		end, Styles.logict, NOTHING)
 		:size(40)
 		:padLeft(-11)
 		:color(table.color)
@@ -360,15 +372,19 @@ function LStatement.showSelect(
 )
 	local columns = cols or 4
 	LStatement.showSelectTable(b, function(t, hide)
-		local group = EditorUi.ButtonGroup.new()
+		local group = ButtonGroup.new()
 		t:defaults():size(60, 38)
 
 		for i, p in values do
 			local isEnum = type(p) ~= "string"
-			local cell = t:textButton(if isEnum then LStatement.bundleEnum(p) else bundle(p), "logicTogglet", function()
-				getter(p)
-				hide()
-			end)
+			local cell = t:button(
+				if isEnum then LStatement.bundleEnum(p) else bundle(p),
+				Styles.logicTogglet,
+				function()
+					getter(p)
+					hide()
+				end
+			)
 			if isEnum then
 				canvasModule().tooltipEnum(cell, p)
 			end
@@ -392,8 +408,8 @@ function LStatement.fieldAlignSelect(
 	hor: boolean,
 	ver: boolean
 )
-	t:button(function(b)
-		b:image("pencilSmall")
+	t:buttonCons(function(b)
+		b:image(Icon.pencilSmall)
 		b:clicked(function()
 			local current = get()
 			local align = if string.sub(current, 1, 1) == "@"
@@ -403,7 +419,7 @@ function LStatement.fieldAlignSelect(
 				set("@" .. LStatement.alignToName:get(chosen))
 			end, hor, ver)
 		end)
-	end, "logict")
+	end, Styles.logict, NOTHING)
 		:size(40)
 		:color(t.color)
 		:left()
@@ -423,7 +439,7 @@ function LStatement.showAlignSelect(b: any, current: number, setter: (number) ->
 			if not ver and not Align.isCenterVertical(val) then
 				continue
 			end
-			t:textButton(bundle(align), "logicTogglet", function()
+			t:button(bundle(align), Styles.logicTogglet, function()
 				setter(val)
 				hide()
 			end)
@@ -438,23 +454,91 @@ function LStatement.showAlignSelect(b: any, current: number, setter: (number) ->
 	end)
 end
 
+-- showSelectTable's table: no larger than the screen. Where the scene has a margin at its top or bottom (Roblox's top bar,
+-- whose touches the game never hears), it stays out of that too.
+local function shownHeight(): number
+	local scene = Core.scene :: any
+	return f32(Core.graphics:getHeight() - scene.marginTop - scene.marginBottom)
+end
+
+local SelectTable: any = setmetatable({}, Table)
+SelectTable.__index = SelectTable
+SelectTable.__newindex = (Element :: any).__newindex
+
+function SelectTable.getPrefHeight(self: any): number
+	return Num.min(Table.getPrefHeight(self), shownHeight())
+end
+
+function SelectTable.getPrefWidth(self: any): number
+	return Num.min(Table.getPrefWidth(self), Core.graphics:getWidth())
+end
+
 function LStatement.showSelectTable(b: any, hideCons: (any, () -> ()) -> (), hideCallback: (() -> ())?)
-	local canvas = canvasModule().canvas
-	local popup
-	popup = EditorUi.Popup.new(b, function()
-		if canvas.popup == popup then
-			canvas.popup = nil
-		end
+	local t: any = setmetatable({}, SelectTable)
+	Table.construct(t, Tex.paneSolid)
+	t:margin(4)
+
+	--triggers events behind the element to simulate deselection
+	local hitter = Element.new()
+
+	local function hide()
+		Core.app:post(function()
+			hitter:remove()
+		end)
+		t:actions({ Actions.fadeOut(f32(0.3), Interp.fade), Actions.remove() })
 		if hideCallback ~= nil then
 			hideCallback()
 		end
-	end)
-	canvas.popup = popup
+	end
 
-	popup.content:top()
-	hideCons(popup.content, function()
-		popup:hide()
+	hitter.fillParent = true
+	hitter:tapped(hide)
+
+	local scene = Core.scene :: any
+	scene:add(hitter)
+	scene:add(t)
+
+	t:update(function()
+		if b.parent == nil or not b:isDescendantOf(scene.root) then
+			Core.app:post(function()
+				hitter:remove()
+				t:remove()
+				if hideCallback ~= nil then
+					hideCallback()
+				end
+			end)
+			return
+		end
+
+		local at = b:localToStageCoordinates(Tmp.v1:set(f32(b:getWidth() / 2), f32(b:getHeight() / 2)))
+		t:setPosition(at.x, at.y, Align.center)
+		if t:getWidth() > scene:getWidth() then
+			t:setWidth(Core.graphics:getWidth())
+		end
+		if t:getHeight() > shownHeight() then
+			t:setHeight(shownHeight())
+		end
+		t:keepInStage()
+		if t:getY(Align.top) > scene:getHeight() - scene.marginTop then
+			t:setPosition(t:getX(Align.top), f32(scene:getHeight() - scene.marginTop), Align.top)
+		elseif t:getY(Align.bottom) < scene.marginBottom then
+			t:setPosition(t:getX(Align.bottom), scene.marginBottom, Align.bottom)
+		end
+		t:invalidateHierarchy()
+		t:pack()
 	end)
+	t:actions({ Actions.alpha(0), Actions.fadeIn(f32(0.3), Interp.fade) })
+
+	t:top()
+		:paneCons(function(inner)
+			inner:top()
+			hideCons(inner, hide)
+		end)
+		:pad(0)
+		:top()
+		:scrollX(false)
+
+	t:pack()
 end
 
 function LStatement.afterRead(_self: LStatement) end

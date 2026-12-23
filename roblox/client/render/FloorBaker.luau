@@ -21,6 +21,8 @@ FloorBaker.__index = FloorBaker
 -- Pixels to a world unit in a baked image: upstream's 32 pixels to a tile. A chunk is 960 pixels across.
 local PIXELS_PER_UNIT = 4
 local TILE = 8
+-- A sprite's color if it has its image's own, but for the lowest bit of its alpha, which a color as a float loses.
+local WHITE, LOST = 0xffffffff, 0x01000000
 -- How many sprites to draw before a frame gets to go by.
 local AT_ONCE = 500
 
@@ -95,14 +97,16 @@ function FloorBaker.paint(
 	sharp: number,
 	assets: Assets.Assets,
 	sources: Sources.Sources,
-	pause: (() -> ())?
+	pause: (() -> ())?,
+	order: { number }?
 ): boolean
 	local lost, drawn = false, 0
 	image:DrawRectangle(Vector2.zero, image.Size, Color3.new(), 1, Enum.ImageCombineType.Overwrite)
 	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
 	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
 	for _, list in lists do
-		for i = 0, list.count - 1 do
+		for n = 1, if order ~= nil then #order else list.count do
+			local i = if order ~= nil then order[n] else n - 1
 			local texture = if list:kind(i) == list.SPRITE then list:source(i) else nil
 			if texture == nil then
 				continue
@@ -115,7 +119,10 @@ function FloorBaker.paint(
 			if height < 0 then
 				height, v, v2 = -height, v2, v
 			end
-			local source = sources:get(texture.name, u, v, u2, v2)
+			local color = list:color(i)
+			local source = if bit32.bor(color, LOST) == WHITE
+				then sources:get(texture.name, u, v, u2, v2)
+				else sources:tinted(texture.name, u, v, u2, v2, list.components(color))
 			if source == nil then
 				lost = lost or assets:get(texture.name) ~= nil
 				continue

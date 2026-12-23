@@ -11,15 +11,20 @@
 -- - pathfind takes tiles or coordinates: pathfind(from, to, th, passable), pathfind(startX, startY, endX, endY, th,
 --   passable) and pathfind(startX, startY, endX, endY, th, dh, passable).
 -- - Java's float[] costs is a buffer of f32, and its byte[][] rotations a buffer of i8, by x + y * width.
+-- - The heuristics and passable are asked once for a tile, before it is closed, and must have no effects.
 -- - The Seq pathfind returns is shared, as Java's is: the next call clears it.
 local Geometry = require("../arc/math/geom/Geometry")
 local GridBits = require("../arc/struct/GridBits")
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
 local PQueue = require("../arc/struct/PQueue")
 local Seq = require("../arc/struct/Seq")
 local Structs = require("../arc/util/Structs")
+local Threads = require("../arc/util/Threads")
 
 local f32 = Num.f32
+-- How many tiles to go on from between two calls of Threads.rest.
+local REST = 128
 
 export type DistanceHeuristic = (x1: number, y1: number, x2: number, y2: number) -> number
 export type TileHeuristic = (tile: any, from: any) -> number
@@ -36,6 +41,7 @@ local queue = PQueue.new(200 * 200 // 4, function(_a: any, _b: any): number
 end)
 local costs: buffer? = nil
 local rotations: buffer? = nil
+local rank: buffer? = nil
 
 -- Vars, on first use: requiring it at load would run before the game state exists.
 local varsModule: any = nil
@@ -72,10 +78,24 @@ local function search(
 	buffer.fill(costOf, 0, 0)
 
 	queue:clear()
-	queue.comparator = Structs.comparingFloat(function(a: any): number
-		return f32(buffer.readf32(costOf, a:array() * 4) + f32(dh(a.x, a.y, finish.x, finish.y)))
-	end)
-	queue:add(start)
+	-- What upstream's comparator works out for both tiles each time, noted once: a tile's cost is set before it is added.
+	local ranks = rank
+	if ranks == nil or buffer.len(ranks) ~= width * height * 4 then
+		ranks = buffer.create(width * height * 4)
+		rank = ranks
+	end
+	local rankOf = ranks :: buffer
+	local function add(tile: any, index: number)
+		local cost_ = buffer.readf32(costOf, index * 4)
+		buffer.writef32(rankOf, index * 4, f32(cost_ + f32(dh(tile.x, tile.y, finish.x, finish.y))))
+		queue:add(tile)
+	end
+	queue.comparator = function(a: any, b: any): number
+		local first = buffer.readf32(rankOf, (a.x + a.y * width) * 4)
+		local second = buffer.readf32(rankOf, (b.x + b.y * width) * 4)
+		return if first < second then -1 elseif first > second then 1 else Obj.compareTo(first, second)
+	end
+	add(start, start:array())
 	local rotation = rotations
 	if rotation == nil or buffer.len(rotation) ~= width * height then
 		rotation = buffer.create(width * height)
@@ -83,8 +103,12 @@ local function search(
 	end
 	local rotationOf = rotation :: buffer
 
-	local found = false
+	local found, polled = false, 0
 	while not queue:empty() do
+		polled += 1
+		if polled % REST == 0 then
+			Threads.rest()
+		end
 		local next = queue:poll()
 		local baseCost = buffer.readf32(costOf, next:array() * 4)
 		if next == finish then
@@ -96,15 +120,14 @@ local function search(
 			local newx, newy = next.x + point.x, next.y + point.y
 			if Structs.inBounds(newx, newy, width, height) then
 				local child = tiles:getn(newx, newy)
-				if passable(child) then
+				-- Upstream asks this last, of three tiles in four in vain: what it is passable for and costs is dear.
+				if not closed:get(child.x, child.y) and passable(child) then
 					local newCost = f32(f32(th(child, next)) + baseCost)
-					if not closed:get(child.x, child.y) then
-						closed:set(child.x, child.y)
-						local index = child:array()
-						buffer.writei8(rotationOf, index, child:relativeTo(next.x, next.y))
-						buffer.writef32(costOf, index * 4, newCost)
-						queue:add(child)
-					end
+					closed:set(child.x, child.y)
+					local index = child:array()
+					buffer.writei8(rotationOf, index, child:relativeTo(next.x, next.y))
+					buffer.writef32(costOf, index * 4, newCost)
+					add(child, index)
 				end
 			end
 		end

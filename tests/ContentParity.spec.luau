@@ -13,10 +13,12 @@ local Bits = require("../src/core/arc/struct/Bits")
 local Color = require("../src/core/arc/graphics/Color")
 local ContentData = require("../src/core/content/ContentData")
 local ObjectSet = require("../src/core/arc/struct/ObjectSet")
+local Pal = require("../src/core/graphics/Pal")
 local Seq = require("../src/core/arc/struct/Seq")
 local Items = require("../src/core/content/Items")
 local Liquids = require("../src/core/content/Liquids")
 local Vars = require("../src/core/Vars")
+local Weathers = require("../src/core/content/Weathers")
 
 local function without(list: { string }, key: string): { string }
 	local out = {}
@@ -251,6 +253,38 @@ return {
 		assert.truthy(parity.compare({ ["$ref"] = "item/lead" }, Items.copper) ~= nil)
 		assert.equal(parity.compare({ ["$color"] = "596ab8ff" }, Color.valueOf("596ab8ff")), nil)
 		assert.truthy(parity.compare({ ["$color"] = "596ab8ff" }, Color.valueOf("596ab9ff")) ~= nil)
+	end,
+
+	["colors are the objects they are in Java: shared, a static field's, or a field's own"] = function()
+		local function mismatches(object: any, field: string, color: any): { string }
+			check()
+			local before = object[field]
+			object[field] = color(before)
+			local found = {}
+			for _, m in check().failures do
+				table.insert(found, `{m.ref}{m.why}`)
+			end
+			object[field] = before
+			return found
+		end
+		local function copy(color: any): any
+			return color:cpy()
+		end
+		local got = mismatches(Weathers.sandstorm, "noiseColor", copy)
+		assert.equal(#got, 1)
+		assert.truthy(string.find(got[1], "^weather/sandstorm%.noiseColor: expected the shared color %d+, got another"))
+		assert.equal(
+			mismatches(Blocks.duo, "heatColor", copy),
+			{ "block/duo.heatColor: expected mindustry.graphics.Pal.turretHeat itself, got another color" }
+		)
+		assert.equal(
+			mismatches(Blocks.overdriveProjector, "baseColor", function()
+				return Pal.redLight
+			end),
+			{
+				"block/overdrive-projector.baseColor: expected a color of its own, got a static field's color",
+			}
+		)
 	end,
 
 	["it compares a list in order and a set by its members"] = function()

@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Breaks = require("./Breaks")
+local Pictures = require("./Pictures")
 
 local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
 
@@ -16,6 +17,7 @@ local Files = {}
 
 export type Files = {
 	resource: (path: string) -> buffer?,
+	-- Whether the game has it. One of Pictures is there, though it doesn't come: it is shown by its name (Textures).
 	has: (path: string) -> boolean,
 	-- All of the files of one of GameFiles.FOLDERS, by path.
 	folder: (folder: string) -> { [string]: buffer },
@@ -63,7 +65,7 @@ function Files.new(): Files
 		resource = resource,
 		has = function(path: string): boolean
 			if not GameFiles.forClients(path) then
-				return false
+				return Pictures[path] ~= nil
 			end
 			local list = ask(GameFiles.LIST)
 			if list ~= nil then

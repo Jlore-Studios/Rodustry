@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings.
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
 --
@@ -40,6 +40,7 @@ local TextArea = require("../../arc/scene/ui/TextArea")
 local TextField = require("../../arc/scene/ui/TextField")
 local Texture = require("../../arc/graphics/Texture")
 local TextureRegionDrawable = require("../../arc/scene/style/TextureRegionDrawable")
+local Threads = require("../../arc/util/Threads")
 local Throwable = require("../../java/Throwable")
 local Touchable = require("../../arc/scene/event/Touchable")
 local UnlockableContent = require("../../ctype/UnlockableContent")
@@ -257,6 +258,8 @@ local function pref(self: any, setting: any, name: string, def: any)
 	self.list:add(setting)
 	Core.settings:defaults({ name, def })
 	self:rebuild()
+	-- Each setting makes its whole page again.
+	Threads.rest()
 end
 
 -- sliderPref(name, def, min, max, [step, ] s, [changed])

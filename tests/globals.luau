@@ -91,6 +91,7 @@ local BaseShield = require("../src/core/world/blocks/defense/BaseShield") :: any
 local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
+local FileSystem = require("../src/core/java/FileSystem")
 local Fonts = require("../src/core/ui/Fonts")
 local ColorMapper = require("../src/core/world/ColorMapper")
 local Colors = require("../src/core/arc/graphics/Colors")
@@ -176,6 +177,8 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	{ name = "Draw.sclField", module = Draw, field = "sclField" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
 	{ name = "PathClock.maxSearch", module = PathClock, field = "maxSearch" },
+	-- The files of the host in use. A client's says itself which of the game's files there are.
+	{ name = "FileSystem.current", module = FileSystem, field = "current" },
 	-- The clock that a host gives the counters.
 	{ name = "PerfCounter.nanos", module = PerfCounter, field = "nanos" },
 }
