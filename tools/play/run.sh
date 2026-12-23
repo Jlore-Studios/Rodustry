@@ -18,6 +18,8 @@ cd "$(dirname "$0")/../.."
 work=${WORK:-build/play}
 mkdir -p "$work"
 port=$((20000 + $$ % 20000))
+# Emptied first: the run before left its "ready" there.
+: >"$work/server.txt"
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT

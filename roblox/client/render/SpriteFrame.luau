@@ -7,6 +7,8 @@
 -- What it can't show the way upstream's shader does:
 --   - A mix color turns the tint toward it, where upstream turns the pixel toward it. With white images (whites), the
 --     sprite has one of its own over it, in that color.
+--   - Of the shaders for single sprites, only the ones for units and blocks being made show, as an average of what they
+--     do (shaded). They need the white images too.
 --   - Additive blending draws as normal blending.
 --   - A quad's four colors become their average, and a quad of a texture that isn't a rectangle shows no texture. But
 --     quads that make a disc, one color in the middle and another at the edge (Fill.light), are one (discs).
@@ -268,6 +270,10 @@ local AROUND = 0.01
 local FAINT = 26
 -- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
 local MIXED = 254
+-- What upstream's shaders for things being made do. unitbuild.frag leaves a band as wide as where a sine is over 0.9 free
+-- of its color. blockbuild.frag's border is 3.5 of the sprite's pixels wide, and of 20 pixels along it 15 have it.
+local OUTSIDE_BAND = 1 - 2 * math.acos(0.9) / math.pi
+local BORDER, DASHED = 3.5 / 4, 0.75
 
 function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFrame
 	local given: Options = options or {}
@@ -1097,6 +1103,100 @@ function SpriteFrame.image(
 	end
 end
 
+-- Shows a sprite's white shape, in a color.
+function SpriteFrame.over(
+	self: SpriteFrame,
+	white: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+)
+	width, height = math.abs(width), math.abs(height)
+	if clipped(self, "image", x, y, width, height, rotation) then
+		local level = self.levels:place(x, y, width, height, rotation)
+		local pool = objectPool(self, white, 0, 0, 1, 1)
+		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+	end
+end
+
+-- Shows a sprite as nearly as can be as upstream's shader for what is being made does. False if it is another shader.
+function SpriteFrame.shaded(
+	self: SpriteFrame,
+	shader: any,
+	shown: Shown,
+	texture: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number
+): boolean
+	if shader.name == "unitbuild" then
+		-- A unit in a factory: its shape in the shader's color, but for a band that goes over it, where it fades in.
+		self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, color, alpha * shader.progress)
+		local whites = self.options.whites
+		local white = if whites ~= nil then whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2) else nil
+		local own = shader.color
+		local much = alpha * math.min(1, own.a) * OUTSIDE_BAND
+		if white ~= nil and much > 0 then
+			local packed = bit32.bor(
+				math.round(own.r * bit32.extract(color, 0, 8)),
+				bit32.lshift(math.round(own.g * bit32.extract(color, 8, 8)), 8),
+				bit32.lshift(math.round(own.b * bit32.extract(color, 16, 8)), 16)
+			)
+			self:over(white, x, y, width, height, rotation, flipX, flipY, packed, much)
+		end
+		return true
+	elseif shader.name == "blockbuild" then
+		-- A block that is being built comes in from its corners, inside a dashed border in the sprite's color. Here it
+		-- fades in.
+		local whole = self.fade * shader.alpha
+		if shader.progress > 0 then
+			self:image(
+				shown,
+				texture,
+				x,
+				y,
+				width,
+				height,
+				rotation,
+				flipX,
+				flipY,
+				0xffffff,
+				whole * math.min(1, shader.progress)
+			)
+		end
+		local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+		local right, up = math.abs(width) / 2, math.abs(height) / 2
+		local function side(left: number, bottom: number, far: number, top: number)
+			local function corner(dx: number, dy: number): (number, number)
+				return x + dx * cos - dy * sin, y + dx * sin + dy * cos
+			end
+			local x1, y1 = corner(left, bottom)
+			local x2, y2 = corner(left, top)
+			local x3, y3 = corner(far, top)
+			local x4, y4 = corner(far, bottom)
+			self:shape(x1, y1, x2, y2, x3, y3, x4, y4, color, whole * DASHED, false)
+		end
+		side(-right, -up, right, -up + BORDER)
+		side(-right, up - BORDER, right, up)
+		side(-right, -up + BORDER, -right + BORDER, up - BORDER)
+		side(right - BORDER, -up + BORDER, right, up - BORDER)
+		return true
+	end
+	return false
+end
+
 -- How many quads from command i on make a disc: each from the middle over two sides of it, in the middle's color there
 -- and in the edge's elsewhere. 0 if they don't.
 local function discAt(list: any, i: number): number
@@ -1281,6 +1381,14 @@ function SpriteFrame.draw(
 				)
 				continue
 			end
+			local shader = if whites ~= nil then list:shader(i) else nil
+			if
+				shader ~= nil
+				and pool.look.kind == "image"
+				and self:shaded(shader, shown, texture, x, y, width, height, rotation, flipX, flipY, color, alpha)
+			then
+				continue
+			end
 			if whites ~= nil and pool.look.kind == "image" and bit32.rshift(list:mixColor(i), 24) > FAINT then
 				local white = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
 				if white ~= nil then
@@ -1291,12 +1399,7 @@ function SpriteFrame.draw(
 					end
 					color, alpha =
 						tint(list, list:color(i), bit32.bor(mix, 0xff000000)), alpha * math.min(1, mixed / MIXED)
-					pool = objectPool(self, white, 0, 0, 1, 1)
-					width, height = math.abs(width), math.abs(height)
-					if clipped(self, "image", x, y, width, height, rotation) then
-						local level = levels:place(x, y, width, height, rotation)
-						show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
-					end
+					self:over(white, x, y, width, height, rotation, flipX, flipY, color, alpha)
 					continue
 				end
 			end

@@ -9,10 +9,12 @@ local newBackend = require("./backend")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local Drawf = require("../../src/core/graphics/Drawf") :: any
 local DrawList = require("../../src/view/DrawList")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill") :: any
 local FrameBuffer = require("../../src/core/arc/graphics/gl/FrameBuffer")
 local Levels = require("../../roblox/client/render/Levels")
+local Shaders = require("../../src/core/graphics/Shaders") :: any
 local Shapes = require("../../roblox/client/render/Shapes")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 
@@ -470,6 +472,89 @@ local tests = {
 		visible = drawnWith(Color.valueOf("ff0000"), 0.5)
 		assert.equal(#visible, 1)
 		assert.near(visible[1].g, 0.5, 0.01)
+		sprites:destroy()
+	end,
+
+	["a unit that a factory makes fades in under its shape in the shader's color"] = function()
+		local white = { Size = 1 }
+		local _, sprites, frame = setup({
+			whites = {
+				get = function(): any
+					return white
+				end,
+			},
+		})
+		local region = Core.atlas:find("duo")
+		local function construct(progress: number, alpha: number): (any, any)
+			local visible = frame(function()
+				Drawf.construct(10, 20, region, Color.valueOf("ff8000"), 30, progress, alpha, 0)
+			end)
+			table.sort(visible, function(a: any, b: any): boolean
+				return a.level < b.level
+			end)
+			return visible[1], visible[2]
+		end
+		local own, over = construct(0.5, 1)
+		assert.equal(own.look.object, nil)
+		assert.near(own.a, 0.5, 0.01)
+		assert.equal(over.look.object, white)
+		-- The shader leaves a band free of the color, where abs(sin) is over 0.9: 0.287 of it.
+		assert.near(over.a, 0.713, 0.01)
+		assert.near(over.g, 0.5, 0.01)
+		assert.near(over.b, 0, 0.01)
+		assert.near(over.rotation, 30, 1e-6)
+		-- A factory that stands still shows only the unit.
+		own, over = construct(1, 0)
+		assert.near(own.a, 1, 0.01)
+		assert.equal(over, nil)
+		sprites:destroy()
+	end,
+
+	["a block that is built fades in inside a border in the site's color"] = function()
+		local _, sprites, frame = setup({
+			whites = {
+				get = function(): any
+					return nil
+				end,
+			},
+		})
+		local region = Core.atlas:find("duo")
+		local function build(progress: number): ({ any }, { any })
+			local shader = Shaders.blockbuild
+			shader.region, shader.progress, shader.alpha, shader.time = region, progress, 1, 0
+			local images, sides = {}, {}
+			for _, sprite in
+				frame(function()
+					Draw.shader(shader, true)
+					Draw.color(Color.valueOf("ff8000"))
+					Draw.rect(region, 10, 20, 8, 8)
+					Draw.shader()
+					Draw.reset()
+				end)
+			do
+				table.insert(if sprite.look.kind == "image" then images else sides, sprite)
+			end
+			return images, sides
+		end
+		local images, sides = build(0.25)
+		assert.equal(#images, 1)
+		assert.near(images[1].a, 0.25, 0.01)
+		-- The color is the border's alone.
+		assert.near(images[1].b, 1, 0.01)
+		assert.equal(#sides, 4)
+		local area = 0
+		for _, side in sides do
+			area += math.abs(side.width * side.height)
+			assert.near(side.b, 0, 0.01)
+			assert.near(side.a, 0.75, 0.01)
+			assert.truthy(math.abs(side.x - 10) < 4 and math.abs(side.y - 20) < 4)
+		end
+		-- 3.5 pixels, 0.875 units, around the 8 units of the block.
+		assert.near(area, 8 * 8 - 6.25 * 6.25, 1e-3)
+		-- Nothing is built yet: only the border.
+		images, sides = build(0)
+		assert.equal(#images, 0)
+		assert.equal(#sides, 4)
 		sprites:destroy()
 	end,
 

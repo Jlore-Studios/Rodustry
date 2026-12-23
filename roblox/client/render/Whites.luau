@@ -13,7 +13,8 @@ local Sources = require("./Sources")
 local Whites = {}
 Whites.__index = Whites
 
--- 8 MB of pixels: every unit's sprites take about half of it.
+-- 8 MB of pixels. The sprites of all units together are over 3 million pixels, so a game that shows nearly every kind
+-- reaches it.
 local LIMIT = 2 * 1048576
 
 type Kept = { name: string, u: number, v: number, u2: number, v2: number, image: EditableImage? }
