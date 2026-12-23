@@ -23,6 +23,7 @@ import arc.math.geom.*;
 import arc.mock.*;
 import arc.scene.*;
 import arc.scene.event.*;
+import arc.scene.ui.ScrollPane;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
@@ -542,6 +543,14 @@ public class VectorsGamePlanets{
         // what the second tap on a sector does, whatever its button says, and what is left to take along
         c.ops.put("play", v -> { Reflect.invoke(PlanetDialog.class, d[0], "playSelected", new Object[]{}); told.append(Vars.universe.getLaunchResources().total).append(' '); });
         c.ops.put("played", v -> all[1].save.meta.timePlayed = (int)v);
+        // the mouse goes over the list of the bases, or off it, with the wheel nobody's yet
+        c.ops.put("list", v -> {
+            Core.scene.setScrollFocus(null);
+            Element[] pane = {null};
+            Core.scene.root.forEach(e -> { if(e instanceof ScrollPane) pane[0] = e; });
+            Vec2 at = pane[0].localToStageCoordinates(new Vec2(pane[0].getWidth() / 2f, pane[0].getHeight() / 2f));
+            Core.scene.mouseMoved(v > 0 ? 300 : (int)at.x, v > 0 ? 100 : (int)at.y);
+        });
         // turns the camera so that a planet is straight behind this one
         c.ops.put("behind", v -> {
             Vec3 other = (v == 1 ? erekir : v == 2 ? serpulo : Planets.sun).position;
@@ -675,9 +684,11 @@ public class VectorsGamePlanets{
         out.put("roam", () -> planets(NONE, "campaign", 1, "star", 1, "based", 9, "show", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "draw", 0, "sector", 0, "act", 0.1, "scroll", 50, "act", 0.1, "map", 1, "look", 7, "draw", 0, "mouse", 7, "act", 0.1, "draw", 0, "act", 0.1, "draw", 0, "view", 1, "tell", 0, "act", 0.1, "draw", 0, "tell", 0, "lock", 9, "draw", 0,
             "delta", 200, "act", 0.1, "tell", 0, "draw", 0, "launchto", 200, "act", 0.1, "delta", 1.5, "view", 0, "view", 11, "act", 0.1, "act", 0.1, "tell", 0, "debug", 1, "view", 2, "sector", 0, "act", 0.1, "tell", 0, "show", 0, "act", 0.1, "draw", 0));
         // what players have made of an enemy's sector
-        out.put("links", () -> planets(NONE, "campaign", 1, "links", 1, "game", -1, "show", 0, "act", 0.1, "act", 0.5, "submitted", 76, "act", 0.1, "tell", 0, "draw", 0, "debug", 1, "submitted", 76, "act", 0.1, "draw", 0, "press", 3, "submitted", 47, "act", 0.1, "submitted", 225, "act", 0.1, "submitted", 5, "act", 0.1, "draw", 0));
+        out.put("links", () -> planets(NONE, "campaign", 1, "links", 1, "game", -1, "show", 0, "act", 0.1, "act", 0.5, "submitted", 76, "act", 0.1, "tell", 0, "draw", 0, "debug", 1, "submitted", 76, "act", 0.1, "draw", 0, "press", 3, "submitted", 47, "act", 0.1, "press", 3, "submitted", 225, "act", 0.1, "submitted", 5, "act", 0.1, "draw", 0));
         // another sector is given a preset, which its own loses
         out.put("presets", () -> planets(NONE, "campaign", 1, "edit", 1, "show", 0, "key", 0, "delta", 200, "act", 0.1, "delta", 1.5, "map", 1, "look", 7, "act", 0.1, "draw", 0, "mouse", 7, "act", 0.1, "act", 0.1, "wait", 2, "down", 10, "up", 10, "act", 0.5, "press", 12, "act", 0.5, "act", 0.1, "act", 0.1, "tell", 0, "draw", 0));
+        // the wheel over the list of the bases, and the button that goes back
+        out.put("asides", () -> planets(NONE, "campaign", 1, "show", 0, "key", 0, "delta", 200, "act", 0.1, "act", 0.5, "delta", 1.5, "scroll", 1, "press", 4, "act", 0.5, "act", 0.5, "act", 0.1, "list", 0, "act", 0.1, "act", 0.1, "scroll", 1, "list", 1, "act", 0.1, "act", 0.1, "scroll", 1, "text", 0, "act", 0.5, "act", 0.1, "act", 0.1, "act", 0.5, "tell", 0));
         out.put("client", () -> planets(NONE, "client", 1, "show", 0, "act", 0.1, "tell", 0));
         return out;
     }
@@ -688,6 +699,14 @@ public class VectorsGamePlanets{
         timer();
         serpulo = Planets.serpulo;
         erekir = Planets.erekir;
+        // the real one's queue, and a player's browser
+        Core.app = new arc.mock.MockApplication(){
+            @Override public void post(Runnable run){ app.post(run); }
+            @Override public boolean openURI(String uri){
+                told.append("opens ").append(uri).append(' ');
+                return true;
+            }
+        };
         Core.graphics = new MockGraphics(){
             @Override public int getWidth(){ return width; }
             @Override public int getHeight(){ return height; }
