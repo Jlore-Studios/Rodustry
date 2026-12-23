@@ -13,6 +13,7 @@ local AssetService = game:GetService("AssetService")
 
 local Assets = require("./Assets")
 local Backend = require("./Backend")
+local Breaks = require("../Breaks")
 
 local ScreenBackend = {}
 ScreenBackend.__index = ScreenBackend
@@ -172,6 +173,7 @@ local function glyph(self: ScreenBackend, sprite: ScreenSprite)
 end
 
 function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSprite
+	Breaks.rest()
 	local sprite: ScreenSprite = {
 		look = look,
 		object = nil :: any,

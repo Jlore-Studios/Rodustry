@@ -28,6 +28,7 @@ local Point2 = require("../arc/math/geom/Point2")
 local Rect = require("../arc/math/geom/Rect")
 local Rules = require("../game/Rules")
 local Structs = require("../arc/util/Structs")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Tile = require("../world/Tile")
 local Tiles = require("../world/Tiles")
@@ -363,6 +364,7 @@ function World.endMapLoad(self: World)
 	)
 
 	self.generating = false
+	Threads.rest()
 	Events.fire(EventType.WorldLoadEvent.new())
 end
 

@@ -21,6 +21,7 @@ local Locale = require("../../src/core/java/Locale") :: any
 local Scene = require("../../src/core/arc/scene/Scene") :: any
 local SystemCursor = (require("../../src/core/arc/Graphics") :: any).Cursor.SystemCursor
 local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
+local Threads = require("../../src/core/arc/util/Threads")
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
@@ -483,6 +484,51 @@ local tests = {
 			app:frame(0.25)
 			assert.truthy((player :: any).kicked ~= nil)
 		end)
+	end,
+
+	["a long frame has breaks, and a short one none"] = function()
+		local player = setup()
+		local world = player.world
+		local before = Time.millis()
+		world.date = 1766448000000
+		local app = started(player)
+		local date = Time.millis()
+		Time.setMillis(before)
+		assert.equal(date, 1766448000000)
+
+		local Breaks = world.load("roblox/client/Breaks")
+		local breaks, steps = 0, 0
+		world.task.wait = function()
+			breaks += 1
+			coroutine.yield()
+		end
+		local function work()
+			for _ = 1, 3 do
+				Threads.rest()
+				steps += 1
+			end
+		end
+		app:post(work)
+		app:step(1 / 60, true)
+		assert.equal({ steps, breaks }, { 3, 0 })
+
+		-- Each piece of the work is now too long.
+		Breaks.LONGEST = -1
+		app:post(work)
+		local frame = coroutine.create(app.step)
+		for i = 1, 3 do
+			assert.truthy(coroutine.resume(frame, app, 1 / 60, true))
+			assert.equal({ steps, breaks, coroutine.status(frame) }, { 2 + i, i, "suspended" })
+			-- Roblox's next frame isn't one of the game's.
+			app:step(1 / 60, true)
+			assert.equal(steps, 2 + i)
+		end
+		assert.truthy(coroutine.resume(frame))
+		assert.equal({ steps, coroutine.status(frame) }, { 6, "dead" })
+
+		Threads.setRest(nil)
+		Threads.rest()
+		assert.equal(breaks, 3)
 	end,
 
 	["the screen's insets and cursors are Roblox's"] = function()

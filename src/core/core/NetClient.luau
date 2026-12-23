@@ -268,6 +268,10 @@ end
 NetClient.randomBytes = nil :: ((number) -> buffer)?
 
 function NetClient.new(): NetClient
+	-- A Java process has one, and so begins with timers that are due. Here one can come after another, whose date was later.
+	for _, timer in { playerSyncTime, planSyncTime, pingTime } do
+		timer.lastTime = 0
+	end
 	local self: any = setmetatable({
 		pingField = 0,
 		-- Whether the client is currently connecting.

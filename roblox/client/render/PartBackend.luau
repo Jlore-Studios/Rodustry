@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
 local Backend = require("./Backend")
+local Breaks = require("../Breaks")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 
 local PartBackend = {}
@@ -123,6 +124,7 @@ local function useLabel(sprite: PartSprite)
 end
 
 function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
+	Breaks.rest()
 	local sprite: PartSprite = {
 		look = look,
 		part = newPart(self, if look.kind == "triangle" then "WedgePart" else "Part"),
