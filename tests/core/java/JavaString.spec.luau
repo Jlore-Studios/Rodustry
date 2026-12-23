@@ -5,7 +5,9 @@
 -- isn't UTF-8 reads one char per byte, as Obj.utf16 reads it. The writers' and readers' specs (Writes, Reads) hold the
 -- result to Java's bytes.
 
+local fs = require("@lune/fs")
 local assert = require("../../assert")
+local json = require("../../../tools/json")
 local Obj = require("../../../src/core/java/Obj")
 local JavaString = require("../../../src/core/java/JavaString")
 
@@ -142,5 +144,12 @@ return {
 		local bad = utf8.char(0xfffd)
 		assert.equal(JavaString.fromBytes("a" .. string.char(0xff) .. "b" .. string.char(0xe4, 0xb8)), `a{bad}b{bad}`)
 		assert.equal(JavaString.fromBytes(string.char(0xed, 0xa0, 0x80)), bad)
+	end,
+	["compareToIgnoreCase is String.CASE_INSENSITIVE_ORDER"] = function()
+		local vectors = json.decode(fs.readFile("data/upstream/vectors/dialogs.json"))
+		assert.equal(#vectors.orders, 400)
+		for _, case in vectors.orders do
+			assert.equal(JavaString.compareToIgnoreCase(case[1], case[2]), case[3], `{case[1]} and {case[2]}`)
+		end
 	end,
 }

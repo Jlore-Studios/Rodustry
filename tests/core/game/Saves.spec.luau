@@ -378,15 +378,7 @@ return savefiles.inGame({
 		savefiles.scene(4)
 		Vars.state:set(State.playing)
 		local zero = SectorPresets.groundZero.sector
-		-- The planets' generators, whose part in this is a client's: they draw the planet anew.
 		local planets = { Vars.content:planet("serpulo"), Vars.content:planet("erekir") }
-		local drawn: { any } = {}
-		for i, planet in planets do
-			local generator = planet.generator
-			drawn[i] = { generator.beforeSaveWrite, generator.onSectorCaptured }
-			generator.beforeSaveWrite = function() end
-			generator.onSectorCaptured = function() end
-		end
 		zero.save = nil
 		Vars.state.rules.sector = zero
 		client("sector saved", function()
@@ -521,8 +513,7 @@ return savefiles.inGame({
 		finish()
 
 		Time.delta = delta
-		for i, planet in planets do
-			planet.generator.beforeSaveWrite, planet.generator.onSectorCaptured = drawn[i][1], drawn[i][2]
+		for _, planet in planets do
 			for _, sector in planet.sectors do
 				sector.save = nil
 				sector.info = SectorInfo.new()

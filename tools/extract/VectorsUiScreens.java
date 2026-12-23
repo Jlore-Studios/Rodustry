@@ -7,7 +7,8 @@
 //
 // A step is [name, number, tree, drawn, told]. The steps every case has: act, by so many seconds, with Time.delta 1.5, after
 // what was posted to the application; draw; click, hover and leave, of the element with that number, counted as the tree
-// is written. The rest are the case's own.
+// is written. The rest are the case's own. In a case of a whole scene, a tree that an earlier step had is that step's
+// number, from 0.
 package rodustry;
 
 import arc.*;
@@ -46,6 +47,11 @@ import static rodustry.VectorsUiStyles.*;
 public class VectorsUiScreens{
     static StringJoiner drawn = new StringJoiner(";");
 
+    /** A page's number, or the size of a texture that is none. */
+    static String page(Texture texture){
+        return texture instanceof Tex2 ? "" + ((Tex2)texture).page : texture.width + "x" + texture.height;
+    }
+
     /** Writes a region whole, and of vertices, which NinePatch's and FontCache's own vectors have, where they are. */
     static class Recorder extends Batch{
         @Override protected void draw(Texture texture, float[] v, int offset, int count){
@@ -56,10 +62,10 @@ public class VectorsUiScreens{
                 y1 = Math.min(y1, v[i + 1]);
                 y2 = Math.max(y2, v[i + 1]);
             }
-            drawn.add("vertices " + ((Tex2)texture).page + " " + count + (count == 0 ? "" : " " + bits(x1, y1, x2, y2, v[offset + 2])));
+            drawn.add("vertices " + page(texture) + " " + count + (count == 0 ? "" : " " + bits(x1, y1, x2, y2, v[offset + 2])));
         }
         @Override protected void draw(TextureRegion t, float x, float y, float originX, float originY, float width, float height, float rotation){
-            drawn.add("region " + ((Tex2)t.texture).page + " " + bits(t.u, t.v, t.u2, t.v2) + " " + bits(x, y, originX, originY, width, height, rotation) + " " + bits(Draw.getColor().toFloatBits()));
+            drawn.add("region " + page(t.texture) + " " + bits(t.u, t.v, t.u2, t.v2) + " " + bits(x, y, originX, originY, width, height, rotation) + " " + bits(Draw.getColor().toFloatBits()));
         }
         @Override protected void flush(){}
     }
@@ -72,7 +78,7 @@ public class VectorsUiScreens{
             Field tint = TextureRegionDrawable.class.getDeclaredField("tint");
             tint.setAccessible(true);
             TextureRegion t = ((TextureRegionDrawable)v).getRegion();
-            return str("region " + ((Tex2)t.texture).page + " " + bits(t.u, t.v, t.u2, t.v2) + " " + value(tint.get(v)));
+            return str("region " + page(t.texture) + " " + bits(t.u, t.v, t.u2, t.v2) + " " + value(tint.get(v)));
         }
         return str(value(v));
     }
@@ -134,6 +140,8 @@ public class VectorsUiScreens{
         Object[] steps;
         /** Whether the tree is the whole scene's, dialogs and all, and not the table's alone. */
         boolean whole;
+        /** What puts back what the case set, or null. */
+        Runnable after;
     }
 
     static void pointer(Element e, InputEvent.InputEventType type){
@@ -143,11 +151,14 @@ public class VectorsUiScreens{
         e.fire(event);
     }
 
+    /** The headless application, which a case may put another before. */
+    static Application app;
+
     /** What was posted to the application, which runs it before it updates. */
     static TaskQueue posted() throws Exception{
         Field queue = arc.backend.headless.HeadlessApplication.class.getDeclaredField("runnables");
         queue.setAccessible(true);
-        return (TaskQueue)queue.get(Core.app);
+        return (TaskQueue)queue.get(app);
     }
 
     static String play(Case c) throws Exception{
@@ -162,6 +173,7 @@ public class VectorsUiScreens{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         count = 0;
         tree(top);
+        HashMap<String, Integer> before = new HashMap<>();
         for(int i = 0; i < c.steps.length; i += 2){
             String name = (String)c.steps[i];
             float n = ((Number)c.steps[i + 1]).floatValue();
@@ -177,9 +189,16 @@ public class VectorsUiScreens{
             }
             count = 0;
             // the scene's whole tree, but for a draw, which changes none of it
-            String now = name.equals("draw") ? "null" : tree(top);
+            String now = tree(top);
+            if(name.equals("draw")){
+                now = "null";
+            }else if(c.whole){
+                Integer step = before.putIfAbsent(now, i / 2);
+                if(step != null) now = "" + step;
+            }
             out.add("[" + str(name) + ", " + str(bits(n)) + ", " + now + ", " + str(drawn.toString()) + ", " + str(c.told.toString()) + "]");
         }
+        if(c.after != null) c.after.run();
         return out.toString();
     }
 
@@ -319,6 +338,7 @@ public class VectorsUiScreens{
     }
 
     static String json(ObjectMap<String, String> bundle, Cases cases) throws Exception{
+        app = Core.app;
         r = new java.util.Random(52);
         names.clear();
         Core.graphics = new MockGraphics(){

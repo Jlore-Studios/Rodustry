@@ -57,7 +57,9 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | Method | What it does |
 |---|---|
 | `step(ticks?)` | Runs that many updates (1). Sixty are a second. |
-| `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `units`, `buildings`, and `teams`, those with a core. |
+| `join(options)`, `leave(id)`, `players()` | Lets a player in or out, and lists those who play. |
+| `apply(id, intent)` | Does what a player asks, or says why not. |
+| `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, and `teams`, those with a core. |
 | `events()` | What happened since the last call, in order. |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
@@ -66,14 +68,69 @@ Events have a `type` and the `tick` they came in:
 
 - `wave`: a wave came. `wave` is the number of the next one, as upstream counts.
 - `teamOut`: `team` lost its last core.
+- `joined`: `player` (the host's id) is in, on `team`.
+- `left`: `player` is out, with the `reason`: `"left"`, or why they were kicked.
+- `chat`: what `player` wrote, as they wrote it. `text` isn't filtered: filter it before anyone sees it.
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
   went in the same tick share a place. The world can still be stepped.
 
+## Players
+
+`world:join({ id, name, team?, color?, admin?, mobile?, locale? })` returns `true`, or `false` and why. `id` is the host's
+own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
+unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
+(`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say.
+
+`world:players()` lists `{ id, name, team, admin, unit?, x, y }` in the order they joined. `unit` is the id of the unit they
+are, `nil` while they have none.
+
+A `"pvp"` world waits, `paused`, until two teams have players, as upstream's server does. The rule `pvpAutoPause = false`
+turns that off.
+
+## Intents
+
+`world:apply(id, intent)` does what a player asks, between two steps, and returns `true`, or `false` and why. Nothing in an
+intent is trusted: each field is checked before the game sees it, and then the game's own rules apply (range, team, rate
+limits). An intent never raises an error, whatever is in it. `true` means the server took it. Units in a list that the player
+may not command are passed over.
+
+An intent is a table with a `type` and that type's fields. They are the calls that upstream's client sends its server, with
+the same names. A tile is `{ x, y }`, a building any tile it is on, a unit its id, and content its name. Positions such as
+`target`, `posTarget` and `pointerX` are in world units, 8 to a tile. A field with `?` may be left out.
+
+| `type` | Fields |
+|---|---|
+| `clientSnapshot` | What the player does now, all of it: what is left out ends. `x?`, `y?`, `xVelocity?`, `yVelocity?`, `rotation?`, `baseRotation?` (where they are now if left out), `pointerX?`, `pointerY?`, `shooting?`, `boosting?`, `chatting?`, `mining?` (a tile), `plans?`, `building?` (true if there are plans), `selectedBlock?`, `selectedRotation?`, `viewX?`, `viewY?`, `viewWidth?`, `viewHeight?` |
+| `tileConfig` | `build`, `value?` |
+| `rotateBlock` | `build`, `direction` (true is counterclockwise) |
+| `tileTap` | `tile` |
+| `requestItem` | `build`, `item`, `amount` |
+| `transferInventory` | `build` |
+| `dropItem` | `angle` |
+| `commandUnits` | `unitIds`, one of `buildTarget`, `unitTarget` and `posTarget`, `queueCommand?` |
+| `setUnitCommand` | `unitIds`, `command` |
+| `setUnitStance` | `unitIds`, `stance`, `enable?` (true) |
+| `commandBuilding` | `buildings` (tiles), `target` |
+| `unitControl`, `buildingControlSelect` | `unit`, or `build`: becomes it |
+| `unitClear` | Back to the core's unit. |
+| `requestUnitPayload`, `requestBuildPayload` | `target`, or `build`: picks it up |
+| `requestDropPayload` | `x`, `y` |
+| `deletePlans` | `positions` (tiles) |
+| `pingLocation` | `x`, `y`, `text?` |
+| `sendChatMessage` | `message`. One that starts with `/` is a command (`/help`). |
+
+- A plan is `{ x, y, block, rotation?, config? }` or `{ x, y, breaking = true }`, up to 20 of them. Send them again with each
+  `clientSnapshot` until they are done.
+- A `value` or `config` is a text, a whole number, a boolean, nothing, or one of `{ item = "sand" }`, `{ liquid }`, `{ block }`,
+  `{ unit }` (a type), `{ command }`, `{ point = { x, y } }`, `{ points = { { x, y }, ... } }` and `{ bytes = buffer }`.
+- Send a `clientSnapshot` a few times a second. How far a player may go in one depends on the time since the last, as
+  upstream checks it.
+
 ## To come
 
 - Loading and saving a world, and maps from Mindustry's files (the saves lanes' `SaveIO`).
-- Players: joining and leaving, and their intents, validated or rejected with a reason.
+- Menus and text inputs that world processors open for a player, and a player's plans shown to their team.
 - Snapshots: per player, as a buffer codec with deltas, respecting fog of war.
 - Appearance: a skin id and a name-style id per unit, building and player, which the renderer reads.
 - The Hex PvP and Tower Defense presets, and the hexes each team holds in a round's result.

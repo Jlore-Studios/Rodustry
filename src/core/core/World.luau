@@ -79,8 +79,12 @@ local function roundFloat(value: number): number
 end
 
 -- Blocks.air, or the content loader's air where the holder isn't wired (createBaseContent doesn't wire holders).
+local blocksModule: any = nil
 local function air(): any
-	local Blocks = (require :: any)("../content/Blocks")
+	if blocksModule == nil then
+		blocksModule = (require :: any)("../content/Blocks")
+	end
+	local Blocks = blocksModule
 	if Blocks.air ~= nil then
 		return Blocks.air
 	end

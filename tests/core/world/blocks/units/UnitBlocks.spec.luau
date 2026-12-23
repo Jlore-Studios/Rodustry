@@ -220,13 +220,10 @@ return {
 		assert.equal(options.size, 2)
 		assert.truthy(rawequal(options:get(0), UnitTypes.dagger))
 
-		-- setBars takes progress and units slots whose contents error.
+		-- What the bars show is BlockBars.spec's.
 		factory:setBars()
 		assert.equal(factory.barMap:containsKey("progress"), true)
 		assert.equal(factory.barMap:containsKey("units"), true)
-		assert.errors(function()
-			factory.barMap:get("progress")({})
-		end, "not yet ported (UI)")
 	end,
 
 	["Reconstructor has upstream's defaults, upgrades and command config"] = function()
@@ -379,9 +376,6 @@ return {
 
 		loader:setBars()
 		assert.equal(loader.barMap:containsKey("units"), true)
-		assert.errors(function()
-			loader.barMap:get("units")({})
-		end, "not yet ported (UI)")
 
 		-- Only while the team may still make the drone.
 		loader.unitType = UnitTypes.assemblyDrone
@@ -530,6 +524,7 @@ return {
 		assert.equal(assembler.itemCapacity, 40)
 		assert.equal(assembler.liquidFilter[Liquids.water.id + 1], true, "the plan's liquid passes the filter")
 
+		assembler.hasLiquids, assembler.liquidCapacity = true, 10
 		assembler:setBars()
 		assert.equal(assembler.barMap:containsKey("liquid"), false, "per-liquid bars replace the one")
 		assert.equal(assembler.barMap:containsKey(`liquid-{Liquids.water.name}`), true)
@@ -539,6 +534,14 @@ return {
 		local dry = UnitAssembler.new("dryassemblerish")
 		dry:setBars()
 		assert.equal(dry.barMap:containsKey("progress"), true, "no liquids to name, the rest holds")
+
+		local unnamed = UnitAssembler.new("unnamedassemblerish")
+		unnamed.hasLiquids, unnamed.liquidCapacity = true, 10
+		local none = UnitAssembler.AssemblerUnitPlan.new(UnitTypes.vanquish, 3000, Seq.new())
+		none.liquidReq = {}
+		unnamed.plans:add(none)
+		unnamed:setBars()
+		assert.equal(unnamed.barMap:containsKey("liquid"), true, "a plan without liquids leaves the one")
 	end,
 
 	["UnitAssemblerModule has upstream's data and tier"] = function()

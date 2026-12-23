@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Block.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no bar contents.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: the renames and the dump's conversions listed below.
 
 -- The base of every block: a floor, a wall, a conveyor, a turret. A block is content; what is placed in the world is
 -- a Tile holding it, and a Building for a block that has one.
@@ -30,10 +30,9 @@
 -- - init first puts each dumped consumer back in its class (convertConsumers, as UnitType's init does its weapons). One
 --   that names no class of consumer errors.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
---   - The bars' contents, which need Bar: setBars stores them, and each errors when a client asks for it.
 -- The TextureRegion fields are nil until load, which a headless game never calls.
 local Align = require("../arc/util/Align")
+local Bar = require("../ui/Bar")
 local BlockFlag = require("./meta/BlockFlag")
 local BlockGroup = require("./meta/BlockGroup")
 local BlockRenderer = require("../graphics/BlockRenderer")
@@ -101,6 +100,8 @@ local Sounds = require("../gen/Sounds")
 
 local f32 = Num.f32
 local idiv = Num.idiv
+-- A liquid bar names its liquid once there is more than this of it.
+local LIQUID_SHOWN = f32(0.001)
 
 local Block = setmetatable({}, UnlockableContent)
 Block.__index = Block
@@ -924,33 +925,75 @@ function Block.listBars(self: Block): any
 end
 
 function Block.addLiquidBar(self: Block, liq: any)
-	self:addBar("liquid-" .. liq.name, function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("liquid-" .. liq.name, function(entity: any): any
+		return if not liq:unlockedNow()
+			then nil
+			else Bar.new(function(): string
+				return liq.localizedName
+			end, function(): any
+				return liq:getBarColor()
+			end, function(): number
+				return f32(entity.liquids:get(liq) / self.liquidCapacity)
+			end)
 	end)
 end
 
 -- Adds a liquid bar that dynamically displays a liquid type.
-function Block.addLiquidBarFunc(self: Block, _current: (any) -> any)
-	self:addBar("liquid", function(_entity: any): any
-		return notPorted("UI")
+function Block.addLiquidBarFunc(self: Block, current: (any) -> any)
+	self:addBar("liquid", function(entity: any): any
+		return Bar.new(function(): string
+			return if current(entity) == nil or entity.liquids:get(current(entity)) <= LIQUID_SHOWN
+				then Core.bundle:get("bar.liquid")
+				else current(entity).localizedName
+		end, function(): any
+			return if current(entity) == nil then Color.clear else current(entity):getBarColor()
+		end, function(): number
+			return if current(entity) == nil then 0 else f32(entity.liquids:get(current(entity)) / self.liquidCapacity)
+		end)
 	end)
 end
 
 function Block.setBars(self: Block)
-	self:addBar("health", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("health", function(entity: any): any
+		return Bar.new("stat.health", Pal.health, function(): number
+			return entity:healthf()
+		end):blink(Color.white)
 	end)
 
 	if self.consPower ~= nil then
-		-- (Its bar reads consPower's buffered and capacity.)
-		self:addBar("power", function(_entity: any): any
-			return notPorted("UI")
+		local buffered = self.consPower.buffered
+		local capacity = self.consPower.capacity
+
+		self:addBar("power", function(entity: any): any
+			return Bar.new(function(): string
+				if not buffered then
+					return Core.bundle:get("bar.power")
+				end
+				local amount = f32(entity.power.status * capacity)
+				return Core.bundle:format("bar.poweramount", {
+					if amount ~= amount then "<ERROR>" else UI.formatAmount(Num.toInt(amount)),
+				})
+			end, function(): any
+				return Pal.powerBar
+			end, function(): number
+				local graph = entity.power.graph
+				return if Mathf.zero(self.consPower:requestedPower(entity))
+						and f32(graph:getPowerProduced() + graph:getBatteryStored()) > 0
+					then 1
+					else entity.power.status
+			end)
 		end)
 	end
 
 	if self.hasItems and self.configurable then
-		self:addBar("items", function(_entity: any): any
-			return notPorted("UI")
+		self:addBar("items", function(entity: any): any
+			return Bar.new(function(): string
+				return Core.bundle:format("bar.items", { entity.items:total() })
+			end, function(): any
+				return Pal.items
+			end, function(): number
+				return f32(f32(entity.items:total()) / self.itemCapacity)
+			end)
 		end)
 	end
 

@@ -7,8 +7,8 @@
 -- createBaseContent builds the base game's content from the data modules (src/core/content/ContentData.luau), in
 -- upstream's order, rather than from upstream's content classes (Items.java, Blocks.java), which set the same values.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported": loadColors, which waits for Pixmap, and what
--- becomes of a mod's content that doesn't load (Mods.handleContentError). There are no mods to load (Vars.mods is nil),
+-- Partial (port/status.json): what becomes of a mod's content that doesn't load (Mods.handleContentError) errors "not
+-- yet ported". There are no mods to load (Vars.mods is nil),
 -- but content may belong to one, as a data patch's does.
 local ContentType = require("../ctype/ContentType")
 local Events = require("../arc/Events")
@@ -202,8 +202,28 @@ function ContentLoader.initialize(self: ContentLoader, method: string)
 end
 
 -- Loads block colors.
-function ContentLoader.loadColors(_self: ContentLoader)
-	notPorted("Pixmap")
+function ContentLoader.loadColors(self: ContentLoader)
+	local Core = (require :: any)("../arc/Core")
+	local pixmap = (require :: any)("../arc/graphics/Pixmap").new(Core.files:internal("sprites/block_colors.png"))
+	for i = 0, pixmap.width - 1 do
+		if self:blocks().size > i then
+			local color = pixmap:get(i, 0)
+
+			if color == 0 or color == 255 then
+				continue
+			end
+
+			local block = self:block(i) :: any
+			block.mapColor:rgba8888(color)
+			--partial alpha colors indicate a square sprite
+			block.squareSprite = block.mapColor.a > 0.5
+			block.mapColor.a = 1
+			block.hasColor = true
+		end
+	end
+	pixmap:dispose()
+	local ColorMapper = (require :: any)("../world/ColorMapper")
+	ColorMapper.load()
 end
 
 -- The last piece of content created, for error-handling purposes.

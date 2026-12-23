@@ -212,7 +212,6 @@ local function newPlayer(): any
 		self.team = team
 	end
 	player.dead = answer("playerDead")
-	-- Upstream's unit() is a field here, and reading it says so, as the call does there.
 	local unit = {
 		kill = function()
 			if now.client then
@@ -224,15 +223,6 @@ local function newPlayer(): any
 			end
 		end,
 	}
-	setmetatable(player, {
-		__index = function(_, key: any): any
-			if key == "unit" then
-				say("player unit")
-				return unit
-			end
-			return nil
-		end,
-	})
 	function player.set(self: any, x: any, y: any?)
 		if type(x) == "table" then
 			x, y = x:getX(), x:getY()
@@ -245,7 +235,16 @@ local function newPlayer(): any
 	function player.getY(self: any): number
 		return self.y
 	end
-	return player
+	-- A player's unit is a field, and reading it is written down, as Java's unit() is.
+	return setmetatable(player, {
+		__index = function(_: any, field: string): any
+			if field ~= "unit" then
+				return nil
+			end
+			say("player unit")
+			return unit
+		end,
+	})
 end
 
 local function newSlot(): any

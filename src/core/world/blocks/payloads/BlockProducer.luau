@@ -1,15 +1,15 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/payloads/BlockProducer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the bar's contents; the field progress is progressField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field progress is progressField.
 
 -- Generic building that produces other buildings: it eats the recipe block's
 -- requirements (the ConsumeItemDynamic the constructor installs, scaled by
 -- the build cost multiplier and cached per recipe) and slides the finished
 -- block out as a payload.
---
--- Not yet ported, erroring so (port/status.json): the progress bar's contents (ui's lane).
+local Bar = require("../../../ui/Bar")
 local BuildPayload = require("./BuildPayload")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
+local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local ItemStack = require("../../../type/ItemStack")
@@ -22,6 +22,7 @@ local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
 local PayloadBlock = require("./PayloadBlock")
 local Shaders = require("../../../graphics/Shaders")
+local Strings = require("../../../arc/util/Strings")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
@@ -30,10 +31,6 @@ local BlockProducer = setmetatable({}, PayloadBlock)
 BlockProducer.__index = BlockProducer
 
 export type BlockProducer = any
-
-local function notPorted(what: string): never
-	error(`BlockProducer: not yet ported ({what})`, 3)
-end
 
 -- What a recipe takes: Java's lambda in the constructor, with its cache of each recipe's stacks.
 local function requirements(): (any) -> { any }
@@ -107,8 +104,14 @@ end
 function BlockProducer.setBars(self: BlockProducer)
 	PayloadBlock.setBars(self)
 
-	self:addBar("progress", function(_entity: any): any
-		return notPorted("UI")
+	self:addBar("progress", function(e: any): any
+		return Bar.new(function(): string
+			return Core.bundle:format("bar.progress", { Strings.autoFixed(f32(e:fraction() * 100), 0) })
+		end, function(): any
+			return Pal.ammo
+		end, function(): number
+			return e:fraction()
+		end)
 	end)
 end
 

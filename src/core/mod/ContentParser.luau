@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/ContentParser.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: sprites, sound files, icons and schematics by name wait for their ports; Java's reflection is java/Class.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: Java's reflection is java/Class.
 --
 -- Reads content from a pack's JSON: each file makes, or edits, one piece of content, and each value is read as the class
 -- its field has.
@@ -27,6 +27,7 @@ local Json = require("../arc/util/serialization/Json")
 local JsonValue = require("../arc/util/serialization/JsonValue")
 local Jval = require("../arc/util/serialization/Jval")
 local Log = require("../arc/util/Log")
+local Mat3D = require("../arc/math/geom/Mat3D")
 local Music = require("../arc/audio/Music")
 local Num = require("../java/Num")
 local Obj = require("../java/Obj")
@@ -89,10 +90,6 @@ ContentParser.implicitNullable = table.freeze({
 	[REGION:arrayType():arrayType()] = true,
 	[REGION:arrayType():arrayType():arrayType()] = true,
 }) :: { [any]: boolean }
-
-local function notPorted(what: string): never
-	return error(`ContentParser: not yet ported ({what})`, 0)
-end
 
 local function raise(className: string, message: string): never
 	return error(Throwable.new(className, message), 0)
@@ -214,8 +211,12 @@ put(class("game.Schematic"), function(self, _type, data)
 	if result ~= nil then
 		return result
 	end
-	-- readBase64 for a schematic's text, and otherwise a file of the pack's.
-	return notPorted("Schematics")
+	local str = data:asString()
+	local Schematics = (require :: any)("../game/Schematics")
+	if string.sub(str, 1, #Vars.schematicBaseStart) == Vars.schematicBaseStart then
+		return Schematics.readBase64(str)
+	end
+	return Schematics.read(Vars.tree:get(`schematics/{str}.{Vars.schematicExtension}`))
 end)
 put(REGION, function(self, _type, data)
 	if Core.atlas == nil then
@@ -361,7 +362,6 @@ put(Class.forName("arc.math.geom.Vec3"), function(_self, _type, data)
 	end
 	return Vec3.new(data:getFloat("x", 0), data:getFloat("y", 0), data:getFloat("z", 0))
 end)
--- Mat3D, a mesh's placement, is the one class of these ClassData has none of yet: only MatMesh reads it (parseMesh).
 -- The field of Sounds or Musics that data names, or else the asset it does, or nil.
 local function audioAsset(self: any, statics_: any, type: any, data: JsonData): any
 	local field = self:fieldOpt(statics_, data)
@@ -388,7 +388,7 @@ put(SOUND, function(self, type, data)
 		self:warn(`Sound not found: {data:asString()}`)
 		return Sounds.none
 	end
-	return if field ~= nil then field else notPorted("FileTree.loadSound")
+	return if field ~= nil then field else Vars.tree:loadSound(data:asString())
 end)
 put(MUSIC, function(self, _type, data)
 	if Vars.headless then
@@ -400,7 +400,7 @@ put(MUSIC, function(self, _type, data)
 		self:warn(`Music not found: {data:asString()}`)
 		return Music.new()
 	end
-	return if field ~= nil then field else notPorted("FileTree.loadMusic")
+	return if field ~= nil then field else Vars.tree:loadMusic(data:asString())
 end)
 put(class("game.Objectives$Objective"), function(self, type, data)
 	if data:isString() then
@@ -1235,6 +1235,52 @@ function ContentParser.locateAny(self: ContentParser, name: string): any
 	return nil
 end
 
+-- The class parser of Mat3D, a mesh's placement. ClassData has no Mat3D, and only MatMesh reads one, so it is called
+-- from there.
+local function parseMat3D(self: ContentParser, data: JsonData?): any
+	if data == nil then
+		-- Json.readValue gets to it before the parser does.
+		return raise(
+			"java.lang.NullPointerException",
+			'Cannot invoke "arc.util.serialization.JsonValue.isObject()" because "jsonData" is null'
+		)
+	end
+	local mat = (Mat3D :: any).new()
+
+	-- transform x y z format
+	if data:has("x") and data:has("y") and data:has("z") then
+		return mat:translate(data:getFloat("x", 0), data:getFloat("y", 0), data:getFloat("z", 0))
+	end
+
+	-- transform array format
+	if data:isArray() and data.size == 3 then
+		return mat:setToTranslation(Vec3.new(data:asFloatArray() :: any))
+	end
+
+	-- Each reads the matrix's own object, not its value: upstream's do.
+	local function vec(): any
+		return self.parser:readValue(Class.forName("arc.math.geom.Vec3"), data)
+	end
+	for val in each(data) do
+		local name = val.nameField
+		if name == nil then
+			raise("java.lang.NullPointerException", 'Cannot invoke "String.hashCode()" because "<local6>" is null')
+		elseif name == "translate" or name == "trans" then
+			mat:translate(vec())
+		elseif name == "scale" or name == "scl" then
+			mat:scale(vec())
+		elseif name == "rotate" or name == "rot" then
+			mat:rotate(vec(), data:getFloat("degrees", 0))
+		elseif name == "multiply" or name == "mul" then
+			mat:mul(parseMat3D(self, data))
+		elseif name ~= "x" and name ~= "y" and name ~= "z" then
+			runtime(`Unknown matrix transformation: '{name}'`)
+		end
+	end
+
+	return mat
+end
+
 function ContentParser.parseMeshes(self: ContentParser, planet: any, array: JsonData): { any }
 	local res = {}
 	for data in each(array) do
@@ -1302,7 +1348,10 @@ function ContentParser.parseMesh(self: ContentParser, planet: any, data: JsonDat
 	elseif tname == "MultiMesh" then
 		return port("graphics.g3d.MultiMesh").new(self:parseMeshes(planet, data:get("meshes")))
 	elseif tname == "MatMesh" then
-		return notPorted("Mat3D")
+		return port("graphics.g3d.MatMesh").new(
+			self:parseMesh(planet, data:get("mesh")),
+			parseMat3D(self, data:get("mat"))
+		)
 	end
 	return runtime(`Unknown mesh type: {tname}`)
 end

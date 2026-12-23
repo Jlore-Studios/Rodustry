@@ -20,6 +20,7 @@ local Icon = require("../src/core/gen/Icon")
 local Image = require("../src/core/arc/scene/ui/Image")
 local InputEvent = require("../src/core/arc/scene/event/InputEvent")
 local Label = require("../src/core/arc/scene/ui/Label")
+local Links = require("../src/core/ui/Links")
 local Log = require("../src/core/arc/util/Log")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
@@ -84,7 +85,7 @@ function screens.loaded(vectors: any, record: (any) -> (), run: () -> ())
 		screens.warned += 1
 	end
 	local statics = {}
-	for _, module in { Fonts, Icon, Styles, Tex } :: { any } do
+	for _, module in { Fonts, Icon, Links, Styles, Tex } :: { any } do
 		statics[module] = table.clone(module)
 	end
 	local emojis = {}
@@ -165,41 +166,61 @@ function screens.value(names: { [any]: string }, x: any): string
 	return "?"
 end
 
--- The same words, a float within a hair of Java's where it isn't Java's.
+-- The same words, a float within a hair of Java's where it isn't Java's. A color, the last word of what was drawn, has to
+-- be Java's: as a float it can be so near 0 that a hair is any other color.
 function screens.same(got: string, want: string, where: string)
 	if got == want then
 		return
 	end
-	local a, b = string.split(string.gsub(got, ";", " "), " "), string.split(string.gsub(want, ";", " "), " ")
-	assert.equal(#a, #b, `{where}: {got}`)
-	for i, word in b do
-		local x, y = tonumber(a[i]), tonumber(word)
-		if a[i] ~= word then
-			assert.equal(x ~= nil and y ~= nil, true, `{where}: {a[i]} for {word}`)
-			local p, q = Num.intBitsToFloat(Num.int32(x :: number)), Num.intBitsToFloat(Num.int32(y :: number))
-			assert.equal(math.abs(p - q) <= 1e-5 * math.max(1, math.abs(q)), true, `{where}: {p} for {q}`)
+	local parts = string.split(want, ";")
+	for n, part in string.split(got, ";") do
+		assert.truthy(parts[n], `{where}: {got}`)
+		local a, b = string.split(part, " "), string.split(parts[n], " ")
+		assert.equal(#a, #b, `{where}: {got}`)
+		local drew = b[1] == "region" or b[1] == "vertices"
+		for i, word in b do
+			local x, y = tonumber(a[i]), tonumber(word)
+			if a[i] ~= word then
+				assert.equal(x ~= nil and y ~= nil, true, `{where}: {a[i]} for {word}`)
+				if drew and i == #b then
+					assert.equal(
+						string.format("%08x", x :: number),
+						string.format("%08x", y :: number),
+						`{where}: color`
+					)
+				end
+				local p, q = Num.intBitsToFloat(Num.int32(x :: number)), Num.intBitsToFloat(Num.int32(y :: number))
+				local near = math.abs(p - q) <= 1e-5 * math.max(1, math.abs(q))
+				assert.equal(near, true, `{where}: {p} for {q} of {parts[n]}`)
+			end
 		end
 	end
+	assert.equal(#string.split(got, ";"), #parts, `{where}: {got}`)
 end
 
-local function named(names: any, x: any): string?
+-- A page's number, or the size of a texture that is none.
+local function page(texture: any): string
+	return if texture.page ~= nil then tostring(texture.page) else `{texture.width}x{texture.height}`
+end
+
+function screens.named(names: any, x: any): string?
 	if x == nil then
 		return nil
 	elseif names[x] == nil and Obj.instanceOf(x, TextureRegionDrawable) then
 		local t = x:getRegion()
-		return `region {t.texture.page} {bits(t.u, t.v, t.u2, t.v2)} {screens.value(names, x.tintField)}`
+		return `region {page(t.texture)} {bits(t.u, t.v, t.u2, t.v2)} {screens.value(names, x.tintField)}`
 	end
 	return screens.value(names, x)
 end
 
 local function style(names: any, got: any, want: any, where: string)
 	if type(want) ~= "table" then
-		assert.equal(named(names, got), want, where)
+		assert.equal(screens.named(names, got), want, where)
 		return
 	end
 	assert.equal(names[got], nil, where)
 	for field, x in want do
-		assert.equal(named(names, got[field]), x, `{where}.{field}`)
+		assert.equal(screens.named(names, got[field]), x, `{where}.{field}`)
 	end
 end
 
@@ -233,14 +254,14 @@ local function tree(names: any, e: any, want: any, where: string)
 		style(names, e:getStyle(), want.style, `{where}: style`)
 	end
 	if Obj.instanceOf(e, Image) then
-		assert.equal(named(names, e:getDrawable()), want.image, `{where}: image`)
+		assert.equal(screens.named(names, e:getDrawable()), want.image, `{where}: image`)
 	end
 	if Obj.instanceOf(e, Button) then
 		assert.equal(`{e:isChecked()} {e:isDisabled()} {e:isOver()}`, want.button, `{where}: checked, disabled, over`)
 		style(names, e:getStyle(), want.style, `{where}: style`)
 	end
 	if Obj.instanceOf(e, Table) then
-		assert.equal(named(names, e:getBackground()), want.background, `{where}: background`)
+		assert.equal(screens.named(names, e:getBackground()), want.background, `{where}: background`)
 	end
 	if Obj.instanceOf(e, ScrollPane) then
 		assert.equal(bits(e:getScrollX(), e:getScrollY(), e:getMaxX(), e:getMaxY()), want.scroll, `{where}: scroll`)
@@ -286,7 +307,7 @@ function screens.record(batch: any)
 	function batch.draw(_self: any, t: any, ...: number)
 		table.insert(
 			drawn,
-			`region {t.texture.page} {bits(t.u, t.v, t.u2, t.v2)} {bits(...)} {bits(Draw.getColor():toFloatBits())}`
+			`region {page(t.texture)} {bits(t.u, t.v, t.u2, t.v2)} {bits(...)} {bits(Draw.getColor():toFloatBits())}`
 		)
 	end
 	function batch.drawVertices(_self: any, texture: any, v: { number }, offset: number, amount: number)
@@ -297,7 +318,7 @@ function screens.record(batch: any)
 		end
 		table.insert(
 			drawn,
-			`vertices {texture.page} {amount}{if amount == 0 then "" else " " .. bits(x1, y1, x2, y2, v[offset + 3])}`
+			`vertices {page(texture)} {amount}{if amount == 0 then "" else " " .. bits(x1, y1, x2, y2, v[offset + 3])}`
 		)
 	end
 end
@@ -319,6 +340,11 @@ end
 -- The element with a number.
 function screens.element(number: number): any
 	return order[number]
+end
+
+-- How many elements the last tree has.
+function screens.count(): number
+	return count
 end
 
 -- What was drawn since the last call.
@@ -386,9 +412,11 @@ function screens.play(
 		else
 			ops[name](n)
 		end
-		if step[3] ~= nil and type(step[3]) == "table" and step[3].class ~= nil then
+		-- A number is an earlier step's, whose tree this is again.
+		local want = if type(step[3]) == "number" then steps[step[3] + 1][3] else step[3]
+		if type(want) == "table" and want.class ~= nil then
 			count = 0
-			tree(names, top, step[3], where)
+			tree(names, top, want, where)
 		end
 		screens.same(table.concat(drawn, ";"), step[4], `{where}: drawn`)
 		assert.equal(table.concat(told or {}), step[5], `{where}: told`)

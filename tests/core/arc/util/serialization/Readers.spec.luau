@@ -304,6 +304,24 @@ local function withFiles(run: () -> ())
 end
 
 return {
+	-- A platform's own may round otherwise: Windows' gave the double beside Java's.
+	["text is read without the platform's functions for it"] = function()
+		for line in string.gmatch(fs.readFile("src/core/java/FloatingDecimal.luau"), "[^\n]+") do
+			local code = string.gsub(line, "%-%-.*$", "")
+			for _, name in
+				{ "tonumber", "math%.frexp", "math%.ldexp", "math%.log", "math%.exp", "math%.pow", "%w %^ %w" }
+			do
+				assert.equal(string.find(code, name), nil, line)
+			end
+		end
+	end,
+	["a power of ten is the double nearest it"] = function()
+		for n = -340, 320 do
+			assert.equal(FloatingDecimal.pow10(n), FloatingDecimal.parseDouble(`1e{n}`), tostring(n))
+		end
+		assert.equal(FloatingDecimal.pow10(23), 1e23)
+		assert.equal(FloatingDecimal.pow10(-1), 0.1)
+	end,
 	["text is the double and the float Java's parsers give, or their error"] = function()
 		assert.equal(#vectors.numbers, 4000)
 		local failures: { string } = {}
