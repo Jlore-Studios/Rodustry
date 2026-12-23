@@ -194,7 +194,9 @@ function ScreenBackend.create(self: ScreenBackend, look: Backend.Look): ScreenSp
 		cutTop = 0,
 		moved = false,
 	}
-	if look.kind == "glyph" then
+	if look.scene ~= nil then
+		sprite.object = look.scene
+	elseif look.kind == "glyph" then
 		glyph(self, sprite)
 	elseif look.kind == "triangle" then
 		local image = Instance.new("ImageLabel")
@@ -273,7 +275,9 @@ function ScreenBackend.setColor(
 )
 	local color, clear = Color3.new(red, green, blue), 1 - alpha
 	local text, image = sprite.text, sprite.image
-	if text ~= nil then
+	if sprite.look.scene ~= nil then
+		return
+	elseif text ~= nil then
 		text.TextColor3 = color
 		text.TextTransparency = clear
 		if sprite.border ~= nil then
@@ -460,6 +464,10 @@ function ScreenBackend.hide(_self: ScreenBackend, sprite: ScreenSprite)
 end
 
 function ScreenBackend.destroy(_self: ScreenBackend, sprite: ScreenSprite)
+	if sprite.look.scene ~= nil then
+		sprite.object.Parent = nil
+		return
+	end
 	shownOf(sprite):Destroy()
 end
 

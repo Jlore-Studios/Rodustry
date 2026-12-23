@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
+local Scene = require("./render/Scene")
 local ScreenBackend = require("./render/ScreenBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 
@@ -32,7 +33,12 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: any?): Scre
 	local backend = ScreenBackend.new(assets, parent)
 	return setmetatable({
 		list = DrawList.new(),
-		sprites = SpriteFrame.new(backend :: any, { find = HostFonts.find, cell = CELL, images = images }),
+		sprites = SpriteFrame.new(backend :: any, {
+			find = HostFonts.find,
+			cell = CELL,
+			images = images,
+			scenes = Scene.new(assets, task.wait :: any) :: any,
+		}),
 		backend = backend,
 	}, Screen)
 end

@@ -63,8 +63,15 @@ export type Options = {
 	floors: Floors?,
 	-- What draws the lights in the dark.
 	lights: Lights?,
+	-- What shows the planets. Only a screen's backend has a place for it.
+	scenes: Scenes?,
 	-- How much of the alpha of what is drawn into a buffer as large as the screen each shader leaves.
 	fades: { [any]: number }?,
+}
+
+-- Scene.luau's side of this: a step of the planets, for a box in the list's units, gives what to show once the last is in.
+export type Scenes = {
+	step: (self: any, source: any, left: number, bottom: number, width: number, height: number) -> any,
 }
 
 -- Images.luau's side of this.
@@ -649,6 +656,29 @@ local function ambient(self: SpriteFrame, color: any, left: number, bottom: numb
 	show(self, pool, x, y, level, 0, right - left, top - bottom, false, false, packed, color.a)
 end
 
+-- Shows the planets: the bodies, their air, and what is drawn over them.
+local function scene(self: SpriteFrame, shown: any, left: number, bottom: number, right: number, top: number)
+	local cut = self.cut
+	cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
+	local pool = self.pools["\0scene"]
+	if pool == nil then
+		pool = poolOf(self, "\0scene", "rect", nil, 0, 0, 1, 1)
+		pool.look.scene = shown.frame
+	end
+	local x, y = (left + right) / 2, (bottom + top) / 2
+	show(self, pool, x, y, self.levels:over(), 0, right - left, top - bottom, false, false, 0xffffff, 1)
+	for _, air in shown.airs do
+		local image = objectPool(self, air.image, 0, 0, 1, 1)
+		show(self, image, air.x, air.y, self.levels:over(), 0, air.width, air.height, false, false, 0xffffff, 1)
+	end
+	-- They are where they are on the screen already.
+	local transform = self.transform
+	self.transform, self.runLayer = nil, nil
+	keep(self, { name = "list", list = shown.list, spot = "\0scene", disposed = false })
+	self.transform, self.runLayer = transform, nil
+	self.levels:over()
+end
+
 -- Heeds a step that says how what follows is drawn. Scissors are in pixels, from the bottom left of what is shown.
 local function step(
 	self: SpriteFrame,
@@ -684,6 +714,11 @@ local function step(
 			local clip = self.clip
 			clip[1], clip[2] = left + source.x / pixels, bottom + source.y / pixels
 			clip[3], clip[4] = clip[1] + source.width / pixels, clip[2] + source.height / pixels
+		end
+	elseif self.options.scenes ~= nil and (source.name == "gl" or source.name == "mesh") then
+		local shown = (self.options.scenes :: Scenes):step(source, left, bottom, right - left, top - bottom)
+		if shown ~= nil then
+			scene(self, shown, left, bottom, right, top)
 		end
 	elseif source.name == "lightEnd" then
 		ambient(self, source.ambient, left, bottom, right, top)
