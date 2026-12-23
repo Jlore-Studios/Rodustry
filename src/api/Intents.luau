@@ -16,99 +16,29 @@ local CallData = require("../core/gen/CallData")
 local ContentType = require("../core/ctype/ContentType")
 local EntityProcess = require("../core/entities/EntityProcess")
 local Groups: any = require("../core/gen/Groups")
-local JavaArray = require("../core/java/JavaArray")
 local Log = require("../core/arc/util/Log")
-local Num = require("../core/java/Num")
+local Plain = require("./Plain")
 local Point2 = require("../core/arc/math/geom/Point2")
 local Queue = require("../core/arc/struct/Queue")
 local Remote = require("../core/gen/Remote")
+local Rounds = require("./Rounds")
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
-local Vec2 = require("../core/arc/math/geom/Vec2")
 
 local Intents = {}
 
 export type Intent = { type: string, [string]: any }
 
--- TypeIO's limits: the longest array, byte array and queue of plans it reads, and the longest string of Java's writeUTF.
-local MAX_ARRAY, MAX_BYTES, MAX_PLANS, MAX_STRING = 1000, 40000, 20, 65535
-local INT_MIN, INT_MAX = -2147483648, 2147483647
-local FLOAT_MAX = 3.4028234663852886e38
+-- TypeIO's limits: the longest array and queue of plans it reads.
+local MAX_ARRAY, MAX_PLANS = 1000, 20
 
--- A refusal: what is wrong, thrown.
-local Refusal = {}
+type Read = Plain.Read
 
-local function refuse(message: string): never
-	error(setmetatable({ message = message }, Refusal), 0)
-end
+local refuse, config, content = Plain.refuse, Plain.config, Plain.content
+local table_, int, float, boolean, text = Plain.table_, Plain.int, Plain.float, Plain.boolean, Plain.text
+local list, point, vec = Plain.list, Plain.point, Plain.vec
 
 --#region reading
-
-type Read = (what: string, value: any) -> any
-
-local function table_(what: string, value: any, keys: { [string]: boolean }): { [string]: any }
-	if type(value) ~= "table" then
-		refuse(`{what} is a table`)
-	end
-	for key in value do
-		if type(key) ~= "string" or not keys[key] then
-			refuse(`{what} has a field it can't have`)
-		end
-	end
-	return value
-end
-
-local function int(what: string, value: any): number
-	if type(value) ~= "number" or value % 1 ~= 0 or value < INT_MIN or value > INT_MAX then
-		refuse(`{what} is a whole number`)
-	end
-	return value
-end
-
-local function float(what: string, value: any): number
-	if type(value) ~= "number" or value ~= value or math.abs(value) > FLOAT_MAX then
-		refuse(`{what} is a number`)
-	end
-	return Num.f32(value)
-end
-
-local function boolean(what: string, value: any): boolean
-	if type(value) ~= "boolean" then
-		refuse(`{what} is true or false`)
-	end
-	return value
-end
-
-local function text(what: string, value: any): string
-	if type(value) ~= "string" or #value > MAX_STRING or utf8.len(value) == nil then
-		refuse(`{what} is a text`)
-	end
-	return value
-end
-
--- An array of up to `max`, each read by `one`.
-local function list(what: string, value: any, max: number, one: Read): { any }
-	if type(value) ~= "table" or #value > max then
-		refuse(`{what} is a list of up to {max}`)
-	end
-	local out = table.create(#value)
-	for i = 1, #value do
-		out[i] = one(`{what}[{i}]`, value[i])
-	end
-	return out
-end
-
-local POINT = { x = true, y = true }
-
-local function point(what: string, value: any): any
-	local at = table_(what, value, POINT)
-	return Point2.new(int(`{what}.x`, at.x), int(`{what}.y`, at.y))
-end
-
-local function vec(what: string, value: any): any
-	local at = table_(what, value, POINT)
-	return Vec2.new(float(`{what}.x`, at.x), float(`{what}.y`, at.y))
-end
 
 local function tile(what: string, value: any): any
 	local at = point(what, value)
@@ -128,57 +58,7 @@ local function unit(what: string, value: any): any
 	return Groups.unit:getByID(int(what, value)) or refuse(`{what}: no unit has this id`)
 end
 
-local function content(kind: any, called: string): Read
-	return function(what: string, value: any): any
-		local found = if type(value) == "string" then Vars.content:getByName(kind, value) else nil
-		return found or refuse(`{what} is the name of {called}`)
-	end
-end
-
-local block = content(ContentType.block, "a block")
-
--- What a building can be set to, besides a text, a number, a boolean or nothing: { item = "copper" }.
-local CONFIGS: { [string]: Read } = {
-	block = block,
-	bytes = function(what: string, value: any): any
-		if type(value) ~= "buffer" or buffer.len(value) > MAX_BYTES then
-			refuse(`{what} is a buffer of up to {MAX_BYTES} bytes`)
-		end
-		local copy = buffer.create(buffer.len(value))
-		buffer.copy(copy, 0, value)
-		return copy
-	end,
-	command = content(ContentType.unitCommand, "a unit command"),
-	item = content(ContentType.item, "an item"),
-	liquid = content(ContentType.liquid, "a liquid"),
-	point = point,
-	points = function(what: string, value: any): any
-		-- typed, since there may be none
-		return JavaArray.of("Point2", list(what, value, MAX_ARRAY, point))
-	end,
-	unit = content(ContentType.unit, "a unit type"),
-}
-local CONFIG_KEYS: { [string]: boolean } = {}
-for key in CONFIGS do
-	CONFIG_KEYS[key] = true
-end
-
-local function config(what: string, value: any): any
-	if value == nil or type(value) == "boolean" then
-		return value
-	elseif type(value) == "number" then
-		-- No block takes a float.
-		return int(what, value)
-	elseif type(value) == "string" then
-		return text(what, value)
-	end
-	local fields = table_(what, value, CONFIG_KEYS)
-	local kind, inner = next(fields)
-	if kind == nil or next(fields, kind) ~= nil then
-		refuse(`{what} is one thing`)
-	end
-	return CONFIGS[kind :: string](`{what}.{kind}`, inner)
-end
+local block = Plain.block
 
 local PLAN = { x = true, y = true, block = true, rotation = true, config = true, breaking = true }
 
@@ -216,13 +96,13 @@ end
 local READS: { [string]: Read } = {
 	Block = block,
 	Building = building,
-	Item = CONFIGS.item,
+	Item = Plain.item,
 	Object = config,
 	["Queue<BuildPlan>"] = plans,
 	String = text,
 	Tile = tile,
 	Unit = unit,
-	UnitCommand = CONFIGS.command,
+	UnitCommand = Plain.command,
 	UnitStance = content(ContentType.unitStance, "a unit stance"),
 	Vec2 = vec,
 	boolean = boolean,
@@ -316,7 +196,8 @@ local KINDS: { [string]: Kind } = {
 	},
 	connectConfirm = {
 		fill = function(_fields: any, _player: any, con: any)
-			if con.hasConnected then
+			-- Once for each world they are sent: a new round's too.
+			if con.player:isAdded() then
 				refuse("the player is in the game already")
 			end
 		end,
@@ -411,15 +292,41 @@ local function packetOf(intent: any, con: any): (any, Kind)
 	return packet, spec.kind
 end
 
+local VOTE, CAST = { type = true, tile = true }, { type = true, yes = true }
+
+-- The two intents that are no call of upstream's: Tower Defense's votes to let anyone take a building down.
+local function vote(con: any, intent: any, round: any)
+	if round == nil or round.mode.guard == nil then
+		refuse("this world has no votes")
+	end
+	local problem: string?
+	if intent.type == "breakVote" then
+		local at = tile("tile", table_(intent.type, intent, VOTE).tile)
+		problem = Rounds.callVote(round, con.uuid, at.x, at.y)
+	else
+		problem = Rounds.castVote(round, con.uuid, boolean("yes", table_(intent.type, intent, CAST).yes))
+	end
+	if problem ~= nil then
+		refuse(problem)
+	end
+end
+
 -- Does what a player asks, now. Returns whether the server took it, and if not, why.
-function Intents.apply(con: any, intent: any): (boolean, string?)
+function Intents.apply(con: any, intent: any, round: any?): (boolean, string?)
 	if con.kicked then
 		return false, `kicked: {con.refusal}`
 	end
 	local ok, thrown: any = pcall(function()
 		-- Net.handleServerReceived drops it.
-		if not con.hasConnected and (type(intent) ~= "table" or intent.type ~= "connectConfirm") then
+		if
+			(not con.hasConnected or not con.player:isAdded())
+			and (type(intent) ~= "table" or intent.type ~= "connectConfirm")
+		then
 			refuse("the player's client is still loading the world")
+		end
+		if type(intent) == "table" and (intent.type == "breakVote" or intent.type == "castBreakVote") then
+			vote(con, intent, round)
+			return
 		end
 		local packet, kind = packetOf(intent, con)
 		-- What the server sends on as it came doesn't count.
@@ -434,7 +341,7 @@ function Intents.apply(con: any, intent: any): (boolean, string?)
 		return false, `kicked: {con.refusal}`
 	elseif ok then
 		return true
-	elseif getmetatable(thrown) == Refusal then
+	elseif Plain.refused(thrown) ~= nil then
 		return false, thrown.message
 	elseif type(thrown) == "table" and thrown.className == "mindustry.net.ValidateException" then
 		return false, thrown:getMessage()
