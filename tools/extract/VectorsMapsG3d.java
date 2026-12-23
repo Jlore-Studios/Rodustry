@@ -51,10 +51,11 @@ public class VectorsMapsG3d{
 
     /** How many calls of each method: more where few of the arguments meet. */
     static int count(Class<?> c, Method m){
-        if(c == Intersector3D.class) return 40;
-        if(c == Frustum.class) return 25;
-        if(m.getName().startsWith("setFrom") || m.getName().equals("slerp") || m.getName().startsWith("getGimbal")) return 16;
-        return m.getParameterCount() == 0 ? 9 : 7;
+        if(m.getName().contains("RayBounds")) return 240;
+        if(m.getName().equals("containsBounds")) return 120;
+        if(c == Intersector3D.class || c == Frustum.class) return 60;
+        if(c == Quat.class) return m.getParameterCount() == 0 ? 25 : 30;
+        return m.getName().startsWith("setToRotation") || m.getName().startsWith("rotate") ? 14 : 9;
     }
 
     static void all(Class<?> c) throws Exception{
@@ -86,7 +87,7 @@ public class VectorsMapsG3d{
             for(int i = 0; i < count(c, m); i++){
                 key = c.getSimpleName() + "." + m.getName();
                 Object[] args = arguments(types, i);
-                if(m.getName().equals("equals")) args[1] = i % 3 == 0 ? copy(args[0]) : i % 3 == 1 ? value(c, 1, i) : new Vec3();
+                if(m.getName().equals("equals")) args[1] = i == 0 ? args[0] : i % 7 == 1 ? value(c, 1, i) : i % 7 == 2 ? new Vec3() : nearly(args[0], i % 7);
                 String[] before = encodeAll(args);
                 Object result = null;
                 String out;
@@ -132,9 +133,9 @@ public class VectorsMapsG3d{
         }else if(key.equals("Intersector3D.splitTriangle")){
             int attributes = 3 + n % 3;
             float[] triangle = new float[attributes * 3];
-            for(int i = 0; i < triangle.length; i++) triangle[i] = rand.range(3f);
+            for(int i = 0; i < triangle.length; i++) triangle[i] = n % 4 == 1 ? rand.random(-1, 1) : rand.range(3f);
             args[0] = triangle;
-            args[1] = new Plane(new Vec3(rand.range(1f), rand.range(1f), rand.range(1f)), rand.range(1.5f));
+            args[1] = n % 4 == 1 ? new Plane(new Vec3(0f, 1f, 0f), rand.random(-1, 1)) : new Plane(new Vec3(rand.range(1f), rand.range(1f), rand.range(1f)), rand.range(1.5f));
             args[2] = new Intersector3D.SplitTriangle(attributes);
         }
         return args;
@@ -178,7 +179,7 @@ public class VectorsMapsG3d{
             case 2: return new Mat3D();
             case 3: return new Mat3D(new Quat(new Vec3(rand.range(1f), rand.range(1f), rand.range(1f)), rand.range(360f)));
             case 4: return new Mat3D().setToOrtho(-3f, 4f, -2f, 5f, 0.1f, 20f);
-            case 5: return new Mat3D().setToTranslationAndScaling(vec(5f), new Vec3(1f, rand.random(2f), 0f));
+            case 5: return new Mat3D().setToTranslationAndScaling(vec(5f), n % 2 == 0 ? new Vec3(1f, rand.random(2f), 0f) : new Vec3(1f, 1f, rand.random(2f)));
             default:
                 float[] values = new float[16];
                 for(int i = 0; i < 16; i++) values[i] = rand.range(3f);
@@ -187,6 +188,23 @@ public class VectorsMapsG3d{
     }
 
     static Object value(Class<?> type, int index, int n){
+        if(whole(n)){
+            if(type == float.class) return (float)rand.random(index > 3 || key.contains("Sphere") && index == (key.startsWith("Frustum") ? 4 : 2) ? 0 : -3, 3);
+            if(type == Vec3.class && !(key.startsWith("Intersector3D") && !key.contains("Fast") && index == lastIndex())){
+                Vec3 v = wholeVec();
+                // dimensions
+                return index == 2 ? v.set(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) : v;
+            }
+            if(type == Plane.class) return new Plane(rand.chance(0.5) ? new Vec3(0f, rand.chance(0.5) ? 1f : -1f, 0f) : new Vec3(1f, 0f, 0f), rand.random(-2, 2));
+            // new Ray's direction is normalized, but for zero
+            if(type == Ray.class) return new Ray(wholeVec(), rand.chance(0.5) ? new Vec3(0f, 0f, rand.random(-1, 1)).add(rand.random(-1, 1), 0f, 0f) : wholeVec());
+            if(type == BoundingBox.class) return new BoundingBox(wholeVec(), wholeVec());
+            if(type == Frustum.class){
+                Frustum f = new Frustum();
+                f.update(new Mat3D().setToOrtho(-2f, 2f, -1f, 1f, 1f, 3f).inv());
+                return f;
+            }
+        }
         boolean meets = key.startsWith("Intersector3D") || key.startsWith("Frustum");
         if(type == float.class){
             if(key.startsWith("Frustum.contains")) return index > 3 || (index == 2 && key.contains("Sphere")) ? rand.random(4f) : rand.range(9f);
@@ -194,7 +212,7 @@ public class VectorsMapsG3d{
             if(key.equals("Quat.slerp") || key.equals("Mat3D.lerp") || key.equals("Mat3D.avg")) return n == 0 ? 0f : n == 1 ? 1f : rand.random(1f);
             if(key.equals("Quat.isIdentity")) return rand.random(0.5f);
             int kind = rand.random(11);
-            return kind == 0 ? 0f : kind == 1 ? 1f : kind < 5 ? rand.range(360f) : rand.range(3f);
+            return kind == 0 || n == 3 ? 0f : kind == 1 ? 1f : kind < 5 ? rand.range(360f) : rand.range(3f);
         }
         if(type == int.class) return rand.random(5);
         if(type == boolean.class) return rand.chance(0.5);
@@ -273,8 +291,29 @@ public class VectorsMapsG3d{
         }
     }
 
-    static Object copy(Object o){
-        return o instanceof Quat q ? q.cpy() : o instanceof Ray r ? r.cpy() : o;
+    /** A copy that differs in one field, or for 3 in none. */
+    static Object nearly(Object o, int field){
+        if(o instanceof Ray r){
+            Ray copy = r.cpy();
+            if(field == 4) copy.origin.y += 1f;
+            if(field == 5) copy.direction.z += 1f;
+            return copy;
+        }
+        Quat q = ((Quat)o).cpy();
+        if(field == 0) q.x += 1f;
+        if(field == 4) q.y += 1f;
+        if(field == 5) q.z += 1f;
+        if(field == 6) q.w += 1f;
+        return q;
+    }
+
+    /** Whether the call's geometry is of small whole numbers, which lie on planes, edges and axes. */
+    static boolean whole(int n){
+        return (key.startsWith("Intersector3D") || key.startsWith("Frustum.contains")) && n % 2 == 1;
+    }
+
+    static Vec3 wholeVec(){
+        return new Vec3(rand.random(-2, 2), rand.random(-2, 2), rand.random(-2, 2));
     }
 
     // ---- values
@@ -324,7 +363,8 @@ public class VectorsMapsG3d{
         if(v instanceof Frustum f){
             StringJoiner j = new StringJoiner(", ", "[\"Frustum\", [", "]]");
             for(Plane p : f.planes) j.add(encode(p));
-            for(Vec3 p : f.planePoints) j.add(encode(p));
+            // only update uses the corners
+            if(!key.contains("contains")) for(Vec3 p : f.planePoints) j.add(encode(p));
             return j.toString();
         }
         if(v instanceof Intersector3D.SplitTriangle){
