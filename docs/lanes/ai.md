@@ -24,9 +24,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      test filled `CommandAI`'s queue, and `Controllers.spec` does now.
 
 3. **`lane/ai-03-paths`, on slice 2 and `lane/pathfinding-03-control`: in progress, no pull request yet.** `CommandAI` calls
-   the real `ControlPathfinder`, held to Java by the same cases. It waits for `Call` (Next), to save a CI run. The tracker
-   check fails there until the pathfinding lane sets its entries for `ControlPathfinder` and `UnitGroup`: merge its next
-   push first.
+   the real `ControlPathfinder`, held to Java by the same cases. It waits for `Call` (Next), to save a CI run.
 
 ## Decisions
 
@@ -64,5 +62,3 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 - `FlyingAI` reads the end of `targetFlags` as Java's trailing null. A content pack whose list has no null can't say so
   (for the mod lane).
-- `tests/core/entities/abilities/Abilities.spec.luau` (units) leaves `Vars.world` set. The whole suite passes, but
-  `Edges.spec` fails if it runs right after, as in a sharded run.
