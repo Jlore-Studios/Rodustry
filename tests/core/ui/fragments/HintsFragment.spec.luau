@@ -414,6 +414,11 @@ local function play(name: string)
 				f.hints:add(hint)
 			end
 		end,
+		forget = function()
+			for _, hint in HintsFragment.defaultHints do
+				Core.settings:remove(hint:name() .. "-hint-done")
+			end
+		end,
 		texts = function()
 			for _, hint in HintsFragment.defaultHints do
 				tell(hint:text())

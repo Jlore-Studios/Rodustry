@@ -257,24 +257,26 @@ public class VectorsUnitsHints{
             // as a hint comes back that its own complete() had done with
             if(!f.hints.contains(DefaultHint.values()[(int)v])) f.hints.add(DefaultHint.values()[(int)v]);
         });
+        c.ops.put("forget", v -> { for(DefaultHint hint : DefaultHint.values()) Core.settings.remove(hint.name() + "-hint-done"); });
         c.ops.put("texts", v -> { for(DefaultHint hint : DefaultHint.values()) tell(hint.text()); });
         Object[] steps = seed == 0 ? written() : random(rand);
         // after each, what every hint says, as a hexadecimal digit: 1 if it's valid, 2 shown, 4 complete, 8 finished
-        c.steps = new Object[steps.length * 2];
+        Seq<Object> all = new Seq<>();
         for(int i = 0; i < steps.length; i += 2){
-            c.steps[i * 2] = steps[i];
-            c.steps[i * 2 + 1] = steps[i + 1];
-            c.steps[i * 2 + 2] = "tell";
-            c.steps[i * 2 + 3] = 0;
+            all.add(steps[i], steps[i + 1]);
+            // drawing lays out
+            if(steps[i].equals("act")) all.add("draw", 0);
+            all.add("tell", 0);
         }
+        c.steps = all.toArray(Object.class);
         c.ops.put("tell", v -> {
-            StringBuilder all = new StringBuilder();
+            StringBuilder said = new StringBuilder();
             for(DefaultHint hint : DefaultHint.values()){
                 boolean finished = Core.settings.getBool(hint.name() + "-hint-done", false);
-                all.append(Integer.toHexString((hint.valid() ? 1 : 0) + (hint.show() ? 2 : 0) + (hint.complete() ? 4 : 0) + (finished ? 8 : 0)));
+                said.append(Integer.toHexString((hint.valid() ? 1 : 0) + (hint.show() ? 2 : 0) + (hint.complete() ? 4 : 0) + (finished ? 8 : 0)));
             }
             try{
-                tell(all, f.shown(), field(HintsFragment.class, f, "current"), f.hints.toString("+"));
+                tell(said, f.shown(), field(HintsFragment.class, f, "current"), f.hints.toString("+"));
             }catch(Exception e){
                 throw new RuntimeException(e);
             }
@@ -288,7 +290,7 @@ public class VectorsUnitsHints{
             "sector", 1, "has", 5, "has", 6, "act", 0.1, "built", 3, "act", 0.1, "act", 1, "enemies", 1, "act", 0.1, "shoot", 1, "act", 0.1, "act", 1, "item", 5, "act", 0.1, "dead", 1, "act", 0.1, "dead", 0, "act", 0.1, "item", 0, "act", 0.1, "act", 0.1,
             "wave", 1, "wave", 2, "act", 0.1, "active", 1, "active", 0, "act", 0.1, "tap", 1, "act", 0.1, "tap", 0, "act", 1, "units", 2, "units", 3, "act", 0.1, "core", 0, "act", 0.1, "act", 1, "units", 4, "act", 0.1,
             "selected", 1, "commanding", 1, "selected", 3, "selected", 2, "commanding", 0, "commanding", 1, "act", 0.1, "act", 1, "units", 0, "core", 1, "waves", 0, "act", 0.1, "attack", 1, "attack", 0, "over", 1, "save", 9, "save", 11, "save", 13, "save", 8, "over", 0, "client", 1, "client", 0, "act", 0.1, "planet", 1, "act", 0.1, "planet", 0, "act", 1,
-            "built", 0, "built", 2, "act", 0.1, "release", 1, "tap", 2, "release", 0, "act", 0.1, "tap", 0, "act", 1, "block", 3, "block", 1, "act", 0.1, "release", 2, "act", 0.1, "release", 0, "act", 1, "swap", 1, "block", 0,
+            "built", 0, "built", 6, "act", 0.1, "reset", 0, "act", 0.1, "act", 0.3, "built", 2, "act", 0.1, "release", 1, "tap", 2, "release", 0, "act", 0.1, "tap", 0, "act", 1, "block", 3, "block", 1, "act", 0.1, "release", 2, "act", 0.1, "release", 0, "act", 1, "swap", 1, "block", 0,
             "unit", 1, "act", 0.1, "down", 2, "down", 1, "act", 0.1, "down", 0, "act", 1, "unit", 0, "block", 2, "act", 0.1, "content", 1, "act", 0.1, "act", 1, "block", 0, "content", 0,
             "sector", 0, "act", 0.1, "mouse", 1, "act", 0.1, "mouse", 2, "act", 0.1, "act", 0.1, "sector", 1, "sector", 0, "begin", 0, "begin", 1, "begin", 3, "begin", 6, "begin", 2, "act", 0.1, "act", 1,
             "unit", 2, "act", 0.1, "env", 1, "env", 0, "act", 0.1, "payload", 1, "act", 0.1, "act", 0.1, "payload", 0, "act", 0.1, "act", 1, "unit", 0, "fire", 0, "act", 0.1, "sector", 4, "waves", 1, "unlock", 1, "act", 0.1, "flags", 1, "act", 0.1, "act", 1, "flags", 0, "sector", 0,
@@ -297,7 +299,7 @@ public class VectorsUnitsHints{
             "sector", 5, "waves", 1, "unlock", 5, "cores", 2, "cores", 1, "items", 3999, "items", 4000, "act", 0.1, "built", 8, "built", 9, "built", 10, "act", 0.1, "act", 1, "zone", 1, "act", 0.1, "attack", 1, "destroyed", 3, "destroyed", 0, "destroyed", -1, "destroyed", 1, "destroyed", -1, "destroyed", 2, "act", 0.1, "cores", 3, "act", 0.1, "act", 1, "zone", 0, "cores", 0,
             "sector", 6, "act", 0.1, "sector", 4, "act", 0.1, "act", 1, "sector", 7, "act", 0.1, "save", 41, "save", 43, "save", 45, "save", 40, "act", 0.1, "sector", 8, "sector", 7, "sector", 3, "act", 0.1, "act", 1,
             "cores", 1, "items", 4989, "items", 4990, "act", 0.1, "setting", 0, "act", 0.1, "setting", 1, "hud", 0, "act", 0.1, "hud", 1, "logic", 1, "act", 0.1, "logic", 0, "act", 0.1, "reset", 0, "act", 0.1, "team", 1, "act", 0.1, "team", 0, "skip", 0, "act", 1,
-            "again", 0, "cutscene", 1, "act", 0.1, "axis", 1, "act", 0.1, "axis", 0, "again", 1, "act", 0.1, "cutscene", 0, "state", 2, "act", 0.1, "state", 0, "played", 8000, "act", 0.1, "played", 8001, "act", 0.1, "act", 0.1, "mobile", 1, "texts", 0, "again", 8, "core", 0, "act", 0.1, "skip", 0, "act", 0.1, "act", 0.1, "core", 1, "act", 0.1, "act", 1, "block", 1, "act", 0.1, "swap", 0, "act", 0.1};
+            "forget", 0, "again", 4, "again", 7, "again", 20, "cannot", 0, "act", 0.1, "act", 0.3, "skip", 0, "act", 0.3, "act", 1, "again", 0, "cutscene", 1, "act", 0.1, "axis", 1, "act", 0.1, "axis", 0, "again", 1, "act", 0.1, "cutscene", 0, "state", 2, "act", 0.1, "state", 0, "played", 8000, "act", 0.1, "played", 8001, "act", 0.1, "act", 0.1, "mobile", 1, "texts", 0, "again", 8, "core", 0, "act", 0.1, "skip", 0, "act", 0.1, "act", 0.1, "core", 1, "act", 0.1, "act", 1, "block", 1, "act", 0.1, "swap", 0, "act", 0.1};
     }
 
     static Object[] random(java.util.Random rand){
@@ -306,8 +308,8 @@ public class VectorsUnitsHints{
             {"destroyed", -1, 0, 1, 2, 3}, {"unit", 0, 1, 2}, {"dead", 0, 0, 1}, {"item", 0, 1, 20}, {"core", 0, 1}, {"payload", 0, 1}, {"shoot", 0, 1}, {"active", 0, 0, 1}, {"client", 0, 0, 1}, {"axis", 0, 0, 1, 2, 3}, {"tap", 0, 0, 1, 2}, {"release", 0, 0, 1, 2}, {"down", 0, 0, 1, 2},
             {"has", 0, 5, 6, 7, 10, 11, 20, 21}, {"units", 0, 2, 3, 4}, {"plans", 0, 9, 10, 11}, {"cores", 0, 1, 2, 3}, {"items", 0, 3999, 4000, 4989, 4990, 5000}, {"commanding", 0, 1}, {"selected", 0, 1, 2, 3}, {"block", 0, 1, 2, 3}, {"swap", 0, 1}, {"mobile", 0, 1}, {"planet", 0, 1}, {"content", 0, 1},
             {"hud", 0, 1, 1}, {"logic", 0, 0, 1}, {"setting", 0, 1, 1}, {"boss", 0, 1, 2, 3}, {"unlock", 0, 1, 2, 3, 4, 5}, {"cannot", 0}, {"fire", 0}, {"built", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14}, {"factory", 0, 1}, {"begin", 0, 1, 2, 3, 4, 5, 6, 7}, {"mouse", 0, 1, 2}, {"cutscene", 0, 0, 1},
-            {"played", 8000, 8001, 9000}, {"flags", 0, 1}, {"zone", 0, 1}, {"reset", 0}, {"skip", 0}, {"again", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}, {"texts", 0}};
-        Object[] steps = new Object[2 * 220];
+            {"played", 8000, 8001, 9000}, {"flags", 0, 1}, {"zone", 0, 1}, {"reset", 0}, {"skip", 0}, {"again", 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26}, {"texts", 0}, {"forget", 0}};
+        Object[] steps = new Object[2 * 200];
         for(int i = 0; i < steps.length; i += 2){
             Object[] op = ops[rand.nextInt(ops.length)];
             boolean act = rand.nextInt(3) == 0;
@@ -327,6 +329,8 @@ public class VectorsUnitsHints{
         texts.put("hint.skip", "abc");
         record("units-hints", texts, out -> {
             Vars.logic = new Logic();
+            // the hints alone listen, as in the spec: Logic's own listeners take plans away as blocks are built
+            Events.clear();
             Vars.content.init();
             Core.input = new Keys();
             Core.camera = new Camera();
