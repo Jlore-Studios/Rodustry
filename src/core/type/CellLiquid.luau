@@ -1,18 +1,20 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/CellLiquid.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: everything but drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
 
 -- Liquid that draws cells in its puddle.
---
--- Partial (port/status.json): drawPuddle errors "not yet ported" (rendering, as on Liquid).
 local Color = require("../arc/graphics/Color")
+local Draw = require("../arc/graphics/g2d/Draw")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
+local Fill = require("../arc/graphics/g2d/Fill")
 local Geometry = require("../arc/math/geom/Geometry")
+local Layer = require("../graphics/Layer")
 local Liquid = require("./Liquid")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
 
 local f32 = Num.f32
 
@@ -20,10 +22,6 @@ local CellLiquid = setmetatable({}, Liquid)
 CellLiquid.__index = CellLiquid
 
 export type CellLiquid = any
-
-local function notPorted(what: string): never
-	error(`CellLiquid: not yet ported ({what})`, 3)
-end
 
 -- Vars needs the content loader, which needs this class (ContentData's MODULES), so it is required on first use.
 local varsModule: any = nil
@@ -158,8 +156,42 @@ function CellLiquid.react(self: CellLiquid, other: any, amount: number, _tile: a
 	return 0
 end
 
-function CellLiquid.drawPuddle(_self: CellLiquid, _puddle: any)
-	notPorted("rendering")
+function CellLiquid.drawPuddle(self: CellLiquid, puddle: any)
+	Liquid.drawPuddle(self, puddle)
+
+	local tile = puddle.tile
+	local baseLayer = if tile ~= nil and tile:block().solid or tile.build ~= nil
+		then Layer.blockOver
+		else f32(Layer.debris - 0.5)
+
+	local rand = Liquid.rand
+	local id = puddle.id
+	local x, y = puddle.x, puddle.y
+	local f = Mathf.clamp(puddle.amount / (puddles().maxLiquid / 1.5))
+	local smag = if tile:floor().isLiquid then f32(0.8) else 0
+	local sscl = 25
+	local length = f32(math.max(f, f32(0.3)) * 9)
+
+	rand:setSeed(id)
+	for i = 0, self.cells - 1 do
+		Draw.z(f32(f32(baseLayer + f32(i / 1000)) + f32(Num.imod(id, 100) / 10000)))
+		local angle = rand:random(360)
+		Tmp.v1:trns(angle, rand:random(length))
+		local vx = x + Tmp.v1.x
+		local vy = y + Tmp.v1.y
+
+		Draw.color(self.colorFrom, self.colorTo, rand:random(1))
+
+		local radius = f * 3.8 * rand:random(f32(0.35), 1)
+		local period = f32(75 * rand:random(1, 2))
+		Fill.circle(
+			vx + Mathf.sin(f32(Time.time + i * 532), sscl, smag),
+			vy + Mathf.sin(f32(Time.time + i * 53), sscl, smag),
+			radius * Mathf.absin(f32(Time.time + Num.imod(i + id, 60) * 54), period, 1)
+		)
+	end
+
+	Draw.color()
 end
 
 function CellLiquid.instanceOf(x: any): boolean

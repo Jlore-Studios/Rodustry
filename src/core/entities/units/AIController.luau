@@ -54,9 +54,13 @@ AIController.timerTarget3 = 2
 AIController.timerTarget4 = 3
 local timerTarget, timerTarget2 = 0, 1
 
+local commandAIModule: any = nil
 -- CommandAI extends this class, so it's required here, on first use.
 local function commandAI(): any
-	return (require :: any)("../../ai/types/CommandAI")
+	if commandAIModule == nil then
+		commandAIModule = (require :: any)("../../ai/types/CommandAI")
+	end
+	return commandAIModule
 end
 
 -- Whether x's class is class, or extends it.
@@ -450,9 +454,14 @@ function AIController.getClosestSpawner(self: AIController): any?
 	return Geometry.findClosest(self.unit.x, self.unit.y, Vars.spawner:getSpawns())
 end
 
+local unitPayloadModule: any = nil
+
 function AIController.unloadPayloads(self: AIController)
 	local unit, target = self.unit, self.targetField
-	local UnitPayload = (require :: any)("../../world/blocks/payloads/UnitPayload")
+	if unitPayloadModule == nil then
+		unitPayloadModule = (require :: any)("../../world/blocks/payloads/UnitPayload")
+	end
+	local UnitPayload = unitPayloadModule
 	if
 		is(unit, "PayloadComp")
 		and unit:hasPayload()

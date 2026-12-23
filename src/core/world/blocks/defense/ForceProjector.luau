@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/ForceProjector.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the coolant booster's table.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- Projects a hexagonal shield that absorbs enemy bullets and explosions until its health runs
 -- out; coolant speeds its regrowth, and an item booster widens it and deepens its health.
@@ -11,8 +11,6 @@
 --     Block.consumeCoolant(self, ...) for that. The constructor's own coolant consumer is made
 --     with consume(...):boost():updateBool(false).
 --   - The protected statics paramBlock, paramEntity and shieldConsumer are module fields.
--- Partial (port/status.json), each missing path erroring "not yet ported": UI:
--- setStats' table of the coolants that boost it (StatValues.withTooltip).
 local Blending = require("../../../arc/graphics/Blending")
 local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
@@ -22,6 +20,7 @@ local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeCoolant = require("../../consumers/ConsumeCoolant")
 local ConsumeItems = require("../../consumers/ConsumeItems")
+local Core: any = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
@@ -37,10 +36,13 @@ local Lines = require("../../../arc/graphics/g2d/Lines")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local Scaling = require("../../../arc/util/Scaling")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local StatValues = require("../../meta/StatValues")
+local Strings = require("../../../arc/util/Strings")
+local Styles: any = require("../../../ui/Styles")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
@@ -50,10 +52,6 @@ local ForceProjector = setmetatable({}, Block)
 ForceProjector.__index = ForceProjector
 
 export type ForceProjector = any
-
-local function notPorted(what: string): never
-	error(`ForceProjector: not yet ported ({what})`, 3)
-end
 
 -- The entity groups, required on first use.
 local function groups(): any
@@ -192,10 +190,72 @@ function ForceProjector.setStats(self: ForceProjector)
 			)
 		)
 
-		-- The second value is a StatValue (a function) over the coolant liquids; displaying
-		-- it needs the UI tables, as every StatValue's does.
-		self.stats:add(Stat.booster, function(_table: any)
-			notPorted("UI")
+		self.stats:add(Stat.booster, function(root: any)
+			root:row()
+			root
+				:tableCons(function(c)
+					for _, liquid in Vars.content:liquids() do
+						if not self:consumesLiquid(liquid) then
+							continue
+						end
+
+						c
+							:table(Styles.grayPanel, function(b)
+								b:image(liquid.uiIcon):size(40):pad(10):left():scaling(Scaling.fit):with(function(i)
+									StatValues.withTooltip(i, liquid, false)
+								end)
+								b:tableCons(function(info)
+									info:add(liquid.localizedName):left():row()
+									info:add(
+										Strings.autoFixed(f32(self.coolantConsumption * 60), 2)
+											.. StatUnit.perSecond:localized()
+									)
+										:left()
+										:color(Color.lightGray)
+								end)
+
+								local heat = f32(1 + f32(f32(liquid.heatCapacity - f32(0.4)) * f32(0.9)))
+								local cooling = f32(self.cooldownLiquid * heat)
+								local regenBoost =
+									f32(f32(f32(self.cooldownNormal * cooling) - self.cooldownNormal) * 60)
+								local broken = self.cooldownBrokenBase
+								local cooldownBoost = f32(
+									f32(
+										f32(self.shieldHealth / f32(broken * cooling)) - f32(self.shieldHealth / broken)
+									) / 60
+								)
+
+								b:tableCons(function(bt)
+									bt:right():defaults():padRight(3):left()
+									bt:add(
+										"[lightgray]+"
+											.. Core.bundle:format(
+												"bar.regenerationrate",
+												{ Strings.autoFixed(regenBoost, 2) }
+											)
+									)
+										:pad(5)
+										:row()
+									bt:add(
+										Core.bundle:format(
+											"ability.stat.cooldown",
+											{ Strings.autoFixed(cooldownBoost, 2) }
+										)
+									):pad(5)
+								end)
+									:right()
+									:grow()
+									:pad(10)
+									:padRight(15)
+							end)
+							:growX()
+							:pad(5)
+							:row()
+					end
+				end)
+				:growX()
+				:colspan(root:getColumns())
+			root:row()
 		end)
 	end
 end

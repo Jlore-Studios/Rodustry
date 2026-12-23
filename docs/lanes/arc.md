@@ -2,7 +2,7 @@
 
 See [LANES.md](../LANES.md). The vectors' Java is `VectorsArc.java`, `VectorsArcScene.java` for `scene`,
 `VectorsArcLayout.java` for its tables, `VectorsArcFont.java` for fonts, `VectorsArcLoaders.java` for the assets made of
-images and `VectorsArcSigma.java` for the case of a sigma.
+images, `VectorsArcSigma.java` for the case of a sigma and `VectorsArcReaders.java` for JSON's readers and writers.
 
 ## Done
 
@@ -24,6 +24,9 @@ images and `VectorsArcSigma.java` for the case of a sigma.
 - **arc-09, fonts.** `Font`, `FontCache` and `GlyphLayout`.
 - **arc-10, what images were in the way of.** The loaders of fonts, images, textures and atlases, a `Font`'s own images,
   `Graphics.newCursor`, and `Strings` on a capital sigma (`src/core/java/WordBreak.luau`, Java's words).
+- **arc-11, JSON's inputs and outputs.** `JsonReader`, `UBJsonReader`, `Json` and `Jval` read a `Reader`, a stream or a `Fi`,
+  and `Json`, `JsonWriter`, `JsonValue` and `Jval` write to a `Writer` or a `Fi`. `Double.parseDouble` and `Float.parseFloat`,
+  to the bit, are `src/core/java/FloatingDecimal.luau`, which `Num.parseFloat` uses.
 
 Decisions other lanes meet:
 
@@ -85,14 +88,17 @@ Decisions other lanes meet:
   units. `GlyphLayout.new(font, text)` measures with no screen. `Font.draw`, `FontCache.addText` and `GlyphLayout.setText`
   are each one method for all of Java's overloads. A font whose `FontData` a host fills itself (from Roblox's own fonts,
   say) needs `setGlyph`, the fields `lineHeight`, `capHeight`, `ascent`, `descent` and `down`, and one region.
+- **JSON.** `Json.toJson` closes what it writes to, and closes the objects a serializer left open, as Java's does. `toUBJson`
+  writes nothing, as Java's: set a `UBJsonWriter` with `setWriter` instead. An IOException is an error whose text begins with
+  its name, and `Throwable.isIOException` tells one.
 - **HashMap** is for the few of upstream's whose order shows. Everything else keeps a table or an `ObjectMap`.
 - **OS** is a Linux server with one core until a host calls `OS.setProps`.
 
 ## Next
 
-1. arc-11: an exact `parseFloat` for `Jval`, and a `Reader` or a `Fi` as `Json`'s and `Jval`'s input.
-2. The ui lane has `scene/ui`'s widgets, `utils/Elem`, `Selection` and `TextureAtlas`'s drawables. As each lands, it fills
-   in what `Table`, `Cell` and `Scene` call not yet ported.
+The lane's own files are done. What's left in Arc is the ui lane's (`scene/ui`'s widgets, `utils/Elem`, `Selection` and
+`TextureAtlas`'s drawables, and what `Table`, `Cell` and `Scene` call not yet ported, which it fills in as each lands) and
+the g3d extension (maps and view).
 
 ## Needs
 

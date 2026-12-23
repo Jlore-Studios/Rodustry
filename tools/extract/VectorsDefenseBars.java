@@ -20,10 +20,12 @@ import mindustry.content.*;
 import mindustry.core.*;
 import mindustry.game.*;
 import mindustry.gen.*;
+import mindustry.type.*;
 import mindustry.ui.*;
 import mindustry.world.*;
 import mindustry.world.blocks.defense.*;
 import mindustry.world.blocks.defense.turrets.*;
+import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
 import java.nio.charset.*;
@@ -36,7 +38,8 @@ public class VectorsDefenseBars{
     static final String[] texts = {
         "bar.activationtimer", "cab {0}", "bar.activated", "abc", "bar.heatpercent", "a {0} b {1}", "stat.ammo", "bac",
         "bar.boost", "b {0} c", "stat.shieldhealth", "ccab", "bar.dps", "a {0}", "rules.enemyteam", "abba", "stat.flying", "bab",
-        "stat.armor", "cc", "stat.resettime", "acca", "unit.seconds", "ba", "stat.hitsize", "aab", "unit.blocks", "caa"};
+        "stat.armor", "cc", "stat.resettime", "acca", "unit.seconds", "ba", "stat.hitsize", "aab", "unit.blocks", "caa",
+        "bar.regenerationrate", "a {0} c", "ability.stat.cooldown", "cab {0}", "unit.persecond", "bb"};
 
     static Building made(Block block){
         Building build = block.newBuilding();
@@ -70,6 +73,7 @@ public class VectorsDefenseBars{
         payloads.setBars();
         payloads.removeBar("health");
         payloads.removeBar("items");
+        payloads.addBar("other", b -> new Bar("abc", Color.sky, () -> 0.5f));
         c.build = root -> {
             try{
                 for(String name : new String[]{"activationtimer", "heat", "ammo"}) root.add(bar(items, name, build)).pad(4f).row();
@@ -79,6 +83,7 @@ public class VectorsDefenseBars{
             root.table(bars -> {
                 bars.defaults().height(18f);
                 other.displayBars(bars);
+                bars.add("ab");
             }).width(300f);
         };
         c.ops.put("activation", v -> build.activationTimer = v);
@@ -116,6 +121,21 @@ public class VectorsDefenseBars{
         c.ops.put("efficiency", v -> { for(var f : fast) f.efficiency = v; });
         c.steps = new Object[]{"broken", 0, "act", 0.1, "draw", 0, "buildup", 123.4, "efficiency", 1, "act", 0.1, "draw", 0, "phase", 0.37, "act", 0.1, "draw", 0, "draw", 0,
             "buildup", 700, "phase", 1, "act", 0.1, "draw", 0, "broken", 1, "efficiency", 0, "act", 0.1, "draw", 0, "draw", 0, "broken", 0, "buildup", 0, "efficiency", 0.6, "act", 0.1, "draw", 0};
+        return c;
+    }
+
+    /** What cools the force projector, the last of its boosters. */
+    static Case coolants(){
+        Case c = new Case();
+        for(Liquid liquid : Vars.content.liquids()){
+            liquid.uiIcon = Core.atlas.find("liquid-" + liquid.name);
+            liquid.localizedName = liquid.name;
+        }
+        Block force = Blocks.forceProjector;
+        force.init();
+        force.setStats();
+        c.build = root -> force.stats.toMap().get(StatCat.optional).get(Stat.booster).peek().display(root);
+        c.steps = new Object[]{"act", 0.1, "draw", 0};
         return c;
     }
 
@@ -225,7 +245,8 @@ public class VectorsDefenseBars{
         StringJoiner cases = new StringJoiner(",\n", "{\n", "\n}");
         cases.add("\"turrets\": " + play(turrets()));
         cases.add("\"projectors\": " + play(projectors()));
+        cases.add("\"coolants\": " + play(coolants()));
         cases.add("\"dummy\": " + play(dummy()));
-        return "{\n\"cases\": " + cases + ",\n\"texts\": " + words + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).made + "\n}\n";
+        return "{\n\"cases\": " + cases + ",\n\"texts\": " + words + ",\n" + fonts + "\"regions\": " + ((Atlas)Core.atlas).regions() + "\n}\n";
     }
 }
