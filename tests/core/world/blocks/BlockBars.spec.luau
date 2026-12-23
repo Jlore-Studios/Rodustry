@@ -7,9 +7,12 @@ local blockbars = require("../../../blockbars")
 local Core = require("../../../../src/core/arc/Core")
 local Fonts = require("../../../../src/core/ui/Fonts")
 local fs = require("@lune/fs")
+local Icon = require("../../../../src/core/gen/Icon")
 local json = require("../../../../tools/json")
 local keep = require("../../../keep")
 local payloadreplay = require("../../../payloadreplay")
+local Styles = require("../../../../src/core/ui/Styles")
+local Tex = require("../../../../src/core/gen/Tex")
 local UI = require("../../../../src/core/core/UI")
 
 local tests: { [string]: () -> () } = {}
@@ -22,4 +25,4 @@ for _, scenario in json.decode(fs.readFile("data/upstream/vectors/blockbars.json
 		end
 	end
 end
-return keep({ Core, Fonts, UI }, tests)
+return keep({ Core, Fonts, Icon, Styles, Tex, UI }, tests)

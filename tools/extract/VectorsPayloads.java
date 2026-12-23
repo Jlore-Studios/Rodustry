@@ -1706,6 +1706,13 @@ public class VectorsPayloads{
             s.put(30, 10, "cooldown", cooldown);
             s.bars(30, 10);
         }
+        // The water it needs, short of it and with all of it.
+        s.need(30, 10);
+        s.liquid(30, 10, "water", 1499f);
+        s.need(30, 10);
+        s.liquid(30, 10, "water", 1f);
+        s.need(30, 10);
+        s.bars(30, 10);
         int[][] pads = {{40, 10}, {50, 10}};
         for(int[] at : pads){
             s.bars(at[0], at[1]);
@@ -1882,6 +1889,8 @@ public class VectorsPayloads{
                 if(e instanceof arc.scene.ui.ImageButton button) out.append("B ").append(styles.get(button.getStyle().up)).append(" ").append(VectorsPower.Trees.icon(button.getStyle().imageUp)).append(" ").append(button.isChecked());
                 else out.append("T ").append(VectorsPower.Trees.icon(table.getBackground()));
                 out.append(" ").append(table.getAlign()).append(" ").append(cells(table, 0));
+            }else if(e instanceof mindustry.ui.ReqImage req){
+                out.append("R ").append(req.valid()).append(" ").append(tree(req.getChildren().first()));
             }else throw new IllegalArgumentException(e.getClass().getName());
             if(!e.color.equals(Color.white)) out.append(" *").append(e.color);
             if(e instanceof arc.scene.utils.Disableable d && d.isDisabled()) out.append(" off");
@@ -1957,6 +1966,15 @@ public class VectorsPayloads{
                     + (((Color)Draws.field(type, "blinkColor").get(bar)).rgba() & 0xffffffffL) + ", " + bits(((arc.func.Floatp)Draws.field(type, "fraction").get(bar)).get()) + "]");
             }
             op("bars", at(x, y) + ", \"out\": " + out);
+        }
+
+        /** What a building's own consumer shows of itself, in a table. */
+        void need(int x, int y) throws Exception{
+            Building b = build(x, y);
+            var table = new arc.scene.ui.layout.Table();
+            for(var consumer : b.block.consumers) if(consumer.getClass().isAnonymousClass()) consumer.build(b, table);
+            table.pack();
+            op("need", at(x, y) + ", \"out\": " + quote(Menus.tree(table)));
         }
 
         /** A float field of a building. */

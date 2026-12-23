@@ -220,13 +220,10 @@ return {
 		assert.equal(options.size, 2)
 		assert.truthy(rawequal(options:get(0), UnitTypes.dagger))
 
-		-- setBars takes progress and units slots whose contents error.
+		-- What the bars show is BlockBars.spec's.
 		factory:setBars()
 		assert.equal(factory.barMap:containsKey("progress"), true)
 		assert.equal(factory.barMap:containsKey("units"), true)
-		assert.errors(function()
-			factory.barMap:get("progress")({})
-		end, "not yet ported (UI)")
 	end,
 
 	["Reconstructor has upstream's defaults, upgrades and command config"] = function()
@@ -379,9 +376,6 @@ return {
 
 		loader:setBars()
 		assert.equal(loader.barMap:containsKey("units"), true)
-		assert.errors(function()
-			loader.barMap:get("units")({})
-		end, "not yet ported (UI)")
 
 		-- Only while the team may still make the drone.
 		loader.unitType = UnitTypes.assemblyDrone

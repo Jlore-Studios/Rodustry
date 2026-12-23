@@ -42,6 +42,7 @@ local Num = require("../../../java/Num")
 local ObjectMap = require("../../../arc/struct/ObjectMap")
 local Pal = require("../../../graphics/Pal")
 local Seq = require("../../../arc/struct/Seq")
+local ReqImage = require("../../../ui/ReqImage")
 local Sounds = require("../../../gen/Sounds")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -124,8 +125,13 @@ end
 
 function LandingPad.init(self: LandingPad)
 	local consumer = ConsumeLiquid.new(self.consumeLiquid, self.consumeLiquidAmount)
-	consumer.build = function(_consumer: any, _build: any, _table: any)
-		error("ConsumeLiquid: not yet ported (UI)", 2)
+	consumer.build = function(_consumer: any, build: any, into: any)
+		into:add(ReqImage.new(consumer.liquid.uiIcon, function(): boolean
+			return build.liquids:get(consumer.liquid) >= consumer.amount
+		end))
+			:size(Vars.iconMed)
+			:top()
+			:left()
 	end
 	consumer.efficiency = function(_consumer: any, build: any): number
 		return if build.liquids:get(self.consumeLiquid) >= consumer.amount then 1 else 0

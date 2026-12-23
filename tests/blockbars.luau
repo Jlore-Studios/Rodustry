@@ -8,8 +8,10 @@ local Fonts = require("../src/core/ui/Fonts")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local LaunchPad = require("../src/core/world/blocks/campaign/LaunchPad")
 local Locale = require("../src/core/java/Locale")
+local blockmenus = require("./blockmenus")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
+local Table = require("../src/core/arc/scene/ui/layout/Table")
 local Team = require("../src/core/game/Team")
 local TextFormatter = require("../src/core/arc/util/TextFormatter")
 local UI = require("../src/core/core/UI")
@@ -24,6 +26,7 @@ local counted: { [any]: boolean } = {}
 
 -- The content is there, and a spec that calls it keeps Core, Fonts and UI.
 function blockbars.prepare()
+	blockmenus.prepare()
 	local core: any = Core
 	core.bundle = I18NBundle.createEmptyBundle()
 	core.bundle.formatter = TextFormatter.new(Locale.ROOT, true)
@@ -55,6 +58,7 @@ function blockbars.clear()
 		unit.useUnitCap = value
 	end
 	table.clear(counted)
+	blockmenus.clear()
 end
 
 -- Float.floatToIntBits, which gives every NaN the same bits.
@@ -96,6 +100,13 @@ blockbars.ops = {
 			)
 		end
 		same(`{b.block.name}'s bars`, shown, op.out)
+	end,
+	need = function(op: any, same: Same, buildAt: At)
+		local b = buildAt(op.x, op.y)
+		local into: any = Table.new()
+		b.block.consumers[1]:build(b, into)
+		into:pack()
+		same("what it needs", blockmenus.tree(into), op.out)
 	end,
 	put = function(op: any, _same: Same, buildAt: At)
 		local b = buildAt(op.x, op.y)

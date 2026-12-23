@@ -247,9 +247,6 @@ return {
 		assert.equal(consumer:efficiency(fakeBuild), 0, "short of the whole amount")
 		held = 40
 		assert.equal(consumer:efficiency(fakeBuild), 1, "the whole amount aboard")
-		assert.errors(function()
-			consumer:build(fakeBuild, nil)
-		end, "not yet ported (UI)")
 		local stats = Stats.new()
 		consumer:display(stats)
 		assert.equal(statshape.shape(stats), "crafting>input:1")

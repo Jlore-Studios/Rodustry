@@ -26,6 +26,7 @@ local MockGraphics = require("../src/core/arc/mock/MockGraphics")
 local Num = require("../src/core/java/Num")
 local Obj = require("../src/core/java/Obj")
 local Planets = require("../src/core/content/Planets")
+local ReqImage = require("../src/core/ui/ReqImage")
 local Scene = require("../src/core/arc/scene/Scene")
 local ScrollPane = require("../src/core/arc/scene/ui/ScrollPane")
 local Sector = require("../src/core/type/Sector")
@@ -211,6 +212,8 @@ local function tree(e: any): string
 			then `B {styles[e:getStyle().up]} {icon(e:getStyle().imageUp)} {e:isChecked()}`
 			else `T {icon(e:getBackground())}`
 		out ..= ` {e:getAlign()} {cells(e, 0)}`
+	elseif Obj.instanceOf(e, ReqImage) then
+		out = `R {e:valid()} {tree(e:getChildren():first())}`
 	else
 		error("an element Menus doesn't know")
 	end
@@ -420,6 +423,8 @@ local function client(run: (any, Same) -> ()): (any, Same) -> ()
 		end
 	end
 end
+
+blockmenus.tree = tree
 
 blockmenus.ops = {
 	menu = client(menu),
