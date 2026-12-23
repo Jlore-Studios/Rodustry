@@ -6,8 +6,7 @@
 -- shoots it, deflect bullets, and flash when hit.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (load, icons, and
--- the building's draw and drawCached, whose flash also decays there). The sounds are nil, as every block's are, but
--- their random pitch is still drawn from the game's random numbers.
+-- the building's draw and drawCached, whose flash also decays there).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")

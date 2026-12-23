@@ -10,7 +10,7 @@
 -- it is held against, is a number, so its halves are taken.
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace and the
 -- building's drawSelect; the rest delegates to the drawer) and stats (setStats' booster line reads StatUnit.timesSpeed's
--- bundle text beside an item consumer). The ambient sound is nil, as every sound is.
+-- bundle text beside an item consumer).
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the heat bar and sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering and the heat bar.
 
 -- The turret most turrets extend: it tracks a target in range, turns toward it, warms up,
 -- reloads and fires its shoot pattern with whatever ammo its subclass keeps.
@@ -14,7 +14,6 @@
 --     does; Java picks between them by argument types, a Luau caller by the class it holds.
 --   - In the building, the fields that share a method's name are unitField and
 --     isShootingField, and rotationField is BaseTurretBuild's.
---   - A sound that is nil isn't played, but the random pitch upstream draws for it is.
 --   - The unit is UnitTypes.block's, made with the building as upstream's is, since it
 --     takes an entity id. unit.controller() instanceof Player is unit:isPlayer().
 -- Partial (port/status.json), each missing path erroring "not yet ported":
@@ -22,7 +21,6 @@
 --     error where it errors (the atlas, rendering), as GenericCrafter's do.
 --   - UI: setBars' heat bar is stored under its name, its contents error,
 --     as every bar's do. Rendering: drawPlace's minimum-range ring, past BaseTurret's.
---   - The sounds are nil, as every block's are.
 local BaseTurret = require("./BaseTurret")
 local Angles = require("../../../../arc/math/Angles")
 local Block = require("../../../Block")

@@ -5,8 +5,7 @@
 -- Repairs allies with a beam. Requires a bullet with a positive maxRange; rotation must be set to true. Fixed
 -- repair points are not supported.
 --
--- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?). activeSound (Sounds.beamHeal) stays
--- nil, as Weapon's sounds do.
+-- The translation: RepairBeamWeapon(name) and RepairBeamWeapon() are new(name?).
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - findTarget searches with Units (the bullets lane).

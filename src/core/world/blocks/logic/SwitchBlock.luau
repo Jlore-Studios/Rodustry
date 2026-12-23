@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/logic/SwitchBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the boolean config, accessible, canBreak and SwitchBuild; no drawing or click sound.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, the boolean config, accessible, canBreak and SwitchBuild; no drawing.
 
 -- A switch logic can read and a player can flip: its building's enabled
 -- state is the switch, its config sets that state, and tapping it flips
@@ -12,8 +12,7 @@
 -- building's enabled, live on anything holding that field, as Door's is.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - SwitchBuild's draw. The click sound is nil, as every block's sounds
---     are, so a tap makes none, and the on region stays nil.
+--   - SwitchBuild's draw. The on region stays nil.
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")

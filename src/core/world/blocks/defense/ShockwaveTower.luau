@@ -6,8 +6,7 @@
 -- falloffCount bullets, and dies if that covers its own.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
--- building's draws; the heat region stays nil). The shoot sound is nil, as every sound is, but its random pitch is still
--- drawn from the game's random numbers.
+-- building's draws; the heat region stays nil).
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")

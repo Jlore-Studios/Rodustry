@@ -7,8 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - UI: the power bar is stored, its contents error. setBars writes stats.timePeriod as
---     upstream's does when a stats table is there (a content build's dumped one). The sounds
---     are nil, as every block's are.
+--     upstream's does when a stats table is there (a content build's dumped one).
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")
 local Core = require("../../../arc/Core")

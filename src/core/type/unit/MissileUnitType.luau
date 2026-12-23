@@ -5,7 +5,7 @@
 -- Field template for unit types. No new functionality.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": controller, which makes the MissileAI
--- (AI); the missile trail loop sound (sounds).
+-- (AI).
 local Env = require("../../world/meta/Env")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")

@@ -12,7 +12,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Rendering: drawPlanRegion and the building's drawing read the regions, which
---     stay nil, and the glow with them. The sounds are nil, as every block's are.
+--     stay nil, and the glow with them.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")

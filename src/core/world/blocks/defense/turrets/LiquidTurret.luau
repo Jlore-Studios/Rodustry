@@ -12,7 +12,6 @@
 -- The translation: ammo takes its liquid, bullet pairs as one Luau array, as a Java
 -- varargs parameter does (CLAUDE.md rule 3), and init first puts a dumped ammoTypes back
 -- in its ObjectMap (adoptAmmoTypes, port-only, as ItemTurret's does).
--- The loop and shoot sounds are nil, as every block's are.
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local Fx = require("../../../../content/Fx")
 local LAccess = require("../../../../logic/LAccess")

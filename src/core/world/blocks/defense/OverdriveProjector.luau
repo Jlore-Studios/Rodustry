@@ -7,7 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and
 -- the building's draws; the top region stays nil) and UI (setBars stores the boost bar under its name, and the bar
--- itself errors, as every bar does). The ambient sound is nil, as every sound is.
+-- itself errors, as every bar does).
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")

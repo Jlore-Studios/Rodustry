@@ -10,7 +10,7 @@
 --   - Its constructor's explodeEffect, a MultiEffect over a WrapEffect, isn't ported with
 --     Effect's subclasses, so it stays nil in a hand-made one; a content build's dumped
 --     effect replaces it. UI: setBars' bars are stored, their contents error. The regions
---     stay nil, and the sounds are nil.
+--     stay nil.
 -- explosionPuddleLiquid reads Liquids.slag as upstream's constructor does: the holder's
 -- field is nil until the liquids load, and a content build's dumped reference replaces it.
 local Building: any = require("../../../entities/Building")

@@ -9,8 +9,6 @@
 -- controlling a unit) and the handler itself (the input, the schematic and line placing) are not yet ported, and the
 -- names are missing.
 --
--- Sounds are nil (LICENSES.md) and play nothing. The random pitch Java draws for one is still drawn, so that Mathf.rand
--- stays in step with Java's.
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local EntityProcess = require("../entities/EntityProcess")
 local Fx = require("../content/Fx")

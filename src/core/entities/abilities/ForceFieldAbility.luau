@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ForceFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, the bars and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars and stats.
 
 -- A polygonal shield around the unit that absorbs bullets and regenerates.
 --
 -- The translation: ForceFieldAbility(radius, regen, max, cooldown), the six-argument form and the
 -- package-private ForceFieldAbility() are new(radius?, regen?, max?, cooldown?, sides?, rotation?).
--- breakSound and hitSound aren't ported (LICENSES.md): the fields stay nil, which the content check skips.
 -- The private statics realRad, paramUnit, paramField and shieldConsumer are module locals; checkRadius
 -- writes realRad, as upstream's does, and returns it.
 --

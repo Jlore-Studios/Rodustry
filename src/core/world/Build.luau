@@ -7,7 +7,7 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)":
 --   - Fog: the static-fog clause of validPlaceIgnoreUnits (Vars.fogControl).
 --   - The indexer: getEnemyOverlap, and with it the place-range check's last term.
---   - What a client shows and plays: the effects (Effect.at) and the rotate sound.
+--   - What a client shows and plays: the effects (Effect.at).
 --
 -- Where the port differs from Java:
 --   - The three validPlace forms are one function; checkVisible and checkCoreRadius default true, as the shorter

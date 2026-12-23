@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/UnitType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, setStats, init's data wiring and the data-only methods; no units, AI, drawing, sounds or pathfinding.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: the type data, requirements, setStats, init's data wiring and the data-only methods; no units, AI, drawing or pathfinding.
 --
 -- A unit type: dagger, flare, scepter. This is the TYPE data only: stats, weapons refs, AI defaults. The units
 -- themselves (M9) and their entities are not here (docs/ENTITY_COMPONENTS.md: a type holds data, it doesn't
@@ -20,8 +20,7 @@
 --   - targetable, killable and hittable read the unit's payload through the Payloadc interface, once it is ported:
 --     until then no unit has one. The three share their names with fields, so they take is (CLAUDE.md, rule 3),
 --     as does the drawBody and drawCell hooks' rename to drawUnitBody and drawUnitCell.
---   - Sounds (deathSound, wreckSound, loopSound, stepSound, tankMoveSound, moveSound, mineSound) aren't ported
---     (LICENSES.md): the fields stay nil, which the content check skips. buildRange reads Vars, which doesn't have
+--   - buildRange reads Vars, which doesn't have
 --     it yet: it stays nil, which the dump fills.
 --   - update, updatePayload, killed and landed are empty, as upstream's are. drawBody is here, as written: it
 --     errors with the rest of drawing, so dummy, the one unit that overrides it, is built as a UnitType

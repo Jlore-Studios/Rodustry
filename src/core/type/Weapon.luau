@@ -1,15 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/Weapon.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, addStats' rows and findTarget's search.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but addStats' rows and findTarget's search.
 
 -- A unit's weapon: what it shoots, how fast, and from where on the body. Its state on a unit is a WeaponMount.
 --
 -- The translation:
 --   - Weapon(name) and Weapon() are new(name?): the name defaults to "".
 --   - copy() is Java's clone: a shallow copy of the fields under the same class, as BulletType.copy does it.
---   - Sounds (activeSound, shootSound, initialShootSound, chargeSound) aren't ported (LICENSES.md): the fields
---     stay nil, which the content check skips, and playing one does nothing. The random pitch Java draws for each
---     sound is drawn here too, since it moves Mathf.rand along. The regions stay nil for the renderer.
+--   - The regions stay nil for the renderer.
 --   - Java works in floats: each step rounds with Num.f32, and update and bullet match Java to the bit
 --     (data/upstream/vectors/units-weapon.json).
 --   - A mount's recoils is a Luau array from 1, and otherSide is Java's index into unit.mounts, from 0.
@@ -20,7 +18,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - findTarget and checkTarget search with Units, and predictTarget aims with Predict (the bullets lane).
 --   - A missile's bullets take its shooter from MissileAI (the ai lane); until it is ported no unit has one.
---   - Sounds: a weapon given an active or a continuous shoot sound errors on a client.
 --   - Stats: addStats writes its inaccuracy and reload rows to a UI table with bundle text, so each
 --     errors at its row, in upstream's order; past both, the ammo display errors the same way.
 local Angles = require("../arc/math/Angles")
@@ -539,6 +536,7 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 
 	if
 		not Vars.headless
+		and (Vars :: any).control ~= nil
 		and self.activeSound ~= Sounds.none
 		and mount.shoot
 		and can

@@ -14,8 +14,7 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and the
 -- building's draws; the top region stays nil), UI (setBars stores the shield bar under its name, and the bar itself
 -- errors, as every bar does) and stats (setStats' item-booster line reads StatUnit.shieldHealth's bundle text beside an
--- item consumer, and its second booster value builds the coolant table). The sounds are nil, but their random pitch is
--- still drawn from the game's random numbers.
+-- item consumer, and its second booster value builds the coolant table).
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")

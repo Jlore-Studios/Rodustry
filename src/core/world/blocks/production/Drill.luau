@@ -20,7 +20,7 @@
 --     them is whole, and tests/productiondraws.luau holds it to Java.
 --   - Stats: setStats' booster line reads StatUnit.timesSpeed's bundle text.
 --     UI: setBars' drill-speed bar is stored under its name, its contents
---     error, as every bar's do. The sounds are nil, as every block's are.
+--     error, as every bar's do.
 local Blending = require("../../../arc/graphics/Blending")
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")

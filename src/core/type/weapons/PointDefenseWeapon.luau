@@ -5,7 +5,7 @@
 -- Zaps enemy bullets out of the air with a beam. Requires a bullet with positive maxRange and damage, and
 -- rotation.
 --
--- shoot(Unit, ...) is shootUnit, as in Weapon, and Java's random pitch for the sound is drawn as Weapon draws it.
+-- shoot(Unit, ...) is shootUnit, as in Weapon.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": addStats (its first line formats
 -- bundle text into the UI table, before Weapon's rows) and findTarget (the bullet group: Groups, the entities lane).

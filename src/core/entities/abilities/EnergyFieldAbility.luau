@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/EnergyFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
 
 -- Periodically zaps or heals everything in range with chain lightning.
 --
 -- The translation: EnergyFieldAbility(damage, reload, range) and the package-private EnergyFieldAbility()
--- are new(damage?, reload?, range?). shootSound (Sounds.shootEnergyField) isn't ported (LICENSES.md): the
--- field stays nil, which the content check skips. status (StatusEffects.electrified) and the Fx effects are
+-- are new(damage?, reload?, range?). status (StatusEffects.electrified) and the Fx effects are
 -- the holders' fields, nil until the content build sets them, as BulletType's status is.
 --
 -- A building's damage(Team, float) is damageTeam. Units and Damage are other lanes', and error until they land

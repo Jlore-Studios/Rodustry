@@ -14,7 +14,7 @@
 -- effect carries.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - drawPlace's line from the selected driver: Vars.control (ui's lane). The sounds are nil, as every block's are.
+--   - drawPlace's line from the selected driver: Vars.control (ui's lane).
 --   - The transfer effect: upstream's field initializer makes an Effect,
 --     which registers as effect content. Here transferEffect stays nil in
 --     a hand-made driver, as MassDriver's bullet does: a content build's

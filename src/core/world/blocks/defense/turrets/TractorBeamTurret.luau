@@ -12,7 +12,7 @@
 --   - Stats: setStats' status line formats its text through the bundle, so it errors
 --     there. Rendering: baseRegion and the laser regions stay nil, as every
 --     region does, and icons hands the base back with the block's region as upstream's
---     does (Radar's pattern). The shoot sound is nil, as every block's is, and status
+--     does (Radar's pattern). status
 --     starts as StatusEffects.none off the holder the content build fills.
 local BaseTurret = require("./BaseTurret")
 local Color = require("../../../../arc/graphics/Color")

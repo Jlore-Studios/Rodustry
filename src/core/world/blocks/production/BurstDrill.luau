@@ -14,8 +14,7 @@
 --   - The building: BurstDrillBuild is whole.
 --     tests/productionreplay.luau holds it to Java, update by update.
 --   - Rendering: the @Load regions are Block.load's to fill, as Drill's are.
---   - Stats: setStats' booster line reads the bundle text, as Drill's does. The sounds
---     are nil, as every block's are.
+--   - Stats: setStats' booster line reads the bundle text, as Drill's does.
 local Blending = require("../../../arc/graphics/Blending")
 local Color = require("../../../arc/graphics/Color")
 local ConsumeLiquidBase = require("../../consumers/ConsumeLiquidBase")

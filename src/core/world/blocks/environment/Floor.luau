@@ -9,7 +9,6 @@
 --   variant(x, y) and variant(x, y, max) are one variant, max optional.
 -- - The methods edges(x, y) and edge(x, y, rx, ry) share their names with the fields edges and edge: they are
 --   getEdgesAt (Block has a getEdges of its own) and getEdge.
--- - The walk sound is nil (sounds aren't ported), so init's choice of the water step sound does nothing.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": createIcons, which paints the
 -- edge sprites into the packer. getDisplayName for a floor that drops nothing is Block's. The texture fields stay nil

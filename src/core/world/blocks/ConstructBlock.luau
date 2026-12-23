@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/ConstructBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no drawing, input, sounds or display name.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: no drawing, input or display name.
 
 -- A block in the process of construction: one per size ("build1" to "build16"), standing in a
 -- tile while its real block is built up or torn down. Its building holds the block being
@@ -28,7 +28,7 @@
 --     Vars.fogControl is asked only for one that has.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": the building's drawing, cursor, tap and
--- display name, the sounds, and what only the local player's own builds do.
+-- display name, and what only the local player's own builds do.
 local Block = require("../Block")
 local Building: any = require("../../entities/Building")
 local Call = require("../../gen/Call")

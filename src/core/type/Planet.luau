@@ -30,7 +30,6 @@
 --   - Rendering and the launch UI: load, reloadMesh, reloadMeshAsync, draw, drawAtmosphere, drawClouds,
 --     drawBorders, fill, drawSelection, renderSectors, drawArc, drawArcLine, setPlane, project and lookAt (meshes,
 --     shaders, the camera, the atlas), and the mesh/grid-mesh loaders.
---   - Sound and music: launchMusic, ambientMusic and darkMusic stay nil (LICENSES.md).
 --   - Campaign: applyRules, applyDefaultRules' JsonIO (done by hand above), stats(), CampaignStats and CampaignRules.
 --   - The universe clock: getOrbitAngle, getRotation and getLightNormal (universe, Tmp).
 --   - Rays and matrices: getSector(ray) and getTransform (Intersector3D, Mat3D).

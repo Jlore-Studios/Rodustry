@@ -21,7 +21,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": fetch player once there is one; localeprint
 -- and a mission text that names a line of the bundle (MapLocales); draw print, which needs the logic font's metrics;
--- and the client's side of message, playsound, cutscene and playmusic.
+-- and the client's side of message and cutscene.
 local BuildVisibility = require("../world/meta/BuildVisibility")
 local Call = require("../gen/Call")
 local EntityProcess = require("../entities/EntityProcess")

@@ -7,8 +7,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (drawPlace, and
 -- the building's draws; the top region stays nil) and stats (setStats' booster line reads StatUnit.timesSpeed's bundle
--- text beside an item consumer). The private any flag is updateTile's scratch. The sound is nil, as every sound is, but
--- its random pitch is still drawn from the game's random numbers.
+-- text beside an item consumer). The private any flag is updateTile's scratch.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")

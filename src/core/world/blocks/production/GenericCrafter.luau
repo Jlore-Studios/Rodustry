@@ -14,7 +14,6 @@
 --   - UI: setBars' liquid bars are stored by Block's addLiquidBar, their
 --     contents error, as every bar's do.
 --     rotatedOutput errors over a built destination until the liquids lane's ConduitBuild.
---   - The sounds are nil, as every block's are.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")

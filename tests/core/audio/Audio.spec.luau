@@ -144,6 +144,9 @@ end
 local function play(run: (control: any, script: { [string]: any }) -> ())
 	local vars, core, soloud = table.clone(Vars), table.clone(Core), table.clone(Soloud)
 	local delta, rand, level = Time.delta, Mathf.rand, Log.level
+	local time, internal = Time.time, Time.getInternalTime()
+	Time.time = 0
+	Time.setInternalTime(0)
 	Log.level = Log.LogLevel.none
 	local kept: { [any]: any } = {}
 	for _, module: any in { Sounds, Musics } do
@@ -277,7 +280,8 @@ local function play(run: (control: any, script: { [string]: any }) -> ())
 	SoundPriority.lastGroup = 1
 	Mathf.rand, Log.level = rand, level
 	Time.clear()
-	Time.delta = delta
+	Time.delta, Time.time = delta, time
+	Time.setInternalTime(internal)
 	if not ok then
 		error(err, 0)
 	end

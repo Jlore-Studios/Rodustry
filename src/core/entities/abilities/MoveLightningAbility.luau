@@ -1,13 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/MoveLightningAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
 
 -- Fires lightning (and optionally a bullet) from the unit's sides as it moves.
 --
 -- The translation: the two public constructors and the package-private one are
 -- new(damage?, length?, chance?, y?, minSpeed?, maxSpeed?, color?, heatRegion?); the seven-argument form
--- leaves heatRegion at its default. shootSound (Sounds.shootArc) isn't ported (LICENSES.md): the field
--- stays nil, which the content check skips.
+-- leaves heatRegion at its default.
 --
 -- The bullet is made with BulletType.create in its longest form, which Java's shorter ones all call. It and Lightning
 -- are other lanes', and error until they land (entities/units/Needs).

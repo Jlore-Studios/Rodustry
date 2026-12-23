@@ -1,11 +1,8 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/effect/SoundEffect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but playing the sound.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
 
 -- Plays a sound effect when created and simultaneously renders another effect.
---
--- Partial (port/status.json): the sound itself, which errors "not yet ported" (arc.audio.Sound). sound is nil for
--- Sounds.none, the default, which plays nothing.
 local Effect = require("../Effect")
 local Mathf = require("../../arc/math/Mathf")
 local Time = require("../../arc/util/Time")

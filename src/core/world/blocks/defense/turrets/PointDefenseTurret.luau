@@ -9,8 +9,7 @@
 --   - The building: PointDefenseBuild, upstream's inner class, comes with the buildings,
 --     and with it the bullet hunting.
 --   - Rendering: baseRegion stays nil, as every region does, and icons
---     hands it back with the block's region as upstream's does (Radar's pattern). The
---     shoot sound is nil, as every block's is.
+--     hands it back with the block's region as upstream's does (Radar's pattern).
 local Color = require("../../../../arc/graphics/Color")
 local Fx = require("../../../../content/Fx")
 local Num = require("../../../../java/Num")

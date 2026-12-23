@@ -11,7 +11,7 @@
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Rendering: drawPlanRegion, icons and the building's drawing read the regions,
---     which stay nil. The sounds are nil, as every block's are.
+--     which stay nil.
 --   - Placement: handlePlacementLine is Placement's.
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")

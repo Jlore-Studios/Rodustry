@@ -10,7 +10,7 @@
 --   - Stats: setStats' heat-output line, past its heat and UI guard (Vars.ui is nil in the
 --     pure core, as on a headless game): it reads the planet dialog's planet or the game's.
 --     UI: setBars' heat bar is stored under its name, its
---     contents error. The regions stay nil, as every block's do, and the sounds are nil.
+--     contents error. The regions stay nil, as every block's do.
 -- fuelItem reads Items.thorium as upstream's field initializer does: the holder's field is
 -- nil until the items load, and a content build's dumped reference replaces it either way.
 local BlockFlag = require("../../meta/BlockFlag")

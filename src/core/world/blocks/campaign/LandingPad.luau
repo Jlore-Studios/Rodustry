@@ -18,7 +18,6 @@
 -- Item module (Block's header), and the handlers are upstream's reads of
 -- the building, live on anything holding those fields, as Sorter's are.
 -- Not yet ported, each path erroring so (port/status.json):
---   - The land sound is nil, as every block's is.
 --   - UI: the bar's contents, getCursor, buildConfiguration, display.
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")

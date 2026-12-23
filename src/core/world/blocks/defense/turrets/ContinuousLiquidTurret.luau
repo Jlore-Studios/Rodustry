@@ -14,7 +14,6 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - The building: ContinuousLiquidTurretBuild, upstream's inner class, comes with the
 --     buildings.
---   - The loop and shoot sounds are nil, as every block's are.
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local ContinuousTurret = require("./ContinuousTurret")
 local Fx = require("../../../../content/Fx")

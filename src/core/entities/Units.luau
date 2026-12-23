@@ -21,8 +21,8 @@
 --   - findEnemyTile and its kin ask Vars.indexer, whose findEnemyTile takes (team, x, y, range, pred) and (team, x, y,
 --     range, priority, pred, source?).
 --
--- Partial (port/status.json), each erroring "not yet ported": unitCapDeath and unitEnvDeath, which post to Core.app,
--- the unit spawn packet of a hosted game, and a client's death sound.
+-- Partial (port/status.json), each erroring "not yet ported": unitCapDeath and unitEnvDeath, which post to Core.app and
+-- the unit spawn packet of a hosted game.
 local EntityProcess = require("./EntityProcess")
 local Effect = require("./Effect")
 local Fx = require("../content/Fx")

@@ -15,7 +15,7 @@
 -- Partial (port/status.json), each missing path erroring "not yet ported":
 --   - Rendering: load (the bolt's too), drawPlace and the building's drawing. The
 --     base region stays nil, and icons hands the regions back unset, as
---     DirectionBridge's does. The sounds are nil, as every block's are.
+--     DirectionBridge's does.
 --   - UI: the reload stat's text.
 --   - The bolt: upstream's field initializer makes a MassDriverBolt, which registers
 --     as bullet content. Here bullet stays nil in a hand-made driver, as a turret's

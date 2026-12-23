@@ -23,8 +23,7 @@
 --   - Damage: onDestroyed's blast under coreCapture. Net: afterDestroyed's resend of a
 --     captured core's tile.
 --   - Rendering: drawPlace, the building's drawing, and the launch, whose length reads
---     the renderer. The thruster regions stay nil. The sounds and land music are nil, as
---     every block's are.
+--     the renderer. The thruster regions stay nil.
 --   - UI: buildConfiguration, and the capacity bar's contents, as every bar's.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")

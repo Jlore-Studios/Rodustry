@@ -18,7 +18,8 @@
 -- - load(bytes, stream) and load(file) are one method, told apart by the first argument.
 -- - Java loads a lazy sound on another thread, and plays it once it has. Here it loads at once, and plays, but the play()
 --   that loaded it still returns -1.
--- - Without a Core.audio, as in a headless game that has set none, nothing plays. Java's headless one has a volume of 0.
+-- - Without a Core.audio or a Core.app, as in a headless game that has set none, nothing plays. Java's headless game has
+--   both, and a volume of 0.
 local AudioBus = require("./AudioBus")
 local AudioSource = require("./AudioSource")
 local Core = require("../Core")
@@ -222,7 +223,7 @@ function Sound.setBus(self: Sound, bus: AudioBus?)
 end
 
 function Sound.calcPan(_self: Sound, x: number, _y: number): number
-	if Core.app:isHeadless() then
+	if Core.app == nil or Core.app:isHeadless() then
 		return 0
 	end
 
@@ -231,11 +232,11 @@ function Sound.calcPan(_self: Sound, x: number, _y: number): number
 end
 
 function Sound.calcVolume(self: Sound, x: number, y: number): number
-	return f32(self:calcFalloff(x, y) * Core.audio.sfxVolume)
+	return if Core.audio == nil then 0 else f32(self:calcFalloff(x, y) * Core.audio.sfxVolume)
 end
 
 function Sound.calcFalloff(self: Sound, x: number, y: number): number
-	if Core.app:isHeadless() then
+	if Core.app == nil or Core.app:isHeadless() then
 		return 1
 	end
 

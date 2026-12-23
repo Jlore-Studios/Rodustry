@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/GlobalVars.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no sounds, and no player's variables.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no player's variables.
 
 -- Stores global logic variables for logic processors.
 --

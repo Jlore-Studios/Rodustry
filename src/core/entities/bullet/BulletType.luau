@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/bullet/BulletType.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but drawing, sounds and bullets that are units; create's overloads are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but drawing and bullets that are units; create's overloads are one method.
 --
 -- A bullet type: what a turret or a unit shoots. It is content, but unnamed: the dump names it bullet#id, and the
 -- content check compares it by id.
@@ -15,12 +15,10 @@
 --     names its removal hook the same).
 --   - Java's (int) cast of a float is Num.toInt, Math.max of floats Num.max, and every float step of calculateRange
 --     and init Num.f32.
---   - Sounds (Sounds.none, blockHeal, explosion, ...) aren't ported (LICENSES.md): the fields stay nil, which the
---     content check skips. unitSort is a function, which the dump only marks as one: titan's bullets get theirs in
---     Blocks.sorts.
+--   - unitSort is a function, which the dump only marks as one: titan's bullets get theirs in Blocks.sorts.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported": load, every draw method and a client's trail
--- (rendering), a client's sounds, a bullet that is a unit (spawnUnit, which needs MissileAI), and what heals or burns the
+-- (rendering), a bullet that is a unit (spawnUnit, which needs MissileAI), and what heals or burns the
 -- buildings around a hit, until Vars has the block indexer.
 local Angles = require("../../arc/math/Angles")
 local Color = require("../../arc/graphics/Color")

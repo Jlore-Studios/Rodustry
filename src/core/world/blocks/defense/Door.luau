@@ -8,7 +8,7 @@
 -- The translation: Boolean.class, the config key, is Block.BOOLEAN (Block's header). The statics rect
 -- (upstream's, unused in the class) and doorQueue are module fields, as statics are.
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the open region stays nil, as every block's regions do) and UI (getCursor). The sound is nil, as every sound is.
+-- draw; the open region stays nil, as every block's regions do) and UI (getCursor).
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
 local Fx = require("../../../content/Fx")

@@ -9,7 +9,7 @@
 --   - Rendering: draw and drawLight.
 --   - The drawer: load, icons and drawPlanRegion delegate to it (DrawBlock's header).
 --   - UI: setBars' power bar is stored under its name, its contents error, as every bar's
---     do. The sounds are nil, as every block's are.
+--     do.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building: any = require("../../../entities/Building")

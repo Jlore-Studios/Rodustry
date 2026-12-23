@@ -8,7 +8,7 @@
 -- once takes acceptMultipleItems.
 --
 -- Not yet ported, each path erroring so (port/status.json):
---   - The launch sound is nil, as every block's is. UI: the bars' contents, getCursor, display, buildConfiguration.
+--   - UI: the bars' contents, getCursor, display, buildConfiguration.
 local Block = require("../../Block")
 local BlockFlag = require("../../meta/BlockFlag")
 local Building = require("../../../entities/Building")

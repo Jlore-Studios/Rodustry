@@ -9,8 +9,6 @@
 -- and the class it generates is entities/WeatherState.luau.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - sound, a Sound, is nil, and so are the base weathers': the sounds aren't ported (LICENSES.md). A client that has
---     one would loop it in updateEffect.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
 local ContentType = require("../ctype/ContentType")
@@ -150,7 +148,7 @@ function Weather.updateEffect(self: Weather, state: any)
 		end
 	end
 
-	if self.sound ~= Sounds.none and not vars().headless then
+	if self.sound ~= Sounds.none and not vars().headless and vars().control ~= nil then
 		local noise = if self.soundVolOscMag > 0
 			then f32(f32(math.abs(Noise.rawNoise(f32(Time.time / self.soundVolOscScl)))) * self.soundVolOscMag)
 			else 0

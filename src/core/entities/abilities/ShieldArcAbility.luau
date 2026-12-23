@@ -1,13 +1,9 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ShieldArcAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds, the bars and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but the bars and stats.
 
 -- An arc shield in front of the unit that absorbs or deflects bullets and pushes enemy units out. The
 -- shield's remaining health is the synced data float.
---
--- The translation: deflectSound, breakSound and hitSound aren't ported (LICENSES.md): the fields stay nil,
--- which the content check skips, and play nothing. The random pitch Java draws for each is
--- drawn all the same, so Mathf.rand stays in step.
 --
 -- Units, Call and a bullet's shieldDamage are other lanes', and error until they land (entities/units/Needs).
 --

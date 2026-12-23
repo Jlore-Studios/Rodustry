@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/BuildingComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI or sounds; the renames are listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: no UI; the renames are listed below.
 
 -- A building's data and behavior (docs/ENTITY_COMPONENTS.md): the mixin every Building assembles. It holds the comp's
 -- fields as a fields table of defaults and its methods as functions taking the entity first. A method calls the
@@ -28,7 +28,7 @@
 -- - configured looks a value's handler up by its Java class: configurationKey says which key stands for which.
 --
 -- Partial, each missing path erroring "not yet ported (<what>)":
--- - The UI methods, drawDisabled (its icon), and Sounds (so a building that dies errors at onDestroyed's end unless headless).
+-- - The UI methods, and drawDisabled (its icon).
 -- - A hosted game's health updates (netServer), and fog, once either is asked: Vars.fogControl is nil until it is
 --   ported.
 -- Vars.indexer and Vars.pathfinder are nil until they are ported. What only tells them of a change is skipped until
@@ -268,8 +268,9 @@ function BuildingComp.init(entity: any, tile: any, team: Team.Team, shouldAdd: b
 	if shouldAdd then
 		entity:add()
 
-		if entity.block.ambientSound ~= Sounds.none and not vars().headless then
-			vars().control.sound:addAmbientSource(entity)
+		local Vars = vars()
+		if entity.block.ambientSound ~= Sounds.none and not Vars.headless and Vars.control ~= nil then
+			Vars.control.sound:addAmbientSource(entity)
 		end
 	end
 

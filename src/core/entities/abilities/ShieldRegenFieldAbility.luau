@@ -1,12 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/abilities/ShieldRegenFieldAbility.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but sounds and stats.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: all but stats.
 
 -- Periodically adds shield to allies in range, up to a cap.
 --
 -- The translation: ShieldRegenFieldAbility(amount, max, reload, range) and the package-private
--- ShieldRegenFieldAbility() are new(amount?, max?, reload?, range?). sound (Sounds.shieldWave) isn't
--- ported (LICENSES.md): the field stays nil, which the content check skips.
+-- ShieldRegenFieldAbility() are new(amount?, max?, reload?, range?).
 --
 -- Units is another lane's, and errors until it lands (entities/units/Needs).
 --

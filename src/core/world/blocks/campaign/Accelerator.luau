@@ -14,7 +14,7 @@
 -- upstream's one instance is. lightningLaunchChance is a double upstream.
 -- Not yet ported, each path erroring so (port/status.json):
 --   - The launch: buildConfiguration past its guard (the planet dialog picks the sector), and the cutscene the
---     renderer runs (beginLaunch, updateLaunch, zoomLaunch). The sounds are nil, as every block's are.
+--     renderer runs (beginLaunch, updateLaunch, zoomLaunch).
 --   - Rendering: draw while it builds its launchBlock (Shaders, view's lane), and drawLaunch, the renderer's. UI: the
 --     bar's contents, getCursor, drawSelect's text.
 local Angles = require("../../../arc/math/Angles")

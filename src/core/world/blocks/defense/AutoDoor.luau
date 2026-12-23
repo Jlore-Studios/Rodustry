@@ -7,7 +7,7 @@
 -- The translation: the statics rect (upstream's, unused in the class), units and groundCheck are
 -- module fields, as statics are.
 -- Partial (port/status.json), each missing path erroring "not yet ported": rendering (the building's
--- draw; the open region stays nil, as every block's regions do). The sound is nil, as every sound is.
+-- draw; the open region stays nil, as every block's regions do).
 local Building: any = require("../../../entities/Building")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
