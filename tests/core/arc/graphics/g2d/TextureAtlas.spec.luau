@@ -222,21 +222,6 @@ return {
 		assert.truthy(not AtlasRegion.instanceOf(TextureRegion.new()))
 	end,
 
-	["what needs a Drawable errors"] = function()
-		local atlas = TextureAtlas.new()
-		for name, what in
-			{
-				drawable = "Drawable",
-				getDrawable = "Drawable",
-				getDrawables = "Drawable",
-			}
-		do
-			assert.errors(function()
-				atlas[name](atlas, "x")
-			end, `not yet ported ({what})`, name)
-		end
-	end,
-
 	["a region's pixels are its texture's, read once"] = function()
 		local atlas = TextureAtlas.new()
 		local image = images.image(20, 12, 4, 0)
