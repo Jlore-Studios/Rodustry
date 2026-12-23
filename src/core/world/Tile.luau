@@ -165,8 +165,12 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 		end
 		return value
 	end
-	self.floorField = resolve(floor)
-	self.overlayField = resolve(overlay)
+	local function floorOf(value: any): any
+		local block = resolve(value)
+		return if block == nil then nil else block:asFloor()
+	end
+	self.floorField = floorOf(floor)
+	self.overlayField = floorOf(overlay)
 	self.blockField = resolve(wall)
 
 	-- Update the entity and create it if needed.

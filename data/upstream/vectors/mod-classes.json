@@ -433,7 +433,7 @@
 "mindustry.graphics.g3d.PlanetGrid": {"kind": "class", "opaque": true},
 "mindustry.graphics.g3d.PlanetGrid$Ptile": {"kind": "class", "opaque": true},
 "mindustry.graphics.g3d.PlanetMesh": {"kind": "abstract", "interfaces": ["mindustry.graphics.g3d.GenericMesh"], "make": "0", "opaque": true},
-"mindustry.graphics.g3d.PlanetParams": {"kind": "class", "make": "0", "opaque": true},
+"mindustry.graphics.g3d.PlanetParams": {"kind": "class", "make": "0", "fields": [["camPos", "arc.math.geom.Vec3", null, null, ""], ["otherCamPos", "arc.math.geom.Vec3", null, null, "n"], ["otherCamAlpha", "float", null, null, ""], ["camUp", "arc.math.geom.Vec3", null, null, ""], ["camDir", "arc.math.geom.Vec3", null, null, ""], ["planet", "mindustry.type.Planet", null, null, ""], ["zoom", "float", null, null, ""], ["uiAlpha", "float", null, null, ""], ["drawUi", "boolean", null, null, ""], ["drawSkybox", "boolean", null, null, ""]]},
 "mindustry.graphics.g3d.ShaderSphereMesh": {"kind": "class", "super": "mindustry.graphics.g3d.PlanetMesh", "opaque": true},
 "mindustry.graphics.g3d.SunMesh": {"kind": "class", "super": "mindustry.graphics.g3d.HexMesh", "opaque": true},
 "mindustry.io.JsonIO": {"kind": "class", "make": "0"},
