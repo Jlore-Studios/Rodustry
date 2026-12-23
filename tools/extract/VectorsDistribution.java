@@ -387,7 +387,11 @@ public class VectorsDistribution{
                 all.add(plan);
                 plans.add("[" + quote(block.name) + ", " + plan.x + ", " + plan.y + ", " + plan.rotation + ", " + plan.worldContext + ", " + config + "]");
             }
-            var list = new mindustry.input.InputHandler.QueryEachable(null, all);
+            // As the input handler's: a tree of the plans, which finds by place, or a list, which looks at all.
+            boolean trees = n % 2 == 0;
+            var tree = new arc.math.geom.QuadTree<mindustry.entities.units.BuildPlan>(new arc.math.geom.Rect(0, 0, world.unitWidth(), world.unitHeight()));
+            for(var plan : all) tree.insert(plan);
+            var list = trees ? new mindustry.input.InputHandler.QueryEachable(tree) : new mindustry.input.InputHandler.QueryEachable(null, all);
             for(var plan : all) draws.add(drawn(() -> {
                 plan.block.drawPlanRegion(plan, list);
                 plan.block.drawPlanConfigTop(plan, list);
@@ -396,7 +400,7 @@ public class VectorsDistribution{
             Draw.reset();
             Draw.scl = scl;
             Draw.z(layer);
-            s.op("plans", "\"plans\": " + plans + ", \"draws\": " + draws);
+            s.op("plans", "\"tree\": " + trees + ", \"plans\": " + plans + ", \"draws\": " + draws);
         }
 
         /** Whether each building is kept, even one that draws the sprites another did. */
@@ -1206,6 +1210,10 @@ public class VectorsDistribution{
                 if(name.equals("item-source")) s.config(x, y, content.item(rand.nextInt(4)));
             }
             s.step(3, 3, 1f);
+            // Some sped up, whose frames run faster.
+            Seq<Building> sped = Scenario.all();
+            for(int i = 0; i < sped.size; i += 3) s.boost(sped.get(i).tile.x, sped.get(i).tile.y, 2.5f, 600f);
+            s.step(5, 5, 1f);
             s.client();
             s.step(40, 20, 1f);
             s.square(true, round);
@@ -1459,8 +1467,8 @@ public class VectorsDistribution{
         s.accepts(10, 10, "item", "copper");
         s.config(10, 10, new Point2(20, 10));
         s.accepts(10, 10, "item", "copper");
-        // Placing one with the first's settings open: near and far, in line and not, and out of its reach.
-        View.placing(s, "mass-driver", Scenario.build(10, 10), new int[][]{{10, 15}, {17, 10}, {31, 22}, {13, 30}, {11, 11}, {75, 10}});
+        // Placing one with the second's settings open: near and far, in line and not, and out of its reach.
+        View.placing(s, "mass-driver", Scenario.build(65, 10), new int[][]{{65, 15}, {58, 10}, {44, 22}, {68, 30}, {66, 11}, {5, 10}});
         s.tap(10, 10, 66, 20);
         s.tap(10, 10, 30, 20);
         s.tap(10, 10, 65, 10);
@@ -1549,16 +1557,20 @@ public class VectorsDistribution{
 
         // Bridges a player places side by side and apart, and duct bridges that run full or end on a duct.
         s = start("bridges side by side", 30, 24);
-        int[][] placed = {{4, 4}, {5, 4}, {8, 4}, {8, 5}, {8, 8}, {9, 8}, {12, 8}, {12, 9}, {12, 12}};
+        int[][] placed = {{4, 4}, {5, 4}, {8, 4}, {8, 5}, {8, 8}, {9, 8}, {12, 8}, {12, 9}, {12, 12}, {15, 12}};
         for(int[] at : placed){
             s.place("bridge-conveyor", at[0], at[1], 0);
             s.placed(at[0], at[1]);
         }
         // Placing the next one: linked with the last on each side of it, too near, out of reach and not in line.
-        View.placing(s, "bridge-conveyor", null, new int[][]{{15, 12}, {9, 12}, {12, 15}, {12, 10}, {13, 12}, {12, 12}, {17, 12}, {14, 14}});
+        View.placing(s, "bridge-conveyor", null, new int[][]{{18, 12}, {11, 12}, {15, 15}, {15, 10}, {16, 12}, {15, 12}, {20, 12}, {17, 14}});
         s.items(4, 4, "copper", 8);
         s.items(8, 8, "lead", 8);
-        s.step(30, 3, 1f);
+        // As their arrows come up.
+        View.every = true;
+        s.step(12, 3, 1f);
+        View.every = false;
+        s.step(18, 3, 1f);
         s.place("duct-bridge", 4, 16, 0);
         s.place("duct-bridge", 7, 16, 0);
         s.place("duct", 8, 16, 0);
@@ -1572,6 +1584,22 @@ public class VectorsDistribution{
         s.step(30, 1, 1f);
         s.items(4, 16, "tungsten", 4);
         s.step(20, 2, 4f);
+        s.reread();
+        out.add(s.end());
+
+        // Phase conveyors as they warm up, which their ends and arrows show.
+        s = start("phase conveyors warming up", 20, 20);
+        s.cheat(Team.sharded);
+        s.place("phase-conveyor", 4, 4, 0);
+        s.place("phase-conveyor", 12, 4, 0);
+        s.place("phase-conveyor", 12, 15, 0);
+        s.config(4, 4, new Point2(8, 0));
+        s.config(12, 4, new Point2(0, 11));
+        s.items(4, 4, "copper", 8);
+        View.every = true;
+        s.step(5, 5, 1f);
+        s.step(14, 7, 1f);
+        View.every = false;
         s.reread();
         out.add(s.end());
 

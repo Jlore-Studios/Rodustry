@@ -13,6 +13,8 @@ local Layer = require("../src/core/graphics/Layer")
 local Lines = require("../src/core/arc/graphics/g2d/Lines")
 local Liquid = require("../src/core/type/Liquid")
 local Num = require("../src/core/java/Num")
+local QuadTree: any = require("../src/core/arc/math/geom/QuadTree")
+local Rect: any = require("../src/core/arc/math/geom/Rect")
 local Sprites = require("../src/view/Sprites")
 local Team = require("../src/core/game/Team")
 local UnlockableContent: any = require("../src/core/ctype/UnlockableContent")
@@ -204,10 +206,22 @@ function distributiondraws.run(op: any)
 	end)
 end
 
--- InputHandler's QueryEachable without a tree: a find by place that looks through all its plans.
-local function queryEachable(plans: { any }): any
+-- InputHandler's QueryEachable: a tree of the plans, which finds by place, or a list, which looks at them all.
+local function queryEachable(plans: { any }, inTree: boolean): any
 	local list = { isQueryEachable = true }
-	function list.find(_self: any, _x: number, _y: number, _size: number, check: (any) -> boolean): any
+	local tilesize = Vars.tilesize
+	local tree: any = nil
+	if inTree then
+		tree = QuadTree.new(Rect.new(0, 0, Vars.world:unitWidth(), Vars.world:unitHeight()))
+		for _, plan in plans do
+			tree:insert(plan)
+		end
+	end
+	function list.find(_self: any, x: number, y: number, size: number, check: (any) -> boolean): any
+		if tree ~= nil then
+			local corner, side = tilesize / 2 * size, size * tilesize
+			return tree:find(x * tilesize - corner, y * tilesize - corner, side, side, check)
+		end
 		for _, plan in plans do
 			if check(plan) then
 				return plan
@@ -226,7 +240,7 @@ function distributiondraws.plans(op: any, configValue: (any) -> any)
 			plans[i] = BuildPlan.new(entry[2], entry[3], entry[4], Vars.content:block(entry[1]), configValue(entry[6]))
 			plans[i].worldContext = entry[5]
 		end
-		local eachable = queryEachable(plans)
+		local eachable = queryEachable(plans, op.tree)
 		for i, plan in plans do
 			compare(list, `plan {i - 1}, {plan.block.name} at {plan.x}, {plan.y}`, op.draws[i], function()
 				plan.block:drawPlanRegion(plan, eachable)
