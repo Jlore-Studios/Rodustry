@@ -5,14 +5,13 @@
 -- same one, in the same order, on the same layer, in the same color to the bit, and in the same place within what
 -- drawn.near allows.
 --
--- Block's and BuildingComp's own drawing, and the fields upstream's @Load fills, are other lanes' and not ported yet.
--- While a test runs, STANDINS takes their place with what the Java does for the blocks here. Once they are ported, the
--- stand-ins go and these tests run over the real ones.
+-- STANDINS holds what still isn't ported, and does what the Java does for the blocks here: drawPlaceText (fonts), the
+-- power nodes' lasers, and BuildingComp's draw and drawCracks. Take each off once it is ported. The rest of Block's
+-- drawing, and what its load finds, are the real ones.
 
 local Block: any = require("../src/core/world/Block")
 local BuildPlan: any = require("../src/core/entities/units/BuildPlan")
 local Building: any = require("../src/core/entities/Building")
-local Color = require("../src/core/arc/graphics/Color")
 local ContentType = require("../src/core/ctype/ContentType")
 local Core: any = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw")
@@ -20,10 +19,11 @@ local DrawList = require("../src/view/DrawList")
 local Drill = require("../src/core/world/blocks/production/Drill")
 local I18NBundle = require("../src/core/arc/util/I18NBundle")
 local Layer = require("../src/core/graphics/Layer")
+local LightRenderer = require("../src/core/graphics/LightRenderer")
+local Liquid = require("../src/core/type/Liquid")
 local Lod = require("../src/core/graphics/Lod")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Num = require("../src/core/java/Num")
-local Pal = require("../src/core/graphics/Pal")
 local Seq = require("../src/core/arc/struct/Seq")
 local Sprites = require("../src/view/Sprites")
 local Team = require("../src/core/game/Team")
@@ -72,89 +72,16 @@ local function toRegions(value: any): any
 	return out
 end
 
--- The fields Block.load and @Load fill. The lane's own load() fills the rest.
-local LOADED: { [string]: boolean } = {}
-for _, name in
-	string.split(
-		"region customShadowRegion teamRegion variantRegions variantShadowRegions laser laserEnd laserCenter laserBoost "
-			.. "laserEndBoost laserCenterBoost topRegion glowRegion topInvertRegion arrowRegion arrowBlurRegion rimRegion "
-			.. "rotatorRegion itemRegion liquidRegion rotatorBottomRegion letterRegions cliffs botRegion centerRegion large shadow",
-		" "
-	)
-do
-	LOADED[name] = true
-end
-
 local texts: { any } = {}
 
 local STANDINS: { [any]: { [string]: any } } = {
 	[Block] = {
-		load = function(self: any)
-			for name, value in java.regions[self.name] do
-				if LOADED[name] then
-					self[name] = toRegions(value)
-				end
-			end
-		end,
-		drawBase = function(self: any, tile: any)
-			assert(tile.build == nil, "a building draws itself")
-			Draw.rect(
-				if self.variants == 0
-					then self.region
-					else self.variantRegions[Mathf.randomSeedInt(
-						tile:pos(),
-						0,
-						math.max(0, #self.variantRegions - 1)
-					) + 1],
-				tile:drawx(),
-				tile:drawy()
-			)
-		end,
-		drawPlace = function(self: any, x: number, y: number, rotation: number, _valid: boolean)
-			self:drawOverlay(x * 8 + self.offset, y * 8 + self.offset, rotation)
-		end,
 		drawPlaceText = function(_self: any, text: string, x: number, y: number, valid: boolean): number
 			table.insert(texts, { text, x, y, valid } :: { any })
 			return 24.5
 		end,
-		drawPlan = function(self: any, plan: any, list: any, valid: boolean, alpha: number?)
-			Draw.reset()
-			Draw.mixcol(
-				if not valid then Pal.breakInvalid else Color.white,
-				f32((if not valid then f32(0.4) else f32(0.24)) + Mathf.absin(Time.globalTime, 6, f32(0.28)))
-			)
-			Draw.alpha(alpha or 1)
-			local before = Draw.sclField
-			Draw.sclField = f32(before * plan.animScale)
-			self:drawPlanRegion(plan, list)
-			Draw.sclField = before
-			Draw.reset()
-		end,
-		drawPlanRegion = function(self: any, plan: any, list: any)
-			self:drawDefaultPlanRegion(plan, list)
-		end,
-		-- without the team's region, which needs a player
-		drawDefaultPlanRegion = function(self: any, plan: any, list: any)
-			Draw.rect(
-				self:getPlanRegion(plan, list),
-				plan:drawx(),
-				plan:drawy(),
-				if not self.rotate or not self.rotateDraw then 0 else plan.rotation * 90
-			)
-			self:drawPlanConfig(plan, list)
-		end,
-		getPlanRegion = function(self: any, _plan: any, _list: any): any
-			return self.fullIcon
-		end,
-		icons = function(self: any): { any }
-			return { if self.variants > 0 then Core.atlas:find(self.name .. "1") else self.region }
-		end,
-		getVariantRegions = function(self: any): { any }
-			if self.variantRegions == nil then
-				self.variantRegions = { self.fullIcon }
-			end
-			return self.variantRegions
-		end,
+		-- the power nodes a block would link to: the maps have none
+		drawPotentialLinks = function() end,
 	},
 	[Building] = {
 		draw = function(self: any)
@@ -185,6 +112,12 @@ local function newList(): any
 		drawVertices(self, texture, vertices, offset, count)
 	end
 	return list
+end
+
+-- The blocks of the "crafters" cases.
+local crafts: { [string]: boolean } = {}
+for _, case in java.builds.crafters do
+	crafts[case.block] = true
 end
 
 local atlas: any = nil
@@ -246,7 +179,7 @@ function draws.with(fn: () -> ())
 	local ok, err = pcall(function()
 		Vars.headless = false
 		for _, block in Vars.content:blocks() do
-			if java.regions[block.name] ~= nil then
+			if java.regions[block.name] ~= nil or crafts[block.name] then
 				block:load()
 			end
 		end
@@ -519,6 +452,54 @@ function draws.builds()
 		block.drawSpinSprite, block.drawMineItem = spin, mine
 		build.tile = tile
 		tile:setBlock(draws.block("air"))
+	end
+end
+
+-- Every crafter, separator and heat block of the game, drawn whole by its drawer.
+function draws.crafters()
+	setMap(java.builds.side, java.builds.side, java.builds.map)
+	local fluidFrames: { { any } } = {}
+	for gas = 0, 1 do
+		local frames: { any } = {}
+		for i = 0, Liquid.animationFrames - 1 do
+			frames[i + 1] = Core.atlas:find(`test-fluid-{gas}-{i % 5}`)
+		end
+		fluidFrames[gas + 1] = frames
+	end
+	local before = Vars.renderer
+	Vars.renderer = { fluidFrames = fluidFrames, lights = LightRenderer.new(), drawLight = false }
+	local ok, err = pcall(function()
+		for i, case in java.builds.crafters do
+			local tile = Vars.world:tile(case.x, case.y)
+			tile:setBlock(draws.block(case.block), Team.sharded, case.rotation)
+			local build = tile.build
+			build.id = case.id
+			Time.time = toFloat(case.time)
+			for name, bits in case.fields do
+				local field = if type(build[name .. "Field"]) == "number" then name .. "Field" else name
+				assert(type(build[field]) == "number", `{case.block} has no field {name}`)
+				build[field] = toFloat(bits)
+			end
+			for _, liquid in case.liquids do
+				build.liquids:set(Vars.content:getByName(ContentType.liquid, liquid[1]), toFloat(liquid[2]))
+			end
+			if build.power ~= nil then
+				build.power.status = toFloat(case.power)
+			end
+			local hi1, lo1 = halves(case.rand[1])
+			local hi2, lo2 = halves(case.rand[2])
+			Mathf.rand:setState(hi1, lo1, hi2, lo2)
+			start()
+			build:draw()
+			local label = `crafter {i} ({case.block}, rotation {case.rotation})`
+			matches(label, case.drawn, 1)
+			same(`{label}: the random state`, randomState(), case.after)
+			tile:setBlock(draws.block("air"))
+		end
+	end)
+	Vars.renderer = before
+	if not ok then
+		error(err, 0)
 	end
 end
 

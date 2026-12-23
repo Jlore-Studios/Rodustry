@@ -50,6 +50,7 @@ import mindustry.world.*;
 import mindustry.world.blocks.environment.*;
 import mindustry.world.blocks.heat.*;
 import mindustry.world.blocks.legacy.*;
+import mindustry.world.blocks.payloads.*;
 import mindustry.world.blocks.production.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
@@ -352,6 +353,11 @@ public class VectorsProduction{
         new WobbleProp("test-wobble-one").variants = 1;
         new OverlayFloor("test-overlay").variants = 1;
         new TiledWall("test-tiled-wall-two", 2, 3);
+        // no content block makes only one block
+        new SingleBlockProducer("test-single"){{
+            buildSpeed = 0.7f;
+            hasPower = true;
+        }};
     }
 
     /** The fields each building class adds to what a save holds, by the class that declares them. */
@@ -367,6 +373,7 @@ public class VectorsProduction{
         {Incinerator.IncineratorBuild.class, "heat"},
         {Separator.SeparatorBuild.class, "totalProgress"},
         {WallCrafter.WallCrafterBuild.class, "time", "warmup", "totalTime", "lastEfficiency"},
+        {BlockProducer.BlockProducerBuild.class, "progress", "time", "heat"},
     };
 
     static String quote(String s){
@@ -1233,6 +1240,27 @@ public class VectorsProduction{
         for(int x : new int[]{4, 5, 6, 7}) s.placeEnded("remove-ore", x, 8);
         out.add(json(s));
 
+        // A block that makes routers: one with an exit, one whose exit is shut, one short of items.
+        s = new Scenario("single producer", 24, 14);
+        s.put("test-single", 4, 6);
+        s.put("test-single", 12, 6, 1);
+        s.tiles("wall", "stone-wall", 11, 8, 13, 8);
+        s.put("test-single", 19, 6, 2);
+        s.offer(4, 6, Items.copper, 40);
+        s.offer(12, 6, Items.copper, 4);
+        s.offer(12, 6, Items.lead, 2);
+        s.items(19, 6, Items.copper, 1);
+        s.step(30, 7, 1f);
+        s.ask();
+        s.step(60, 11, 1.4f);
+        s.offer(19, 6, Items.copper, 5);
+        s.boost(4, 6, 1.6f, 50f);
+        s.enabled(12, 6, false);
+        s.step(80, 13, 1f);
+        s.enabled(12, 6, true);
+        s.step(200, 37, 0.8f);
+        out.add(s.end());
+
         // Each class's own save bytes, at each revision it reads.
         s = new Scenario("save pairs", 44, 16);
         String[] saved = {"graphite-press", "cultivator", "atmospheric-concentrator", "electric-heater", "heat-redirector", "mechanical-drill", "test-burst",
@@ -1382,7 +1410,32 @@ public class VectorsProduction{
             }
         }
 
-        // the packed squares, scanned from tile after tile, then again once the world has changed
+        // the player's rotation a picked letter sets
+        StringJoiner rotations = new StringJoiner(", ", "[", "]");
+        control = (Control)allocate(Control.class);
+        control.input = (mindustry.input.InputHandler)allocate(mindustry.input.DesktopInput.class);
+        for(String name : new String[]{"character-overlay", "rune-overlay"}){
+            for(int data : new int[]{-128, -65, -1, 0, 63, 64, 127}){
+                spot.overlayData = (byte)data;
+                block(name).onPicked(spot);
+                rotations.add("[" + quote(name) + ", " + data + ", " + control.input.rotation + "]");
+            }
+        }
+        control = null;
+
+        // the packed squares, scanned from tile after tile, then again once the world has changed, with the tiles a client
+        // is told to draw anew, by position
+        Application app = Core.app;
+        Core.app = (Application)java.lang.reflect.Proxy.newProxyInstance(Application.class.getClassLoader(), new Class<?>[]{Application.class}, (proxy, method, args) -> {
+            if(method.getName().equals("post")) posted.add((Runnable)args[0]);
+            else throw new IllegalStateException(method.getName());
+            return null;
+        });
+        renderer = (Renderer)allocate(Renderer.class);
+        BlockRenderer blocks = (BlockRenderer)allocate(BlockRenderer.class);
+        setFinal(renderer, Renderer.class, "blocks", blocks);
+        setFinal(blocks, BlockRenderer.class, "floor", allocate(FloorNotes.class));
+        headless = false;
         StringJoiner scans = new StringJoiner(",\n", "[\n", "\n]");
         for(int pass = 0; pass < 3; pass++){
             int changes = new int[]{1, 2, 70001}[pass];
@@ -1402,15 +1455,52 @@ public class VectorsProduction{
                         what = "overlay";
                     }
                 }
-                if(what != null) scans.add("[" + changes + ", " + quote(what) + ", " + tile.x + ", " + tile.y + ", " + states(tiles, true) + "]");
+                if(what != null) scans.add("[" + changes + ", " + quote(what) + ", " + tile.x + ", " + tile.y + ", " + states(tiles, true) + ", " + recached() + "]");
                 if(tile.block() instanceof TiledWall wall && mindustry.gen.TiledState.changes((long)call(wall, "state", tile)) != changes){
                     call(wall, "scan", tile);
-                    scans.add("[" + changes + ", \"block\", " + tile.x + ", " + tile.y + ", " + states(tiles, false) + "]");
+                    scans.add("[" + changes + ", \"block\", " + tile.x + ", " + tile.y + ", " + states(tiles, false) + ", " + recached() + "]");
                 }
             }
         }
-        return "{\"w\": " + w + ", \"h\": " + h + ", \"map\": " + map + ", \"answers\": " + answers + ",\n\"characters\": " + packers + ",\n\"states\": " + states
+        headless = true;
+        renderer = null;
+        Core.app = app;
+        return "{\"w\": " + w + ", \"h\": " + h + ", \"rotations\": " + rotations + ", \"map\": " + map + ", \"answers\": " + answers + ",\n\"characters\": " + packers + ",\n\"states\": " + states
             + ",\n\"writes\": " + writes + ",\n\"scans\": " + scans + "}\n";
+    }
+
+    static final Seq<Runnable> posted = new Seq<>();
+    static final StringJoiner[] told = {null};
+
+    /** A floor renderer that only writes down what it is told. */
+    static class FloorNotes extends FloorRenderer{
+        @Override
+        public void recacheTile(Tile tile){
+            told[0].add(tile.pos() + "");
+        }
+    }
+
+    /** The tiles recached by what was posted since the last call. */
+    static String recached(){
+        told[0] = new StringJoiner(", ", "[", "]");
+        for(Runnable run : posted) run.run();
+        posted.clear();
+        return told[0].toString();
+    }
+
+    static sun.misc.Unsafe unsafe() throws Exception{
+        Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        field.setAccessible(true);
+        return (sun.misc.Unsafe)field.get(null);
+    }
+
+    /** An object whose constructor, which needs a screen, didn't run. */
+    static Object allocate(Class<?> type) throws Exception{
+        return unsafe().allocateInstance(type);
+    }
+
+    static void setFinal(Object object, Class<?> type, String name, Object value) throws Exception{
+        unsafe().putObject(object, unsafe().objectFieldOffset(type.getDeclaredField(name)), value);
     }
 
     /** A hash of every tile's packed state, and how many are set. */
@@ -1438,6 +1528,7 @@ public class VectorsProduction{
     //   builds: a building on a map, with fields set by hand (floats as bits) and what it draws.
     //   places: [block, x, y, rotation, valid, the texts, sprites, color, layer] of drawPlace, where a text is
     //     [text, x, y, valid] and is 24.5 wide.
+    //   crafters (in builds): every crafter, separator and heat block, with fields and liquids set by hand, and what it draws.
     //   vents: what renderUpdate leaves in a vent's data, and the effects it makes.
 
     static final class Tex extends Texture{
@@ -1520,7 +1611,8 @@ public class VectorsProduction{
             Draw.z(Layer.block);
         }
 
-        static Object[][] extra = {{"test-tiling-tile1", 128, 128}, {"test-tiling-tile2", 128, 128}, {"test-tiling1", 32, 32}, {"test-tiling-edge", 96, 96},
+        static Object[][] extra = {{"test-fluid-0-0", 32, 32}, {"test-fluid-0-1", 32, 32}, {"test-fluid-0-2", 32, 32}, {"test-fluid-0-3", 32, 32}, {"test-fluid-0-4", 32, 32},
+            {"test-fluid-1-0", 32, 32}, {"test-fluid-1-1", 32, 32}, {"test-fluid-1-2", 32, 32}, {"test-fluid-1-3", 32, 32}, {"test-fluid-1-4", 32, 32}, {"test-tiling-tile1", 128, 128}, {"test-tiling-tile2", 128, 128}, {"test-tiling1", 32, 32}, {"test-tiling-edge", 96, 96},
             {"test-tiling-uneven-tile1", 128, 128}, {"test-tiling-uneven-tile2", 128, 96}, {"test-tiling-uneven", 32, 32}, {"test-tiling-uneven-edge", 64, 96},
             {"test-tall-plain", 64, 80}, {"test-tall-plain-shadow", 80, 64}, {"test-wall-plain", 32, 32}, {"test-wall-one1", 32, 32}, {"test-prop", 40, 32}, {"test-prop-one1", 32, 40}, {"test-weed", 40, 32}, {"test-weed-one1", 32, 40}, {"test-pine1", 64, 64},
             {"test-wobble-plain", 40, 32}, {"test-wobble-one1", 32, 40}, {"test-overlay1", 32, 32}, {"test-tiled-wall-two1", 32, 32}, {"test-tiled-wall-two2", 32, 32}, {"test-tiled-wall-two-2-0", 64, 64},
@@ -1577,7 +1669,7 @@ public class VectorsProduction{
             StringJoiner blocks = new StringJoiner(",\n", "{\n", "\n}"), icons = new StringJoiner(",\n", "{\n", "\n}");
             headless = false;
             try{
-                for(Block b : content.blocks()) if(drawn(b)) b.load();
+                for(Block b : content.blocks()) if(drawn(b) || crafts(b)) b.load();
             }finally{
                 headless = true;
             }
@@ -1844,7 +1936,69 @@ public class VectorsProduction{
             }
             Lod.l2 = true;
             Lod.alpha2 = 1f;
-            return "{\"side\": " + spacing * spots + ", \"map\": " + map + ",\n\"cases\": " + out + ",\n\"places\": " + places(tiles) + "}";
+            return "{\"side\": " + spacing * spots + ", \"map\": " + map + ",\n\"cases\": " + out + ",\n\"places\": " + places(tiles) + ",\n\"crafters\": " + crafters(tiles) + "}";
+        }
+
+        static boolean crafts(Block b){
+            return (b instanceof GenericCrafter || b instanceof Separator || b instanceof HeatConductor) && !b.name.startsWith("test-");
+        }
+
+        /** Every crafter, separator and heat block of the game, drawn whole by its drawer. */
+        static String crafters(Tiles tiles) throws Exception{
+            // only what a drawer reads: a liquid's frames, and lights that are off
+            renderer = (Renderer)allocate(Renderer.class);
+            setFinal(renderer, Renderer.class, "lights", allocate(LightRenderer.class));
+            renderer.fluidFrames = new TextureRegion[2][Liquid.animationFrames];
+            for(int gas = 0; gas < 2; gas++){
+                for(int i = 0; i < Liquid.animationFrames; i++) renderer.fluidFrames[gas][i] = Core.atlas.find("test-fluid-" + gas + "-" + i % 5);
+            }
+            StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
+            int x = spacing / 2, y = spacing / 2;
+            for(Block b : content.blocks()){
+                // not places()'s copies, which have the first's name
+                if(!crafts(b) || block(b.name) != b) continue;
+                for(int i = 0; i < 4; i++){
+                    int rotation = (i + b.id) % 4;
+                    tiles.get(x, y).setBlock(b, Team.sharded, rotation);
+                    Building build = tiles.get(x, y).build;
+                    build.updateProximity();
+                    build.id = rand.random(1, 100000);
+                    Time.time = rand.random(0f, 20000f);
+                    StringJoiner fields = new StringJoiner(", ", "{", "}"), liquids = new StringJoiner(", ", "[", "]");
+                    for(String field : new String[]{"progress", "totalProgress", "warmup", "heat"}){
+                        Field to;
+                        try{
+                            to = Scenario.findField(build.getClass(), field);
+                        }catch(NoSuchFieldException e){
+                            continue;
+                        }
+                        float value = i == 1 ? 1f : i == 2 ? 0f : rand.random(0f, 1f);
+                        if(i != 2 && field.equals("totalProgress")) value *= 3000f;
+                        if(i != 2 && field.equals("heat")) value *= 20f;
+                        to.set(build, value);
+                        fields.add(quote(field) + ": " + bits(value));
+                    }
+                    if(build.liquids != null && i != 2){
+                        for(Liquid l : content.liquids()){
+                            if(!b.consumesLiquid(l) && !(b instanceof GenericCrafter c && c.outputLiquids != null && Structs.contains(c.outputLiquids, s -> s.liquid == l))) continue;
+                            float amount = i == 1 ? b.liquidCapacity : rand.random(0f, b.liquidCapacity);
+                            build.liquids.set(l, amount);
+                            liquids.add("[" + quote(l.name) + ", " + bits(amount) + "]");
+                        }
+                    }
+                    float power = i == 1 ? 1f : i == 2 ? 0f : rand.random(0f, 1f);
+                    if(build.power != null) build.power.status = power;
+                    String seed = "[\"" + String.format("%016x", Mathf.rand.getState(0)) + "\", \"" + String.format("%016x", Mathf.rand.getState(1)) + "\"]";
+                    start();
+                    build.draw();
+                    out.add("{\"block\": " + quote(b.name) + ", \"x\": " + x + ", \"y\": " + y + ", \"rotation\": " + rotation + ", \"id\": " + build.id + ", \"time\": " + bits(Time.time)
+                        + ", \"fields\": " + fields + ", \"liquids\": " + liquids + ", \"power\": " + bits(power) + ", \"rand\": " + seed + ", \"after\": " + Scenario.rand()
+                        + ",\n\"drawn\": [" + batch.take() + "]}");
+                    tiles.get(x, y).setBlock(Blocks.air);
+                }
+            }
+            renderer = null;
+            return out.toString();
         }
 
         static final Seq<String> texts = new Seq<>();
