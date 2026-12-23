@@ -161,10 +161,16 @@ for n, case in vectors.maps.cases do
 end
 
 spec["a generator without a map can't generate, and a preset has one of its own"] = function()
-	inGame(function()
+	inGame(function(vars)
 		local preset = Vars.content:getByName(ContentType.sector, "groundZero")
 		assert.truthy(getmetatable(preset.generator) == FileMapGenerator)
 		assert.truthy(preset.generator.preset == preset)
+		-- With the maps there, it looks for its file.
+		assert.errors(function()
+			FileMapGenerator.new("groundZero", preset)
+		end, "not yet ported (Maps.loadInternalMap)")
+		-- Before Vars.init makes them, it has no map.
+		vars.maps = nil
 		assert.equal(FileMapGenerator.new("groundZero", preset).map, nil)
 		assert.errors(function()
 			FileMapGenerator.new("groundZero", preset):generate(nil, WorldParams.new())

@@ -343,7 +343,9 @@ function Planet.construct(self: Planet, name: string, parent: Planet?, radius: n
 	self.totalRadius = self.radius
 
 	-- get orbit radius by extending past the parent's total radius
-	self.orbitRadius = if parent == nil then 0 else parent.totalRadius + parent.orbitSpacing + self.totalRadius
+	self.orbitRadius = if parent == nil
+		then 0
+		else f32(f32(parent.totalRadius + parent.orbitSpacing) + self.totalRadius)
 
 	-- orbit time is based on radius [kepler's third law]
 	self.orbitTime = f32(Mathf.pow(self.orbitRadius, 1.5) * 1000)
