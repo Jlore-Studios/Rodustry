@@ -19,6 +19,7 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 - **Slice 4, `lane/bullets-04-kinds`** (contains slice 3): what each kind of bullet does. 17 kinds are shot at random
   worlds with random fields, and the effects they ask for are logged on both sides, so where and in what order each one
   shows is compared too (`bullets-kinds`). Its first row holds what every kind's constructor sets.
+  `bullets-strikes` has one bullet on one shielded unit, and the damage and range a type says it has.
 
 ## Next
 
@@ -28,9 +29,8 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
 
 - `entities`: UnitComp and the unit assemblies. Until then the specs put the comps on a small test unit.
 - `view`: sounds, and a client's trails.
-- `pathfinding`: `BlockIndexer` is in, but nothing sets `Vars.indexer` yet. `Units` and `Damage` ask it for `findEnemyTile(team, x, y, range, pred)` or `(team, x, y,
-  range, priority, pred, source?)`, `getEnemy(team, flag)`, `getFlagged(team, flag)` and `eachBlock(team?, x, y, range,
-  pred, cons)`, and error as not yet ported while it is nil.
+- `world`: `lane/world-04-indexer`'s `Vars.initWorld()` makes `Vars.indexer`. Until a game calls it, what asks the indexer
+  (`findEnemyTile`, `getEnemy`, `getFlagged`, `eachBlock`, `allBuildings`) errors as not yet ported.
 - `world`: a building's `damageTeam`, `damageBullet`, `puddleOn`, `applyHealSuppression`, `wasRecentlyHealed`; and a tile's
   `nearby` and `getFlammability` with a building on it. The specs give their stand-ins these.
 - `units` and `ai`: `UnitType.create` and `spawn`, and `MissileAI`, for a bullet that is a unit (`spawnUnit`, `despawnUnit`).
@@ -52,7 +52,7 @@ headless and writes `data/upstream/vectors/bullets-<name>.json`.
   passes a trailing nil where Java's passes a null. The longest is `createFull`, which is what `MultiBulletType` overrides.
 - `init()` and `init(bullet)`, `hit(b)` and `hit(b, x, y, frags)` are one method each. An override takes the optional
   arguments too. Upstream's `removed(bullet)` is `onRemoved`.
-- `Lightning.resetSeed()` is the port's own, so a spec can start its lightning where Java's vectors did.
+- `Lightning.lastSeed` is a field of the module, so a parity run or a spec can start its lightning where Java's did.
 - A `MassDriverBolt` with frags or a splash never ends in upstream: `hit` calls `despawned`, which hits again. No bolt has
   either, and the port keeps it so.
 - What the base game has no liquid, block or unit for (a liquid with particles) is tested on a changed one, put back after.
@@ -72,6 +72,9 @@ a quarter.
 `Units`: roundings of a search's rectangle, which only has to be big enough, and `cdist` and `cpriority` before the first
 unit is found. `Damage.tileDamage`: the clamp of a tile a hundred outside the world, and a step's direction when it doesn't
 step.
+
+`BulletComp`: the logic processor's sensed values round once or twice alike, and a raycast's step when it doesn't step.
+`Damage.collideLine` and `linecast`: roundings of a segment's end.
 
 ## In a cloud container
 

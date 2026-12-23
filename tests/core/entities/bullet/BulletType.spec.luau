@@ -455,6 +455,7 @@ return {
 		local b = BasicBulletType.new(1, 8)
 		local multi = MultiBulletType.new({ a, b })
 		assert.equal(multi["repeat"], 1)
+		assert.equal({ MultiBulletType.instanceOf(multi), MultiBulletType.instanceOf(a) }, { true, false })
 		assert.equal(multi:estimateDPS(), 14)
 		assert.equal(multi:calculateRange(), 40)
 
