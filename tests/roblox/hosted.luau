@@ -22,6 +22,8 @@ export type Hosted = {
 	-- What the server left for the place's shutdown.
 	closing: { () -> () },
 	warnings: { string },
+	-- How many seconds pass each time the server looks at the clock. None, unless a test says so.
+	look: number,
 	start: (options: any) -> any,
 	-- A machine whose client has entered, and is in the world.
 	enter: (name: string) -> place.Machine,
@@ -58,7 +60,13 @@ function hosted.setup(body: (it: Hosted) -> ())
 			}
 		end,
 	}
-	world.os = setmetatable({ clock = it.place.clock }, { __index = os })
+	-- How long each look at the clock takes, for work that rests by it.
+	it.look = 0
+	local function clock(): number
+		it.place.now += it.look
+		return it.place.clock()
+	end
+	world.os = setmetatable({ clock = clock }, { __index = os })
 	world.game.JobId = "this server"
 	function world.game.BindToClose(_self: any, close: () -> ())
 		table.insert(it.closing, close)

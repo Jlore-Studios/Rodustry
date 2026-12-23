@@ -42,6 +42,7 @@ local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
 local Texts = require("./Texts")
+local Threads = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Threads")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
@@ -126,6 +127,9 @@ export type Options = {
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Hears a player whose client says that they are done here. They are out of the world then.
 	onLeave: ((player: Player) -> ())?,
+	-- Returns what Threads.rest does while one world is being made. If that yields, the game stands still until the world is
+	-- there: no tick comes through, and who enters or leaves waits. Without it a round's world is made in one go.
+	rest: (() -> () -> ())?,
 	-- Hears the world's events (docs/API.md), and "world" as each one begins.
 	onEvent: ((event: any) -> ())?,
 }
@@ -143,6 +147,11 @@ export type Game = typeof(setmetatable(
 		asked: { done: boolean, given: Given? }?,
 		-- Whether the world failed, and only waits for the next one.
 		broken: boolean,
+		-- Whether a world is being made, which rests in between: there is none meanwhile. What waits for it, in order, and
+		-- why it can't be.
+		loading: boolean,
+		after: { () -> () },
+		fault: string?,
 		-- Whether there is no world any more, and never will be.
 		closed: boolean,
 		-- What the place has yet to hear, and whether it is being told.
@@ -186,6 +195,9 @@ function Game.new(options: Options): Game
 		coming = options.first :: Given?,
 		asked = nil :: any,
 		broken = false,
+		loading = false,
+		after = {},
+		fault = nil :: string?,
 		closed = false,
 		heard = {},
 		telling = false,
@@ -392,37 +404,62 @@ local function ready(self: Game): boolean
 	return true
 end
 
--- Ends the round, if there is one, and begins the next with the same players. If `rounds` has yet to say what it is, that is
--- once it has (tick).
-function Game.begin(self: Game)
-	if self.closed or not ready(self) then
+-- Does something to the world, or once there is one.
+local function withWorld(self: Game, run: () -> ())
+	if self.loading then
+		table.insert(self.after, run)
+	else
+		run()
+	end
+end
+
+-- Yields until the world is there, if one is being made.
+function Game.settle(self: Game)
+	while self.loading do
+		task.wait()
+	end
+end
+
+-- Makes a world in a thread of its own, which rests where `rest` has it: if it does, this returns before the world is
+-- there. Errors if it can't be made and that is known by then. Otherwise the next tick does.
+local function load(self: Game, make: () -> ())
+	local rest = self.options.rest
+	self.fault = nil
+	if rest == nil then
+		make()
 		return
 	end
-	local given = self.coming :: Given
-	self.coming = nil
-	if self.world ~= nil then
-		keepDate(self, 0)
-		rememberKicked(self)
-		self.world:close()
-	end
-	self.round += 1
-	self.age, self.left, self.broken = 0, nil, false
-	if given.world ~= nil then
-		self.world, given.world = given.world, nil
-	else
-		local ok, made: any = pcall(Game.make, given.options)
+	self.loading = true
+	local late = false
+	-- Whoever asked for this round may stop its thread as it waits, which would leave the server without a world.
+	task.spawn(function()
+		Threads.setRest(rest())
+		local ok, problem = pcall(make :: () -> any)
+		Threads.setRest(nil)
+		self.loading = false
+		local after = self.after
+		self.after = {}
 		if not ok then
-			-- One can only try it: there is one world at a time, and the last one is gone.
-			local last = self.given
-			if last == nil then
-				error(made, 0)
-			end
-			warn(`Rodustry: round {self.round} can't be what the place says, and is as the last one was: {made}`)
-			given, made = last, Game.make(last.options)
+			self.fault = tostring(problem)
+			return
+		elseif not late then
+			return
 		end
-		self.world = made
+		for _, run in after do
+			-- Each for itself: one that errors is no reason to forget the others.
+			task.spawn(run)
+		end
+		deliver(self)
+	end)
+	late = true
+	if self.fault ~= nil then
+		error(self.fault, 0)
 	end
-	self.given = given
+end
+
+-- Has the game go on with a world that was just made.
+local function open(self: Game, given: Given, world: any)
+	self.world, self.given = world, given
 	local options, name = given.options, given.name
 	keepOut(self)
 	-- The world forgot what the one before it was told.
@@ -441,6 +478,25 @@ function Game.begin(self: Game)
 	for command in Texts.CHAT do
 		Vars.netServer.clientCommands:removeCommand(command)
 	end
+	push(self, table.freeze({ type = "world", tick = 0, round = self.round, map = self:mapName() }))
+	tell(self)
+end
+
+-- Ends the round, if there is one, and begins the next with the same players. If `rounds` has yet to say what it is, that is
+-- once it has (tick).
+function Game.begin(self: Game)
+	if self.closed or self.loading or not ready(self) then
+		return
+	end
+	local given = self.coming :: Given
+	self.coming = nil
+	if self.world ~= nil then
+		keepDate(self, 0)
+		rememberKicked(self)
+		self.world:close()
+	end
+	self.round += 1
+	self.age, self.left, self.broken = 0, nil, false
 	for _, seat in self.seats do
 		-- What waited was for the old one.
 		self.options.texts:leave(seat.player)
@@ -450,8 +506,25 @@ function Game.begin(self: Game)
 			seat.inside, seat.waiting = false, true
 		end
 	end
-	push(self, table.freeze({ type = "world", tick = 0, round = self.round, map = self:mapName() }))
-	tell(self)
+	if given.world ~= nil then
+		local world = given.world
+		given.world = nil
+		open(self, given, world)
+		return
+	end
+	load(self, function()
+		local ok, made: any = pcall(Game.make, given.options)
+		if not ok then
+			-- One can only try it: there is one world at a time, and the last one is gone.
+			local last = self.given
+			if last == nil then
+				error(made, 0)
+			end
+			warn(`Rodustry: round {self.round} can't be what the place says, and is as the last one was: {made}`)
+			given, made = last, Game.make(last.options)
+		end
+		open(self, given, made)
+	end)
 end
 
 local function tellAll(self: Game, call: any)
@@ -633,18 +706,22 @@ local function ask(self: Game, seat: Seat)
 	local function still(): boolean
 		return seat.asking == asking and not self.closed
 	end
+	local function answered(may: any, why: any)
+		withWorld(self, function()
+			if still() then
+				seat.asking = nil
+				admit(self, seat, may, why)
+			end
+		end)
+	end
 	local function whether()
 		local mayEnter = self.options.mayEnter
 		if mayEnter == nil then
-			seat.asking = nil
-			admit(self, seat, true)
+			answered(true)
 			return
 		end
 		Guard.ask("mayEnter", mayEnter :: any, function(ok: boolean, may: any, why: any)
-			if still() then
-				seat.asking = nil
-				admit(self, seat, ok and may, if ok then why else Game.UNSURE)
-			end
+			answered(ok and may, if ok then why else Game.UNSURE)
 		end, seat.player)
 	end
 	local isAdmin = self.options.isAdmin
@@ -740,6 +817,14 @@ function Game.take(self: Game, player: Player, data: buffer)
 	local intent = Plain.decode(data)
 	if type(intent) ~= "table" or type(intent.type) ~= "string" then
 		return
+	elseif self.loading then
+		-- The rest was for the world that is gone.
+		if intent.type == "quit" or intent.type == "enter" or intent.type == "leave" then
+			table.insert(self.after, function()
+				self:take(player, data)
+			end)
+		end
+		return
 	elseif intent.type == "quit" then
 		quit(self, player)
 		return
@@ -813,6 +898,12 @@ end
 
 -- Takes out a player who left the place.
 function Game.remove(self: Game, player: Player)
+	if self.loading then
+		table.insert(self.after, function()
+			self:remove(player)
+		end)
+		return
+	end
 	local seat = seatOf(self, player)
 	if seat ~= nil then
 		if not self.closed then
@@ -827,8 +918,9 @@ function Game.remove(self: Game, player: Player)
 end
 
 -- Lets a player out of the world, whose client shows them why. They are still in the place, and may enter again. Returns
--- whether they were there.
+-- whether they were there. This and what follows yields while a world is being made.
 function Game.letOut(self: Game, player: Player, reason: string): boolean
+	self:settle()
 	local seat = seatOf(self, player)
 	if self.closed or seat == nil or not (seat.inside or seat.waiting or seat.asking ~= nil) then
 		return false
@@ -845,10 +937,13 @@ end
 -- Ends the round now, and begins the next one, or this world in its place. Returns whether that is what is on now or as soon as
 -- `rounds` has answered, or why the world can't be: then the last one is played again.
 function Game.next(self: Game, options: Made?, name: string?): (boolean, string?)
+	self:settle()
 	if self.closed then
 		return false, "the server has stopped"
 	end
-	hear(self)
+	if not self.world:isClosed() then
+		hear(self)
+	end
 	local given: Given? = nil
 	if options ~= nil then
 		given = { options = options, name = name, world = nil }
@@ -858,6 +953,10 @@ function Game.next(self: Game, options: Made?, name: string?): (boolean, string?
 	self.failures = 0
 	self.left = 0
 	self:begin()
+	self:settle()
+	if self.fault ~= nil then
+		error(self.fault, 0)
+	end
 	deliver(self)
 	if given ~= nil and self.given ~= given then
 		return false, "this world can't be: the server's log says why"
@@ -878,7 +977,11 @@ end
 
 -- Those in the world, as world:players() has them, each with their Player.
 function Game.players(self: Game): { any }
+	self:settle()
 	local out = {}
+	if self.world:isClosed() then
+		return out
+	end
 	for _, info in self.world:players() do
 		for _, seat in self.seats do
 			if seat.id == info.id then
@@ -893,6 +996,7 @@ end
 
 -- Ends the game, for good. Everyone is let out, and their clients show them why.
 function Game.close(self: Game, reason: string)
+	self:settle()
 	if self.closed then
 		return
 	end
@@ -911,6 +1015,7 @@ end
 -- Gives a player, a unit or a building a skin and a name style (docs/API.md, "Appearance"). A player keeps theirs as long as
 -- they are in the place, through every world and whether they are in it now or not.
 function Game.setAppearance(self: Game, target: any, look: any): (boolean, string?)
+	self:settle()
 	local player = if type(target) == "table" then target.player else nil
 	local id = if player == nil or type(player) == "string" then player else tostring((player :: any).UserId)
 	local ok, why = self.world:setAppearance(if id == nil then target else { player = id }, look)
@@ -1009,8 +1114,10 @@ end
 
 -- Runs the game on by so many ticks, 1 if nil, as one step.
 function Game.tick(self: Game, ticks: number?)
-	if self.closed then
+	if self.closed or self.loading then
 		return
+	elseif self.fault ~= nil then
+		error(self.fault, 0)
 	end
 	advance(self, ticks or 1)
 	deliver(self)

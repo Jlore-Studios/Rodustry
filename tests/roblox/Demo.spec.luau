@@ -54,8 +54,15 @@ local tests = {
 		world.game.BindToClose = function(_self: any, close: () -> ())
 			closing = close
 		end
+		local test = coroutine.running()
 		world.task = {
-			wait = coroutine.yield,
+			-- Nothing passes the time here but the test's thread, in which the place's script starts the server and waits for it.
+			wait = function(): number
+				if coroutine.running() ~= test then
+					coroutine.yield()
+				end
+				return 0
+			end,
 			spawn = function(run: () -> ())
 				local thread = coroutine.create(run)
 				table.insert(threads, thread)

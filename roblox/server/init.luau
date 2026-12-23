@@ -18,6 +18,7 @@ local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
 local Api = require(rodustry:WaitForChild("api")) :: any
 local Version = require(core:WaitForChild("core"):WaitForChild("Version")) :: any
+local Threads = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Threads")) :: any
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Admins = require("@self/Admins")
 local Files = require("@self/Files")
@@ -33,6 +34,8 @@ local Texts = require("@self/Texts")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
+-- How long the making of a world goes on before it lets everything else have its turn.
+local REST_SECONDS = 0.1
 -- What the players hear when the server stops, if the place says nothing.
 local STOPPED = "The server has stopped."
 
@@ -185,6 +188,18 @@ function Server.admins(ids: unknown): (player: Player) -> boolean
 	return Admins.of(ids)
 end
 
+-- What rests while a world is made: Roblox stops for good a script that runs for ten seconds or so, and nothing else on the
+-- server runs meanwhile, not even what the players send. Each time gets its own.
+local function resting(): () -> ()
+	local since = os.clock()
+	return function()
+		if os.clock() - since >= REST_SECONDS and coroutine.isyieldable() then
+			task.wait()
+			since = os.clock()
+		end
+	end
+end
+
 local function start(options: Options): Server
 	-- As the client's launcher does: both ends name the same version, and so do the saves.
 	Version.init(Version.RODUSTRY)
@@ -203,7 +218,13 @@ local function start(options: Options): Server
 		first = { options = made, name = name, world = nil }
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
-	first.world = Game.make(first.options)
+	Threads.setRest(resting())
+	local made, world = pcall(Game.make, first.options)
+	Threads.setRest(nil)
+	if not made then
+		error(world, 0)
+	end
+	first.world = world
 
 	Files.serve(os.clock)
 	local current: Game.Game? = nil
@@ -248,6 +269,7 @@ local function start(options: Options): Server
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
 		onEvent = options.onEvent,
+		rest = resting,
 	})
 	current = playing
 	-- With a world the content is there, and from here on nothing changes a class.
@@ -259,6 +281,7 @@ local function start(options: Options): Server
 		end,
 		os.clock,
 		function(): any
+			playing:settle()
 			return { key = tostring(playing.round), packs = playing.world:packs() }
 		end
 	):serve()
@@ -276,7 +299,8 @@ local function start(options: Options): Server
 	local runner = Runner.new(function(ticks: number)
 		playing:tick(ticks)
 	end, function(problem: string)
-		playing:tell({ type = "failed", tick = playing.world:status().tick, problem = problem })
+		local tick = if playing.world:isClosed() then 0 else playing.world:status().tick
+		playing:tell({ type = "failed", tick = tick, problem = problem })
 	end)
 	local self = setmetatable({
 		game = playing,
@@ -308,8 +332,8 @@ local function start(options: Options): Server
 end
 
 -- Starts the game, once for each server, and returns what the place has it by. Errors, saying why, if an option can't be, or
--- if the first world can't: then nothing has begun, and the place may start it with something else. It yields only if
--- `rounds` does.
+-- if the first world can't: then nothing has begun, and the place may start it with something else. It yields, for the first
+-- world takes seconds to make.
 function Server.start(options: Options): Server
 	check(options)
 	if started then
@@ -324,10 +348,17 @@ function Server.start(options: Options): Server
 	return server
 end
 
+-- Whether there is a world: none once the server has stopped, or if the last one failed for good. While one is being made,
+-- this waits for it, and with it whoever asks for anything below.
+local function there(self: Server): boolean
+	self.game:settle()
+	return not self.stopped and not self.game.world:isClosed()
+end
+
 -- How the world stands (docs/API.md, "A world"), and besides: `number`, the round's, from 1, `map`, its map's name, and
 -- `left`, the ticks until the next round once this one is over. Nil once the server has stopped.
 function Running.status(self: Server): any
-	if self.stopped then
+	if not there(self) then
 		return nil
 	end
 	local status = table.clone(self.game.world:status())
@@ -337,20 +368,20 @@ end
 
 -- Those in the world, in the order they came, as the world has them, each with their Player.
 function Running.players(self: Server): { PlayerInfo }
-	return if self.stopped then {} else self.game:players()
+	return if there(self) then self.game:players() else {}
 end
 
 -- The game as it is now, as a buffer of a save. Nil when there is no world to save: the server has stopped, or the world has
 -- just failed and the next one isn't there yet.
 function Running.save(self: Server): buffer?
-	return if self.stopped or self.game.broken then nil else self.game.world:save()
+	return if not there(self) or self.game.broken then nil else self.game.world:save()
 end
 
 -- Has a player, a unit or a building ({ player = Player }, { unit = id }, { building = { x, y } }) shown with a skin and a name
 -- style (docs/API.md, "Appearance"). Returns whether it is there, or why not. A player keeps theirs until they leave
 -- the place.
 function Running.setAppearance(self: Server, target: any, look: any): (boolean, string?)
-	if self.stopped then
+	if not there(self) then
 		return false, "the server has stopped"
 	end
 	return self.game:setAppearance(target, look)
