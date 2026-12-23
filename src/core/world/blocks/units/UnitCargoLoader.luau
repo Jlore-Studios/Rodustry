@@ -6,9 +6,7 @@
 -- this block's items out to the unload points. It holds its items for
 -- the drone, so it never outputs them itself.
 --
--- Not yet ported, each path erroring so (port/status.json):
---   - The drone, which is UnitType.create's (units' lane).
---   - Rendering: draw while it makes a drone (Drawf.construct, view's lane). UI: the units bar's contents.
+-- Not yet ported, erroring so (port/status.json): the units bar's contents (ui's lane).
 local Block = require("../../Block")
 local Building = require("../../../entities/Building")
 local Core = require("../../../arc/Core")
@@ -27,9 +25,6 @@ local Units = require("../../../entities/Units")
 local UnitTetherBlock = require("../UnitTetherBlock")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
-
--- Its forms that draw a block or a unit under construction take more arguments than the one the view lane has so far.
-local drawConstruct: any = Drawf.construct
 
 local f32 = Num.f32
 
@@ -170,7 +165,7 @@ function UnitTransportSourceBuild.draw(self: UnitTransportSourceBuild)
 	if self.unit == nil then
 		Draw.draw(Layer.blockOver, function()
 			--TODO make sure it looks proper
-			drawConstruct(
+			Drawf.construct(
 				self,
 				block.unitType.fullIcon,
 				0,

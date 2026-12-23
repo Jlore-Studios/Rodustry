@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry tests/src/test/java/DataAssetTests.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: basicUnit's unit isn't made yet; the game is tests/patches.luau's.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the game is tests/patches.luau's.
 
 -- Content that data packs add. Each test keeps its Java name.
 local assert = require("../../assert")
@@ -9,6 +9,7 @@ local Class = require("../../../src/core/java/Class")
 local ContentAsset = require("../../../src/core/mod/data/ContentAsset")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local Seq = require("../../../src/core/arc/struct/Seq")
+local TankUnit = require("../../../src/core/entities/TankUnit")
 local Team = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars") :: any
 
@@ -71,10 +72,7 @@ weapons: [
 		local it = find(ContentType.unit, "testunit")
 
 		assert.truthy(it)
-		-- Upstream: assertTrue(it.create(Team.sharded) instanceof TankUnit). It waits for UnitType.create (the units lane).
-		assert.errors(function()
-			it:create(Team.sharded)
-		end, "UnitType: not yet ported")
+		assert.equal(getmetatable(it:create(Team.sharded)), TankUnit)
 		assert.equal(it.localizedName, "Test Unit")
 		assert.equal(it.weapons.size, 2)
 		local bullet = it.weapons:get(0).bullet

@@ -1,21 +1,22 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/ConsumeGenerator.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, the output liquid's bar slot and ConsumeGeneratorBuild; no rendering.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: partial: the data, init, setStats, the output liquid's bar slot and ConsumeGeneratorBuild; no bar contents.
 
 -- A generator that just takes in certain items or liquids: each item burns for itemDuration
 -- ticks, and an output liquid, if any, is produced as it runs.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Rendering: ConsumeGeneratorBuild's drawLight.
 --   - UI: the output liquid's bar is stored by Block's addLiquidBar, its contents error,
 --     as every bar's do.
 -- init reads its consumers (the item and liquid filters) before Block's init runs, so it first
 -- puts each dumped consumer back in its class (Block.convertConsumers), as BaseTurret's init
 -- does for its coolant lookup, and the dumped multipliers back in their map, as Drill's does.
 local Block = require("../../Block")
+local Color = require("../../../arc/graphics/Color")
 local ConsumeItemEfficiency = require("../../consumers/ConsumeItemEfficiency")
 local ConsumeItemFilter = require("../../consumers/ConsumeItemFilter")
 local ConsumeLiquidFilter = require("../../consumers/ConsumeLiquidFilter")
+local Drawf = require("../../../graphics/Drawf")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
@@ -238,8 +239,17 @@ function ConsumeGeneratorBuild.totalProgress(self: any): number
 	return self.totalTime
 end
 
-function ConsumeGeneratorBuild.drawLight(_self: any)
-	error("ConsumeGenerator: not yet ported (rendering)", 2)
+function ConsumeGeneratorBuild.drawLight(self: any)
+	--???
+	self.block.drawer:drawLight(self)
+	--TODO hard coded
+	Drawf.light(
+		self.x,
+		self.y,
+		f32(f32(60 + Mathf.absin(10, 5)) * self.block.size),
+		Color.orange,
+		f32(0.5 * self.warmupField)
+	)
 end
 
 -- Whether x is a ConsumeGenerator: its class, or a superclass of its class, is ConsumeGenerator.

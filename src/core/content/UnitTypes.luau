@@ -31,6 +31,52 @@ local UnitTypes: { [string]: any } = {}
 
 function UnitTypes.load()
 	ContentData.load("unit", "UnitTypes", UnitTypes)
+
+	-- The controllers upstream's load() gives; the dump keeps only that each is a lambda. The rest have their class's.
+	UnitTypes.crawler.aiController = function(): any
+		return (require :: any)("../ai/types/SuicideAI").new()
+	end
+	UnitTypes.oct.aiController = function(): any
+		return (require :: any)("../ai/types/DefenderAI").new()
+	end
+	for _, name in { "quell", "disrupt" } do
+		UnitTypes[name].aiController = function(): any
+			return (require :: any)("../ai/types/FlyingFollowAI").new()
+		end
+	end
+	for _, name in { "renale", "latum" } do
+		UnitTypes[name].aiController = function(): any
+			return (require :: any)("../ai/types/HugAI").new()
+		end
+	end
+	for _, name in { "alpha", "beta", "gamma" } do
+		UnitTypes[name].controller = function(u: any): any
+			return if u.team:isAI()
+				then (require :: any)("../ai/types/BuilderAI").new(true, 400)
+				else (require :: any)("../ai/types/CommandAI").new()
+		end
+	end
+	local coreFleeRange = 500
+	for _, name in { "evoke", "incite", "emanate" } do
+		UnitTypes[name].controller = function(_u: any): any
+			return (require :: any)("../ai/types/BuilderAI").new(true, coreFleeRange)
+		end
+	end
+	UnitTypes.manifold.controller = function(_u: any): any
+		return (require :: any)("../ai/types/CargoAI").new()
+	end
+	UnitTypes.assemblyDrone.controller = function(_u: any): any
+		return (require :: any)("../ai/types/AssemblerAI").new()
+	end
+	UnitTypes.dummy.controller = function(_u: any): any
+		return (require :: any)("../ai/types/NoAI").new()
+	end
+	-- And the one method it overrides, drawBody.
+	UnitTypes.dummy.drawUnitBody = function(self: any, unit: any)
+		self:applyColor(unit)
+		Drawf.spinSprite(self.region, unit.x, unit.y, f32(unit.rotation - 90))
+		Draw.reset()
+	end
 end
 
 -- The functions upstream's load() writes in place for what a unit draws, by the lambda's class in the dump

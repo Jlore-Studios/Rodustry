@@ -1,13 +1,10 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssemblerModule.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but getLink, which waits for BlockIndexer.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
 
 -- One dock of a unit assembler: it takes a payload in and passes it to
 -- the assembler whose area it borders, and its tier, with the other
 -- modules', picks the assembler's plan.
---
--- Not yet ported, each path erroring so (port/status.json):
---   - getLink, and canPlaceOn with it, until Vars.indexer is there (pathfinding's lane).
 local BlockFlag = require("../../meta/BlockFlag")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
@@ -22,10 +19,6 @@ local UnitAssemblerModule = setmetatable({}, PayloadBlock)
 UnitAssemblerModule.__index = UnitAssemblerModule
 
 export type UnitAssemblerModule = any
-
-local function notPorted(what: string): never
-	error(`UnitAssemblerModule: not yet ported ({what})`, 3)
-end
 
 local f32 = Num.f32
 
@@ -88,9 +81,6 @@ function UnitAssemblerModule.icons(self: UnitAssemblerModule): { any }
 end
 
 function UnitAssemblerModule.getLink(self: UnitAssemblerModule, team: any, x: number, y: number, rotation: number): any?
-	if Vars.indexer == nil then
-		return notPorted("the world")
-	end
 	local results = Vars.indexer:getFlagged(team, BlockFlag.unitAssembler)
 
 	return results:find(function(b: any): boolean

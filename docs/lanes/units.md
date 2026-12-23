@@ -18,7 +18,7 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
    bars and `addStats`; `MoveEffectAbility` is whole. `UnitType.getShieldColor`.
    - Proof: `AbilityVectors.spec`. 230 abilities with random fields, of every kind, and the unit types' own 29 act for 40
      ticks among units, buildings, bullets and puddles that change at random, and each tick is held to Java's to the bit.
-     Java's run drives upstream's own `Units`, `Damage`, `Puddles`, `Lightning` and `Call`. The spec stands in for them.
+     Java's run drives upstream's own `Units`, `Damage`, `Puddles`, `Lightning` and `Call`, and so does the port's.
    - 182 of 188 mutants fail their specs. The six left can't be seen: three constants whose rounding to a float never
      reaches a result, `<=` on a distance that is never exactly the radius, and two conditions of `EnergyFieldAbility`
      that its own list of targets already ensures.
@@ -34,11 +34,30 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      `update` and a client's sounds itself.
    - 32 of 33 mutants fail the spec. The last, `<=` for `<` on the least aim distance, sets a length to what it already is.
 
+5. **`lane/units-05-unittype`: `UnitType` makes its units.** create, spawn, the controllers, stances and commands, the
+   payload queries, init's example unit, path types, the entity mapping's checks, requirements and what logic senses;
+   `MissileUnitType`'s controller and constructor, and the controllers `UnitTypes.java` sets. `UnitType` stays partial
+   for drawing and `display`. The abilities call the real `Units`, `Damage`, `Puddles` and `Call`.
+   - Proof: `UnitTypeVectors.spec`, to the bit, on the real unit classes. init gives every unit type Java's value in
+     every field.
+   - 114 of 116 mutants fail their specs. The two left change nothing: init's second example unit is made as its first,
+     and `CommandAI`'s own init sets the command that `create` sets.
+6. **`lane/units-06-targeting`: weapons find their own targets.** `Weapon`'s findTarget, checkTarget, predictTarget and a
+   missile's shooter, and the point defenses' and the repair beam's findTarget. `PointDefenseBulletWeapon` is whole. It
+   stands on slice 5.
+   - Proof: `WeaponTargeting.spec`. 160 weapons of random fields on real units among others, buildings and bullets that
+     change at random, for 24 ticks, to the bit.
+   - 39 of 40 mutants fail the spec. The last leaves out the rounding of the range plus `shootY`, which shows only for a
+     target at that exact distance.
+   - The abilities call the real `Lightning`, and a neoplasm type makes its own three abilities. `PatcherTests` and
+     `DataAssetTests` check the unit classes as upstream does.
+   - `UnitBuildings.spec` fails five scenarios wherever the unit classes meet the payloads lane's older replay
+     (`tests/payloadreplay.luau`). `lane/payloads-05-stats` has the replay that passes on them.
+
 7. **`lane/units-07-drawing`: weather, weapons and abilities draw.** `Weather`'s particles, rain, splashes and noise,
    `ParticleWeather` and `RainWeather` (whole now), and `WeatherStateComp.draw`; `Weapon`'s load, draw and drawOutline,
    `BuildWeapon` and `MineWeapon` (whole now) and the repair beam; the seven abilities that draw; and what weapons need
-   of `UnitType`: applyColor, applyOutlineColor, cellColor, drawMining and drawMiningBeam. Slices 5 (`UnitType` makes its
-   units) and 6 (targeting) are on their own branches, and wait for the entities lane's unit classes; this one doesn't.
+   of `UnitType`: applyColor, applyOutlineColor, cellColor, drawMining and drawMiningBeam.
    - Proof: `UnitDraws.spec`. 84 abilities, every unit type's weapons as they are and with random fields (298), 48 unit
      types' colors and beams, and 45 weathers, each against what upstream told its batch for the same state.
    - Mutation check: of 650 mutants 13 don't parse, and Java's cases catch 619 of the other 637 after its `edges` were
@@ -48,6 +67,23 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
      white), or the value waits for `Shaders`.
    - Left: an armor plate's shine and a unit being spawned need `Shaders.armor` and `Shaders.build` (the view lane's);
      both error once everything before them is drawn.
+8. **`lane/units-08-body`: `UnitType` draws its units.** load, getRegionsToOutline and every draw method: body, cell,
+   outline, weapons, shield, shadows, items, trail, engines, light, legs, mech, tank and crawl, a unit as a payload, and
+   `dummy`'s own body. The dumped engines get their `UnitEngine` class in init.
+   - Proof: `UnitBodies.spec`. 350 units of all 70 types, with random state and random drawing fields, each against what
+     upstream told its batch for the same unit, and the regions that each type loads and outlines.
+   - Mutation check: 594 of 618 mutants fail the spec. The 24 left change nothing: a sign is divided by where it is
+     multiplied, a texture's scale is 1, a clamp or a reset already gives the value, a half turn of the dummy's spinning
+     sprite is the same sprite, or upstream passes `Tmp.c1` to a `Draw.color` that mixes into it.
+   - Left: createIcons, and the count of items a local player's unit carries, which needs `Fonts.outline`. Both error.
+9. **`lane/units-09-stats`: what abilities, weapons and unit types say in their stats.** Every ability's `addStats`, its
+   name and its bundle key; the rows of `Weapon`, `PointDefenseWeapon` and `RepairBeamWeapon`; `UnitType`'s leg splash.
+   They only call the table they are given (`add`, `row`, a cell's `wrap`, `width` and `with`), so they didn't have to
+   wait for the ui lane's labels. Ten abilities and two weapons are whole with it.
+   - Proof: `UnitStats.spec`. 384 abilities of all 16 kinds and 90 weapons of random fields, all 70 types' own, and 20
+     leg splashes, each against what upstream told its table, with a whole bundle and one that lacks keys.
+   - Mutation check: all 213 mutants fail the spec.
+   - A weapon's last line is `StatValues.ammo`, which errors until `StatValues` has it.
 
 ## Decisions
 
@@ -60,9 +96,8 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   `Mathf.rand` stays in step with Java's.
 - **A dumped weapon's `mountType`** is a lambda the dump can only mark: `UnitType.init` gives it its class's `newMount`.
 
-- **What other lanes haven't ported** is called through `src/core/entities/units/Needs.luau`, whose classes error "not
-  yet ported" for every method. When a lane lands one, set its field there to the lane's module, drop its stand-in from
-  `AbilityVectors.spec`, and the abilities run as they are.
+- **`src/core/entities/units/Needs.luau`** is how the abilities and `UnitType` reach the classes that would load in a
+  circle: each is required at its first call.
 - **A getter that only returns its field** is a read of the field (docs/ENTITY_COMPONENTS.md): `unit.isShooting`.
   A building's `damage(Team, float)` is `damageTeam`, since `damage(amount, withEffect)` is HealthComp's.
 
@@ -77,28 +112,17 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 
 ## Next
 
-5. `UnitType`'s behavior: create, spawn, the controllers, stances, payload queries, sense and init's example unit. The
-   unit comps are on `lane/entities-03-unitcomp`, the controllers on `lane/ai-01-controllers` and `Units` on
-   `lane/bullets-02-damage`.
-6. `UnitType`'s own drawing: load, the icons, and the body, legs, mech, tank, engines, trail, shadow and items. It goes on
-   top of slices 5, 6 and 7. Then the abilities' bars and stats, `Weapon.addStats`' rows and `UnitType.display`, on the ui
-   lane's tables.
+10. On the ui lane's `Bar`, `Styles` and `Image`: `ForceFieldAbility` and `ShieldArcAbility`'s bars, `Ability.displayTable`
+    and `UnitType.display`.
+11. `createIcons`, once something packs the atlas's images.
 
 ## Needs
 
-- **bullets:** `Units`: closestTarget, invalidateTarget, closest and findAllyTile for the weapons' findTarget and
-  checkTarget; nearby(team or nil, x, y, range, cons), nearbyEnemies(team, x, y, width, height, cons), nearbyBuildings,
-  canCreate and notifyUnitSpawn for the abilities. `Damage.findAbsorber` and `applySuppression`,
-  `Puddles.get(tile)` and `deposit(tile, liquid, amount)`, `Lightning.create(team, color, damage, x, y, angle, length)`,
-  `BulletType.shieldDamage`. `Predict.intercept` for predictTarget; `BulletType.create` in its 14-argument form (owner,
-  shooter, team, x, y, angle, damage, velocityScl, lifetimeScl, data, mover, aimX, aimY, target); `setRotation` and
-  `getRotation` on a bullet.
-- **world:** a building's `damageTeam(team, amount)`.
-- **mod** (or whoever ports `Call`): `Call.unitSafeDeath(unit)`.
-- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
+- **ui:** `mindustry/ui/Bar` and `Styles`, and `Label` and `Image` for the tables.
+- **view:** `Shaders.armor`, and `Drawf.construct`'s `Shaders.build`. `Fonts.outline`, for the count of items a local
+  player's unit carries. `Effect.at` and `Effect.shake` on a client. Headless they do nothing, as Java's do.
 - **systems:** `Logic.updateWeather` and the weather part of `play` can use `Weather` now: `Weather.createWeather`,
   `isActive`, and `Groups.weather` for the environment's attributes.
-- **ai:** `MissileAI`: a missile's bullets take its shooter (`Weapon.bulletUnit`).
 
 ## Open problems
 
@@ -106,4 +130,5 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
   Making a Puddle draws twice.
 - `EntityGroup.intersect` finds nothing while the group is empty, whatever its tree holds. A vector that fills only
   `Groups.bullet`'s tree agrees with Java while testing nothing; the mutants showed it. Keep one entity in the group.
-- The point defense weapons' findTarget can use `Groups.bullet` now that the entity base is in.
+- In a second worktree, exclude the symlink to `upstream/` as `/upstream`. Without the slash git also ignores new files
+  under `data/upstream` and `tests/upstream`, and a spec passes only where its vectors were written.

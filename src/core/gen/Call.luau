@@ -4,8 +4,6 @@
 -- Java's Call.x(...) runs x here and sends it to whoever else is in the game, by the rules Remote.luau has for each.
 -- Every call is there: one whose method isn't ported errors where it would run it. The functions here are the methods
 -- themselves, for those that their class's module doesn't have under the same name.
-local Events = require("../arc/Events")
-local EventType = require("../game/EventType")
 local Remote = require("./Remote")
 
 local Call: { [string]: any } = {}
@@ -48,23 +46,6 @@ end
 
 function Call.beginPlace(unit: any, result: any, team: any, x: number, y: number, rotation: number, placeConfig: any?)
 	(require :: any)("../world/Build").beginPlace(unit, result, team, x, y, rotation, placeConfig)
-end
-
--- InputHandler.tileConfig, here until InputHandler is ported: what it does past the server's checks of a remote player
--- (Units.canInteract, the netServer action filter), which only a hosted game makes.
-function Call.tileConfig(player: any?, build: any, value: any)
-	if build == nil then
-		return
-	end
-	if (require :: any)("../Vars").net:server() then
-		error("Call: not yet ported (InputHandler.tileConfig on a server)", 2)
-	end
-	local unit = nil
-	if player ~= nil and not player:dead() then
-		unit = player:unit()
-	end
-	build:configured(unit, value)
-	Events.fire(EventType.ConfigEvent.new(build, player, value))
 end
 
 return Remote.wrap(Call)
