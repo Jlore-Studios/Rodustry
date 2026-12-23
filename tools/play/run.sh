@@ -15,7 +15,7 @@ set -eu
 script=$(realpath "$1")
 picture=${2:+$(realpath -m "$2")}
 cd "$(dirname "$0")/../.."
-work=build/play
+work=${WORK:-build/play}
 mkdir -p "$work"
 port=$((20000 + $$ % 20000))
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &

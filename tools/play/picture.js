@@ -77,6 +77,16 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     return canvas;
   };
 
+  // An image that repeats, in tiles of so many pixels, over a canvas whose left top is so far into the first.
+  const tiled = (picture, width, height, tile, offset) => {
+    const canvas = canvasOf(width, height);
+    const context = canvas.getContext('2d');
+    for (let y = -offset[1]; y < height; y += tile[1]) {
+      for (let x = -offset[0]; x < width; x += tile[0]) context.drawImage(picture, x, y, ...tile);
+    }
+    return canvas;
+  };
+
   document.body.style.cssText = `margin:0;position:relative;width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden`;
   const world = canvasOf(WIDTH, HEIGHT);
   world.style.cssText = 'position:absolute;left:0;top:0';
@@ -103,7 +113,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.globalAlpha = Math.max(0, 1 - part.clear);
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
-          const picture = tinted(images[part.image], part.from, part.part, part.color);
+          let picture = tinted(images[part.image], part.from, part.part, part.color);
+          if (part.tile) {
+            const [tile, offset] = [part.tile, part.offset].map(studs => studs.map(size => size * scale));
+            picture = tiled(picture, width, height, tile, offset);
+          }
           // A mask (shadows, darkness, fog) has a pixel to a tile, and Roblox smooths it as upstream does.
           context.imageSmoothingEnabled = !!(shown.images[part.image] || {}).pixels;
           context.drawImage(picture, -width / 2, -height / 2, width, height);
@@ -138,7 +152,11 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
       `transform:rotate(${object.rotation}deg);isolation:isolate;overflow:${object.clips ? 'hidden' : 'visible'};` +
       `background:rgba(${object.back},${1 - object.backClear})`;
     if (object.image) {
-      const picture = tinted(images[object.image], object.from, object.part, object.color);
+      let picture = tinted(images[object.image], object.from, object.part, object.color);
+      if (object.tile) {
+        const [across, wide, down, tall] = object.tile;
+        picture = tiled(picture, width, height, [across * width + wide, down * height + tall], [0, 0]);
+      }
       picture.style.cssText = `position:absolute;width:${width}px;height:${height}px;opacity:${1 - object.clear}`;
       box.append(picture);
     }
