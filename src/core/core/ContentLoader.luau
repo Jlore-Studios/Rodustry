@@ -15,6 +15,7 @@ local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
 local SaveFileReader = require("../io/SaveFileReader")
+local Throwable = require("../java/Throwable")
 
 local ContentLoader = {}
 ContentLoader.__index = ContentLoader
@@ -77,13 +78,14 @@ function ContentLoader.createBaseContent(_self: ContentLoader)
 	local Liquids = (require :: any)("../content/Liquids")
 	local Planets = (require :: any)("../content/Planets")
 	local StatusEffects = (require :: any)("../content/StatusEffects")
+	local TeamEntries = (require :: any)("../content/TeamEntries")
 	local UnitCommand = (require :: any)("../ai/UnitCommand")
 	local UnitStance = (require :: any)("../ai/UnitStance")
 	local UnitTypes = (require :: any)("../content/UnitTypes")
 	local Weathers = (require :: any)("../content/Weathers")
 
 	UnitCommand.loadAll()
-	-- TeamEntries.load() makes nothing at v160.8.
+	TeamEntries.load()
 	Items.load()
 	UnitStance.loadAll() -- needs to access items
 	-- Fx's statics initialize on first use upstream, in StatusEffects.load (StatusEffect's field initializers read
@@ -186,7 +188,13 @@ function ContentLoader.handleMappableContent(self: ContentLoader, content: any)
 		if list.size > 0 and list:peek() == content then
 			list:pop()
 		end
-		error(`Two content objects defined with the same name: '{content.name}'`, 2)
+		error(
+			Throwable.new(
+				"java.lang.IllegalArgumentException",
+				`Two content objects defined with the same name: '{content.name}'`
+			),
+			0
+		)
 	end
 	if self.currentMod ~= nil then
 		notPorted("mods")
@@ -289,6 +297,26 @@ end
 
 function ContentLoader.planet(self: ContentLoader, a: number | string): any?
 	return if type(a) == "number" then self:getByID(ContentType.planet, a) else self:getByName(ContentType.planet, a)
+end
+
+function ContentLoader.unitStances(self: ContentLoader): any
+	return self:getBy(ContentType.unitStance)
+end
+
+function ContentLoader.unitStance(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number"
+		then self:getByID(ContentType.unitStance, a)
+		else self:getByName(ContentType.unitStance, a)
+end
+
+function ContentLoader.unitCommands(self: ContentLoader): any
+	return self:getBy(ContentType.unitCommand)
+end
+
+function ContentLoader.unitCommand(self: ContentLoader, a: number | string): any?
+	return if type(a) == "number"
+		then self:getByID(ContentType.unitCommand, a)
+		else self:getByName(ContentType.unitCommand, a)
 end
 
 return ContentLoader

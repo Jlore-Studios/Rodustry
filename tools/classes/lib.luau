@@ -21,6 +21,7 @@ local HEADER = [[
 -- it declares itself that Arc's Json keeps, in declaration order: "name:type", then "<element>" or "<element,key>"
 -- where the field's generic type gives them (a lone key is "<,key>"), then "!" and its flags. A type is getName()'s
 -- text. The flags: n @Nullable, p @NoPatch, d @Deprecated, f final, v private, o protected, k package-private.
+-- nulls names the fields that aren't @Nullable, inherited ones too, which a new instance has null.
 ]]
 
 local function quoted(items: { string }): string
@@ -69,6 +70,7 @@ function lib.entry(class: any): any
 		make = class.make,
 		nopatch = class.nopatch,
 		opaque = class.opaque,
+		nulls = class.nulls,
 		constants = class.constants,
 		fields = fields,
 		statics = statics,
@@ -100,6 +102,9 @@ function lib.module(source: string): string
 		end
 		if class.opaque then
 			table.insert(parts, "opaque = true")
+		end
+		if class.nulls then
+			table.insert(parts, `nulls = {quoted(class.nulls)}`)
 		end
 		if class.constants then
 			table.insert(parts, `constants = {quoted(class.constants)}`)
