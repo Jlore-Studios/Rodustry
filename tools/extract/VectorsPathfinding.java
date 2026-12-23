@@ -881,7 +881,7 @@ public class VectorsPathfinding{
         runPosted();
     }
 
-    /** Upstream's loop on a thread of its own until it has looked for invalid paths and calculated them again. */
+    /** Upstream's loop on a thread of its own until it has looked for invalid paths, and queued them to calculate again. */
     static void controlCheck() throws Exception{
         long start = System.nanoTime();
         Thread thread = new Thread(controlPath);
@@ -889,11 +889,12 @@ public class VectorsPathfinding{
         thread.start();
         // The first look comes 2 seconds in.
         do{
-            Thread.sleep(100);
-        }while(System.nanoTime() - start < 2_400_000_000L);
+            Thread.sleep(1);
+            // What the look queues runs in the next pass, after a sleep of 33 ms.
+        }while(System.nanoTime() - start < 2_400_000_000L && (System.nanoTime() - start < 1_900_000_000L || ((TaskQueue)get(controlPath, "queue")).size() == 0));
         thread.interrupt();
         thread.join();
-        controlPass();
+        runPosted();
         if(((ObjectSet<?>)get(controlPath, "invalidRequests")).size > 0) throw new IllegalStateException("invalid paths are left");
     }
 
@@ -953,13 +954,26 @@ public class VectorsPathfinding{
 
     static String control() throws Exception{
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]\n");
-        for(int n = 0; n < 3; n++){
+        for(int n = 0; n < 4; n++){
             W w = n == 0 ? new W("ground", 65, 51, "stone", "deep-water", "shallow-water", "magmarock", "slag", "tar").noise(19, 14, 30)
                     .build("core-shard", 5, 5, 1).build("copper-wall", 14, 20, 1).build("titanium-wall-large", 20, 21, 1).build("door-large", 30, 10, 1)
                     .build("thorium-wall-large", 36, 24, 2).build("scrap-wall-huge", 42, 12, 0).build("core-foundation", 55, 42, 2)
                 : n == 1 ? new W("water", 50, 44, "deep-water", "stone", "shallow-water", "sand-water", "tar").noise(41, 26, 9)
                     .build("core-shard", 6, 36, 1).build("core-shard", 42, 6, 2)
-                : new W("limited", 40, 36, "stone", "deep-water").noise(8, 3, 12).build("core-shard", 8, 8, 1).build("core-shard", 30, 28, 2);
+                : n == 2 ? new W("limited", 40, 36, "stone", "deep-water").noise(8, 3, 12).build("core-shard", 8, 8, 1).build("core-shard", 30, 28, 2)
+                : new W("river", 62, 50, "stone", "deep-water", "slag", "sand-water").noise(23, 0, 11).build("core-shard", 5, 5, 1).build("core-shard", 55, 30, 2);
+            if(n == 3){
+                // A river a unit can drown in but cross, pools of slag with walls in them, a wall to go around inside one
+                // cluster, and a corner to stand in.
+                for(int x = 0; x < w.w; x++) for(int y = 26; y < 28; y++){
+                    w.floor[x + y * w.w] = 1;
+                    w.wall[x + y * w.w] = 0;
+                }
+                for(int x = 13; x < 23; x++) for(int y = 3; y < 10; y++) w.floor[x + y * w.w] = 2;
+                for(int x = 38; x < 46; x++) for(int y = 34; y < 40; y++) w.floor[x + y * w.w] = 2;
+                for(int[] p : new int[][]{{17, 6}, {17, 7}, {20, 4}, {44, 12}, {44, 13}, {43, 13}, {42, 13}, {40, 36}, {41, 36}, {43, 38}, {39, 30}, {40, 31}, {42, 31}}) w.wall[p[0] + p[1] * w.w] = 1;
+                for(int y = 13; y < 22; y++) for(int x = 25; x < 34; x++) w.wall[x + y * w.w] = x == 29 && y > 13 && y < 21 ? 1 : 0;
+            }
             if(n == 0){
                 // A line of the enemy's walls to break through, and a yard nothing can enter.
                 for(int y = 0; y < 51; y++) if(y % 17 != 9) w.build("copper-wall", 47, y, 2);
@@ -1011,6 +1025,20 @@ public class VectorsPathfinding{
                 walkers.add(new Walker(UnitTypes.risso, 2, 4.7f, 40, 40, 5 * 8 + 3, 5 * 8 - 2, 5 * 8 + 3, 5 * 8 - 2));
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.9f, 6, 32, 41 * 8, 9 * 8, 41 * 8, 9 * 8));
                 walkers.add(new Walker(UnitTypes.elude, 2, 5.9f, 41, 10, 6 * 8, 32 * 8, 6 * 8, 32 * 8));
+            }else if(n == 3){
+                walkers.add(new Walker(UnitTypes.dagger, 1, 3.7f, 8, 9, 50 * 8, 44 * 8, 50 * 8, 44 * 8));
+                walkers.add(new Walker(UnitTypes.dagger, 1, 3.1f, 10, 9, 52 * 8 + 3, 43 * 8, 50 * 8, 44 * 8));
+                walkers.add(new Walker(UnitTypes.dagger, 1, 2.3f, 30, 26, 12 * 8, 44 * 8, 12 * 8, 44 * 8));
+                walkers.add(new Walker(UnitTypes.fortress, 1, 2.6f, 16, 7, 43 * 8 + 2, 12 * 8 + 1, 43 * 8 + 2, 12 * 8 + 1));
+                walkers.add(new Walker(UnitTypes.dagger, 1, 0.9f, 27, 17, 31 * 8, 17 * 8, 31 * 8, 17 * 8));
+                walkers.add(new Walker(UnitTypes.atrax, 1, 3f, 4, 40, 56 * 8, 6 * 8, 56 * 8, 6 * 8));
+                walkers.add(new Walker(UnitTypes.elude, 2, 4.3f, 58, 46, 4 * 8, 30 * 8, 4 * 8, 30 * 8));
+                walkers.add(new Walker(UnitTypes.mace, 1, 1.7f, 18, 6, 15 * 8, 20 * 8, 15 * 8, 20 * 8));
+                walkers.add(new Walker(UnitTypes.dagger, 1, 0.35f, 38, 32, 43 * 8, 33 * 8, 43 * 8, 33 * 8));
+                walkers.add(new Walker(UnitTypes.dagger, 2, 2.9f, 56, 22, 20 * 8, 47 * 8, 20 * 8, 47 * 8));
+                walkers.add(new Walker(UnitTypes.scepter, 1, 1.3f, 41, 37, 38 * 8, 35 * 8, 38 * 8, 35 * 8));
+                walkers.add(new Walker(UnitTypes.nova, 2, 2.1f, 34, 27, 40 * 8, 5 * 8, 40 * 8, 5 * 8));
+                walkers.add(new Walker(UnitTypes.scepter, 2, 1.1f, 40, 11, 43 * 8, 12 * 8, 43 * 8, 12 * 8));
             }else{
                 walkers.add(new Walker(UnitTypes.dagger, 1, 3.9f, 6, 11, 30 * 8, 24 * 8, 30 * 8, 24 * 8));
                 walkers.add(new Walker(UnitTypes.dagger, 2, 3.9f, 28, 24, 1 * 8, 9 * 8, 1 * 8, 9 * 8));
@@ -1028,9 +1056,15 @@ public class VectorsPathfinding{
                 {35, "block", "air", 57, 4, 0}, {40, "check"}, {44, "stop", 3}, {46, "die", 6}, {60, "dest", 7, 90f, 300f, 90f, 300f},
                 {90, "dest", 1, 446f, 343f, 446f, 343f}, {96, "block", "copper-wall", 47, 9, 2}, {98, "block", "titanium-wall", 47, 26, 2}, {100, "check"}}
                 : n == 1 ? new Object[][]{{16, "block", "copper-wall", 22, 20, 1}, {18, "block", "thorium-wall-large", 30, 26, 1}, {20, "check"}, {60, "stop", 2}}
+                : n == 3 ? new Object[][]{{9, "block", "copper-wall", 24, 18, 1}, {10, "block", "copper-wall", 30, 24, 1}, {13, "block", "titanium-wall", 30, 35, 1},
+                    {13, "block", "copper-wall", 35, 30, 1}, {14, "block", "copper-wall", 40, 32, 1}, {15, "look"}, {18, "block", "copper-wall", 41, 33, 1},
+                    {30, "dest", 0, 80f, 370f, 80f, 370f}, {31, "dest", 0, 440f, 60f, 440f, 60f}, {32, "dest", 0, 60f, 280f, 60f, 280f},
+                    {36, "dest", 5, 90f, 90f, 90f, 90f}, {37, "dest", 5, 470f, 380f, 470f, 380f}, {41, "block", "scrap-wall-huge", 22, 33, 0}, {43, "look"},
+                    {52, "stop", 9}, {53, "block", "titanium-wall-large", 34, 40, 2}, {55, "die", 6}, {71, "check"}, {80, "dest", 1, 300f, 20f, 300f, 20f}, {81, "dest", 1, 90f, 370f, 90f, 370f}}
                 : new Object[][]{{12, "block", "scrap-wall-huge", 20, 18, 0}, {14, "check"}, {30, "dest", 0, 5 * 8f, 30 * 8f, 5 * 8f, 30 * 8f}};
             StringJoiner eventJson = new StringJoiner(",", "[", "]");
             StringJoiner ticks = new StringJoiner(",\n", "[\n", "\n]"), snaps = new StringJoiner(",\n", "[\n", "\n]");
+            StringJoiner counts = new StringJoiner(",", "[", "]");
             IdentityHashMap<Object, Integer> made = new IdentityHashMap<>();
             state.updateId = 100;
             int total = n == 0 ? 170 : 110;
@@ -1053,6 +1087,11 @@ public class VectorsPathfinding{
                             walkers.get((int)event[2]).unit.remove();
                         }
                         case "check" -> {
+                            controlCheck();
+                            controlPass();
+                            checked = true;
+                        }
+                        case "look" -> {
                             controlCheck();
                             checked = true;
                         }
@@ -1081,12 +1120,17 @@ public class VectorsPathfinding{
                 }
                 ticks.add(results.toString());
                 if(tick % 2 == 0) controlPass();
+                // The requests, the fields in both lists, the clusters they are in, and the paths a change broke.
+                int parts = 0;
+                for(LongMap.Entry<?> entry : (LongMap<?>)get(controlPath, "fields")) parts += ((IntMap<?>)get(entry.value, "fields")).size;
+                counts.add("[" + requests.size + "," + ((Seq<?>)get(controlPath, "threadPathRequests")).size + "," + ((Seq<?>)get(controlPath, "fieldList")).size + ","
+                    + ((LongMap<?>)get(controlPath, "fields")).size + "," + parts + "," + ((ObjectSet<?>)get(controlPath, "invalidRequests")).size + "]");
                 if(tick == 10 || tick == 58 || tick == total - 1) snaps.add(paths(walkers));
             }
             for(Walker walker : walkers) if(walker.unit.isAdded()) walker.unit.remove();
             state.set(GameState.State.menu);
             out.add("{" + w.json() + ",\"limited\":" + (n == 2) + ",\"clusters\":" + clusters + ",\"rays\":" + rays + ",\"units\":" + units
-                + ",\"events\":" + eventJson + ",\"ticks\":" + ticks + ",\"snapshots\":" + snaps + ",\"clustersAfter\":" + clusters() + "}");
+                + ",\"events\":" + eventJson + ",\"ticks\":" + ticks + ",\"counts\":" + counts + ",\"snapshots\":" + snaps + ",\"clustersAfter\":" + clusters() + "}");
         }
         return out.toString();
     }
@@ -1105,7 +1149,9 @@ public class VectorsPathfinding{
         Rand rand = new Rand(12);
         StringJoiner out = new StringJoiner(",\n", "[\n", "\n]");
         UnitType[] types = {UnitTypes.dagger, UnitTypes.fortress, UnitTypes.mace, UnitTypes.scepter, UnitTypes.crawler};
-        int[] sizes = {1, 2, 5, 12, 30, 70, 9, 130};
+        int[] sizes = {1, 2, 5, 12, 30, 70, 9, 130, 36, 3, 4, 560};
+        // How far apart they start, for each of them.
+        float[] spread = {6, 6, 6, 6, 6, 6, 6, 6, 3, 60000, 20, 0.7f};
         for(int i = 0; i < sizes.length; i++){
             UnitGroup group = new UnitGroup();
             int layer = i == 6 ? mindustry.async.PhysicsProcess.layerFlying : mindustry.async.PhysicsProcess.layerGround;
@@ -1115,7 +1161,7 @@ public class VectorsPathfinding{
                 Unit unit = type.create(Team.sharded);
                 // Some on the same spot.
                 if(j > 0 && rand.chance(0.05)) unit.set(group.units.peek());
-                else unit.set(rand.random(20f, 20f + sizes[i] * 6f), rand.random(30f, 60f + sizes[i] * 2f));
+                else unit.set(rand.random(20f, 20f + sizes[i] * spread[i]), rand.random(30f, 60f + sizes[i] * spread[i] / 3f));
                 unit.controller(new mindustry.ai.types.CommandAI());
                 group.units.add(unit);
                 units.add("[" + quote(type.name) + "," + bits(unit.x) + "," + bits(unit.y) + "," + bits(unit.hitSize) + "," + type.pathCostId + "]");
