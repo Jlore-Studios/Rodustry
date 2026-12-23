@@ -143,10 +143,7 @@ local function viewed(body: (any, { any }) -> ())
 	function config.getSelected(_self: any): any
 		return selected[1]
 	end
-	local player = {}
-	function player.team(_self: any): any
-		return Team.sharded
-	end
+	local player = { team = Team.sharded }
 	local lights = {}
 	function lights.add(_self: any, x: number, y: number, radius: number, color: any, opacity: number)
 		Draw.color(color, opacity)

@@ -1,16 +1,22 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Rodustry's public API: the only module code outside this repository may require (docs/API.md). Rodustry-Official,
--- the private game, reaches the port through here and nowhere else. It grows milestone by milestone (docs/PLAN.md,
--- M15); until then it only says which upstream it ports.
+-- the private game, reaches the port through here and nowhere else. It grows slice by slice (docs/PLAN.md, M15).
 --
 -- An init.luau's "./" is its folder's parent (src/), so "./core/Upstream" is src/core/Upstream.luau, in Lune and in
--- Roblox alike. "@self/x" would be src/api/x.
+-- Roblox alike. "@self/x" is src/api/x.
 
 local Upstream = require("./core/Upstream")
+local World = require("@self/World")
+
+export type World = World.World
+export type WorldOptions = World.Options
+export type WorldEvent = World.Event
+export type WorldStatus = World.Status
 
 local Api = {
 	upstream = Upstream,
+	createWorld = World.create,
 }
 
 return table.freeze(Api)

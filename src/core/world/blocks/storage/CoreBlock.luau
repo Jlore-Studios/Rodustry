@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/CoreBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the block and its building; no spawning, configuration or placement text.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: none but the language.
 
 -- A team's core: storage the whole base shares (linked StorageBlocks add their
 -- capacity to its), the spawn point for its unitType, and the block a smaller core
@@ -14,10 +14,6 @@
 --     with the dump's table, as BurstDrill's speedCurve is.
 --   - nextItems, upstream's private static hand-off between beforePlaceBegan and
 --     placeBegan, is a local.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - Units and players: playerSpawn past its guard, and onControlSelect.
---   - Fonts: drawPlace's reason a core can't be placed.
 local Actions: any = require("../../../arc/scene/actions/Actions")
 local Angles = require("../../../arc/math/Angles")
 local Bar: any = require("../../../ui/Bar")
@@ -49,6 +45,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Musics = require("../../../gen/Musics")
 local Num = require("../../../java/Num")
 local Pal = require("../../../graphics/Pal")
+local PlayerComp = require("../../../entities/comp/PlayerComp")
 local Scaling: any = require("../../../arc/util/Scaling")
 local Scl = require("../../../arc/scene/ui/layout/Scl")
 local ScrollPane: any = require("../../../arc/scene/ui/ScrollPane")
@@ -77,10 +74,6 @@ local CoreBlock = setmetatable({}, StorageBlock)
 CoreBlock.__index = CoreBlock
 
 export type CoreBlock = any
-
-local function notPorted(what: string): never
-	error(`CoreBlock: not yet ported ({what})`, 3)
-end
 
 -- Damage and Units look through the blocks' buildings: they are required on first use too.
 local function Damage(): any
@@ -164,7 +157,32 @@ function CoreBlock.playerSpawn(tile: any, player: any)
 	if player == nil or tile == nil or not Building.instanceOf(tile.build, CoreBlock.CoreBuild) then
 		return
 	end
-	notPorted("units")
+
+	local core = tile.build
+	local spawnType = core.block.unitType
+	if core.wasVisible then
+		Fx.spawn:at(core)
+	end
+
+	player:set(core)
+
+	if not Vars.net:client() then
+		local unit = spawnType:create(tile:team())
+		--reset reload so that the player can't shoot immediately
+		for _, mount in unit.mounts do
+			mount.reload = mount.weapon.reload
+		end
+		unit:set(core)
+		unit.rotation = 90
+		unit:impulse(0, 3)
+		unit.spawnedByCore = true
+		unit:setController(player)
+		unit:add()
+	end
+
+	if Vars.state:isCampaign() and player == Vars.player then
+		spawnType:unlock()
+	end
 end
 
 function CoreBlock.setStats(self: CoreBlock)
@@ -326,15 +344,30 @@ function CoreBlock.beforePlaceBegan(self: CoreBlock, tile: any, _previous: any)
 	end
 end
 
-function CoreBlock.drawPlace(self: CoreBlock, x: number, y: number, rotation: number, _valid: boolean)
+function CoreBlock.drawPlace(self: CoreBlock, x: number, y: number, rotation: number, valid: boolean)
 	local tile = Vars.world:tile(x, y)
 	if tile == nil then
 		return
 	end
 
-	if not self:canPlaceOn(tile, (Vars.player :: any):team(), rotation) then
-		-- Its reason, by Block.drawPlaceText: bar.corefloor, bar.corereq or bar.noresources.
-		notPorted("fonts")
+	if not self:canPlaceOn(tile, (Vars.player :: any).team, rotation) then
+		local core = (Vars.player :: any).team:core()
+		local rules = Vars.state.rules
+		self:drawPlaceText(
+			Core.bundle:get(
+				--TODO better message
+				if self.isFirstTier
+					then "bar.corefloor"
+					elseif
+						(core ~= nil and core.items:has(self.requirements, rules.buildCostMultiplier))
+						or rules.infiniteResources
+					then "bar.corereq"
+					else "bar.noresources"
+			),
+			x,
+			y,
+			valid
+		)
 	end
 end
 
@@ -786,7 +819,16 @@ function CoreBuild.onControlSelect(self: any, unit: any)
 	if not unit:isPlayer() or not self.block.allowSpawn then
 		return
 	end
-	notPorted("players")
+	local player = unit:getPlayer()
+
+	Fx.spawn:at(player)
+	if Vars.net:client() and player == Vars.player then
+		Vars.control.input.controlledType = nil
+	end
+
+	player:clearUnit()
+	player.deathTimer = PlayerComp.deathDelay + 1
+	self:requestSpawn(player)
 end
 
 function CoreBuild.requestSpawn(self: any, player: any)
@@ -1052,7 +1094,7 @@ end
 
 function CoreBuild.damage(self: any, amount: number)
 	local player: any, control: any = Vars.player, Vars.control
-	if player ~= nil and self.team == player:team() and control ~= nil then
+	if player ~= nil and self.team == player.team and control ~= nil then
 		control.lastDamagedCore = self
 		Events.fire(EventType.Trigger.teamCoreDamage)
 	end

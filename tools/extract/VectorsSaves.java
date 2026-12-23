@@ -30,14 +30,18 @@ import mindustry.io.*;
 import mindustry.io.TypeIO.*;
 import mindustry.io.versions.*;
 import mindustry.logic.*;
+import mindustry.net.Administration.*;
 import mindustry.net.Net;
+import mindustry.net.Packets.*;
 import mindustry.type.*;
+import mindustry.ui.builder.*;
 import mindustry.world.*;
 import mindustry.world.meta.*;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
 import java.lang.reflect.*;
+import java.nio.ByteBuffer;
 import java.nio.charset.*;
 import java.nio.file.*;
 import java.util.*;
@@ -55,6 +59,8 @@ public class VectorsSaves{
         inGame(() -> {
             save(dir, "types", types());
             save(dir, "json", json());
+            save(dir, "clients", clients());
+            save(dir, "menus", menus());
         });
     }
 
@@ -441,6 +447,21 @@ public class VectorsSaves{
             for(int i = 0; i < q.size; i++) j.add(value(q.get(i)));
             return "[\"Queue\", " + j + "]";
         }
+        if(o instanceof KickReason k) return "[\"KickReason\", " + k.ordinal() + "]";
+        if(o instanceof AdminAction a) return "[\"AdminAction\", " + a.ordinal() + "]";
+        if(o instanceof LMarkerControl c) return "[\"LMarkerControl\", " + c.ordinal() + "]";
+        if(o instanceof TraceInfo t) return "[\"TraceInfo\", " + list(Arrays.asList(t.ip, t.uuid, t.locale, t.modded, t.mobile, t.timesJoined, t.timesKicked, t.ips, t.names)) + "]";
+        if(o instanceof MenuResult m){
+            StringJoiner j = new StringJoiner(", ", "[", "]");
+            for(var e : m.values) j.add("[" + quote(e.key) + ", " + value(e.value) + "]");
+            return String.format("[\"MenuResult\", \"%016x\", ", m.token) + value(m.result) + ", " + j + "]";
+        }
+        //a node is what it writes, and its text
+        if(o instanceof UiBuilder.NodeBuilder<?> n){
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            n.write(new Writes(new DataOutputStream(bytes)));
+            return "[\"NodeBuilder\", \"" + hex(bytes.toByteArray()) + "\", " + quote(n.toString()) + "]";
+        }
         if(o instanceof byte[] b) return "[\"byte[]\", \"" + hex(b) + "\"]";
         if(o instanceof int[] a) return "[\"int[]\", " + ints(a) + "]";
         if(o instanceof short[] a){
@@ -531,6 +552,151 @@ public class VectorsSaves{
     static void object(Object o){
         byte[] b = put("writeObject", o);
         if(b.length > 0) getObject(b, true, true, true);
+    }
+
+    /** writeString(ByteBuffer, String) into a buffer of so many bytes, and what it left there. */
+    static byte[] putBuffer(int capacity, String text){
+        ByteBuffer buffer = ByteBuffer.allocate(capacity);
+        String error = "null";
+        try{
+            TypeIO.writeString(buffer, text);
+        }catch(Throwable t){
+            error = error(t);
+        }
+        typeRows.add("{\"write\": \"writeStringByteBuffer\", \"capacity\": " + capacity + ", \"args\": [" + value(text) + "], \"hex\": \"" + packed(buffer.array())
+            + "\", \"left\": " + buffer.remaining() + ", \"error\": " + error + "}");
+        return buffer.array();
+    }
+
+    static void getBuffer(byte[] bytes){
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        String error = "null", got = "null";
+        try{
+            got = value(TypeIO.readString(buffer));
+        }catch(Throwable t){
+            error = error(t);
+        }
+        typeRows.add("{\"read\": \"readStringByteBuffer\", \"input\": \"" + packed(bytes) + "\", \"args\": [], \"got\": " + got + ", \"left\": " + buffer.remaining()
+            + ", \"error\": " + error + "}");
+    }
+
+    static MenuResult menu(long token, String result, Object... values){
+        MenuResult m = new MenuResult(result);
+        m.token = token;
+        for(int i = 0; i < values.length; i += 2) m.values.put((String)values[i], values[i + 1]);
+        return m;
+    }
+
+    /** A string, as the piece it repeats and how often. */
+    record Text(String piece, int count){
+        String text(){ return piece.repeat(count); }
+        String json(){ return quote(piece) + ", " + count; }
+    }
+
+    static Text text(String piece, int count){
+        return new Text(piece, count);
+    }
+
+    /**
+     * readMenuResult at its limits: all of a menu's chars used up before a name, before a value, and a few short. A map's
+     * own order would hide which comes last, so the bytes are made here. A row has the result, each name and its value (a
+     * string, or none for a number), then how many values were read and how many bytes were left, or the error.
+     */
+    static String menus() throws Exception{
+        List<String> rows = new ArrayList<>();
+        String acute = "\u00e9";
+        Text[][] lasts = {{text("", 0), null}, {text("", 0), text("", 0)}, {text("z", 1), text("", 0)}, {text("z", 1), text("z", 1)}, {text("z", 2), null},
+            {text(acute, 1), text(acute, 1)}, {text("z", 20), null}, {text("z", 21), null}, {text("z", 1), text("z", 19)}, {text("z", 1), text("z", 20)},
+            {text(acute, 10), null, text("", 0), null}, {text(acute, 10), null, text("0", 10), null}, {text(acute, 10), null, text("0", 11), null}};
+        for(String fill : new String[]{"v", acute}){
+            int most = fill.equals("v") ? 1000 : 500;
+            for(Text result : new Text[]{null, text(fill, 200)}){
+                for(int rest : new int[]{0, 1, 2, 20}){
+                    for(Text[] last : lasts){
+                        int left = MenuResult.maxTotalStringLen - (result == null ? 0 : result.count) - rest;
+                        List<Text> values = new ArrayList<>();
+                        for(int i = 0; left > most + 2; i++){
+                            values.add(text("" + i, 1));
+                            values.add(text(fill, most - 2));
+                            left -= most - 2 + ("" + i).length();
+                        }
+                        while(left > 0){
+                            values.add(text(fill, Math.min(left, most)));
+                            values.add(null);
+                            left -= Math.min(left, most);
+                        }
+                        values.addAll(Arrays.asList(last));
+                        rows.add(menuRow(result, values));
+                    }
+                }
+            }
+        }
+        return rows(rows);
+    }
+
+    static String menuRow(Text result, List<Text> values) throws Exception{
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        Writes write = new Writes(new DataOutputStream(bytes));
+        write.l(3);
+        TypeIO.writeString(write, result == null ? null : result.text());
+        write.s(values.size() / 2);
+        StringJoiner given = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < values.size(); i += 2){
+            Text name = values.get(i), value = values.get(i + 1);
+            write.str(name.text());
+            write.b(value == null ? 0 : 2);
+            if(value == null) write.f(1f);
+            else write.str(value.text());
+            given.add("[" + name.json() + (value == null ? "" : ", " + value.json()) + "]");
+        }
+        ByteArrayInputStream in = new ByteArrayInputStream(bytes.toByteArray());
+        String out;
+        try{
+            MenuResult got = TypeIO.readMenuResult(new Reads(new DataInputStream(in)));
+            out = "\"count\": " + got.values.size;
+        }catch(Throwable t){
+            out = "\"error\": " + error(t);
+        }
+        return "{\"result\": [" + (result == null ? "" : result.json()) + "], \"values\": " + given + ", " + out + ", \"left\": " + in.available() + "}";
+    }
+
+    /** What a client makes of snapshots of units: the ones it has, new ones, and ones it was told are gone. */
+    static String clients() throws Exception{
+        List<String> rows = new ArrayList<>();
+        NetClient before = Vars.netClient;
+        Vars.netClient = new NetClient();
+        //without a player, a unit nobody controls counts as the player's own
+        Player player = Vars.player;
+        Vars.player = Player.create();
+        Groups.clear();
+        Rand r = new Rand(99);
+        UnitType[] kinds = {UnitTypes.dagger, UnitTypes.flare, UnitTypes.nova, UnitTypes.crawler, UnitTypes.risso, UnitTypes.mono, UnitTypes.quad, UnitTypes.atrax};
+        for(int i = 0; i < 48; i++){
+            Unit unit = kinds[i % kinds.length].create(Team.all[1 + r.random(4)]);
+            unit.set(r.random(150f), r.random(150f));
+            unit.rotation = r.random(360f);
+            unit.health = r.random(100f);
+            unit.shield = r.random(10f);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            TypeIO.writeUnitContainer(new Writes(new DataOutputStream(bytes)), new mindustry.entities.Units.UnitSyncContainer(unit));
+            int id = unit.id;
+            //0: never seen, 1: gone, 2: seen, then gone, 3: seen twice
+            int kind = i % 4;
+            if(kind == 1) Vars.netClient.addRemovedEntity(id);
+            StringJoiner seen = new StringJoiner(", ", "[", "]");
+            for(int k = 0; k < 3; k++){
+                TypeIO.readUnitContainer(new Reads(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray()))));
+                Unit there = Groups.unit.getByID(id);
+                seen.add("[" + (there == null ? "false" : bits(there.x, there.y, there.rotation, there.health, there.shield) + ", " + there.type.id + ", " + there.team.id)
+                    + ", " + Groups.unit.size() + ", " + Vars.netClient.isEntityUsed(id) + "]");
+                if(kind == 2 && there != null) there.remove();
+            }
+            rows.add("{\"kind\": " + kind + ", \"id\": " + id + ", \"input\": \"" + hex(bytes.toByteArray()) + "\", \"seen\": " + seen + "}");
+        }
+        Groups.clear();
+        Vars.netClient = before;
+        Vars.player = player;
+        return rows(rows);
     }
 
     static byte[] unhex(String h){
@@ -811,6 +977,59 @@ public class VectorsSaves{
         both("Strings", (Object)new String[]{"a", null});
         both("Strings", (Object)new String[0]);
         both("StringArray", (Object)new String[][]{{"a", "b"}, {}, {null, text}});
+
+        //what packets hold
+        for(KickReason k : KickReason.values()) both("Kick", k);
+        for(AdminAction a : AdminAction.values()) both("Action", a);
+        for(LMarkerControl c : LMarkerControl.values()) both("MarkerControl", c);
+        for(String name : new String[]{"readKick", "readAction", "readMarkerControl"}){
+            for(String h : new String[]{"05", "10", "1a", "7f", "80", "ff", ""}) get(name, unhex(h));
+        }
+        both("TraceInfo", new TraceInfo("127.0.0.1", "uuid==", "en", true, false, 5, -6, new String[]{"127.0.0.1", null}, new String[]{text, "a"}));
+        both("TraceInfo", new TraceInfo(null, null, null, false, true, 1 << 30, 0, names, names));
+        both("TraceInfo", new TraceInfo("", "", "", true, true, 0, 0, new String[0], new String[0]));
+        //only a byte of 1 is true
+        get("readTraceInfo", unhex("000000" + "0201" + "0000000100000002" + "0000"));
+        get("readTraceInfo", unhex("000000" + "0102" + "0000000100000002" + "0100" + "0101000161"));
+
+        //menus
+        both("MenuResult", menu(0, null));
+        both("MenuResult", menu(-2, "ok", "slider", 0.1f, "check", true, "off", false, "text", text, "", "", "nan", Float.NaN));
+        both("MenuResult", menu(1L << 40 | 7, text.substring(0, 2), text, text, "zero", -0f));
+        both("MenuResult", menu(1, "", "a", ""));
+        put("writeMenuResult", menu(1, "x", "point", new Point2(1, 2)));
+        both("MenuResult", menu(5, "x".repeat(500)));
+        both("MenuResult", menu(5, "x".repeat(501)));
+        for(int count : new int[]{500, 501}){
+            Object[] values = new Object[count * 2];
+            for(int i = 0; i < count; i++){
+                values[2 * i] = "k" + i;
+                values[2 * i + 1] = i % 2 == 0 ? (Object)(i * 0.5f) : (Object)(i % 3 == 0);
+            }
+            both("MenuResult", menu(9, "many", values));
+        }
+        //the most a string holds; menus() has how many chars are left for the ones after it
+        both("MenuResult", menu(5, "r", "a", "v".repeat(1000)));
+        both("MenuResult", menu(5, "r", "a", "v".repeat(1001)));
+        both("MenuResult", menu(5, "r", "k".repeat(1000), 1f));
+        both("MenuResult", menu(5, "r", "k".repeat(1001), 1f));
+        for(String h : new String[]{"000000000000000000" + "01f5", "000000000000000000" + "ffff", "000000000000000000" + "0001" + "000161" + "03",
+            "000000000000000000" + "0001" + "000161" + "ff", "000000000000000000" + "0002" + "000161" + "003f800000" + "000161" + "0100", "000000000000000005" + "000161" + "0000",
+            "00000000000000000", "000000000000000000" + "0001" + "000161" + "0105"}){
+            if(h.length() % 2 == 0) get("readMenuResult", unhex(h));
+        }
+        both("UiBuilder", UiBuilder.table().margin(4f).background("button").add(UiBuilder.label(text).wrap().color(Color.red)).row()
+            .add(UiBuilder.slider(0f, 10f, 0.1f).id("s")).add(UiBuilder.check("c").checked(true).id("c")).add(UiBuilder.button("ok").clicked("ok").disabled(false)));
+        both("UiBuilder", UiBuilder.pane().add(UiBuilder.table().add(UiBuilder.imageButton("icon")).add(UiBuilder.space())).grow());
+        both("UiBuilder", UiBuilder.label(""));
+        for(String h : new String[]{"ff0000", "000001", "000001ff", "0000010005", ""}) get("readUiBuilder", unhex(h));
+
+        //a string in a ByteBuffer
+        for(String s : new String[]{null, "", "plain", text, "x".repeat(300)}){
+            getBuffer(putBuffer(400, s));
+            for(int capacity : new int[]{0, 1, 2, 3, 6, 7, 8}) putBuffer(capacity, s);
+        }
+        for(String h : new String[]{"", "00", "0000", "000161", "00016162", "000261", "fffe", "8000", "ffff61", "0002c328", "01006162"}) getBuffer(unhex(h));
         return rows(typeRows);
     }
 

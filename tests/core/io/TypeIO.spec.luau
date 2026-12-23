@@ -6,7 +6,9 @@
 -- error, which must be Java's. A value is its type and what it holds, as VectorsSaves.java's value() writes it: floats
 -- are bits, content is its type and id. The world is 20 by 20 tiles of air with a battery's building at 5, 6, as Java's.
 --
--- By hand: JavaNumber's and JavaArray's rules for plain values, and what waits for other lanes.
+-- save-clients.json is what Java's client made of units' snapshots: those it has, new ones, and ones it was told are gone.
+--
+-- By hand: JavaNumber's and JavaArray's rules for plain values.
 
 local fs = require("@lune/fs")
 local assert = require("../../assert")
@@ -14,27 +16,35 @@ local keep = require("../../keep")
 local calls = require("../../calls")
 local io = require("../../io")
 local json = require("../../../tools/json")
+local Administration = require("../../../src/core/net/Administration")
 local Building = require("../../../src/core/entities/Building")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
+local ByteBuffer = require("../../../src/core/java/ByteBuffer")
 local Color = require("../../../src/core/arc/graphics/Color")
 local Content = require("../../../src/core/ctype/Content")
 local ContentData = require("../../../src/core/content/ContentData")
 local ContentType = require("../../../src/core/ctype/ContentType")
 local ControlBlock = require("../../../src/core/world/blocks/ControlBlock")
+local Core = require("../../../src/core/arc/Core")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../src/core/java/DataOutputStream")
 local Effect = require("../../../src/core/entities/Effect")
+local Groups = require("../../../src/core/gen/Groups")
 local EmptyDataAbility = require("../../../src/core/entities/abilities/EmptyDataAbility")
 local GroundAI = require("../../../src/core/ai/types/GroundAI")
 local IntSeq = require("../../../src/core/arc/struct/IntSeq")
 local ItemStack = require("../../../src/core/type/ItemStack")
 local JavaArray = require("../../../src/core/java/JavaArray")
+local JavaEnum = require("../../../src/core/java/JavaEnum")
 local JavaNumber = require("../../../src/core/java/JavaNumber")
 local LAccess = require("../../../src/core/logic/LAccess")
+local LMarkerControl = require("../../../src/core/logic/LMarkerControl")
 local LiquidStack = require("../../../src/core/type/LiquidStack")
 local Long = require("../../../src/core/java/Long")
+local MenuResult = require("../../../src/core/ui/builder/MenuResult")
+local Packets = require("../../../src/core/net/Packets")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Queue = require("../../../src/core/arc/struct/Queue")
 local Reads = require("../../../src/core/arc/util/io/Reads")
@@ -44,6 +54,7 @@ local Team = require("../../../src/core/game/Team")
 local Throwable = require("../../../src/core/java/Throwable")
 local Tile = require("../../../src/core/world/Tile")
 local TypeIO = require("../../../src/core/io/TypeIO")
+local UiBuilder = require("../../../src/core/ui/builder/UiBuilder")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local World = require("../../../src/core/core/World")
@@ -205,6 +216,28 @@ function value(v: any): any
 			queue:add(value(x))
 		end
 		return queue
+	elseif t == "KickReason" then
+		return Packets.KickReason.all[v[2] + 1]
+	elseif t == "AdminAction" then
+		return JavaEnum.values(Packets.AdminAction :: any)[v[2] + 1]
+	elseif t == "LMarkerControl" then
+		return LMarkerControl.all[v[2] + 1]
+	elseif t == "TraceInfo" then
+		local fields = {}
+		for i = 1, 9 do
+			fields[i] = value(v[2][i])
+		end
+		return (Administration.TraceInfo.new :: any)(table.unpack(fields, 1, 9))
+	elseif t == "MenuResult" then
+		local result: any = MenuResult.new(value(v[3]))
+		result.tokenHi, result.tokenLo = Long.fromHex(v[2])
+		for _, entry in v[4] do
+			local held = value(entry[2])
+			result.values:put(entry[1], if entry[2][1] == "float" then JavaNumber.toDouble(held) else held)
+		end
+		return result
+	elseif t == "NodeBuilder" then
+		return UiBuilder.NodeBuilder.read(Reads.new(DataInputStream.new(ByteArrayInputStream.new(io.unhex(v[2])))))
 	elseif t == "byte[]" then
 		return io.unhex(v[2])
 	elseif t == "blank" then
@@ -258,7 +291,31 @@ local function describe(x: any, want: any): any
 		return { "byte[]", io.hex(x) }
 	end
 	local mt: any = getmetatable(x)
-	if Content.instanceOf(x) then
+	if rawequal((Packets.KickReason :: any)[x.name], x) then
+		return { "KickReason", x.ordinal }
+	elseif rawequal((Packets.AdminAction :: any)[x.name], x) then
+		return { "AdminAction", x.ordinal }
+	elseif rawequal((LMarkerControl :: any)[x.name], x) then
+		return { "LMarkerControl", x.ordinal }
+	elseif mt == Administration.TraceInfo then
+		local fields = { x.ip, x.uuid, x.locale, x.modded, x.mobile, x.timesJoined, x.timesKicked, x.ips, x.names }
+		local held = {}
+		for i = 1, 9 do
+			held[i] = describe(fields[i], want[2][i])
+		end
+		return { "TraceInfo", held }
+	elseif mt == MenuResult then
+		local held = {}
+		for _, entry in x.values do
+			local v = entry.value
+			table.insert(held, { entry.key, if type(v) == "number" then { "float", bits(v) } else describe(v, nil) })
+		end
+		return { "MenuResult", Long.toHex(x.tokenHi, x.tokenLo), describe(x.result, nil), held } :: any
+	elseif UiBuilder.NodeBuilder.instanceOf(x) then
+		local out = ByteArrayOutputStream.new()
+		x:write(Writes.new(DataOutputStream.new(out)))
+		return { "NodeBuilder", io.hex(out:toByteArray()), x:toString() }
+	elseif Content.instanceOf(x) then
 		return { "content", x:getContentType().ordinal, x.id }
 	elseif mt == IntSeq then
 		return { "IntSeq", x:toArray() }
@@ -387,6 +444,13 @@ return keep({}, {
 				local over: any = if row.write
 					then Writes.new(DataOutputStream.new(out))
 					else Reads.new(DataInputStream.new(input))
+				local bytes: any = nil
+				if string.find(name, "ByteBuffer$") then
+					bytes = if row.write
+						then ByteBuffer.allocate(row.capacity)
+						else ByteBuffer.wrap(unpackHex(row.input))
+					over = bytes
+				end
 				local ok, got = pcall((TypeIO :: any)[name], over, table.unpack(args, 1, #row.args))
 				local shown = `row {i}, {name}`
 				if row.error ~= nil then
@@ -406,15 +470,60 @@ return keep({}, {
 						table.insert(failures, `{shown}: {err}`)
 					end
 				end
-				if row.write and io.hex(out:toByteArray()) ~= io.hex(unpackHex(row.hex)) then
+				local wrote = if bytes ~= nil then bytes:array() else out:toByteArray()
+				local left = if bytes ~= nil then bytes:remaining() else input:available()
+				if row.write and io.hex(wrote) ~= io.hex(unpackHex(row.hex)) then
 					table.insert(failures, `{shown}: wrote other bytes than {string.sub(row.hex, 1, 80)}`)
-				elseif row.read and row.left ~= input:available() then
-					table.insert(failures, `{shown}: left {input:available()} bytes, Java {row.left}`)
+				elseif row.left ~= nil and row.left ~= left then
+					table.insert(failures, `{shown}: left {left} bytes, Java {row.left}`)
 				end
 			end
 			assert.none(failures, calls.summary(failures))
-			assert.truthy(#rows > 800 and seen.writeObject and seen.readStatus, "the rows are there")
+			assert.truthy(#rows > 1050 and seen.writeObject and seen.readStatus, "the rows are there")
+			assert.truthy(
+				seen.readMenuResult and seen.readUiBuilder and seen.readStringByteBuffer,
+				"the packets' rows are there"
+			)
 		end)
+	end,
+
+	["a menu's strings have a limit together, as Java's have"] = function()
+		local rows = json.decode(fs.readFile("data/upstream/vectors/save-menus.json"))
+		local failures: { string } = {}
+		for i, row in rows do
+			local out = ByteArrayOutputStream.new()
+			local write = Writes.new(DataOutputStream.new(out))
+			local texts = {}
+			write:l(0, 3)
+			local result = if row.result[1] ~= nil then string.rep(row.result[1], row.result[2]) else nil
+			TypeIO.writeString(write, result)
+			write:s(#row.values)
+			for k, v in row.values do
+				local name = string.rep(v[1], v[2])
+				texts[k] = { name, if v[3] ~= nil then string.rep(v[3], v[4]) else 1 } :: { any }
+				write:str(name)
+				write:b(if v[3] == nil then 0 else 2)
+				if v[3] == nil then
+					write:f(1)
+				else
+					write:str(texts[k][2])
+				end
+			end
+			local input = ByteArrayInputStream.new(out:toByteArray())
+			local ok, got = pcall(TypeIO.readMenuResult, Reads.new(DataInputStream.new(input)))
+			local text = if ok then `{got.values.size} values` else errorText(got)
+			local want = if row.error ~= nil then row.error else `{row.count} values`
+			if text ~= want or input:available() ~= row.left then
+				table.insert(failures, `row {i}: {text}, {input:available()} left, Java's {want}, {row.left}`)
+			elseif ok then
+				assert.equal({ got.tokenHi, got.tokenLo, got.result }, { 0, 3, result } :: { any })
+				for _, pair in texts do
+					assert.equal(got.values:get(pair[1]), pair[2])
+				end
+			end
+		end
+		assert.none(failures, calls.summary(failures))
+		assert.equal(#rows, 208)
 	end,
 
 	["rules, objectives and markers have a longest length"] = function()
@@ -436,32 +545,14 @@ return keep({}, {
 		end
 	end,
 
-	["what isn't ported yet says so"] = function()
-		local none: any = nil
-		for name, args in
-			{
-				readUiBuilder = {},
-				readMenuResult = {},
-				writeMenuResult = { {} },
-				readKick = {},
-				readMarkerControl = {},
-				readAction = {},
-				writeStringByteBuffer = { "" },
-				readStringByteBuffer = {},
-				readTraceInfo = {},
-			} :: { [string]: { any } }
-		do
-			assert.errors(function()
-				(TypeIO :: any)[name](none, table.unpack(args))
-			end, "not yet ported")
-		end
+	["an id that nothing has reads as nothing, and a controller that can't be read again as another"] = function()
 		local function reads(hex: string): any
 			return Reads.new(DataInputStream.new(ByteArrayInputStream.new(io.unhex(hex))))
 		end
-		-- A snapshot of a unit the client doesn't have asks its NetClient.
+		-- A snapshot of a unit that isn't there asks the client whether it is gone, and a server has no client.
 		assert.errors(function()
 			TypeIO.readUnitContainer(reads("7ffffff003"))
-		end, "not yet ported (NetClient)")
+		end, "NullPointerException")
 		-- An id that no unit, player or entity has.
 		assert.equal(TypeIO.readUnit(reads("027ffffff0")), nil)
 		assert.equal(TypeIO.readPosEntity(reads("7ffffff0")), nil)
@@ -476,10 +567,62 @@ return keep({}, {
 		assert.equal(written("writeController", { components = { PlayerComp = true }, id = 9 }), "0000000009")
 	end,
 
-	["what only needs its argument's fields is written, though its class isn't ported"] = function()
-		assert.equal(written("writeKick", { ordinal = 3 }), "03")
-		assert.equal(written("writeAction", { ordinal = 2 }), "02")
-		assert.equal(written("writeMarkerControl", { ordinal = 200 }), "c8")
+	["a client makes the units it doesn't have, but not one it was told is gone"] = function()
+		inWorld(function()
+			local rows = json.decode(fs.readFile("data/upstream/vectors/save-clients.json"))
+			local client, player, app = Vars.netClient, Vars.player, Core.app;
+			-- Without a player, a unit nobody controls counts as the player's own.
+			(Vars :: any).player = { components = { PlayerComp = true }, id = 1 }
+			-- Without a core, a team may have no units: each new one is dead at once, and would be destroyed after the frame.
+			local core: any = Core
+			core.app = { post = function() end }
+			local ok, err = pcall(function()
+				for i, row in rows do
+					-- What NetClient keeps: the ids of removed entities.
+					local removed: { [number]: boolean } = {}
+					local fake: any = {}
+					function fake.isEntityUsed(_self: any, entity: number): boolean
+						return removed[entity] == true
+					end
+					function fake.addRemovedEntity(_self: any, entity: number)
+						removed[entity] = true
+					end
+					(Vars :: any).netClient = fake
+					if row.kind == 1 then
+						fake:addRemovedEntity(row.id)
+					end
+					for k, want in row.seen do
+						TypeIO.readUnitContainer(
+							Reads.new(DataInputStream.new(ByteArrayInputStream.new(io.unhex(row.input))))
+						)
+						local there: any = Groups.unit:getByID(row.id)
+						local got: { any } = { false, Groups.unit:size(), fake:isEntityUsed(row.id) } :: { any }
+						if there ~= nil then
+							local fields = { there.x, there.y, there.rotation, there.health, there.shield }
+							for f, x in fields do
+								fields[f] = bits(x)
+							end
+							got =
+								table.move({ there.type.id, there.team.id, got[2], got[3] }, 1, 4, 6, fields :: { any })
+						end
+						assert.equal(got, want, `row {i}, snapshot {k}`)
+						if row.kind == 2 and there ~= nil then
+							there:remove()
+						end
+					end
+				end
+			end);
+			(Vars :: any).netClient, (Vars :: any).player = client, player
+			core.app = app
+			Groups.clear()
+			if not ok then
+				error(err, 0)
+			end
+			assert.equal(#rows, 48)
+		end)
+	end,
+
+	["what only needs its argument's fields is written"] = function()
 		assert.equal(
 			written("writeTraceInfo", {
 				ip = "1",

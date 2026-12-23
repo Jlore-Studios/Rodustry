@@ -1,0 +1,562 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A world of the public API (docs/API.md): a map, its rules and the game that runs on it, for code outside this
+-- repository. It is one game on the Host, and it hands out plain frozen data only: numbers, strings and tables of them,
+-- with content and teams by upstream's names. The world itself is a frozen handle, and what it stands for stays here, so
+-- code that holds one can't reach into the port's state.
+--
+-- The port keeps its game in statics, as upstream does, so a Luau VM has one world at a time: close() one before
+-- create() makes the next. The host stays for it, since loading the content is the slow part.
+local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream")
+local ContentType = require("../core/ctype/ContentType")
+local CRC32 = require("../core/java/CRC32")
+local DataOutputStream = require("../core/java/DataOutputStream")
+local EventType = require("../core/game/EventType")
+local Events = require("../core/arc/Events")
+local Gamemode = require("../core/game/Gamemode")
+local GlobalVars: any = require("../core/logic/GlobalVars")
+local Groups: any = require("../core/gen/Groups")
+local Host = require("./Host")
+local Mathf = require("../core/arc/math/Mathf")
+local Rules = require("../core/game/Rules")
+local Team = require("../core/game/Team")
+local Vars: any = require("../core/Vars")
+local Writes = require("../core/arc/util/io/Writes")
+
+local World = {}
+World.__index = World
+
+-- The longest side of a map in upstream's editor: MapResizeDialog.maxSize.
+local MAX_SIZE = 800
+
+-- A block to put on the map. x and y are its origin tile, from 0; rotation is 0 to 3, from the right, counterclockwise.
+export type Placed = { block: string, x: number, y: number, rotation: number?, team: string? }
+-- What to lay on a tile, or on the rectangle to x2, y2.
+export type Ground = { x: number, y: number, x2: number?, y2: number?, floor: string?, overlay: string? }
+
+export type MapOptions = {
+	width: number,
+	height: number,
+	-- the floor everywhere: "stone" if nil
+	floor: string?,
+	ground: { Ground }?,
+	-- put down in order, cores too; a building is "sharded"'s unless it says another team
+	blocks: { Placed }?,
+}
+
+export type Options = {
+	map: MapOptions,
+	-- a preset: upstream's Gamemode ("survival", "sandbox", "attack", "pvp"), "survival" if nil
+	mode: string?,
+	-- fields of upstream's Rules, set after the preset: numbers, booleans and strings, defaultTeam and waveTeam by
+	-- name, and loadout by item name
+	rules: { [string]: any }?,
+	-- the planets whose content the world allows, by name; every planet's if nil
+	planets: { string }?,
+	-- the same seed, options and intents give the same game
+	seed: number?,
+}
+
+export type Event =
+	{ type: "wave", tick: number, wave: number }
+	| { type: "teamOut", tick: number, team: string }
+	| { type: "roundOver", tick: number, wave: number, winner: string, placements: { { string } } }
+
+export type Status = {
+	-- updates since the start
+	tick: number,
+	wave: number,
+	-- ticks until the next wave
+	waveCountdown: number,
+	enemies: number,
+	gameOver: boolean,
+	units: number,
+	buildings: number,
+	-- the teams with a core, by id
+	teams: { string },
+}
+
+export type World = typeof(setmetatable({} :: {}, World))
+
+type Game = {
+	host: Host.Host,
+	pending: { Event },
+	-- the teams that had a core when the world started or since, in the order they were seen
+	seen: { any },
+	-- those that lost their last one, each with the tick
+	out: { { team: any, tick: number } },
+	over: boolean,
+	drop: () -> (),
+}
+
+-- The game of each world that is open.
+local games: { [World]: Game } = {}
+
+-- The host the worlds run on, one after another.
+local idle: Host.Host? = nil
+
+local function fail(message: string): never
+	error(`World: {message}`, 0)
+end
+
+--#region options
+
+local function byName(kind: any, what: string, name: any): any
+	local found = if type(name) == "string" then Vars.content:getByName(kind, name) else nil
+	return found or fail(`no {what} "{name}"`)
+end
+
+local function teamOf(name: any): any
+	for _, team in Team.all do
+		if team.name == name then
+			return team
+		end
+	end
+	return fail(`no team "{name}"`)
+end
+
+local function whole(what: string, value: any, min: number, max: number): number
+	if type(value) ~= "number" or value % 1 ~= 0 or value < min or value > max then
+		fail(`{what} is a whole number from {min} to {max}, not {value}`)
+	end
+	return value
+end
+
+local function known(what: string, options: any, keys: { [string]: boolean })
+	if type(options) ~= "table" then
+		fail(`{what} is a table`)
+	end
+	local unknown: { string } = {}
+	for key in options do
+		if not keys[key] then
+			table.insert(unknown, tostring(key))
+		end
+	end
+	if #unknown > 0 then
+		table.sort(unknown)
+		fail(`{what} has no "{unknown[1]}"`)
+	end
+end
+
+local OPTIONS = { map = true, mode = true, rules = true, planets = true, seed = true }
+local MAP = { width = true, height = true, floor = true, ground = true, blocks = true }
+local PLACED = { block = true, x = true, y = true, rotation = true, team = true }
+local GROUND = { x = true, y = true, x2 = true, y2 = true, floor = true, overlay = true }
+
+local function setRules(rules: any, values: { [string]: any })
+	-- In order of their names, so that of two mistakes it is always the same one that is told.
+	local names: { string } = {}
+	for name in values do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	for _, name in names do
+		local value, was = values[name], rules[name]
+		if name == "defaultTeam" or name == "waveTeam" then
+			rules[name] = teamOf(value)
+		elseif name == "loadout" then
+			if type(value) ~= "table" then
+				fail("the rule loadout is a table of amounts by item")
+			end
+			rules.loadout:clear()
+			local ItemStack = (require :: any)("../core/type/ItemStack")
+			-- In the items' own order. A name that isn't an item's is left over.
+			local left = table.clone(value)
+			for _, item in Vars.content:items() do
+				if left[item.name] ~= nil then
+					rules.loadout:add(
+						ItemStack.new(item, whole(`{item.name} in loadout`, left[item.name], 0, 2147483647))
+					)
+					left[item.name] = nil
+				end
+			end
+			for item in left do
+				fail(`no item "{item}"`)
+			end
+		elseif type(was) == "number" or type(was) == "boolean" or type(was) == "string" then
+			if type(value) ~= type(was) or value ~= value then
+				fail(`the rule {name} is a {type(was)}, not {value}`)
+			end
+			rules[name] = value
+		else
+			fail(`no rule "{name}" that can be set here`)
+		end
+	end
+end
+
+-- Bans what none of the planets has. Upstream's own switch for it is a rule too: the planet whose content the game
+-- shows, and the sun for all of them mixed.
+local function allowPlanets(rules: any, names: { string })
+	local Planets = (require :: any)("../core/content/Planets")
+	if #names == 0 then
+		fail("planets names one planet or more, or is nil for all")
+	end
+	local planets = {}
+	for i, name in names do
+		planets[i] = byName(ContentType.planet, "planet", name)
+	end
+	rules.planet = if #planets == 1 then planets[1] else Planets.sun
+	local function allowed(content: any): boolean
+		for _, planet in planets do
+			if content:isOnPlanet(planet) then
+				return true
+			end
+		end
+		return false
+	end
+	for _, block in Vars.content:blocks() do
+		if not allowed(block) then
+			rules.bannedBlocks:add(block)
+		end
+	end
+	for _, unit in Vars.content:units() do
+		if not allowed(unit) then
+			rules.bannedUnits:add(unit)
+		end
+	end
+	rules.hideBannedBlocks = true
+end
+
+local function put(tiles: any, placed: Placed)
+	known("a block of the map", placed, PLACED)
+	local block = byName(ContentType.block, "block", placed.block)
+	local x, y = whole("a block's x", placed.x, 0, tiles.width - 1), whole("a block's y", placed.y, 0, tiles.height - 1)
+	local tile = tiles:get(x, y)
+	if block:isFloor() or block:isOverlay() then
+		fail(`{block.name} is ground, not a block: give it to ground`)
+	end
+	-- Java lays a block over the map's edge without its missing tiles, and it can't work.
+	local offset = (block.size - 1) // 2
+	if
+		x - offset < 0
+		or y - offset < 0
+		or x - offset + block.size > tiles.width
+		or y - offset + block.size > tiles.height
+	then
+		fail(`{block.name} at {x},{y} sticks out of the map`)
+	end
+	tile:setBlock(block, teamOf(placed.team or "sharded"), whole("a rotation", placed.rotation or 0, 0, 3))
+end
+
+local function lay(tiles: any, ground: Ground)
+	known("the map's ground", ground, GROUND)
+	local x, y = whole("ground's x", ground.x, 0, tiles.width - 1), whole("ground's y", ground.y, 0, tiles.height - 1)
+	local x2 = whole("ground's x2", ground.x2 or x, x, tiles.width - 1)
+	local y2 = whole("ground's y2", ground.y2 or y, y, tiles.height - 1)
+	local floor = if ground.floor == nil then nil else byName(ContentType.block, "floor", ground.floor)
+	local overlay = if ground.overlay == nil then nil else byName(ContentType.block, "overlay", ground.overlay)
+	if floor ~= nil and (not floor:isFloor() or floor:isOverlay()) then
+		fail(`{floor.name} is no floor`)
+	elseif overlay ~= nil and not overlay:isOverlay() then
+		fail(`{overlay.name} is no overlay`)
+	end
+	for ty = y, y2 do
+		for tx = x, x2 do
+			local tile = tiles:get(tx, ty)
+			if floor ~= nil then
+				tile:setFloor(floor)
+			end
+			if overlay ~= nil then
+				tile:setOverlay(overlay)
+			end
+		end
+	end
+end
+
+--#endregion
+
+-- The names of the teams that have a core, by id.
+local function teamsWithCores(): { any }
+	local out = {}
+	for _, team in Team.all do
+		if (team :: any):core() ~= nil then
+			table.insert(out, team)
+		end
+	end
+	return out
+end
+
+local function push(world: Game, event: any)
+	table.insert(world.pending, table.freeze(event))
+end
+
+-- Notes the teams that got their first core, and those that lost their last.
+local function watchTeams(world: Game)
+	local now = Vars.state.updateId
+	for _, team in teamsWithCores() do
+		if table.find(world.seen, team) == nil then
+			table.insert(world.seen, team)
+		end
+		for i, gone in world.out do
+			if gone.team == team then
+				-- It built a core again.
+				table.remove(world.out, i)
+				break
+			end
+		end
+	end
+	for _, team in world.seen do
+		if (team :: any):core() == nil then
+			local known_ = false
+			for _, gone in world.out do
+				known_ = known_ or gone.team == team
+			end
+			if not known_ then
+				table.insert(world.out, { team = team, tick = now })
+				push(world, { type = "teamOut", tick = now, team = team.name })
+			end
+		end
+	end
+end
+
+-- The teams from first to last: the winner, those that still have a core, and those that lost theirs, the last to go
+-- first. Teams that can't be told apart share a place.
+local function placements(world: Game, winner: any): { { string } }
+	local places: { { string } } = { table.freeze({ winner.name }) }
+	local alive: { string } = {}
+	for _, team in teamsWithCores() do
+		if team ~= winner then
+			table.insert(alive, team.name)
+		end
+	end
+	if #alive > 0 then
+		table.insert(places, table.freeze(alive))
+	end
+	local i = #world.out
+	while i >= 1 do
+		local at = world.out[i].tick
+		local together: { string } = {}
+		while i >= 1 and world.out[i].tick == at do
+			if world.out[i].team ~= winner then
+				table.insert(together, 1, world.out[i].team.name)
+			end
+			i -= 1
+		end
+		if #together > 0 then
+			table.insert(places, table.freeze(together))
+		end
+	end
+	return table.freeze(places)
+end
+
+local function listen(world: Game)
+	Events.on(EventType.WaveEvent, function()
+		push(world, { type = "wave", tick = Vars.state.updateId, wave = Vars.state.wave })
+	end)
+	Events.on(EventType.GameOverEvent, function(e: any)
+		if world.over then
+			return
+		end
+		world.over = true
+		watchTeams(world)
+		push(world, {
+			type = "roundOver",
+			tick = Vars.state.updateId,
+			wave = Vars.state.wave,
+			winner = e.winner.name,
+			placements = placements(world, e.winner),
+		})
+	end)
+end
+
+local function start(world: Game, options: Options)
+	local host = world.host
+	host:reset(whole("the seed", options.seed or 1, 0, 4294967295))
+
+	local rules = Rules.new()
+	local mode = options.mode or "survival"
+	local preset = (Gamemode :: any)[mode]
+	if mode == "all" or preset == nil or preset.hidden then
+		fail(`no mode "{mode}"`)
+	end
+	preset:apply(rules)
+	setRules(rules, options.rules or {})
+	-- As Map.rules() does for a map that brings no waves.
+	rules.spawns = Vars.waves:get()
+	if options.planets ~= nil then
+		allowPlanets(rules, options.planets)
+	end
+	Vars.state.rules = rules
+
+	local map = options.map
+	known("map", map, MAP)
+	local width, height = whole("width", map.width, 1, MAX_SIZE), whole("height", map.height, 1, MAX_SIZE)
+	Vars.world:loadGenerator(width, height, function(tiles: any)
+		tiles:fill()
+		lay(tiles, { x = 0, y = 0, x2 = width - 1, y2 = height - 1, floor = map.floor or "stone" })
+		for _, ground in (map.ground or {}) :: { Ground } do
+			lay(tiles, ground)
+		end
+		for _, placed in (map.blocks or {}) :: { Placed } do
+			put(tiles, placed)
+		end
+	end)
+	world.drop = Events.collect(function()
+		listen(world)
+	end)
+	host.logic:play()
+	world.seen = teamsWithCores()
+end
+
+-- Makes a world and starts its game. Errors, saying what is wrong, when an option can't be.
+function World.create(options: Options): World
+	known("the options", options, OPTIONS)
+	local host: Host.Host
+	if idle ~= nil and not idle:isStale() then
+		host = idle
+		host:enter()
+	else
+		host = Host.launch()
+		idle = host
+	end
+	local running: Game = {
+		host = host,
+		pending = {},
+		seen = {},
+		out = {},
+		over = false,
+		drop = function() end,
+	}
+	local world: World = table.freeze(setmetatable({}, World))
+	games[world] = running
+	local ok, err = pcall(start :: any, running, options)
+	if not ok then
+		world:close()
+		error(err, 0)
+	end
+	return world
+end
+
+local function open(world: World): Game
+	return games[world] or error("World: this world is closed", 3)
+end
+
+-- Runs `ticks` updates (1 if nil), sixty of which are a second.
+function World.step(self: World, ticks: number?)
+	local running = open(self)
+	for _ = 1, whole("the number of ticks", ticks or 1, 0, 2147483647) do
+		running.host:frame()
+		watchTeams(running)
+	end
+end
+
+function World.status(self: World): Status
+	open(self)
+	local state = Vars.state
+	local teams: { string } = {}
+	for i, team in teamsWithCores() do
+		teams[i] = team.name
+	end
+	return table.freeze({
+		tick = state.updateId,
+		wave = state.wave,
+		waveCountdown = state.wavetime,
+		enemies = state.enemies,
+		gameOver = state.gameOver,
+		units = Groups.unit:size(),
+		buildings = Groups.build:size(),
+		teams = table.freeze(teams),
+	})
+end
+
+-- What has happened since the last call, in order.
+function World.events(self: World): { Event }
+	local running = open(self)
+	local events = running.pending
+	running.pending = {}
+	return table.freeze(events)
+end
+
+-- A hash of the game's whole state: the ground, every building and entity as a save writes them, the wave, the rules'
+-- timers and the random state. Two worlds with the same one are the same game, and stay so if they are stepped alike.
+function World.hash(self: World): string
+	open(self)
+	local state = Vars.state
+	local bytes = ByteArrayOutputStream.new(4096)
+	local out = Writes.new(DataOutputStream.new(bytes))
+	out:i(state.updateId)
+	out:d(state.tick)
+	out:i(state.wave)
+	out:f(state.wavetime)
+	out:i(state.enemies)
+	out:bool(state.gameOver)
+	for _, rand in { Mathf.rand, GlobalVars.rand } :: { any } do
+		out:l(rand.seed0hi, rand.seed0lo)
+		out:l(rand.seed1hi, rand.seed1lo)
+	end
+	for _, entry in state.rules.weather do
+		out:f(entry.cooldown)
+	end
+	local tiles = Vars.world.tiles
+	out:i(tiles.width)
+	out:i(tiles.height)
+	for _, tile in tiles do
+		out:s(tile:floorID())
+		out:s(tile:overlayID())
+		out:s(tile:blockID())
+		out:l(tile:getPackedData())
+		local build = tile.build
+		if build ~= nil and build.tile == tile then
+			build:writeAll(out)
+		end
+	end
+	for _, team in Team.all do
+		local data = state.teams:getOrNull(team)
+		if data ~= nil then
+			for _, plan in data.plans do
+				out:i(team.id)
+				out:i(plan.x)
+				out:i(plan.y)
+				out:i(plan.rotation)
+				out:i(plan.block.id)
+			end
+		end
+	end
+	-- Groups.all leaves units and bullets out. Effects only show, but draw from the random state above.
+	for _, group in { Groups.all, Groups.unit, Groups.bullet } do
+		out:i(group:size())
+		for _, entity in group do
+			-- A building was written with its tile.
+			if type(entity.tile) == "table" and entity.tile.build == entity then
+				continue
+			end
+			out:i(entity.id)
+			out:b(entity:classId())
+			if entity.x ~= nil then
+				out:f(entity.x)
+				out:f(entity.y)
+			end
+			if entity:serialize() then
+				entity:write(out)
+			elseif entity.vel ~= nil then
+				-- A bullet, which no save holds.
+				out:f(entity.vel.x)
+				out:f(entity.vel.y)
+				out:f(entity.damage or 0)
+				out:f(entity.time or 0)
+			end
+		end
+	end
+	return string.format("%08x-%x", CRC32.of(bytes:toByteArray()), bytes:size())
+end
+
+function World.isClosed(self: World): boolean
+	return games[self] == nil
+end
+
+-- Ends the world, and makes room for another.
+function World.close(self: World)
+	local running = games[self]
+	if running == nil then
+		return
+	end
+	games[self] = nil
+	running.drop()
+	if Host.current() == running.host then
+		running.host:leave()
+	end
+end
+
+table.freeze(World)
+
+return World

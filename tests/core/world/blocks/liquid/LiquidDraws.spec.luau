@@ -208,9 +208,7 @@ return keep({}, {
 	["a line of conduits crosses walls by the bridges Java's does"] = function()
 		withRenderer(function()
 			Vars.player = {
-				team = function(): any
-					return Team.sharded
-				end,
+				team = Team.sharded,
 			}
 			for n, case in java.lines do
 				setWorld()

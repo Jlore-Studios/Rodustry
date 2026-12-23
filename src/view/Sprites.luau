@@ -14,6 +14,7 @@ local TextureAtlas = require("../core/arc/graphics/g2d/TextureAtlas")
 local Sprites = {}
 
 local FILTERS = JavaEnum.values(Texture.TextureFilter)
+local PAGES: { [string]: string } = { ["@"] = "environment", ["$"] = "ui" }
 local WRAPS = JavaEnum.values(Texture.TextureWrap)
 
 -- What upstream's TextureAtlasData lists, with a page per sprite. SpriteData says how it is written.
@@ -26,10 +27,10 @@ function Sprites.data(): any
 		for i = 2, #fields do
 			n[i - 1] = tonumber(fields[i]) :: number
 		end
-		local environment = string.sub(fields[1], 1, 1) == "@"
-		local name, width, height = if environment then string.sub(fields[1], 2) else fields[1], n[1], n[2]
+		local pageName = PAGES[string.sub(fields[1], 1, 1)]
+		local name, width, height = if pageName ~= nil then string.sub(fields[1], 2) else fields[1], n[1], n[2]
 		local texture = Texture.new(name, width, height)
-		texture.page = if environment then "environment" else nil
+		texture.page = pageName
 		local page = {
 			width = width,
 			height = height,
