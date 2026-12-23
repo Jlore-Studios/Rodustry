@@ -1,13 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/MirrorFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but drawing the mirror line.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: module form.
 
--- Partial (port/status.json): draw (the guide line) needs the renderer and getDrawRect needs Arc's Scaling; both
--- error "not yet ported".
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Fill = require("../../arc/graphics/g2d/Fill")
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
+local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Pal = require("../../graphics/Pal")
+local Scaling = require("../../arc/util/Scaling")
+local Scl = require("../../arc/scene/ui/layout/Scl")
+local Tmp = require("../../arc/util/Tmp")
 local Vec2 = require("../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
@@ -31,6 +36,7 @@ function MirrorFilter.new(): any
 end
 
 local v1, v2, v3 = Vec2.new(), Vec2.new(), Vec2.new()
+local r1 = Tmp.r1
 
 function MirrorFilter.options(self: any): { any }
 	return {
@@ -75,12 +81,52 @@ function MirrorFilter.applyGenerateInput(self: any, input: any)
 	end
 end
 
-function MirrorFilter.draw(_self: any, _image: any)
-	error("MirrorFilter: not yet ported (rendering)", 2)
+function MirrorFilter.draw(self: any, image: any)
+	MirrorFilter.getDrawRect(image, r1)
+	if r1.width <= 0 or r1.height <= 0 then
+		return
+	end
+
+	local px = f32(r1.x + f32(Mathf.clamp(self.axisX, 0, 1) * r1.width))
+	local py = f32(r1.y + f32(Mathf.clamp(self.axisY, 0, 1) * r1.height))
+	local left, bottom = f32(r1.x - px), f32(r1.y - py)
+	local right, top = f32(f32(r1.x + r1.width) - px), f32(f32(r1.y + r1.height) - py)
+
+	local a, b = Tmp.v1, Tmp.v2
+	a:trns(self.angle - 90, 99999)
+	self:clipHalfLine(a, left, bottom, right, top)
+	b:set(a):scl(-1) --opposite of v1
+	self:clipHalfLine(b, left, bottom, right, top)
+
+	local cx, cy = f32(px + image.x), f32(py + image.y)
+	a:add(cx, cy)
+	b:add(cx, cy)
+
+	Lines.stroke(Scl.scl(8), Pal.darkerGray)
+	Lines.line(a.x, a.y, b.x, b.y)
+	Lines.stroke(Scl.scl(3), Pal.accent)
+	Lines.line(a.x, a.y, b.x, b.y)
+
+	Draw.color(Pal.accent)
+	Fill.circle(cx, cy, Scl.scl(6))
+	Draw.color(Pal.darkerGray)
+	Fill.circle(cx, cy, Scl.scl(4))
+	Draw.reset()
 end
 
-function MirrorFilter.getDrawRect(_image: any, _out: any)
-	error("MirrorFilter: not yet ported (Scaling)", 2)
+function MirrorFilter.getDrawRect(image: any, out: any)
+	local drawable = if image ~= nil then image:getDrawable() else nil
+	if drawable == nil or out == nil then
+		if out ~= nil then
+			out:set(0, 0, 0, 0)
+		end
+		return
+	end
+
+	local width, height = image:getWidth(), image:getHeight()
+	local size = Scaling.fit:apply(drawable:getMinWidth(), drawable:getMinHeight(), width, height)
+	--account for fit scaling so handles stay on the actual map area
+	out:set(f32(f32(width - size.x) / 2), f32(f32(height - size.y) / 2), size.x, size.y)
 end
 
 function MirrorFilter.coord(_self: any, axis: number, size: number): number

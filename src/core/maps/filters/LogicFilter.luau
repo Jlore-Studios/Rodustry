@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/LogicFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: the fields, options and flags; running a script needs LExecutor.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the code option's button.
 
--- Partial (port/status.json): apply needs LExecutor.runLogicScript and Vars.logicVars, which the logic processors
--- bring, and the code option's button needs the UI. Both error "not yet ported".
+-- Partial (port/status.json): the code option's button needs the UI, and errors "not yet ported".
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
+local Vars = require("../../Vars")
 
 local LogicFilter = setmetatable({}, GenerateFilter)
 LogicFilter.__index = LogicFilter
@@ -47,10 +47,12 @@ function LogicFilter.options(self: any): { any }
 	}
 end
 
-function LogicFilter.apply(_self: any, _tiles: any, _input: any)
-	-- Vars.logicVars.update(), which updates the map width and height variables, then LExecutor.runLogicScript(code,
-	-- maxInstructionsExecution, loop).
-	error("LogicFilter: not yet ported (LExecutor)", 2)
+function LogicFilter.apply(self: any, _tiles: any, _input: any)
+	-- this updates map width/height global variables
+	Vars.logicVars:update()
+
+	local LExecutor = (require :: any)("../../logic/LExecutor")
+	LExecutor.runLogicScript(self.code, LogicFilter.maxInstructionsExecution, self.loop)
 end
 
 -- Iconc.blockMicroProcessor.
