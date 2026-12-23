@@ -143,17 +143,17 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 ## Next
 
 1. Deltas inside the snapshots' buffers, once measured: what a snapshot costs per player, and what a delta would save.
-2. Saves and maps: a world from Mindustry's files and back (`SaveIO`, `MapIO`), with `requestAssets` and `requestWorld` for
-   maps that bring files of their own. The bytes have a player's client load them: `NetworkIO.writeWorld`.
-3. The presets (`src/core/modes/HexPvp`, `TowerDefense`), schematics, appearance, `clientPlanSnapshot`, `menuBuilderChoose`.
+2. The presets (`src/core/modes/HexPvp`, `TowerDefense`), schematics, appearance, `clientPlanSnapshot`, `menuBuilderChoose`.
 
-`bench/` is the bullets lane's now, and `roblox/server` and `roblox/shared` the payloads lane's.
+Other lanes have, by the coordinator's word: `bench/` and the Roblox server (`roblox/server`, `roblox/shared`), bullets;
+saving and loading a world, and maps from Mindustry's files, in `src/api`, production. A map that brings files of its own
+needs two more intents, `requestAssets` and `requestWorld`: `world:join` sends such a client the list of them first.
 
 ## Needs
 
 - `ui`: `Outbox` passes on `connectConfirm`, and `requestBlockSnapshot` with its `pos` as `{ x, y }`. `HostNet.receive` is given
   `PacketCodec.read(data, true)`, and shows an error of `handleClientReceived` as `ArcNetProvider` does.
-- `payloads`: `roblox/server` joins its players with `client = true` and sends `world:packets(id)` after each `step`.
+- `bullets`: `roblox/server` joins its players with `client = true` and sends `world:packets(id)` after each `step`.
 
 ## Open problems
 
