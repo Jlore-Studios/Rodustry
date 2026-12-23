@@ -290,15 +290,24 @@ return {
 		ability:update(nil)
 		assert.equal(ability.timer, 30)
 		local unit = { team = Team.sharded, x = 8, y = 16, rotation = 90 }
-		assert.errors(function()
-			ability:update(unit)
-			ability:update(unit)
-		end, "not yet ported (Damage.applySuppression)")
+		local suppressed = 0
+		local damage = Needs.Damage
+		Needs.Damage = {
+			applySuppression = function(team: any)
+				assert.equal(team, Team.sharded)
+				suppressed += 1
+			end,
+		}
+		ability:update(unit)
+		ability:update(unit)
+		Needs.Damage = damage
 		Time.delta = delta
+		assert.equal(suppressed, 1)
 	end,
 
 	["what other lanes own isn't ported"] = function()
 		build()
+		local world = Vars.world
 		Vars.world = World.new()
 		Vars.world:resize(4, 4)
 		for i = 0, 15 do
@@ -338,13 +347,6 @@ return {
 		bullet.shootEffect = lightning.shootEffect
 		bullet.bullet = BulletType.new(1, 1)
 		local cases: { { any } } = {
-			{ EnergyFieldAbility.new(), "Units.nearby" },
-			{ RepairFieldAbility.new(), "Units.nearby" },
-			{ ShieldRegenFieldAbility.new(), "Units.nearby" },
-			{ StatusFieldAbility.new({}, 1, 1, 1), "Units.nearby" },
-			{ arc, "Units.nearbyEnemies" },
-			{ UnitSpawnAbility.new({}, 1, 0, 0), "Units.canCreate" },
-			{ LiquidRegenAbility.new(), "Puddles.get" },
 			{ lightning, "Lightning.create" },
 			{ bullet, "entities (M9)" },
 		}
@@ -355,14 +357,9 @@ return {
 		end
 		Time.delta = delta
 		assert.errors(function()
-			LiquidExplodeAbility.new():death(unit)
-		end, "not yet ported (Puddles.deposit)")
-		assert.errors(function()
 			SpawnDeathAbility.new(Vars.content:unit("dagger"), 1, 1):death(unit)
-		end, "not yet ported (units (M9))")
-		assert.errors(function()
-			Needs.Call.unitSafeDeath(unit)
-		end, "not yet ported (Call.unitSafeDeath)")
+		end, "not yet ported (EntityMapping)")
+		Vars.world = world
 		assert.errors(function()
 			ShieldArcAbility.new():draw(nil)
 		end, "not yet ported (rendering)")
