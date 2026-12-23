@@ -5,24 +5,27 @@
 -- its info written to the rules and read back, then a team's collapse (timeDestroy or destroyToDerelict): what turns
 -- derelict, what is planned, which floors change, and when each building and unit falls.
 --
--- A unit here is a stand-in with what Teams and SectorInfo read, until units spawn (M9). Java's unit cap kills some
--- units before the collapse, so those are dead here from then on. Explosions do no damage in Java's run, and Logic
--- plans nothing (no ghost blocks), so that all of it is Teams' doing; here a building leaves none, since Building.onDestroyed isn't ported yet.
+-- The unit cap kills some units before the collapse. Explosions do no damage and there are no ghost blocks, in Java's run
+-- as here, so that all of what falls or is planned is Teams' doing.
 local assert = require("../../assert")
 local calls = require("../../calls")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
-local Building: any = require("../../../src/core/entities/Building")
+local Blocks = require("../../../src/core/content/Blocks") :: any
+local BuildPayload = require("../../../src/core/world/blocks/payloads/BuildPayload") :: any
+local Core = require("../../../src/core/arc/Core") :: any
 local GameState = require("../../../src/core/core/GameState") :: any
 local Groups = require("../../../src/core/gen/Groups") :: any
 local ItemSeq = require("../../../src/core/type/ItemSeq") :: any
 local Mathf = require("../../../src/core/arc/math/Mathf")
+local MockSettings = require("../../../src/core/arc/mock/MockSettings")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
 local Rules = require("../../../src/core/game/Rules")
 local Sector = require("../../../src/core/type/Sector") :: any
 local SectorInfo = require("../../../src/core/game/SectorInfo") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
+local StatusEffects = require("../../../src/core/content/StatusEffects") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Teams = require("../../../src/core/game/Teams") :: any
 local Time = require("../../../src/core/arc/util/Time") :: any
@@ -42,43 +45,28 @@ local function unitType(id: number): any
 	return Vars.content:units():get(id)
 end
 
--- A stand-in unit. Its payloads, if any, are { type, a dagger inside or -1 }, or { -1, -1 } for a building.
-local function unitOf(case: { any }, dagger: (number) -> any): any
-	local unit: any = {
-		type = unitType(case[1]),
-		team = Team.get(case[2]),
-		x = float(case[3]),
-		y = float(case[4]),
-		hitSize = float(case[5]),
-		boss = case[6],
-		dead = false,
-	}
-	function unit.isBoss(self: any): boolean
-		return self.boss
+-- A unit as Java's run made it. Its payloads, if any, are { type, a dagger inside or -1 }, or { -1, -1 } for a router.
+local function unitOf(case: { any }, where: string): any
+	local team = Team.get(case[2])
+	local unit = unitType(case[1]):create(team)
+	unit:set(float(case[3]), float(case[4]))
+	if case[6] then
+		unit:apply(StatusEffects.boss, 99999)
 	end
-	function unit.kill(self: any)
-		self.dead = true
-	end
-	function unit.hitbox(self: any, rect: any)
-		rect:setCentered(self.x, self.y, self.hitSize, self.hitSize)
-	end
-	unit.payloads = Seq.new()
-	unit.components = { PayloadComp = #case[7] > 0 }
+	assert.equal({ unit.x, unit.y, unit.hitSize }, { float(case[3]), float(case[4]), float(case[5]) }, where)
+	assert.equal(unit:isBoss(), case[6], where)
 	for _, cargo in case[7] do
 		if cargo[1] == -1 then
-			unit.payloads:add({})
+			unit:addPayload(BuildPayload.new(Blocks.router, team))
 		else
-			local carried = dagger(cargo[1])
-			carried.team = unit.team
+			local carried = unitType(cargo[1]):create(team)
 			if cargo[2] ~= -1 then
-				carried.components = { PayloadComp = true }
-				local inner = dagger(cargo[2])
-				inner.team = unit.team
-				carried.payloads = Seq.with(UnitPayload.new(inner))
+				carried:addPayload(UnitPayload.new(unitType(cargo[2]):create(team)))
 			end
-			unit.payloads:add(UnitPayload.new(carried))
+			unit:addPayload(UnitPayload.new(carried))
 		end
 	end
+	unit:add()
 	return unit
 end
 
@@ -301,9 +289,13 @@ end
 local function collapse(c: number, case: any, units: { any }, where: string)
 	Time.clear()
 	Mathf.rand:setSeed(c)
-	for _, index in case.dead do
-		units[index + 1].dead = true
+	local dead = {}
+	for i, unit in units do
+		if unit.dead then
+			table.insert(dead, i - 1)
+		end
 	end
+	assert.equal(dead, case.dead, `{where}: over the unit cap`)
 	local data = Team.get(case.team):data()
 	if case.all then
 		data:destroyToDerelict()
@@ -359,6 +351,9 @@ local function run(c: number)
 	local case = vectors[c + 1]
 	local where = `case {c}`
 	Vars.headless = true
+	Core.settings = MockSettings.new()
+	-- What dies over the unit cap is destroyed next frame, which never comes: Java's run was all in one.
+	Core.app = { post = function() end }
 	Vars.init()
 	if content == nil then
 		Vars.content:createBaseContent()
@@ -369,8 +364,7 @@ local function run(c: number)
 	Vars.initWorld()
 	Groups.clear()
 	Time.clear()
-	local delta, group, onDestroyed = Time.delta, Groups.unit, Building.onDestroyed
-	Building.onDestroyed = function() end
+	local delta = Time.delta
 	Time.delta = 1
 	local now = Time.getInternalTime()
 	Time.setInternalTime(c * 100)
@@ -388,27 +382,26 @@ local function run(c: number)
 	rules.sector = sector
 	rules.waves = c % 3 == 0
 	rules.attackMode = c % 5 == 1
-
-	Vars.world:loadGenerator(60, 26, function(tiles: any)
-		tiles:fill()
-		local i = 0
-		for _, tile in tiles do
-			i += 1
-			tile:setFloor(block(case.floors[i]))
-		end
-	end)
-	for _, placed in case.placed do
-		Vars.world:tile(placed[2], placed[3]):setBlock(block(placed[1]), Team.get(placed[4]), placed[5])
-	end
-	local units = {}
-	for i, made in case.units do
-		units[i] = unitOf(made, function(id: number): any
-			return { type = unitType(id), dead = false }
-		end)
-	end
-	Groups.unit = Seq.with(table.unpack(units))
+	rules.damageExplosions = false
+	rules.ghostBlocks = false
 
 	local ok, err = pcall(function()
+		Vars.world:loadGenerator(60, 26, function(tiles: any)
+			tiles:fill()
+			local i = 0
+			for _, tile in tiles do
+				i += 1
+				tile:setFloor(block(case.floors[i]))
+			end
+		end)
+		for _, placed in case.placed do
+			Vars.world:tile(placed[2], placed[3]):setBlock(block(placed[1]), Team.get(placed[4]), placed[5])
+		end
+		local units = {}
+		for i, made in case.units do
+			units[i] = unitOf(made, `{where}, unit {i - 1}`)
+		end
+
 		Vars.state.teams:updateTeamStats()
 		checkStats(units, case.stats, where)
 		-- again: it starts over
@@ -418,7 +411,7 @@ local function run(c: number)
 		writeAndPrepare(c, case, sector, info, where)
 		collapse(c, case, units, where)
 	end)
-	Groups.unit, Building.onDestroyed = group, onDestroyed
+	Groups.clear()
 	Time.delta = delta
 	sector.info = SectorInfo.new()
 	Time.clear()
@@ -468,4 +461,4 @@ tests["a payload unit dies with its building"] = function()
 	assert.truthy(held ~= nil)
 end
 
-return keep({ Vars, Time }, tests)
+return keep({ Core, Vars, Time }, tests)

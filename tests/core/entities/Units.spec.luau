@@ -6,22 +6,20 @@
 local assert = require("../../assert")
 local keep = require("../../keep")
 local bullets = require("../../bullets")
+local BulletType: any = require("../../../src/core/entities/bullet/BulletType")
+local Call = require("../../../src/core/gen/Call")
 local Core = require("../../../src/core/arc/Core")
 local Fx = require("../../../src/core/content/Fx")
 local Groups = require("../../../src/core/gen/Groups")
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Team = require("../../../src/core/game/Team")
+local Net: any = require("../../../src/core/net/Net")
 local Units = require("../../../src/core/entities/Units")
 local UnitSorts = require("../../../src/core/entities/UnitSorts")
 local Vars = require("../../../src/core/Vars")
 local Vec2: any = require("../../../src/core/arc/math/geom/Vec2")
 
 local bit = bullets.bit
-
-local function fails(run: () -> (), what: string)
-	local ok, err = pcall(run)
-	assert.truthy(not ok and string.find(tostring(err), what, 1, true) ~= nil, tostring(err))
-end
 
 return keep({}, {
 	["the unit cap is Java's"] = bullets.headless(function()
@@ -146,10 +144,6 @@ return keep({}, {
 		local pred = function(): boolean
 			return true
 		end
-		fails(function()
-			Units.findEnemyTile(Team.crux, 1, 2, 3, pred)
-		end, "not yet ported (the block indexer)")
-
 		local asked: { any } = {}
 		local function answer(name: string): any
 			return function(_: any, ...: any): any
@@ -274,8 +268,66 @@ return keep({}, {
 		end
 		Core.app = app
 		-- a local game sends nothing
+		local sent: { any } = {}
+		local net, unitSpawn = Vars.net, (Call :: any).unitSpawn;
+		(Call :: any).unitSpawn = function(container: any)
+			table.insert(sent, container.unit)
+		end
 		Units.notifyUnitSpawn(b)
+		assert.equal(#sent, 0)
+		-- a server sends the unit
+		Vars.net = {
+			server = function(): boolean
+				return true
+			end,
+		} :: any
+		local ok, err = pcall(Units.notifyUnitSpawn, b)
+		Vars.net, (Call :: any).unitSpawn = net, unitSpawn
+		assert.truthy(ok, err)
+		assert.truthy(#sent == 1 and rawequal(sent[1], b))
 		assert.equal(Units.UnitSyncContainer.new(b).unit, b)
+	end),
+
+	["a server tells of units that spawn and of bullets, and a local game sends nothing"] = bullets.headless(function()
+		bullets.emptyWorld(3, 3)
+		Vars.state.rules.disableUnitCap = true -- adding a unit over the cap kills it
+		local sent: { any } = {}
+		local provider: any = setmetatable({}, Net.NetProvider)
+		function provider.sendAllServer(_: any, packet: any, _reliable: boolean)
+			table.insert(sent, packet)
+		end
+		local was = Vars.net
+		local unit, type_ = {}, BulletType.new(1, 5)
+		-- a bullet that is a unit, and one that leaves a unit behind
+		local launches, leaves = BulletType.new(1, 5), BulletType.new(1, 5)
+		launches.spawnUnit, leaves.despawnUnit = Vars.content:unit("flare"), Vars.content:unit("dagger")
+		local ok, err = pcall(function()
+			for _, serves in { false, true } do
+				Vars.net = Net.new(provider)
+				Vars.net.serverField = serves
+				Vars.net.activeField = serves
+				Units.notifyUnitSpawn(unit)
+				type_:createNet(Team.crux, 8, 9, 10, 11, 1, 1)
+				launches:create(nil, Team.crux, 8, 9, 0)
+				leaves:createUnits(Groups.bullet:index(0), 8, 9)
+			end
+		end)
+		Vars.net = was
+		assert.truthy(ok, tostring(err))
+		-- each made its bullet here
+		assert.equal(Groups.bullet:size(), 2)
+		local calls = {}
+		for i, packet in sent do
+			calls[i] = packet.call
+		end
+		assert.equal(calls, { "unitSpawn", "createBullet", "unitSpawn", "unitSpawn" })
+		assert.equal(
+			{ sent[3].container.unit.type.name, sent[4].container.unit.type.name, Groups.unit:size() } :: { any },
+			{ "flare", "dagger", 4 } :: { any }
+		)
+		assert.truthy(rawequal(sent[1].container.unit, unit))
+		assert.truthy(rawequal(sent[2].type, type_))
+		assert.equal({ sent[2].x, sent[2].y, sent[2].angle, sent[2].damage }, { 8, 9, 10, 11 })
 	end),
 
 	["a unit that goes shows it"] = bullets.headless(function()

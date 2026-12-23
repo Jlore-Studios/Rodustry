@@ -887,17 +887,23 @@ Tile.dst = Position.dst
 Tile.within = Position.within
 
 function Tile.toString(self: Tile): string
+	local build = "null"
+	if self.build ~= nil then
+		local Class = (require :: any)("../java/Class")
+		local class = Class.of(self.build)
+		build = if class == nil then "Building" else class:getSimpleName()
+	end
 	return self.floorField.name
 		.. ":"
 		.. self.blockField.name
 		.. ":"
-		.. tostring(self.overlayField)
+		.. self.overlayField.name
 		.. "["
 		.. self.x
 		.. ","
 		.. self.y
 		.. "] entity="
-		.. (self.build == nil and "null" or tostring(self.build))
+		.. build
 		.. ":"
 		.. self:team().name
 end

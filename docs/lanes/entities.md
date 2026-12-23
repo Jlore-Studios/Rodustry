@@ -35,20 +35,33 @@ See [LANES.md](../LANES.md) and [ENTITY_COMPONENTS.md](../ENTITY_COMPONENTS.md),
     them.
   - `RODUSTRY_ONLY=io` makes `VectorsEntities.java` write only that run (or `units`, `moments`, ...).
 
+- **Slice 6, `lane/entities-06-player`:** PlayerComp, DecalComp, LaunchCoreComp and WorldLabelComp and their classes, so
+  every id and name in `EntityMapping` makes its class. With them, `CoreBlock.playerSpawn` and `onControlSelect`,
+  `Effect.decal`'s Decal and a wreck's pieces. Text over players and labels errors ("Fonts").
+  - `unitruns.players()` holds players to Java: four of them and their connections for 1,500 ticks, taking and leaving
+    units, spawning at cores, sending snapshots, pinging, typing and showing plans. `draws()` and `marks()` hold decals and
+    launching cores (`tests/core/entities/PlayerRuns.spec.luau`). `Administration.spec` runs on a real Player too.
+  - `NetServer.spec` keeps `tests/players.luau`'s stand-in: a real Player is among the entities a server syncs, and that
+    spec counts which it sends.
+
+- **Slice 7, `lane/entities-07-gaps`:** `unitruns.gaps()`, over Java's `gaps()`: what faults put in the unit comps on
+  purpose showed no run reached. With it, `BulletType.create`'s bullet that is a unit (the bullets lane's file; only units
+  were missing), which the parity worlds `ai-follow` and `turret-scathe` needed, and `Units.notifyUnitSpawn` on a server.
+
 ## Next
 
-1. PlayerComp, DecalComp, WorldLabelComp, LaunchCoreComp and their classes. `EntityMapping` errors for them.
-   `EntityMapping.spec`'s `MISSING` lists them. Their saves join `io()` (`SKIPPED` there), and so does a snapshot of the
-   player's own unit (`syncLocal`).
-2. What the mutation check of the unit comps showed isn't covered: a miner that offloads at once (it needs a player), a
-   tank crushing fragile blocks, a legged unit's explosion size, a carried unit put down beside a wall, `shootOnDeath`
-   weapons that have fired, a carrier's limit for a payload in `canPickupPayload`.
-3. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
+1. More runs: units with their own AI, and with weapons that shoot, now that `Bullet` is in. Units in segments
    have no run: only `UnitTypeVectors.spec` uses `SegmentComp`. No class upstream has WaterCrawl, UnderwaterMove or
    UnitTether, so nothing drives those comps.
+2. Text over players and in labels (`PlayerComp.drawName`, `WorldLabelComp.drawAt`), once `Fonts` is ported.
 
 Things to know:
 
+- **`player.unit` and `player.team` are fields**, with `player:setUnit(unit)` and `player:setTeam(team)`. There is no
+  `player:unit()`: `EntityComps.spec` looks for one in `src` and `roblox`. Give a spec's stand-in player fields too.
+- Upstream's `PhysicsProcess.reset()` keeps `pendingAdds`, so a unit that one Java run adds and never updates pushes the
+  units of the next run. `seedPhysics` in `VectorsEntities.java` empties it. If a run differs alone and with the
+  others, look for state like this.
 - The generated update order for units is velocity first, then comps by name. `data/entities/classes.json` has it for
   every class.
 - A class makes its fields in name order. This shows where two draw random numbers: a crawl unit draws `crawlTime`
