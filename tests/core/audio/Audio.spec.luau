@@ -11,6 +11,7 @@ local EventType = require("../../../src/core/game/EventType")
 local fs = require("@lune/fs")
 local GameState = require("../../../src/core/core/GameState")
 local json = require("../../../tools/json")
+local keep = require("../../keep")
 local Mathf = require("../../../src/core/arc/math/Mathf")
 local MockApplication = require("../../../src/core/arc/mock/MockApplication")
 local MockSettings = require("../../../src/core/arc/mock/MockSettings")
@@ -339,7 +340,7 @@ local function bool(text: string): boolean
 	return text == "true"
 end
 
-return {
+return keep({}, {
 	["each sound has upstream's id, and each file's name its music"] = function()
 		local ids: { string } = {}
 		for _, field in fields(Sounds) do
@@ -687,4 +688,4 @@ return {
 			assert.equal(frames(60), 0, "paused")
 		end)
 	end,
-}
+})

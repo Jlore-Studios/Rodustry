@@ -1,9 +1,10 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- The port's globals that specs of one process share: the fields of Vars and Core, Events' listeners, the length of a
--- frame (Time.delta, and the provider updateGlobal() takes it from), the date (Time.setMillis), the entities in Groups, and the statics of other
--- modules that have leaked from one spec into another (STATICS: add the next one there). The runner (tests/run.luau) compares them before
--- and after each spec, and tests/keep.luau puts them back after a test.
+-- frame (Time.delta, and the provider updateGlobal() takes it from), the date (Time.setMillis), the entities in Groups,
+-- the sounds, music, fonts, icons and styles that are loaded (LOADED), the identity hashes (Obj.resetIdentities), and the
+-- statics of other modules that have leaked from one spec into another (STATICS: add the next one there). The runner
+-- (tests/run.luau) compares them before and after each spec, and tests/keep.luau puts them back after a test.
 --
 -- Two things may stay behind. They are not a spec's own:
 -- - The fields Vars.init() makes (MADE_BY_INIT), and the listeners it adds. A spec that needs them calls it.
@@ -76,19 +77,34 @@ end
 
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
+local Fonts = require("../src/core/ui/Fonts")
 local GroupDefs = require("../src/core/entities/GroupDefs")
 local Groups = require("../src/core/gen/Groups")
+local Icon = require("../src/core/gen/Icon")
+local Musics = require("../src/core/gen/Musics")
+local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Sounds = require("../src/core/gen/Sounds")
+local Styles = require("../src/core/ui/Styles")
+local Team = require("../src/core/game/Team")
+local Tex = require("../src/core/gen/Tex")
 local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
 
+-- One of the maps of what is loaded: the map, its fields, and its arrays of keys and values.
+type MapState = { name: string, map: any, fields: { [string]: any }, keys: { any }, values: { any } }
+
 export type Snapshot = {
 	fields: { [string]: { [string]: any } },
+	maps: { MapState },
 	entries: { Entry },
 	delta: number,
 	provider: () -> number,
 	date: number,
+	-- Obj's identity hashes, and the last one given
+	identities: any,
+	identity: number,
 	statics: { any },
 	-- how many entities each group holds
 	groups: { [string]: number },
@@ -96,7 +112,12 @@ export type Snapshot = {
 
 local globals = {}
 
-local MODULES: { [string]: any } = { Core = Core, Vars = Vars }
+-- What a game with sound and a screen loads into these stays for the next spec, as if it had loaded them. Their fields
+-- are watched as Core's and Vars' are, and the maps they keep by what is in them.
+local LOADED: { [string]: any } =
+	{ Fonts = Fonts, Icon = Icon, Musics = Musics, Sounds = Sounds, Styles = Styles, Tex = Tex }
+local MODULES: { [string]: any } = table.clone(LOADED)
+MODULES.Core, MODULES.Vars = Core, Vars
 
 globals.MADE_BY_INIT = {
 	"assetCache",
@@ -122,6 +143,11 @@ local STATICS: { { name: string, module: any, field: string } } = {
 	{ name = "PowerNode.returnInt", module = PowerNode, field = "returnInt" },
 	{ name = "PathClock.maxSteps", module = PathClock, field = "maxSteps" },
 }
+
+-- The icon by which text shows a team, which Fonts gives it with the others.
+for _, team in Team.baseTeams do
+	table.insert(STATICS, { name = `Team.{team.name}.emoji`, module = team, field = "emoji" })
+end
 
 local mayChange: { [string]: boolean } = {}
 for _, field in globals.MADE_BY_INIT do
@@ -169,6 +195,53 @@ local function groupSizes(): { [string]: number }
 	return sizes
 end
 
+local function mapStates(): { MapState }
+	local states: { MapState } = {}
+	local function add(name: string, map: any)
+		table.insert(states, {
+			name = name,
+			map = map,
+			fields = table.clone(map),
+			keys = table.clone(map.keyTable),
+			values = table.clone(map.valueTable),
+		})
+	end
+	add("Icon.icons", Icon.icons)
+	for name, map in Fonts.maps() do
+		add(`Fonts' {name}`, map)
+	end
+	for name, map in Sounds.maps() do
+		add(`Sounds' {name}`, map)
+	end
+	return states
+end
+
+-- Whether a map holds other entries than it did. Where in its table each is doesn't matter: nothing iterates these.
+local function mapChanged(state: MapState): boolean
+	local map = state.map
+	if map.size ~= state.fields.size or map.zeroValue ~= state.fields.zeroValue then
+		return true
+	end
+	local keys, values = map.keyTable, map.valueTable
+	local moved: { [any]: any } = {}
+	for i, key in next, state.keys do
+		if keys[i] ~= key or values[i] ~= state.values[i] then
+			moved[key] = state.values[i]
+		end
+	end
+	if next(moved) == nil then
+		return false
+	end
+	-- 0 is an IntMap's empty key.
+	for i, key in next, keys do
+		if key ~= 0 and moved[key] ~= nil and values[i] == moved[key] then
+			moved[key] = nil
+		end
+	end
+	moved[0] = nil
+	return next(moved) ~= nil
+end
+
 function globals.snapshot(): Snapshot
 	local fields = {}
 	for name, module in MODULES do
@@ -178,12 +251,16 @@ function globals.snapshot(): Snapshot
 	for i, static in STATICS do
 		statics[i] = static.module[static.field]
 	end
+	local identities, identity = Obj.identityState()
 	return {
 		fields = fields,
+		maps = mapStates(),
 		entries = table.clone(entries),
 		delta = Time.delta,
 		provider = provider,
 		date = dateMoved,
+		identities = identities,
+		identity = identity,
 		statics = statics,
 		groups = groupSizes(),
 	}
@@ -230,6 +307,16 @@ function globals.changes(before: Snapshot): { string }
 		table.insert(out, `Time's date is moved by {dateMoved - before.date} ms (Time.setMillis)`)
 	end
 
+	if not rawequal((Obj.identityState()), before.identities) then
+		table.insert(out, "identity hashes have started from 1 again (Obj.resetIdentities)")
+	end
+
+	for _, state in before.maps do
+		if mapChanged(state) then
+			table.insert(out, `{state.name} holds {state.map.size}, and held {state.fields.size}`)
+		end
+	end
+
 	for i, static in STATICS do
 		local value = static.module[static.field]
 		if value ~= before.statics[i] then
@@ -268,13 +355,39 @@ function globals.changes(before: Snapshot): { string }
 	return out
 end
 
+local function putFields(name: string, module: any, was: { [string]: any })
+	for field in table.clone(module) do
+		if was[field] == nil and not mayChange[`{name}.{field}`] then
+			module[field] = nil
+		end
+	end
+	for field, value in was do
+		if not mayChange[`{name}.{field}`] then
+			module[field] = value
+		end
+	end
+end
+
 -- Puts back what a spec has no other way to: the listeners, in their order, with those that stay after them, the length
--- of a frame, the date and the statics. The groups are emptied if one holds more than it did.
+-- of a frame, the date, what is loaded and the statics. The groups are emptied if one holds more than it did.
 function globals.restoreHidden(before: Snapshot)
 	setDeltaProvider(before.provider)
 	Time.delta = before.delta
 	if dateMoved ~= before.date then
 		setMillis(Time.millis() + before.date - dateMoved)
+	end
+	Obj.restoreIdentities(before.identities, before.identity)
+	for name, module in LOADED do
+		putFields(name, module, before.fields[name])
+	end
+	for _, state in before.maps do
+		if mapChanged(state) then
+			-- next, since a map iterates by its entries.
+			for field, value in next, state.fields do
+				state.map[field] = value
+			end
+			state.map.keyTable, state.map.valueTable = table.clone(state.keys), table.clone(state.values)
+		end
 	end
 	for i, static in STATICS do
 		static.module[static.field] = before.statics[i]
@@ -306,17 +419,7 @@ end
 -- Puts back everything changes() names.
 function globals.restore(before: Snapshot)
 	for name, module in MODULES do
-		local was = before.fields[name]
-		for field in table.clone(module) do
-			if was[field] == nil and not mayChange[`{name}.{field}`] then
-				module[field] = nil
-			end
-		end
-		for field, value in was do
-			if not mayChange[`{name}.{field}`] then
-				module[field] = value
-			end
-		end
+		putFields(name, module, before.fields[name])
 	end
 	globals.restoreHidden(before)
 end

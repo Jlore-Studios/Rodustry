@@ -4,9 +4,16 @@
 local Core = require("../src/core/arc/Core")
 local EventType = require("../src/core/game/EventType")
 local Events = require("../src/core/arc/Events")
+local Fonts = require("../src/core/ui/Fonts") :: any
 local Groups = require("../src/core/gen/Groups")
+local Icon = require("../src/core/gen/Icon")
+local Musics = require("../src/core/gen/Musics")
+local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
 local PowerNode = require("../src/core/world/blocks/power/PowerNode")
+local Sound = require("../src/core/arc/audio/Sound")
+local Sounds = require("../src/core/gen/Sounds")
+local Team = require("../src/core/game/Team") :: any
 local Time = require("../src/core/arc/util/Time")
 local Vars = require("../src/core/Vars")
 local World = require("../src/core/core/World")
@@ -149,6 +156,65 @@ return keep({ Vars, Core }, {
 		globals.restore(before)
 		assert.equal(globals.changes(before), {})
 		assert.equal(Time.millis(), millis + passed)
+	end,
+
+	["sounds, music, fonts and icons that are loaded are named, and unloaded again"] = function()
+		local before = globals.snapshot()
+		local sound, duo = Sound.new(), Sounds.shootDuo
+		local id = Sounds.getSoundId(duo)
+		Sounds.shootDuo = sound
+		Sounds.registerSound(sound, id)
+		Musics.menu = {}
+		Fonts.def = {}
+		local maps = Fonts.maps()
+		maps.unicodeIcons:put("zz", 0xF000)
+		maps.unicodeToName:put(0xF000, "zz")
+		maps.stringIcons:put("zz", "z")
+		maps.largeIcons:put("zz", {})
+		Icon.warning = {}
+		Icon.icons:put("warning", Icon.warning)
+		Team.sharded.emoji = "x"
+		local sounds: any = Sounds.maps().soundToId
+		assert.equal(globals.changes(before), {
+			"Fonts' largeIcons holds 1, and held 0",
+			"Fonts' stringIcons holds 1, and held 0",
+			"Fonts' unicodeIcons holds 1, and held 0",
+			"Fonts' unicodeToName holds 1, and held 0",
+			"Fonts.def is a table, and was nil",
+			"Icon.icons holds 1, and held 0",
+			"Icon.warning is a table, and was nil",
+			"Musics.menu is another one, and was a table",
+			"Sounds' idToSound holds 1, and held 0",
+			`Sounds' soundToId holds {sounds.size}, and held {sounds.size - 1}`,
+			"Sounds.shootDuo is another one, and was a table",
+			"Team.sharded.emoji is x, and was ",
+		})
+		-- keep() puts them back without being told their modules.
+		globals.restoreHidden(before)
+		assert.equal(globals.changes(before), {})
+		assert.truthy(rawequal(Sounds.shootDuo, duo))
+		assert.equal({ Sounds.getSoundId(duo), Sounds.getSoundId(sound) }, { id, -1 })
+		assert.truthy(rawequal(Sounds.getSound(id), Sounds.none))
+		assert.equal(Fonts.getUnicode("zz"), 0)
+
+		-- A map whose size stays is looked through.
+		Sounds.registerSound(duo, 900)
+		assert.equal(#globals.changes(before), 2)
+		globals.restoreHidden(before)
+		assert.equal(Sounds.getSoundId(duo), id)
+	end,
+
+	["identity hashes started again are named, and an object has its own again"] = function()
+		local before = globals.snapshot()
+		local id = Sounds.getSoundId(Sounds.shootDuo)
+		assert.truthy(id >= 0)
+		Obj.resetIdentities()
+		assert.equal(Sounds.getSoundId(Sounds.shootDuo), -1, "its map can't find it")
+		Obj.resetIdentities()
+		assert.equal(globals.changes(before), { "identity hashes have started from 1 again (Obj.resetIdentities)" })
+		globals.restoreHidden(before)
+		assert.equal(globals.changes(before), {})
+		assert.equal(Sounds.getSoundId(Sounds.shootDuo), id)
 	end,
 
 	["entities left in Groups and the statics that leak are named, and put back"] = function()

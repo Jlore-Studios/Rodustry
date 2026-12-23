@@ -17,6 +17,9 @@
 -- and the change is undone for the specs after it. tests/keep.luau puts such things back; tests/globals.luau has the
 -- whole list, and says what may stay.
 
+-- Before any of it, the runner looks for modules of src/ that require each other as they load (tests/requires.luau), for
+-- lune would hang on them without a word.
+
 -- What a spec makes (above all the game's content) stays in memory until its process ends, so --jobs starts more
 -- processes than it runs at once, each with a part small enough. With as many parts as jobs, the four that CI runs
 -- grew to 14.5 GB together.
@@ -83,6 +86,23 @@ table.sort(specs)
 if #specs == 0 then
 	print("0 specs: no spec has such a name")
 	process.exit(1)
+end
+
+-- A part leaves this to the process that started it.
+if parts == 1 then
+	local requires = require("./requires")
+	local cycle = requires.cycle(requires.read("src"))
+	if cycle ~= nil then
+		print(
+			`FAIL these modules require each other as they load, and lune would hang:\n    {table.concat(
+				cycle,
+				"\n -> "
+			)}`
+		)
+		print("One of them has to require the next inside the function that needs it (CLAUDE.md, rule 3).")
+		print("0 specs: 0 passed, 1 failed")
+		process.exit(1)
+	end
 end
 
 -- Runs `count` parts, each in a process of its own and `jobs` of them at once, prints what they print and adds up their
