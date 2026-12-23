@@ -711,14 +711,13 @@ function tests.load152Save()
 	end))
 end
 
+-- selene: allow(empty_loop)
 function tests.arrayIterators()
 	local arr = Seq.with("a", "b", "c", "d", "e", "f")
 	local results = Seq.new()
 
-	-- selene: allow(empty_loop)
 	for _ in arr do
 	end
-	-- selene: allow(empty_loop)
 	for _ in results do
 	end
 

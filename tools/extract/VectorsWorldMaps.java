@@ -1,7 +1,8 @@
 // Rodustry: original file (GPL-3.0).
 // More of the world lane's test vectors (docs/LANES.md), written to RODUSTRY_OUT/vectors:
 // - world-vars.json: every static field of Vars, by name: its value for a number, a text, a boolean, a color or a list of
-//   those, a file's path in the data directory, and otherwise its type and whether init() makes it.
+//   those, a file's path in the data directory, and otherwise its type and whether init() makes it. And the codes in the game's
+//   file of locales, in its order.
 // - world-filters.json: small maps loaded through World's filter context, with every kind of filter.
 // - world-shown.json: a building's name and cursor, for a player of its team, of another and of none, and
 //   UI.formatTime.
@@ -55,7 +56,10 @@ public class VectorsWorldMaps{
         // Before anything sets one: what the class starts with.
         String fresh = vars();
         launch();
-        Files.write(dir.resolve("world-vars.json"), ("{\"fresh\":" + fresh + ",\n\"init\":" + vars() + "}\n").getBytes(StandardCharsets.UTF_8));
+        StringBuilder codes = new StringBuilder("[");
+        for(String code : Core.files.internal("locales").readString().split("\n")) codes.append(codes.length() == 1 ? "" : ",").append(quote(code));
+        codes.append("]");
+        Files.write(dir.resolve("world-vars.json"), ("{\"fresh\":" + fresh + ",\n\"init\":" + vars() + ",\n\"localeFile\":" + codes + "}\n").getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("world-filters.json"), filters().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("world-shown.json"), shown().getBytes(StandardCharsets.UTF_8));
         Files.write(dir.resolve("world-sectors.json"), sectors().getBytes(StandardCharsets.UTF_8));
