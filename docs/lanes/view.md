@@ -26,7 +26,7 @@ See [LANES.md](../LANES.md).
 
 2. `lane/view-02-effects`: every content effect's renderer, `Effect` (creating, rendering, shakes, dust, the listener),
    `entities/effect`, `Drawf`, `Trail`, `Lod`, `LightRenderer`, `InverseKinematics`. Not yet: decals, a sound effect's
-   sound, `Drawf` with a font, and three effects (icons, `Fire`'s regions). `DrawList.source` is
+   sound and `Drawf` with a font. `DrawList.source` is
    now always the texture, with the part drawn in `uv`.
 
 3. `lane/view-03-sprites`: the sprite manifest, pack files in `TextureAtlas`, `NinePatch`, `Animation`, `ScissorStack`.
@@ -62,6 +62,12 @@ See [LANES.md](../LANES.md).
    and what waited for an icon (the payloads' warnings, a disabled building's mark, two effects). `Fonts.spec` holds all of
    it to Java's, on font files made for the vectors (`tests/gamefonts.luau` loads them). `WorldDraws.spec` now draws the
    target dummies and the thermal generator to their end.
+
+9. `lane/view-09-loading`: `LoadRenderer`, the loading screen, held to Java's step by step on 48 screens
+   (`tools/extract/VectorsViewLoading.java`); a removed fire's sprite, so `Fx` is whole; and a mod's sounds and music from
+   its files, in `SoundControl` and `ContentParser`. `CreateIcons.spec` and `Fx.spec` excuse nothing any more.
+   Upstream's glow there is `arc.fx`'s `BloomFilter`: here it is `Bloom` with that filter's numbers, so a host has one glow
+   to do. `Gl.viewport` is new.
 
 ## The sprites
 
@@ -104,16 +110,13 @@ See [LANES.md](../LANES.md).
 
 ## Next
 
-The other lanes draw their own blocks (`load`, `icons`, `drawPlace`, `draw`). `BlockRegions.spec` counts the blocks that
-still wait for that (its `waiting`). The renderers in `graphics/` and `core/Renderer` are the `pathfinding` lane's now, and
-sounds and music the `systems` lane's.
+`arc/graphics`, `graphics/` but for the classes below, `content/Fx`, `entities/effect`, `entities/part`, `world/draw` and
+`audio/` are done. Left:
 
-Each blocks folder's own lane draws its blocks. In order:
-
-1. Slice 9: the classes in `mindustry/graphics` that no lane has: `MinimapRenderer`, `MenuRenderer`, `LoadRenderer`,
-   `DebugCollisionRenderer`. `lane/pathfinding-08-fog` has the fog, the environment, the particles and the overlay, and
-   `maps` takes `graphics/g3d`: ask its branches first.
-2. What is left of `arc/graphics`.
+1. `Effect.decal`, `scorch` and `rubble` with a renderer, once `lane/entities-06-player` is in a train: its `Decal` has all
+   they need (`Effect.java`, lines 234 to 247). That branch makes `player.unit` and `player.team` fields, which
+   `InputHandler`, `GameService` and `CoreItemsDisplay` still call as methods.
+2. `MinimapRenderer` is the `pathfinding` lane's next, and `Renderer.draw()` the `liquids` lane's.
 
 ## For the renderers
 
@@ -121,9 +124,8 @@ Each blocks folder's own lane draws its blocks. In order:
   host bakes it and keeps it until it is made anew. A frame buffer's begin, end, clear and blit can be such steps too.
 - Upstream's `CacheBatch` ignores layers, blending and mix colors. The floor's batch grows each sprite by 0.04 where
   `growSprites` is set.
-- **A gap in `DrawList`:** upstream hands the batch's matrices to Gl as it flushes, so code that changes the projection in
-  place (`Draw.proj():setOrtho`, `Draw.proj(x, y, w, h)`) needs no call. The list only notes a matrix that is set. The next
-  draw could compare them and note a change.
+- `DrawList` only notes a matrix that is set. `Draw.proj(x, y, w, h)` sets it, so a port writes that for upstream's
+  `Draw.proj().setOrtho(x, y, w, h)`, which changes the matrix in place.
 - A view must not move the simulation's random numbers. Upstream's drawing uses the shared `Mathf.rand` in places
   (`DrawFlame`, `EffectSpawnerPart`, the ground's dust), so the renderer should put a state of its own in it while it draws.
 - `core/Renderer.luau` holds only the lasers' and bridges' opacities, the same as in the `distribution` lane's branch.
@@ -133,7 +135,6 @@ Each blocks folder's own lane draws its blocks. In order:
 ## Needs
 
 - `entities`: `Decal`, for `Effect.decal` with a renderer.
-- `bullets`: `FireComp`'s regions, for `Fx.fireRemove`.
 
 ## Open problems
 

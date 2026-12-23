@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/mod/ContentParser.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: sprites, sound files, icons and schematics by name wait for their ports; Java's reflection is java/Class.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: schematics by name wait for their port; Java's reflection is java/Class.
 --
 -- Reads content from a pack's JSON: each file makes, or edits, one piece of content, and each value is read as the class
 -- its field has.
@@ -388,7 +388,7 @@ put(SOUND, function(self, type, data)
 		self:warn(`Sound not found: {data:asString()}`)
 		return Sounds.none
 	end
-	return if field ~= nil then field else notPorted("FileTree.loadSound")
+	return if field ~= nil then field else (Vars :: any).tree:loadSound(data:asString())
 end)
 put(MUSIC, function(self, _type, data)
 	if Vars.headless then
@@ -400,7 +400,7 @@ put(MUSIC, function(self, _type, data)
 		self:warn(`Music not found: {data:asString()}`)
 		return Music.new()
 	end
-	return if field ~= nil then field else notPorted("FileTree.loadMusic")
+	return if field ~= nil then field else (Vars :: any).tree:loadMusic(data:asString())
 end)
 put(class("game.Objectives$Objective"), function(self, type, data)
 	if data:isString() then

@@ -206,12 +206,20 @@ return keep({ Core, Vars }, {
 		local packed = Sound.new()
 		Core.assets:addAsset("dp-beep.mp3", Sound, packed)
 		assert.truthy(rawequal(reader:fromJson(sound, '"dp-beep"'), packed))
-		assert.errors(function()
-			reader:fromJson(sound, '"nothing"')
-		end, "not yet ported (FileTree.loadSound)")
-		assert.errors(function()
-			reader:fromJson(music, '"nothing"')
-		end, "not yet ported (FileTree.loadMusic)")
+		-- Any other name is a file's.
+		local tree = Vars.tree
+		local own, song = Sound.new(), Music.new()
+		Vars.tree = {
+			loadSound = function(_: any, name: string)
+				return if name == "nothing" then own else nil
+			end,
+			loadMusic = function(_: any, name: string)
+				return if name == "nothing" then song else nil
+			end,
+		} :: any
+		assert.truthy(rawequal(reader:fromJson(sound, '"nothing"'), own))
+		assert.truthy(rawequal(reader:fromJson(music, '"nothing"'), song))
+		Vars.tree = tree
 		assert.equal(#lines, 0)
 		parser.allowAssetLoading = false
 		assert.equal(sounds.name(reader:fromJson(sound, '"nothing"')), "none")

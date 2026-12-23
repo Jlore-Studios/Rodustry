@@ -395,14 +395,23 @@ return pathworlds.tests({
 		planet.generator = { defaultLoadout = schem }
 		Vars.state.rules.sector = planet.sectors:get(15)
 		local loadout = universe:getLastLoadout()
-		-- the dump's own, of a class not ported, is no loadout
-		planet.generator = generator
-		universe:clearLoadoutInfo()
-		assert.errors(function()
-			universe:getLastLoadout()
-		end, "SerpuloPlanetGenerator")
 		planet.generator = generator
 		assert.truthy(loadout == schem)
+		-- each planet's own: its generator's class says which
+		for name, expected in
+			{
+				serpulo = Loadouts.basicShard,
+				erekir = Loadouts.basicBastion,
+				tantros = Loadouts.basicShard,
+				gier = Loadouts.basicNucleus,
+			}
+		do
+			universe:clearLoadoutInfo()
+			local of = planetNamed(name)
+			assert.truthy(expected ~= nil and of.generator ~= nil, name)
+			Vars.state.rules.sector = { planet = of }
+			assert.truthy(rawequal(universe:getLastLoadout(), expected), name)
+		end
 	end),
 
 	["it turns on the second, the turn and the minute"] = campaign(function(universe)

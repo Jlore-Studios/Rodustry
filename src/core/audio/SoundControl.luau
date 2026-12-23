@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/audio/SoundControl.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: no modded music files; its thread is a pass in update().
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: its thread is a pass in update().
 
 -- Controls playback of multiple audio tracks.
 --
@@ -11,13 +11,13 @@
 --     is read.
 --   - loop(sound, volume), loop(sound, pos, volume) and loop(sound, pos, volume, pitch) are one method. The static one, on
 --     a SoundData, is loopData.
---
--- Partial (port/status.json), erroring "not yet ported": findMusic's modded files (FileTree), once there are mods.
+--   - findMusic does without Vars.mods, where Java's fails.
 local AudioBus = require("../arc/audio/AudioBus")
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Fi = require("../arc/files/Fi")
+local FileTree = require("../core/FileTree")
 local Filters = require("../arc/audio/Filters")
 local Interval = require("../arc/util/Interval")
 local Mathf = require("../arc/math/Mathf")
@@ -548,7 +548,10 @@ function SoundControl.findMusic(name: string?): any?
 		or assets:getOrNull("music/" .. name .. ".mp3", Music)
 	if cached == nil and Vars.mods ~= nil and Vars.mods:orderedMods():any() then
 		--try loading a modded file
-		error("SoundControl: not yet ported (FileTree, for a mod's music)", 2)
+		if FileTree.getAudioPath("music/" .. name) == nil then
+			return nil
+		end
+		return Vars.tree:loadMusic(name)
 	end
 	return cached
 end
