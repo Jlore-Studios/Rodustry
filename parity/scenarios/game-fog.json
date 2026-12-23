@@ -1,0 +1,22 @@
+{
+  "about": "Fog of war over a game that runs: units that move uncover tiles, and a radar that comes later uncovers more.",
+  "map": {"width": 50, "height": 30, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "attackMode": true, "fog": true, "staticFog": true},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 15},
+    {"block": "core-shard", "x": 42, "y": 15, "team": "crux"},
+    {"block": "lancer", "x": 16, "y": 15, "power": 1}
+  ],
+  "units": [
+    {"type": "flare", "x": 8, "y": 24},
+    {"type": "dagger", "x": 34, "y": 15, "team": "crux", "ai": "GroundAI"}
+  ],
+  "actions": [
+    {"tick": 1, "do": "unit", "unit": 0, "moveTo": [40, 26]},
+    {"tick": 90, "do": "place", "block": "duo", "x": 24, "y": 15, "ammo": {"graphite": 10}}
+  ],
+  "ticks": 500,
+  "sample": 10,
+  "metrics": ["game", "builds", "unitList", "rand"],
+  "probe": {"duo": ["target"], "flare": ["lastFogPos"], "dagger": ["lastFogPos"]}
+}

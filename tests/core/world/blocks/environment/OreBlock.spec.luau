@@ -72,13 +72,10 @@ return {
 		end, "IllegalArgumentException: ore-void must have an item drop!")
 	end,
 
-	["an ore is an overlay floor, and its icons need rendering"] = function()
+	["an ore is an overlay floor"] = function()
 		setup()
 		local ore = OreBlock.new("ore-coal", fakeOre("coal"))
 		assert.equal(getmetatable(ore), OreBlock)
 		assert.equal(getmetatable(getmetatable(ore)), OverlayFloor)
-		assert.errors(function()
-			ore:createIcons(nil)
-		end, "OreBlock: not yet ported (rendering)")
 	end,
 }

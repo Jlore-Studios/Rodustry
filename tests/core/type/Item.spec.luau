@@ -84,13 +84,10 @@ return {
 		assert.equal(seen, 1, "the Java item case replayed")
 	end,
 
-	["what isn't ported errors"] = function()
+	["an item is on no planet in particular"] = function()
 		Vars.init()
 		local item = Item.new("thing")
 		assert.equal(item:isOnPlanet(nil), true, "no planet: on it, as upstream has it")
-		assert.errors(function()
-			item:createIcons(nil)
-		end, "not yet ported (Pixmap)")
 	end,
 
 	["an item's icon goes through its frames as Java's does"] = function()

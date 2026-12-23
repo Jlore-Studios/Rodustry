@@ -1,6 +1,5 @@
 {
   "about": "A line of conveyors around a corner, from an item source into a core: each belt's items, spacing and speed.",
-  "pending": "the world's tiles and buildings (world), then conveyors (distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

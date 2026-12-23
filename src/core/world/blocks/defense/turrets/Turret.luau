@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/defense/turrets/Turret.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but rendering, the heat bar and sounds.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but the heat bar's contents and looping sounds.
 
 -- The turret most turrets extend: it tracks a target in range, turns toward it, warms up,
 -- reloads and fires its shoot pattern with whatever ammo its subclass keeps.
@@ -18,17 +18,15 @@
 --   - The unit is UnitTypes.block's, made with the building as upstream's is, since it
 --     takes an entity id. unit.controller() instanceof Player is unit:isPlayer().
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The drawer: load, icons, drawPlanRegion and getRegionsToOutline delegate to it and
---     error where it errors (the atlas, rendering), as GenericCrafter's do.
---   - UI: setBars' heat bar is stored under its name, its contents error,
---     as every bar's do. Rendering: drawPlace's minimum-range ring, past BaseTurret's.
---   - The sounds are nil, as every block's are.
+--   - UI: the contents of the heat bar, which setBars stores under its name.
+--   - A turret's looping sound. The sounds are nil, as every block's are, so none has one.
 local BaseTurret = require("./BaseTurret")
 local Angles = require("../../../../arc/math/Angles")
 local Block = require("../../../Block")
 local BlockStatus = require("../../../meta/BlockStatus")
 local Building: any = require("../../../../entities/Building")
 local ControlBlock = require("../../ControlBlock")
+local Drawf = require("../../../../graphics/Drawf")
 local DrawTurret = require("../../../draw/DrawTurret")
 local Effect: any = require("../../../../entities/Effect")
 local EventType = require("../../../../game/EventType")
@@ -302,7 +300,7 @@ function Turret.drawPlace(self: Turret, x: number, y: number, rotation: number, 
 	BaseTurret.drawPlace(self, x, y, rotation, valid)
 
 	if self.drawMinRange then
-		notPorted("rendering")
+		Drawf.dashCircle(x * Vars.tilesize + self.offset, y * Vars.tilesize + self.offset, self.minRange, Pal.placing)
 	end
 end
 
@@ -567,7 +565,7 @@ function TurretBuild.drawSelect(self: any)
 	ReloadTurretBuild.drawSelect(self)
 
 	if self.block.drawMinRange then
-		notPorted("rendering")
+		Drawf.dashCircle(self.x, self.y, self:minRange(), self.team.color)
 	end
 end
 

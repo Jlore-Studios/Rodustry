@@ -162,6 +162,7 @@ return pathworlds.tests({
 					end
 				end
 				fog:update()
+				fog:run()
 				check(fog, step.after, where)
 			end
 

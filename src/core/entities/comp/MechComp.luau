@@ -42,6 +42,7 @@ MechComp.component = {
 	name = "MechComp",
 	depends = { PosComp, HitboxComp, UnitComp, ElevationMoveComp } :: { any },
 	sync = { baseRotation = "slerp" },
+	syncLocal = { baseRotation = true },
 	replace = { drownFloor = true, rotateMove = true },
 }
 
