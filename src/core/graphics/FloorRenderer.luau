@@ -9,7 +9,8 @@
 --
 -- A frame draws a cached list with the step { name = "list", list, bounds } (DrawList.CALL): its sprites, in world
 -- units, go where the step is. The step is the ChunkMesh itself, the same table each frame until its tiles change, so a
--- host can bake one the first time it sees it and keep the result by the table. disposed says it is out of use.
+-- host can bake one the first time it sees it and keep the result by the table. disposed says that no later frame draws
+-- it: the one it happens in still may, before its tiles are cached anew.
 --
 -- The translation:
 --   - What only Gl needs is left out: the shader, vertex packing and with it the size of a chunk's buffer, and

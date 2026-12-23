@@ -11,7 +11,9 @@
 -- The translation:
 --   - Upstream puts the chunks of a layer in SpriteCaches, three chunks to a cache, to make few draw calls. Here a
 --     CacheChunk holds its list, and queuedCacheDraws holds the chunks to draw. A chunk still has the index of the
---     SpriteCache upstream gives it, since a frame draws them cache by cache.
+--     SpriteCache upstream gives it, since a frame draws them cache by cache. Once a chunk of the last one is cached
+--     anew, that one has no more room, whatever is left: SpriteCache.getSpriteCapacity() is the limit of its buffer,
+--     which endCache() then sets to what is used.
 --   - A quadtree's items are tiles, and its hitbox is the subclass's, as upstream's. newQuadtree makes the four.
 --   - blockDrawCountDebug, which counts the SpriteBatch's draws, is left out.
 --   - removeFloorIndex and its kin, invalidateTile and recordIndex take a tile. processShadows' arguments are optional.
@@ -186,9 +188,9 @@ function BlockRenderer.new(): BlockRenderer
 	self.cacheChunks = nil
 	self.cbatch = CacheBatch.new(nil)
 
-	-- By layer, from 1: how many chunks have a place in its SpriteCaches; the indices of those the frame draws from; and
-	-- by such an index, from 1, the chunks it draws.
-	self.cachedChunks = table.create(amount, 0)
+	-- By layer, from 1: how many SpriteCaches there are, and how many more chunks the last has room for; the indices of
+	-- those the frame draws from; and by such an index, from 1, the chunks it draws.
+	self.spriteCaches, self.spriteCacheRoom = table.create(amount, 0), table.create(amount, 0)
 	self.queuedCacheIndices = {}
 	self.queuedCacheDraws = {}
 	for i = 1, amount do
@@ -354,9 +356,16 @@ function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number
 	local old = chunk.caches[layer + 1]
 	if old then
 		old.disposed = true
+		if chunk.spriteCacheIndices[layer + 1] == self.spriteCaches[layer + 1] - 1 then
+			self.spriteCacheRoom[layer + 1] = 0
+		end
 	else
-		local index = self.cachedChunks[layer + 1] // chunksPerCache
-		self.cachedChunks[layer + 1] += 1
+		if self.spriteCacheRoom[layer + 1] == 0 then
+			self.spriteCaches[layer + 1] += 1
+			self.spriteCacheRoom[layer + 1] = chunksPerCache
+		end
+		self.spriteCacheRoom[layer + 1] -= 1
+		local index = self.spriteCaches[layer + 1] - 1
 		chunk.spriteCacheIndices[layer + 1] = index
 		self.queuedCacheDraws[layer + 1][index + 1] = self.queuedCacheDraws[layer + 1][index + 1] or {}
 	end
@@ -391,7 +400,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 			end
 		end
 	end
-	self.cachedChunks = table.create(amount, 0)
+	self.spriteCaches, self.spriteCacheRoom = table.create(amount, 0), table.create(amount, 0)
 	local chunksx, chunksy = Mathf.ceil(world:width() / chunkSize), Mathf.ceil(world:height() / chunkSize)
 	self.cacheChunks = table.create(chunksx)
 	for x = 1, chunksx do

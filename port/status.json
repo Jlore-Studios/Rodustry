@@ -288,7 +288,7 @@
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Pixelator.java", "status": "skip", "reason": "gl-rendering"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Shaders.java", "status": "tested", "luau": "src/core/graphics/Shaders.luau", "tests": ["tests/core/entities/comp/BuildingDraws.spec.luau", "tests/core/graphics/CacheLayer.spec.luau"], "note": "the shaders' names and parameters; the programs are gl-rendering, the host's"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Trail.java", "status": "tested", "luau": "src/core/graphics/Trail.luau", "tests": ["tests/core/graphics/Trail.spec.luau"]},
-    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Voronoi.java", "status": "todo"},
+    {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/Voronoi.java", "status": "tested", "luau": "src/core/graphics/Voronoi.luau", "tests": ["tests/core/graphics/Voronoi.spec.luau"]},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/g3d/GenericMesh.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/g3d/HexMesh.java", "status": "todo"},
     {"upstream": "Mindustry", "path": "core/src/mindustry/graphics/g3d/HexMesher.java", "status": "tested", "luau": "src/core/graphics/g3d/HexMesher.luau", "tests": ["tests/core/maps/generators/PlanetGenerator.spec.luau"]},

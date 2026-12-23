@@ -1,5 +1,5 @@
 // Rodustry: original file (GPL-3.0).
-// The renderers' test vectors: what upstream's FloorRenderer and BlockRenderer put on the screen, frame by frame, over
+// The renderers' test vectors: voronoi.json, which borders Voronoi finds between points, and what upstream's FloorRenderer and BlockRenderer put on the screen, frame by frame, over
 // small worlds that change, written to RODUSTRY_OUT/vectors/renderers.json (tests/core/graphics/Renderers.spec.luau).
 //
 // Upstream's own renderers run, on an OpenGL that does nothing but note what it is told: Gl's calls go through an
@@ -76,6 +76,7 @@ public class VectorsRenderers{
                 Core.batch = new Noted();
                 gl();
                 save(dir, "renderers", renderers());
+                save(dir, "voronoi", voronoi());
             });
         }finally{
             Core.gl = before;
@@ -88,6 +89,38 @@ public class VectorsRenderers{
         java.io.File folder = new java.io.File("").getAbsoluteFile();
         while(!new java.io.File(folder, path).exists()) folder = folder.getParentFile();
         return new java.io.File(folder, path);
+    }
+
+    /** The borders between points: any, on a grid (so that many are equally far), on a line, and two in one place. */
+    static String voronoi(){
+        Rand rand = new Rand(8);
+        StringJoiner cases = new StringJoiner(",\n", "[\n", "\n]\n");
+        for(int i = 0; i < 90; i++){
+            int kind = i % 6, count = i < 12 ? i / 6 + 1 : rand.random(2, i < 80 ? 14 : 90);
+            float width = rand.random(80f, 900f), height = rand.random(80f, 900f), step = rand.random(1, 4) * 8f;
+            Vec2[] points = new Vec2[count];
+            StringJoiner at = new StringJoiner(", ", "[", "]");
+            for(int p = 0; p < count; p++){
+                float x = rand.random(0f, width), y = rand.random(0f, height);
+                points[p] = switch(kind){
+                    case 1 -> new Vec2(Mathf.round(x, step), Mathf.round(y, step));
+                    case 2 -> new Vec2(p * step, 40f);
+                    case 3 -> new Vec2(40f, Mathf.round(y, step));
+                    case 4 -> new Vec2(width / 2f + (p % 3) * 0.4f, height / 2f + (p / 3) * 0.4f);
+                    default -> new Vec2(x, y);
+                };
+                at.add(full(points[p].x)).add(full(points[p].y));
+            }
+            // Its corners the wrong way round, once in a while, and at times less than all of the points.
+            float left = kind == 5 ? width * 0.25f : 0f, low = kind == 5 ? height * 0.4f : 0f;
+            float[] box = i % 7 == 3 ? new float[]{width, left, height, low} : new float[]{left, width, low, height};
+            StringJoiner edges = new StringJoiner(", ", "[", "]");
+            for(Voronoi.GraphEdge e : Voronoi.generate(points, box[0], box[1], box[2], box[3])){
+                edges.add(full(e.x1)).add(full(e.y1)).add(full(e.x2)).add(full(e.y2)).add("" + e.site1).add("" + e.site2);
+            }
+            cases.add("{\"points\": " + at + ", \"box\": [" + full(box[0]) + ", " + full(box[1]) + ", " + full(box[2]) + ", " + full(box[3]) + "], \"edges\": " + edges + "}");
+        }
+        return cases.toString();
     }
 
     // OpenGL, as far as it is asked.
@@ -367,6 +400,11 @@ public class VectorsRenderers{
                 own = new TextureRegion(new VectorsView.Tex(textureName(region.texture.getTextureObjectHandle()), region.texture.width, region.texture.height));
                 own.set(region.u, region.v, region.u2, region.v2);
             }
+            // A pixel of the shadows or the darkness, of which there are many.
+            if(width == 1f && height == 1f && rotation == 0f && originX == 0f && originY == 0f && mixColorPacked == 0f && blending == Blending.normal && region == Core.atlas.white()){
+                add("[\"p\", " + VectorsView.f(x) + ", " + VectorsView.f(y) + ", " + bits(colorPacked) + ", " + full(z) + "]");
+                return;
+            }
             add(sprite(own, x, y, originX, originY, width, height, rotation, colorPacked, mixColorPacked, z, blending));
         }
 
@@ -409,21 +447,29 @@ public class VectorsRenderers{
     }
 
     public static class Input extends DesktopInput{
-        static boolean placing;
+        /** What they do: nothing, place, break, select to rebuild, or that while they write. */
+        static int doing;
 
         @Override
         public boolean isPlacing(){
-            return placing;
+            return doing == 1;
         }
 
         @Override
         public boolean isBreaking(){
-            return false;
+            return doing == 2;
         }
 
         @Override
         public boolean isRebuildSelecting(){
-            return false;
+            return doing >= 3;
+        }
+    }
+
+    public static class Keyboard extends arc.scene.Scene{
+        @Override
+        public boolean hasKeyboard(){
+            return Input.doing == 4;
         }
     }
 
@@ -434,10 +480,12 @@ public class VectorsRenderers{
         {"hotrock", "basalt", "tar", "space", "ice", "pooled-cryofluid", "magmarock"},
         {"sand-floor", "deep-tainted-water", "stone", "arkycite-floor", "mud", "salt", "darksand-water"},
         {"grass", "stone", "dirt", "sand-water", "hotrock", "stone-vent", "metal-floor-2"},
+        {"stone", "salt", "sand-floor", "dirt"},
     };
     static final String[] overlays = {"ore-copper", "ore-lead", "ore-scrap", "pebbles", "spawn"};
-    static final String[] walls = {"stone-wall", "dune-wall", "boulder", "white-tree", "spore-cluster", "shrubs", "sand-boulder"};
-    static final String[] buildings = {"router", "copper-wall", "copper-wall-large", "titanium-wall", "power-node", "battery", "illuminator", "mender", "solar-panel", "thorium-wall-large"};
+    static final String[] walls = {"stone-wall", "dune-wall", "boulder", "white-tree", "spore-cluster", "shrubs", "sand-boulder", "arkyic-boulder", "cliff"};
+    // None that hums: there is no sound control to tell.
+    static final String[] buildings = {"router", "copper-wall", "copper-wall-large", "titanium-wall", "power-node", "battery", "illuminator", "mender", "solar-panel", "thorium-wall-large", "diode", "solar-panel-large"};
 
     static Block block(String name){
         Block block = Vars.content.block(name);
@@ -455,6 +503,27 @@ public class VectorsRenderers{
         ore.lightRadius = 24f;
         ore.lightColor = new Color(0.5f, 0.25f, 1f, 0.5f);
         ore.lightClipSize = 48f;
+        // Drawn both ways.
+        block("battery").drawCached = true;
+        // A stone and a floor that shine, the floor only where the overlay lets it.
+        for(String name : new String[]{"arkyic-boulder", "salt"}){
+            Block block = block(name);
+            block.emitLight = true;
+            block.lightRadius = 30f;
+            block.lightColor = new Color(1f, 0.75f, 0.25f, 0.5f);
+            block.lightClipSize = 60f;
+        }
+        // One that shines whatever the overlay, and an ore that hides its floor's light.
+        Floor dirt = block("dirt").asFloor();
+        dirt.emitLight = dirt.forceDrawLight = true;
+        dirt.lightRadius = 20f;
+        dirt.lightColor = new Color(0.25f, 1f, 0.5f, 0.5f);
+        dirt.lightClipSize = 40f;
+        block("ore-lead").obstructsLight = true;
+        block("sand-floor").obstructsLight = true;
+        block("pebbles").obstructsLight = false;
+        block("salt").obstructsLight = false;
+        block("conveyor").visualRotationOffset = 15f;
         // A floor whose sprite isn't on the environment's page.
         block("metal-floor-2").variantRegions[0] = Core.atlas.find("router");
     }
@@ -476,21 +545,113 @@ public class VectorsRenderers{
 
     static int id;
 
+    static String floorAt(int x, int y, String name){
+        Vars.world.tile(x, y).setFloor(block(name).asFloor());
+        return "[\"floor\", " + x + ", " + y + ", \"" + name + "\"]";
+    }
+
+    static String overlayAt(int x, int y, String name){
+        Vars.world.tile(x, y).setOverlay(block(name));
+        return "[\"overlay\", " + x + ", " + y + ", \"" + name + "\"]";
+    }
+
+    static String shadowAt(int x, int y, boolean buildings, boolean terrain){
+        blocks.updateShadowTile(Vars.world.tile(x, y));
+        blocks.processShadows(buildings, terrain);
+        return "[\"shadow\", " + x + ", " + y + ", " + buildings + ", " + terrain + "]";
+    }
+
+    static String building(int x, int y, Block block, Team team){
+        String text = put(x, y, block, team, 0);
+        Vars.world.build(x, y).id = ++id;
+        return text;
+    }
+
+    static String fogAt(boolean on, int x, int width, int height) throws Exception{
+        fogX = x;
+        Vars.state.rules.fog = on;
+        fog(width, height);
+        return "[\"fog\", " + on + ", " + x + "]";
+    }
+
+    static String shadows(boolean buildings, boolean terrain){
+        blocks.updateShadows(buildings, terrain);
+        return "[\"shadows\", " + buildings + ", " + terrain + "]";
+    }
+
+    static String shadowOf(Building build){
+        blocks.updateShadow(build);
+        return "[\"building\", " + build.tile.x + ", " + build.tile.y + "]";
+    }
+
+    static String newGame(boolean limited){
+        Vars.state.rules.limitMapArea = limited;
+        Events.fire(Trigger.newGame);
+        return "[\"newgame\", " + limited + "]";
+    }
+
+    static String reload(boolean all, boolean bare){
+        if(all) blocks.reload();
+        else floor.reload(bare);
+        return "[\"reload\", " + all + ", " + bare + "]";
+    }
+
+    /** What the last world goes through first: the cases that chance would take long to find. */
+    static void script(int f, int width, int height, StringJoiner edits) throws Exception{
+        switch(f){
+            // Floors on layers of their own just past a chunk's edges, one that only a wall stands on, one out of sight of
+            // all but the last frame here, and a light that shines whatever is on it. A cliff, by the hole to come.
+            case 1 -> edits.add(floorAt(30, 10, "tar")).add(floorAt(4, 30, "mud")).add(floorAt(29, 6, "space")).add(floorAt(20, 18, "arkycite-floor"))
+                .add(floorAt(40, 12, "deep-water")).add(floorAt(16, 4, "dirt")).add(overlayAt(16, 4, "ore-lead")).add(put(28, 27, block("cliff"), Team.derelict, 0));
+            // A hole in deep rock: the walls of the next chunk come to light.
+            case 2 -> edits.add(put(27, 28, Blocks.air, Team.derelict, 0));
+            // Buildings that aren't seen as they are made, one of them partly off the map. A light in place of a light, and
+            // buildings that come and go on one, and on one whose floor hides it. A tile finds its overlay's light when its
+            // block changes.
+            case 3 -> {
+                for(int i = 0; i < 2; i++) for(int x = 14; x <= 18; x += 4){
+                    if(i == 0) edits.add(floorAt(x, 3, x == 14 ? "stone" : "sand-floor")).add(overlayAt(x, 3, "ore-scrap"));
+                    edits.add(building(x, 3, block("router"), Team.sharded)).add(put(x, 3, Blocks.air, Team.derelict, 0));
+                }
+                edits.add(fogAt(true, 32, width, height)).add(building(10, 8, block("battery"), Team.crux)).add(building(3, 33, block("copper-wall"), Team.crux))
+                    .add(building(0, 5, block("solar-panel-large"), Team.crux)).add(put(12, 3, block("arkyic-boulder"), Team.derelict, 0)).add(put(12, 3, block("arkyic-boulder"), Team.derelict, 0));
+            }
+            case 4 -> edits.add(shadows(false, false)).add(shadowOf(Vars.world.build(0, 5))).add(shadowAt(20, 25, false, true)).add(shadowAt(20, 25, true, false));
+            // All is seen, and the frame after draws the chunk that has them now.
+            case 5 -> edits.add(fogAt(true, 0, width, height));
+            // What was seen is remembered, and its cracks.
+            case 7 -> {
+                edits.add(fogAt(true, 40, width, height));
+                Building hurt = Vars.world.build(3, 33);
+                hurt.health = hurt.maxHealth / 3f;
+                edits.add("[\"hurt\", 3, 33, " + full(hurt.health) + "]");
+            }
+            // One that was seen, but not since the world was loaded.
+            case 8 -> {
+                Vars.world.build(10, 8).wasVisible = false;
+                edits.add("[\"forget\", 10, 8]").add(reload(true, false));
+            }
+            // A reload with changes to the darkness still to come.
+            case 9 -> edits.add(put(12, 5, block("stone-wall"), Team.derelict, 0)).add(reload(true, false));
+        }
+    }
+
     /** A change to the world, or to what is looked at. */
     static String edit(int width, int height, String[] own) throws Exception{
         int x = rand.random(2, width - 3), y = rand.random(2, height - 3);
+        // Where chunks meet, half the time.
+        if(width > 34 && rand.chance(0.5)) x = rand.random(28, 31);
+        if(height > 34 && rand.chance(0.5)) y = rand.random(28, 31);
         Tile tile = Vars.world.tile(x, y);
         Rules rules = Vars.state.rules;
-        switch(rand.random(0, 12)){
+        switch(rand.random(0, 17)){
             case 0, 1 -> {
-                Block to = block(own[rand.random(own.length - 2)]);
-                tile.setFloor(to.asFloor());
-                return "[\"floor\", " + x + ", " + y + ", \"" + to.name + "\"]";
+                Block to = block(own[rand.random(own.length - 1)]);
+                return floorAt(x, y, to.name);
             }
             case 2 -> {
                 Block to = block(overlays[rand.random(overlays.length - 1)]);
-                tile.setOverlay(to);
-                return "[\"overlay\", " + x + ", " + y + ", \"" + to.name + "\"]";
+                return overlayAt(x, y, to.name);
             }
             case 3 -> { return put(x, y, block(walls[rand.random(walls.length - 1)]), Team.derelict, 0); }
             case 4 -> { return put(x, y, Blocks.air, Team.derelict, 0); }
@@ -501,15 +662,12 @@ public class VectorsRenderers{
             }
             case 8 -> {
                 Building hurt = near(x, y);
-                if(hurt == null) return "[\"none\"]";
                 hurt.health = hurt.maxHealth * rand.random(0.05f, 0.95f);
                 return "[\"hurt\", " + hurt.tile.x + ", " + hurt.tile.y + ", " + full(hurt.health) + "]";
             }
             case 9 -> {
-                fogX = rand.random(0, width);
-                rules.fog = rand.chance(0.6);
-                fog(width, height);
-                return "[\"fog\", " + rules.fog + ", " + fogX + "]";
+                int from = rand.random(0, width);
+                return fogAt(rand.chance(0.6), from, width, height);
             }
             case 10 -> {
                 Team team = rand.chance(0.5) ? Team.sharded : Team.crux;
@@ -518,28 +676,47 @@ public class VectorsRenderers{
             }
             case 11 -> {
                 boolean buildings = rand.chance(0.5), terrain = rand.chance(0.5);
-                if(rand.chance(0.5)){
-                    blocks.updateShadows(buildings, terrain);
-                    return "[\"shadows\", " + buildings + ", " + terrain + "]";
-                }
-                blocks.updateShadowTile(tile);
-                blocks.processShadows(buildings, terrain);
-                return "[\"shadow\", " + x + ", " + y + ", " + buildings + ", " + terrain + "]";
+                if(rand.chance(0.5)) return shadows(buildings, terrain);
+                return shadowAt(x, y, buildings, terrain);
             }
+            case 12 -> {
+                return newGame(rules.limitMapArea);
+            }
+            // What stands gives way, to nothing or to something else.
+            case 13, 14 -> {
+                Tile old = near(x, y).tile;
+                Block to = rand.chance(0.4) ? Blocks.air : block(buildings[rand.random(buildings.length - 1)]);
+                String text = put(old.x, old.y, to, to == Blocks.air ? Team.derelict : team(), rand.random(0, 3));
+                if(old.build != null) old.build.id = ++id;
+                return text;
+            }
+            case 15 -> {
+                return shadowOf(near(x, y));
+            }
+            case 16 -> {
+                boolean all = rand.chance(0.5), bare = rand.chance(0.5);
+                return reload(all, bare);
+            }
+            // A tree at the edge of what the camera sees, or just past it.
             default -> {
-                rules.limitMapArea = false;
-                Events.fire(Trigger.newGame);
-                return "[\"newgame\"]";
+                float ts = 8f;
+                boolean across = rand.chance(0.5), low = rand.chance(0.5);
+                float at = across ? Core.camera.position.x : Core.camera.position.y, wide = across ? Core.camera.width : Core.camera.height;
+                int place = (int)(at / ts) + ((int)(wide / ts / 2f) + rand.random(1, 5)) * (low ? -1 : 1);
+                if(across) x = place;
+                else y = place;
+                if(x < 0 || y < 0 || x >= width || y >= height) return newGame(rules.limitMapArea);
+                return put(x, y, block("white-tree"), Team.derelict, 0);
             }
         }
     }
 
     static Building near(int x, int y){
-        for(int r = 0; r < 12; r++) for(int dx = -r; dx <= r; dx++) for(int dy = -r; dy <= r; dy++){
+        for(int r = 0; r < 64; r++) for(int dx = -r; dx <= r; dx++) for(int dy = -r; dy <= r; dy++){
             Building found = Vars.world.build(x + dx, y + dy);
             if(found != null) return found;
         }
-        return null;
+        throw new IllegalStateException("no buildings");
     }
 
     static String renderers() throws Exception{
@@ -562,6 +739,7 @@ public class VectorsRenderers{
         Vars.control.input = (InputHandler)unsafe(Input.class);
         Player player = Player.create();
         Vars.player = player;
+        Core.scene = (arc.scene.Scene)unsafe(Keyboard.class);
         blocks = new BlockRenderer();
         // Else the first layer cached is grown, and which that is follows the layers' addresses in memory.
         FloorRenderer.growSprites = false;
@@ -579,7 +757,8 @@ public class VectorsRenderers{
         renderer.drawStatus = true;
         Vars.state.rules.lighting = true;
 
-        int[][] sizes = {{45, 38}, {30, 30}, {64, 20}, {33, 61}};
+        int[][] sizes = {{45, 38}, {30, 30}, {64, 20}, {33, 61}, {64, 38}};
+        StringJoiner filters = new StringJoiner(", ", "[", "]");
         StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]");
         for(int w = 0; w < sizes.length; w++){
             int width = sizes[w][0], height = sizes[w][1];
@@ -619,8 +798,8 @@ public class VectorsRenderers{
                 }
                 // The last is only here and there, under no shape of the map.
                 if(rand.chance(0.02)) best = floors[w].length - 1;
-                boolean rock = Mathf.dst2(x, y, width / 3f, height / 2f) < 130f;
-                int overlay = rand.chance(0.12) ? rand.random(overlays.length - 1) : -1, wall = rock ? rand.chance(0.96) ? (x > width / 3 ? 0 : 1) : -1 : rand.chance(0.05) ? rand.random(2, walls.length - 1) : -1;
+                boolean rock = w == 4 ? x >= 8 && y >= 18 : Mathf.dst2(x, y, width / 3f, height / 2f) < 130f;
+                int overlay = rand.chance(0.12) ? rand.random(overlays.length - 1) : -1, wall = rock ? rand.chance(w == 4 ? 0.99 : 0.96) ? (x > width / 3 ? 0 : 1) : w == 4 ? walls.length - 1 : -1 : rand.chance(0.05) ? rand.random(2, walls.length - 1) : -1;
                 Tile tile = Vars.world.tile(x, y);
                 tile.setFloor(block(floors[w][best]).asFloor());
                 if(overlay != -1 && tile.floor().supportsOverlay) tile.setOverlay(block(overlays[overlay]));
@@ -628,7 +807,7 @@ public class VectorsRenderers{
                 cells.add("" + (best + 10 * (overlay + 1) + 100 * (wall + 1)));
             }
             StringJoiner puts = new StringJoiner(", ", "[", "]");
-            for(int i = 0; i < 30; i++){
+            for(int i = 0; i < (w == 4 ? 80 : 30); i++){
                 int x = rand.random(2, width - 3), y = rand.random(2, height - 3);
                 if(!free(x, y, 2) || Vars.world.tile(x, y).block() != Blocks.air) continue;
                 puts.add(put(x, y, block(buildings[i % buildings.length]), team(), rand.random(0, 3)));
@@ -644,12 +823,17 @@ public class VectorsRenderers{
             Vars.world.endMapLoad();
             StringBuilder out = new StringBuilder("{\"width\": " + width + ", \"height\": " + height + ", \"fog\": " + rules.fog + ", \"limit\": " + rules.limitMapArea
                 + ",\n\"floors\": " + json(floors[w]) + ", \"cells\": " + cells + ",\n\"puts\": " + puts + ",\n\"loaded\": " + take(events) + ",\n\"frames\": [\n");
+            for(String name : new String[]{"shadows", "dark"}) filters.add("\"" + buffer(name).getTexture().getMinFilter() + "\"").add("\"" + buffer(name).getTexture().getMagFilter() + "\"");
             Vars.headless = false;
-            for(int f = 0; f < 14; f++){
+            for(int f = 0; f < (w == 4 ? 24 : 20); f++){
                 StringJoiner edits = new StringJoiner(", ", "[", "]"), linked = new StringJoiner(", ", "[", "]");
                 Draw.reset();
                 Draw.z(0f);
-                if(f > 0) for(int i = rand.random(0, 5); i > 0; i--) edits.add(edit(width, height, floors[w]));
+                boolean scripted = w == 4 && f <= 10;
+                if(scripted) script(f, width, height, edits);
+                else if(f > 0) for(int i = rand.random(0, 5); i > 0; i--) edits.add(edit(width, height, floors[w]));
+                // The end of the limits, which is only then one.
+                if(w == 2 && f >= 8 && f <= 9) edits.add(newGame(f == 8));
                 // A link from a node to a building near it.
                 if(f % 4 == 1){
                     Seq<Building> all = new Seq<>();
@@ -663,23 +847,39 @@ public class VectorsRenderers{
                         }
                     }
                 }
-                if(rand.chance(0.6) || f == 0){
-                    Core.camera.position.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
-                    Core.camera.resize(rand.random(80f, 420f), rand.random(80f, 300f));
+                // The camera stays, goes elsewhere, or moves in one way alone.
+                float cx = rand.random(0f, width * 8f), cy = rand.random(0f, height * 8f), cw = rand.random(80f, 420f), ch = rand.random(80f, 300f);
+                switch(f == 0 ? 0 : rand.random(0, 9)){
+                    case 0, 1, 2 -> {
+                        Core.camera.position.set(cx, cy);
+                        Core.camera.resize(cw, ch);
+                    }
+                    case 3 -> Core.camera.position.x = cx;
+                    case 4 -> Core.camera.position.y = cy;
+                    case 5 -> Core.camera.width = cw;
+                    case 6 -> Core.camera.height = ch;
+                }
+                if(scripted){
+                    Core.camera.position.set(f == 10 ? 100f : 256f, 152f);
+                    Core.camera.resize(f == 10 ? 100f : 520f, 310f);
                 }
                 Core.camera.update();
                 Time.delta = rand.random(0.5f, 2f);
                 Time.time = rand.random(0f, 2000f);
                 Time.globalTime = rand.random(0f, 2000f);
-                renderer.animateWater = rand.chance(0.6);
+                renderer.animateWater = rand.chance(0.6) || scripted;
                 renderer.drawLight = rand.chance(0.8);
                 renderer.effectBuffer.resize(rand.random(100, 200), 90);
                 boolean paused = rand.chance(0.3);
                 Vars.state.set(paused ? GameState.State.paused : GameState.State.playing);
-                Input.placing = rand.chance(0.6);
+                Input.doing = rand.random(0, 4);
+                boolean process = !rand.chance(0.2), bare = rand.chance(0.15), late = rand.chance(0.5);
+                Vars.state.rules.lighting = !rand.chance(0.2) || scripted;
+                renderer.drawStatus = !rand.chance(0.2);
+                Lod.l2 = !rand.chance(0.2);
                 Core.settings.put("destroyedblocks", f % 2 == 1);
                 if(f == 2) for(int i = 0; i < 5; i++){
-                    Block block = block(buildings[i * 2]);
+                    Block block = block(i == 4 ? "conveyor" : buildings[i * 2]);
                     int x = rand.random(2, width - 3), y = rand.random(2, height - 3), rotation = rand.random(0, 3);
                     Team.sharded.data().plans.addLast(new BlockPlan(x, y, (short)rotation, block, null));
                     edits.add("[\"plan\", " + x + ", " + y + ", \"" + block.name + "\", " + rotation + "]");
@@ -688,7 +888,9 @@ public class VectorsRenderers{
                 out.append(f == 0 ? "" : ",\n").append("{\"edits\": ").append(edits).append(", \"links\": ").append(linked);
                 out.append(", \"camera\": [").append(full(Core.camera.position.x)).append(", ").append(full(Core.camera.position.y)).append(", ").append(full(Core.camera.width)).append(", ").append(full(Core.camera.height)).append("]");
                 out.append(", \"delta\": ").append(full(Time.delta)).append(", \"now\": ").append(full(Time.time)).append(", \"globalNow\": ").append(full(Time.globalTime));
-                out.append(", \"water\": ").append(renderer.animateWater).append(", \"light\": ").append(renderer.drawLight).append(", \"paused\": ").append(paused).append(", \"placing\": ").append(Input.placing);
+                out.append(", \"water\": ").append(renderer.animateWater).append(", \"light\": ").append(renderer.drawLight).append(", \"paused\": ").append(paused).append(", \"doing\": ").append(Input.doing);
+                out.append(", \"process\": ").append(process).append(", \"bare\": ").append(bare).append(", \"late\": ").append(late);
+                out.append(", \"lighting\": ").append(Vars.state.rules.lighting).append(", \"status\": ").append(renderer.drawStatus).append(", \"near\": ").append(Lod.l2);
                 out.append(", \"effect\": ").append(renderer.effectBuffer.getWidth()).append(", \"under\": ").append(under);
 
                 Mathf.rand.setSeed(f);
@@ -700,10 +902,10 @@ public class VectorsRenderers{
                     floor.drawUnderwater(() -> Draw.rect("router", x, Core.camera.position.y));
                 }
                 blocks.checkChanges();
-                floor.drawFloor();
+                floor.drawFloor(process, bare);
                 blocks.processBlocks();
                 floor.beginDraw();
-                floor.drawLayer(CacheLayer.walls);
+                floor.drawLayer(CacheLayer.walls, late);
                 blocks.drawDarkness();
                 blocks.drawShadows();
                 blocks.drawBlocks();
@@ -713,6 +915,10 @@ public class VectorsRenderers{
                 StringJoiner vents = new StringJoiner(", ", "[", "]");
                 Seq<Floor.UpdateRenderState> states = (Seq<Floor.UpdateRenderState>)read(blocks, BlockRenderer.class, "updateFloors");
                 for(var state : states) vents.add("[" + state.tile.x + ", " + state.tile.y + ", " + full(state.data) + "]");
+                // Every tile's data, which is how dark a wall is, summed.
+                int data = 0;
+                for(Tile tile : Vars.world.tiles) data += (tile.data & 0xff) * (tile.pos() % 97 + 1);
+                out.append(", \"data\": ").append(data);
                 out.append(",\n\"minimap\": ").append(take(minimap)).append(", \"vents\": ").append(vents);
                 out.append(",\n\"drawn\": ").append(take(events)).append(",\n\"lists\": ").append(take(lists)).append("}");
                 Groups.effect.clear();
@@ -723,12 +929,16 @@ public class VectorsRenderers{
         }
         Vars.state.set(GameState.State.menu);
         Vars.state.rules.fog = Vars.state.rules.limitMapArea = false;
+        Lod.l2 = true;
+        Core.scene = null;
         Vars.player = null;
         Vars.fogControl = null;
         Vars.control = null;
         Core.settings.put("destroyedblocks", false);
         Time.delta = 1f;
-        return "{\"names\": " + json(names.toArray(String.class)) + ",\n\"walls\": " + json(walls) + ", \"overlays\": " + json(overlays) + ",\n\"worlds\": " + worlds + "}\n";
+        Blending under = (Blending)read(floor, FloorRenderer.class, "underwaterBlend");
+        String blend = "[" + under.src + ", " + under.dst + ", " + under.srcAlpha + ", " + under.dstAlpha + "]";
+        return "{\"blend\": " + blend + ", \"filters\": " + filters + ", \"names\": " + json(names.toArray(String.class)) + ",\n\"walls\": " + json(walls) + ", \"overlays\": " + json(overlays) + ",\n\"worlds\": " + worlds + "}\n";
     }
 
     /** The lights added, drawn plainly, as VectorsView.lights does. */
