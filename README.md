@@ -10,10 +10,11 @@ project.** Please report problems with Rodustry here, not to Mindustry.
 
 ## Status
 
-The port has just started. [docs/PLAN.md](docs/PLAN.md) lists the milestones in order, and
-[PORT_STATUS.md](PORT_STATUS.md) counts every upstream source file in scope by status: to do, ported, tested, replaced
-or skipped. It ports
-Mindustry **v160.8** and the Arc commit that release builds with ([UPSTREAM.md](UPSTREAM.md)).
+Every source file in scope is ported, replaced or left out for a stated reason: [PORT_STATUS.md](PORT_STATUS.md) counts
+them, and [HANDOFF.md](HANDOFF.md) says what was checked and what wasn't yet, above all play with many real people. It has no
+sounds or music, whose terms are unclear ([LICENSES.md](LICENSES.md)), and its sprites have to be uploaded to Roblox first.
+It ports Mindustry **v160.8** and the Arc commit that release builds with ([UPSTREAM.md](UPSTREAM.md)).
+[docs/PLAN.md](docs/PLAN.md) has the milestones.
 
 ## How it is built
 
