@@ -279,6 +279,27 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["those who come while the game stands still wait no longer than a second for each other"] = function()
+		setup(function(it)
+			local got = {}
+			for i = 1, 7 do
+				local machine = it.machine(`p{i}`)
+				machine.link:enter({})
+				got[i] = #machine.packets
+			end
+			assert.equal(got, { 1, 1, 1, 1, 1, 0, 0 })
+			it.place.now += 1
+			local late = it.machine("late")
+			late.link:enter({})
+			assert.equal(#late.packets, 1)
+			it.tick(2)
+			assert.equal(#it.game.world:players(), 0)
+			for _, seat in it.game.seats do
+				assert.equal({ seat.inside, seat.waiting }, { true, false })
+			end
+		end)
+	end,
+
 	["what makes no sense does nothing"] = function()
 		setup(function(it)
 			local ana = it.enter("ana")
@@ -366,6 +387,9 @@ return keep({ Core, Vars }, {
 
 			-- A client that shows a building as set hears that it isn't.
 			it.game.acts:drain(ana.player.UserId, 100000, it.place.now)
+			ana.link:send({ type = "clientSnapshot", pointerX = 44 })
+			ana.link:send({ type = "clientPlanSnapshot", groupId = 7, plans = { { x = 20, y = 20, block = "duo" } } })
+			assert.equal({ Groups.player:index(0).mouseX, Groups.player:index(0).lastPreviewPlanGroup }, { 44, 7 })
 			it.heard(ana)
 			ana.link:send({ type = "tileConfig", build = { x = 14, y = 10 }, value = { item = "copper" } })
 			it.tick(1)
