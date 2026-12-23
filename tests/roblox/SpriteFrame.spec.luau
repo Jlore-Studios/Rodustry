@@ -8,6 +8,7 @@ local drawn = require("../drawn")
 local newBackend = require("./backend")
 local Core = require("../../src/core/arc/Core")
 local Color = require("../../src/core/arc/graphics/Color")
+local DrawList = require("../../src/view/DrawList")
 local Draw = require("../../src/core/arc/graphics/g2d/Draw")
 local Gl = require("../../src/core/arc/graphics/Gl")
 local Fill = require("../../src/core/arc/graphics/g2d/Fill")
@@ -90,62 +91,77 @@ return {
 		local noise = Texture.new(128, 128)
 		noise.name = "noise"
 		local region = TextureRegion.new(noise)
-		-- What shows of a texture 100 wide, over a view that it covers, scrolled so far.
-		local function drawAt(u: number, v: number, width: number, height: number): { any }
+		-- The copies of a texture 100 wide that show in a view of 80, scrolled so far: one sprite has them all, and is told
+		-- which part of the images side by side it shows. Each whole, or cut where the sprite ends.
+		local function drawAt(u: number, v: number, width: number, height: number, cut: boolean?): { any }
 			frame(list, sprites, function()
 				region:set(u, v, u + 0.8, v + 0.8)
 				Draw.rect(region, 0, 0, width, height)
 			end, 40)
 			local seen = backend.visible()
-			table.sort(seen, function(a: any, b: any): boolean
-				return if a.x ~= b.x then a.x < b.x else a.y < b.y
-			end)
-			return seen
+			assert.equal(#seen, 1)
+			local sprite = seen[1]
+			assert.equal(sprite.look.repeats, true)
+			assert.equal(sprite.flipX or sprite.flipY, false)
+			local wide, tall = sprite.width / (sprite.u2 - sprite.u), sprite.height / (sprite.v2 - sprite.v)
+			local left, top = sprite.x - sprite.width / 2, sprite.y + sprite.height / 2
+			local copies = {}
+			for column = math.floor(sprite.u + 1e-4), math.ceil(sprite.u2 - 1e-4) - 1 do
+				for row = math.ceil(sprite.v2 - 1e-4) - 1, math.floor(sprite.v + 1e-4), -1 do
+					local a, b, a2, b2 = column, row, column + 1, row + 1
+					if cut then
+						a, b = math.max(a, sprite.u), math.max(b, sprite.v)
+						a2, b2 = math.min(a2, sprite.u2), math.min(b2, sprite.v2)
+					end
+					table.insert(copies, {
+						x = left + ((a + a2) / 2 - sprite.u) * wide,
+						y = top - ((b + b2) / 2 - sprite.v) * tall,
+						width = (a2 - a) * wide,
+						height = (b2 - b) * tall,
+						u = a - column,
+						u2 = a2 - column,
+						v = b - row,
+						v2 = b2 - row,
+					})
+				end
+			end
+			return copies
 		end
 		noise:setWrap(Texture.TextureWrap["repeat"])
 		-- Its left is 0.5 into the texture, and its top 0.7.
 		local seen = drawAt(3.5, -0.3, 80, 80)
 		assert.equal(#seen, 4)
 		for i, at in { { -40, -40 }, { -40, 60 }, { 60, -40 }, { 60, 60 } } do
-			local sprite = seen[i]
-			assert.near(sprite.x, at[1], 1e-4)
-			assert.near(sprite.y, at[2], 1e-4)
-			assert.near(sprite.width, 100, 1e-4)
-			assert.near(sprite.height, 100, 1e-4)
-			assert.equal(sprite.look.u, 0)
-			assert.equal(sprite.look.u2, 1)
-			assert.equal(sprite.look.v, 0)
-			assert.equal(sprite.look.v2, 1)
-			assert.equal(sprite.flipX or sprite.flipY, false)
-			assert.equal(sprite.level, seen[1].level)
+			assert.near(seen[i].x, at[1], 1e-4)
+			assert.near(seen[i].y, at[2], 1e-4)
+			assert.near(seen[i].width, 100, 1e-4)
+			assert.near(seen[i].height, 100, 1e-4)
 		end
-		-- As it scrolls, the same ones move.
+		-- As it scrolls, the same one shows more of them.
 		local created = backend.calls.create
 		for n = 1, 50 do
 			assert.equal(#drawAt(3.5 + n * 0.001, -0.3 - n * 0.001, 80, 80), 4)
 		end
 		assert.equal(backend.calls.create, created)
 
-		-- Upside down, as the weather draws it: 0.7 is at the bottom.
+		-- Upside down, as the weather draws it: 0.7 is at the bottom. Each copy is upright, in its place.
 		seen = drawAt(3.5, -0.3, 80, -80)
 		assert.near(seen[1].y, -60, 1e-4)
 		assert.near(seen[2].y, 40, 1e-4)
-		assert.equal(seen[1].flipY, true)
-		assert.equal(seen[1].flipX, false)
 
 		-- One that ends in the view is cut there.
-		seen = drawAt(3.5, 0.1, 40, 40)
+		seen = drawAt(3.5, 0.1, 40, 40, true)
 		assert.equal(#seen, 2)
 		assert.near(seen[1].x, -7.5, 1e-4)
 		assert.near(seen[1].width, 25, 1e-4)
-		assert.near(seen[1].look.u, 0.5, 1e-4)
-		assert.near(seen[1].look.u2, 1, 1e-4)
+		assert.near(seen[1].u, 0.5, 1e-4)
+		assert.near(seen[1].u2, 1, 1e-4)
 		assert.near(seen[2].x, 12.5, 1e-4)
 		assert.near(seen[2].width, 15, 1e-4)
-		assert.near(seen[2].look.u, 0, 1e-4)
-		assert.near(seen[2].look.u2, 0.3, 1e-4)
-		assert.near(seen[2].look.v, 0.1, 1e-4)
-		assert.near(seen[2].look.v2, 0.9, 1e-4)
+		assert.near(seen[2].u, 0, 1e-4)
+		assert.near(seen[2].u2, 0.3, 1e-4)
+		assert.near(seen[2].v, 0.1, 1e-4)
+		assert.near(seen[2].v2, 0.9, 1e-4)
 		cleanup()
 	end,
 
@@ -1011,6 +1027,90 @@ return {
 		assert.equal(shown[4].look.kind, "image")
 		assert.equal(shown[4].look.image, "wide")
 		assert.equal(shown[4].look.u2, region.u2)
+		cleanup()
+	end,
+
+	["a sprite shows in its look's skin, also in a list that is kept, and a letter in its name style"] = function()
+		local list = drawn.setup()
+		local backend = newBackend()
+		local page = { font = { file = "a" } }
+		local gold = { name = "wide@gold" }
+		local sprites = SpriteFrame.new(backend, {
+			find = function(texture: any): (number?, any)
+				return if texture == page then 64 else nil, nil
+			end,
+			skinned = function(texture: any, skin: string): any?
+				return if texture.name == "wide" and skin == "gold" then gold else nil
+			end,
+			nameColor = function(nameStyle: string): number?
+				return if nameStyle == "royal" then 0xff8040 else nil
+			end,
+		})
+		local red = Color.new(1, 0, 0, 0.5):toFloatBits()
+		local function quad(texture: any, x: number)
+			-- stylua: ignore
+			Core.batch:drawVertices(texture, {
+				x, 20, red, 0.75, 0.6, 0,
+				x, 28, red, 0.75, 0.5, 0,
+				x + 8, 28, red, 0.8, 0.5, 0,
+				x + 8, 20, red, 0.8, 0.6, 0,
+			}, 0, 24)
+		end
+		local function all()
+			for i, look in
+				{ false, { skin = "gold", nameStyle = "royal" }, { skin = "none", nameStyle = "none" } } :: { any }
+			do
+				DrawList.who = look or nil
+				Draw.rect(Core.atlas:find("wide"), i * 40, 0)
+				Draw.rect(Core.atlas:find("plain"), i * 40, 50)
+				quad(page, i * 40)
+				quad(Core.atlas:find("half").texture, i * 40)
+			end
+			DrawList.who = nil
+		end
+		local function check()
+			local images, letters = {}, {}
+			for _, sprite in backend.visible() do
+				if sprite.look.kind == "glyph" then
+					table.insert(letters, { sprite.r, sprite.g, sprite.b })
+					assert.near(sprite.a, 0.5, 0.01)
+				else
+					table.insert(images, sprite.look.image)
+					if sprite.look.image == "half" then
+						-- Colored, but no letter.
+						assert.equal({ sprite.r, sprite.g, sprite.b }, { 1, 0, 0 })
+					end
+				end
+			end
+			table.sort(images)
+			assert.equal(images, { "half", "half", "half", "plain", "plain", "plain", "wide", "wide", "wide@gold" })
+			table.sort(letters, function(a: any, b: any)
+				return a[3] < b[3]
+			end)
+			assert.equal(#letters, 3)
+			assert.equal(letters[1], letters[2])
+			assert.near(letters[3][1] * 255, 0x40, 0.6)
+			assert.near(letters[3][2] * 255, 0x80, 0.6)
+			assert.near(letters[3][3] * 255, 0xff, 0.6)
+		end
+		frame(list, sprites, all)
+		check()
+		-- What nobody has a look in after it shows as it is.
+		frame(list, sprites, function()
+			Draw.rect(Core.atlas:find("wide"), 40, 0)
+		end)
+		assert.equal(backend.visible()[1].look.image, "wide")
+		assert.equal(#backend.visible(), 1)
+		-- As the blocks that are drawn once and kept.
+		local cache = list:newList()
+		Core.batch = cache
+		all()
+		cache:finish()
+		Core.batch = list
+		frame(list, sprites, function()
+			list:call({ name = "list", list = cache })
+		end)
+		check()
 		cleanup()
 	end,
 

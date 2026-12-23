@@ -19,6 +19,7 @@
 --     button to upstream's Discord server, and the About dialog has its credits only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Notices = require("./Notices")
@@ -275,6 +276,7 @@ function Launcher.setup(self: Launcher)
 		screen:into(run)
 	end, function()
 		screen:frame(function()
+			Fitting.fit()
 			Vars.ui:update()
 		end)
 	end)
@@ -323,6 +325,7 @@ local function start(self: Launcher)
 	Core.scene:find("discord"):remove()
 	Vars.ui.host.show = Notices.cantHost
 	Vars.ui.mods.show = Notices.noMods
+	Vars.mods.getScripts = Notices.scripts
 	Notices.about(Vars.ui.about)
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())

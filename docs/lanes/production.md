@@ -176,8 +176,8 @@ What was wrong, each fixed:
   here: the first save. `SectorMaps.spec` and `Renderers.spec` count the rests. That save has none on purpose: it writes
   through buffers that every save shares, so another one that began in a break would spoil both.
 - Erekir's drifting noise had hard edges, and each frame of it kept a sprite for ever: `SpriteFrame` cut a repeating
-  texture at its picture's edge. It draws whole copies side by side now. A repeating texture that is turned still doesn't
-  repeat; nothing seen needs it.
+  texture at its picture's edge. The liquids lane fixed the same at the same time with images that repeat by themselves
+  (`Repeats.spec`), and that way is the one that stayed. `SpriteFrame.spec` holds it to this slice's cases too.
 
 Looks like a fault, and is Java's: a duct router takes items only from behind, and a new one has the last one's item; a
 fabricator without its items stands at 0%; the info of a refabricator has no output while its units are locked; the drill's

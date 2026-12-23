@@ -21,6 +21,7 @@ local place = require("./place")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
+local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Space = require("../../roblox/shared/Space")
 local Team = require("../../src/core/game/Team") :: any
@@ -248,6 +249,7 @@ local tests = {
 
 		assert.equal(shown.hidden.PlayerList, true)
 		assert.equal(shown.hidden.Chat, nil)
+		assert.equal(shown.player.world.services.GuiService.TouchControlsEnabled, false)
 		for _, text in { "Play", "Settings", "Rodustry", "Rodustrybuild160.8" } do
 			assert.truthy(shown.reads(text), text)
 		end
@@ -328,15 +330,75 @@ local tests = {
 		assert.equal(window.VerticalAlignment, (roblox.Enum :: any).VerticalAlignment.Center)
 	end),
 
+	["a language that a player chose is there on their next visit"] = function()
+		local files: { [string]: buffer } = {}
+		local function visit(play: (shown: clients.Shown) -> ())
+			clients.playing(false, function(shown: clients.Shown)
+				shown.load()
+				shown.frame(30)
+				play(shown)
+			end, function(player: players.Player)
+				local all = table.clone(player.files :: any)
+				all.locales = "en\nde"
+				all["bundles/bundle_de.properties"] = "settings = Einstellungen"
+				player.files = all
+				player.kept = files
+			end)()
+		end
+		visit(function(shown: clients.Shown)
+			assert.truthy(shown.reads("Settings"))
+			Vars.ui.language:show()
+			shown.frame(30)
+			shown.click("Deutsch")
+			-- Long enough for what changed to go to the server.
+			shown.frame(1200)
+			local world = shown.player.world
+			local KeptFiles, Frames = world.load("roblox/shared/KeptFiles"), world.load("roblox/shared/Frames")
+			local reader = Frames.Reader.new()
+			for _, chunk in shown.player.changes do
+				for _, packet in reader:read(chunk) do
+					local change = KeptFiles.change(packet)
+					files[change.name] = change.bytes
+				end
+			end
+		end)
+		visit(function(shown: clients.Shown)
+			assert.truthy(shown.reads("Einstellungen"))
+			assert.truthy(not shown.reads("Settings"))
+			-- What the language lacks is English.
+			assert.truthy(shown.reads("Editor"))
+		end)
+	end,
+
+	["a line in the console says that nothing runs it"] = clients.playing(false, function(shown: clients.Shown)
+		shown.load()
+		local console = Vars.ui.consolefrag
+		Core.settings:put("console", true)
+		console.shownField = true
+		console:toggle()
+		shown.frame(5)
+		console.chatfield:setText("1 + 1")
+		console:toggle()
+		shown.frame(5)
+		assert.truthy(shown.reads(">1+1"))
+		assert.truthy(shown.reads("Rodustrycan'trunJavaScript."))
+	end),
+
 	["a phone has the menus, and fingers play"] = clients.playing(true, function(shown: clients.Shown)
+		shown.player.world.workspace.CurrentCamera.ViewportSize = roblox.Vector2.new(844, 374)
 		shown.load()
 		shown.frame(30)
 		assert.equal(Vars.mobile, true)
+		-- There are 360 points between the bars, and upstream's dialogs need 500 units at most.
+		assert.near(Scl.scl(1), 2 / 3, 1e-6)
+		assert.truthy((374 - 14) / Scl.scl(1) >= 500)
 		assert.truthy(shown.reads("Settings"))
 		assert.truthy(getmetatable(Vars.control.input) == require("../../src/core/input/MobileInput"))
 	end),
 
 	["a place without upstream's files says how to get them"] = function()
+		-- The phone's scale went with it.
+		assert.equal(Scl.getProduct(), 1)
 		local player = players.setup()
 		clients.scenery(player, function() end)
 		assert.errors(function()

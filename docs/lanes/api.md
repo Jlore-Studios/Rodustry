@@ -163,6 +163,22 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - I had written here that `server`'s place measures 40 KB a second. It measures 28 to 29, and 37.6 at most. 40 is the limit
      over which `roblox/server/Game` has the snapshots come less often.
 
+16. `lane/api-17-appearance`: a skin id and a name-style id for each unit, building and player ("Appearance" in docs/API.md).
+   - Server: `src/api/Appearances.luau` keeps them and tells clients, `src/net/Appearance.luau` is the text they go as. They go
+     as upstream's `clientPacketReliable`, so no packet is new and `NetServer` and `NetClient` didn't change.
+   - Client: `src/view/Appearances.luau` gives an entity that has a look `draw` functions of its own in front of its class's,
+     which say in `DrawList.who` whose the drawing is. The ported drawing code knows nothing of it, and an entity without a
+     look costs nothing. A building that is drawn once and kept is drawn anew when its look changes.
+   - What waits to be drawn (`Draw.draw`) keeps the look it was asked for with, and a flush in the middle of an entity's
+     drawing doesn't give the entity's look to what waited.
+   - `PlayerComp.drawName` draws the name and then what the player said, with one font. Only its first text is the name's.
+   - `SpriteFrame` takes `skinned` and `nameColor`, and passes them to the lists it keeps. `WorldView` makes both from
+     `Assets`. The interface (`Screen`) shows no looks.
+   - Proof: `api/Appearances`, `view/Appearances`, `api/Clients` (a client in its own game, and across a round), `DrawList`,
+     `SpriteFrame` and `WorldView` specs. 26 faults put in by hand are all caught. The whole suite: 664 specs, 4,858 tests.
+     The round's test found that an old round's tile keeps its building, so the world is asked, not the tile.
+   - No sprite of a skin comes with the port, and nothing says how anyone gets one: that is a host's.
+
 ## For CI: changes to `.github` I'd make
 
 `.github/` isn't this lane's to change, so these are for the coordinator. In a run, `test`, `content` and `parity` do the
@@ -188,20 +204,8 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-Of the three things in docs/API.md's "To come", this lane takes on two for v0.1.0, in this order:
-
-1. Deltas inside the snapshots' buffers: done, in `lane/api-16-deltas`. The Roblox layer has to turn them on ("Needs").
-2. Appearance: ids of skins and name styles, which the game carries to clients and never reads. M15 names it too, and a
-   renderer outside this repository has no other way to learn them. It is small, and goes after the deltas since what it adds
-   to a snapshot should be sent only when it changes.
-
-v0.1.0 can do without the third, plans shown to the team and menus built by a server. M15 names neither, and nothing in the
-game stops working:
-
-- `clientPlanSnapshot` only draws a teammate's unbuilt plans on others' screens. A player's own plans, and what is being
-  built, are there without it. It is also more traffic for each player, at the very time the traffic is to go down.
-- `menuBuilderChoose` answers a menu that only a server's own code opens (`ui/builder/MenuBuilder`). Nothing in upstream's game
-  does, a content pack has no code, and the API has no call that opens one. The plain menus work (`menuChoose`).
+This lane's part of docs/API.md is done. What is left in its "To come", plans shown to a player's team
+(`clientPlanSnapshot`) and menus built by a server (`menuBuilderChoose`), is the bullets lane's.
 
 Other lanes have, by the coordinator's word: `bench/` and the Roblox server (`roblox/server`, `roblox/shared`), bullets;
 saving and loading a world, and maps from Mindustry's files, in `src/api`, production. A map that brings files of its own

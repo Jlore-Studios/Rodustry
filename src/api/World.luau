@@ -8,6 +8,8 @@
 -- The port keeps its game in statics, as upstream does, so a Luau VM has one world at a time: close() one before
 -- create() makes the next. The host stays for it, since loading the content is the slow part.
 local Administration = require("../core/net/Administration")
+local Appearance = require("../net/Appearance")
+local Appearances = require("./Appearances")
 local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream")
 local ContentType = require("../core/ctype/ContentType")
 local CRC32 = require("../core/java/CRC32")
@@ -141,6 +143,8 @@ export type JoinOptions = {
 }
 
 export type Sent = Connections.Sent
+export type Look = Appearances.Look
+export type Target = Appearances.Target
 
 export type Player = {
 	id: string,
@@ -169,6 +173,7 @@ type Game = {
 	round: Rounds.Round?,
 	drop: () -> (),
 	packs: { Packs.Loaded },
+	appearances: Appearances.Appearances,
 }
 
 -- The game of each world that is open.
@@ -469,6 +474,9 @@ local function placements(world: Game, winner: any): { { string } }
 end
 
 local function listen(world: Game)
+	Events.on(EventType.PlayerConnectionConfirmed, function(e: any)
+		world.appearances:greet(e.player.con)
+	end)
 	Events.on(EventType.PlayerJoin, function(e: any)
 		local player = e.player
 		push(world, {
@@ -714,8 +722,10 @@ end
 
 -- Makes a world whose game begin starts.
 local function make(begin: (world: Game) -> ()): World
+	local host = enter()
 	local running: Game = {
-		host = enter(),
+		host = host,
+		appearances = Appearances.new(host.connections),
 		pending = {},
 		seen = {},
 		out = {},
@@ -774,6 +784,7 @@ function World.step(self: World, ticks: number?)
 			watchTeams(running)
 		end
 	end
+	running.appearances:sweep()
 end
 
 local JOIN = {
@@ -835,6 +846,46 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 		Remote.handleServer({ call = "connectConfirm" }, con)
 	end
 	return true
+end
+
+local LOOK, TARGET = { skin = true, nameStyle = true }, { unit = true, building = true, player = true }
+local SPOT = { x = true, y = true }
+
+local function targetOf(target: Target): Target
+	known("a target", target, TARGET)
+	local kind, inner = next(target :: any)
+	if kind == nil or next(target :: any, kind) ~= nil then
+		fail("a target is one of unit, building and player")
+	end
+	if kind == "unit" then
+		whole("a unit's id", inner, 0, 2147483647)
+	elseif kind == "building" then
+		known("a building", inner, SPOT)
+		whole("a building's x", inner.x, 0, MAX_SIZE - 1)
+		whole("a building's y", inner.y, 0, MAX_SIZE - 1)
+	elseif type(inner) ~= "string" then
+		fail("a player is given by their id, a text")
+	end
+	return target
+end
+
+-- Gives a unit, a building or a player the skin and the name style that clients show it with, or none. Returns whether it
+-- is there, or why not. The game never reads them.
+function World.setAppearance(self: World, target: Target, look: Look): (boolean, string?)
+	local running = open(self)
+	known("an appearance", look, LOOK)
+	for _, field in { "skin", "nameStyle" } do
+		local id = (look :: any)[field]
+		if id ~= nil and not Appearance.isId(id) then
+			fail(`{field} is an id: 1 to 64 letters, digits, "_", "-", ".", ":" and "/"`)
+		end
+	end
+	return running.appearances:set(targetOf(target), look)
+end
+
+-- What it was given, or nil.
+function World.appearance(self: World, target: Target): Look?
+	return open(self).appearances:get(targetOf(target))
 end
 
 -- What the server has sent this player since the last call, as bytes, in order: nothing for one without a client. A

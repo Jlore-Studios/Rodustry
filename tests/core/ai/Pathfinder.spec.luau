@@ -12,6 +12,7 @@ local Astar = require("../../../src/core/ai/Astar")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local GameState = require("../../../src/core/core/GameState")
+local IntQueue = require("../../../src/core/arc/struct/IntQueue")
 local Num = require("../../../src/core/java/Num")
 local PathClock = require("../../../src/core/ai/PathClock")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
@@ -221,6 +222,114 @@ return pathworlds.tests({
 				end
 			end)
 		end
+	end,
+
+	["a pass takes upstream's own steps, over a large world that changes unseen"] = function()
+		local size = 96
+		local pathfinder = load({
+			w = size,
+			h = size,
+			floors = { "stone" },
+			floor = table.create(size * size, 0),
+			wall = table.create(size * size, 0),
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		})
+		local function run()
+			withSteps(700, function()
+				pathfinder:run()
+			end)
+		end
+		local tiles, rand = pathfinder.tiles, Rand.new(7)
+		local impassable = -1
+		local function scatter()
+			for i = 0, size * size - 1 do
+				buffer.writei32(tiles, i * 4, if rand:chance(0.8) then 1 else rand:randomInt(-1, 9))
+			end
+		end
+		scatter()
+		local field = pathfinder:getField(Team.get(1), Pathfinder.costGround, Pathfinder.fieldCore)
+		-- What a tile holds is what it costs.
+		field.cost = function(_team: number, tile: number): number
+			return tile
+		end
+		run()
+		assert.equal(field.hasComplete, false, "a field with no targets, and so no frontier, never completes")
+		run()
+		assert.equal(field.hasComplete, false)
+
+		-- It has room for a quarter of the map from the start: with less, it must grow on the way.
+		field.frontier = IntQueue.new()
+
+		-- Upstream's loop, on Arc's queue.
+		local weights, searches = {}, {}
+		for i = 0, size * size - 1 do
+			weights[i], searches[i] = impassable, 0
+		end
+		local frontier, search = IntQueue.new(), field.search
+		local function pass()
+			for _ = 1, 700 do
+				if frontier.size == 0 then
+					return
+				end
+				local tile = frontier:removeLast()
+				if weights[tile] ~= impassable then
+					local x, y = tile % size, tile // size
+					for _, d in { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } } do
+						local dx, dy = x + d[1], y + d[2]
+						if dx < 0 or dy < 0 or dx >= size or dy >= size then
+							continue
+						end
+						local pos = dx + dy * size
+						local cost = buffer.readi32(tiles, pos * 4)
+						if cost ~= impassable and (weights[pos] > weights[tile] + cost or searches[pos] < search) then
+							frontier:addFirst(pos)
+							weights[pos], searches[pos] = weights[tile] + cost, search
+						end
+					end
+				end
+			end
+		end
+
+		local passes, most = 0, 0
+		for round = 1, 3 do
+			scatter()
+			field.targets:clear()
+			search += 1
+			for _ = 1, 3 do
+				local pos = rand:randomInt(0, size * size - 1)
+				field.targets:add(pos)
+				weights[pos], searches[pos] = 0, search
+				frontier:addFirst(pos)
+			end
+			field.dirty = true
+			repeat
+				run()
+				pass()
+				passes += 1
+				most = math.max(most, frontier.size)
+				local at = `round {round}, pass {passes}`
+				assert.equal(field.search, search, at)
+				assert.equal(field.frontier:toString(), frontier:toString(), at)
+				for i = 0, size * size - 1 do
+					if buffer.readi32(field.weights, i * 4) ~= weights[i] then
+						error(`{at}: tile {i}`)
+					end
+				end
+			until frontier.size == 0
+			assert.equal(field.hasComplete, true)
+			assert.equal(buffer.tostring(field.completeWeights), buffer.tostring(field.weights))
+		end
+		assert.truthy(passes > 30 and most > 256, `{passes} passes, {most} in the frontier`)
+
+		-- "pathfinding overflowed for some reason, time to bail": the frontier is dropped, and nothing is complete.
+		field.hasComplete = false
+		for _ = 0, size * size do
+			field.frontier:addFirst(0)
+		end
+		run()
+		assert.equal({ field.frontier.size, field.hasComplete } :: { any }, { 0, false } :: { any })
 	end,
 
 	["a changed tile refreshes the fields 100 ms after the last refresh"] = function()

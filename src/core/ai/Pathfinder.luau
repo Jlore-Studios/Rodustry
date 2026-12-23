@@ -560,7 +560,13 @@ end
 -- Update the frontier for a path, taking at most stepsToRun tiles off it (any number if it is negative).
 local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: number)
 	local frontier = path.frontier
-	local hadAny = frontier.size > 0
+	if frontier.size == 0 then
+		return
+	end
+
+	-- The frontier's own fields, with addFirst and removeLast in place: a tile takes one of each.
+	local values, size, head, tail = frontier.values, frontier.size, frontier.head, frontier.tail
+	local capacity = #values
 
 	local steps = 0
 	local w, h = path.width, path.height
@@ -569,18 +575,21 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 	-- A cost depends on nothing but the team and what the tile holds, and a map's tiles hold few different things.
 	local costs: { [number]: number } = {}
 
-	while frontier.size > 0 do
+	while size > 0 do
 		-- Upstream checks its clock every 200 tiles, after them.
 		if stepsToRun >= 0 and steps >= stepsToRun then
-			return
+			break
 		end
 		steps += 1
 
-		local tile = frontier:removeLast()
+		tail = (if tail == 0 then capacity else tail) - 1
+		local tile = values[tail + 1]
+		values[tail + 1] = 0
+		size -= 1
 		local tileCost = readi32(weights, tile * 4)
 
 		-- pathfinding overflowed for some reason, time to bail. the next block update will handle this, hopefully
-		if frontier.size >= w * h then
+		if size >= w * h then
 			frontier:clear()
 			return
 		end
@@ -621,7 +630,15 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 				if otherCost ~= impassable then
 					local newCost = tileCost + otherCost
 					if readi32(weights, newPos * 4) > newCost or readi16(searches, newPos * 2) < search then
-						frontier:addFirst(newPos)
+						if size == capacity then
+							frontier.size, frontier.head, frontier.tail = size, head, tail
+							frontier:resize(capacity * 2)
+							values, head, tail = frontier.values, frontier.head, frontier.tail
+							capacity = #values
+						end
+						head = (if head == 0 then capacity else head) - 1
+						values[head + 1] = newPos
+						size += 1
 						writei32(weights, newPos * 4, newCost)
 						writei16(searches, newPos * 2, search)
 					end
@@ -630,8 +647,10 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 		end
 	end
 
+	frontier.size, frontier.head, frontier.tail = size, head, tail
+
 	-- there WERE some things in the frontier, but now they are gone, so the path is done; copy over latest data
-	if hadAny and frontier.size == 0 then
+	if size == 0 then
 		buffer.copy(path.completeWeights, 0, weights)
 		path.hasComplete = true
 	end

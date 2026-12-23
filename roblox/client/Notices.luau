@@ -11,6 +11,7 @@
 --   Notices.noFiles()             a game can't open or save a file on the player's computer (Import, Export, Open Folder)
 --   Notices.noLinks()             nor open a web page
 --
+--   Notices.scripts()             in place of Vars.mods:getScripts(), which runs what is typed into the console
 --   Notices.about(dialog)         what the game is, whose work, and where its source is, in the About dialog
 --
 -- What of the files is told while the game still loads is shown once it is there.
@@ -31,7 +32,7 @@ local Notices = {}
 Notices.SECONDS = 5
 
 local REFUSED: { [string]: string } = {
-	chat = "To talk, use Roblox's chat (the / key). This one is for commands.",
+	chat = "To talk, use Roblox's chat (its button at the top, or the / key). This one is for commands.",
 	code = "This can't be used here: it is too long, or has words that Roblox's filter changes.",
 	filter = "Roblox's text filter can't be reached. Try again later.",
 	soon = "Wait a minute before you change this text again.",
@@ -92,6 +93,18 @@ end
 
 function Notices.noLinks()
 	Vars.ui:showInfo("Roblox doesn't let a game open web pages.")
+end
+
+-- The console (Developer Options) prints what running a line gives. Upstream's lines are JavaScript.
+Notices.NO_SCRIPTS = "Rodustry can't run JavaScript. The console shows the game's log, and 'clear' empties it."
+local Scripts = {}
+
+function Scripts.runConsole(_self: any, _text: string): string
+	return Notices.NO_SCRIPTS
+end
+
+function Notices.scripts(): any
+	return Scripts
 end
 
 -- The GPL asks that who plays can learn it. Roblox allows a game no links, so it is the repository's name.

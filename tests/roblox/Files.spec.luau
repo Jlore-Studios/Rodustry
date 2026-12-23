@@ -7,6 +7,8 @@ local assert = require("../assert")
 local host = require("./host")
 local keep = require("../keep")
 local lib = require("../../tools/files/lib")
+local Texture = require("../../src/core/arc/graphics/Texture") :: any
+local TextureLoader = require("../../src/core/arc/assets/loaders/TextureLoader") :: any
 local upload = require("../../tools/upload/lib")
 local roblox: any = require("@lune/roblox")
 local Core = require("../../src/core/arc/Core") :: any
@@ -264,6 +266,33 @@ return keep({ Core, FileSystem }, {
 			count += 1
 		end
 		assert.truthy(count > 10)
+	end,
+
+	["a map's background is one of the pictures, which a client has by name"] = function()
+		local world = host.new()
+		local asked: { string } = {}
+		world.replicated.RodustryFiles = {
+			InvokeServer = function(_self: any, path: string): any
+				table.insert(asked, path)
+				return if path == "" then buffer.fromstring("locales") else nil
+			end,
+		}
+		local files = world.load("roblox/client/Files").new()
+		world.load("roblox/client/host/HostFiles").new(nil, files.resource, files.has):use()
+		-- As Renderer.drawBackground asks for it.
+		local file = Core.files:internal("sprites/space.png")
+		assert.equal({ file:exists(), file:extEquals("png") }, { true, true })
+		assert.equal(Core.files:internal("sprites/nothing.png"):exists(), false)
+		local loader = world.load("roblox/client/Textures").new(function(name: string): any
+			return Core.files:internal(name)
+		end)
+		local parameter = TextureLoader.TextureParameter.new()
+		parameter.wrapU, parameter.wrapV = Texture.TextureWrap.mirroredRepeat, Texture.TextureWrap.mirroredRepeat
+		loader:loadAsync(nil, "sprites/space.png", file, parameter)
+		local texture = loader:loadSync(nil, "sprites/space.png", file, parameter)
+		assert.equal({ texture.name, texture.width }, { "space.png", 2048 } :: { any })
+		assert.equal(texture:getUWrap(), Texture.TextureWrap.mirroredRepeat)
+		assert.equal(#asked, 0, "the server is asked for what it won't send")
 	end,
 
 	["what the player saves is handed out to be kept"] = function()
