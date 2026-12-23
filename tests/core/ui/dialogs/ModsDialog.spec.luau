@@ -25,7 +25,6 @@ local Group = require("../../../../src/core/arc/scene/Group")
 local Http = require("../../../../src/core/arc/util/Http")
 local ImageButton = require("../../../../src/core/arc/scene/ui/ImageButton")
 local InputEvent = require("../../../../src/core/arc/scene/event/InputEvent")
-local JavaEnum = require("../../../../src/core/java/JavaEnum")
 local KeyCode = require("../../../../src/core/arc/input/KeyCode")
 local Label = require("../../../../src/core/arc/scene/ui/Label")
 local LoadingFragment = require("../../../../src/core/ui/fragments/LoadingFragment")
@@ -379,6 +378,8 @@ local function play(name: string)
 				local all = seen(TextField, core.scene.root)
 				local field = all[#all - n]
 				if field ~= nil then
+					-- The recorder's font has few letters.
+					field:setOnlyFontChars(false)
 					field:setText(text)
 					field:change()
 				end

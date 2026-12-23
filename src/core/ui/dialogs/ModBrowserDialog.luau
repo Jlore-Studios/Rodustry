@@ -16,6 +16,7 @@ local Core = require("../../arc/Core")
 local Dialog = require("../../arc/scene/ui/Dialog")
 local Http = require("../../arc/util/Http")
 local Icon = require("../../gen/Icon")
+local JavaString = require("../../java/JavaString")
 local Json = require("../../arc/util/serialization/Json")
 local KeyCode = require("../../arc/input/KeyCode")
 local Log = require("../../arc/util/Log")
@@ -110,7 +111,7 @@ function ModBrowserDialog.getCachedMod(self: ModBrowserDialog, repo: string): an
 		return nil
 	end
 	return self.modList:find(function(m: any): boolean
-		return string.lower(m.repo) == string.lower(repo)
+		return JavaString.equalsIgnoreCase(m.repo, repo)
 	end)
 end
 

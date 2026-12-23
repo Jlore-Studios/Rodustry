@@ -326,7 +326,7 @@ public class VectorsModBrowser{
         // importing
         {"files", "", join(SOME, NEW), steps("mods 0", "net 1", SHOWN, "press acc 0", SHOWN, "draw 0", "press caa 0", GONE, "choose 3", "act 0.1", SHOWN, "state 0", "press ba 0", GONE, "press bb 0", GONE)},
         {"github", "", new String[0], steps("mods 0", SHOWN, "press acc 0", SHOWN, "press cbb 0", "act 0.1", SHOWN, "draw 0", "type  https://github.com/cab/a a  0", "act 0.1", "press bb 0", "act 0.1", "net 1", "act 0.1", "net 1", "act 0.1", "net 9", "state 0", GONE, "act 0.1")},
-        {"github listed", "looks", new String[0], steps("mods 0", "net 1", SHOWN, "press acc 0", SHOWN, "press cbb 0", SHOWN, "type CAB/AA 0", "act 0.1", "press bb 0", "act 0.1", "net 1", "net 1", "net 1", "state 0", "act 0.1", "state 0", "press acc 0", "press cbb 0", SHOWN)},
+        {"github listed", "looks", new String[0], steps("mods 0", "net 1", SHOWN, "press acc 0", SHOWN, "press cbb 0", SHOWN, "type CAB/AA 0", "act 0.1", "press bb 0", "act 0.1", "net 1", "net 1", "net 1", "state 0", "act 0.1", GONE, "state 0", "press acc 0", "press cbb 0", SHOWN)},
         {"imports", "looks", new String[0], steps("mods 0", "net 1", SHOWN, "github 0", "act 0.1", "net 9", "act 0.1", SHOWN, "github 1", "net 9", "act 0.1", SHOWN, "github 2", "net 9", "act 0.1", "github 3", "net 9", "act 0.1", "github 4", "net 9", "act 0.1", SHOWN,
             "github 5", "net 9", "act 0.1", SHOWN, "github 6", "net 9", "act 0.1", "state 0", "github 7", "net 9", "act 0.1", "act 0.6", "github 8", "net 9", "act 0.1", "state 0")},
         {"cancelled", "looks", new String[0], steps("mods 0", "net 1", SHOWN, "github 0", "act 0.1", "press ccc 0", "net 1", GONE, "github 9", "net 1", "act 0.1", "press ccc 0", "net 9", GONE, "github 9", "net 2", "press ccc 0", "net 9", GONE, "github 6", "net 1", "press ccc 0", "net 9", "act 0.1", "github 8", "press ccc 0", "net 9", "github 8", "net 1", "press ccc 0", "net 9", GONE, "state 0")},
@@ -486,6 +486,8 @@ public class VectorsModBrowser{
                 if(all.isEmpty()) return;
                 // the last is the top dialog's
                 TextField field = all.get(all.size() - 1 - (int)v);
+                // the recorder's font has few letters
+                field.setOnlyFontChars(false);
                 field.setText(step.substring(5));
                 field.change();
             });
