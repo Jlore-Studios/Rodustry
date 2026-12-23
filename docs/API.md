@@ -33,6 +33,7 @@ world:close()
 | `createWorld(options)` | Makes a world and starts its game. An option that can't be is an error that says which and why, and leaves nothing behind. |
 | `loadWorld(data, options?)` | Makes a world that goes on where a save left off ("Maps and saves", below). `options` is `{ seed? }`. |
 | `readMap(data)` | What a map's file or a save says of itself, or `nil` and what is wrong with it. |
+| `useFiles(read)` | Before the first world: how to read the game's own files. `read(path)` returns the bytes of a file of Mindustry's `core/assets` (`"baseparts/x.msch"`), or `nil`. Worlds play without, but for what needs one, which says so. |
 | `settleClasses()` | Once, after a server's first `createWorld`: a tick takes up to a tenth less from then on, in this and every later world. The game plays the same. Not for a test that replaces a method of a class: the classes below it no longer see that. |
 | `readPack(text)` | What a content pack says of itself ("Packs", below), or `nil` and what is wrong with it. |
 
@@ -114,7 +115,8 @@ world = Rodustry.loadWorld(saved, { seed = 43 })
   behind. The size is checked as the tiles are read, whatever the file's head says. Nothing bounds how many buildings and
   units a file has within that, so give players' own files a limit of their own.
 - Some of Mindustry's maps have a team that builds its own bases (`buildAi`), out of the game's `basepartnames` and
-  `baseparts/`. Where the host doesn't serve them, such a map is refused, unless a rule turns that off.
+  `baseparts/`. Give those to `useFiles`; without them such a map is refused, unless a rule turns that off.
+- A map's file takes longer to start than a made one of its size, about a second for 200 by 200.
 
 ## Packs
 
