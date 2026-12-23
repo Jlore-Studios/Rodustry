@@ -1,0 +1,46 @@
+{
+  "about": "Menders and mend projectors heal damaged walls, with and without their booster, overdrive projectors speed up what is near, a force projector charges, shielded walls take damage and come back, and radars scan.",
+  "pending": "Logic's updateEntities (systems), power sources (distribution)",
+  "map": {"width": 50, "height": 40, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "power-source", "x": 5, "y": 10},
+    {"block": "mender", "x": 6, "y": 10, "items": {"silicon": 8}},
+    {"block": "power-source", "x": 10, "y": 10},
+    {"block": "mender", "x": 9, "y": 10},
+    {"block": "copper-wall", "x": 5, "x2": 10, "y": 12, "health": 90},
+    {"block": "titanium-wall-large", "x": 6, "x2": 10, "y": 14, "health": 300},
+    {"block": "power-source", "x": 19, "y": 11},
+    {"block": "mend-projector", "x": 20, "y": 11, "items": {"phase-fabric": 6}},
+    {"block": "thorium-wall", "x": 18, "x2": 24, "y": 14, "health": 250},
+    {"block": "power-source", "x": 32, "y": 11},
+    {"block": "overdrive-projector", "x": 30, "y": 11, "items": {"phase-fabric": 6}},
+    {"block": "mender", "x": 33, "y": 11},
+    {"block": "copper-wall", "x": 34, "y": 13, "health": 20},
+    {"block": "power-source", "x": 38, "y": 11},
+    {"block": "force-projector", "x": 40, "y": 11, "items": {"phase-fabric": 6}},
+    {"block": "power-source", "x": 6, "y": 24},
+    {"block": "shielded-wall", "x": 8, "y": 25},
+    {"block": "beam-node", "x": 6, "y": 25},
+    {"block": "power-source", "x": 20, "y": 24},
+    {"block": "radar", "x": 21, "y": 24}
+  ],
+  "actions": [
+    {"tick": 60, "do": "damage", "x": 8, "y": 25, "amount": 700},
+    {"tick": 90, "do": "damage", "x": 8, "y": 25, "amount": 500},
+    {"tick": 250, "do": "damage", "x": 20, "y": 14, "amount": 120},
+    {"tick": 300, "do": "remove", "x": 32, "y": 11},
+    {"tick": 340, "do": "remove", "x": 38, "y": 11}
+  ],
+  "ticks": 480,
+  "sample": 40,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "mender": ["heat", "charge", "phaseHeat", "smoothEfficiency", "timeScale"],
+    "mend-projector": ["heat", "charge", "phaseHeat", "smoothEfficiency"],
+    "overdrive-projector": ["heat", "charge", "phaseHeat", "useProgress", "realBoost()"],
+    "force-projector": ["broken", "buildup", "radscl", "warmup", "phaseHeat", "realRadius()"],
+    "shielded-wall": ["shield", "shieldRadius", "breakTimer", "hit"],
+    "radar": ["progress", "lastRadius", "smoothEfficiency", "totalProgress"]
+  }
+}

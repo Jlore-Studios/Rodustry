@@ -1,21 +1,21 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/storage/StorageBlock.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-20. Changes: partial: the data, outputsItems and incinerateEffect; no building.
+-- Translated to Luau by Jlore Studios, 2026-12-20. Changes: none.
 
 -- A block that only holds items, each up to its own capacity: beside a core it joins
 -- the core's network (coreMerge), sharing the core's items and capacity.
---
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: StorageBuild, upstream's inner class, comes with the buildings,
---     and with it the core linking.
 local Block = require("../../Block")
-local Edges = require("../../Edges")
-local Fx = require("../../../content/Fx")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
+local Building: any = require("../../../entities/Building")
+local Edges = require("../../Edges")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Fx = require("../../../content/Fx")
+local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
+local Num = require("../../../java/Num")
+local Vars = require("../../../Vars")
 
 local StorageBlock = setmetatable({}, Block)
 StorageBlock.__index = StorageBlock
@@ -58,6 +58,113 @@ function StorageBlock.incinerateEffect(build: any, source: any)
 			Fx.coreBurn:at((edge:worldx() + edge2:worldx()) / 2, (edge:worldy() + edge2:worldy()) / 2)
 		end
 	end
+end
+
+-- Java's StorageBlock.StorageBuild.
+local StorageBuild = setmetatable({}, Building)
+StorageBuild.__index = StorageBuild
+StorageBlock.StorageBuild = StorageBuild
+StorageBlock.buildClass = StorageBuild
+
+function StorageBuild.construct(self: any, block: any)
+	Building.construct(self, block)
+	self.linkedCore = nil
+end
+
+function StorageBuild.acceptItem(self: any, source: any, item: any): boolean
+	if self.linkedCore ~= nil then
+		return self.linkedCore:acceptItem(source, item)
+	end
+	return self.items:get(item) < self:getMaximumAccepted(item)
+end
+
+function StorageBuild.canUnload(self: any): boolean
+	if self.linkedCore == nil then
+		return Building.canUnload(self)
+	end
+	return self.linkedCore:canUnload()
+end
+
+function StorageBuild.handleItem(self: any, source: any, item: any)
+	local linkedCore = self.linkedCore
+	if linkedCore ~= nil then
+		if linkedCore.items:get(item) >= linkedCore.storageCapacity then
+			StorageBlock.incinerateEffect(self, source)
+		end
+		linkedCore.noEffect = true
+		linkedCore:handleItem(source, item)
+	else
+		Building.handleItem(self, source, item)
+	end
+end
+
+function StorageBuild.itemTaken(self: any, item: any)
+	if self.linkedCore ~= nil then
+		self.linkedCore:itemTaken(item)
+	end
+end
+
+function StorageBuild.removeStack(self: any, item: any, amount: number): number
+	local result = Building.removeStack(self, item, amount)
+
+	local state: any = Vars.state
+	if self.linkedCore ~= nil and self.team == state.rules.defaultTeam and state:isCampaign() then
+		state.rules.sector.info:handleCoreItem(item, -result)
+	end
+
+	return result
+end
+
+function StorageBuild.getMaximumAccepted(self: any, item: any): number
+	return if self.linkedCore ~= nil then self.linkedCore:getMaximumAccepted(item) else self.block.itemCapacity
+end
+
+function StorageBuild.explosionItemCap(self: any): number
+	--when linked to a core, containers/vaults are made significantly less explosive.
+	local itemCapacity = self.block.itemCapacity
+	return if self.linkedCore ~= nil then math.min(Num.idiv(itemCapacity, 60), 6) else itemCapacity
+end
+
+function StorageBuild.drawSelect(self: any)
+	if self.linkedCore ~= nil then
+		self.linkedCore:drawSelect()
+	end
+end
+
+function StorageBuild.sense(self: any, sensor: any): number
+	if sensor == LAccess.itemCapacity and self.linkedCore ~= nil then
+		return self.linkedCore:sense(sensor)
+	end
+	return Building.sense(self, sensor)
+end
+
+function StorageBuild.overwrote(self: any, previous: any)
+	--only add prev items when core is not linked
+	if self.linkedCore == nil then
+		local items = self.items
+		for _, other in previous do
+			if
+				other.items ~= nil
+				and other.items ~= items
+				and not (Building.instanceOf(other, StorageBuild) and other.linkedCore ~= nil)
+			then
+				items:add(other.items)
+			end
+		end
+
+		local itemCapacity = self.block.itemCapacity
+		items:each(function(i: any, a: number)
+			items:set(i, math.min(a, itemCapacity))
+		end)
+	end
+end
+
+function StorageBuild.canPickup(self: any): boolean
+	return self.linkedCore == nil
+end
+
+function StorageBuild.allowDeposit(self: any): boolean
+	return self.linkedCore ~= nil or Building.allowDeposit(self)
 end
 
 -- Whether x is a StorageBlock: its class, or a superclass of its class, is StorageBlock.

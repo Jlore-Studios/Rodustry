@@ -1,0 +1,118 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/entities/Predict.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: one intercept for the overloads, one interceptHitbox; floats rounded per step.
+
+-- Class for predicting shoot angles based on velocities of targets.
+--
+-- The translation:
+--   - intercept is one method for (srcx, srcy, dstx, dsty, dstvx, dstvy, v), (src, dst, v), (src, dst, bullet),
+--     (src, dst, offsetx, offsety, v) and (src, dst, offsetx, offsety, useSrcVelocity, v).
+--   - intercept(Hitboxc, Hitboxc, float) is interceptHitbox: Java picks it over the Position one by the arguments'
+--     declared types, which Luau doesn't have. Nothing upstream calls it.
+--   - Two of upstream's oddities are kept: interceptHitbox takes src.deltaX() from both axes, and quad returns null when
+--     the target moves exactly as fast as the bullet, though it has solved that case.
+local EntityProcess = require("./EntityProcess")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local Time = require("../arc/util/Time")
+local Vec2 = require("../arc/math/geom/Vec2")
+
+local f32 = Num.f32
+
+local Predict = {}
+
+local vec = Vec2.new()
+local vresult = Vec2.new()
+
+local function quad(a: number, b: number, c: number): Vec2.Vec2?
+	local sol: Vec2.Vec2? = nil
+	if math.abs(a) < 1e-6 then
+		if math.abs(b) < 1e-6 then
+			sol = if math.abs(c) < 1e-6 then vec:set(0, 0) else nil
+		else
+			vec:set(f32(-c / b), f32(-c / b))
+		end
+	else
+		local disc = f32(f32(b * b) - f32(f32(4 * a) * c))
+		if disc >= 0 then
+			disc = Mathf.sqrt(disc)
+			a = f32(2 * a)
+			sol = vec:set(f32(f32(-b - disc) / a), f32(f32(-b + disc) / a))
+		end
+	end
+	return sol
+end
+
+-- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
+-- source's subtracted if needed) and the bullet's speed. The result is reused by the next call.
+local function solve(
+	srcx: number,
+	srcy: number,
+	dstx: number,
+	dsty: number,
+	dstvx: number,
+	dstvy: number,
+	v: number
+): Vec2.Vec2
+	dstvx = f32(dstvx / Time.delta)
+	dstvy = f32(dstvy / Time.delta)
+	local tx, ty = f32(dstx - srcx), f32(dsty - srcy)
+
+	-- Get quadratic equation components
+	local a = f32(f32(f32(dstvx * dstvx) + f32(dstvy * dstvy)) - f32(v * v))
+	local b = f32(2 * f32(f32(dstvx * tx) + f32(dstvy * ty)))
+	local c = f32(f32(tx * tx) + f32(ty * ty))
+
+	-- Solve quadratic
+	local ts = quad(a, b, c)
+
+	-- Find smallest positive solution
+	local sol = vresult:set(dstx, dsty)
+	if ts ~= nil then
+		local t0, t1 = ts.x, ts.y
+		local t = Num.min(t0, t1)
+		if t < 0 then
+			t = Num.max(t0, t1)
+		end
+		if t > 0 then
+			sol:set(f32(dstx + f32(dstvx * t)), f32(dsty + f32(dstvy * t)))
+		end
+	end
+
+	return sol
+end
+
+function Predict.intercept(a: any, b: any, c: any, d: any, e: any, f: any, g: number?): Vec2.Vec2
+	if type(a) == "number" then
+		return solve(a, b, c, d, e, f, g :: number)
+	end
+	local src, dst = a, b
+	local offsetx, offsety, useSrcVelocity, v = 0, 0, true, c
+	if d == nil then
+		if type(c) == "table" then
+			useSrcVelocity, v = c.keepVelocity, c.speed
+		end
+	elseif f == nil then
+		offsetx, offsety, v = c, d, e
+	else
+		offsetx, offsety, useSrcVelocity, v = c, d, e, f
+	end
+
+	local ddx, ddy = 0, 0
+	if EntityProcess.is(dst, "HitboxComp") then
+		ddx = f32(ddx + dst.deltaX)
+		ddy = f32(ddy + dst.deltaY)
+	end
+	if EntityProcess.is(src, "HitboxComp") and useSrcVelocity then
+		ddx = f32(ddx - src.deltaX)
+		ddy = f32(ddy - src.deltaY)
+	end
+	return solve(src:getX(), src:getY(), f32(dst:getX() + offsetx), f32(dst:getY() + offsety), ddx, ddy, v)
+end
+
+function Predict.interceptHitbox(src: any, dst: any, v: number): Vec2.Vec2
+	local own = f32(src.deltaX / f32(2 * Time.delta))
+	return solve(src:getX(), src:getY(), dst:getX(), dst:getY(), f32(dst.deltaX - own), f32(dst.deltaY - own), v)
+end
+
+return Predict

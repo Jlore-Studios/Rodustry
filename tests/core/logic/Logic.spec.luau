@@ -4,6 +4,7 @@
 -- condition on every kind of value, whole programs run a step at a time, the text every statement reads and writes, the
 -- global variables, and what each content answers to a sensor.
 local assert = require("../../assert")
+local keep = require("../../keep")
 local json = require("../../../tools/json")
 local ConditionOp = require("../../../src/core/logic/ConditionOp")
 local ContentType = require("../../../src/core/ctype/ContentType")
@@ -41,9 +42,7 @@ local LIBRARY = {
 
 -- Programs that reach what other lanes have still to port, by their first line, and the error each must stop at. When one
 -- lands, its program stops erroring, and the test asks for the line's removal here.
-local WAITS = {
-	["query rect unit 1 2 3 4 null"] = "Teams: not yet ported (the world)",
-}
+local WAITS: { [string]: string } = {}
 
 -- The unit types upstream makes while loading that the port doesn't yet: a build tower's own unit.
 local MISSING_UNIT = "turret-unit-build-tower"
@@ -296,7 +295,7 @@ local function restoring(fn: () -> ())
 	end
 end
 
-return {
+return keep({}, {
 	["every operation and condition gives Java's result on every kind of value"] = function()
 		withContent()
 		GlobalVars.rand:setSeed(1234)
@@ -534,4 +533,4 @@ return {
 			end
 		end)
 	end,
-}
+})

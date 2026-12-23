@@ -1,6 +1,5 @@
 {
   "about": "Reinforced bridge conduits in a row, one of them built between the others later.",
-  "pending": "the world's tiles and buildings (world), bridges (liquids, distribution)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

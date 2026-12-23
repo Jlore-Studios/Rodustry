@@ -5,6 +5,7 @@
 -- readBase is the content filter saves use: a saved team id resolves through the ported Team.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local ByteArrayInputStream = require("../../../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream = require("../../../src/core/java/ByteArrayOutputStream")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
@@ -95,7 +96,7 @@ local function byteBuffer(...: number): buffer
 	return buf
 end
 
-return {
+return keep({}, {
 	["new holds every mixin's defaults"] = function()
 		local entity = Building.new()
 		assert.truthy(not entity.added)
@@ -504,4 +505,20 @@ return {
 		entity:onProximityRemoved()
 		assert.equal(calls.powerGraphRemoved, 1, "onProximityRemoved")
 	end,
-}
+
+	["recache does nothing on a server, and waits for the renderer on a client"] = function()
+		local headless = Vars.headless
+		local ok, err = pcall(function()
+			Vars.headless = true
+			Building.recache({})
+			Vars.headless = false
+			assert.errors(function()
+				Building.recache({})
+			end, "not yet ported (recache, a client's)")
+		end)
+		Vars.headless = headless
+		if not ok then
+			error(err, 0)
+		end
+	end,
+})

@@ -1,41 +1,54 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/units/UnitAssembler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data, plans, area rect, init, capacities and setStats; no building or modules.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: all but AssemblerAI, rendering and the UI; progress and warmup take a Field suffix.
 
 -- Assembles a big unit in the open area in front of it from payload,
 -- item and liquid inputs, its drones carrying the parts. Which plan it
 -- builds is set by the assembler modules docked around the area, one
 -- plan per tier. A plan (AssemblerUnitPlan, upstream's nested class, here
 -- UnitAssembler.AssemblerUnitPlan) is its unit, its payload requirements
--- and its optional item and liquid requirements; a content build's plans
--- are the dump's plain values of that shape. YeetData, the other nested
+-- and its optional item and liquid requirements; init makes a
+-- content build's plans, the dump's plain values, into these. YeetData, the other nested
 -- class, is the target a drone throws an input to.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported":
---   - The building: UnitAssemblerBuild, upstream's inner class, comes with
---     the buildings, and with it the module fitting, the tiers, the
---     drones and what it writes, and assemblerUnitSpawned and
---     assemblerDroneSpawned. The dynamic consumers call its plan().
---   - Placement past its rect: canPlaceOn and drawPlace read the other
---     assemblers (Vars.indexer and the team data), and ConstructBlock.
---   - Rendering: drawPlanRegion and the side regions. Stats: the output
---     value's display needs the UI tables, as every StatValue's does.
---   - UI: the progress and units bars are stored by Block's addBar, their
---     contents error, as every bar's do; the per-liquid bars are Block's.
+-- Not yet ported, each path erroring so (port/status.json):
+--   - AssemblerAI (ai's lane): updateTile and shouldConsume, and the drones.
+--     canPlaceOn until Vars.indexer is there (pathfinding's lane).
+--   - Rendering: drawPlace, drawPlanRegion, draw, drawSelect and the side regions. UI: the bars' and the output value's
+--     contents, display.
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
+local BlockStatus = require("../../meta/BlockStatus")
+local Building = require("../../../entities/Building")
+local ConstructBlock = require("../ConstructBlock")
 local ConsumeItemDynamic = require("../../consumers/ConsumeItemDynamic")
 local ConsumeLiquidsDynamic = require("../../consumers/ConsumeLiquidsDynamic")
 local ConsumePayloadDynamic = require("../../consumers/ConsumePayloadDynamic")
+local EntityProcess = require("../../../entities/EntityProcess")
 local EnumSet = require("../../../arc/struct/EnumSet")
+local Events = require("../../../arc/Events")
+local EventType = require("../../../game/EventType")
+local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Groups = require("../../../gen/Groups")
+local IntSeq = require("../../../arc/struct/IntSeq")
 local ItemStack = require("../../../type/ItemStack")
+local LAccess = require("../../../logic/LAccess")
 local LiquidStack = require("../../../type/LiquidStack")
+local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
-local Rules = require("../../../game/Rules")
 local PayloadBlock = require("../payloads/PayloadBlock")
+local PayloadSeq = require("../../../type/PayloadSeq")
+local Rules = require("../../../game/Rules")
 local Seq = require("../../../arc/struct/Seq")
 local Stat = require("../../meta/Stat")
+local Structs = require("../../../arc/util/Structs")
+local Tile = require("../../Tile")
+local Tmp = require("../../../arc/util/Tmp")
+local TypeIO = require("../../../io/TypeIO")
+local UnitAssemblerModule = require("./UnitAssemblerModule")
+local UnitPayload = require("../payloads/UnitPayload")
+local Units = require("../../../entities/Units")
 local UnitTypes = require("../../../content/UnitTypes")
 local Vars = require("../../../Vars")
 
@@ -137,8 +150,22 @@ function UnitAssembler.drawPlace(_self: UnitAssembler, _x: number, _y: number, _
 	notPorted("rendering")
 end
 
-function UnitAssembler.canPlaceOn(_self: UnitAssembler, _tile: any, _team: any, _rotation: number): boolean
-	return notPorted("the world")
+function UnitAssembler.canPlaceOn(self: UnitAssembler, tile: any, team: any, rotation: number): boolean
+	if Vars.indexer == nil then
+		return notPorted("the world")
+	end
+	--overlapping construction areas not allowed unless it s being replaced; grow by a tiny amount so edges can't overlap either.
+	local rect = self:getRect(Tmp.r1, f32(tile:worldx() + self.offset), f32(tile:worldy() + self.offset), rotation)
+		:grow(f32(0.1))
+	return not Vars.indexer:getFlagged(team, BlockFlag.unitAssembler):containsBoolf(function(b: any): boolean
+		return b ~= tile.build
+			and UnitAssembler.instanceOf(b.block)
+			and b.block:getRect(Tmp.r2, b.x, b.y, b.rotation):overlaps(rect)
+	end) and not team:data():getBuildings(ConstructBlock.get(self.size)):containsBoolf(function(b: any): boolean
+		return b ~= tile.build
+			and UnitAssembler.instanceOf(b.current)
+			and b.current:getRect(Tmp.r2, b.x, b.y, b.rotation):overlaps(rect)
+	end)
 end
 
 function UnitAssembler.setBars(self: UnitAssembler)
@@ -176,7 +203,21 @@ function UnitAssembler.icons(self: UnitAssembler): { any }
 	return { self.region, self.sideRegion1, self.topRegion }
 end
 
+-- The dump's plans are plain values, and their requirements plain arrays, where upstream's are a Seq.
+local function adoptPlans(self: UnitAssembler)
+	for i = 0, self.plans.size - 1 do
+		local plan = self.plans:get(i)
+		if getmetatable(plan) ~= AssemblerUnitPlan then
+			local adopted = AssemblerUnitPlan.new(plan.unit, plan.time, Seq.withIterable(plan.requirements))
+			adopted.itemReq = plan.itemReq
+			adopted.liquidReq = plan.liquidReq
+			self.plans:set(i, adopted)
+		end
+	end
+end
+
 function UnitAssembler.init(self: UnitAssembler)
+	adoptPlans(self)
 	self:updateClipRadius(f32((self.areaSize + 1) * Vars.tilesize))
 
 	self.consPayload = ConsumePayloadDynamic.new(function(build: any): any
@@ -248,12 +289,449 @@ function UnitAssembler.setStats(self: UnitAssembler)
 	end)
 end
 
-function UnitAssembler.assemblerUnitSpawned(_tile: any)
-	notPorted("buildings")
+-- UnitAssemblerBuild: units are its drones, modules the docks bordering its area, and blocks the payloads thrown in so
+-- far. progress and warmup are fields that share Building's method names, so they are progressField and warmupField.
+local PayloadBlockBuild = PayloadBlock.PayloadBlockBuild
+local UnitAssemblerModuleBuild = UnitAssemblerModule.UnitAssemblerModuleBuild
+local UnitAssemblerBuild = setmetatable({}, PayloadBlockBuild)
+UnitAssemblerBuild.__index = UnitAssemblerBuild
+UnitAssembler.UnitAssemblerBuild = UnitAssemblerBuild
+UnitAssembler.buildClass = UnitAssemblerBuild
+
+export type UnitAssemblerBuild = any
+
+-- unit.controller() instanceof AssemblerAI: the drones' AI, the ai lane's.
+local function isAssemblerAI(controller: any): boolean
+	local AssemblerAI = (require :: any)("../../../ai/types/AssemblerAI")
+	return Building.instanceOf(controller, AssemblerAI)
 end
 
-function UnitAssembler.assemblerDroneSpawned(_tile: any, _id: number)
-	notPorted("buildings")
+function UnitAssemblerBuild.construct(self: UnitAssemblerBuild, block: any)
+	PayloadBlockBuild.construct(self, block)
+	self.readUnits = IntSeq.new()
+	--holds drone IDs that have been sent, but not synced yet - add to list as soon as possible
+	self.whenSyncedUnits = IntSeq.new()
+
+	self.commandPos = nil
+	self.units = Seq.new()
+	self.modules = Seq.new()
+	self.blocks = PayloadSeq.new()
+	self.progressField = 0
+	self.warmupField = 0
+	self.droneWarmup = 0
+	self.powerWarmup = 0
+	self.sameTypeWarmup = 0
+	self.invalidWarmup = 0
+	self.currentTier = 0
+	self.lastTier = -2
+	self.wasOccupied = false
+
+	self.droneProgress = 0
+	self.totalDroneProgress = 0
+end
+
+-- The middle of the area, in Tmp.v4 as upstream's.
+function UnitAssemblerBuild.getUnitSpawn(self: UnitAssemblerBuild): any
+	local len = f32(Vars.tilesize * (self.block.areaSize + self.block.size) / 2)
+	local unitX = f32(self.x + Geometry.d4x(self.rotation) * len)
+	local unitY = f32(self.y + Geometry.d4y(self.rotation) * len)
+	return Tmp.v4:set(unitX, unitY)
+end
+
+function UnitAssemblerBuild.moduleFits(
+	self: UnitAssemblerBuild,
+	other: any,
+	ox: number,
+	oy: number,
+	rotation: number
+): boolean
+	local forward = f32(f32(other.size / 2) + 0.5)
+	local dx = f32(ox + f32(f32(Geometry.d4x(rotation) * forward) * Vars.tilesize))
+	local dy = f32(oy + f32(f32(Geometry.d4y(rotation) * forward) * Vars.tilesize))
+
+	local spawnAt = self:getUnitSpawn()
+
+	if Tile.relativeTo(ox, oy, spawnAt.x, spawnAt.y) ~= rotation then
+		return false
+	end
+
+	local dst = Num.max(math.abs(f32(dx - spawnAt.x)), math.abs(f32(dy - spawnAt.y)))
+	return Mathf.equal(dst, f32(Vars.tilesize * self.block.areaSize / 2 - Vars.tilesize / 2))
+end
+
+function UnitAssemblerBuild.updateModules(self: UnitAssemblerBuild, build: any)
+	self.modules:addUnique(build)
+	self:checkTier()
+end
+
+function UnitAssemblerBuild.removeModule(self: UnitAssemblerBuild, build: any)
+	self.modules:remove(build)
+	self:checkTier()
+end
+
+function UnitAssemblerBuild.checkTier(self: UnitAssemblerBuild)
+	local modules = self.modules
+	modules:sortFloatf(function(b: any): number
+		return b:tier()
+	end)
+	local max = 0
+	for i = 0, modules.size - 1 do
+		local tier = modules:get(i):tier()
+		if tier == max or tier == max + 1 then
+			max = tier
+		else
+			--tier gap, TODO warning?
+			break
+		end
+	end
+
+	self.currentTier = max
+end
+
+function UnitAssemblerBuild.unit(self: UnitAssemblerBuild): any
+	return self:plan().unit
+end
+
+function UnitAssemblerBuild.plan(self: UnitAssemblerBuild): any
+	--clamp plan pos
+	local plans = self.block.plans
+	return plans:get(math.min(self.currentTier, plans.size - 1))
+end
+
+function UnitAssemblerBuild.shouldConsume(self: UnitAssemblerBuild): boolean
+	local block = self.block
+	--liquid is only consumed when building is being done
+	return self.enabled
+		and not self.wasOccupied
+		and Units.canCreate(self.team, self:plan().unit)
+		and block.consPayload:efficiency(self) > 0
+		and block.consItem:efficiency(self) > 0
+		and self.team:activateUnitFactories()
+end
+
+function UnitAssemblerBuild.drawSelect(_self: UnitAssemblerBuild)
+	notPorted("rendering")
+end
+
+function UnitAssemblerBuild.display(_self: UnitAssemblerBuild, _table: any)
+	notPorted("UI")
+end
+
+function UnitAssemblerBuild.updateTile(self: UnitAssemblerBuild)
+	local block = self.block
+	local drones = self.units
+	local rules = Vars.state.rules
+	if not self.readUnits:isEmpty() then
+		drones:clear()
+		self.readUnits:each(function(i: number)
+			local unit = Groups.unit:getByID(i)
+			if unit ~= nil then
+				drones:add(unit)
+			end
+		end)
+		self.readUnits:clear()
+	end
+
+	if self.lastTier ~= self.currentTier then
+		if self.lastTier >= 0 then
+			self.progressField = 0
+		end
+
+		self.lastTier = if self.lastTier == -2 then -1 else self.currentTier
+	end
+
+	--read newly synced drones on client end
+	if drones.size < block.dronesCreated and self.whenSyncedUnits.size > 0 then
+		self.whenSyncedUnits:each(function(id: number)
+			local unit = Groups.unit:getByID(id)
+			if unit ~= nil then
+				drones:addUnique(unit)
+			end
+		end)
+	end
+
+	drones:removeAll(function(u: any): boolean
+		return not u:isAdded() or u.dead or not isAssemblerAI(u:controller())
+	end)
+
+	--unsupported
+	if not self:allowUpdate() then
+		self.progressField = 0
+		drones:each(function(u: any)
+			u:kill()
+		end)
+		drones:clear()
+	end
+
+	local powerStatus = if not self.enabled then 0 elseif self.power == nil then 1 else self.power.status
+	self.powerWarmup = Mathf.lerpDelta(powerStatus, if powerStatus > f32(0.0001) then 1 else 0, f32(0.1))
+	self.droneWarmup =
+		Mathf.lerpDelta(self.droneWarmup, if drones.size < block.dronesCreated then powerStatus else 0, f32(0.1))
+	self.totalDroneProgress = f32(self.totalDroneProgress + f32(self.droneWarmup * self:delta()))
+
+	if drones.size < block.dronesCreated and self.enabled then
+		self.droneProgress = f32(
+			self.droneProgress
+				+ f32(
+					f32(f32(self:delta() * Rules.unitBuildSpeed(rules, self.team)) * powerStatus)
+						/ block.droneConstructTime
+				)
+		)
+		if self.droneProgress >= 1 and not Vars.net:client() then
+			local unit = block.droneType:create(self.team)
+			--If a unit isn't using AssemblerAI, it's bugged, likely because of an incorrect data patch or mod.
+			--In that case, just ignore it and don't spawn anything
+			if isAssemblerAI(unit:controller()) then
+				if EntityProcess.is(unit, "BuildingTetherComp") then
+					unit.building = self
+				end
+				unit:set(self.x, self.y)
+				unit.rotation = 90
+				unit:add()
+				drones:add(unit)
+				UnitAssembler.assemblerDroneSpawned(self.tile, unit.id)
+			else
+				self.droneProgress = 0
+			end
+		end
+	end
+
+	if drones.size >= block.dronesCreated then
+		self.droneProgress = 0
+	end
+
+	local spawnAt = self:getUnitSpawn()
+
+	if self:moveInPayload() and not self.wasOccupied then
+		self:yeetPayload(self.payload)
+		self.payload = nil
+	end
+
+	--arrange units around perimeter
+	for i = 0, drones.size - 1 do
+		local ai = drones:get(i):controller()
+
+		ai.targetPos
+			:trns(f32(i * 90 + 45), f32(f32(f32(block.areaSize / 2) * Mathf.sqrt2) * Vars.tilesize))
+			:add(spawnAt)
+		ai.targetAngle = i * 90 + 45 + 180
+	end
+
+	self.wasOccupied = self:checkSolid(spawnAt, false)
+	local visualOccupied = self:checkSolid(spawnAt, true)
+	local eff = f32(drones:count(function(u: any): boolean
+		return u:controller():inPosition()
+	end) / block.dronesCreated)
+
+	self.sameTypeWarmup =
+		Mathf.lerpDelta(self.sameTypeWarmup, if self.wasOccupied and not visualOccupied then 0 else 1, f32(0.1))
+	self.invalidWarmup = Mathf.lerpDelta(self.invalidWarmup, if visualOccupied then 1 else 0, f32(0.1))
+
+	local plan = self:plan()
+
+	--check if all requirements are met
+	if not self.wasOccupied and self.efficiency > 0 and Units.canCreate(self.team, plan.unit) then
+		self.warmupField = Mathf.lerpDelta(self.warmupField, self.efficiency, f32(0.1))
+
+		self.progressField = f32(
+			self.progressField + f32(f32(f32(self:edelta() * Rules.unitBuildSpeed(rules, self.team)) * eff) / plan.time)
+		)
+		if self.progressField >= 1 then
+			UnitAssembler.assemblerUnitSpawned(self.tile)
+		end
+	else
+		self.warmupField = Mathf.lerpDelta(self.warmupField, 0, f32(0.1))
+	end
+end
+
+function UnitAssemblerBuild.droneSpawned(self: UnitAssemblerBuild, id: number)
+	Fx.spawn:at(self.x, self.y)
+	self.droneProgress = 0
+	if Vars.net:client() then
+		self.whenSyncedUnits:add(id)
+	end
+end
+
+function UnitAssemblerBuild.spawned(self: UnitAssemblerBuild)
+	local plan = self:plan()
+	local spawnAt = self:getUnitSpawn()
+	self:consume()
+
+	local unit = plan.unit:create(self.team)
+	if unit:isCommandable() and self.commandPos ~= nil then
+		unit:command():commandPosition(self.commandPos)
+	end
+	local ux = f32(spawnAt.x + Mathf.range(f32(0.001)))
+	unit:set(ux, f32(spawnAt.y + Mathf.range(f32(0.001))))
+	unit.rotation = self:rotdeg()
+	local targetBuild = unit:buildOn()
+	--'source' is the target build instead of this building; this is because some blocks only accept things from certain angles, and this is a non-standard payload
+	local payload = UnitPayload.new(unit)
+	if targetBuild ~= nil and targetBuild.team == self.team and targetBuild:acceptPayload(targetBuild, payload) then
+		targetBuild:handlePayload(targetBuild, payload)
+	elseif not Vars.net:client() then
+		unit:add()
+		Units.notifyUnitSpawn(unit)
+	end
+
+	-- createSound.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+	Mathf.range(f32(0.06))
+
+	self.progressField = 0
+	Fx.unitAssemble:at(spawnAt.x, spawnAt.y, f32(self:rotdeg() - 90), plan.unit)
+	self.blocks:clear()
+
+	Events.fire(EventType.UnitCreateEvent.new(unit, self))
+end
+
+function UnitAssemblerBuild.draw(_self: UnitAssemblerBuild)
+	notPorted("rendering")
+end
+
+function UnitAssemblerBuild.checkSolid(self: UnitAssemblerBuild, v: any, same: boolean): boolean
+	local output = self:unit()
+	local hsize = f32(output.hitSize * f32(1.4))
+	local half = f32(hsize / 2)
+	return (
+		not output.flying
+		and Vars.collisions:overlapsTile(
+			Tmp.r1:setCentered(v.x, v.y, output.hitSize),
+			(require :: any)("../../../entities/EntityCollisions").solid
+		)
+	)
+		or Units.anyEntities(f32(v.x - half), f32(v.y - half), hsize, hsize, function(u: any): boolean
+			return (not same or u.type ~= output)
+				and not u.spawnedByCore
+				and (
+					(u.type.allowLegStep and output.allowLegStep)
+					or (output.flying and u:isFlying())
+					or (not output.flying and u:isGrounded())
+				)
+		end)
+end
+
+-- Whether this block is ready to produce units, e.g. requirements met.
+function UnitAssemblerBuild.ready(self: UnitAssemblerBuild): boolean
+	return self.efficiency > 0 and not self.wasOccupied
+end
+
+function UnitAssemblerBuild.yeetPayload(self: UnitAssemblerBuild, payload: any)
+	local spawnAt = self:getUnitSpawn()
+	self.blocks:add(payload:content(), 1)
+	local rot = payload:angleTo(spawnAt)
+	Fx.shootPayloadDriver:at(payload:x(), payload:y(), rot)
+	Fx.payloadDeposit:at(payload:x(), payload:y(), rot, YeetData.new(spawnAt:cpy(), payload:content()))
+	-- Sounds.shootPayload.at(...): sounds aren't ported, but its pitch is drawn from the game's random numbers.
+	Mathf.range(f32(0.1))
+end
+
+function UnitAssemblerBuild.status(self: UnitAssemblerBuild): any
+	if not self.team:activateUnitFactories() then
+		return BlockStatus.inactiveUnitFactory
+	end
+	return PayloadBlockBuild.status(self)
+end
+
+function UnitAssemblerBuild.sense(self: UnitAssemblerBuild, sensor: any): number
+	if sensor == LAccess.progress then
+		return self.progressField
+	end
+	return PayloadBlockBuild.sense(self, sensor)
+end
+
+function UnitAssemblerBuild.acceptUnitPayload(self: UnitAssemblerBuild, unit: any): boolean
+	return self:plan().requirements:containsBoolf(function(b: any): boolean
+		return b.item == unit.type
+			and self.blocks:get(unit.type)
+				< Mathf.round(f32(b.amount * Rules.unitCost(Vars.state.rules, self.team)))
+	end)
+end
+
+function UnitAssemblerBuild.getPayloads(self: UnitAssemblerBuild): any
+	return self.blocks
+end
+
+function UnitAssemblerBuild.acceptPayload(self: UnitAssemblerBuild, source: any, payload: any): boolean
+	local fromModule = Building.instanceOf(source, UnitAssemblerModuleBuild)
+	return (self.payload == nil or fromModule)
+		and self:plan().requirements:containsBoolf(function(b: any): boolean
+			return b.item == payload:content()
+				and self.blocks:get(payload:content())
+					< Mathf.round(f32(b.amount * Rules.unitCost(Vars.state.rules, self.team))) - (if fromModule
+							and self.payload ~= nil
+							and self.payload:contentEquals(payload)
+						then 1
+						else 0)
+		end)
+end
+
+function UnitAssemblerBuild.getMaximumAccepted(self: UnitAssemblerBuild, item: any): number
+	return Mathf.round(f32(self.block.capacities[item.id + 1] * Rules.unitCost(Vars.state.rules, self.team)))
+end
+
+function UnitAssemblerBuild.acceptItem(self: UnitAssemblerBuild, _source: any, item: any): boolean
+	local itemReq = self:plan().itemReq
+	return itemReq ~= nil
+		and self.items:get(item) < self:getMaximumAccepted(item)
+		and Structs.containsBoolf(itemReq, function(stack: any): boolean
+			return stack.item == item
+		end)
+end
+
+function UnitAssemblerBuild.getCommandPosition(self: UnitAssemblerBuild): any?
+	return self.commandPos
+end
+
+function UnitAssemblerBuild.onCommand(self: UnitAssemblerBuild, target: any)
+	self.commandPos = target
+end
+
+function UnitAssemblerBuild.version(_self: UnitAssemblerBuild): number
+	return 1
+end
+
+function UnitAssemblerBuild.write(self: UnitAssemblerBuild, write: any)
+	PayloadBlockBuild.write(self, write)
+
+	write:f(self.progressField)
+	write:b(self.units.size)
+	for _, unit in self.units do
+		write:i(unit.id)
+	end
+
+	self.blocks:write(write)
+	TypeIO.writeVecNullable(write, self.commandPos)
+end
+
+function UnitAssemblerBuild.read(self: UnitAssemblerBuild, read: any, revision: number)
+	PayloadBlockBuild.read(self, read, revision)
+	self.progressField = read:f()
+	local count = read:b()
+	self.readUnits:clear()
+	for _ = 1, count do
+		self.readUnits:add(read:i())
+	end
+	self.whenSyncedUnits:clear()
+
+	self.blocks:read(read)
+	if revision >= 1 then
+		self.commandPos = TypeIO.readVecNullable(read)
+	end
+end
+
+-- Upstream's server remotes (Call.assemblerUnitSpawned, Call.assemblerDroneSpawned). Sending them is src/net's.
+function UnitAssembler.assemblerUnitSpawned(tile: any)
+	if tile == nil or not Building.instanceOf(tile.build, UnitAssemblerBuild) then
+		return
+	end
+	tile.build:spawned()
+end
+
+function UnitAssembler.assemblerDroneSpawned(tile: any, id: number)
+	if tile == nil or not Building.instanceOf(tile.build, UnitAssemblerBuild) then
+		return
+	end
+	tile.build:droneSpawned(id)
 end
 
 -- Whether x is a UnitAssembler: its class, or a superclass of its class, is UnitAssembler.

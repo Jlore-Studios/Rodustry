@@ -3,13 +3,12 @@
 -- The map filters (src/core/maps/filters) against Java's, from data/upstream/vectors/filters.json
 -- (tools/extract/VectorsMaps.java, over real content in a headless game): what each filter leaves of a patchy map, its
 -- fields, flags and options, the noise helpers by float bits, and the three filters that draw from Mathf.rand.
---
--- The tiles here are the port's own, but for their writes: setFloor, setOverlay, setBlock and remove assign the field,
--- which is all that upstream's do to these tiles while a headless world generates.
+-- tests/maptiles.luau makes the tiles.
 
 local fs = require("@lune/fs")
 local assert = require("../../../assert")
 local json = require("../../../../tools/json")
+local maptiles = require("../../../maptiles")
 local Blocks = require("../../../../src/core/content/Blocks")
 local FilterOption = require("../../../../src/core/maps/filters/FilterOption")
 local GenerateFilter = require("../../../../src/core/maps/filters/GenerateFilter")
@@ -21,7 +20,6 @@ local Mathf = require("../../../../src/core/arc/math/Mathf")
 local MirrorFilter = require("../../../../src/core/maps/filters/MirrorFilter")
 local Num = require("../../../../src/core/java/Num")
 local Team = require("../../../../src/core/game/Team")
-local Tile = require("../../../../src/core/world/Tile")
 local Tiles = require("../../../../src/core/world/Tiles")
 local Vars = require("../../../../src/core/Vars")
 local Vec2 = require("../../../../src/core/arc/math/geom/Vec2")
@@ -48,67 +46,24 @@ local classes: { [string]: any } = {
 local vectors = json.decode(fs.readFile("data/upstream/vectors/filters.json"))
 local float, floatBits = Num.intBitsToFloat, Num.floatToRawIntBits
 
-local built: any = nil
 local function withContent()
-	Vars.init()
-	if built == nil then
-		Vars.content:createBaseContent()
-		Vars.content:init()
-		built = Vars.content
-	else
-		Vars.content = built
-	end
-end
-
--- A tile whose writes assign, as a generating world's do.
-local GenTile = setmetatable({}, Tile) :: any
-GenTile.__index = GenTile
-
-function GenTile.setFloor(self: any, floor: any)
-	self.floorField = floor
-end
-
-function GenTile.setOverlay(self: any, overlay: any)
-	self.overlayField = overlay
-end
-
-function GenTile.clearOverlay(self: any)
-	self:setOverlay(Blocks.air)
-end
-
-function GenTile.setBlock(self: any, block: any)
-	self.blockField = block
-end
-
-function GenTile.remove(self: any)
-	self:setBlock(Blocks.air)
-	self.build = nil
+	maptiles.withContent()
 end
 
 local function genTile(x: number, y: number): any
-	return setmetatable(Tile.new(x, y) :: any, GenTile)
+	return maptiles.tile(x, y)
 end
 
--- The palette's block for a layer's character: Java writes the 44th on past the backslash.
 local function decodeLayer(layer: string, i: number): any
-	local code = string.byte(layer, i + 1)
-	if code > 92 then
-		code -= 1
-	end
-	return Vars.content:block(vectors.palette[code - 48 + 1])
+	return maptiles.block(vectors.palette, layer, i)
 end
 
 local function makeTiles(case: any): any
-	local tiles = Tiles.new(case.w, case.h)
-	for i = 0, case.w * case.h - 1 do
-		local tile = genTile(i % case.w, i // case.w)
-		tile.floorField = decodeLayer(case.floor, i)
-		tile.overlayField = decodeLayer(case.overlay, i)
-		tile.blockField = decodeLayer(case.block, i)
-		if case.data ~= nil then
-			tile:setPackedData(Long.fromHex(case.data[i + 1]))
+	local tiles = maptiles.tiles(vectors.palette, case)
+	if case.data ~= nil then
+		for i = 0, case.w * case.h - 1 do
+			tiles:geti(i):setPackedData(Long.fromHex(case.data[i + 1]))
 		end
-		tiles:seti(i, tile)
 	end
 	return tiles
 end
@@ -440,4 +395,4 @@ spec["an input, a slider and LogicFilter's limit start as Java's"] = function()
 	assert.equal(classes.LogicFilter.maxInstructionsExecution, 6250000)
 end
 
-return spec
+return maptiles.spec(spec)

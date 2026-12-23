@@ -4,6 +4,7 @@
 -- queries over stub cores included; every path that needs the units, the world, net, AI or the groups errors.
 
 local assert = require("../../assert")
+local keep = require("../../keep")
 local IntIntMap = require("../../../src/core/arc/struct/IntIntMap")
 local Num = require("../../../src/core/java/Num")
 local ObjectMap = require("../../../src/core/arc/struct/ObjectMap")
@@ -11,6 +12,7 @@ local Team = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
+local World = require("../../../src/core/core/World")
 
 local TeamData = Teams.TeamData
 local BlockPlan = Teams.BlockPlan
@@ -58,7 +60,7 @@ local function unit(flying: boolean, x: number, y: number): any
 	}
 end
 
-return {
+return keep({}, {
 	["new starts with the wave team, and get makes data on demand"] = function()
 		loadBase()
 		local teams: any = Teams.new()
@@ -281,15 +283,25 @@ return {
 			teams:get(Team.sharded):timeDestroy(0, 0, 10)
 		end, "the world")
 		assert.errors(function()
-			teams:get(Team.sharded):tree()
-		end, "the world")
-		assert.errors(function()
 			Teams.destroyPayload({})
 		end, "net")
+	end,
+
+	["a team's units have a tree of the world's size, made on first use"] = function()
+		loadBase()
+		local world = Vars.world
+		local sized = World.new()
+		sized:resize(10, 20)
+		Vars.world = sized
+		local data: any = Teams.new():get(Team.sharded)
+		local tree = data:tree()
+		Vars.world = world
+		assert.equal(tree, data:tree())
+		assert.equal({ tree.bounds.x, tree.bounds.y, tree.bounds.width, tree.bounds.height }, { -250, -250, 580, 660 })
 	end,
 
 	["IntIntMap and ObjectMap back the counts"] = function()
 		assert.truthy(IntIntMap ~= nil)
 		assert.truthy(ObjectMap ~= nil)
 	end,
-}
+})

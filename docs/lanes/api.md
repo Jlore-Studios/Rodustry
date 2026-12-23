@@ -7,6 +7,17 @@ See [LANES.md](../LANES.md).
 `parity/README.md` says how to write a scenario and what "pending" means. When your slice makes a pending scenario
 agree with Java, run `lune run tools/parity settle` and commit what it changes.
 
+CI splits the specs over four processes, and the split moves as specs are added, so a spec may run after any other.
+- `tests/run.luau` fails a spec that leaves a field of `Vars` or `Core`, a listener of `Events` or the length of a frame
+  (`Time.delta`, `Time.setDeltaProvider`) changed. It names the field, or the line that added the listener, and the test, and undoes the change for the specs after it.
+- `tests/keep.luau` is the cure: `return keep({ Vars, Core }, { ... })` puts the modules' fields back after each test and
+  drops its listeners. `keep({}, ...)` does the listeners and the frame alone, which is what a spec that calls `World.new()` needs.
+- What may stay (`tests/globals.luau`): the fields `Vars.init()` makes and the listeners it adds, and the listeners a
+  module adds as it loads. So never call `Events.clear()` in a spec.
+- A helper that keeps the content for several specs asks `tests/latest.luau` whether it is still the one in `Blocks`.
+- The runner doesn't see other statics, so a spec that changes one puts it back itself. Ones that have bitten:
+  `TechTree.all`, `PowerNode.maxRange`, `LogicDisplay.displays` (clear `Groups` first), an effect's `clip`.
+
 ## Done
 
 1. `lane/api-01-parity-worlds`: the parity harness runs whole worlds.
@@ -32,6 +43,14 @@ agree with Java, run `lune run tools/parity settle` and commit what it changes.
      it found it.
    - A name Mindustry doesn't know (a command, a stance, an item) is an error in Java too, not a null.
    - `Host.frame` no longer runs the pathfinders: they make their pass inside the update (`PathClock`).
+
+4. `lane/api-04-spec-isolation`: each spec puts back what it changes. All specs pass alone and in shuffled orders.
+   What stays behind on purpose: the fields `Vars.init()` makes, which a spec that needs them makes again, and the
+   clocks (`Time.time`, `Time.globalTime`, `PathClock.ticks`), which only grow.
+
+5. `lane/api-05-spec-guard`: the runner holds every spec to that, by name.
+   To look for what it can't see, run the specs in shuffled orders, each split over four processes. More than four at
+   once run out of memory.
 
 ## Next
 

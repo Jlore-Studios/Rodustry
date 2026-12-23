@@ -72,7 +72,9 @@ return {
 		assert.equal(m:total(), 0)
 		assert.equal(m:get(Items.copper), 0)
 		assert.truthy(ItemModule.instanceOf(m))
-		assert.truthy(ItemModule.empty ~= nil)
+		assert.equal(ItemModule.empty:get(Items.copper), 0)
+		assert.equal(ItemModule.empty:has(Items.copper, 1), false)
+		assert.equal(ItemModule.empty:has(Items.copper, 0), true)
 
 		m:set(Items.copper, 7)
 		assert.equal(m:get(Items.copper), 7)

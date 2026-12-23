@@ -9,6 +9,7 @@
 -- does to the things a run logs, over the ported QuadTree. When one lands, its stand-in here goes.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
 local units = require("../../../units")
 local Blocks = require("../../../../src/core/content/Blocks")
 local BulletType = require("../../../../src/core/entities/bullet/BulletType")
@@ -716,7 +717,7 @@ local KINDS = {
 	"ArmorPlate",
 }
 
-return {
+return keep({}, {
 	["abilities of every kind, made from random fields and every unit type's own, do what Java's do"] = function()
 		withGame(function()
 			local data = units.read("abilities")
@@ -756,4 +757,4 @@ return {
 			assert.equal(own, expected, "every unit type's own abilities")
 		end)
 	end,
-}
+})

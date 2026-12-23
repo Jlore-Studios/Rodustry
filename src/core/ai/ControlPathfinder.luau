@@ -1,0 +1,2044 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/ai/ControlPathfinder.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: partial: everything but the debug overlay; the thread's loop runs in the game update, on PathClock.
+
+-- The paths of units that are told where to go: an A* over the portals between 12x12 clusters of the map, then a flow
+-- field over the clusters that path crosses, which units with the same destination share.
+-- https://webdocs.cs.ualberta.ca/~mmueller/ps/hpastar.pdf
+-- https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter23_Crowd_Pathfinding_and_Steering_Using_Flow_Field_Tiles.pdf
+--
+-- The translation:
+-- - The thread is a pass of its loop at the end of a game update, once updateInterval has gone by since the last;
+--   PathClock says how time and the time limit work. start() and stop() turn the passes on and off, and run() is one
+--   pass. What the loop posts to the main thread runs at once. An error in a pass is raised, not logged.
+-- - An int[] of a field's weights is a buffer of i32, 4 bytes a tile. innerCosts is a buffer of f32, a tile of the
+--   cluster each, in place of an IntFloatMap by tile: innerAstar never leaves its cluster.
+-- - clusters, portals and portalConnections are tables by index + 1, filled as they are needed.
+-- - FieldIndex, IntraEdge and NodeIndex, the classes upstream generates from its @Structs, are tables here. A long is
+--   hi, lo.
+-- - The overloads by argument type: getClusterAt and getCreateClusterAt take a cluster index in place of cx, cy.
+--   updateInnerEdges takes a cost id. The two deprecated getPathPosition with an out vector are getPathPositionOut(unit,
+--   destination, mainDestination, out, noResultFound), and noResultFound is a table whose first entry it sets.
+-- - checkEvents' static `initialized` is a field, for a test that takes the listeners off again.
+-- - Not yet ported: the overlay showDebug draws (Drawf.text).
+local Core = require("../arc/Core")
+local EventType = require("../game/EventType")
+local Events = require("../arc/Events")
+local Fx = require("../content/Fx")
+local IntFloatMap = require("../arc/struct/IntFloatMap")
+local IntIntMap = require("../arc/struct/IntIntMap")
+local IntMap = require("../arc/struct/IntMap")
+local IntQueue = require("../arc/struct/IntQueue")
+local IntSeq = require("../arc/struct/IntSeq")
+local IntSet = require("../arc/struct/IntSet")
+local Intersector = require("../arc/math/geom/Intersector")
+local LongMap = require("../arc/struct/LongMap")
+local LongSeq = require("../arc/struct/LongSeq")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local ObjectMap = require("../arc/struct/ObjectMap")
+local ObjectSet = require("../arc/struct/ObjectSet")
+local PathClock = require("./PathClock")
+local PathfindQueue = require("./PathfindQueue")
+local Pathfinder = require("./Pathfinder")
+local Point2 = require("../arc/math/geom/Point2")
+local Rect = require("../arc/math/geom/Rect")
+local Seq = require("../arc/struct/Seq")
+local TaskQueue = require("../arc/util/TaskQueue")
+local Team = require("../game/Team")
+local Time = require("../arc/util/Time")
+local Vec2 = require("../arc/math/geom/Vec2")
+
+local readi32, writei32 = buffer.readi32, buffer.writei32
+local readf32, writef32 = buffer.readf32, buffer.writef32
+local band, bor, lshift, rshift = bit32.band, bit32.bor, bit32.lshift, bit32.rshift
+local f32, idiv, imod, int32 = Num.f32, Num.idiv, Num.imod, Num.int32
+local pack, unpackX, unpackY = Point2.pack, Point2.x, Point2.y
+
+local tilesize = 8
+local wallImpassableCap = 1000000
+local solidCap = 7000
+local impassable = Pathfinder.impassable
+local INT_MAX = 2147483647
+local FLOAT_MAX = 3.4028234663852886e38
+
+local ControlPathfinder = {}
+ControlPathfinder.__index = ControlPathfinder
+
+ControlPathfinder.initialized = false
+ControlPathfinder.showDebug = false
+
+type PathCost = Pathfinder.PathCost
+
+-- Vars, on first use: requiring it at load would run before the game state exists.
+local Vars_: any = nil
+local function vars(): any
+	if Vars_ == nil then
+		Vars_ = (require :: any)("../Vars")
+	end
+	return Vars_
+end
+
+local PathTile = Pathfinder.PathTile
+local allDeep, solidTile, teamOf, teamPassable = PathTile.allDeep, PathTile.solid, PathTile.team, PathTile.teamPassable
+local nearSolid, nearLiquid, nearGround = PathTile.nearSolid, PathTile.nearLiquid, PathTile.nearGround
+local deep, damages, liquid = PathTile.deep, PathTile.damages, PathTile.liquid
+local legSolid, nearLegSolid, nearDeep = PathTile.legSolid, PathTile.nearLegSolid, PathTile.nearDeep
+
+-- impassable same-team or neutral block
+local function ownSolid(team: number, tile: number): boolean
+	return solidTile(tile) and ((teamOf(tile) == team and not teamPassable(tile)) or teamOf(tile) == 0)
+end
+
+-- impassable synthetic enemy block
+local function enemySolid(team: number, tile: number): number
+	return if teamOf(tile) ~= team and teamOf(tile) ~= 0 and solidTile(tile) then wallImpassableCap else 0
+end
+
+function ControlPathfinder.costGround(team: number, tile: number): number
+	-- deep is impassable
+	if allDeep(tile) or ownSolid(team, tile) then
+		return impassable
+	end
+	return enemySolid(team, tile)
+		+ 1
+		+ (if nearSolid(tile) then 6 else 0)
+		+ (if nearLiquid(tile) then 8 else 0)
+		+ (if deep(tile) then 6000 else 0)
+		+ (if damages(tile) then 50 else 0)
+end
+
+-- same as ground but ignores liquids/deep stuff
+function ControlPathfinder.costHover(team: number, tile: number): number
+	if ownSolid(team, tile) then
+		return impassable
+	end
+	return enemySolid(team, tile) + 1 + (if nearSolid(tile) then 6 else 0)
+end
+
+function ControlPathfinder.costLegs(_team: number, tile: number): number
+	if legSolid(tile) then
+		return impassable
+	end
+	return 1
+		+ (if nearDeep(tile) then 8 else 0)
+		+ (if deep(tile) then 6000 else 0)
+		+ (if nearLegSolid(tile) then 3 else 0)
+end
+
+function ControlPathfinder.costNaval(team: number, tile: number): number
+	-- impassable same-team neutral block, or non-liquid
+	if ownSolid(team, tile) then
+		return impassable
+	end
+	return (if not liquid(tile) then 6000 else 1)
+		+ enemySolid(team, tile)
+		+ (if nearGround(tile) or nearSolid(tile) then 6 else 0)
+end
+
+ControlPathfinder.costIdGround = 0
+ControlPathfinder.costIdHover = 1
+ControlPathfinder.costIdLegs = 2
+ControlPathfinder.costIdNaval = 3
+
+ControlPathfinder.costTypes = Seq.with(
+	ControlPathfinder.costGround,
+	ControlPathfinder.costHover,
+	ControlPathfinder.costLegs,
+	ControlPathfinder.costNaval
+)
+
+-- milliseconds
+local updateFPS = 30
+local updateInterval = idiv(1000, updateFPS)
+local invalidateCheckInterval = 1000
+
+local clusterSize = 12
+ControlPathfinder.clusterSize = clusterSize
+
+local offsets = {
+	1,
+	0, -- right: bottom to top
+	0,
+	1, -- top: left to right
+	0,
+	0, -- left: bottom to top
+	0,
+	0, -- bottom: left to right
+}
+
+local moveDirs = {
+	0,
+	1,
+	1,
+	0,
+	0,
+	1,
+	1,
+	0,
+}
+
+local nextOffsets = {
+	1,
+	0,
+	0,
+	1,
+	-1,
+	0,
+	0,
+	-1,
+}
+
+-- The @Structs.
+
+-- Bits of the long: pos [0..32], costId [32..40], team [40..48].
+local FieldIndex = {}
+ControlPathfinder.FieldIndex = FieldIndex
+
+function FieldIndex.get(pos: number, costId: number, team: number): (number, number)
+	return bor(band(costId, 0xFF), lshift(band(team, 0xFF), 8)), band(pos, 0xFFFFFFFF)
+end
+
+-- Bits of the long: dir [0..8], portal [8..16], cost [16..48].
+local IntraEdge = {}
+ControlPathfinder.IntraEdge = IntraEdge
+
+function IntraEdge.get(dir: number, portal: number, cost: number): (number, number)
+	local bits = band(Num.floatToIntBits(cost), 0xFFFFFFFF)
+	return rshift(bits, 16), bor(band(dir, 0xFF), lshift(band(portal, 0xFF), 8), lshift(bits, 16))
+end
+
+function IntraEdge.dir(_hi: number, lo: number): number
+	return band(lo, 0xFF)
+end
+
+function IntraEdge.portal(_hi: number, lo: number): number
+	return band(rshift(lo, 8), 0xFF)
+end
+
+function IntraEdge.cost(hi: number, lo: number): number
+	return Num.intBitsToFloat(int32(bor(lshift(hi, 16), rshift(lo, 16))))
+end
+
+-- Bits of the int: cluster [0..22], dir [22..24], portal [24..32].
+local NodeIndex = {}
+ControlPathfinder.NodeIndex = NodeIndex
+
+function NodeIndex.get(cluster: number, dir: number, portal: number): number
+	return int32(bor(band(cluster, 0x3FFFFF), lshift(band(dir, 3), 22), lshift(band(portal, 0xFF), 24)))
+end
+
+function NodeIndex.cluster(node: number): number
+	return band(node, 0x3FFFFF)
+end
+
+function NodeIndex.dir(node: number): number
+	return band(rshift(node, 22), 3)
+end
+
+function NodeIndex.portal(node: number): number
+	return band(rshift(node, 24), 0xFF)
+end
+
+-- One unit's request for a path.
+local PathRequest = {}
+PathRequest.__index = PathRequest
+
+export type PathRequest = typeof(setmetatable(
+	{} :: {
+		unit: any,
+		destination: number,
+		team: number,
+		costId: number,
+		-- resulting path of nodes
+		resultPath: IntSeq.IntSeq,
+		-- node index -> total cost
+		costs: any,
+		-- node index (NodeIndex struct) -> node it came from TODO merge them, make properties of FieldCache?
+		cameFrom: any,
+		-- frontier for A*
+		frontier: any,
+		lastUpdateId: number,
+		-- in PathClock's ticks
+		lastRecomputeTime: number,
+		notFound: boolean,
+		invalidated: boolean,
+		-- old field assigned before everything was recomputed
+		oldCache: any,
+		lastRaycastResult: boolean,
+		lastRaycastTile: number,
+		lastWorldUpdate: number,
+		lastTile: number,
+		lastTargetTile: any,
+	},
+	PathRequest
+))
+
+function PathRequest.new(unit: any, team: number, costId: number, destination: number): PathRequest
+	return setmetatable({
+		unit = unit,
+		destination = destination,
+		team = team,
+		costId = costId,
+		resultPath = IntSeq.new(),
+		costs = IntFloatMap.new(),
+		cameFrom = IntIntMap.new(),
+		frontier = PathfindQueue.new(),
+		lastUpdateId = vars().state.updateId,
+		lastRecomputeTime = 0,
+		notFound = false,
+		invalidated = false,
+		oldCache = nil,
+		lastRaycastResult = false,
+		lastRaycastTile = 0,
+		lastWorldUpdate = 0,
+		lastTile = 0,
+		lastTargetTile = nil,
+	}, PathRequest)
+end
+
+-- A flow field to one destination, over the clusters that some path to it crosses.
+local FieldCache = {}
+FieldCache.__index = FieldCache
+
+export type FieldCache = typeof(setmetatable(
+	{} :: {
+		cost: PathCost,
+		costId: number,
+		team: number,
+		goalPos: number,
+		-- frontier for flow fields
+		frontier: IntQueue.IntQueue,
+		-- maps cluster index to field weights; 0 means uninitialized
+		fields: IntMap.IntMap,
+		-- packed (goalPos | costId | team) long key to use in the global fields map
+		mapKeyHi: number,
+		mapKeyLo: number,
+		lastUpdateId: number,
+	},
+	FieldCache
+))
+
+function FieldCache.new(cost: PathCost, costId: number, team: number, goalPos: number): FieldCache
+	local hi, lo = FieldIndex.get(goalPos, costId, team)
+	return setmetatable({
+		cost = cost,
+		costId = costId,
+		team = team,
+		goalPos = goalPos,
+		frontier = IntQueue.new(),
+		fields = IntMap.new(),
+		mapKeyHi = hi,
+		mapKeyLo = lo,
+		lastUpdateId = vars().state.updateId,
+	}, FieldCache)
+end
+
+export type Cluster = {
+	-- by direction + 1
+	portals: { [number]: IntSeq.IntSeq? },
+	-- maps rotation + 1, then index of portal + 1, to a list of IntraEdges
+	portalConnections: { [number]: { [number]: LongSeq.LongSeq? } },
+}
+
+export type PathfindResult = {
+	-- If true, the request cannot be satisfied.
+	unreachable: boolean,
+	-- If true, the request is ready to execute.
+	move: boolean,
+	-- If move is true, this is the next tile to move on. Don't use this unless you know what you are doing.
+	next: any,
+	-- Destination vector. Only valid if move is true.
+	dest: Vec2.Vec2,
+}
+
+local pathResult: PathfindResult = { unreachable = false, move = false, next = nil, dest = Vec2.new() }
+
+type Fields = {
+	-- maps team -> pathCost -> flattened array of clusters in 2D
+	-- (what about teams? different path costs?)
+	clusters: { [number]: { [number]: { [number]: Cluster } } },
+	cwidth: number,
+	cheight: number,
+	-- temporarily used for resolving connections for intra-edges
+	usedEdges: IntSet.IntSet,
+	-- tasks to run on the next pass
+	queue: TaskQueue.TaskQueue,
+	-- individual requests based on unit
+	unitRequests: ObjectMap.ObjectMap,
+	threadPathRequests: Seq.Seq,
+	-- maps position in world in (x + y * width format) | path type | team (bitpacked to long with FieldIndex.get) to a
+	-- cache of flow fields
+	fields: LongMap.LongMap,
+	fieldList: Seq.Seq,
+	-- these are for inner edge A* (temporary!)
+	innerCosts: buffer,
+	innerFrontier: PathfindQueue.PathfindQueue,
+	clustersToUpdate: IntSet.IntSet,
+	clustersToInnerUpdate: IntSet.IntSet,
+	-- requests that should be recomputed
+	invalidRequests: ObjectSet.ObjectSet,
+	-- requests to recompute after checking for invalid ones. a set, as invalid requests with the same destination all
+	-- add each other
+	requestsToRecalculate: ObjectSet.ObjectSet,
+	-- Whether the loop is running.
+	running: boolean,
+	-- If true, this pathfinder is no longer relevant (stopped).
+	invalidated: boolean,
+	-- When the last pass was, and when a pass last looked for invalid paths, in PathClock's ticks.
+	lastPass: number,
+	lastInvalidCheck: number,
+}
+
+export type ControlPathfinder = typeof(setmetatable({} :: Fields, ControlPathfinder))
+
+local function idToCost(costId: number): PathCost
+	return ControlPathfinder.costTypes:get(costId)
+end
+
+local function packedTile(tilePos: number): number
+	return readi32(vars().pathfinder.tiles, tilePos * 4)
+end
+
+-- cost(team, cost, tilePos): what a tile costs a team, impassable outside a limited map.
+local function costOf(team: number, cost: PathCost, tilePos: number): number
+	local rules = vars().state.rules
+	if rules.limitMapArea then
+		local x, y = imod(tilePos, Pathfinder.wwidth), idiv(tilePos, Pathfinder.wwidth)
+		if
+			(
+				x < rules.limitX
+				or y < rules.limitY
+				or x > rules.limitX + rules.limitWidth
+				or y > rules.limitY + rules.limitHeight
+			) and not Team.get(team):isAI()
+		then
+			return impassable
+		end
+	end
+	return cost(team, packedTile(tilePos))
+end
+
+local function avoid(team: number, type_: PathCost, tilePos: number): boolean
+	local cost = costOf(team, type_, tilePos)
+	return cost == impassable or cost >= 2
+end
+
+local function passable(team: number, cost: PathCost, pos: number): boolean
+	local amount = cost(team, packedTile(pos))
+	return amount ~= impassable and amount < solidCap
+end
+
+local function nearPassable(initialCost: number, team: number, cost: PathCost, pos: number): boolean
+	local amount = cost(team, packedTile(pos))
+	return amount ~= impassable and amount < math.min(math.max(50, initialCost + 1), solidCap)
+end
+
+local function solid(team: number, type_: PathCost, x: number, y: number): boolean
+	if x < 0 or y < 0 or x >= Pathfinder.wwidth or y >= Pathfinder.wheight then
+		return true
+	end
+	local cost = costOf(team, type_, x + y * Pathfinder.wwidth)
+	return cost == impassable or cost >= solidCap
+end
+
+local function raycast(team: number, type_: PathCost, x1: number, y1: number, x2: number, y2: number): boolean
+	local ww, wh = Pathfinder.wwidth, Pathfinder.wheight
+	local x, dx, sx = x1, math.abs(x2 - x1), if x1 < x2 then 1 else -1
+	local y, dy, sy = y1, math.abs(y2 - y1), if y1 < y2 then 1 else -1
+	local err = dx - dy
+
+	while x >= 0 and y >= 0 and x < ww and y < wh do
+		if avoid(team, type_, x + y * ww) then
+			return true
+		end
+		if x == x2 and y == y2 then
+			return false
+		end
+
+		-- diagonal ver
+		local e2 = 2 * err
+		if e2 > -dy then
+			err -= dy
+			x += sx
+		end
+
+		if e2 < dx then
+			err += dx
+			y += sy
+		end
+	end
+
+	return true
+end
+
+-- Returns 0 if nothing was hit, otherwise the packed coordinates. This is an internal function and will likely be
+-- moved - do not use!
+function ControlPathfinder.raycastFastAvoid(
+	team: number,
+	type_: PathCost,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number
+): number
+	local world = vars().world
+	local ww, wh = world:width(), world:height()
+	local x, dx, sx = x1, math.abs(x2 - x1), if x1 < x2 then 1 else -1
+	local y, dy, sy = y1, math.abs(y2 - y1), if y1 < y2 then 1 else -1
+	local err = dx - dy
+
+	while x >= 0 and y >= 0 and x < ww and y < wh do
+		if avoid(team, type_, x + y * Pathfinder.wwidth) then
+			return pack(x, y)
+		end
+		if x == x2 and y == y2 then
+			return 0
+		end
+
+		-- no diagonals
+		if 2 * err + dy > dx - 2 * err then
+			err -= dy
+			x += sx
+		else
+			err += dx
+			y += sy
+		end
+	end
+
+	return 0
+end
+
+local function overlap(
+	initialCost: number,
+	team: number,
+	type_: PathCost,
+	x: number,
+	y: number,
+	startX: number,
+	startY: number,
+	endX: number,
+	endY: number,
+	rectSize: number
+): boolean
+	if x < 0 or y < 0 or x >= Pathfinder.wwidth or y >= Pathfinder.wheight then
+		return false
+	end
+	if not nearPassable(initialCost, team, type_, x + y * Pathfinder.wwidth) then
+		local half = f32(rectSize / 2)
+		return Intersector.intersectSegmentRectangleFast(
+			startX,
+			startY,
+			endX,
+			endY,
+			f32(x * tilesize - half),
+			f32(y * tilesize - half),
+			rectSize,
+			rectSize
+		)
+	end
+	return false
+end
+
+local function raycastRect(
+	initialCost: number,
+	startX: number,
+	startY: number,
+	endX: number,
+	endY: number,
+	team: number,
+	type_: PathCost,
+	x1: number,
+	y1: number,
+	x2: number,
+	y2: number,
+	rectSize: number
+): boolean
+	local ww, wh = Pathfinder.wwidth, Pathfinder.wheight
+	local x, dx, sx = x1, math.abs(x2 - x1), if x1 < x2 then 1 else -1
+	local y, dy, sy = y1, math.abs(y2 - y1), if y1 < y2 then 1 else -1
+	local err = dx - dy
+
+	while x >= 0 and y >= 0 and x < ww and y < wh do
+		if
+			not nearPassable(initialCost, team, type_, x + y * ww)
+			or overlap(initialCost, team, type_, x + 1, y, startX, startY, endX, endY, rectSize)
+			or overlap(initialCost, team, type_, x - 1, y, startX, startY, endX, endY, rectSize)
+			or overlap(initialCost, team, type_, x, y + 1, startX, startY, endX, endY, rectSize)
+			or overlap(initialCost, team, type_, x, y - 1, startX, startY, endX, endY, rectSize)
+		then
+			return true
+		end
+
+		if x == x2 and y == y2 then
+			return false
+		end
+
+		-- diagonal ver
+		local e2 = 2 * err
+		if e2 > -dy then
+			err -= dy
+			x += sx
+		end
+
+		if e2 < dx then
+			err += dx
+			y += sy
+		end
+	end
+
+	return true
+end
+
+-- Starts or restarts the loop.
+local function start(self: ControlPathfinder)
+	if vars().net:client() or self.running then
+		return
+	end
+
+	self.running = true
+	self.lastPass = -math.huge
+	-- Upstream's first check is a whole interval later than its others.
+	self.lastInvalidCheck = PathClock.ticks + invalidateCheckInterval / 1000 * Time.toSeconds
+end
+
+-- Stops the loop.
+local function stop(self: ControlPathfinder)
+	self.running = false
+	self.invalidated = true
+	self.queue:clear()
+end
+
+-- this method is not run as the module loads because it must only happen after Pathfinder registers its events, which
+-- means it should happen in the ControlPathfinder constructor
+local function checkEvents()
+	if ControlPathfinder.initialized then
+		return
+	end
+	ControlPathfinder.initialized = true
+
+	Events.on(EventType.ResetEvent, function()
+		stop(vars().controlPath)
+	end)
+
+	Events.on(EventType.WorldLoadEvent, function()
+		local Vars = vars()
+		stop(Vars.controlPath)
+		-- create a new pathfinder to avoid contaminating the new pathfinding state with the old one's
+		Vars.controlPath = ControlPathfinder.new()
+		start(Vars.controlPath)
+	end)
+
+	Events.on(EventType.TileChangeEvent, function(e: any)
+		vars().controlPath:updateTile(e.tile)
+	end)
+
+	-- invalidate paths
+	Events.run(EventType.Trigger.update, function()
+		local Vars = vars()
+		local controlPath, state = Vars.controlPath, Vars.state
+		for _, req in controlPath.unitRequests:values() do
+			-- skipped N update -> drop it
+			if req.lastUpdateId <= state.updateId - 10 or not req.unit:isAdded() then
+				req.invalidated = true
+				-- concurrent modification!
+				controlPath.queue:post(function()
+					vars().controlPath.threadPathRequests:remove(req)
+				end)
+				Time.run(0, function()
+					vars().controlPath.unitRequests:remove(req.unit)
+				end)
+			end
+		end
+
+		for _, field in controlPath.fieldList do
+			-- skipped N update -> drop it
+			if field.lastUpdateId <= state.updateId - 30 then
+				controlPath.queue:post(function()
+					vars().controlPath.fields:remove(field.mapKeyHi, field.mapKeyLo)
+				end)
+				Time.run(0, function()
+					vars().controlPath.fieldList:remove(field)
+				end)
+			end
+		end
+	end)
+
+	if ControlPathfinder.showDebug then
+		Events.run(EventType.Trigger.draw, function()
+			error("ControlPathfinder: not yet ported (the debug overlay)")
+		end)
+	end
+
+	-- The thread: a pass once each updateInterval, after Pathfinder has counted the update.
+	Events.run(EventType.Trigger.afterGameUpdate, function()
+		local controlPath = vars().controlPath
+		if controlPath.running and PathClock.millisSince(controlPath.lastPass) >= updateInterval then
+			controlPath.lastPass = PathClock.ticks
+			controlPath:run()
+		end
+	end)
+end
+
+function ControlPathfinder.new(): ControlPathfinder
+	local world = vars().world
+	local self = setmetatable(
+		{
+			clusters = {},
+			cwidth = Mathf.ceil(f32(world:width() / clusterSize)),
+			cheight = Mathf.ceil(f32(world:height() / clusterSize)),
+			usedEdges = IntSet.new(),
+			queue = TaskQueue.new(),
+			unitRequests = ObjectMap.new(),
+			threadPathRequests = Seq.new(false),
+			fields = LongMap.new(),
+			fieldList = Seq.new(false),
+			innerCosts = buffer.create(clusterSize * clusterSize * 4),
+			innerFrontier = PathfindQueue.new(),
+			clustersToUpdate = IntSet.new(),
+			clustersToInnerUpdate = IntSet.new(),
+			invalidRequests = ObjectSet.new(),
+			requestsToRecalculate = ObjectSet.new(),
+			running = false,
+			invalidated = false,
+			lastPass = -math.huge,
+			lastInvalidCheck = 0,
+		} :: Fields,
+		ControlPathfinder
+	)
+	checkEvents()
+	return self
+end
+
+function ControlPathfinder.updateTile(self: ControlPathfinder, tile: any)
+	tile:getLinkedTiles(function(t: any)
+		self:updateSingleTile(t)
+	end)
+end
+
+function ControlPathfinder.updateSingleTile(self: ControlPathfinder, t: any)
+	local x, y = t.x, t.y
+	local mx, my, cx, cy = x % clusterSize, y % clusterSize, x // clusterSize, y // clusterSize
+	local cluster = cx + cy * self.cwidth
+
+	-- is at the edge of a cluster; this means the portals may have changed.
+	if mx == 0 or my == 0 or mx == clusterSize - 1 or my == clusterSize - 1 then
+		if mx == 0 then
+			self:queueClusterUpdate(cx - 1, cy) -- left
+		end
+		if my == 0 then
+			self:queueClusterUpdate(cx, cy - 1) -- bottom
+		end
+		if mx == clusterSize - 1 then
+			self:queueClusterUpdate(cx + 1, cy) -- right
+		end
+		if my == clusterSize - 1 then
+			self:queueClusterUpdate(cx, cy + 1) -- top
+		end
+
+		self:queueClusterUpdate(cx, cy)
+		-- TODO: recompute edge clusters too.
+	else
+		-- there is no need to recompute portals for block updates that are not on the edge.
+		self.queue:post(function()
+			self.clustersToInnerUpdate:add(cluster)
+		end)
+	end
+end
+
+function ControlPathfinder.queueClusterUpdate(self: ControlPathfinder, cx: number, cy: number)
+	if cx >= 0 and cy >= 0 and cx < self.cwidth and cy < self.cheight then
+		self.queue:post(function()
+			self.clustersToUpdate:add(cx + cy * self.cwidth)
+		end)
+	end
+end
+
+-- debugging only!
+function ControlPathfinder.portalToVec(
+	_self: ControlPathfinder,
+	cluster: Cluster,
+	cx: number,
+	cy: number,
+	direction: number,
+	portalIndex: number,
+	out: Vec2.Vec2
+)
+	local pos = (cluster.portals[direction + 1] :: IntSeq.IntSeq).items[portalIndex + 1]
+	local from, to = unpackX(pos), unpackY(pos)
+	local d = direction * 2
+	local average = f32((from + to) / 2)
+
+	out:set(
+		f32(
+			(moveDirs[d + 1] * average + cx * clusterSize + offsets[d + 1] * (clusterSize - 1) + nextOffsets[d + 1] / 2)
+				* tilesize
+		),
+		f32(
+			(moveDirs[d + 2] * average + cy * clusterSize + offsets[d + 2] * (clusterSize - 1) + nextOffsets[d + 2] / 2)
+				* tilesize
+		)
+	)
+end
+
+-- The cluster at coordinates; nil if no cluster was created yet.
+function ControlPathfinder.getCluster(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	cx: number,
+	cy: number
+): Cluster?
+	return self:getClusterAt(team, pathCost, cx + cy * self.cwidth)
+end
+
+-- The cluster at an index; nil if no cluster was created yet.
+function ControlPathfinder.getClusterAt(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	clusterIndex: number
+): Cluster?
+	local dim1 = self.clusters[team + 1]
+	if dim1 == nil then
+		return nil
+	end
+	local dim2 = dim1[pathCost + 1]
+	if dim2 == nil then
+		return nil
+	end
+	return dim2[clusterIndex + 1]
+end
+
+-- The cluster at specified coordinates; never nil.
+function ControlPathfinder.getCreateCluster(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	cx: number,
+	cy: number
+): Cluster
+	return self:getCreateClusterAt(team, pathCost, cx + cy * self.cwidth)
+end
+
+-- The cluster at an index; never nil.
+function ControlPathfinder.getCreateClusterAt(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	clusterIndex: number
+): Cluster
+	local result = self:getClusterAt(team, pathCost, clusterIndex)
+	if result == nil then
+		return self:updateCluster(team, pathCost, clusterIndex % self.cwidth, clusterIndex // self.cwidth)
+	end
+	return result
+end
+
+-- Finds the portals of a cluster again, or for the first time, and what connects them.
+function ControlPathfinder.updateCluster(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	cx: number,
+	cy: number
+): Cluster
+	local cwidth, cheight = self.cwidth, self.cheight
+	local dim1 = self.clusters[team + 1]
+	if dim1 == nil then
+		dim1 = {}
+		self.clusters[team + 1] = dim1
+	end
+
+	local dim2 = dim1[pathCost + 1]
+	if dim2 == nil then
+		dim2 = {}
+		dim1[pathCost + 1] = dim2
+	end
+
+	local cluster = dim2[cy * cwidth + cx + 1]
+	if cluster == nil then
+		cluster = { portals = {}, portalConnections = {} }
+		dim2[cy * cwidth + cx + 1] = cluster
+	else
+		-- reset data
+		for i = 1, 4 do
+			local p = cluster.portals[i]
+			if p ~= nil then
+				p:clear()
+			end
+		end
+	end
+
+	local cost = idToCost(pathCost)
+
+	for direction = 0, 3 do
+		local stepX, stepY = nextOffsets[direction * 2 + 1], nextOffsets[direction * 2 + 2]
+		local otherX, otherY = cx + stepX, cy + stepY
+		-- out of bounds, no portals in this direction
+		if otherX < 0 or otherY < 0 or otherX >= cwidth or otherY >= cheight then
+			continue
+		end
+
+		local other = dim2[otherX + otherY * cwidth + 1]
+		local portals: IntSeq.IntSeq
+
+		if other == nil then
+			-- create new portals at direction
+			portals = IntSeq.new(4)
+		else
+			-- share portals with the other cluster
+			local opposite = (direction + 2) % 4 + 1
+			-- apparently it is somehow possible for there to be none...?
+			portals = other.portals[opposite] or IntSeq.new()
+			other.portals[opposite] = portals
+
+			-- clear the portals, they're being recalculated now
+			portals:clear()
+		end
+		cluster.portals[direction + 1] = portals
+
+		local addX, addY = moveDirs[direction * 2 + 1], moveDirs[direction * 2 + 2]
+		local baseX = cx * clusterSize + offsets[direction * 2 + 1] * (clusterSize - 1)
+		local baseY = cy * clusterSize + offsets[direction * 2 + 2] * (clusterSize - 1)
+		local nextBaseX, nextBaseY = baseX + stepX, baseY + stepY
+
+		local lastPortal = -1
+		local prevSolid = true
+
+		for i = 0, clusterSize - 1 do
+			local x, y = baseX + addX * i, baseY + addY * i
+
+			-- scan for portals
+			if solid(team, cost, x, y) or solid(team, cost, nextBaseX + addX * i, nextBaseY + addY * i) then
+				local previous = i - 1
+				-- hit a wall, create portals between the two points
+				if not prevSolid and previous >= lastPortal then
+					-- portals are an inclusive range
+					portals:add(pack(previous, lastPortal))
+				end
+				prevSolid = true
+			else
+				-- empty area encountered, mark the location of portal start
+				if prevSolid then
+					lastPortal = i
+				end
+				prevSolid = false
+			end
+		end
+
+		-- at the end of the loop, close any un-initialized portals; this is copy pasted code
+		local previous = clusterSize - 1
+		if not prevSolid and previous >= lastPortal then
+			-- portals are an inclusive range
+			portals:add(pack(previous, lastPortal))
+		end
+	end
+
+	self:updateInnerEdges(team, pathCost, cx, cy, cluster)
+
+	return cluster
+end
+
+-- Adds an edge to the portal of a cluster it leaves from.
+local function connect(cluster: Cluster, direction: number, portal: number, hi: number, lo: number)
+	local connections = cluster.portalConnections[direction + 1]
+	if connections == nil then
+		connections = {}
+		cluster.portalConnections[direction + 1] = connections
+	end
+	if connections[portal + 1] == nil then
+		connections[portal + 1] = LongSeq.new(8)
+	end
+	(connections[portal + 1] :: LongSeq.LongSeq):add(hi, lo)
+end
+
+function ControlPathfinder.updateInnerEdges(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	cx: number,
+	cy: number,
+	cluster: Cluster
+)
+	local cost = idToCost(pathCost)
+	local wwidth = Pathfinder.wwidth
+	local minX, minY = cx * clusterSize, cy * clusterSize
+	local maxX = math.min(minX + clusterSize - 1, wwidth - 1)
+	local maxY = math.min(minY + clusterSize - 1, Pathfinder.wheight - 1)
+	local usedEdges = self.usedEdges
+
+	usedEdges:clear()
+
+	-- clear all connections, since portals changed, they need to be recomputed.
+	cluster.portalConnections = {}
+
+	for direction = 0, 3 do
+		local portals = cluster.portals[direction + 1]
+		if portals == nil then
+			continue
+		end
+
+		local addX, addY = moveDirs[direction * 2 + 1], moveDirs[direction * 2 + 2]
+
+		for i = 0, portals.size - 1 do
+			usedEdges:add(pack(direction, i))
+
+			local portal = portals.items[i + 1]
+			local average = (unpackX(portal) + unpackY(portal)) // 2
+			local x = addX * average + minX + offsets[direction * 2 + 1] * (clusterSize - 1)
+			local y = addY * average + minY + offsets[direction * 2 + 2] * (clusterSize - 1)
+
+			for otherDir = 0, 3 do
+				local otherPortals = cluster.portals[otherDir + 1]
+				if otherPortals == nil then
+					continue
+				end
+
+				local moveX, moveY = moveDirs[otherDir * 2 + 1], moveDirs[otherDir * 2 + 2]
+				local ox = minX + offsets[otherDir * 2 + 1] * (clusterSize - 1)
+				local oy = minY + offsets[otherDir * 2 + 2] * (clusterSize - 1)
+
+				for j = 0, otherPortals.size - 1 do
+					if usedEdges:contains(pack(otherDir, j)) then
+						continue
+					end
+
+					local other = otherPortals.items[j + 1]
+					local otherFrom, otherTo = unpackX(other), unpackY(other)
+					local otherAverage = (otherFrom + otherTo) // 2
+					local otherX, otherY = moveX * otherAverage + ox, moveY * otherAverage + oy
+
+					-- duplicate portal; should never happen.
+					if x == otherX and y == otherY then
+						continue
+					end
+
+					local connectionCost = self:innerAstar(
+						team,
+						cost,
+						minX,
+						minY,
+						maxX,
+						maxY,
+						x + y * wwidth,
+						otherX + otherY * wwidth,
+						moveX * otherFrom + ox,
+						moveY * otherFrom + oy,
+						moveX * otherTo + ox,
+						moveY * otherTo + oy
+					)
+
+					if connectionCost ~= -1 then
+						-- TODO: can there be duplicate edges??
+						connect(cluster, direction, i, IntraEdge.get(otherDir, j, connectionCost))
+						connect(cluster, otherDir, j, IntraEdge.get(direction, i, connectionCost))
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Returns -1 if no path was found. The cost of the way inside a cluster from one tile to a portal, whose rectangle is
+-- the goal.
+function ControlPathfinder.innerAstar(
+	self: ControlPathfinder,
+	team: number,
+	cost: PathCost,
+	minX: number,
+	minY: number,
+	maxX: number,
+	maxY: number,
+	startPos: number,
+	goalPos: number,
+	goalX1: number,
+	goalY1: number,
+	goalX2: number,
+	goalY2: number
+): number
+	local frontier, costs = self.innerFrontier, self.innerCosts
+	local wwidth = Pathfinder.wwidth
+	local tiles = vars().pathfinder.tiles
+	local limited = vars().state.rules.limitMapArea
+	local goalX, goalY = imod(goalPos, wwidth), idiv(goalPos, wwidth)
+
+	frontier:clear()
+	for i = 0, clusterSize * clusterSize - 1 do
+		writef32(costs, i * 4, math.huge)
+	end
+
+	do
+		-- A unit off the map's edge starts outside the cluster, where costs has no room: its cost is 0 below.
+		local x, y = imod(startPos, wwidth), idiv(startPos, wwidth)
+		if x >= minX and y >= minY and x <= maxX and y <= maxY then
+			writef32(costs, (x - minX + (y - minY) * clusterSize) * 4, 0)
+		end
+	end
+	frontier:add(startPos, 0)
+
+	if goalX2 < goalX1 then
+		goalX1, goalX2 = goalX2, goalX1
+	end
+
+	if goalY2 < goalY1 then
+		goalY1, goalY2 = goalY2, goalY1
+	end
+
+	while frontier.size > 0 do
+		local current = frontier:poll()
+
+		local cx, cy = imod(current, wwidth), idiv(current, wwidth)
+		local currentCost = if cx >= minX
+				and cy >= minY
+				and cx <= maxX
+				and cy <= maxY
+			then readf32(costs, (cx - minX + (cy - minY) * clusterSize) * 4)
+			else 0
+
+		-- found the goal (it's in the portal rectangle)
+		if (cx >= goalX1 and cy >= goalY1 and cx <= goalX2 and cy <= goalY2) or current == goalPos then
+			return currentCost
+		end
+
+		for d = 1, 7, 2 do
+			local newx, newy = cx + nextOffsets[d], cy + nextOffsets[d + 1]
+			if newx > maxX or newy > maxY or newx < minX or newy < minY then
+				continue
+			end
+			local next_ = newx + wwidth * newy
+
+			-- currently flat cost
+			local add = if limited then costOf(team, cost, next_) else cost(team, readi32(tiles, next_ * 4))
+			if add < 0 then
+				continue
+			end
+
+			local newCost = f32(currentCost + add)
+			local at = (newx - minX + (newy - minY) * clusterSize) * 4
+
+			if newCost < readf32(costs, at) then
+				writef32(costs, at, newCost)
+				-- distance heuristic: manhattan
+				frontier:add(next_, f32(newCost + (math.abs(newx - goalX) + math.abs(newy - goalY))))
+			end
+		end
+	end
+
+	return -1
+end
+
+function ControlPathfinder.makeNodeIndex(
+	self: ControlPathfinder,
+	cx: number,
+	cy: number,
+	dir: number,
+	portal: number
+): number
+	-- to make sure there's only one way to refer to each node, the direction must be 0 or 1 (referring to portals on the
+	-- top or right edge)
+
+	-- direction can only be 2 if cluster X is 0 (left edge of map)
+	if dir == 2 and cx ~= 0 then
+		dir = 0
+		cx -= 1
+	end
+
+	-- direction can only be 3 if cluster Y is 0 (bottom edge of map)
+	if dir == 3 and cy ~= 0 then
+		dir = 1
+		cy -= 1
+	end
+
+	return NodeIndex.get(cx + cy * self.cwidth, dir, portal)
+end
+
+-- uses A* to find the closest node index to specified coordinates
+-- this node is used in cluster A*
+-- Returns the greatest int if no node is found.
+local function findClosestNode(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	tileX: number,
+	tileY: number
+): number
+	local cx, cy = idiv(tileX, clusterSize), idiv(tileY, clusterSize)
+
+	if cx < 0 or cy < 0 or cx >= self.cwidth or cy >= self.cheight then
+		return INT_MAX
+	end
+
+	local wwidth = Pathfinder.wwidth
+	local cost = idToCost(pathCost)
+	local cluster = self:getCreateCluster(team, pathCost, cx, cy)
+	local minX, minY = cx * clusterSize, cy * clusterSize
+	local maxX = math.min(minX + clusterSize - 1, wwidth - 1)
+	local maxY = math.min(minY + clusterSize - 1, Pathfinder.wheight - 1)
+
+	local bestPortalPair = INT_MAX
+	local bestCost = FLOAT_MAX
+
+	-- A* to every node, find the best one (I know there's a better algorithm for this, probably dijkstra)
+	for dir = 0, 3 do
+		local portals = cluster.portals[dir + 1]
+		if portals == nil then
+			continue
+		end
+
+		local moveX, moveY = moveDirs[dir * 2 + 1], moveDirs[dir * 2 + 2]
+		local ox = minX + offsets[dir * 2 + 1] * (clusterSize - 1)
+		local oy = minY + offsets[dir * 2 + 2] * (clusterSize - 1)
+
+		for j = 0, portals.size - 1 do
+			local other = portals.items[j + 1]
+			local otherFrom, otherTo = unpackX(other), unpackY(other)
+			local otherAverage = (otherFrom + otherTo) // 2
+			local otherX, otherY = moveX * otherAverage + ox, moveY * otherAverage + oy
+
+			local connectionCost = self:innerAstar(
+				team,
+				cost,
+				minX,
+				minY,
+				maxX,
+				maxY,
+				tileX + tileY * wwidth,
+				otherX + otherY * wwidth,
+				moveX * otherFrom + ox,
+				moveY * otherFrom + oy,
+				moveX * otherTo + ox,
+				moveY * otherTo + oy
+			)
+
+			-- better cost found, update and return
+			if connectionCost ~= -1 and connectionCost < bestCost then
+				bestPortalPair = pack(dir, j)
+				bestCost = connectionCost
+			end
+		end
+	end
+
+	if bestPortalPair ~= INT_MAX then
+		return self:makeNodeIndex(cx, cy, unpackX(bestPortalPair), unpackY(bestPortalPair))
+	end
+
+	return INT_MAX
+end
+
+-- Where a node is, in tiles.
+local function nodePosition(self: ControlPathfinder, team: number, pathCost: number, node: number): (number, number)
+	local cluster, dir, portal = NodeIndex.cluster(node), NodeIndex.dir(node), NodeIndex.portal(node)
+	local portals = self:getCreateClusterAt(team, pathCost, cluster).portals[dir + 1] :: IntSeq.IntSeq
+	local range = portals.items[portal + 1]
+	local average = (unpackX(range) + unpackY(range)) / 2
+	local d = dir * 2
+	return moveDirs[d + 1] * average
+		+ (cluster % self.cwidth) * clusterSize
+		+ offsets[d + 1] * (clusterSize - 1)
+		+ nextOffsets[d + 1] / 2,
+		moveDirs[d + 2] * average
+			+ (cluster // self.cwidth) * clusterSize
+			+ offsets[d + 2] * (clusterSize - 1)
+			+ nextOffsets[d + 2] / 2
+end
+
+-- distance heuristic: manhattan. Every number here is a multiple of a half, so no float rounds.
+local function clusterNodeHeuristic(
+	self: ControlPathfinder,
+	team: number,
+	pathCost: number,
+	nodeA: number,
+	nodeB: number
+): number
+	local x1, y1 = nodePosition(self, team, pathCost, nodeA)
+	local x2, y2 = nodePosition(self, team, pathCost, nodeB)
+	return math.abs(x1 - x2) + math.abs(y1 - y2)
+end
+
+local function checkEdges(
+	self: ControlPathfinder,
+	request: PathRequest,
+	team: number,
+	pathCost: number,
+	current: number,
+	goal: number,
+	cx: number,
+	cy: number,
+	connections: LongSeq.LongSeq
+)
+	for i = 0, connections.size - 1 do
+		local hi, lo = connections:get(i)
+		local cost = IntraEdge.cost(hi, lo)
+		local next_ = self:makeNodeIndex(cx, cy, IntraEdge.dir(hi, lo), IntraEdge.portal(hi, lo))
+
+		local newCost = f32(request.costs:get(current) + cost)
+
+		if newCost < request.costs:get(next_, math.huge) then
+			request.costs:put(next_, newCost)
+
+			request.frontier:add(next_, f32(newCost + clusterNodeHeuristic(self, team, pathCost, next_, goal)))
+			request.cameFrom:put(next_, current)
+		end
+	end
+end
+
+-- The nodes from one to another, in request.resultPath, or nil if there is no way.
+function ControlPathfinder.clusterAstar(
+	self: ControlPathfinder,
+	request: PathRequest,
+	pathCost: number,
+	startNodeIndex: number,
+	endNodeIndex: number
+): IntSeq.IntSeq?
+	local result = request.resultPath
+
+	if startNodeIndex == endNodeIndex then
+		result:clear()
+		result:add(startNodeIndex)
+		return result
+	end
+
+	local team = request.team
+
+	if request.costs == nil then
+		request.costs = IntFloatMap.new()
+	end
+	if request.cameFrom == nil then
+		request.cameFrom = IntIntMap.new()
+	end
+	if request.frontier == nil then
+		request.frontier = PathfindQueue.new()
+	end
+
+	-- note: these are NOT cleared, it is assumed that this function cleans up after itself at the end
+	-- is this a good idea? don't know, might hammer the GC with unnecessary objects too
+	local costs, cameFrom, frontier = request.costs, request.cameFrom, request.frontier
+
+	cameFrom:put(startNodeIndex, startNodeIndex)
+	costs:put(startNodeIndex, 0)
+	frontier:add(startNodeIndex, 0)
+
+	local foundEnd = false
+
+	while frontier.size > 0 do
+		local current = frontier:poll()
+
+		if current == endNodeIndex then
+			foundEnd = true
+			break
+		end
+
+		local cluster, dir, portal = NodeIndex.cluster(current), NodeIndex.dir(current), NodeIndex.portal(current)
+		local cx, cy = cluster % self.cwidth, cluster // self.cwidth
+
+		-- invalid cluster index (TODO: how?)
+		if cx >= self.cwidth or cy >= self.cheight or cx < 0 or cy < 0 then
+			continue
+		end
+
+		local clust = self:getCreateClusterAt(team, pathCost, cluster)
+		local connections = clust.portalConnections[dir + 1]
+		local innerCons = if connections == nil then nil else connections[portal + 1]
+
+		-- edges for the cluster the node is 'in'
+		if innerCons ~= nil then
+			checkEdges(self, request, team, pathCost, current, endNodeIndex, cx, cy, innerCons)
+		end
+
+		-- edges that this node 'faces' from the other side
+		local nextCx, nextCy = cx + nextOffsets[dir * 2 + 1], cy + nextOffsets[dir * 2 + 2]
+		if nextCx >= 0 and nextCy >= 0 and nextCx < self.cwidth and nextCy < self.cheight then
+			local nextCluster = self:getCreateCluster(team, pathCost, nextCx, nextCy)
+			local relativeDir = (dir + 2) % 4
+			local nextConnections = nextCluster.portalConnections[relativeDir + 1]
+			local outerCons = if nextConnections == nil then nil else nextConnections[portal + 1]
+			if outerCons ~= nil then
+				checkEdges(self, request, team, pathCost, current, endNodeIndex, nextCx, nextCy, outerCons)
+			end
+		end
+	end
+
+	-- null them out, so they get GC'ed later
+	-- there's no reason to keep them around and waste memory, since this path may never be recalculated
+	request.costs = nil
+	request.cameFrom = nil
+	request.frontier = nil
+
+	if foundEnd then
+		result:clear()
+
+		local cur = endNodeIndex
+		while cur ~= startNodeIndex do
+			result:add(cur)
+			cur = cameFrom:get(cur)
+		end
+
+		result:reverse()
+
+		return result
+	end
+	return nil
+end
+
+-- Takes at most stepsToRun tiles off a field's frontier (any number if it is negative).
+local function updateFields(self: ControlPathfinder, cache: FieldCache, stepsToRun: number)
+	local frontier, fields = cache.frontier, cache.fields
+	local goalPos, pcost, team = cache.goalPos, cache.cost, cache.team
+	local wwidth, wheight, cwidth = Pathfinder.wwidth, Pathfinder.wheight, self.cwidth
+	local tiles = vars().pathfinder.tiles
+
+	local steps = 0
+
+	-- actually do the flow field part
+	while frontier.size > 0 do
+		-- Upstream checks its clock every 200 tiles, after them.
+		if stepsToRun >= 0 and steps >= stepsToRun then
+			return
+		end
+		steps += 1
+
+		local tile = frontier:removeLast()
+		local baseX, baseY = tile % wwidth, tile // wwidth
+		local curWeightIndex = (baseX // clusterSize) + (baseY // clusterSize) * cwidth
+
+		-- TODO: how can this be null??? serious problem!
+		local curWeights = fields:get(curWeightIndex)
+		if curWeights == nil then
+			continue
+		end
+
+		local cost = readi32(curWeights, (baseX % clusterSize + (baseY % clusterSize) * clusterSize) * 4)
+
+		if cost ~= impassable then
+			for d = 1, 7, 2 do
+				local dx, dy = baseX + nextOffsets[d], baseY + nextOffsets[d + 1]
+
+				if dx < 0 or dy < 0 or dx >= wwidth or dy >= wheight then
+					continue
+				end
+
+				local clx, cly = dx // clusterSize, dy // clusterSize
+				local nextWeightIndex = clx + cly * cwidth
+
+				local weights = if nextWeightIndex == curWeightIndex then curWeights else fields:get(nextWeightIndex)
+
+				-- out of bounds; not allowed to move this way because no weights were registered here
+				if weights == nil then
+					continue
+				end
+
+				local newPos = dx + dy * wwidth
+
+				-- can't move back to the goal
+				if newPos == goalPos then
+					continue
+				end
+
+				local otherCost = pcost(team, readi32(tiles, newPos * 4))
+				if otherCost == impassable then
+					continue
+				end
+
+				local at = ((dx - clx * clusterSize) + (dy - cly * clusterSize) * clusterSize) * 4
+				local oldCost = readi32(weights, at)
+				local newCost = int32(cost + otherCost)
+
+				-- a cost of 0 means uninitialized, OR it means we're at the goal position, but that's handled above
+				if oldCost == 0 or oldCost > newCost then
+					frontier:addFirst(newPos)
+					writei32(weights, at, newCost)
+				end
+			end
+		end
+	end
+end
+
+-- Lets a field into one more cluster, if it isn't yet: addFlowCluster(cache, cx, cy, addingFrontier).
+local function addFlowCluster(
+	self: ControlPathfinder,
+	cache: FieldCache,
+	cx: number,
+	cy: number,
+	addingFrontier: boolean
+)
+	-- out of bounds
+	if cx < 0 or cy < 0 or cx >= self.cwidth or cy >= self.cheight then
+		return
+	end
+
+	local fields = cache.fields
+	local key = cx + cy * self.cwidth
+
+	if fields:containsKey(key) then
+		return
+	end
+	fields:put(key, buffer.create(clusterSize * clusterSize * 4))
+
+	if not addingFrontier then
+		return
+	end
+	for dir = 0, 3 do
+		local ox, oy = cx + nextOffsets[dir * 2 + 1], cy + nextOffsets[dir * 2 + 2]
+
+		if ox < 0 or oy < 0 or ox >= self.cwidth or oy >= self.cheight then
+			continue
+		end
+
+		local otherField = fields:get(ox + oy * self.cwidth)
+
+		if otherField == nil then
+			continue
+		end
+
+		local relOffset = (dir + 2) % 4
+		local movex, movey = moveDirs[relOffset * 2 + 1], moveDirs[relOffset * 2 + 2]
+		local otherx1 = offsets[relOffset * 2 + 1] * (clusterSize - 1)
+		local othery1 = offsets[relOffset * 2 + 2] * (clusterSize - 1)
+
+		-- scan the edge of the cluster
+		for i = 0, clusterSize - 1 do
+			local x, y = otherx1 + movex * i, othery1 + movey * i
+
+			-- check to make sure it's not 0 (uninitialized flowfield data)
+			if readi32(otherField, (x + y * clusterSize) * 4) > 0 then
+				local worldX, worldY = x + ox * clusterSize, y + oy * clusterSize
+
+				-- add the world-relative position to the frontier, so it recalculates
+				cache.frontier:addFirst(worldX + worldY * Pathfinder.wwidth)
+
+				if ControlPathfinder.showDebug then
+					Fx.placeBlock:at(worldX * tilesize, worldY * tilesize, 1)
+				end
+			end
+		end
+	end
+end
+
+local function initializePathRequest(
+	self: ControlPathfinder,
+	request: PathRequest,
+	team: number,
+	costId: number,
+	unitX: number,
+	unitY: number,
+	goalX: number,
+	goalY: number
+)
+	local pcost = idToCost(costId)
+
+	local goalPos = goalX + goalY * Pathfinder.wwidth
+
+	local node = findClosestNode(self, team, costId, unitX, unitY)
+	local dest = findClosestNode(self, team, costId, goalX, goalY)
+
+	if dest == INT_MAX then
+		request.notFound = true
+		request.oldCache = nil
+		-- no node found (TODO: invalid state??)
+		return
+	end
+
+	local nodePath = self:clusterAstar(request, costId, node, dest)
+
+	-- no result found, bail out.
+	if nodePath == nil then
+		request.notFound = true
+		-- stop following the old path, it's not relevant now, it's just not possible to reach the destination anymore
+		request.oldCache = nil
+		return
+	end
+
+	local keyHi, keyLo = FieldIndex.get(goalPos, costId, team)
+	local cache: FieldCache = self.fields:get(keyHi, keyLo) :: any
+	-- if true, extra values are added on the sides of existing field cells that face new cells.
+	local addingFrontier = true
+
+	-- create the cache if it doesn't exist, and initialize it
+	if (cache :: any) == nil then
+		cache = FieldCache.new(pcost, costId, team, goalPos)
+		self.fields:put(cache.mapKeyHi, cache.mapKeyLo, cache)
+		-- register field in main thread for iteration
+		self.fieldList:add(cache)
+		cache.frontier:addFirst(goalPos)
+		addingFrontier = false -- when it's a new field, there is no need to add to the frontier to merge the flowfield
+	end
+
+	addFlowCluster(self, cache, idiv(unitX, clusterSize), idiv(unitY, clusterSize), addingFrontier)
+
+	for i = -1, nodePath.size - 1 do
+		local current = if i == -1 then node else nodePath.items[i + 1]
+		local cluster, dir = NodeIndex.cluster(current), NodeIndex.dir(current)
+		local cx, cy = cluster % self.cwidth, cluster // self.cwidth
+
+		addFlowCluster(self, cache, cx, cy, addingFrontier)
+
+		-- store directional/flipped version of cluster (out of bounds adds none)
+		addFlowCluster(self, cache, cx + nextOffsets[dir * 2 + 1], cy + nextOffsets[dir * 2 + 2], addingFrontier)
+	end
+end
+
+local function recalculatePath(self: ControlPathfinder, request: PathRequest)
+	-- the unit stopped using this request after it was queued
+	if request.invalidated then
+		return
+	end
+
+	local wwidth = Pathfinder.wwidth
+	initializePathRequest(
+		self,
+		request,
+		request.team,
+		request.costId,
+		request.unit:tileX(),
+		request.unit:tileY(),
+		imod(request.destination, wwidth),
+		idiv(request.destination, wwidth)
+	)
+end
+
+local function getCost(self: ControlPathfinder, cache: FieldCache, x: number, y: number, requeue: boolean): number
+	local field = cache.fields:get(x // clusterSize + (y // clusterSize) * self.cwidth)
+	if field == nil then
+		if not requeue then
+			return 0
+		end
+		-- request a new flow cluster if one wasn't found; this may be a spammed a bit, but the function will return early
+		-- once it's created the first time
+		self.queue:post(function()
+			addFlowCluster(self, cache, x // clusterSize, y // clusterSize, true)
+		end)
+		return 0
+	end
+	return readi32(field, ((x % clusterSize) + (y % clusterSize) * clusterSize) * 4)
+end
+
+function ControlPathfinder.isNearObstacle(unit: any, x1: number, y1: number, x2: number, y2: number): boolean
+	return raycast(unit.team.id, unit.type.pathCost, x1, y1, x2, y2)
+end
+
+-- The deprecated getPathPosition(unit, destination, [mainDestination,] out, noResultFound).
+function ControlPathfinder.getPathPositionOut(
+	self: ControlPathfinder,
+	unit: any,
+	destination: Vec2.Vec2,
+	mainDestination: Vec2.Vec2?,
+	out: Vec2.Vec2,
+	noResultFound: { boolean }?
+): boolean
+	local result = (self :: any):getPathPosition(unit, destination, mainDestination)
+	out:set(result.dest)
+	if noResultFound ~= nil then
+		noResultFound[1] = result.unreachable
+	end
+	return result.move
+end
+
+local hitboxRect = Rect.new()
+
+-- Where a unit should head for now to get to destination. mainDestination, by default the same, is what the path leads
+-- to: units in a group share it, and their paths with it.
+function ControlPathfinder.getPathPosition(
+	self: ControlPathfinder,
+	unit: any,
+	destination: Vec2.Vec2,
+	mainDestination_: Vec2.Vec2?
+): PathfindResult
+	local mainDestination = mainDestination_ or destination
+	pathResult.unreachable = false
+	pathResult.move = false
+	pathResult.next = nil
+	pathResult.dest:setZero()
+
+	local Vars = vars()
+	local world, state = Vars.world, Vars.state
+	local wwidth = Pathfinder.wwidth
+
+	local costId = unit.type.pathCostId
+	local cost = idToCost(costId)
+	local tileOn = unit:tileOn()
+
+	local team = unit.team.id
+	local tileX, tileY = unit:tileX(), unit:tileY()
+	local packedPos = world:packArray(tileX, tileY)
+	local toTile = world.toTile
+	local destX, destY = toTile(mainDestination.x), toTile(mainDestination.y)
+	local actualDestX, actualDestY = toTile(destination.x), toTile(destination.y)
+	local actualDestPos = actualDestX + actualDestY * wwidth
+	local initialCost = if tileOn == nil then 0 else cost(team, packedTile(tileOn:array()))
+	local destPos = destX + destY * wwidth
+
+	-- do not allow commanding into areas outside the map bounds
+	if not world:isInMapArea(actualDestX, actualDestY) then
+		pathResult.move = false
+		pathResult.unreachable = true
+		return pathResult
+	end
+
+	local request: PathRequest? = self.unitRequests:get(unit)
+
+	unit:hitboxTile(hitboxRect)
+	-- tile rect size has tile size factored in, since the ray cannot have thickness
+	local tileRectSize = f32(tilesize + hitboxRect.height)
+
+	local lastRaycastTile = if request == nil or world.tileChanges ~= request.lastWorldUpdate
+		then -1
+		else request.lastRaycastTile
+	local raycastResult = request ~= nil and request.lastRaycastResult
+
+	-- cache raycast results to run every time the world updates, and every tile the unit crosses
+	if lastRaycastTile ~= packedPos then
+		-- near the destination, standard raycasting tends to break down, so use the more permissive 'near' variant that
+		-- doesn't take into account edges of walls
+		if unit:within(destination, tilesize * 2.5) then
+			raycastResult = not raycastRect(
+				initialCost,
+				unit.x,
+				unit.y,
+				destination.x,
+				destination.y,
+				team,
+				cost,
+				tileX,
+				tileY,
+				actualDestX,
+				actualDestY,
+				tileRectSize
+			)
+		else
+			raycastResult = not raycast(team, cost, tileX, tileY, actualDestX, actualDestY)
+		end
+
+		if request ~= nil then
+			request.lastRaycastTile = packedPos
+			request.lastRaycastResult = raycastResult
+			request.lastWorldUpdate = world.tileChanges
+		end
+	end
+
+	-- if the destination can be trivially reached in a straight line, do that.
+	if raycastResult then
+		pathResult.dest:set(destination)
+		pathResult.move = true
+		return pathResult
+	end
+
+	local any_ = false
+
+	-- use existing request if it exists.
+	if
+		request ~= nil
+		and (
+			request.destination == destPos
+			-- can only recompute path only twice a second, unless it's far away
+			or (
+				PathClock.millisSince(request.lastRecomputeTime) < 1000
+				and Mathf.dst(destX, destY, imod(request.destination, wwidth), idiv(request.destination, wwidth))
+					<= 4
+			)
+		)
+	then
+		request.lastUpdateId = state.updateId
+
+		local initialTileOn = tileOn
+		local fieldCache: FieldCache? = self.fields:get(FieldIndex.get(request.destination, costId, team))
+		if fieldCache == nil then
+			fieldCache = request.oldCache
+		end
+
+		if fieldCache ~= nil and tileOn ~= nil then
+			local old: FieldCache? = request.oldCache
+			local targetCache: FieldCache = if old ~= nil then old else fieldCache
+			local requeue = old == nil
+			-- nullify the old field to be GCed, as it cannot be relevant anymore (this path is complete)
+			if fieldCache ~= request.oldCache and fieldCache.frontier:isEmpty() and old ~= nil then
+				request.oldCache = nil
+			end
+
+			fieldCache.lastUpdateId = state.updateId
+			local maxIterations = 30 -- TODO higher/lower number? is this still too slow?
+			local recalc = false
+
+			if packedPos == actualDestPos then
+				request.lastTargetTile = tileOn
+				-- TODO last pos can change if the flowfield changes.
+			elseif initialTileOn:pos() ~= request.lastTile or request.lastTargetTile == nil then
+				local anyNearSolid = false
+
+				-- find the next tile until one near a solid block is discovered
+				for _ = 1, maxIterations do
+					local value = getCost(self, targetCache, tileOn.x, tileOn.y, requeue)
+
+					local current: any = nil
+					local minCost = 0
+					for dir = 0, 3 do
+						local dx, dy = tileOn.x + nextOffsets[dir * 2 + 1], tileOn.y + nextOffsets[dir * 2 + 2]
+
+						local other = world:tile(dx, dy)
+
+						if other == nil then
+							continue
+						end
+
+						local packed = world:packArray(dx, dy)
+						local otherCost = getCost(self, targetCache, dx, dy, requeue)
+						local relCost = otherCost - value
+
+						if relCost > 2 or otherCost <= 0 then
+							anyNearSolid = true
+						end
+
+						if
+							(value == 0 or otherCost < value)
+							and otherCost ~= impassable
+							and ((otherCost ~= 0 and (current == nil or otherCost < minCost)) or packed == actualDestPos or packed == destPos)
+							and passable(team, cost, packed)
+						then
+							current = other
+							minCost = otherCost
+							-- no need to keep searching.
+							if packed == destPos or packed == actualDestPos then
+								break
+							end
+						end
+					end
+
+					-- TODO raycast spam = extremely slow
+					-- ...flowfield integration spam is also really slow.
+					if current == nil or (unit.type.canDrown and current:dangerous() and not tileOn:dangerous()) then
+						break
+					end
+
+					-- when anyNearSolid is false, no solid tiles have been encountered anywhere so far, so raycasting is
+					-- a waste of time
+					if
+						anyNearSolid
+						and not (tileOn:dangerous() and costId == ControlPathfinder.costIdGround)
+						and raycastRect(
+							initialCost,
+							unit.x,
+							unit.y,
+							current.x * tilesize,
+							current.y * tilesize,
+							team,
+							cost,
+							initialTileOn.x,
+							initialTileOn.y,
+							current.x,
+							current.y,
+							tileRectSize
+						)
+					then
+						-- TODO this may be a mistake
+						if tileOn == initialTileOn then
+							recalc = true
+							any_ = true
+						end
+						pathResult.next = current
+
+						break
+					end
+
+					tileOn = current
+					any_ = true
+
+					local a = current:array()
+
+					if a == destPos or a == actualDestPos then
+						break
+					end
+				end
+
+				request.lastTargetTile = if any_ then tileOn else nil
+				if ControlPathfinder.showDebug and tileOn ~= nil and Core.graphics:getFrameId() % 30 == 0 then
+					Fx.placeBlock:at(tileOn:worldx(), tileOn:worldy(), 1)
+				end
+			end
+
+			local target = request.lastTargetTile
+			if target ~= nil then
+				if ControlPathfinder.showDebug and Core.graphics:getFrameId() % 30 == 0 then
+					Fx.breakBlock:at(target:worldx(), target:worldy(), 1)
+				end
+				pathResult.dest:set(target:worldx(), target:worldy())
+				pathResult.move = true
+				request.lastTile = if recalc then -1 else initialTileOn:pos()
+				return pathResult
+			end
+		end
+	else
+		-- destroy the old one immediately, it's invalid now
+		local previousField: FieldCache? = nil
+		if request ~= nil then
+			local old: PathRequest = request
+			old.lastUpdateId = -1000
+			-- it's replaced in unitRequests below, so the update check would never invalidate or remove it
+			old.invalidated = true
+			self.queue:post(function()
+				self.threadPathRequests:remove(old)
+			end)
+
+			local current: FieldCache? = self.fields:get(FieldIndex.get(old.destination, costId, team))
+
+			if old.oldCache ~= nil and not (current ~= nil and current.frontier:isEmpty()) then
+				previousField = old.oldCache
+			else
+				previousField = current
+			end
+		end
+
+		-- queue new request.
+		local f = PathRequest.new(unit, team, costId, destPos)
+		self.unitRequests:put(unit, f)
+		f.oldCache = previousField
+		f.lastRecomputeTime = PathClock.ticks
+
+		-- on the next pass: initialize the request
+		self.queue:post(function()
+			self.threadPathRequests:add(f)
+			recalculatePath(self, f)
+		end)
+
+		pathResult.move = false
+		return pathResult
+	end
+
+	pathResult.move = false
+	pathResult.unreachable = (request :: PathRequest).notFound
+	return pathResult
+end
+
+local function clusterChanged(self: ControlPathfinder, team: number, pathCost: number, index: number)
+	for _, req in self.threadPathRequests do
+		local field = self.fields:get(FieldIndex.get(req.destination, pathCost, team))
+		if (field ~= nil and field.fields:containsKey(index)) or req.notFound then
+			self.invalidRequests:add(req)
+		end
+	end
+end
+
+-- Calls update(team, pathCost, cluster) for every cluster there is at an index, then marks the paths over it.
+local function eachCluster(
+	self: ControlPathfinder,
+	clusterIndex: number,
+	update: (team: number, pathCost: number, cluster: Cluster) -> ()
+)
+	for team = 0, 255 do
+		local dim1 = self.clusters[team + 1]
+		if dim1 == nil then
+			continue
+		end
+		for pathCost = 0, ControlPathfinder.costTypes.size - 1 do
+			local dim2 = dim1[pathCost + 1]
+			local cluster = if dim2 == nil then nil else dim2[clusterIndex + 1]
+			if cluster ~= nil then
+				update(team, pathCost, cluster)
+				clusterChanged(self, team, pathCost, clusterIndex)
+			end
+		end
+	end
+end
+
+local function updateClustersComplete(self: ControlPathfinder, clusterIndex: number)
+	eachCluster(self, clusterIndex, function(team, pathCost, _cluster)
+		self:updateCluster(team, pathCost, clusterIndex % self.cwidth, clusterIndex // self.cwidth)
+	end)
+end
+
+local function updateClustersInner(self: ControlPathfinder, clusterIndex: number)
+	eachCluster(self, clusterIndex, function(team, pathCost, cluster)
+		self:updateInnerEdges(team, pathCost, clusterIndex % self.cwidth, clusterIndex // self.cwidth, cluster)
+	end)
+end
+
+-- Finds the requests whose paths cross what changed, and queues them to be calculated again.
+local function checkInvalid(self: ControlPathfinder)
+	local it = self.invalidRequests:iterator()
+	while it:hasNext() do
+		local request: PathRequest = it:next()
+
+		-- invalid request, ignore it
+		if request.invalidated then
+			it:remove()
+			continue
+		end
+
+		local field: FieldCache? = self.fields:get(FieldIndex.get(request.destination, request.costId, request.team))
+
+		if field ~= nil then
+			-- it's only worth recalculating a path when the current frontier has finished; otherwise the unit will be
+			-- following something incomplete.
+			if field.frontier:isEmpty() then
+				-- remove the field, to be recalculated next update once recalculatePath is processed
+				self.fields:remove(field.mapKeyHi, field.mapKeyLo)
+				self.fieldList:remove(field)
+
+				-- once the field is invalidated, make sure that all the requests that have it stored in their 'old'
+				-- field, so units don't stutter during recalculations
+				for _, otherRequest in self.threadPathRequests do
+					if otherRequest.destination == request.destination then
+						otherRequest.oldCache = field
+						self.requestsToRecalculate:add(otherRequest)
+					end
+				end
+
+				self.requestsToRecalculate:add(request)
+				-- it has been processed.
+				it:remove()
+			end
+		else -- there's no field, presumably because a previous request already invalidated it.
+			self.requestsToRecalculate:add(request)
+			it:remove()
+		end
+	end
+
+	-- the recalculation is done next update, so multiple path requests in the same batch don't end up removing and
+	-- recalculating the field multiple times.
+	for _, request in self.requestsToRecalculate do
+		self.queue:post(function()
+			recalculatePath(self, request)
+		end)
+	end
+	self.requestsToRecalculate:clear()
+end
+
+-- One pass of the thread's loop.
+function ControlPathfinder.run(self: ControlPathfinder)
+	local Vars = vars()
+	if Vars.net:client() or self.invalidated then
+		return
+	end
+	if not Vars.state:isPlaying() then
+		return
+	end
+
+	self.queue:run()
+
+	self.clustersToUpdate:each(function(cluster: number)
+		updateClustersComplete(self, cluster)
+
+		-- just in case: don't redundantly update inner clusters after you've recalculated it entirely
+		self.clustersToInnerUpdate:remove(cluster)
+	end)
+
+	self.clustersToInnerUpdate:each(function(cluster: number)
+		-- only recompute the inner links
+		updateClustersInner(self, cluster)
+	end)
+
+	self.clustersToInnerUpdate:clear()
+	self.clustersToUpdate:clear()
+
+	-- periodically check for invalidated paths
+	if PathClock.millisSince(self.lastInvalidCheck) > invalidateCheckInterval then
+		self.lastInvalidCheck = PathClock.ticks
+		checkInvalid(self)
+	end
+
+	-- each update time (not total!) no longer than maxSteps
+	self.fields:eachValue(function(cache: FieldCache)
+		updateFields(self, cache, PathClock.maxSteps)
+	end)
+end
+
+return ControlPathfinder

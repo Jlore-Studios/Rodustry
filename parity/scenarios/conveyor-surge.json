@@ -1,6 +1,5 @@
 {
   "about": "Surge conveyors with and without power into a surge router that sorts, and one more row that waits for its power.",
-  "pending": "the world's tiles and buildings (world), items through blocks (distribution), power (power)",
   "map": {"width": 24, "height": 24, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

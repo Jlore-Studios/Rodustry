@@ -1,6 +1,5 @@
 {
   "about": "A display that is drawn on, tile displays that join into one, and canvases with their pictures.",
-  "pending": "the world's tiles and buildings (world), logic (logic)",
   "map": {"width": 24, "height": 28, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

@@ -12,7 +12,9 @@
 -- any test fails, which is what CI's `test` job reads.
 --
 -- Specs share the port's globals (Vars, Mathf.rand, ...) with the others in their process, so a spec sets up what it
--- reads. One that passes only beside certain others is a broken spec, whichever way they are split.
+-- reads. One that passes only beside certain others is a broken spec, whichever way they are split. So a spec that
+-- leaves a field of Vars or Core, a listener of Events or the length of a frame changed fails here, by name, and the
+-- change is undone for the specs after it. tests/keep.luau puts such things back; tests/globals.luau says what may stay.
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -111,23 +113,48 @@ if jobs > 1 then
 end
 
 if parts > 1 then
+	-- By a hash of its name, so that a new spec joins one part and leaves the others as they were. Specs that share a
+	-- part can break each other, and a spec that does should fail in the change that brings it.
+	local function partOf(spec: string): number
+		local hash = 5381
+		for i = 1, #spec do
+			hash = (hash * 33 + string.byte(spec, i)) % 2 ^ 32
+		end
+		return hash // 37 % parts + 1
+	end
 	local mine: { string } = {}
-	for i = part, #specs, parts do
-		table.insert(mine, specs[i])
+	for _, spec in specs do
+		if partOf(spec) == part then
+			table.insert(mine, spec)
+		end
 	end
 	specs = mine
 end
+
+local globals = require("./globals")
 
 local passed, failed = 0, 0
 local times: { { spec: string, seconds: number } } = {}
 for _, spec in specs do
 	local started = os.clock()
+	local before = globals.snapshot()
+	-- What the spec has changed so far, and the test that did.
+	local since: { [string]: string } = {}
+	local function check(what: string): { string }
+		local changes = globals.changes(before)
+		for _, change in changes do
+			since[change] = since[change] or what
+		end
+		return changes
+	end
 	local ok, tests = pcall(require, `./{spec}`)
 	if not ok then
 		failed += 1
 		print(`FAIL {spec}: could not load\n    {tests}`)
+		globals.restore(before)
 		continue
 	end
+	check("loading the spec")
 	local names: { string } = {}
 	for testName in tests :: { [string]: () -> () } do
 		table.insert(names, testName)
@@ -141,6 +168,16 @@ for _, spec in specs do
 			failed += 1
 			print(`FAIL {spec}: {testName}\n    {err}`)
 		end
+		check(`"{testName}"`)
+	end
+	local left = check("the end")
+	if #left > 0 then
+		failed += 1
+		print(`FAIL {spec}: leaves the globals changed for the specs after it (see tests/keep.luau)`)
+		for _, change in left do
+			print(`    {change} (since {since[change]})`)
+		end
+		globals.restore(before)
 	end
 	table.insert(times, { spec = spec, seconds = os.clock() - started })
 end

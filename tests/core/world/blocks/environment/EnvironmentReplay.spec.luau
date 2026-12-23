@@ -2,8 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- The environment blocks over a map, against Java: tools/extract/VectorsProduction.java's environment() makes the map and
 -- writes what each block answers about each tile, what a placed, changed or picked block writes, the packed tile data,
--- and the squares the tiled floors and walls scan (data/upstream/vectors/environment.json). Tile.nearby is the world
--- lane's and hasn't landed, so the map's tiles have a stand-in for it.
+-- and the squares the tiled floors and walls scan (data/upstream/vectors/environment.json).
 
 local CharacterOverlay = require("../../../../../src/core/world/blocks/environment/CharacterOverlay")
 local ColoredFloor = require("../../../../../src/core/world/blocks/environment/ColoredFloor")
@@ -16,6 +15,7 @@ local TiledFloor = require("../../../../../src/core/world/blocks/environment/Til
 local Vars: any = require("../../../../../src/core/Vars")
 local World = require("../../../../../src/core/core/World")
 local assert = require("../../../../assert")
+local keep = require("../../../../keep")
 local json = require("../../../../../tools/json")
 local replay = require("../../../../productionreplay")
 local fs = require("@lune/fs")
@@ -43,13 +43,6 @@ local function isA(x: any, class: any): boolean
 	return false
 end
 
-local function nearby(self: any, dx: any, dy: number?): any
-	if type(dx) == "table" then
-		return Vars.world:tile(self.x + dx.x, self.y + dx.y)
-	end
-	return Vars.world:tile(self.x + dx, self.y + dy)
-end
-
 -- Runs fn over the map's tiles, in Java's order, then drops the world again.
 local function withMap(fn: ({ any }) -> ())
 	replay.launch()
@@ -65,7 +58,6 @@ local function withMap(fn: ({ any }) -> ())
 			local tile = world.tiles:geti(i - 1)
 			tile.floorField, tile.overlayField, tile.blockField = block(cell[1]), block(cell[2]), block(cell[3])
 			tile.extraData, tile.overlayData = cell[4], cell[5]
-			tile.nearby = nearby
 			tiles[i] = tile
 		end
 		fn(tiles)
@@ -81,7 +73,7 @@ local function sameBits(got: number, want: number, label: string)
 	assert.equal(Num.floatToRawIntBits(got) % 4294967296, want, label)
 end
 
-return {
+return keep({}, {
 	["every block answers about every tile as Java's does"] = function()
 		withMap(function(tiles)
 			for i, tile in tiles do
@@ -275,4 +267,4 @@ return {
 			end, "TiledFloor: not yet ported (rendering)")
 		end)
 	end,
-}
+})

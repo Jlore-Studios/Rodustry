@@ -5,11 +5,14 @@
 -- tools/extract/VectorsPower.java writes from Java.
 
 local assert = require("../../../assert")
+local keep = require("../../../keep")
+local BlockIndexer = require("../../../../src/core/ai/BlockIndexer")
 local BuildVisibility = require("../../../../src/core/world/meta/BuildVisibility")
 local Blocks = require("../../../../src/core/content/Blocks")
 local GameState = require("../../../../src/core/core/GameState")
 local Planets = require("../../../../src/core/content/Planets")
 local Vars = require("../../../../src/core/Vars")
+local World = require("../../../../src/core/core/World")
 local fs = require("@lune/fs")
 local json = require("../../../../tools/json")
 
@@ -24,7 +27,7 @@ local function withState(fn: (any) -> ())
 	end
 end
 
-return {
+return keep({}, {
 	["hidden and debugOnly never build, shown always does"] = function()
 		assert.equal(BuildVisibility.hidden:visible(), false)
 		assert.equal(BuildVisibility.debugOnly:visible(), false)
@@ -112,7 +115,41 @@ return {
 		end
 	end,
 
-	["coreZoneOnly errors, and the Rules conditions read the new fields"] = function()
+	["coreZoneOnly asks the block indexer whether the map has a core zone"] = function()
+		local old, oldWorld, oldIndexer = Vars.state, Vars.world, Vars.indexer
+		Vars.init()
+		Vars.content:createBaseContent()
+		Vars.content:init()
+		local ok, err = pcall(function()
+			withState(function(state)
+				Vars.indexer = BlockIndexer.new()
+				local world: any = World.new()
+				Vars.world = world
+				for _, zone in { false, true } do
+					state.state = GameState.State.menu
+					local tiles = world:resize(3, 3)
+					world:beginMapLoad()
+					tiles:fill()
+					tiles:eachTile(function(tile: any)
+						tile:setFloor(Blocks.stone:asFloor())
+					end)
+					if zone then
+						tiles:getn(1, 1):setFloor(Blocks.coreZone:asFloor())
+					end
+					world:endMapLoad()
+					assert.equal(BuildVisibility.coreZoneOnly:visible(), true, "in the menu")
+					state.state = GameState.State.playing
+					assert.equal(BuildVisibility.coreZoneOnly:visible(), zone)
+				end
+			end)
+		end)
+		Vars.state, Vars.world, Vars.indexer = old, oldWorld, oldIndexer
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["coreZoneOnly errors without an indexer, and the Rules conditions read the new fields"] = function()
 		withState(function()
 			assert.errors(function()
 				BuildVisibility.coreZoneOnly:visible()
@@ -122,4 +159,4 @@ return {
 			assert.equal(BuildVisibility.lightingOnly:visible(), true)
 		end)
 	end,
-}
+})
