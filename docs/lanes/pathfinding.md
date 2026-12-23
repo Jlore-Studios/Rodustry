@@ -36,16 +36,14 @@ renderers' from `tools/extract/VectorsRenderers.java`.
   they change, and by all it draws in 42 frames. A sorter, a duct router and a light have it paint them anew.
   `ControlPathfinder`'s debug overlay, with which `ai/` has nothing left of this lane's.
 
+- Slice 11 (`lane/pathfinding-11-walks`, on slice 10): five parity scenarios of units finding their way. Commanded ones
+  on land, on legs and by sea (`path-commands`, `path-legs`, `path-naval`), and waves of ships and of what goes through
+  walls or over them (`waves-naval`, `waves-walls`).
+
 ## Next
 
-The renderers in `mindustry/graphics` are done: `LoadRenderer` is the view lane's, on `lane/view-09-loading`.
-
-Every file of `ai/` that is this lane's is `tested`. What the coordinator gave it after the renderers is done by others:
-the bullets are whole in `lane/bullets-06-units`, and the consumers' display in `lane/liquids-09-previews`. So the lane is
-free. `waves-ground` and `ai-prebuild` are its parity scenarios so far. None has:
-
-1. Units a player commands, which walk by `ControlPathfinder`.
-2. Waves that swim, and waves of legs, whose costs are other fields.
+Every file of `ai/` that is this lane's is `tested`, and so are the renderers. The coordinator gave the lane performance
+in `src/core/ai` next: `ControlPathfinder.clusterAstar` is nearly all of a large map's opening on the bench.
 
 ## Decisions
 
@@ -86,6 +84,9 @@ free. `waves-ground` and `ai-prebuild` are its parity scenarios so far. None has
 - **What a command costs.** On a 300x300 map under Lune: about 50 ms for the first path across it, 25 ms for the next to
   another place (most of it the flow field, which `PathClock.maxSteps` spreads over passes), 0.2 ms for a unit to ask
   where to go as it enters a tile.
+- **The parity harness's clock for `ControlPathfinder`.** Upstream's thread looks for invalid paths once a second, and
+  first after two. `ParityRun` started it a second early, and now and then a task on `Vars.mainExecutor` read the clock
+  first and took the kept time meant for the loop, which then skipped a look. Only the loop's thread takes it now.
 - **An upstream race left out.** Upstream's pass can hit its time limit just as a frontier empties, and then never copies
   the finished weights. Whether it does depends on the clock. Here a pass only checks the limit while work is left.
 - **Upstream's `nearSolid` never clears.** The listener that should clear it on the neighbors of a removed wall counts
