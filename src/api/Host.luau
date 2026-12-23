@@ -181,6 +181,11 @@ function Host.reset(self: Host, seed: number)
 	Time.setInternalTime(0)
 	Time.nextMinute()
 	Time.setDeltaProvider(aTick)
+	-- What the server and the universe know from before: who was kicked, how long it has all lasted.
+	Core.settings:clear()
+	Vars.netServer = NetServer.new()
+	local universe: any = Vars.universe
+	universe.secondsField, universe.secondCounter, universe.turnField, universe.turnCounter = 0, 0, 0, 0
 	Mathf.rand:setSeed(seed)
 	GlobalVars.rand:setSeed(seed)
 	Lightning.lastSeed = 0
