@@ -169,14 +169,8 @@ See [LANES.md](../LANES.md).
     `handleException`, for a provider to call. `Throwable.isIOException` knows the classes of `java.net` and
     `java.nio.channels`.
   - `Administration.isAdmin` without a usid is false. It was true for an admin who has none saved, where Java throws.
-- **Found on train/1223-1700, for other lanes** (each fails there without slice 14;
-  `lane/units-15-second-reading` has newer versions of all three specs):
-  - `Damage.spec`, "an explosion has its limits" and the random worlds: `Damage.dynamicExplosion` now makes fireballs with
-    `Call.createBullet`, and the spec counts them in `Bullets.fireball.createNet` (world, entities).
-  - `WeaponVectors.spec`: `Weapon.update` turns a continuous weapon's bullet with `rotation(angle)`, and the spec's
-    `Probe` has `rotation` as a number (units, entities).
-  - `ApplicationTests`' `allPayloadBlockTest`, when it runs after `DefenseVectors.spec` in one process: that spec puts its
-    own `UnitCargoLoader.unitTetherBlockSpawned` in, and `Call` seems to keep the first one it finds (defense).
+- **Slice 16, the vectors' constructors** (`lane/mod-16-vector-order`): Java lists a class's constructors in no set order, so
+  `mod-defaults.json` came out otherwise on CI. `VectorsMod.maker` takes the one of no arguments, as a pack does.
 
 ## Next
 
