@@ -83,6 +83,11 @@ CI splits the specs over four processes, and the split moves as specs are added,
    - A few modules listen from the moment they load, for good. `Host` requires them first, and its spec fails when there
      is another.
    - `server/src` and Arc's headless backend are in the tracker's scope. `ServerControl`, the console, is skipped.
+9. `lane/api-10-worlds`: `src/api/World.luau`, worlds from plain options (docs/API.md): create, step, status, events, the
+   planets' content filter and a hash of the whole state.
+   - `Host.reset(seed)` is the known state every game starts from: ids, pools, clocks, random state. The parity harness uses
+     it too, so what makes a scenario repeatable makes a world repeatable.
+   - The handle is frozen and empty. `games` in the module maps it to its game, so no table of the core gets out.
 
 ## For CI: changes to `.github` I'd make
 
@@ -109,8 +114,11 @@ work. The other five take 10 to 16 s each, of which 4 to 6 s is the checkout and
 
 ## Next
 
-1. The API on `Host`: worlds, intents, snapshots, events, content filter, presets, appearance, schematics (docs/API.md).
-   `ServerLauncher` then adds `NetServer` and `bases.load()` where the API's worlds need them.
+1. Players (`lane/entities-06-player`, in train 1030): each is an upstream `Player` with a `NetConnection` that queues what it is sent. An
+   intent is one of upstream's own client-to-server calls (`CallData`, `allows` "server" or "both"): `Remote.handleServer`
+   runs it, and a `ValidateException` is the rejection's reason. Its arguments come from outside, so check them against the
+   overload's `kinds` first. Snapshots are then what `NetServer.sync` sends, which already respects fog.
+   Then saves and maps, appearance, the modes' presets, schematics (docs/API.md, "To come").
 2. `bench/`: the runner and its scenarios, once worlds run.
 
 ## Needs
