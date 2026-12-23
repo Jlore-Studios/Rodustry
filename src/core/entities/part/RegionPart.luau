@@ -1,30 +1,31 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/part/RegionPart.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data and getOutlines; draw and load need rendering and the atlas.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the three constructors are one.
 
--- A sprite region that moves, grows and heats with its progress functions, mirrored or not, with child
--- parts drawn from its own end position. Partial, each missing path erroring "not yet ported": draw and
--- its rect helper (rendering) and load (Core.atlas, before its children load, as Java's order leaves
--- them). The three constructors are one: a suffix, then optionally a blending and a color, which also
--- turn the outline off.
+-- A sprite region that moves, grows and heats with its progress functions, mirrored or not, with child parts drawn
+-- from its own end position. The constructor takes a suffix, then optionally a blending and a color, which also turn
+-- the outline off.
 local Blending = require("../../arc/graphics/Blending")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
+local Drawf = require("../../graphics/Drawf")
 local DrawPart = require("./DrawPart")
 local Layer = require("../../graphics/Layer")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Pal = require("../../graphics/Pal")
 local Seq = require("../../arc/struct/Seq")
+local Tmp = require("../../arc/util/Tmp")
 
 local f32 = Num.f32
 local PartProgress = DrawPart.PartProgress
+
+local found = DrawPart.found
 
 local RegionPart = setmetatable({}, DrawPart)
 RegionPart.__index = RegionPart
 
 export type RegionPart = any
-
-local function notPorted(what: string): never
-	error(`RegionPart: not yet ported ({what})`, 3)
-end
 
 function RegionPart.construct(self: RegionPart, region: string?, blending: any?, color: any?)
 	DrawPart.construct(self)
@@ -99,16 +100,169 @@ function RegionPart.new(region: string?, blending: any?, color: any?): RegionPar
 	return self
 end
 
-function RegionPart.draw(_self: RegionPart, _params: any)
-	return notPorted("rendering")
+function RegionPart.draw(self: RegionPart, params: any)
+	local z = Draw.z()
+	if self.layer > 0 then
+		Draw.z(self.layer)
+	end
+	-- TODO 'under' should not be special cased like this...
+	if self.under and self.turretShading then
+		Draw.z(z - 0.0001)
+	end
+	Draw.z(Draw.z() + self.layerOffset)
+	local prevZ = Draw.z()
+	local prog = PartProgress.getClamp(self.progress, params, self.clampProgress)
+	local sclProg = PartProgress.getClamp(self.growProgress, params, self.clampProgress)
+	local mx = self.moveX * prog
+	local my = self.moveY * prog
+	local mr = self.moveRot * prog + self.rotation
+	local gx = self.growX * sclProg
+	local gy = self.growY * sclProg
+	if self.moves.size > 0 then
+		for i = 0, self.moves.size - 1 do
+			local move = self.moves:get(i)
+			local p = PartProgress.getClamp(move.progress, params, self.clampProgress)
+			mx += move.x * p
+			my += move.y * p
+			mr += move.rot * p
+			gx += move.gx * p
+			gy += move.gy * p
+		end
+	end
+	local len = if self.mirror and params.sideOverride == -1 then 2 else 1
+	local preXscl = Draw.xscl
+	local preYscl = Draw.yscl
+	Draw.xscl *= self.xScl + gx
+	Draw.yscl *= self.yScl + gy
+	local prevMixCol = Draw.getMixColorPacked()
+	local prevCol = Draw.getColorPacked()
+	for s = 0, len - 1 do
+		-- use specific side if necessary
+		local i = if params.sideOverride == -1 then s else params.sideOverride
+		-- can be null
+		local region = if self.drawRegion and #self.regions > 0
+			then self.regions[math.min(i, #self.regions - 1) + 1]
+			else nil
+		local sign = (if i == 0 then 1 else -1) * params.sideMultiplier
+		Tmp.v1:set((self.x + mx) * sign, self.y + my):rotateRadExact((params.rotation - 90) * Mathf.degRad)
+		Draw.xscl *= sign
+		if self.originX ~= 0 or self.originY ~= 0 then
+			-- correct for offset caused by origin shift
+			Tmp.v1:sub(
+				Tmp.v2
+					:set(-self.originX * Draw.xscl, -self.originY * Draw.yscl)
+					:rotate(params.rotation - 90)
+					:add(self.originX * Draw.xscl, self.originY * Draw.yscl)
+			)
+		end
+		local rx = params.x + Tmp.v1.x
+		local ry = params.y + Tmp.v1.y
+		local rot = mr * sign + params.rotation - 90
+		if self.outline and self.drawRegion then
+			Draw.z(prevZ + self.outlineLayerOffset)
+			self:rect(self.outlines[math.min(i, #self.regions - 1) + 1], rx, ry, rot)
+			Draw.z(prevZ)
+		end
+		if self.drawRegion and found(region) then
+			if self.color ~= nil and self.colorTo ~= nil then
+				Draw.color(self.color, self.colorTo, prog)
+			elseif self.color ~= nil then
+				Draw.color(self.color)
+			end
+			if self.mixColor ~= nil and self.mixColorTo ~= nil then
+				Draw.mixcol(self.mixColor, self.mixColorTo, prog)
+			elseif self.mixColor ~= nil then
+				Draw.mixcol(self.mixColor, self.mixColor.a)
+			end
+			Draw.blend(self.blending)
+			self:rect(region, rx, ry, rot)
+			Draw.blend()
+			if self.color ~= nil then
+				Draw.color()
+			end
+		end
+		if found(self.heat) then
+			local hprog = PartProgress.getClamp(self.heatProgress, params, self.clampProgress)
+			self.heatColor:write(Tmp.c1):aFloat(hprog * self.heatColor.a)
+			Drawf.additive(
+				self.heat,
+				Tmp.c1,
+				1,
+				rx,
+				ry,
+				rot,
+				if self.turretShading then self.turretHeatLayer else Draw.z() + self.heatLayerOffset,
+				self.originX,
+				self.originY
+			)
+			if self.heatLight then
+				Drawf.light(
+					rx,
+					ry,
+					if found(self.light) then self.light else self.heat,
+					rot,
+					Tmp.c1,
+					self.heatLightOpacity * hprog
+				)
+			end
+		end
+		Draw.xscl *= sign
+	end
+	Draw.color(prevCol)
+	Draw.mixcol(prevMixCol)
+	Draw.z(z)
+	-- draw child, if applicable - only at the end
+	-- TODO lots of copy-paste here
+	if self.children.size > 0 then
+		for s = 0, len - 1 do
+			local i = if params.sideOverride == -1 then s else params.sideOverride
+			local sign = (if i == 1 then -1 else 1) * params.sideMultiplier
+			Tmp.v1:set((self.x + mx) * sign, self.y + my):rotateRadExact((params.rotation - 90) * Mathf.degRad)
+			self.childParam:set(
+				params.warmup,
+				params.reload,
+				params.smoothReload,
+				params.heat,
+				params.recoil,
+				params.charge,
+				params.x + Tmp.v1.x,
+				params.y + Tmp.v1.y,
+				mr * sign + params.rotation
+			)
+			self.childParam.sideMultiplier = params.sideMultiplier
+			self.childParam.life = params.life
+			self.childParam.sideOverride = i
+			for _, child in self.children do
+				child:draw(self.childParam)
+			end
+		end
+	end
+	Draw.scl(preXscl, preYscl)
 end
 
-function RegionPart.rect(_self: RegionPart, _region: any, _x: number, _y: number, _rotation: number)
-	return notPorted("rendering")
+function RegionPart.rect(self: RegionPart, region: any, x: number, y: number, rotation: number)
+	local w = region.width * region:scl() * Draw.xscl
+	local h = region.height * region:scl() * Draw.yscl
+	Draw.rect(region, x, y, w, h, w / 2 + self.originX * Draw.xscl, h / 2 + self.originY * Draw.yscl, rotation)
 end
 
-function RegionPart.load(_self: RegionPart, _name: string)
-	return notPorted("Core.atlas")
+function RegionPart.load(self: RegionPart, name: string)
+	local realName = if self.name == nil then name .. self.suffix else self.name
+	if self.drawRegion then
+		if self.mirror and self.turretShading then
+			self.regions = { Core.atlas:find(realName .. "-r"), Core.atlas:find(realName .. "-l") }
+			self.outlines = { Core.atlas:find(realName .. "-r-outline"), Core.atlas:find(realName .. "-l-outline") }
+		else
+			self.regions = { Core.atlas:find(realName) }
+			self.outlines = { Core.atlas:find(realName .. "-outline") }
+		end
+	end
+	self.heat = Core.atlas:find(realName .. "-heat")
+	self.light = Core.atlas:find(realName .. "-light")
+	for _, child in self.children do
+		child.turretShading = self.turretShading
+		child:load(name)
+	end
 end
 
 function RegionPart.getOutlines(self: RegionPart, out: any)

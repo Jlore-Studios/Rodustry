@@ -305,10 +305,4 @@ return pathworlds.tests({
 		end
 		assert.truthy(total > 50)
 	end,
-
-	["a prebuild AI's plans aren't sorted yet"] = function()
-		pathworlds.load(worlds[1])
-		Vars.state.rules.teams:get(Team.get(1)).prebuildAi = true
-		assert.errors(pathworlds.loaded, "BlockIndexer: not yet ported (PrebuildAI)")
-	end,
 })

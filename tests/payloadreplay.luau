@@ -24,9 +24,9 @@ local Logic = require("../src/core/core/Logic")
 local Mathf = require("../src/core/arc/math/Mathf")
 local Planets = require("../src/core/content/Planets")
 local Point2 = require("../src/core/arc/math/geom/Point2")
+local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local QuadTree = require("../src/core/arc/math/geom/QuadTree")
 local Reads = require("../src/core/arc/util/io/Reads")
-local PowerNode = require("../src/core/world/blocks/power/PowerNode")
 local Rect = require("../src/core/arc/math/geom/Rect")
 local SectorInfo = require("../src/core/game/SectorInfo")
 local Seq = require("../src/core/arc/struct/Seq")
@@ -585,5 +585,11 @@ function replay.waiting(what: string, test: () -> ())
 		error(err, 0)
 	end
 end
+
+-- For tests/blockdraws.luau and the revisions' spec.
+replay.launchedFor = launchedFor
+replay.block = block
+replay.hexOf = hexOf
+replay.RENAMED = RENAMED
 
 return replay

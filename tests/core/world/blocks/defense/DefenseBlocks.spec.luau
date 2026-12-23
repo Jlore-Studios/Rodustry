@@ -10,6 +10,7 @@
 -- UnitTypes holder is exercised by target-dummy, whose unitType is UnitTypes.dummy.
 
 local assert = require("../../../../assert")
+local drawn = require("../../../../drawn")
 local BaseShield = require("../../../../../src/core/world/blocks/defense/BaseShield")
 local Block = require("../../../../../src/core/world/Block")
 local BlockFlag = require("../../../../../src/core/world/meta/BlockFlag")
@@ -138,12 +139,10 @@ return {
 		assert.equal(RegenProjector.mendMap.size, 0)
 		assert.equal(RegenProjector.lastUpdateFrameHi, 4294967295)
 		assert.equal(RegenProjector.lastUpdateFrameLo, 4294967295)
-		assert.errors(function()
-			regen:icons()
-		end, "not yet ported (Core.atlas)")
-		assert.errors(function()
+		drawn.withAtlas({ regen.name }, function()
 			regen:load()
-		end, "not yet ported (rendering)")
+			assert.equal(drawn.regionNames(regen:icons()), { regen.name })
+		end)
 	end,
 
 	["Radar reveals fog and icons with its base region"] = function()
