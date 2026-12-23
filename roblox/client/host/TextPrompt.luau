@@ -1,7 +1,10 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- Asks for a text on a phone, as Android's dialog does for upstream (AndroidInput.getTextInput): the game's fields can't
--- be typed into there, with the keyboard over half of the screen. input is arc's Input.TextInput.
+-- be typed into there, with the keyboard over more than half of the screen. input is arc's Input.TextInput.
+--
+-- It is at the top, and low: of a small phone held sideways, some 110 pixels are free between Roblox's top bar and the
+-- keyboard, and the buttons must be among them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
@@ -12,8 +15,10 @@ TextPrompt.__index = TextPrompt
 
 export type TextPrompt = typeof(setmetatable({} :: { parent: Instance, gui: ScreenGui? }, TextPrompt))
 
-local WIDTH = 460
+local WIDTH = 600
 local LINE = 40
+local LABEL = 24
+local BUTTON = 90
 local PAD = 8
 local BACK = Color3.fromRGB(37, 37, 48)
 local FIELD = Color3.fromRGB(20, 20, 26)
@@ -81,34 +86,33 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 			local label = Instance.new("TextLabel")
 			label.BackgroundTransparency = 1
 			write(label, text)
-			place(label, panel, PAD, y, WIDTH - 2 * PAD, LINE)
-			y += LINE
+			place(label, panel, PAD, y, WIDTH - 2 * PAD, LABEL)
+			y += LABEL
 		end
 	end
 
+	-- The field and its answers are side by side.
+	local field = WIDTH - 2 * (BUTTON + PAD) - 2 * PAD
 	local box = Instance.new("TextBox")
 	box.BackgroundColor3 = FIELD
 	box.ClearTextOnFocus = false
 	box.MultiLine = input.multiline
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	write(box, input.text)
-	local height = if input.multiline then 3 * LINE else LINE
-	place(box, panel, PAD, y, WIDTH - 2 * PAD, height)
-	y += height + PAD
+	local height = if input.multiline then 2 * LINE else LINE
+	place(box, panel, PAD, y, field, height)
 
-	local half = (WIDTH - 3 * PAD) / 2
 	local cancel, ok = Instance.new("TextButton"), Instance.new("TextButton")
 	cancel.BackgroundColor3, ok.BackgroundColor3 = FIELD, FIELD
 	write(cancel, Core.bundle:get("cancel"))
 	write(ok, Core.bundle:get("ok"))
-	place(cancel, panel, PAD, y, half, LINE)
-	place(ok, panel, 2 * PAD + half, y, half, LINE)
-	y += LINE + PAD
+	place(cancel, panel, field + 2 * PAD, y, BUTTON, LINE)
+	place(ok, panel, field + 3 * PAD + BUTTON, y, BUTTON, LINE)
+	y += height + PAD
 
-	-- At the top, where no keyboard covers it.
-	place(panel, gui, 0, PAD, WIDTH, y)
+	place(panel, gui, 0, 0, WIDTH, y)
 	panel.AnchorPoint = Vector2.new(0.5, 0)
-	panel.Position = UDim2.new(0.5, 0, 0, PAD)
+	panel.Position = UDim2.fromScale(0.5, 0)
 
 	-- An answer is given once, in the game's own time.
 	local function answer(run: () -> ())

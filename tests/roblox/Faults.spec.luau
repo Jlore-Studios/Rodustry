@@ -60,6 +60,20 @@ tests["a frame that fails is said once, and the game goes on"] = clients.playing
 	assert.truthy(shown.reads("Play"))
 	assert.equal(player.kicked, nil)
 
+	-- A sprite that fails among the world's sorted draws does no more.
+	local renderer = Vars.renderer
+	local update = renderer.update
+	renderer.update = function()
+		renderer.update = update
+		Draw.sort(true)
+		error("a broken effect", 0)
+	end
+	shown.frame(5)
+	assert.equal(#faults(player), 2)
+	assert.truthy(string.find(faults(player)[2], "a broken effect", 1, true))
+	assert.equal(shown.objects(), objects)
+	assert.equal(player.kicked, nil)
+
 	-- And when every frame fails, it is over.
 	Core.scene.act = function()
 		error("no more", 0)
@@ -69,7 +83,7 @@ tests["a frame that fails is said once, and the game goes on"] = clients.playing
 		shown.frame(1)
 	end
 	assert.truthy(player.kicked ~= nil)
-	assert.equal(#faults(player), 2)
+	assert.equal(#faults(player), 3)
 	player.kicked = nil
 	shown.frame(1)
 	assert.equal(player.kicked, nil)

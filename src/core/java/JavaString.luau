@@ -142,6 +142,28 @@ function JavaString.length(s: string): number
 	return count
 end
 
+-- Java's s.codePoints(): a pair of surrogates is one, and a surrogate on its own is itself. Whether s is text at all is
+-- the second result: one that isn't gives a char for each byte.
+function JavaString.codePoints(s: string): ({ number }, boolean)
+	local chars, count = JavaString.toChars(s)
+	local points = table.create(count)
+	local i = 0
+	while i < count do
+		local c = readu16(chars, 2 * i)
+		i += 1
+		if c >= 0xd800 and c <= 0xdbff and i < count then
+			local low = readu16(chars, 2 * i)
+			if low >= 0xdc00 and low <= 0xdfff then
+				i += 1
+				c = 0x10000 + (c - 0xd800) * 0x400 + (low - 0xdc00)
+			end
+		end
+		table.insert(points, c)
+	end
+	-- Text with a byte past ASCII has fewer chars than bytes.
+	return points, count < #s or string.find(s, "[\128-\255]") == nil
+end
+
 -- Java's s.getBytes(UTF_8), as a Luau string of the bytes: the string's UTF-8, with '?' for a surrogate that isn't half
 -- of a pair.
 function JavaString.getBytes(s: string): string
@@ -322,12 +344,9 @@ local CAPITAL_SIGMA, FINAL_SIGMA, SMALL_SIGMA = 0x3a3, 0x3c2, 0x3c3
 
 -- s.toLowerCase(), in a locale without Turkish or Lithuanian rules (Locale.ROOT, en).
 function JavaString.toLowerCase(s: string): string
-	if utf8.len(s) == nil then
+	local chars, isText = JavaString.codePoints(s)
+	if not isText then
 		return string.lower(s)
-	end
-	local chars = {}
-	for _, ch in utf8.codes(s) do
-		table.insert(chars, ch)
 	end
 	local lower = {}
 	for i, ch in chars do
@@ -368,11 +387,12 @@ local GREEK_CAPITALS = { 0x1f08, 0x1f28, 0x1f68 }
 
 -- s.toUpperCase(), in a locale without Turkish or Lithuanian rules (Locale.ROOT, en).
 function JavaString.toUpperCase(s: string): string
-	if utf8.len(s) == nil then
+	local chars, isText = JavaString.codePoints(s)
+	if not isText then
 		return string.upper(s)
 	end
 	local upper = {}
-	for _, ch in utf8.codes(s) do
+	for _, ch in chars do
 		local many = UPPER[ch]
 		if many ~= nil then
 			table.insert(upper, utf8.char(table.unpack(many)))
