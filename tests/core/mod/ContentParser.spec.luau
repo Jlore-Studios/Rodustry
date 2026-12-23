@@ -179,9 +179,9 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 		local hit: { [string]: boolean } = {}
 		for _, problem in problems do
 			local known = false
-			for _, text in pending do
-				if string.find(problem, text, 1, true) then
-					hit[text] = true
+			for _, cause in pending do
+				if string.find(problem, cause, 1, true) then
+					hit[cause] = true
 					known = true
 				end
 			end
@@ -189,9 +189,9 @@ tests["a pack's files become what Java's parser makes of them"] = function()
 				table.insert(failures, `{pack.name}: {problem}`)
 			end
 		end
-		for _, text in pending do
-			if not hit[text] then
-				table.insert(failures, `{pack.name}: it no longer says "{text}", so take that out of PENDING`)
+		for _, cause in pending do
+			if not hit[cause] then
+				table.insert(failures, `{pack.name}: it no longer says "{cause}", so take that out of PENDING`)
 			end
 		end
 	end
