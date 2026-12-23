@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- Core.app on Roblox: it runs its listeners, a frame at a time, in the order upstream's desktop does (SdlApplication).
 --
---   local app = HostApplication.new(playerGui, camera, assets)   takes Core's fields over
+--   local app = HostApplication.new(playerGui, camera, assets, files)   takes Core's fields over
 --   app:addListener(...)
 --   app:init()
 --   app:frame(seconds)                                           on RenderStepped
@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Assets = require("../render/Assets")
+local HostFiles = require("./HostFiles")
 local HostGraphics = require("./HostGraphics")
 local HostInput = require("./HostInput")
 local TextPrompt = require("./TextPrompt")
@@ -22,18 +23,27 @@ local mock, util = arc:WaitForChild("mock"), arc:WaitForChild("util")
 local Application = require(arc:WaitForChild("Application")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local MockAudio = require(mock:WaitForChild("MockAudio")) :: any
-local MockFiles = require(mock:WaitForChild("MockFiles")) :: any
-local MockSettings = require(mock:WaitForChild("MockSettings")) :: any
+local Fi = require(arc:WaitForChild("files"):WaitForChild("Fi")) :: any
+local Settings = require(arc:WaitForChild("Settings")) :: any
 local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
 local TaskQueue = require(util:WaitForChild("TaskQueue")) :: any
 
 local HostApplication = setmetatable({}, Application)
 HostApplication.__index = HostApplication
 
+-- How often what the player changed is handed to app.keep, in seconds. A player can leave without a word, so it can't wait
+-- for that.
+HostApplication.KEEP_SECONDS = 10
+
 export type HostApplication = any
 
--- Settings aren't kept from one visit to the next yet, there are no files, and nothing sounds.
-function HostApplication.new(parent: Instance, camera: Camera, assets: Assets.Assets): HostApplication
+-- files are the player's from their last visit, none without them. Nothing sounds yet.
+function HostApplication.new(
+	parent: Instance,
+	camera: Camera,
+	assets: Assets.Assets,
+	files: HostFiles.HostFiles?
+): HostApplication
 	local fingers = UserInputService.TouchEnabled
 		and not UserInputService.MouseEnabled
 		and not UserInputService.KeyboardEnabled
@@ -48,10 +58,15 @@ function HostApplication.new(parent: Instance, camera: Camera, assets: Assets.As
 		clipboard = nil,
 		clipboardNewer = false,
 		connections = {},
+		-- The host's: takes the player's files that changed (HostFiles.Change), to give them back on the next visit.
+		keep = nil :: ((changes: { HostFiles.Change }) -> ())?,
+		unkept = 0,
 	}, HostApplication)
 	Core.app = self
-	Core.settings = MockSettings.new()
-	Core.files = MockFiles.new()
+	self.files = files or HostFiles.new()
+	self.files:use()
+	Core.settings = Settings.new()
+	Core.settings:setDataDirectory(Fi.new(HostFiles.DIRECTORY))
 	Core.audio = MockAudio.new()
 	self.graphics = HostGraphics.new(camera, assets)
 	Core.graphics = self.graphics
@@ -86,6 +101,7 @@ function HostApplication.init(self: HostApplication)
 			self.clipboardNewer = false
 			self:post(function()
 				listen(self, "pause")
+				self:keepNow()
 			end)
 		end)
 	)
@@ -97,6 +113,21 @@ function HostApplication.init(self: HostApplication)
 			end)
 		end)
 	)
+end
+
+-- Hands out what changed since the last time.
+function HostApplication.keepNow(self: HostApplication)
+	self.unkept = 0
+	if self.keep == nil then
+		return
+	end
+	if Core.settings:modified() then
+		Core.settings:manualSave()
+	end
+	local changes = self.files:changes()
+	if #changes > 0 then
+		self.keep(changes)
+	end
 end
 
 -- One frame, so many seconds after the last.
@@ -113,6 +144,10 @@ function HostApplication.frame(self: HostApplication, seconds: number)
 	listen(self, "update")
 	self.runnables:run()
 	input:postUpdate()
+	self.unkept += seconds
+	if self.unkept >= HostApplication.KEEP_SECONDS then
+		self:keepNow()
+	end
 end
 
 function HostApplication.getType(self: HostApplication): any

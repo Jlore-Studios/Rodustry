@@ -8,6 +8,7 @@
 //   overlays.json       what OverlayRenderer draws, and has the player's input draw (["told", what])
 //   menus.json          the worlds MenuRenderer makes up, and what it draws of them, its two kept lists as ["list", which]
 //   collisions.json     what DebugCollisionRenderer draws
+//   minimaps.json       MinimapRenderer's picture of worlds that change, and what it draws over it
 // tests/core/graphics has a spec for each.
 //
 // Upstream's own renderers run, on an OpenGL that does nothing but note what it is told: Gl's calls go through an
@@ -16,6 +17,7 @@
 //   ["target", name]                   what is drawn into from here on: "shadows", "dark", "effect" or "screen"
 //   ["clear", abgr]                    it is filled with a color
 //   ["proj", x scale, y scale, x, y]   the projection of the sprites after it, when it isn't the one before
+//   ["trans", x scale, y scale, x, y]  their transform, the same way
 //   ["floor", chunk x, chunk y, layer] a chunk's layer of the floor
 //   ["blocks", chunk x, chunk y, cache layer, z] a chunk of cached blocks
 //   ["blit", texture, shader]          with a blending after it, if Gl was given another than the normal one
@@ -36,6 +38,7 @@ import arc.graphics.g2d.*;
 import arc.graphics.gl.*;
 import arc.math.*;
 import arc.math.geom.*;
+import arc.scene.ui.layout.*;
 import arc.struct.*;
 import arc.util.*;
 import mindustry.*;
@@ -100,6 +103,8 @@ public class VectorsRenderers{
                 save(dir, "overlays", overlays());
                 save(dir, "menus", menus());
                 save(dir, "collisions", collisions());
+                save(dir, "minimaps", minimaps());
+                save(dir, "pathoverlay", pathOverlay());
                 Core.graphics = graphics;
             });
         }finally{
@@ -435,10 +440,17 @@ public class VectorsRenderers{
 
     /** Core.batch: a sprite is written as VectorsView writes it, its region of the page as one of its own texture. */
     static final class Noted extends Batch{
-        final float[] noted = new float[4];
+        final float[] noted = new float[4], moved = {1f, 1f, 0f, 0f};
 
         float layer(){
             return z;
+        }
+
+        void transform(){
+            float[] m = transformMatrix.val, now = {m[Mat.M00], m[Mat.M11], m[Mat.M02], m[Mat.M12]};
+            if(Arrays.equals(now, moved)) return;
+            System.arraycopy(now, 0, moved, 0, 4);
+            events.add("[\"trans\", " + VectorsView.f(now[0]) + ", " + VectorsView.f(now[1]) + ", " + VectorsView.f(now[2]) + ", " + VectorsView.f(now[3]) + "]");
         }
 
         void projection(){
@@ -450,6 +462,7 @@ public class VectorsRenderers{
 
         void add(String text){
             projection();
+            transform();
             events.add(customShader == null ? text : "[\"shaded\", \"" + shaderName(customShader) + "\", " + text + "]");
         }
 
@@ -1772,5 +1785,455 @@ public class VectorsRenderers{
         Vars.avoidance = null;
         Vars.player = null;
         return worlds.toString();
+    }
+
+    // ControlPathfinder's debug overlay.
+
+    /** Clusters and fields of made up contents: what draws them asks no more of them. */
+    static String pathOverlay() throws Exception{
+        Rand rand = new Rand(83);
+        Class<?> type = mindustry.ai.ControlPathfinder.class, clusterType = null, fieldType = null;
+        for(Class<?> inner : type.getDeclaredClasses()){
+            if(inner.getSimpleName().equals("Cluster")) clusterType = inner;
+            if(inner.getSimpleName().equals("FieldCache")) fieldType = inner;
+        }
+        Font outline = mindustry.ui.Fonts.outline;
+        // VectorsView's world font.
+        Rand shared = VectorsView.rand;
+        VectorsView.rand = new Rand(37);
+        mindustry.ui.Fonts.outline = VectorsView.font("outline", VectorsView.fnt("", false));
+        VectorsView.rand = shared;
+        Vars.player = Player.create();
+        arc.Input input = Core.input;
+        float[] mouse = new float[2];
+        Core.input = new arc.mock.MockInput(){
+            @Override public float mouseWorldX(){ return mouse[0]; }
+            @Override public float mouseWorldY(){ return mouse[1]; }
+        };
+        int width = 40, height = 30;
+        Groups.clear();
+        Vars.world.resize(width, height);
+        Vars.world.beginMapLoad();
+        Vars.world.tiles.fill();
+        for(Tile tile : Vars.world.tiles) tile.setFloor(block("stone").asFloor());
+        Vars.world.endMapLoad();
+        mindustry.ai.Pathfinder pathfinder = Vars.pathfinder;
+        mindustry.ai.ControlPathfinder controlPath = Vars.controlPath;
+        Vars.pathfinder = (mindustry.ai.Pathfinder)unsafe(mindustry.ai.Pathfinder.class);
+        int wwidth = (int)read(null, mindustry.ai.Pathfinder.class, "wwidth");
+        VectorsView.field(mindustry.ai.Pathfinder.class, "wwidth").setInt(null, width);
+        int[] packed = new int[width * height];
+        for(int i = 0; i < packed.length; i++) packed[i] = rand.nextInt() & ~0xff00 | rand.random(1, 3) << 8; // of three teams
+        set2(Vars.pathfinder, mindustry.ai.Pathfinder.class, "tiles", packed);
+
+        // The listener it adds the first time one is made.
+        ObjectMap<Object, Seq<Cons<?>>> listeners = (ObjectMap<Object, Seq<Cons<?>>>)read(null, Events.class, "events");
+        ObjectMap<Object, Seq<Cons<?>>> had = new ObjectMap<>();
+        for(var entry : listeners) had.put(entry.key, entry.value.copy());
+        boolean initialized = (boolean)read(null, type, "initialized");
+        set2(null, type, "initialized", false);
+        mindustry.ai.ControlPathfinder.showDebug = true;
+        Vars.controlPath = new mindustry.ai.ControlPathfinder();
+        mindustry.ai.ControlPathfinder.showDebug = false;
+        set2(null, type, "initialized", initialized);
+        Cons<?> draws = listeners.get(Trigger.draw).peek();
+        listeners.clear();
+        listeners.putAll(had);
+
+        Object[][][] all = (Object[][][])read(Vars.controlPath, type, "clusters");
+        Seq<Object> fieldList = (Seq<Object>)read(Vars.controlPath, type, "fieldList");
+        StringJoiner frames = new StringJoiner(",\n", "[\n", "\n]");
+        for(int f = 0; f < 8; f++){
+            // None, one with nothing in it, and some with holes.
+            StringJoiner clusters = new StringJoiner(", ", "[", "]");
+            Object[][] costs = f == 0 ? null : (Object[][])Array.newInstance(clusterType, 4, 0);
+            if(f != 0) costs[0] = null;
+            if(f > 1){
+                costs[0] = (Object[])Array.newInstance(clusterType, 12);
+                for(int i = 0; i < 12; i++){
+                    if(rand.chance(0.75)) continue;
+                    Object cluster = unsafe(clusterType);
+                    IntSeq[] portals = new IntSeq[4];
+                    LongSeq[][] connections = new LongSeq[4][];
+                    StringJoiner sides = new StringJoiner(", ", "[", "]");
+                    int[] counts = new int[4];
+                    for(int d = 0; d < 4; d++){
+                        if(rand.chance(0.25)) continue;
+                        portals[d] = new IntSeq();
+                        counts[d] = rand.random(1, 3);
+                        for(int j = 0; j < counts[d]; j++) portals[d].add(Point2.pack(rand.random(0, 11), rand.random(0, 11)));
+                    }
+                    for(int d = 0; d < 4; d++){
+                        if(portals[d] == null){
+                            sides.add("null");
+                            continue;
+                        }
+                        StringJoiner side = new StringJoiner(", ", "[", "]"), own = new StringJoiner(", ", "[", "]");
+                        for(int j = 0; j < counts[d]; j++) side.add("" + portals[d].items[j]);
+                        if(rand.chance(0.8)){
+                            connections[d] = new LongSeq[counts[d]];
+                            for(int j = 0; j < counts[d]; j++){
+                                if(rand.chance(0.3)){
+                                    own.add("null");
+                                    continue;
+                                }
+                                connections[d][j] = new LongSeq();
+                                StringJoiner cons = new StringJoiner(", ", "[", "]");
+                                for(int k = rand.random(0, 3); k > 0; k--){
+                                    int to = rand.random(3);
+                                    if(portals[to] == null) continue;
+                                    int portal = rand.random(counts[to] - 1);
+                                    float cost = rand.random(1f, 40f);
+                                    connections[d][j].add(to | (long)portal << 8 | (Float.floatToIntBits(cost) & 0xFFFFFFFFL) << 16);
+                                    cons.add("[" + to + ", " + portal + ", " + full(cost) + "]");
+                                }
+                                own.add(cons.toString());
+                            }
+                        }
+                        sides.add("[" + side + ", " + (connections[d] == null ? "null" : own.toString()) + "]");
+                    }
+                    set2(cluster, clusterType, "portals", portals);
+                    set2(cluster, clusterType, "portalConnections", connections);
+                    costs[0][i] = cluster;
+                    clusters.add("[" + i + ", " + sides + "]");
+                }
+            }
+            Team team = f % 3 == 2 ? Team.crux : Team.sharded;
+            for(int i = 0; i < 256; i++) all[i] = null;
+            all[team.id] = (Object[][])costs;
+            // The clusters of another team aren't shown.
+            set(Vars.player, "team", f == 7 ? Team.malis : team);
+
+            fieldList.clear();
+            // In a cluster, past the world's edge in one, and off the map: what is there has no cost to ask for.
+            int mx = f == 5 ? 45 : rand.random(0, width - 1), my = f == 5 ? 29 : f == 6 ? -1 : rand.random(0, height - 1);
+            mouse[0] = mx * 8f + rand.random(-3f, 3f);
+            mouse[1] = my * 8f + rand.random(-3f, 3f);
+            int under = mx / 12 + my / 12 * 4;
+            StringJoiner fields = new StringJoiner(",\n", "[", "]");
+            for(int i = 0; i < (f == 1 ? 0 : 2); i++){
+                Object cache = unsafe(fieldType);
+                IntMap<int[]> weights = new IntMap<>();
+                StringJoiner parts = new StringJoiner(", ", "[", "]");
+                for(int j = 0; j < 2 - i; j++){
+                    int key = j == 0 && f != 3 ? under : rand.random(11);
+                    if(f == 3 && key == under) key = (under + 1) % 12;
+                    if(weights.containsKey(key)) continue;
+                    int[] values = new int[144];
+                    StringJoiner text = new StringJoiner(", ", "[", "]");
+                    for(int k = 0; k < 144; k++){
+                        values[k] = f == 4 && i == 0 ? -100 - rand.random(60) : rand.chance(0.2) ? 0 : rand.random(1, rand.chance(0.1) ? 9000 : 130);
+                        text.add("" + values[k]);
+                    }
+                    weights.put(key, values);
+                    parts.add("[" + key + ", " + text + "]");
+                }
+                int costId = rand.random(3);
+                set2(cache, fieldType, "cost", mindustry.ai.ControlPathfinder.costTypes.get(costId));
+                set2(cache, fieldType, "fields", weights);
+                fieldList.add(cache);
+                fields.add("[" + costId + ", " + parts + "]");
+            }
+            Arrays.fill(((Noted)Core.batch).noted, 0f);
+            events.clear();
+            Draw.reset();
+            Draw.z(3f);
+            Core.camera.position.set(160f, 120f);
+            Core.camera.resize(320f, 240f);
+            Core.camera.update();
+            Draw.proj(Core.camera);
+            ((Cons<Object>)draws).get(Trigger.draw);
+            // How it leaves the batch.
+            Fill.rect(10f, 20f, 30f, 40f);
+            Lines.line(1f, 2f, 3f, 4f);
+            frames.add("{\"made\": " + (f != 0) + ", \"holds\": " + (f > 1) + ", \"clusters\": " + clusters + ", \"of\": " + team.id + ", \"team\": " + Vars.player.team().id + ", \"mouse\": [" + full(mouse[0]) + ", " + full(mouse[1]) + "],\n\"fields\": " + fields + ",\n\"drawn\": " + take(events) + "}");
+        }
+        Vars.pathfinder = pathfinder;
+        Vars.controlPath = controlPath;
+        VectorsView.field(mindustry.ai.Pathfinder.class, "wwidth").setInt(null, wwidth);
+        mindustry.ui.Fonts.outline = outline;
+        Core.input = input;
+        Vars.player = null;
+        return "{\"width\": " + width + ", \"height\": " + height + ", \"packed\": " + Arrays.toString(packed) + ",\n\"frames\": " + frames + "}\n";
+    }
+
+    // MinimapRenderer.
+
+    public static class Editor extends mindustry.editor.MapEditorDialog{
+        static boolean shown;
+
+        @Override
+        public boolean isShown(){
+            return shown;
+        }
+    }
+
+    public static class Online extends mindustry.net.Net{
+        static boolean on;
+
+        Online(){
+            super(null);
+        }
+
+        @Override
+        public boolean active(){
+            return on;
+        }
+    }
+
+    /** The picture: pairs of where and what, of the pixels that aren't what they were. */
+    static String painted(Pixmap pixmap, int[] was){
+        StringJoiner out = new StringJoiner(", ", "[", "]");
+        for(int i = 0; i < was.length; i++){
+            int now = pixmap.getRaw(i % pixmap.width, i / pixmap.width);
+            if(now != was[i]) out.add(i + ", " + Integer.toUnsignedString(now));
+            was[i] = now;
+        }
+        return out.toString();
+    }
+
+    static String minimaps() throws Exception{
+        Rand rand = new Rand(82);
+        String[] grounds = {"stone", "deep-water", "shallow-water", "sand-floor", "tar", "grass", "colored-floor", "space", "ice"};
+        String[] ores = {"air", "ore-copper", "ore-titanium", "pebbles", "spawn", "ore-wall-beryllium"};
+        String[] stones = {"air", "stone-wall", "dune-wall", "boulder", "cliff", "colored-wall", "spore-pine"};
+        String[] names = {"copper-wall", "sorter", "illuminator", "duct-router", "thorium-wall-large", "conveyor", "core-shard", "battery"};
+        String[] types = {"dagger", "flare", "fortress", "crawler", "mono"};
+        Team[] teams = {Team.sharded, Team.crux, Team.malis};
+        Rules rules = Vars.state.rules;
+        GameState.State state = Vars.state.getState();
+        rules.fog = rules.staticFog = false;
+        Vars.player = Player.create();
+        Vars.fogControl = (FogControl)unsafe(FogControl.class);
+        Vars.ui = (UI)unsafe(UI.class);
+        Vars.ui.editor = (Editor)unsafe(Editor.class);
+        Vars.control = (Control)unsafe(Control.class);
+        mindustry.net.Net net = Vars.net;
+        Vars.net = (Online)unsafe(Online.class);
+        Font outline = mindustry.ui.Fonts.outline;
+        // VectorsView's world font.
+        Rand shared = VectorsView.rand;
+        VectorsView.rand = new Rand(37);
+        mindustry.ui.Fonts.outline = VectorsView.font("outline", VectorsView.fnt("", false));
+        VectorsView.rand = shared;
+        Icon.units = new arc.scene.style.TextureRegionDrawable(Core.atlas.find("router"));
+        FogRenderer fog = new FogRenderer();
+        FogRenderer hadFog = renderer.fog;
+        set(renderer, "fog", fog);
+        buffers.put("static", (FrameBuffer)read(fog, FogRenderer.class, "staticFog"));
+        buffers.put("dynamic", (FrameBuffer)read(fog, FogRenderer.class, "dynamicFog"));
+        Seq<Tile> spawns = (Seq<Tile>)read(Vars.spawner, mindustry.ai.WaveSpawner.class, "spawns");
+        for(String name : types){
+            UnitType type = Vars.content.unit(name);
+            type.uiIcon = Core.atlas.find(name);
+        }
+        Vars.content.unit("crawler").drawMinimap = false;
+        Vars.state.set(GameState.State.playing);
+        // Without a core a unit is one too many, and dies.
+        rules.unitCap = 50;
+        MinimapRenderer map = new MinimapRenderer();
+        StringJoiner worlds = new StringJoiner(",\n", "[\n", "\n]");
+        for(int w = 0; w < 3; w++){
+            int width = w == 0 ? 60 : w == 1 ? 36 : 90, height = w == 0 ? 45 : w == 1 ? 70 : 38;
+            Groups.clear();
+            rules.fog = rules.staticFog = false;
+            rules.borderDarkness = w != 1;
+            rules.objectives.clear();
+            Vars.state.markers.clear();
+            Vars.state.teams = new Teams();
+            set(Vars.player, "team", Team.sharded);
+            Vars.world.resize(width, height);
+            Vars.world.beginMapLoad();
+            Vars.world.tiles.fill();
+            StringJoiner cells = new StringJoiner(", ", "[", "]");
+            for(Tile tile : Vars.world.tiles){
+                int ground = arc.util.noise.Simplex.noise2d(w, 2, 0.5, 1 / 9.0, tile.x, tile.y) > 0.6 ? 1 + rand.random(1) : rand.chance(0.6) ? 0 : rand.random(grounds.length - 1);
+                int ore = rand.chance(0.8) ? 0 : rand.random(ores.length - 1);
+                int wall = arc.util.noise.Simplex.noise2d(w + 5, 2, 0.5, 1 / 14.0, tile.x, tile.y) > 0.55 ? (rand.chance(0.9) ? 1 : 5) : rand.chance(0.9) ? 0 : rand.random(stones.length - 1);
+                int color = rand.nextInt();
+                tile.setFloor(block(grounds[ground]).asFloor());
+                tile.setOverlay(block(ores[ore]));
+                tile.setBlock(block(stones[wall]));
+                boolean colored = ground == 6 || wall == 5;
+                if(colored) tile.extraData = color;
+                cells.add("" + (ground + ore * 10 + wall * 100));
+                if(colored) cells.add("" + color);
+            }
+            int[] was = new int[width * height];
+            Vars.world.endMapLoad();
+            Events.fire(new WorldLoadEvent());
+            String loaded = painted(map.getPixmap(), was);
+
+            StringJoiner units = new StringJoiner(", ", "[", "]"), players = new StringJoiner(",\n", "[", "]"), marks = new StringJoiner(", ", "[", "]"), from = new StringJoiner(", ", "[", "]"), frames = new StringJoiner(",\n", "[\n", "\n]");
+            for(int i = 0; i < 14; i++){
+                Unit unit = Vars.content.unit(types[i % types.length]).create(teams[i % 3]);
+                unit.set(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                unit.rotation = rand.random(360f);
+                unit.add();
+                units.add("[\"" + unit.type.name + "\", " + unit.team.id + ", " + full(unit.x) + ", " + full(unit.y) + ", " + full(unit.rotation) + "]");
+            }
+            for(int i = 0; i < 4; i++){
+                Player other = Player.create();
+                other.name = i == 2 ? "Router [scarlet]chain" : "player " + i;
+                other.color.set(rand.random(1f), rand.random(1f), rand.random(1f), 1f);
+                other.x = rand.random(0f, width * 8f);
+                other.y = rand.random(0f, height * 8f);
+                other.pingTime = i == 0 ? 0f : 0.5f;
+                other.pingX = rand.random(0f, width * 8f);
+                other.pingY = rand.random(0f, height * 8f);
+                other.pingText = i == 3 ? "look here" : null;
+                // The last is dead.
+                if(i != 1) set(other, "unit", Groups.unit.index(i));
+                Groups.player.add(other);
+                players.add("[\"" + other.name + "\", " + full(other.color.r) + ", " + full(other.color.g) + ", " + full(other.color.b) + ", " + full(other.x) + ", " + full(other.y) + ", " + full(other.pingTime) + ", " + full(other.pingX) + ", " + full(other.pingY) + ", "
+                    + (i == 3 ? "\"" + other.pingText + "\"" : "\"\"") + ", " + other.dead() + "]");
+            }
+            spawns.clear();
+            for(int i = 0; i < 3; i++){
+                Tile tile = Vars.world.tile(rand.random(0, width - 1), rand.random(0, height - 1));
+                spawns.add(tile);
+                from.add("[" + tile.x + ", " + tile.y + "]");
+            }
+            // One an objective has and shows, one it has and hides, one of the world's own.
+            var goal = new MapObjectives.FlagObjective("flag", "text");
+            goal.markers = new MapObjectives.ObjectiveMarker[2];
+            for(int i = 0; i < 3; i++){
+                var marker = new MapObjectives.ShapeMarker(rand.random(0f, width * 8f), rand.random(0f, height * 8f));
+                marker.minimap = i == 1 ? -1 : 0;
+                if(i < 2) goal.markers[i] = marker;
+                else Vars.state.markers.mapMarkers.add(marker);
+                marks.add(full(marker.pos.x)).add(full(marker.pos.y));
+            }
+            rules.objectives.add(goal);
+            // One that waits for that one, so it shows nothing yet.
+            var later = new MapObjectives.FlagObjective("later", "text");
+            var hidden = new MapObjectives.ShapeMarker(50f, 60f);
+            hidden.minimap = 0;
+            later.markers = new MapObjectives.ObjectiveMarker[]{hidden};
+            later.parent(goal);
+            rules.objectives.add(later);
+            AttackIndicators indicators = Vars.control.indicators = new AttackIndicators();
+
+            for(int f = 0; f < 14; f++){
+                boolean full = f % 2 == 1;
+                Time.setDeltaProvider(() -> 1f);
+                rules.fog = f % 5 == 3 || f % 5 == 4;
+                rules.staticFog = f % 5 == 4;
+                fogX = rand.random(0, width);
+                fog(width, height);
+                Editor.shown = f == 6;
+                // Things change.
+                StringJoiner ops = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < 8; i++){
+                    int x = rand.random(2, width - 4), y = rand.random(2, height - 4), kind = rand.random(9);
+                    Tile tile = Vars.world.tile(x, y);
+                    if(kind <= 3){
+                        Block block = block(names[rand.random(names.length - 1)]);
+                        if(!free(x, y, 3)) continue;
+                        Team team = teams[rand.random(1)];
+                        ops.add(put(x, y, block, team, 0));
+                        if(tile.build instanceof mindustry.world.blocks.distribution.Sorter.SorterBuild sorter && rand.chance(0.6)) sorter.sortItem = Items.titanium;
+                        if(tile.build instanceof mindustry.world.blocks.distribution.DuctRouter.DuctRouterBuild router && rand.chance(0.6)) router.sortItem = Items.titanium;
+                        boolean sorts = tile.build instanceof mindustry.world.blocks.distribution.Sorter.SorterBuild a && a.sortItem != null || tile.build instanceof mindustry.world.blocks.distribution.DuctRouter.DuctRouterBuild b && b.sortItem != null;
+                        if(sorts) ops.add("[\"sort\", " + x + ", " + y + "]");
+                    }else if(kind == 4 || kind == 5){
+                        String name = kind == 4 ? "stone-wall" : "air";
+                        if(tile.build != null && kind == 4) continue;
+                        tile.setBlock(block(name));
+                        ops.add("[\"wall\", " + x + ", " + y + ", \"" + name + "\"]");
+                    }else if(kind == 6){
+                        String name = grounds[rand.random(5)];
+                        tile.setFloor(block(name).asFloor());
+                        ops.add("[\"floor\", " + x + ", " + y + ", \"" + name + "\"]");
+                    }else{
+                        Building build = Groups.build.size() == 0 ? null : Groups.build.index(rand.random(Groups.build.size() - 1));
+                        if(build == null) continue;
+                        if(kind == 7){
+                            build.changeTeam(Team.malis);
+                            ops.add("[\"team\", " + build.tile.x + ", " + build.tile.y + "]");
+                        }else{
+                            build.wasVisible = !build.wasVisible;
+                            map.update(build.tile);
+                            ops.add("[\"seen\", " + build.tile.x + ", " + build.tile.y + "]");
+                        }
+                    }
+                }
+                Time.update();
+                Time.delta = f % 3 == 0 ? 0.75f : 2.5f;
+                map.update();
+                String pixels = painted(map.getPixmap(), was);
+
+                StringJoiner hits = new StringJoiner(", ", "[", "]");
+                for(int i = 0; i < 3; i++){
+                    // One of an even size: walls, which don't update, are in no group.
+                    Tile wide = null;
+                    for(Tile tile : Vars.world.tiles) if(i == 0 && tile.build != null && tile.isCenter() && tile.block().size == 2) wide = tile;
+                    Building at = wide == null ? null : wide.build;
+                    int x = at != null ? at.tile.x : rand.random(0, width - 1), y = at != null ? at.tile.y : rand.random(0, height - 1);
+                    indicators.add(x, y);
+                    hits.add("" + x).add("" + y);
+                }
+                Time.delta = rand.random(5f, 70f);
+                indicators.update();
+                hits.add(full(Time.delta));
+
+                set(Vars.player, "team", teams[f % 3]);
+                Online.on = f % 4 != 1;
+                renderer.showPings = f % 8 != 7;
+                Vars.mobile = f == 9;
+                rules.waves = f != 5;
+                rules.hideSpawns = f == 3;
+                rules.dropZoneRadius = rand.random(20f, 200f);
+                rules.spawns = f == 11 ? new Seq<>() : Seq.with(new SpawnGroup(UnitTypes.dagger));
+                float alpha = f % 5 == 4 ? Float.NaN : f % 10 == 3 ? 0.25f : 0.75f;
+                rules.dynamicColor.set(0.1f, 0.2f, 0.3f, 1f).a = alpha;
+                Scl.setProduct(f % 4 == 2 ? 1.5f : 1f);
+                Time.time = rand.random(0f, 5000f);
+                Time.globalTime = rand.random(0f, 5000f);
+                float zoom = f % 3 == 0 ? rand.range(3f) : rand.random(0f, 4f);
+                if(f % 3 == 0) map.zoomBy(zoom);
+                else map.setZoom(zoom);
+                Core.camera.position.set(rand.random(-20f, width * 8f), rand.random(-20f, height * 8f));
+                Core.camera.resize(rand.random(60f, 300f), rand.random(60f, 200f));
+                Core.camera.update();
+                float dx = rand.random(-50f, 50f), dy = rand.random(-50f, 50f), dw = rand.random(80f, 600f), dh = rand.random(80f, 600f);
+                Arrays.fill(((Noted)Core.batch).noted, 0f);
+                events.clear();
+                Draw.reset();
+                Draw.z(0f);
+                Draw.proj(Core.camera);
+                Draw.trans(new Mat().translate(3f, 4f));
+                map.drawEntities(dx, dy, dw, dh, full);
+                // How it leaves the batch.
+                Fill.rect(10f, 20f, 30f, 40f);
+                String drawn = take(events);
+                Draw.trans(new Mat());
+                TextureRegion region = map.getRegion();
+                frames.add("{\"fog\": " + rules.fog + ", \"static\": " + rules.staticFog + ", \"fogX\": " + fogX + ", \"editor\": " + Editor.shown + ", \"ops\": " + ops + ", \"pixels\": " + pixels + ", \"hits\": " + hits
+                    + ",\n\"team\": " + Vars.player.team().id + ", \"online\": " + Online.on + ", \"pings\": " + renderer.showPings + ", \"mobile\": " + Vars.mobile + ", \"waves\": " + rules.waves + ", \"spawns\": " + rules.spawns.size + ", \"hidden\": " + rules.hideSpawns + ", \"radius\": " + full(rules.dropZoneRadius) + ", \"alpha\": " + (Float.isNaN(alpha) ? "\"NaN\"" : full(alpha))
+                    + ", \"scl\": " + full(Scl.scl()) + ", \"time\": " + full(Time.time) + ", \"globalTime\": " + full(Time.globalTime) + ", \"by\": " + full(zoom) + ", \"zoom\": " + full(map.getZoom()) + ", \"camera\": [" + full(Core.camera.position.x) + ", " + full(Core.camera.position.y) + ", " + full(Core.camera.width) + ", " + full(Core.camera.height)
+                    + "], \"at\": [" + full(dx) + ", " + full(dy) + ", " + full(dw) + ", " + full(dh) + "], \"region\": [" + full(region.u) + ", " + full(region.v) + ", " + full(region.u2) + ", " + full(region.v2) + "], \"filters\": [\"" + fog.getStaticTexture().getMagFilter() + "\", \"" + fog.getDynamicTexture().getMagFilter() + "\"],\n\"drawn\": " + drawn + "}");
+            }
+            worlds.add("{\"width\": " + width + ", \"height\": " + height + ", \"border\": " + rules.borderDarkness + ",\n\"cells\": " + cells + ",\n\"loaded\": " + loaded + ",\n\"units\": " + units + ",\n\"players\": " + players + ",\n\"marks\": " + marks + ", \"spawns\": " + from + ",\n\"frames\": " + frames + "}");
+        }
+        Vars.content.unit("crawler").drawMinimap = true;
+        rules.unitCap = 0;
+        Vars.state.set(state);
+        Scl.setProduct(1f);
+        Groups.clear();
+        rules.fog = rules.staticFog = false;
+        rules.objectives.clear();
+        Vars.state.markers.clear();
+        set(renderer, "fog", hadFog);
+        mindustry.ui.Fonts.outline = outline;
+        buffers.clear();
+        Vars.mobile = false;
+        Vars.net = net;
+        Vars.control = null;
+        Vars.player = null;
+        Vars.ui = null;
+        Vars.fogControl = null;
+        Time.setDeltaProvider(() -> 1f);
+        return "{\"grounds\": " + json(grounds) + ", \"ores\": " + json(ores) + ", \"stones\": " + json(stones) + ",\n\"worlds\": " + worlds + "}\n";
     }
 }

@@ -244,10 +244,8 @@ function savefiles.load(save: buffer)
 	SaveIO.load(ByteArrayInputStream.new(save), Vars.world.context)
 end
 
--- One of upstream's files of a save, inflated.
-function savefiles.inflated(path: string): buffer
-	local input: any =
-		InflaterInputStream.new(ByteArrayInputStream.new(buffer.fromstring(fs.readFile(`upstream/mindustry/{path}`))))
+local function inflate(bytes: any): buffer
+	local input: any = InflaterInputStream.new(bytes)
 	local parts = {}
 	local chunk = buffer.create(65536)
 	while true do
@@ -257,6 +255,47 @@ function savefiles.inflated(path: string): buffer
 		end
 		table.insert(parts, buffer.readstring(chunk, 0, count))
 	end
+end
+
+-- One of upstream's files of a save, inflated.
+function savefiles.inflated(path: string): buffer
+	return inflate(ByteArrayInputStream.new(buffer.fromstring(fs.readFile(`upstream/mindustry/{path}`))))
+end
+
+-- VectorsSaves.inflated: one of the game's own files.
+function savefiles.inflatedFile(file: any): buffer
+	return inflate(ByteArrayInputStream.new(file:readBytes()))
+end
+
+-- VectorsSaves.tagged: a save's bytes with other tags in its meta. false leaves one out.
+function savefiles.tagged(save: buffer, tags: { [string]: string | false }): buffer
+	local input = DataInputStream.new(ByteArrayInputStream.new(save))
+	input:readInt()
+	local version = input:readInt()
+	input:readInt()
+	local parts = {}
+	local seen: { [string]: boolean } = {}
+	local count = 0
+	local function put(key: string, value: string | false)
+		if value ~= false then
+			count += 1
+			table.insert(parts, string.pack(">s2s2", key, value :: string))
+		end
+	end
+	for _ = 1, input:readShort() do
+		local key = input:readUTF()
+		local value: string | false = input:readUTF()
+		seen[key] = true
+		if tags[key] ~= nil then
+			value = tags[key]
+		end
+		put(key, value)
+	end
+	for key in tags do
+		assert.equal(seen[key], true, `a tag to change, {key}`)
+	end
+	local meta = buffer.fromstring(string.pack(">I2", count) .. table.concat(parts))
+	return savefiles.remade(save, version, { [0] = meta })
 end
 
 -- VectorsSaves.remade: a save's bytes with another version, and with some of its regions, by their place from 0,

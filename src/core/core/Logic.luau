@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Logic.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no game over screen or saves on a client yet.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: no game over screen yet.
 
 -- Logic module. Handles all logic for entities and waves. Handles game state events. Does not store any game state
 -- itself.
@@ -16,8 +16,8 @@
 --     coreDestroyClear, or under cleanupDeadTeams in PvP, needs one.
 --   - PerfCounter's timings and MapPreviewLoader.checkPreviews are left out: only a display uses them.
 --
--- Partial (port/status.json), each erroring "not yet ported": gameOver's screen (UI), saving a captured sector on a
--- client (Saves), and what the listeners call in Planet and Sector for a save that loads.
+-- Partial (port/status.json), each erroring "not yet ported": gameOver's screen (UI), and what the listeners call in
+-- Planet and Sector for a save that loads.
 local Core = require("../arc/Core")
 local Events = require("../arc/Events")
 local Mathf = require("../arc/math/Mathf")
@@ -561,7 +561,7 @@ function Logic.sectorCapture()
 
 	-- save, just in case
 	if not Vars.headless and not Vars.net:client() then
-		notPorted("Saves.saveSector")
+		Vars.control.saves:saveSector(state.rules.sector)
 	end
 end
 

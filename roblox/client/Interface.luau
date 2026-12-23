@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Loads what the game's interface is made of, as upstream's ClientLauncher does before anything else: the atlas, the
--- fonts, the styles and an empty scene. Core.app is there first (HostApplication).
+-- Loads what the game's interface is made of, as upstream's ClientLauncher does before anything else: the settings, the
+-- texts in the player's language, the atlas, the fonts, the styles and an empty scene. Core.app is there first (HostApplication).
 --
 --   Interface.load()          Vars.ui, with nothing in its scene
 --   Interface.resize(w, h)    the window's new size
@@ -9,6 +9,7 @@
 --
 -- Upstream's launcher then loads the content and starts every module. That needs UI.init, whose fragments and dialogs
 -- aren't all ported yet.
+local LocalizationService = game:GetService("LocalizationService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Faces = require("./Faces")
@@ -21,12 +22,44 @@ local Core = require(arc:WaitForChild("Core")) :: any
 local Fonts = require(ui:WaitForChild("Fonts")) :: any
 local HostFonts = require(view:WaitForChild("HostFonts")) :: any
 local Iconc = require(core:WaitForChild("gen"):WaitForChild("Iconc")) :: any
+local LanguageDialog = require(ui:WaitForChild("dialogs"):WaitForChild("LanguageDialog")) :: any
+local Locale = require(core:WaitForChild("java"):WaitForChild("Locale")) :: any
+local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Sprites = require(view:WaitForChild("Sprites")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Interface = {}
+
+-- The player's language, which the setting "default" means: Roblox's "pt-br" is Java's pt_BR.
+local function locale(): any
+	local parts = string.split(LocalizationService.RobloxLocaleId, "-")
+	return Locale.new(parts[1], if parts[2] ~= nil then string.upper(parts[2]) else nil)
+end
+
+-- The settings and the texts. A place that was built without upstream's files has names for texts, "@back".
+local function loadSettings()
+	Locale.setDefault(locale())
+	local list = Core.files:internal("locales")
+	if not list:exists() then
+		Vars.loadLocales = false
+		Vars.loadSettings()
+		Log.warn("This place has no texts: run tools/files before it's built.")
+		return
+	end
+	Vars.locales = {}
+	for _, code in string.split(list:readString(), "\n") do
+		if code ~= "" then
+			table.insert(Vars.locales, Locale.new(table.unpack(string.split(code, "_"))))
+		end
+	end
+	table.sort(Vars.locales, function(a, b): boolean
+		return string.lower(LanguageDialog.getDisplayName(a)) < string.lower(LanguageDialog.getDisplayName(b))
+	end)
+	table.insert(Vars.locales, Locale.new("router"))
+	Vars.loadSettings()
+end
 
 function Interface.load()
 	-- A frame's length in ticks, as upstream's client has it.
@@ -35,7 +68,7 @@ function Interface.load()
 	end)
 	UI.loadColors()
 	Vars.mobile = Core.app:isMobile()
-	Vars.android = Core.app:isAndroid()
+	loadSettings()
 	Core.atlas = Sprites.atlas()
 	Core.assets = AssetManager.new()
 	Fonts.generator = HostFonts.generator(Faces.all(Iconc.codeToName))

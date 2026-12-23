@@ -95,7 +95,7 @@ return keep({ Core, Vars, FileSystem, Log }, {
 		game(function(list, made)
 			local all = readAll()
 			local frame: any = frames.new(list)
-			frame.transforms = true
+			frame.moved = { 0, 0, 0, 0 }
 			-- Every buffer's texture there was, and whether it is gone.
 			local textures: { [any]: boolean } = {}
 			local function name(texture: any)

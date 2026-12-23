@@ -1,0 +1,561 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/graphics/MinimapRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one.
+
+-- The map in the corner, and the big one: a picture of the world, a pixel a tile, and what is drawn over it.
+--
+-- getRegion() is the part of the picture to show, and getTexture() all of it: its image (Texture.image) is another
+-- Pixmap each time it changes, so a host can tell by that.
+--
+-- drawEntities leaves whatever transform was set before it.
+local Align = require("../arc/util/Align")
+local Blocks: any = require("../content/Blocks")
+local Color = require("../arc/graphics/Color")
+local Core: any = require("../arc/Core")
+local Draw = require("../arc/graphics/g2d/Draw")
+local EventType: any = require("../game/EventType")
+local Events: any = require("../arc/Events")
+local Fill = require("../arc/graphics/g2d/Fill")
+local Fonts: any = require("../ui/Fonts")
+local GlyphLayout = require("../arc/graphics/g2d/GlyphLayout")
+local Groups: any = require("../gen/Groups")
+local Icon: any = require("../gen/Icon")
+local IntSet = require("../arc/struct/IntSet")
+local Interp: any = require("../arc/math/Interp")
+local Lines = require("../arc/graphics/g2d/Lines")
+local MapIO = require("../io/MapIO")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local Pal = require("./Pal")
+local Pixmap = require("../arc/graphics/Pixmap")
+local Point2 = require("../arc/math/geom/Point2")
+local Pools = require("../arc/util/pooling/Pools")
+local Rect = require("../arc/math/geom/Rect")
+local Scl = require("../arc/scene/ui/layout/Scl")
+local Seq = require("../arc/struct/Seq")
+local Shaders: any = require("./Shaders")
+local Texture: any = require("../arc/graphics/Texture")
+local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
+local Time = require("../arc/util/Time")
+local Tmp = require("../arc/util/Tmp")
+local Units = require("../entities/Units")
+local Vars: any = require("../Vars")
+
+local f32 = Num.f32
+local tilesize = Vars.tilesize
+
+local baseSize, updateInterval = 16, 2
+
+local MinimapRenderer = {}
+MinimapRenderer.__index = MinimapRenderer
+
+export type MinimapRenderer = typeof(setmetatable(
+	{} :: {
+		units: Seq.Seq,
+		pixmap: any,
+		texture: any,
+		region: any,
+		rect: Rect.Rect,
+		zoom: number,
+		updates: IntSet.IntSet,
+		updateCounter: number,
+	},
+	MinimapRenderer
+))
+
+function MinimapRenderer.new(): MinimapRenderer
+	local self: MinimapRenderer = setmetatable({
+		units = Seq.new(),
+		pixmap = nil :: any,
+		texture = nil :: any,
+		region = nil :: any,
+		rect = Rect.new(),
+		zoom = 4,
+		updates = IntSet.new(),
+		updateCounter = 0,
+	}, MinimapRenderer)
+
+	Events.on(EventType.WorldLoadEvent, function(_event: any)
+		self:reset()
+		self:updateAll()
+	end)
+
+	Events.on(EventType.TileChangeEvent, function(event: any)
+		if not Vars.ui.editor:isShown() then
+			self:update(event.tile)
+
+			--update floor below block.
+			if event.tile:block().solid and event.tile.y > 0 and event.tile:isCenter() then
+				event.tile:getLinkedTiles(function(t: any)
+					local tile = Vars.world:tile(t.x, t.y - 1)
+					if tile ~= nil and tile:block() == Blocks.air then
+						self:update(tile)
+					end
+				end)
+			end
+		end
+	end)
+
+	Events.on(EventType.TilePreChangeEvent, function(e: any)
+		--update floor below a *recently removed* block.
+		if e.tile:block().solid and e.tile.y > 0 then
+			local tile = Vars.world:tile(e.tile.x, e.tile.y - 1)
+			if tile:block() == Blocks.air then
+				Time.run(0, function()
+					self:update(tile)
+				end)
+			end
+		end
+	end)
+
+	Events.on(EventType.BuildTeamChangeEvent, function(event: any)
+		self:update(event.build.tile)
+	end)
+
+	return self
+end
+
+local function realBlock(tile: any): any
+	--TODO doesn't work properly until player goes and looks at block
+	if tile.build ~= nil and Vars.state.rules.fog and not tile.build.wasVisible then
+		return Blocks.air
+	end
+	return tile:block()
+end
+
+local function colorFor(tile: any): number
+	if tile == nil then
+		return 0
+	end
+	local world, air = Vars.world, Blocks.air
+	local floor, overlay = tile:floor(), tile:overlay()
+	local real = realBlock(tile)
+	local bc = real:minimapColor(tile)
+	if bc == 0 and tile:block() == air and overlay == air then
+		bc = floor:minimapColor(tile)
+	end
+
+	local color = Tmp.c1:setInt(if bc == 0 then MapIO.colorFor(real, floor, overlay, tile:team()) else bc)
+	color:mul(f32(1 - Mathf.clamp(f32(world:getDarkness(tile.x, tile.y) / 4))))
+
+	if real == air and tile.y < world:height() - 1 and realBlock(world:tile(tile.x, tile.y + 1)).solid then
+		color:mul(f32(0.7))
+	elseif floor.isLiquid and (tile.y >= world:height() - 1 or not world:tile(tile.x, tile.y + 1):floor().isLiquid) then
+		color:mul(f32(0.84), f32(0.84), f32(0.9), 1)
+	end
+
+	return color:rgba()
+end
+
+-- update(): once a frame. update(tile): the tile, and what is about it, changed.
+function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
+	if tile ~= nil then
+		self:updateTile(tile)
+		return
+	end
+
+	--updates are batched to occur every 2 frames
+	self.updateCounter = f32(self.updateCounter + Time.delta)
+	if self.updateCounter >= updateInterval then
+		self.updateCounter = math.fmod(self.updateCounter, updateInterval)
+
+		local pixmap, changed = self.pixmap, false
+		self.updates:each(function(pos: number)
+			local at = Vars.world:tile(pos)
+			if at == nil then
+				return
+			end
+
+			pixmap:set(at.x, pixmap.height - 1 - at.y, colorFor(at))
+			changed = true
+		end)
+
+		-- Upstream draws each pixel into the texture by itself, which here would copy its image each time.
+		if changed then
+			self.texture:draw(pixmap)
+		end
+
+		self.updates:clear()
+	end
+end
+
+function MinimapRenderer.getPixmap(self: MinimapRenderer): any
+	return self.pixmap
+end
+
+function MinimapRenderer.getTexture(self: MinimapRenderer): any
+	return self.texture
+end
+
+function MinimapRenderer.zoomBy(self: MinimapRenderer, amount: number)
+	self.zoom = f32(self.zoom + amount)
+	self:setZoom(self.zoom)
+end
+
+function MinimapRenderer.setZoom(self: MinimapRenderer, amount: number)
+	local world = Vars.world
+	self.zoom = Mathf.clamp(amount, 1, math.min(world:width(), world:height()) / baseSize / 2)
+end
+
+function MinimapRenderer.getZoom(self: MinimapRenderer): number
+	return self.zoom
+end
+
+function MinimapRenderer.reset(self: MinimapRenderer)
+	self.updates:clear()
+	if self.pixmap ~= nil then
+		self.pixmap:dispose()
+		self.texture:dispose()
+	end
+	self:setZoom(4)
+	self.pixmap = Pixmap.new(Vars.world:width(), Vars.world:height())
+	self.texture = Texture.new(self.pixmap)
+	self.region = TextureRegion.new(self.texture)
+end
+
+-- Where the camera is, in tiles, kept sz from the world's edges.
+local function center(sz: number): (number, number)
+	local world, position = Vars.world, Core.camera.position
+	return Mathf.clamp(f32(position.x / tilesize), sz, f32(world:width() - sz)),
+		Mathf.clamp(f32(position.y / tilesize), sz, f32(world:height() - sz))
+end
+
+function MinimapRenderer.drawEntities(
+	self: MinimapRenderer,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	fullView: boolean
+)
+	local world, state, renderer = Vars.world, Vars.state, Vars.renderer
+	local rules, units, rect = state.rules, self.units, self.rect
+
+	if not fullView then
+		self:updateUnitArray()
+	else
+		units:clear()
+		Groups.unit:copy(units)
+	end
+
+	local sz = f32(baseSize * self.zoom)
+	local dx, dy = center(sz)
+
+	rect:set(
+		f32(f32(dx - sz) * tilesize),
+		f32(f32(dy - sz) * tilesize),
+		f32(f32(sz * 2) * tilesize),
+		f32(f32(sz * 2) * tilesize)
+	)
+
+	Tmp.m2:set(Draw.trans())
+
+	local scaleFactor: number
+	local trans = Tmp.m1:idt()
+	trans:translate(x, y)
+	if not fullView then
+		scaleFactor = f32(w / rect.width)
+		trans:scl(Tmp.v1:set(scaleFactor, f32(h / rect.height)))
+		trans:translate(-rect.x, -rect.y)
+	else
+		scaleFactor = f32(w / world:unitWidth())
+		trans:scl(Tmp.v1:set(scaleFactor, f32(h / world:unitHeight())))
+	end
+	trans:translate(tilesize / 2, tilesize / 2)
+	Draw.trans(trans)
+
+	scaleFactor = f32(1 / scaleFactor)
+
+	for _, unit in units do
+		if unit:inFogTo(Vars.player.team) or not unit.type.drawMinimap then
+			continue
+		end
+
+		local scale = f32(f32(Scl.scl(1) * tilesize) * 3)
+		local region = unit:icon()
+
+		Draw.mixcol(unit.team.color, 1)
+		Draw.rect(
+			region,
+			unit.x,
+			unit.y,
+			scale,
+			f32(f32(scale * region.height) / region.width),
+			f32(unit.rotation - 90)
+		)
+		Draw.reset()
+	end
+
+	if fullView then
+		for _, player in Groups.player do
+			if not player:dead() and Vars.net:active() then
+				self:drawLabel(player.x, player.y, player.name, player.color, scaleFactor)
+			end
+			if player.pingTime > 0 and renderer.showPings then
+				local rad = 12
+				local pingX, pingY = player.pingX, player.pingY
+				local top = f32(pingY + f32(scaleFactor * 30))
+
+				Draw.color(Tmp.c1:set(player.color):mul(Color.darkGray))
+				Lines.stroke(Scl.scl(f32(scaleFactor * 9)))
+				Lines.poly(pingX, pingY, 4, f32(scaleFactor * rad), 0)
+
+				Fill.poly(pingX, top, 3, f32(scaleFactor * 16), -90)
+
+				Draw.color(player.color)
+				Lines.stroke(Scl.scl(f32(scaleFactor * 3)))
+				Lines.poly(pingX, pingY, 4, f32(scaleFactor * rad), 0)
+
+				Fill.poly(pingX, top, 3, f32(scaleFactor * 10), -90)
+
+				local at = f32(pingY + f32(scaleFactor * 50))
+				if player.pingText ~= nil then
+					local above = f32(pingY + f32(scaleFactor * 65))
+					self:drawLabel(pingX, above, player.name, player.color, f32(scaleFactor * f32(0.7)), false)
+					self:drawLabel(pingX, at, player.pingText, Color.white, scaleFactor, false)
+				else
+					self:drawLabel(pingX, at, player.name, player.color, scaleFactor, false)
+				end
+
+				Draw.color()
+			end
+		end
+	end
+
+	Draw.reset()
+
+	if rules.fog then
+		if fullView then
+			local z = self.zoom
+			--max zoom out fixes everything, somehow?
+			self:setZoom(99999)
+			self:getRegion()
+			self.zoom = z
+		end
+		Draw.shader(Shaders.fog)
+		local staticTex, dynamicTex = renderer.fog:getStaticTexture(), renderer.fog:getDynamicTexture()
+
+		--crisp pixels
+		dynamicTex:setFilter(Texture.TextureFilter.nearest)
+
+		Tmp.tr1:set(dynamicTex)
+		Tmp.tr1:set(0, 1, 1, 0)
+
+		local wf = world:width() * tilesize
+		local hf = world:height() * tilesize
+
+		local alpha = rules.dynamicColor.a
+		Draw.color(rules.dynamicColor, if alpha ~= alpha then 0.5 else math.max(0.5, alpha))
+		Draw.rect(Tmp.tr1, wf / 2, hf / 2, wf, hf)
+
+		if rules.staticFog then
+			staticTex:setFilter(Texture.TextureFilter.nearest)
+
+			Tmp.tr1.texture = staticTex
+			--must be black to fit with borders
+			Draw.color(0, 0, 0, 1)
+			Draw.rect(Tmp.tr1, wf / 2, hf / 2, wf, hf)
+		end
+
+		Draw.color()
+		Draw.shader()
+	end
+
+	--TODO might be useful in the standard minimap too
+	if fullView then
+		self:drawSpawns()
+
+		if not Vars.mobile then
+			--draw bounds for camera - not drawn on mobile because you can't shift it by tapping anyway
+			local r = Core.camera:bounds(Tmp.r1)
+			Lines.stroke(f32(Scl.scl(3) * scaleFactor))
+			Draw.color(Pal.accent)
+			Lines.rect(r.x, r.y, r.width, r.height)
+			Draw.reset()
+		end
+	end
+
+	local indicators = Vars.control.indicators:list()
+	local items = indicators.items
+	local fin = math.fmod(f32(Time.globalTime / 30), 1)
+	local rad = f32(f32(f32(fin * 5) + tilesize) - 2)
+	Lines.stroke(Scl.scl(f32(f32(f32(1 - fin) * 4) + 0.5)))
+
+	for i = 0, indicators.size - 1 do
+		-- An Indicator (game/AttackIndicators).
+		local pos = Num.int32(items[i * 2 + 1])
+		local ix, iy = Point2.x(pos), Point2.y(pos)
+		local ticks, offset = Num.intBitsToFloat(items[i * 2 + 2]), 0
+
+		--fix multiblock offset - this is suboptimal
+		local build = world:build(pos)
+		if build ~= nil then
+			offset = f32(build.block.offset / tilesize)
+		end
+
+		Draw.color(Color.orange, Color.scarlet, Mathf.clamp(f32(ticks / 70)))
+
+		Lines.square(f32(f32(f32(ix + 0.5) + offset) * tilesize), f32(f32(f32(iy + 0.5) + offset) * tilesize), rad)
+	end
+
+	Draw.reset()
+
+	--TODO autoscale markers
+	rules.objectives:eachRunning(function(obj: any)
+		for _, marker in obj.markers do
+			if marker.minimap ~= -1 then
+				marker:draw(1)
+			end
+		end
+	end)
+	for _, marker in state.markers.mapMarkers do
+		marker:draw(1)
+	end
+	Draw.reset()
+
+	Draw.trans(Tmp.m2)
+end
+
+function MinimapRenderer.drawSpawns(_self: MinimapRenderer)
+	local state = Vars.state
+	local rules = state.rules
+	if rules.hideSpawns or not state:hasSpawns() or not rules.waves then
+		return
+	end
+
+	local icon = Icon.units:getRegion()
+
+	Lines.stroke(Scl.scl(3))
+
+	local teamColor = rules.waveTeam.color
+	Draw.color(teamColor, Tmp.c2:set(teamColor):value(f32(1.2)), Mathf.absin(Time.time, 16, 1))
+
+	local rad = rules.dropZoneRadius
+	local curve = Mathf.curve(math.fmod(Time.time, 240), 120, 240)
+
+	for _, tile in Vars.spawner:getSpawns() do
+		local tx, ty = tile:worldx(), tile:worldy()
+
+		Draw.rect(icon, tx, ty, icon.width, icon.height)
+		Lines.circle(tx, ty, rad)
+		if curve > 0 then
+			Lines.circle(tx, ty, f32(rad * Interp.pow3Out(curve)))
+		end
+	end
+
+	Draw.reset()
+end
+
+function MinimapRenderer.getRegion(self: MinimapRenderer): any
+	local texture = self.texture
+	if texture == nil then
+		return nil
+	end
+
+	local world = Vars.world
+	local sz = Mathf.clamp(f32(baseSize * self.zoom), baseSize, math.min(world:width(), world:height()))
+	local dx, dy = center(sz)
+	local invTexWidth = f32(1 / texture.width)
+	local invTexHeight = f32(1 / texture.height)
+	local x, y = f32(dx - sz), f32(f32(world:height() - dy) - sz)
+	local width, height = f32(sz * 2), f32(sz * 2)
+	self.region:set(
+		f32(x * invTexWidth),
+		f32(y * invTexHeight),
+		f32(f32(x + width) * invTexWidth),
+		f32(f32(y + height) * invTexHeight)
+	)
+	return self.region
+end
+
+function MinimapRenderer.updateAll(self: MinimapRenderer)
+	local pixmap = self.pixmap
+	if pixmap:isDisposed() or self.texture:isDisposed() then
+		return
+	end
+	for _, tile in Vars.world.tiles do
+		pixmap:set(tile.x, pixmap.height - 1 - tile.y, colorFor(tile))
+	end
+	self.texture:draw(pixmap)
+end
+
+-- Java's update(Tile).
+function MinimapRenderer.updateTile(self: MinimapRenderer, tile: any)
+	local world = Vars.world
+	if world:isGenerating() or not Vars.state:isGame() then
+		return
+	end
+
+	if tile.build ~= nil and tile:isCenter() then
+		tile:getLinkedTiles(function(other: any)
+			if not other:isCenter() then
+				self:updatePixel(other)
+			end
+
+			if tile:block().solid and other.y > 0 then
+				local low = world:tile(other.x, other.y - 1)
+				if not low:solid() then
+					self:updatePixel(low)
+				end
+			end
+		end)
+	end
+
+	self:updatePixel(tile)
+end
+
+function MinimapRenderer.updatePixel(self: MinimapRenderer, tile: any)
+	self.updates:add(tile:pos())
+end
+
+function MinimapRenderer.updateUnitArray(self: MinimapRenderer)
+	local units = self.units
+	local sz = f32(baseSize * self.zoom)
+	local dx, dy = center(sz)
+
+	units:clear()
+	Units.nearby(
+		f32(f32(dx - sz) * tilesize),
+		f32(f32(dy - sz) * tilesize),
+		f32(f32(sz * 2) * tilesize),
+		f32(f32(sz * 2) * tilesize),
+		function(unit: any)
+			units:add(unit)
+		end
+	)
+end
+
+function MinimapRenderer.drawLabel(
+	_self: MinimapRenderer,
+	x: number,
+	y: number,
+	text: string,
+	color: any,
+	scaleFactor: number,
+	bg: boolean?
+)
+	local font = Fonts.outline
+	local l = Pools.obtain(GlyphLayout, GlyphLayout.new)
+	local ints = font:usesIntegerPositions()
+	font:getData():setScale(f32(f32(f32(1 / 1.25) / Scl.scl(1)) * scaleFactor))
+	font:setUseIntegerPositions(false)
+
+	l:setText(font, text, color, f32(90 * scaleFactor), Align.left, false)
+
+	if bg ~= false then
+		local margin = f32(3 * scaleFactor)
+		Draw.color(0, 0, 0, 0.2)
+		Fill.rect(x, f32(f32(y + f32(l.height / 2)) - f32(l.height / 2)), f32(l.width + margin), f32(l.height + margin))
+		Draw.color()
+	end
+
+	font:setColor(color)
+	font:draw(text, f32(x - f32(l.width / 2)), f32(y + f32(l.height / 2)), f32(90 * scaleFactor), Align.left, false)
+	font:setUseIntegerPositions(ints)
+
+	font:getData():setScale(1)
+
+	Pools.free(l)
+end
+
+return MinimapRenderer
