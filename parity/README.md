@@ -63,7 +63,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
   `type`, `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
 - `blocks`: placed while the map loads. Then, once every one is there, each gets its `config`, `items`, `liquids`, `ammo`
-  (items by name, handed over one by one), `power` (its status, 0 to 1), `health`, and `set`, fields of the building.
+  (items by name, handed over one by one, in the order given), `power` (its status, 0 to 1), `health`, and `set`, fields of the building.
 - `cores`: `{"team", "items"}`, what a team's core holds after `logic.play()`, in place of the loadout.
 - `units`: `{"type", "x", "y", "rotation"}`, and what each is given or told: `items`, `health`, `shield`, `status` (an
   effect and its duration), `payload`, `plans` (build plans, with `"breaking": true` to take down), `mine`, `ai` (a class

@@ -41,6 +41,13 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
   their shader, and the second level of detail fading and gone. It runs with `VectorsDefense.java`,
   `VectorsPayloads.java` and `VectorsView.java`, whose classes it uses.
 
+`lane/defense-05-worlds`: the last of the lane's scenarios in `parity/`, `turret-missiles` and `turret-scathe`, with
+`mass-driver` and `ai-follow`. No scenario is pending. It is on `lane/game-04-logic` (whose harness runs them) and
+`lane/bullets-06-units` (a missile that is a unit).
+
+- `lib.read` keeps the order a scenario's file gives a turret's ammo in, since a turret fires what it was given last.
+- An ordered set in a digest lists its items.
+
 ## Conventions and decisions
 
 - Sounds are nil in the content, so a sound that a building plays is skipped when nil, but the random pitch upstream
@@ -58,12 +65,10 @@ the text of a shock mine's damage, and a second proof of what the lane's other b
 
 ## Next
 
-1. `lane/defense-05-worlds`: turrets and the rest in whole worlds, against Java. It merges the game lane's `Logic`.
-2. The bars, a door's cursor and the target dummy's settings, once the UI is there.
+Nothing the lane can do alone. The bars, a door's cursor and the target dummy's settings follow once the UI is there.
 
 ## Needs
 
-- bullets: a bullet that is a unit (`BulletType.create`'s `spawnUnit`), for `turret-scathe`.
 - ui: `Bar`, for the bars of `BaseTurret`, `Turret`, `ItemTurret`, `PayloadAmmoTurret`, `ForceProjector`,
   `OverdriveProjector` and `TargetDummy`.
 - arc: fonts, for `Drawf.text`.

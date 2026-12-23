@@ -1,6 +1,5 @@
 {
   "about": "A quell and a disrupt of the wave team that follow a tank, shoot what they pass, and go on alone without it.",
-  "pending": "the world's tiles and buildings (world), units (units, ai), damage and bullets (bullets)",
   "map": {"width": 52, "height": 36, "floor": "stone"},
   "rules": {"canGameOver": false, "waves": false},
   "blocks": [

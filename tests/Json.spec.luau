@@ -27,6 +27,14 @@ return {
 		assert.equal(json.decode("{}"), {})
 	end,
 
+	["it keeps the order of an object's keys for who asks"] = function()
+		local order: { [any]: { string } } = {}
+		local v = json.decode([[ {"z": {"b": 1, "a": 2, "c": 3}, "a": [{"y": 1, "x": 2}]} ]], { order = order })
+		assert.equal(order[v], { "z", "a" })
+		assert.equal(order[v.z], { "b", "a", "c" })
+		assert.equal(order[v.a[1]], { "y", "x" })
+	end,
+
 	["it rejects what isn't JSON"] = function()
 		for _, bad in { "[1,", "{'a': 1}", "[1] x", '"open', "[tru]", "{1: 2}" } do
 			assert.errors(function()

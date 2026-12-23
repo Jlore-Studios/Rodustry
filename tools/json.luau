@@ -8,12 +8,14 @@
 -- Objects decode to tables with string keys, arrays to arrays, and null to nil (inside an array too, so an array with
 -- a null has a hole: avoid them where it matters). options.null, if given, is what null decodes to instead, and
 -- options.number, if given, decodes each number from its text (tools/content keeps a float's text to read it exact).
+-- options.order, if given, is filled with each object's keys in the order the text has them.
 
 local json = {}
 
 export type Options = {
 	null: any?,
 	number: ((text: string) -> any)?,
+	order: { [any]: { string } }?,
 }
 
 local ESCAPES: { [string]: string } = {
@@ -31,6 +33,7 @@ function json.decode(text: string, options: Options?): any
 	local pos = 1
 	local null = options and options.null
 	local numberOf = options and options.number
+	local order = options and options.order
 
 	local function fail(what: string): never
 		error(`json: {what} at byte {pos}`, 0)
@@ -106,6 +109,10 @@ function json.decode(text: string, options: Options?): any
 				end
 				pos += 1
 				out[key] = value()
+				if order then
+					order[out] = order[out] or {}
+					table.insert(order[out], key)
+				end
 				skip()
 				local sep = string.sub(text, pos, pos)
 				pos += 1

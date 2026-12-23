@@ -30,6 +30,7 @@ local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
 local digest = require("./digest")
+local json = require("../json")
 local listeners = require("../listeners")
 
 local lib = {}
@@ -165,6 +166,14 @@ end
 -- Not yet ported: World.beginMapLoad and Tile.setFloor (M4). Every scenario loads its map once they are.
 local function needsWorld(scenario: Scenario): boolean
 	return scenario.map.tiles ~= nil or scenario.blocks ~= nil or scenario.units ~= nil or scenario.actions ~= nil
+end
+
+-- The keys of each object of the scenarios that lib.read read, in their files' order.
+local keysOf: { [any]: { string } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- A scenario from its file's text.
+function lib.read(text: string): Scenario
+	return json.decode(text, { null = digest.NULL, order = keysOf })
 end
 
 -- Checks a scenario's shape; errors naming the first thing wrong.
@@ -410,7 +419,7 @@ local function put(b: Object, x: number, y: number)
 end
 
 local function addItems(build: any, items: Object?)
-	-- By item id: JSON's order is lost, and Java's is the file's, so a scenario that depends on it isn't one.
+	-- By item id. Java's order is the file's, but how much there is of each doesn't depend on it.
 	for _, it in Vars.content:items() do
 		local amount = items and items[it.name]
 		if amount then
@@ -427,9 +436,21 @@ local function contents(build: any, b: Object)
 			build.liquids:add(liquid, number(amount))
 		end
 	end
-	for _, it in Vars.content:items() do
-		for _ = 1, b.ammo and b.ammo[it.name] or 0 do
-			build:handleItem(build, it)
+	if b.ammo then
+		-- In the file's order: a turret fires the kind it was given last.
+		local names = keysOf[b.ammo]
+		if names == nil then
+			local only = next(b.ammo)
+			assert(
+				only and next(b.ammo, only) == nil,
+				"lib.read reads a scenario with several kinds of ammo in a block"
+			)
+			names = { only }
+		end
+		for _, ammo in names do
+			for _ = 1, b.ammo[ammo] do
+				build:handleItem(build, item(ammo))
+			end
 		end
 	end
 	if b.power then
