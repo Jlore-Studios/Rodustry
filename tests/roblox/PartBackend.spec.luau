@@ -1,0 +1,300 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The Roblox layer's Instance code, run under Lune's Roblox datatypes (tests/roblox/host.luau): where parts and the
+-- camera end up, and what the server's runner does with frames.
+
+local assert = require("../assert")
+local host = require("./host")
+local roblox: any = require("@lune/roblox")
+local Assets = require("../../roblox/client/render/Assets")
+local Space = require("../../roblox/shared/Space")
+
+local Vector3 = roblox.Vector3
+local LOOK = { u = 0, v = 0, u2 = 1, v2 = 1 }
+
+local function look(kind: string, image: string?, u: number?, u2: number?): any
+	return { kind = kind, image = image, u = u or LOOK.u, v = LOOK.v, u2 = u2 or LOOK.u2, v2 = LOOK.v2 }
+end
+
+local function setup(): (any, any, any)
+	local world = host.new()
+	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
+		assert.equal(#parts, #frames)
+		for i, part in parts do
+			part.CFrame = frames[i]
+		end
+	end
+	local assets = Assets.new()
+	assets:add({ duo = { image = "rbxassetid://7", width = 32, height = 64 } })
+	local backend = world.load("roblox/client/render/PartBackend").new(assets, roblox.Instance.new("Folder"))
+	return backend, world, assets
+end
+
+-- Where a point of a part, in halves of its size, is in world units.
+local function at(part: any, x: number, y: number, z: number): (number, number)
+	local size = part.Size
+	local p = part.CFrame * Vector3.new(x * size.X / 2, y * size.Y / 2, z * size.Z / 2)
+	return Space.toWorld(p.X, p.Z)
+end
+
+local function near(gotX: number, gotY: number, x: number, y: number, label: string)
+	assert.near(gotX, x, 1e-3, `{label} x`)
+	assert.near(gotY, y, 1e-3, `{label} y`)
+end
+
+-- Checks where a point of a part is, in world units.
+local function pointAt(part: any, px: number, py: number, pz: number, x: number, y: number, label: string)
+	local gotX, gotY = at(part, px, py, pz)
+	near(gotX, gotY, x, y, label)
+end
+
+return {
+	["a rectangle lies flat where the sprite is, turned counterclockwise, higher by its level"] = function()
+		local backend = setup()
+		local sprite = backend:create(look("rect"))
+		local part = sprite.part
+		assert.truthy(part.CFrame.Y < -1000, "hidden until it moves")
+		assert.equal(part.Anchored, true)
+		backend:setSize(sprite, 20, 10)
+		backend:setColor(sprite, 1, 0.5, 0, 0.25)
+		backend:move({ sprite }, { 100, 50, 1, 0 }, 1)
+		pointAt(part, 1, 0, 0, 110, 50, "right")
+		pointAt(part, 0, 0, -1, 100, 55, "top")
+		assert.near(part.Transparency, 0.75, 1e-6)
+		assert.near(part.Color.R, 1, 0.01)
+		local low = part.CFrame.Y
+		backend:move({ sprite }, { 100, 50, 2, 90 }, 1)
+		pointAt(part, 1, 0, 0, 100, 60, "right, turned up")
+		pointAt(part, 0, 0, -1, 95, 50, "top, turned left")
+		assert.truthy(part.CFrame.Y > low + part.Size.Y, "levels don't meet")
+		backend:hide(sprite)
+		assert.truthy(part.CFrame.Y < -1000)
+		backend:destroy(sprite)
+		assert.equal(part.Parent, nil)
+	end,
+
+	["a wedge is the right triangle Shapes names, flipped or not, at any turn"] = function()
+		local backend = setup()
+		for _, flipped in { false, true } do
+			local sprite = backend:create(look("triangle"))
+			assert.equal(sprite.part.ClassName, "WedgePart")
+			backend:setSize(sprite, 30, 12)
+			backend:setFlip(sprite, false, flipped)
+			for _, turn in { 0, 30, 200 } do
+				backend:move({ sprite }, { -5, 8, 1, turn }, 1)
+				local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+				local function corner(x: number, y: number): (number, number)
+					return -5 + x * cos - y * sin, 8 + x * sin + y * cos
+				end
+				-- A wedge's profile: full height at its back (+Z), and only its bottom (-Y) at its front.
+				local sign = if flipped then -1 else 1
+				local x, y = corner(15, -6 * sign)
+				pointAt(sprite.part, 0, -1, 1, x, y, "right angle")
+				x, y = corner(15, 6 * sign)
+				pointAt(sprite.part, 0, 1, 1, x, y, "top")
+				x, y = corner(-15, -6 * sign)
+				pointAt(sprite.part, 0, -1, -1, x, y, "far end")
+				assert.near((sprite.part.CFrame.XVector :: any).Y ^ 2, 1, 1e-5, "it lies on its side")
+			end
+		end
+	end,
+
+	["an image is a decal, and a label once it is mirrored or a part of one"] = function()
+		local backend = setup()
+		local whole = backend:create(look("image", "duo"))
+		assert.equal(whole.part.Transparency, 1)
+		backend:setColor(whole, 1, 0, 0, 0.5)
+		assert.equal(whole.decal.Texture, "rbxassetid://7")
+		assert.equal(whole.decal.Face, roblox.Enum.NormalId.Top)
+		assert.near(whole.decal.Transparency, 0.5, 1e-6)
+		backend:setFlip(whole, true, false)
+		assert.equal(whole.decal, nil)
+		assert.equal(whole.part:FindFirstChildOfClass("Decal"), nil)
+		-- The color it had stays.
+		assert.near(whole.label.ImageTransparency, 0.5, 1e-6)
+		assert.near(whole.label.ImageColor3.G, 0, 0.01)
+		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(32, 0))
+		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(-32, 64))
+		backend:setFlip(whole, false, false)
+		assert.equal(whole.label.ImageRectOffset, roblox.Vector2.new(0, 0))
+		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(32, 64))
+
+		local half = backend:create(look("image", "duo", 0.5, 1))
+		assert.equal(half.decal, nil)
+		assert.equal(half.label.ImageRectOffset, roblox.Vector2.new(16, 0))
+		assert.equal(half.label.ImageRectSize, roblox.Vector2.new(16, 64))
+		backend:setFlip(half, false, true)
+		assert.equal(half.label.ImageRectOffset, roblox.Vector2.new(16, 64))
+		assert.equal(half.label.ImageRectSize, roblox.Vector2.new(16, -64))
+		backend:setColor(half, 0, 1, 0, 1)
+		assert.near(half.label.ImageColor3.G, 1, 0.01)
+
+		-- One with no image shows that, whatever its tint.
+		local missing = backend:create(look("image", "nothing"))
+		backend:setColor(missing, 0, 1, 0, 1)
+		backend:setFlip(missing, true, true)
+		assert.near(missing.part.Color.R, 1, 0.01)
+		assert.near(missing.part.Color.G, 0, 0.01)
+		assert.equal(missing.part.Transparency, 0)
+	end,
+
+	["the camera looks down with north up and sees the view's height"] = function()
+		local world = host.new()
+		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }
+		local rig = world.load("roblox/client/render/CameraRig").new(camera)
+		local width, height = rig:viewSize(4)
+		assert.equal(width, 200)
+		assert.equal(height, 150)
+		rig:look(40, 24, height)
+		local frame = camera.CFrame
+		assert.near(frame.X, 20, 1e-4)
+		assert.near(frame.Z, -12, 1e-4)
+		assert.near(frame.LookVector.Y, -1, 1e-6)
+		assert.near(frame.UpVector.Z, -1, 1e-6)
+		assert.near(frame.RightVector.X, 1, 1e-6)
+		-- The top of the view is half the field of view up from the middle.
+		local top = math.tan(math.rad(camera.FieldOfView / 2)) * frame.Y / Space.STUDS_PER_UNIT
+		assert.near(top, 75, 0.01)
+	end,
+
+	["the runner ticks 60 times a second, stops when told, and stops at an error"] = function()
+		local world = host.new()
+		local heartbeat: any
+		local connected = 0
+		world.services.RunService = {
+			Heartbeat = {
+				Connect = function(_self: any, fn: any): any
+					heartbeat = fn
+					connected += 1
+					return {
+						Disconnect = function()
+							connected -= 1
+							heartbeat = function() end
+						end,
+					}
+				end,
+			},
+		}
+		local ticks = 0
+		local runner = world.load("roblox/server/Runner").new(function()
+			ticks += 1
+			if ticks == 100 then
+				error("the hundredth")
+			end
+		end)
+		runner:start()
+		runner:start()
+		assert.equal(connected, 1)
+		for _ = 1, 30 do
+			heartbeat(1 / 30)
+		end
+		assert.equal(ticks, 60)
+		heartbeat(10)
+		assert.equal(ticks, 65)
+		runner:stop()
+		assert.equal(connected, 0)
+		runner:start()
+		for _ = 1, 10 do
+			heartbeat(5 / 60)
+		end
+		assert.equal(ticks, 100)
+		assert.equal(connected, 0)
+		assert.truthy(string.find(runner.failure, "the hundredth", 1, true) ~= nil)
+		assert.equal(#world.warnings, 1)
+	end,
+
+	["the floor bakes a chunk's sprites at their pixels, and frees them"] = function()
+		local _, world, assets = setup()
+		local drawnImages: { any } = {}
+		local made: { any } = {}
+		local function image(size: any): any
+			local self: any = { Size = size, calls = {}, destroyed = false }
+			function self.DrawRectangle(_s: any, _p: any, s: any)
+				table.insert(self.calls, { what = "clear", size = s })
+			end
+			function self.DrawImageTransformed(_s: any, p: any, scale: any, turn: number, source: any)
+				table.insert(self.calls, { what = "draw", p = p, scale = scale, turn = turn, source = source })
+			end
+			function self.ReadPixelsBuffer(_s: any, p: any, s: any): any
+				return { p = p, s = s }
+			end
+			function self.WritePixelsBuffer(_s: any, _p: any, _s2: any, data: any)
+				self.data = data
+			end
+			function self.Destroy()
+				self.destroyed = true
+			end
+			table.insert(made, self)
+			return self
+		end
+		local memory = true
+		world.services.AssetService = {
+			CreateEditableImage = function(_self: any, options: any): any
+				return if memory then image(options.Size) else nil
+			end,
+			CreateEditableImageAsync = function(_self: any, content: any): any
+				table.insert(drawnImages, content.Uri)
+				if content.Uri == "rbxassetid://9" then
+					error("no access")
+				end
+				return image(roblox.Vector2.new(32, 64))
+			end,
+		}
+		assets:add({ locked = { image = "rbxassetid://9", width = 32, height = 32 } })
+
+		local SPRITE = 1
+		local function region(name: string, u2: number?): any
+			return { texture = { name = name }, u = 0, v = 0, u2 = u2 or 1, v2 = 1 }
+		end
+		-- Chunk 0,0 runs from -4 to 236, so world 0,0 is 16 pixels from its left and bottom.
+		local sprites = {
+			{ region("duo"), 0, 0, 8, 16, 90 },
+			{ region("duo", 0.5), 8, 0, 8, 8, 0 },
+			{ region("locked"), 16, 0, 8, 8, 0 },
+			{ region("duo"), 24, 0, 8, 8, 0 },
+		}
+		local list: any = { SPRITE = SPRITE, count = #sprites }
+		function list.kind(_self: any, _i: number): number
+			return SPRITE
+		end
+		function list.source(_self: any, i: number): any
+			return sprites[i + 1][1]
+		end
+		function list.rect(_self: any, i: number): ...any
+			return table.unpack(sprites[i + 1] :: any, 2, 6)
+		end
+
+		local parent = roblox.Instance.new("Folder")
+		local FloorBaker = world.load("roblox/client/render/FloorBaker")
+		local baker = FloorBaker.new(assets, parent)
+		local chunk = { x = 0, y = 0, dirty = false, baked = true, seen = 1 }
+		memory = false
+		assert.equal(baker:bake(chunk, list), false)
+		memory = true
+		assert.equal(baker:bake(chunk, list), true)
+		local floor = baker.floors[chunk]
+		local calls = floor.image.calls
+		assert.equal(floor.image.Size, roblox.Vector2.new(960, 960))
+		assert.equal(#calls, 4)
+		assert.equal(calls[1].what, "clear")
+		assert.equal(calls[2].p, roblox.Vector2.new(16, 944))
+		assert.equal(calls[2].turn, -90)
+		assert.equal(calls[2].scale, roblox.Vector2.new(1, 1))
+		assert.equal(calls[3].source.Size, roblox.Vector2.new(16, 64))
+		assert.equal(calls[4].source, calls[2].source)
+		-- Each image is read once, the one that can't be is told once.
+		assert.equal(table.concat(drawnImages, " "), "rbxassetid://7 rbxassetid://7 rbxassetid://9")
+		assert.equal(#world.warnings, 1)
+		assert.near(floor.part.CFrame.X, Space.STUDS_PER_UNIT * 116, 1e-4)
+		assert.near(floor.part.CFrame.Z, -Space.STUDS_PER_UNIT * 116, 1e-4)
+		assert.equal(floor.part:FindFirstChildOfClass("Decal").TextureContent, world.contents[floor.image])
+		-- Again, on the same part.
+		assert.equal(baker:bake(chunk, list), true)
+		assert.equal(baker.floors[chunk], floor)
+		assert.equal(#drawnImages, 3)
+		baker:drop(chunk)
+		assert.equal(floor.image.destroyed, true)
+		assert.equal(baker.floors[chunk], nil)
+		baker:drop(chunk)
+	end,
+}
