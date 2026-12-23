@@ -524,7 +524,9 @@ public class VectorsEntitiesDialogs{
             // one that was asked for before is not listened to
             "key f5; pong a.b 7000=same; act 0.1; draw",
             // one without a name is kept by its address
-            "forget; key f5; pong b.c 6567=one; act 0.1; press Icon.eyeSmall#1; act 0.1; kept; draw"));
+            "forget; key f5; pong b.c 6567=one; act 0.1; press Icon.eyeSmall#1; act 0.1; kept; draw",
+            // favorites are there before they answer, and stay above the others as their players are counted
+            "forget; key f5; pong a.b 6567=one; act 0.1; press Icon.star#0; act 0.1; kept; forget; key f5; act 0.1; draw; pong f.g -2147483648=busy; act 0.1; pong c.d 80=same; act 0.1; pong a.b 6567=one; act 0.1; draw; pong d.e 6567=six; act 0.1; pong a.b 7000=new; act 0.1; draw; pong e.f 6567=busy; act 0.1; draw"));
         // an address that ends where its port should be: upstream's own mistake
         c.put("colon", play(() -> {}, made + "reply 200 colon; opened; kept"));
         c.put("disclaimer", play(() -> {},
