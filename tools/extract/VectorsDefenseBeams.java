@@ -117,7 +117,7 @@ public class VectorsDefenseBeams{
     static void ends(int i, Seq<Turret.BulletEntry> bullets){
         if(bullets.isEmpty()) return;
         Bullet b = bullets.first().bullet;
-        if(i % 100 == 45) ((Held)b).here = false;
+        if(i % 100 == 45 || i % 37 == 20) ((Held)b).here = false;
         if(i % 100 == 70) b.owner = null;
         if(i % 100 == 95) b.type = null;
     }
@@ -148,6 +148,7 @@ public class VectorsDefenseBeams{
             block.coolantMultiplier = 2f;
             block.consumeCoolant(0.4f).update(false);
         }
+        block.activationTime = 12f;
         block.init();
         scenario("laser-" + wet, wet ? 201 : 200, () -> {
             held.clear();
@@ -437,7 +438,7 @@ public class VectorsDefenseBeams{
             block.statusChance = 0.4f;
             block.liquidCapacity = 30f;
             block.hasLiquids = true;
-            block.coolant = block.consumeCoolant(0.3f);
+            block.coolant = block.consumeCoolant(3f);
         }else{
             block.activationTime = 20f;
         }
@@ -448,6 +449,8 @@ public class VectorsDefenseBeams{
             foe(UnitTypes.dagger, true, false);
             foe(UnitTypes.flare, false, false);
             foe(UnitTypes.horizon, false, false);
+            // Wide enough that how far its edge reaches matters.
+            for(Foe foe : foes) foe.unit.hitSize = 45f;
             b.placed();
             for(int i = 0; i < 260; i++){
                 tick();
@@ -457,7 +460,7 @@ public class VectorsDefenseBeams{
                 if(i % 50 == 30) b.efficiency = 0.02f;
                 if(b.target != null && i % 60 == 57) b.target.team = Team.sharded;
                 if(b.target != null && i % 60 == 59) for(Foe foe : foes) foe.unit.team = Team.crux;
-                if(wet && i % 5 == 0 && i % 130 < 100) b.liquids.add(i < 130 ? Liquids.water : Liquids.cryofluid, 1.2f);
+                if(wet && i % 5 == 0 && i % 130 < 100) b.liquids.add(i < 130 ? Liquids.water : Liquids.cryofluid, i % 60 < 30 ? 1.2f : 9f);
                 b.updateTile();
                 row(STATE, which(b.target), b.rotation, b.lastX, b.lastY, b.strength, b.any, b.coolantMultiplier, b.activationTimer,
                     b.shouldConsume(), b.estimateDps(), b.status().ordinal(), wet ? b.liquids.currentAmount() : 0f);
@@ -482,7 +485,7 @@ public class VectorsDefenseBeams{
             rotation = Angles.moveToward(rotation, angle, 12f);
         }
         @Override public void updateBuildLogic(){
-            row(CALL, LOGIC, updateBuilding, buildSpeedMultiplier, speedMultiplier, rotation, plans.size, team.id);
+            row(CALL, LOGIC, updateBuilding, buildSpeedMultiplier, speedMultiplier, rotation, plans.size, team.id, x);
         }
         @Override public double sense(LAccess sensor){ return sensor == LAccess.buildX ? 7 : 8; }
         @Override public Object senseObject(LAccess sensor){ return sensor == LAccess.building ? Blocks.copperWall : Blocks.titaniumWall; }
@@ -563,10 +566,13 @@ public class VectorsDefenseBeams{
                 new Teams.BlockPlan(24, 24, (short)1, Blocks.copperWall, null),
                 new Teams.BlockPlan(25, 14, (short)3, Blocks.copperWall, null));
             for(var plan : all) data.plans.addLast(plan);
+            // Beside the third, each with one of its coordinates.
+            all.add(new Teams.BlockPlan(22, 24, (short)0, Blocks.copperWall, null));
+            all.add(new Teams.BlockPlan(24, 20, (short)0, Blocks.copperWall, null));
             Friend friend = friend(170f, 150f), other = friend(120f, 180f), breaker = friend(0f, 0f);
             Someone someone = quiet(Someone::new);
             someone.friend = breaker;
-            for(int i = 0; i < 420; i++){
+            for(int i = 0; i < 900; i++){
                 tick();
                 efficient(b, i);
                 unit.active = i % 17 > 3;
@@ -601,15 +607,37 @@ public class VectorsDefenseBeams{
                     data.plans.addLast(all.get(2));
                     data.plans.addLast(all.get(0));
                 }
-                friend.valid = i % 90 < 86;
+                friend.valid = i % 90 < 86 && (i < 100 || i > 125);
                 friend.active = i % 70 < 64;
                 friend.able = i < 300 || i > 310;
-                friend.plan = i % 40 < 33 ? new BuildPlan(23, 18, 0, Blocks.copperWall) : i % 40 < 36 ? new BuildPlan(2, 3, 0, Blocks.copperWall) : new BuildPlan(21, 21, 0, Blocks.copperWall);
+                friend.plan = i % 40 < 33 ? new BuildPlan(23, 18, 0, Blocks.copperWall) : i % 40 < 36 ? new BuildPlan(2, 3, 0, Blocks.copperWall) : (i % 80 < 40 ? new BuildPlan(21, 21, 0, Blocks.copperWall) : new BuildPlan(17, 17, 0, Blocks.copperWall));
                 other.plan = new BuildPlan(23, 18, 2, i % 100 < 50 ? Blocks.copperWall : Blocks.titaniumWall);
                 other.active = i % 60 > 30;
+                if(i >= 420){
+                    // Its own plans, some on a block half built over water, with someone breaking them.
+                    if(i == 420){
+                        Vars.world.tile(23, 18).setFloor(Blocks.deepwater.asFloor());
+                        data.players.add(someone);
+                    }
+                    if(i == 880) data.players.clear();
+                    if(i % 80 == 20){
+                        data.plans.clear();
+                        for(int k : new int[]{6, 2, 7, 0}) data.plans.addLast(all.get(k));
+                    }
+                    if(i % 20 == 0){
+                        unit.plans.clear();
+                        unit.plans.add(i % 80 == 0 ? new BuildPlan(23, 18, 0, Blocks.copperWall) : i % 80 == 20 ? new BuildPlan(23, 18, 0, Blocks.titaniumWall) :
+                            new BuildPlan(22, i % 80 == 40 ? 20 : 24, 0, Blocks.copperWall));
+                    }
+                    friend.valid = other.valid = friend.able = other.able = false;
+                }
                 data.unitTree = null;
                 data.tree().insert(friend);
                 data.tree().insert(other);
+                if(i % 100 == 95){
+                    unit.team = Team.derelict;
+                    unit.set(0f, 0f);
+                }
                 b.updateTile();
                 buildState(b, all, friend);
                 if(i % 60 == 40) saved(b);
@@ -626,7 +654,8 @@ public class VectorsDefenseBeams{
             row(STATE, read.unit.plans().last().config == Items.lead);
             row(STATE, (float)b.sense(LAccess.buildX), (float)b.sense(LAccess.buildY), (float)b.sense(LAccess.maxHealth), (float)b.sense(LAccess.x),
                 b.senseObject(LAccess.building) == Blocks.copperWall, b.senseObject(LAccess.breaking) == Blocks.titaniumWall, b.senseObject(LAccess.type) == block);
-            row(STATE, b.isControlled(), b.unit() == b.unit);
+            unit.team = Team.derelict;
+            row(STATE, b.unit() == b.unit, b.unit().team.id, b.isControlled());
             data.cores.clear();
             data.plans.clear();
             data.players.clear();

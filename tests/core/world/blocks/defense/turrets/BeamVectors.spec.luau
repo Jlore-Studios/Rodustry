@@ -161,7 +161,7 @@ local function ends(i: number, bullets: any)
 		return
 	end
 	local b = bullets:first().bullet
-	if i % 100 == 45 then
+	if i % 100 == 45 or i % 37 == 20 then
 		b.here = false
 	elseif i % 100 == 70 then
 		b.owner = nil
@@ -214,6 +214,7 @@ local function laser(wet: boolean)
 			block.coolantMultiplier = 2
 			block:consume(ConsumeCoolant.new(f32(0.4))):updateBool(false)
 		end
+		block.activationTime = 12
 		block:init()
 		table.clear(held)
 		local b = ready(block, 1200, CHEATS)
@@ -576,7 +577,7 @@ local function tractor(wet: boolean)
 			block.statusChance = f32(0.4)
 			block.liquidCapacity = 30
 			block.hasLiquids = true
-			block.coolant = block:consume(ConsumeCoolant.new(f32(0.3)))
+			block.coolant = block:consume(ConsumeCoolant.new(3))
 		else
 			block.activationTime = 20
 		end
@@ -586,6 +587,10 @@ local function tractor(wet: boolean)
 		foe(UnitTypes.dagger, true, false)
 		foe(UnitTypes.flare, false, false)
 		foe(UnitTypes.horizon, false, false)
+		-- Wide enough that how far its edge reaches matters.
+		for _, unit in foes do
+			unit.hitSize = 45
+		end
 		b:placed()
 		for i = 0, 259 do
 			tick()
@@ -606,7 +611,7 @@ local function tractor(wet: boolean)
 				end
 			end
 			if wet and i % 5 == 0 and i % 130 < 100 then
-				b.liquids:add(if i < 130 then Liquids.water else Liquids.cryofluid, f32(1.2))
+				b.liquids:add(if i < 130 then Liquids.water else Liquids.cryofluid, if i % 60 < 30 then f32(1.2) else 9)
 			end
 			b:updateTile()
 			row(
@@ -688,7 +693,8 @@ function Builder.updateBuildLogic(self: any)
 		self.speedMultiplier,
 		self.rotation,
 		int(self.plans.size),
-		int(self.team.id)
+		int(self.team.id),
+		self.x
 	)
 end
 function Builder.sense(_self: any, sensor: any): number
@@ -806,6 +812,9 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 		for _, plan in all do
 			data.plans:addLast(plan)
 		end
+		-- Beside the third, each with one of its coordinates.
+		table.insert(all, Teams.BlockPlan.new(22, 24, 0, Blocks.copperWall, nil))
+		table.insert(all, Teams.BlockPlan.new(24, 20, 0, Blocks.copperWall, nil))
 		local friendly, other, breaker = friend(170, 150), friend(120, 180), friend(0, 0)
 		local someone = {
 			builder = true,
@@ -817,7 +826,7 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 			end,
 		}
 		local ok, err = pcall(function()
-			for i = 0, 419 do
+			for i = 0, 899 do
 				tick()
 				efficient(b, i)
 				unit.active = i % 17 > 3
@@ -880,18 +889,48 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 					data.plans:addLast(all[3])
 					data.plans:addLast(all[1])
 				end
-				friendly.valid = i % 90 < 86
+				friendly.valid = i % 90 < 86 and (i < 100 or i > 125)
 				friendly.active = i % 70 < 64
 				friendly.able = i < 300 or i > 310
 				friendly.plan = if i % 40 < 33
 					then BuildPlan.new(23, 18, 0, Blocks.copperWall)
 					elseif i % 40 < 36 then BuildPlan.new(2, 3, 0, Blocks.copperWall)
-					else BuildPlan.new(21, 21, 0, Blocks.copperWall)
+					elseif i % 80 < 40 then BuildPlan.new(21, 21, 0, Blocks.copperWall)
+					else BuildPlan.new(17, 17, 0, Blocks.copperWall)
 				other.plan = BuildPlan.new(23, 18, 2, if i % 100 < 50 then Blocks.copperWall else Blocks.titaniumWall)
 				other.active = i % 60 > 30
+				if i >= 420 then
+					-- Its own plans, some on a block half built over water, with someone breaking them.
+					if i == 420 then
+						world:tile(23, 18):setFloor(Blocks.deepwater)
+						data.players:add(someone)
+					elseif i == 880 then
+						data.players:clear()
+					end
+					if i % 80 == 20 then
+						data.plans:clear()
+						for _, k in { 7, 3, 8, 1 } do
+							data.plans:addLast(all[k])
+						end
+					end
+					if i % 20 == 0 then
+						unit.plans:clear()
+						unit.plans:add(
+							if i % 80 == 0
+								then BuildPlan.new(23, 18, 0, Blocks.copperWall)
+								elseif i % 80 == 20 then BuildPlan.new(23, 18, 0, Blocks.titaniumWall)
+								else BuildPlan.new(22, if i % 80 == 40 then 20 else 24, 0, Blocks.copperWall)
+						)
+					end
+					friendly.valid, other.valid, friendly.able, other.able = false, false, false, false
+				end
 				data.unitTree = nil
 				data:tree():insert(friendly)
 				data:tree():insert(other)
+				if i % 100 == 95 then
+					unit.team = Team.derelict
+					unit.x, unit.y = 0, 0
+				end
 				b:updateTile()
 				buildState(b, all, friendly)
 				if i % 60 == 40 then
@@ -918,7 +957,8 @@ tests["BuildTurret rebuilds what was destroyed, and follows units that build"] =
 				b:senseObject(LAccess.breaking) == Blocks.titaniumWall,
 				b:senseObject(LAccess.type) == block
 			)
-			row(S, b:isControlled(), b:unit() == b.unitField)
+			unit.team = Team.derelict
+			row(S, b:unit() == b.unitField, int(b:unit().team.id), b:isControlled())
 		end)
 		data.cores, data.plans, data.unitTree = cores, present, nil
 		data.players:clear()
