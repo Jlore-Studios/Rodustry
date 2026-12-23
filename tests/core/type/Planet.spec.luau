@@ -9,6 +9,7 @@ local Mathf = require("../../../src/core/arc/math/Mathf")
 local Planet = require("../../../src/core/type/Planet")
 local TechTree = require("../../../src/core/content/TechTree")
 local Item = require("../../../src/core/type/Item")
+local sounds = require("../../sounds")
 local Vars = require("../../../src/core/Vars")
 
 return {
@@ -39,7 +40,7 @@ return {
 		assert.equal(p.children.size, 0)
 		assert.equal(p.allowCampaignRules, true)
 		assert.equal(p.icon, "planet")
-		assert.equal(p.launchMusic, nil)
+		assert.equal(sounds.name(p.launchMusic), "launch")
 		assert.equal(p.techTree, nil)
 		assert.equal(p.statParent, nil)
 		assert.equal(p.data, nil)

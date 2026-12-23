@@ -18,6 +18,7 @@ local Point2 = require("../../../../../src/core/arc/math/geom/Point2")
 local RemoveOre = require("../../../../../src/core/world/blocks/environment/RemoveOre")
 local RemoveWall = require("../../../../../src/core/world/blocks/environment/RemoveWall")
 local ShallowLiquid = require("../../../../../src/core/world/blocks/environment/ShallowLiquid")
+local sounds = require("../../../../sounds")
 local SpawnBlock = require("../../../../../src/core/world/blocks/environment/SpawnBlock")
 local StaticWall = require("../../../../../src/core/world/blocks/environment/StaticWall")
 local Vars = require("../../../../../src/core/Vars")
@@ -148,7 +149,7 @@ return {
 		water.isLiquid = true
 		water:init()
 		assert.equal(water.walkEffect, Fx.ripple, "a liquid's walk effect ripples")
-		assert.equal(water.walkSound, nil, "sounds aren't ported")
+		assert.equal(sounds.name(water.walkSound), "stepWater")
 
 		local sand = Floor.new("sand")
 		sand:init()

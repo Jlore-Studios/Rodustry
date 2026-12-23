@@ -435,8 +435,6 @@ return {
 				writeObjectiveMarker = { {} },
 				readObjectiveMarker = {},
 				readAction = {},
-				writeSound = {},
-				readSound = {},
 				writeStringByteBuffer = { "" },
 				readStringByteBuffer = {},
 				readTraceInfo = {},
