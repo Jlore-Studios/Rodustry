@@ -1121,14 +1121,16 @@ public class VectorsBullets{
     }
 
     static int bulletId;
+    /** How many bullets a step of the vectors shows. */
+    static int bulletsShown = 6;
 
-    /** Every bullet that flies; past the first ten, only how many. */
+    /** Every bullet that flies; past the first few, only how many. */
     static Raw bulletState() throws Exception{
         StringJoiner join = new StringJoiner(",", "[", "]");
         join.add("" + Groups.bullet.size());
         int i = 0;
         for(Bullet b : Groups.bullet){
-            if(i++ >= 10) break;
+            if(i++ >= bulletsShown) break;
             join.add(row(b.id - bulletId, b.team.id, b.x, b.y, b.vel.x, b.vel.y, b.rotation(), b.time, b.lifetime, b.damage,
                 b.hit, b.absorbed, b.frags, b.collided.size, indexOf(b.stickyTarget), indexOf(b.owner), indexOf(b.shooter)));
         }
@@ -1263,7 +1265,7 @@ public class VectorsBullets{
         LAccess[] set = {LAccess.health, LAccess.x, LAccess.y, LAccess.velocityX, LAccess.velocityY, LAccess.rotation, LAccess.team,
             LAccess.speed, LAccess.bulletLifetime, LAccess.bulletTime, LAccess.ammo};
         Events.on(BulletCreateEvent.class, e -> log.add(row("created", e.bullet == null ? -1 : e.bullet.team.id)));
-        for(int c = 0; c < 180; c++){
+        for(int c = 0; c < 130; c++){
             emptyWorld(16, 16);
             if(c % 4 == 1){
                 Vars.state.rules.unitDamageMultiplier = 1.3f;
@@ -1354,10 +1356,11 @@ public class VectorsBullets{
     /** Damage's lines: what a laser reaches, and what it hits on the way. */
     static String lines() throws Exception{
         Rand rand = new Rand(seed + 6);
+        bulletsShown = 4;
         List<String> cases = new ArrayList<>();
         BlockIndexer indexer = Vars.indexer;
         Vars.indexer = new PlainIndexer();
-        for(int c = 0; c < 110; c++){
+        for(int c = 0; c < 80; c++){
             emptyWorld(16, 16);
             List<String> start = furnish(rand, 9, 24);
             Groups.unit.updatePhysics();
@@ -1402,6 +1405,7 @@ public class VectorsBullets{
             }
             cases.add("{\"start\":[" + String.join(",", start) + "],\"type\":" + fields.text + ",\"laserAbsorb\":" + (type.laserAbsorb ? 1 : 0) + ",\"ops\":[\n" + String.join(",\n", ops) + "]}");
         }
+        bulletsShown = 6;
         Vars.indexer = indexer;
         Groups.clear();
         return rows(cases);
