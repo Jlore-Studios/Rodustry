@@ -488,6 +488,19 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		mount.targetRotation = unit:angleTo(mount.aimX, mount.aimY)
 	end
 
+	-- a weapon at rest: what follows would change nothing, and most weapons are
+	if
+		not mount.shoot
+		and not self.alwaysShooting
+		and lastReload == 0
+		and mount.reload == 0
+		and mount.heat == 0
+		and mount.bullet == nil
+		and mount.sound == nil
+	then
+		return
+	end
+
 	local weaponRotation = weaponRotationOf(self, unit, mount)
 	-- Angles.trnsx and trnsy of the shooting point, with one look at the angle's sine and cosine
 	local radians = f32(weaponRotation * Mathf.degreesToRadians)
