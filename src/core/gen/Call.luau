@@ -89,7 +89,12 @@ local function inputHandler(): any
 	return (require :: any)("../input/InputHandler")
 end
 
+remote("payloadDropped", inputHandler)
+remote("pickedBuildPayload", inputHandler)
+remote("pickedUnitPayload", inputHandler)
+remote("takeItems", inputHandler)
 remote("transferItemTo", inputHandler)
+remote("unitEnteredPayload", inputHandler)
 
 local function build(): any
 	return require("../world/Build")
