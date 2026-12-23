@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Rules.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: every field and method but objectives, copy and the Json reading and writing.
+-- Translated to Luau by Jlore Studios, 2026-12-10. Changes: partial: every field and method but copy and the Json reading and writing.
 
 -- Defines current rules on how the game should function. Does not store game state, just configuration.
 --
@@ -15,12 +15,12 @@
 --   - MusicContainer, PlanetParams and Sector fields are typed any until their modules are ported. All are nil here.
 --
 -- Partial (port/status.json), each missing path erroring "not yet ported":
---   - objectives (MapObjectives), a field that comes with its class.
 --   - copy (JsonIO), and TeamRules' write and read (Json's fields).
 local Attributes = require("../world/blocks/Attributes")
 local Color = require("../arc/graphics/Color")
 local Env = require("../world/meta/Env")
 local ItemStack = require("../type/ItemStack")
+local MapObjectives = require("./MapObjectives")
 local Num = require("../java/Num")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
@@ -295,6 +295,8 @@ type Fields = {
 	-- Unlocked content names. Only used in multiplayer when the campaign is enabled. A ObjectSet of
 	-- UnlockableContent.
 	researched: ObjectSet.ObjectSet,
+	-- Map objectives, run in order as each one's parents are done.
+	objectives: MapObjectives.MapObjectives,
 	-- Flags set by objectives. Used in world processors. A ObjectSet of String.
 	objectiveFlags: ObjectSet.ObjectSet,
 	-- If true, fog of war is enabled. Enemy units and buildings are hidden unless in radar view.
@@ -456,6 +458,7 @@ function Rules.new(): Rules
 			bannedUnits = ObjectSet.new(),
 			revealedBlocks = ObjectSet.new(),
 			researched = ObjectSet.new(),
+			objectives = MapObjectives.new(),
 			objectiveFlags = ObjectSet.new(),
 			fog = false,
 			staticFog = true,
@@ -503,8 +506,8 @@ end
 -- content into this ruleset.
 function Rules.retainContentFields(self: Rules, source: Rules)
 	-- these fields can't be modified in the custom rules anyway, so force-overwriting them is fine
-	self.spawns = source.spawns;
-	(self :: any).objectives = (source :: any).objectives
+	self.spawns = source.spawns
+	self.objectives = source.objectives
 	self.weather = source.weather
 
 	-- TODO: this overwrites banned blocks/units and loadouts if someone set it in custom rules when playing; there
