@@ -102,9 +102,6 @@ Seen and left, since nothing shows it: `DirectionLiquidBridge` asks `> 0.001` an
 there), `CoreBlock.drawLight` and `drawLanding` work in doubles (under the last place of a pixel), and item counts past
 2^31 don't wrap. A processor taken from the world in the tick after one of its links was lost errors here and in Java.
 
-For the `units` lane: `UnitType.researchRequirements` casts `stack.amount * researchCostMultiplier` without rounding it to
-a float first. Java's 10 * 0.7f is 7, and ours 6.99999988, so 6. No unit of the game has such a multiplier; a mod's can.
-
 ## Next
 
 `SaveVersion` and every version, `SaveIO`, `MapIO`, `SaveMeta`, `Map`, `Maps` and `game/Saves` are the `production`
