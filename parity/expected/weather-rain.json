@@ -1,7 +1,7 @@
 {"scenario": "weather-rain", "samples": [
 {"tick": 0, "weather": [], "unitList": [
-  {"type": "flare", "team": "sharded", "x": 96.0, "y": 96.0, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0},
-  {"type": "dagger", "team": "sharded", "x": 64.0, "y": 64.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0}], "fires": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+  {"type": "flare", "team": "sharded", "x": 96.0, "y": 96.0, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"},
+  {"type": "dagger", "team": "sharded", "x": 64.0, "y": 64.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "fires": [], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
 {"tick": 60, "weather": [
   {"weather": "rain", "intensity": 0.8, "opacity": 0.21375063, "life": 340.0, "effectTimer": 56.0, "windX": -0.8116909, "windY": -0.58408725},
   {"weather": "sandstorm", "intensity": 1.0, "opacity": 0.11683981, "life": 269.0, "effectTimer": 0.0, "windX": -0.055769667, "windY": 0.99844366}], "unitList": [], "fires": [], "rand": "8de30ea50ab309e5,b463e00d661948c3"},

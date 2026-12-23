@@ -1,11 +1,11 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/OverlayFloor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing or Tile.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
 
 -- A floor drawn over another: an ore, a spawn, a character.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase (rendering), and
--- canPlaceOn for a wall ore, which reads the Tile's block.
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawBase
+-- (rendering).
 local Floor = require("./Floor")
 
 local OverlayFloor = setmetatable({}, Floor)
@@ -28,12 +28,8 @@ function OverlayFloor.new(name: string): OverlayFloor
 	return self
 end
 
-function OverlayFloor.canPlaceOn(self: OverlayFloor, _tile: any, _team: any, _rotation: number): boolean
-	if not self.wallOre then
-		return true
-	end
-	-- tile.block().solid
-	return notPorted("Tile")
+function OverlayFloor.canPlaceOn(self: OverlayFloor, tile: any, _team: any, _rotation: number): boolean
+	return not self.wallOre or tile:block().solid
 end
 
 function OverlayFloor.drawBase(_self: OverlayFloor, _tile: any)
