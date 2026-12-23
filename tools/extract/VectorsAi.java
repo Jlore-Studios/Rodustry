@@ -1510,7 +1510,7 @@ public class VectorsAi{
                         units[3].stack.item = Vars.content.item(rand.random(6));
                         units[3].stack.amount = rand.random(60);
                     }
-                    call = rand.random(37);
+                    call = rand.random(4) == 0 ? 23 + rand.random(1) : rand.random(37);
                     remote(rand, call, team);
                 }catch(Throwable t){
                     throw new RuntimeException("remote " + call + " in " + caseSeed + ", tick " + tick, t);
@@ -1561,6 +1561,13 @@ public class VectorsAi{
         }
         // or a unit about as far as they can pick it up from
         if(player != null && target != null && rand.random(1) == 0) target.set(player.of.x + rand.random(90f), player.of.y);
+        // who can carry it, half the time
+        if((call == 23 || call == 24) && flag && player != null && player.of instanceof Payloadc pay){
+            pay.payloads().clear();
+            ((UnitProbe)player.of).s().pick = true;
+            if(target != null) target.elevation = 0f;
+            if(build != null && other) ((BuildProbe)build).b().payload = new UnitPayload(units[2]);
+        }
         // and orders to cancel, with stances the next command may not allow
         for(Unit u : units){
             if(!(u.controller() instanceof CommandAI ai) || rand.random(2) != 0) continue;

@@ -1922,6 +1922,16 @@ local function remote(rand: any, call: number, team: any)
 	if player ~= nil and ask.target ~= nil and rand:randomInt(1) == 0 then
 		ask.target:set(f32(player.of.x + rand:random(90)), player.of.y)
 	end
+	if (call == 23 or call == 24) and ask.flag and player ~= nil and player.of.components.PayloadComp then
+		player.of.payloads:clear()
+		player.of.pick = true
+		if ask.target ~= nil then
+			ask.target.elevation = 0
+		end
+		if build ~= nil and ask.other then
+			build.payloadNow = UnitPayload.new(units[3])
+		end
+	end
 	for _, u in units do
 		local ai = u.controller
 		if not CommandAI.instanceOf(ai) or rand:randomInt(2) ~= 0 then
@@ -2182,7 +2192,7 @@ local function runRemotes(case: any, ticks: number, dock: any): string?
 				units[4].stack.item = Vars.content:item(rand:randomInt(6))
 				units[4].stack.amount = rand:randomInt(60)
 			end
-			local call = rand:randomInt(37)
+			local call = if rand:randomInt(4) == 0 then 23 + rand:randomInt(1) else rand:randomInt(37)
 			remote(rand, call, team)
 			logState(dock)
 			if log.bad ~= nil then
