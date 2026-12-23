@@ -25,6 +25,7 @@ local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
 local Space = require("../../roblox/shared/Space")
 local Team = require("../../src/core/game/Team") :: any
+local Threads = require("../../src/core/arc/util/Threads") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Version = require("../../src/core/core/Version") :: any
 
@@ -249,6 +250,7 @@ local tests = {
 
 		assert.equal(shown.hidden.PlayerList, true)
 		assert.equal(shown.hidden.Chat, nil)
+		assert.equal(shown.player.world.services.GuiService.TouchControlsEnabled, false)
 		for _, text in { "Play", "Settings", "Rodustry", "Rodustrybuild160.8" } do
 			assert.truthy(shown.reads(text), text)
 		end
@@ -381,6 +383,21 @@ local tests = {
 		shown.frame(5)
 		assert.truthy(shown.reads(">1+1"))
 		assert.truthy(shown.reads("Rodustrycan'trunJavaScript."))
+	end),
+
+	["the settings rest after each one that is made"] = clients.playing(false, function(shown: clients.Shown)
+		shown.load()
+		local rests = 0
+		Threads.setRest(function()
+			rests += 1
+		end)
+		local made: any = (require :: any)("../../src/core/ui/dialogs/SettingsMenuDialog").new()
+		local count = 0
+		for _, page in { made.game, made.graphics, made.sound, made.dev } do
+			count += page:getSettings().size
+		end
+		assert.truthy(count > 40, tostring(count))
+		assert.equal(rests, count)
 	end),
 
 	["a phone has the menus, and fingers play"] = clients.playing(true, function(shown: clients.Shown)

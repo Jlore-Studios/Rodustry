@@ -20,6 +20,12 @@ local Core = require("../../src/core/arc/Core") :: any
 local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
 local PlanetRenderer = require("../../src/core/graphics/g3d/PlanetRenderer") :: any
 local Planets = require("../../src/core/content/Planets") :: any
+local Appearance = require("../../src/net/Appearance")
+local Fonts = require("../../src/core/ui/Fonts") :: any
+local gamefonts = require("../gamefonts")
+local Groups = require("../../src/core/gen/Groups") :: any
+local NetClient = require("../../src/core/core/NetClient") :: any
+local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 local WIDTH, HEIGHT = 1280, 720
@@ -412,6 +418,85 @@ local tests = {
 			assert.truthy(#sprites:GetChildren() > 100)
 			-- Its sprites, and the floor's two folders.
 			assert.equal(#folder:GetChildren(), 3)
+		end)
+	end,
+
+	["the stage hears what the server says that things look like, and shows a skin's images and a name's color"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local function image(id: number): any
+				return { image = `rbxassetid://{id}`, width = 32, height = 32 }
+			end
+			stage.assets:add({ dagger = image(1), ["dagger@gold"] = image(2), ["titanium-wall"] = image(3) })
+			stage.assets:add({ ["titanium-wall@gold"] = image(4) })
+			stage.assets:addNames({ royal = roblox.Color3.fromRGB(255, 128, 0) })
+			local renderer, before, outline = Vars.renderer, Vars.netClient, Fonts.outline
+			renderer.update = function()
+				busyworld.look(56 * 8, 30 * 8, 4)
+				renderer:draw()
+			end
+			Fonts.outline = gamefonts.font("outline", gamefonts.world())
+			-- How many parts show each image.
+			local function count(): { [string]: number }
+				stage:game()
+				local out = {}
+				for _, part in folder:FindFirstChild("Sprites"):GetChildren() do
+					local decal = part:FindFirstChildOfClass("Decal")
+					local gui = part:FindFirstChildOfClass("SurfaceGui")
+					local label = if gui ~= nil then gui:FindFirstChildOfClass("ImageLabel") else nil
+					local shows = if decal ~= nil then decal.Texture elseif label ~= nil then label.Image else ""
+					if shows ~= "" and part.CFrame.Y > 0 then
+						out[shows] = (out[shows] or 0) + 1
+					end
+				end
+				return out
+			end
+			local ok, why = pcall(function()
+				Vars.netClient = NetClient.new()
+				local unit
+				for _, other in Groups.unit do
+					unit = if other.type.name == "dagger" and other.team == Team.sharded then other else unit
+				end
+				unit:set(52 * 8, 30 * 8)
+				local plain = count()
+				local daggers, walls = plain["rbxassetid://1"], plain["rbxassetid://3"]
+				assert.truthy(daggers >= 1 and walls > 10)
+				assert.equal(plain["rbxassetid://2"], nil)
+				NetClient.clientPacketReliable(Appearance.TYPE, `U {unit.id}\tgold\t\nB 60 30\tgold\t`)
+				local dressed = count()
+				assert.equal(dressed["rbxassetid://2"], 1)
+				assert.equal(dressed["rbxassetid://4"], 1)
+				assert.equal(dressed["rbxassetid://1"] or 0, daggers - 1)
+				assert.equal(dressed["rbxassetid://3"], walls - 1)
+				-- Its image is cut where the sprite's own is.
+				local options, region = stage.view.sprites.options, Core.atlas:find("dagger")
+				local gold = options.skinned(region.texture, "gold")
+				assert.equal(gold.name, "dagger@gold")
+				assert.equal(options.skinned(region.texture, "gold"), gold)
+				assert.truthy(region.v > 0)
+				assert.equal({ options.cropped(gold) }, { region.u, region.v, region.u2, region.v2 })
+				-- A skin that has no image here.
+				NetClient.clientPacketReliable(Appearance.TYPE, `U {unit.id}\tnone\t\nB 60 30\t\t`)
+				assert.equal(count(), plain)
+				-- It comes with a pack.
+				stage.assets:add({ ["dagger@none"] = image(5) })
+				assert.equal(count()["rbxassetid://5"], 1)
+				-- Another client is heard too.
+				Vars.netClient = NetClient.new()
+				count()
+				NetClient.clientPacketReliable(Appearance.TYPE, `U {unit.id}\tgold\t`)
+				assert.equal(count()["rbxassetid://2"], 1)
+				assert.equal(options.nameColor("royal"), 0x0080ff)
+				assert.equal(options.nameColor("none"), nil)
+			end)
+			Vars.netClient, Fonts.outline = before, outline
+			if not ok then
+				error(why, 0)
+			end
 		end)
 	end,
 

@@ -356,6 +356,8 @@ See [LANES.md](../LANES.md).
     a point, and upstream's phones have 1.5 units to a point, so a dialog was half again too large: a custom game's Play
     button was below the screen. `HostGraphics.phoneScale` is 2/3, or less where Roblox's top bar leaves under 500 units
     of height, but at least 1/2. `Interface` multiplies the UI Scaling setting by it, so 100% is what fits.
+  - The coordinator ran it in Studio at 874 by 402 with touch: the menu, Settings, the map list, a map's dialog, Join Game
+    and the game fit and read well, with no errors and 4.3 ms a frame. `getSafeInsets` gives a top of 58 there.
   - A small icon in a text has its font's shadow (`Letters.down`, `ScreenSprite.shade`), and one in the outlined font its
     border: the icon again on eight sides (`ScreenSprite.rim`).
   - The play tool's phone is 844 by 390 points with Roblox's top bar of 58, and its touches are from below the bar, as
@@ -370,6 +372,16 @@ See [LANES.md](../LANES.md).
   - Played, with pictures: Erekir's The Onset, Customize Rules, and on a phone the menu, Join Game, Settings, a custom
     game, the tech tree, landing on Ground Zero, a new map in the editor and its menu, and the map's
     assets. Developer Options too: hitboxes, the metrics and the console.
+- Slice 25, `lane/ui-26-frames` (on slice 24): the longest frames.
+  - `longest()` in a script of the play tool says how long the longest frames took. A frame that waits (`Breaks`) counts
+    as several. In Lune: the start 205 ms where it was 320, all of them behind the loading screen; opening the campaign
+    100, once; landing on Ground Zero 120, behind the loading screen; a game on the way 5.
+  - The settings took 270 ms in one frame, since upstream makes a page again for each setting it adds. They rest after each
+    now, and `UI.init` and `MapEditorDialog` between their dialogs.
+  - What is left at the start is modules as they load, up to 170 ms for the editor's. A `require` can't rest. Lune compiles
+    them then and Roblox has them compiled, so there it should be less: look in Studio.
+  - Played on a phone against the server: joining, choosing a block, tapping a tile and the checkmark, and it is built.
+  - `run.sh` could take the last server's "ready" for this one's, and its client found no server.
 
 ## Trying it in Studio
 
@@ -395,10 +407,8 @@ list what only Studio can show.
 
 ## Next
 
-The coordinator shared the menus out. This lane still has:
-
-1. The longest frames of a start and of a dialog's first opening: 0.4 s in Lune, mostly modules as they load.
-2. Whatever the first look in Studio shows, and how long the longest frame of a start is there now.
+The coordinator shared the menus out. This lane has nothing left to port. It waits for what the first look
+in Studio shows, and how long the longest frame of a start is there.
 
 `arc` has the general dialogs, `units` the HUD, hints, placement, block config, block inventory, plan config and minimap
 fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their own. A dialog or a fragment is proven as
@@ -420,7 +430,8 @@ fragments, `defense` the editor's dialogs, and `systems`, `game` and `mod` their
   empty.
 - That `LEVEL_HEIGHT` keeps clear parts in order under a camera 1 degree wide.
 - That a character stands in the middle of its TextLabel's line, and `Faces.LETTERS`: how a Roblox font's line divides.
-- What `GetGuiInset` gives on a phone with a notch, and whether a phone's texts are large enough (`phoneScale`).
+- What `GetGuiInset` gives on a phone with a notch, and how a phone in the hand reads (`phoneScale`): Studio's own
+  phone was fine.
 - That a touch's `InputObject.Position` is from below the top bar while `GetMouseLocation` is from the window's top.
 - That Backspace and pasted text change the hidden TextBox as `Typing` expects, and that a phone's keyboard comes up for
   `TextPrompt`.

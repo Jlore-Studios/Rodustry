@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- Core.app on Roblox: it runs its listeners, a frame at a time, in the order upstream's desktop does (SdlApplication).
 --
---   local app = HostApplication.new(playerGui, camera, assets, files)   takes Core's fields over
+--   local app = HostApplication.new(playerGui, assets, files)   takes Core's fields over
 --   app:addListener(...)
 --   app:init()
 --   app:frame(seconds)                                           a frame, which raises what goes wrong in it
@@ -48,12 +48,7 @@ HostApplication.MOST_FAILURES = 300
 export type HostApplication = any
 
 -- files are the player's from their last visit, none without them. What sounds there are, they say too (SoundPack).
-function HostApplication.new(
-	parent: Instance,
-	camera: Camera,
-	assets: Assets.Assets,
-	files: HostFiles.HostFiles?
-): HostApplication
+function HostApplication.new(parent: Instance, assets: Assets.Assets, files: HostFiles.HostFiles?): HostApplication
 	local fingers = UserInputService.TouchEnabled
 		and not UserInputService.MouseEnabled
 		and not UserInputService.KeyboardEnabled
@@ -62,8 +57,6 @@ function HostApplication.new(
 		listeners = Seq.new(),
 		runnables = TaskQueue.new(),
 		kind = if fingers then kinds.android else kinds.desktop,
-		width = 0,
-		height = 0,
 		-- What the game copied, and whether that is newer than what the player may have copied in another window.
 		clipboard = nil,
 		clipboardNewer = false,
@@ -92,7 +85,7 @@ function HostApplication.new(
 	end)
 	self.sounds:install()
 	Core.audio = Audio.new()
-	self.graphics = HostGraphics.new(camera, assets)
+	self.graphics = HostGraphics.new(assets)
 	Core.graphics = self.graphics
 	local input = HostInput.new(parent)
 	input.prompt = TextPrompt.new(parent)
@@ -116,7 +109,6 @@ end
 
 -- Starts the listeners, and hears the player from here on.
 function HostApplication.init(self: HostApplication)
-	self.width, self.height = self.graphics:getWidth(), self.graphics:getHeight()
 	listen(self, "init")
 	self.input:connect()
 	table.insert(
@@ -157,11 +149,8 @@ end
 -- One frame, so many seconds after the last.
 function HostApplication.frame(self: HostApplication, seconds: number)
 	local graphics, input = self.graphics, self.input
-	graphics:tick(seconds)
-	local width, height = graphics:getWidth(), graphics:getHeight()
-	if width ~= self.width or height ~= self.height then
-		self.width, self.height = width, height
-		listen(self, "resize", width, height)
+	if graphics:tick(seconds) then
+		listen(self, "resize", graphics:getWidth(), graphics:getHeight())
 	end
 	input:process()
 	self:defaultUpdate()
