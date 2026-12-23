@@ -257,8 +257,10 @@ local function tree(names: any, e: any, want: any, where: string)
 	if Obj.instanceOf(e, Collapser) then
 		assert.equal(e:isCollapsed(), want.collapsed, `{where}: collapsed`)
 	end
+	local tooltips = 0
 	for _, listener in e:getListeners() do
 		if Obj.instanceOf(listener, Tooltip) then
+			tooltips += 1
 			local shown = listener:getContainer()
 			shown:pack()
 			shown:act(0)
@@ -267,6 +269,7 @@ local function tree(names: any, e: any, want: any, where: string)
 			count = before
 		end
 	end
+	assert.equal(tooltips > 0, want.tooltip ~= nil, `{where}: a tooltip`)
 	if want.children ~= nil then
 		local children = e:getChildren()
 		assert.equal(children.size, #want.children, `{where}: children`)
