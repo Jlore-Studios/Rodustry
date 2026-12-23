@@ -1,19 +1,16 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawLiquidRegion.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; load errors at the atlas past its hasLiquids check.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the two constructors are one.
 
--- The held liquid showing through one region, by amount. DrawBlock's header covers what is partial: the
--- hasLiquids guard in load is live (its fault message in the port's words), the atlas find after it is not.
+-- The held liquid showing through one region, by amount.
+local Core = require("../../arc/Core")
 local DrawBlock = require("./DrawBlock")
+local Drawf = require("../../graphics/Drawf")
 
 local DrawLiquidRegion = setmetatable({}, DrawBlock)
 DrawLiquidRegion.__index = DrawLiquidRegion
 
 export type DrawLiquidRegion = any
-
-local function notPorted(what: string): never
-	error(`DrawLiquidRegion: not yet ported ({what})`, 3)
-end
 
 function DrawLiquidRegion.construct(self: DrawLiquidRegion, drawLiquid: any?)
 	DrawBlock.construct(self)
@@ -35,15 +32,26 @@ function DrawLiquidRegion.new(drawLiquid: any?): DrawLiquidRegion
 end
 
 function DrawLiquidRegion.draw(self: DrawLiquidRegion, build: any)
-	local _drawn = if self.drawLiquid ~= nil then self.drawLiquid else build.liquids:current()
-	return notPorted("rendering")
+	local drawn = if self.drawLiquid ~= nil then self.drawLiquid else build.liquids:current()
+	Drawf.liquid(
+		self.liquid,
+		build.x,
+		build.y,
+		build.liquids:get(drawn) / build.block.liquidCapacity * self.alpha,
+		drawn.color
+	)
 end
 
-function DrawLiquidRegion.load(_self: DrawLiquidRegion, block: any)
+function DrawLiquidRegion.load(self: DrawLiquidRegion, block: any)
 	if not block.hasLiquids then
-		error(`RuntimeException: Block '{block}' has a DrawLiquidRegion, but hasLiquids is false!`, 2)
+		error(
+			"RuntimeException: Block '"
+				.. tostring(block.name)
+				.. "' has a DrawLiquidRegion, but hasLiquids is false! Make sure it is true.",
+			2
+		)
 	end
-	return notPorted("Core.atlas")
+	self.liquid = Core.atlas:find(block.name .. self.suffix)
 end
 
 -- Whether x is a DrawLiquidRegion: its class, or a superclass of its class, is DrawLiquidRegion.

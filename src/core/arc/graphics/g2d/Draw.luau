@@ -131,9 +131,9 @@ function Draw.z(z: number?): number
 	if z == nil then
 		return actualZ
 	end
-	actualZ = z
-	Core.batch:z(if zTransformer == nil then z else zTransformer(z))
-	return z
+	actualZ = f32(z)
+	Core.batch:z(if zTransformer == nil then actualZ else f32(zTransformer(actualZ)))
+	return actualZ
 end
 
 function Draw.getColorAlpha(): number

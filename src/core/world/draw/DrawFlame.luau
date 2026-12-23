@@ -1,12 +1,18 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/draw/DrawFlame.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-21. Changes: partial: the data; load errors at the atlas past emitLight.
+-- Translated to Luau by Jlore Studios, 2026-12-21. Changes: the two constructors are one.
 
--- A pulsing flame over the block's top region, with its light. DrawBlock's header covers what is partial:
--- load sets emitLight, then errors on Core.atlas before lightClipSize grows, as Java's order leaves it.
+-- A pulsing flame over the block's top region, with its light.
 local Color = require("../../arc/graphics/Color")
+local Core = require("../../arc/Core")
+local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawBlock = require("./DrawBlock")
+local Drawf = require("../../graphics/Drawf")
+local Fill = require("../../arc/graphics/g2d/Fill")
+local Layer = require("../../graphics/Layer")
+local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Time = require("../../arc/util/Time")
 
 local f32 = Num.f32
 
@@ -14,10 +20,6 @@ local DrawFlame = setmetatable({}, DrawBlock)
 DrawFlame.__index = DrawFlame
 
 export type DrawFlame = any
-
-local function notPorted(what: string): never
-	error(`DrawFlame: not yet ported ({what})`, 3)
-end
 
 function DrawFlame.construct(self: DrawFlame, flameColor: any?)
 	DrawBlock.construct(self)
@@ -46,17 +48,45 @@ function DrawFlame.new(flameColor: any?): DrawFlame
 	return self
 end
 
-function DrawFlame.load(_self: DrawFlame, block: any)
+function DrawFlame.load(self: DrawFlame, block: any)
 	block.emitLight = true
-	return notPorted("Core.atlas")
+	self.top = Core.atlas:find(block.name .. "-top")
+	block.lightClipSize = Num.max(block.lightClipSize, (self.lightRadius + self.lightSinMag) * 2 * block.size)
 end
 
-function DrawFlame.draw(_self: DrawFlame, _build: any)
-	return notPorted("rendering")
+function DrawFlame.draw(self: DrawFlame, build: any)
+	if build:warmup() > 0 and self.flameColor.a > f32(0.001) then
+		local g = 0.3
+		local r = 0.06
+		local cr = Mathf.random(0.1)
+		Draw.z(Layer.block + 0.01)
+		Draw.alpha(build:warmup())
+		Draw.rect(self.top, build.x, build.y)
+		Draw.alpha(((1 - g) + Mathf.absin(Time.time, 8, g) + Mathf.random(r) - r) * build:warmup())
+		Draw.tint(self.flameColor)
+		Fill.circle(
+			build.x + self.flameX,
+			build.y + self.flameY,
+			self.flameRadius + Mathf.absin(Time.time, self.flameRadiusScl, self.flameRadiusMag) + cr
+		)
+		Draw.color(1, 1, 1, build:warmup())
+		Fill.circle(
+			build.x + self.flameX,
+			build.y + self.flameY,
+			self.flameRadiusIn + Mathf.absin(Time.time, self.flameRadiusScl, self.flameRadiusInMag) + cr
+		)
+		Draw.color()
+	end
 end
 
-function DrawFlame.drawLight(_self: DrawFlame, _build: any)
-	return notPorted("rendering")
+function DrawFlame.drawLight(self: DrawFlame, build: any)
+	Drawf.light(
+		build.x + self.flameX,
+		build.y + self.flameY,
+		(self.lightRadius + Mathf.absin(self.lightSinScl, self.lightSinMag)) * build:warmup() * build.block.size,
+		self.flameColor,
+		self.lightAlpha
+	)
 end
 
 -- Whether x is a DrawFlame: its class, or a superclass of its class, is DrawFlame.
