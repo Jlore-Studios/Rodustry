@@ -1,0 +1,18 @@
+{
+  "about": "A thorium reactor that is cooled, then is not, and explodes beside walls and a container.",
+  "pending": "the world's tiles and buildings (world), power (power), consumers (liquids), damage and fires (bullets)",
+  "map": {"width": 24, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "thorium-reactor", "x": 12, "y": 12, "items": {"thorium": 28}, "liquids": {"cryofluid": 6}},
+    {"block": "copper-wall-large", "x": 15, "y": 12},
+    {"block": "titanium-wall", "x": 8, "y": 12, "y2": 14},
+    {"block": "container", "x": 12, "y": 8, "items": {"coal": 30}}
+  ],
+  "ticks": 600,
+  "sample": 40,
+  "metrics": ["builds", "fires", "rand"],
+  "probe": {
+    "thorium-reactor": ["productionEfficiency", "generateTime", "heat", "heatLastFrame", "heatProgress"]
+  }
+}

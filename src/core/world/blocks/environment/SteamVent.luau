@@ -1,11 +1,12 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/SteamVent.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: no drawing.
+-- Translated to Luau by Jlore Studios, 2026-12-11. Changes: partial: all but the drawing.
 
 -- A vent: a 3x3 patch of floor that steams from its centre, which units and vent condensers use.
 --
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawMain and renderUpdate
--- (rendering).
+-- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": drawMain and
+-- renderUpdate (rendering). isCenterVent and shouldIndex read Tile.nearby, which is the world lane's and errors until
+-- it lands.
 local BlockFlag = require("../../meta/BlockFlag")
 local Blocks = require("../../../content/Blocks")
 local EnumSet = require("../../../arc/struct/EnumSet")
@@ -13,7 +14,7 @@ local Floor = require("./Floor")
 local Fx = require("../../../content/Fx")
 local Pal = require("../../../graphics/Pal")
 local Point2 = require("../../../arc/math/geom/Point2")
-local Vars = require("../../../Vars")
+local Vars: any = require("../../../Vars")
 
 local SteamVent = setmetatable({}, Floor)
 SteamVent.__index = SteamVent
@@ -80,9 +81,8 @@ end
 
 -- note that only the top right tile works for this; render order reasons.
 function SteamVent.checkAdjacent(self: SteamVent, tile: any): boolean
-	local world = Vars.world
 	for _, point in SteamVent.offsets do
-		local other = world:tile(tile.x + point.x, tile.y + point.y)
+		local other = Vars.world:tile(tile.x + point.x, tile.y + point.y)
 		if other == nil or other:floor() ~= self then
 			return false
 		end

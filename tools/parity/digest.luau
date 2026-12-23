@@ -1,0 +1,392 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What a digest holds, read from the port: the Luau half of ParityRun.java's digest region, metric by metric and
+-- record by record in the same form. Pure.
+--
+-- A value has the form json() gives it in ParityRun: content, a team and an enum constant by name (a bullet type by
+-- id), a building as "block@x,y", a tile as "x,y", a unit by its type's name, a point or a position as its two
+-- numbers, any collection or Java array as a list, null as digest.NULL, and any other object as {class = ...}, which
+-- only says there is one.
+local ItemStack = require("../../src/core/type/ItemStack")
+local Long = require("../../src/core/java/Long")
+local Mathf = require("../../src/core/arc/math/Mathf")
+local Point2 = require("../../src/core/arc/math/geom/Point2")
+local Team = require("../../src/core/game/Team")
+local Tile = require("../../src/core/world/Tile")
+local Time = require("../../src/core/arc/util/Time")
+local Vars = require("../../src/core/Vars")
+local ContentType = require("../../src/core/ctype/ContentType")
+
+local digest = {}
+
+-- Java's null, in a digest: tools/json decodes null to it, so a list keeps its length.
+digest.NULL = table.freeze(setmetatable({}, {
+	__tostring = function()
+		return "null"
+	end,
+}))
+local NULL = digest.NULL
+
+export type Probes = { [string]: { string } }
+
+local function at(tile: any): string
+	return `{tile.x},{tile.y}`
+end
+
+local plain: (v: any) -> any
+
+local function list(values: { any }, size: number): { any }
+	local out = table.create(size)
+	for i = 1, size do
+		out[i] = plain(values[i])
+	end
+	return out
+end
+
+local function hasMethod(v: any, name: string): boolean
+	return type(v[name]) == "function"
+end
+
+function plain(v: any): any
+	if v == nil then
+		return NULL
+	elseif type(v) == "number" then
+		-- Not numbers in JSON.
+		if v ~= v then
+			return "NaN"
+		elseif v == math.huge then
+			return "Infinity"
+		elseif v == -math.huge then
+			return "-Infinity"
+		end
+		return v
+	elseif type(v) == "buffer" then
+		error("a buffer: probe a method that reads it instead", 0)
+	elseif type(v) ~= "table" then
+		return v
+	end
+	local class = getmetatable(v)
+	if class == nil then
+		if table.isfrozen(v) and type(v.name) == "string" and type(v.ordinal) == "number" then
+			return v.name
+		end
+		-- A Java array: its nulls are holes, and compare takes a missing element for null.
+		local size = 0
+		for key in v do
+			if type(key) ~= "number" then
+				return { class = "table" }
+			end
+			size = math.max(size, key)
+		end
+		return list(v, size)
+	elseif class == Team then
+		return v.name
+	elseif class == Tile then
+		return at(v)
+	elseif class == Point2 then
+		return { v.x, v.y }
+	elseif class == ItemStack then
+		return { plain(v.item), v.amount }
+	elseif hasMethod(v, "getContentType") then
+		return if v:getContentType() == ContentType.bullet then v.id else v.name
+	elseif v.block ~= nil and v.tile ~= nil and v.proximity ~= nil then
+		return `{v.block.name}@{at(v.tile)}`
+	elseif v.type ~= nil and hasMethod(v, "isPlayer") then
+		return v.type.name
+	elseif type(v.items) == "table" and type(v.size) == "number" then
+		return list(v.items, v.size)
+	elseif hasMethod(v, "getX") and hasMethod(v, "getY") then
+		return { plain(v:getX()), plain(v:getY()) }
+	end
+	return { class = "table" }
+end
+digest.plain = plain
+
+-- The AI classes a unit can be driven by, by class. One that isn't ported yet can't be driving a unit.
+local aiNames: { [any]: string }? = nil
+digest.AI_TYPES = {
+	"AssemblerAI",
+	"BoostAI",
+	"BuilderAI",
+	"CargoAI",
+	"CommandAI",
+	"DefenderAI",
+	"FlyingAI",
+	"FlyingFollowAI",
+	"GroundAI",
+	"HugAI",
+	"LogicAI",
+	"MinerAI",
+	"MissileAI",
+	"NoAI",
+	"PrebuildAI",
+	"RepairAI",
+	"SuicideAI",
+}
+
+local function aiName(controller: any): string
+	local known: { [any]: string } = aiNames or {}
+	if aiNames == nil then
+		for _, name in digest.AI_TYPES do
+			local ok, class = pcall(require :: any, `../../src/core/ai/types/{name}`)
+			if ok then
+				known[class] = name
+			end
+		end
+		aiNames = known
+	end
+	return known[getmetatable(controller)] or error("a unit with a controller tools/parity/digest.luau can't name", 0)
+end
+
+-- The class that drives a unit, and the one a command gave it: "CommandAI/MinerAI".
+local function ai(unit: any): string
+	local controller = unit:controller()
+	local name = aiName(controller)
+	if name == "CommandAI" and controller.commandController ~= nil then
+		name ..= "/" .. aiName(controller.commandController)
+	end
+	return name
+end
+
+-- One part of a probe's path on `value`: "name" a field, "name()" a method. The port's own names for the two where a
+-- Luau table can't hold both (CLAUDE.md, rule 3) are tried after upstream's.
+local function step(value: any, part: string): any
+	local name = string.match(part, "^(.+)%(%)$")
+	if name then
+		local capital = string.upper(string.sub(name, 1, 1)) .. string.sub(name, 2)
+		for _, candidate in { name, "get" .. capital, "is" .. capital } do
+			if type(value[candidate]) == "function" then
+				return value[candidate](value)
+			end
+		end
+		error(`no method {name}() in the port`, 0)
+	end
+	local field = value[part]
+	if field == nil or type(field) == "function" then
+		field = value[part .. "Field"]
+	end
+	return field
+end
+
+local function probe(record: { [string]: any }, probes: Probes, key: string, target: any)
+	for _, path in probes[key] or {} do
+		local value = target
+		for _, part in string.split(path, ".") do
+			if value == nil then
+				break
+			end
+			local ok, result = pcall(step, value, part)
+			if not ok then
+				error(`probe {path} of {key}: {result}`, 0)
+			end
+			value = result
+		end
+		record[path] = plain(value)
+	end
+end
+
+local function items(build: any): { [string]: number }
+	local out = {}
+	build.items:each(function(item: any, amount: number)
+		if amount ~= 0 then
+			out[item.name] = amount
+		end
+	end)
+	return out
+end
+
+-- The entity groups, which the entities lane ports (docs/ENTITY_COMPONENTS.md).
+local function groups(): any
+	local ok, Groups = pcall(function()
+		return (require :: any)("../../src/core/gen/Groups")
+	end)
+	if not ok then
+		error("the entity groups are not ported yet", 0)
+	end
+	return Groups
+end
+
+local function each(group: any, visit: (any) -> ())
+	for i = 0, group:size() - 1 do
+		visit(group:index(i))
+	end
+end
+
+-- Every entity that fits, in the order of the group of all of them, as `record` makes it.
+local function entities(fits: (any) -> boolean, record: (any) -> { [string]: any }): { any }
+	local out = {}
+	each(groups().all, function(e)
+		if fits(e) then
+			table.insert(out, record(e))
+		end
+	end)
+	return out
+end
+
+type Metric = (probes: Probes) -> any
+
+-- ParityRun.METRICS, name for name.
+digest.METRICS = {
+	wave = function()
+		return Vars.state.wave
+	end,
+	wavetime = function()
+		return Vars.state.wavetime
+	end,
+	enemies = function()
+		return Vars.state.enemies
+	end,
+	updateId = function()
+		return Vars.state.updateId
+	end,
+	gameOver = function()
+		return Vars.state.gameOver
+	end,
+	time = function()
+		return Time.time
+	end,
+	units = function()
+		return groups().unit:size()
+	end,
+	buildings = function()
+		return groups().build:size()
+	end,
+	bullets = function()
+		return groups().bullet:size()
+	end,
+	rand = function()
+		return `{Long.toHex(Mathf.rand:getState(0))},{Long.toHex(Mathf.rand:getState(1))}`
+	end,
+	cores = function()
+		local out = {}
+		for _, data in Vars.state.teams:getActive() do
+			if data:hasCore() then
+				out[data.team.name] = items(data:core())
+			end
+		end
+		return out
+	end,
+	builds = function(probes)
+		local builds = {}
+		-- From the tiles, row by row: Groups.build leaves out the blocks that don't update (a wall, a sorter).
+		for _, tile in Vars.world.tiles do
+			if tile.build ~= nil and tile.build.tile == tile then
+				table.insert(builds, tile.build)
+			end
+		end
+		local out = {}
+		for _, build in builds do
+			local r: { [string]: any } = {
+				at = at(build.tile),
+				block = build.block.name,
+				team = build.team.name,
+				rotation = build.rotation,
+				health = plain(build.health),
+				efficiency = plain(build.efficiency),
+			}
+			if build.items ~= nil then
+				r.items = items(build)
+			end
+			if build.liquids ~= nil then
+				local liquids = {}
+				for _, liquid in Vars.content:liquids() do
+					if build.liquids:get(liquid) ~= 0 then
+						liquids[liquid.name] = plain(build.liquids:get(liquid))
+					end
+				end
+				r.liquids = liquids
+			end
+			if build.power ~= nil then
+				r.power = plain(build.power.status)
+			end
+			probe(r, probes, build.block.name, build)
+			table.insert(out, r)
+		end
+		return out
+	end,
+	unitList = function(probes)
+		local out = {}
+		each(groups().unit, function(unit)
+			local r: { [string]: any } = {
+				type = unit.type.name,
+				team = unit.team.name,
+				x = plain(unit.x),
+				y = plain(unit.y),
+				rotation = plain(unit.rotation),
+				health = plain(unit.health),
+				shield = plain(unit.shield),
+				elevation = plain(unit.elevation),
+				ai = ai(unit),
+			}
+			if unit.stack.amount > 0 then
+				r.stack = { [unit.stack.item.name] = unit.stack.amount }
+			end
+			probe(r, probes, unit.type.name, unit)
+			table.insert(out, r)
+		end)
+		return out
+	end,
+	bulletList = function(probes)
+		local out = {}
+		each(groups().bullet, function(bullet)
+			local r: { [string]: any } = {
+				type = bullet.type.id,
+				team = bullet.team.name,
+				x = plain(bullet.x),
+				y = plain(bullet.y),
+				rotation = plain(step(bullet, "rotation()")),
+				time = plain(bullet.time),
+				damage = plain(bullet.damage),
+			}
+			probe(r, probes, "bullet", bullet)
+			table.insert(out, r)
+		end)
+		return out
+	end,
+	fires = function(probes)
+		local Fire = (require :: any)("../../src/core/entities/Fire")
+		return entities(function(e)
+			return getmetatable(e) == Fire
+		end, function(fire)
+			local r = { at = at(fire.tile), time = plain(fire.time), lifetime = plain(fire.lifetime) }
+			probe(r, probes, "fire", fire)
+			return r
+		end)
+	end,
+	puddles = function(probes)
+		local Puddle = (require :: any)("../../src/core/entities/Puddle")
+		return entities(function(e)
+			return getmetatable(e) == Puddle
+		end, function(puddle)
+			local r = { at = at(puddle.tile), liquid = puddle.liquid.name, amount = plain(puddle.amount) }
+			probe(r, probes, "puddle", puddle)
+			return r
+		end)
+	end,
+	weather = function()
+		local out = {}
+		each(groups().weather, function(w)
+			table.insert(out, {
+				weather = w.weather.name,
+				intensity = plain(w.intensity),
+				opacity = plain(w.opacity),
+				life = plain(w.life),
+				effectTimer = plain(w.effectTimer),
+				windX = plain(w.windVector.x),
+				windY = plain(w.windVector.y),
+			})
+		end)
+		return out
+	end,
+	blocks = function()
+		local out = {}
+		for _, tile in Vars.world.tiles do
+			if tile.build == nil and tile:block().name ~= "air" then
+				out[at(tile)] = tile:block().name
+			end
+		end
+		return out
+	end,
+} :: { [string]: Metric }
+
+return digest

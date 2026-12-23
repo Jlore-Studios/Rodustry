@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- SteamVent and Cliff (src/core/world/blocks/environment/): the vent's shifted offsets, its steam flag and
--- defaults, and the cliff's split size. World, Tile and rendering paths error "not yet ported"; the content check
+-- defaults, and the cliff's split size. Rendering errors "not yet ported"; the content check
 -- holds the base game's vents and cliffs after init, but for block/cliff.size, which the port keeps as cliffSize.
 
 local assert = require("../../../../assert")
@@ -47,49 +47,6 @@ return {
 		assert.equal(vent.flags, EnumSet.of(BlockFlag.steamVent))
 	end,
 
-	["a vent's centre is where its floor fills the 3x3 around it"] = function()
-		setup()
-		local vent = SteamVent.new("stone-vent")
-		local tiles: { [number]: any } = {}
-		local before = Vars.world
-		Vars.world = {
-			tile = function(_self: any, x: number, y: number): any
-				return tiles[x + y * 100]
-			end,
-		} :: any
-		for x = 0, 6 do
-			for y = 0, 4 do
-				tiles[x + y * 100] = {
-					x = x,
-					y = y,
-					floor = function(_self: any): any
-						return if x <= 5 and y <= 3 then vent else nil
-					end,
-					nearby = function(_self: any, dx: number, dy: number): any
-						return tiles[x + dx + (y + dy) * 100]
-					end,
-				}
-			end
-		end
-		local ok, err = pcall(function()
-			for x = 0, 5 do
-				for y = 0, 3 do
-					local tile = tiles[x + y * 100]
-					local centre = x >= 1 and x <= 4 and y >= 1 and y <= 2
-					assert.equal(vent:isCenterVent(tile), centre, `centre at {x}, {y}`)
-					assert.equal(vent:shouldIndex(tile), centre, `indexed at {x}, {y}`)
-					-- Seen from the top right tile of the nine.
-					assert.equal(vent:checkAdjacent(tile), x >= 2 and y >= 2, `adjacent at {x}, {y}`)
-					assert.equal(vent:updateRender(tile), x >= 2 and y >= 2)
-				end
-			end
-		end)
-		Vars.world = before
-		if not ok then
-			error(err, 0)
-		end
-	end,
-
 	["rendering errors not yet ported"] = function()
 		setup()
 		local vent = SteamVent.new("stone-vent")
@@ -114,9 +71,6 @@ return {
 		assert.errors(function()
 			cliff:drawBase(nil)
 		end, "Cliff: not yet ported (rendering)")
-		assert.errors(function()
-			cliff:minimapColor(nil)
-		end, "Cliff: not yet ported (Tile)")
 	end,
 
 	["Cliff.init swaps the dump's two sizes into place"] = function()

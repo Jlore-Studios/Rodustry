@@ -300,7 +300,7 @@ function WaveSpawner.countFlyerSpawns(self: WaveSpawner): number
 end
 
 function WaveSpawner.isSpawning(self: WaveSpawner): boolean
-	return self.spawning and not (Vars.net ~= nil and Vars.net:client())
+	return self.spawning and not Vars.net:client()
 end
 
 function WaveSpawner.reset(self: WaveSpawner)

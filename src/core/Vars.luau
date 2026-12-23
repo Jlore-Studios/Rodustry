@@ -9,7 +9,10 @@
 -- the systems that use them. The modules a launcher adds (logic, netServer, ...) are not globals here yet: the caller
 -- holds them.
 local ContentLoader = require("./core/ContentLoader")
+local EntityCollisions = require("./entities/EntityCollisions")
 local GameState = require("./core/GameState")
+local Net = require("./net/Net")
+local PhysicsProcess = require("./async/PhysicsProcess")
 local Rules = require("./game/Rules")
 local Waves = require("./game/Waves")
 local World = require("./core/World")
@@ -25,11 +28,17 @@ Vars.maxBlockSize = 16
 -- The world the game runs in. Null in upstream until the game loads a map, and the same here.
 Vars.world = (nil :: any) :: World.World
 
+-- Units are circles of this part of their hit size to each other's physics. Java's 0.6f.
+Vars.unitCollisionRadiusScale = 0.6000000238418579
+
 -- The default fog radius. Java's constant 4.
 Vars.darkRadius = 4
 
 -- The default world bounds. Java's constant 250.
 Vars.finalWorldBounds = 250
+
+-- min armor fraction damage; e.g. 0.05 = at least 5% damage
+Vars.minArmorDamage = 0.10000000149011612 -- 0.1f
 
 -- Whether the game runs on a headless server. Java's static; always false here until servers come.
 Vars.headless = false
@@ -44,15 +53,11 @@ Vars.fogControl = nil :: any
 -- The block indexer. Upstream's launcher makes it in Vars.init(); nil until it is ported.
 Vars.indexer = nil :: any
 
--- The wave spawner, the two pathfinders and the avoidance process. Upstream's launcher makes them in Vars.init(); nil
--- until a game with a world makes them.
+-- The wave spawner and the two pathfinders. Upstream's launcher makes them in Vars.init(); nil until a game with a world
+-- makes them.
 Vars.spawner = nil :: any
 Vars.pathfinder = nil :: any
 Vars.controlPath = nil :: any
-Vars.avoidance = nil :: any
-
--- The net module. The core has none, so it is nil: the core is always the server.
-Vars.net = nil :: any
 
 -- Current game state.
 Vars.state = GameState.new()
@@ -60,12 +65,29 @@ Vars.state = GameState.new()
 -- Default waves, made once the unit types are.
 Vars.waves = Waves.new()
 
+-- Moves entities against tiles and finds what they hit. Java's static, made with the class.
+Vars.collisions = EntityCollisions.new()
+
+-- The work beside the main loop. init() makes it, with fresh avoidance and unit physics.
+Vars.asyncCore = nil :: any
+Vars.avoidance = nil :: any
+Vars.unitPhysics = PhysicsProcess.new()
+
+-- Whether this game is hosted, joined or neither.
+Vars.net = Net.new()
+
+-- The local player, which only a client has: nil here, as it is on upstream's server.
+Vars.player = nil :: any
+
 -- The client's user interface. Upstream's launcher fills it in on a client; it stays nil here (the pure core
 -- has no UI, and a headless game has none), as upstream's does until then.
 Vars.ui = nil :: any
 
 -- All the content: items, blocks, units and the rest. Null in upstream until init() runs, and the same here.
 Vars.content = (nil :: any) :: ContentLoader.ContentLoader
+
+-- Maximum amount of plans to be sent as a preview of a player's queue.
+Vars.maxPlayerPreviewPlans = 1000
 
 -- Vars.init()'s setup of what is ported so far: a fresh game state, an empty content loader and the default waves.
 function Vars.init()
@@ -76,6 +98,7 @@ function Vars.init()
 	-- The default cache layers, which content loading reads off the module.
 	local CacheLayer = (require :: any)("./graphics/CacheLayer")
 	CacheLayer.init()
+	Vars.asyncCore = (require :: any)("./async/AsyncCore").new()
 end
 
 return Vars

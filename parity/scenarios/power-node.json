@@ -1,0 +1,26 @@
+{
+  "about": "A combustion generator burning coal, a node, a battery and two laser drills that need more than it makes.",
+  "pending": "the world's tiles and buildings (world), the power graphs and blocks (power), drills (production)",
+  "map": {"width": 24, "height": 24, "floor": "stone", "tiles": [
+    {"x": 6, "x2": 10, "y": 11, "y2": 15, "overlay": "ore-copper"},
+    {"x": 14, "x2": 18, "y": 6, "y2": 10, "overlay": "ore-lead"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "item-source", "x": 4, "y": 4, "config": {"item": "coal"}},
+    {"block": "combustion-generator", "x": 5, "y": 4},
+    {"block": "power-node", "x": 8, "y": 8, "config": {"points": [[-3, -4], [4, 0], [0, 5], [8, 0]]}},
+    {"block": "battery", "x": 12, "y": 8},
+    {"block": "laser-drill", "x": 8, "y": 13},
+    {"block": "laser-drill", "x": 16, "y": 8}
+  ],
+  "ticks": 600,
+  "sample": 60,
+  "metrics": ["builds", "rand"],
+  "probe": {
+    "combustion-generator": ["productionEfficiency", "generateTime", "power.graph.getSatisfaction()"],
+    "battery": ["power.graph.getBatteryStored()"],
+    "laser-drill": ["progress", "warmup", "timeDrilled", "dominantItem", "dominantItems"],
+    "power-node": ["power.links"]
+  }
+}

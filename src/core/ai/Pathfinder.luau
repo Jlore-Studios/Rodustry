@@ -75,10 +75,8 @@ local function vars(): any
 	return (require :: any)("../Vars")
 end
 
--- net.client(): never true on the core's own games, which have no net.
 local function isClient(): boolean
-	local net = vars().net
-	return net ~= nil and net:client()
+	return vars().net:client()
 end
 
 -- PathTile: a copy of the tile data pathfinding reads, in one int.

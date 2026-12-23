@@ -1,0 +1,330 @@
+--!strict
+-- Rodustry: derived from Mindustry core/src/mindustry/async/PhysicsProcess.java at v160.8 (GPL-3.0, Anuke and contributors).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: end() is end_(); each layer's world updates in begin(), without threads, from a fixed seed.
+
+-- Pushes units that overlap apart. Every unit has a circle in the world of its collision layer; layers never interact.
+--
+-- The translation:
+--   - Java updates each layer's world on its own thread after begin(), and the next begin() waits for it before it
+--     touches a body. Here begin() updates them itself, last. The bodies are the same either way.
+--   - Two bodies on the same spot part in a random direction. Java's Rand there has no seed; a core that must repeat
+--     itself (CLAUDE.md, rule 2) needs one, so each layer's is its number, set when the world loads.
+--   - PerfCounter's timings are left out: the core has no clock.
+--   - PhysicsBody's `local`, a Luau keyword, is local_.
+--   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
+local AsyncProcess = require("./AsyncProcess")
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local QuadTree = require("../arc/math/geom/QuadTree")
+local Rand = require("../arc/math/Rand")
+local Rect = require("../arc/math/geom/Rect")
+local Seq = require("../arc/struct/Seq")
+local Vec2 = require("../arc/math/geom/Vec2")
+
+local f32 = Num.f32
+
+local PhysicsProcess = {}
+PhysicsProcess.__index = PhysicsProcess
+
+local mobileIterations, desktopIterations = 1, 1
+
+local layers = 4
+PhysicsProcess.layers = layers
+PhysicsProcess.layerGround = 0
+PhysicsProcess.layerLegs = 1
+PhysicsProcess.layerFlying = 2
+PhysicsProcess.layerUnderwater = 3
+
+local function vars(): any
+	return (require :: any)("../Vars")
+end
+
+local PhysicsBody = {}
+PhysicsBody.__index = PhysicsBody
+PhysicsProcess.PhysicsBody = PhysicsBody
+
+export type PhysicsBody = typeof(setmetatable(
+	{} :: {
+		x: number,
+		y: number,
+		radius: number,
+		mass: number,
+		collided: boolean,
+		local_: boolean,
+	},
+	PhysicsBody
+))
+
+function PhysicsBody.new(): PhysicsBody
+	return setmetatable({ x = 0, y = 0, radius = 0, mass = 0, collided = false, local_ = true }, PhysicsBody)
+end
+
+function PhysicsBody.hitbox(self: PhysicsBody, out: Rect.Rect)
+	out:setCentered(self.x, self.y, f32(self.radius * 2), f32(self.radius * 2))
+end
+
+local PhysicRef = {}
+PhysicRef.__index = PhysicRef
+PhysicsProcess.PhysicRef = PhysicRef
+
+export type PhysicRef = typeof(setmetatable(
+	{} :: {
+		entity: any,
+		body: PhysicsBody,
+		-- position before simulation start
+		startX: number,
+		startY: number,
+		lastLayer: number,
+	},
+	PhysicRef
+))
+
+function PhysicRef.new(entity: any, body: PhysicsBody): PhysicRef
+	return setmetatable({
+		entity = entity,
+		body = body,
+		lastLayer = entity:collisionLayer(),
+		startX = entity.x,
+		startY = entity.y,
+	}, PhysicRef)
+end
+
+-- world for simulating a single collision layer's physics
+local PhysicsWorld = {}
+PhysicsWorld.__index = PhysicsWorld
+PhysicsProcess.PhysicsWorld = PhysicsWorld
+
+-- how much to soften movement by
+local scl = 1.25
+
+export type PhysicsWorld = typeof(setmetatable(
+	{} :: {
+		tree: QuadTree.QuadTree,
+		bodies: Seq.Seq,
+		seq: Seq.Seq,
+		vec: any,
+		rand: Rand.Rand,
+	},
+	PhysicsWorld
+))
+
+function PhysicsWorld.new(bounds: Rect.Rect, seed: number): PhysicsWorld
+	return setmetatable({
+		tree = QuadTree.new(Rect.new(bounds.x, bounds.y, bounds.width, bounds.height)),
+		bodies = Seq.new(false, 16),
+		seq = Seq.new(),
+		vec = Vec2.new() :: any,
+		rand = Rand.new(seed),
+	}, PhysicsWorld)
+end
+
+function PhysicsWorld.add(self: PhysicsWorld, body: PhysicsBody)
+	self.bodies:add(body)
+end
+
+function PhysicsWorld.remove(self: PhysicsWorld, body: PhysicsBody)
+	self.bodies:remove(body)
+end
+
+function PhysicsWorld.update(self: PhysicsWorld)
+	local bodyItems = self.bodies.items
+	local bodySize = self.bodies.size
+	local tree, seq, vec = self.tree, self.seq, self.vec
+
+	local iterations = if vars().net:client() then mobileIterations else desktopIterations
+
+	for _ = 1, iterations do
+		tree:fill(self.bodies)
+
+		for i = 1, bodySize do
+			bodyItems[i].collided = false
+		end
+
+		for i = 1, bodySize do
+			local body = bodyItems[i]
+			-- for clients, the only body that collides is the local one; all other physics simulations are handled by the
+			-- server.
+			if not body.local_ then
+				continue
+			end
+
+			local radius = body.radius
+			local double = f32(radius * 2)
+			seq:clear()
+			tree:intersect(f32(body.x - radius), f32(body.y - radius), double, double, seq)
+			local items = seq.items
+
+			for j = 1, seq.size do
+				local other = items[j]
+
+				if other == body or other.collided then
+					continue
+				end
+
+				local rs = f32(radius + other.radius)
+				local dx, dy = f32(body.x - other.x), f32(body.y - other.y)
+				local dst2 = f32(f32(dx * dx) + f32(dy * dy))
+
+				-- skip the sqrt entirely for non-colliding pairs
+				if dst2 < f32(rs * rs) then
+					local dst = Mathf.sqrt(dst2)
+					vec:set(dx, dy)
+
+					if vec:isZero() then -- exact stacked bodies will move in random directions away from each other
+						vec:trns(self.rand:random(360), f32(rs - dst))
+					else
+						vec:setLength(f32(rs - dst))
+					end
+
+					local ms = f32(body.mass + other.mass)
+					local m1, m2 = f32(other.mass / ms), f32(body.mass / ms)
+
+					-- first body is always local due to guard check above
+					body.x = f32(body.x + f32(f32(vec.x * m1) / scl))
+					body.y = f32(body.y + f32(f32(vec.y * m1) / scl))
+
+					if other.local_ then
+						other.x = f32(other.x - f32(f32(vec.x * m2) / scl))
+						other.y = f32(other.y - f32(f32(vec.y * m2) / scl))
+					end
+				end
+			end
+			body.collided = true
+		end
+	end
+end
+
+type Fields = {
+	-- one independent world per layer, from layer 0 at index 1
+	physics: { PhysicsWorld }?,
+	refs: Seq.Seq,
+	pendingAdds: Seq.Seq,
+}
+
+export type PhysicsProcess = typeof(setmetatable({} :: Fields, PhysicsProcess))
+
+PhysicsProcess.process = AsyncProcess.process
+PhysicsProcess.end_ = AsyncProcess.end_
+
+function PhysicsProcess.new(): PhysicsProcess
+	return setmetatable(
+		{ physics = nil, refs = Seq.new(false, 20), pendingAdds = Seq.new(false, 20) } :: Fields,
+		PhysicsProcess
+	)
+end
+
+function PhysicsProcess.add(self: PhysicsProcess, unit: any)
+	if unit == nil or unit.type == nil or not unit.type.physics or unit.hasPhysicsRef then
+		return
+	end
+
+	if self.physics == nil then
+		self:init()
+	end
+
+	unit.hasPhysicsRef = true
+
+	local body = PhysicsBody.new()
+	body.x = unit.x
+	body.y = unit.y
+	body.mass = unit:mass()
+	body.radius = f32(unit.hitSize * vars().unitCollisionRadiusScale)
+
+	local ref = PhysicRef.new(unit, body)
+	self.refs:add(ref)
+
+	-- defer adds until physics update is done
+	self.pendingAdds:add(ref)
+end
+
+function PhysicsProcess.begin(self: PhysicsProcess)
+	local physics = self.physics
+	if physics == nil then
+		return
+	end
+	local isLocal = not vars().net:client()
+	local refs, pendingAdds = self.refs, self.pendingAdds
+
+	-- flush newly added entities
+	for i = 1, pendingAdds.size do
+		local ref = pendingAdds.items[i]
+		if ref.lastLayer >= 0 then
+			physics[ref.lastLayer + 1]:add(ref.body)
+		end
+	end
+	pendingAdds:clear()
+
+	-- move entities
+	for i = 1, refs.size do
+		local ref = refs.items[i]
+		-- move by delta
+		ref.entity:move(f32(ref.body.x - ref.startX), f32(ref.body.y - ref.startY))
+	end
+
+	local i = 0
+	while i < refs.size do
+		local ref = refs.items[i + 1]
+		local entity, body = ref.entity, ref.body
+
+		-- stale entity, remove it
+		if not entity:isAdded() then
+			entity.hasPhysicsRef = false
+			refs:removeInt(i)
+			i -= 1
+
+			if ref.lastLayer >= 0 then
+				physics[ref.lastLayer + 1]:remove(body)
+			end
+		else
+			-- check if layer changed
+			local newLayer = entity:collisionLayer()
+			if newLayer ~= ref.lastLayer then
+				if ref.lastLayer >= 0 then
+					physics[ref.lastLayer + 1]:remove(body)
+				end
+
+				ref.lastLayer = newLayer
+				if newLayer >= 0 then
+					physics[newLayer + 1]:add(body)
+				end
+			end
+
+			body.x = entity.x
+			ref.startX = entity.x
+			body.y = entity.y
+			ref.startY = entity.y
+			body.local_ = isLocal or entity:isLocal()
+		end
+		i += 1
+	end
+
+	-- one task per world
+	for layer = 1, layers do
+		physics[layer]:update()
+	end
+end
+
+function PhysicsProcess.shouldProcess(_self: PhysicsProcess): boolean
+	return false
+end
+
+function PhysicsProcess.reset(self: PhysicsProcess)
+	if self.physics ~= nil then
+		self.refs:clear()
+		self.physics = nil
+	end
+end
+
+function PhysicsProcess.init(self: PhysicsProcess)
+	self:reset()
+
+	local bounds = vars().world:getQuadBounds(Rect.new())
+
+	local physics = {}
+	for i = 0, layers - 1 do
+		physics[i + 1] = PhysicsWorld.new(bounds, i)
+	end
+	self.physics = physics
+end
+
+return PhysicsProcess
