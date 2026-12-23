@@ -356,7 +356,20 @@ Building.update = BuildingComp.update
 Building.getAmbientVolume = BuildingComp.getAmbientVolume
 Building.getAmbientSound = BuildingComp.getAmbientSound
 Building.hitbox = BuildingComp.hitbox
--- What only a client calls: each errors here.
+Building.drawStatus = BuildingComp.drawStatus
+Building.drawCracks = BuildingComp.drawCracks
+Building.drawSelect = BuildingComp.drawSelect
+Building.drawItemSelection = BuildingComp.drawItemSelection
+Building.draw = BuildingComp.draw
+Building.drawCached = BuildingComp.drawCached
+Building.payloadDraw = BuildingComp.payloadDraw
+Building.drawTeamTop = BuildingComp.drawTeamTop
+Building.drawLight = BuildingComp.drawLight
+Building.drawLiquidLight = BuildingComp.drawLiquidLight
+Building.drawTeam = BuildingComp.drawTeam
+Building.drawConfigure = BuildingComp.drawConfigure
+Building.updateFogVisibility = BuildingComp.updateFogVisibility
+-- What only a client calls and isn't ported: each errors here.
 for _, name in BuildingComp.clientOnly do
 	(Building :: any)[name] = (BuildingComp :: any)[name]
 end

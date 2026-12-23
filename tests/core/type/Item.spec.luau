@@ -9,8 +9,13 @@ local Senseable = require("../../../src/core/logic/Senseable")
 local assert = require("../../assert")
 local Color = require("../../../src/core/arc/graphics/Color")
 local ContentType = require("../../../src/core/ctype/ContentType")
+local Core = require("../../../src/core/arc/Core")
+local drawn = require("../../drawn")
+local Events = require("../../../src/core/arc/Events")
+local EventType = require("../../../src/core/game/EventType")
 local Item = require("../../../src/core/type/Item")
 local Num = require("../../../src/core/java/Num")
+local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
 local fs = require("@lune/fs")
 local json = require("../../../tools/json")
@@ -84,11 +89,45 @@ return {
 		local item = Item.new("thing")
 		assert.equal(item:isOnPlanet(nil), true, "no planet: on it, as upstream has it")
 		assert.errors(function()
-			item:loadIcon()
-		end, "not yet ported")
-		assert.errors(function()
 			item:createIcons(nil)
-		end, "not yet ported")
+		end, "not yet ported (Pixmap)")
+	end,
+
+	["an item's icon goes through its frames as Java's does"] = function()
+		Vars.init()
+		local vectors: any = json.decode(fs.readFile("data/upstream/vectors/buildingdraws.json"))
+		for _, want in vectors.items do
+			local names = { want.name }
+			for i = 1, want.frames do
+				table.insert(names, want.name .. i)
+			end
+			for i = 1, want.frames * (want.transitionFrames + 1) - 1 do
+				table.insert(names, `{want.name}-t{i}`)
+			end
+			local globalTime = Time.globalTime
+			drawn.withAtlas(names, function()
+				local item = Item.new(want.name)
+				item.frames, item.transitionFrames = want.frames, want.transitionFrames
+				item.frameTime = Num.f32(want.frameTime)
+				local stop = Events.collect(function()
+					item:loadIcon()
+				end)
+				local ok, err = pcall(function()
+					for i, case in want.shown do
+						Time.globalTime = Num.f32(case[1])
+						Events.fire(EventType.Trigger.update)
+						local got = { item.fullIcon.texture.name, item.uiIcon.texture.name }
+						assert.equal(got, { case[2], case[3] }, `{want.name}, {i}`)
+					end
+					assert.equal(Core.atlas:find(want.name).texture.name, want.name, "the atlas keeps its own region")
+				end)
+				stop()
+				Time.globalTime = globalTime
+				if not ok then
+					error(err, 0)
+				end
+			end)
+		end
 	end,
 
 	["logic senses its color and name"] = function()
