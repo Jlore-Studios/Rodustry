@@ -272,6 +272,7 @@ return pathworlds.tests({
 		assert.equal(indexer:findClosestWallOre(core, beryllium), wall)
 		assert.equal(indexer:eachBlock(nil, Rect.new(0, 0, 100, 100), any, any), false, "no null teams with a Rect")
 		assert.equal(indexer:eachBlock(Team.get(9), 0, 0, 100, any, any), false, "a team with nothing")
+		assert.equal(indexer:eachBlock(Team.get(9), Rect.new(0, 0, 100, 100), any, any), false)
 	end,
 
 	["a team's tree is walked when a search reaches one of its buildings, and only then"] = function()
@@ -426,6 +427,11 @@ return pathworlds.tests({
 			Vars.indexer:notifyHealthChanged(wall)
 		end
 		assert.equal(builds(Vars.indexer:getDamaged(team)), builds({ wall }))
+		-- A team with nothing damaged has a list of its own, and keeps it.
+		local fifth = Vars.indexer:getDamaged(Team.get(5))
+		for id = 2, 7 do
+			assert.equal(rawequal(Vars.indexer:getDamaged(Team.get(id)), fifth), id == 5, `team {id}`)
+		end
 	end,
 
 	["a search keeps nothing of what it found"] = function()
@@ -477,10 +483,12 @@ return pathworlds.tests({
 			return indexer:findEnemyTile(Team.get(1), x, y, 100, same, any)
 		end
 		assert.equal(find(), one, "the first team's")
-		-- One closer, 16 to its edge, though its middle is 28 away or more.
+		-- A little nearer, though its middle is further: 22.6 away and 12 to its edge, to 16 and 4.
 		large.tile:setBlock(Blocks.air)
-		large = put(Blocks.thoriumReactor, 20, 17, Team.get(4))
+		large = put(Blocks.thoriumReactor, 18, 18, Team.get(4))
+		local near = put(Blocks.copperWall, 22, 20, Team.get(3))
 		assert.equal(find(), large)
+		near.tile:setBlock(Blocks.air)
 		large.tile:setBlock(Blocks.air)
 
 		-- And of one team's.

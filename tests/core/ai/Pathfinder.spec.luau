@@ -9,10 +9,12 @@ local fs = require("@lune/fs")
 local json = require("../../../tools/json")
 local pathworlds = require("../../pathworlds")
 local Astar = require("../../../src/core/ai/Astar")
+local BlockStatus: any = require("../../../src/core/world/meta/BlockStatus")
 local EventType = require("../../../src/core/game/EventType")
 local Events = require("../../../src/core/arc/Events")
 local GameState = require("../../../src/core/core/GameState")
 local IntQueue = require("../../../src/core/arc/struct/IntQueue")
+local Obj = require("../../../src/core/java/Obj")
 local Num = require("../../../src/core/java/Num")
 local PathClock = require("../../../src/core/ai/PathClock")
 local Pathfinder = require("../../../src/core/ai/Pathfinder")
@@ -207,6 +209,188 @@ return pathworlds.tests({
 		assert.truthy(kinds > 100, `{kinds} different tiles`)
 	end,
 
+	["deep water with a rock here and there is packed as each tile is, to the map's edges"] = function()
+		local rand = Rand.new(3)
+		local size = 40
+		local floor = table.create(size * size, 0)
+		for i = 1, #floor do
+			floor[i] = if rand:chance(0.06) then 1 else 0
+		end
+		local pathfinder = load({
+			w = size,
+			h = size,
+			floors = { "deep-water", "stone" },
+			floor = floor,
+			wall = table.create(size * size, 0),
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		})
+		for i = 0, size * size - 1 do
+			assert.equal(
+				buffer.readi32(pathfinder.tiles, i * 4),
+				pathfinder:packTile(Vars.world.tiles:geti(i)),
+				`tile {i}`
+			)
+		end
+		for _, at in { { 0, 0 }, { 39, 0 }, { 7, 31 } } do
+			local tile = pathfinder:packTile(Vars.world:tile(at[1], at[2]))
+			assert.equal(pathfinder:get(at[1], at[2]), tile)
+		end
+	end,
+
+	["the wave team goes for one kind of building beside the cores, if the rules say so"] = function()
+		local builds = {
+			{ "core-shard", 4, 4, 1 },
+			{ "container", 10, 4, 1 },
+			{ "container", 14, 4, 1 },
+			{ "battery", 10, 10, 1 },
+			{ "battery", 14, 10, 1 },
+			{ "mender", 10, 14, 1 },
+			{ "combustion-generator", 18, 14, 1 },
+			{ "mechanical-drill", 18, 18, 1 },
+			{ "core-shard", 34, 34, 2 },
+		}
+		load({
+			w = 40,
+			h = 40,
+			floors = { "stone" },
+			floor = table.create(40 * 40, 0),
+			wall = table.create(40 * 40, 0),
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = builds,
+		})
+		local rules, state = Vars.state.rules, Vars.state
+		local function status(i: number, value: any)
+			local build = Vars.world:tile(builds[i][2], builds[i][3]).build
+			build.status = function(): any
+				return value
+			end
+		end
+		-- One with items, whatever its status; one with neither; one that has no items at all, but works; one that doesn't.
+		for i = 2, 8 do
+			status(i, if i == 4 or i == 7 or i == 8 then BlockStatus.active else BlockStatus.noInput)
+		end
+		Vars.world:tile(10, 4).build.items:add(Vars.content:item("copper"), 5)
+		assert.equal(Vars.world:tile(10, 10).build.items, nil)
+		local function pos(i: number): number
+			return Vars.world:tile(builds[i][2], builds[i][3]).build.tile:array()
+		end
+		-- A drill that works, but isn't to be targeted.
+		local drill: any = Vars.content:block("mechanical-drill")
+		local targetable = drill.targetable
+		drill.targetable = false
+		local ok, err = pcall(function()
+			-- By upstream's order: storage, generator, launchPad, factory, repair, battery, reactor, drill.
+			local wanted: { [number]: number } = { [0] = pos(2), [1] = pos(7), [5] = pos(4) }
+			local team = Team.get(2)
+			rules.waveTeam, rules.randomWaveAI, rules.waves = team, true, true
+			local field = Pathfinder.EnemyCoreField.new()
+			field.team = team
+			local seen: { [number]: number } = {}
+			local none = 0
+			for wave = 1, 200 do
+				state.wave = wave
+				local rand = Rand.new()
+				rand:setSeed(wave)
+				local want = {}
+				for _ = 1, 5 do
+					local flag = rand:randomInt(7)
+					if wanted[flag] ~= nil then
+						table.insert(want, wanted[flag])
+						seen[flag] = (seen[flag] or 0) + 1
+						break
+					end
+				end
+				none += if #want == 0 then 1 else 0
+				table.insert(want, pos(1))
+				field:updateTargetPositions()
+				assert.equal(field.targets:toArray(), want, `wave {wave}`)
+			end
+			assert.truthy(seen[0] > 20 and seen[1] > 20 and seen[5] > 20 and none > 5, `{none} without one`)
+
+			-- Without waves, another kind every 90 seconds.
+			rules.waves = false
+			local seeds = {}
+			field.rand = {
+				setSeed = function(_self: any, seed: number)
+					table.insert(seeds, seed)
+				end,
+				randomInt = function(): number
+					return 2
+				end,
+			}
+			for _, tick in { 0, 5399, 5400, 540000 } do
+				state.tick = tick
+				field:updateTargetPositions()
+				assert.equal(field.targets:toArray(), { pos(1) })
+			end
+			local hash = Obj.identityHashCode(field)
+			assert.equal(seeds, { hash, hash, Num.int32(hash + 1), Num.int32(hash + 100) })
+
+			-- Not another team, nor without the rule.
+			field.team = Team.get(1)
+			field:updateTargetPositions()
+			assert.equal(field.targets:toArray(), { pos(9) })
+			field.team = team
+			rules.randomWaveAI = false
+			field:updateTargetPositions()
+			assert.equal(field.targets:toArray(), { pos(1) })
+			assert.equal(#seeds, 4)
+		end)
+		drill.targetable = targetable
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
+	["a new world drops the fields of the last, and only a wave team that walks has one made for it"] = function()
+		local pathfinder = load(worlds[1])
+		pathfinder:getField(Team.get(1), Pathfinder.costGround, Pathfinder.fieldCore)
+		pathfinder:run()
+		assert.truthy(pathfinder.mainList.size > 0 and pathfinder.threadList.size > 0)
+		local team = Vars.state.rules.waveTeam
+		local rules = Vars.state.rules.teams:get(team)
+		assert.equal(team:isAI(), true)
+		for _, rts in { true, false } do
+			rules.rtsAi = rts
+			Events.fire(EventType.WorldLoadEvent.new())
+			local count = if rts then 0 else 1
+			assert.equal({ pathfinder.mainList.size, pathfinder.threadList.size }, { count, count }, `rts {rts}`)
+		end
+		rules.rtsAi = false
+	end,
+
+	["the fields' own answers"] = function()
+		load(worlds[1])
+		assert.equal({
+			Pathfinder.costGround,
+			Pathfinder.costLegs,
+			Pathfinder.costNaval,
+			Pathfinder.costNeoplasm,
+			Pathfinder.costNone,
+			Pathfinder.costHover,
+		}, { 0, 1, 2, 3, 4, 5 })
+		assert.equal({ Pathfinder.impassable, Pathfinder.fieldCore, Pathfinder.maxCosts }, { -1, 0, 8 })
+		local position: any = Vars.world:tile(3, 4)
+		local field = Pathfinder.PositionTarget.new(position)
+		assert.equal({ field:hasTargets(), field:hasCompleteWeights() }, { false, false })
+		field.targets:add(1)
+		assert.equal(field:hasTargets(), true)
+		field.team = Team.get(2)
+		field.cost = function(team: number, tile: number): number
+			return team * 1000 + tile
+		end
+		local tiles = buffer.create(16)
+		buffer.writei32(tiles, 8, 7)
+		assert.equal(field:getCost(tiles, 2), 2007)
+		assert.equal(field:getCost(tiles, 3), 2000)
+		assert.errors(function()
+			Pathfinder.Flowfield.getPositions(field, field.targets)
+		end)
+	end,
+
 	["a limit on the steps of a pass changes when a field is done, not what it is"] = function()
 		for _, steps in { 1, 7, 200, 884 } do
 			withSteps(steps, function()
@@ -297,6 +481,8 @@ return pathworlds.tests({
 			scatter()
 			field.targets:clear()
 			search += 1
+			-- One off the map is left out.
+			field.targets:add(size * size)
 			for _ = 1, 3 do
 				local pos = rand:randomInt(0, size * size - 1)
 				field.targets:add(pos)
@@ -507,6 +693,13 @@ return pathworlds.tests({
 			assert.equal(field.targets:get(0), 5 + 20 * 34)
 			assert.equal(field:needsRefresh(), false)
 			assert.equal(#pathfinder.queue, 1)
+			assert.equal(field.lastUpdateTime, PathClock.ticks)
+			pathfinder:getTargetTile(tile, field)
+			assert.equal(#pathfinder.queue, 1, "the next is 900 ms after this one")
+			pathfinder:run()
+			assert.equal(buffer.readi32(field.weights, (5 + 20 * 34) * 4), 0, "it starts from the new place")
+			assert.equal(field.search, 2)
+			field.frontier:clear()
 
 			-- Not while it is still being worked out.
 			position.x = 200
@@ -542,6 +735,9 @@ return pathworlds.tests({
 			buffer.writei32(avoid, next:array() * 4, 2147483647 - 4)
 			assert.truthy(field:getNextTileInt(tile, 5) ~= next, "another's")
 			assert.equal(field:getNextTileInt(tile, 0), next, "id 0 avoids nothing")
+			buffer.writei32(avoid, next:array() * 4, 2147483647)
+			assert.truthy(field:getNextTileInt(tile, 1) ~= next, "id 1 does")
+			buffer.writei32(avoid, next:array() * 4, 2147483647 - 4)
 			-- Nowhere is left that isn't avoided, so it stays.
 			for i = 0, w.w * w.h - 1 do
 				buffer.writei32(avoid, i * 4, 2147483647 - 4)
