@@ -43,6 +43,10 @@ public class VectorsAiMobile{
 
     @Test
     public void write() throws Throwable{
+        // InputHandler works out a phone's reach as it loads. Each class of vectors has a JVM of its own.
+        Vars.mobile = true;
+        Class.forName("mindustry.input.InputHandler");
+        Vars.mobile = false;
         inGame(dir -> {
             // these make the probes and the atlas
             input();
@@ -54,6 +58,8 @@ public class VectorsAiMobile{
     static class Mobile extends MobileInput{
         void line(int x, int y, int x2, int y2){ updateLine(x, y, x2, y2); }
         void edges(){ autoPan(); }
+        void plan(BuildPlan plan, boolean valid){ drawPlan(plan, valid); }
+        void plan(int x, int y, Block block, int rotation){ drawPlan(x, y, block, rotation); }
     }
 
     static class Touch extends Keys{
@@ -112,7 +118,7 @@ public class VectorsAiMobile{
     static void prepare(Rand rand, Mobile on){
         int x = Mathf.clamp(World.toTile(Core.input.mouseWorldX()), 0, W - 1), y = Mathf.clamp(World.toTile(Core.input.mouseWorldY()), 0, H - 1);
         wantedOp = -1;
-        switch(rand.random(28)){
+        switch(rand.random(29)){
             case 0, 1 -> {
                 on.block = block(rand, placed);
                 on.rotation = rand.random(3);
@@ -185,6 +191,7 @@ public class VectorsAiMobile{
                 for(int i = rand.random(2); i > 0; i--) on.commandBuildings.add(builds.get(rand.random(builds.size - 1)));
                 on.commandMode = !one(rand, 5);
                 on.queueCommandMode = one(rand, 1);
+                if(one(rand, 1)) on.mode = PlaceMode.breaking;
                 if(one(rand, 1)){
                     // one that isn't in the world
                     Unit gone = UnitTypes.dagger.create(Team.sharded);
@@ -286,11 +293,12 @@ public class VectorsAiMobile{
                 on.target = null;
                 if(one(rand, 1)) player.of = units[1]; // which heals
                 player.of.mineTile = null;
+                player.of.plans.clear();
                 Core.settings.put("autotarget", true);
                 Building build = builds.get(rand.random(builds.size - 1));
                 if(build.isValid()) damage(build, 7f);
                 if(one(rand, 1)) player.of.set(-900f, -900f);
-                else player.of.set(build);
+                else player.of.set(build.x - 130f, build.y); // what else is there is mostly too far to shoot
             }
             case 25 -> {
                 // the last plan placed: a turret among others, or a bridge
@@ -315,6 +323,16 @@ public class VectorsAiMobile{
                 player.of.mineTile = one(rand, 4) ? tile : null;
                 if(one(rand, 5)) on.mode = PlaceMode.breaking;
                 wantedOp = TAP;
+            }
+            case 28 -> {
+                // a unit to pick up
+                idle(on);
+                player.of = units[1];
+                if(player.of instanceof Payloadc pay) pay.payloads().clear();
+                Unit near = UnitTypes.dagger.create(one(rand, 5) ? Team.crux : Team.sharded);
+                near.id = FIRST + 51;
+                near.set(player.of);
+                on.payloadTarget = near;
             }
             default -> idle(on);
         }
@@ -528,6 +546,8 @@ public class VectorsAiMobile{
                 on.drawTop();
                 if(one(rand, 1)) Draw.mixcol(mindustry.graphics.Pal.sap, 0.5f);
                 on.drawOverSelect();
+                on.plan(new BuildPlan(4, 5, 1, Blocks.router), one(rand, 1));
+                on.plan(6, 7, Blocks.conveyor, 1);
                 drawn.add("[0, " + take() + "]");
                 plans(7, on.selectPlans);
                 plans(8, on.removals);

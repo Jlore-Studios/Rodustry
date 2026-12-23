@@ -270,6 +270,9 @@ preparations[10] = function(rand)
 	on.commandMode = not one(rand, 5)
 	on.queueCommandMode = one(rand, 1)
 	if one(rand, 1) then
+		on.mode = PlaceMode.breaking
+	end
+	if one(rand, 1) then
 		-- one that isn't in the world
 		local gone = Vars.content:unit("dagger"):create(Team.sharded)
 		gone.id = inputs.FIRST + 50
@@ -416,6 +419,7 @@ preparations[24] = function(rand)
 		player.unit = units[2] -- which heals
 	end
 	player.unit.mineTile = nil
+	player.unit.plans:clear()
 	Core.settings:put("autotarget", true)
 	local build = anyBuild(rand)
 	if build:isValid() then
@@ -424,7 +428,8 @@ preparations[24] = function(rand)
 	if one(rand, 1) then
 		player.unit:set(-900, -900)
 	else
-		player.unit:set(build)
+		-- what else is there is mostly too far to shoot
+		player.unit:set(build.x - 130, build.y)
 	end
 end
 preparations[25] = function(rand, x, y)
@@ -460,7 +465,19 @@ preparations[26] = function(rand, x, y)
 	wantedOp = TAP
 end
 preparations[27] = preparations[26]
-preparations[28] = idle
+preparations[28] = function(rand)
+	-- a unit to pick up
+	idle()
+	player.unit = units[2]
+	if EntityProcess.is(player.unit, "PayloadComp") then
+		player.unit.payloads:clear()
+	end
+	local near = Vars.content:unit("dagger"):create(if one(rand, 5) then Team.crux else Team.sharded)
+	near.id = inputs.FIRST + 51
+	near:set(player.unit)
+	on.payloadTarget = near
+end
+preparations[29] = idle
 
 local BUTTON = KeyCode.mouseLeft
 
@@ -706,7 +723,7 @@ local function step(rand: any, i: number)
 	local x = Mathf.clampInt(World.toTile(Core.input:mouseWorldX()), 0, W - 1)
 	local y = Mathf.clampInt(World.toTile(Core.input:mouseWorldY()), 0, H - 1)
 	wantedOp = nil
-	preparations[rand:randomInt(28)](rand, x, y)
+	preparations[rand:randomInt(29)](rand, x, y)
 	keys:clear()
 	press(rand)
 	local rules = Vars.state.rules
@@ -765,6 +782,8 @@ local function draw(rand: any, list: any)
 		Draw.mixcol(Pal.sap, 0.5)
 	end
 	on:drawOverSelect()
+	on:drawPlan(BuildPlan.new(4, 5, 1, Vars.content:block("router")), one(rand, 1))
+	on:drawPlan(6, 7, Vars.content:block("conveyor"), 1)
 	Draw.rect("probe", 1, 2)
 	Lines.line(3, 4, 5, 6)
 	list:finish()
