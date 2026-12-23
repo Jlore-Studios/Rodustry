@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
+local Assets = require("@self/render/Assets")
 local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
@@ -34,6 +35,14 @@ end
 local camera = workspace.CurrentCamera or workspace:WaitForChild("Camera") :: Camera
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
 local stage = Stage.new(camera, workspace)
+-- The sprites' images, if tools/upload has put them on Roblox. Whether they are there is only known once all is.
+if not game:IsLoaded() then
+	game.Loaded:Wait()
+end
+local images = ReplicatedStorage:FindFirstChild("RodustryImages")
+if images ~= nil then
+	stage.assets:add(Assets.parse(require(images) :: any))
+end
 local files = Files.new()
 local app = HostApplication.new(playerGui, camera, stage.assets, HostFiles.new(nil, files.resource))
 local screen = Screen.new(stage.assets, playerGui)

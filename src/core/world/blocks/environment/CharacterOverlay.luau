@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/environment/CharacterOverlay.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: partial: all but the editor's UI.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: charToData takes a UTF-16 unit; CharOverlayData is written out.
 
 -- A floor overlay that draws one character of a reduced set per tile, set in the editor.
 --
@@ -9,12 +9,10 @@
 -- CharOverlayData is the packer upstream's annotation processor generates from CharOverlayDataStruct: a byte that holds
 -- the character in its low 6 bits and the rotation in the top 2. A config that is an Integer in Java is a whole number
 -- here.
---
--- Partial (port/status.json), each missing path erroring "not yet ported (<what>)": the editor's text field
--- (buildEditorConfig).
 local Character = require("../../../java/Character")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local JavaString = require("../../../java/JavaString")
 local Num = require("../../../java/Num")
 local OverlayFloor = require("./OverlayFloor")
 local Vars = require("../../../Vars")
@@ -23,10 +21,6 @@ local CharacterOverlay = setmetatable({}, OverlayFloor)
 CharacterOverlay.__index = CharacterOverlay
 
 export type CharacterOverlay = any
-
-local function notPorted(what: string): never
-	error(`CharacterOverlay: not yet ported ({what})`, 3)
-end
 
 local CharOverlayData = {}
 CharacterOverlay.CharOverlayData = CharOverlayData
@@ -65,14 +59,24 @@ function CharacterOverlay.new(name: string): CharacterOverlay
 	return self
 end
 
--- charToData(c): the index of c's uppercase in chars, or 0 when it isn't there.
-function CharacterOverlay.charToData(c: number): number
+-- The index of c's uppercase in chars, or -1.
+local function indexOf(c: number): number
 	local upper = Character.toUpperCase(c)
-	if upper > 255 then
-		return 0
+	if upper > 127 then
+		return -1
 	end
 	local at = string.find(CharacterOverlay.chars, string.char(upper), 1, true)
-	return if at == nil then 0 else at - 1
+	return if at == nil then -1 else at - 1
+end
+
+-- text.charAt(0).
+local function firstChar(text: string): number
+	return buffer.readu16((JavaString.toChars(text)), 0)
+end
+
+-- charToData(c): the index of c's uppercase in chars, or 0 when it isn't there.
+function CharacterOverlay.charToData(c: number): number
+	return math.max(indexOf(c), 0)
 end
 
 function CharacterOverlay.drawBase(self: CharacterOverlay, tile: any)
@@ -109,8 +113,19 @@ function CharacterOverlay.onPicked(_self: CharacterOverlay, tile: any)
 	(Vars :: any).control.input.rotation = CharOverlayData.rotation(tile.overlayData)
 end
 
-function CharacterOverlay.buildEditorConfig(_self: CharacterOverlay, _table: any)
-	notPorted("UI")
+function CharacterOverlay.buildEditorConfig(self: CharacterOverlay, table_: any)
+	local config = self.lastConfig
+	local at = if type(config) == "number" and config % 1 == 0 then CharOverlayData.character(Num.int8(config)) else 0
+	table_
+		:field(string.sub(CharacterOverlay.chars, at + 1, at + 1), function(val: string)
+			if JavaString.length(val) == 1 then
+				self.lastConfig = CharacterOverlay.charToData(firstChar(val))
+			end
+		end)
+		:valid(function(t: string): boolean
+			return JavaString.length(t) == 1 and indexOf(firstChar(t)) ~= -1
+		end)
+		:maxTextLength(1)
 end
 
 function CharacterOverlay.placeEnded(_self: CharacterOverlay, tile: any, _builder: any, rotation: number, config: any)

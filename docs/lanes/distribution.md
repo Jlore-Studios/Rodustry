@@ -70,6 +70,18 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - Vectors: `VectorsMaps.java` has the sectors, the bases, the file maps and the scripts. `VectorsDistribution.java` has
   the attacks, the mirror's guides and the preview's guards.
 
+`lane/distribution-08-core-ui` (on slice 7): what a client's player sees of the lane's blocks.
+
+- `CoreBlock` is whole: the teams that it can be set to, the capacity bar, the unit's table in its stats, and the image
+  that fades and the text that is told as it lands and launches.
+- `CoreMenus.spec` holds these to Java, with the lane's six pickers and every bar of its blocks, in
+  `distributionmenus.json`. `VectorsDistribution.java`'s `Menus` writes it by way of `VectorsPayloads.java`'s
+  `MenuScenario`, so running it alone needs `VectorsPayloads.java`, `VectorsPower.java` and `VectorsView.java` with it.
+- A sorter and a duct router tell the minimap when they are configured, which they hadn't.
+- `MixedReplay.spec`'s "steered routers" are routers that a player steers.
+- A world's entity ids count the worlds before it, so a new world in `VectorsDistribution.java` changes the `id`s in
+  `sectordamage.json` too. Compare every file the harness writes, not only the one you meant to change.
+
 ## Conventions and decisions
 
 - A building's field that hides one of Building's takes the `Field` suffix, and Building's keeps the name:
@@ -88,20 +100,16 @@ See [LANES.md](../LANES.md). It owns `world/blocks/distribution`, `world/blocks/
 - Nothing may die for good while a world is `seen`: upstream's scorch draws from the world's random numbers, and the
   port's `Effect` keeps a client's draws apart. A captured core leaves no scorch.
 - The launch reads `renderer:getLandTimeIn()`, `getDisplayScale()` and `isLaunching()`, and `Core.assets:get(name,
-  Texture)`, upstream's names. No lane has them yet, so the replay stands in for them.
+  Texture)`. The Renderer has them now; the replay still gives its own, so that a world says how far a landing is.
 - A sound isn't played, but its random pitch is still drawn, so the random numbers stay Java's.
 
 ## Next
 
-1. `CoreBlock`'s UI, all of which can be ported now: `buildConfiguration` (the teams a core can be set to), the capacity
-   bar, the unit stat's table and `beginLaunch`'s fade. `lane/distribution-08-core-ui` starts on them.
-2. Replay the pickers against Java's elements, as `VectorsPayloads.java`'s `MenuScenario` does its own blocks'.
-3. A router that a player controls: `RouterBuild`'s aim, now that `Player` is in.
-4. The filters' option widgets: `FilterOption.build` and `LogicFilter`'s button.
+Nothing in the lane's folders waits. The filters' option widgets are in the maps lane's #228.
 
 ## Needs
 
-- `view`: the Renderer's landing time and display scale, `Core.assets`, and sounds (a core's game over).
+None.
 
 ## Open problems
 
@@ -111,7 +119,7 @@ None.
 slice 4, and all 160 of slice 5's in CoreBlock. For slice 6 the 271 that had survived a wider run of the three folders ran
 again, and what still survived was read one by one. Each real gap has a world now. The rest change nothing a server or the
 draw list shows (angles a whole turn apart, factors of 1, alphas over 1, thresholds met exactly, guards against repeated
-work), or are in what a player does to a router or a core, which Next has. 533 of that run's mutants haven't
+work), or are in what a player does to a router or a core, which slice 8 has worlds and menus for. 533 of that run's mutants haven't
 been tried. For slice 7, 272 of the planets', the maps' and g3d's: each real gap has a case now. What still survives
 changes no result: a capacity, a product with 0, a shortcut for equal objects, an index past a clamp, `insanity`, which
 nothing sets, and an oil extractor in a base, which no base has.

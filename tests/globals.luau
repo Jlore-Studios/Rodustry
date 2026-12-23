@@ -92,10 +92,14 @@ local Core = require("../src/core/arc/Core")
 local Draw = require("../src/core/arc/graphics/g2d/Draw") :: any
 local EventType = require("../src/core/game/EventType")
 local Fonts = require("../src/core/ui/Fonts")
+local Colors = require("../src/core/arc/graphics/Colors")
+local ClickListener = require("../src/core/arc/scene/event/ClickListener") :: any
+local Dialog = require("../src/core/arc/scene/ui/Dialog") :: any
 local GroupDefs = require("../src/core/entities/GroupDefs")
 local Groups = require("../src/core/gen/Groups")
 local Icon = require("../src/core/gen/Icon")
 local Lightning = require("../src/core/entities/Lightning")
+local Locale = require("../src/core/java/Locale")
 local Musics = require("../src/core/gen/Musics")
 local Obj = require("../src/core/java/Obj")
 local PathClock = require("../src/core/ai/PathClock")
@@ -181,6 +185,9 @@ for _, field in globals.MADE_BY_INIT do
 end
 -- Made once the content is initialized, and dropped by Vars.init().
 mayChange["Vars.emptyTile"] = true
+
+-- What a click runs until a game's UI says otherwise.
+local clicked = ClickListener.clickedField
 
 -- Time's own to begin with: a tick a frame.
 local provider: () -> number = function()
@@ -284,6 +291,12 @@ function globals.fresh()
 		end
 	end
 	Tooltips.forgetInstance()
+	-- What UI.init and Vars.loadSettings set for the game they start.
+	Colors.reset()
+	Dialog.setShowAction(nil)
+	Dialog.setHideAction(nil)
+	ClickListener.clickedField = clicked
+	Locale.setDefault(Locale.ENGLISH)
 	-- Draw remembers the layer apart from the batch it tells of it.
 	local batch = Core.batch :: any
 	Core.batch = { z = function() end } :: any
@@ -420,6 +433,17 @@ local function putFields(name: string, module: any, was: { [string]: any })
 	end
 end
 
+-- Empties the groups if one holds more than it did. Some entities need their world as they go, so this comes before
+-- Vars.world is put back.
+function globals.clearGroups(before: Snapshot)
+	for name, size in groupSizes() do
+		if size > before.groups[name] then
+			Groups.clear()
+			break
+		end
+	end
+end
+
 -- Puts back what a spec has no other way to: the listeners, in their order, with those that stay after them, the length
 -- of a frame, the date, what is loaded and the statics. The groups are emptied if one holds more than it did.
 function globals.restoreHidden(before: Snapshot)
@@ -449,12 +473,7 @@ function globals.restoreHidden(before: Snapshot)
 	for i, static in STATICS do
 		static.module[static.field] = before.statics[i]
 	end
-	for name, size in groupSizes() do
-		if size > before.groups[name] then
-			Groups.clear()
-			break
-		end
-	end
+	globals.clearGroups(before)
 
 	local had: { [Entry]: boolean } = {}
 	for _, entry in before.entries do
@@ -478,6 +497,7 @@ end
 
 -- Puts back everything changes() names.
 function globals.restore(before: Snapshot)
+	globals.clearGroups(before)
 	for name, module in MODULES do
 		putFields(name, module, before.fields[name])
 	end

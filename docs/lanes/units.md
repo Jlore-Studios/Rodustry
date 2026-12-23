@@ -108,6 +108,16 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
       What survives changes nothing Java shows either: a cache that is read again, a check the caller made already.
     - Found: `Sector.isBeingPlayed` left out that no sector is being played on a client. Java's launch hint showed it.
 
+13. **`lane/units-13-placement`: `PlanConfigFragment` and `PlacementFragment`.** `InputHandler` makes its three fragments
+    itself now, where it had stand-ins that errored. `BuildingComp` has `Displayable`'s `displayable`, which it lacked.
+    - Proof: a spec each in `tests/core/ui/fragments`. The placement recorder is `VectorsUnitsPlacement.java`: the blocks
+      and categories, the keys and their combos, what is hovered over, and the units commanded, on a client and off one.
+    - Mutation: PlanConfig 38 of 39, the one left changes nothing. Placement 591 of 663: those
+      left change no more than an alignment in a cell with no room to spare, a field set to nil, or a second check.
+    - Upstream's `PlanConfigFragment` throws when a button of a table that is hiding is clicked. The port does too.
+    - The recorders write "=" for each part of a tree that is as it was a step before, and `tests/fragments.luau` fills it
+      in. It made `units-fragments.json` less than half as long, with the same steps in it.
+
 ## Decisions
 
 - **Names that clash with a field** (CLAUDE.md, rule 3): `Weapon`'s protected `shoot` and `bullet` are `shootUnit` and
@@ -140,17 +150,13 @@ See [LANES.md](../LANES.md). Java's vectors for this lane come from `tools/extra
 ## Next
 
 The coordinator gave the lane these of `mindustry/ui/fragments`, on top of its row in LANES.md. The ui lane keeps chat,
-console, player list, menu, loading, fade and performance. Smaller ones first:
+console, player list, menu, loading, fade and performance. One is left:
 
-1. `PlanConfigFragment`. It needs `ItemSelection.buildTable`, which is whole in the payloads lane's
-   `lane/payloads-08-menus` and in no train yet. With it, `InputHandler`'s `inv`, `config` and `planConfig` become the
-   fragments, made in its constructor: they are stand-ins that error now.
-2. `PlacementFragment`.
-3. `HudFragment`.
+1. `HudFragment`, on `lane/units-14-hud`. It needs the ui lane's `Minimap` (`lane/ui-14-minimap`).
 
 Each is a case of `VectorsUnitsFragments.java` or a recorder of its own, and has a spec of its own, on
 `tests/fragments.luau`. Run the recorders together: `VectorsUiStyles`, `VectorsUiScreens`, `VectorsUnitsScreens`,
-`VectorsUnitsFragments`, `VectorsUnitsHints`. Their fonts have only the letters "abcxMFE" and the icons: text of others
+`VectorsUnitsFragments`, `VectorsUnitsHints`, `VectorsUnitsPlacement`. Their fonts have only the letters "abcxMFE" and the icons: text of others
 draws nothing, so give a case that draws digits a font of its own (`digits()`).
 
 ## Needs

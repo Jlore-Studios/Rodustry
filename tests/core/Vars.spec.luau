@@ -131,12 +131,9 @@ return {
 		for _, name in
 			{
 				"skipModCode",
-				"ghApi",
 				"discordURL",
-				"modGuideURL",
 				"patchesGuideURL",
 				"reportIssueURL",
-				"modJsonURLs",
 				"steamBansURLs",
 			}
 		do
