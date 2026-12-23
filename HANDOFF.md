@@ -12,8 +12,8 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
   packs and schematics (`docs/API.md`).
 - M16, the Roblox layer: the demo place's server and client. It was played in Roblox Studio on 2026-12-23, from inside its
   client: joining, building, waves, the campaign on both planets, custom games, the map editor, schematics, saves, a
-  round of Tower Defense, Hex PvP alone, a sandbox server with a processor and its logic editor, and building by touch at
-  a phone's size.
+  round of Tower Defense, Hex PvP alone, a sandbox server with a processor and its logic editor, a round of attack on
+  Glacier to its end, and building by touch at a phone's size.
 - M17: the bench (`bench/README.md`), native code where it helps, and its check in CI.
 
 ## Next
@@ -21,9 +21,8 @@ Where the port stands on 2026-12-23. Every session reads this first. The coordin
 1. A server that is late takes longer steps, of up to 4 ticks, as upstream's does, instead of slowing the game down (lane
    `bench`, slice 11). The parity scenarios agree with Java at 2, 3 and 4 ticks a step.
 2. What the mutation checks of `ai` found (lane `pathfinding`): tests only.
-3. Not played in Roblox Studio yet: attack and PvP on the server. They were played with `tools/play`, with two and three
-   players. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a
-   screen.
+3. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a screen.
+   Two and three players were played with `tools/play`, in every mode; PvP with one in Studio only waits for another.
 4. Then Part 1 is done (docs/PLAN.md), and a person decides about its tag.
 
 ## Required checks
