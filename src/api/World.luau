@@ -675,6 +675,7 @@ local function startMap(world: Game, options: Options)
 
 	if type(map) == "buffer" then
 		Files.checkBases(rules)
+		Files.checkWaves(rules)
 		-- As the server's "host" command does, once the map is there.
 		Events.fire(EventType.RulesLoadEvent.new(rules))
 	else

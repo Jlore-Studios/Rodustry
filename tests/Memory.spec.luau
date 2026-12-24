@@ -7,10 +7,12 @@ local Blocks: any = require("../src/core/content/Blocks")
 local EditorTile: any = require("../src/core/editor/EditorTile")
 local ByteArrayInputStream: any = require("../src/core/java/ByteArrayInputStream")
 local ByteArrayOutputStream: any = require("../src/core/java/ByteArrayOutputStream")
+local ContentLoader: any = require("../src/core/core/ContentLoader")
 local Core: any = require("../src/core/arc/Core")
 local DataInputStream: any = require("../src/core/java/DataInputStream")
 local DataOutputStream: any = require("../src/core/java/DataOutputStream")
 local Draw: any = require("../src/core/arc/graphics/g2d/Draw")
+local PlanetGrid: any = require("../src/core/graphics/g3d/PlanetGrid")
 local QuadTree: any = require("../src/core/arc/math/geom/QuadTree")
 local Reads: any = require("../src/core/arc/util/io/Reads")
 local Rect: any = require("../src/core/arc/math/geom/Rect")
@@ -52,6 +54,31 @@ local function written(build: any): any
 end
 
 return keep({ Core, Vars }, {
+	["the grids of the planets' meshes go once the content is loaded"] = function()
+		local seen: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
+		-- What a planet has its sectors on stays, and is what the next one gets.
+		local planet = { grid = PlanetGrid.create(3) }
+		(function()
+			seen[PlanetGrid.create(4)], seen[planet.grid] = 4, 3
+			assert.truthy(PlanetGrid.create(4) == PlanetGrid.create(4), "one for all meshes")
+		end)()
+		heap.collect()
+		local before = {}
+		for _, size in seen do
+			before[size] = true
+		end
+		assert.equal(before, { [3] = true, [4] = true } :: any, "until then they are kept")
+		ContentLoader.new():load()
+		heap.collect()
+		local after = {}
+		for _, size in seen do
+			after[size] = true
+		end
+		assert.equal(after, { [3] = true } :: any)
+		assert.truthy(PlanetGrid.create(3) == planet.grid, "one that a planet has is shared")
+		assert.equal(#PlanetGrid.create(4).tiles, 812)
+	end,
+
 	["a tile has room for what it is, and no more"] = function()
 		local world = open(40)
 		local tiles = Vars.world.tiles
@@ -59,6 +86,37 @@ return keep({ Core, Vars }, {
 		assert.equal(Tally.table(tiles:get(5, 5)), EIGHT, "one with a building")
 		tiles:get(20, 5):setOverlay(Blocks.oreCopper)
 		assert.equal(Tally.table(tiles:get(20, 5)), EIGHT, "one with an ore")
+		world:close()
+	end,
+
+	["nor has a wall, for its darkness"] = function()
+		local world = open(40)
+		local tiles = Vars.world.tiles
+		-- As a map is made.
+		Vars.world.generating = true
+		for x = 8, 20 do
+			for y = 8, 20 do
+				tiles:get(x, y):setBlock(Blocks.stoneWall)
+			end
+		end
+		Vars.world.generating = false
+		Vars.world:addDarkness(tiles)
+		local deep, next_, edge = tiles:get(14, 14), tiles:get(14, 15), tiles:get(8, 14)
+		assert.equal({ deep.data, next_.data, edge.data, tiles:get(10, 14).data }, { 5, 5, 0, 2 })
+		for _, tile in { deep, next_, edge } do
+			assert.equal(Tally.table(tile), FOUR)
+			assert.truthy(getmetatable(tile) == Tile, "it is a Tile like any other")
+			assert.truthy(tile:block() == Blocks.stoneWall and tile:solid())
+		end
+		assert.equal(tostring(deep), deep:toString())
+		-- What one is given is its own.
+		deep.data = 0
+		assert.equal({ deep.data, next_.data }, { 0, 5 })
+		Vars.world:addDarkness(tiles)
+		assert.equal({ deep.data, next_.data }, { 5, 5 })
+		tiles:get(14, 16):setBlock(Blocks.air)
+		Vars.world:addDarkness(tiles)
+		assert.equal({ deep.data, next_.data, tiles:get(14, 17).data }, { 1, 0, 0 })
 		world:close()
 	end,
 
@@ -137,16 +195,16 @@ return keep({ Core, Vars }, {
 		assert.truthy(bytes / 900 < 110, `{bytes / 900} bytes a record`)
 	end,
 
-	["a node of a tree takes sixteen fields, a list and nothing else"] = function()
+	["a node of a tree takes sixteen fields, a leaf eight, a list and nothing else"] = function()
 		local bounds = Rect.new(0, 0, 8, 8)
 		heap.collect()
 		local before, made = gcinfo(), table.create(8000)
 		for i = 1, 8000 do
 			made[i] = QuadTree.new(bounds)
 		end
-		-- 560 and the list's 224, and a place in this list. Room for fields that aren't there yet counts too, which a tally can't see.
+		-- 304 and the list's 224, and a place in this list. Room for fields that aren't there yet counts too, which a tally can't see.
 		local bytes = (gcinfo() - before) * 1024 / #made
-		assert.truthy(bytes < 850, `{bytes} bytes a node`)
+		assert.truthy(bytes < 600, `{bytes} bytes a leaf`)
 
 		-- Nor does one grow when it has children.
 		local tree = QuadTree.new(Rect.new(0, 0, 800, 800))
@@ -160,6 +218,11 @@ return keep({ Core, Vars }, {
 		end
 		assert.truthy(tree.botLeft ~= nil and tree.botLeft.botLeft ~= nil, "it is split")
 		assert.equal(Tally.table(tree), 48 + 16 * 32)
+		local leaf = tree
+		while leaf.botLeft ~= nil do
+			leaf = leaf.botLeft
+		end
+		assert.equal(Tally.table(leaf), 48 + 8 * 32)
 	end,
 
 	["a building that doesn't update takes half the room of one that does"] = function()

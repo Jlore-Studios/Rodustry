@@ -32,6 +32,17 @@ most of that, and this one adds to it.
    - It is behind the name, never in front: the name then stands where it stands for everybody. Over the unit `src/view/Appearances`
      draws it with the name, in the list `PlayerListFragment.titleOf` gives it. Both decide as they draw whether there is room, so nothing
      else on the screen lies otherwise for it.
+5. `lane/places-05-builder`: a small place made by docs/API.md alone, `tests/roblox/Builder.spec`, which plays each mode from round to round by
+   functions and by messages and holds the two to be the same. What it found:
+   - `server:save()` in Hex PvP and Tower Defense gave a map without its round. A server that went on with it, as the page's own script does,
+     had a world that never ended. It is nil there now.
+   - Their events and `status().round.number` always said round 1. They have the number of the event `world` now.
+   - Their map was called "unknown" if `rounds` gave no name.
+   - What a place gave wrongly and wasn't told: a playlist that is no table or has a misspelled field played survival, a store without
+     `save` was taken, `mayEnter = true` by messages let everyone in. `stop(5)` failed halfway.
+   - The page: what each round has to say of itself, `joined` in each round, the hexes that nobody has, a script for name styles that
+     missed who was there before it, and all the commands that make the game's files and images.
+   The page's scripts are run by `Places.spec` word for word, and its two Rojo projects were built by hand.
 
 ## Decisions
 
@@ -42,6 +53,9 @@ most of that, and this one adds to it.
   colors all around the wheel, and can't all be kept clear of. A name over a unit was the player's own color before, never the team's.
 - A title has one color, a light gray that no team has, and can't have the game's icons: one of them is an admin's sign.
 - The client takes `TextChatService.OnIncomingMessage` only with the first name style or title, for a place may have a function of its own there.
+- A save of a round of Rodustry's own modes is nil and not an error: `if save ~= nil then` in a place's script is then right in every mode.
+  `world:save()` of `src/api` still gives the map, as docs/API.md says.
+- By messages, an option that is a function elsewhere is refused and not passed over. A server that everyone may enter is worse than none.
 - With `nameStyles`, an id that isn't there is an error of `setAppearance`. Without, any id goes, as before: a client of the place's
   own may know it (`Assets.addNames`).
 - In both chats a style that moves stands still: they show a line as it came.
@@ -57,7 +71,9 @@ most of that, and this one adds to it.
 - The files of a regular `store` beside `schematics`: settings and saves are kept as ever, old schematics neither shown nor touched.
 - Changes before the first files were asked for, after the player left, in the main menu, while a world is made, and after `letOut`.
 - Bytes that are no schematic, ones that inflate to megabytes, too many changes, ids that would be paths.
+- By the page, for each mode, both ways: rounds one after the other, `left`, `nextRound` with and without a save, `letOut`, `say`, looks, who only watches, `stop`.
+  A save of a game that is already over shows its end for 12 seconds, and then the next round comes.
 
 ## Next
 
-1. A small place of one's own in tests, by docs/API.md word for word, for each mode, by functions and by messages. Fix what the page has wrong.
+Nothing that this lane knows of. Not tried here, for it takes Roblox itself: the steps for Studio in the pull requests.

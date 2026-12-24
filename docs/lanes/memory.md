@@ -17,7 +17,9 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
   has lost what was in it. The collector does one step for each piece, whatever its size, so with large ones the garbage outruns it.
 - `tally.luau` counts a value by the sizes of Luau's own structures: a table is 48 bytes, 16 for each place of its array and 32 for each
   of its fields' nodes, whose number is a power of two. **So the ninth field of a table costs 256 bytes, and the seventeenth 512.**
-  `Tally.tree` counts each thing where the shortest way to it leads. What functions hold isn't seen: some 200 MB of a client.
+  `Tally.tree` counts each thing where the shortest way to it leads. What functions and the locals of modules hold isn't seen. Of a
+  client's 460 MB that is some 95: tools/play's own 48 (Lune, the packed pictures), the code of all modules 25, and what is on its way.
+  To find what holds it, print `heap.size()` between the steps of the load: that is how slice 8's grids came to light.
 - A local of a script keeps what was in it, also in a register that is out of use. Make a world in a function, and measure outside of it.
 - A tally can't see the room of fields that aren't there yet: `{ a = 1, b = nil, ... }` has room for all that are named. Where that matters,
   take what `gcinfo` says before and after some thousands are made.
@@ -28,15 +30,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
-|---|---|---|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | | | | |
-| an empty world, bytes a tile | 610 | 217 | | | | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | |
-| a client there, at its core | 778 | 669 | | | | | | |
-| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 | 586 | 558 | 534 |
-| the same after a long flight | | 829 | 755 | | | | | |
-| its Instances then | | 48,020 | 16,627 | | | | | |
+| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 |
+| a client there, at its core | 778 | 669 | | | | | | | | |
+| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 |
+| the same after a long flight | | 829 | 755 | | | | | | | |
+| its Instances then | | 48,020 | 16,627 | | | | | | | |
 
 ## Slices
 
@@ -85,6 +87,19 @@ MB in use, by slice:
    module gives; a list of the fields of each took 9 more. Now a module gives a `DataType`, which makes its entries when they are asked for, and
    `ContentData.finish` lets go of them. 24 MB less for a client and for a server. A server keeps its content from round to round, so no
    round starts later; a process that builds the content again, as the specs do, takes some 70 ms more for it.
+
+8. `lane/memory-08-leaves`: what the planets' meshes were made on, and the trees' leaves. `PlanetGrid` kept every grid in a local of its module: Serpulo's
+   surface has 7,292 tiles, 14,580 corners and 21,870 edges, tables with tables in them, 35 MB with the coarser ones, and no game asks for them again.
+   `ContentLoader.load` lets go of them now, but for those that a planet has its sectors on. Building them takes as long and as much as before.
+   Three of four nodes of a `QuadTree` are leaves, and had the fields of the children they don't have: 304 bytes now, not 560. 10 MB less for a client,
+   3 for a server. `bench/pair`: `hex` 1.004 on average in eight runs, `serpulo` 1.003 in six, and `hex` against a copy of itself 0.992 to 1.009.
+   Of the 74 MB between the columns 7 and 8, 28 aren't the game's: tools/play held the pixels of images that the game had destroyed.
+
+9. `lane/memory-09-shades`: the walls' tiles. A third of the largest sector's tiles, 132,013, are walls whose only field beyond a plain tile's
+   four was how dark they are, and a fifth field makes room for eight. `Tile.shade` gives such a tile a class of that darkness instead, five of them in all.
+   It answers as `Tile` (`__metatable`), and one whose `data` is written has its own. 16 MB less for a client and a server.
+   A method takes 25 ns longer to find on such a tile, and a tick of the sector's server reads 6 of them, so it can't be measured:
+   `tools/bases/pair` 1.005 on average in six runs, the same code against itself 0.997, `bench/pair` 1.001 in four.
 
 ## Next, the largest first
 

@@ -54,6 +54,8 @@ Game.__index = Game
 
 -- How long a round that is over still shows, in ticks: upstream's Config.roundExtraTime, 12 seconds.
 Game.EXTRA_TICKS = 12 * 60
+-- What the map of a round of Hex PvP is called.
+Game.HEXES = "Hexes"
 -- How often a player may enter: a burst, and how many more each second. Each time, the server sends them all the world.
 Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
 -- How many bytes of what a player does the server takes: a burst, in which the largest intent there can be (Link.MOST_BYTES)
@@ -204,6 +206,8 @@ export type Game = typeof(setmetatable(
 		acts: any,
 		looked: any,
 		votes: any,
+		-- The tile that each player tapped last in this world, by id.
+		taps: { [string]: any },
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -245,6 +249,7 @@ function Game.new(options: Options): Game
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
 		looked = RateLimit.new(Game.LOOKS, Game.LOOKS_PER_SECOND),
 		votes = RateLimit.new(Game.VOTES, Game.VOTES_PER_SECOND),
+		taps = {},
 		entered = 0,
 		enteredAt = -math.huge,
 		dated = options.clock(),
@@ -321,9 +326,16 @@ end
 
 -- Has the place hear an event, once the game is between two things that it does.
 local function push(self: Game, event: any)
-	if self.options.onEvent ~= nil then
-		table.insert(self.heard, event)
+	if self.options.onEvent == nil then
+		return
 	end
+	if event.round ~= nil and event.round ~= self.round then
+		-- Rodustry's own modes count the rounds of their world, and here each world has one.
+		event = table.clone(event)
+		event.round = self.round
+		table.freeze(event)
+	end
+	table.insert(self.heard, event)
 end
 
 -- Tells the place what it has yet to hear. It may do anything to the game as it hears of it. What comes of that, it hears
@@ -579,16 +591,22 @@ local function open(self: Game, given: Given, world: any)
 	if self.options.name ~= nil then
 		Config.serverName:set(self.options.name)
 	end
+	local round = world:status().round
+	if name == nil and round ~= nil then
+		-- Theirs are made, and have no file that would say it.
+		name = round.map or Game.HEXES
+	end
 	if name ~= nil then
 		Vars.state.map = Map.new(StringMap.of("name", name))
 	end
 	-- A mode of Rodustry's own says its planet in its config.
-	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
+	self.allowed = if round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	-- Upstream's message of the day.
 	Config.motd:set(Modes.goal(self.world) or "off")
+	self.taps = {}
 	Modes.serve(self.world, function(id: string, intent: any): (boolean, string?)
 		return callVote(self, id, intent)
-	end)
+	end, self.taps)
 	-- So that /help doesn't offer what isn't taken.
 	for command in Texts.CHAT do
 		Vars.netServer.clientCommands:removeCommand(command)
@@ -1070,6 +1088,8 @@ function Game.take(self: Game, player: Player, data: buffer)
 				end
 				-- Their campaign goes on in another sector. Before anyone writes there.
 				hear(self)
+			elseif taken and clean.type == "tileTap" then
+				self.taps[seat.id] = clean.tile
 			elseif taken and waited and syncedAt(seat) ~= synced then
 				-- The world hears of it but for its writer, whose client has lost it with the world it had then.
 				self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })

@@ -11,6 +11,7 @@ local Meter = require("../../tools/sounds/made/Meter")
 local SoundData = require("../../src/core/gen/SoundData")
 local Sounds = require("../../tools/sounds/made/Sounds")
 local Wav = require("../../tools/sounds/made/Wav")
+local cleared: { string } = require("../../tools/sounds/made/cleared") :: any
 local hashes: { [string]: string } = require("../../tools/sounds/made/hashes") :: any
 local lengths: { [string]: number } = require("../../tools/sounds/made/lengths") :: any
 local pending: { string } = require("../../tools/sounds/made/pending") :: any
@@ -42,8 +43,13 @@ local tests = {}
 
 function tests.everyNameHasItsSound()
 	local wrong, isPending, known = {}, {}, {}
-	for _, name in pending do
-		isPending[name] = true
+	for _, list in { pending, cleared } do
+		for _, name in list do
+			if isPending[name] then
+				table.insert(wrong, `{name}, twice`)
+			end
+			isPending[name] = true
+		end
 	end
 	for _, data in SoundData.sounds do
 		known[data.name] = true
@@ -62,7 +68,7 @@ function tests.everyNameHasItsSound()
 			table.insert(wrong, `{name}, which the game doesn't have`)
 		end
 	end
-	assert.none(wrong, "neither made nor pending, or both")
+	assert.none(wrong, "neither made nor pending nor cleared, or two of them")
 end
 
 function tests.eachIsAsLongAsItShouldBe()
@@ -226,6 +232,23 @@ function tests.aHeavyGunIsToldFromASmallOne()
 		end
 	end
 	assert.none(wrong, "heavy guns like small ones")
+end
+
+function tests.anAlarmIsToldFromAShot()
+	-- The horn before a wave holds its tone for longer than anything that shoots or blows up is loud.
+	local horn = Meter.holds(heard("waveSpawn"))
+	assert.truthy(horn > 1.5, `it holds for {horn} s`)
+	assert.none(
+		each(function(name, signal, made)
+			if made.loop or name == "waveSpawn" or made.file == "journeys" then
+				return nil
+			end
+			local holds = Meter.holds(signal)
+			local most = if string.find(made.file, "Guns") ~= nil then horn / 3 else horn - 0.25
+			return if holds > most then `it holds for {holds} s, and the horn for {horn}` else nil
+		end),
+		"like an alarm"
+	)
 end
 
 function tests.aPhonePlaysThemToo()
