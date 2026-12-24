@@ -808,11 +808,12 @@ return keep({ Core, EntityIO, Time, Vars }, {
 				local connect = Packets.ConnectPacket.new()
 				connect.mobile, connect.color = true, Num.int32(0x0a0b0cff)
 				it.client:sendClient(connect, true)
-				assert.equal(it.sent, { { type = "enter", as = { mobile = true, color = "0a0b0c" } } })
+				local names = Api.packetReader().names
+				assert.equal(it.sent, { { type = "enter", as = { mobile = true, color = "0a0b0c", names = names } } })
 				-- A negative int, as rgba() gives a bright color's.
 				connect.mobile, connect.color = false, Num.int32(0xffa108ff)
 				it.client:sendClient(connect, true)
-				assert.equal(it.sent[2], { type = "enter", as = { mobile = false, color = "ffa108" } })
+				assert.equal(it.sent[2], { type = "enter", as = { mobile = false, color = "ffa108", names = names } })
 				table.clear(it.sent)
 
 				client:disconnect()

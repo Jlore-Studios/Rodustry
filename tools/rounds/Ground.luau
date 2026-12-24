@@ -414,6 +414,92 @@ function Ground.fed(self: Ground, core: any, name: string, returns: boolean, fro
 	return nil
 end
 
+-- An unloader at the core and a belt out of it, once round a corner at most, with a turret of one tile wherever there is
+-- room on both sides: the belt whose turrets have the most worth together. The turrets come apart from the rest, the
+-- best first.
+function Ground.battery(
+	self: Ground,
+	core: any,
+	turret: string,
+	item: string,
+	most: number,
+	worth: (x: number, y: number) -> number
+): ({ Plan }?, { Plan }?)
+	local half = low(core.block.size)
+	local x1, y1 = core.tile.x - half - 1, core.tile.y - half - 1
+	local side = core.block.size + 1
+	local best, belt, guns = 0, nil :: { Plan }?, nil :: { Plan }?
+
+	local function try(ux: number, uy: number, turn: number, first: number, second: number, length: number)
+		local plans: { Plan } = { { x = ux, y = uy, block = "unloader", config = { item = item } } }
+		local on: { [number]: boolean } = { [key(ux, uy)] = true }
+		local x, y = ux, uy
+		for i = 1, length do
+			local rotation = if i <= first then turn else second
+			x += DX[rotation + 1]
+			y += DY[rotation + 1]
+			if not self:fits("conveyor", x, y) then
+				break
+			end
+			on[key(x, y)] = true
+			-- The last one before the corner already turns.
+			table.insert(plans, {
+				x = x,
+				y = y,
+				block = "conveyor",
+				rotation = if i == first and length > first then second else rotation,
+			})
+		end
+		local spots: { { plan: Plan, worth: number } } = {}
+		local sum = 0
+		for i = 3, #plans do
+			for around = 0, 3 do
+				local gx, gy = plans[i].x + DX[around + 1], plans[i].y + DY[around + 1]
+				if not on[key(gx, gy)] and self:fits(turret, gx, gy) then
+					on[key(gx, gy)] = true
+					local value = worth(gx, gy)
+					sum += value
+					table.insert(spots, { plan = { x = gx, y = gy, block = turret }, worth = value })
+				end
+			end
+		end
+		-- A belt costs little, but its length is time.
+		if sum > best then
+			best = sum
+			table.sort(spots, function(a, b)
+				if a.worth ~= b.worth then
+					return a.worth > b.worth
+				end
+				return if a.plan.x ~= b.plan.x then a.plan.x < b.plan.x else a.plan.y < b.plan.y
+			end)
+			belt, guns = plans, {}
+			for _, spot in spots do
+				table.insert(guns, spot.plan)
+			end
+		end
+	end
+
+	for i = 1, core.block.size do
+		for turn = 0, 3 do
+			local ux = if turn == 0 then x1 + side elseif turn == 2 then x1 else x1 + i
+			local uy = if turn == 1 then y1 + side elseif turn == 3 then y1 else y1 + i
+			if self:fits("unloader", ux, uy) then
+				try(ux, uy, turn, most, turn, most)
+				for first = 2, most - 4, 2 do
+					try(ux, uy, turn, first, (turn + 1) % 4, most)
+					try(ux, uy, turn, first, (turn + 3) % 4, most)
+				end
+			end
+		end
+	end
+	for _, plans in { belt or {}, guns or {} } :: { { Plan } } do
+		for _, plan in plans do
+			self:take(plan)
+		end
+	end
+	return belt, guns
+end
+
 -- A factory near a point, with the way in front of its door free.
 function Ground.factory(self: Ground, name: string, x: number, y: number, front: number, config: any): Plan?
 	for rotation = 0, 3 do
@@ -449,6 +535,34 @@ function Ground.wire(self: Ground, x: number, y: number, toX: number, toY: numbe
 		end
 	end
 	return plans
+end
+
+-- Nodes to a building that takes power and is linked to nothing that gives any, from the nearest one that does. A node has
+-- ten links, and rows of solar panels take them all, so what is built later finds none that is free. Empty if all have power.
+function Ground.unwired(self: Ground): { Plan }
+	local given, without = {}, {}
+	for _, build in self.team:data().buildings do
+		if build.power ~= nil and build.block.name ~= "power-node" then
+			if build.power.graph:getLastPowerProduced() > 0 then
+				table.insert(given, build)
+			elseif build.block.consumesPower then
+				table.insert(without, build)
+			end
+		end
+	end
+	for _, build in without do
+		local best, bestDst = nil :: any, 60 ^ 2
+		for _, from in given do
+			local dst = (from.tile.x - build.tile.x) ^ 2 + (from.tile.y - build.tile.y) ^ 2
+			if dst < bestDst then
+				best, bestDst = from, dst
+			end
+		end
+		if best ~= nil then
+			return self:wire(best.tile.x, best.tile.y, build.tile.x, build.tile.y)
+		end
+	end
+	return {}
 end
 
 -- Free tiles beside a building, for something its size of one.

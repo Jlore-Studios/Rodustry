@@ -16,19 +16,31 @@ local NetworkIO = require("../src/core/net/NetworkIO")
 local Player = require("../src/core/entities/Player") :: any
 local SaveIO = require("../src/core/io/SaveIO")
 local Vars: any = require("../src/core/Vars")
+local WorldPack = require("../src/net/WorldPack")
 
 local sentworlds = {}
 
--- What a server sends a player.
+-- What a server sends a player. And that it comes back whole from the form in which a client with deltas gets it.
 function sentworlds.sent(player: any): buffer
+	local marks: { number } = {}
 	local bytes: any = ByteArrayOutputStream.new()
 	local closed = false
 	function bytes.close()
 		closed = true
 	end
-	NetworkIO.writeWorld(player, bytes)
+	NetworkIO.writeWorld(player, bytes, function()
+		table.insert(marks, bytes:size())
+	end)
 	assert.equal(closed, true, "the stream is closed")
-	return bytes:toByteArray()
+	local world = bytes:toByteArray()
+	local names = WorldPack.names()
+	local packed = WorldPack.pack(world, marks, function(id: number): number
+		return Vars.content:block(id).size
+	end, WorldPack.id(names))
+	assert.truthy(packed, "the map is as writeMap writes it")
+	assert.truthy(buffer.len(packed :: buffer) < buffer.len(world) - buffer.len(names), "without the names")
+	assert.equal(buffer.tostring(WorldPack.unpack(packed :: buffer, names)) == buffer.tostring(world), true, "packed")
+	return world
 end
 
 local function digest(bytes: buffer): { any }
