@@ -22,6 +22,8 @@ takes long, since all share the server's one thread.
 
 1. `lane/trust-01-files-and-admins`: a player's files can't keep the server busy, and who is no admin any more has no
    admin tools on their next visit.
+2. `lane/trust-02-costly-asks`: small asks that took the server a second or more: a command that names one unit a thousand
+   times, a processor's code asked for a hundred times a second, a thousand plans deleted among thousands.
 
 ## Looked at, and right
 
@@ -38,8 +40,14 @@ takes long, since all share the server's one thread.
 - `GameFiles.forClients` lets no other path through.
 - The campaign's intents need `con.owner`.
 
+- `Texts`: what a config of bytes inflates to has a budget, a text in a processor, plan, launch, menu or command is filtered
+  or stays out, and what waits for the filter is bounded.
+- What each intent costs, over and over (Lune, a 300x300 world): the dearest left are a processor's program (15 ms, at most
+  25 in 6 s by upstream's interactRateLimit) and a command to a thousand different units (37 ms, 13 at once, then 1.6 a
+  second). `finalBatch` is always true for an intent, so nothing stays in `queuedCommands`. `ControlPathfinder` lets go of
+  the fields of targets that nobody goes to any more.
+
 ## Still to look at
 
-- What `requestBlockSnapshot`, `commandUnits` and `deletePlans` cost, over and over.
 - `configure` of every block, `TypeIO`'s readers, texts that others see, `BuildGuard`, votes, the campaign.
 - A spec with made-up packets of every kind.
