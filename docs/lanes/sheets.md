@@ -61,7 +61,7 @@ What the table says:
 
 ## Ways to fewer calls
 
-Computed from the recordings, none built:
+Computed from the recordings before Studio had answered. None is built, and none should be (below):
 
 | Way | Decal calls of the fight | Against it |
 |---|---|---|
@@ -75,23 +75,26 @@ One page would also take the SurfaceGuis from 158 calls to 70. Two ways to get t
    Nobody has to upload anything again. Open: whether sprites shimmer without mipmaps, and what writing to it costs while it is shown.
 2. **Pages packed by use**, or up to 4096 wide. Everyone who runs a place would have to upload them again, and Roblox may load a large image in a lower quality.
 
-## Whether that is worth it is open
+## Studio's answer: calls cost next to nothing
 
-Fewer calls are only worth something if calls are what the render thread's time goes to, and there is reason to doubt it:
+The trial [#555](https://github.com/Jlore-Studios/Rodustry/pull/555) (branch `lane/sheets-02-trials`, closed, never merged) had switches for one running place, and went through them in turns. The Tower Defense fight, 121
+units, 911 by 416, on a laptop, on 2026-12-24:
 
-- 30 in 100 fewer moving parts (1,140 to 790) gave no frames in Studio: 30.3 a second against 29.9, in turns. The calls had stayed at 560 to 590.
-- In the probe `Replay`, 10 calls took as long as 551. But an empty loop of 18 ms stood for our script there, so the render thread may not have been what a frame waited for.
+| What was shown | frames a second | render thread, CPU, ms | calls | second run, on a busy machine, frames a second |
+|---|---|---|---|---|
+| as it is | 40.9 (24.45 ms) | 12.0 | 595 | 18.4 |
+| all Decals show one page | 42.0 | 11.4 | 95 | 15.7 |
+| all parts small, so that none overlap | 41.9 | 11.3 | | 17.3 |
+| every other part | 46.7 | 10.3 | 333 | 20.9 |
+| no SurfaceGuis | 37.9 | 11.6 | | |
+| one page and no SurfaceGuis | 38.3 | | 14 | |
+| no world | 52.1 (19.2 ms) | 9.0 | | 25.5 |
 
-**[#555](https://github.com/Jlore-Studios/Rodustry/pull/555), branch `lane/sheets-02-trials`, a draft that isn't to be merged, asks Studio.** It has switches for one running place, the attribute `RodustryTrial` of `workspace`:
-`page` (all Decals show one page, so a sixth of the calls, and as many parts), `small` (all parts small, so no overdraw, and as many calls), `half` (every other part), `guis` (no
-SurfaceGuis) and `none` (no world). `run` goes through them in turns, in some 130 seconds, and prints the frames and Roblox's own times for each. How to read the answer:
-
-- `page` gains at least 3 in 100: build the page made while the game runs, and try `page guis` for its second half.
-- Only `small` gains: it is overdraw. Fewer layers are a question for the lanes that draw them, not for sheets.
-- Only `half` gains: it is the number of parts, whether they move or not.
-- None but `none` gains, or nothing: calls aren't worth any work, and this lane is done.
+- **500 calls fewer are worth 0.6 ms at most**, and the second run shows not even that. So the one page isn't built, nor are heights that hold one sheet each.
+- **Overlap costs as little.** Layers needn't be saved for the graphics card's sake.
+- **What costs is the number of sprites**: half of them 3 ms, all of them 5. That is their part of our script (`WorldView.show`) and of Roblox's work together.
+- With nothing drawn at all a frame still takes 19 ms: that is our script and what Roblox needs without a world.
 
 ## Next
 
-1. Read #555's table, and decide by the list above. At most three pull requests in all, each worth at least 3 in 100 of its scene.
-2. Close #555 when it has answered.
+Which sprites of a fight nobody can see (under others, smaller than a pixel or two, nearly clear), and what it saves not to draw them. Effects are the lane crowds'.
