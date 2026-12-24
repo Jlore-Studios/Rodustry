@@ -1112,6 +1112,7 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 		or build.len == 0
 		or idle.pass < build.flowAway
 		or not Vars.headless
+		or Vars.net:client()
 		or Idle.check ~= nil
 		or not build.enabled
 	then
