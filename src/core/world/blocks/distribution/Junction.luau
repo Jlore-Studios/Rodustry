@@ -11,6 +11,7 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
+local Idle = require("../../../entities/Idle")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
@@ -94,13 +95,34 @@ function JunctionBuild.updateTile(self: any)
 				end
 
 				dest:handleItem(self, item)
+				Idle.tell(self)
 				buffer:remove(i)
 			end
 		end
 	end
 end
 
+-- One rests that is empty, or whose first items nobody takes (Idle.luau).
+function JunctionBuild.idleFor(self: any): number
+	local buffer = self.buffer
+	for i = 0, 3 do
+		if buffer.indexes[i + 1] > 0 then
+			local item, dest = buffer:first(i), self:nearby(i)
+			if
+				item ~= nil
+				and dest ~= nil
+				and dest.team == self.team
+				and (dest:acceptItem(self, item) or not Idle.watchAccept(dest, self, self))
+			then
+				return 0
+			end
+		end
+	end
+	return Idle.steady(self)
+end
+
 function JunctionBuild.handleItem(self: any, source: any, item: any)
+	Idle.wake(self)
 	local relative = source:relativeTo(self.tile)
 	self.buffer:accept(relative, item)
 end
@@ -114,6 +136,10 @@ function JunctionBuild.acceptItem(self: any, source: any, _item: any): boolean
 	local to = self:nearby(relative)
 	return to ~= nil and to.team == self.team
 end
+Idle.accepting(JunctionBuild, function(self: any, _source: any, who: any): boolean
+	Idle.follow(self, who)
+	return true
+end)
 
 function JunctionBuild.version(_self: any): number
 	return 1

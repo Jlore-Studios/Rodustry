@@ -28,6 +28,7 @@ local Fx = require("../../../content/Fx")
 local Graphics = require("../../../arc/Graphics")
 local Icon = require("../../../gen/Icon")
 local Iconc = require("../../../gen/Iconc")
+local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
@@ -365,6 +366,7 @@ end
 function ReconstructorBuild.getMaximumAccepted(self: ReconstructorBuild, item: any): number
 	return Mathf.round(f32(self.block.capacities[item.id + 1] * Rules.unitCost(Vars.state.rules, self.team)))
 end
+Idle.accepting(ReconstructorBuild, Idle.byItems)
 
 function ReconstructorBuild.overwrote(self: ReconstructorBuild, builds: any)
 	if builds:first().block == self.block then

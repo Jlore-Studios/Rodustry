@@ -15,6 +15,7 @@
 -- in its ObjectMap (adoptAmmoTypes, port-only, as ItemTurret's does).
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local Fx = require("../../../../content/Fx")
+local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
@@ -24,6 +25,7 @@ local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 local Vars = require("../../../../Vars")
 local World = require("../../../../core/World")
+local Zones = require("../../../../entities/Zones")
 
 local f32 = Num.f32
 
@@ -127,7 +129,7 @@ end
 
 function LiquidTurretBuild.findTarget(self: any)
 	local block = self.block
-	if block.extinguish and self.liquids:current():canExtinguish() then
+	if block.extinguish and self.liquids:current():canExtinguish() and Vars.world.tiles.burning ~= 0 then
 		local Fires = fires()
 		local tx, ty = World.toTile(self.x), World.toTile(self.y)
 		local result: any = nil
@@ -169,6 +171,16 @@ function LiquidTurretBuild.findTarget(self: any)
 	TurretBuild.findTarget(self)
 end
 
+function LiquidTurretBuild.idleFor(self: any): number
+	if self.block.extinguish and self.liquids:current():canExtinguish() then
+		if Vars.world.tiles.burning > 0 then
+			return 0
+		end
+		Zones.unlit(self)
+	end
+	return TurretBuild.idleFor(self)
+end
+
 function LiquidTurretBuild.useAmmo(self: any): any
 	local ammoTypes, liquids = self.block.ammoTypes, self.liquids
 	if self:cheating() then
@@ -191,6 +203,7 @@ end
 function LiquidTurretBuild.acceptItem(_self: any, _source: any, _item: any): boolean
 	return false
 end
+Idle.accepting(LiquidTurretBuild, Idle.never)
 
 function LiquidTurretBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean
 	local ammoTypes, liquids = self.block.ammoTypes, self.liquids
@@ -202,6 +215,7 @@ function LiquidTurretBuild.acceptLiquid(self: any, _source: any, liquid: any): b
 			or liquids:get(current) <= f32(f32(1 / ammoTypes:get(current).ammoMultiplier) + f32(0.001))
 		)
 end
+Idle.acceptingLiquid(LiquidTurretBuild.acceptLiquid)
 
 -- Whether x is a LiquidTurret: its class, or a superclass of its class, is LiquidTurret.
 function LiquidTurret.instanceOf(x: any): boolean

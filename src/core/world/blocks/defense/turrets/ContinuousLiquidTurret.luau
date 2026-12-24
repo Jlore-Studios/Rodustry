@@ -14,6 +14,7 @@
 local ConsumeLiquidFilter = require("../../../consumers/ConsumeLiquidFilter")
 local ContinuousTurret = require("./ContinuousTurret")
 local Fx = require("../../../../content/Fx")
+local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
 local Num = require("../../../../java/Num")
 local ObjectMap = require("../../../../arc/struct/ObjectMap")
@@ -172,6 +173,7 @@ end
 function ContinuousLiquidTurretBuild.acceptItem(_self: any, _source: any, _item: any): boolean
 	return false
 end
+Idle.accepting(ContinuousLiquidTurretBuild, Idle.never)
 
 function ContinuousLiquidTurretBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean
 	local ammoTypes = self.block.ammoTypes
@@ -184,6 +186,7 @@ function ContinuousLiquidTurretBuild.acceptLiquid(self: any, _source: any, liqui
 	end
 	return self.liquids:get(current) <= f32(f32(1 / ammoTypes:get(current).ammoMultiplier) + f32(0.001))
 end
+Idle.acceptingLiquid(ContinuousLiquidTurretBuild.acceptLiquid)
 
 -- Whether x is a ContinuousLiquidTurret: its class, or a superclass of its class, is
 -- ContinuousLiquidTurret.

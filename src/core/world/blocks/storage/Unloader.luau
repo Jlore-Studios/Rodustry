@@ -17,6 +17,7 @@ local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local CoreBlock = require("./CoreBlock")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local ItemSelection = require("../ItemSelection")
@@ -155,6 +156,8 @@ function UnloaderBuild.construct(self: any, block: any)
 	self.unloadTimer = 0
 	self.rotations = 0
 	self.sortItem = nil
+	-- Whether its last update looked at every item and found none to move.
+	self.foundNone = false
 	self.dumpingFrom = nil
 	self.dumpingTo = nil
 	self.possibleBlocks = Seq.new()
@@ -248,6 +251,7 @@ end
 function UnloaderBuild.updateTile(self: any)
 	local speed, possibleBlocks = self.block.speed, self.possibleBlocks
 	self.unloadTimer = f32(self.unloadTimer + self:delta())
+	self.foundNone = false
 	if self.unloadTimer < speed or possibleBlocks.size < 2 then
 		return
 	end
@@ -292,6 +296,64 @@ function UnloaderBuild.updateTile(self: any)
 		self:unloadAccumulate(item)
 	else
 		self.unloadTimer = Num.min(self.unloadTimer, speed)
+		self.foundNone = true
+	end
+end
+
+-- Whether what canUnload says of a building changes only when the building does.
+local function saysWhen(other: any): boolean
+	local canUnload = getmetatable(other).canUnload
+	return canUnload == Building.canUnload
+		or canUnload == StorageBlock.StorageBuild.canUnload
+		or canUnload == CoreBlock.CoreBuild.canUnload
+end
+
+-- It rests while there is nothing for it to move. The timer is at its most then.
+function UnloaderBuild.idleFor(self: any, updated: boolean?): number
+	-- its update has just looked at every item
+	local looked = updated and self.foundNone
+	local possibleBlocks = self.possibleBlocks
+	local pbi, size = possibleBlocks.items, possibleBlocks.size
+	if not self.enabled then
+		return 0
+	elseif size >= 2 then
+		if self.unloadTimer ~= self.block.speed then
+			return 0
+		end
+		if not looked and self.sortItem ~= nil then
+			if self:isPossibleItem(self.sortItem) then
+				return 0
+			end
+		elseif not looked then
+			local allItems = Unloader.allItems
+			local l, i = #allItems, 0
+			while i < l do
+				i = nextHeld(pbi, size, self.rotations, i, l)
+				if self:isPossibleItem(allItems[(self.rotations + i + 1) % l + 1]) then
+					return 0
+				end
+				i += 1
+			end
+		end
+		for i = 1, size do
+			local pb = pbi[i]
+			local other = pb.building
+			if not saysWhen(other) or (pb.notStorage and not Idle.watchAccept(other, self, self)) then
+				return 0
+			end
+			if other.items ~= nil then
+				Idle.watchKinds(other.items, self)
+			end
+			-- its core, for one
+			Idle.follow(other, self)
+		end
+	end
+	return Idle.steady(self)
+end
+
+function UnloaderBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.possibleBlocks.size < 2 then
+		self.unloadTimer = Idle.counter(idle, self.unloadTimer, math.huge, self.timeScale, 1, from, to)
 	end
 end
 

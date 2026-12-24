@@ -2,16 +2,21 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a sector with a large base costs a server (docs/lanes/bases.md):
 --
---   lune run tools/bases [--sector serpulo-27] [--ticks 40] [--by stages|kind|function] [--as none|server] [--stir]
+--   lune run tools/bases [--sector serpulo-27] [--ticks 40] [--by stages|kind|function] [--as none|server] [--stir] [--check] [--length 1]
 --
 -- A campaign's world lands there with a core alone, as a player's does, and runs. First `ticks` with no clock but the one
 -- around a tick: what they took, over the bench's fixed work timed between them (bench/pulse), and the world's hash after
 -- them. Then a few more with clocks: by stages (Logic.update and the groups in it) and kind of building, or by function. --as none
 -- interprets everything, as Studio does, and is what counts here; server is native where a file says --!native.
 --
+-- --length is how many ticks pass in each update, 4 at most: what a server has that can't keep up with 60 in a second. Studio's, for
+-- one, whose updates are 300 ms apart here. Then `ticks` counts updates.
+--
 -- --stir has things happen to the base meanwhile (stir.luau), and prints the hash every ten ticks. What makes the updates
--- faster has to leave every hash of both as it was. `sh tools/bases/client.sh` measures a client of the same sector.
+-- faster has to leave every hash of both as it was. --check has no building rest (src/core/entities/Idle.luau), and holds
+-- each update that would have been passed over to what is made up for it (check.luau). `sh tools/bases/client.sh` measures a client of the same sector.
 local process = require("@lune/process")
+local check = require("@self/check")
 local kinds = require("@self/kinds")
 local landing = require("@self/landing")
 local loader = require("../bench/loader")
@@ -19,7 +24,16 @@ local Profiler = require("../bench/Profiler")
 local stats = require("../bench/stats")
 local stir = require("@self/stir")
 
-local options = { sector = "serpulo-27", ticks = "40", by = "stages", as = "none", stir = "no", timed = "10" }
+local options = {
+	sector = "serpulo-27",
+	ticks = "40",
+	by = "stages",
+	as = "none",
+	stir = "no",
+	timed = "10",
+	check = "no",
+	length = "1",
+}
 do
 	local i = 1
 	while i <= #process.args do
@@ -28,8 +42,8 @@ do
 			print(`bases: no option {process.args[i]}`)
 			process.exit(2)
 		end
-		if name == "stir" then
-			options.stir = "yes"
+		if name == "stir" or name == "check" then
+			(options :: any)[name] = "yes"
 		else
 			i += 1
 			(options :: any)[name :: string] = process.args[i]
@@ -83,13 +97,15 @@ host.closing(function()
 		)
 	)
 
+	local checked = if options.check == "yes" then check(load) else nil
 	local act = if options.stir == "yes" then stir(load, 27) else function() end
 	local ticks = assert(tonumber(options.ticks), "--ticks takes a number")
+	local length = assert(tonumber(options.length), "--length takes a number")
 	local times, pulses = {}, {}
 	for tick = 1, ticks do
 		act(tick)
 		local started = os.clock()
-		world:step()
+		world:step(length, length)
 		table.insert(times, (os.clock() - started) * 1000)
 		table.insert(pulses, pulse())
 		if options.stir == "yes" and tick % 10 == 0 then
@@ -109,7 +125,37 @@ host.closing(function()
 				speed
 			)
 		)
-		print(`the world after them: {world:hash()}`)
+		if ticks > 40 then
+			-- What a base settles into. Much of it only comes to rest some hundred ticks after a landing.
+			local late, lately = {}, {}
+			table.move(times, ticks - 19, ticks, 1, late)
+			table.move(pulses, ticks - 19, ticks, 1, lately)
+			local took = stats.percentile(late, 0.5)
+			local of = stats.percentile(lately, 0.5)
+			print(
+				string.format(
+					"the last 20 of them: the middle one %.1f ms, %.1f pulses of %.2f ms",
+					took,
+					took / of,
+					of
+				)
+			)
+		end
+		local idle = Groups.build.idle
+		local rest = 0
+		for place = 1, Groups.build:size() do
+			if idle.untils[place] > idle.clock then
+				rest += 1
+			end
+		end
+		print(`the world after them: {world:hash()}. {rest} buildings rest, {Groups.build:size() - rest} don't`)
+	end
+
+	if checked ~= nil then
+		-- Nothing rested, so its time says nothing.
+		checked:print()
+		world:close()
+		return
 	end
 
 	local timed = assert(tonumber(options.timed), "--timed takes a number")
@@ -119,7 +165,7 @@ host.closing(function()
 	end
 	if options.by == "function" then
 		profiler:start()
-		world:step(timed)
+		world:step(timed * length, length)
 		profiler:stop()
 		for _, by in { "own", "total" } do
 			print(string.format("  by %s: %6s %9s %9s", by, "own ms", "total ms", "calls"))
@@ -138,7 +184,7 @@ host.closing(function()
 	else
 		if options.by == "stages" then
 			profiler:start()
-			world:step(timed)
+			world:step(timed * length, length)
 			profiler:stop()
 			for _, row in profiler:top("total", 6) do
 				if row.calls > 0 then
@@ -150,7 +196,7 @@ host.closing(function()
 		end
 		kinds.print(
 			kinds.measure(Groups.build, function()
-				world:step(timed)
+				world:step(timed * length, length)
 			end),
 			timed,
 			32

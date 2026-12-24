@@ -29,6 +29,7 @@ local EventType = require("../../../game/EventType")
 local ExplosionShield = require("../ExplosionShield")
 local Fill = require("../../../arc/graphics/g2d/Fill")
 local Fx = require("../../../content/Fx")
+local Idle = require("../../../entities/Idle")
 local Intersector = require("../../../arc/math/geom/Intersector")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
@@ -45,8 +46,12 @@ local Strings = require("../../../arc/util/Strings")
 local Styles: any = require("../../../ui/Styles")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
+local Zones = require("../../../entities/Zones")
 
 local f32 = Num.f32
+
+-- A shield this close to what it grows or shrinks to may be drawn as if it was that.
+local NEAR = 0.001
 
 local ForceProjector = setmetatable({}, Block)
 ForceProjector.__index = ForceProjector
@@ -298,6 +303,7 @@ local function maxShield(self: any): number
 end
 
 function ForceBuild.setProp(self: any, prop: any, value: number)
+	Idle.wake(self)
 	if prop == LAccess.shield then
 		self.buildup = Num.max(f32(maxShield(self) - f32(value)), 0)
 	else
@@ -391,6 +397,52 @@ function ForceBuild.updateTile(self: any)
 	self:deflectBullets()
 end
 
+-- Whole, and with no bullet near. Each update still asks whether it smokes.
+function ForceBuild.idleFor(self: any): (number, number?)
+	local block, efficiency = self.block, self.efficiency
+	local boosted = block.itemConsumer ~= nil and block.itemConsumer:efficiency(self) > 0
+	if
+		not self.enabled
+		or self.broken
+		or self.buildup > 0
+		or self.hit > 0
+		or math.abs(self.phaseHeat - (if boosted then 1 else 0)) > NEAR
+		or math.abs(self.warmupField - efficiency) > NEAR
+		or math.abs(self.radscl - efficiency) > NEAR
+		or not Zones.quiet(self, Zones.BULLET, block.radius + block.phaseRadiusBoost * (if boosted then 1 else NEAR))
+	then
+		return 0
+	end
+	local most = Idle.steady(self)
+	if boosted then
+		-- until it takes the next item
+		most = math.min(most, block.phaseUseTime / self.timeScale - self.timerField:getTime(block.timerUse) - 0.5)
+	end
+	return most, 0
+end
+
+function ForceBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local boost = self.block.itemConsumer
+	local heat = if boost ~= nil and boost:efficiency(self) > 0 then 1 else 0
+	self.phaseHeat = Idle.lerps(idle, self.phaseHeat, heat, f32(0.1), from, to)
+	local radscl, warmup, efficiency = self.radscl, self.warmupField, self.efficiency
+	local deltas, kept = idle.deltas, Idle.KEPT
+	-- the longest delta that moved neither any more
+	local still = 0
+	for pass = from + 1, to do
+		local delta = deltas[pass % kept + 1]
+		if delta > still then
+			local radius, warm = radscl, warmup
+			radscl = Idle.lerps(idle, radscl, warmup, f32(0.05), pass - 1, pass)
+			warmup = Idle.lerps(idle, warmup, efficiency, f32(0.1), pass - 1, pass)
+			if radius == radscl and warm == warmup then
+				still = delta
+			end
+		end
+	end
+	self.radscl, self.warmupField = radscl, warmup
+end
+
 function ForceBuild.deflectBullets(self: any)
 	local realRadius = self:realRadius()
 
@@ -408,6 +460,7 @@ function ForceBuild.deflectBullets(self: any)
 end
 
 function ForceBuild.absorbExplosion(self: any, ex: number, ey: number, damage: number): boolean
+	Idle.wake(self)
 	local block = self.block
 	local absorb = not self.broken
 		and Intersector.isInRegularPolygon(block.sides, self.x, self.y, self:realRadius(), block.shieldRotation, ex, ey)

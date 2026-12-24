@@ -22,6 +22,7 @@ local EntityGroup = require("../src/core/entities/EntityGroup")
 local EntityProcess = require("../src/core/entities/EntityProcess")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
+local Idle = require("../src/core/entities/Idle")
 local LAccess = require("../src/core/logic/LAccess")
 local Lightning: any = require("../src/core/entities/Lightning")
 local Logic = require("../src/core/core/Logic")
@@ -300,6 +301,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "config" then
 		buildAt(op.x, op.y):configured(nil, configValue(op.value))
 	elseif kind == "enabled" then
+		Idle.changed(buildAt(op.x, op.y))
 		buildAt(op.x, op.y).enabled = op.value
 	elseif kind == "control" then
 		buildAt(op.x, op.y):control((LAccess :: any)[op.type], op.p1, 0, 0, 0)
@@ -397,6 +399,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				local index = 0
 				for _, b in Groups.build :: any do
 					index += 1
+					-- One that rests holds what Java's does once it is settled.
+					Idle.settled(b)
 					local java = expected.builds[index]
 					local at = `tick {clock.tick}, {b.block.name} at {b.tile.x}, {b.tile.y}`
 					same(`{at}: order`, { b.tile.x, b.tile.y, b.block.name }, java and { java[1], java[2], java[3] })

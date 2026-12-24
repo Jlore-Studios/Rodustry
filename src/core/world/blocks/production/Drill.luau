@@ -30,6 +30,7 @@ local Floor = require("../environment/Floor")
 local Fx = require("../../../content/Fx")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
+local Idle = require("../../../entities/Idle")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
@@ -440,6 +441,10 @@ function DrillBuild.senseObject(self: any, sensor: any): any
 	return Building.senseObject(self, sensor)
 end
 
+local function drillSpeed(self: any): number
+	return f32(Mathf.lerp(1, self.block.liquidBoostIntensity, self.optionalEfficiency) * self.efficiency)
+end
+
 function DrillBuild.updateTile(self: any)
 	local block = self.block
 	if self:timer(block.timerDump, f32(block.dumpTime / self.timeScale)) then
@@ -456,7 +461,7 @@ function DrillBuild.updateTile(self: any)
 	local delayTicks = block:getDrillTime(self.dominantItem)
 
 	if self.items:total() < block.itemCapacity and self.dominantItems > 0 and self.efficiency > 0 then
-		local speed = f32(Mathf.lerp(1, block.liquidBoostIntensity, self.optionalEfficiency) * self.efficiency)
+		local speed = drillSpeed(self)
 
 		self.lastDrillSpeed = f32(f32(f32(speed * self.dominantItems) * self.warmupField) / delayTicks)
 		self.warmupField = Mathf.approachDelta(self.warmupField, speed, block.warmupSpeed)
@@ -488,7 +493,61 @@ function DrillBuild.updateTile(self: any)
 	end
 end
 
+-- Until it has drilled the next item, or for as long as it is full or has nothing to drill with. Each update that drills asks
+-- whether it smokes.
+function DrillBuild.idleFor(self: any): (number, number?)
+	local block, item = self.block, self.dominantItem
+	if
+		getmetatable(self).updateTile ~= DrillBuild.updateTile
+		or not self.enabled
+		or (self.items:total() > 0 and not Idle.blocked(self))
+	then
+		return 0
+	end
+	local most = Idle.steady(self)
+	if item == nil then
+		return most
+	elseif self.items:total() >= block.itemCapacity or self.dominantItems <= 0 or self.efficiency <= 0 then
+		return if self.lastDrillSpeed == 0 then most else 0
+	end
+	local speed = drillSpeed(self)
+	if self.warmupField ~= speed then
+		-- what it asks changes with it
+		return 0
+	end
+	local rate = self.timeScale * self.dominantItems * speed * speed
+	most = math.min(most, (block:getDrillTime(item) - self.progressField) / rate - 0.5)
+	return most, f32(block.updateEffectChance * speed)
+end
+
+function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local block, scale, item = self.block, self.timeScale, self.dominantItem
+	Idle.timer(idle, self, block.timerDump, f32(block.dumpTime / scale), from, to)
+	if item == nil then
+		return
+	end
+	local drills = self.items:total() < block.itemCapacity and self.dominantItems > 0 and self.efficiency > 0
+	local speed = if drills then drillSpeed(self) else 0
+	local ores, step = self.dominantItems, block.warmupSpeed
+	local warmup, drilled, progress = self.warmupField, self.timeDrilled, self.progressField
+	local deltas, kept = idle.deltas, Idle.KEPT
+	for pass = from + 1, to do
+		local delta = deltas[pass % kept + 1]
+		local scaled = f32(delta * scale)
+		if warmup ~= 0 then
+			drilled = f32(drilled + f32(warmup * scaled))
+		end
+		if drills then
+			progress = f32(progress + f32(f32(f32(scaled * ores) * speed) * warmup))
+		elseif warmup ~= 0 then
+			warmup = Mathf.approach(warmup, 0, f32(delta * step))
+		end
+	end
+	self.warmupField, self.timeDrilled, self.progressField = warmup, drilled, progress
+end
+
 function DrillBuild.progress(self: any): number
+	Idle.settled(self)
 	return if self.dominantItem == nil
 		then 0
 		else Mathf.clamp(f32(self.progressField / self.block:getDrillTime(self.dominantItem)))
@@ -496,6 +555,7 @@ end
 
 function DrillBuild.sense(self: any, sensor: any): any
 	if sensor == LAccess.progress and self.dominantItem ~= nil then
+		Idle.settled(self)
 		return self.progressField
 	end
 	return Building.sense(self, sensor)
@@ -508,6 +568,7 @@ function DrillBuild.drawDefaultCracks(self: any)
 end
 
 function DrillBuild.draw(self: any)
+	Idle.settled(self)
 	local block = self.block
 	local s = f32(0.3)
 	local ts = f32(0.6)

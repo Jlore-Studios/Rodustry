@@ -17,6 +17,7 @@ local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
 local Groups = require("../gen/Groups")
+local Idle = require("../entities/Idle")
 local Intersector = require("../arc/math/geom/Intersector")
 local Log = require("../arc/util/Log")
 local MapException = require("../maps/MapException")
@@ -283,7 +284,7 @@ end
 
 -- build(x, y) reads the grid; build(pos) unpacks a packed position first.
 function World.build(self: World, a: any, b: number?): any
-	local tile = self:tile(a, b)
+	local tile = if b ~= nil then self.tiles:get(a, b) else self:tile(a)
 	if tile == nil then
 		return nil
 	end
@@ -776,6 +777,7 @@ function World.checkMapArea(_self: World, x: number, y: number, w: number, h: nu
 				and build.block.autoResetEnabled
 				and not Rect.contains(x, y, w, h, build.tile.x, build.tile.y)
 			then
+				Idle.changed(build)
 				build.enabled = true
 			end
 

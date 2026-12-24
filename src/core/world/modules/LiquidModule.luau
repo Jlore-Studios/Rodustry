@@ -17,6 +17,7 @@
 --     there says. read keeps Java's order: an amount lands in its slot before it is compared with the current one's.
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
+local Idle = require("../../entities/Idle")
 local Interval = require("../../arc/util/Interval")
 local Num = require("../../java/Num")
 local Vars = require("../../Vars")
@@ -41,6 +42,9 @@ local cacheFlow: { any }? = nil
 local cacheSums: { number }? = nil
 local displayFlow: { number }? = nil
 local cacheBits = Bits.new()
+
+-- The buildings that rest until this changes (Idle.luau), or false.
+LiquidModule.watch = false
 
 function LiquidModule.new(): LiquidModule
 	local self = setmetatable({}, LiquidModule)
@@ -131,6 +135,9 @@ function LiquidModule.current(self: LiquidModule): any
 end
 
 function LiquidModule.reset(self: LiquidModule, liquid: any, amount: number)
+	if self.watch then
+		Idle.stir(self)
+	end
 	for i = 1, #self.liquids do
 		self.liquids[i] = 0
 	end
@@ -139,6 +146,9 @@ function LiquidModule.reset(self: LiquidModule, liquid: any, amount: number)
 end
 
 function LiquidModule.set(self: LiquidModule, liquid: any, amount: number)
+	if self.watch then
+		Idle.stir(self)
+	end
 	if amount >= self.liquids[self.currentField.id + 1] then
 		self.currentField = liquid
 	end
@@ -154,13 +164,22 @@ function LiquidModule.get(self: LiquidModule, liquid: any): number
 end
 
 function LiquidModule.clear(self: LiquidModule)
+	if self.watch then
+		Idle.stir(self)
+	end
 	for i = 1, #self.liquids do
 		self.liquids[i] = 0
 	end
 end
 
 function LiquidModule.add(self: LiquidModule, liquid: any, amount: number)
-	self.liquids[liquid.id + 1] = f32(self.liquids[liquid.id + 1] + f32(amount))
+	local held = self.liquids[liquid.id + 1]
+	local new = f32(held + f32(amount))
+	-- an amount too small for what is there to show it changes nothing
+	if self.watch and (new ~= held or self.currentField ~= liquid) then
+		Idle.stir(self)
+	end
+	self.liquids[liquid.id + 1] = new
 	self.currentField = liquid
 
 	local sums = cacheSums
@@ -200,6 +219,9 @@ function LiquidModule.sum(self: LiquidModule, calc: (any, number) -> number): nu
 end
 
 function LiquidModule.checkArrayCapacity(self: LiquidModule, size: number)
+	if self.watch then
+		Idle.stir(self)
+	end
 	if #self.liquids ~= size then
 		local grown: { number } = table.create(size, 0)
 		for i = 1, math.min(#self.liquids, size) do
@@ -232,6 +254,9 @@ function LiquidModule.write(self: LiquidModule, write: any)
 end
 
 function LiquidModule.read(self: LiquidModule, read: any, legacy: boolean?)
+	if self.watch then
+		Idle.stir(self)
+	end
 	local useLegacy = if legacy == nil then false else legacy
 	for i = 1, #self.liquids do
 		self.liquids[i] = 0

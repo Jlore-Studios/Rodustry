@@ -4,6 +4,7 @@
 -- (docs/ENTITY_COMPONENTS.md). init() makes each group in GroupDefs as a field of this module.
 local EntityGroup = require("../entities/EntityGroup")
 local GroupDefs = require("../entities/GroupDefs")
+local Idle = require("../entities/Idle")
 local Pools = require("../arc/util/pooling/Pools")
 local Seq = require("../arc/struct/Seq")
 
@@ -29,7 +30,10 @@ function Groups.init()
 		local index = `index__{def.name}`
 		local group = EntityGroup.new(def.spatial == true, def.mapping == true, function(e: any, pos: number)
 			e[index] = pos
-		end);
+		end)
+		if def.name == "build" then
+			group.idle = Idle.new()
+		end
 		(Groups :: any)[def.name] = group
 	end
 end

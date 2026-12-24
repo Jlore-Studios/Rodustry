@@ -4,6 +4,7 @@
 -- miss no time. What can't wait doesn't.
 local Core: any = require("../../src/core/arc/Core")
 local Groups: any = require("../../src/core/gen/Groups")
+local Idle: any = require("../../src/core/entities/Idle")
 local Items: any = require("../../src/core/content/Items")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
@@ -88,11 +89,14 @@ local function played(
 	delta: number,
 	run: (frame: number) -> (),
 	own: boolean?,
-	change: ((builds: { any }) -> ())?
+	change: ((builds: { any }) -> ())?,
+	resting: boolean?
 ): { Seen }
 	local out: { Seen } = {}
-	keep({ Core, Vars }, {
+	keep({ Core, Vars, Idle }, {
 		play = function()
+			-- What is counted here is the updates that Turrets gives, so nothing rests but where a test has it.
+			Idle.on = resting == true
 			out = play(frames, delta, run, own, change)
 		end,
 	}).play()
@@ -134,6 +138,22 @@ return keep({ Core, Vars, Time }, {
 			end
 			assert.truthy(shots > 200, `{shots}`)
 		end
+	end,
+
+	["it shoots as often where buildings rest"] = function()
+		local want, got = played(200, 3, all, false, nil, true), played(200, 3, inTurns, false, nil, true)
+		local shots = 0
+		for i, seen in got do
+			if SLOW[seen.name] then
+				assert.truthy(
+					math.abs(seen.shots - want[i].shots) <= 1,
+					`{seen.name}: {seen.shots} for {want[i].shots}`
+				)
+				shots += seen.shots
+				assert.near(seen.rotation, want[i].rotation, 0.01, seen.name)
+			end
+		end
+		assert.truthy(shots > 50, `{shots}`)
 	end,
 
 	["none waits twice in a row, and none in a world of one's own"] = function()

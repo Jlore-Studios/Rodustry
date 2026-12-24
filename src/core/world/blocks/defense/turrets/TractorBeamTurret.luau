@@ -13,6 +13,7 @@ local Color = require("../../../../arc/graphics/Color")
 local Draw = require("../../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../../graphics/Drawf")
 local Env = require("../../../meta/Env")
+local Idle = require("../../../../entities/Idle")
 local Layer = require("../../../../graphics/Layer")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
@@ -24,6 +25,7 @@ local StatValues = require("../../../meta/StatValues")
 local Time = require("../../../../arc/util/Time")
 local Tmp = require("../../../../arc/util/Tmp")
 local Vars = require("../../../../Vars")
+local Zones = require("../../../../entities/Zones")
 
 local f32 = Num.f32
 
@@ -195,6 +197,24 @@ function TractorBeamBuild.updateTile(self: any)
 	else
 		self.strength = Mathf.lerpDelta(self.strength, 0, f32(0.1))
 	end
+end
+
+function TractorBeamBuild.idleFor(self: any): number
+	local block = self.block
+	if
+		self.target ~= nil
+		or not self.enabled
+		or self.activationTimer > 0
+		or not Zones.quiet(self, Zones.UNIT, block.range)
+	then
+		return 0
+	end
+	return Idle.steady(self)
+end
+
+function TractorBeamBuild.catchUp(self: any, idle: any, from: number, to: number)
+	self.strength = Idle.lerps(idle, self.strength, 0, f32(0.1), from, to)
+	Idle.timer(idle, self, self.block.timerTarget, self.block.retargetTime, from, to)
 end
 
 function TractorBeamBuild.shouldConsume(self: any): boolean

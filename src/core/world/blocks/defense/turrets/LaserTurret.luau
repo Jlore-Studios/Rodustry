@@ -154,6 +154,10 @@ function LaserTurretBuild.progress(self: any): number
 	return f32(1 - Mathf.clamp(f32(self.reloadCounter / self.block.reload)))
 end
 
+function LaserTurretBuild.reloadRests(self: any): boolean
+	return self.reloadCounter <= 0 and not self.bullets:any()
+end
+
 function LaserTurretBuild.updateReload(_self: any)
 	--updated in updateTile() depending on coolant
 end

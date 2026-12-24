@@ -1,0 +1,767 @@
+--!strict
+--!native
+-- Rodustry: original file (GPL-3.0).
+-- Buildings that rest. Most of a large base does nothing: another update of a bridge without items, or of a turret without
+-- a target, would leave everything as it is. Upstream updates them all the same. Here Groups.build passes over a building
+-- that rests, until something its update depends on changes. Every building is at every tick what it would be upstream.
+--
+-- A class whose buildings can rest has these methods:
+--
+--   idleFor(self, updated): (number, number?)
+--     Asked after an update. How many ticks may go by in which another update would change nothing but what catchUp
+--     makes up for, as long as what the building watches stays the same, or 0. It calls watch for each module
+--     of items, liquids and power that the update reads, its own (Idle.steady does) and its neighbors'. An update that
+--     takes from the random source, or shows an effect, isn't one to pass over. Zones.luau says whether anybody is near, and
+--     wakes the building when somebody comes.
+--     But if all that an update takes from the random source is one Mathf.chanceDelta, which rarely comes up, that chance is
+--     the second result. Then each pass asks just that, in the building's turn, and wakes it if it comes up.
+--     `updated` says that it is asked right after its update, not before one.
+--   catchUp(self, idle, from, to)
+--     Does what the updates of the passes from + 1 to `to` would have done: timers and counters that go by themselves
+--     (idle.deltas and idle.times have each pass's Time.delta and Time.time). Nothing outside of the building.
+--   wakeLinked(self), of which few have need
+--     Only where other buildings' updates depend on this one itself, as a bridge's on the one it leads to: wakes them.
+--
+-- One rests once it was asked after two updates in a row with nothing to wake it in between. So the second had before it
+-- what the first left behind, and what the one after it would have.
+--
+-- What wakes a building: a change in a module it watches (ItemModule, LiquidModule and PowerModule say so before each),
+-- wake(build), which every method of BuildingComp does that changes how a building is updated, and the end of the time it
+-- asked for. Whoever writes to a field of a building that its update reads calls wake first (or changed, if its links may
+-- depend on it), and whoever reads one that catchUp writes calls settled.
+--
+-- `Idle.check` is for the tests: with it, nothing is passed over. Each update that would have been is done, and check is
+-- told what it was before and after, and what catchUp makes of it.
+local Mathf = require("../arc/math/Mathf")
+local Num = require("../java/Num")
+local Time = require("../arc/util/Time")
+local Zones = require("./Zones")
+
+local f32 = Num.f32
+
+local Idle = {}
+
+-- A building is asked whether it can rest once in so many ticks: asking costs, too.
+local EVERY = 8
+-- The most ticks one rests, and the most passes, whose deltas and times are kept.
+local LONGEST, KEPT = 600, 2048
+-- Less isn't worth it.
+local LEAST = 4
+
+export type Idle = {
+	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
+	-- when it was last asked, or -2 if it is asked after its next update. And the last pass it had.
+	untils: { number },
+	since: { number },
+	-- While it rests: the last pass that its timeScaleDuration has counted.
+	boosts: { number },
+	-- While it rests: what each update would ask Mathf.chanceDelta, or false if it takes nothing from the random source.
+	draws: { number | false },
+	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
+	graphs: { any },
+	consumers: { number },
+	-- Passes over the group so far, and the sum of their deltas.
+	pass: number,
+	clock: number,
+	-- Of the last KEPT passes, by pass % KEPT + 1.
+	deltas: { number },
+	times: { number },
+	-- The sum of all whole deltas up to each pass, and the last pass whose delta wasn't whole.
+	sums: { number },
+	uneven: number,
+	-- While a pass runs, the place it is at. Nil between passes.
+	at: number?,
+	-- The last pass before which all have woken.
+	fresh: number,
+	-- The teams that cheat, as the last pass had them.
+	cheats: string,
+}
+
+-- Turned off, every building is updated in every tick.
+Idle.on = true
+Idle.check = nil :: ((build: any, idle: Idle) -> ())?
+
+function Idle.new(): Idle
+	return {
+		untils = {},
+		since = {},
+		boosts = {},
+		draws = {},
+		graphs = {},
+		consumers = {},
+		pass = 0,
+		clock = 0,
+		deltas = table.create(KEPT, 0),
+		times = table.create(KEPT, 0),
+		sums = table.create(KEPT, 0),
+		uneven = 0,
+		at = nil,
+		fresh = 0,
+		cheats = "",
+	}
+end
+
+-- These load EntityGroup, which loads this, so they are asked for when they are first needed.
+local groups: any, consume: any, ofLiquid: any, vars: any = nil, nil, nil, nil
+local function builds(): any
+	if groups == nil then
+		groups = (require :: any)("../gen/Groups")
+	end
+	return groups.build
+end
+-- Whether a consumer takes something in each update: most have a hook that does nothing.
+local function takes(cons: any, build: any): boolean
+	if consume == nil then
+		ofLiquid = (require :: any)("../world/consumers/ConsumeLiquid").updateBuilding
+		consume = {
+			[(require :: any)("../world/consumers/Consume").updateBuilding] = true,
+			[(require :: any)("../world/consumers/ConsumeItemFilter").updateBuilding] = true,
+		}
+	end
+	local update = cons.updateBuilding
+	if update == ofLiquid then
+		-- One that isn't there, as the water that would speed up a drill. Its tank is watched.
+		local liquids = build.liquids
+		return liquids:get(cons.liquid) ~= 0 or liquids.currentField ~= cons.liquid
+	end
+	return not consume[update]
+end
+local plain: any = nil
+local function comp(): any
+	if plain == nil then
+		plain = (require :: any)("./comp/BuildingComp")
+	end
+	return plain
+end
+local function content(): any
+	if vars == nil then
+		vars = (require :: any)("../Vars")
+	end
+	return vars.content
+end
+
+--#region waking
+
+-- BuildingComp.update counts this down whatever it is.
+local function countBoost(idle: Idle, build: any, place: number, to: number)
+	local left, deltas = build.timeScaleDuration, idle.deltas
+	local from = idle.boosts[place]
+	idle.boosts[place] = to
+	if from >= idle.uneven and left % 1 == 0 and math.abs(left) < 8388608 then
+		-- whole numbers, which a float holds as they are
+		build.timeScaleDuration = left - (idle.sums[to % KEPT + 1] - idle.sums[from % KEPT + 1])
+		return
+	end
+	for pass = from + 1, to do
+		left = f32(left - deltas[pass % KEPT + 1])
+	end
+	build.timeScaleDuration = left
+end
+
+-- Of a building that rests: does what it owes up to this pass.
+local function settle(idle: Idle, build: any, place: number)
+	-- One whose turn is still to come in this pass owes no more than the pass before.
+	local at = idle.at
+	local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
+	local from = idle.since[place]
+	if to <= from then
+		return
+	end
+	idle.since[place] = to
+	countBoost(idle, build, place, to)
+	local catchUp = build.catchUp
+	if catchUp ~= nil then
+		catchUp(build, idle, from, to)
+	end
+end
+
+-- It doesn't rest any more, and its power graph asks it again.
+local function stand(idle: Idle, place: number, soon: boolean?)
+	idle.untils[place] = if soon then -2 else 0
+	local graph = idle.graphs[place]
+	if graph then
+		idle.graphs[place] = false
+		graph:forget(idle.consumers[place])
+	end
+end
+Idle.stand = stand
+
+-- Has it updated again from its next turn on, which is in this pass if that hasn't come to it yet.
+function Idle.wake(build: any)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	if idle == nil then
+		return
+	end
+	local place = (build.index__build or -1) + 1
+	if place <= 0 then
+		-- Not one that is updated.
+		return
+	end
+	local untils = idle.untils
+	local till = untils[place]
+	if till == 0 and group.array.items[place] == build then
+		return
+	elseif group.array.items[place] ~= build then
+		-- As EntityGroup.removeIndex has it, an index is wrong now and then.
+		place = table.find(group.array.items, build) or 0
+		till = untils[place]
+	end
+	if till ~= nil then
+		if till > 0 then
+			settle(idle, build, place)
+		end
+		stand(idle, place)
+	end
+end
+
+local wake = Idle.wake
+Zones.wake = wake
+
+-- Lists that nobody uses now.
+local spare: { { any } } = {}
+
+local function wakeList(list: { any })
+	for _, build in list do
+		wake(build)
+	end
+	table.clear(list)
+	table.insert(spare, list)
+end
+
+-- Adds one to a list of those that wait. A list grows until what they wait for comes, which may be never: each time it has
+-- grown by eight, those that were removed leave it.
+local function join(list: { any }, who: any)
+	local count = #list
+	if count >= 8 and count % 8 == 0 then
+		for i = count, 1, -1 do
+			if list[i].added == false then
+				list[i] = list[#list]
+				list[#list] = nil
+			end
+		end
+	end
+	table.insert(list, who)
+end
+
+-- Those that follow a building are a field of it, `followers`. A table by building, even with weak keys, would hold every one
+-- for ever: what is in its list leads back to it.
+
+-- Has `who` woken when `build` is changed, or has room again: for what its modules don't show.
+function Idle.follow(build: any, who: any)
+	local list: any = rawget(build, "followers")
+	if not list then
+		list = table.remove(spare) or {}
+		build.followers = list
+	elseif table.find(list, who) ~= nil then
+		return
+	end
+	join(list, who)
+end
+
+-- Something about it is about to change that its items don't show, and that those that follow it go by.
+function Idle.tell(build: any)
+	local list: any = rawget(build, "followers")
+	if list then
+		build.followers = false
+		wakeList(list)
+	end
+end
+
+-- The building itself is about to change, not just what it holds: its team, its place, its config, whether it is enabled. Wakes it,
+-- and all whose updates may depend on it.
+function Idle.changed(build: any)
+	wake(build)
+	if build.wakeLinked ~= nil then
+		build:wakeLinked()
+	end
+	local items = build.items
+	if items ~= nil then
+		if items.watch then
+			Idle.stir(items)
+		end
+		if items.watchKinds then
+			Idle.stirKinds(items)
+		end
+	end
+	Idle.tell(build)
+end
+
+-- Has one that rests hold what it would if it didn't, for whoever reads that. It rests on.
+function Idle.settled(build: any)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	if idle == nil then
+		return
+	end
+	local place = (build.index__build or -1) + 1
+	if place <= 0 then
+		return
+	elseif group.array.items[place] ~= build then
+		wake(build)
+	elseif idle.untils[place] > 0 then
+		settle(idle, build, place)
+	end
+end
+
+-- The one in this place of the group, before it goes elsewhere.
+function Idle.wakeAt(idle: Idle, build: any, place: number)
+	local till = idle.untils[place]
+	if till ~= nil then
+		if till > 0 then
+			settle(idle, build, place)
+		end
+		stand(idle, place)
+	end
+end
+
+-- The same for one that will rest again right after its next updates: they are asked for, not waited for. Not for what is woken in
+-- most ticks, since to ask can cost as much as an update.
+function Idle.nudge(build: any)
+	wake(build)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle ~= nil and group.array.items[place] == build and idle.untils[place] == 0 then
+		idle.untils[place] = -2
+	end
+end
+
+-- All of them: something changed that any may depend on.
+function Idle.wakeAll()
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	if idle ~= nil then
+		local items = group.array.items
+		for place = 1, group.array.size do
+			Idle.wakeAt(idle, items[place], place)
+		end
+	end
+end
+
+-- Has a change of a module (its `watch` field, false for nobody) wake a building.
+function Idle.watch(module: any, build: any)
+	local list = module.watch
+	if not list then
+		list = table.remove(spare) or {}
+		module.watch = list
+	elseif table.find(list, build) ~= nil then
+		return
+	end
+	join(list, build)
+end
+
+-- The same for a module of items when it is about to hold a kind that it didn't, or no longer: what most of a storage's
+-- changes aren't.
+function Idle.watchKinds(items: any, build: any)
+	local list = items.watchKinds
+	if not list then
+		list = table.remove(spare) or {}
+		items.watchKinds = list
+	elseif table.find(list, build) ~= nil then
+		return
+	end
+	join(list, build)
+end
+
+function Idle.stirKinds(items: any)
+	local list = items.watchKinds
+	items.watchKinds = false
+	wakeList(list)
+end
+
+-- A module that somebody watches is about to change.
+function Idle.stir(module: any)
+	local list = module.watch
+	module.watch = false
+	wakeList(list)
+end
+
+--#endregion
+--#region for idleFor and catchUp
+
+-- What idleFor begins with: watches the building's own modules. How long the rest of it holds if they don't change, or 0 if its consumers take
+-- something in each update. The class vouches for shouldConsume, productionValid and the rest of its own.
+function Idle.steady(build: any): number
+	if build.efficiency > 0 then
+		for _, cons in build.block.updateConsumers do
+			if takes(cons, build) then
+				return 0
+			end
+		end
+	end
+	local most = LONGEST
+	if build.timeScaleDuration > 0 then
+		-- The update in which this runs out has another time scale. Half a tick before is early enough for any rounding.
+		most = math.min(most, build.timeScaleDuration - 0.5)
+	elseif build.timeScale ~= 1 then
+		return 0
+	end
+	if build.items ~= nil then
+		Idle.watch(build.items, build)
+	end
+	if build.liquids ~= nil then
+		Idle.watch(build.liquids, build)
+	end
+	if build.power ~= nil then
+		Idle.watch(build.power, build)
+	end
+	return most
+end
+
+-- What each class that has an acceptItem of its own has to say of it (accepting).
+local acceptors: { [any]: (build: any, source: any, who: any, depth: number) -> boolean } = {}
+-- By class: the one of those that speaks for it, or false.
+local speakers: { [any]: any } = {}
+
+-- `watch` has `who` woken before class's acceptItem may take from `source` what it has refused, as watchAccept has, whose
+-- arguments it takes. It holds for the classes under this one that change neither acceptItem nor getMaximumAccepted.
+function Idle.accepting(class: any, watch: (build: any, source: any, who: any, depth: number) -> boolean)
+	acceptors[class] = watch
+end
+
+local function speaker(class: any): any
+	local above = class
+	while above ~= nil do
+		local watch = acceptors[above]
+		if watch ~= nil then
+			return above.acceptItem == class.acceptItem
+				and above.getMaximumAccepted == class.getMaximumAccepted
+				and watch
+		end
+		above = getmetatable(above)
+	end
+	return false
+end
+
+-- Has `who` woken before `build` may take an item from `source` that it has refused. False if nobody can say when.
+function Idle.watchAccept(build: any, source: any, who: any, depth: number?): boolean
+	local class = getmetatable(build)
+	local watch = speakers[class]
+	if watch == nil then
+		watch = speaker(class)
+		speakers[class] = watch
+	end
+	return watch ~= false and watch(build, source, who, depth or 0)
+end
+
+-- One whose items are all that acceptItem goes by, and what the building is.
+function Idle.byItems(build: any, _source: any, who: any, _depth: number): boolean
+	if build.items ~= nil then
+		Idle.watch(build.items, who)
+	end
+	Idle.follow(build, who)
+	return true
+end
+
+-- One that takes no item, whatever happens.
+function Idle.never(): boolean
+	return true
+end
+
+-- Whether dump() finds nobody to take an item, and won't until something changes that it now watches.
+function Idle.blocked(build: any): boolean
+	local counts = build.items.items
+	for _, other in build.proximity.items do
+		local refused = false
+		for i = 1, #counts do
+			if counts[i] > 0 then
+				local item = content():item(i - 1)
+				if build:canDump(other, item) then
+					if other:acceptItem(build, item) then
+						return false
+					end
+					refused = true
+				end
+			end
+		end
+		if refused and not Idle.watchAccept(other, build, build) then
+			return false
+		end
+	end
+	return true
+end
+
+-- By acceptLiquid: whether what it answers a building goes by the liquids it holds, and what `changed` tells of.
+local drinkers: { [any]: (build: any) -> boolean } = {}
+
+-- `says` is asked for the building, and may say that it doesn't.
+function Idle.acceptingLiquid(acceptLiquid: any, says: ((build: any) -> boolean)?)
+	drinkers[acceptLiquid] = says or function(): boolean
+		return true
+	end
+end
+
+-- Whether `other` takes nothing of a liquid that `build` would give it, and won't until what now wakes `build` changes.
+local function refuses(build: any, other: any, liquid: any): boolean
+	local says = drinkers[other.acceptLiquid]
+	if says == nil or not says(other) or other:acceptLiquid(build, liquid) then
+		return false
+	end
+	Idle.watch(other.liquids, build)
+	Idle.follow(other, build)
+	return true
+end
+
+-- Whether so little would flow that neither side would show it.
+local function nothing(build: any, other: any, liquid: any, flow: number): boolean
+	local held, there = build.liquids:get(liquid), other.liquids:get(liquid)
+	return other.liquids:current() == liquid
+		and other.handleLiquid == comp().handleLiquid
+		and f32(there + flow) == there
+		and f32(held + math.max(-flow, -held)) == held
+end
+
+-- Whether dumpLiquid(liquid, scaling) gives nobody anything, and won't until something changes that it now watches.
+function Idle.still(build: any, liquid: any, scaling: number): boolean
+	local held = build.liquids:get(liquid)
+	if held <= f32(0.0001) then
+		return true
+	end
+	local capacity = build.block.liquidCapacity
+	local fract = f32(held / capacity)
+	for _, other in build.proximity.items do
+		if other.getLiquidDestination ~= comp().getLiquidDestination then
+			-- a junction, which asks the one behind it
+			return false
+		end
+		if other.block.hasLiquids and other.liquids ~= nil and build:canDumpLiquid(other, liquid) then
+			local there, most = other.liquids:get(liquid), other.block.liquidCapacity
+			local ofract = f32(there / most)
+			if
+				ofract >= fract
+				or nothing(
+					build,
+					other,
+					liquid,
+					math.min(f32(most - there), f32(f32(f32(fract - ofract) * capacity) / scaling))
+				)
+			then
+				Idle.watch(other.liquids, build)
+			elseif not refuses(build, other, liquid) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- The same for moveLiquid(next, liquid).
+function Idle.stays(build: any, next: any, liquid: any): boolean
+	local held, there = build.liquids:get(liquid), next.liquids
+	if next.getLiquidDestination ~= comp().getLiquidDestination then
+		return false
+	elseif next.team ~= build.team or there == nil or held <= 0 then
+		return true
+	elseif there:current() ~= liquid and there:currentAmount() > 0 then
+		-- They may react.
+		return false
+	end
+	local ofract = f32(there:get(liquid) / next.block.liquidCapacity)
+	local fract = f32(f32(held / build.block.liquidCapacity) * build.block.liquidPressure)
+	if ofract >= fract or there:get(liquid) >= next.block.liquidCapacity then
+		Idle.watch(there, build)
+		return true
+	end
+	return refuses(build, next, liquid)
+end
+
+-- What Mathf.lerpDelta(from, to, alpha) makes of `from` in those passes, one after another.
+function Idle.lerps(idle: Idle, from: number, to: number, alpha: number, first: number, last: number): number
+	-- It ends a rounding away from `to`, where only a longer delta moves it any further.
+	local deltas, still = idle.deltas, 0
+	for pass = first + 1, last do
+		if from == to then
+			break
+		end
+		local delta = deltas[pass % KEPT + 1]
+		if delta > still then
+			local new = Mathf.lerp(from, to, Mathf.clamp(f32(alpha * delta)))
+			if new == from then
+				still = delta
+			end
+			from = new
+		end
+	end
+	return from
+end
+
+-- What a counter holds after those passes that each adds its delta to, at this scale and efficiency, and takes `whole`
+-- from while it has that much, and how many times it does. (BuildingComp.dumpAccumulate's, for one.)
+function Idle.counter(
+	idle: Idle,
+	count: number,
+	whole: number,
+	scale: number,
+	efficiency: number,
+	first: number,
+	last: number
+): (number, number)
+	local times = 0
+	if efficiency ~= 0 then
+		local deltas = idle.deltas
+		for pass = first + 1, last do
+			count = f32(count + f32(efficiency * f32(deltas[pass % KEPT + 1] * scale)))
+			while count >= whole do
+				count = f32(count - whole)
+				times += 1
+			end
+		end
+	end
+	return count, times
+end
+
+-- What a timer that is asked in every update holds after those passes: when it last came round, or nil if it hasn't.
+function Idle.timer(idle: Idle, build: any, id: number, ticks: number, first: number, last: number)
+	local held = build.timerField.times
+	local times = idle.times
+	local came = held[id + 1]
+	for pass = first + 1, last do
+		local now = times[pass % KEPT + 1]
+		if f32(now - came) >= ticks or now < came then
+			came = now
+		end
+	end
+	held[id + 1] = came
+end
+
+--#endregion
+--#region EntityGroup's part
+
+-- One that rests on is boosted (BuildingComp.applyBoost): has its timeScaleDuration be what it would be, and nothing else.
+function Idle.boosted(build: any)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle == nil or place <= 0 then
+		return
+	elseif group.array.items[place] ~= build then
+		wake(build)
+	elseif idle.untils[place] > 0 then
+		local at = idle.at
+		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
+		if to > idle.boosts[place] then
+			countBoost(idle, build, place, to)
+		end
+	end
+end
+
+-- Before a pass over the group: what holds for all in it.
+function Idle.begin(idle: Idle)
+	idle.at = nil
+	builds()
+	-- Whoever this wakes owes nothing of the pass to come.
+	Zones.look(groups)
+	idle.pass += 1
+	idle.clock += Time.delta
+	local slot = idle.pass % KEPT + 1
+	idle.deltas[slot], idle.times[slot] = Time.delta, Time.time
+	local whole = Time.delta % 1 == 0
+	idle.sums[slot] = idle.sums[(idle.pass - 1) % KEPT + 1] + (if whole then Time.delta else 0)
+	if not whole then
+		idle.uneven = idle.pass
+	end
+	if idle.pass - idle.fresh >= KEPT - 1 then
+		-- So many passes in so little time that a delta that is still owed would be lost.
+		idle.pass -= 1
+		Idle.wakeAll()
+		idle.pass += 1
+		idle.fresh = idle.pass
+	end
+end
+
+-- Before the update of one that rested, whose time is up or whose rest is only checked.
+function Idle.settle(idle: Idle, build: any, place: number)
+	settle(idle, build, place)
+end
+
+-- Takes from the random source what the update of one that rests would, Mathf.chanceDelta(chance). True if that comes up: then
+-- the number is back, and the update has to be done.
+function Idle.drawn(chance: number): boolean
+	local rand = Mathf.rand
+	local hi0, lo0, hi1, lo1 = rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo
+	if not Mathf.chanceDelta(chance) then
+		return false
+	end
+	rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo = hi0, lo0, hi1, lo1
+	return true
+end
+
+-- Has the graph keep what a consumer needs for as long as it rests. False if it doesn't.
+function Idle.keep(build: any, graph: any, consumer: number): boolean
+	local group = builds()
+	local idle = if group ~= nil and Idle.on then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle == nil or place <= 0 or group.array.items[place] ~= build or idle.untils[place] <= 0 then
+		return false
+	end
+	idle.graphs[place], idle.consumers[place] = graph, consumer
+	return true
+end
+
+-- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
+function Idle.more(idle: Idle, build: any, place: number): boolean
+	local ticks, draw = build:idleFor()
+	ticks -= Time.delta
+	if ticks < LEAST then
+		return false
+	end
+	if draw ~= nil and Idle.drawn(draw) then
+		return false
+	end
+	idle.draws[place] = draw or false
+	idle.untils[place] = idle.clock + math.min(ticks, LONGEST)
+	return true
+end
+
+-- After an update: has the building rest if it can, and could after the last one.
+function Idle.ask(idle: Idle, build: any, place: number)
+	local idleFor = build.idleFor
+	if idleFor == nil then
+		return
+	end
+	local ticks, draw = idleFor(build, true)
+	local untils = idle.untils
+	if ticks < LEAST then
+		untils[place] = 0
+	elseif untils[place] == -1 then
+		untils[place] = idle.clock + math.min(ticks, LONGEST)
+		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
+		idle.draws[place] = draw or false
+	else
+		untils[place] = -1
+	end
+end
+
+-- Whether any team began to cheat, or stopped, since it was last asked: then consumers go by other rules. So do turrets by
+-- the world's rules for fog and for the cores that are nobody's, and unloaders by whether they may empty a core.
+function Idle.cheating(idle: Idle, active: any, rules: any): boolean
+	local cheats = if rules.fog then "fog " else ""
+	if rules.coreCapture then
+		cheats ..= "capture "
+	end
+	if rules.allowCoreUnloaders then
+		cheats ..= "unload "
+	end
+	for _, data in active do
+		local own = data.team:rules()
+		if own.cheat then
+			cheats ..= `{data.team.id} `
+		end
+		-- what units cost, by which factories take items
+		local cost = rules.unitCostMultiplier * own.unitCostMultiplier
+		if cost ~= 1 then
+			cheats ..= `{data.team.id}: {cost} `
+		end
+	end
+	local changed = cheats ~= idle.cheats
+	idle.cheats = cheats
+	return changed
+end
+
+Idle.EVERY = EVERY
+Idle.KEPT = KEPT
+
+--#endregion
+
+return Idle

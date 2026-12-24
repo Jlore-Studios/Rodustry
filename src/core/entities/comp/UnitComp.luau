@@ -35,6 +35,7 @@ local Fx = require("../../content/Fx")
 local Geometry = require("../../arc/math/geom/Geometry")
 local HealthComp = require("./HealthComp")
 local HitboxComp = require("./HitboxComp")
+local Idle = require("../Idle")
 local Item = require("../../type/Item")
 local ItemsComp = require("./ItemsComp")
 local LAccess = require("../../logic/LAccess")
@@ -803,6 +804,11 @@ function UnitComp.bounds(entity: any): number
 end
 
 function UnitComp.setController(entity: any, next: any)
+	-- a turret's unit: the turret aims at what a player does
+	local on = entity.tile
+	if type(on) == "table" and on.idleFor ~= nil then
+		Idle.wake(on)
+	end
 	entity.controller = next
 	if next.unit ~= entity then
 		next:setUnit(entity)

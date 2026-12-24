@@ -10,6 +10,7 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -55,11 +56,54 @@ OverflowGateBuild.__index = OverflowGateBuild
 OverflowGate.OverflowGateBuild = OverflowGateBuild
 OverflowGate.buildClass = OverflowGateBuild
 
-function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
-	local to = self:getTileTarget(item, source, false)
+local ASK = { 2, 3, 1 }
 
-	return to ~= nil and to:acceptItem(self, item) and to.team == self.team
+-- relativeToEdge(source.tile), which is asked for once for each item that an unloader has. The gate itself keeps the last answer
+-- (askedOf and what follows): in a table by gate the source, which leads back to the gate, would hold it for ever.
+local function facing(self: any, source: any): number
+	local from, tile, block = source.tile, self.tile, source.block
+	if self.askedOf == source and self.askedFrom == from and self.askedAt == tile and self.askedBlock == block then
+		return self.askedSide
+	end
+	local side = self:relativeToEdge(from)
+	self.askedOf, self.askedFrom, self.askedAt, self.askedBlock, self.askedSide = source, from, tile, block, side
+	return side
 end
+
+function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
+	-- What getTileTarget leads to always takes the item, and is its team's. It finds nobody if neither ahead nor a side does.
+	local from = facing(self, source)
+	if from == -1 then
+		return false
+	end
+	local instant, team = source.block.instantTransfer, self.team
+	for turn = 1, 3 do
+		-- ahead is (from + 2) % 4, and most often what takes it
+		local to = self:nearby((from + ASK[turn]) % 4)
+		if
+			to ~= nil
+			and to.team == team
+			and not (instant and to.block.instantTransfer)
+			and to:acceptItem(self, item)
+		then
+			return true
+		end
+	end
+	return false
+end
+-- It takes what one of those around it does.
+Idle.accepting(OverflowGateBuild, function(self: any, source: any, who: any, depth: number): boolean
+	if depth >= 3 then
+		return false
+	end
+	Idle.follow(self, who)
+	for _, other in self.proximity.items do
+		if other ~= source and not Idle.watchAccept(other, self, who, depth + 1) then
+			return false
+		end
+	end
+	return true
+end)
 
 function OverflowGateBuild.handleItem(self: any, source: any, item: any)
 	local target = self:getTileTarget(item, source, true)
@@ -70,7 +114,7 @@ function OverflowGateBuild.handleItem(self: any, source: any, item: any)
 end
 
 function OverflowGateBuild.getTileTarget(self: any, item: any, src: any, flip: boolean): any?
-	local from = self:relativeToEdge(src.tile)
+	local from = facing(self, src)
 	if from == -1 then
 		return nil
 	end

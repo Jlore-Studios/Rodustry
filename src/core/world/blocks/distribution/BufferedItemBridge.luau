@@ -4,6 +4,7 @@
 
 -- An unpowered item bridge with a buffer: items it takes wait bufferCapacity deep,
 -- then cross after speed ticks.
+local Idle = require("../../../entities/Idle")
 local ItemBridge = require("./ItemBridge")
 local ItemBuffer = require("../../ItemBuffer")
 local Num = require("../../../java/Num")
@@ -68,6 +69,22 @@ function BufferedItemBridgeBuild.updateTransport(self: any, other: any)
 		buffer:remove()
 	end
 end
+
+-- Its next item goes first from its items to the buffer, and then to the other end.
+function BufferedItemBridgeBuild.transportRests(self: any, other: any): boolean
+	local buffer = self.buffer
+	if buffer:accepts() and self.items:total() > 0 then
+		return false
+	end
+	local item = buffer:first()
+	return item == nil or (not other:acceptItem(self, item) and Idle.watchAccept(other, self, self))
+end
+
+function BufferedItemBridgeBuild.catchUpTransport(self: any, idle: any, from: number, to: number)
+	Idle.timer(idle, self, self.block.timerAccept, f32(4 / self.timeScale), from, to)
+end
+
+function BufferedItemBridgeBuild.catchUpDump(_self: any, _idle: any, _from: number, _to: number) end
 
 function BufferedItemBridgeBuild.doDump(self: any)
 	self:dump()

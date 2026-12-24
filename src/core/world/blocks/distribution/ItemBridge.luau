@@ -19,6 +19,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Edges = require("../../Edges")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local Layer = require("../../../graphics/Layer")
 local Lines = require("../../../arc/graphics/g2d/Lines")
@@ -102,10 +103,12 @@ function ItemBridge.construct(self: ItemBridge, name: string)
 	--point2 config is relative
 	self:config(Point2, function(tile: any, i: any)
 		tile.link = Point2.pack(i.x + tile:tileX(), i.y + tile:tileY())
+		Idle.changed(tile)
 	end)
 	--integer is not
 	self:config(Block.INTEGER, function(tile: any, i: any)
 		tile.link = i
+		Idle.changed(tile)
 	end)
 end
 
@@ -310,6 +313,7 @@ function ItemBridgeBuild.construct(self: any, block: any)
 end
 
 function ItemBridgeBuild.pickedUp(self: any)
+	Idle.changed(self)
 	self.link = -1
 end
 
@@ -462,6 +466,72 @@ function ItemBridgeBuild.updateTile(self: any)
 	end
 end
 
+-- A bridge that moves nothing rests (Idle.luau): one without items, or whose items nobody takes. Its arrows have to have
+-- stopped, which takes them a while.
+function ItemBridgeBuild.idleFor(self: any): number
+	if not self.enabled or self.moved or self.wasMoved or self.timeSpeed ~= 0 then
+		return 0
+	elseif self.hadValidLink then
+		return if self.warmupField == self.efficiency and self:transportRests(Vars.world:build(self.link))
+			then Idle.steady(self)
+			else 0
+	end
+	return if self.link == -1 and self:dumpRests() then Idle.steady(self) else 0
+end
+
+function ItemBridgeBuild.dumpRests(self: any): boolean
+	return Idle.blocked(self)
+end
+
+function ItemBridgeBuild.transportRests(self: any, other: any): boolean
+	if self.efficiency == 0 or self.items:total() == 0 then
+		return true
+	end
+	for i, count in self.items.items do
+		if count > 0 and other:acceptItem(self, Vars.content:item(i - 1)) then
+			return false
+		end
+	end
+	return Idle.watchAccept(other, self, self)
+end
+
+-- The one it leads to, and those that lead to it.
+function ItemBridgeBuild.wakeLinked(self: any)
+	local world = Vars.world
+	local other = world:build(self.link)
+	if other ~= nil then
+		Idle.wake(other)
+	end
+	local incoming = self.incoming
+	for i = 0, incoming.size - 1 do
+		local from = world:build(incoming:get(i))
+		if from ~= nil then
+			Idle.wake(from)
+		end
+	end
+end
+
+function ItemBridgeBuild.catchUp(self: any, idle: any, from: number, to: number)
+	Idle.timer(idle, self, self.block.timerCheckMoved, 30, from, to)
+	if self.hadValidLink then
+		self:catchUpTransport(idle, from, to)
+	else
+		self:catchUpDump(idle, from, to)
+	end
+end
+
+function ItemBridgeBuild.catchUpTransport(self: any, idle: any, from: number, to: number)
+	local counter, efficiency = self.transportCounter, self.efficiency
+	local times
+	counter, times = Idle.counter(idle, counter, self.block.transportTime, self.timeScale, efficiency, from, to)
+	self.transportCounter = counter
+	self.items:turn(times)
+end
+
+function ItemBridgeBuild.catchUpDump(self: any, idle: any, from: number, to: number)
+	self.dumpAccum = Idle.counter(idle, self.dumpAccum, 1, self.timeScale, 1, from, to)
+end
+
 function ItemBridgeBuild.doDump(self: any)
 	--allow dumping multiple times per frame
 	self:dumpAccumulate()
@@ -472,13 +542,12 @@ function ItemBridgeBuild.updateTransport(self: any, other: any)
 	local transportTime = self.block.transportTime
 	self.transportCounter = f32(self.transportCounter + self:edelta())
 	while self.transportCounter >= transportTime do
-		local item = items:take()
+		-- Upstream takes it, and gives it back if the other end doesn't.
+		local item = items:next()
 		if item ~= nil and other:acceptItem(self, item) then
+			items:remove(item, 1)
 			other:handleItem(self, item)
 			self.moved = true
-		elseif item ~= nil then
-			items:add(item, 1)
-			items:undoFlow(item)
 		end
 		self.transportCounter = f32(self.transportCounter - transportTime)
 	end
@@ -564,6 +633,15 @@ function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 		and (not block.noAcceptDisabled or self.enabled)
 end
 
+-- Whether it leads somewhere, or nowhere: one whose other end is still to be built is told by nobody when it is.
+local function isSettled(self: any): boolean
+	return self.link == -1 or self.block:linkValid(self.tile, Vars.world:tile(self.link))
+end
+
+Idle.accepting(ItemBridgeBuild, function(self: any, source: any, who: any, depth: number): boolean
+	return isSettled(self) and Idle.byItems(self, source, who, depth)
+end)
+
 function ItemBridgeBuild.canDumpLiquid(self: any, to: any, _liquid: any): boolean
 	return self:checkDump(to)
 end
@@ -576,6 +654,8 @@ function ItemBridgeBuild.acceptLiquid(self: any, source: any, liquid: any): bool
 		and (liquids:current() == liquid or liquids:get(liquids:current()) < f32(0.2))
 		and self:checkAccept(source, Vars.world:tile(self.link))
 end
+
+Idle.acceptingLiquid(ItemBridgeBuild.acceptLiquid, isSettled)
 
 function ItemBridgeBuild.checkAccept(self: any, source: any, link: any): boolean
 	if self.tile == nil or self:linked(source) then

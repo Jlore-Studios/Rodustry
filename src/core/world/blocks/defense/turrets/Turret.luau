@@ -31,6 +31,7 @@ local Effect: any = require("../../../../entities/Effect")
 local EventType = require("../../../../game/EventType")
 local Events = require("../../../../arc/Events")
 local Fx = require("../../../../content/Fx")
+local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
@@ -50,6 +51,7 @@ local UnitSorts = require("../../../../entities/UnitSorts")
 local Vars = require("../../../../Vars")
 local Vec2 = require("../../../../arc/math/geom/Vec2")
 local World = require("../../../../core/World")
+local Zones = require("../../../../entities/Zones")
 
 local f32 = Num.f32
 local Trigger = EventType.Trigger
@@ -461,6 +463,7 @@ function TurretBuild.canControl(self: any): boolean
 end
 
 function TurretBuild.control(self: any, access: any, p1: number, p2: number?, p3: number?, p4: number?)
+	Idle.wake(self)
 	if access == LAccess.shoot and not self.unitField:isPlayer() then
 		self.targetPos:set(World.unconv(f32(p1)), World.unconv(f32(p2 :: number)))
 		self.logicControlTime = Turret.logicControlCooldown
@@ -471,6 +474,7 @@ function TurretBuild.control(self: any, access: any, p1: number, p2: number?, p3
 end
 
 function TurretBuild.controlObject(self: any, access: any, p1: any, p2: number?, p3: number?, p4: number?)
+	Idle.wake(self)
 	if access == LAccess.shootp and (self.unitField == nil or not self.unitField:isPlayer()) then
 		self.logicControlTime = Turret.logicControlCooldown
 		self.logicShooting = not Mathf.zero(p2 :: number)
@@ -721,6 +725,69 @@ function TurretBuild.updateTile(self: any)
 	end
 end
 
+-- Whether the update leaves the reload as it is, if there is no target.
+function TurretBuild.reloadRests(self: any): boolean
+	return self.reloadCounter >= self.block.reload or (self.efficiency == 0 and self:baseReloadSpeed() == 0)
+end
+
+function TurretBuild.idleFor(self: any): number
+	local block = self.block
+	if
+		self.target ~= nil
+		or not self.enabled
+		or self.isShootingField
+		or self.wasShooting
+		or self.logicControlTime > 0
+		or self.activationTimer > 0
+		or self.warmupHold > 0
+		or self.curRecoil ~= 0
+		or self.heat ~= 0
+		or self.charge ~= 0
+		or self.queuedBullets ~= 0
+		-- the sound stops at a hundredth
+		or self.shootWarmup > (if block.linearWarmup then 0 else f32(0.005))
+		or (self.soundLoop ~= nil and self.soundLoop.id >= 0)
+		or block.alwaysShooting
+		or block.targetHealing
+		or block.heatRequirement > 0
+		or not self:reloadRests()
+		or self.unitField:isPlayer()
+	then
+		return 0
+	end
+	if block.recoils > 0 then
+		for i = 1, block.recoils do
+			if self.curRecoils == nil or self.curRecoils[i] ~= 0 then
+				return 0
+			end
+		end
+	end
+	if self:hasAmmo() then
+		local range = math.max(self:range(), self:trackingRange())
+		if
+			not Zones.quiet(self, Zones.UNIT, range)
+			or (
+				block.targetGround
+				and block.targetBlocks
+				and not Zones.quiet(self, Zones.BUILDING, range, Vars.state.rules.coreCapture)
+			)
+		then
+			return 0
+		end
+	end
+	return Idle.steady(self)
+end
+
+function TurretBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local block = self.block
+	if self.shootWarmup ~= 0 then
+		self.shootWarmup = Idle.lerps(idle, self.shootWarmup, 0, f32(block.shootWarmupSpeed), from, to)
+	end
+	if self:hasAmmo() then
+		Idle.timer(idle, self, block.timerTarget, block.targetInterval, from, to)
+	end
+end
+
 function TurretBuild.handleLiquid(self: any, source: any, liquid: any, amount: number)
 	if self.block.coolant ~= nil and self.liquids:currentAmount() <= f32(0.001) then
 		Events.fire(Trigger.turretCool)
@@ -823,6 +890,7 @@ function TurretBuild.useAmmo(self: any): any
 
 	local ammoPerShot = self.block.ammoPerShot
 	local entry = self.ammo:peek()
+	Idle.tell(self)
 	entry.amount -= ammoPerShot
 	if entry.amount <= 0 then
 		self.ammo:pop()
