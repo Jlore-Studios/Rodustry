@@ -11,11 +11,12 @@
 --
 --   WatchPad.listen()    once
 --
--- It hears nothing but while its player watches.
+-- It hears nothing but while its player watches. In a menu the gamepad is the pointer's (host/Gamepad).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local Core = require(rodustry:WaitForChild("core"):WaitForChild("arc"):WaitForChild("Core")) :: any
 local Vars = require(rodustry:WaitForChild("core"):WaitForChild("Vars")) :: any
 local Watching = require(rodustry:WaitForChild("view"):WaitForChild("Watching")) :: any
 
@@ -54,8 +55,9 @@ local DOES: { [string]: () -> () } = {
 
 local function fly()
 	local x, y = 0, 0
+	local menu = Core.scene:hasDialog()
 	for _, at in sticks do
-		if at.Magnitude > REST then
+		if not menu and at.Magnitude > REST then
 			x += at.X
 			y += at.Y
 		end
@@ -91,7 +93,7 @@ local function began()
 		connections,
 		UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 			local does = DOES[input.KeyCode.Name]
-			if does ~= nil and not processed then
+			if does ~= nil and not processed and not Core.scene:hasDialog() then
 				does()
 			end
 		end)

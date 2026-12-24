@@ -93,13 +93,16 @@ function IdleSync.read(build: any, read: any, revision: number, input: any, byte
 		return
 	end
 
-	local before = saved(build)
+	local before, liquids = saved(build), build.liquids
+	local current = if liquids ~= nil then liquids:current() else nil
 	-- A byte each, from which an update makes them anew. One that rests has none.
 	local potential, efficiency, optional = build.potentialEfficiency, build.efficiency, build.optionalEfficiency
 	Idle.quiet(function()
 		build:readSync(read, revision)
 	end)
-	if saved(build) ~= before then
+	-- The bytes don't say which liquid it handled last, and a read takes the one that there is most of. A mixer's next update makes it
+	-- what it pours again, even if so little flows that nothing shows it.
+	if saved(build) ~= before or (liquids ~= nil and liquids:current() ~= current) then
 		last[build] = nil
 		Idle.rouse(build)
 		return
@@ -108,11 +111,11 @@ function IdleSync.read(build: any, read: any, revision: number, input: any, byte
 	Idle.boostLeft(build, build.timeScaleDuration)
 	-- Nobody tells of one that never has an update, as a container: it is read each time.
 	if build.block.update then
-		local size, mark, liquids = input:position() - at, string.find(before, MARKED, 1, true), build.liquids
+		local size, mark = input:position() - at, string.find(before, MARKED, 1, true)
 		last[build] = {
 			head = buffer.readstring(bytes, at, if mark == nil then size else mark - 1),
 			tail = if mark == nil then nil else buffer.readstring(bytes, at + mark + 3, size - mark - 3),
-			liquid = if liquids ~= nil then liquids:current() else nil,
+			liquid = current,
 			amount = if liquids ~= nil then liquids:currentAmount() else 0,
 		}
 		Idle.untouched[build] = true

@@ -10,14 +10,16 @@
 --   pad:release()                 lets go of everything
 --
 -- Where there is no unit to steer, in the menus and with a dialog open, the left stick moves the pointer too, and B goes back.
--- Start is Roblox's own.
+-- Start is Roblox's own. For who only watches WatchPad has the gamepad, but for the way into the menu.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
-local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
+local core = rodustry:WaitForChild("core")
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local Watching = require(rodustry:WaitForChild("view"):WaitForChild("Watching")) :: any
 
 local Gamepad = {}
 Gamepad.__index = Gamepad
@@ -131,6 +133,10 @@ local function inMenus(): boolean
 	return Vars.state == nil or Vars.state:isMenu() or (Core.scene ~= nil and Core.scene:hasDialog())
 end
 
+local function watches(): boolean
+	return Watching.now() ~= nil and not inMenus()
+end
+
 local function place(self: Gamepad)
 	self.pointer.Position = UDim2.fromOffset(self.input.x, Core.graphics:getHeight() - self.input.y)
 end
@@ -168,10 +174,13 @@ local function turn(self: Gamepad, name: string)
 end
 
 function Gamepad.began(self: Gamepad, name: string)
-	if self.down[name] ~= nil then
+	local watching, forMenu = watches(), KEYS[name] == "Escape"
+	if self.down[name] ~= nil or (watching and not forMenu) then
 		return
 	end
-	take(self)
+	if not watching then
+		take(self)
+	end
 	local input = self.input
 	if WHEEL[name] ~= nil then
 		self.wheel, self.wait = name, Gamepad.FIRST
@@ -224,7 +233,7 @@ end
 function Gamepad.stick(self: Gamepad, name: string, x: number, y: number)
 	local stick = if name == "Thumbstick1" then self.left else self.right
 	stick.x, stick.y = x, y
-	if x * x + y * y > Gamepad.DEAD ^ 2 then
+	if x * x + y * y > Gamepad.DEAD ^ 2 and not watches() then
 		take(self)
 	end
 end
@@ -254,13 +263,17 @@ local function steer(self: Gamepad, key: string, on: boolean)
 end
 
 function Gamepad.update(self: Gamepad, seconds: number)
-	if not self.told and self.shown and Vars.clientLoaded then
+	local watching = watches()
+	if watching then
+		self:rest()
+	end
+	if not self.told and self.shown and Vars.clientLoaded and Watching.now() == nil then
 		self.told = true
 		self.tell()
 	end
 	local menus = inMenus()
 	local x, y = 0, 0
-	if not menus then
+	if not menus and not watching then
 		x, y = lean(self.left)
 	end
 	steer(self, "D", x > Gamepad.ASIDE)
@@ -269,9 +282,12 @@ function Gamepad.update(self: Gamepad, seconds: number)
 	steer(self, "S", y < -Gamepad.ASIDE)
 
 	local input, graphics = self.input, Core.graphics
-	local toX, toY, far = lean(self.right)
-	if far == 0 and menus then
-		toX, toY, far = lean(self.left)
+	local toX, toY, far = 0, 0, 0
+	if not watching then
+		toX, toY, far = lean(self.right)
+		if far == 0 and menus then
+			toX, toY, far = lean(self.left)
+		end
 	end
 	if far > 0 then
 		local by = far * far * Gamepad.SPEED * graphics:getHeight() * seconds
