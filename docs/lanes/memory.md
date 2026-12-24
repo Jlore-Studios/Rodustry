@@ -26,14 +26,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 |
-|---|---|---|---|
-| a server's modules and content | 79 | 79 | |
-| an empty world, bytes a tile | 610 | 217 | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | |
-| a client there, at its core | 778 | 669 | |
-| the same after a long flight | | 829 | 755 |
-| its Instances then | | 48,020 | 16,627 |
+| | before | 1 | 2 | 3 |
+|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | |
+| an empty world, bytes a tile | 610 | 217 | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | |
+| a client there, at its core | 778 | 669 | | |
+| the same zoomed out, with other lanes' work | | 695 | | 654 |
+| the same after a long flight | | 829 | 755 | |
+| its Instances then | | 48,020 | 16,627 | |
 
 ## Slices
 
@@ -51,6 +52,13 @@ MB in use, by slice:
    - `moved` held the sprites of the largest frame there was, those destroyed too, and in the menu the last frame's units stayed held.
    - The picture after such a flight is the same to the byte.
 
+3. `lane/memory-03-lists`: the draw lists that are drawn once and kept, above all the floor's: `FloorRenderer` draws every chunk of the map
+   as it loads, 257,531 records in sector 27, and keeps them. A record is 92 bytes in a buffer that doubles as it grows, and had 96 or
+   more in six tables beside it: its texture, and for nearly all of them the same blending, no shader, no image, no owner, and its own
+   number as its place in the order. `DrawList.seal` gives the list to keep: the buffer and the textures as long as they need to be, the
+   numbers of the order one table for all lists, and the rest once a list or not at all. The floor's go from 61 to 28 MB. Drawing all
+   chunks takes as long as before, 4.2 s here, and so does showing them.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
@@ -58,11 +66,10 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
 1. **A sprite from a page is three Instances**: a part, a SurfaceGui and an ImageLabel. A Decal has `UVOffset` and `UVScale` in Roblox's API
    now, and could show a part of a page, mirrored too: two Instances, and no gui to draw. Only Studio can say whether it does. Asked
    for in the pull request of slice 2.
-2. **The floor's draw lists**, 61 MB: `FloorRenderer` draws every chunk of the map as it loads, and keeps all of them.
-3. **Buildings**, some 110 MB: `timerField`, `proximity` and an ItemModule's lists for each, 4 KB for a turret's `unitField`.
-4. **Trees**, some 50 MB: `blockTree`, `blockLightTree`, `blockCachedTree` and the indexer's.
-5. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
-6. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
+2. **Buildings**, some 110 MB: `timerField`, `proximity` and an ItemModule's lists for each, 4 KB for a turret's `unitField`.
+3. **Trees**, some 50 MB: `blockTree`, `blockLightTree`, `blockCachedTree` and the indexer's.
+4. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
+5. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
 
 ## Looked at and right
 
@@ -71,3 +78,5 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
 - A pool of `SpriteFrame` lets go of the sprites that it didn't need for 600 frames. In the interface that is 20 seconds to a minute: the
   2,400 triangles that the menu's planets leave go by themselves.
 - A menu destroys all of the world's sprites and floors (`WorldView.hide`), and so does a new pack of images.
+- The floor isn't drawn chunk by chunk as it is first seen, which would save the rest: upstream leaves that off (`dynamic`), since each
+  chunk is a hitch as one flies. Nor are the lists of baked chunks dropped, since only 24 images are kept and the next bake needs the list.

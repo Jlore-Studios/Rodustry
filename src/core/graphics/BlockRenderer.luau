@@ -387,7 +387,7 @@ function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number
 	end
 	chunk.caches[layer + 1] = {
 		name = "list",
-		list = cache,
+		list = cache:seal(),
 		spot = `blocks {layer} {cx} {cy}`,
 		layer = BuildingCacheLayer.all[layer + 1],
 		disposed = false,

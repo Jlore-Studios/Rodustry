@@ -5,10 +5,13 @@
 local Api = require("../src/api")
 local Blocks: any = require("../src/core/content/Blocks")
 local EditorTile: any = require("../src/core/editor/EditorTile")
+local Core: any = require("../src/core/arc/Core")
+local Draw: any = require("../src/core/arc/graphics/g2d/Draw")
 local Tally = require("../tools/memory/tally")
 local Tile: any = require("../src/core/world/Tile")
 local Vars: any = require("../src/core/Vars")
 local assert = require("./assert")
+local drawn = require("./drawn")
 local keep = require("./keep")
 
 -- A table with room for four fields, and for eight.
@@ -31,7 +34,7 @@ local function open(size: number): any
 	return world
 end
 
-return keep({ Vars }, {
+return keep({ Core, Vars }, {
 	["a tile has room for what it is, and no more"] = function()
 		local world = open(40)
 		local tiles = Vars.world.tiles
@@ -96,5 +99,24 @@ return keep({ Vars }, {
 		tile:setOverlay(Blocks.air)
 		assert.truthy(tile:overlay() == Blocks.air and tile:drop() == nil)
 		world:close()
+	end,
+
+	["what is drawn once and kept takes its records and their textures"] = function()
+		local list = drawn.setup()
+		local kept = list:newList()
+		local texture = Core.atlas:find("plain").texture
+		Core.batch = kept
+		Draw.reset()
+		for i = 1, 900 do
+			Draw.rect(Core.atlas:find("plain"), i, 0, 8, 8)
+		end
+		Core.batch = list
+		kept = kept:seal()
+		local tally = Tally.new()
+		-- The numbers that say the order are for all lists.
+		tally:pass(list, texture, kept.order)
+		local bytes = tally:of(kept)
+		-- 92 for the record and 16 for its texture, and the list itself.
+		assert.truthy(bytes / 900 < 110, `{bytes / 900} bytes a record`)
 	end,
 })
