@@ -1,0 +1,47 @@
+{
+  "about": "Turrets with each of their ammo: titan oxide, disperse tungsten, disperse thorium, disperse silicon, disperse surge-alloy, smite surge-alloy.",
+  "map": {"width": 44, "height": 58, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "titan", "x": 6, "y": 6, "ammo": {"oxide": 8}},
+    {"block": "liquid-source", "x": 6, "y": 4, "config": {"liquid": "hydrogen"}},
+    {"block": "disperse", "x": 6, "y": 15, "ammo": {"tungsten": 8}},
+    {"block": "thorium-wall", "x": 24, "y": 16, "team": "crux"},
+    {"block": "disperse", "x": 6, "y": 24, "ammo": {"thorium": 8}},
+    {"block": "disperse", "x": 6, "y": 33, "ammo": {"silicon": 8}},
+    {"block": "thorium-wall", "x": 24, "y": 34, "team": "crux"},
+    {"block": "disperse", "x": 6, "y": 42, "ammo": {"surge-alloy": 8}},
+    {"block": "smite", "x": 6, "y": 51, "ammo": {"surge-alloy": 8}},
+    {"block": "thorium-wall", "x": 24, "y": 52, "team": "crux"}
+  ],
+  "units": [
+    {"type": "fortress", "x": 30, "y": 6, "team": "crux", "rotation": 180, "moveTo": [26, 3]},
+    {"type": "dagger", "x": 27, "y": 8, "team": "crux", "moveTo": [34, 6]},
+    {"type": "zenith", "x": 30, "y": 15, "team": "crux", "rotation": 180, "moveTo": [26, 18]},
+    {"type": "horizon", "x": 27, "y": 17, "team": "crux", "moveTo": [34, 15]},
+    {"type": "zenith", "x": 30, "y": 24, "team": "crux", "rotation": 180, "moveTo": [26, 21]},
+    {"type": "avert", "x": 27, "y": 26, "team": "crux", "moveTo": [34, 24]},
+    {"type": "zenith", "x": 30, "y": 33, "team": "crux", "rotation": 180, "moveTo": [26, 36]},
+    {"type": "flare", "x": 27, "y": 35, "team": "crux", "moveTo": [34, 33]},
+    {"type": "zenith", "x": 30, "y": 42, "team": "crux", "rotation": 180, "moveTo": [26, 39]},
+    {"type": "horizon", "x": 27, "y": 44, "team": "crux", "moveTo": [34, 42]},
+    {"type": "locus", "x": 30, "y": 51, "team": "crux", "rotation": 180, "moveTo": [26, 54]},
+    {"type": "avert", "x": 27, "y": 53, "team": "crux", "moveTo": [34, 51]}
+  ],
+  "ticks": 200,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "statuses", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "bullet": ["vel.x", "vel.y", "damage"],
+    "titan": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "disperse": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "smite": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "fortress": ["vel.x", "vel.y", "aimX", "aimY"],
+    "dagger": ["vel.x", "vel.y", "aimX", "aimY"],
+    "zenith": ["vel.x", "vel.y", "aimX", "aimY"],
+    "horizon": ["vel.x", "vel.y", "aimX", "aimY"],
+    "avert": ["vel.x", "vel.y", "aimX", "aimY"],
+    "flare": ["vel.x", "vel.y", "aimX", "aimY"],
+    "locus": ["vel.x", "vel.y", "aimX", "aimY"]
+  }
+}

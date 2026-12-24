@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Saves.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a save's date is in UTC unless the host says how to write one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a save's date is in UTC unless the host says how to write one; a headless game draws no pictures of its saves.
 
 -- A client's saves: the list of them, the one that is played, autosaving, and which save is which sector's.
 --
