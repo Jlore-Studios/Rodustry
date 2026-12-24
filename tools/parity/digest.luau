@@ -143,6 +143,7 @@ local function aiName(controller: any): string
 				known[class] = name
 			end
 		end
+		known[require("../../src/core/entities/Player") :: any] = "Player"
 		aiNames = known
 	end
 	return known[getmetatable(controller)] or error("a unit with a controller tools/parity/digest.luau can't name", 0)
@@ -420,6 +421,18 @@ digest.METRICS = {
 			}
 			probe(r, probes, "bullet", bullet)
 			table.insert(out, r)
+		end)
+		return out
+	end,
+	statuses = function()
+		local out = {}
+		each(groups().unit, function(unit)
+			local effects = {}
+			for i = 0, unit.statuses.size - 1 do
+				local entry = unit.statuses:get(i)
+				table.insert(effects, { entry.effect.name, plain(entry.time) })
+			end
+			table.insert(out, effects)
 		end)
 		return out
 	end,

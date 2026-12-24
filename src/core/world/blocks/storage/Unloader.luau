@@ -130,17 +130,19 @@ end
 local function comparator(x: any, y: any): number
 	--sort so it gives priority for blocks that can only either receive or give (not both), and then by load, and then by last use
 	--highest = unload from, lowest = unload to
-	local unloadCore = compareBool(not x.notStorage, not y.notStorage) --priority to core and core containers always
-	if unloadCore ~= 0 then
-		return unloadCore
+	if x.notStorage ~= y.notStorage then --priority to core and core containers always
+		return if y.notStorage then 1 else -1
 	end
-	local unloadPriority = compareBool(x.canUnload and not x.canLoad, y.canUnload and not y.canLoad) --priority to receive if it cannot give
-	if unloadPriority ~= 0 then
-		return unloadPriority
-	end
-	local loadPriority = compareBool(x.canUnload or not x.canLoad, y.canUnload or not y.canLoad) --priority to give if it cannot receive
-	if loadPriority ~= 0 then
-		return loadPriority
+	local xGives, xTakes, yGives, yTakes = x.canUnload, x.canLoad, y.canUnload, y.canLoad
+	if xGives ~= yGives or xTakes ~= yTakes then
+		local unloadPriority = compareBool(xGives and not xTakes, yGives and not yTakes) --priority to receive if it cannot give
+		if unloadPriority ~= 0 then
+			return unloadPriority
+		end
+		local loadPriority = compareBool(xGives or not xTakes, yGives or not yTakes) --priority to give if it cannot receive
+		if loadPriority ~= 0 then
+			return loadPriority
+		end
 	end
 	-- Float.compare: a load factor is never NaN or -0.
 	if x.loadFactor ~= y.loadFactor then
@@ -168,8 +170,9 @@ function UnloaderBuild.construct(self: any, block: any)
 end
 
 -- What it keeps of possibleBlocks, as BuildingComp does of a building's neighbors (keepNear), so that most items are ruled out
--- without a question: how many can ever give something, then for each its ContainerStat, the building and whether canUnload has to be
--- asked, and after them for each that can ever take something its ContainerStat, the building and what itemsWanted says of it.
+-- without a question: how many can ever give something, and the slots of the items that anybody can ever take, in order. Then for each
+-- that can give its ContainerStat, the building and whether canUnload has to be asked, and after them for each that can ever take
+-- something its ContainerStat, the building and what itemsWanted says of it.
 -- onProximityUpdate forgets it as well, since it makes possibleBlocks anew.
 local GIVER, RECEIVER = 3, 4
 
@@ -178,7 +181,7 @@ local function tradesOf(self: any): { any }
 	if near and near.trades then
 		return near.trades
 	end
-	local trades: { any } = { 0 }
+	local trades: { any } = { 0, {} }
 	local pbi, size = self.possibleBlocks.items, self.possibleBlocks.size
 	for i = 1, size do
 		local pb = pbi[i]
@@ -197,6 +200,15 @@ local function tradesOf(self: any): { any }
 			table.move({ pb, pb.building, filter, most }, 1, RECEIVER, #trades + 1, trades)
 		end
 	end
+	for slot = 1, #Unloader.allItems do
+		for at = trades[1] * GIVER + 3, #trades, RECEIVER do
+			local filter = trades[at + 2]
+			if not filter or filter[slot] then
+				table.insert(trades[2], slot)
+				break
+			end
+		end
+	end
 	return BuildingComp.keepNear(self, "trades", trades)
 end
 
@@ -211,8 +223,8 @@ function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
 	end
 	local slot = item.id + 1
 	local trades = tradesOf(self)
-	local first = trades[1] * GIVER + 2
-	for at = 2, first - 1, GIVER do
+	local first = trades[1] * GIVER + 3
+	for at = 3, first - 1, GIVER do
 		local other = trades[at + 1]
 		if other.items.items[slot] > 0 and (not trades[at + 2] or other:canUnload()) then
 			provider = trades[at]
@@ -221,7 +233,8 @@ function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
 		end
 	end
 	for at = first, #trades, RECEIVER do
-		if takesItem(self, trades[at + 1], trades[at + 2], trades[at + 3], item, slot) then
+		local filter = trades[at + 2]
+		if (not filter or filter[slot]) and takesItem(self, trades[at + 1], filter, trades[at + 3], item, slot) then
 			receiver = trades[at]
 			receiver.canLoad = true
 			receivers += 1
@@ -240,7 +253,7 @@ local stocks: { { number } | false }, givers: { number } = {}, {}
 -- without the stats, and so with no more questions than that takes.
 local function nextItem(self: any): (any, any)
 	local trades, sortItem = tradesOf(self), self.sortItem
-	local first, last = trades[1] * GIVER + 2, #trades
+	local first, last = trades[1] * GIVER + 3, #trades
 	--selects the next item for nulloaders
 	--inspired of nextIndex() but for all "proximity" (possibleBlocks) at once, and also way more powerful
 	local allItems = Unloader.allItems
@@ -249,7 +262,7 @@ local function nextItem(self: any): (any, any)
 	local found: any = nil
 	-- whether anybody takes
 	if last >= first then
-		for at = 2, first - 1, GIVER do
+		for at = 3, first - 1, GIVER do
 			local other = trades[at + 1]
 			if not trades[at + 2] or other:canUnload() then
 				giving += 1
@@ -258,12 +271,28 @@ local function nextItem(self: any): (any, any)
 		end
 	end
 	if giving > 0 then
-		local from, to = 1, l
+		-- those that somebody can take, from the item after the last one on, all the way round
+		local slots: { number } = trades[2]
+		local count, at = #slots, 1
 		if sortItem ~= nil then
-			from, to = 0, 0
+			count = 1
+		else
+			local from = (rotations + 1) % l + 1
+			while at <= count and slots[at] < from do
+				at += 1
+			end
 		end
-		for i = from, to do
-			local slot = if i == 0 then sortItem.id + 1 else (rotations + i) % l + 1
+		for _ = 1, count do
+			local slot
+			if sortItem ~= nil then
+				slot = sortItem.id + 1
+			else
+				if at > count then
+					at = 1
+				end
+				slot = slots[at]
+				at += 1
+			end
 			local provider: any, more = nil, false
 			for giver = 1, giving do
 				if (stocks[giver] :: { number })[slot] > 0 then
@@ -277,11 +306,13 @@ local function nextItem(self: any): (any, any)
 			if provider == nil then
 				continue
 			end
-			local item = if i == 0 then sortItem else allItems[slot]
-			for at = first, last, RECEIVER do
+			local item = if sortItem ~= nil then sortItem else allItems[slot]
+			for taker = first, last, RECEIVER do
+				local filter = trades[taker + 2]
 				if
-					(more or trades[at] ~= provider)
-					and takesItem(self, trades[at + 1], trades[at + 2], trades[at + 3], item, slot)
+					(not filter or filter[slot])
+					and (more or trades[taker] ~= provider)
+					and takesItem(self, trades[taker + 1], filter, trades[taker + 3], item, slot)
 				then
 					found = item
 					break

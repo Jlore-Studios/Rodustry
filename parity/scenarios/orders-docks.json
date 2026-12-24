@@ -1,0 +1,61 @@
+{
+  "about": "Carriers told to pick up blocks and what is in them, and to set them down elsewhere.",
+  "seed": 8,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 21, "x2": 25, "y": 13, "y2": 13, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "unitPayloadUpdate": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "power-node", "x": 20, "y": 18, "rotation": 1},
+    {"block": "payload-router", "x": 41, "y": 34, "rotation": 3},
+    {"block": "payload-router", "x": 24, "y": 28, "rotation": 0},
+    {"block": "graphite-press", "x": 13, "y": 20, "rotation": 3},
+    {"block": "graphite-press", "x": 36, "y": 10, "rotation": 2, "team": "derelict"},
+    {"block": "container", "x": 16, "y": 27, "rotation": 3, "team": "derelict"},
+    {"block": "container", "x": 33, "y": 18, "rotation": 0}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "quad", "x": 21, "y": 8, "command": "loopPayload", "moveTo": [20, 18]},
+    {"type": "quad", "x": 41, "y": 32, "command": "loopPayload", "moveTo": [24, 28], "payload": [{"block": "router"}, {"unit": "dagger"}]},
+    {"type": "quad", "x": 43, "y": 36, "command": "loadBlocks", "moveTo": [24, 28]},
+    {"type": "quad", "x": 44, "y": 8, "command": "loadBlocks", "moveTo": [44, 38]},
+    {"type": "mega", "x": 30, "y": 25, "command": "loopPayload", "moveTo": [20, 18], "payload": [{"block": "container"}, {"unit": "dagger"}]},
+    {"type": "quad", "x": 22, "y": 5, "command": "loadBlocks", "moveTo": [33.5, 18.5]},
+    {"type": "mega", "x": 36, "y": 25, "command": "loadBlocks", "moveTo": [39, 18]},
+    {"type": "dagger", "x": 38, "y": 30, "command": "move", "moveTo": [24, 28]},
+    {"type": "dagger", "x": 18, "y": 6, "command": "move", "moveTo": [33.5, 18.5]},
+    {"type": "mace", "x": 45, "y": 37, "command": "enterPayload", "moveTo": [36.5, 10.5]},
+    {"type": "atrax", "x": 43, "y": 13, "command": "enterPayload", "moveTo": [20, 18]},
+    {"type": "crawler", "x": 20, "y": 25, "command": "move", "moveTo": [20, 18]},
+    {"type": "mace", "x": 31, "y": 26, "command": "move", "moveTo": [20, 18]}
+  ],
+  "actions": [
+    {"tick": 173, "do": "order", "units": [0], "moveTo": [36.5, 10.5]},
+    {"tick": 174, "do": "order", "units": [5], "moveTo": [13, 27]},
+    {"tick": 176, "do": "order", "units": [0], "command": "loopPayload"},
+    {"tick": 177, "do": "order", "units": [1], "moveTo": [13.5, 20.5]},
+    {"tick": 185, "do": "order", "units": [0], "moveTo": [23, 25], "queue": true},
+    {"tick": 201, "do": "order", "units": [0], "moveTo": [40, 11], "queue": true},
+    {"tick": 208, "do": "order", "units": [5], "moveTo": [17, 36], "queue": true},
+    {"tick": 212, "do": "order", "units": [4], "moveTo": [20, 18]},
+    {"tick": 225, "do": "order", "units": [4], "command": "loopPayload"},
+    {"tick": 228, "do": "order", "units": [1], "command": "loadBlocks"},
+    {"tick": 228, "do": "order", "units": [5], "command": "unloadPayload"},
+    {"tick": 235, "do": "order", "units": [2], "moveTo": [40, 36]},
+    {"tick": 282, "do": "order", "units": [2], "command": "unloadPayload"}
+  ],
+  "ticks": 600,
+  "sample": 50,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "quad": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "crawler": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}
