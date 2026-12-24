@@ -498,27 +498,32 @@ end
 -- whether it smokes.
 function DrillBuild.idleFor(self: any): (number, number?)
 	local block, item = self.block, self.dominantItem
-	if
-		getmetatable(self).updateTile ~= DrillBuild.updateTile
-		or not self.enabled
-		or (self.items:total() > 0 and not Idle.blocked(self))
-	then
+	if getmetatable(self).updateTile ~= DrillBuild.updateTile or not self.enabled then
 		return 0
 	end
-	local most = Idle.steady(self)
-	if item == nil then
-		return most
-	elseif self.items:total() >= block.itemCapacity or self.dominantItems <= 0 or self.efficiency <= 0 then
-		return if self.lastDrillSpeed == 0 then most else 0
-	end
-	local speed = drillSpeed(self)
-	if self.warmupField ~= speed then
-		-- what it asks changes with it
+	-- its neighbors are asked last, since that takes longest
+	local items = self.items
+	local works = item ~= nil and items:total() < block.itemCapacity and self.dominantItems > 0 and self.efficiency > 0
+	local left, chance = math.huge, nil :: number?
+	if works then
+		local speed = drillSpeed(self)
+		if self.warmupField ~= speed then
+			-- what it asks changes with it
+			return 0
+		end
+		local rate = self.timeScale * self.dominantItems * speed * speed
+		left = (block:getDrillTime(item) - self.progressField) / rate - 0.5
+		chance = f32(block.updateEffectChance * speed)
+		if left <= 0 then
+			return 0
+		end
+	elseif item ~= nil and self.lastDrillSpeed ~= 0 then
 		return 0
 	end
-	local rate = self.timeScale * self.dominantItems * speed * speed
-	most = math.min(most, (block:getDrillTime(item) - self.progressField) / rate - 0.5)
-	return most, f32(block.updateEffectChance * speed)
+	if items:total() > 0 and not Idle.blocked(self) then
+		return 0
+	end
+	return math.min(Idle.steady(self), left), chance
 end
 
 function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)

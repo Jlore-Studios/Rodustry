@@ -212,14 +212,18 @@ function LandingPadBuild.handleLanding(self: LandingPadBuild)
 	end
 end
 
+-- The id of the pad whose dump ended with nobody who takes anything, in the last update of one with items.
+local refused = -1
+
 -- One that waits for somebody to take its items, or for its cooldown. One of them has to keep the time for all (updateTimers): the
 -- first, which is the one that did in this tick.
-function LandingPadBuild.idleFor(self: LandingPadBuild): number
+function LandingPadBuild.idleFor(self: LandingPadBuild, updated: boolean?): number
 	local items = self.items
 	if self.arriving ~= nil or LandingPad.keeper == self then
 		return 0
 	elseif items:total() > 0 then
-		return if Idle.blocked(self) then Idle.steady(self) else 0
+		local blocked = if updated and refused == self.id then self:waitsForTakers() else Idle.blocked(self)
+		return if blocked then Idle.steady(self) else 0
 	elseif self.cooldown > 0 then
 		return math.min(Idle.steady(self), self.cooldown * self.block.cooldownTime / self.timeScale - 0.5)
 	end
@@ -465,7 +469,8 @@ function LandingPadBuild.updateTile(self: LandingPadBuild)
 
 	local config = self.configField
 	if items:total() > 0 then
-		self:dumpAccumulate(if config == nil or items:get(config) ~= items:total() then nil else config)
+		local _, vain = self:dumpAccumulate(if config == nil or items:get(config) ~= items:total() then nil else config)
+		refused = if vain then self.id else -1
 	end
 
 	if self.arriving == nil then

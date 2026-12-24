@@ -30,8 +30,8 @@ local AFTER = MANY + 8
 -- Those without power aren't told when their boost ends, and find it when they are settled.
 local KINDS = { "mechanical-drill", "mender", "rtg-generator", "silicon-smelter", "unloader", "bridge-conveyor" }
 
--- Every number of a building and of what it holds, but for what the two worlds number each in their own way.
-local OWN: { [any]: boolean } = { id = true, index__build = true, countedIn = true }
+-- Every number of a building and of what it holds, but for ids and what upstream has no part in.
+local OWN: { [any]: boolean } = { id = true, index__build = true, countedIn = true, linksAt = true }
 local function numbers(build: any): string
 	local out = {}
 	local function read(from: any, path: string)

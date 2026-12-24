@@ -459,6 +459,11 @@ local function runAll(callbacks: any)
 	end)
 end
 
+-- What buildings keep of their neighbors goes by the blocks, which are others now.
+local function forgetKept()
+	(require :: any)("../entities/comp/BuildingComp").forgetKept()
+end
+
 -- Applies the specified patches. If patches were already applied, the previous ones are un-applied - they do not stack!
 function DataPatcher.apply(self: DataPatcher, patches: any, content: any, reloadContentWorld: boolean?)
 	local reload = reloadContentWorld ~= false
@@ -514,6 +519,7 @@ function DataPatcher.apply(self: DataPatcher, patches: any, content: any, reload
 	end
 
 	runAll(self.afterCallbacks)
+	forgetKept()
 end
 
 function DataPatcher.unapply(self: DataPatcher, reloadContentWorld: boolean?)
@@ -539,6 +545,7 @@ function DataPatcher.unapply(self: DataPatcher, reloadContentWorld: boolean?)
 
 	-- this should never throw an exception
 	runAll(self.afterCallbacks)
+	forgetKept()
 	self.afterCallbacks:clear()
 	self.usedpatches:clear()
 	self.addedContent:clear()
