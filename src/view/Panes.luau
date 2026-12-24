@@ -88,7 +88,7 @@ export type Pane = {
 	unlaid: boolean,
 	seen: boolean,
 	dialog: boolean,
-	-- What a host shows it with.
+	-- What a host shows it with. One that is gone has nil once the host has taken it off the screen.
 	view: any,
 }
 
@@ -209,7 +209,14 @@ function Panes.next(self: Panes, seconds: number, ticks: number)
 	self.ticks += ticks
 	self.seconds, self.passed = seconds, ticks
 	table.clear(self.changed)
-	table.clear(self.gone)
+	-- The scene may be acted between two frames too, as after something was unlocked (ResearchDialog), or a frame fail. So one that is
+	-- still on the screen stays here until the host has taken it off.
+	local gone = self.gone
+	for i = #gone, 1, -1 do
+		if gone[i].view == nil then
+			table.remove(gone, i)
+		end
+	end
 end
 
 -- Whether a group only holds others, each as large as it is.

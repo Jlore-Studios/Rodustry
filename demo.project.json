@@ -17,6 +17,11 @@
         "$path": { "optional": "build/RodustrySounds.luau" }
       }
     },
+    "ReplicatedFirst": {
+      "RodustryFirst": {
+        "$path": "roblox/first"
+      }
+    },
     "ServerStorage": {
       "$attributes": {
         "RodustryMode": "survival",

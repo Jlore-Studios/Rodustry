@@ -556,6 +556,12 @@ tests["a player who is none and a reason that can't be shown are errors before a
 			refuses("say takes a Player", function()
 				it.server:say(one, "Hello.")
 			end)
+			refuses("tell takes a Player", function()
+				it.server:tell(one, "Hello.")
+			end)
+			refuses("watch takes a Player", function()
+				it.server:watch(one, {})
+			end)
 		end
 		refuses("letOut takes a Player", function()
 			it.server:letOut(nil, "Out.")
@@ -570,8 +576,34 @@ tests["a player who is none and a reason that can't be shown are errors before a
 				it.server:stop(case[1])
 			end)
 		end
+		for _, case in
+			{
+				{ 5, "takes a text, in UTF-8" },
+				{ "\255", "takes a text, in UTF-8" },
+				{ " ", "has nothing to say: the text is empty" },
+				{ long, "has 10000 bytes at most, not 70000" },
+			} :: { any }
+		do
+			for _, what in { "say", "tell" } do
+				refuses(case[2], function()
+					it.server[what](it.server, ana.player, case[1])
+				end)
+			end
+		end
+		for _, how in { 101, "101", true } :: { any } do
+			refuses("watch takes how they watch, a table, or false", function()
+				it.server:watch(ana.player, how)
+			end)
+		end
+		refuses("watch takes how they watch, a table, or false", function()
+			it.server:watch(ana.player, nil)
+		end)
+		refuses(`one who watches has no "canstep"`, function()
+			it.server:watch(ana.player, { canstep = true })
+		end)
 		it.beat(1)
 		assert.equal({ #it.server:players(), it.server:status() ~= nil } :: any, { 1, true })
+		assert.equal(it.server:players()[1].watcher, nil)
 		assert.equal(it.server:letOut(ana.player, string.rep("x", 10000)), true)
 		assert.equal(#reasonOf(ana), 10000)
 	end)

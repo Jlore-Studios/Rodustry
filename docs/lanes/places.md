@@ -67,6 +67,12 @@ most of that, and this one adds to it.
      player's game drew them itself. It said nothing of "Allow Mesh / Image APIs" and "Enable Studio Access to API Services", or of how
      `tools/sounds` is called. `Places.spec` holds the first two, and the project of the page was built by hand with Rojo.
    - `Builder.spec` plays a campaign too, by functions and by messages: a launch, a world in between, and the next server.
+8. `lane/places-08-train`: the page and its specs with what the lanes watch and social added.
+   - The page's list of a world's methods had no `watch` and `watchers`, it counted eleven functions of the server's for twelve, and named a field `maps` that
+     the API doesn't have.
+   - The specs take a table by its head (`Option`, `Function`, `Field`), for a section can have several. The fields of who watches are held to the
+     code too, in both halves of the page, and the functions by messages.
+   - `watch` and `tell` had the checks of `letOut` and `say` already. `Builder.spec` holds them now.
 
 ## Decisions
 

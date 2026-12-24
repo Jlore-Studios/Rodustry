@@ -76,6 +76,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 |---|---|
 | `step(ticks?, length?)` | Runs the game on by that many ticks (1), sixty of which are a second, in updates of `length` ticks each ("Steps", below). |
 | `join(options)`, `leave(id, reason?)`, `players()` | Lets a player in or out, and lists those who play. A `reason`, a text, is shown to the one who is out. |
+| `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ("Watching", below). |
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
@@ -618,7 +619,7 @@ own script, and needs none of the demo's. This part is all you need for that.
 
 ### Your project
 
-Three folders of this repository go into your place's server and one into its players' scripts. With Rojo, and this repository in
+Three folders of this repository go into your place's server, one into its players' scripts and one into ReplicatedFirst. With Rojo, and this repository in
 the folder `rodustry` of yours (a git submodule, say):
 
 ```json
@@ -632,6 +633,9 @@ the folder `rodustry` of yours (a git submodule, say):
 			"RodustryShared": { "$path": "rodustry/roblox/shared" },
 			"RodustryImages": { "$path": { "optional": "rodustry/build/RodustryImages.luau" } },
 			"RodustrySounds": { "$path": { "optional": "rodustry/build/RodustrySounds.luau" } }
+		},
+		"ReplicatedFirst": {
+			"RodustryFirst": { "$path": "rodustry/roblox/first" }
 		},
 		"ServerStorage": {
 			"RodustryFiles": { "$path": { "optional": "rodustry/build/files" } }
@@ -655,6 +659,11 @@ the folder `rodustry` of yours (a git submodule, say):
   ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
 - `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
   nothing differs in it: what a place says of it are options of the server ("How players come and go", below).
+- `RodustryFirst` is a LocalScript for the seconds between Roblox's own loading screen and the game's. Who comes from another place of
+  your experience sees on what that place showed as it sent them, if it gave the teleport a screen (`TeleportService:SetTeleportGui`), and
+  who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
+  that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
+  a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
 - A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
   see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
 - `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
@@ -836,7 +845,7 @@ error is a warning in the server's log:
   does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
   they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
 
-**What `start` returns** has these functions. A text that you give for players to read (a reason, a text of `say`, the server's `name`, a
+**What `start` returns** has these functions. A text that you give for players to read (a reason, a text of `say` or `tell`, the server's `name`, a
 map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Anything else is an error, before anything is done:
 
 | Function | What it does |
@@ -1019,6 +1028,15 @@ end,
   id of who invited them, with or without `launchData`. Take the text for a wish: a changed client can have any in it.
 - `onEvent` hears `inviteClosed` when the window is closed. **Roblox no longer says whom a player invited, or how many**, so
   it may have been nobody: give nothing for it. What to reward is a friend who comes, by `ReferredByPlayerId`.
+
+#### The list of players
+
+Tab, or its button on a phone, shows who plays. In a server's world Roblox's part is there for everyone, and a place does nothing for it: a
+player's friends come first and have a mark, each has their Roblox picture with their unit in its corner, and a plus opens Roblox's own window
+that asks somebody to be a friend. It opens only when the player presses it.
+
+The server puts the name by which its world has a player in the attribute `RodustryName` of the `Player` while they are in the world. It is their
+display name, or `@` and their user name while another there is shown by the same one.
 
 #### How many schematics a player keeps
 
@@ -1329,8 +1347,8 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the eleven functions above.
-- `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
+  menus' entries. Of what `start` returns, the twelve functions above.
+- `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
 - In `ServerStorage.RodustryMessages`, if `roblox/messages` is in the place: `Ask`, `Question` and `Told`, with the messages above.
@@ -1340,7 +1358,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
 server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
-`RodustryNameStyle` and `RodustryTitle`.
+`RodustryNameStyle`, `RodustryTitle` and `RodustryName`.
 
 ## To come
 
