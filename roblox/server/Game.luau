@@ -89,8 +89,24 @@ Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
 -- What a player is told whom the place's mayEnter doesn't let in, if it gives no reason, and if it fails.
 Game.NOT_NOW = "You can't enter this world now."
 Game.UNSURE = "The server couldn't find out whether you may enter. Try again later."
+-- What one who watches is told as they are let out, or aren't let in.
+Game.GONE = "The player you watched has left the game."
+Game.NOT_THERE = "The player you want to watch isn't in the game."
+Game.NOBODY = "Nobody plays now whom you could watch."
+Game.MOST_WATCH = "This server has no room for more who watch."
+-- And who would play, but may not now: a text of upstream's, in their language.
+Game.MOST_PLAY = "@server.kicked.playerLimit"
 -- How many texts of the place's wait for one player who isn't in the world. Of more, the first are dropped.
 Game.MOST_WAITING = 10
+
+-- What the place lets somebody do who watches, as it says it (docs/API.md, "Who watches"): `watch` is the user id of the player
+-- whom they follow, or true for whoever plays.
+export type Watches = {
+	watch: (number | string | boolean)?,
+	everything: boolean?,
+	canStep: boolean?,
+	canPlay: boolean?,
+}
 
 type Seat = {
 	player: Player,
@@ -113,6 +129,10 @@ type Seat = {
 	owner: boolean,
 	-- What the others know them by, once they were told that they are here.
 	name: string?,
+	-- What the place lets them do, if they only watch: with the id of whom they follow as `watch`, if it says one.
+	watches: { watch: string?, everything: boolean, canStep: boolean, canPlay: boolean }?,
+	-- Whom one who may step has gone to, by id, or false for nobody. Nil as long as they have done nothing yet.
+	at: (string | boolean)?,
 }
 
 -- What a round's world is made of: createWorld's options (docs/API.md), or a save to go on with (loadWorld).
@@ -136,6 +156,8 @@ export type Options = {
 	-- "Server", and has no limit.
 	name: string?,
 	most: number?,
+	-- How many may watch, admins aside. No limit, if nil.
+	mostWatchers: number?,
 	-- Whether the clients read with the API's packetReader, as roblox/client does: they are sent a third as many bytes.
 	deltas: boolean?,
 	-- Who may use the game's own admin tools. Nobody, if nil.
@@ -145,8 +167,9 @@ export type Options = {
 	-- A Campaign, or nil. It hears what each round's world is made of: as the one before is gone, as it is there, and that it
 	-- couldn't be, so that the last one is made again.
 	campaign: any,
-	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil.
-	mayEnter: ((player: Player) -> (boolean, string?))?,
+	-- Whether a player may enter, and if not, why, for them to read. Everyone may, if nil. With true, a Watches lets them in to
+	-- watch, and no more.
+	mayEnter: ((player: Player) -> (boolean, (string | Watches)?))?,
 	-- Hears a player whose client says that they are done here. They are out of the world then.
 	onLeave: ((player: Player) -> ())?,
 	-- Returns what Threads.rest does during one piece of the game's work, which calls `waits` before it yields. As long as that
@@ -280,6 +303,48 @@ local function seatOf(self: Game, player: Player): Seat?
 	return nil
 end
 
+-- Whether they are somebody who plays, or will as soon as the world is there for them.
+local function isPlaying(seat: Seat): boolean
+	return seat.watches == nil and (seat.inside or seat.waiting)
+end
+
+local function seatById(self: Game, id: any): Seat?
+	for _, seat in self.seats do
+		if seat.id == id then
+			return seat
+		end
+	end
+	return nil
+end
+
+local WATCHES: { [string]: string } = { everything = "boolean", canStep = "boolean", canPlay = "boolean" }
+
+-- What a place's Watches says. Errors if that is nothing one can go by: what was meant is somebody who doesn't play.
+local function watchesOf(given: any): any
+	if type(given) ~= "table" then
+		error(`Rodustry: how one watches is a table, not a {type(given)}`, 0)
+	end
+	for name, value in given do
+		if name == "watch" then
+			local id = if type(value) == "string" then tonumber(value) else value
+			if value ~= true and not (type(id) == "number" and id % 1 == 0) then
+				error("Rodustry: whom one watches is a user id, or true for whoever plays", 0)
+			end
+		elseif WATCHES[name] == nil then
+			error(`Rodustry: one who watches has no "{tostring(name)}"`, 0)
+		elseif type(value) ~= WATCHES[name] then
+			error(`Rodustry: "{name}" of one who watches is true or false`, 0)
+		end
+	end
+	local watch = given.watch
+	return {
+		watch = if watch == nil or watch == true then nil else string.format("%d", tonumber(watch) :: number),
+		everything = given.everything == true,
+		canStep = given.canStep == true,
+		canPlay = given.canPlay == true,
+	}
+end
+
 local function send(self: Game, seat: Seat, call: any)
 	self.options.link:send(seat.player, seat.session, { { data = PacketCodec.write(call, true), reliable = true } })
 end
@@ -297,6 +362,22 @@ local function pace(bytes: number)
 	config:set(math.clamp(interval, config.defaultValue, Game.LONGEST_INTERVAL))
 end
 
+-- What the world is told of one who watches: whom they follow is whom they went to last, if that one still plays.
+local function apiWatches(self: Game, seat: Seat): any
+	local watches = seat.watches :: any
+	local player: string? = watches.watch
+	if seat.at ~= nil then
+		local other = seatById(self, seat.at)
+		player = if other ~= nil and isPlaying(other) then other.id else nil
+	end
+	return {
+		player = player,
+		everything = watches.everything,
+		canStep = watches.canStep,
+		canPlay = watches.canPlay,
+	}
+end
+
 -- Lets a player into the world, whose client waits for it.
 local function join(self: Game, seat: Seat)
 	local player = seat.player
@@ -307,8 +388,9 @@ local function join(self: Game, seat: Seat)
 			color = seat.color,
 			locale = player.LocaleId,
 			mobile = seat.mobile,
-			admin = seat.admin,
-			owner = self.campaign and seat.owner,
+			admin = seat.admin and seat.watches == nil,
+			owner = self.campaign and seat.owner and seat.watches == nil,
+			watches = if seat.watches ~= nil then apiWatches(self, seat) else nil,
 			client = true,
 			deltas = self.options.deltas == true,
 			names = if self.options.deltas == true then seat.names else nil,
@@ -324,7 +406,7 @@ local function join(self: Game, seat: Seat)
 		ok = try(`@{player.Name}`)
 	end
 	seat.inside = ok
-	if ok and self.looks[seat.id] ~= nil then
+	if ok and seat.watches == nil and self.looks[seat.id] ~= nil then
 		self.world:setAppearance({ player = seat.id }, self.looks[seat.id])
 	end
 	-- The world, or why not.
@@ -654,7 +736,8 @@ function Game.begin(self: Game)
 		if seat.inside then
 			-- As upstream's WorldReloader has the clients leave the old world, before it sends them the new one.
 			send(self, seat, { call = "worldDataBegin" })
-			seat.inside, seat.waiting = false, true
+			-- Who watches comes after those who play, and the round doesn't wait for them.
+			seat.inside, seat.waiting, seat.fresh = false, true, seat.watches ~= nil
 		end
 	end
 	if given.world ~= nil then
@@ -855,14 +938,33 @@ local function turnAway(self: Game, seat: Seat, why: any)
 	send(self, seat, { call = "kick", overload = if type(why) == "string" then 1 else 2, reason = why })
 end
 
-local function isFull(self: Game, seat: Seat): boolean
+-- Whether there is no room for one more who plays, or who watches: neither counts for the other. Admins always have some.
+local function isFull(self: Game, seat: Seat, watching: boolean): boolean
+	local most = if watching then self.options.mostWatchers else self.options.most
+	if most == nil or seat.admin or (self.campaign and seat.owner) then
+		return false
+	end
 	local count = 0
 	for _, other in self.seats do
-		if other ~= seat and (other.inside or other.waiting) then
+		if other ~= seat and (other.inside or other.waiting) and (other.watches ~= nil) == watching then
 			count += 1
 		end
 	end
-	return self.options.most ~= nil and count >= self.options.most
+	return count >= most
+end
+
+-- Why one can't begin to watch this way, or nil.
+local function cantWatch(self: Game, seat: Seat, watches: any): string?
+	if not watches.everything then
+		local someone = false
+		for _, other in self.seats do
+			someone = someone or (other ~= seat and isPlaying(other) and (watches.watch or other.id) == other.id)
+		end
+		if not someone then
+			return if watches.watch ~= nil then Game.NOT_THERE else Game.NOBODY
+		end
+	end
+	return if seat.watches == nil and isFull(self, seat, true) then Game.MOST_WATCH else nil
 end
 
 -- Lets in a player of whom the place has said what they are.
@@ -871,9 +973,22 @@ local function admit(self: Game, seat: Seat, may: any, why: any)
 	if now - self.enteredAt >= 1 then
 		self.entered, self.enteredAt = 0, now
 	end
+	local watches: any = nil
+	if may == true and type(why) == "table" then
+		local ok, said = pcall(watchesOf, why)
+		if not ok then
+			warn(`Rodustry: the place's mayEnter failed: {said}`)
+			may, why = false, Game.UNSURE
+		else
+			watches = said
+			why = cantWatch(self, seat, watches)
+			may = why == nil
+		end
+	end
+	seat.watches, seat.at = watches, nil
 	if may ~= true then
 		turnAway(self, seat, if type(why) == "string" and utf8.len(why) ~= nil then why else Game.NOT_NOW)
-	elseif isFull(self, seat) and not (seat.admin or (self.campaign and seat.owner)) then
+	elseif watches == nil and isFull(self, seat, false) then
 		turnAway(self, seat, KickReason.playerLimit)
 	elseif self.broken then
 		-- This world is gone in a moment.
@@ -892,6 +1007,7 @@ end
 local function ask(self: Game, seat: Seat)
 	local asking = {}
 	seat.asking, seat.admin, seat.owner = asking, false, false
+	seat.watches, seat.at = nil, nil
 	local function still(): boolean
 		return seat.asking == asking and not self.closed
 	end
@@ -956,6 +1072,8 @@ local function enter(self: Game, player: Player, intent: any)
 			asking = nil,
 			admin = false,
 			owner = false,
+			watches = nil,
+			at = nil,
 		} :: Seat
 		table.insert(self.seats, seat :: Seat)
 	end
@@ -966,6 +1084,28 @@ local function enter(self: Game, player: Player, intent: any)
 	seated.color = if isColor(intent.color) then intent.color else nil
 	seated.names = if type(intent.names) == "string" and #intent.names <= 64 then intent.names else nil
 	ask(self, seated)
+end
+
+-- Has one who is in the world, or waits for it, watch from now on, or play again (nil). To the world they leave and come back:
+-- their client is sent it anew, in the next tick.
+local function turn(self: Game, seat: Seat, watches: any)
+	if seat.inside then
+		send(self, seat, { call = "worldDataBegin" })
+		leave(self, seat)
+	end
+	seat.watches, seat.at = watches, nil
+	seat.waiting, seat.fresh = true, true
+end
+
+-- One who watches would play, and the place lets them (canPlay).
+local function play(self: Game, seat: Seat)
+	if not self.enters:take(seat.player.UserId, 1, self.options.clock()) then
+		return
+	elseif isFull(self, seat, false) then
+		send(self, seat, { call = "infoMessage", message = Game.MOST_PLAY })
+		return
+	end
+	turn(self, seat, nil)
 end
 
 -- The building that a tileConfig is for, if the player may set it.
@@ -1081,6 +1221,15 @@ function Game.take(self: Game, player: Player, data: buffer)
 	elseif intent.type == "requestBlockSnapshot" then
 		tellOf(self, seat, intent.pos)
 		return
+	elseif seat.watches ~= nil then
+		if intent.type == "play" and seat.watches.canPlay then
+			play(self, seat)
+			deliver(self)
+		else
+			-- The world takes next to nothing from them, and none of it has a text.
+			self.world:apply(seat.id, intent)
+		end
+		return
 	elseif intent.type == "breakVote" then
 		callVote(self, seat.id, intent)
 		return
@@ -1174,6 +1323,15 @@ function Game.remove(self: Game, player: Player)
 	deliver(self)
 end
 
+-- Has one who is in the world, or on their way, out of it, and tells them why.
+local function dismiss(self: Game, seat: Seat, reason: string)
+	local loaded = seat.inside
+	leave(self, seat, reason)
+	if not loaded then
+		turnAway(self, seat, reason)
+	end
+end
+
 -- Lets a player out of the world, whose client shows them why. They are still in the place, and may enter again. Returns
 -- whether they were there. This and what follows yields while the game is at work on something (settle).
 function Game.letOut(self: Game, player: Player, reason: string): boolean
@@ -1182,11 +1340,7 @@ function Game.letOut(self: Game, player: Player, reason: string): boolean
 	if self.closed or seat == nil or not (seat.inside or seat.waiting or seat.asking ~= nil) then
 		return false
 	end
-	local loaded = seat.inside
-	leave(self, seat, reason)
-	if not loaded then
-		turnAway(self, seat, reason)
-	end
+	dismiss(self, seat, reason)
 	deliver(self)
 	return true
 end
@@ -1196,16 +1350,49 @@ local function sayWaiting(self: Game)
 	if next(self.saying) == nil or self.world:isClosed() then
 		return
 	end
-	for _, info in self.world:players() do
-		local one = self.saying[info.id]
-		if one ~= nil then
-			self.saying[info.id] = nil
-			for _, text in one.texts do
-				-- Not in the world's packets: a notice in those closes as the next world comes (roblox/client/host/HostNet).
-				self.options.link:event(one.player, "said", text)
+	for _, all in { self.world:players(), self.world:watchers() } do
+		for _, info in all do
+			local one = self.saying[info.id]
+			if one ~= nil then
+				self.saying[info.id] = nil
+				for _, text in one.texts do
+					-- Not in the world's packets: a notice in those closes as the next world comes (roblox/client/host/HostNet).
+					self.options.link:event(one.player, "said", text)
+				end
 			end
 		end
 	end
+end
+
+-- Has one who is in the world only watch from now on, as the place says it, or play again (false). For one who watches already it
+-- is said anew. Returns whether that is so, or false and why not. Errors if it says nothing one can go by.
+function Game.watch(self: Game, player: Player, how: Watches | false): (boolean, string?)
+	local watches = if how == false then nil else watchesOf(how)
+	self:settle()
+	local seat = seatOf(self, player)
+	if self.closed or seat == nil or not (seat.inside or seat.waiting) then
+		return false, "the player isn't in the world"
+	elseif watches == nil then
+		if seat.watches == nil then
+			return true
+		elseif isFull(self, seat, false) then
+			return false, "the world is full"
+		end
+	else
+		local why = cantWatch(self, seat, watches)
+		if why ~= nil then
+			return false, why
+		elseif seat.watches ~= nil then
+			seat.watches, seat.at = watches, nil
+			if seat.inside then
+				return self.world:watch(seat.id, apiWatches(self, seat))
+			end
+			return true
+		end
+	end
+	turn(self, seat, watches)
+	deliver(self)
+	return true
 end
 
 -- Shows a player a text that stays until they press OK, now or once they are in the world, this one or a later one. Returns
@@ -1273,7 +1460,8 @@ function Game.mapName(_self: Game): string
 	return Vars.state.map:name()
 end
 
--- Those in the world, as world:players() has them, each with their Player.
+-- Those in the world, as world:players() has them, each with their Player. After those who play come those who watch, with
+-- watcher = true, whom they follow as `watches`, and where they look as x and y.
 function Game.players(self: Game): { any }
 	self:settle()
 	local out = {}
@@ -1287,6 +1475,25 @@ function Game.players(self: Game): { any }
 				one.player = seat.player
 				table.insert(out, table.freeze(one))
 			end
+		end
+	end
+	for _, info in self.world:watchers() do
+		local seat = seatById(self, info.id)
+		if seat ~= nil then
+			table.insert(
+				out,
+				table.freeze({
+					player = seat.player,
+					id = info.id,
+					name = info.name,
+					team = Team.derelict.name,
+					admin = false,
+					x = info.x,
+					y = info.y,
+					watcher = true,
+					watches = info.watches,
+				})
+			)
 		end
 	end
 	return out
@@ -1342,14 +1549,86 @@ local function passed(self: Game, every: number, ticks: number): boolean
 	return self.age // every ~= (self.age - ticks) // every
 end
 
-local function update(self: Game, ticks: number)
-	self.entered, self.enteredAt = 0, self.options.clock()
+-- Goes after whom those who watch follow now, and lets out who has nobody left: whom the place gave them doesn't play any more, or
+-- for who may step nobody does. One whom they follow may be loading the world again.
+local function follow(self: Game)
+	local now: { [string]: any }? = nil
+	for i = #self.seats, 1, -1 do
+		local seat = self.seats[i]
+		local watches = seat.watches
+		if watches == nil or not (seat.inside or seat.waiting) then
+			continue
+		end
+		if now == nil then
+			local all: { [string]: any } = {}
+			for _, info in self.world:watchers() do
+				all[info.id] = info
+			end
+			now = all
+		end
+		local info = (now :: any)[seat.id]
+		if info ~= nil and watches.canStep then
+			if info.watches ~= nil or watches.everything then
+				seat.at = info.watches or false
+			end
+		end
+		if watches.everything or (info ~= nil and info.watches ~= nil) then
+			continue
+		end
+		-- Whom the place said, or else whom they went to themselves. The world has nobody else for them.
+		local coming = false
+		for _, other in self.seats do
+			local theirs = watches.watch == nil or other.id == watches.watch
+			if theirs and isPlaying(other) then
+				coming = true
+				if info ~= nil then
+					seat.at = nil
+					self.world:watch(seat.id, apiWatches(self, seat))
+				end
+				break
+			elseif other.asking ~= nil and (other.id == watches.watch or other.id == seat.at) then
+				coming = true
+			end
+		end
+		if not coming then
+			dismiss(self, seat, if watches.watch ~= nil then Game.GONE else Game.NOBODY)
+		end
+	end
+end
+
+-- The next one who waits for the world: those of the last round before those who have just come.
+local function nextWaiting(self: Game): Seat?
 	local next_: Seat? = nil
 	for _, seat in self.seats do
 		if seat.waiting and (next_ == nil or (next_.fresh and not seat.fresh)) then
 			next_ = seat
 		end
 	end
+	return next_
+end
+
+-- Nobody plays, so the world stands still, but somebody watches it.
+local function idle(self: Game)
+	self.entered, self.enteredAt = 0, self.options.clock()
+	local seat = nextWaiting(self)
+	if seat ~= nil then
+		seat.waiting, seat.fresh = false, false
+		join(self, seat)
+	end
+	local now = self.options.clock()
+	self.world:idle(math.max(0, math.floor((now - self.dated) * 1000)))
+	self.dated = now
+	for _, one in self.seats do
+		flush(self, one)
+	end
+	hear(self)
+	sayWaiting(self)
+	follow(self)
+end
+
+local function update(self: Game, ticks: number)
+	self.entered, self.enteredAt = 0, self.options.clock()
+	local next_ = nextWaiting(self)
 	if next_ ~= nil then
 		local still = not next_.fresh
 		next_.waiting, next_.fresh = false, false
@@ -1362,7 +1641,13 @@ local function update(self: Game, ticks: number)
 	-- What is due at once, as one update.
 	self.world:step(ticks, ticks)
 	if passed(self, Game.STANDING_TICKS, ticks) then
-		local standing = Modes.standing(self.world, self.world:players())
+		local all: { any } = self.world:players()
+		local watchers = self.world:watchers()
+		if #watchers > 0 then
+			all = table.clone(all)
+			table.move(watchers, 1, #watchers, #all + 1, all)
+		end
+		local standing = Modes.standing(self.world, all)
 		for _, seat in self.seats do
 			if standing ~= nil and seat.inside and standing[seat.id] ~= nil then
 				send(self, seat, standing[seat.id])
@@ -1379,6 +1664,7 @@ local function update(self: Game, ticks: number)
 	end
 	hear(self)
 	sayWaiting(self)
+	follow(self)
 end
 
 local function advance(self: Game, due: number)
@@ -1386,12 +1672,16 @@ local function advance(self: Game, due: number)
 	if self.told >= Game.ABOUT_TICKS then
 		tell(self)
 	end
-	local anyone = false
+	local anyone, watched = false, false
 	for _, seat in self.seats do
-		anyone = anyone or seat.inside or seat.waiting
+		if seat.watches ~= nil then
+			watched = watched or seat.inside or seat.waiting
+		else
+			anyone = anyone or seat.inside or seat.waiting
+		end
 	end
 	-- Nobody is there to see how it ended.
-	local over = self.broken or (self.left ~= nil and not anyone)
+	local over = self.broken or (self.left ~= nil and not (anyone or watched))
 	if self.left ~= nil and not over then
 		self.left = math.max(0, self.left - due)
 		over = self.left == 0
@@ -1399,7 +1689,10 @@ local function advance(self: Game, due: number)
 	if over and ready(self) then
 		self:begin()
 		return
-	elseif self.broken or not anyone then
+	elseif self.broken or not (anyone or watched) then
+		return
+	elseif not anyone then
+		idle(self)
 		return
 	end
 	self.age += due
