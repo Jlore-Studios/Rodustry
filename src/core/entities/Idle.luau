@@ -212,6 +212,14 @@ local function forget(idle: Idle, place: number)
 	end
 end
 
+-- It rests on at another time scale.
+local function rescale(idle: Idle, place: number, scale: number)
+	local graph = idle.graphs[place]
+	if graph then
+		graph:rescale(idle.consumers[place], scale)
+	end
+end
+
 -- It doesn't rest any more, and its power graph asks it again.
 local function stand(idle: Idle, place: number, soon: boolean?)
 	idle.untils[place] = if soon then -2 else 0
@@ -362,7 +370,7 @@ end
 
 -- A building is about to have a greater time scale (BuildingComp.applyBoost). One that rests, rests on, but what it does by itself goes
 -- faster: at its next turn it is asked again how long that lasts.
-function Idle.faster(build: any)
+function Idle.faster(build: any, scale: number)
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
 	local place = (build.index__build or -1) + 1
@@ -380,7 +388,7 @@ function Idle.faster(build: any)
 			idle.untils[place] = 1e-9
 		end
 		untouched[build] = nil
-		forget(idle, place)
+		rescale(idle, place, scale)
 	elseif till == -1 then
 		idle.untils[place] = -2
 	end
@@ -925,7 +933,7 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 			-- It ends in this pass, or nearly.
 			idle.at = place
 			settle(idle, build, place)
-			forget(idle, place)
+			rescale(idle, place, build.timeScale)
 			now = idle.clock
 		end
 		idle.untils[place] = math.min(idle.untils[place], ends(build, now))

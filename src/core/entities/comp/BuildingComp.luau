@@ -700,7 +700,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	-- one that rests, rests on
 	Idle.boosted(entity)
 	if intensity > entity.timeScale then
-		Idle.faster(entity)
+		Idle.faster(entity, intensity)
 	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then
