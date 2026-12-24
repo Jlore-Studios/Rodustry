@@ -372,7 +372,16 @@ function ConveyorBuild.overwrote(self: any, builds: any)
 end
 
 function ConveyorBuild.shouldAmbientSound(self: any): boolean
-	settle(self)
+	local belt = self.belt
+	if belt == BeltRest.STILL then
+		-- the heat only rises
+		if self.clogHeat <= 0.5 then
+			settle(self)
+		end
+	elseif belt == FREE and self.clogHeat + CLOG_SPACE_TURN / self.block.speed * CLOG_SPEED > 0.5 then
+		-- it rises for as long as the last item is that near to the beginning, and no longer
+		settle(self)
+	end
 	return self.clogHeat <= 0.5
 end
 
