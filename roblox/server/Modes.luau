@@ -166,8 +166,9 @@ function Modes.standing(world: any, players: { any }): { [string]: any }?
 end
 
 -- Where in the world this player looks first, or nil if their client knows. It begins at their core, if their team has one
--- as the world loads, or else in the corner of the map, where Hex PvP has nothing. That mode gives them their team later,
--- and a phone's camera doesn't follow their unit. Without a core it is the first hex of whoever has the most, or the middle.
+-- as the world loads, or else in the corner of the map. Rodustry's own modes give them their team later, and a phone's
+-- camera doesn't follow their unit: the unit follows it, out of the map. Without a core it is the first hex of whoever has
+-- the most, or the middle.
 function Modes.view(world: any, id: string): (number?, number?)
 	local player = byId(id)
 	if player == nil then
@@ -175,7 +176,7 @@ function Modes.view(world: any, id: string): (number?, number?)
 	end
 	local own = player.team:core()
 	if own ~= nil then
-		if #world:hexes() > 0 then
+		if world:status().round ~= nil then
 			return own.x, own.y
 		end
 		return nil, nil
