@@ -537,6 +537,34 @@ function Ground.wire(self: Ground, x: number, y: number, toX: number, toY: numbe
 	return plans
 end
 
+-- Nodes to a building that takes power and is linked to nothing that gives any, from the nearest one that does. A node has
+-- ten links, and rows of solar panels take them all, so what is built later finds none that is free. Empty if all have power.
+function Ground.unwired(self: Ground): { Plan }
+	local given, without = {}, {}
+	for _, build in self.team:data().buildings do
+		if build.power ~= nil and build.block.name ~= "power-node" then
+			if build.power.graph:getLastPowerProduced() > 0 then
+				table.insert(given, build)
+			elseif build.block.consumesPower then
+				table.insert(without, build)
+			end
+		end
+	end
+	for _, build in without do
+		local best, bestDst = nil :: any, 60 ^ 2
+		for _, from in given do
+			local dst = (from.tile.x - build.tile.x) ^ 2 + (from.tile.y - build.tile.y) ^ 2
+			if dst < bestDst then
+				best, bestDst = from, dst
+			end
+		end
+		if best ~= nil then
+			return self:wire(best.tile.x, best.tile.y, build.tile.x, build.tile.y)
+		end
+	end
+	return {}
+end
+
 -- Free tiles beside a building, for something its size of one.
 function Ground.beside(self: Ground, build: any, name: string, most: number): { Plan }
 	local plans: { Plan } = {}

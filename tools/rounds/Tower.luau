@@ -379,6 +379,15 @@ local function develop(self: Tower, ground: Ground.Ground, mode: any, team: any,
 		return true
 	end
 
+	if may(self, "wires", now) and count(team, "solar-panel") > 0 then
+		self.tried.wires = now + 10 * 60
+		local plans = ground:unwired()
+		if #plans > 0 and ground:affords(plans) then
+			hands:build(plans)
+			return true
+		end
+	end
+
 	if style.makes ~= nil and may(self, "factory", now) and count(team, "ground-factory") < 3 then
 		local best = placesOf(mode, "duo", core)[1]
 		local plan = ground:factory("ground-factory", best.x, best.y, 4, { unit = style.makes })
