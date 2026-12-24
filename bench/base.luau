@@ -165,6 +165,7 @@ local AMMO: { [string]: string } = {
 	salvo = "graphite",
 	ripple = "graphite",
 	cyclone = "metaglass",
+	fuse = "titanium",
 	scatter = "scrap",
 }
 

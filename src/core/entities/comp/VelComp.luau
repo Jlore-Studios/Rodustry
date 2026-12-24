@@ -63,7 +63,9 @@ function VelComp.update(entity: any)
 			vel.y = 0
 		end
 
-		vel:scl(Num.max(f32(1 - f32(entity.drag * Time.delta)), 0))
+		-- vel.scl
+		local kept = Num.max(f32(1 - f32(entity.drag * Time.delta)), 0)
+		vel.x, vel.y = f32(vel.x * kept), f32(vel.y * kept)
 	end
 end
 

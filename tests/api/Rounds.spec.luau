@@ -10,6 +10,7 @@ local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local Team: any = require("../../src/core/game/Team")
 local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
+local Groups: any = require("../../src/core/gen/Groups")
 local assert = require("../assert")
 local keep = require("../keep")
 
@@ -325,6 +326,48 @@ return keep({ Core, Vars }, {
 				times = 0
 				world:startRound()
 				each(world, 4, "a round with fog")
+
+				-- One who watches everything has no fog, and shares nothing with who has.
+				for _, one in people do
+					world:apply(one[1], { type = "connectConfirm" })
+				end
+				assert.equal({
+					world:join({
+						id = "w",
+						name = "W",
+						client = true,
+						deltas = true,
+						names = reader.names,
+						watches = { everything = true },
+					}),
+				}, { true })
+				world:apply("w", { type = "connectConfirm" })
+				-- Until their units are there.
+				world:step(60)
+				local provider = Vars.net.provider
+				for _, one in people do
+					world:packets(one[1])
+				end
+				world:packets("w")
+				provider:together(function()
+					for _, id in { "w", "a", "b" } do
+						Vars.netServer:sendWorldData(provider:find(id).player)
+					end
+				end)
+				local whole = ""
+				provider:unveiled(function()
+					whole = alone("w")
+				end)
+				assert.truthy(got(world, "w") == whole, "the world of one who watches everything")
+				local seen = { a = alone("a"), b = alone("b") }
+				local hidden = 0
+				for _, unit in Groups.unit do
+					hidden += if unit:inFogTo(provider:find("a").player.team) then 1 else 0
+				end
+				assert.truthy(hidden > 0, "there is a unit that Ana can't see")
+				for id, own in seen do
+					assert.truthy(got(world, id) == own, `the world of {id}, after one who watches everything`)
+				end
 			end)
 			NetworkIO.writeWorld = written
 			assert.equal({ ok, err }, { true } :: { any })

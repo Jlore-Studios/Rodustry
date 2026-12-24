@@ -1,0 +1,108 @@
+-- For tools/play: every building in a view of 160 by 90 tiles over serpulo-27, drawn out all at once, against the server's: which kinds have what else,
+-- right after and five seconds on. How many of a kind, and what they have on average here and there. A few always differ, as of what blinks.
+-- `FRAME=1 BY=none FPS=30 MENU=1 MODE=campaign SECTOR=serpulo-27 WINDOW=1920x1080 sh tools/play/run.sh tools/bases/differ.txt`, two minutes.
+local Idle = module("entities/Idle")
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do pass(1) end
+local TELL = [[
+local out, idle = {}, module("entities/Idle")
+local FIELDS = { "items", "liquid", "status", "efficiency", "warmup", "heat", "timeScale", "enabled", "health", "rotation", "progress", "satisfied", "ammo", "config" }
+local function tell(b)
+	local v = {}
+	-- a core's and what is linked to it have a sector's stock without end here
+	v[1] = if b.items and b.items.totalField >= 0 then b.items.totalField else 0
+	v[2] = if b.liquids then b.liquids:currentAmount() else 0
+	v[3] = if b.power then b.power.status else 0
+	v[4] = b.efficiency
+	v[5] = if type(b.warmup) == "number" then b.warmup else 0
+	v[6] = if type(b.heat) == "number" then b.heat else 0
+	v[7] = b.timeScale
+	v[8] = if b.enabled then 1 else 0
+	v[9] = b.health / b.maxHealth
+	v[10] = b.rotation
+	v[11] = if b.power and b.power.graph then b.power.graph:getSatisfaction() else 0
+	v[12] = if b.power and b.power.graph then math.min(9, #tostring(math.floor(b.power.graph:getBatteryStored()))) else 0
+	for i = 1, 12 do v[i] = string.format("%.2f", v[i] or 0) end
+	return table.concat(v, " ")
+end
+for _, tile in Vars.world.tiles do
+	local b = tile.build
+	if b ~= nil and b.tile == tile and tile.x >= X1 and tile.x <= X2 and tile.y >= Y1 and tile.y <= Y2 then
+		if idle.settled then pcall(idle.settled, b) end
+		table.insert(out, b.block.name .. " " .. tile.x .. " " .. tile.y .. " " .. tell(b))
+	end
+end
+return table.concat(out, "\n")
+]]
+local function OURS(X1, X2, Y1, Y2)
+local out, idle = {}, module("entities/Idle")
+local FIELDS = { "items", "liquid", "status", "efficiency", "warmup", "heat", "timeScale", "enabled", "health", "rotation", "progress", "satisfied", "ammo", "config" }
+local function tell(b)
+	local v = {}
+	-- a core's and what is linked to it have a sector's stock without end here
+	v[1] = if b.items and b.items.totalField >= 0 then b.items.totalField else 0
+	v[2] = if b.liquids then b.liquids:currentAmount() else 0
+	v[3] = if b.power then b.power.status else 0
+	v[4] = b.efficiency
+	v[5] = if type(b.warmup) == "number" then b.warmup else 0
+	v[6] = if type(b.heat) == "number" then b.heat else 0
+	v[7] = b.timeScale
+	v[8] = if b.enabled then 1 else 0
+	v[9] = b.health / b.maxHealth
+	v[10] = b.rotation
+	v[11] = if b.power and b.power.graph then b.power.graph:getSatisfaction() else 0
+	v[12] = if b.power and b.power.graph then math.min(9, #tostring(math.floor(b.power.graph:getBatteryStored()))) else 0
+	for i = 1, 12 do v[i] = string.format("%.2f", v[i] or 0) end
+	return table.concat(v, " ")
+end
+for _, tile in Vars.world.tiles do
+	local b = tile.build
+	if b ~= nil and b.tile == tile and tile.x >= X1 and tile.x <= X2 and tile.y >= Y1 and tile.y <= Y2 then
+		if idle.settled then pcall(idle.settled, b) end
+		table.insert(out, b.block.name .. " " .. tile.x .. " " .. tile.y .. " " .. tell(b))
+	end
+end
+return table.concat(out, "\n")
+end
+local NAMES = { "items", "liquid", "status", "efficiency", "warmup", "heat", "timeScale", "enabled", "health", "rotation", "satisfaction", "battery" }
+local LIMIT = { 1.5, 0, 0.1, 0.1, 0.2, 0.2, 0.1, 0.5, 0.02, 0.5, 0.1, 1.5 }
+local function compare(what, x, y, w, h)
+	local code = (TELL:gsub("X1", tostring(x - w)):gsub("X2", tostring(x + w)):gsub("Y1", tostring(y - h)):gsub("Y2", tostring(y + h)))
+	local theirs = {}
+	for line in string.gmatch(server(code), "[^\n]+") do
+		local parts = string.split(line, " ")
+		theirs[parts[1] .. " " .. parts[2] .. " " .. parts[3]] = parts
+	end
+	local by, n = {}, 0
+	local chunk = OURS(x - w, x + w, y - h, y + h)
+	for line in string.gmatch(chunk, "[^\n]+") do
+		local parts = string.split(line, " ")
+		local other = theirs[parts[1] .. " " .. parts[2] .. " " .. parts[3]]
+		n += 1
+		if other == nil then print("only here", line) continue end
+		for i, name in NAMES do
+			local a, b = tonumber(parts[i + 3]), tonumber(other[i + 3])
+			local off = LIMIT[i]
+			if i == 2 then off = math.max(3, 0.15 * math.max(a, b)) end
+			if math.abs(a - b) > off then
+				local k = parts[1] .. " " .. name
+				by[k] = by[k] or { 0, 0, 0 }
+				by[k][1] += 1 by[k][2] += a by[k][3] += b
+			end
+		end
+	end
+	local rows = {}
+	for k, c in by do table.insert(rows, { k, c }) end
+	table.sort(rows, function(p, q) return if p[2][1] ~= q[2][1] then p[2][1] > q[2][1] else p[1] < q[1] end)
+	print("== " .. what, n, "buildings, kinds and fields off:", #rows)
+	for i = 1, math.min(26, #rows) do local c = rows[i][2] print(string.format("%-34s %4d  here %9.2f  there %9.2f", rows[i][1], c[1], c[2] / c[1], c[3] / c[1])) end
+end
+
+pass(600)
+look(272, 272)
+Vars.renderer:setScale(Vars.renderer:minScale())
+Vars.renderer.camerascale = Vars.renderer:minScale()
+pass(1) pass(10)
+compare("right after the zoom out", 272, 272, 80, 45)
+pass(300)
+compare("5 seconds on", 272, 272, 80, 45)

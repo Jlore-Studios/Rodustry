@@ -23,9 +23,10 @@ local loader = require("@self/loader")
 local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
-local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight" }
--- Those that run only when they are named: a round of Hex PvP after so many minutes (docs/lanes/hexserver.md).
-local MORE = { "hex5", "hex15", "hex30" }
+local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight", "tower60" }
+-- Those that run only when they are named: earlier waves of a round of Tower Defense (docs/lanes/tdserver.md), and a round of Hex PvP after
+-- so many minutes (docs/lanes/hexserver.md).
+local MORE = { "tower20", "tower40", "hex5", "hex15", "hex30" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {

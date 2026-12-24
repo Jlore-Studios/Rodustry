@@ -26,6 +26,7 @@ local Core = require("../arc/Core")
 local EntityProcess = require("./EntityProcess")
 local Effect = require("./Effect")
 local Fx = require("../content/Fx")
+local Marks = require("./Marks")
 local Groups = require("../gen/Groups")
 local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
@@ -112,6 +113,7 @@ end
 
 function Units.unitCapDeath(unit: any?)
 	if unit ~= nil then
+		Marks.lost(unit)
 		unit.dead = true
 		Fx.unitCapKill:at(unit)
 		destroyLater(unit)
@@ -120,6 +122,7 @@ end
 
 function Units.unitEnvDeath(unit: any?)
 	if unit ~= nil then
+		Marks.lost(unit)
 		unit.dead = true
 		Fx.unitEnvKill:at(unit)
 		destroyLater(unit)
