@@ -549,23 +549,47 @@ function Idle.never(): boolean
 	return true
 end
 
+-- The slots of the items that one has to give, while it is asked.
+local holding: { number } = {}
+
 -- Whether dump() finds nobody to take an item, and won't until something changes that it now watches. Or dump(item), if there is one.
 function Idle.blocked(build: any, only: any?): boolean
-	local counts = build.items.items
-	local first, last = 1, #counts
+	local items = build.items
+	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
+		return true
+	end
+	local Comp = comp()
+	local near, takesItem = build.near, Comp.takesItem
+	-- those that can ever take one, as dump has them
+	local takers: { any } = near and near.takers or Comp.takersOf(build)
+	local count = #takers
+	if count == 1 then
+		return true
+	end
+	local held = 0
 	if only ~= nil then
-		first, last = only.id + 1, only.id + 1
-		if counts[first] == 0 then
-			return true
+		held, holding[1] = 1, only.id + 1
+	else
+		for slot, amount in items.items do
+			if amount > 0 then
+				held += 1
+				holding[held] = slot
+			end
 		end
 	end
-	for _, other in build.proximity.items do
+	local all = content():items().items
+	local canDump = build.canDump
+	local asks = canDump ~= Comp.canDump and not build.keepsDump
+	for at = 2, count, Comp.TAKER do
+		local other, filter, most = takers[at + 1], takers[at + 2], takers[at + 3]
 		local refused = false
-		for i = first, last do
-			if counts[i] > 0 then
-				local item = content():item(i - 1)
-				if build:canDump(other, item) then
-					if other:acceptItem(build, item) then
+		for i = 1, held do
+			local slot = holding[i]
+			-- what it never takes it needn't be waited for
+			if not filter or filter[slot] then
+				local item = all[slot]
+				if not asks or canDump(build, other, item) then
+					if takesItem(build, other, filter, most, item, slot) then
 						return false
 					end
 					refused = true
@@ -635,35 +659,50 @@ end
 
 -- Whether dumpLiquid(liquid, scaling) gives nobody anything, and won't until something changes that it now watches.
 function Idle.still(build: any, liquid: any, scaling: number): boolean
-	local held = build.liquids:get(liquid)
+	local slot = liquid.id + 1
+	local held = build.liquids.liquids[slot]
 	if held <= f32(0.0001) then
 		return true
 	end
+	local Comp = comp()
+	local near = build.near
+	-- those that can ever take it, as dumpLiquid has them
+	local drains: { any } = near and near[slot] or Comp.drainsOf(build, liquid)
+	local canDump = build.canDumpLiquid
+	local asks = canDump ~= Comp.canDumpLiquid
 	local capacity = build.block.liquidCapacity
 	local fract = f32(held / capacity)
-	for _, other in build.proximity.items do
-		if other.getLiquidDestination ~= comp().getLiquidDestination then
+	for at = 2, #drains, Comp.DRAIN do
+		local other, module, most = drains[at + 1], drains[at + 2], drains[at + 3]
+		local leads = not module
+		if leads then
 			other = through(build, build, other, liquid)
 			if other == nil then
 				return false
 			end
-		end
-		if other.block.hasLiquids and other.liquids ~= nil and build:canDumpLiquid(other, liquid) then
-			local there, most = other.liquids:get(liquid), other.block.liquidCapacity
-			local ofract = f32(there / most)
-			if
-				ofract >= fract
-				or nothing(
-					build,
-					other,
-					liquid,
-					math.min(f32(most - there), f32(f32(f32(fract - ofract) * capacity) / scaling))
-				)
-			then
-				Idle.watch(other.liquids, build)
-			elseif not refuses(build, other, liquid) then
-				return false
+			module = other.liquids
+			if module == nil or not other.block.hasLiquids then
+				continue
 			end
+			most = other.block.liquidCapacity
+		end
+		if asks and (leads or not build.keepsDump) and not canDump(build, other, liquid) then
+			continue
+		end
+		local there = module.liquids[slot]
+		local ofract = f32(there / most)
+		if
+			ofract >= fract
+			or nothing(
+				build,
+				other,
+				liquid,
+				math.min(f32(most - there), f32(f32(f32(fract - ofract) * capacity) / scaling))
+			)
+		then
+			Idle.watch(module, build)
+		elseif not refuses(build, other, liquid) then
+			return false
 		end
 	end
 	return true

@@ -1146,6 +1146,7 @@ end
 --   of takers: what itemsWanted says of it.
 type Near = { [any]: { any } }
 local DRAIN, TAKER = 5, 4
+BuildingComp.DRAIN, BuildingComp.TAKER = DRAIN, TAKER
 
 -- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot
 -- (ItemTurret).
@@ -1221,6 +1222,7 @@ local function drainsOf(entity: any, liquid: any): { any }
 	end
 	return keepNear(entity, liquid.id + 1, drains)
 end
+BuildingComp.drainsOf = drainsOf
 
 local function takersOf(entity: any): { any }
 	local proximity, keeps = entity.proximity, entity.keepsDump
@@ -1241,6 +1243,7 @@ local function takersOf(entity: any): { any }
 	end
 	return keepNear(entity, "takers", takers)
 end
+BuildingComp.takersOf = takersOf
 
 --TODO entire liquid system is awful
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
