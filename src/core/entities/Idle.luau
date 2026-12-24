@@ -524,6 +524,7 @@ local function ones(block: any): boolean
 		(require :: any)("../world/consumers/ConsumePower").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquid").efficiency,
 		(require :: any)("../world/consumers/ConsumeLiquids").efficiency,
+		(require :: any)("../world/consumers/ConsumeLiquidFilter").efficiency,
 	}
 	for _, cons in block.consumers do
 		if cons.efficiency == OfItems.efficiency and cons.multiplier == Consume.one then
@@ -1067,6 +1068,11 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 		local cost = rules.unitCostMultiplier * own.unitCostMultiplier
 		if cost ~= 1 then
 			cheats ..= `{data.team.id}: {cost} `
+		end
+		-- when factories begin
+		local begins = rules.unitFactoryActivationDelay + own.unitFactoryActivationDelay
+		if begins ~= 0 then
+			cheats ..= `{data.team.id}: from {begins} `
 		end
 	end
 	local changed = cheats ~= idle.cheats
