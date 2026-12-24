@@ -64,7 +64,7 @@ What the server sends of it is still written into it, and whoever builds, breaks
 - A block snapshot of one that stands still is read without a comparison (`IdleSync`), and wakes who waits for it.
 
 **What comes into view** goes on from where it stood. What the server sends (turrets, crafters, generators, storage) is at most a round of snapshots old, six seconds. The rest (belts, bridges, junctions, conduits)
-stood still since it was last live: a belt with items on it still, in line with its neighbors, but perhaps not what the server has by now. The fourth slice asks the server.
+stood still since it was last live: a belt with items on it still, in line with its neighbors, but perhaps not what the server has by now. The fifth slice asks the server.
 
 ### What a player could notice, and which slice sees to it
 
@@ -75,10 +75,10 @@ stood still since it was last live: a belt with items on it still, in line with 
 | A display stands still | done: processors, over memory cells too |
 | Shots off the screen can't be heard | done: turrets are live to 400 units from the view, where a shot has a tenth of its volume. Further ones are silent now |
 | One that comes into view makes up for minutes at once | done: it is owed nothing |
-| A belt is empty that is full on the server, or the other way round, or a wall looks damaged that was mended | the request, slice 4 |
-| A flight over the whole base: how long until all is right | measured, slice 4 |
-| Long frames: the power graph of 5,000 consumers | slice 3 |
-| The view drawn out over the most crowded place | slice 5 |
+| A belt is empty that is full on the server, or the other way round, or a wall looks damaged that was mended | the request, slice 5 |
+| A flight over the whole base: how long until all is right | measured, slice 5 |
+| Long frames: the power graph of 5,000 consumers | done, slice 3: `FarGraphs.spec` |
+| The view drawn out over the most crowded place | slice 6 |
 
 ## Slices
 
@@ -110,7 +110,27 @@ stood still since it was last live: a belt with items on it still, in line with 
    The long ones are nearly all one power graph with thousands of consumers, which has its update every eighth tick: slice 3.
    The server's hashes are main's: 40 updates of `tools/bases/pair` (bb974f1e-60bc72, 1.003 of the time), and every ten ticks of `tools/bases --stir`.
    Start two `pair.sh` some seconds apart: two whose process numbers follow each other take the same port.
-3. The power graphs of what stands still.
-4. What comes into view is asked of the server.
-5. The view drawn out over the most crowded place.
+3. `lane/horizon-03-graphs`: a power graph keeps what those need that stand still, as it did for those that rest (`PowerGraph.apart`). It asks one of them when it
+   is new to the graph, and again after a snapshot, a boost, a change of it or of the graph. In a distribution it is passed over, and gets its status as it becomes live.
+   Asking has it look at itself first (`updateConsumption`), since it has no update that would: in slice 2 all that had stood still since the join counted as needing nothing.
+   In sector 27 the large graph then needs 15,195 a tick on the client and 15,600 to 16,250 on the server, and 0 in slice 2. A small one is 25% off: what its
+   pumps and extractors hold isn't sent. And `Idle.lower` makes up no time any more for what the camera leaves behind.
+
+   | | slice 2 | now |
+   |---|---|---|
+   | the longest update of the graph of 7,977 buildings, ms | 15.5 | 0.7 |
+   | a jump of the camera over 170 tiles, the frame's buildings and graphs, ms | 31 to 60 | 12 to 16 |
+   | the client at its core, 30 frames a second: mean, middle, 95 in 100 | 18.3, 15.2, 37.5 | 14.1, 13.7, 20.9 (0.795) |
+   | | 18.0, 14.0, 34.8 | 14.2, 14.1, 20.4 (0.826) |
+   | | 19.9, 17.1, 39.5 | 15.9, 15.4, 24.7 (0.778) |
+   | `tools/bases/fight.txt`, 20 frames a second | 130.4, 128.3, 169.6 | 128.1, 128.1, 181.0 (0.983) |
+   | | 127.5, 124.8, 169.4 | 122.3, 116.7, 187.8 (0.895) |
+   | | 125.6, 125.5, 164.1 | 124.8, 120.6, 177.9 (0.984) |
+   | the same, alone on the machine, 200 frames in place of 60 | 111.5, 105.0, 153.0 | 105.8, 98.4, 155.6 (0.957) |
+
+   `tools/bases/fight.txt` is the most crowded place there is on that map, tile 520, 54, with a hundred units that shoot. `Logic.updateEntities` takes 24.9 ms in it: buildings 8.5,
+   units 6.6, bullets 7.7 (their update 4.6, `collide` 2.5, `updatePhysics` 0.6), effects 0.7, fires and puddles 0.5, graphs 0.3. The bullets are lane clientunits'.
+4. The live turrets, and the pass over the live ones in every other frame.
+5. What comes into view is asked of the server.
+6. The view drawn out over the most crowded place.
 

@@ -26,6 +26,8 @@ Remotes.NAME_STYLE = "RodustryNameStyle"
 Remotes.TITLE = "RodustryTitle"
 -- And the one with the name that the server's world has them by, while they are in it. No two have the same.
 Remotes.NAME = "RodustryName"
+-- And one that is true while the server has yet to say whether they may enter: their client waits for as long as that takes.
+Remotes.HELD = "RodustryHeld"
 
 export type Remotes = {
 	Intents: RemoteEvent,
