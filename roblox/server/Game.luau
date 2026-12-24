@@ -90,6 +90,8 @@ type Seat = {
 	session: number,
 	mobile: boolean,
 	color: string?,
+	-- Which names of content their client has (the API's packetReader), if it said so.
+	names: string?,
 	inside: boolean,
 	-- Whether they were in the last round, and are still to be let into this one.
 	waiting: boolean,
@@ -289,6 +291,7 @@ local function join(self: Game, seat: Seat)
 			owner = self.campaign and seat.owner,
 			client = true,
 			deltas = self.options.deltas == true,
+			names = if self.options.deltas == true then seat.names else nil,
 		})
 	end
 	local shown = if player.DisplayName ~= "" and utf8.len(player.DisplayName) ~= nil
@@ -902,6 +905,7 @@ local function enter(self: Game, player: Player, intent: any)
 	seated.session = intent.session
 	seated.mobile = intent.mobile == true
 	seated.color = if isColor(intent.color) then intent.color else nil
+	seated.names = if type(intent.names) == "string" and #intent.names <= 64 then intent.names else nil
 	ask(self, seated)
 end
 

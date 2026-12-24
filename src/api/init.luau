@@ -50,6 +50,8 @@ end
 
 -- Reads what a server sends one client, deltas too. It remembers what came, so a client has one for each time it joins.
 export type PacketReader = {
+	-- Which names of content this client has, for the option `names` of World.join: nil before it has any content.
+	names: string?,
 	-- As readPacket, but nil too for a snapshot that came too late to be of use.
 	read: (self: PacketReader, data: buffer) -> any,
 	-- The intent that tells the server what has come since the last call, or nil if there is nothing to tell.
@@ -58,10 +60,12 @@ export type PacketReader = {
 
 local function packetReader(): PacketReader
 	local entities = EntityDeltas.reader()
+	local names = if Vars.content ~= nil then WorldPack.names() else nil
 	return table.freeze({
+		names = if names ~= nil then WorldPack.id(names) else nil,
 		read = function(_self: PacketReader, data: buffer): any
 			if WorldPack.is(data) then
-				return Packets.Streamable.new(Packets.WorldStream, WorldPack.unpack(data), buffer.len(data))
+				return Packets.Streamable.new(Packets.WorldStream, WorldPack.unpack(data, names), buffer.len(data))
 			elseif not EntityDeltas.is(data) then
 				return PacketCodec.read(data, true)
 			end

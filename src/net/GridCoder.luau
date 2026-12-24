@@ -32,41 +32,43 @@ end
 local LEAST = 32
 local TOP = 2 ^ 24
 
--- The probabilities: for each of `count` surroundings how likely a yes is, of 65536, and how many answers there were.
-type Learned = { likely: buffer, seen: buffer }
+-- What was learned: for each surroundings, a u32, how likely a yes is, of 65536, times SEEN, and how many answers there were.
+local SEEN = 64
 
-local function learned(count: number): Learned
-	local likely = buffer.create(count * 2)
-	-- Each is about a half: 32896.
-	buffer.fill(likely, 0, 128)
-	return { likely = likely, seen = buffer.create(count) }
+local function learned(count: number): buffer
+	local odds = buffer.create(count * 4)
+	buffer.writeu32(odds, 0, 32768 * SEEN)
+	-- Each is about a half: as the first.
+	local have = 4
+	while have < count * 4 do
+		local more = math.min(have, count * 4 - have)
+		buffer.copy(odds, have, odds, 0, more)
+		have += more
+	end
+	return odds
 end
 
-local function learn(from: Learned, i: number, yes: boolean)
-	local likely, seen = from.likely, from.seen
-	local p, n = buffer.readu16(likely, i * 2), buffer.readu8(seen, i)
-	local rate = buffer.readu16(RATES, n * 2)
+-- What is learned of an answer: the new u32 for how likely a yes was, and the answers there were.
+local function learn(likely: number, seen: number, yes: boolean): number
+	local rate = buffer.readu16(RATES, seen * 2)
 	if yes then
-		p += (65536 - p) * rate // 65536
+		likely = math.min(likely + (65536 - likely) * rate // 65536, 65536 - LEAST)
 	else
-		p -= p * rate // 65536
+		likely = math.max(likely - likely * rate // 65536, LEAST)
 	end
-	buffer.writeu16(likely, i * 2, math.clamp(p, LEAST, 65536 - LEAST))
-	if n < COUNTS then
-		buffer.writeu8(seen, i, n + 1)
-	end
+	return likely * SEEN + (if seen < COUNTS then seen + 1 else COUNTS)
 end
 
--- Whether the answer to a question is yes. An encoder is told it, and gives it back.
-type Answer = (from: Learned, i: number, yes: boolean) -> boolean
+-- Whether the answer to a question is yes, whose u32 is at `at` of `odds`. An encoder is told it, and gives it back.
+type Answer = (odds: buffer, at: number, yes: boolean) -> boolean
 
--- Goes over all cells. `sizes` has for each kind (its byte) how many cells wide the square is that it fills.
+-- Goes over all cells. `sizes` has for each kind (its byte) how many cells wide the square is that it fills, and is nil if none does.
 local function run(
 	cells: buffer,
 	width: number,
 	height: number,
 	kinds: number,
-	sizes: buffer,
+	sizes: buffer?,
 	encoding: boolean,
 	answer: Answer
 )
@@ -74,22 +76,19 @@ local function run(
 	while 2 ^ bits <= kinds do
 		bits += 1
 	end
-	local like, eight = learned(AROUND * 2), learned(AROUND)
+	local like, orUp, eight = learned(AROUND), learned(AROUND), learned(AROUND)
 	local which = learned(TREES * 2 ^ bits)
 	-- 1 for a cell that a square met before fills
-	local filled = buffer.create(width * height)
+	local filled = if sizes ~= nil then buffer.create(width * height) else nil
 	local row = width * 2
 
 	-- The kind of cell i was found: its square is, too.
-	local function fill(i: number, x: number, y: number, kind: number)
-		local size = buffer.readu8(sizes, kind)
-		if size <= 1 then
-			return
-		elseif x + size > width or y + size > height then
+	local function fill(i: number, x: number, y: number, kind: number, size: number)
+		if x + size > width or y + size > height then
 			error("GridCoder: a block is over the edge", 0)
 		end
 		for other = i, i + (size - 1) * width, width do
-			buffer.fill(filled, other, 1, size)
+			buffer.fill(filled :: buffer, other, 1, size)
 			for k = other, other + size - 1 do
 				buffer.writeu16(cells, k * 2, kind)
 			end
@@ -98,85 +97,100 @@ local function run(
 
 	for y = 0, height - 1 do
 		Threads.rest()
+		-- The cells to the left, one and two, and in the row before: at the left, above and at the right. 0 for none.
+		local left, left2, before = 0, 0, 0
+		local up = if y > 0 then buffer.readu16(cells, (y - 1) * row) else 0
 		local x = 0
 		while x < width do
 			local i = y * width + x
-			if buffer.readu8(filled, i) == 1 then
-				x += 1
-				continue
-			end
 			local at = i * 2
-			-- the cells to the left, in the row before, before and after that one, and one further each way: 0 for none
-			local left = if x > 0 then buffer.readu16(cells, at - 2) else 0
-			local up = if y > 0 then buffer.readu16(cells, at - row) else 0
-			local before = if x > 0 and y > 0 then buffer.readu16(cells, at - row - 2) else 0
 			local after = if x < width - 1 and y > 0 then buffer.readu16(cells, at - row + 2) else 0
-			local left2 = if x > 1 then buffer.readu16(cells, at - 4) else 0
-			local up2 = if y > 1 then buffer.readu16(cells, at - row * 2) else 0
-			local shape = (if left == up then 1 else 0)
-				+ (if left == before then 2 else 0)
-				+ (if up == before then 4 else 0)
-				+ (if up == after then 8 else 0)
-				+ (if left == left2 then 16 else 0)
-				+ (if up == up2 then 32 else 0)
-			local around = (left * 37 + up) % 1024 * 64 + shape
+			local kind
+			if filled ~= nil and buffer.readu8(filled, i) == 1 then
+				kind = buffer.readu16(cells, at)
+			else
+				local up2 = if y > 1 then buffer.readu16(cells, at - row * 2) else 0
+				local around = (left * 37 + up) % 1024 * 256
+				if left == up then
+					around += 4
+				end
+				if left == before then
+					around += 8
+				end
+				if up == before then
+					around += 16
+				end
+				if up == after then
+					around += 32
+				end
+				if left == left2 then
+					around += 64
+				end
+				if up == up2 then
+					around += 128
+				end
 
-			-- Where all is alike, eight at once.
-			if shape == 63 and left ~= 0 and x + 8 <= width and buffer.readu8(sizes, left) <= 1 then
-				local four = left * 65537
-				local above, here = at - row, i
-				if
-					buffer.readu32(cells, above) == four
-					and buffer.readu32(cells, above + 4) == four
-					and buffer.readu32(cells, above + 8) == four
-					and buffer.readu32(cells, above + 12) == four
-					and buffer.readu32(filled, here) == 0
-					and buffer.readu32(filled, here + 4) == 0
-				then
-					local all = encoding
-						and buffer.readu32(cells, at) == four
-						and buffer.readu32(cells, at + 4) == four
-						and buffer.readu32(cells, at + 8) == four
-						and buffer.readu32(cells, at + 12) == four
-					if answer(eight, around, all) then
-						if not encoding then
-							for k = at, at + 12, 4 do
-								buffer.writeu32(cells, k, four)
+				-- Where all is alike, eight at once.
+				if around % 256 == 252 and left ~= 0 and x + 8 <= width then
+					local four = left * 65537
+					local above = at - row
+					if
+						buffer.readu32(cells, above + 4) == four
+						and buffer.readu32(cells, above + 8) == four
+						and buffer.readu32(cells, above + 12) == four
+						and (filled == nil or buffer.readu32(filled, i) == 0 and buffer.readu32(filled, i + 4) == 0)
+						and (sizes == nil or buffer.readu8(sizes, left) == 1)
+					then
+						local all = encoding
+							and buffer.readu32(cells, at) == four
+							and buffer.readu32(cells, at + 4) == four
+							and buffer.readu32(cells, at + 8) == four
+							and buffer.readu32(cells, at + 12) == four
+						if answer(eight, around, all) then
+							if not encoding then
+								buffer.writeu32(cells, at, four)
+								buffer.writeu32(cells, at + 4, four)
+								buffer.writeu32(cells, at + 8, four)
+								buffer.writeu32(cells, at + 12, four)
 							end
+							x += 8
+							up = if x < width then buffer.readu16(cells, above + 16) else 0
+							continue
 						end
-						x += 8
-						continue
 					end
 				end
-			end
 
-			local kind = if encoding then buffer.readu16(cells, at) else 0
-			if left ~= 0 and answer(like, around, kind == left) then
-				kind = left
-			elseif up ~= 0 and up ~= left and answer(like, AROUND + around, kind == up) then
-				kind = up
-			else
-				local tree, node = up % TREES * 2 ^ bits, 1
-				for bit = bits - 1, 0, -1 do
-					local yes = answer(which, tree + node, bit32.btest(kind, 2 ^ bit))
-					node = node * 2 + (if yes then 1 else 0)
+				kind = if encoding then buffer.readu16(cells, at) else 0
+				if left ~= 0 and answer(like, around, kind == left) then
+					kind = left
+				elseif up ~= 0 and up ~= left and answer(orUp, around, kind == up) then
+					kind = up
+				else
+					local tree, node = up % TREES * 2 ^ bits, 1
+					for bit = bits - 1, 0, -1 do
+						local yes = answer(which, (tree + node) * 4, bit32.btest(kind, 2 ^ bit))
+						node = node * 2 + (if yes then 1 else 0)
+					end
+					kind = node - 2 ^ bits
+					if kind == 0 or kind > kinds then
+						error("GridCoder: no such kind", 0)
+					end
 				end
-				kind = node - 2 ^ bits
-				if kind == 0 or kind > kinds then
-					error("GridCoder: no such kind", 0)
+				if not encoding then
+					buffer.writeu16(cells, at, kind)
+				end
+				if sizes ~= nil and buffer.readu8(sizes, kind) > 1 then
+					fill(i, x, y, kind, buffer.readu8(sizes, kind))
 				end
 			end
-			if not encoding then
-				buffer.writeu16(cells, at, kind)
-			end
-			fill(i, x, y, kind)
+			left2, left, before, up = left, kind, up, after
 			x += 1
 		end
 	end
 end
 
 -- The grid as bytes. Every cell of a square has the square's kind.
-function GridCoder.encode(cells: buffer, width: number, height: number, kinds: number, sizes: buffer): buffer
+function GridCoder.encode(cells: buffer, width: number, height: number, kinds: number, sizes: buffer?): buffer
 	local out, size = buffer.create(1024), 0
 	-- What the answers so far leave of all numbers of 32 bits: from low to high. The first byte is known once both have it.
 	local low, high = 0, 2 ^ 32 - 1
@@ -189,14 +203,16 @@ function GridCoder.encode(cells: buffer, width: number, height: number, kinds: n
 		buffer.writeu8(out, size, byte)
 		size += 1
 	end
-	run(cells, width, height, kinds, sizes, true, function(from, i, yes)
-		local middle = low + (high - low) * buffer.readu16(from.likely, i * 2) // 65536
+	run(cells, width, height, kinds, sizes, true, function(odds, at, yes)
+		local state = buffer.readu32(odds, at)
+		local likely = state // SEEN
+		local middle = low + (high - low) * likely // 65536
 		if yes then
 			high = middle
 		else
 			low = middle + 1
 		end
-		learn(from, i, yes)
+		buffer.writeu32(odds, at, learn(likely, state % SEEN, yes))
 		while low // TOP == high // TOP do
 			put(high // TOP)
 			low = low % TOP * 256
@@ -219,7 +235,7 @@ function GridCoder.decode(
 	width: number,
 	height: number,
 	kinds: number,
-	sizes: buffer
+	sizes: buffer?
 ): buffer
 	local cells = buffer.create(width * height * 2)
 	local at = from
@@ -231,15 +247,17 @@ function GridCoder.decode(
 	for _ = 1, 4 do
 		number = number * 256 + byte()
 	end
-	run(cells, width, height, kinds, sizes, false, function(learnt, i)
-		local middle = low + (high - low) * buffer.readu16(learnt.likely, i * 2) // 65536
+	run(cells, width, height, kinds, sizes, false, function(odds, where)
+		local state = buffer.readu32(odds, where)
+		local likely = state // SEEN
+		local middle = low + (high - low) * likely // 65536
 		local yes = number <= middle
 		if yes then
 			high = middle
 		else
 			low = middle + 1
 		end
-		learn(learnt, i, yes)
+		buffer.writeu32(odds, where, learn(likely, state % SEEN, yes))
 		while low // TOP == high // TOP do
 			low = low % TOP * 256
 			high = high % TOP * 256 + 255

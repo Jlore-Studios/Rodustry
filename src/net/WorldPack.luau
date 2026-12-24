@@ -9,11 +9,13 @@
 --   Upstream names its block again for each of its tiles;
 -- - what the buildings write of themselves goes by the block and by how many bytes it is, and of those that have both alike, the
 --   first bytes of all, then the second ones, and so on: one health after another, one rotation after another, zlib sees through.
+-- - the names of all content, by which a client tells the server's ids, are its own to the letter unless the world has content of its
+--   own. A client that has said so (WorldPack.id) isn't sent them.
 -- - a building's links are other buildings' places. They go as how far those are from it (NEAR): so two belts' bridges are alike.
 --
 -- A packet, whose first byte no packet of PacketCodec or EntityDeltas has:
---   u8 PACKET, varint the bytes of upstream's stream, varint those of each of the three grids and of the next, the grids,
---   the stream before the map, deflated: names and rules, and so apart from the rest, whose bytes are others,
+--   u8 PACKET, varint the bytes of upstream's stream, varint how many of them are left out as names, varint those of each of the three grids and of the next, the grids,
+--   the stream before the map, but for what is left out, deflated: names and rules, and so apart from the rest, whose bytes are others,
 --   and until its end, deflated:
 --   varint the bytes after the map, u16 its width, u16 its height
 --   varint how many floors, u16 each one's id; the same of the overlays
@@ -23,7 +25,10 @@
 --   where each is; then the buildings' bytes, column by column
 --   the 7 bytes of each tile that has data of its own, column by column
 --   the stream after the map.
+local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream") :: any
+local DataOutputStream = require("../core/java/DataOutputStream") :: any
 local GridCoder = require("./GridCoder")
+local SaveIO = require("../core/io/SaveIO") :: any
 local Zlib = require("../core/java/Zlib")
 
 local WorldPack = {}
@@ -234,9 +239,22 @@ local function fillRun(cells: buffer, from: number, count: number, kind: number)
 	end
 end
 
--- The packet for what NetworkIO.writeWorld wrote, whose map (writeMap) is what stands from `from` to before `to`. sizeOf gives a
--- block's size by its id. nil if the map isn't quite as writeMap writes it: then it has to go as it is.
-function WorldPack.pack(raw: buffer, from: number, to: number, sizeOf: (block: number) -> number): buffer?
+-- What the stream says of the content just before the map, as this game would write it (writeContentHeader).
+function WorldPack.names(): buffer
+	local out = ByteArrayOutputStream.new()
+	SaveIO.getSaveWriter():writeContentHeader(DataOutputStream.new(out))
+	return out:toByteArray()
+end
+
+-- What stands for such names.
+function WorldPack.id(names: buffer): string
+	return `{buffer.len(names)}:{Zlib.adler32(names)}`
+end
+
+-- The packet for what NetworkIO.writeWorld wrote. Its marks are where the names begin, where the map does (writeMap) and where that
+-- ends. sizeOf gives a block's size by its id, and `has` is the id of the names that the client has. nil if the map isn't quite as writeMap writes it: then it has to go as it is.
+function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) -> number, has: string?): buffer?
+	local namesAt, from, to = marks[1], marks[2], marks[3]
 	local width, height = u16(raw, from), u16(raw, from + 2)
 	local count = width * height
 	local at = from + 4
@@ -419,21 +437,26 @@ function WorldPack.pack(raw: buffer, from: number, to: number, sizeOf: (block: n
 	end
 	putBytes(out, raw, to, buffer.len(raw) - to)
 
-	local ones = buffer.create(GridCoder.MOST + 1)
-	buffer.fill(ones, 0, 1)
 	local squares = buffer.create(#widths + 1)
 	for kind, size in widths do
 		buffer.writeu8(squares, kind, size)
 	end
+	local names = 0
+	if has ~= nil then
+		local own = buffer.create(from - namesAt)
+		buffer.copy(own, 0, raw, namesAt, from - namesAt)
+		names = if WorldPack.id(own) == has then from - namesAt else 0
+	end
 	local parts = {
-		GridCoder.encode(floors, width, height, #floorKinds.list, ones),
-		GridCoder.encode(overlays, width, height, #overlayKinds.list, ones),
+		GridCoder.encode(floors, width, height, #floorKinds.list, nil),
+		GridCoder.encode(overlays, width, height, #overlayKinds.list, nil),
 		GridCoder.encode(blocks, width, height, #blockKinds.list, squares),
-		Zlib.deflate(exactly(raw, from)),
+		Zlib.deflate(exactly(raw, from - names)),
 	}
 	local packet: Out = { data = buffer.create(1024), size = 0 }
 	buffer.writeu8(packet.data, room(packet, 1), WorldPack.PACKET)
 	putVarint(packet, buffer.len(raw))
+	putVarint(packet, names)
 	for _, part in parts do
 		putVarint(packet, buffer.len(part))
 	end
@@ -452,25 +475,30 @@ function WorldPack.is(data: buffer): boolean
 	return buffer.len(data) > 0 and buffer.readu8(data, 0) == WorldPack.PACKET
 end
 
--- What NetworkIO.writeWorld wrote.
-function WorldPack.unpack(packet: buffer): buffer
+-- What NetworkIO.writeWorld wrote. `names` are those that the client said it has.
+function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 	local input: In = { data = packet, at = 1 }
 	local raw = buffer.create(takeVarint(input))
+	local left = takeVarint(input)
 	local lengths = { takeVarint(input), takeVarint(input), takeVarint(input), takeVarint(input) }
 	local starts: { number } = {}
 	for i, length in lengths do
 		starts[i] = take(input, length)
 	end
 	local before = Zlib.inflate(packet, starts[4], lengths[4])
-	local from = buffer.len(before)
+	local from = buffer.len(before) + left
 	buffer.copy(raw, 0, before)
+	if left > 0 then
+		if names == nil or buffer.len(names) ~= left then
+			error("WorldPack: other names were left out", 0)
+		end
+		buffer.copy(raw, from - left, names)
+	end
 	local rest: In = { data = Zlib.inflate(packet, input.at), at = 0 }
 	local after = takeVarint(rest)
 	local head = take(rest, 4)
 	local width, height = u16(rest.data, head), u16(rest.data, head + 2)
 	local count = width * height
-	local ones = buffer.create(GridCoder.MOST + 1)
-	buffer.fill(ones, 0, 1)
 	-- As the stream has them: they are only copied.
 	local function kinds(): { number }
 		local list = {}
@@ -487,28 +515,30 @@ function WorldPack.unpack(packet: buffer): buffer
 		blockIds[i], blockKinds[i] = buffer.readu16(rest.data, at), buffer.readu8(rest.data, at + 2)
 		buffer.writeu8(squares, i, buffer.readu8(rest.data, at + 3))
 	end
-	local function grid(which: number, many: number, sizes: buffer): buffer
+	local function grid(which: number, many: number, sizes: buffer?): buffer
 		local start = starts[which]
 		return GridCoder.decode(packet, start, start + lengths[which], width, height, many, sizes)
 	end
-	local floors, overlays = grid(1, #floorIds, ones), grid(2, #overlayIds, ones)
+	local floors, overlays = grid(1, #floorIds, nil), grid(2, #overlayIds, nil)
 	local blocks = grid(3, #blockIds, squares)
 
 	-- Where the buildings' centers are.
-	-- For each cell: 1 if its square is met already, and how the stream has it (KIND).
-	local met, kindAt = buffer.create(count), buffer.create(count)
+	-- How the stream has each cell (KIND): 0 for most, which have no building.
+	local kindAt = buffer.create(count)
 	for cell = 0, count - 1 do
-		if buffer.readu8(met, cell) == 1 then
+		local kind = buffer.readu16(blocks, cell * 2)
+		local is = blockKinds[kind]
+		if is == 0 or buffer.readu8(kindAt, cell) ~= 0 then
 			continue
 		end
-		local kind = buffer.readu16(blocks, cell * 2)
 		local size = buffer.readu8(squares, kind)
-		for other = cell, cell + (size - 1) * width, width do
-			buffer.fill(met, other, 1, size)
-			buffer.fill(kindAt, other, blockKinds[kind], size)
-		end
 		if size > 1 then
-			buffer.writeu8(kindAt, cell + (size - 1) // 2 * (width + 1), blockKinds[kind] + CENTER)
+			for other = cell, cell + (size - 1) * width, width do
+				buffer.fill(kindAt, other, is, size)
+			end
+			buffer.writeu8(kindAt, cell + (size - 1) // 2 * (width + 1), is + CENTER)
+		else
+			buffer.writeu8(kindAt, cell, is)
 		end
 	end
 	local order: { Group } = {}
@@ -516,6 +546,9 @@ function WorldPack.unpack(packet: buffer): buffer
 	local dataCells = 0
 	for cell = 0, count - 1 do
 		local kind = buffer.readu8(kindAt, cell)
+		if kind == 0 then
+			continue
+		end
 		if kind % 8 >= DATA then
 			dataCells += 1
 		end

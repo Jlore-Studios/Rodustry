@@ -105,9 +105,9 @@ function Connection.sendWorld(self: Connection)
 		table.insert(marks, out:size())
 	end)
 	local raw = out:toByteArray()
-	local packed = WorldPack.pack(raw, marks[1], marks[2], function(id: number): number
+	local packed = WorldPack.pack(raw, marks, function(id: number): number
 		return Vars.content:block(id).size
-	end)
+	end, self.names)
 	if packed == nil then
 		self:sendStream(Packets.WorldStream, Zlib.deflate(raw))
 	elseif self.sent ~= nil then
@@ -343,12 +343,14 @@ function Provider.encode(self: Provider, packet: any): buffer
 	return self.lastBytes
 end
 
--- From here on, what the server sends this connection is kept for the host. With deltas, its client says what came.
-function Provider.serve(self: Provider, con: Connection, id: string, deltas: boolean?)
+-- From here on, what the server sends this connection is kept for the host. With deltas, its client says what came. names is which
+-- names of content it has (WorldPack.id).
+function Provider.serve(self: Provider, con: Connection, id: string, deltas: boolean?, names: string?)
 	con.sent = {}
 	-- what this client was last told of each teammate's plans, by the player's id
 	con.plans = {}
 	con.deltas = if deltas then EntityDeltas.writer() else nil
+	con.names = names
 	self.waiting[id] = con.sent
 end
 
