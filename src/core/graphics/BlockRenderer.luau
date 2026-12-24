@@ -203,6 +203,8 @@ function BlockRenderer.new(): BlockRenderer
 	-- By chunk x and y, from 1: a CacheChunk or false.
 	self.cacheChunks = nil
 	self.cbatch = CacheBatch.new(nil)
+	-- What the chunks' sprites have the same of, once there is one.
+	self.stamps = nil
 
 	-- By layer, from 1: how many SpriteCaches there are, and how many more chunks the last has room for; the indices of
 	-- those the frame draws from; and by such an index, from 1, the chunks it draws.
@@ -385,9 +387,13 @@ function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number
 		chunk.spriteCacheIndices[layer + 1] = index
 		self.queuedCacheDraws[layer + 1][index + 1] = self.queuedCacheDraws[layer + 1][index + 1] or {}
 	end
+	if self.stamps == nil then
+		self.stamps = lastBatch:newStamps()
+	end
 	chunk.caches[layer + 1] = {
 		name = "list",
-		list = cache:seal(),
+		-- As FloorRenderer's: a base has tens of thousands of the same few sprites.
+		list = cache:pack(self.stamps),
 		spot = `blocks {layer} {cx} {cy}`,
 		layer = BuildingCacheLayer.all[layer + 1],
 		disposed = false,
@@ -450,6 +456,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 	end
 	self.spriteCaches, self.spriteCacheRoom = table.create(amount, 0), table.create(amount, 0)
 	local chunksx, chunksy = Mathf.ceil(world:width() / chunkSize), Mathf.ceil(world:height() / chunkSize)
+	self.stamps = nil
 	self.cacheChunks = table.create(chunksx)
 	for x = 1, chunksx do
 		self.cacheChunks[x] = table.create(chunksy, false)
@@ -993,8 +1000,14 @@ end
 
 -- Has the player's team see a building in sight. Returns whether it hadn't until now.
 local function see(self: BlockRenderer, build: any, flagHi: number, flagLo: number): boolean
-	build.visibleFlagsHi = bit32.bor(build.visibleFlagsHi, flagHi)
-	build.visibleFlagsLo = bit32.bor(build.visibleFlagsLo, flagLo)
+	-- What doesn't change isn't written: a building has 0 from its class, and one more field can take a wall twice the room.
+	local hi, lo = bit32.bor(build.visibleFlagsHi, flagHi), bit32.bor(build.visibleFlagsLo, flagLo)
+	if hi ~= build.visibleFlagsHi then
+		build.visibleFlagsHi = hi
+	end
+	if lo ~= build.visibleFlagsLo then
+		build.visibleFlagsLo = lo
+	end
 	if not build.wasVisible then
 		setVisible(build, true)
 		self:updateShadow(build)

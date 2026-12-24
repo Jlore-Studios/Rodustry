@@ -56,6 +56,8 @@ local MOST = 2
 
 -- As DrawList has it.
 local STRIDE = 92
+-- For how many records a list has room at first. Each pane has two, and most of the game's draw a dozen or none.
+local ROOM = 16
 
 export type Pane = {
 	element: any,
@@ -195,7 +197,7 @@ function PaneList.drawVertices(self: any, texture: any, vertices: { number }, of
 end
 
 local function newList(): any
-	local list: any = setmetatable(DrawList.new(), PaneList)
+	local list: any = setmetatable(DrawList.new(ROOM), PaneList)
 	list.restless = false
 	list:begin()
 	return list
