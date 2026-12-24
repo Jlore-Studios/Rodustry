@@ -271,6 +271,7 @@ local THEMES: { [string]: Theme } = {
 		main = {},
 		around = words("power-source beam-node battery reinforced-conduit"),
 		assembles = true,
+		units = words("tecta cleroi obviate dagger nova atrax stell elude merui avert"),
 		fed = 1,
 		core = "core-acropolis",
 		ticks = 600,
@@ -1460,7 +1461,7 @@ local function make(themeName: string, seed: number): Object
 		end
 		gone[record] = true
 		local block = blocks[record.block]
-		local what = math.random(16)
+		local what = math.random(15)
 		if what == 11 then
 			act("areaDamage", record, {
 				radius = math.random(1, 6),
@@ -1528,19 +1529,28 @@ local function make(themeName: string, seed: number): Object
 				end
 				door = pick(list)
 			end
-		elseif what == 16 and record.block == "impact-reactor" then
-			act("build", record, { set = { warmup = 0.9995 } })
-		elseif what == 16 and record.block == "force-projector" then
-			act("prop", record, { what = "shield", value = math.random(0, 900) })
-		elseif what == 16 and string.find(record.block, "^core") then
-			-- enough to have it change hands, where the rules say that it does
-			act("areaDamage", record, { radius = 3, amount = 40000, team = "crux" })
 		elseif what == 8 then
 			act("kill", record, {})
 		elseif what == 9 then
 			act("prop", record, { what = "team", value = { team = pick({ "crux", "derelict", "sharded" }) } })
 		elseif what == 10 then
 			act("prop", record, { what = "health", value = math.floor(block.health * math.random()) })
+		end
+	end
+	-- What comes to only a few kinds.
+	for _, record in list do
+		if record.block == "impact-reactor" and chance(0.6) then
+			act("build", record, { set = { warmup = 0.9995 } })
+		elseif record.block == "force-projector" and chance(0.3) then
+			act("prop", record, { what = "shield", value = math.random(0, 900) })
+		elseif string.find(record.block, "^core") and chance(0.12) then
+			-- enough to have it change hands, where the rules say that it does
+			act("areaDamage", record, { radius = 3, amount = 40000, team = "crux" })
+			scenario.rules.coreCapture = if chance(0.7) then true else nil
+		elseif record.block == "target-dummy" and chance(0.3) then
+			act("prop", record, { what = "team", value = { team = "derelict" } })
+		elseif commandable(blocks[record.block]) and chance(0.05) then
+			scenario.rules.unitFactoryActivationDelay = 150
 		end
 	end
 	if chance(0.1) and not theme.carries then
