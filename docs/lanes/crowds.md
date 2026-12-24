@@ -141,7 +141,7 @@ In turns, three runs each, every sheet made before:
 | the time of our script, by the middle one of the ratios | 1 | 0.96 0.92 0.93 | 7 less |
 | 95 in 100 within, ms | 26.8 27.7 28.3 | 25.6 25.2 25.9 | 7 less |
 
-In `fight.txt`, one run: 205 parts moved a frame, was 323, and 0.93 of the time. In Studio, no legs at all had 25 in 100 more frames (below); the sheets haven't been tried there yet.
+In `fight.txt`, one run: 205 parts moved a frame, was 323, and 0.93 of the time. In Studio they have 29 in 100 more frames (below).
 
 **The bodies**, against the branch with the insects' legs, in `wave.txt`, three runs, in turns:
 
@@ -154,7 +154,7 @@ In `fight.txt`, one run: 205 parts moved a frame, was 323, and 0.93 of the time.
 | the time of our script, by the middle one of the ratios | 1 | 0.96 0.98 0.96 | 4 less |
 | 95 in 100 within, ms | 27.8 27.4 26.3 | 26.4 26.1 25.9 | 4 less |
 
-In `fight.txt`, one run: 0.95 of the time. What it gains is on Roblox's side, where one sprite a body had 17 in 100 more frames in Studio (below); these sheets haven't been tried there yet.
+In `fight.txt`, one run: 0.95 of the time. What it gains is on Roblox's side: 23 in 100 more frames in Studio (below).
 
 - **What a player could notice**: a mech's legs don't flash white when it is hit, only its body does. Its step has 32 places. Around the player there is one mark where many lay on each other.
 - **Of insects, where there are many**: their feet turn with them and glide a little where they turn, are pushed or stand still, instead of staying where they are. A lifted foot has no shadow of its own, and legs don't flash when they are hit. When the eighth comes into view, the others' legs jump to another place of
@@ -181,6 +181,21 @@ The trial [#591](https://github.com/Jlore-Studios/Rodustry/pull/591) (branch `la
 - What there was to draw, by `tools/draws` on a recording of `wave.txt`, 212 units in view: 1,178 parts, of them 219 with a SurfaceGui and 1,354 labels on those. Some 16 atrax had 350 of the parts.
 - The retained lane's trial (#592) agrees: labels that change cost the render thread 3.2 ms, SurfaceGuis that stand 1.8, Decals that stand 2.4, parts that move 4.5, and parts out of sight nothing.
 
+## What the sheets gain in Studio
+
+#599 and #602, tried on 2026-12-24 on a warm laptop, 400 units, 911 by 416, 8 rounds of the five ways within one run:
+
+| | frames a second | script, ms | render thread, CPU, ms | 95 in 100 within, ms | draw calls |
+|---|---|---|---|---|---|
+| both drawn as before | 22.1 | 22.4 | 21.0 | 62.8 | 1029 |
+| legs as sheets | 28.5 | 14.7 | 18.7 | 49.6 | 709 |
+| bodies as sheets | 27.2 | 17.3 | 18.0 | 53.9 | 689 |
+| both | 33.5 | 12.1 | 16.5 | 39.6 | 350 |
+| both, and the steps of a late client (#594) | 42.1 | 9.3 | 13.2 | 34.2 | |
+
+- In a cooler run both had 38.1 frames a second without the steps. Zoomed in twice as far, bodies, weapons and outlines looked as sharp as before, and still pictures showed no difference.
+- The script gains far more there than in Lune, which had 7 and 4 in 100 less. Probably since Lune's stand-ins for Roblox's objects cost next to nothing to write to; that wasn't measured.
+
 ## Tried and left out
 
 - **Throngs: few effects of a kind at one place** (#567, closed; the branch `lane/crowds-02-throngs`). Where many effects of a kind are at a place, no more were made. In the crowd of `tools/crowds client --units 400 --room 10 --zoom 2`, with 1,474 effects in view, 25 in 100 fewer commands and 17 less time, and 10 less beside #568, which makes
@@ -193,5 +208,12 @@ The trial [#591](https://github.com/Jlore-Studios/Rodustry/pull/591) (branch `la
 
 ## Next
 
-- Studio has to say what the insects' sheets and the bodies' gain, each and together (the steps are in their pull requests), and whether steps, turns and recoil look even. If not: `STEPS` in `Strides`, `APART` and `LEVELS` in `Bodies`.
-- If parts are still what costs most then: a mech's body and its legs are two sprites, since the body turns by itself.
+The lane has ended: by its own count nothing is left that has 3 in 100 of a crowd's frame and is its own. The wave with both sheets and `main`'s eighteenth batch, by function, of 26.8 ms in Lune with the profile on:
+
+- **The units' steps**, `UnitSteps.step` with all it calls, 4.1 ms, 15 in 100. That is the lane clientunits', which found no waste in it.
+- **`QuadTree.intersect`**, 1.5 ms, 6 in 100: who is near whom, which the lanes targets and collide have.
+- **Drawing** is spread thin: `SpriteFrame.draw` has 1.7 ms by itself, `DrawList.draw` 0.7 for 592 sprites, `Pictures.again` 0.6, `Bodies.draw` and `Strides.again` 0.4 together. It goes by how many sprites there are.
+- **Legs of insects**, which are worked out though a sheet shows them, 0.7 ms, under 3 in 100 (above).
+- **Sprites**: a unit in the crowd has two, its legs and its body, which turn by themselves. Fewer would mean to leave units out, and a player should see them.
+
+If a step, a turn or a recoil looks coarse one day: `STEPS` in `Strides`, `APART` and `LEVELS` in `Bodies`.
