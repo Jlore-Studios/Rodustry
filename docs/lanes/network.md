@@ -27,17 +27,17 @@ of upstream's rounds of block snapshots. **The bytes and the hash are the same i
 
 ## The baseline
 
-Main as of cb439ac2, bytes a second to one client, with what `Frames` puts around each packet:
+Main as of cb439ac2, bytes a second to one client, with what `Frames` puts around each packet, from `--seconds 12 --settle 3`:
 
 | | base | sector 27 | fight | Hex PvP, 8 |
 |---|---|---|---|---|
-| all | 2,300 | 41,600 | 35,300 | 10,100 |
+| all | 2,420 | 41,600 | 35,300 | 10,840 |
 | the most in one second | 4,470 | 221,900 | 70,700 | 22,100 |
-| entity snapshots | 1,520 | 4,790 | 27,600 | 5,680 |
-| block snapshots | 440 | 36,000 | 6,570 | 2,080 |
-| state snapshots | 310 | 715 | 535 | 1,570 |
-| the world on joining, bytes | 8,400 | 376,000 | 73,400 | 43,200 |
-| the same before it is deflated | 35,500 | 2,490,000 | 465,000 | 215,000 |
+| entity snapshots | 1,690 | 4,790 | 27,600 | 6,620 |
+| block snapshots | 370 | 36,000 | 6,570 | 1,740 |
+| state snapshots | 310 | 715 | 535 | 1,510 |
+| the world on joining, bytes | 8,300 | 376,000 | 73,400 | 43,200 |
+| the same before it is deflated | 35,000 | 2,490,000 | 465,000 | 215,000 |
 | ms to write it, to deflate it, to inflate it | 14, 4, 3 | 447, 299, 104 | 104, 72, 20 | 45, 49, 12 |
 
 - **The block snapshots came all at once**, every six seconds: 195 KB in one tick in sector 27. Most of that would be lost.
@@ -60,16 +60,17 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
 ## Done
 
 1. `lane/network-01-measure`: `tools/wire`, and the baseline.
-2. `lane/network-02-blocks`: the above. Bytes a second to one client, before and after:
+2. `lane/network-02-blocks`: the above. Bytes a second to one client, before and after, both with the same options:
 
-   | | base | sector 27 | fight | Hex PvP, 8 |
-   |---|---|---|---|---|
-   | block snapshots | 440 to 165 | 36,000 to 4,900 | 6,570 to 2,570 | 2,080 to 810 |
-   | state snapshots | 310 to 70 | 715 to 113 | 535 to 140 | 1,570 to 118 |
-   | the most in one second | 4,470 to 2,550 | 221,900 to 10,500 | 70,700 to 39,900 | 22,100 to 14,200 |
+   | | base | sector 27, just joined | sector 27, `--settle 24` | fight | Hex PvP, 8 |
+   |---|---|---|---|---|---|
+   | all | 2,420 to 1,970 | 41,600 to 17,500 | 41,700 to 10,100 | 35,300 to 30,900 | 10,840 to 8,510 |
+   | the most in one second | 4,470 to 2,550 | 221,900 to 19,500 | 222,400 to 10,500 | 70,700 to 39,900 | 22,100 to 14,200 |
+   | block snapshots | 370 to 165 | 36,000 to 12,500 | 36,000 to 4,900 | 6,570 to 2,570 | 1,740 to 810 |
+   | state snapshots | 310 to 70 | 715 to 116 | 715 to 113 | 535 to 140 | 1,510 to 118 |
 
-   Sector 27 is measured with `--settle 24` here, once the client has all; in its first seconds it gets 17,500, and 19,500 at most. The server's longest `NetServer.sync` there: 63, 66 and
-   95 ms before, 15.5, 15.6 and 16.3 after, side by side. On average it is 0.33 to 0.41 ms a tick before and 0.42 to 0.46 after.
+   The server's longest `NetServer.sync` in sector 27: 63, 66 and 95 ms before, 15.5, 15.6 and 16.3 after, in three pairs side by side. **Its mean went up**
+   there, from 0.33, 0.36 and 0.41 ms a tick to 0.46, 0.45 and 0.42: the changes have to be worked out. In Hex PvP the mean is the same.
    Mutation check: 16 faults, 6 of which the specs missed at first. One was a check that could never fail, and is gone. One is left: the order of the rows, which only makes the packets longer.
 
 ## Next
