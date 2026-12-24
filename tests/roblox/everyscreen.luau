@@ -82,8 +82,39 @@ end
 
 local LONG = "What a server says can be long, and then it takes several lines, on a phone as well as on a computer."
 
+-- The console, which a setting gives a player: the button that a phone then has, or a key.
+local function console(): Screen
+	local function set(it: screens.Screens, shown: boolean)
+		if Vars.mobile then
+			Vars.ui.consolefrag:toggleMobile()
+		else
+			it.key("F8")
+		end
+		it.settle()
+		if Vars.ui.consolefrag:shown() ~= shown then
+			error(`shown: {not shown}`)
+		end
+	end
+	return {
+		name = "the console",
+		open = function(it)
+			Core.settings:put("console", true)
+			set(it, true)
+		end,
+		-- At a computer its line lies over what is at the bottom of the screen, as upstream's does.
+		root = function(): any
+			return if Vars.mobile then Core.scene.root else Vars.ui.consolefrag
+		end,
+		close = function(it)
+			set(it, false)
+			Core.settings:put("console", false)
+		end,
+	}
+end
+
 everyscreen.MENU = {
 	{ name = "the menu", open = nothing, close = nothing },
+	console(),
 	dialog("effects"),
 	dialog("controls"),
 	dialog("join"),
@@ -323,20 +354,6 @@ local function within(group: any, text: string): any
 	error(`no "{text}"`)
 end
 
-local function toggled(name: string): Screen
-	return {
-		name = name,
-		open = function(it)
-			Vars.ui[name]:toggle()
-			it.settle()
-		end,
-		close = function(it)
-			Vars.ui[name]:toggle()
-			it.settle()
-		end,
-	}
-end
-
 -- Something that opens while the game's rules are these.
 local function during(
 	name: string,
@@ -426,7 +443,7 @@ everyscreen.GAME = {
 			end
 		end,
 	},
-	toggled("consolefrag"),
+	console(),
 	shown("logic", function()
 		Vars.ui.logic:show('set x 1\nprint "text"\nend\n', nil, false, nothing)
 	end),
