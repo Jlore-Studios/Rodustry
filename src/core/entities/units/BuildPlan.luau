@@ -9,6 +9,7 @@
 --     is the one in the world) and new() for an empty one.
 --   - pointConfig(block, config, cons), Java's static, and plan:pointConfig(cons) are one function, told apart by how
 --     many arguments it gets. A Point2[] is a Luau array of Point2s; a transformed one is a new array, as Java's is.
+local Idle = require("../Idle")
 local JavaArray = require("../../java/JavaArray")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
@@ -95,6 +96,9 @@ function BuildPlan.isRotation(self: BuildPlan, team: any): boolean
 		return false
 	end
 	local tile = self:tile()
+	if tile ~= nil and tile.build ~= nil then
+		Idle.settled(tile.build)
+	end
 	return tile ~= nil
 		and tile:team() == team
 		and tile:block() == self.block
@@ -198,6 +202,9 @@ function BuildPlan.isDone(self: BuildPlan): boolean
 	if self.breaking then
 		return tblock == (require :: any)("../../content/Blocks").air or tblock == tile:floor()
 	else
+		if tile.build ~= nil then
+			Idle.settled(tile.build)
+		end
 		return tblock == self.block and (tile.build == nil or tile.build.rotation == self.rotation)
 	end
 end
