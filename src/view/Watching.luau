@@ -12,7 +12,6 @@
 --
 -- All of it is made as a player begins to watch and gone when they end: it costs nobody else anything in a frame. What they
 -- ask goes through Vars.net as a packet that is none of upstream's, { call = Watching.CALL, intent = intent }.
-local Align = require("../core/arc/util/Align")
 local Binding: any = require("../core/input/Binding")
 local Core: any = require("../core/arc/Core")
 local Events = require("../core/arc/Events")
@@ -49,8 +48,9 @@ Watching.ended = nil :: (() -> ())?
 local DRAG, SPEED, FAST = 10, 4.5, 15
 -- How much of the way to whom they watch the camera goes in a tick: as DesktopInput's.
 local PULL = 0.08
--- The line's height, and the width of what it says: a phone's screen has some 350 units when it is held upright.
-local HEIGHT, WIDTH, NARROW = 48, 300, 150
+-- The line's height, and the width of whom they watch, with a mouse and with fingers: a phone's screen has some 600 units when
+-- it is held upright.
+local HEIGHT, WIDTH, NARROW = 48, 300, 240
 
 type Me = WatchNews.Me
 
@@ -245,9 +245,7 @@ local function says(): string
 		return Vars.state.map:name()
 	end
 	local user = playerOf(seen.follows)
-	return if user ~= nil
-		then Core.bundle:format("viewplayer", { user:coloredName() })
-		else Core.bundle:get("waiting.players")
+	return if user ~= nil then user:coloredName() else Core.bundle:get("waiting.players")
 end
 
 -- Out of the world, as by the menu.
@@ -306,13 +304,15 @@ local function fill(line: any)
 		if seen.steps then
 			stepper(row, Icon.left, if keys ~= nil then keys.before else nil, -1, "watchbefore")
 		end
-		local width = if Vars.mobile then NARROW else WIDTH
-		local button = row:button("", Styles.cleart, Watching.back):width(width):name("watchname"):get()
+		-- An eye says it in every language, and leaves the room to the name.
+		local button = row:button("", Icon.eye, Styles.cleart, Watching.back)
+			:width(if Vars.mobile then NARROW else WIDTH)
+			:name("watchname")
+			:get()
 		local label = button:getLabel()
 		label:setTextProv(says)
-		label:setWrap(true)
-		label:setFontScale(0.85)
-		label:setAlignment(Align.center)
+		label:setWrap(false)
+		label:setEllipsisBool(true)
 		if seen.steps then
 			stepper(row, Icon.right, if keys ~= nil then keys.after else nil, 1, "watchafter")
 		end
@@ -323,8 +323,10 @@ local function fill(line: any)
 			Styles.cleart,
 			Watching.playOrLeave
 		)
-			:width(if keys ~= nil then 140 else 110)
+			:minWidth(110)
 			:name("watchend")
+			:get()
+			:margin(0, 12, 0, 12)
 	end)
 end
 

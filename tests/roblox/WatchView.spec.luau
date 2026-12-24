@@ -12,9 +12,11 @@ local keep = require("../keep")
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local rounds = require("../../roblox/server/Rounds")
+local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local serving = require("./serving")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local Watching = require("../../src/view/Watching") :: any
 
 type Fired = serving.Fired
@@ -234,8 +236,8 @@ tests["everyone finds in the list of players who watches whom"] = function()
 		end
 		read(Vars.ui.listfrag.content)
 		assert.equal(#texts, 4, table.concat(texts, " | "))
-		local players = texts[1] .. texts[2]
-		assert.truthy(string.find(players, "Bo", 1, true) and string.find(players, "Cy", 1, true), players)
+		local names = texts[1] .. texts[2]
+		assert.truthy(string.find(names, "Bo", 1, true) and string.find(names, "Cy", 1, true), names)
 		assert.truthy(string.find(texts[3], "Ana\n[lightgray]> ", 1, true), texts[3])
 		assert.truthy(string.find(texts[3], "Bo", 1, true) and string.find(texts[4], "^Dee"), texts[4])
 		-- One who may watch nobody else goes nowhere by it.
@@ -289,6 +291,73 @@ tests["who sees everything looks at the core first, and a gamepad is enough"] = 
 		assert.equal(Vars.state:isMenu(), true)
 		-- Nothing of a gamepad is heard any more.
 		assert.equal(#uis.GamepadDisconnected.heard, 0)
+	end)()
+end
+
+tests["with fingers: a drag, a tap and two at once, and the next world"] = function()
+	local by, state = serve({ watch = "Bo", canStep = true, canPlay = true })
+	clients.playing(true, function(shown: Shown)
+		begin(shown, by)
+		local uis = shown.player.uis
+		local wide, high = Core.graphics:getWidth(), Core.graphics:getHeight()
+		local function finger(): (string, number, number) -> ()
+			local input: any = players.event("Touch")
+			return function(event: string, x: number, y: number)
+				local insets = Core.graphics:getSafeInsets()
+				input.Position = roblox.Vector3.new(x - insets[1], high - y - insets[3], 0)
+				uis[event]:fire(input, false)
+				shown.frame(2)
+			end
+		end
+		-- The interface's own room: the line is on the screen, and its buttons are as large as others there.
+		local ends = 0
+		for _, name in { "watchbefore", "watchname", "watchafter", "watchend" } do
+			local button = Core.scene:find(name)
+			local corner = button:localToStageCoordinates(Vec2.new(0, 0))
+			assert.truthy(corner.x >= ends - 1 and corner.y >= 0, name)
+			ends = corner.x + button:getWidth()
+			assert.truthy(ends <= Core.scene:getWidth(), name)
+			assert.truthy(button:getWidth() >= Scl.scl(48) and button:getHeight() >= Scl.scl(48), name)
+		end
+		assert.equal(Vars.control.input.uiGroup.visibleField, false)
+		local locks = Vars.control.input.inputLocks.size
+		shown.frame(120)
+
+		local one, two = finger(), finger()
+		local x, y = at()
+		one("InputBegan", wide / 2, high / 2)
+		for i = 1, 4 do
+			one("InputChanged", wide / 2, high / 2 + i * 20)
+		end
+		one("InputEnded", wide / 2, high / 2 + 80)
+		local fx, fy = at()
+		assert.equal(Watching.isFree(), true)
+		assert.truthy(fy < y - 5 and math.abs(fx - x) < 1, `{fx}, {fy} from {x}, {y}`)
+		-- Two fingers are the zoom's, and end in no press.
+		one("InputBegan", wide / 2 - 60, high / 2)
+		two("InputBegan", wide / 2 + 60, high / 2)
+		one("InputChanged", wide / 2 - 90, high / 2)
+		two("InputEnded", wide / 2 + 60, high / 2)
+		one("InputEnded", wide / 2 - 90, high / 2)
+		assert.equal(Watching.isFree(), true)
+		one("InputBegan", wide / 2, high / 2)
+		one("InputEnded", wide / 2, high / 2)
+		assert.equal(Watching.isFree(), false)
+
+		-- The next world: they watch it as this one, once its server says so.
+		for _, all in by.world do
+			serving.fire(shown.player, all)
+		end
+		shown.frame(5)
+		assert.equal({ Watching.now(), Core.scene:find("watching") }, {})
+		assert.equal(Vars.control.input:locked(), false)
+		serving.show(shown.player, shown.frame, by.begins)
+		assert.equal(Watching.now().follows, state.ids.Bo)
+		local lines = 0
+		for _, child in Vars.ui.hudGroup:getChildren() do
+			lines += if child.name == "watching" then 1 else 0
+		end
+		assert.equal({ lines, Vars.control.input.inputLocks.size }, { 1, locks })
 	end)()
 end
 
