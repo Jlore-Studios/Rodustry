@@ -91,6 +91,12 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    At 60, one run: the menu 10.3 → 7.4, the database 12.5 → 7.9. `tests/roblox/Dialogs.spec` counts the world's draws, and compares the
    database's picture with that of all icons, scrolled to five places.
 
+5. `lane/hud-05-opening`, from the fourth: the frame that opens the database takes 30 ms, with the game in it, and took 46; at worst 37 and 61. The
+   five after it take 3 more each (a container, interpreted, twelve openings each, in turns). `DatabaseDialog.rebuild(true)` makes the lists with their
+   place alone, and `fill` the icons, 48 a frame, while the dialog fades in. Only as it opens and isn't scrolled: a search, another planet and
+   another window have all of them at once, since there nothing hides that some come later. `tests/roblox/Dialogs.spec` asks that nothing
+   moves meanwhile, and that it ends as when all are made at once.
+
 ## Tried, and left out
 
 - The block's info 15 times a second while something in the world is pointed at: no gain in three runs at 30 frames a second, nor in three at 60
@@ -107,5 +113,5 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
 In the fight at 30 frames a second the interface takes 0.85 ms of a frame of 14, spread over all it does. The small map, which was the
 suspect, is 0.05 of it. While a turret is pointed at it takes 1.6, since the block's info changes in each of its frames.
 
-Opening the database takes one frame of 31 to 34 ms, which makes 918 elements; the categories of blocks 5.5 to 6.8, the tech tree 4.5 to 5.4
-and the settings 4.2 to 4.5 (`tools/play/open.txt`). Behind a dialog, most of a frame is the game's own update, which goes on.
+Opening takes one frame more, in ms: the categories of blocks 5.5 to 6.8, the tech tree 4.5 to 5.4 and the settings 4.2 to 4.5
+(`tools/play/open.txt`). A letter in the database's search makes it anew, 23 at most. Behind a dialog, most of a frame is the game's own update, which goes on.
