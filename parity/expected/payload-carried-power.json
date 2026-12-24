@@ -7,7 +7,7 @@
   {"type": "mega", "team": "sharded", "x": 144.0, "y": 144.0, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 11, "payloads.size": 2, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "oct", "team": "sharded", "x": 224.0, "y": 48.0, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "CommandAI", "id": 16, "payloads.size": 3, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "quad", "team": "sharded", "x": 160.0, "y": 72.0, "rotation": 0.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": 0.0, "vel.y": 0.0},
-  {"type": "quad", "team": "sharded", "x": 200.0, "y": 120.0, "rotation": 0.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.0, "vel.y": 0.0}], "rand": "78d258ba5cbb7255,fd02bc09d5055eec"},
+  {"type": "quad", "team": "sharded", "x": 200.0, "y": 120.0, "rotation": 0.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.0, "vel.y": 0.0}], "lastId": 24, "rand": "78d258ba5cbb7255,fd02bc09d5055eec"},
 {"tick": 20, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -18,7 +18,7 @@
   {"type": "mega", "team": "sharded", "x": 157.95001, "y": 144.40747, "rotation": 358.70688, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 11, "payloads.size": 0, "vel.x": 0.54173636, "vel.y": -0.0074851215},
   {"type": "oct", "team": "sharded", "x": 223.84642, "y": 47.038574, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "CommandAI", "id": 16, "payloads.size": 2, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "quad", "team": "sharded", "x": 160.1302, "y": 71.65439, "rotation": -2.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 1, "vel.x": -0.03644929, "vel.y": -0.023407137},
-  {"type": "quad", "team": "sharded", "x": 204.89914, "y": 123.97561, "rotation": 48.159607, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.18763162, "vel.y": 0.24558087}], "rand": "61ccc4acf7ac2718,9327f74f297b4c68"},
+  {"type": "quad", "team": "sharded", "x": 204.89914, "y": 123.97561, "rotation": 48.159607, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.18763162, "vel.y": 0.24558087}], "lastId": 28, "rand": "61ccc4acf7ac2718,9327f74f297b4c68"},
 {"tick": 40, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -29,7 +29,7 @@
   {"type": "mega", "team": "sharded", "x": 168.01924, "y": 144.04683, "rotation": 359.66385, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 11, "payloads.size": 0, "vel.x": 0.24021615, "vel.y": 0.009173619},
   {"type": "oct", "team": "sharded", "x": 223.0497, "y": 46.478928, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "CommandAI", "id": 16, "payloads.size": 2, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "quad", "team": "sharded", "x": 160.30623, "y": 70.69756, "rotation": -2.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 1, "vel.x": -0.025867786, "vel.y": -0.016611865},
-  {"type": "quad", "team": "sharded", "x": 208.27315, "y": 126.80806, "rotation": 53.829712, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.09645545, "vel.y": 0.18027614}], "rand": "b1815aa0fbb60803,80d07ecbf27a1636"},
+  {"type": "quad", "team": "sharded", "x": 208.27315, "y": 126.80806, "rotation": 53.829712, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.09645545, "vel.y": 0.18027614}], "lastId": 28, "rand": "b1815aa0fbb60803,80d07ecbf27a1636"},
 {"tick": 60, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -41,7 +41,7 @@
   {"type": "oct", "team": "sharded", "x": 222.09319, "y": 46.660515, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "CommandAI", "id": 16, "payloads.size": 2, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "quad", "team": "sharded", "x": 160.0211, "y": 69.45297, "rotation": -2.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 1, "vel.x": -0.018358171, "vel.y": -0.011789315},
   {"type": "quad", "team": "sharded", "x": 209.70842, "y": 128.51056, "rotation": 56.576904, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.058130145, "vel.y": 0.13770686},
-  {"type": "flare", "team": "sharded", "x": 79.99784, "y": 160.04996, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "rand": "a93aa803c9eca86b,c20d00f3dfe73b44"},
+  {"type": "flare", "team": "sharded", "x": 79.99784, "y": 160.04996, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "lastId": 29, "rand": "a93aa803c9eca86b,c20d00f3dfe73b44"},
 {"tick": 80, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -54,7 +54,7 @@
   {"type": "quad", "team": "sharded", "x": 159.12738, "y": 68.46978, "rotation": -2.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 1, "vel.x": -0.013028657, "vel.y": -0.008366789},
   {"type": "quad", "team": "sharded", "x": 210.1673, "y": 129.943, "rotation": 48.300293, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.050915465, "vel.y": 0.09858443},
   {"type": "flare", "team": "sharded", "x": 80.35608, "y": 160.95525, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0},
-  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "rand": "01640aaf719b1936,07ab0048a83bab49"},
+  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "lastId": 30, "rand": "01640aaf719b1936,07ab0048a83bab49"},
 {"tick": 100, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -68,7 +68,7 @@
   {"type": "quad", "team": "sharded", "x": 156.56598, "y": 71.018845, "rotation": 38.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.2747941, "vel.y": 0.5395235},
   {"type": "quad", "team": "sharded", "x": 210.53249, "y": 131.31155, "rotation": 28.293152, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.10782115, "vel.y": 0.054722313},
   {"type": "flare", "team": "sharded", "x": 81.2551, "y": 161.329, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0},
-  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "rand": "01640aaf719b1936,07ab0048a83bab49"},
+  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "lastId": 31, "rand": "01640aaf719b1936,07ab0048a83bab49"},
 {"tick": 120, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -82,7 +82,7 @@
   {"type": "quad", "team": "sharded", "x": 146.92482, "y": 89.43855, "rotation": 116.33329, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.5324768, "vel.y": 1.0753922},
   {"type": "quad", "team": "sharded", "x": 217.88551, "y": 141.29027, "rotation": 50.37664, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.56376046, "vel.y": 0.6820939},
   {"type": "flare", "team": "sharded", "x": 82.14953, "y": 160.94446, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0},
-  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "rand": "01640aaf719b1936,07ab0048a83bab49"},
+  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "lastId": 31, "rand": "01640aaf719b1936,07ab0048a83bab49"},
 {"tick": 140, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -96,7 +96,7 @@
   {"type": "quad", "team": "sharded", "x": 136.28885, "y": 111.72303, "rotation": 116.70754, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.5449366, "vel.y": 1.023449},
   {"type": "quad", "team": "sharded", "x": 227.10133, "y": 152.87749, "rotation": 49.53757, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.3217035, "vel.y": 0.42470524},
   {"type": "flare", "team": "sharded", "x": 82.49685, "y": 160.0349, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0},
-  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "rand": "01640aaf719b1936,07ab0048a83bab49"},
+  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "lastId": 31, "rand": "01640aaf719b1936,07ab0048a83bab49"},
 {"tick": 160, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -110,7 +110,7 @@
   {"type": "quad", "team": "sharded", "x": 127.46226, "y": 130.96146, "rotation": 118.034035, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.36689955, "vel.y": 0.73104817},
   {"type": "quad", "team": "sharded", "x": 233.1021, "y": 159.45834, "rotation": 50.75717, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.17029929, "vel.y": 0.2599244},
   {"type": "flare", "team": "sharded", "x": 82.086395, "y": 159.15204, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0},
-  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "rand": "4f9afbc7ea90fa90,15f2a6b852c9b868"},
+  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "lastId": 31, "rand": "4f9afbc7ea90fa90,15f2a6b852c9b868"},
 {"tick": 180, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -124,7 +124,7 @@
   {"type": "quad", "team": "sharded", "x": 121.8224, "y": 142.68007, "rotation": 119.55819, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.23433965, "vel.y": 0.44287106},
   {"type": "quad", "team": "sharded", "x": 237.20952, "y": 162.60835, "rotation": 46.380863, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.13524628, "vel.y": 0.1419278},
   {"type": "flare", "team": "sharded", "x": 81.16709, "y": 158.83139, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0},
-  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "rand": "aa55fae73af15529,15b69bbd4bb4dc0d"},
+  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "lastId": 31, "rand": "aa55fae73af15529,15b69bbd4bb4dc0d"},
 {"tick": 200, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -138,7 +138,7 @@
   {"type": "quad", "team": "sharded", "x": 117.76098, "y": 149.5379, "rotation": 123.48964, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.2060533, "vel.y": 0.31143537},
   {"type": "quad", "team": "sharded", "x": 239.86641, "y": 164.12247, "rotation": 46.380863, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.09598326, "vel.y": 0.10072508},
   {"type": "flare", "team": "sharded", "x": 80.296616, "y": 159.26749, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0},
-  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "rand": "d4b20422af48d3b3,c82167190e55452d"},
+  {"type": "fortress", "team": "sharded", "x": 219.95938, "y": 46.72863, "rotation": 0.0, "health": 900.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "id": 29}], "lastId": 31, "rand": "d4b20422af48d3b3,c82167190e55452d"},
 {"tick": 220, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -151,7 +151,7 @@
   {"type": "oct", "team": "sharded", "x": 221.97667, "y": 46.748363, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "CommandAI", "id": 16, "payloads.size": 1, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "quad", "team": "sharded", "x": 114.28583, "y": 153.88359, "rotation": 123.489624, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.14623447, "vel.y": 0.22102334},
   {"type": "quad", "team": "sharded", "x": 241.09503, "y": 164.95969, "rotation": 46.38086, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.0681186, "vel.y": 0.07148382},
-  {"type": "flare", "team": "sharded", "x": 80.002975, "y": 160.19577, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "rand": "7b10c485f4f6e89d,0643e7f120be611e"},
+  {"type": "flare", "team": "sharded", "x": 80.002975, "y": 160.19577, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "lastId": 31, "rand": "7b10c485f4f6e89d,0643e7f120be611e"},
 {"tick": 240, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -164,7 +164,7 @@
   {"type": "oct", "team": "sharded", "x": 221.53888, "y": 47.618004, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "CommandAI", "id": 16, "payloads.size": 1, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "quad", "team": "sharded", "x": 111.121254, "y": 156.94913, "rotation": 123.489624, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.10378151, "vel.y": 0.15685861},
   {"type": "quad", "team": "sharded", "x": 241.33897, "y": 165.85979, "rotation": 46.38086, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.048343264, "vel.y": 0.05073154},
-  {"type": "flare", "team": "sharded", "x": 80.464294, "y": 161.05318, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "rand": "7b10c485f4f6e89d,0643e7f120be611e"},
+  {"type": "flare", "team": "sharded", "x": 80.464294, "y": 161.05318, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "lastId": 31, "rand": "7b10c485f4f6e89d,0643e7f120be611e"},
 {"tick": 260, "builds": [
   {"at": "5,5", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "28,6", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
@@ -177,5 +177,5 @@
   {"type": "oct", "team": "sharded", "x": 221.8577, "y": 48.53794, "rotation": 0.0, "health": 24000.0, "shield": 7000.0, "elevation": 1.0, "ai": "CommandAI", "id": 16, "payloads.size": 1, "vel.x": 0.0, "vel.y": 0.0},
   {"type": "quad", "team": "sharded", "x": 108.37551, "y": 159.61258, "rotation": 123.489624, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 22, "payloads.size": 0, "vel.x": -0.07365294, "vel.y": 0.11132137},
   {"type": "quad", "team": "sharded", "x": 241.29399, "y": 167.16222, "rotation": 46.38086, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 23, "payloads.size": 0, "vel.x": 0.034308847, "vel.y": 0.036003795},
-  {"type": "flare", "team": "sharded", "x": 81.40075, "y": 161.31961, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "rand": "7b10c485f4f6e89d,0643e7f120be611e"}
+  {"type": "flare", "team": "sharded", "x": 81.40075, "y": 161.31961, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "id": 28, "vel.x": 0.0}], "lastId": 31, "rand": "7b10c485f4f6e89d,0643e7f120be611e"}
 ]}

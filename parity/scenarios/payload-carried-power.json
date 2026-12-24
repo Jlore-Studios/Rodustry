@@ -22,7 +22,7 @@
   ],
   "ticks": 260,
   "sample": 20,
-  "metrics": ["builds", "unitList", "rand"],
+  "metrics": ["builds", "unitList", "lastId", "rand"],
   "probe": {
     "quad": ["id", "payloads.size", "vel.x", "vel.y"],
     "mega": ["id", "payloads.size", "vel.x", "vel.y"],
