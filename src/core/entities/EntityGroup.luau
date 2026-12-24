@@ -139,7 +139,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
 	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
-	local delta = Time.delta
+	local delta, passes = Time.delta, 1
 	self.indexField = 0
 	while true do
 		local place, size = self.indexField + 1, array.size
@@ -183,13 +183,14 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 				self.indexField += 1
 				continue
 			end
-			-- one that has fewer updates with more time in each is asked as often
-			every = math.max(1, math.round(Idle.EVERY / Time.delta))
+			-- One that has fewer updates with more time in each is asked as often: if its turn was in any pass since its last one.
+			-- By this pass alone, one that is updated in every other might never be.
+			passes = math.round(Time.delta / delta)
 		end
 		item:update()
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
-		if mark ~= nil and (mark < 0 or (pass + place) % every == 0) and array.items[place] == item then
+		if mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
 			if self.indexField == place - 1 then
 				Idle.ask(idle, item, place)
 			else
