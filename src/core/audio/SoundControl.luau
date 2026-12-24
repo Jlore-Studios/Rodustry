@@ -8,9 +8,12 @@
 --
 -- The translation:
 --   - The ambient thread has no thread. Its passes, 20 a second by Time.nanos, run in updateLoops, before what they found
---     is read.
+--     is read. One over more than SLICE sources goes on in the next frames, and what the pass before found holds until it ends.
 --   - loop(sound, volume), loop(sound, pos, volume) and loop(sound, pos, volume, pitch) are one method. The static one, on
 --     a SoundData, is loopData.
+--   - The port ships no sounds (gen/Sounds), and a place may have few. One that is never heard is asked for nothing: neither what
+--     loops it nor those that hum with it add up their volumes. One that gets a file later begins from silence, as when
+--     somebody comes near.
 --   - findMusic does without Vars.mods, where Java's fails.
 local AudioBus = require("../arc/audio/AudioBus")
 local Core = require("../arc/Core")
@@ -34,6 +37,11 @@ local Time = require("../arc/util/Time")
 local Vars: any = require("../Vars")
 
 local f32 = Num.f32
+
+-- Whether a sound can be heard when it is asked to play: it is loaded and its file isn't empty, or it loads when it is first played.
+local function plays(sound: any): boolean
+	return not sound.silent and (sound:valid() or sound:isLazy())
+end
 
 local SoundControl = {}
 SoundControl.__index = SoundControl
@@ -78,6 +86,9 @@ AudioThread.__index = AudioThread
 local targetFps = 20
 local targetNanos = Num.idiv(Time.millisToNanos(1000), targetFps)
 
+-- How many sources a frame asks at most. A sector with a large base has a thousand.
+AudioThread.SLICE = 250
+
 function AudioThread.new(): any
 	return setmetatable({
 		running = true,
@@ -86,6 +97,9 @@ function AudioThread.new(): any
 		-- Time.nanos when the last pass ran.
 		lastPass = -math.huge,
 		sources = Seq.new(false, 16),
+		-- The source that the pass goes on with, and how many it asks. None goes on while the first is 0.
+		at = 0,
+		size = 0,
 		inputSources = {} :: { any },
 		sounds = ObjectMap.new(),
 		--buffer that is built up on the audio thread
@@ -95,25 +109,34 @@ function AudioThread.new(): any
 	}, AudioThread)
 end
 
+-- A pass, or as much of it as one frame does.
 function AudioThread.doLoop(self: any)
 	local sources = self.sources
-	-- Taken before the new ones are added, as upstream does: they are heard from the next pass.
-	local size = sources.size
-	self.localData:clear()
+	if self.at == 0 then
+		-- Taken before the new ones are added, as upstream does: they are heard from the next pass.
+		self.size = sources.size
+		self.localData:clear()
 
-	for _, source in self.inputSources do
-		sources:add(source)
+		for _, source in self.inputSources do
+			sources:add(source)
+		end
+		table.clear(self.inputSources)
 	end
-	table.clear(self.inputSources)
 
-	local i = 0
+	local i, size = self.at, self.size
+	local asked = 0
 	while i < size do
+		if asked == AudioThread.SLICE then
+			self.at, self.size = i, size
+			return
+		end
+		asked += 1
 		local item = sources:get(i)
 		if item:isValid() then
-			if item:shouldAmbientSound() then
+			local sound = item:getAmbientSound()
+			if plays(sound) and item:shouldAmbientSound() then
 				local volume = item:getAmbientVolume()
 				if volume > f32(0.00001) then
-					local sound = item:getAmbientSound()
 					local data = self.sounds:getProv(sound, SoundData.new)
 					data.sound = sound
 
@@ -133,6 +156,7 @@ function AudioThread.doLoop(self: any)
 		end
 		i += 1
 	end
+	self.at = 0
 
 	--copy built-up data to output buffer
 	self.outputData:clear()
@@ -152,10 +176,15 @@ end
 
 -- One turn of upstream's run(), once a pass is due.
 function AudioThread.run(self: any)
-	if not self.started or not self.running or Time.nanos() - self.lastPass < targetNanos then
+	if not self.started or not self.running then
 		return
 	end
-	self.lastPass = Time.nanos()
+	if self.at == 0 then
+		if Time.nanos() - self.lastPass < targetNanos then
+			return
+		end
+		self.lastPass = Time.nanos()
+	end
 
 	if Vars.state:isMenu() then
 		self.running = false
@@ -567,7 +596,7 @@ function SoundControl.loop(self: SoundControl, sound: any, a: any, b: number?, c
 	if type(a) == "number" then
 		pos, volume, pitch = Core.camera.position, a, 1
 	end
-	if sound == Sounds.none or volume :: number <= f32(0.00001) then
+	if sound == Sounds.none or volume :: number <= f32(0.00001) or not plays(sound) then
 		return
 	end
 
@@ -628,6 +657,12 @@ function SoundControl.updateLoops(self: SoundControl)
 	local avol = f32(Core.settings:getInt("ambientvol", 100) / 100)
 
 	self.sounds:each(function(sound: any, data: any)
+		if data.soundID <= 0 and not plays(sound) then
+			-- it turned out to have no file, or lost it
+			data.curVolume = 0
+			resetData(data)
+			return
+		end
 		data.curVolume = Mathf.lerpDelta(data.curVolume, f32(data.volume * avol), f32(0.11))
 
 		local play = data.curVolume > f32(0.01)

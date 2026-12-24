@@ -5,6 +5,7 @@
 local assert = require("../../assert")
 local keep = require("../../keep")
 local Api = require("../../../src/api")
+local BuildingComp: any = require("../../../src/core/entities/comp/BuildingComp")
 local ConsumeLiquid: any = require("../../../src/core/world/consumers/ConsumeLiquid")
 local DataPatcher: any = require("../../../src/core/mod/DataPatcher")
 local Fixture: any = require("../../upstream/mindustry/power/PowerTestFixture")
@@ -311,6 +312,59 @@ return keep({ Idle, Vars }, {
 			class.efficiencyScale = own
 			block.consumePlan = nil
 			assert.truthy(ok, err)
+		end
+	),
+
+	["who says what items it takes takes no other"] = within({
+		{ "ground-factory", 10, 10 },
+		{ "bridge-conveyor", 14, 10 },
+		{ "bridge-conveyor", 14, 13 },
+		{ "bridge-conduit", 16, 10 },
+		{ "bridge-conduit", 16, 13 },
+		{ "duo", 18, 10 },
+		{ "router", 20, 10 },
+	}, function()
+		local source, factory = at(20, 10), at(10, 10)
+		local function holds(build: any): number
+			local filter, taken = BuildingComp.itemsWanted(build), 0
+			for slot, item in Vars.content:items().items do
+				if build:acceptItem(source, item) then
+					taken += 1
+					assert.truthy(filter == false or (filter and filter[slot]), `{build.block.name} takes {item.name}`)
+				end
+			end
+			return taken
+		end
+		at(14, 10):configured(nil, at(14, 13):pos())
+		at(16, 10):configured(nil, at(16, 13):pos())
+		for plan = 0, factory.block.plans.size - 1 do
+			factory.currentPlan = plan
+			assert.truthy(holds(factory) > 0)
+		end
+		assert.truthy(holds(at(14, 10)) > 0)
+		assert.equal(holds(at(16, 10)), 0)
+		assert.equal(BuildingComp.itemsWanted(at(16, 10)), nil, "nothing is offered to it")
+		assert.truthy(holds(at(18, 10)) > 0)
+	end),
+
+	["an unloader brings a factory what a patch has it ask for"] = within(
+		{ { "ground-factory", 10, 10 }, { "unloader", 12, 10 }, { "container", 13, 10 } },
+		function(world)
+			local factory, container = at(10, 10), at(13, 10)
+			local scrap = Vars.content:item("scrap")
+			factory.currentPlan = 0
+			container.items:add(scrap, 100)
+			world:step(60)
+			assert.equal(factory.items:get(scrap), 0)
+			local back = patch("block.ground-factory.plans.+: {\n unit: nova\n requirements: [scrap/20]\n time: 600\n}")
+			factory.currentPlan = factory.block.plans.size - 1
+			world:step(60)
+			local got = factory.items:get(scrap)
+			back()
+			assert.truthy(got > 0, "none came")
+			factory.currentPlan = 0
+			world:step(60)
+			assert.truthy(factory.items:get(scrap) <= got, "it asks for none again")
 		end
 	),
 

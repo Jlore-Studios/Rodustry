@@ -35,6 +35,7 @@ end
 -- Makes this cache one that can be rendered. Use after calling draw.
 function EditorSpriteCache.build(self: EditorSpriteCache)
 	self.built = true
+	self.list = self.list:seal()
 end
 
 -- Adds the specified region to the cache.

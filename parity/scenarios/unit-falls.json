@@ -1,0 +1,56 @@
+{
+  "about": "Units that die, some over deep water, tar, slag and space.",
+  "seed": 307,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 44, "x2": 53, "y": 21, "y2": 29, "floor": "space"},
+    {"x": 42, "x2": 47, "y": 29, "y2": 32, "floor": "deep-tainted-water"},
+    {"x": 36, "x2": 43, "y": 15, "y2": 20, "floor": "deep-water"},
+    {"x": 25, "x2": 33, "y": 30, "y2": 35, "floor": "pooled-cryofluid"},
+    {"x": 14, "x2": 19, "y": 10, "y2": 18, "floor": "molten-slag"},
+    {"x": 27, "x2": 33, "y": 13, "y2": 17, "floor": "mud"},
+    {"x": 16, "x2": 21, "y": 12, "y2": 18, "floor": "shallow-water"},
+    {"x": 18, "x2": 26, "y": 4, "y2": 7, "floor": "space"},
+    {"x": 13, "x2": 22, "y": 32, "y2": 37, "floor": "tar"},
+    {"x": 40, "x2": 48, "y": 15, "y2": 23, "floor": "deep-water"},
+    {"x": 21, "x2": 30, "y": 10, "y2": 19, "floor": "deep-water"},
+    {"x": 21, "x2": 26, "y": 33, "y2": 38, "floor": "sand-water"},
+    {"x": 24, "x2": 27, "y": 28, "y2": 33, "floor": "shallow-water"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "latum", "x": 29.64, "y": 8.55, "rotation": 283, "moveTo": [17, 24], "health": 82},
+    {"type": "alpha", "x": 33.14, "y": 10.26, "rotation": 83, "team": "crux", "moveTo": [18, 29]},
+    {"type": "dagger", "x": 19.66, "y": 37.16, "rotation": 156, "moveTo": [36, 32], "health": 56},
+    {"type": "alpha", "x": 26.64, "y": 29.75, "rotation": 144, "team": "crux", "moveTo": [22, 25]},
+    {"type": "merui", "x": 37.51, "y": 19.09, "rotation": 328, "moveTo": [23, 27]},
+    {"type": "collaris", "x": 35.49, "y": 18.31, "rotation": 269, "team": "crux"},
+    {"type": "anthicus", "x": 31.73, "y": 21.54, "rotation": 161, "moveTo": [24, 39], "health": 68},
+    {"type": "cleroi", "x": 27.29, "y": 21.19, "rotation": 271, "team": "crux"}
+  ],
+  "actions": [
+    {"tick": 45, "do": "killUnit", "unit": 3},
+    {"tick": 71, "do": "killUnit", "unit": 5},
+    {"tick": 112, "do": "killUnit", "unit": 3},
+    {"tick": 133, "do": "killUnit", "unit": 0},
+    {"tick": 158, "do": "killUnit", "unit": 0},
+    {"tick": 195, "do": "killUnit", "unit": 3},
+    {"tick": 265, "do": "killUnit", "unit": 4}
+  ],
+  "ticks": 396,
+  "sample": 33,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "latum": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "alpha": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "merui": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "collaris": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "anthicus": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "cleroi": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"]
+  }
+}

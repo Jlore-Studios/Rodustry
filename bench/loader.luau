@@ -55,19 +55,28 @@ local function asksForNative(text: string): boolean
 	return false
 end
 
+-- What was compiled, by file, for who loads the same modules more than once (tools/soak).
+local compiled: { [string]: { source: string, bytecode: string } } = {}
+
 -- Runs a module's source as Roblox does, with these names in front of its own, and returns what it does.
 function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
-	local bytecode = luau.compile(
-		`{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`,
-		{ optimizationLevel = 2, debugLevel = 1 }
-	)
-	local chunk: any = luau.load(bytecode, { debugName = file, codegenEnabled = native })
+	local source = `{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`
+	local known = compiled[file]
+	if known == nil or known.source ~= source then
+		known = { source = source, bytecode = luau.compile(source, { optimizationLevel = 2, debugLevel = 1 }) }
+		compiled[file] = known
+	end
+	local chunk: any = luau.load(known.bytecode, { debugName = file, codegenEnabled = native })
 	return chunk(table.unpack(values, 1, #names))
 end
 
 -- A require for modules by their path from the root: loader.new("server")("bench/scenarios/hex"). `watch` sees each
--- module's value before anything else does (Profiler).
-function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (path: string) -> any
+-- module's value before anything else does (Profiler). `given` is what the modules get for one of Lune's, by its name.
+function loader.new(
+	kind: Kind,
+	watch: ((file: string, value: any) -> ())?,
+	given: { [string]: any }?
+): (path: string) -> any
 	local loaded: { [string]: { value: any } } = {}
 	local loading: { [string]: boolean } = {}
 
@@ -94,7 +103,9 @@ function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (pa
 			local found = known[name]
 			if found == nil then
 				local value
-				if string.sub(name, 1, 6) == "@lune/" then
+				if given ~= nil and given[name] ~= nil then
+					value = given[name]
+				elseif string.sub(name, 1, 6) == "@lune/" then
 					value = (require :: any)(name)
 				elseif string.sub(name, 1, 6) == "@self/" then
 					value = load(tidy(`{string.match(file, "^(.*)/")}/{string.sub(name, 7)}`))

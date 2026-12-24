@@ -1,0 +1,51 @@
+{
+  "about": "Processors that tell carriers and bombers what to do, one of which is destroyed.",
+  "seed": 304,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 20, "x2": 21, "y": 15, "y2": 18, "block": "stone-wall"},
+    {"x": 21, "x2": 26, "y": 27, "y2": 27, "block": "stone-wall"},
+    {"x": 30, "x2": 33, "y": 20, "y2": 22, "overlay": "ore-copper"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "container", "x": 17, "y": 40, "rotation": 1, "items": {"copper": 60, "silicon": 30}},
+    {"block": "router", "x": 26, "y": 6, "rotation": 0},
+    {"block": "payload-conveyor", "x": 18, "y": 19, "rotation": 0},
+    {"block": "duo", "x": 38, "y": 27, "rotation": 1, "ammo": {"copper": 14}, "team": "crux"},
+    {"block": "copper-wall-large", "x": 36, "y": 27, "rotation": 3, "team": "crux"},
+    {"block": "micro-processor", "x": 2, "y": 3, "config": {"code": "ubind @horizon\nucontrol approach 25 6 3 0 0\nucontrol autoPathfind 0 0 0 0 0\nucontrol boost 0 0 0 0 0\nucontrol boost 0 0 0 0 0\nucontrol build 13 24 @duo 0 0\nucontrol autoPathfind 0 0 0 0 0"}},
+    {"block": "micro-processor", "x": 4, "y": 3, "config": {"code": "ubind @crawler\nucontrol pathfind 46 26 0 0 0\nucontrol flag 8 0 0 0 0\nucontrol boost 1 0 0 0 0\nucontrol boost 0 0 0 0 0"}},
+    {"block": "micro-processor", "x": 6, "y": 3, "config": {"code": "ubind @quad\nucontrol itemDrop @air 5 0 0 0\nsensor hp @unit @health\nsensor fl @unit @flag\njump 0 greaterThan hp 100000\nucontrol deconstruct 17 40 0 0 0\nucontrol target 16 31 1 0 0\nsensor hp @unit @health\nsensor fl @unit @flag\njump 0 greaterThan hp 100000\nsensor hp @unit @health\nsensor fl @unit @flag\njump 0 greaterThan hp 100000"}},
+    {"block": "micro-processor", "x": 8, "y": 3, "config": {"code": "ubind @flare\nucontrol deconstruct 36 27 0 0 0\nend\nucontrol target 26 31 1 0 0\nucontrol payTake 0 0 0 0 0\nucontrol autoPathfind 0 0 0 0 0\nuradar any attacker any health 0 1 u2\nsensor ux u2 @x\nsensor uy u2 @y\nucontrol move ux uy 0 0 0"}},
+    {"block": "micro-processor", "x": 10, "y": 3, "config": {"code": "ubind @oct\nucontrol getBlock 6 3 ty bl fl\nucontrol itemDrop bl 5 0 0 0\nucontrol deconstruct 8 3 0 0 0"}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "horizon", "x": 22, "y": 10},
+    {"type": "horizon", "x": 17, "y": 21},
+    {"type": "crawler", "x": 28, "y": 29},
+    {"type": "crawler", "x": 33, "y": 32},
+    {"type": "quad", "x": 23, "y": 17, "payload": [{"block": "router"}]},
+    {"type": "flare", "x": 14, "y": 9},
+    {"type": "flare", "x": 12, "y": 22},
+    {"type": "oct", "x": 13, "y": 29, "payload": [{"unit": "dagger"}]},
+    {"type": "oct", "x": 18, "y": 15},
+    {"type": "dagger", "x": 38, "y": 33, "team": "crux", "moveTo": [13, 18]}
+  ],
+  "actions": [
+    {"tick": 660, "do": "kill", "x": 4, "y": 3}
+  ],
+  "ticks": 996,
+  "sample": 83,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "horizon": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "crawler": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "quad": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "oct": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}
