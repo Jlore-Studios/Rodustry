@@ -106,7 +106,7 @@ A picture of the fight with pictures and groups, each command timed in this cont
 So **what isn't kept of a unit is 40% of it, and 173 of the 370 parts that move**. The pictures themselves are 7%.
 
 `tools/play` shows more than that: whenever a white copy (`Whites`) is made, its page is decoded inside of the frame, 80 ms each time. Roblox does that by itself (`CreateEditableImageAsync`). What is ours of it is
-the repainting, 0.03 to 0.2 ms an image. Both sides of `pair.sh` have it unless a page was decoded before.
+the repainting, 0.03 to 0.2 ms an image. The times of frames leave the decoding out, also in `pair.sh`, but those by stage and by function (`FRAME=1`) don't.
 
 ## Next
 
