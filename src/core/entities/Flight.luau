@@ -6,7 +6,8 @@
 -- seeks, weaves nor trails, and fly over tiles without a building, so all that comes of it is a new place and a new age. This loop
 -- works those out in place, with the same roundings, and leaves everything else to the method that Java has for it:
 --
---   - a type's update runs if one of its fields has it do anything, or if it is a kind with an update of its own (`fliesOnly`);
+--   - a type's update runs if one of its fields has it do anything, or if it is a kind with an update of its own. That one calls
+--     BulletType.update, which returns at once if the fields have it do nothing (`idles`);
 --   - tileRaycast runs if a tile on the way has a building that isn't simply passed over (`open`), or if the type looks at floors;
 --   - TimedComp.update runs at a bullet's end, and a bullet that can stick to something has all of Java's update.
 --
@@ -41,9 +42,11 @@ local tilesize = 8
 
 -- What a type's bullets look for on their way: nothing, buildings, or floors too. Or that they have Java's update.
 local NOTHING, BUILDINGS, FLOORS, USUAL = 0, 1, 2, 3
--- By type, for one pass: that, and whether the type's update does nothing.
+-- By type, for one pass: that, whether BulletType.update does nothing for its bullets, and whether that is all of its update.
 local looks: { [any]: number } = {}
 local idles: { [any]: boolean } = {}
+local quiets: { [any]: boolean } = {}
+Flight.idles = idles
 
 -- World.toTile
 local function tileOf(coord: number): number
@@ -53,12 +56,11 @@ local function tileOf(coord: number): number
 	return if whole > -2147483648 and whole < 2147483647 then whole else worldClass().toTile(coord)
 end
 
--- Whether update() of this type changes nothing, whatever its bullet.
-local function fliesOnly(type_: any): boolean
+-- Whether BulletType.update changes nothing for this type, whatever its bullet.
+local function idle(type_: any): boolean
 	local BulletType = bulletTypeClass()
-	return type_.update == BulletType.update
-		-- updateTrail
-		and type_.updateTrail == BulletType.updateTrail
+	-- updateTrail
+	return type_.updateTrail == BulletType.updateTrail
 		and (vars().headless or not (type_.trailLength > 0))
 		-- updateHoming
 		and type_.updateHoming == BulletType.updateHoming
@@ -116,14 +118,19 @@ local function open(tiles: any, x: number, y: number, x2: number, y2: number, te
 	return true
 end
 
--- Groups.bullet's `flight`: EntityGroup.update calls it in place of its own loop. An entity whose update isn't Bullet's has that.
+local function forget()
+	table.clear(looks)
+	table.clear(idles)
+	table.clear(quiets)
+end
+
+-- Groups.bullet's `fly`: EntityGroup.update calls it in place of its own loop. An entity whose update isn't Bullet's has that.
 function Flight.update(group: any)
 	local usual = bulletClass().update
 	local world = vars().world
 	local array = group.array
 	local delta = Time.delta
-	table.clear(idles)
-	table.clear(looks)
+	forget()
 	group.indexField = 0
 	while group.indexField < array.size do
 		local entity = array.items[group.indexField + 1]
@@ -131,7 +138,8 @@ function Flight.update(group: any)
 		local way = looks[type_]
 		if way == nil then
 			way = look(type_)
-			looks[type_], idles[type_] = way, fliesOnly(type_)
+			looks[type_], idles[type_] = way, idle(type_)
+			quiets[type_] = idles[type_] and type_.update == bulletTypeClass().update
 		end
 		if way == USUAL or entity.stickyTarget ~= nil or entity.update ~= usual then
 			entity:update()
@@ -157,7 +165,7 @@ function Flight.update(group: any)
 		if type_.accel ~= 0 then
 			entity.vel:setLength(f32(entity.vel:len() + f32(type_.accel * delta)))
 		end
-		if not idles[type_] then
+		if not quiets[type_] then
 			type_:update(entity)
 		end
 		if way ~= NOTHING then
@@ -187,8 +195,7 @@ function Flight.update(group: any)
 		end
 		group.indexField += 1
 	end
-	table.clear(idles)
-	table.clear(looks)
+	forget()
 end
 
 return Flight

@@ -385,7 +385,7 @@ end
 -- Without it, as upstream has it, checkCollide leaves the box of the first one it asked, and only what overlaps that is asked after it.
 function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any, long: boolean?)
 	whole = long == true
-	UnitSquares.begin()
+	UnitSquares.begin(vars().state.teams.present)
 	groupa:each(self.hitCons)
 	UnitSquares.finish()
 	whole = false
@@ -399,16 +399,7 @@ function updateCollision(self: EntityCollisions, solid: any)
 		-- the box below, or a little more
 		local x, y, lastX, lastY, size = solid.x, solid.y, solid.lastX, solid.lastY, solid.hitSize + 2
 		local left, bottom = math.min(x, lastX) - size / 2, math.min(y, lastY) - size / 2
-		if
-			UnitSquares.empty(
-				vars().state.teams.present,
-				left,
-				bottom,
-				math.abs(x - lastX) + size,
-				math.abs(y - lastY) + size,
-				solid.team.id
-			)
-		then
+		if UnitSquares.empty(left, bottom, math.abs(x - lastX) + size, math.abs(y - lastY) + size, solid.team.id) then
 			-- what overlapsTile reads, as Java leaves it
 			r1.width = solid.hitSize
 			return

@@ -34,11 +34,14 @@ local ys: { number } = {}
 local sizes: { number } = {}
 local count = 0
 
+-- Teams.present, for as long as a pass lasts.
+local present: any = nil
 -- Whether all are where they were put in, whether one may have moved since, and whether nobody can say.
 local filled, moved, unknown = false, false, false
 
-local function fill(present: any): boolean
+local function fill(): boolean
 	table.clear(lasts)
+	table.clear(units)
 	boxes, count = 0, 0
 	for _, data in present.items do
 		local tree, members = data.unitTree, data.units
@@ -77,8 +80,7 @@ end
 
 -- Whether every unit is where it was put in.
 local function still(): boolean
-	for i = 1, count do
-		local unit = units[i]
+	for i, unit in units do
 		if unit.x ~= xs[i] or unit.y ~= ys[i] or unit.hitSize ~= sizes[i] then
 			return false
 		end
@@ -86,8 +88,9 @@ local function still(): boolean
 	return true
 end
 
--- A pass begins.
-function UnitSquares.begin()
+-- A pass begins, over bullets of a world with these teams (Teams.present).
+function UnitSquares.begin(teamsPresent: any)
+	present = teamsPresent
 	filled, moved, unknown = false, false, false
 end
 
@@ -100,18 +103,17 @@ end
 function UnitSquares.finish()
 	filled, moved, unknown = false, false, true
 	table.clear(units)
-	count = 0
+	present, count = nil, 0
 end
 
 -- Whether no unit of a team other than this one has a box that overlaps a rectangle. False if nobody can say.
--- `present` is Teams.present.
-function UnitSquares.empty(present: any, x: number, y: number, width: number, height: number, team: number): boolean
+function UnitSquares.empty(x: number, y: number, width: number, height: number, team: number): boolean
 	if not filled or moved then
 		if unknown then
 			return false
 		end
 		if not filled or not still() then
-			filled = fill(present)
+			filled = fill()
 			if not filled then
 				unknown = true
 				return false
