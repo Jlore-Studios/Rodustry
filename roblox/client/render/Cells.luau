@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The images of sheets (src/view/Bursts), from their pixels. A client has 80 MB for all the images it can edit, so none stays one of those:
--- Roblox makes content of it that can't be edited, which is free. Until then there is no sheet, and where it can't be, never.
+-- The images of sheets (src/view/Bursts, src/view/Strides), from their pixels, and the pixels of sprites for
+-- them. A client has 80 MB for all the images it can edit, so none stays one of those: Roblox makes content of it that can't be edited, which is free. Until then there is no sheet, and where it can't be, never.
 local AssetService = game:GetService("AssetService")
 
 local Cells = {}
@@ -33,6 +33,20 @@ function Cells.make(width: number, height: number, pixels: buffer, ready: (objec
 			ready({ Size = size, content = content } :: Object)
 		end
 	end)
+end
+
+-- What gives the pixels of a region (Strides.Read), by what reads sprites.
+function Cells.reader(sources: any): (region: any, ready: (pixels: any?) -> ()) -> ()
+	return function(region: any, ready: (pixels: any?) -> ())
+		sources:ask(region.texture.name, region.u, region.v, region.u2, region.v2, function(image: EditableImage?)
+			if image == nil then
+				ready(nil)
+				return
+			end
+			local size = image.Size
+			ready({ data = image:ReadPixelsBuffer(Vector2.zero, size), width = size.X, height = size.Y })
+		end)
+	end
 end
 
 return Cells
