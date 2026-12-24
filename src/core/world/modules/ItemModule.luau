@@ -329,8 +329,6 @@ function ItemModule.get(self: ItemModule, item: any): number
 	return self.items[id + 1]
 end
 
--- add(Iterable), add(ItemSeq), add(ItemModule) and add(item, amount): one method told apart by its arguments. An
--- ItemSeq answers pairs of item and amount; anything else with each iterates stacks.
 -- What take gives after that many takes and as many adds of what they gave, without a look at it: its rotation goes on
 -- as theirs would (Idle.luau).
 function ItemModule.turn(self: ItemModule, times: number)
@@ -362,6 +360,8 @@ function ItemModule.next(self: ItemModule): any?
 	return nil
 end
 
+-- add(Iterable), add(ItemSeq), add(ItemModule) and add(item, amount): one method told apart by its arguments. An
+-- ItemSeq answers pairs of item and amount; anything else with each iterates stacks.
 function ItemModule.add(self: ItemModule, stacks: any, amount: number?)
 	if amount ~= nil then
 		self:addAt(stacks.id, amount)

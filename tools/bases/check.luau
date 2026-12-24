@@ -113,7 +113,7 @@ return function(load: (path: string) -> any): Checked
 		then
 			wrong(name, "", "took from the random source")
 		end
-		if idle.untils[place] == 0 then
+		if idle.untils[place] <= 0 then
 			wrong(name, "", "changed something that it watches")
 			return
 		end

@@ -667,7 +667,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	end
 	-- one that rests, rests on at the scale that it has
 	if intensity > entity.timeScale then
-		Idle.wake(entity)
+		Idle.nudge(entity)
 	else
 		Idle.boosted(entity)
 	end
