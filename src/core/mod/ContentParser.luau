@@ -360,6 +360,20 @@ put(Class.forName("arc.math.geom.Vec3"), function(_self, _type, data)
 	end
 	return Vec3.new(data:getFloat("x", 0), data:getFloat("y", 0), data:getFloat("z", 0))
 end)
+-- Without a client upstream passes over the sound or the track that data names. If the host says which the map brings (bringsAudio), a
+-- name that nobody has is told of here as on a client. Rodustry's own: src/api/Packs.
+local function passedOver(self: any, what: string, statics_: any, data: JsonData)
+	local brings: ((name: string) -> boolean)?, name = self.bringsAudio, data:asString()
+	if brings == nil or name == nil or self:fieldOpt(statics_, data) ~= nil then
+		return
+	end
+	for _, extension in { ".ogg", ".mp3", "" } do
+		if brings(name .. extension) then
+			return
+		end
+	end
+	self:warn(`{what} not found: {name}`)
+end
 -- The field of Sounds or Musics that data names, or else the asset it does, or nil.
 local function audioAsset(self: any, statics_: any, type: any, data: JsonData): any
 	local field = self:fieldOpt(statics_, data)
@@ -378,6 +392,7 @@ put(SOUND, function(self, type, data)
 	end
 
 	if Vars.headless then
+		passedOver(self, "Sound", class("gen.Sounds"), data)
 		return Sounds.none --no reason to fetch on a server
 	end
 
@@ -390,6 +405,7 @@ put(SOUND, function(self, type, data)
 end)
 put(MUSIC, function(self, _type, data)
 	if Vars.headless then
+		passedOver(self, "Music", class("gen.Musics"), data)
 		return Music.new() --no reason to fetch on a server
 	end
 

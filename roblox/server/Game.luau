@@ -42,6 +42,7 @@ local Units = require(core:WaitForChild("entities"):WaitForChild("Units")) :: an
 local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
+local Packs = require("./Packs")
 local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local Remotes = require(shared:WaitForChild("Remotes")) :: any
 local Texts = require("./Texts")
@@ -171,7 +172,9 @@ export type Game = typeof(setmetatable(
 		given: Given?,
 		coming: Given?,
 		-- While `rounds` is asked for the next: its answer, once it is there.
-		asked: { done: boolean, given: Given? }?,
+		asked: { done: boolean, given: Given?, why: string? }?,
+		-- Why the last world that was to begin couldn't, and the one before it is played again.
+		refused: string?,
 		-- Whether the world failed, and only waits for the next one.
 		broken: boolean,
 		-- The thread of the piece of work that may rest: a world that is made, a step, or what a player does, for any of these
@@ -231,6 +234,7 @@ function Game.new(options: Options): Game
 		given = nil :: Given?,
 		coming = options.first :: Given?,
 		asked = nil :: any,
+		refused = nil :: string?,
 		broken = false,
 		loading = nil :: thread?,
 		making = false,
@@ -418,7 +422,13 @@ local SAVE = { save = true, seed = true, planets = true }
 -- The world of a round. Errors, saying what is wrong, if there can be none.
 function Game.make(options: Made): any
 	if type(options) ~= "table" or options.save == nil then
-		return Api.createWorld(options)
+		local world = Api.createWorld(options)
+		local ok, problem = (pcall :: any)(Packs.checkWorld, world:packs())
+		if not ok then
+			world:close()
+			error(problem, 0)
+		end
+		return world
 	end
 	for name in options do
 		if not SAVE[name] then
@@ -445,13 +455,15 @@ local function ready(self: Game): boolean
 			asked.done = true
 			-- What it was before, if it has no answer.
 			asked.given = if ok then { options = options, name = name, world = nil } else self.given
+			-- Its first line. The others are where it was.
+			asked.why = if ok then nil else `rounds failed: {string.match(tostring(options), "^[^\n]*")}`
 		end, self.round + 1)
 	end
 	local asked = self.asked :: any
 	if not asked.done then
 		return false
 	end
-	self.asked, self.coming = nil, asked.given
+	self.asked, self.coming, self.refused = nil, asked.given, asked.why
 	return true
 end
 
@@ -662,6 +674,7 @@ function Game.begin(self: Game)
 			if campaign ~= nil then
 				campaign:back()
 			end
+			self.refused = tostring(made)
 			warn(`Rodustry: round {self.round} can't be what the place says, and is as the last one was: {made}`)
 			given, made = last, Game.make(last.options)
 		end
@@ -1232,14 +1245,19 @@ function Game.next(self: Game, options: Made?, name: string?): (boolean, string?
 	end
 	self.failures = 0
 	self.left = 0
+	self.refused = nil
 	self:begin()
 	self:settle()
 	if self.fault ~= nil then
 		error(self.fault, 0)
 	end
+	-- Before the place hears of it, and may have another one begin.
+	local refused = self.refused
 	deliver(self)
-	if given ~= nil and self.given ~= given then
-		return false, "this world can't be: the server's log says why"
+	if refused ~= nil then
+		return false, refused
+	elseif given ~= nil and self.given ~= given then
+		return false, "another world has begun by now"
 	end
 	return true
 end
