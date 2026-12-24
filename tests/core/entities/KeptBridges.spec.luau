@@ -118,7 +118,7 @@ local function play(name: string, keeps: boolean, ends: string?): { string }
 			elseif tick == 220 then
 				-- two that lead to each other
 				link(16, 10, 13, 10)
-			elseif tick == 230 then
+			elseif tick == 230 or tick == 320 then
 				at(13, 10):configured(nil, -1)
 			elseif tick == 250 then
 				at(16, 10):configured(nil, -1)
@@ -130,8 +130,6 @@ local function play(name: string, keeps: boolean, ends: string?): { string }
 				block = Vars.content:block(name)
 			elseif tick == 310 then
 				receive(at(16, 10), alone)
-			elseif tick == 320 then
-				at(13, 10):configured(nil, -1)
 			elseif tick == 330 then
 				-- a server tells of a link before the bridge itself could
 				link(13, 10, 16, 10)
