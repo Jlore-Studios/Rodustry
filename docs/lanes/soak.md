@@ -9,6 +9,7 @@ and forgets, clients whose world is no longer the server's, memory and ticks tha
 lune run tools/soak mode=hexPvp players=3 minutes=20 length=4 as=server seed=5
 lune run tools/soak mode=sandbox players=1 minutes=2 every=1 length=4 plots=40 zoo=1 watch=1    # a minute: many kinds, each rest checked
 lune run tools/soak mode=campaign players=1 minutes=4 every=1 restart=1 plots=40 length=4       # one server after another
+lune run tools/soak/lacks 2                           # each kind of block without the second thing it needs, and with it again
 MENU=1 sh tools/soak/hands.sh 21 3                    # the whole client with random hands, for three minutes of the clock
 ```
 
@@ -29,6 +30,8 @@ MENU=1 sh tools/soak/hands.sh 21 3                    # the whole client with ra
   and accelerators do, rules, names, icons, a sector given up, the map, a wave. If there is no launch pad, the server puts one down.
 - `plots` has the server put down buildings of every kind with sources among them, `zoo` brings units of every kind, and `watch` holds each
   update that a resting building is spared to `catchUp` all the time, on the server and the clients. `uneven` gives the clients frames of any length.
+- `lacks.luau` is no soak: it feeds each kind of block that consumes something, has it go without one of those things, loads it from a save and feeds it
+  again, once with buildings that rest and once without, and prints which end up otherwise.
 - `hands.sh` plays the whole client of the demo place (`tools/play`, which says what it needs): it clicks, drags, types and presses keys at
   random in every dialog and menu. Odd seeds stay in games of their own and the editor, even ones join the server.
 - `tests/roblox/Soak.spec.luau` is two minutes of it, in the tests.
@@ -62,6 +65,9 @@ What isn't in it: how the screen looks, the sounds, and how Roblox itself carrie
 7. A crafter with two liquids that rests on a client, as a full cryofluid mixer, took on the wrong one for its current liquid with each block
    snapshot, and kept it: water, where the server and Java have cryofluid. The bytes don't say which it is, so the snapshot counted as nothing new.
    `tests/core/entities/IdleSync.spec.luau`.
+8. A titan with a shot loaded and no hydrogen, as after a load, rested and never heard of the hydrogen that came: it stood still with an enemy in its
+   range, and the enemy's `RtsAI` took it for harmless. A turret that doesn't reload didn't watch its liquids if one of them cools it, but a titan
+   shoots with the other. `tests/core/world/blocks/defense/turrets/TitanRest.spec.luau`. The soak met it in `stronghold`.
 
 ## Looked at and found right
 
@@ -97,6 +103,9 @@ Ours does here what Java's game does, so leave it:
   carry as payload, rules and the wave, in sandbox, survival, Hex PvP, Tower Defense and campaigns on both planets, with buildings of every kind. All the same.
 - **Buildings that rest**: 5.9 million updates that were spared, of 86 kinds, on servers and clients, as players built, set and took apart what is around
   them, with 1, 2 and 4 ticks in an update and frames of uneven length. Each would have done what is made up for it.
+- **Each kind of block that consumes something, without its first, second or third consumer**, switched off, and full of what it makes, with a save
+  between or none, and an enemy at last (`tools/soak/lacks.luau`, 138 kinds): but for the titan, all do at rest what they do awake.
+- A mass driver has other items on a client while it shoots: each side shoots by itself, and a snapshot puts it right.
 - "Error reading entity snapshot" as a player leaves: the snapshot came in the frame in which they did, and is read in the menu. `ArcNetProvider` posts packets in
   the same way, and so has the same window. It is one line in the console.
 - `unitBuildSpeedMultiplier` of a team differs in Erekir's sectors: a world processor sets it on each side by its own clock.
