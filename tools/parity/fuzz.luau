@@ -828,6 +828,21 @@ local RULES: { [string]: { any } } = {
 	disableWorldProcessors = { true },
 	itemDepositCooldown = { 0, 2 },
 	placeRangeCheck = { true },
+	-- in space, under water, on land without spores and oxygen, and in what every one of them is
+	env = { 2, 4, 1, 255 },
+	editor = { true },
+	pvp = { true },
+	unitDamageMultiplier = { 0.4, 2 },
+	unitHealthMultiplier = { 0.5, 3 },
+	dragMultiplier = { 0.3 },
+	possessionAllowed = { false },
+	allowLogicData = { true },
+	weather = {
+		{ { weather = "rain", always = true } },
+		{ { weather = "sandstorm", always = true } },
+		{ { weather = "sporestorm", always = true } },
+		{ { weather = "suspend-particles", always = true } },
+	},
 }
 
 local function commandable(block: any): boolean
@@ -1400,6 +1415,13 @@ local function make(themeName: string, seed: number, times: number): Object
 		if chance(0.12) then
 			scenario.rules[rule] = pick(values)
 		end
+	end
+	if chance(0.08) then
+		-- what is outside of this is switched off, or only out of reach
+		scenario.rules.limitMapArea = true
+		scenario.rules.limitX, scenario.rules.limitY = math.random(0, 9), math.random(0, 9)
+		scenario.rules.limitWidth, scenario.rules.limitHeight = math.random(9, size - 9), math.random(9, size - 9)
+		scenario.rules.disableOutsideArea = chance(0.7)
 	end
 	if theme.lots then
 		-- where the blocks of every planet can be built
