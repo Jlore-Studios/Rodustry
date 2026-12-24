@@ -20,6 +20,8 @@ local LOOP = 18
 -- How long a way stands before it is timed, and is timed, in seconds. And how long the scene is empty after it.
 local SETTLE, SECONDS, AFTER = 1.5, 3, 0.4
 local EVERY = 4
+-- By how much the empty scenes of a run may differ, in ms, before its text says so.
+local DRIFT = 1
 
 export type Way = {
 	name: string,
@@ -99,8 +101,9 @@ local function time(step: ((frame: number) -> ...any)?, loop: number, seconds: n
 			skip -= 1
 		elseif last ~= nil then
 			table.insert(frames, (start - last) * 1000)
-			sums.cpu += stat("RenderCPUFrameTime")
-			sums.gpu += stat("RenderGPUFrameTime")
+			-- Roblox has these in seconds.
+			sums.cpu += stat("RenderCPUFrameTime") * 1000
+			sums.gpu += stat("RenderGPUFrameTime") * 1000
 			sums.draws += stat("SceneDrawcallCount")
 			sums.guiDraws += stat("UI3DDrawcallCount")
 		end
@@ -250,6 +253,17 @@ function Meter.run(name: string, ways: { Way }, options: Options?): { rows: { Ro
 		row.more = row.frame - (rows[before].frame * (1 - share) + rows[after].frame * share)
 	end
 	local text = Meter.text(name, rows)
+	local least, most = math.huge, 0
+	for _, at in empties do
+		least, most = math.min(least, rows[at].frame), math.max(most, rows[at].frame)
+	end
+	if most - least > DRIFT then
+		text ..= string.format(
+			"\n\nThe empty scene took from %.1f to %.1f ms: something else kept the computer busy, so the rows are no better than that. Run it again.",
+			least,
+			most
+		)
+	end
 	print(text)
 	return { rows = rows, text = text }
 end
