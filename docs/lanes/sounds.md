@@ -11,8 +11,8 @@ See [LANES.md](../LANES.md). The music and the sounds, as far as their terms all
    - `lune run tools/sounds pack` makes `build/sounds/pack`, with a page to listen to. With a key and `user <id>` or `group <id>` it uploads,
      and writes `build/RodustrySounds.luau`, a line for each sound: name, asset, second it begins at, length, whose.
    - The effects go into one file for each folder of theirs, so that a changed sound costs one upload. 0.5 s are between two. One that
-     goes round has itself around it in place of silence. Which those are, the samples say: a sound that ends is at 0 by then (all 90
-     of the effects lane's that end are, and its 11 loops are at 900 and more of 32767).
+     goes round has itself around it in place of silence. Which those are, `tools/sounds/made/Sounds.luau` says. (Until slice 4 the
+     last samples said it, and of 204 sounds took one loop, `wind2`, for one that ends.)
    - `SoundPack` calls a part of a file `<asset> <from> <to>`, and `Speakers` makes it the Sound's `PlaybackRegion` and `LoopRegion`.
    - `Sound`, not `AudioPlayer`: Speakers already used it, and its page describes the regions the same way.
 3. `lane/sounds-03-credits`: `SoundPack.credits`, which the About screen shows under the rest (`Notices.heard`). Without a pack it says nothing.
@@ -57,6 +57,8 @@ counted 25 at most in Studio, in a battle of 120 units, so 48 is enough today. M
 - Buildings that rest are as loud as ones that don't: what `ambientVolume` and `shouldAmbientSound` read is held to upstream's by
   `tools/bases --check`, and a turret doesn't rest while its loop sounds. Those far from the view (`FarBuildings`) have none that
   play a loop by themselves: theirs are the ambient ones, which `SoundControl` asks for.
+- With all 204 effects of the effects lane the pack is 24 files. `loops.wav` is the largest, 19.0 of the 20 MB that Roblox takes; what
+  is more goes into a second one.
 - In Studio (the coordinator, with the pack as local files): each sound stays within its part of the file, checked in every frame for
   40 s, the console is clean, and the sounds take 4.5 MB in that battle.
 
