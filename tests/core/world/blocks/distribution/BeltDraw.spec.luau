@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a conveyor draws is what Conveyor.java's draw() does, written out here step by step with a float for each of Java's: the same
 -- sprites, on the same layers and in the same places, to the bit. Ours has the angle's sums ready by rotation, adds in vectors, and hands
--- an item's layer and sprite over in one call.
+-- an item's layer and sprite over in one call. The layer it leaves is Java's too.
 local Api = require("../../../../../src/api")
 local assert = require("../../../../assert")
 local Conveyor = require("../../../../../src/core/world/blocks/distribution/Conveyor")
@@ -85,6 +85,8 @@ local function frame(list: any, draw: () -> ()): { string }
 	Draw.reset()
 	list:setSort(true)
 	draw()
+	-- on the layer that it leaves
+	Draw.rect(Core.atlas:find("plain"), 0, 0)
 	list:setSort(false)
 	list:finish()
 	return read(list)
