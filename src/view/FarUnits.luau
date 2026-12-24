@@ -205,6 +205,7 @@ function FarUnits.update(waits: boolean?)
 		return false
 	end)
 	Time.delta = delta
+	UnitSteps.finish()
 end
 
 return FarUnits

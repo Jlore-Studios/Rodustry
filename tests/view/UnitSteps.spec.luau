@@ -2,6 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- A client's short update of a unit (src/view/UnitSteps), held to upstream's: every kind of unit that has one, told the same by a
 -- server, is the same after each frame, field by field, to the bit, and chance fell the same way.
+local Api = require("../../src/api")
 local ArmorPlateAbility: any = require("../../src/core/entities/abilities/ArmorPlateAbility")
 local Core: any = require("../../src/core/arc/Core")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
@@ -20,6 +21,7 @@ local UnitSteps = require("../../src/view/UnitSteps")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local busyworld = require("../roblox/busyworld")
+local heap = require("../../tools/memory/heap")
 local keep = require("../keep")
 
 local f32 = Num.f32
@@ -397,6 +399,58 @@ local tests = {
 			few += if count < 20 then 1 else 0
 		end
 		assert.truthy(few > 30, `{few} kinds waited`)
+	end,
+
+	["nothing holds a world that was left, while no unit is updated in another"] = function()
+		local core = { block = "core-shard", x = 30, y = 30, team = "sharded" }
+		local base = {
+			core,
+			{ block = "duo", x = 5, y = 5, team = "sharded" },
+			{ block = "vault", x = 9, y = 5, team = "sharded" },
+		}
+		local probe: { [any]: string } = setmetatable({}, { __mode = "k" }) :: any
+		local function open(blocks: { any }): any
+			return Api.createWorld({ map = { width = 40, height = 40, blocks = blocks }, mode = "sandbox", seed = 1 })
+		end
+		keep({ Core, Vars }, {
+			leave = function()
+				local game = open(base)
+				Core.camera = {
+					bounds = function(_: any, rect: any)
+						rect:set(0, 0, 320, 320)
+					end,
+				} :: any
+				for _, name in { "dagger", "atrax", "flare" } do
+					Vars.content:unit(name):spawn(Team.crux, 80, 80)
+				end
+				game:step(1)
+				local net = Vars.net
+				local clientOf = rawget(net, "client")
+				function net.client(): boolean
+					return true
+				end
+				local steps, step = 0, UnitSteps.step
+				function UnitSteps.step(unit: any, kind: any)
+					steps += 1
+					step(unit, kind)
+				end
+				FarUnits.update(false)
+				UnitSteps.step, net.client = step, clientOf
+				assert.equal(steps, 3)
+				-- They lead to every building.
+				probe[Vars.world.tiles] = "tiles"
+				game:close()
+			end,
+		}).leave()
+		-- One in which none is.
+		local empty = open({ core })
+		heap.collect()
+		local left = {}
+		for _, name in probe do
+			table.insert(left, name)
+		end
+		empty:close()
+		assert.equal(left, {})
 	end,
 
 	["what is known of a type isn't kept for another world"] = function()

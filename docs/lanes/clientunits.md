@@ -27,8 +27,10 @@ there is by both, told the same, and compares every number, answer, status, leg,
 and that chance fell the same way. What isn't kept up is in the module's header (`drag`, `targetRotation` of a weapon at rest).
 A change to an upstream component's update that this spec doesn't see fails there: change the short way with it.
 
-What is kept from frame to frame is `kinds`, what is known of a unit's type. It goes with the world (`UnitSteps.begin` compares
-`world.tiles`), and whether a type can live in an environment goes with the environment. Both have a test that fails without.
+What is kept from frame to frame is `kinds`, what is known of a unit's type. It goes with the world, and whether a type can live in an
+environment goes with the environment. **Nothing here holds a world**: its tiles lead to every building, so `UnitSteps.finish` lets go of them
+after each frame, and only a weak reference says whether the next frame is in the same world. Else whoever leaves one would have all of it in memory
+until units are updated in the next. Each of these has a test that fails without it.
 
 ## Measuring
 

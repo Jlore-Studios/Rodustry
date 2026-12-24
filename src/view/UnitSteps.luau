@@ -104,8 +104,11 @@ export type Kind = {
 	rests: { boolean },
 }
 
-local kinds: { [any]: Kind } = {}
--- What a step takes from the world, the same for all units of a frame: its tiles and where a unit on foot may be, and its environment.
+local kinds: { [any]: Kind } = setmetatable({}, { __mode = "k" }) :: any
+-- The tiles of the world that they are of, which this doesn't hold: a world that is left has to go before the next one comes.
+local world: { tiles: any } = setmetatable({}, { __mode = "v" }) :: any
+-- What a step takes from the world, the same for all units of a frame: its tiles, let go of by finish(), where a unit on foot may be, and
+-- its environment.
 local tiles: any = nil
 local right, top, env = 0, 0, 0
 -- Blocks.air, and when it is, in ms.
@@ -161,9 +164,10 @@ end
 -- Before a frame's units: what is the same for all.
 function UnitSteps.begin()
 	local state, map = Vars.state, Vars.world
-	if tiles ~= map.tiles then
+	tiles = map.tiles
+	if world.tiles ~= tiles then
 		-- Another world may have other content.
-		tiles = map.tiles
+		world.tiles = tiles
 		table.clear(kinds)
 	end
 	right, top = map:unitWidth() - TILE, map:unitHeight() - TILE
@@ -171,6 +175,11 @@ function UnitSteps.begin()
 	env, confined = state.rules.env, state.rules.limitMapArea
 	sound = if Vars.control ~= nil then Vars.control.sound else nil
 	captured = state:isCampaign() and state:getSector():isCaptured()
+end
+
+-- After them: nothing of the world, whose tiles lead to all of it, stays here.
+function UnitSteps.finish()
+	tiles, sound = nil, nil
 end
 
 -- What is known of a unit's type, or nil if it has to have upstream's update: a player's, or one that falls, builds or mines.
