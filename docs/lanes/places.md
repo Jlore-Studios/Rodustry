@@ -73,6 +73,11 @@ most of that, and this one adds to it.
    - The specs take a table by its head (`Option`, `Function`, `Field`), for a section can have several. The fields of who watches are held to the
      code too, in both halves of the page, and the functions by messages.
    - `watch` and `tell` had the checks of `letOut` and `say` already. `Builder.spec` holds them now.
+9. `lane/places-09-events`: the page once more by hand, with the events of lane social in it.
+   - It said that only `wave`, `joined`, `left` and `chat` come in Hex PvP and Tower Defense besides the modes' own. `blocksBuilt`, `unitBuilt` and
+     `watches` do too. The names taken in a PlayerGui were two of six.
+   - `Page.spec` and `Places.spec` hold every event to the code, with its fields, and the options of `createWorld` and `join`, a campaign's server
+     and the questions of the messages. `Builder.spec` builds in three modes, by functions and by messages.
 
 ## Decisions
 
@@ -114,6 +119,8 @@ most of that, and this one adds to it.
 - Bytes that are no schematic, ones that inflate to megabytes, too many changes, ids that would be paths.
 - By the page, for each mode, both ways: rounds one after the other, `left`, `nextRound` with and without a save, `letOut`, `say`, looks, who only watches, `stop`.
   A save of a game that is already over shows its end for 12 seconds, and then the next round comes.
+- The page's project, with a script and by messages, built by Rojo with nothing but this repository beside it. The numbers of the page (how often,
+  how many, how long) against the server's constants.
 - In a content pack: a color of any letters is some color, and a block without a `type` is a plain one, as in upstream (`Color.valueOf`). A wrong
   type of a value, an unknown item or class, JSON that isn't, and a sprite with `left` were refused with the pack and the part already.
 
