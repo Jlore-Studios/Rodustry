@@ -66,8 +66,6 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	self.scales = {}
 	self.turn = 0
 	self.given = {}
-	-- By a consumer's place: its power module, or false.
-	self.powers = {}
 	-- How many places those lists have: from the first on, so that they are arrays.
 	self.places = 0
 	self.batteries = Seq.new(false, 16)
@@ -189,14 +187,14 @@ end
 
 -- The consumers have other places now.
 local function forgetAll(self: PowerGraph)
-	self.needs, self.asks, self.scales, self.given, self.powers = {}, {}, {}, {}, {}
+	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
 	self.places = 0
 end
 
 -- The lists that go by place get those of the consumers that were added.
 local function makePlaces(self: PowerGraph, size: number)
 	for i = self.places + 1, size do
-		self.needs[i], self.asks[i], self.scales[i], self.given[i], self.powers[i] = false, false, 1, false, false
+		self.needs[i], self.asks[i], self.scales[i], self.given[i] = false, false, 1, false
 	end
 	self.places = size
 	for i = #wants + 1, size do
@@ -355,7 +353,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 		elseif Mathf.zero(needed) then 1
 		else Num.min(1, f32(produced / needed))
 	local items = self.consumers.items
-	local given, needs, powers = self.given, self.needs, self.powers
+	local given, needs = self.given, self.needs
 	local fresh = wantsOf == self
 	for i = 1, self.consumers.size do
 		-- It rests, and has what it would get.
@@ -363,11 +361,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 			continue
 		end
 		if fresh and not needs[i] and wants[i] then
-			local power = powers[i]
-			if not power then
-				power = items[i].power
-				powers[i] = power
-			end
+			local power = items[i].power
 			if power.status ~= coverage then
 				given[i] = false
 				power:setStatus(coverage)
