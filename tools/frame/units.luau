@@ -1,0 +1,259 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What the units, bullets and effects of a fight cost a client in a server's game, by part, interpreted: this checkout and another one, in
+-- one process, frame by frame in turn. Half a minute.
+--
+--   lune run tools/frame/units [build/before] [--shoot 1] [--frames 240] [--length 2] [--swap 1] [--rows 40]
+--
+-- 120 units like those of tools/play/fight.txt walk by a base, 55 of them in view, and are told where they are every 12 ticks, as a server
+-- tells them. With `--shoot 1` they shoot, and so does the base. `length` is a frame's, in ticks: 2 are 30 frames a second. Without another
+-- checkout, `--rows` prints what each function takes. A client's whole frame is tools/frame/pair.sh's to compare.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local Profiler = require("../../bench/Profiler")
+local loader = require("../../bench/loader")
+local stats = require("../../bench/stats")
+
+local folder: string? = nil
+local options: { [string]: number } = { shoot = 0, frames = 240, length = 2, swap = 0, rows = 0 }
+do
+	local i = 1
+	while i <= #process.args do
+		local name = string.match(process.args[i], "^%-%-(%l+)$")
+		if name == nil then
+			folder = process.args[i]
+		else
+			i += 1
+			assert(options[name], `no option --{name}`)
+			options[name] = assert(tonumber(process.args[i]), `--{name} takes a number`)
+		end
+		i += 1
+	end
+end
+
+local KINDS = { "dagger", "nova", "mace", "dagger", "atrax", "dagger", "fortress", "nova" }
+local PARTS = { "physics", "async", "teams", "units", "effects", "bullets" }
+local COUNT, SNAPSHOT = 120, 12
+
+type Side = { name: string, times: { [string]: { number } }, frame: (timed: boolean) -> (), seen: () -> string }
+
+local pulse: () -> number = loader.new("none")("bench/pulse")
+
+local function side(name: string, at: string, profiler: Profiler.Profiler?): Side
+	local load = loader.new("none", function(file: string, module: any)
+		if profiler ~= nil and string.sub(file, 1, 4) == "src/" then
+			profiler:watch(file, module)
+		end
+	end)
+	local function own(path: string): any
+		return load(at .. path)
+	end
+	local busyworld = own("tests/roblox/busyworld")
+	local Groups, Time, Vars = own("src/core/gen/Groups"), own("src/core/arc/util/Time"), own("src/core/Vars")
+	local EntityIO, FarUnits = own("src/core/entities/EntityIO"), own("src/view/FarUnits")
+	local Physics = own("src/core/async/PhysicsProcess")
+	local Turrets = own("src/view/Turrets")
+	local crux = own("src/core/game/Team").crux
+	busyworld.new(0, 911, 416)
+	own("src/api").settleClasses()
+	busyworld.look(620, 330, 3)
+	local physics = Physics.new()
+	local units: { any } = {}
+	for i = 1, COUNT do
+		local x, y = 500 + i % 40 * 5 + i // 41 * 40, 120 + i * 3
+		local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(crux, x, y)
+		unit:updateLastPosition()
+		unit.health = 1e6
+		units[i] = unit
+		physics:add(unit)
+	end
+	function Vars.net.client(): boolean
+		return true
+	end
+	local clock, frames, shoots = 60000, 0, options.shoot ~= 0
+	function EntityIO.millis(): number
+		return math.floor(clock * 1000 / 60)
+	end
+
+	-- A server's word: they walk up and down.
+	local function tell(unit: any, i: number)
+		local y = 120 + i * 3 + math.abs((frames * options.length * 0.4 + i) % 200 - 100)
+		local x = 500 + i % 40 * 5 + i // 41 * 40
+		local before = { unit.x, unit.y, unit.rotation }
+		local went = if y > unit.y then 90 else 270
+		unit.x, unit.y, unit.rotation = x, y, if shoots then 180 else went
+		local values, place = {}, 0
+		unit:writeSyncManual({
+			put = function(_: any, value: number)
+				table.insert(values, value)
+			end,
+		})
+		unit.x, unit.y, unit.rotation = before[1], before[2], before[3]
+		unit:readSyncManual({
+			get = function(): number
+				place += 1
+				return values[place]
+			end,
+		})
+		unit.vel:trns(went, 0.4)
+		if shoots then
+			unit:aim(480, y)
+			unit:controlWeapons(true, true)
+		end
+		if frames <= SNAPSHOT then
+			unit:snapSync()
+		end
+	end
+
+	local own_: { [string]: () -> () } = {
+		physics = function()
+			Groups.bullet:updatePhysics()
+			Groups.unit:updatePhysics()
+		end,
+		async = function()
+			physics:begin()
+		end,
+		teams = function()
+			if frames % 2 == 0 then
+				Vars.state.teams:updateTeamStats()
+			end
+		end,
+		units = function()
+			FarUnits.update(frames % 2 == 1)
+		end,
+		effects = function()
+			Groups.effect:update()
+			Groups.all:update()
+		end,
+		bullets = function()
+			Groups.bullet:update()
+			Groups.bullet:collide()
+		end,
+	}
+	local times: { [string]: { number } } = {}
+	for _, part in PARTS do
+		times[part] = {}
+	end
+	return {
+		name = name,
+		times = times,
+		frame = function(timed: boolean)
+			frames += 1
+			clock += options.length
+			Time.delta = options.length
+			Time.update()
+			Vars.state.updateId += 1
+			for i, unit in units do
+				if (frames * options.length + i) % SNAPSHOT < options.length then
+					tell(unit, i)
+				end
+			end
+			for _, part in PARTS do
+				if part == "bullets" and shoots then
+					Turrets.update(frames % 2 == 0)
+				end
+				local began = os.clock()
+				own_[part]()
+				if timed then
+					table.insert(times[part], (os.clock() - began) * 1000)
+				end
+			end
+		end,
+		seen = function(): string
+			local x, walked = 0, 0
+			for _, unit in units do
+				x += unit.x * 3 + unit.y
+				walked += unit.walkTime or 0
+			end
+			return `{Groups.unit:size()} units, {Groups.bullet:size()} bullets, {Groups.draw:size()} drawn, at {x}, walked {walked}`
+		end,
+	}
+end
+
+local profiler = if options.rows > 0 then Profiler.new() else nil
+local sides: { Side } = {}
+if folder ~= nil and options.swap ~= 0 then
+	table.insert(sides, side("now", ""))
+	table.insert(sides, side("before", `{folder}/`))
+elseif folder ~= nil then
+	assert(fs.isDir(`{folder}/src/core`), "units takes the folder of another checkout, inside of this one")
+	table.insert(sides, side("before", `{folder}/`))
+	table.insert(sides, side("now", ""))
+else
+	table.insert(sides, side("now", "", profiler))
+end
+for _ = 1, 60 do
+	for _, one in sides do
+		one.frame(false)
+	end
+end
+if profiler ~= nil then
+	profiler:start()
+end
+local pulses = {}
+for i = 1, options.frames do
+	for j = 1, #sides do
+		sides[(i + j) % #sides + 1].frame(true)
+	end
+	table.insert(pulses, pulse())
+end
+if profiler ~= nil then
+	profiler:stop()
+	for _, by in { "own", "total" } do
+		print(`by {by}, us a frame: own, total, calls`)
+		for _, line in profiler:top(by :: any, options.rows) do
+			local n = options.frames
+			print(
+				string.format(
+					"%8.1f %8.1f %8.1f  %s",
+					line.own / n * 1e6,
+					line.total / n * 1e6,
+					line.calls / n,
+					line.name
+				)
+			)
+		end
+	end
+end
+
+local middle = stats.percentile(pulses, 0.5)
+print(string.format("us a frame (a pulse is %.0f)   %s", middle * 1000, table.concat(PARTS, "  ")))
+local means: { [string]: { [string]: number } } = {}
+table.sort(sides, function(a: Side, _b: Side): boolean
+	return a.name == "before"
+end)
+for _, one in sides do
+	local all, line = 0, {}
+	means[one.name] = {}
+	for _, part in PARTS do
+		-- A frame that waits and one that doesn't are a pair. The tenth of the frames that took longest are the machine's.
+		local times, sorted = one.times[part], {}
+		for i = 2, #times, 2 do
+			table.insert(sorted, (times[i - 1] + times[i]) / 2)
+		end
+		table.sort(sorted)
+		local sum, count = 0, math.ceil(#sorted * 0.9)
+		for i = 1, count do
+			sum += sorted[i]
+		end
+		means[one.name][part] = sum / count
+		all += sum / count
+		table.insert(line, string.format("%7.0f", sum / count * 1000))
+	end
+	means[one.name].all = all
+	print(string.format("%-6s all %7.0f  %s", one.name, all * 1000, table.concat(line, " ")))
+	print(`       {one.seen()}`)
+end
+if means.before ~= nil then
+	local line = {}
+	for _, part in PARTS do
+		table.insert(line, string.format("%.2f", means.now[part] / means.before[part]))
+	end
+	print(
+		string.format(
+			"now takes %.3f of the time, by part %s",
+			means.now.all / means.before.all,
+			table.concat(line, " ")
+		)
+	)
+end
