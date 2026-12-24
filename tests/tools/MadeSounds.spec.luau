@@ -11,6 +11,7 @@ local Meter = require("../../tools/sounds/made/Meter")
 local SoundData = require("../../src/core/gen/SoundData")
 local Sounds = require("../../tools/sounds/made/Sounds")
 local Wav = require("../../tools/sounds/made/Wav")
+local cleared: { string } = require("../../tools/sounds/made/cleared") :: any
 local hashes: { [string]: string } = require("../../tools/sounds/made/hashes") :: any
 local lengths: { [string]: number } = require("../../tools/sounds/made/lengths") :: any
 local pending: { string } = require("../../tools/sounds/made/pending") :: any
@@ -42,8 +43,13 @@ local tests = {}
 
 function tests.everyNameHasItsSound()
 	local wrong, isPending, known = {}, {}, {}
-	for _, name in pending do
-		isPending[name] = true
+	for _, list in { pending, cleared } do
+		for _, name in list do
+			if isPending[name] then
+				table.insert(wrong, `{name}, twice`)
+			end
+			isPending[name] = true
+		end
 	end
 	for _, data in SoundData.sounds do
 		known[data.name] = true
@@ -62,7 +68,7 @@ function tests.everyNameHasItsSound()
 			table.insert(wrong, `{name}, which the game doesn't have`)
 		end
 	end
-	assert.none(wrong, "neither made nor pending, or both")
+	assert.none(wrong, "neither made nor pending nor cleared, or two of them")
 end
 
 function tests.eachIsAsLongAsItShouldBe()

@@ -95,6 +95,61 @@ local family: Family.Family = {
 				return kit:room(kit:driven(out, 1.5), 0.85, 0.45)
 			end,
 		},
+		uiChat = {
+			use = "Somebody writes in the chat",
+			volume = 1,
+			over = -1,
+			make = function(kit)
+				local out = kit:mix(
+					{ kit:shaped(kit:fm(NOTE.D5, 1, Kit.hit(0.002, 0.1)), Kit.hit(0.003, 0.2)), 0.5 },
+					{ kit:shaped(kit:fm(NOTE.A5, 1, Kit.hit(0.002, 0.1, 0.075)), Kit.hit(0.003, 0.24, 0.075)), 0.32 }
+				)
+				return kit:room(kit:low(out, 3200, 0.6), 0.2, 0.3)
+			end,
+		},
+		uiNotify = {
+			use = "The game says something at the top of the screen",
+			volume = 1,
+			over = 2,
+			make = function(kit)
+				local out = kit:silence()
+				for i, tone in { NOTE.A4, NOTE.D5, NOTE.F5 } do
+					local at = (i - 1) * 0.11
+					kit:add(out, kit:shaped(kit:fm(tone, 2, Kit.hit(0.002, 0.3, at)), Kit.hit(0.004, 0.7, at)), 0.4)
+				end
+				return kit:room(kit:low(out, 3000, 0.6), 0.5, 0.4)
+			end,
+		},
+		uiUnlock = {
+			use = "Something is researched",
+			volume = 1,
+			over = 3,
+			make = function(kit)
+				-- A lock, and a chord that opens after it.
+				local out = kit:mix(
+					{ kit:ring(kit:strike(0, 0.003), kit:body("plate", 520, 0.09, 0.7)), 0.4 },
+					{ Parts.thump(kit, 170, 88, 0.05, 0.16), 0.5 }
+				)
+				for i, tone in { NOTE.D4, NOTE.F4, NOTE.A4, NOTE.D5 } do
+					local at = 0.09 + (i - 1) * 0.055
+					kit:add(out, kit:shaped(kit:fm(tone, 2, Kit.hit(0.003, 0.5, at)), Kit.hit(0.006, 1, at)), 0.28)
+				end
+				return kit:room(kit:low(out, 3200, 0.6), 0.6, 0.4)
+			end,
+		},
+		uiFavorite = {
+			use = "A block is made a favourite, for which the port plays it an octave higher, or no longer is one: a fifth lower",
+			volume = 0.5,
+			over = 0,
+			seconds = 0.6,
+			make = function(kit)
+				local out = kit:mix(
+					{ kit:shaped(kit:fm(NOTE.A4, 3, Kit.hit(0.001, 0.12)), Kit.hit(0.002, 0.3)), 0.5 },
+					{ kit:shaped(kit:tone(NOTE.A5), Kit.hit(0.002, 0.18)), 0.2 }
+				)
+				return kit:room(kit:low(out, 3000, 0.6), 0.3, 0.35)
+			end,
+		},
 	},
 }
 

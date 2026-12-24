@@ -27,6 +27,8 @@ local FAMILIES: { { file: string, family: Family.Family } } = {
 	{ file = "electricity", family = require("./families/electricity") },
 	{ file = "explosions", family = require("./families/explosions") },
 	{ file = "blocks", family = require("./families/blocks") },
+	{ file = "movers", family = require("./families/movers") },
+	{ file = "journeys", family = require("./families/journeys") },
 	{ file = "machines", family = require("./families/machines") },
 	{ file = "steps", family = require("./families/steps") },
 	{ file = "shields", family = require("./families/shields") },
