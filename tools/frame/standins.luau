@@ -9,6 +9,8 @@
 local process = require("@lune/process") :: any
 local roblox: any = require("@lune/roblox")
 
+local recorder = require("./recorder")
+
 local standins = {}
 
 standins.told = {} :: { [string]: number }
@@ -47,6 +49,10 @@ standins.CFrame = {
 		return frame(at.X, at.Y, at.Z)
 	end,
 }
+
+if recorder.path ~= nil then
+	standins.CFrame = recorder.CFrame
+end
 
 -- As in Roblox, a Vector3 is a value of the language's own, whose x is X too.
 standins.Vector3 = {
@@ -140,6 +146,9 @@ function Object.__newindex(self: any, name: string, value: any)
 	local key = `{properties.ClassName}.{name}`
 	told[key] = (told[key] or 0) + 1
 	properties[name] = value
+	if recorder.path ~= nil then
+		recorder.set(self, name, value)
+	end
 end
 
 -- Every object that something still holds, for the census.
@@ -154,7 +163,7 @@ local NEVER = {
 	end,
 }
 
-local function make(class: string): any
+local function make(class: string, like: any?): any
 	tell(`new {class}`, 1)
 	local object = setmetatable({ [PROPERTIES] = defaults(class) }, Object)
 	if class == "BindableEvent" then
@@ -163,11 +172,14 @@ local function make(class: string): any
 	if objects ~= nil then
 		objects[object] = true
 	end
+	if recorder.path ~= nil then
+		recorder.new(object, class, like)
+	end
 	return object
 end
 
 function methods.Clone(self: any): any
-	local copy = make(self.ClassName)
+	local copy = make(self.ClassName, self)
 	for name, value in self[PROPERTIES] do
 		copy[PROPERTIES][name] = value
 	end
@@ -175,6 +187,9 @@ function methods.Clone(self: any): any
 end
 function methods.Destroy(self: any)
 	tell(`{self.ClassName}:Destroy`, 1)
+	if recorder.path ~= nil then
+		recorder.destroy(self)
+	end
 	if objects ~= nil then
 		self[PROPERTIES].destroyed = true
 	end
