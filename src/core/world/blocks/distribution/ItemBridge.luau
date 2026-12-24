@@ -476,7 +476,11 @@ function ItemBridgeBuild.idleFor(self: any): number
 			then Idle.steady(self)
 			else 0
 	end
-	return if self.link == -1 and Idle.blocked(self) then Idle.steady(self) else 0
+	return if self.link == -1 and self:dumpRests() then Idle.steady(self) else 0
+end
+
+function ItemBridgeBuild.dumpRests(self: any): boolean
+	return Idle.blocked(self)
 end
 
 function ItemBridgeBuild.transportRests(self: any, other: any): boolean
@@ -629,7 +633,14 @@ function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 		and (not block.noAcceptDisabled or self.enabled)
 end
 
-Idle.accepting(ItemBridgeBuild, Idle.byItems)
+-- Whether it leads somewhere, or nowhere: one whose other end is still to be built is told by nobody when it is.
+local function isSettled(self: any): boolean
+	return self.link == -1 or self.block:linkValid(self.tile, Vars.world:tile(self.link))
+end
+
+Idle.accepting(ItemBridgeBuild, function(self: any, source: any, who: any, depth: number): boolean
+	return isSettled(self) and Idle.byItems(self, source, who, depth)
+end)
 
 function ItemBridgeBuild.canDumpLiquid(self: any, to: any, _liquid: any): boolean
 	return self:checkDump(to)
@@ -643,6 +654,8 @@ function ItemBridgeBuild.acceptLiquid(self: any, source: any, liquid: any): bool
 		and (liquids:current() == liquid or liquids:get(liquids:current()) < f32(0.2))
 		and self:checkAccept(source, Vars.world:tile(self.link))
 end
+
+Idle.acceptingLiquid(ItemBridgeBuild.acceptLiquid, isSettled)
 
 function ItemBridgeBuild.checkAccept(self: any, source: any, link: any): boolean
 	if self.tile == nil or self:linked(source) then

@@ -222,6 +222,7 @@ end
 
 function MendBuild.sense(self: any, sensor: any): any
 	if sensor == LAccess.progress then
+		Idle.settled(self)
 		return Mathf.clamp(f32(self.charge / self.block.reload))
 	end
 	return Building.sense(self, sensor)

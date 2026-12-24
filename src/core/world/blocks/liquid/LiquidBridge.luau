@@ -6,6 +6,7 @@
 -- bridge, in any environment.
 local BlockGroup = require("../../meta/BlockGroup")
 local Env = require("../../meta/Env")
+local Idle = require("../../../entities/Idle")
 local ItemBridge = require("../distribution/ItemBridge")
 local Num = require("../../../java/Num")
 
@@ -46,10 +47,17 @@ function LiquidBridgeBuild.updateTransport(self: any, other: any)
 	end
 end
 
--- Its liquid flows, or not, by its neighbors'.
-function LiquidBridgeBuild.idleFor(_self: any): number
-	return 0
+function LiquidBridgeBuild.transportRests(self: any, other: any): boolean
+	return self.warmupField < 0.25 or Idle.stays(self, other, self.liquids:current())
 end
+
+function LiquidBridgeBuild.catchUpTransport() end
+
+function LiquidBridgeBuild.dumpRests(self: any): boolean
+	return Idle.still(self, self.liquids:current(), 1)
+end
+
+function LiquidBridgeBuild.catchUpDump() end
 
 function LiquidBridgeBuild.doDump(self: any)
 	self:dumpLiquid(self.liquids:current(), 1)

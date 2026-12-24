@@ -667,7 +667,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	end
 	-- one that rests, rests on at the scale that it has
 	if intensity > entity.timeScale then
-		Idle.wake(entity)
+		Idle.nudge(entity)
 	else
 		Idle.settled(entity)
 	end
@@ -1096,6 +1096,7 @@ end
 function BuildingComp.acceptLiquid(entity: any, _source: any, liquid: any): boolean
 	return entity.block.hasLiquids and entity.block:consumesLiquid(liquid)
 end
+Idle.acceptingLiquid(BuildingComp.acceptLiquid)
 
 function BuildingComp.handleLiquid(entity: any, _source: any, liquid: any, amount: number)
 	entity.liquids:add(liquid, amount)
@@ -1108,10 +1109,15 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 	local scl = if scaling == nil then 2 else scaling
 	local dir = if outputDir == nil then -1 else outputDir
 	local dump = entity.cdump
-	local proximity, block = entity.proximity, entity.block
+	local proximity, capacity = entity.proximity, entity.block.liquidCapacity
+	local liquids, slot = entity.liquids, liquid.id + 1
 
-	if entity.liquids:get(liquid) <= f32(0.0001) then
+	if liquids.liquids[slot] <= f32(0.0001) then
 		return
+	end
+	local canDump = entity.canDumpLiquid
+	if canDump == BuildingComp.canDumpLiquid then
+		canDump = nil
 	end
 
 	if not vars().net:client() and vars().state:isCampaign() and entity.team == rules().defaultTeam then
@@ -1122,7 +1128,7 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 	while i < proximity.size do
 		entity:incrementDump(proximity.size)
 
-		local other = proximity:get((i + dump) % proximity.size)
+		local other = proximity.items[(i + dump) % proximity.size + 1]
 		i += 1
 		if dir ~= -1 and (dir + entity.rotation) % 4 ~= entity:relativeTo(other) then
 			continue
@@ -1130,12 +1136,14 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 
 		other = other:getLiquidDestination(entity, liquid)
 
-		if other ~= nil and other.block.hasLiquids and entity:canDumpLiquid(other, liquid) and other.liquids ~= nil then
-			local ofract = f32(other.liquids:get(liquid) / other.block.liquidCapacity)
-			local fract = f32(entity.liquids:get(liquid) / block.liquidCapacity)
+		-- most neighbors have none, and few of the rest hold less: the questions that sort out most come first
+		local there = if other ~= nil then other.liquids else nil
+		if there ~= nil and other.block.hasLiquids then
+			local ofract = f32(there.liquids[slot] / other.block.liquidCapacity)
+			local fract = f32(liquids.liquids[slot] / capacity)
 
-			if ofract < fract then
-				entity:transferLiquid(other, f32(f32(f32(fract - ofract) * block.liquidCapacity) / scl), liquid)
+			if ofract < fract and (canDump == nil or canDump(entity, other, liquid)) then
+				entity:transferLiquid(other, f32(f32(f32(fract - ofract) * capacity) / scl), liquid)
 			end
 		end
 	end
@@ -1315,17 +1323,18 @@ function BuildingComp.dump(entity: any, todump: any?): boolean
 	local allItems = vars().content:items()
 	local itemSize = allItems.size
 	local itemArray = allItems.items
+	local counts = items.items
 
 	local i = 0
 	if todump == nil then
 		while i < proximity.size do
-			local other = proximity:get((i + dump) % proximity.size)
+			local other = proximity.items[(i + dump) % proximity.size + 1]
 
 			for ii = 1, itemSize do
-				local item = itemArray[ii]
-				if not items:has(item) then
+				if counts[ii] <= 0 then
 					continue
 				end
+				local item = itemArray[ii]
 
 				if other:acceptItem(entity, item) and entity:canDump(other, item) then
 					other:handleItem(entity, item)
@@ -2103,6 +2112,7 @@ function BuildingComp.removeFromProximity(entity: any)
 	end
 
 	for _, other in tmpTiles.items do
+		Idle.changed(other)
 		other.proximity:remove(entity, true)
 		other:onProximityUpdate()
 	end
@@ -2131,6 +2141,7 @@ local function proximityUpdated(entity: any)
 		end
 		-- a list of its own, since what a neighbor does could change the building's
 		for _, rest in table.move(items, i, size, 1, {}) do
+			Idle.changed(rest)
 			rest:onProximityUpdate()
 		end
 		break
@@ -2214,6 +2225,19 @@ function BuildingComp.updateConsumption(entity: any)
 		or class.efficiencyScale ~= BuildingComp.efficiencyScale
 	-- everything is valid when cheating
 	if not block.hasConsumers or class.cheating(entity) then
+		-- what most of these are, and stay
+		if
+			not scales
+			and entity.efficiency == 1
+			and class.shouldConsume == BuildingComp.shouldConsume
+			and class.productionValid == BuildingComp.productionValid
+			and entity.enabled
+			and entity.optionalEfficiency == 1
+			and entity.potentialEfficiency == 1
+			and entity.shouldConsumePower
+		then
+			return
+		end
 		local potential = if entity.enabled and class.productionValid(entity) then 1 else 0
 		entity.potentialEfficiency = potential
 		local optional = if class.shouldConsume(entity) then potential else 0
@@ -2238,6 +2262,7 @@ function BuildingComp.updateConsumption(entity: any)
 	local update = class.shouldConsume(entity) and class.productionValid(entity)
 
 	local minEfficiency = 1
+	local consPower = block.consPower
 
 	-- assume efficiency is 1 for the calculations below
 	entity.efficiency = 1
@@ -2248,11 +2273,13 @@ function BuildingComp.updateConsumption(entity: any)
 	for _, cons in block.nonOptionalConsumers do
 		local result = cons:efficiency(entity)
 
-		if cons ~= block.consPower and result <= f32(0.0000001) then
-			entity.shouldConsumePower = false
-		end
+		if result ~= 1 then
+			if cons ~= consPower and result <= f32(0.0000001) then
+				entity.shouldConsumePower = false
+			end
 
-		minEfficiency = Num.min(minEfficiency, result)
+			minEfficiency = Num.min(minEfficiency, result)
+		end
 	end
 
 	-- same for optionals

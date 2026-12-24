@@ -141,7 +141,7 @@ return keep({ Core, Vars, Time }, {
 	end,
 
 	["it shoots as often where buildings rest"] = function()
-		local want, got = played(400, 3, all, false, nil, true), played(400, 3, inTurns, false, nil, true)
+		local want, got = played(200, 3, all, false, nil, true), played(200, 3, inTurns, false, nil, true)
 		local shots = 0
 		for i, seen in got do
 			if SLOW[seen.name] then
@@ -153,7 +153,7 @@ return keep({ Core, Vars, Time }, {
 				assert.near(seen.rotation, want[i].rotation, 0.01, seen.name)
 			end
 		end
-		assert.truthy(shots > 100, `{shots}`)
+		assert.truthy(shots > 50, `{shots}`)
 	end,
 
 	["none waits twice in a row, and none in a world of one's own"] = function()

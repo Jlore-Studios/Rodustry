@@ -38,7 +38,7 @@ local f32 = Num.f32
 
 local Idle = {}
 
--- A building is asked whether it can rest once in so many updates: asking costs, too.
+-- A building is asked whether it can rest once in so many ticks: asking costs, too.
 local EVERY = 8
 -- The most ticks one rests, and the most passes, whose deltas and times are kept.
 local LONGEST, KEPT = 600, 2048
@@ -47,9 +47,12 @@ local LEAST = 4
 
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
-	-- when it was last asked, and the last pass it had.
+	-- when it was last asked, or -2 if it is asked after its next update. And the last pass it had.
 	untils: { number },
 	since: { number },
+	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
+	graphs: { any },
+	consumers: { number },
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
@@ -72,6 +75,8 @@ function Idle.new(): Idle
 	return {
 		untils = {},
 		since = {},
+		graphs = {},
+		consumers = {},
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
@@ -95,6 +100,13 @@ local function Consume(): any
 		consume = (require :: any)("../world/consumers/Consume")
 	end
 	return consume
+end
+local plain: any = nil
+local function comp(): any
+	if plain == nil then
+		plain = (require :: any)("./comp/BuildingComp")
+	end
+	return plain
 end
 local function content(): any
 	if vars == nil then
@@ -127,6 +139,17 @@ local function settle(idle: Idle, build: any, place: number)
 	end
 end
 
+-- It doesn't rest any more, and its power graph asks it again.
+local function stand(idle: Idle, place: number, soon: boolean?)
+	idle.untils[place] = if soon then -2 else 0
+	local graph = idle.graphs[place]
+	if graph then
+		idle.graphs[place] = false
+		graph:forget(idle.consumers[place])
+	end
+end
+Idle.stand = stand
+
 -- Has it updated again from its next turn on, which is in this pass if that hasn't come to it yet.
 function Idle.wake(build: any)
 	local group = builds()
@@ -152,7 +175,7 @@ function Idle.wake(build: any)
 		if till > 0 then
 			settle(idle, build, place)
 		end
-		untils[place] = 0
+		stand(idle, place)
 	end
 end
 
@@ -202,8 +225,13 @@ function Idle.changed(build: any)
 		build:wakeLinked()
 	end
 	local items = build.items
-	if items ~= nil and items.watch then
-		Idle.stir(items)
+	if items ~= nil then
+		if items.watch then
+			Idle.stir(items)
+		end
+		if items.watchKinds then
+			Idle.stirKinds(items)
+		end
 	end
 	Idle.tell(build)
 end
@@ -232,7 +260,19 @@ function Idle.wakeAt(idle: Idle, build: any, place: number)
 		if till > 0 then
 			settle(idle, build, place)
 		end
-		idle.untils[place] = 0
+		stand(idle, place)
+	end
+end
+
+-- The same for one that will rest again right after its next updates: they are asked for, not waited for. Not for what is woken in
+-- most ticks, since to ask can cost as much as an update.
+function Idle.nudge(build: any)
+	wake(build)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle ~= nil and group.array.items[place] == build and idle.untils[place] == 0 then
+		idle.untils[place] = -2
 	end
 end
 
@@ -258,6 +298,25 @@ function Idle.watch(module: any, build: any)
 		return
 	end
 	table.insert(list, build)
+end
+
+-- The same for a module of items when it is about to hold a kind that it didn't, or no longer: what most of a storage's
+-- changes aren't.
+function Idle.watchKinds(items: any, build: any)
+	local list = items.watchKinds
+	if not list then
+		list = table.remove(spare) or {}
+		items.watchKinds = list
+	elseif table.find(list, build) ~= nil then
+		return
+	end
+	table.insert(list, build)
+end
+
+function Idle.stirKinds(items: any)
+	local list = items.watchKinds
+	items.watchKinds = false
+	wakeList(list)
 end
 
 -- A module that somebody watches is about to change.
@@ -372,6 +431,90 @@ function Idle.blocked(build: any): boolean
 	return true
 end
 
+-- By acceptLiquid: whether what it answers a building goes by the liquids it holds, and what `changed` tells of.
+local drinkers: { [any]: (build: any) -> boolean } = {}
+
+-- `says` is asked for the building, and may say that it doesn't.
+function Idle.acceptingLiquid(acceptLiquid: any, says: ((build: any) -> boolean)?)
+	drinkers[acceptLiquid] = says or function(): boolean
+		return true
+	end
+end
+
+-- Whether `other` takes nothing of a liquid that `build` would give it, and won't until what now wakes `build` changes.
+local function refuses(build: any, other: any, liquid: any): boolean
+	local says = drinkers[other.acceptLiquid]
+	if says == nil or not says(other) or other:acceptLiquid(build, liquid) then
+		return false
+	end
+	Idle.watch(other.liquids, build)
+	Idle.follow(other, build)
+	return true
+end
+
+-- Whether so little would flow that neither side would show it.
+local function nothing(build: any, other: any, liquid: any, flow: number): boolean
+	local held, there = build.liquids:get(liquid), other.liquids:get(liquid)
+	return other.liquids:current() == liquid
+		and other.handleLiquid == comp().handleLiquid
+		and f32(there + flow) == there
+		and f32(held + math.max(-flow, -held)) == held
+end
+
+-- Whether dumpLiquid(liquid, scaling) gives nobody anything, and won't until something changes that it now watches.
+function Idle.still(build: any, liquid: any, scaling: number): boolean
+	local held = build.liquids:get(liquid)
+	if held <= f32(0.0001) then
+		return true
+	end
+	local capacity = build.block.liquidCapacity
+	local fract = f32(held / capacity)
+	for _, other in build.proximity.items do
+		if other.getLiquidDestination ~= comp().getLiquidDestination then
+			-- a junction, which asks the one behind it
+			return false
+		end
+		if other.block.hasLiquids and other.liquids ~= nil and build:canDumpLiquid(other, liquid) then
+			local there, most = other.liquids:get(liquid), other.block.liquidCapacity
+			local ofract = f32(there / most)
+			if
+				ofract >= fract
+				or nothing(
+					build,
+					other,
+					liquid,
+					math.min(f32(most - there), f32(f32(f32(fract - ofract) * capacity) / scaling))
+				)
+			then
+				Idle.watch(other.liquids, build)
+			elseif not refuses(build, other, liquid) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- The same for moveLiquid(next, liquid).
+function Idle.stays(build: any, next: any, liquid: any): boolean
+	local held, there = build.liquids:get(liquid), next.liquids
+	if next.getLiquidDestination ~= comp().getLiquidDestination then
+		return false
+	elseif next.team ~= build.team or there == nil or held <= 0 then
+		return true
+	elseif there:current() ~= liquid and there:currentAmount() > 0 then
+		-- They may react.
+		return false
+	end
+	local ofract = f32(there:get(liquid) / next.block.liquidCapacity)
+	local fract = f32(f32(held / build.block.liquidCapacity) * build.block.liquidPressure)
+	if ofract >= fract or there:get(liquid) >= next.block.liquidCapacity then
+		Idle.watch(there, build)
+		return true
+	end
+	return refuses(build, next, liquid)
+end
+
 -- What Mathf.lerpDelta(from, to, alpha) makes of `from` in those passes, one after another.
 function Idle.lerps(idle: Idle, from: number, to: number, alpha: number, first: number, last: number): number
 	-- It ends a rounding away from `to`, where only a longer delta moves it any further.
@@ -458,6 +601,18 @@ function Idle.settle(idle: Idle, build: any, place: number)
 	settle(idle, build, place)
 end
 
+-- Has the graph keep what a consumer needs for as long as it rests. False if it doesn't.
+function Idle.keep(build: any, graph: any, consumer: number): boolean
+	local group = builds()
+	local idle = if group ~= nil and Idle.on then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle == nil or place <= 0 or group.array.items[place] ~= build or idle.untils[place] <= 0 then
+		return false
+	end
+	idle.graphs[place], idle.consumers[place] = graph, consumer
+	return true
+end
+
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
 function Idle.more(idle: Idle, build: any, place: number): boolean
 	local ticks = build:idleFor() - Time.delta
@@ -478,7 +633,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	local untils = idle.untils
 	if ticks < LEAST then
 		untils[place] = 0
-	elseif untils[place] < 0 then
+	elseif untils[place] == -1 then
 		untils[place] = idle.clock + math.min(ticks, LONGEST)
 		idle.since[place] = idle.pass
 	else
@@ -497,8 +652,14 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 		cheats ..= "unload "
 	end
 	for _, data in active do
-		if data.team:rules().cheat then
+		local own = data.team:rules()
+		if own.cheat then
 			cheats ..= `{data.team.id} `
+		end
+		-- what units cost, by which factories take items
+		local cost = rules.unitCostMultiplier * own.unitCostMultiplier
+		if cost ~= 1 then
+			cheats ..= `{data.team.id}: {cost} `
 		end
 	end
 	local changed = cheats ~= idle.cheats

@@ -336,7 +336,7 @@ function UnloaderBuild.idleFor(self: any): number
 				return 0
 			end
 			if other.items ~= nil then
-				Idle.watch(other.items, self)
+				Idle.watchKinds(other.items, self)
 			end
 			-- its core, for one
 			Idle.follow(other, self)

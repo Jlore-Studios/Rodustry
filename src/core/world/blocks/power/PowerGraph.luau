@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, and what a resting consumer needs is kept.
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
@@ -15,6 +15,7 @@
 --   - A building is read through the Building surface upstream's reads: block (outputsPower, consumesPower,
 --     consPower), power, enabled, shouldConsumePower, and the methods getPowerProduction(), delta(), cheating(),
 --     getPowerConnections(out) and pos().
+local Idle = require("../../../entities/Idle")
 local IntSet = require("../../../arc/struct/IntSet")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -43,12 +44,30 @@ local lastGraphID = 0
 
 local powerGraphUpdaterModule: any = nil
 
+-- This reaches the blocks, which reach this.
+local consumePowerModule: any = nil
+local function plainRequest(): any
+	if consumePowerModule == nil then
+		consumePowerModule = (require :: any)("../../consumers/ConsumePower")
+	end
+	return consumePowerModule.requestedPower
+end
+
 -- new() is PowerGraph(), new(true) is PowerGraph(noEntity).
 function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local self = setmetatable({}, PowerGraph)
 	--do not modify any of these unless you know what you're doing!
 	self.producers = Seq.new(false, 16)
 	self.consumers = Seq.new(false, 16)
+	-- By a consumer's place, from 1, while it rests (Idle.luau): what it needs in a tick of this delta, or false, and the
+	-- status it has.
+	self.needs = {}
+	self.needsDelta = 0
+	-- What makes that up, whatever the delta: what the consumer asks for, or false, and its time scale.
+	self.asks = {}
+	self.scales = {}
+	self.turn = 0
+	self.given = {}
 	self.batteries = Seq.new(false, 16)
 	self.all = Seq.new(false, 16)
 	self.powerBalance = WindowedMean.new(60)
@@ -144,11 +163,61 @@ function PowerGraph.getPowerProduced(self: PowerGraph): number
 	return powerProduced
 end
 
+-- What a consumer asks for in each tick, or false if that may change without a change of the consumer.
+local function steadyAsk(consumer: any): number | false
+	local consumePower = consumer.block.consPower
+	-- without a watch on its power, nobody would say that its status was written
+	if not consumer.power.watch or consumePower.buffered or consumePower.requestedPower ~= plainRequest() then
+		return false
+	end
+	return if consumer.shouldConsumePower then consumePower:requestedPower(consumer) else 0
+end
+
+-- The consumer in this place doesn't rest any more (Idle.luau).
+function PowerGraph.forget(self: PowerGraph, consumer: number)
+	self.needs[consumer], self.asks[consumer], self.given[consumer] = false, false, false
+end
+
+-- The consumers have other places now.
+local function forgetAll(self: PowerGraph)
+	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
+end
+
 function PowerGraph.getPowerNeeded(self: PowerGraph): number
 	local powerNeeded = 0
 	local items = self.consumers.items
+	-- One that rests needs what it did when it was last asked.
+	if self.needsDelta ~= Time.delta then
+		local delta, asks, scales = Time.delta, self.asks, self.scales
+		self.needsDelta = delta
+		for i = 1, self.consumers.size do
+			local ask = asks[i]
+			if ask then
+				-- as consumer:delta() rounds
+				self.needs[i] = f32(ask * f32(delta * scales[i]))
+			end
+		end
+	end
+	-- whether one rests is asked of an eighth of them in a tick
+	local turn = self.turn + 1
+	self.turn = turn
+	local needs = self.needs
 	for i = 1, self.consumers.size do
+		local known = needs[i]
+		if known then
+			if known ~= 0 then
+				powerNeeded = f32(powerNeeded + known)
+			end
+			continue
+		end
 		local consumer = items[i]
+		if (i + turn) % 8 == 0 and Idle.keep(consumer, self, i) then
+			local ask = steadyAsk(consumer)
+			if ask then
+				self.asks[i], self.scales[i] = ask, consumer.timeScale
+				needs[i] = f32(ask * consumer:delta())
+			end
+		end
 		local consumePower = consumer.block.consPower
 		if consumer.shouldConsumePower then
 			local requested = consumePower:requestedPower(consumer)
@@ -253,7 +322,12 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 		elseif Mathf.zero(needed) then 1
 		else Num.min(1, f32(produced / needed))
 	local items = self.consumers.items
+	local given = self.given
 	for i = 1, self.consumers.size do
+		-- It rests, and has what it would get.
+		if given[i] == coverage then
+			continue
+		end
 		local consumer = items[i]
 		--TODO how would it even be null
 		local cons = consumer.block.consPower
@@ -275,7 +349,10 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 			end
 			local power = consumer.power
 			if power.status ~= status then
+				given[i] = false
 				power:setStatus(status)
+			elseif consumer.shouldConsumePower and self.needs[i] then
+				given[i] = status
 			end
 		end
 	end
@@ -283,6 +360,9 @@ end
 
 function PowerGraph.update(self: PowerGraph)
 	if self.consumers.size > 0 and self.consumers.items[1]:cheating() then
+		if next(self.given) ~= nil then
+			forgetAll(self)
+		end
 		--when cheating, just set status to 1
 		for _, tile in self.consumers do
 			tile.power:setStatus(1)
@@ -388,6 +468,7 @@ function PowerGraph.clear(self: PowerGraph)
 	self.all:clear()
 	self.producers:clear()
 	self.consumers:clear()
+	forgetAll(self)
 	self.batteries:clear()
 	--nothing left
 	if self.entity ~= nil then
@@ -416,6 +497,7 @@ function PowerGraph.removeList(self: PowerGraph, build: any)
 	self.all:remove(build)
 	self.producers:remove(build)
 	self.consumers:remove(build)
+	forgetAll(self)
 	self.batteries:remove(build)
 end
 

@@ -16,6 +16,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
+local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
 local Liquids = require("../../../content/Liquids")
@@ -209,6 +210,22 @@ function SolidPumpBuild.sense(self: any, sensor: any): any
 		return f32(f32(self.validTiles + self.boost) * self.efficiency)
 	end
 	return PumpBuild.sense(self, sensor)
+end
+
+function SolidPumpBuild.idleFor(self: any): number
+	if
+		not self.enabled
+		or self.warmupField > f32(0.01)
+		or self.efficiency > 0
+		or not Idle.still(self, self.block.result, 2)
+	then
+		return 0
+	end
+	return Idle.steady(self)
+end
+
+function SolidPumpBuild.catchUp(self: any, idle: any, from: number, to: number)
+	self.warmupField = Idle.lerps(idle, self.warmupField, 0, f32(0.02), from, to)
 end
 
 function SolidPumpBuild.onProximityUpdate(self: any)

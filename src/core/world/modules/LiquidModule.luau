@@ -173,10 +173,13 @@ function LiquidModule.clear(self: LiquidModule)
 end
 
 function LiquidModule.add(self: LiquidModule, liquid: any, amount: number)
-	if self.watch then
+	local held = self.liquids[liquid.id + 1]
+	local new = f32(held + f32(amount))
+	-- an amount too small for what is there to show it changes nothing
+	if self.watch and (new ~= held or self.currentField ~= liquid) then
 		Idle.stir(self)
 	end
-	self.liquids[liquid.id + 1] = f32(self.liquids[liquid.id + 1] + f32(amount))
+	self.liquids[liquid.id + 1] = new
 	self.currentField = liquid
 
 	local sums = cacheSums
