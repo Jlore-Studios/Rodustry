@@ -894,6 +894,11 @@ local function allowsPlan(player: any, con: any, plan: any): boolean
 			end
 		)
 	then
+		-- Ours: what only has to wait stays in the player's queue, and is asked about again with the next snapshot.
+		local waits = Vars.netServer.admins.planWaits
+		if waits ~= nil and waits(player, tile, plan) then
+			return false
+		end
 		-- force the player to remove this request if that's not the case
 		Call.removeQueueBlock(player.con, plan.x, plan.y, plan.breaking)
 		con.rejectedRequests:add(plan)
