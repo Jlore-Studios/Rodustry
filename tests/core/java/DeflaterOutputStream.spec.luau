@@ -14,6 +14,8 @@ local DeflaterOutputStream = require("../../../src/core/java/DeflaterOutputStrea
 local FastDeflaterOutputStream = require("../../../src/core/arc/util/io/FastDeflaterOutputStream")
 local InflaterInputStream = require("../../../src/core/java/InflaterInputStream")
 local OutputStream = require("../../../src/core/java/OutputStream")
+local Rand = require("../../../src/core/arc/math/Rand")
+local Threads = require("../../../src/core/arc/util/Threads")
 
 -- An OutputStream that counts its flushes and closes.
 local Counting = setmetatable({}, OutputStream)
@@ -138,5 +140,37 @@ return {
 		s:write(buffer.fromstring(text))
 		s:close()
 		assert.equal(serde.decompress("zlib", buffer.tostring(out:toByteArray())), text .. text)
+	end,
+
+	["a host may rest while it writes, and gets the same bytes"] = function()
+		local rand = Rand.new(3)
+		local data = buffer.create(200000)
+		for i = 0, buffer.len(data) - 1 do
+			buffer.writeu8(data, i, rand:randomInt(40))
+		end
+		local function deflated(): string
+			local out = ByteArrayOutputStream.new()
+			local s = FastDeflaterOutputStream.new(out)
+			s:write(data)
+			s:close()
+			return buffer.tostring(out:toByteArray())
+		end
+
+		local plain = deflated()
+		local rests, inside = 0, false
+		Threads.setRest(function()
+			rests += 1
+			if not inside then
+				-- What goes on meanwhile can write a stream of its own.
+				inside = true
+				assert.truthy(deflated() == plain, "the same bytes in a rest")
+			end
+		end)
+		local ok, rested: any = pcall(deflated)
+		Threads.setRest(nil)
+		assert.equal(ok, true)
+		assert.truthy(rested == plain, "the same bytes")
+		-- one for each 8192 bytes, and that twice
+		assert.truthy(rests >= 2 * (200000 // 8192), `{rests} rests`)
 	end,
 }

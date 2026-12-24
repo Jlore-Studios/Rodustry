@@ -622,6 +622,10 @@ function Mathf.mod(f: number, n: number): number
 end
 
 function Mathf.modInt(x: number, n: number): number
+	-- Luau's % floors, which is what the rest comes to while x % n + n is an int.
+	if n > 0 and n <= 0x40000000 then
+		return x % n
+	end
 	return imod(int32(imod(x, n) + n), n)
 end
 

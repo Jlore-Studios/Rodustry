@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/filters/ClearFilter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: apply(GenerateInput) is applyGenerateInput.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: apply(GenerateInput) is applyGenerateInput; leaves() is added.
 local Blocks = require("../../content/Blocks")
 local FilterOption = require("./FilterOption")
 local GenerateFilter = require("./GenerateFilter")
@@ -45,6 +45,11 @@ end
 -- Iconc.blockSnow.
 function ClearFilter.icon(_self: any): string
 	return utf8.char(63724)
+end
+
+function ClearFilter.leaves(self: any, floor: any, block: any, overlay: any): boolean
+	local target = self.target
+	return block ~= target and floor ~= target and overlay ~= target
 end
 
 function ClearFilter.applyGenerateInput(self: any, input: any)

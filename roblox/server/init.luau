@@ -38,6 +38,8 @@ local Texts = require("@self/Texts")
 local KEEP_SECONDS = 5
 -- How long the making of a world goes on before it lets everything else have its turn.
 local REST_SECONDS = 0.1
+-- How long saveCampaign waits at most for a world that is being made as the server closes.
+local CLOSING_SECONDS = 15
 -- What the players hear when the server stops, if the place says nothing.
 local STOPPED = "The server has stopped."
 
@@ -117,6 +119,8 @@ export type Server = typeof(setmetatable(
 		runner: Runner.Runner,
 		connections: { RBXScriptConnection },
 		stopped: boolean,
+		-- Whether Roblox is closing the server.
+		closing: boolean,
 	},
 	Running
 ))
@@ -306,6 +310,7 @@ local function start(options: Options): Server
 	local running: Server? = nil
 	local function closing()
 		if running ~= nil then
+			running.closing = true
 			keep(running)
 		elseif campaign ~= nil then
 			campaign:close()
@@ -414,6 +419,7 @@ local function start(options: Options): Server
 		runner = runner,
 		connections = {} :: { RBXScriptConnection },
 		stopped = false,
+		closing = false,
 	}, Running)
 	table.insert(
 		self.connections,
@@ -499,13 +505,28 @@ function Running.campaignStatus(self: Server): any
 end
 
 -- The campaign as it is now, as a buffer: a campaign's `state`. While a world is being made it is the last whole one that this
--- server has of the campaign that it was given last. Nil if none is played, or there is none yet.
+-- server has of the campaign that it was given last. As Roblox closes the server, this waits for that world. Nil if none is
+-- played, or there is none yet.
 function Running.saveCampaign(self: Server): buffer?
-	if self.game:isBusy() then
-		return if self.campaign == nil or self.stopped then nil else self.campaign.made.campaign.state
+	local campaign = self.campaign
+	local waits = self.closing and not self.stopped and self.game:isBusy()
+	if waits then
+		-- It is the last time that anyone asks, so the sector that is on its way counts. But Roblox gives a server 30 seconds
+		-- to close, and whoever asks has yet to write it somewhere.
+		local till = os.clock() + CLOSING_SECONDS
+		while self.game:isBusy() and os.clock() < till do
+			task.wait()
+		end
 	end
-	local world = campaignOf(self.game, self.runner)
-	return if world == nil then nil else world:saveCampaign()
+	local busy = self.game:isBusy()
+	local world = if busy then nil else campaignOf(self.game, self.runner)
+	if world ~= nil then
+		return world:saveCampaign()
+	elseif campaign ~= nil and (waits or (busy and not self.stopped)) then
+		-- For one who waited also if the launch failed, or if someone has stopped the server by now.
+		return campaign.made.campaign.state
+	end
+	return nil
 end
 
 -- Has a player, a unit or a building ({ player = Player }, { unit = id }, { building = { x, y } }) shown with a skin and a name

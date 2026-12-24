@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/core/World.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions; a host may rest at each row of a map.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the inner contexts are tables of functions; a host may rest at each row of a map; a load finds a building's neighbors once.
 
 -- The world grid and the queries over it.
 --
@@ -49,6 +49,7 @@ type Fields = {
 	tileChanges: number,
 	floorChanges: number,
 	generating: boolean,
+	proximityPass: number,
 	invalidMap: boolean,
 	customMapLoaders: any,
 }
@@ -120,6 +121,24 @@ local function makeContext(world: World, sector: any): any
 			world.tiles:set(x, y, tile)
 			return tile
 		end,
+		-- Upstream's contexts have neither of these: create() and setBlock() for a run of tiles in the map's order. A context
+		-- can be without them.
+		createRun = function(from: number, count: number, floorID: number, overlayID: number)
+			local tiles = world.tiles
+			-- A run past the map's end fails there, with the tiles before it made.
+			local fits = math.min(count, tiles.width * tiles.height - from)
+			if not Tile.newRun(tiles.array, tiles.width, from, fits, floorID, overlayID, 0) then
+				for i = from, from + fits - 1 do
+					tiles:seti(i, Tile.new(i % tiles.width, i // tiles.width, floorID, overlayID, 0))
+				end
+			end
+			checkIndex(from + count - 1, tiles)
+		end,
+		setRun = function(from: number, count: number, block: any)
+			local tiles = world.tiles
+			Tile.setRun(tiles.array, from, math.min(count, tiles.width * tiles.height - from), block)
+			checkIndex(from + count - 1, tiles)
+		end,
 		isGenerating = function(): boolean
 			return world:isGenerating()
 		end,
@@ -146,6 +165,9 @@ function World.new(): World
 			tileChanges = 1,
 			floorChanges = 1,
 			generating = false,
+			-- Not upstream's: a number of its own while endMapLoad goes over the buildings, and 0 otherwise. No floor or ore
+			-- changes then, so a building that looks at its own needs to do it once.
+			proximityPass = 0,
 			invalidMap = false,
 			customMapLoaders = ObjectMap.new(),
 		} :: Fields,
@@ -330,12 +352,18 @@ end
 
 -- Call to signify the end of map loading. Updates tile proximities and sets up physics for the world. A
 -- WorldLoadEvent will be fired.
+local passes = 0
+
 function World.endMapLoad(self: World)
 	Events.fire(EventType.WorldLoadEndEvent.new())
 
 	local LegacyBlock = (require :: any)("../world/blocks/legacy/LegacyBlock")
 	-- Which blocks are legacy ones, asked once each: most tiles are one of a few.
 	local legacy: { [any]: boolean } = {}
+	-- The buildings whose neighbors are known: a building is met at each of its tiles.
+	local known: { [any]: boolean } = {}
+	passes += 1
+	self.proximityPass = passes
 	for _, tile in self.tiles do
 		if tile.x == 0 then
 			Threads.rest()
@@ -349,14 +377,22 @@ function World.endMapLoad(self: World)
 		end
 		if isLegacy then
 			tile:block():removeSelf(tile)
+			table.clear(known)
 			continue
 		end
 
-		if tile.build ~= nil then
-			tile.build:updateProximity()
+		local build = tile.build
+		if build ~= nil then
+			if known[build] then
+				build:repeatProximity()
+			else
+				known[build] = true
+				build:updateProximity()
+			end
 		end
 	end
 
+	self.proximityPass = 0
 	Threads.rest()
 	self:addDarkness(self.tiles)
 
@@ -519,15 +555,13 @@ function World.filterContext(self: World, map: any): any
 
 		if not filters:isEmpty() then
 			-- input for filter queries
-			local input = (require :: any)("../maps/filters/GenerateFilter").GenerateInput.new()
+			local GenerateFilter = (require :: any)("../maps/filters/GenerateFilter")
+			local input = GenerateFilter.GenerateInput.new()
 
-			for _, filter in filters do
-				filter:randomize()
-				input:begin(self:width(), self:height(), function(x: number, y: number): any
-					return self.tiles:getn(x, y)
-				end)
-				filter:apply(self.tiles, input)
-			end
+			input:begin(self:width(), self:height(), function(x: number, y: number): any
+				return self.tiles:getn(x, y)
+			end)
+			GenerateFilter.applyAll(filters, self.tiles, input)
 		end
 	end
 
@@ -625,22 +659,49 @@ function World.addDarkness(_self: World, tiles: any)
 
 	local darkIterations: number = radius
 
-	for i = 0, n - 1 do
-		if i % width == 0 then
+	local Block = (require :: any)("../world/Block")
+	-- The darkened tiles, which are all that the loops below change, and where each row's begin in the list.
+	local list: { number } = {}
+	local starts = table.create(height + 1, 1)
+	-- Of a block that answers as Block does and without its tile: whether it is darkened. "ask" for the others.
+	local always: { [any]: boolean | "ask" } = {}
+	for i, tile in tiles.array do
+		if (i - 1) % width == 0 then
 			Threads.rest()
+			starts[(i - 1) // width + 1] = #list + 1
 		end
-		if tiles:geti(i):isDarkened() then
-			buffer.writeu8(darkened, i, 1)
-			buffer.writeu8(dark, i, darkIterations)
+		local is: any
+		if getmetatable(tile) == Tile then
+			local block = tile.blockField
+			is = always[block]
+			if is == nil then
+				is = if block.isDarkened ~= Block.isDarkened
+					then "ask"
+					elseif not block.solid then false
+					elseif not block:synthetic() and block.fillsTile then true
+					else "ask"
+				always[block] = is
+			end
+		else
+			is = "ask"
+		end
+		if is == "ask" then
+			is = tile:isDarkened()
+		end
+		if is then
+			buffer.writeu8(darkened, i - 1, 1)
+			buffer.writeu8(dark, i - 1, darkIterations)
+			table.insert(list, i - 1)
 		end
 	end
+	starts[height + 1] = #list + 1
 
 	for _ = 1, darkIterations do
 		for y = 0, height - 1 do
 			Threads.rest()
-			local row = y * width
-			for x = 0, width - 1 do
-				local idx = row + x
+			for at = starts[y + 1], starts[y + 2] - 1 do
+				local idx = list[at]
+				local x = idx - y * width
 				local own = buffer.readu8(dark, idx)
 				if
 					own > 0
@@ -662,8 +723,9 @@ function World.addDarkness(_self: World, tiles: any)
 
 	for y = 0, height - 1 do
 		Threads.rest()
-		for x = 0, width - 1 do
-			local idx = y * width + x
+		for at = starts[y + 1], starts[y + 2] - 1 do
+			local idx = list[at]
+			local x = idx - y * width
 			local isDarkened = buffer.readu8(darkened, idx) ~= 0
 			local own = buffer.readu8(dark, idx)
 

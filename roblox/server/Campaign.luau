@@ -19,7 +19,7 @@
 --                                 may come while begin still loads: then no world begins.
 --
 -- To write a campaign takes as long as to save its sector's map, in one piece. So it is done as a sector begins, is captured
--- or lost, and every two minutes, as upstream's own autosave.
+-- or lost, as something is researched, and every two minutes, as upstream's own autosave.
 local CampaignStore = require("./CampaignStore")
 
 local Campaign = {}
@@ -31,7 +31,7 @@ Campaign.EVERY, Campaign.SOON = 120, 30
 -- seconds to close.
 Campaign.TRIES, Campaign.WAIT = 4, 1
 
-local WORTH = { sectorStarted = true, sectorCaptured = true, sectorLost = true }
+local WORTH = { sectorStarted = true, sectorCaptured = true, sectorLost = true, researched = true }
 
 -- What a place says of it.
 export type Options = {

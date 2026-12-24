@@ -3,9 +3,13 @@
 -- What a player sees while the server hasn't begun, and if it never does (roblox/client/Waiting).
 
 local assert = require("../assert")
+local clients = require("./clients")
+local Core = require("../../src/core/arc/Core")
 local host = require("./host")
+local keep = require("../keep")
 local KeptFiles = require("../../roblox/shared/KeptFiles")
 local roblox: any = require("@lune/roblox")
+local Vars = require("../../src/core/Vars") :: any
 
 type Told = { gui: any, text: string?, leave: any, kicked: string? }
 
@@ -45,7 +49,46 @@ local function wait(look: (second: number, told: Told, world: any) -> (), there:
 	return parent
 end
 
-return {
+return keep({ Core, Vars }, {
+	["the client asks the server for nothing before it is there, and has its packs then"] = function()
+		local early: { string }, asked, waits = {}, 0, 0
+		clients.playing(false, function(shown)
+			assert.truthy(waits > 10)
+			assert.equal(early, {})
+			assert.equal(asked, 1)
+			shown.load()
+		end, function(player)
+			local world = player.world
+			local storage, there = world.services.ReplicatedStorage, table.clone(world.replicated)
+			-- What the server makes isn't there yet: its remotes, but not what the place itself has.
+			for name in there do
+				if name ~= "RodustryImages" then
+					world.replicated[name] = nil
+				end
+			end
+			local find = storage.WaitForChild
+			function storage.WaitForChild(self: any, name: string): any
+				if there[name] ~= nil and world.replicated[name] == nil then
+					table.insert(early, name)
+				end
+				return find(self, name)
+			end
+			local invoke = there.RodustryPacks.InvokeServer
+			there.RodustryPacks.InvokeServer = function(...: any): any
+				asked += 1
+				return invoke(...)
+			end
+			function world.task.wait()
+				waits += 1
+				if waits == 20 then
+					for name, made in there do
+						world.replicated[name] = made
+					end
+				end
+			end
+		end)()
+	end,
+
 	["a server that is there is not waited for"] = function()
 		local parent = wait(function()
 			error("it waits")
@@ -83,4 +126,4 @@ return {
 		end)
 		assert.equal(#parent:GetChildren(), 0)
 	end,
-}
+})

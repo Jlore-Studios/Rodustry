@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/production/Drill.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the building's field warmup is warmupField; a load counts the ores once.
 
 -- A block that mines the ore under it: countOre picks the dominant mineable item under a
 -- tile, and its building produces it every getDrillTime ticks, faster with a liquid boost.
@@ -421,9 +421,16 @@ function DrillBuild.onProximityUpdate(self: any)
 	Building.onProximityUpdate(self)
 
 	local block = self.block
+	local pass = Vars.world.proximityPass
+	if pass ~= 0 and self.countedIn == pass then
+		block.returnItem = self.dominantItem
+		block.returnCount = self.dominantItems
+		return
+	end
 	block:countOre(self.tile)
 	self.dominantItem = block.returnItem
 	self.dominantItems = block.returnCount
+	self.countedIn = pass
 end
 
 function DrillBuild.senseObject(self: any, sensor: any): any

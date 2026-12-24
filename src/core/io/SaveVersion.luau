@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/io/SaveVersion.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a game without settings or mods writes neither; a version's fields come from construct().
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a game without settings or mods writes neither; a version's fields come from construct(); a map is read by runs of tiles and written in pieces.
 
 -- How a save is laid out: what the newest version writes, and what the older ones share when they read.
 --
@@ -339,31 +339,78 @@ function SaveVersion.readRules(_self: SaveVersion, saveState: any)
 	end
 end
 
+-- What writeMap writes on its way to the stream, which gets it in large pieces: a map is hundreds of thousands of values
+-- of a byte or two. It has what writeChunk asks of a stream.
+local MapOutput = {}
+MapOutput.__index = MapOutput
+
+local PIECE = 65536
+
+local function newMapOutput(stream: any): any
+	return setmetatable({ stream = stream, out = buffer.create(PIECE), size = 0 }, MapOutput)
+end
+
+-- Makes room for `size` bytes more, up to a piece, and returns where they go.
+function MapOutput.room(self: any, size: number): number
+	local at = self.size
+	if at + size > PIECE then
+		self:flush()
+		at = 0
+	end
+	self.size = at + size
+	return at
+end
+
+function MapOutput.flush(self: any)
+	if self.size > 0 then
+		self.stream:write(self.out, 0, self.size)
+		self.size = 0
+	end
+end
+
+function MapOutput.writeInt(self: any, v: number)
+	local at = self:room(4)
+	buffer.writeu32(self.out, at, bit32.byteswap(v))
+end
+
+function MapOutput.write(self: any, b: buffer, off: number, len: number)
+	if len > PIECE then
+		self:flush()
+		self.stream:write(b, off, len)
+		return
+	end
+	local at = self:room(len)
+	buffer.copy(self.out, at, b, off, len)
+end
+
 function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	local world = Vars.world
 	local width, height = world:width(), world:height()
 	-- Java's geti(i) is array[i + 1]. Both loops look at each tile, so they read the ids where tile:floorID() does.
 	local array: { any } = world.tiles.array
 	local len = width * height
+	local writeu8 = buffer.writeu8
 
 	-- write world size
 	stream:writeShort(width)
 	stream:writeShort(height)
 
+	local output = newMapOutput(stream)
+	local out = output.out
+
 	-- floor + overlay
 	local i = 0
 	while i < len do
 		local tile = array[i + 1]
-		local floorID, overlayID = tile.floorField.id, tile.overlayField.id
-		stream:writeShort(floorID)
-		stream:writeShort(overlayID)
+		local floor, overlay = tile.floorField, tile.overlayField
+		local floorID, overlayID = floor.id, overlay.id
 		local consecutives = 0
 
 		local j = i + 1
 		while j < len and consecutives < 255 do
 			local nextTile = array[j + 1]
 
-			if nextTile.floorField.id ~= floorID or nextTile.overlayField.id ~= overlayID then
+			if nextTile.floorField ~= floor or nextTile.overlayField ~= overlay then
 				break
 			end
 
@@ -371,55 +418,67 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 			j += 1
 		end
 
-		stream:writeByte(consecutives)
+		local at = output:room(5)
+		writeu8(out, at, floorID // 256)
+		writeu8(out, at + 1, floorID)
+		writeu8(out, at + 2, overlayID // 256)
+		writeu8(out, at + 3, overlayID)
+		writeu8(out, at + 4, consecutives)
 		i += consecutives + 1
+	end
+
+	-- the building being written
+	local build: any = nil
+	local function writeBuild(writes: any)
+		writes:b(build:version())
+		build:writeAll(writes)
 	end
 
 	-- blocks
 	i = 0
 	while i < len do
 		local tile = array[i + 1]
-		stream:writeShort(tile.blockField.id)
+		local block = tile.blockField
+		local blockID = block.id
 
 		local savedata = tile:shouldSaveData()
+		build = tile.build
+
+		local at = output:room(3)
+		writeu8(out, at, blockID // 256)
+		writeu8(out, at + 1, blockID)
 
 		-- in the old version, the second bit was set to indicate presence of data, but that approach was flawed - it
 		-- didn't allow buildings + data on the same tile
 		-- so now the third bit is used instead
-		local packed = bor(if tile.build ~= nil then 1 else 0, if savedata then 4 else 0)
-
 		-- make note of whether there was an entity or custom tile data here
-		stream:writeByte(packed)
+		writeu8(out, at + 2, bor(if build ~= nil then 1 else 0, if savedata then 4 else 0))
 
 		if savedata then
 			-- the new 'extra data' format writes 7 bytes of data instead of 1
-			stream:writeByte(tile.data)
-			stream:writeByte(tile.floorData)
-			stream:writeByte(tile.overlayData)
-			stream:writeInt(tile.extraData)
+			at = output:room(7)
+			writeu8(out, at, tile.data)
+			writeu8(out, at + 1, tile.floorData)
+			writeu8(out, at + 2, tile.overlayData)
+			buffer.writeu32(out, at + 3, bit32.byteswap(tile.extraData))
 		end
 
 		-- only write the entity for multiblocks once - in the center
-		if tile.build ~= nil then
-			if tile:isCenter() then
-				stream:writeBoolean(true)
-				self:writeChunk(stream, function(out: any)
-					out:b(tile.build:version())
-					tile.build:writeAll(out)
-				end)
-			else
-				stream:writeBoolean(false)
+		if build ~= nil then
+			local isCenter = tile:isCenter()
+			writeu8(out, output:room(1), if isCenter then 1 else 0)
+			if isCenter then
+				self:writeChunk(output, writeBuild)
 			end
 		elseif not savedata then -- don't write consecutive blocks when there is custom data
 			-- write consecutive non-entity blocks
-			local blockID = tile.blockField.id
 			local consecutives = 0
 
 			local j = i + 1
 			while j < len and consecutives < 255 do
 				local nextTile = array[j + 1]
 
-				if nextTile.blockField.id ~= blockID or savedata ~= nextTile:shouldSaveData() then
+				if nextTile.blockField ~= block or nextTile:shouldSaveData() then
 					break
 				end
 
@@ -427,21 +486,28 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 				j += 1
 			end
 
-			stream:writeByte(consecutives)
+			writeu8(out, output:room(1), consecutives)
 			i += consecutives
 		end
 		i += 1
 	end
+	output:flush()
 end
+
+-- A host may rest after each so many of a map's runs of tiles or its buildings.
+local RUNS = 32
 
 -- The floors, which every version writes alike: a floor, an overlay and how many tiles after it have the same. Creates
 -- the tiles. Upstream has this loop in each readMap.
 function SaveVersion.readFloors(stream: any, context: any, width: number, height: number)
 	local content = Vars.content
 	local len = width * height
-	local i = 0
+	local i, runs = 0, 0
 	while i < len do
-		Threads.rest()
+		if runs % RUNS == 0 then
+			Threads.rest()
+		end
+		runs += 1
 		local floorid = stream:readShort()
 		local oreid = stream:readShort()
 		local consecutives = stream:readUnsignedByte()
@@ -449,10 +515,14 @@ function SaveVersion.readFloors(stream: any, context: any, width: number, height
 			floorid = Blocks.stone.id
 		end
 
-		context.create(i % width, i // width, floorid, oreid, 0)
+		if context.createRun ~= nil then
+			context.createRun(i, consecutives + 1, floorid, oreid)
+		else
+			context.create(i % width, i // width, floorid, oreid, 0)
 
-		for j = i + 1, i + consecutives do
-			context.create(j % width, j // width, floorid, oreid, 0)
+			for j = i + 1, i + consecutives do
+				context.create(j % width, j // width, floorid, oreid, 0)
+			end
 		end
 
 		i += consecutives + 1
@@ -494,9 +564,12 @@ function SaveVersion.readMap(self: SaveVersion, stream: any, saveState: any)
 	local content: any = Vars.content
 
 	SaveVersion.readTiles(stream, context, function(width: number, height: number)
-		local i = 0
+		local i, runs = 0, 0
 		while i < width * height do
-			Threads.rest()
+			if runs % RUNS == 0 then
+				Threads.rest()
+			end
+			runs += 1
 			local block = content:block(stream:readShort())
 			local tile = context.tile(i)
 			if block == nil then
@@ -562,8 +635,12 @@ function SaveVersion.readMap(self: SaveVersion, stream: any, saveState: any)
 			elseif not hadData then -- never read consecutive blocks if there's data
 				local consecutives = stream:readUnsignedByte()
 
-				for j = i + 1, i + consecutives do
-					context.tile(j):setBlock(block)
+				if context.setRun ~= nil and consecutives > 0 then
+					context.setRun(i + 1, consecutives, block)
+				else
+					for j = i + 1, i + consecutives do
+						context.tile(j):setBlock(block)
+					end
 				end
 
 				i += consecutives

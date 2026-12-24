@@ -228,7 +228,9 @@ kept = world:saveCampaign()
 An owner with a client is sent, beside upstream's packets, what the campaign holds, once they are in and then as it
 changes: `clientBinaryPacketReliable` of the type `"rodustry-campaign"` (`src/net/CampaignNews.luau`). With
 `src/view/OwnerCampaign.luau`, which the demo place's client has, upstream's tech tree, planet map, rules and launch pads
-show it, and send these intents. Nobody else is sent any.
+show it, and send these intents. Nobody else is sent any. An owner's client is also told why one of these intents was
+refused, as upstream's `infoToast`: the screens it comes from have closed by then. Their loadout screen offers only items and
+cores that a launch can bring.
 
 `playSector` changes the sector at once, as `startRound` does the round: whoever has a client is sent the new one and is back
 with `connectConfirm`. The sector that is left is saved, and goes on as upstream's do that nobody plays: it produces, exports
@@ -257,8 +259,17 @@ Its events, beside those of any world (but `teamOut` and `roundOver`, which a ca
 `saveCampaign()` holds what is researched and paid for, every sector's save and state, the planets' rules and statistics, and
 the universe's time. It is a zip like the one that Mindustry's "export data" makes, with the campaign alone in it, and an
 export of Mindustry's is a `state` too: only its campaign is read. Nothing else saves a campaign, so keep it from time to
-time, and after `sectorCaptured`, `sectorLost` and `sectorStarted`. As with `save()`, a world made of it goes on from the
-same place but isn't the same to the bit.
+time, and after `sectorCaptured`, `sectorLost`, `sectorStarted` and `researched`. A world made of it begins on the sector
+that was played last, unless `sector` says otherwise. As with `save()`, a world made of it goes on from the same place but
+isn't the same to the bit.
+
+**What it weighs.** Hardly more than its sectors' maps, however much is built there. 10 of Serpulo's sectors with 1,500 buildings
+in each are 0.33 MB, and 0.43 MB as the Base64 text that a data store takes, a tenth of the 4 MB that one key holds. 26 sectors
+are 1.2 MB, and 1.6 MB as text. The 1,500 buildings are some 3 to 7 KB of a sector's 30, for the whole save is compressed.
+`saveCampaign()` takes a moment in which nothing else runs, longer for a large map and a little longer with each sector kept: with
+10 sectors 0.1 to 0.2 seconds on maps up to 432 tiles wide, and with 26 half a second or more on the largest, 512 to 600 wide. So
+save every few minutes, not every few seconds. This was measured with Lune (`lune run tools/weight`), its modules compiled as a
+Roblox server does it, and not on a Roblox server, where a busy one takes longer.
 
 ## Maps and saves
 
@@ -707,7 +718,7 @@ error is a warning in the server's log:
 | `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
-| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
+| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
@@ -803,8 +814,9 @@ local server = Server.start({
   base parts.
 - **The whole campaign is one round.** Going to another sector ends none: whoever is there comes along, and `onEvent` hears
   `world` and `sectorStarted`. The world stands still while nobody is in it, and so does the rest of the planet.
-- **It is saved** as a sector begins, is captured or lost, half a minute apart at least, every two minutes, and as the server
-  stops or closes, whatever your script does. One that closes while the campaign still loads lets go of it, and `start` errors. That takes the server about as long as a save of the sector's map.
+- **It is saved** as a sector begins, is captured or lost and as something is researched, half a minute apart at least,
+  every two minutes, and as the server stops or closes, whatever your script does. One that closes while the campaign still
+  loads lets go of it, and `start` errors. That takes the server about as long as a save of the sector's map.
 - **One server at a time plays a campaign.** `Server.campaignStore(id, name?)` is a data store, `"RodustryCampaigns"` if it has no
   name, and `id` the campaign's own, up to 30 letters. While another server has it, `start` waits ten seconds for it, and then it is
   an error, `"another server plays this campaign"`: bring the player there, or start something else. A server that crashed has it for
@@ -823,6 +835,21 @@ local server = Server.start({
   while a world is being made the `state` that you gave, or nil for a new campaign. So a server can start with an empty campaign
   and get its host's as they come, and what you keep for them is never the empty one. If the given one can't be made,
   `nextRound` returns `false`, and the server plays its last world, and its own campaign, as before.
+- **If you keep the campaign yourself**, without `store`, call `saveCampaign()` every few minutes, as the owner leaves, and as the
+  server closes, and keep what isn't nil. While a launch loads it is the campaign from before the launch, at once. Only as Roblox
+  closes the server does `saveCampaign()` wait for the sector, 15 seconds at most, so that the launch isn't lost. If you connect
+  `BindToClose` before `Server.start`, call `server:status()` first, as here: it waits in any case.
+
+  ```lua
+  game:BindToClose(function()
+  	server:status()
+  	local state = server:saveCampaign()
+  	if state ~= nil then
+  		keep(state) -- yours: a data store, say
+  	end
+  	server:stop("The server is closing.")
+  end)
+  ```
 
 What players write goes through the text filter as everywhere: the name that an owner gives a sector, and the texts in the blocks
 that a launch brings. One that isn't taken is left out, and the launch goes.

@@ -139,9 +139,19 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
    left change a line's look at most.
 
 5. `lane/host-07-start`: "A world takes seconds to make", above.
+6. `lane/host-08-flares`: "Units that jumped", above.
 7. `lane/host-09-given`: a campaign given by `nextRound`, there too. Six faults put into `Campaign` by hand, each found by a
    spec by now. A store is taken away in the specs with `store = false`: they said nil, which a table can't hold, and had one.
-6. `lane/host-08-flares`: "Units that jumped", above.
+8. `lane/host-10-campaign-place`: `ServerCampaignPlace.spec` is a place's own script by docs/API.md, with the server's store and
+   with its own keeping, while a launch loads: a guest comes, the owner leaves, everyone leaves, the server closes. The server
+   needed no change. `tools/weight` measures what a long campaign weighs, and docs/API.md, "The campaign", has the numbers.
+9. `lane/host-11-closing`: `saveCampaign` waits for a sector that loads as Roblox closes the server. The server knows by its own
+   `BindToClose`, which `start` binds before the place can have its handle. After 15 seconds, or if the launch fails, it gives what it gave
+   before: the last whole campaign. After `stop` it is nil as ever, for the store or another server may have the campaign by
+   then. It isn't for `save`: a round that has just begun is nothing to lose.
+10. `lane/host-12-small`: a campaign goes on in the sector played last, not the one landed on last (upstream notes only
+   landings: `src/api/Campaign.luau` sees to it), what is researched is saved within half a minute, and the client asks the
+   server for nothing before it is there, so that Roblox has no wait without an end to warn of.
 
 ## Needs a person
 

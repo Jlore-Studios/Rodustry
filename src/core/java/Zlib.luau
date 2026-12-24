@@ -120,7 +120,26 @@ function Zlib.adler32(data: buffer, offset: number?, length: number?): number
 	local i = from
 	while i <= to do
 		local stop = math.min(i + 3999, to)
-		for j = i, stop do
+		local eights = i + (stop + 1 - i) // 8 * 8
+		for j = i, eights - 1, 8 do
+			s1 += buffer.readu8(data, j)
+			s2 += s1
+			s1 += buffer.readu8(data, j + 1)
+			s2 += s1
+			s1 += buffer.readu8(data, j + 2)
+			s2 += s1
+			s1 += buffer.readu8(data, j + 3)
+			s2 += s1
+			s1 += buffer.readu8(data, j + 4)
+			s2 += s1
+			s1 += buffer.readu8(data, j + 5)
+			s2 += s1
+			s1 += buffer.readu8(data, j + 6)
+			s2 += s1
+			s1 += buffer.readu8(data, j + 7)
+			s2 += s1
+		end
+		for j = eights, stop do
 			s1 += buffer.readu8(data, j)
 			s2 += s1
 		end
@@ -837,8 +856,7 @@ local function compress(w: Writer, input: buffer, level: number)
 	local base = 0
 
 	local function tally(dist: number, lc: number): boolean
-		buffer.writeu16(syms, symNext * 4, dist)
-		buffer.writeu8(syms, symNext * 4 + 2, lc)
+		buffer.writeu32(syms, symNext * 4, dist + lc * 65536)
 		symNext += 1
 		if dist == 0 then
 			lFreq[lc + 1] += 1
@@ -851,25 +869,72 @@ local function compress(w: Writer, input: buffer, level: number)
 	end
 
 	local function compressBlock(lCode: { number }, lLen: { number }, dCode: { number }, dLen: { number })
-		for i = 0, symNext - 1 do
-			local dist, lc = buffer.readu16(syms, i * 4), buffer.readu8(syms, i * 4 + 2)
+		-- put() in place, two bytes at a time. A symbol is at most 48 bits.
+		local most = w.len + symNext * 6 + 16
+		if most > buffer.len(w.out) then
+			local grown = buffer.create(math.max(buffer.len(w.out) * 2, most))
+			buffer.copy(grown, 0, w.out, 0, w.len)
+			w.out = grown
+		end
+		local out, len, bitBuf, bitCount = w.out, w.len, w.bitBuf, w.bitCount
+		for at = 0, (symNext - 1) * 4, 4 do
+			local sym = buffer.readu32(syms, at)
+			local dist = band(sym, 0xffff)
+			local lc = rshift(sym, 16)
 			if dist == 0 then
-				put(w, lCode[lc + 1], lLen[lc + 1])
+				bitBuf += lshift(lCode[lc + 1], bitCount)
+				bitCount += lLen[lc + 1]
 			else
 				local code = LENGTH_CODE[lc + 1]
-				put(w, lCode[code + END_BLOCK + 2], lLen[code + END_BLOCK + 2])
+				bitBuf += lshift(lCode[code + END_BLOCK + 2], bitCount)
+				bitCount += lLen[code + END_BLOCK + 2]
+				if bitCount >= 16 then
+					buffer.writeu16(out, len, band(bitBuf, 0xffff))
+					len += 2
+					bitBuf = rshift(bitBuf, 16)
+					bitCount -= 16
+				end
 				local extra = LENGTH_EXTRA[code + 1]
 				if extra > 0 then
-					put(w, lc + MIN_MATCH - LENGTH_BASE[code + 1], extra)
+					bitBuf += lshift(lc + MIN_MATCH - LENGTH_BASE[code + 1], bitCount)
+					bitCount += extra
+					if bitCount >= 16 then
+						buffer.writeu16(out, len, band(bitBuf, 0xffff))
+						len += 2
+						bitBuf = rshift(bitBuf, 16)
+						bitCount -= 16
+					end
 				end
 				code = if dist <= 256 then DIST_NEAR[dist] else DIST_FAR[(dist - 1) // 128 + 1]
-				put(w, dCode[code + 1], dLen[code + 1])
+				bitBuf += lshift(dCode[code + 1], bitCount)
+				bitCount += dLen[code + 1]
 				extra = DIST_EXTRA[code + 1]
 				if extra > 0 then
-					put(w, dist - DIST_BASE[code + 1], extra)
+					if bitCount >= 16 then
+						buffer.writeu16(out, len, band(bitBuf, 0xffff))
+						len += 2
+						bitBuf = rshift(bitBuf, 16)
+						bitCount -= 16
+					end
+					bitBuf += lshift(dist - DIST_BASE[code + 1], bitCount)
+					bitCount += extra
 				end
 			end
+			if bitCount >= 16 then
+				buffer.writeu16(out, len, band(bitBuf, 0xffff))
+				len += 2
+				bitBuf = rshift(bitBuf, 16)
+				bitCount -= 16
+			end
 		end
+		-- put() starts with less than a byte left over.
+		if bitCount >= 8 then
+			buffer.writeu8(out, len, band(bitBuf, 0xff))
+			len += 1
+			bitBuf = rshift(bitBuf, 8)
+			bitCount -= 8
+		end
+		w.len, w.bitBuf, w.bitCount = len, bitBuf, bitCount
 		put(w, lCode[END_BLOCK + 1], lLen[END_BLOCK + 1])
 	end
 
@@ -958,19 +1023,20 @@ local function compress(w: Writer, input: buffer, level: number)
 		end
 		local scanStart = buffer.readu16(data, strStart)
 		local scanEnd = buffer.readu16(data, strStart + bestLen - 1)
+		local text, chain = data, prev
 		repeat
 			if
-				buffer.readu16(data, curMatch + bestLen - 1) == scanEnd
-				and buffer.readu16(data, curMatch) == scanStart
+				buffer.readu16(text, curMatch + bestLen - 1) == scanEnd
+				and buffer.readu16(text, curMatch) == scanStart
 			then
 				-- Four bytes at a time from the third on, which come out even at MAX_MATCH, then the odd ones.
 				local len = 2
 				while
-					len < MAX_MATCH and buffer.readu32(data, curMatch + len) == buffer.readu32(data, strStart + len)
+					len < MAX_MATCH and buffer.readu32(text, curMatch + len) == buffer.readu32(text, strStart + len)
 				do
 					len += 4
 				end
-				while len < MAX_MATCH and buffer.readu8(data, curMatch + len) == buffer.readu8(data, strStart + len) do
+				while len < MAX_MATCH and buffer.readu8(text, curMatch + len) == buffer.readu8(text, strStart + len) do
 					len += 1
 				end
 				if len > bestLen then
@@ -979,10 +1045,10 @@ local function compress(w: Writer, input: buffer, level: number)
 					if len >= niceMatch then
 						break
 					end
-					scanEnd = buffer.readu16(data, strStart + bestLen - 1)
+					scanEnd = buffer.readu16(text, strStart + bestLen - 1)
 				end
 			end
-			curMatch = prev[band(curMatch, W_MASK) + 1]
+			curMatch = chain[band(curMatch, W_MASK) + 1]
 			chainLength -= 1
 		until curMatch <= limit or chainLength == 0
 		return math.min(bestLen, lookahead)
@@ -1014,12 +1080,20 @@ local function compress(w: Writer, input: buffer, level: number)
 		-- Lazy matching: a match is taken only if the next position hasn't a longer one.
 		local matchLength = MIN_MATCH - 1
 		local matchAvailable = false
+		-- insertString in place: every string is added, one after another, so each hash comes from the one before.
+		local lastString = n - MIN_MATCH
+		local hash = if n >= 2 then bit32.bxor(lshift(buffer.readu8(data, 0), 5), buffer.readu8(data, 1)) else 0
 		while i < n do
 			rest()
-			fillWindow(i)
+			if filled - i < MIN_LOOKAHEAD then
+				fillWindow(i)
+			end
 			local hashHead = -1
-			if n - i >= MIN_MATCH then
-				hashHead = insertString(i)
+			if i <= lastString then
+				hash = band(bit32.bxor(lshift(hash, 5), buffer.readu8(data, i + 2)), HASH_MASK)
+				hashHead = head[hash + 1]
+				prev[band(i, W_MASK) + 1] = hashHead
+				head[hash + 1] = i
 			end
 			local prevLength, prevMatch = matchLength, matchStart
 			matchLength = MIN_MATCH - 1
@@ -1032,8 +1106,10 @@ local function compress(w: Writer, input: buffer, level: number)
 			if prevLength >= MIN_MATCH and matchLength <= prevLength then
 				local full = tally(i - 1 - prevMatch, prevLength - MIN_MATCH)
 				local stop = i - 1 + prevLength
-				for k = i + 1, math.min(stop - 1, n - MIN_MATCH) do
-					insertString(k)
+				for k = i + 1, math.min(stop - 1, lastString) do
+					hash = band(bit32.bxor(lshift(hash, 5), buffer.readu8(data, k + 2)), HASH_MASK)
+					prev[band(k, W_MASK) + 1] = head[hash + 1]
+					head[hash + 1] = k
 				end
 				matchAvailable = false
 				matchLength = MIN_MATCH - 1
@@ -1042,7 +1118,12 @@ local function compress(w: Writer, input: buffer, level: number)
 					flushBlock(i, 0)
 				end
 			elseif matchAvailable then
-				if tally(0, buffer.readu8(data, i - 1)) then
+				-- tally(0, the byte before) in place
+				local byte = buffer.readu8(data, i - 1)
+				buffer.writeu32(syms, symNext * 4, byte * 65536)
+				symNext += 1
+				lFreq[byte + 1] += 1
+				if symNext == SYM_END then
 					flushBlock(i, 0)
 				end
 				i += 1
@@ -1088,7 +1169,8 @@ local function compress(w: Writer, input: buffer, level: number)
 	flushBlock(n, 1)
 end
 
--- Deflates `data` into a zlib stream at a level from 0 to 9 (default 6). 0 stores it.
+-- Deflates `data` into a zlib stream at a level from 0 to 9 (default 6). 0 stores it. `data` mustn't
+-- change until this returns.
 function Zlib.deflate(data: buffer, level: number?): buffer
 	local n = buffer.len(data)
 	local lvl = level or 6

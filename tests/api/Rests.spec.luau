@@ -69,7 +69,7 @@ return keep({ Core, Vars }, {
 		made("Tower Defense", 2e5, function(): any
 			return api.createWorld({ mode = "towerDefense", seed = 1 })
 		end)
-		made("a save", 2e6, function(): any
+		made("a save", 1e6, function(): any
 			return api.loadWorld(save)
 		end)
 		if fs.isFile(MAP) then
