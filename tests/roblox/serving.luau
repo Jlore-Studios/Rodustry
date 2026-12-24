@@ -23,7 +23,8 @@ export type Served = {
 }
 
 -- Has a server play these rounds, with the players of these names as a campaign's owners. play is called once Ana has asked to enter; what it returns, this does.
-function serving.play(rounds: any, play: (served: Served) -> any, owners: { string }?): any
+-- nameStyles: the place's.
+function serving.play(rounds: any, play: (served: Served) -> any, owners: { string }?, nameStyles: any?): any
 	local it = place.new()
 	local server = it.server
 	local fired: { Fired } = {}
@@ -55,6 +56,7 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 			name = "Rodustry",
 			most = 30,
 			deltas = true,
+			nameStyles = nameStyles,
 			isOwner = function(player: any): boolean
 				return owners ~= nil and table.find(owners, player.DisplayName) ~= nil
 			end,

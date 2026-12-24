@@ -357,6 +357,14 @@ return {
 				`The vote failed: the building at {other.x}, {other.y} stays its builder's.`,
 			})
 			local Modes = it.place.server.load("roblox/server/Modes")
+			local styled = Modes.chat(
+				{ type = "breakVote", player = "5", x = 1, y = 2, needed = 3 },
+				{ { id = "5", name = "Ana" } },
+				function(id: string, name: string): string
+					return `<{id} {name}>`
+				end
+			)
+			assert.truthy(string.find(styled, "[accent]<5 Ana>[] wants", 1, true), styled)
 			local text = Modes.chat({ type = "breakVote", player = "gone", x = 1, y = 2, needed = 3 }, {})
 			assert.equal(string.sub(text, 1, 28), "[accent]someone who left[] w")
 		end)

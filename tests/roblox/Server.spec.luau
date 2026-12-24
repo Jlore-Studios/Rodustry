@@ -870,6 +870,74 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a name's style is the place's, wherever the name is"] = function()
+		setup(function(it)
+			local Remotes = it.place.server.load("roblox/shared/Remotes")
+			local fire = { colors = { "ff0000", "ffff00" } }
+			local wave = { colors = { "00ffff", "ffff00" }, moves = 4 }
+			it.start({ rounds = noting({}), nameStyles = { fire = fire, wave = wave } })
+			assert.equal(it.place.said.nameStyles, "fire - ff0000,ffff00\nwave 4 00ffff,ffff00")
+			local ana, bo = it.place.machine("ana", "Al"), it.enter("bo")
+			local function chat(machine: any): { string }
+				local out = {}
+				for i, packet in told(machine, "sendMessage") do
+					out[i] = packet.message
+				end
+				return out
+			end
+			it.beat(1)
+			told(bo, "")
+			-- As they come to the place. The chat window of Roblox's goes by the player, in the main menu too.
+			assert.equal(it.server:setAppearance({ player = ana.player }, { nameStyle = "fire" }), true)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), "fire")
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(1)
+			assert.equal(chat(bo), { "[accent][#ff0000]A[][#ffff00]l[][accent] has connected." })
+			-- Their name itself is what it was, for commands and for the place.
+			assert.equal(names(it), { "bo", "Al" })
+			it.server:nextRound()
+			assert.equal(it.server.game.looks[tostring(ana.player.UserId)], { nameStyle = "fire" })
+			ana.link:send({ type = "connectConfirm" })
+			bo.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			told(bo, "")
+			-- By their id too. One that moves stands still in the chat.
+			local id = tostring(ana.player.UserId)
+			assert.equal(it.server:setAppearance({ player = id }, { nameStyle = "wave" }), true)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), "wave")
+			ana.link:leave()
+			it.beat(1)
+			it.server:letOut(bo.player, "Out.")
+			assert.equal(#chat(bo), 1)
+			it.server:setAppearance({ player = ana.player }, {})
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), nil)
+
+			-- One that there isn't is told of.
+			assert.errors(function()
+				it.server:setAppearance({ player = ana.player }, { nameStyle = "gold" })
+			end, `the option "nameStyles" has no "gold"`)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), nil)
+			assert.equal(it.warnings, {})
+		end)
+		setup(function(it)
+			for _, case in
+				{
+					{ "fire", `the option "nameStyles" is a table, not a string` },
+					{ { fire = { colors = { "0000ff" } } }, "too dark to read on every floor" },
+				} :: { { any } }
+			do
+				local ok, why = pcall(it.Server.start, { rounds = noting({}), nameStyles = case[1] })
+				assert.equal(ok, false)
+				assert.truthy(string.find(why :: any, case[2], 1, true), why :: any)
+			end
+			-- And nothing had begun.
+			assert.equal(it.place.said, nil)
+			it.start({ rounds = noting({}) })
+			assert.equal(it.place.said.nameStyles, nil)
+		end)
+	end,
+
 	["a server that stops lets everyone out, saves their files and is gone"] = function()
 		setup(function(it)
 			local events: { string } = {}

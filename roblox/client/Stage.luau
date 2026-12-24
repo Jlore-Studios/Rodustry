@@ -59,6 +59,8 @@ export type Stage = typeof(setmetatable(
 		-- What the server of the client that was heard last gives units, buildings and players to look like.
 		heard: any,
 		appearances: any,
+		-- The name styles that the place has (src/net/NameStyles), which are here before the first game is.
+		nameStyles: any,
 		-- Whether the world wasn't drawn in this frame: what is drawn already moved. Drawing it is half of a frame, so it has
 		-- every other one, and the interface the others (Turns).
 		rests: boolean,
@@ -91,6 +93,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		scale = 4,
 		heard = nil :: any,
 		appearances = nil :: any,
+		nameStyles = nil :: any,
 		rests = false,
 		ticks = 0,
 		x = 0,
@@ -214,7 +217,7 @@ function Stage.game(self: Stage)
 	-- A game makes its client anew when it starts.
 	if self.heard ~= Vars.netClient then
 		self.heard = Vars.netClient
-		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient) else nil
+		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient, self.nameStyles) else nil
 		if Vars.netClient ~= nil then
 			OwnerCampaign.listen(Vars.netClient)
 		end

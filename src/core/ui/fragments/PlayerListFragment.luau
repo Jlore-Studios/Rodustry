@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/PlayerListFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf).
 
 local BaseDialog = require("../dialogs/BaseDialog")
 local Call = require("../../gen/Call")
@@ -37,6 +37,10 @@ local PlayerListFragment = {}
 PlayerListFragment.__index = PlayerListFragment
 
 export type PlayerListFragment = any
+
+-- The port's own: a host can give a player's name in markup of its own, as a function that is asked in each frame, or nil for
+-- one that is shown as upstream has it.
+PlayerListFragment.nameOf = nil :: ((user: any) -> (() -> string)?)?
 
 function PlayerListFragment.new(): PlayerListFragment
 	return setmetatable({
@@ -301,12 +305,12 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 		end)
 
 		button:add(iconTable):size(h)
-		button
-			:add(`[#{string.upper(user.color:toString())}]{user.name}`)
-			:style(Styles.outlineLabel)
-			:growX()
-			:wrap(true)
-			:pad(10)
+		local nameOf = PlayerListFragment.nameOf
+		local named = if nameOf ~= nil then nameOf(user) else nil
+		local cell = if named ~= nil
+			then button:label(named)
+			else button:add(`[#{string.upper(user.color:toString())}]{user.name}`)
+		cell:style(Styles.outlineLabel):growX():wrap(true):pad(10)
 
 		button:background(Tex.underline)
 

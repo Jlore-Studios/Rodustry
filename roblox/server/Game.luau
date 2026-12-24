@@ -42,6 +42,8 @@ local Units = require(core:WaitForChild("entities"):WaitForChild("Units")) :: an
 local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
+local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
+local Remotes = require(shared:WaitForChild("Remotes")) :: any
 local Texts = require("./Texts")
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -145,6 +147,8 @@ export type Options = {
 	-- isn't done, nothing else gets to the game: no tick comes through, and what the players send waits. Without it a world is
 	-- made in one go.
 	rest: ((waits: () -> ()) -> () -> ())?,
+	-- The name styles that the place has (src/net/NameStyles), if it says which.
+	nameStyles: any,
 	-- Hears the world's events (docs/API.md), and "world" as each one begins.
 	onEvent: ((event: any) -> ())?,
 }
@@ -655,13 +659,26 @@ local function newGameIn(ticks: number): string
 	return `New game begins in {math.ceil(ticks / 60)} seconds.`
 end
 
+-- A player's name for the chat, in the style that the place gave them. The chat shows a line as it came, so none moves.
+local function shown(self: Game, id: string, name: string): string
+	local look, styles = self.looks[id], self.options.nameStyles
+	local style = if look ~= nil and styles ~= nil and look.nameStyle ~= nil then styles[look.nameStyle] else nil
+	return if style ~= nil then NameStyles.markup(name, style) else name
+end
+
 -- Tells everyone who comes and who goes, as upstream's server does. The API doesn't, and it would once for each round.
 local function connected(self: Game, seat: Seat)
 	for _, player in self.world:players() do
 		if player.id == seat.id then
 			if seat.name == nil then
 				seat.name = player.name
-				tellAll(self, { call = "sendMessage", message = `[accent]{player.name}[accent] has connected.` })
+				tellAll(
+					self,
+					{
+						call = "sendMessage",
+						message = `[accent]{shown(self, seat.id, player.name)}[accent] has connected.`,
+					}
+				)
 			end
 			local x, y = Modes.view(self.world, seat.id)
 			if x ~= nil then
@@ -679,7 +696,10 @@ local function disconnected(self: Game, seat: Seat)
 	local name = seat.name
 	if name ~= nil then
 		seat.name = nil
-		tellAll(self, { call = "sendMessage", message = `[accent]{name}[accent] has disconnected.` })
+		tellAll(
+			self,
+			{ call = "sendMessage", message = `[accent]{shown(self, seat.id, name)}[accent] has disconnected.` }
+		)
 	end
 end
 
@@ -696,7 +716,9 @@ local function announce(self: Game, event: any)
 		return
 	end
 	local players = self.world:players()
-	local text = Modes.chat(event, players)
+	local text = Modes.chat(event, players, function(id: string, name: string): string
+		return shown(self, id, name)
+	end)
 	if text ~= nil then
 		tellAll(self, { call = "sendMessage", message = text })
 	end
@@ -1257,12 +1279,17 @@ function Game.setAppearance(self: Game, target: any, look: any): (boolean, strin
 		return ok, why
 	end
 	-- One who has left the place would have theirs kept for good.
-	local here = type(player) ~= "string" and player.Parent ~= nil
+	local there: Player? = if type(player) ~= "string" and player.Parent ~= nil then player else nil
 	for _, seat in self.seats do
-		here = here or seat.id == id
+		if seat.id == id then
+			there = seat.player
+		end
 	end
-	if here then
+	local here = there ~= nil
+	if there ~= nil then
 		self.looks[id] = if next(look) == nil then nil else table.clone(look)
+		-- For the chat window, which knows players and no world, and for whatever of the place's shows names.
+		there:SetAttribute(Remotes.NAME_STYLE, look.nameStyle)
 	end
 	return ok or here, if here then nil else why
 end
