@@ -68,23 +68,24 @@ things, so nothing of another thing is ever in between: that is upstream's own o
   group, if the backend has those, and otherwise sprites from the pools. It has one place in the levels.
 - **What a group asks of a backend** (`Backend.luau`): `createGroup`, `sizeGroup`, `setInGroup`, `colorInGroup` and `dropGroup`. A group is a sprite like any other for `move`, `hide` and
   `destroy`. `Groups.luau` has `PartBackend`'s. A picture of a single sprite is no group, so a soft shadow is whatever `PartBackend` makes of a sprite.
-- Not kept: a player's unit, one with a shield, items, a payload or a look of its own, one that builds or mines, running engines (so nothing that flies), trails, parts that move,
+- Not kept: a player's unit, one with a shield, items, a payload or a look of its own, one that builds or mines, trails, parts that move,
   what a type or a weapon draws by code of its own, and all under light.
 
 `tests/view/Pictures.spec.luau` draws every unit of the content both ways, through random poses and changes, and holds what is seen against each other. Each thing that a picture is held
-to (32 of them) was taken out once, and each time a test failed.
+to (31 of them) was taken out once, and each time a test failed.
 
 | The fight, 60 frames a second, `pair.sh` | |
 |---|---|
-| with pictures, each sprite a part | 0.955 of the time |
-| with groups | 0.921 of the time |
+| the time, three runs in turns | 0.932, 0.950, 0.944 |
+| 95 in 100 frames within | 29.6, 37.7 and 39.1 ms, were 31.3, 39.7 and 41.4 |
 | parts moved a frame | 633, was 900 |
+
+A body is had again 98 times in 100 there. `pair.sh` doesn't see what a moved part costs in Roblox, where the most of it should be.
 
 A picture of the scene drawn both ways differs in 114 of 378,976 pixels, all at edges.
 
 ## Next
 
-1. **Flying units**: the engines pulse in every frame, between the outline and the body on one layer.
-2. **Legs**: a mech's are 3 sprites that change in every picture, an atrax's 22. With the shadow, they are most of what a walking unit still costs.
-3. **Buildings**: turrets first. `BlockRenderer.drawBlocks` has no `own` yet, and a building's inputs aren't as few as a unit's.
-4. **Effects**: 320 commands a picture, each another than in the last one.
+1. **Legs**: a mech's are 3 sprites that change in every picture, an atrax's 22. With the shadow, they are most of what a walking unit still costs.
+2. **Buildings**: turrets first. `BlockRenderer.drawBlocks` has no `own` yet, and a building's inputs aren't as few as a unit's.
+3. **Effects**: 320 commands a picture, each another than in the last one.
