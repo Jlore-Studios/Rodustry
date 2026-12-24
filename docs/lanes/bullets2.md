@@ -54,18 +54,21 @@ A bullet in empty air flew for 1.0 µs, and now for 0.5 (interpreted 2.1 and 1.1
 All are held to the way without them by `tests/core/entities/Flight.spec.luau`, on random worlds, to the bit. Of 25 mutations of their conditions all but one fail it, and that
 one changes nothing: the shield's own consumer asks for `absorbable` again.
 
-Against main (ee0b80ff1), `bench/pair`, interpreted, three runs of each in turn, a container. The hashes are the same. The long ticks are the middle run's, ms:
+`bench/pair`, interpreted, three runs of each in turn, a container. The hashes are the same. First against the code that has the lane `targets`' first slice (#574) in it, `train/1224-q`, which
+is what this gains now. The long ticks are the middle run's, ms:
 
-| | of the time before, three runs | middle | 95 in 100 within | 99 within |
-|---|---|---|---|---|
-| `hex` | 0.930, 0.940, 0.952 | 0.940 | 76.2, now 76.7 | 119.7, now 113.4 |
-| `fight` | 0.938, 0.973, 0.976 | 0.973 | 34.4, now 34.3 | 42.8, now 43.6 |
-| `tower` | 0.921, 0.979, 1.000 | 0.979 | 15.2, now 13.2 | 21.9, now 22.4 |
-| `crowd`, 300 units, 400 turrets, some 500 bullets | 0.908, 0.945, 0.959 | 0.945 | 97.7, now 91.1 | 153.8, now 130.0 |
-| `heavy` | 0.909, 0.939, 0.944 | 0.939 | 40.8, now 37.6 | 44.9, now 43.0 |
-| `tools/bases/pair`, one run | 0.992 | | | |
+| | of the time before, three runs | middle | 95 in 100 within | 99 within | middle, against main before #574 |
+|---|---|---|---|---|---|
+| `hex` | 0.966, 0.968, 0.976 | 0.968 | 69.2, now 65.0 | 79.0, now 77.7 | 0.940 |
+| `fight` | 0.965, 0.982, 0.998 | 0.982 | 29.5, now 28.6 | 37.6, now 37.4 | 0.973 |
+| `tower` | 0.966, 1.002, 1.031 | 1.002 | 12.2, now 13.3 | 15.1, now 15.0 | 0.979 |
+| `crowd`, 300 units, 400 turrets, some 500 bullets | 0.926, 0.942, 0.963 | 0.942 | 83.0, now 79.6 | 89.8, now 88.0 | 0.945 |
+| `heavy` | 0.941, 0.946, 0.956 | 0.946 | 38.8, now 36.7 | 43.5, now 39.2 | 0.939 |
 
-`tower` is too short a tick for this: its runs are 8 in 100 apart. The longest ticks gain little, since they are not the bullets'.
+`tower`'s runs are 6 to 8 in 100 apart, so nothing can be said of it. In `hex` #574 saves a part of the same: with 5 teams or more its `Squares` say which teams' trees a bullet has to ask.
+`UnitSquares` still comes first, since it goes by the units' boxes and `Squares` by squares of 64 units with a margin. With fewer teams there are no `Squares`.
+
+**`Squares.moved`** (docs/lanes/targets.md) is for who writes a unit's place or size. `Flight` writes only bullets', which are in no team's tree. `LateTree.fill` puts everybody back at once.
 
 ## What was looked at, and left
 
