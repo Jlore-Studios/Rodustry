@@ -14,6 +14,7 @@
 -- sprites can't be had, it draws itself. The host gives the pixels and makes the image.
 local Color = require("../core/arc/graphics/Color") :: any
 local Core = require("../core/arc/Core") :: any
+local Draw = require("../core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("./DrawList") :: any
 local MechComp = require("../core/entities/comp/MechComp") :: any
 local Num = require("../core/java/Num")
@@ -31,9 +32,10 @@ Strides.__index = Strides
 local STEPS, ACROSS = 32, 8
 Strides.STEPS = STEPS
 -- Pixels to a unit, as upstream's sprites have them, and how far a cell goes to each side of the mech at most: a larger one draws itself.
-local SHARP, FURTHEST = 4, 64
--- What all sheets have together, at most: 32 MB, as Roblox holds them.
-local ALL = 8000000
+-- A scepter's or a reign's sheet would be 6 to 9 MB, and they never come in crowds.
+local SHARP, FURTHEST = 4, 24
+-- What all sheets have together, at most: 16 MB, as Roblox holds them.
+local ALL = 4000000
 -- How often a type is drawn before it has a sheet.
 local WORTH = 60
 -- What a sheet may take of each frame while it is made, in seconds.
@@ -58,9 +60,13 @@ type Look = {
 	side: number,
 	front: number,
 	shadeScale: number,
+	-- What a sprite's pixel is in the world.
+	scale: number,
 	color: number,
 }
 type Sheet = {
+	-- How many it has of the pixels that all may have.
+	pixels: number,
 	look: Look,
 	drawn: number,
 	asked: boolean,
@@ -98,6 +104,7 @@ local function lookOf(kind: any): Look
 		side = kind.mechSideSway,
 		front = kind.mechFrontSway,
 		shadeScale = kind.softShadowScl,
+		scale = Draw.sclField,
 		color = kind.mechLegColor:rgba8888(),
 	}
 end
@@ -112,6 +119,7 @@ local function fresh(look: Look, kind: any): boolean
 		and look.side == kind.mechSideSway
 		and look.front == kind.mechFrontSway
 		and look.shadeScale == kind.softShadowScl
+		and look.scale == Draw.sclField
 		and look.color == kind.mechLegColor:rgba8888()
 end
 
@@ -308,6 +316,7 @@ local function ask(self: Strides, sheet: Sheet, kind: any)
 		return
 	end
 	self.pixels += count
+	sheet.pixels = count
 	sheet.reach = reach
 
 	local known: { [string]: Pixels }, wanted, list = {}, 0, {}
@@ -362,7 +371,10 @@ function Strides.again(self: Strides, list: any, mech: any): boolean
 		if not able(kind) then
 			return false
 		end
-		sheet = { look = lookOf(kind), drawn = 0, asked = false, texture = nil, regions = {}, reach = 0 }
+		if sheet ~= nil then
+			self.pixels -= sheet.pixels
+		end
+		sheet = { pixels = 0, look = lookOf(kind), drawn = 0, asked = false, texture = nil, regions = {}, reach = 0 }
 		self.sheets[kind] = sheet
 	end
 	assert(sheet, "Strides: no sheet")

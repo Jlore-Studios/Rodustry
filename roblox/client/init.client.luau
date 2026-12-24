@@ -52,6 +52,7 @@ local NameStyles =
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
+local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
@@ -154,6 +155,8 @@ local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Interface.prepare()
 BlockRenderer.joins = true
+-- An indicator is four degrees wide where it stands.
+OverlayRenderer.apart = 2
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()
