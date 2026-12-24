@@ -99,16 +99,30 @@ return modegames.games({
 		end
 	end,
 
-	["a hex has no tile beyond its reach"] = function()
+	["the nearest middles are those of all of them, and a hex has no tile beyond its reach"] = function()
 		for _, changes in { { rings = 1 }, { rings = 2, spacing = 31, border = 9 }, { rings = 3 } } :: { any } do
 			local grid = HexGrid.new(HexConfig.with(changes))
 			local furthest = 0
-			for y = 0, grid.size - 1 do
-				for x = 0, grid.size - 1 do
-					local hex = grid:hexAt(x, y)
-					if hex >= 0 then
-						local cx, cy = grid:middle(hex)
-						furthest = math.max(furthest, math.abs(x - cx), math.abs(y - cy))
+			-- A few tiles past the map's edges too.
+			for y = -3, grid.size + 40, if grid.size > 200 then 3 else 1 do
+				for x = -3, grid.size + 2 do
+					local first, second, firstDst, secondDst = 0, 0, math.huge, math.huge
+					for i, cx in grid.xs do
+						local dst = (x - cx) ^ 2 + (y - grid.ys[i]) ^ 2
+						if dst < firstDst then
+							second, secondDst = first, firstDst
+							first, firstDst = i, dst
+						elseif dst < secondDst then
+							second, secondDst = i, dst
+						end
+					end
+					local a, b, c, d = grid:nearest(x, y)
+					if a ~= first or b ~= second or c ~= firstDst or d ~= secondDst then
+						error(`{x}, {y}: {a} and {b}, not {first} and {second}`)
+					end
+					if first <= grid.count then
+						local away = math.max(math.abs(x - grid.xs[first]), math.abs(y - grid.ys[first]))
+						furthest = math.max(furthest, away)
 					end
 				end
 			end
