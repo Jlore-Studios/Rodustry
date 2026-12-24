@@ -44,7 +44,6 @@ a round is derelict, and with fog the watcher then sees nothing more, but mustn'
   A changed client of a player's can see it too. Units, plans, team chat and pings are what the server keeps back.
 - Whom a watcher was given is followed also after they lose. Another one is never chosen for them, unless they may step.
 - They have no chat of their own: a word to the players is a part in the game, and commands go through chat.
-
 - A place says a user id or a table with `watch`, the same in `mayEnter`, `server:watch` and the messages. What makes no sense lets nobody
   in: the place meant somebody who doesn't play, and they must not come in as a player for a typing error.
 - One without `canStep` is let out when the player they watch leaves the world. The place's own word instead is `canStep`,
@@ -60,6 +59,9 @@ a round is derelict, and with fog the watcher then sees nothing more, but mustn'
 
 1. `lane/watch-01-server`: the world and the API.
 2. `lane/watch-02-place`: the place: `mayEnter`'s answer, `server:watch`, `mostWatchers`, a still world, the messages.
+
+The specs: `api/Watchers`, `api/WatchedGames` (whole games, with and without them), `net/WatchNews` and `roblox/Watching` (the place).
+`tests/watching.luau` has what the first two share.
 
 ## Next
 
