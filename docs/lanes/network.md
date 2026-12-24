@@ -119,7 +119,7 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
 
    | | base | Hex PvP, 8 | fight | sector 27 |
    |---|---|---|---|---|
-   | bytes | 8,313 to 4,351 | 43,158 to 20,714 | 73,384 to 35,389 | 376,527 to 220,075 |
+   | bytes | 8,313 to 4,481 | 43,158 to 20,989 | 73,384 to 35,762 | 376,527 to 220,384 |
    | the server: ms to deflate | 6 | 47, 63, 47 | 70, 70, 70 | 427, 300, 301 |
    | instead: ms to pack | 9 | 32, 54, 34 | 57, 56, 58 | 368, 232, 239 |
    | the client: ms to inflate | 5 | 13, 23, 13 | 22, 21, 22 | 189, 115, 110 |
