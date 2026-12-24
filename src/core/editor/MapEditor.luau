@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/MapEditor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a module per Java class; the overloads are one method each.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a module per Java class; the overloads are one method each; a host may rest between a map's columns (Threads.rest).
 -- The map editor's state, and what its tools do to the world.
 --
 -- The translation:
@@ -20,6 +20,7 @@ local OperationStack = require("./OperationStack")
 local Seq = require("../arc/struct/Seq")
 local StringMap = require("../arc/struct/StringMap")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 local TileOp = require("../gen/TileOp")
 local TileOpData = require("../gen/TileOpData")
 local Tiles = require("../world/Tiles")
@@ -107,6 +108,7 @@ local function createTiles(_self: MapEditor, width: number, height: number)
 	local stone = block("stone").id
 
 	for x = 0, width - 1 do
+		Threads.rest()
 		for y = 0, height - 1 do
 			tiles:set(x, y, EditorTile.new(x, y, stone, 0, 0))
 		end
@@ -164,6 +166,9 @@ function MapEditor.updateRenderer(self: MapEditor)
 	local builds = Seq.new()
 
 	for i = 0, tiles.width * tiles.height - 1 do
+		if i % tiles.width == 0 then
+			Threads.rest()
+		end
 		local tile = tiles:geti(i)
 		local build = tile.build
 		if build ~= nil and tile:isCenter() then
@@ -437,6 +442,7 @@ function MapEditor.resize(self: MapEditor, width: number, height: number, shiftX
 	local stone = block("stone").id
 
 	for x = 0, width - 1 do
+		Threads.rest()
 		for y = 0, height - 1 do
 			local px, py = offsetX + x, offsetY + y
 			if previous:inInt(px, py) then

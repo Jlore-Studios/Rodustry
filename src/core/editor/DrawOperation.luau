@@ -1,8 +1,7 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/DrawOperation.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an operation's long is hi, lo, and a host may rest between them (Threads.rest).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an operation's long is hi, lo, kept in a buffer as Java keeps it, and a host may rest between them (Threads.rest).
 -- What one stroke of a tool changed, as TileOps. Undoing swaps each with what the tile has, so redoing puts it back.
-local LongSeq = require("../arc/struct/LongSeq")
 local Num = require("../java/Num")
 local Team = require("../game/Team")
 local Threads = require("../arc/util/Threads")
@@ -29,38 +28,52 @@ local REST = 256
 local opFloor, opBlock, opRotation, opTeam = 0, 1, 2, 3
 local opOverlay, opData, opDataExtra = 4, 5, 6
 
-export type DrawOperation = typeof(setmetatable({} :: { array: any }, DrawOperation))
+-- array: 8 bytes for each operation, the low half first, and room for more. A filled map has millions of them in the
+-- steps that can be undone, and a LongSeq takes four times that.
+export type DrawOperation = typeof(setmetatable({} :: { array: buffer, count: number }, DrawOperation))
 
 function DrawOperation.new(): DrawOperation
-	return setmetatable({ array = LongSeq.new() :: any }, DrawOperation)
+	return setmetatable({ array = buffer.create(16 * 8), count = 0 }, DrawOperation)
 end
 
 function DrawOperation.isEmpty(self: DrawOperation): boolean
-	return self.array:isEmpty()
+	return self.count == 0
 end
 
 function DrawOperation.size(self: DrawOperation): number
-	return self.array.size
+	return self.count
 end
 
 function DrawOperation.remove(self: DrawOperation, amount: number)
-	self.array:setSize(math.max(0, self.array.size - amount))
+	self.count = math.max(0, self.count - amount)
 end
 
 function DrawOperation.addOperation(self: DrawOperation, hi: number, lo: number)
-	self.array:add(hi, lo)
+	local at = self.count * 8
+	if at == buffer.len(self.array) then
+		-- As a LongSeq grows.
+		local array = buffer.create(self.count * 7 // 4 * 8)
+		buffer.copy(array, 0, self.array)
+		self.array = array
+	end
+	buffer.writeu32(self.array, at, lo)
+	buffer.writeu32(self.array, at + 4, hi)
+	self.count += 1
 end
 
 local function updateTile(self: DrawOperation, i: number)
 	local editor = Vars.editor
-	local hi, lo = self.array:get(i)
+	local array = self.array
+	local hi, lo = buffer.readu32(array, i * 8 + 4), buffer.readu32(array, i * 8)
 	local x, y, type = TileOp.x(hi, lo), TileOp.y(hi, lo), TileOp.type(hi, lo)
-	self.array:set(i, TileOp.get(x, y, type, self:getTile(editor:tile(x, y), type)))
+	local newHi, newLo = TileOp.get(x, y, type, self:getTile(editor:tile(x, y), type))
+	buffer.writeu32(array, i * 8, newLo)
+	buffer.writeu32(array, i * 8 + 4, newHi)
 	self:setTile(editor:tile(x, y), type, TileOp.value(hi, lo))
 end
 
 function DrawOperation.undo(self: DrawOperation)
-	for i = self.array.size - 1, 0, -1 do
+	for i = self.count - 1, 0, -1 do
 		if i % REST == 0 then
 			Threads.rest()
 		end
@@ -69,7 +82,7 @@ function DrawOperation.undo(self: DrawOperation)
 end
 
 function DrawOperation.redo(self: DrawOperation)
-	for i = 0, self.array.size - 1 do
+	for i = 0, self.count - 1 do
 		if i % REST == 0 then
 			Threads.rest()
 		end
