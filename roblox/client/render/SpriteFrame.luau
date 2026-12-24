@@ -211,6 +211,8 @@ type Quick = {
 	moveY: number,
 	growX: number,
 	growY: number,
+	-- What it is, for its white image.
+	shown: Shown,
 	next: Quick?,
 }
 
@@ -346,6 +348,8 @@ local AROUND = 0.01
 local LEAST_SIDES, SOLID = 8, 0.99
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
 local FAINT = 26
+-- A quad that isn't turned is a rectangle if its sides are longer than this, as Shapes.box has it.
+local UPRIGHT = 1e-4
 -- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
 local MIXED = 254
 -- What upstream's shaders for things being made do. unitbuild.frag leaves a band as wide as where a sine is over 0.9 free
@@ -863,6 +867,7 @@ local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u
 		moveY = shown.moveY,
 		growX = shown.growX,
 		growY = shown.growY,
+		shown = shown,
 		next = self.quick[texture],
 	}
 	self.quick[texture] = quick
@@ -1853,13 +1858,7 @@ function SpriteFrame.draw(
 			if quick == nil and texture ~= nil then
 				quick = newQuick(self, texture, u, v, u2, v2)
 			end
-			if
-				quick ~= nil
-				and readu8(data, at + 11) == 0
-				and not shaders[r + 1]
-				and not pixmaps[r + 1]
-				and (looks == nil or looks[r + 1] == nil)
-			then
+			if quick ~= nil and not shaders[r + 1] and not pixmaps[r + 1] and (looks == nil or looks[r + 1] == nil) then
 				if self.runLayer ~= nil then
 					-- As below.
 					self.runLayer = nil
@@ -1907,6 +1906,7 @@ function SpriteFrame.draw(
 					continue
 				end
 				local level = levels:put(x, y, halfX, halfY)
+				local middleX, middleY, wide, high = x, y, width, height
 				if quick.grown then
 					local moveX = quick.moveX * (if flipX then -width else width)
 					local moveY = quick.moveY * (if flipY then -height else height)
@@ -1918,7 +1918,31 @@ function SpriteFrame.draw(
 					flipX, flipY = false, false
 				end
 				local color = bit32.band(packed, 0xffffff)
-				show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+				local mixed = readu8(data, at + 11)
+				if mixed == 0 then
+					show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+					continue
+				end
+				-- One that flashes, as below.
+				local mix = readu32(data, at + 8)
+				local white = nil
+				if mixed > FAINT and quick.image and whites ~= nil then
+					local of = quick.shown
+					white = whites:get(nameOf(texture), of.u, of.v, of.u2, of.v2)
+				end
+				if white == nil then
+					color = tint(list, packed, mix)
+					show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+					continue
+				end
+				if mixed < MIXED then
+					show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+					level = levels:put(middleX, middleY, halfX, halfY)
+				end
+				color = tint(list, packed, bit32.bor(mix, 0xff000000))
+				alpha *= math.min(1, mixed / MIXED)
+				local pool = objectPool(self, white, 0, 0, 1, 1)
+				show(self, pool, middleX, middleY, level, rotation, wide, high, flipX, flipY, color, alpha)
 				continue
 			end
 		end
@@ -2032,7 +2056,7 @@ function SpriteFrame.draw(
 			local count = if discs ~= nil and readu32(data, at + 20) ~= readu32(data, at + 40)
 				then discAt(list, i)
 				else 0
-			if (count == 0 or not disc(self, discs :: Discs, list, i, count)) and not dot(self, list, i, outside) then
+			if count == 0 or not disc(self, discs :: Discs, list, i, count) then
 				self:quad(list, i, outside)
 			end
 		else
@@ -2153,18 +2177,27 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	local x4, y4, c4 = readf32(data, at + 72), readf32(data, at + 76), readu32(data, at + 80)
 	local u1, v1, u3, v3 =
 		readf32(data, at + 24), readf32(data, at + 28), readf32(data, at + 64), readf32(data, at + 68)
+	-- Not turned, as nearly all are: letters, icons and boxes. Its corners say all that box would.
+	local upright = x1 == x2 and x3 == x4 and y1 == y4 and y2 == y3 and x3 - x1 > UPRIGHT and y2 - y1 > UPRIGHT
+	if not upright and dot(self, list, i, outside) then
+		return
+	end
 	local m = self.transform
 	if m ~= nil then
 		x1, y1 = m[1] * x1 + m[4] * y1 + m[7], m[2] * x1 + m[5] * y1 + m[8]
 		x2, y2 = m[1] * x2 + m[4] * y2 + m[7], m[2] * x2 + m[5] * y2 + m[8]
 		x3, y3 = m[1] * x3 + m[4] * y3 + m[7], m[2] * x3 + m[5] * y3 + m[8]
 		x4, y4 = m[1] * x4 + m[4] * y4 + m[7], m[2] * x4 + m[5] * y4 + m[8]
+		upright = false
 	end
 	if (x1 + x2 + x3 + x4 + y1 + y2 + y3 + y4) * 0 ~= 0 then
 		return
 	end
-	local minX, maxX = math.min(x1, x2, x3, x4), math.max(x1, x2, x3, x4)
-	local minY, maxY = math.min(y1, y2, y3, y4), math.max(y1, y2, y3, y4)
+	local minX, maxX, minY, maxY = x1, x3, y1, y2
+	if not upright then
+		minX, maxX = math.min(x1, x2, x3, x4), math.max(x1, x2, x3, x4)
+		minY, maxY = math.min(y1, y2, y3, y4), math.max(y1, y2, y3, y4)
+	end
 	local centerX, centerY = (minX + maxX) / 2, (minY + maxY) / 2
 	if outside(centerX, centerY, maxX - minX, maxY - minY) then
 		return
@@ -2208,7 +2241,10 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 	alpha *= self.fade
 	if plain then
 		-- As shape begins, which has no need of a table when nothing cuts it.
-		local x, y, width, height, rotation = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
+		local x: number?, y, width, height, rotation = centerX, centerY, maxX - minX, maxY - minY, 0
+		if not upright then
+			x, y, width, height, rotation = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
+		end
 		if x ~= nil and not self.scissored then
 			local cut = self.cut
 			cut[1], cut[2], cut[3], cut[4] = 0, 0, 0, 0
@@ -2227,9 +2263,13 @@ function SpriteFrame.quad(self: SpriteFrame, list: any, i: number, outside: (num
 		local all = self.printed[texture]
 		local known = if all ~= nil then all[key] else nil
 		if known ~= nil and known.u == u1 and known.v == v1 and known.u2 == u3 and known.v2 == v3 then
-			local x, y, width, height, rotation, flipped = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
-			if x ~= nil then
+			local x: number?, y, width, height = centerX, centerY, maxX - minX, maxY - minY
+			local rotation, flipped = 0, false
+			if not upright then
+				x, y, width, height, rotation, flipped = Shapes.box(x1, y1, x2, y2, x3, y3, x4, y4)
 				rotation %= 360
+			end
+			if x ~= nil then
 				local flipX, flipY = false, false
 				if known.image then
 					-- As below.
