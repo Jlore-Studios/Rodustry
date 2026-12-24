@@ -28,6 +28,9 @@ local KINDS = {
 	"mechanical-drill",
 }
 
+-- Where a power source stands three tiles above what needs it.
+local POWERED = { 8, 14, 20, 26 }
+
 local UPDATES = 900
 
 local function play(resting: boolean, watching: boolean, length: number): ({ string }, any, { [string]: number })
@@ -39,12 +42,14 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 	place("rtg-generator", 5, 5)
 	place("combustion-generator", 9, 5)
 	place("combustion-generator", 11, 5)
-	place("power-source", 14, 5)
 	-- one with phase fabric, one without
 	place("force-projector", 8, 12)
 	place("force-projector", 14, 12)
 	place("overdrive-projector", 20, 12)
 	place("overdrive-dome", 26, 12)
+	for _, x in POWERED do
+		place("power-source", x, 15)
+	end
 	-- on ore: one that gives into a conveyor, one that fills up, and one over nothing
 	place("mechanical-drill", 20, 25)
 	place("conveyor", 22, 25)
@@ -83,9 +88,8 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 				update(self)
 			end
 		end
-		local source = at(14, 5)
-		for _, place in { { 8, 12 }, { 14, 12 }, { 20, 12 }, { 26, 12 } } do
-			source:configured(nil, at(place[1], place[2]):pos())
+		for _, x in POWERED do
+			at(x, 15):configured(nil, at(x, 12):pos())
 		end
 		give(at(5, 5), "thorium", 3)
 		give(at(9, 5), "coal", 4)
@@ -102,16 +106,20 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 			elseif tick == 420 then
 				-- its shield breaks
 				at(14, 12):absorbExplosion(14 * 8, 12 * 8, 2000)
-			elseif tick == 450 then
-				-- the domes' boost finds one that wasn't there, and one is gone
-				Vars.world:tile(24, 18):setNet(Vars.content:block("mechanical-drill"), source.team, 0)
+			elseif tick == 350 then
 				at(20, 20).tile:remove()
+			elseif tick == 450 then
+				-- the boost finds one that wasn't there
+				Vars.world:tile(24, 18):setNet(Vars.content:block("mechanical-drill"), at(26, 12).team, 0)
 			elseif tick == 550 then
 				give(at(11, 5), "spore-pod", 2)
 			elseif tick == 600 then
 				at(26, 12).items:clear()
 			elseif tick == 700 then
 				at(30, 25).items:clear()
+			end
+			if tick == 549 then
+				assert.truthy(at(24, 18).timeScale > 1, "the new drill is boosted too")
 			end
 			world:step(length, length)
 			local line = { `{Mathf.rand.seed0hi} {Mathf.rand.seed0lo}` }

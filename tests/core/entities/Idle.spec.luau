@@ -14,6 +14,7 @@ local Api = require("../../../src/api")
 local Groups: any = require("../../../src/core/gen/Groups")
 local Idle: any = require("../../../src/core/entities/Idle")
 local LAccess: any = require("../../../src/core/logic/LAccess")
+local Num = require("../../../src/core/java/Num")
 local Rand = require("../../../src/core/arc/math/Rand")
 local Time = require("../../../src/core/arc/util/Time")
 local Vars = require("../../../src/core/Vars")
@@ -33,7 +34,7 @@ local function stub(log: { number }, updated: { number }): Stub
 		remove = function() end,
 		update = function(self: Stub)
 			table.insert(log, Time.delta)
-			self.timeScaleDuration -= Time.delta
+			self.timeScaleDuration = Num.f32(self.timeScaleDuration - Time.delta)
 			updated[1] += 1
 			if self.act ~= nil then
 				self.act()
@@ -55,7 +56,8 @@ local function put(build: Stub)
 end
 
 -- 200 passes over 60 stand-ins, of which ten wake others and take some out as they are updated. Filtered, those ten have a delta of
--- their own, and only every other pass (as src/view/Turrets.luau has it).
+-- their own, and only every other pass (as src/view/Turrets.luau has it), and most deltas are whole. After its passes a log has
+-- what is left of the stand-in's timeScaleDuration.
 local function play(resting: boolean, filtered: boolean?): ({ { number } }, { number })
 	Idle.on = resting
 	local rand = Rand.new(5)
@@ -83,7 +85,7 @@ local function play(resting: boolean, filtered: boolean?): ({ { number } }, { nu
 		end
 	end
 	for pass = 1, 200 do
-		local delta = 0.5 + pass % 3
+		local delta = if not filtered then 0.5 + pass % 3 elseif pass % 40 == 0 then 0.3 else 1 + pass % 3
 		Time.delta = delta
 		if filtered then
 			Groups.build:update(function(build: any): boolean
@@ -96,8 +98,9 @@ local function play(resting: boolean, filtered: boolean?): ({ { number } }, { nu
 			Groups.build:update()
 		end
 	end
-	for _, build in builds do
+	for i, build in builds do
 		Idle.settled(build)
+		table.insert(logs[i], build.timeScaleDuration)
 	end
 	Groups.build:clear()
 	return logs, updated
