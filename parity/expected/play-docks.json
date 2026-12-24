@@ -1,0 +1,1135 @@
+{"scenario": "play-docks", "samples": [
+{"tick": 0, "rand": "4dd98c69a1d6a49f,9ced4a8fde5d8249", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.0, "y": 240.0, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 208.0, "y": 104.0, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 128.0, "y": 152.0, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.0, "y": 312.0, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 336.0, "y": 232.0, "rotation": 0.0, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 3, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1, "players": []},
+{"tick": 10, "rand": "e5e41117b8c4720a,3ee618e1093ac8c3", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.41838, "y": 239.73228, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 208.24748, "y": 103.56934, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.78915, "y": 151.55026, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.60532, "y": 311.69843, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 331.82806, "y": 231.83958, "rotation": 310.0, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963057, "vel.y": -0.019216668, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true},
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 20, "rand": "3ee618e1093ac8c3,50de5cdc34efdc69", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.6995, "y": 239.32278, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 208.30774, "y": 103.0763, "rotation": 0.0, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.41981, "y": 151.21815, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.12436, "y": 311.5744, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 326.83173, "y": 231.64748, "rotation": 260.0, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019216817, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true},
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 30, "rand": "3ee618e1093ac8c3,50de5cdc34efdc69", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.79897, "y": 238.83612, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 208.17122, "y": 102.598724, "rotation": 48.464016, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 303.05527, "aimY": 232.53947, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.950294, "y": 151.05608, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.6331, "y": 311.6474, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 321.8354, "y": 231.45537, "rotation": 210.0, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019216975, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true},
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 40, "rand": "50de5cdc34efdc69,1ebcfe7c290097fa", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.70105, "y": 238.34915, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 207.85948, "y": 102.212006, "rotation": 49.694878, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 298.98944, "aimY": 231.87495, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.454735, "y": 151.08965, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.20905, "y": 311.906, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 316.83905, "y": 231.26326, "rotation": 182.20268, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963057, "vel.y": -0.019217141, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true},
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 50, "rand": "50de5cdc34efdc69,1ebcfe7c290097fa", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.42122, "y": 237.93877, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 207.42178, "y": 101.97719, "rotation": 50.901737, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 294.71112, "aimY": 231.01399, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.011345, "y": 151.31355, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.91916, "y": 312.30933, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 311.8427, "y": 231.07115, "rotation": 182.2027, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996306, "vel.y": -0.019217318, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 0.0, "y": 0.0, "dead": true},
+  {"x": 0.0, "y": 0.0, "dead": true}]},
+{"tick": 60, "rand": "2caa9ef7780ea615,ef917cbaa189ed0b", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.00368, "y": 237.66972, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 206.9272, "y": 101.93137, "rotation": 52.094143, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 290.16727, "aimY": 230.07315, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.69015, "y": 151.69244, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.80923, "y": 312.79373, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 306.84637, "y": 230.87904, "rotation": 182.20273, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963057, "vel.y": -0.0192175, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 222.24246, "y": 113.801926, "rotation": 55.816154, "time": 9.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 68.0, "y": 180.0, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true},
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 90.0, "shooting": false, "docked": null, "core": false, "turret": "19,14"}]},
+{"tick": 70, "rand": "6533927f07f68105,545578aeba0338e3", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 215.51433, "y": 237.58452, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 206.45381, "y": 102.08175, "rotation": 53.293556, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 285.3499, "aimY": 229.17822, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 18.819761, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 278.92813, "aimY": 229.80559, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.54184, "y": 152.16647, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.89664, "y": 313.28268, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 301.85004, "y": 230.68694, "rotation": 182.20274, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019217696, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 234.33759, "y": 132.94682, "rotation": 56.203255, "time": 19.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 188.19728, "y": 193.85342, "rotation": 17.149748, "time": 7.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 68.738304, "y": 182.55873, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true},
+  {"x": 67.261696, "y": 177.44127, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 80, "rand": "100b170f1c72bbf0,6e9e230ca1aa82e8", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 215.03044, "y": 237.69662, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 206.07637, "y": 102.404625, "rotation": 54.530346, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 280.29333, "aimY": 228.44067, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 19.427383, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 274.73428, "aimY": 229.64433, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.589836, "y": 152.66086, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.1675, "y": 313.69897, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 296.8537, "y": 230.49483, "rotation": 182.20277, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019217903, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 247.6765, "y": 151.24535, "rotation": 54.453796, "time": 29.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 212.08568, "y": 201.2251, "rotation": 17.149748, "time": 17.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 178.56879, "y": 199.63504, "rotation": 17.149748, "time": 4.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 68.87115, "y": 183.01918, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true},
+  {"x": 67.12885, "y": 176.98082, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 90, "rand": "3cde7de87e3412ba,c0ef76c9cec1fdce", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 214.6284, "y": 237.98831, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 205.85445, "y": 102.849014, "rotation": 55.83931, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 275.06693, "aimY": 227.94089, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 20.080006, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 270.53812, "aimY": 229.483, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.82659, "y": 153.09752, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.57913, "y": 313.97696, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 291.85736, "y": 230.30272, "rotation": 182.20279, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218123, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 258.88107, "y": 170.88385, "rotation": 64.95191, "time": 39.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 235.97408, "y": 208.59677, "rotation": 17.149748, "time": 27.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 202.45718, "y": 207.00671, "rotation": 17.149748, "time": 14.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 68.88542, "y": 183.06863, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true},
+  {"x": 67.11458, "y": 176.93137, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 100, "rand": "7774901a061ffa81,2c794d28b0b16f93", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 214.37167, "y": 238.41353, "rotation": 0.0, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 205.82309, "y": 103.34474, "rotation": 57.254246, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 269.75876, "aimY": 227.71541, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 20.782658, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 266.3394, "aimY": 229.32156, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.21469, "y": 153.40753, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.06653, "y": 314.07275, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 286.86102, "y": 230.11061, "rotation": 182.20282, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218355, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 268.96262, "y": 191.15918, "rotation": 61.938385, "time": 49.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 259.8625, "y": 215.96844, "rotation": 17.149748, "time": 37.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 226.34558, "y": 214.37839, "rotation": 17.149748, "time": 24.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 194.87946, "y": 198.52495, "rotation": 22.35714, "time": 10.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 68.886955, "y": 183.07394, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true},
+  {"x": 67.113045, "y": 176.92606, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 110, "rand": "381228d6fc33562d,5e3bacf37c660920", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 222.99635, "y": 238.01738, "rotation": 352.25, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 1.7946448, "vel.y": -0.22320022, "isShooting": true, "aimX": 255.73528, "aimY": 231.34216, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 205.98724, "y": 103.81354, "rotation": 58.802155, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 264.46008, "aimY": 227.75714, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 21.540783, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 262.13785, "aimY": 229.15935, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.69287, "y": 153.54192, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.55273, "y": 313.9712, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 281.8647, "y": 229.91846, "rotation": 182.20284, "health": 545.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218458, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 218.00018, "y": 208.03438, "rotation": 22.35714, "time": 20.0, "damage": 9.0},
+  {"type": 114, "team": "sharded", "x": 162.55453, "y": 133.61797, "rotation": 59.77665, "time": 7.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 250.23398, "y": 221.75006, "rotation": 17.149748, "time": 34.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 185.42943, "y": 202.35281, "rotation": 18.753725, "time": 7.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 68.887115, "y": 183.0745, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true},
+  {"x": 67.112885, "y": 176.9255, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 120, "rand": "c609b4fef7fac4ee,9fb13c71d8019a21", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 246.45679, "y": 235.11931, "rotation": 350.13794, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 2.6624317, "vel.y": -0.44883913, "isShooting": true, "aimX": 259.8123, "aimY": 231.72966, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 206.32098, "y": 104.1814, "rotation": 60.4979, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.108839594, "vel.y": 0.05965882, "isShooting": true, "aimX": 259.25146, "aimY": 228.02158, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 22.36177, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 257.93304, "aimY": 228.99762, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.18563, "y": 153.47948, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.961, "y": 313.6883, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 276.86835, "y": 229.72627, "rotation": 182.20284, "health": 540.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218462, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 107.8193, "y": 219.33954, "rotation": 292.86096, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "emanate", "team": "sharded", "x": 68.0, "y": 180.0, "rotation": 90.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 241.12091, "y": 217.54381, "rotation": 22.35714, "time": 30.0, "damage": 9.0},
+  {"type": 114, "team": "sharded", "x": 180.17264, "y": 163.86043, "rotation": 59.77665, "time": 17.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 178.68326, "y": 192.27081, "rotation": 24.66422, "time": 3.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 209.10222, "y": 210.39038, "rotation": 18.753725, "time": 17.0, "damage": 9.0},
+  {"type": 30, "team": "sharded", "x": 263.66736, "y": 231.7707, "rotation": 350.46768, "time": 7.0, "damage": 9.0},
+  {"type": 30, "team": "sharded", "x": 254.87668, "y": 233.74362, "rotation": 351.58356, "time": 4.0, "damage": 9.0},
+  {"type": 30, "team": "sharded", "x": 247.71548, "y": 234.84566, "rotation": 350.88483, "time": 1.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 107.8193, "y": 219.33954, "dead": false, "unit": "emanate", "rotation": 292.86096, "shooting": true, "docked": null, "core": true},
+  {"x": 68.0, "y": 180.0, "dead": false, "unit": "emanate", "rotation": 90.0, "shooting": false, "docked": null, "core": true}]},
+{"tick": 130, "rand": "7153f37687610f9d,9fb751eb25bad69e", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 273.14343, "y": 229.87999, "rotation": 342.7184, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 2.495057, "vel.y": -0.9850617, "isShooting": true, "aimX": 272.37164, "aimY": 229.5533, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 201.70613, "y": 107.15905, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.8936515, "vel.y": 0.4870983, "isShooting": true, "aimX": 280.06335, "aimY": 214.316, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 23.253078, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 253.72458, "aimY": 228.83575, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.61517, "y": 153.23007, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.2268, "y": 313.26874, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 271.872, "y": 229.53409, "rotation": 167.20282, "health": 525.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218467, "isShooting": true, "aimX": 275.3199, "aimY": 229.34503, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 136.06763, "y": 247.24753, "rotation": 274.9292, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "emanate", "team": "sharded", "x": 75.734474, "y": 178.29579, "rotation": 85.34427, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 264.24164, "y": 227.05324, "rotation": 22.35714, "time": 40.0, "damage": 9.0},
+  {"type": 114, "team": "sharded", "x": 197.79074, "y": 194.10289, "rotation": 59.77665, "time": 27.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 201.40253, "y": 202.7034, "rotation": 24.66422, "time": 13.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 232.77501, "y": 218.42795, "rotation": 18.753725, "time": 27.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 208.50714, "y": 123.62817, "rotation": 57.452835, "time": 9.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 157.55524, "y": 115.816086, "rotation": 49.2736, "time": 2.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 136.06763, "y": 247.24753, "dead": false, "unit": "emanate", "rotation": 274.9292, "shooting": true, "docked": null, "core": true},
+  {"x": 75.734474, "y": 178.29579, "dead": false, "unit": "emanate", "rotation": 85.34427, "shooting": false, "docked": null, "core": true}]},
+{"tick": 140, "rand": "a4f819b0841b8c70,32f36f41bb8dd629", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 298.97885, "y": 221.10535, "rotation": 342.4328, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 2.5117435, "vel.y": -0.99052733, "isShooting": true, "aimX": 267.3753, "aimY": 229.36111, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 193.62091, "y": 111.842094, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.7523182, "vel.y": 0.4081839, "isShooting": true, "aimX": 275.30508, "aimY": 214.79927, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 24.223766, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 249.51198, "aimY": 228.67372, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.9269, "y": 152.68951, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.30832, "y": 312.77878, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 266.87567, "y": 229.3419, "rotation": 217.20282, "health": 520.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.01921847, "isShooting": true, "aimX": 356.6905, "aimY": 199.17244, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 155.79837, "y": 160.6546, "rotation": 347.5741, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 192.04797, "y": 205.618, "rotation": 20.731209, "time": 10.0, "damage": 9.0},
+  {"type": 114, "team": "sharded", "x": 215.40884, "y": 224.34535, "rotation": 59.77665, "time": 37.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 224.1218, "y": 213.13599, "rotation": 24.66422, "time": 23.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 256.44778, "y": 226.46552, "rotation": 18.753725, "time": 37.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 220.623, "y": 142.38582, "rotation": 61.152744, "time": 19.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 180.39093, "y": 142.34029, "rotation": 49.2736, "time": 12.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 50.978233, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 155.79837, "y": 160.6546, "dead": false, "unit": "emanate", "rotation": 347.5741, "shooting": false, "docked": null, "core": true}]},
+{"tick": 150, "rand": "739b6a70143158f0,fe87b509b3d1033d", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 324.90158, "y": 212.13457, "rotation": 332.4328, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 2.4897103, "vel.y": -0.9975234, "isShooting": true, "aimX": 262.37897, "aimY": 229.16893, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 187.33543, "y": 115.32356, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.5882675, "vel.y": 0.31882438, "isShooting": true, "aimX": 264.77756, "aimY": 218.53209, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 25.284788, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 245.2946, "aimY": 228.51204, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 128.0473, "y": 152.2076, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.19257, "y": 312.29578, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 261.87933, "y": 229.1497, "rotation": 227.20282, "health": 515.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.01921842, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 214.39285, "y": 147.74396, "rotation": 347.57404, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 215.42932, "y": 214.46764, "rotation": 20.731209, "time": 20.0, "damage": 9.0},
+  {"type": 114, "team": "sharded", "x": 233.02695, "y": 254.58781, "rotation": 59.77665, "time": 47.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 246.84106, "y": 223.56857, "rotation": 24.66422, "time": 33.0, "damage": 9.0},
+  {"type": 114, "team": "sharded", "x": 203.22662, "y": 168.86449, "rotation": 49.2736, "time": 22.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 229.88297, "y": 162.69177, "rotation": 67.29666, "time": 29.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 185.30011, "y": 196.23752, "rotation": 27.520664, "time": 6.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 3, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 310.97827, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 214.39285, "y": 147.74396, "dead": false, "unit": "emanate", "rotation": 347.57404, "shooting": false, "docked": null, "core": true}]},
+{"tick": 160, "rand": "993501c8bf04cc00,a9a4de8079405feb", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 344.5121, "y": 195.18974, "rotation": 282.4328, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 1.0265586, "vel.y": -2.3125787, "isShooting": false, "aimX": 259.38116, "aimY": 229.05362, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 182.40738, "y": 117.84618, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.4615037, "vel.y": 0.25072, "isShooting": true, "aimX": 255.92079, "aimY": 221.274, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 26.44795, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 241.07185, "aimY": 228.3496, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.97051, "y": 151.71686, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.89783, "y": 311.89597, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 256.883, "y": 228.95752, "rotation": 182.20284, "health": 510.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218424, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 302.28458, "y": 128.37798, "rotation": 347.57404, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 238.81067, "y": 223.31728, "rotation": 20.731209, "time": 30.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 175.31287, "y": 199.77037, "rotation": 23.257994, "time": 3.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 207.47113, "y": 207.78934, "rotation": 27.520664, "time": 16.0, "damage": 9.0},
+  {"type": 114, "team": "sharded", "x": 226.06232, "y": 195.38869, "rotation": 49.2736, "time": 32.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 239.2659, "y": 182.95497, "rotation": 64.09369, "time": 39.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 146.6394, "y": 92.167946, "rotation": 249.81808, "time": 6.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 3, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 243.43504, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 302.28458, "y": 128.37798, "dead": false, "unit": "emanate", "rotation": 347.57404, "shooting": false, "docked": null, "core": true}]},
+{"tick": 170, "rand": "6db8d2ff1b634638,c497e6a8b0e7a669", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 357.81766, "y": 172.71835, "rotation": 332.4328, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 2.0255866, "vel.y": -1.5733726, "isShooting": true, "aimX": 372.68576, "aimY": 213.318, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 178.45467, "y": 119.64825, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.36203173, "vel.y": 0.19781192, "isShooting": true, "aimX": 248.24628, "aimY": 223.21556, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 27.728365, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 236.84283, "aimY": 228.18692, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.708694, "y": 151.29475, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.4707, "y": 311.64246, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 251.88666, "y": 228.76534, "rotation": 182.20284, "health": 491.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218426, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 297.7647, "y": 182.67538, "rotation": 166.06439, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 134.56436, "y": 59.31685, "rotation": 249.81808, "time": 16.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 198.28131, "y": 209.6422, "rotation": 23.257994, "time": 13.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 229.64215, "y": 219.34116, "rotation": 27.520664, "time": 26.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 183.16992, "y": 121.988075, "rotation": 77.69278, "time": 2.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 3, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 243.43504, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 297.7647, "y": 182.67538, "dead": false, "unit": "emanate", "rotation": 166.06439, "shooting": true, "docked": null, "core": true}]},
+{"tick": 180, "rand": "ae96a1a11608cb02,e4d197796d06a818", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 381.34564, "y": 164.94255, "rotation": 22.4328, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 2.4232476, "vel.y": 0.34933305, "isShooting": true, "aimX": 387.30246, "aimY": 180.65485, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 175.20874, "y": 120.93246, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.28246403, "vel.y": 0.1556259, "isShooting": true, "aimX": 241.37294, "aimY": 224.50461, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 29.143524, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 232.60655, "aimY": 228.02396, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.303154, "y": 151.00795, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.97855, "y": 311.57532, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 246.89032, "y": 228.57315, "rotation": 182.20284, "health": 486.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218432, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 291.99164, "y": 252.02759, "rotation": 187.26855, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 122.48932, "y": 26.465778, "rotation": 249.81808, "time": 26.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 221.24976, "y": 219.51402, "rotation": 23.257994, "time": 23.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 191.40485, "y": 201.16782, "rotation": 31.168184, "time": 9.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 198.52243, "y": 158.08382, "rotation": 51.83859, "time": 12.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 323.43506, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 291.99164, "y": 252.02759, "dead": false, "unit": "emanate", "rotation": 187.26855, "shooting": true, "docked": null, "core": true}]},
+{"tick": 190, "rand": "9229301af75a58c2,bdf836d8286b3421", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 402.03644, "y": 176.03362, "rotation": 63.357758, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 1.4943839, "vel.y": 2.0184772, "isShooting": true, "aimX": 402.36212, "aimY": 178.38942, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 172.49532, "y": 121.869354, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.21757764, "vel.y": 0.121038236, "isShooting": true, "aimX": 235.00604, "aimY": 225.26895, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 30.71433, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 228.36177, "aimY": 227.86067, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.817955, "y": 150.90169, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.49908, "y": 311.70514, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 241.89398, "y": 228.38097, "rotation": 182.20284, "health": 481.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019218437, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 288.43225, "y": 294.7863, "rotation": 206.5857, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 110.414276, "y": -6.3853016, "rotation": 249.81808, "time": 36.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 181.52576, "y": 203.53502, "rotation": 26.487944, "time": 6.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 212.79614, "y": 214.10666, "rotation": 31.168184, "time": 19.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 221.15594, "y": 190.70451, "rotation": 63.209328, "time": 22.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 358.92593, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 288.43225, "y": 294.7863, "dead": false, "unit": "emanate", "rotation": 206.5857, "shooting": true, "docked": null, "core": true}]},
+{"tick": 200, "rand": "2e17229d926a5e71,002e1d9b5a561a0a", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 414.51566, "y": 198.68405, "rotation": 63.11655, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 1.2567623, "vel.y": 2.3896756, "isShooting": true, "aimX": 404.0, "aimY": 180.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 170.21465, "y": 122.597466, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.1639037, "vel.y": 0.09204638, "isShooting": true, "aimX": 228.9319, "aimY": 225.62921, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 32.465786, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 224.107, "aimY": 227.697, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.32967, "y": 150.99277, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.1081, "y": 312.01138, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 236.89764, "y": 228.18878, "rotation": 182.20284, "health": 468.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963057, "vel.y": -0.019218445, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 220.03314, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 98.33923, "y": -39.23638, "rotation": 249.81808, "time": 46.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 203.9014, "y": 214.68523, "rotation": 26.487944, "time": 16.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 176.3856, "y": 192.75906, "rotation": 35.980305, "time": 2.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 168.59811, "y": 126.97694, "rotation": 53.26416, "time": 2.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 358.92593, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 220.03314, "shooting": true, "docked": null, "core": true}]},
+{"tick": 210, "rand": "02c7f6501d19fdae,a3dbd0c86bdc5e42", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 426.57822, "y": 222.29848, "rotation": 63.11655, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 1.2567621, "vel.y": 2.3896754, "isShooting": true, "aimX": 404.0, "aimY": 180.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 168.32103, "y": 123.22204, "rotation": 60.748444, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.11933198, "vel.y": 0.06753745, "isShooting": true, "aimX": 223.00832, "aimY": 225.70233, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 34.427597, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 219.84038, "aimY": 227.53247, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.91541, "y": 151.26682, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.86716, "y": 312.44577, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 231.9013, "y": 227.9966, "rotation": 182.20284, "health": 463.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.01921845, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 230.0998, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 182.26013, "y": 147.72421, "rotation": 61.95779, "time": 12.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 196.61617, "y": 207.44672, "rotation": 35.980305, "time": 12.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 358.92593, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 230.0998, "shooting": true, "docked": null, "core": true}]},
+{"tick": 220, "rand": "84dc85db7ca04efd,c0787950e6968e5a", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 436.51553, "y": 246.64323, "rotation": 93.11655, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.23961532, "vel.y": 2.6047254, "isShooting": true, "aimX": 404.0, "aimY": 180.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 166.80215, "y": 123.81409, "rotation": 59.772293, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.082732774, "vel.y": 0.047047723, "isShooting": true, "aimX": 217.15959, "aimY": 225.60233, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 36.636566, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 215.55952, "aimY": 227.36783, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.64057, "y": 151.68054, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.8144, "y": 312.93967, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 226.90497, "y": 227.80441, "rotation": 182.20284, "health": 463.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963048, "vel.y": -0.019218454, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 233.25934, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 194.17284, "y": 169.55493, "rotation": 58.629173, "time": 22.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 216.84673, "y": 222.13437, "rotation": 35.980305, "time": 22.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 186.99, "y": 208.39093, "rotation": 30.838593, "time": 9.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 358.92593, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 233.25934, "shooting": true, "docked": null, "core": true}]},
+{"tick": 230, "rand": "3b87de307d39f480,f27ff06355d83592", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 429.70453, "y": 270.67108, "rotation": 143.11655, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.5961084, "vel.y": 1.9018844, "isShooting": true, "aimX": 404.0, "aimY": 180.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.65935, "y": 124.411385, "rotation": 61.198704, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.053595074, "vel.y": 0.030506818, "isShooting": true, "aimX": 211.36115, "aimY": 225.42891, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 39.135803, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 211.26157, "aimY": 227.20251, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.54854, "y": 152.16866, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.95816, "y": 313.41513, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 221.90863, "y": 227.61223, "rotation": 182.20284, "health": 458.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019218463, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 233.25934, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 206.80185, "y": 190.96999, "rotation": 67.183754, "time": 32.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 208.4553, "y": 221.20648, "rotation": 30.838593, "time": 19.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 181.77626, "y": 198.69107, "rotation": 42.484188, "time": 5.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 169.18633, "y": 123.044525, "rotation": 68.30105, "time": 1.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 358.92593, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 233.25934, "shooting": true, "docked": null, "core": true}]},
+{"tick": 240, "rand": "884d597980e12176,cda2d637c6e032d5", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 408.48724, "y": 282.3404, "rotation": 193.11658, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -2.393101, "vel.y": 0.1136308, "isShooting": false, "aimX": 404.0, "aimY": 180.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.89055, "y": 125.02146, "rotation": 62.85066, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.031704888, "vel.y": 0.017990284, "isShooting": true, "aimX": 205.62807, "aimY": 225.26216, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 41.97743, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 206.94278, "aimY": 227.03639, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.65384, "y": 152.65408, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.27567, "y": 313.7971, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 216.9123, "y": 227.42004, "rotation": 182.20284, "health": 453.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.01921847, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 233.25934, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 213.82903, "y": 214.78123, "rotation": 79.013664, "time": 42.0, "damage": 12.0},
+  {"type": 37, "team": "sharded", "x": 182.7731, "y": 151.0633, "rotation": 69.11156, "time": 11.0, "damage": 12.0},
+  {"type": 6, "team": "sharded", "x": 200.21284, "y": 215.57568, "rotation": 42.484188, "time": 15.0, "damage": 9.0},
+  {"type": 6, "team": "sharded", "x": 171.07388, "y": 199.81154, "rotation": 36.88119, "time": 2.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 0.0, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 233.25934, "shooting": true, "docked": null, "core": true}]},
+{"tick": 250, "rand": "38997e300ee98ccc,e8579b9e1e6d2118", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 388.0698, "y": 283.6291, "rotation": 193.11658, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.5910112, "vel.y": 0.07554545, "isShooting": false, "aimX": 404.0, "aimY": 180.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.47737, "y": 125.6271, "rotation": 64.74496, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.016858255, "vel.y": 0.009501008, "isShooting": true, "aimX": 199.99583, "aimY": 225.15863, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 45.223366, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 202.59848, "aimY": 226.86931, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 125.93985, "y": 153.0602, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.7169, "y": 314.02518, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 211.91595, "y": 227.22786, "rotation": 182.20284, "health": 440.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.01921848, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 233.25934, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 191.07098, "y": 214.8155, "rotation": 36.88119, "time": 12.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 193.65233, "y": 180.28293, "rotation": 67.60685, "time": 21.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 0.0, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 233.25934, "shooting": true, "docked": null, "core": true}]},
+{"tick": 260, "rand": "c2c81bb8cc31dc43,4ba3776a5ef19153", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 374.53296, "y": 284.71432, "rotation": 193.11658, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.0577558, "vel.y": 0.050225068, "isShooting": false, "aimX": 404.0, "aimY": 180.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.37762, "y": 126.19402, "rotation": 66.890045, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.008625219, "vel.y": 0.0048153116, "isShooting": true, "aimX": 194.50336, "aimY": 225.14748, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 48.9459, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 198.2226, "aimY": 226.70099, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.36143, "y": 153.32288, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.21216, "y": 314.06348, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 206.91962, "y": 227.03568, "rotation": 182.20284, "health": 435.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019218491, "isShooting": false, "aimX": 417.43204, "aimY": 183.77472, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 233.25934, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 185.2198, "y": 206.56177, "rotation": 51.58072, "time": 8.0, "damage": 9.0},
+  {"type": 37, "team": "sharded", "x": 205.26251, "y": 209.21706, "rotation": 73.55111, "time": 31.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 0.0, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 233.25934, "shooting": true, "docked": null, "core": true}]},
+{"tick": 270, "rand": "c04cca3855ba74d9,9686e71f71ab18fd", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 357.70038, "y": 286.46332, "rotation": 153.11658, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -2.073545, "vel.y": 0.7864373, "isShooting": true, "aimX": 355.03125, "aimY": 309.29477, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.5243, "y": 126.679955, "rotation": 69.278625, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.006195942, "vel.y": 0.0034226396, "isShooting": true, "aimX": 189.18254, "aimY": 225.23386, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 53.22705, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 193.80731, "aimY": 226.53143, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 126.85202, "y": 153.4006, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.68323, "y": 313.9059, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 201.92328, "y": 226.84348, "rotation": 197.20282, "health": 422.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019218398, "isShooting": true, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 233.25934, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 174.97969, "y": 205.54987, "rotation": 45.626205, "time": 5.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 0.0, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 233.25934, "shooting": true, "docked": null, "core": true}]},
+{"tick": 280, "rand": "d0c9f5a90067f9fe,3156668ebaa782c1", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 333.94687, "y": 291.63098, "rotation": 203.11658, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -2.467214, "vel.y": -0.48559588, "isShooting": true, "aimX": 336.02475, "aimY": 313.61658, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.83026, "y": 127.04403, "rotation": 71.88258, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.008326308, "vel.y": 0.0045536146, "isShooting": true, "aimX": 184.04958, "aimY": 225.4011, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 58.15326, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 189.34274, "aimY": 226.3597, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.33416, "y": 153.28116, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.05573, "y": 313.57733, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 196.92694, "y": 226.65129, "rotation": 230.14474, "health": 417.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218402, "isShooting": true, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 259.54645, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 7, "team": "crux", "x": 183.93916, "y": 215.12692, "rotation": 233.64616, "time": 5.0, "damage": 74.0},
+  {"type": 6, "team": "sharded", "x": 174.03458, "y": 194.13774, "rotation": 64.588715, "time": 1.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 0.0, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 259.54645, "shooting": true, "docked": null, "core": true}]},
+{"tick": 290, "rand": "351fa2f3f3732722,4314acb4f41bf40c", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 313.8526, "y": 279.2952, "rotation": 232.34976, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.4659076, "vel.y": -2.0964594, "isShooting": true, "aimX": 788.0609, "aimY": 807.80896, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.19778, "y": 127.25582, "rotation": 74.65251, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.013401115, "vel.y": 0.0072720875, "isShooting": true, "aimX": 179.10329, "aimY": 225.61754, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 63.807003, "health": 75.165, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 184.81627, "aimY": 226.18558, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.73172, "y": 152.9834, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.2709, "y": 313.1296, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 191.9306, "y": 226.4591, "rotation": 235.22136, "health": 417.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.01921841, "isShooting": true, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 259.54645, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [["burning", 295.0]],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 6, "team": "sharded", "x": 184.76242, "y": 216.71893, "rotation": 64.588715, "time": 11.0, "damage": 9.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 0.0, "shooting": false, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 259.54645, "shooting": true, "docked": null, "core": true}]},
+{"tick": 300, "rand": "e42418fa6d59f631,ee134262c276cf8f", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 298.4682, "y": 257.89493, "rotation": 220.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.8354789, "vel.y": -1.9321191, "isShooting": true, "aimX": 336.3013, "aimY": 312.68304, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.53096, "y": 127.302284, "rotation": 77.52274, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.019609954, "vel.y": 0.010595608, "isShooting": true, "aimX": 174.32516, "aimY": 225.83894, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "dagger", "team": "sharded", "x": 168.0, "y": 192.0, "rotation": 70.24705, "health": 73.495, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 180.21225, "aimY": 226.00848, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 127.98196, "y": 152.55434, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.2947, "y": 312.63348, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 186.93427, "y": 226.26692, "rotation": 241.07712, "health": 412.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963048, "vel.y": -0.019218417, "isShooting": true, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 259.54645, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [["burning", 285.0]],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 182.96126, "y": 110.25524, "rotation": 0.1428527, "time": 9.0, "damage": 18.0},
+  {"type": 6, "team": "sharded", "x": 175.52275, "y": 213.14514, "rotation": 58.634056, "time": 8.0, "damage": 9.0},
+  {"type": 7, "team": "crux", "x": 186.11331, "y": 215.41934, "rotation": 232.28386, "time": 3.0, "damage": 74.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 358.75473, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 259.54645, "shooting": true, "docked": null, "core": true}]},
+{"tick": 310, "rand": "426c439b3ebc52b8,da150def8ad92278", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 276.38968, "y": 246.4508, "rotation": 170.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -2.5160844, "vel.y": -0.08648522, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.74849, "y": 127.1918, "rotation": 80.422035, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.025189724, "vel.y": 0.013608639, "isShooting": true, "aimX": 169.6781, "aimY": 226.01718, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 259.54645, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 128.04536, "y": 152.06169, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.1234, "y": 312.16724, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 181.93793, "y": 226.07474, "rotation": 219.31262, "health": 407.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218426, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 95.55667, "y": 168.14125, "rotation": 348.8766, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 217.9611, "y": 110.34252, "rotation": 0.1428527, "time": 19.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 95.55667, "y": 168.14125, "dead": false, "unit": "emanate", "rotation": 348.8766, "shooting": true, "docked": null, "core": true},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 259.54645, "shooting": true, "docked": null, "core": true}]},
+{"tick": 320, "rand": "553440afbf121d1b,f74659f3031a6460", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 254.10365, "y": 253.97871, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.715831, "vel.y": 1.7031242, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.79411, "y": 126.95404, "rotation": 83.28666, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.028670613, "vel.y": 0.015551653, "isShooting": true, "aimX": 165.10945, "aimY": 226.10509, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 259.54645, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 131.7779, "y": 148.47958, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.78415, "y": 311.80447, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 176.94159, "y": 225.88255, "rotation": 182.20284, "health": 407.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218437, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 175.19156, "y": 133.87112, "rotation": 351.38507, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 252.96095, "y": 110.4298, "rotation": 0.1428527, "time": 29.0, "damage": 18.0},
+  {"type": 114, "team": "sharded", "x": 151.24353, "y": 125.61979, "rotation": 86.0778, "time": 4.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 175.19156, "y": 133.87112, "dead": false, "unit": "emanate", "rotation": 351.38507, "shooting": true, "docked": null, "core": true},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 259.54645, "shooting": true, "docked": null, "core": true}]},
+{"tick": 330, "rand": "b5edfd07d782ddf9,f03b43288054dbd4", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 240.07141, "y": 267.89218, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -1.14074, "vel.y": 1.1322923, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.08441, "y": 126.15518, "rotation": 85.771484, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/BuilderAI", "vel.x": -0.02311061, "vel.y": 0.012817573, "isShooting": true, "aimX": 160.33113, "aimY": 226.14778, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 286.4, "y": 319.2, "rotation": 259.54645, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 131.46864, "y": 148.0909, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.33038, "y": 311.60248, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 171.94525, "y": 225.69037, "rotation": 182.20284, "health": 407.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218454, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 227.77509, "y": 111.242294, "rotation": 355.5382, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 287.96094, "y": 110.51708, "rotation": 0.1428527, "time": 39.0, "damage": 18.0},
+  {"type": 114, "team": "sharded", "x": 153.63748, "y": 160.53784, "rotation": 86.0778, "time": 14.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 164.71274, "y": 147.70818, "rotation": 87.20623, "time": 10.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 227.77509, "y": 111.242294, "dead": false, "unit": "emanate", "rotation": 355.5382, "shooting": true, "docked": null, "core": true},
+  {"x": 286.4, "y": 319.2, "dead": false, "unit": "emanate", "rotation": 259.54645, "shooting": true, "docked": null, "core": true}]},
+{"tick": 340, "rand": "4573e5f3ce55eb4d,174e45743cdb3a64", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 230.6916, "y": 276.9164, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.75840104, "vel.y": 0.7527847, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.90558, "y": 125.89613, "rotation": 38.849182, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 246.4, "aimY": 102.4, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 258.09436, "y": 106.51822, "rotation": 20.072296, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 131.03244, "y": 147.85329, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.8338, "y": 311.59314, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 166.94891, "y": 225.49818, "rotation": 182.20284, "health": 407.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218473, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 322.96094, "y": 110.60436, "rotation": 0.1428527, "time": 49.0, "damage": 18.0},
+  {"type": 114, "team": "sharded", "x": 156.03143, "y": 195.4559, "rotation": 86.0778, "time": 24.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 165.09996, "y": 170.351, "rotation": 87.92699, "time": 20.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 258.09436, "y": 106.51822, "dead": false, "unit": "emanate", "rotation": 20.072296, "shooting": true, "docked": null, "core": true},
+  {"x": 164.90558, "y": 125.89613, "dead": false, "unit": "poly", "rotation": 38.849182, "shooting": true, "docked": "emanate", "core": false}]},
+{"tick": 350, "rand": "f54bd152201d5524,fa860d384b0375ce", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 224.32089, "y": 282.72766, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.50420964, "vel.y": 0.5004757, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.90558, "y": 125.89613, "rotation": 344.29224, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 246.4, "aimY": 102.4, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 222.91768, "y": 135.18344, "rotation": 7.480072, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 130.53815, "y": 147.8043, "rotation": 0.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.37277, "y": 311.77795, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 161.95258, "y": 225.306, "rotation": 182.20284, "health": 393.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218497, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 152.71043, "y": 143.01546, "rotation": 92.01049, "time": 9.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 166.04707, "y": 192.97878, "rotation": 90.61763, "time": 30.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 222.91768, "y": 135.18344, "dead": false, "unit": "emanate", "rotation": 7.480072, "shooting": true, "docked": null, "core": true},
+  {"x": 164.90558, "y": 125.89613, "dead": false, "unit": "poly", "rotation": 344.29224, "shooting": true, "docked": "emanate", "core": false}]},
+{"tick": 360, "rand": "9563e129efdfa84c,fcb58a77f5490020", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 219.88803, "y": 286.47015, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.33521494, "vel.y": 0.33273256, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.90558, "y": 125.89613, "rotation": 343.9168, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 246.4, "aimY": 102.4, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 174.42659, "y": 114.366745, "rotation": 221.91425, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 130.0638, "y": 147.95168, "rotation": 48.0, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 150.26154, "aimY": 224.49068, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.02005, "y": 312.12772, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 156.95624, "y": 225.11382, "rotation": 182.20284, "health": 393.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218532, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 151.48256, "y": 177.99394, "rotation": 92.01049, "time": 19.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 160.81415, "y": 214.8239, "rotation": 114.345665, "time": 40.0, "damage": 12.0},
+  {"type": 37, "team": "sharded", "x": 194.1145, "y": 123.62845, "rotation": 5.082811, "time": 9.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 174.42659, "y": 114.366745, "dead": false, "unit": "emanate", "rotation": 221.91425, "shooting": false, "docked": null, "core": true},
+  {"x": 164.90558, "y": 125.89613, "dead": false, "unit": "poly", "rotation": 343.9168, "shooting": true, "docked": "emanate", "core": false}]},
+{"tick": 370, "rand": "54a35b6c31250691,4211ec7904854a5d", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.71198, "y": 288.92365, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.22286178, "vel.y": 0.22121142, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.90558, "y": 125.89613, "rotation": 343.9168, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 246.4, "aimY": 102.4, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 130.78374, "y": 73.1927, "rotation": 223.33276, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 129.68431, "y": 148.27217, "rotation": 78.399445, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 145.24342, "aimY": 224.06645, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.83145, "y": 312.58725, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 151.9599, "y": 224.92163, "rotation": 182.20285, "health": 385.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218577, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 150.25468, "y": 212.97243, "rotation": 92.01049, "time": 29.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 230.40833, "y": 117.30527, "rotation": 335.4617, "time": 19.0, "damage": 12.0},
+  {"type": 98, "team": "sharded", "x": 141.04892, "y": 193.27171, "rotation": 72.69644, "time": 8.0, "damage": 22.0},
+  {"type": 98, "team": "sharded", "x": 146.74673, "y": 191.49669, "rotation": 72.69644, "time": 8.0, "damage": 22.0},
+  {"type": 114, "team": "sharded", "x": 148.20929, "y": 125.11438, "rotation": 99.12955, "time": 4.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 130.78374, "y": 73.1927, "dead": false, "unit": "emanate", "rotation": 223.33276, "shooting": false, "docked": null, "core": true},
+  {"x": 164.90558, "y": 125.89613, "dead": false, "unit": "poly", "rotation": 343.9168, "shooting": true, "docked": "emanate", "core": false}]},
+{"tick": 380, "rand": "06cce93d951255fc,ec00878150610230", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 214.37611, "y": 290.61215, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.14816576, "vel.y": 0.14706855, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.90558, "y": 125.89613, "rotation": 343.9168, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 246.4, "aimY": 102.4, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 116.8, "y": 60.0, "rotation": 223.33276, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 129.45956, "y": 148.71512, "rotation": 81.901, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 140.13602, "aimY": 223.74034, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 333.83664, "y": 313.08392, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 146.96356, "y": 224.72945, "rotation": 182.20285, "health": 323.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218648, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 142.65585, "y": 159.67096, "rotation": 99.12955, "time": 14.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 266.14737, "y": 107.87699, "rotation": 3.407023, "time": 29.0, "damage": 12.0},
+  {"type": 99, "team": "sharded", "x": 150.28262, "y": 208.66687, "rotation": 253.4655, "time": 4.0, "damage": 10.0},
+  {"type": 99, "team": "sharded", "x": 153.70538, "y": 209.09961, "rotation": 288.3604, "time": 4.0, "damage": 10.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 116.8, "y": 60.0, "dead": false, "unit": "emanate", "rotation": 223.33276, "shooting": false, "docked": null, "core": true},
+  {"x": 164.90558, "y": 125.89613, "dead": false, "unit": "poly", "rotation": 343.9168, "shooting": true, "docked": "emanate", "core": false}]},
+{"tick": 390, "rand": "76fba98781d9662b,991272cce00827fd", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 212.63881, "y": 291.8748, "rotation": 120.03046, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": -0.0985054, "vel.y": 0.09777595, "isShooting": false, "aimX": 336.21426, "aimY": 312.34518, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.70557, "y": 126.04544, "rotation": 58.91681, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.59956, "aimY": 223.25044, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 116.8, "y": 60.0, "rotation": 223.33276, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"},
+  {"type": "avert", "team": "sharded", "x": 129.42503, "y": 149.21063, "rotation": 85.73447, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 134.96779, "aimY": 223.52647, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.03485, "y": 313.53934, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 141.96722, "y": 224.53726, "rotation": 182.20287, "health": 323.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.4996305, "vel.y": -0.019218775, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 137.10242, "y": 194.22754, "rotation": 99.12955, "time": 24.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 303.35938, "y": 109.640564, "rotation": 348.25168, "time": 39.0, "damage": 12.0},
+  {"type": 37, "team": "sharded", "x": 195.12527, "y": 117.76789, "rotation": 335.75717, "time": 9.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 116.8, "y": 60.0, "dead": false, "unit": "emanate", "rotation": 223.33276, "shooting": false, "docked": null, "core": true},
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 82.03705, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"}]},
+{"tick": 400, "rand": "fbeb5297b33ee80c,4f3a7bfa11be3aa2", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 213.63591, "y": 282.5787, "rotation": 271.91858, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 0.49121234, "vel.y": -2.4336061, "isShooting": false, "aimX": 211.58919, "aimY": 292.71872, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.41312, "y": 126.44692, "rotation": 112.216965, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 125.09245, "aimY": 222.7176, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 136.97089, "y": 224.34506, "rotation": 182.20279, "health": 309.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.49963054, "vel.y": -0.019218042, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 129.5862, "y": 149.68048, "rotation": 90.245964, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 129.2697, "aimY": 223.4046, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.39478, "y": 313.88165, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 165.54073, "y": 110.99537, "rotation": 3.482759, "time": 4.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 338.317, "y": 96.63655, "rotation": 344.58936, "time": 49.0, "damage": 12.0},
+  {"type": 37, "team": "sharded", "x": 232.88785, "y": 111.59948, "rotation": 5.3782754, "time": 19.0, "damage": 12.0},
+  {"type": 98, "team": "sharded", "x": 132.49762, "y": 171.04384, "rotation": 89.00033, "time": 3.0, "damage": 22.0},
+  {"type": 98, "team": "sharded", "x": 127.31322, "y": 171.13432, "rotation": 89.00033, "time": 3.0, "damage": 22.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 213.63591, "y": 282.5787, "dead": false, "unit": "flare", "rotation": 271.91858, "shooting": false, "docked": "emanate", "core": false},
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 354.19327, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"}]},
+{"tick": 410, "rand": "10f7eb0940c7f01c,295bb02b0acbc88a", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 216.93716, "y": 266.22336, "rotation": 280.79114, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 0.46942365, "vel.y": -2.3256602, "isShooting": false, "aimX": 214.81485, "aimY": 276.73795, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.3001, "y": 126.930595, "rotation": 115.18873, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 119.42052, "aimY": 222.35289, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 132.12444, "y": 224.15865, "rotation": 182.20274, "health": 255.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.24481897, "vel.y": -0.009416639, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 129.91757, "y": 150.05046, "rotation": 94.44932, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 124.21008, "aimY": 223.40176, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.8596, "y": 314.05682, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 200.47603, "y": 113.12153, "rotation": 3.482759, "time": 14.0, "damage": 18.0},
+  {"type": 99, "team": "sharded", "x": 130.56833, "y": 210.58334, "rotation": 273.41693, "time": 0.0, "damage": 10.0},
+  {"type": 37, "team": "sharded", "x": 271.1646, "y": 108.66653, "rotation": 337.43298, "time": 29.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 216.93716, "y": 266.22336, "dead": false, "unit": "flare", "rotation": 280.79114, "shooting": false, "docked": "emanate", "core": false},
+  {"x": 152.0, "y": 112.0, "dead": false, "unit": "block", "rotation": 354.19327, "shooting": true, "docked": "emanate", "core": false, "turret": "19,14"}]},
+{"tick": 420, "rand": "73cbc3221ae80845,87ac3cb38ad405e8", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 221.65813, "y": 242.85204, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.43557924, "vel.y": -2.1579854, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.38434, "y": 127.420105, "rotation": 109.48554, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.59712, "aimY": 222.90906, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.33144, "y": 224.12813, "rotation": 182.20274, "health": 255.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -0.0069155293, "vel.y": -2.6599667E-4, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 136.00378, "y": 152.16898, "rotation": 18.657442, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.3075994, "vel.y": 0.44151416, "isShooting": false, "aimX": 130.31857, "aimY": 150.24934, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.35583, "y": 314.03714, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 223.7728, "y": 232.35533, "rotation": 281.41187, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 235.41133, "y": 115.24769, "rotation": 3.482759, "time": 24.0, "damage": 18.0},
+  {"type": 99, "team": "sharded", "x": 131.563, "y": 193.92477, "rotation": 273.41693, "time": 10.0, "damage": 10.0},
+  {"type": 37, "team": "sharded", "x": 307.07138, "y": 94.25139, "rotation": 352.5883, "time": 39.0, "damage": 12.0},
+  {"type": 37, "team": "sharded", "x": 162.87239, "y": 142.56435, "rotation": 111.86164, "time": 8.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 0, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 223.7728, "y": 232.35533, "dead": false, "unit": "emanate", "rotation": 281.41187, "shooting": false, "docked": null, "core": true},
+  {"x": 136.00378, "y": 152.16898, "dead": false, "unit": "avert", "rotation": 18.657442, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 430, "rand": "986651d3a12d72cd,3104b0a7426aa943", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 224.59398, "y": 229.04858, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.28958723, "vel.y": -1.4346989, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 164.65254, "y": 127.838165, "rotation": 109.724556, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.47374, "aimY": 223.16728, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30907, "y": 224.12727, "rotation": 182.20274, "health": 255.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": -1.9534655E-4, "vel.y": -7.5137464E-6, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 151.16296, "y": 157.2875, "rotation": 18.65744, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.4755336, "vel.y": 0.4982175, "isShooting": false, "aimX": 143.58337, "aimY": 154.72824, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.80527, "y": 313.8257, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 235.64442, "y": 173.54152, "rotation": 281.41187, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 270.34665, "y": 117.37385, "rotation": 3.482759, "time": 34.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 154.52798, "y": 161.4776, "rotation": 112.12002, "time": 18.0, "damage": 12.0},
+  {"type": 37, "team": "sharded", "x": 345.80045, "y": 95.09291, "rotation": 356.2503, "time": 49.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 149.8204, "y": 118.357635, "rotation": 93.52672, "time": 2.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 235.64442, "y": 173.54152, "dead": false, "unit": "emanate", "rotation": 281.41187, "shooting": false, "docked": null, "core": true},
+  {"x": 151.16296, "y": 157.2875, "dead": false, "unit": "avert", "rotation": 18.65744, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 440, "rand": "088a1e58c960ad56,9ebddf19e4e1ba96", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 227.2544, "y": 217.46516, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.192527, "vel.y": -0.9538344, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.06238, "y": 128.11877, "rotation": 110.08108, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.17058, "aimY": 223.56285, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30873, "y": 224.12727, "rotation": 182.20274, "health": 255.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 173.90173, "y": 164.9653, "rotation": 18.65744, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.7433052, "vel.y": 0.58863133, "isShooting": false, "aimX": 166.32214, "aimY": 162.40604, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.1369, "y": 313.45596, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 240.8, "y": 148.0, "rotation": 281.41187, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 305.28195, "y": 119.50001, "rotation": 3.482759, "time": 44.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 147.94716, "y": 181.06584, "rotation": 107.2911, "time": 28.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 147.66754, "y": 153.2914, "rotation": 93.52672, "time": 12.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 240.8, "y": 148.0, "dead": false, "unit": "emanate", "rotation": 281.41187, "shooting": false, "docked": null, "core": true},
+  {"x": 173.90173, "y": 164.9653, "dead": false, "unit": "avert", "rotation": 18.65744, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 450, "rand": "20d542702e25c9d7,63b66b62be6ec88e", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 229.2537, "y": 209.7853, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.12799819, "vel.y": -0.63414025, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 165.54916, "y": 128.21762, "rotation": 110.33482, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.03346, "aimY": 224.05008, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30873, "y": 224.12727, "rotation": 182.20274, "health": 255.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 189.06091, "y": 170.08383, "rotation": 18.65744, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.4755336, "vel.y": 0.4982176, "isShooting": false, "aimX": 181.48132, "aimY": 167.52457, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.29837, "y": 312.98624, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 118.762634, "y": 170.59952, "rotation": 324.01074, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 340.21725, "y": 121.62617, "rotation": 3.482759, "time": 54.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 140.38358, "y": 200.28587, "rotation": 114.78004, "time": 38.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 145.51468, "y": 188.22517, "rotation": 93.52672, "time": 22.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 156.68752, "y": 144.8827, "rotation": 108.47795, "time": 8.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 118.762634, "y": 170.59952, "dead": false, "unit": "emanate", "rotation": 324.01074, "shooting": false, "docked": null, "core": true},
+  {"x": 189.06091, "y": 170.08383, "dead": false, "unit": "avert", "rotation": 18.65744, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 460, "rand": "8f2bbd4f152ae4de,389dc7070de0d728", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 230.80354, "y": 204.60915, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.08509735, "vel.y": -0.421597, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 166.03603, "y": 128.1191, "rotation": 110.439674, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.09561, "aimY": 224.55559, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30873, "y": 224.12727, "rotation": 182.20274, "health": 247.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 211.79968, "y": 177.76163, "rotation": 18.65744, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.7433052, "vel.y": 0.5886315, "isShooting": false, "aimX": 204.2201, "aimY": 175.20236, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.26422, "y": 312.49072, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 118.762634, "y": 170.59952, "rotation": 273.015, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 147.65965, "y": 169.25085, "rotation": 108.384766, "time": 18.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 148.98924, "y": 135.84583, "rotation": 101.502655, "time": 7.0, "damage": 18.0},
+  {"type": 114, "team": "sharded", "x": 143.36182, "y": 223.15895, "rotation": 93.52672, "time": 32.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 118.762634, "y": 170.59952, "dead": false, "unit": "emanate", "rotation": 273.015, "shooting": false, "docked": null, "core": true},
+  {"x": 211.79968, "y": 177.76163, "dead": false, "unit": "avert", "rotation": 18.65744, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 470, "rand": "b74115c761c9d850,abcfee069e3c3927", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 232.00975, "y": 201.01718, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.056575485, "vel.y": -0.28029138, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 166.44608, "y": 127.83877, "rotation": 110.37953, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.35149, "aimY": 225.00049, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30873, "y": 224.12727, "rotation": 182.20274, "health": 247.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 226.95886, "y": 182.88016, "rotation": 18.65744, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.4755336, "vel.y": 0.49821776, "isShooting": false, "aimX": 219.37927, "aimY": 180.32089, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 336.03973, "y": 312.04764, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 177.6348, "y": 159.69727, "rotation": 349.51428, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 37, "team": "sharded", "x": 140.98647, "y": 194.35649, "rotation": 103.73151, "time": 28.0, "damage": 12.0},
+  {"type": 114, "team": "sharded", "x": 142.00972, "y": 170.14285, "rotation": 101.502655, "time": 17.0, "damage": 18.0},
+  {"type": 114, "team": "sharded", "x": 141.20895, "y": 258.0927, "rotation": 93.52672, "time": 42.0, "damage": 18.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 177.6348, "y": 159.69727, "dead": false, "unit": "emanate", "rotation": 349.51428, "shooting": false, "docked": null, "core": true},
+  {"x": 226.95886, "y": 182.88016, "dead": false, "unit": "avert", "rotation": 18.65744, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 480, "rand": "f14d19af527938cf,cb77c1325f910d50", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 232.91495, "y": 198.42192, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.03761322, "vel.y": -0.18634681, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 166.71458, "y": 127.4209, "rotation": 110.16604, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 130.76373, "aimY": 225.31155, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30873, "y": 224.12727, "rotation": 182.20274, "health": 239.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 249.69763, "y": 190.55795, "rotation": 18.65744, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.743305, "vel.y": 0.588632, "isShooting": false, "aimX": 242.11804, "aimY": 187.99869, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.66046, "y": 311.72687, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 240.8, "y": 148.0, "rotation": 349.50854, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 149.08182, "y": 118.07143, "rotation": 100.75557, "time": 2.0, "damage": 18.0},
+  {"type": 114, "team": "sharded", "x": 135.0302, "y": 204.43988, "rotation": 101.502655, "time": 27.0, "damage": 18.0},
+  {"type": 114, "team": "sharded", "x": 139.05609, "y": 293.0265, "rotation": 93.52672, "time": 52.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 163.13614, "y": 147.5108, "rotation": 112.27195, "time": 7.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 240.8, "y": 148.0, "dead": false, "unit": "emanate", "rotation": 349.50854, "shooting": false, "docked": null, "core": true},
+  {"x": 249.69763, "y": 190.55795, "dead": false, "unit": "avert", "rotation": 18.65744, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 490, "rand": "25a6947729200fa0,2fd040810ef4721d", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 233.53116, "y": 196.46541, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.025006488, "vel.y": -0.12388942, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 166.79916, "y": 126.93146, "rotation": 109.8348, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 131.26799, "aimY": 225.43552, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30873, "y": 224.12727, "rotation": 182.20274, "health": 225.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 264.8568, "y": 195.67648, "rotation": 18.65747, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.475533, "vel.y": 0.4982187, "isShooting": false, "aimX": 257.27722, "aimY": 193.11722, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 335.18622, "y": 311.5792, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 240.8, "y": 148.0, "rotation": 349.50854, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 142.55014, "y": 152.45651, "rotation": 100.75557, "time": 12.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 149.60509, "y": 176.6943, "rotation": 113.697266, "time": 17.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 240.8, "y": 148.0, "dead": false, "unit": "emanate", "rotation": 349.50854, "shooting": false, "docked": null, "core": true},
+  {"x": 264.8568, "y": 195.67648, "dead": false, "unit": "avert", "rotation": 18.65747, "shooting": false, "docked": "emanate", "core": false}]},
+{"tick": 500, "rand": "5adb373e8c90866d,6ec85de03eeb897f", "unitList": [
+  {"type": "flare", "team": "sharded", "x": 233.86412, "y": 194.9462, "rotation": 281.4115, "health": 70.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.016625125, "vel.y": -0.0823657, "isShooting": false, "aimX": 219.074, "aimY": 255.63686, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "poly", "team": "sharded", "x": 166.6865, "y": 126.44771, "rotation": 109.439316, "health": 400.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "aimX": 131.78123, "aimY": 225.35014, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "crux", "x": 131.30873, "y": 224.12727, "rotation": 182.20274, "health": 225.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 168.0, "aimY": 192.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "avert", "team": "sharded", "x": 282.4, "y": 201.6, "rotation": 18.65747, "health": 1100.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "vel.x": 1.7433057, "vel.y": 0.58862984, "isShooting": false, "aimX": 280.016, "aimY": 200.79504, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "crux", "x": 334.69196, "y": 311.62784, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "emanate", "team": "sharded", "x": 240.8, "y": 148.0, "rotation": 349.50854, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "Player"}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 114, "team": "sharded", "x": 136.01846, "y": 186.84158, "rotation": 100.75557, "time": 22.0, "damage": 18.0},
+  {"type": 37, "team": "sharded", "x": 138.65741, "y": 206.9278, "rotation": 108.0554, "time": 27.0, "damage": 12.0}], "builds": [
+  {"at": "19,14", "block": "duo", "team": "sharded", "rotation": 1, "health": 250.0, "efficiency": 1.0, "items": {}, "liquids": {}},
+  {"at": "8,22", "block": "core-acropolis", "team": "sharded", "rotation": 0, "health": 30000.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "50,22", "block": "core-bastion", "team": "crux", "rotation": 0, "health": 4500.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1, "players": [
+  {"x": 240.8, "y": 148.0, "dead": false, "unit": "emanate", "rotation": 349.50854, "shooting": false, "docked": null, "core": true},
+  {"x": 282.4, "y": 201.6, "dead": false, "unit": "avert", "rotation": 18.65747, "shooting": false, "docked": "emanate", "core": false}]}
+]}

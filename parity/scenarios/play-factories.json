@@ -1,0 +1,41 @@
+{
+  "about": "Someone who plays chooses what factories build, turns them and says where what they build goes.",
+  "seed": 455,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "unitBuildSpeedMultiplier": 14},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "ground-factory", "x": 26, "y": 39, "rotation": 1, "items": {"silicon": 90, "lead": 60, "graphite": 60, "coal": 30, "titanium": 60, "metaglass": 50, "beryllium": 90}, "power": 1},
+    {"block": "power-source", "x": 24, "y": 39},
+    {"block": "ship-fabricator", "x": 19, "y": 17, "rotation": 1, "items": {"silicon": 90, "lead": 60, "graphite": 60, "coal": 30, "titanium": 60, "metaglass": 50, "beryllium": 90}, "power": 1},
+    {"block": "power-source", "x": 17, "y": 17},
+    {"block": "additive-reconstructor", "x": 18, "y": 9, "rotation": 3, "items": {"silicon": 90, "lead": 60, "graphite": 60, "coal": 30, "titanium": 60, "metaglass": 50, "beryllium": 90}, "power": 1},
+    {"block": "power-source", "x": 16, "y": 9},
+    {"block": "mech-fabricator", "x": 37, "y": 13, "rotation": 2, "items": {"silicon": 90, "lead": 60, "graphite": 60, "coal": 30, "titanium": 60, "metaglass": 50, "beryllium": 90}, "power": 1},
+    {"block": "power-source", "x": 35, "y": 13}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "actions": [
+    {"tick": 1, "do": "player"},
+    {"tick": 52, "do": "player", "player": 0, "configure": {"x": 26, "y": 39, "config": {"unit": "nova"}}},
+    {"tick": 64, "do": "player", "player": 0, "configure": {"x": 19, "y": 17, "config": {"unit": "elude"}}},
+    {"tick": 68, "do": "player", "player": 0, "configure": {"x": 37, "y": 13, "config": {"unit": "merui"}}},
+    {"tick": 114, "do": "player", "player": 0, "send": {"x": 18, "y": 9, "to": [25, 6]}},
+    {"tick": 129, "do": "player", "player": 0, "turn": {"x": 18, "y": 9, "direction": true}},
+    {"tick": 200, "do": "player", "player": 0, "send": {"x": 37, "y": 13, "to": [19, 28]}},
+    {"tick": 204, "do": "player", "player": 0, "send": {"x": 37, "y": 13, "to": [45, 10]}},
+    {"tick": 205, "do": "player", "player": 0, "configure": {"x": 19, "y": 17, "config": {"unit": "elude"}}},
+    {"tick": 231, "do": "player", "player": 0, "send": {"x": 26, "y": 39, "to": [41, 24]}},
+    {"tick": 237, "do": "player", "player": 0, "send": {"x": 26, "y": 39, "to": [30, 5]}},
+    {"tick": 279, "do": "player", "player": 0, "turn": {"x": 19, "y": 17, "direction": false}},
+    {"tick": 283, "do": "player", "player": 0, "send": {"x": 26, "y": 39, "to": [16, 39]}},
+    {"tick": 291, "do": "player", "player": 0, "turn": {"x": 37, "y": 13, "direction": true}},
+    {"tick": 339, "do": "player", "player": 0, "send": {"x": 18, "y": 9, "to": [32, 21]}},
+    {"tick": 342, "do": "player", "player": 0, "send": {"x": 37, "y": 13, "to": [30, 25]}},
+    {"tick": 345, "do": "player", "player": 0, "send": {"x": 19, "y": 17, "to": [17, 34]}}
+  ],
+  "ticks": 560,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave", "players"]
+}
