@@ -80,6 +80,8 @@ export type Player = {
 	kept: { [string]: buffer },
 	saving: boolean,
 	changes: { buffer },
+	-- Whether the place has the schematics itself, and they were loaded: nil if it hasn't.
+	listed: boolean?,
 	-- How many schematics they may keep, by the place, and what hears that the client asks for more and returns the answer.
 	most: any,
 	more: ((adds: number) -> any)?,
@@ -219,7 +221,7 @@ function players.setup(): Player
 				return player.more(adds)
 			end
 			local chunks = KeptFiles.pack(player.kept)
-			return chunks[number], #chunks, player.saving, nil, player.most
+			return chunks[number], #chunks, player.saving, nil, player.most, player.listed
 		end,
 	}
 	world.replicated[KeptFiles.KEEP] = {

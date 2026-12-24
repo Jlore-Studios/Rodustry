@@ -9,9 +9,10 @@
 -- Always updated: a turret that a player controls, one with an updateTile of its own (a beam, which must follow it), and one
 -- that reloads so fast that a long frame would swallow shots. A turret fires once in an update at most and keeps the rest of
 -- its reload, so it fires as often as before while an update is shorter than a reload. So are all turrets of a server or of a
--- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say.
+-- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say, and so are turrets that reach nothing in view.
 local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
+local Idle = require("../core/entities/Idle") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Turret = require("../core/world/blocks/defense/turrets/Turret") :: any
 local Vars = require("../core/Vars") :: any
@@ -24,8 +25,6 @@ Turrets.LEAST_RELOAD = 18
 
 -- Whether the turrets of a block may wait, by block.
 local waiting: { [any]: boolean } = {}
--- How long each has waited, in ticks.
-local owes: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
 local rested = false
 
 local function mayWait(build: any): boolean
@@ -47,8 +46,10 @@ function Turrets.update(waits: boolean?)
 	local rests = waits == true and not rested
 	rested = rests
 	local delta = Time.delta
-	FarBuildings.begin(delta)
-	builds:update(function(build: any, roused: boolean?): boolean
+	if FarBuildings.begin(delta) then
+		Idle.release()
+	end
+	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
 		local block = build.block
 		local may = waiting[block]
 		if may == nil then
@@ -56,18 +57,23 @@ function Turrets.update(waits: boolean?)
 			waiting[block] = may
 		end
 		if not may then
-			return FarBuildings.turn(build, roused)
+			return FarBuildings.turn(build, roused, owed)
 		end
-		if rests and not build.unitField:isPlayer() then
-			owes[build] = delta
-			return false
+		local pause: number? = nil
+		if not build.unitField:isPlayer() then
+			-- One that is out of reach goes by its own time alone: that might always come in a frame in which the others wait.
+			if FarBuildings.HANDS > delta and FarBuildings.beyond(build) then
+				local has
+				has, pause = FarBuildings.takes(build, FarBuildings.HANDS)
+				if not has and not roused then
+					return false, pause
+				end
+			elseif rests then
+				return false
+			end
 		end
-		local owed = owes[build] or 0
-		if owed > 0 then
-			owes[build] = 0
-		end
-		Time.delta = delta + owed
-		return true
+		Time.delta = delta + (owed or 0)
+		return true, pause
 	end)
 	Time.delta = delta
 end

@@ -71,9 +71,10 @@ local function land(name: string, at: string, play: (Side) -> ())
 			end
 			return by
 		end
-		local Core, Logic, Time, Vars =
-			own("src/core/arc/Core"), own("src/core/core/Logic"), own("src/core/arc/util/Time"), own("src/core/Vars")
+		local Core, Time, Vars = own("src/core/arc/Core"), own("src/core/arc/util/Time"), own("src/core/Vars")
 		local Turrets = own("src/view/Turrets")
+		-- one from before they took turns has none
+		local graphs = if fs.isFile(`{at}src/view/PowerGraphs.luau`) then own("src/view/PowerGraphs") else nil
 		local camera, net, drawn = Core.camera, Vars.net, false
 		-- What a client's frame does with the buildings. Every other one draws the world.
 		local function frame()
@@ -91,9 +92,11 @@ local function land(name: string, at: string, play: (Side) -> ())
 			Time.delta = options.length
 			Time.update()
 			Vars.state.updateId += 1
-			(Logic.updateGraphs or function()
+			if graphs ~= nil then
+				graphs.update()
+			else
 				Groups.powerGraph:update()
-			end)()
+			end
 			Turrets.update(not drawn)
 		end
 		play({ name = name, world = world, times = {}, resting = resting, frame = frame, landed = false })
