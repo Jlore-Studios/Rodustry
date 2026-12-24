@@ -797,6 +797,8 @@ local tests = {
 		Breaks.SHARE = -1
 		Threads.beside(work("f", 3))
 		frame()
+		assert.equal(log[#log], "e2")
+		frame()
 		assert.equal(log[#log], "f3")
 		Breaks.give(nil)
 		Threads.beside(work("g", 3))

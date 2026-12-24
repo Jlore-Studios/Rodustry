@@ -18,6 +18,7 @@ lune run tools/wire fight --entities 1          # what the entity snapshots are 
 lune run tools/wire hex --delay 12 --loss 5     # 200 ms each way, and 5 % of the unreliable events lost
 lune run tools/wire hex --from build/before     # another checkout's (sh tools/before.sh makes one)
 lune run tools/wire/pair build/before sector    # what writing the world on joining takes, here and there in turn, to the same bytes
+sh tools/frame/enter.sh build/before            # what a player waits for from entering a place to the first frame of its world
 ```
 
 The worlds are `tools/wire/worlds.luau`'s: `base` (2 players, one base, 22 units), `sector` (sector 27 of Serpulo, 14,833 buildings that are
@@ -78,6 +79,17 @@ client's `Api.packetReader` makes upstream's stream of that again, to the byte, 
   round begins, and the ground at any time. Each is compared cell by cell, with its width and how large its blocks are, so nothing has to say that the world changed.
 
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
+
+**Entering a place.** A client's start reads only what every start needs, and asks the server once: `start/<locale>` answers with the list of the game's files, the
+texts of the player's language and the two sprites' files (`GameFiles.atStart`). `roblox/client/Files` has one answer for all who want the same file.
+What only a player's own games need comes later (`roblox/client/Later`), as four works, one file and one work at a time, beside the menu's frames:
+- the planets' ground (`ground`), upstream's maps (`maps`), the parts of the enemy's bases (`bases`) and the maps' pictures (`pictures`).
+- They begin once the menu has been seen for `Later.SOON` frames, and only if it has an entry that leads to them. A player in the server's world is sent none of it.
+- Whoever needs one before that waits for it: a screen (`hold`) behind the loading screen, whose button gives up, and a method of `Maps` that reads the list (`Later.OF_MAPS`).
+  A planet that is drawn before its ground is made has it made then. **A new method of `Maps` that reads `self.maps` belongs in `OF_MAPS`**, and `Later.spec` says so.
+- If the server doesn't answer, the menu asks no more by itself. The next one who needs it asks again, and is told if that fails.
+
+`UI.once` has the settings and the effects dialog make their pages once. Upstream makes them again with each setting that is added, and their specs hold them to that, so it is the host's choice.
 
 ## Done
 
