@@ -41,7 +41,9 @@ a round is derelict, and with fog the watcher then sees nothing more, but mustn'
 
 - `Watching.listen(Vars.netClient)` is called once for each NetClient (`roblox/client/Stage.luau`). All else is made as the server says that
   this player watches, and gone as the world is reset or they play: the line, the lock on the input (`InputHandler.inputLocks`),
-  and what is hidden meanwhile (the list of blocks, the hints, the phone's buttons for building). Its `update` runs from the line.
+  and what is hidden meanwhile (the list of blocks, the hints, the phone's buttons for building). Its `update` runs from
+  `Trigger.update`, in each frame of the game: an element acts only when its pane is due (`src/view/Panes.luau`), 5 times a second at
+  the least. So it asks the scene what is at a place (`hasMouse(x, y)`). Without one, that says what was there as the scene acted last.
 - The input remembers what kind of unit its player had last, and takes the nearest one of it when that is gone, for its own screen
   alone. `take` clears that (`controlledType`), or a watcher's client shows them in somebody else's unit.
 - Where the pointer is says how far a drag went. The input's deltas are of the last move only, and a frame can have several.
