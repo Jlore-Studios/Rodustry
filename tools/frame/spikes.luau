@@ -10,6 +10,7 @@
 --   frames    what the game took from one of the server's ticks to the next: mean, 99 in 100 within, the longest
 --   pieces    the longest of each frame, the same way, and how many are over so many ms
 --   by place  between which two places in the code the long ones lie: how many there were, on average, and the longest
+--   whole     with SPIKES=function: what the longest frames of the game did, of however many pieces they are
 --   the longest ones, with the places in the code where each began and ended, and what Roblox was told in its frame more than usual
 --
 -- SPIKES=function puts a clock around every function too, and says of each of the longest which of them took the time, and how much
@@ -38,6 +39,7 @@ spikes.told = nil :: { [string]: number }?
 local ROWS = tonumber(process.env.ROWS) or 8
 local LEAST = (tonumber(process.env.LEAST) or 4) / 1000
 local FUNCTIONS = 8
+local WHOLE = 3
 local PLACES = 8
 
 type Used = { name: string, own: number, total: number, calls: number }
@@ -61,6 +63,9 @@ local longest: { [number]: number } = {}
 local pieces: { Piece } = {}
 -- All of them, by where they began and ended.
 local places: { [string]: { place: string, took: { number } } } = {}
+-- What every function took in a frame, for the longest frames so far.
+local wholes: { { tick: number, took: number, used: { Used } } } = {}
+local inFrame: { [any]: Used } = {}
 -- The piece that runs: its number, when it began and where.
 local epoch, began, from = 0, 0, ""
 local touched: { any } = {}
@@ -87,9 +92,36 @@ local function heard(row: any, started: number, took: number, own: number)
 	end
 	row.pieceOwn += own
 	row.pieceCalls += 1
-	if row.depth == 0 and started >= began then
-		row.pieceTotal += took
+	local whole = inFrame[row]
+	if whole == nil then
+		whole = { name = row.name, own = 0, total = 0, calls = 0 }
+		inFrame[row] = whole
 	end
+	whole.own += own
+	whole.calls += 1
+	if row.depth == 0 then
+		whole.total += took
+		if started >= began then
+			row.pieceTotal += took
+		end
+	end
+end
+
+-- One of the server's ticks is over: keeps what its frame did, if it is among the longest.
+local function keepWhole()
+	local took = frames[tick]
+	if spikes.byFunction and took ~= nil then
+		local used = {}
+		for _, one in inFrame do
+			table.insert(used, one)
+		end
+		table.insert(wholes, { tick = tick, took = took, used = used })
+		table.sort(wholes, function(a, b): boolean
+			return a.took > b.took
+		end)
+		wholes[WHOLE + 1] = nil
+	end
+	table.clear(inFrame)
 end
 
 local function close(place: string, at: number)
@@ -150,6 +182,9 @@ function spikes.start(at: number)
 		return
 	end
 	clock.outside(function()
+		if at ~= tick then
+			keepWhole()
+		end
 		tick = at
 		firstOfFrame = #pieces + 1
 		if spikes.told ~= nil then
@@ -197,6 +232,8 @@ function spikes.begin(name: string)
 	table.clear(pieces)
 	table.clear(places)
 	table.clear(sum)
+	table.clear(wholes)
+	table.clear(inFrame)
 	listening = true
 	if spikes.profiler ~= nil then
 		spikes.profiler.heard = heard
@@ -228,7 +265,7 @@ local function line(name: string, values: { number })
 end
 
 -- What it did, by function: those that hold most of it, from the outermost in, and those whose own time is the longest.
-local function printUsed(piece: Piece)
+local function printUsed(piece: { took: number, used: { Used }?, fresh: number?, freshCount: number? })
 	local used = piece.used :: { Used }
 	table.sort(used, function(a: Used, b: Used): boolean
 		return if a.total ~= b.total then a.total > b.total else a.name < b.name
@@ -251,7 +288,7 @@ local function printUsed(piece: Piece)
 		end
 	end
 	print(`      by {table.concat(own, ", ")}`)
-	if (piece.freshCount :: number) > 3 then
+	if (piece.freshCount or 0) > 3 then
 		print(
 			string.format(
 				"      %d functions for the first time, %.1f ms of their own",
@@ -295,6 +332,11 @@ function spikes.finish()
 				one.place
 			)
 		)
+	end
+	keepWhole()
+	for _, one in wholes do
+		print(string.format("  %6.2f ms in all at %d", one.took * 1000, one.tick))
+		printUsed(one)
 	end
 	table.sort(pieces, function(a: Piece, b: Piece): boolean
 		return if a.took ~= b.took then a.took > b.took else a.tick < b.tick

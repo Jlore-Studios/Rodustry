@@ -477,6 +477,17 @@ if slice ~= nil and spikes.on then
 		slice(name)
 	end
 end
+-- What runs beside the game's frames has a few ms of each of Roblox's, and here all of it at once: that is no long piece of a frame.
+local aside = false
+if spikes.on and Breaks.beside ~= nil then
+	local beside = Breaks.beside
+	function Breaks.beside(...)
+		local before = aside
+		aside = true
+		clock.outside(beside, ...)
+		aside = before
+	end
+end
 
 -- As Server.start's `straight`: the client goes into the world by itself.
 local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
@@ -562,6 +573,9 @@ if process.env.FPS == "real" then
 	end
 end
 function player.world.task.wait()
+	if aside then
+		return
+	end
 	local thread = coroutine.running()
 	if table.find(besides, thread) ~= nil then
 		coroutine.yield()
