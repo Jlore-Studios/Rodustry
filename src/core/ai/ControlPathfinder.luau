@@ -1462,13 +1462,13 @@ local function floodCost(
 	goalY2: number
 ): number?
 	local costs = self.floodCosts
-	local start = (GRID_FIRST + startX + startY * GRID_WIDTH) * 4
-	if self.floodStart ~= start or self.floodOf ~= self.current then
-		self.floodStart, self.floodOf = start, self.current
+	local startAt = (GRID_FIRST + startX + startY * GRID_WIDTH) * 4
+	if self.floodStart ~= startAt or self.floodOf ~= self.current then
+		self.floodStart, self.floodOf = startAt, self.current
 		local grid, queue = self.innerTiles, self.floodQueue
 		buffer.fill(costs, 0, NO_COST_BYTE)
-		writef32(costs, start, 0)
-		queue[1] = start
+		writef32(costs, startAt, 0)
+		queue[1] = startAt
 		local first, last = 1, 1
 		while first <= last do
 			-- The offsets of the tiles, not their numbers.
