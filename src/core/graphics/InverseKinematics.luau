@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/InverseKinematics.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two solve methods are one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two solve methods are one, and solveAt() is solve() without vectors.
 
 -- Where a leg's joint goes, given its two segments' lengths and where it ends.
 --

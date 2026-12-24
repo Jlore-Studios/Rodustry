@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/LegsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method, and update() has Luau's vectors for places.
 
 -- A unit on many legs: each foot stays where it stands while the body moves, until its group steps.
 --
