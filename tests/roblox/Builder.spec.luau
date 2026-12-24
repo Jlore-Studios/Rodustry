@@ -414,4 +414,155 @@ tests["by messages too, and what would be a question isn't passed over"] = funct
 	end)
 end
 
+-- What a client was last told as it was let out or not let in.
+local function reasonOf(machine: any): any
+	local reason = nil
+	for _, data in machine.packets do
+		local packet = machine.read(data)
+		if packet.call == "kick" then
+			packet:handled()
+			reason = packet.reason
+		end
+	end
+	table.clear(machine.packets)
+	return reason
+end
+
+tests["an answer of mayEnter that is none is in the log, and an empty reason isn't shown"] = function()
+	hosted.setup(function(it)
+		local answer: { any } = {}
+		it.start({
+			rounds = hosted.options,
+			mayEnter = function(): ...any
+				return table.unpack(answer, 1, 2)
+			end,
+		})
+		local none = "You can't enter this world now."
+		for i, case in
+			{
+				{ {}, none, "the place's mayEnter returned nil, not true or false: the player is kept out." },
+				{ { "yes" }, none, "the place's mayEnter returned yes, not true or false: the player is kept out." },
+				{ { false, "" }, none, nil },
+				{ { false, "Come at noon." }, "Come at noon.", nil },
+				{ { false, 5 }, none, "mayEnter returned can't be shown: it is a text, not a number" },
+				{ { false, "\255" }, none, "mayEnter returned can't be shown: it isn't UTF-8" },
+				-- More than a packet can hold: nobody would have heard anything.
+				{
+					{ false, string.rep("x", 70000) },
+					none,
+					"mayEnter returned can't be shown: it has 10000 bytes at most, not 70000",
+				},
+			} :: { { any } }
+		do
+			answer = case[1]
+			table.clear(it.warnings)
+			local machine = it.enter(`player{i}`, 200 + i)
+			it.beat(1)
+			assert.equal(reasonOf(machine), case[2])
+			assert.equal(#it.warnings, if case[3] == nil then 0 else 1, `case {i}`)
+			if case[3] ~= nil then
+				assert.truthy(string.find(it.warnings[1], case[3], 1, true), it.warnings[1])
+			end
+		end
+		assert.equal(it.server:players(), {})
+	end)
+end
+
+tests["a player who is none and a reason that can't be shown are errors before anything is done"] = function()
+	hosted.setup(function(it)
+		it.start({ rounds = hosted.options })
+		local ana = it.enter("ana", 101)
+		it.beat(1)
+		local long = string.rep("x", 70000)
+		for _, one in { 101, "101", false } :: { any } do
+			refuses("letOut takes a Player", function()
+				it.server:letOut(one, "Out.")
+			end)
+			refuses("say takes a Player", function()
+				it.server:say(one, "Hello.")
+			end)
+		end
+		refuses("letOut takes a Player", function()
+			it.server:letOut(nil, "Out.")
+		end)
+		for _, case in
+			{ { 5, "it is a text" }, { "\255", "it isn't UTF-8" }, { long, "it has 10000 bytes at most" } } :: { any }
+		do
+			refuses(`letOut takes the reason as a text: {case[2]}`, function()
+				it.server:letOut(ana.player, case[1])
+			end)
+			refuses(`stop takes the reason as a text: {case[2]}`, function()
+				it.server:stop(case[1])
+			end)
+		end
+		it.beat(1)
+		assert.equal({ #it.server:players(), it.server:status() ~= nil } :: any, { 1, true })
+		assert.equal(it.server:letOut(ana.player, string.rep("x", 10000)), true)
+		assert.equal(#reasonOf(ana), 10000)
+	end)
+end
+
+tests["a player's looks go by their user id too, as a number or a text"] = function()
+	hosted.setup(function(it)
+		it.start({ rounds = hosted.options })
+		local ana = it.enter("ana", 101)
+		it.beat(1)
+		for i, player in { 101, "101", ana.player } :: { any } do
+			assert.equal(it.server:setAppearance({ player = player }, { title = `Title {i}` }), true)
+			assert.equal(ana.player:GetAttribute("RodustryTitle"), `Title {i}`)
+		end
+		assert.equal((it.server:setAppearance({ player = 5 }, { title = "Nobody" })), false)
+		local ok, why = pcall(it.server.setAppearance, it.server, { player = true }, {})
+		assert.equal({ ok, string.find(why, "a player is given by their id, a text", 1, true) ~= nil }, { false, true })
+	end)
+end
+
+tests["what a round's map and the server are called is a text that a client can be sent"] = function()
+	hosted.setup(function(it)
+		local wrong = {
+			{ 5, "it is a text, not a number" },
+			{ {}, "it is a text, not a table" },
+			{ "\255", "it isn't UTF-8" },
+			{ string.rep("x", 70000), "it has 10000 bytes at most, not 70000" },
+		} :: { { any } }
+		local name: any = nil
+		local function rounds(): (any, any)
+			return hosted.options(), name
+		end
+		for i, case in wrong do
+			name = case[1]
+			refuses(`what a round's map is called: {case[2]}`, function()
+				it.Server.start({ rounds = rounds })
+			end)
+			if i > 2 then
+				for _, option in { "name", "source" } do
+					refuses(`the option "{option}": {case[2]}`, function()
+						it.Server.start({ rounds = hosted.options, [option] = case[1] })
+					end)
+				end
+			end
+		end
+		name = "Home"
+		it.start({ rounds = rounds })
+		-- Later on the last round is played again, as for any other that can't be.
+		for _, case in wrong do
+			for _, given in { false, true } do
+				name = if given then "Home" else case[1]
+				local ok, why
+				if given then
+					ok, why = it.server:nextRound(hosted.options(), case[1])
+				else
+					ok, why = it.server:nextRound()
+				end
+				assert.equal(ok, false)
+				assert.truthy(string.find(why, case[2], 1, true), why)
+				assert.equal(it.server:status().map, "Home")
+			end
+		end
+		name = "Away"
+		assert.equal(it.server:nextRound(), true)
+		assert.equal(it.server:status().map, "Away")
+	end)
+end
+
 return keep({ Core, Vars, FileSystem.current }, tests)

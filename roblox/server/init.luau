@@ -25,6 +25,7 @@ local Campaign = require("@self/Campaign")
 local CampaignStore = require("@self/CampaignStore")
 local Files = require("@self/Files")
 local Game = require("@self/Game")
+local Guard = require("@self/Guard")
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Packs = require("@self/Packs")
@@ -202,6 +203,13 @@ local function check(options: Options)
 	if options.schematics ~= nil then
 		SchematicStore.check(options.schematics)
 	end
+	for _, name in { "name", "source" } do
+		local text = (options :: any)[name]
+		local wrong = if text ~= nil then Guard.wrongText(text) else nil
+		if wrong ~= nil then
+			error(`Rodustry: the option "{name}": {wrong}`, 0)
+		end
+	end
 	if options.nameStyles ~= nil then
 		NameStyles.check(options.nameStyles)
 	end
@@ -261,9 +269,9 @@ local function resting(waits: (() -> ())?): () -> ()
 end
 
 -- The first world, before there is a game.
-local function make(made: any): any
+local function make(made: any, name: any): any
 	Api.setRest(resting())
-	local ok, world = pcall(Game.make, made)
+	local ok, world = pcall(Game.make :: any, made, name)
 	Api.setRest(nil)
 	return if ok then world else error(world, 0)
 end
@@ -355,7 +363,7 @@ local function start(options: Options): Server
 		game:BindToClose(closing)
 	end
 	-- Before anything that a client can find: if this can't be, the place may start with something else.
-	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options)
+	first.world = if campaign ~= nil then campaign:begin(make) else make(first.options, first.name)
 
 	Files.serve(os.clock)
 	local texts = Texts.new(
@@ -614,29 +622,37 @@ function Running.setAppearance(self: Server, target: any, look: any): (boolean, 
 	return self.game:setAppearance(target, look)
 end
 
+local function checkPlayer(what: string, player: any)
+	if type(player) ~= "userdata" and type(player) ~= "table" then
+		error(`Rodustry: {what} takes a Player`, 3)
+	end
+end
+
+local function checkReason(what: string, reason: any)
+	local wrong = Guard.wrongText(reason)
+	if wrong ~= nil then
+		error(`Rodustry: {what} takes the reason as a text: {wrong}`, 3)
+	end
+end
+
 -- Lets a player out of the world, whose game shows them the reason. They stay in the place, and may enter again if
 -- `mayEnter` lets them. Returns whether they were in.
 function Running.letOut(self: Server, player: Player, reason: string): boolean
-	if type(reason) ~= "string" or utf8.len(reason) == nil then
-		error("Rodustry: letOut takes the reason as a text", 2)
-	end
+	checkPlayer("letOut", player)
+	checkReason("letOut", reason)
 	return self.game:letOut(player, reason)
 end
-
--- How many bytes a text of say's may have: many screens full, and well within what one message to a client takes.
-local MOST_SAID = 10000
 
 -- Shows a player a text over their game, which stays until they press OK. Who isn't in the world yet sees it once they are.
 -- Returns whether they are still in the place. This never yields.
 function Running.say(self: Server, player: Player, text: string): boolean
-	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
-		error("Rodustry: say takes a Player", 2)
-	elseif type(text) ~= "string" or utf8.len(text) == nil then
+	checkPlayer("say", player)
+	if type(text) ~= "string" or utf8.len(text) == nil then
 		error("Rodustry: say takes a text, in UTF-8", 2)
 	elseif not string.find(text, "%S") then
 		error("Rodustry: say has nothing to say: the text is empty", 2)
-	elseif #text > MOST_SAID then
-		error(`Rodustry: a text to say has {MOST_SAID} bytes at most, not {#text}`, 2)
+	elseif #text > Guard.MOST_TEXT then
+		error(`Rodustry: a text to say has {Guard.MOST_TEXT} bytes at most, not {#text}`, 2)
 	end
 	return self.game:say(player, text)
 end
@@ -666,8 +682,8 @@ end
 -- Stops the server for good: everyone is let out of the world and told the reason, the world is gone, and the players' files
 -- are saved, for which it yields. To keep the world, save() before.
 function Running.stop(self: Server, reason: string?)
-	if reason ~= nil and (type(reason) ~= "string" or utf8.len(reason) == nil) then
-		error("Rodustry: stop takes the reason as a text", 2)
+	if reason ~= nil then
+		checkReason("stop", reason)
 	end
 	if not self.stopped then
 		self.stopped = true
