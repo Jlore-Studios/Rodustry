@@ -10,6 +10,7 @@ local baseparts = require("../../tests/baseparts")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local host = require("../../tests/roblox/host")
+local KeptFiles = require("../../roblox/shared/KeptFiles")
 local Log = require("../../src/core/arc/util/Log") :: any
 local place = require("../../tests/roblox/place")
 local Rand = require("../../src/core/arc/math/Rand") :: any
@@ -93,13 +94,52 @@ function server.start(options: Options): any
 	local heartbeat = host.signal()
 	world.services.RunService = { Heartbeat = heartbeat }
 	world.services.ServerStorage = roblox.Instance.new("Folder")
-	world.services.DataStoreService = {}
+	-- What the data stores hold. Each call takes a moment, and one in thirty fails.
+	local stores: { [string]: { [string]: any } } = {}
+	local fails = Rand.new(options.seed)
+	world.services.DataStoreService = {
+		GetDataStore = function(_self: any, name: string): any
+			local data: { [string]: any } = stores[name] or {}
+			stores[name] = data
+			local function moment()
+				world.task.wait(fails:randomInt(40) / 60)
+				if fails:randomInt(29) == 0 then
+					error("the data store can't be reached", 0)
+				end
+			end
+			return {
+				UpdateAsync = function(_store: any, key: string, change: (any) -> any): any
+					moment()
+					data[key] = change(data[key]) or data[key]
+					return data[key]
+				end,
+				GetAsync = function(_store: any, key: string): any
+					moment()
+					return data[key]
+				end,
+				SetAsync = function(_store: any, key: string, value: any)
+					moment()
+					data[key] = value
+				end,
+				RemoveAsync = function(_store: any, key: string)
+					moment()
+					data[key] = nil
+				end,
+			}
+		end,
+	}
 	world.services.Players.PlayerRemoving = event()
 	it.remotes.Intents.OnServerEvent = event()
 	world.game.JobId = "soak"
-	function world.game.BindToClose() end
+	local closing: { () -> () } = {}
+	function world.game.BindToClose(_game: any, run: () -> ())
+		table.insert(closing, run)
+	end
+	local remotes: { any } = {}
 	function world.makers.RemoteEvent(): any
-		return { OnServerEvent = event() }
+		local remote = { OnServerEvent = event() }
+		table.insert(remotes, remote)
+		return remote
 	end
 	Log.logger = function(level: any, text: string)
 		if level.name == "warn" or level.name == "err" then
@@ -147,6 +187,7 @@ function server.start(options: Options): any
 				sector = options.sector,
 				state = options.state,
 				seed = options.seed,
+				store = Server.campaignStore("soak"),
 				isOwner = function(player: any): boolean
 					return player.DisplayName == "ana"
 				end,
@@ -154,6 +195,7 @@ function server.start(options: Options): any
 			else nil,
 		name = "Soak",
 		most = 12,
+		store = Server.dataStore(),
 		isAdmin = function(player: any): boolean
 			return player.DisplayName == "ana"
 		end,
@@ -205,12 +247,54 @@ function server.start(options: Options): any
 		return machine
 	end
 
+	-- Has the machine ask for its player's files, as the client does when it starts. `got` hears of them, and of whether they
+	-- are kept: this may take a while.
+	function self.files(machine: Machine, got: (files: { [string]: buffer }, saving: boolean) -> ())
+		spawn(function()
+			local chunks: { buffer } = {}
+			local count, saving = 1, false
+			while #chunks < count do
+				local chunk, all, held = it.functions[KeptFiles.GET].OnServerInvoke(machine.player, #chunks + 1)
+				if chunk == nil then
+					break
+				end
+				table.insert(chunks, chunk)
+				count, saving = all, held
+			end
+			got(KeptFiles.unpack(chunks), saving)
+		end)
+	end
+
+	function self.keep(machine: Machine, name: string, bytes: buffer?)
+		for _, remote in remotes do
+			if (remote :: any).Name == KeptFiles.KEEP then
+				for _, chunk in KeptFiles.packChanges({ { name = name, bytes = bytes } }) do
+					remote.OnServerEvent:fire(machine.player, chunk)
+				end
+			end
+		end
+	end
+
 	function self.gone(machine: Machine)
 		it.gone(machine.player)
 		world.services.Players.PlayerRemoving:fire(machine.player)
 	end
 
 	function self.close()
+		-- As Roblox closes a server, and gives it 30 seconds for it.
+		local left = #closing
+		for _, run in closing do
+			spawn(function()
+				run()
+				left -= 1
+			end)
+		end
+		for _ = 1, 30 * 15 do
+			self.beat(4 / 60)
+		end
+		if left > 0 then
+			table.insert(problems, "the server doesn't get done with closing in 30 seconds")
+		end
 		started:stop("The soak is over.")
 		local current = Host.current()
 		if current ~= nil then

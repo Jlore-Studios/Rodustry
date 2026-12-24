@@ -49,7 +49,8 @@ end
 -- once it was read, and before that it has none to say. The mission is what each player is told of their own.
 local function rulesOf(json: string): { [string]: string }
 	json = string.gsub(string.gsub(json, ",effect:none", ""), `,mission:"[^"]*"`, "")
-	-- A team's rules are there once somebody has asked for them.
+	-- A team's rules are there once somebody has asked for them, and the derelict team's are never the plain ones.
+	json = string.gsub(json, "0:{protectCores:false,checkPlacement:false},?", "")
 	json = string.gsub(json, "%d+:{},?", "")
 	json = string.gsub(json, ",}", "}")
 	-- Only the server counts these down.
@@ -79,6 +80,8 @@ local function rulesOf(json: string): { [string]: string }
 	end
 	-- The server puts together what is researched only as it sends the world.
 	fields.researched = nil
+	-- Each side has the sector's time of day by itself.
+	fields.ambientLight = nil
 	return fields
 end
 

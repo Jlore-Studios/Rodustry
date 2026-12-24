@@ -4,6 +4,7 @@
 -- of modules of its own (bench/loader.luau): each client has its own Vars, Groups and content, as a machine does, and
 -- only bytes and plain tables go between it and the server.
 local ApplicationListener = require("../../src/core/arc/ApplicationListener") :: any
+local Build = require("../../src/core/world/Build") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Effect = require("../../src/core/entities/Effect") :: any
 local Events = require("../../src/core/arc/Events") :: any
@@ -17,6 +18,8 @@ local Mathf = require("../../src/core/arc/math/Mathf") :: any
 local Net = require("../../src/core/net/Net") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local Player = require("../../src/core/entities/Player") :: any
+local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
+local Remote = require("../../src/core/gen/Remote") :: any
 local Schematics = require("../../src/core/game/Schematics") :: any
 local Sprites = require("../../src/view/Sprites") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
@@ -166,9 +169,32 @@ function client.new(name: string, seed: number, link: any): any
 	Time.setDeltaProvider(function(): number
 		return length
 	end)
+	-- The buildings that the server has begun and this client hasn't, by their position: Build.beginPlace asks on each side
+	-- whether there is room, as Java's, and a unit may stand elsewhere here.
+	self.refused = {} :: { [number]: boolean }
 	Events.on(EventType.WorldLoadEvent, function()
 		self.loads += 1
+		table.clear(self.refused)
 	end)
+	Remote.runs.beginPlace = function(
+		unit: any,
+		result: any,
+		team: any,
+		x: number,
+		y: number,
+		rotation: number,
+		...: any
+	)
+		local room = Build.validPlace(result, team, x, y, rotation)
+		self.refused[Point2.pack(x, y)] = if room then nil else true
+		if not room and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true) then
+			table.insert(
+				problems,
+				`{name} has no room for a {result.name} that the server has begun, and not for a unit`
+			)
+		end
+		Build.beginPlace(unit, result, team, x, y, rotation, ...)
+	end
 
 	function self.enter()
 		Vars.netClient:beginConnecting()
