@@ -13,8 +13,7 @@
 --   its place, its turn, a mech's sway       the picture is put there
 --   health below all of it, which pulses     its cells take the new color
 --   a hit's or a repair's flash              all that has it takes the new mix color
---   its walk, its legs, its tracks           what is under its body is drawn again, by the type's drawMech, drawLegs or drawTank. But a mech
---                                            that walks and nothing else has the picture of its type for that part of its walk (strideOf)
+--   its walk, its legs, its tracks           what is under its body is drawn again, by the type's drawMech, drawLegs or drawTank
 --   its engines, which pulse                 drawn each time, between what is under them and what is over them on their layer
 --   its shadow, if it flies or has legs      drawn each time: it is one sprite, whose color goes by the floor
 --   where its weapons point and how far they are drawn back, heat, elevation, drowning, team, type, sprites    all is drawn again
@@ -44,10 +43,6 @@ local readf32, writef32, readu8 = buffer.readf32, buffer.writef32, buffer.readu8
 local Pictures = {}
 Pictures.__index = Pictures
 
--- In how many parts a mech's walk is cut, which is four strides long: its legs are where they are at the nearest of them, half a
--- unit from their place at most for the mechs up to a fortress, and just there if it hasn't walked. 0 has them where they are, and each mech draw its own.
-Pictures.STRIDES = 24
-
 -- A picture as a list: DrawList's fields that are read. And besides:
 export type Picture = {
 	data: buffer,
@@ -72,8 +67,6 @@ export type Picture = {
 	middleY: number,
 	halfX: number,
 	halfY: number,
-	-- If several units have it in one frame: what they have in common, their Kind. It never changes.
-	family: any,
 }
 
 -- One of a body's, or false where its engines go.
@@ -85,8 +78,6 @@ type Kind = {
 	plain: boolean,
 	-- The textures of the cells, its own and its weapons'.
 	cells: { [any]: boolean },
-	-- By a part of the stride, from 0: what a mech has under its body then, for all of the type. False if it can't be a picture.
-	strides: { [number]: Picture | false },
 }
 
 -- What is kept of a unit, in its field `pictured`: what its sprites were made of when they were drawn last, and the pictures of
@@ -186,7 +177,7 @@ local function shadowOf(z: number): number
 end
 
 local function kindOf(self: Pictures, kind: any): Kind
-	local known: Kind = { plain = false, cells = {}, strides = {} }
+	local known: Kind = { plain = false, cells = {} }
 	self.kinds[kind] = known
 	for _, name in DRAWS do
 		if kind[name] ~= UnitType[name] then
@@ -570,46 +561,6 @@ local function swap(list: any, from: number, x: number, y: number, turn: number)
 	return pictures
 end
 
--- How far a mech's walk is, for its legs' picture: the nearest part's beginning, and the number of that part.
-function Pictures.strideAt(kind: any, walkTime: number): (number, number)
-	local cycle = f32(kind.mechStride * 4)
-	local part = math.round(math.fmod(walkTime, cycle) / cycle * Pictures.STRIDES) % Pictures.STRIDES
-	return f32(part / Pictures.STRIDES * cycle), part
-end
-
--- A mech's legs and base as all of its type have them in that part of its walk, turned by 0, or nil if this one has others: it flies or lands,
--- it was hit, or it stands in water. One of the type draws them, put into that place for it.
-local function strideOf(known: Kind, list: any, unit: any, z: number): Picture?
-	if
-		Pictures.STRIDES == 0
-		or unit.walkTime == nil
-		or unit.hitTime > 0
-		or unit.elevation ~= 0
-		or unit.lastDrownFloor ~= nil
-		or wet(unit) ~= nil
-	then
-		return nil
-	end
-	local walk, part = Pictures.strideAt(unit.type, unit.walkTime)
-	local picture: any = known.strides[part]
-	if picture == nil then
-		local from, walkTime, baseRotation = list.numRequests + 1, unit.walkTime, unit.baseRotation
-		unit.walkTime, unit.baseRotation = walk, 0
-		drawUnder(unit.type, unit, z)
-		unit.walkTime, unit.baseRotation = walkTime, baseRotation
-		local pictures = gather(list, from, list.numRequests, unit.x, unit.y, 0)
-		picture = if pictures ~= nil and #pictures == 1 then pictures[1] else false
-		if picture then
-			picture.family = known
-		end
-		known.strides[part] = picture
-		if from <= list.numRequests then
-			list:rewind(from - 1, list.requests[from])
-		end
-	end
-	return picture or nil
-end
-
 -- Whether a unit's engines show (UnitType.drawEngines).
 local function runs(kind: any, unit: any): boolean
 	return kind.engines.size > 0 and (if kind.useEngineElevation then unit.elevation else 1) > f32(0.0001)
@@ -800,10 +751,7 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 	end
 	local x, y = unit.x, unit.y
 	local lower = kept.under
-	local stride = strideOf(known, list, unit, z)
-	if stride ~= nil then
-		list:again(stride, x, y, unit.baseRotation)
-	elseif lower ~= nil then
+	if lower ~= nil then
 		local turn = underTurn(unit)
 		for _, picture in lower do
 			list:again(picture, x, y, turn)

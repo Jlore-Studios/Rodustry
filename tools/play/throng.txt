@@ -1,5 +1,5 @@
--- For tools/play, with MODE=towerDefense: a late wave like the one that was measured in Studio on 2026-12-24: 400 enemies on the path, some
--- 280 of them in view, 36 turrets around it that all shoot, the interface, and the camera further out than usual. Nobody dies and no
+-- For tools/play, with MODE=towerDefense: a late wave like the one that was measured in Studio on 2026-12-24: 400 enemies on the path,
+-- nearly all in view (Studio had 277), 36 turrets around it that all shoot, the interface, and the camera further out than usual. Nobody dies and no
 -- wave comes, so the frames stay alike. `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/throng.txt`
 -- measures it (tools/frame/client.luau, docs/lanes/clientunits.md). fight.txt is the smaller one.
 server([[

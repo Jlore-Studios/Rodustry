@@ -4,7 +4,6 @@
 -- every unit of the content goes through the same poses and changes in both, and the same sprites have to be seen in the same
 -- places, sizes, turns and colors, and in the same order wherever two of them lie on each other. Once with a backend that moves each
 -- sprite, and once with one that has groups.
-local Casts = require("../../roblox/client/render/Casts")
 local Color: any = require("../../src/core/arc/graphics/Color")
 local Core: any = require("../../src/core/arc/Core")
 local Draw: any = require("../../src/core/arc/graphics/g2d/Draw")
@@ -20,7 +19,7 @@ local busyworld = require("../roblox/busyworld")
 local keep = require("../keep")
 local recording = require("../roblox/backend")
 
-type Rig = { list: any, sprites: any, backend: any, whites: any, get: any }
+type Rig = { list: any, sprites: any, backend: any }
 
 local X, Y = 360, 280
 
@@ -64,9 +63,6 @@ local function grouped(backend: any)
 			local cos, sin = math.cos(math.rad(sprite.rotation)), math.sin(math.rad(sprite.rotation))
 			for n = 1, sprite.count do
 				local one = sprite.members[n]
-				if one.a == 0 then
-					continue
-				end
 				one.x, one.y = sprite.x + cos * one.dx - sin * one.dy, sprite.y + sin * one.dx + cos * one.dy
 				one.rotation, one.level = one.turn + sprite.rotation, sprite.level + n / 1000
 				table.insert(out, one)
@@ -97,13 +93,7 @@ local function rig(list: any, kept: boolean, groups: boolean?): Rig
 		objects[key] = objects[key] or { key = key }
 		return objects[key]
 	end
-	return {
-		list = list,
-		backend = backend,
-		sprites = SpriteFrame.new(backend, { whites = whites :: any }),
-		whites = nil,
-		get = nil,
-	}
+	return { list = list, backend = backend, sprites = SpriteFrame.new(backend, { whites = whites :: any }) }
 end
 
 -- Draws units into a rig's list as Renderer.drawEntity does, and shows it.
@@ -234,11 +224,6 @@ local function differ(plain: Rig, kept: Rig): string?
 	return nil
 end
 
--- As far a walk, or one that the legs are kept for: where a picture is of all of a type, a mech in between has the nearest.
-local function strode(kind: any, walkTime: number): number
-	return if Pictures.STRIDES > 0 then (Pictures.strideAt(kind, walkTime)) else walkTime
-end
-
 -- What may happen to a unit from one frame to the next, a few of them at once.
 local function change(unit: any, rand: any)
 	local kind = unit.type
@@ -258,7 +243,7 @@ local function change(unit: any, rand: any)
 		end,
 		function()
 			if unit.walkTime ~= nil then
-				unit.walkTime = strode(unit.type, rand:random(500))
+				unit.walkTime = rand:random(500)
 			elseif unit.treadTime ~= nil then
 				unit.treadTime = rand:random(500)
 			end
@@ -364,16 +349,8 @@ local function drawAll(rigs: Rigs, units: { any }): string?
 	return nil
 end
 
-local STRIDES = Pictures.STRIDES
-
--- Whether a test is played with legs that several mechs share.
-local shared = false
-
--- strides: Pictures.STRIDES. By 0 each mech draws its own legs.
-local function world(run: (rigs: Rigs) -> (), strides: number?)
+local function world(run: (rigs: Rigs) -> ())
 	local busy = busyworld.new(0, 900, 400)
-	local parts = Pictures.STRIDES
-	Pictures.STRIDES = strides or if shared then STRIDES else 0
 	local time, pixelate = Time.time, Vars.renderer.pixelate
 	local ok, why = pcall(function()
 		-- The content loads its sprites once in a process, maybe for another spec, and knows by that atlas's error what it hasn't
@@ -391,32 +368,19 @@ local function world(run: (rigs: Rigs) -> (), strides: number?)
 		})
 	end)
 	Time.time, Vars.renderer.pixelate = time, pixelate
-	Pictures.STRIDES = parts
 	busy.close()
 	if not ok then
 		error(why, 0)
 	end
 end
 
--- The shots that show what several units have: all, and those that a unit has now.
-local function casts(one: Rig): (number, number)
-	local all, used = 0, 0
-	for _, shot in one.sprites.shotOrder do
-		if shot.picture.family ~= nil then
-			all += 1
-			used += if shot.owner ~= 0 then 1 else 0
-		end
-	end
-	return all, used
-end
-
-local tests: { [string]: () -> () } = {
+return keep({ Core, Vars, DrawList, Draw }, {
 	["every unit of the content looks the same kept and drawn, whatever becomes of it"] = function()
 		world(function(rigs)
 			local rand: any = Rand.new(5)
 			local pictured: { [string]: number } = {}
 			for _, kind in Vars.content:units() do
-				if kind.internal or (shared and kind:create(Team.sharded).walkTime == nil) then
+				if kind.internal then
 					continue
 				end
 				-- Two, so that one lies on the other.
@@ -439,8 +403,7 @@ local tests: { [string]: () -> () } = {
 					unit:remove()
 				end
 			end
-			local names = { "dagger", "mace", "fortress", "nova", "atrax", "stell", "flare", "zenith", "mega" }
-			for _, name in if shared then table.move(names, 1, 4, 1, {}) else names do
+			for _, name in { "dagger", "mace", "fortress", "nova", "atrax", "stell", "flare", "zenith", "mega" } do
 				assert.truthy(pictured[name] >= 20, `{name} was kept {pictured[name]} times`)
 			end
 		end)
@@ -796,217 +759,4 @@ local tests: { [string]: () -> () } = {
 			assert.equal(differ(rigs.plain, rigs.kept[2]), nil)
 		end)
 	end,
-
-	["mechs of a type share their legs' pictures, and a crowd that walks looks as if each drew its own"] = function()
-		world(function(rigs)
-			local rand: any = Rand.new(11)
-			local units: { any } = {}
-			for i = 1, 24 do
-				local name = ({ "dagger", "mace", "nova", "dagger", "fortress", "scepter" })[i % 6 + 1]
-				local unit = Vars.content:unit(name):spawn(if i % 3 == 0 then Team.crux else Team.sharded, X, Y)
-				unit.x, unit.y = X + i % 6 * 25 - 60, Y + i // 6 * 25 - 50
-				unit.rotation, unit.baseRotation = rand:random(360), rand:random(360)
-				units[i] = unit
-			end
-			-- The most that there were at once, by type.
-			local peaks: { [any]: number }, filled = {}, 0
-			for turn = 1, 50 do
-				-- Some are away for a while, off the view or gone.
-				local there = {}
-				for i, unit in units do
-					unit.walkTime = strode(unit.type, unit.walkTime + rand:random(3))
-					unit.x += rand:range(1)
-					unit.baseRotation += rand:range(5)
-					if rand:chance(0.05) then
-						unit.hitTime = 1
-					end
-					unit.hitTime -= 0.4
-					if (turn // 5 + i) % 7 ~= 0 then
-						table.insert(there, unit)
-					end
-				end
-				local now, most = {}, 0
-				for _, unit in there do
-					now[unit.type] = (now[unit.type] or 0) + 1
-				end
-				for kind, count in now do
-					peaks[kind] = math.max(peaks[kind] or 0, count)
-				end
-				for _, count in peaks do
-					most += count
-				end
-				local why = drawAll(rigs, there)
-				if why ~= nil then
-					error(`turn {turn}: {why}`)
-				end
-				for _, kept in rigs.kept do
-					local all, used = casts(kept)
-					assert.truthy(all <= most, `{all} for {most}`)
-					filled += used
-				end
-				for _, unit in units do
-					unit.y += 0.5
-				end
-				for _, one in { rigs.plain, rigs.kept[1], rigs.kept[2] } do
-					one.sprites:glide()
-				end
-				assert.equal(differ(rigs.plain, rigs.kept[1]), nil)
-				assert.equal(differ(rigs.plain, rigs.kept[2]), nil)
-			end
-			-- They are what this is about.
-			assert.truthy(filled > 50 * 2 * 12, `{filled}`)
-		end, STRIDES)
-	end,
-
-	["whoever stays in his part of the walk is only moved, and so are those who change places"] = function()
-		world(function(rigs)
-			local kind = Vars.content:unit("dagger")
-			local a, b = kind:spawn(Team.sharded, X, Y), kind:spawn(Team.sharded, X + 40, Y)
-			local kept = rigs.kept[2]
-			local told = 0
-			for _, name in { "setInGroup", "colorInGroup", "sizeGroup" } do
-				local tell = kept.backend[name]
-				kept.backend[name] = function(...: any)
-					told += 1
-					return tell(...)
-				end
-			end
-			local cycle = kind.mechStride * 4
-			b.walkTime = strode(kind, cycle / 3)
-			for _ = 1, 3 do
-				assert.equal(drawAll(rigs, { a, b }), nil)
-			end
-			local before = told
-			a.walkTime, b.walkTime = b.walkTime, a.walkTime + cycle
-			a.x, a.baseRotation = a.x + 3, 77
-			assert.equal(drawAll(rigs, { a, b }), nil)
-			assert.equal(told, before)
-			assert.equal(casts(kept), 2)
-			-- One that finds none that shows it has one changed, and there are no more than before.
-			a.walkTime = strode(kind, cycle / 2)
-			assert.equal(drawAll(rigs, { a, b }), nil)
-			assert.truthy(told > before)
-			assert.equal(casts(kept), 2)
-		end, STRIDES)
-	end,
-
-	["legs are half a part of the walk off at most, and where they belong on a mech that hasn't walked"] = function()
-		local wide = 0
-		world(function()
-			for _, kind in Vars.content:units() do
-				local unit = kind:create(Team.sharded)
-				if unit.walkTime == nil then
-					continue
-				end
-				local cycle = kind.mechStride * 4
-				assert.equal(Pictures.strideAt(kind, 0), 0)
-				for i = 0, 200 do
-					local walked = i / 200 * cycle * 2.5
-					local at, part = Pictures.strideAt(kind, walked)
-					assert.truthy(part >= 0 and part < STRIDES and part % 1 == 0)
-					local off = math.abs((walked - at + cycle / 2) % cycle - cycle / 2)
-					assert.truthy(off <= cycle / STRIDES / 2 + 1e-4, `{kind.name}: {off}`)
-					if kind.hitSize <= 13 then
-						wide = math.max(wide, off)
-					end
-				end
-			end
-		end, STRIDES)
-		assert.truthy(wide > 0.3 and wide < 0.6, `{wide}`)
-	end,
-
-	["what nobody has any more goes after a while, and a new atlas's pictures don't find the old"] = function()
-		world(function(rigs)
-			local units: { any } = {}
-			for i = 1, 6 do
-				units[i] = Vars.content:unit("dagger"):spawn(Team.sharded, X + i * 9, Y)
-			end
-			for _ = 1, 3 do
-				assert.equal(drawAll(rigs, units), nil)
-			end
-			for _, kept in rigs.kept do
-				assert.equal(casts(kept), 6)
-			end
-			for _ = 1, Casts.KEEP + 2 do
-				assert.equal(drawAll(rigs, { units[1] }), nil)
-			end
-			for _, kept in rigs.kept do
-				assert.equal(casts(kept), 1)
-			end
-			Core.atlas = setmetatable({}, { __index = Core.atlas })
-			for _ = 1, Casts.KEEP + 2 do
-				assert.equal(drawAll(rigs, { units[1] }), nil)
-			end
-			for _, kept in rigs.kept do
-				assert.equal(casts(kept), 1)
-				local pictures, families = 0, 0
-				for _ in kept.sprites.casts.casts do
-					pictures += 1
-				end
-				for _ in kept.sprites.casts.families do
-					families += 1
-				end
-				assert.equal(pictures, 1)
-				assert.equal(families, 1)
-				kept.sprites:destroy()
-				for _, sprite in kept.backend.sprites do
-					assert.truthy(not sprite.alive)
-				end
-			end
-		end, STRIDES)
-	end,
-
-	["a white image that comes late shades the legs that are there already"] = function()
-		world(function(rigs)
-			local kind = Vars.content:unit("dagger")
-			local unit = kind:spawn(Team.sharded, X, Y)
-			unit.walkTime = strode(kind, kind.mechStride)
-			for _, one in { rigs.plain, rigs.kept[1], rigs.kept[2] } do
-				local whites = one.sprites.options.whites
-				one.whites, one.get = whites, whites.get
-				whites.get = function(): any
-					return nil
-				end
-			end
-			for _ = 1, 3 do
-				assert.equal(drawAll(rigs, { unit }), nil)
-			end
-			for _, one in { rigs.plain, rigs.kept[1], rigs.kept[2] } do
-				one.whites.get = one.get
-			end
-			-- The second waits for the first to be right.
-			for _ = 1, 124 do
-				drawAll(rigs, { unit })
-			end
-			assert.equal(drawAll(rigs, { unit }), nil)
-		end, STRIDES)
-	end,
-}
-
--- What is said of kept pictures holds of legs that several mechs share, too.
-for _, name in
-	{
-		"a unit without engines that rises is drawn anew, over the others from halfway up",
-		"other sprites and another scale are drawn anew",
-		"a unit in fog, off the view or gone leaves nothing, and its sprites are used again",
-		"between two pictures, what is kept goes where its unit went",
-		"a unit that stands still is told nothing of, and one whose cell pulses only its color",
-		"a picture that is cut, faded or drawn into something is taken apart",
-		"what more a unit has to show isn't kept, and it draws itself",
-		"what is drawn into the buffers for shields and beams isn't kept",
-		"every unit of the content looks the same kept and drawn, whatever becomes of it",
-	}
-do
-	local test = tests[name]
-	assert.truthy(test ~= nil, name)
-	tests[`{name}, with its type's legs`] = function()
-		shared = true
-		local ok, why = pcall(test)
-		shared = false
-		if not ok then
-			error(why, 0)
-		end
-	end
-end
-
-return keep({ Core, Vars, DrawList, Draw }, tests)
+})

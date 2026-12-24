@@ -6,8 +6,9 @@
 --   lune run tools/frame/units [build/before] [--shoot 1] [--frames 240] [--length 2] [--swap 1] [--rows 40] [--count 400]
 --
 -- 120 units like those of tools/play/fight.txt walk by a base, 55 of them in view, and are told where they are every 12 ticks, as a server
--- tells them. More than 120 are those of tools/play/throng.txt, seven in ten of them in view. With `--shoot 1` they shoot, and so does the base. `length` is a frame's, in ticks: 2 are 30 frames a second. Without another
--- checkout, `--rows` prints what each function takes. A client's whole frame is tools/frame/pair.sh's to compare.
+-- tells them. More than 120 are those of tools/play/throng.txt, seven in ten of them in view. With `--shoot 1` they shoot, and so does
+-- the base. `length` is a frame's, in ticks: 2 are 30 frames a second. Without another checkout, `--rows` prints what each function
+-- takes. A client's whole frame is tools/frame/pair.sh's to compare.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local Profiler = require("../../bench/Profiler")
@@ -44,10 +45,10 @@ end
 
 type Side = { name: string, times: { [string]: { number } }, frame: (timed: boolean) -> (), seen: () -> string }
 
--- Where the ith walks up from.
+-- Where the ith walks up from. All stay on the map, which is 720 wide: a unit off it takes the long way (UnitSteps' live).
 local function placeOf(i: number): (number, number)
 	if COUNT > 120 then
-		return 340 + i % 40 * 14, 130 + i // 40 * (400 / COUNT) * 32
+		return 340 + i % 40 * 9, 30 + i // 40 * (400 / COUNT) * 26
 	end
 	return 500 + i % 40 * 5 + i // 41 * 40, 120 + i * 3
 end
@@ -72,7 +73,7 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 	local crux = own("src/core/game/Team").crux
 	busyworld.new(0, 911, 416)
 	own("src/api").settleClasses()
-	busyworld.look(620, 330, if COUNT > 120 then 1.52 else 3)
+	busyworld.look(if COUNT > 120 then 500 else 620, if COUNT > 120 then 250 else 330, if COUNT > 120 then 1.8 else 3)
 	local units: { any } = {}
 	for i = 1, COUNT do
 		local x, y = placeOf(i)
