@@ -61,6 +61,15 @@ return keep({}, {
 		assert.equal(Obj.hashCode(b), 1, "reset starts again")
 	end,
 
+	["an object can be given its identity hash, once"] = function()
+		local a, b = {}, {}
+		local hash = Obj.identityHashCode(b)
+		assert.equal(Obj.giveIdentityHashCode(a, -7), -7)
+		assert.equal(Obj.identityHashCode(a), -7)
+		assert.equal(Obj.giveIdentityHashCode(a, 3), -7, "it has one")
+		assert.equal(Obj.giveIdentityHashCode(b, 3), hash, "it was hashed before")
+	end,
+
 	["equals: Float's for numbers, the class's or identity for tables"] = function()
 		assert.truthy(Obj.equals(NAN, NAN), "Float.NaN equals itself")
 		assert.truthy(not Obj.equals(0, -0), "0 is not -0")

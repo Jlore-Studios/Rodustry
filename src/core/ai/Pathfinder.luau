@@ -21,8 +21,8 @@
 -- - A Prov<Flowfield> in fieldTypes and a PathCost are functions.
 -- - refreshRate stays in milliseconds; lastUpdateTime and lastRefreshTime are PathClock ticks.
 -- - AvoidanceProcess.getAvoidance()'s int[] is a buffer of i32 too, or nil.
--- - EnemyCoreField.hashCode(), which seeds what a game without waves attacks at random, is its team's id. Java's is an
---   identity hash, so any number, and Obj's would count what the games before this one did.
+-- - EnemyCoreField.hashCode(), which seeds what a game without waves attacks at random, is an identity hash, as Java's:
+--   any number. It is given its team's id for one, since Obj's own count what the games before this one did.
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -31,6 +31,7 @@ local IntSeq = require("../arc/struct/IntSeq")
 local Log = require("../arc/util/Log")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Obj = require("../java/Obj")
 local PathClock = require("./PathClock")
 local Rand = require("../arc/math/Rand")
 local Seq = require("../arc/struct/Seq")
@@ -423,7 +424,7 @@ function EnemyCoreField.new(): any
 end
 
 function EnemyCoreField.hashCode(self: any): number
-	return self.team.id
+	return Obj.giveIdentityHashCode(self, self.team.id)
 end
 
 function EnemyCoreField.getPositions(self: any, out: IntSeq.IntSeq)
