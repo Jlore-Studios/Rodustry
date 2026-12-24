@@ -87,15 +87,15 @@ attacks:
   and eight within 16 to 33. The timer ended the round of two who make no units, and that of 16.
 - **The first minutes** put some out: 7 of the 32 players in the rounds of 8 and 16 were gone before five minutes, the first after
   45 seconds. In the rounds of 2 and 4 nobody was. That is meant so (see "Decided").
-- **They don't decide who wins.** In nine rounds one player led after five minutes: five of them won. In nine one led after ten
-  minutes: six won.
+- **They don't decide who wins.** In ten rounds one player led after five minutes: six of them won. In ten one led after ten
+  minutes: seven won.
 - **Free hexes are what one grows by.** The first six daggers are there after three to four minutes, and from then on a player
   without a rival near takes a hex every 15 seconds (`seed=21`: 7 hexes after 5 minutes, 20 after 8, 28 after 10), since nothing
   defends them.
 - **The hex with the factory counts for more than many others.** With `seed=82` a player with 19 hexes lost that one after ten
   minutes, made no unit from then on, and was out half an hour later. The bots are bad at beginning anew, though.
-- **A turtle can be taken**, but not by units that come one by one: ten duos and six hails shoot each as it comes. In the round of 16
-  the last two hexes stood for 15 minutes against 30, whose player had one factory for daggers all that time.
+- **A turtle can be taken**, but not by units that come one by one: ten duos and six hails shoot each as it comes. In the round of
+  16 the last two hexes stood for 15 minutes against 30, whose player had one factory for daggers all that time.
 - **The start has enough to build with**: drills on five ores, a press, two smelters, a factory and its power stand after two
   minutes. Then coal is short: a press and two smelters want more than the first hex gives, and the smelters stand still with
   their sand (`seed=41`).
