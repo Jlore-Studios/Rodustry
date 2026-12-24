@@ -111,10 +111,26 @@ the means of three runs.
    - On the server too, and the same to the bit: a bullet's look at the tiles on its way, `updateLastPosition` of a group and the question whether
      anyone is near a bullet do without their calls.
 
+4. `lane/clientunits-04-weapons`: a weapon that reloads.
+
+   | | before | after |
+   |---|---|---|
+   | units, all shoot (`tools/frame/units --shoot 1`), ms a frame | 2.11 | 1.73 |
+   | a server's tick in `bench/pair build/before fight` | 1 | 0.96 |
+
+   - `Weapon.update`, on the server too and the same to the bit: where the muzzle is and at what angle it shoots is worked out as it shoots, as its
+     beam goes on or its sound fades (`barrelOf`), and how fast the unit is once all else says that it may shoot. A weapon that reloads did all of it for
+     nothing.
+
+## Looked at and left
+
+- **Drawing effects** (10 of 117 ms in a crowd in sector 27): their random vectors are kept by seed already, and what is left is shapes, each in
+  another size than in the last picture.
+- **What a bullet does as it hits**: most of what bullets cost in that crowd. It is what a player sees: effects, lightning, a unit that flashes.
+- **A liquid turret that looks for a fire** (`LiquidTurretBuild.findTarget`): 0.14 ms each time in range of a burning base, 4.6 ms a frame there. It asks
+  every tile in its range. The turrets are horizon's.
+
 ## Next
 
-In order of what each costs in the fight:
-
-1. `Weapon.update` of what shoots: 1.6 ms for 120 weapons with `--shoot 1`. Most of it is where the shot would come from and at what angle, asked in every
-   update, and needed only as it shoots.
-2. `NetClient.entitySnapshot`, 0.6 ms: reading units (`readSync`). The wire is network's.
+1. `NetClient.entitySnapshot`: 26 µs a unit, some 60 units at once, so 2 ms interpreted in one frame of three or four. It would go into two or three frames,
+   but a unit's glide counts from when it is read. The wire is network's.
