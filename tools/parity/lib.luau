@@ -114,10 +114,13 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rotate = allow("x y rotation"),
 	spawn = allow("type team x y rotation " .. ORDERS),
 	unit = allow("unit " .. ORDERS),
+	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
 	killUnit = allow("unit"),
 	rules = allow("rules"),
 	runWave = {},
+	wave = allow("wave"),
+	killUnits = allow("team"),
 	bullet = allow("bullet team x y rotation"),
 	areaDamage = allow("team x y radius amount complete"),
 	lightning = allow("team x y amount rotation length"),
@@ -370,6 +373,24 @@ local function setRules(rules: any, values: Object?)
 		elseif key == "spawns" then
 			local Seq = require("../../src/core/arc/struct/Seq")
 			local SpawnGroup = (require :: any)("../../src/core/game/SpawnGroup")
+			if v == "default" then
+				rules.spawns = Vars.waves:get()
+				continue
+			elseif type(v) ~= "table" then
+				error(`spawns: {v}`, 0)
+			elseif v[1] == nil and next(v) ~= nil then
+				local Rand = require("../../src/core/arc/math/Rand")
+				local Waves = (require :: any)("../../src/core/game/Waves")
+				local rand = Rand.new(v.seed or 1)
+				rules.spawns = Waves.generate(
+					number(v.difficulty or 0),
+					rand,
+					v.attack == true,
+					v.airOnly == true,
+					v.naval == true
+				)
+				continue
+			end
 			rules.spawns = Seq.new()
 			for _, s in v do
 				local group = SpawnGroup.new(named(ContentType.unit, "unit type", s.type))
@@ -609,6 +630,34 @@ local function placedUnit(a: Object): any
 	return unit
 end
 
+-- ParityRun.orderUnits(): what a player tells several units at once, by InputHandler's remote methods.
+local function orderUnits(a: Object)
+	local InputHandler = (require :: any)("../../src/core/input/InputHandler")
+	local Vec2 = require("../../src/core/arc/math/geom/Vec2")
+	local player = (require :: any)("../../src/core/entities/Player").create()
+	player:setTeam(teamOf(a.team))
+	local ids = {}
+	for i, index in a.units do
+		ids[i] = placed[index + 1].id
+	end
+	if a.command then
+		InputHandler.setUnitCommand(player, ids, named(ContentType.unitCommand, "unit command", a.command))
+	end
+	for _, name in a.stance or {} do
+		InputHandler.setUnitStance(player, ids, named(ContentType.unitStance, "unit stance", name), a.off ~= true)
+	end
+	if a.moveTo then
+		local to = Vec2.new(world(a.moveTo[1]), world(a.moveTo[2]))
+		InputHandler.commandUnits(player, ids, nil, nil, to, a.queue == true, true)
+	end
+	if a.attack then
+		local target = value(a.attack)
+		local isUnit = type(target) == "number"
+		local unit = if isUnit then placed[target + 1] else nil
+		InputHandler.commandUnits(player, ids, if isUnit then nil else target, unit, nil, a.queue == true, true)
+	end
+end
+
 -- One of a scenario's "actions", by its "do", before its tick's update. ParityRun.act().
 local ACTIONS: { [string]: (a: Object) -> () } = {
 	place = function(a)
@@ -646,6 +695,9 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	unit = function(a)
 		order(placedUnit(a), a)
 	end,
+	order = function(a)
+		orderUnits(a)
+	end,
 	damageUnit = function(a)
 		placedUnit(a):damage(number(a.amount or 0))
 	end,
@@ -657,6 +709,21 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	end,
 	runWave = function(_)
 		(Host.current() :: Host.Host).logic:runWave()
+	end,
+	wave = function(a)
+		Vars.state.wave = a.wave or 1
+	end,
+	killUnits = function(a)
+		local team = teamOf(a.team)
+		local units = {}
+		for _, unit in (require :: any)("../../src/core/gen/Groups").unit do
+			table.insert(units, unit)
+		end
+		for _, unit in units do
+			if unit.team == team then
+				unit:kill()
+			end
+		end
 	end,
 	bullet = function(a)
 		Vars.content

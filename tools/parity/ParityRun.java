@@ -43,6 +43,7 @@ import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.input.*;
 import mindustry.io.*;
 import mindustry.net.*;
 import mindustry.type.*;
@@ -57,6 +58,7 @@ import java.nio.charset.*;
 import java.nio.file.*;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.function.*;
 import java.util.zip.InflaterInputStream;
 
@@ -81,6 +83,7 @@ public class ParityRun{
         METRICS.put("builds", ParityRun::builds);
         METRICS.put("unitList", ParityRun::unitList);
         METRICS.put("bulletList", ParityRun::bulletList);
+        METRICS.put("statuses", ParityRun::statuses);
         METRICS.put("fires", ParityRun::fires);
         METRICS.put("puddles", ParityRun::puddles);
         METRICS.put("weather", ParityRun::weather);
@@ -614,6 +617,51 @@ public class ParityRun{
         setFields(unit, u.get("set"));
     }
 
+    /** Runs what it is given at once, on the thread that asks. */
+    static final ExecutorService inline = new AbstractExecutorService(){
+        @Override public void execute(Runnable task){ task.run(); }
+        @Override public void shutdown(){}
+        @Override public List<Runnable> shutdownNow(){ return List.of(); }
+        @Override public boolean isShutdown(){ return false; }
+        @Override public boolean isTerminated(){ return false; }
+        @Override public boolean awaitTermination(long timeout, TimeUnit unit){ return true; }
+    };
+
+    /**
+     * What a player tells several units at once, by InputHandler's remote methods. Upstream works a formation out on
+     * mainExecutor and its units go without until it is there, which depends on the machine. Here it is there at once.
+     */
+    static void orderUnits(Jval a){
+        ExecutorService threads = mainExecutor;
+        mainExecutor = inline;
+        try{
+            giveOrders(a);
+        }finally{
+            mainExecutor = threads;
+        }
+    }
+
+    static void giveOrders(Jval a){
+        Player player = Player.create();
+        player.team(team(a));
+        var list = a.get("units").asArray();
+        int[] ids = new int[list.size];
+        for(int i = 0; i < ids.length; i++) ids[i] = placed.get(list.get(i).asInt()).id;
+        if(a.get("command") != null) InputHandler.setUnitCommand(player, ids, named(ContentType.unitCommand, a.getString("command")));
+        if(a.get("stance") != null){
+            for(Jval s : a.get("stance").asArray()){
+                InputHandler.setUnitStance(player, ids, named(ContentType.unitStance, s.asString()), !a.getBool("off", false));
+            }
+        }
+        boolean queue = a.getBool("queue", false);
+        if(a.get("moveTo") != null) InputHandler.commandUnits(player, ids, null, null, point(a.get("moveTo")), queue, true);
+        if(a.get("attack") != null){
+            Object target = value(a.get("attack"));
+            Unit unit = target instanceof Integer i ? placed.get(i) : null;
+            InputHandler.commandUnits(player, ids, unit != null ? null : (Building)target, unit, null, queue, true);
+        }
+    }
+
     /** One of a scenario's "actions", before its tick's update. */
     static void act(Jval a) throws Exception{
         String kind = a.getString("do", "");
@@ -635,10 +683,16 @@ public class ParityRun{
             }
             case "spawn" -> spawnUnit(a);
             case "unit" -> order(placed.get(a.getInt("unit", 0)), a);
+            case "order" -> orderUnits(a);
             case "damageUnit" -> placed.get(a.getInt("unit", 0)).damage(a.getFloat("amount", 0));
             case "killUnit" -> placed.get(a.getInt("unit", 0)).kill();
             case "rules" -> setRules(state.rules, a.get("rules"));
             case "runWave" -> logic.runWave();
+            case "wave" -> state.wave = a.getInt("wave", 1);
+            case "killUnits" -> {
+                Team team = team(a);
+                for(Unit unit : Groups.unit.copy(new Seq<>())) if(unit.team == team) unit.kill();
+            }
             case "bullet" -> content.bullet(a.getInt("bullet", 0)).create(null, team(a), a.getFloat("x", 0) * tilesize,
                 a.getFloat("y", 0) * tilesize, a.getFloat("rotation", 0));
             case "areaDamage" -> Damage.damage(a.get("team") == null ? null : team(a), a.getFloat("x", 0) * tilesize,
@@ -871,6 +925,16 @@ public class ParityRun{
                     for(var t : e.value.asObject()) setFields(rules.teams.get(team(t.key)), t.value);
                 }
                 case "spawns" -> {
+                    if(e.value.isString()){
+                        if(!e.value.asString().equals("default")) throw new IllegalArgumentException("spawns: " + e.value);
+                        rules.spawns = waves.get();
+                        break;
+                    }
+                    if(e.value.isObject()){
+                        rules.spawns = Waves.generate(e.value.getFloat("difficulty", 0), new Rand(e.value.getInt("seed", 1)),
+                            e.value.getBool("attack", false), e.value.getBool("airOnly", false), e.value.getBool("naval", false));
+                        break;
+                    }
                     rules.spawns = new Seq<>();
                     for(Jval s : e.value.asArray()){
                         SpawnGroup group = new SpawnGroup(unitType(s.getString("type")));
@@ -1062,6 +1126,23 @@ public class ParityRun{
             r.put("damage", bullet.damage);
             probe(r, "bullet", bullet);
             out.add(r);
+        }
+        return out;
+    }
+
+    /** Each unit's status effects, in the unit group's order: each in the order it has them, and how long it lasts. */
+    static Object statuses(){
+        List<Object> out = new ArrayList<>();
+        for(Unit unit : Groups.unit){
+            List<Object> effects = new ArrayList<>();
+            try{
+                for(Object entry : (Seq<?>)field(unit.getClass(), "statuses").get(unit)){
+                    effects.add(List.of(((StatusEntry)entry).effect.name, ((StatusEntry)entry).time));
+                }
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+            out.add(effects);
         }
         return out;
     }

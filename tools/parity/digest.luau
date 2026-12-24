@@ -423,6 +423,18 @@ digest.METRICS = {
 		end)
 		return out
 	end,
+	statuses = function()
+		local out = {}
+		each(groups().unit, function(unit)
+			local effects = {}
+			for i = 0, unit.statuses.size - 1 do
+				local entry = unit.statuses:get(i)
+				table.insert(effects, { entry.effect.name, plain(entry.time) })
+			end
+			table.insert(out, effects)
+		end)
+		return out
+	end,
 	fires = function(probes)
 		local Fire = (require :: any)("../../src/core/entities/Fire")
 		return entities(function(e)
