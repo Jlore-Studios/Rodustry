@@ -18,6 +18,8 @@ local Tile = require("./Tile")
 local Zones = require("../entities/Zones")
 
 local int32 = Num.int32
+-- Vars.tilesize
+local TILE = 8
 
 local Tiles = {}
 Tiles.__index = Tiles
@@ -31,8 +33,9 @@ type Fields = {
 	-- Java's Puddle[] and Fire[], from 1 here.
 	puddles: { any },
 	fires: { any },
-	-- how many fires there are
+	-- how many fires there are, and how many in each of the squares by which turrets wait for them (Zones.luau)
 	burning: number,
+	burns: { [number]: number },
 	-- Java's long[] tmp states, 8 bytes an entry, or nil until first set.
 	tmpFloorState: buffer?,
 	tmpBlockState: buffer?,
@@ -51,6 +54,7 @@ function Tiles.new(width: number, height: number): Tiles
 			puddles = {},
 			fires = {},
 			burning = 0,
+			burns = {},
 			tmpFloorState = nil,
 			tmpBlockState = nil,
 		} :: Fields,
@@ -122,9 +126,10 @@ end
 function Tiles.setFire(self: Tiles, pos: number, f: any)
 	local was = self.fires[pos + 1]
 	self.fires[pos + 1] = f
-	self.burning += (if f == nil then 0 else 1) - (if was == nil then 0 else 1)
-	if f ~= nil then
-		Zones.lit()
+	if (f == nil) ~= (was == nil) then
+		local count = if f == nil then -1 else 1
+		self.burning += count
+		Zones.lit(self.burns, pos % self.width * TILE, pos // self.width * TILE, count)
 	end
 end
 

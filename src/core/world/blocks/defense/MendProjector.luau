@@ -209,15 +209,8 @@ function MendBuild.catchUp(self: any, idle: any, from: number, to: number)
 	local efficiency, scale = self.efficiency, self.timeScale
 	self.smoothEfficiency = Idle.lerps(idle, self.smoothEfficiency, efficiency, f32(0.08), from, to)
 	self.phaseHeat = Idle.lerps(idle, self.phaseHeat, self.optionalEfficiency, f32(0.1), from, to)
-	local heat, charge, target = self.heat, self.charge, if efficiency > 0 then 1 else 0
-	local deltas, kept = idle.deltas, Idle.KEPT
-	for pass = from + 1, to do
-		if heat ~= target then
-			heat = Idle.lerps(idle, heat, target, f32(0.08), pass - 1, pass)
-		end
-		charge = f32(charge + f32(heat * f32(deltas[pass % kept + 1] * scale)))
-	end
-	self.heat, self.charge = heat, charge
+	self.heat, self.charge =
+		Idle.charge(idle, self.heat, if efficiency > 0 then 1 else 0, f32(0.08), self.charge, scale, from, to)
 end
 
 function MendBuild.sense(self: any, sensor: any): any

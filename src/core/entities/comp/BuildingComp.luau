@@ -738,6 +738,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 		entity.timeScaleDuration = Num.max(entity.timeScaleDuration, duration)
 	end
 	entity.timeScale = Num.max(entity.timeScale, intensity)
+	Idle.lasts(entity)
 end
 
 -- Sets the time scale of the building to the given intensity, unless it's below that value
