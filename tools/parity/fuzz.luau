@@ -524,6 +524,10 @@ local function filtered(filter: { boolean }?, all: { string }): { string }
 	return out
 end
 
+local function classOf(block: any): string
+	return string.match(block["$extends"] or block["$class"], "([%w_]+)$") :: string
+end
+
 -- What the unit factories, constructors and reconstructors are set to.
 local PLANS: { [string]: { string } } = {
 	["ground-factory"] = words("dagger crawler nova"),
@@ -540,6 +544,8 @@ local SMALL = words(
 )
 local UNITS = words("dagger nova flare mace fortress stell merui elude mono poly crawler atrax locus")
 
+local COMMANDS = words("move repair rebuild assist mine enterPayload loadUnits loopPayload")
+
 local CODE = {
 	"sensor a switch1 @enabled\nop add n n 1\nwrite n cell1 0\nread b cell1 0",
 	"op rand r 10 0\nprint r\nprintflush message1\nwait 0.1",
@@ -555,9 +561,13 @@ local LARGE = words("vault ripple laser-drill cyclone thruster battery-large liq
 
 local function config(name: string): any
 	local block = blocks[name]
-	local class = string.match(block["$extends"] or block["$class"], "([%w_]+)$") :: string
+	local class = classOf(block)
 	if name == "liquid-source" then
 		return { liquid = pick(LIQUIDS) }
+	elseif PLANS[name] and chance(0.1) then
+		return { command = pick(COMMANDS) }
+	elseif class == "Reconstructor" and chance(0.5) then
+		return { command = pick(COMMANDS) }
 	elseif PLANS[name] then
 		return { unit = pick(PLANS[name]) }
 	elseif class == "Constructor" then
@@ -627,6 +637,18 @@ local function replaces(old: any): { string }
 	return out
 end
 
+-- All that a player can put up.
+local BUILDABLE = {}
+for name, block in blocks do
+	if
+		(block.update or block.destructible)
+		and block.buildVisibility["$static"] == "mindustry.world.meta.BuildVisibility.shown"
+	then
+		table.insert(BUILDABLE, name)
+	end
+end
+table.sort(BUILDABLE)
+
 -- A power node's reach and a bridge's, in tiles.
 local LINKED: { [string]: { reach: number, straight: boolean, many: number? } } = {
 	["bridge-conveyor"] = { reach = 3, straight = true },
@@ -667,7 +689,38 @@ local RULES: { [string]: { any } } = {
 	infiniteResources = { true },
 	attackMode = { true },
 	fog = { true },
+	coreCapture = { true },
+	coreBuildAndConfig = { true },
+	onlyDepositCore = { true },
+	polygonCoreProtection = { true },
+	unitWhitelist = { true },
+	borderDarkness = { false },
+	coreDestroyClear = { true },
+	allowEnvironmentDeconstruct = { true },
 	planet = { { planet = "erekir" }, { planet = "serpulo" } },
+}
+
+local function commandable(block: any): boolean
+	return block.commandable == true
+end
+local function holdsItems(block: any): boolean
+	return block.hasItems == true
+end
+local function possessed(block: any): boolean
+	return block.group["$enum"] == "turrets" or block.name == "router"
+end
+local function enterable(block: any): boolean
+	return block.acceptsPayload == true or block.acceptsUnitPayloads == true
+end
+-- For each number that a player's hands draw, which blocks it is for (make).
+local HANDY: { [number]: (any) -> boolean } = {
+	[4] = holdsItems,
+	[5] = holdsItems,
+	[6] = holdsItems,
+	[7] = holdsItems,
+	[10] = commandable,
+	[11] = enterable,
+	[12] = possessed,
 }
 
 -- What every building answers.
@@ -675,6 +728,17 @@ local ASKED = words(
 	"senses status() shouldConsume() getPowerProduction() progress() totalProgress() warmup() canPickup() isValid() "
 		.. "productionValid()"
 )
+
+-- By tick, and those of one tick as they came.
+local function inOrder(actions: { Object })
+	local place: { [Object]: number } = {}
+	for i, action in actions do
+		place[action] = i
+	end
+	table.sort(actions, function(a, b)
+		return if a.tick == b.tick then place[a] < place[b] else a.tick < b.tick
+	end)
+end
 
 local function make(themeName: string, seed: number): Object
 	math.randomseed(seed * 7919 + #themeName)
@@ -1027,6 +1091,10 @@ local function make(themeName: string, seed: number): Object
 			end
 		end
 		surround(name, x, y)
+		if chance(0.4) then
+			-- what it makes stands on this, and goes away with it
+			put("reinforced-payload-conveyor", x + blocks[name].size + blocks[name].areaSize // 2 - 1, y + 1, 0)
+		end
 		if advanced then
 			surround("basic-assembler-module", x, y + 5)
 		end
@@ -1132,8 +1200,8 @@ local function make(themeName: string, seed: number): Object
 	if themeName == "logic" then
 		scenario.rules.allowEditWorldProcessors = true
 	end
-	if theme.sector then
-		scenario.sector = theme.sector
+	if theme.sector or themeName == "cores" and chance(0.4) then
+		scenario.sector = theme.sector or { planet = "serpulo", id = 100 }
 	end
 	if theme.built then
 		scenario.cores = { { team = "sharded", items = {} } }
@@ -1191,8 +1259,18 @@ local function make(themeName: string, seed: number): Object
 		end
 		gone[record] = true
 		local block = blocks[record.block]
-		local what = math.random(10)
-		if what == 1 then
+		local what = math.random(13)
+		if what == 11 then
+			act("areaDamage", record, {
+				radius = math.random(1, 6),
+				amount = math.random(10, 400),
+				team = if chance(0.7) then "crux" else nil,
+			})
+		elseif what == 12 then
+			act("puddle", record, { liquid = pick(LIQUIDS), amount = math.random(5, 70) })
+		elseif what == 13 then
+			act("fire", record, {})
+		elseif what == 1 then
 			act("remove", record, {})
 		elseif what == 2 then
 			local again = if chance(0.25) then NULL else config(record.block)
@@ -1237,13 +1315,11 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 	-- A save loaded this way is no longer a campaign's.
-	local reload = if chance(0.35) and theme.sector == nil then math.random(60, ticks - 60) else nil
+	local reload = if chance(0.35) and scenario.sector == nil then math.random(60, ticks - 60) else nil
 	if reload then
 		table.insert(actions, { tick = reload, ["do"] = "reload" })
 	end
-	table.sort(actions, function(a, b)
-		return a.tick < b.tick
-	end)
+	inOrder(actions)
 
 	local units = {}
 	for _, team in { { theme.units, "sharded" }, { theme.enemies, "crux" } } :: { any } do
@@ -1263,6 +1339,15 @@ local function make(themeName: string, seed: number): Object
 		if theme.built and unit.team == "sharded" then
 			-- over what stands there, or beside it, or away with it
 			unit.plans = {}
+			for _, record in list do
+				if string.find(record.block, "^core") and chance(0.4) then
+					table.insert(unit.plans, {
+						block = pick(words("core-foundation core-nucleus core-bastion core-citadel core-acropolis")),
+						x = record.x,
+						y = record.y,
+					})
+				end
+			end
 			for _ = 1, math.random(4, 9) do
 				local record = pick(list)
 				if chance(0.3) then
@@ -1275,7 +1360,10 @@ local function make(themeName: string, seed: number): Object
 							table.insert(same, name)
 						end
 					end
-					local name = if chance(0.7) and #same > 0 then pick(same) else pick(theme.built)
+					local name = if chance(0.7) and #same > 0
+						then pick(same)
+						elseif chance(0.3) then pick(BUILDABLE)
+						else pick(theme.built)
 					table.insert(unit.plans, {
 						block = name,
 						x = record.x,
@@ -1319,17 +1407,25 @@ local function make(themeName: string, seed: number): Object
 			if tick > last then
 				break
 			end
+			local what = math.random(13)
 			local record = pick(list)
+			-- what this is for, if any is there
+			for _ = 1, 40 do
+				local fits = HANDY[what]
+				if not fits or fits(blocks[record.block]) then
+					break
+				end
+				record = pick(list)
+			end
 			local block = blocks[record.block]
 			local here = { build = { record.x, record.y } }
-			-- in reach of it
+			-- in reach of it, which a player is once their next update has been
 			table.insert(actions, {
-				tick = tick,
+				tick = tick - 2,
 				["do"] = "unit",
 				unit = hands,
 				set = { x = record.x * 8, y = record.y * 8 },
 			})
-			local what = math.random(12)
 			if what <= 2 or what == 3 and carries then
 				if carries then
 					local there = if chance(0.5) then record else { x = math.random(2, size - 3), y = record.y }
@@ -1373,10 +1469,18 @@ local function make(themeName: string, seed: number): Object
 					{ positions = { { record.x, record.y } } },
 					{ vec = { math.random(size - 1), math.random(size - 1) } },
 				})
+			elseif what == 13 then
+				-- a new unit from the core, then back
+				call("unitClear", { me })
+				call("unitControl", { me, { placed = hands } })
 			elseif what == 11 and #units > 1 then
 				call("unitEnteredPayload", { { placed = math.random(0, #units - 2) }, here }, record)
 			elseif what == 12 then
-				call("buildingControlSelect", { me, here }, record)
+				if chance(0.2) then
+					call("buildingControlSelect", { me, here }, record)
+				else
+					call("unitControl", { me, { unitOf = { record.x, record.y } } }, record)
+				end
 				for _ = 1, 3 do
 					table.insert(actions, {
 						tick = math.min(tick + math.random(0, 20), last),
@@ -1394,9 +1498,7 @@ local function make(themeName: string, seed: number): Object
 				call("unitControl", { me, { placed = hands } })
 			end
 		end
-		table.sort(actions, function(a, b)
-			return a.tick < b.tick
-		end)
+		inOrder(actions)
 	end
 	if #units > 0 then
 		scenario.units = units

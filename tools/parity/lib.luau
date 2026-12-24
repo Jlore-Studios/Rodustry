@@ -324,6 +324,15 @@ local VALUES: { [string]: (any) -> any } = {
 	player = function(v)
 		return players[v + 1]
 	end,
+	-- Whom a player who takes a turret over controls.
+	unitOf = function(v)
+		local build = tileAt(v[1], v[2]).build
+		return if build ~= nil
+				and type(build.canControl) == "function"
+				and build:canControl()
+			then build:unit()
+			else nil
+	end,
 	playerUnit = function(v)
 		return players[v + 1].unit
 	end,

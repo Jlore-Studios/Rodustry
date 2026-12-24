@@ -825,6 +825,9 @@ public class ParityRun{
             case "vec" -> point(e.value);
             case "placed" -> placed.get(e.value.asInt());
             case "player" -> players.get(e.value.asInt());
+            // Whom a player who takes a turret over controls.
+            case "unitOf" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build
+                instanceof mindustry.world.blocks.ControlBlock c && c.canControl() ? c.unit() : null;
             case "playerUnit" -> players.get(e.value.asInt()).unit();
             case "stance" -> named(ContentType.unitStance, e.value.asString());
             case "ids" -> {
@@ -1480,7 +1483,7 @@ public class ParityRun{
     /** All that a processor's sensor reads of it, by name, but for its id. What it can't sense, or none of, is left out. */
     static Map<String, Object> senses(Senseable target){
         Map<String, Object> out = new LinkedHashMap<>();
-        for(LAccess what : LAccess.all){
+        for(LAccess what : LAccess.senseable){
             if(what == LAccess.id) continue;
             Object object = target.senseObject(what);
             if(object == Senseable.noSensed){

@@ -197,7 +197,7 @@ end
 -- All that a processor's sensor reads of it, by name, but for its id. What it can't sense, or none of, is left out.
 local function senses(target: any): { [string]: any }
 	local out = {}
-	for _, what in LAccess.all do
+	for _, what in LAccess.senseable do
 		if what == LAccess.id then
 			continue
 		end
