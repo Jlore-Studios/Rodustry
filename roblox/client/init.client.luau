@@ -14,6 +14,7 @@ local Assets = require("@self/render/Assets")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
+local Friends = require("@self/Friends")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
 local HostNet = require("@self/host/HostNet")
@@ -193,6 +194,10 @@ PlayerListFragment.nameOf = function(user: any): (() -> string)?
 end
 PlayerListFragment.titleOf = function(user: any): string?
 	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
+end
+local friends = Friends.new(stage.assets)
+PlayerListFragment.knownOf = function(user: any): any
+	return friends:known(user)
 end
 ChatNames.show(TextChatService, styles)
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))

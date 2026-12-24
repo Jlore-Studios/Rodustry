@@ -892,6 +892,15 @@ end,
 - `onEvent` hears `inviteClosed` when the window is closed. **Roblox no longer says whom a player invited, or how many**, so
   it may have been nobody: give nothing for it. What to reward is a friend who comes, by `ReferredByPlayerId`.
 
+#### The list of players
+
+Tab, or its button on a phone, shows who plays. In a server's world Roblox's part is there for everyone, and a place does nothing for it: a
+player's friends come first and have a mark, each has their Roblox picture with their unit in its corner, and a plus opens Roblox's own window
+that asks somebody to be a friend. It opens only when the player presses it.
+
+The server puts the name by which its world has a player in the attribute `RodustryName` of the `Player` while they are in the world. It is their
+display name, or `@` and their user name while another there is shown by the same one.
+
 #### How many schematics a player keeps
 
 `mostSchematics` gives some players more room than others:
@@ -1200,7 +1209,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
 server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
-`RodustryNameStyle` and `RodustryTitle`.
+`RodustryNameStyle`, `RodustryTitle` and `RodustryName`.
 
 ## To come
 

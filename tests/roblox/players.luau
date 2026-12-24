@@ -91,6 +91,12 @@ export type Player = {
 	prompted: { { LaunchData: string? } },
 	inviteAsked: { string },
 	launchData: string?,
+	-- Who else is in the place, as Players, the user ids of their friends, whom Roblox was asked about, and whom its window for a new friend
+	-- was opened for.
+	others: { any },
+	friends: { [number]: boolean },
+	friendsAsked: { number },
+	befriended: { any },
 	-- Why they were sent out of the place, if they were.
 	kicked: string?,
 }
@@ -194,18 +200,37 @@ function players.setup(): Player
 	world.services.Players = {
 		MaxPlayers = 12,
 		PlayerAdded = host.signal(),
+		PlayerRemoving = host.signal(),
 		LocalPlayer = host.attributed({
 			DisplayName = "Ana",
 			UserId = 7,
 			GetNetworkPing = function(): number
 				return 0.05
 			end,
+			IsFriendsWithAsync = function(_self: any, id: number): boolean
+				table.insert(player.friendsAsked, id)
+				return player.friends[id] == true
+			end,
 			Kick = function(_self: any, why: string)
 				player.kicked = why
 			end,
 		}),
 		GetPlayers = function(_self: any): { any }
-			return { world.services.Players.LocalPlayer }
+			local all = table.clone(player.others)
+			table.insert(all, world.services.Players.LocalPlayer)
+			return all
+		end,
+	}
+	player.others, player.friends, player.friendsAsked, player.befriended = {}, {}, {}, {}
+	local friended: any =
+		{ PlayerFriendedEvent = { Event = host.signal() }, PlayerUnfriendedEvent = { Event = host.signal() } }
+	world.services.StarterGui = {
+		GetCore = function(_self: any, name: string): any
+			return friended[name]
+		end,
+		SetCore = function(_self: any, name: string, value: any)
+			assert.equal(name, "PromptSendFriendRequest")
+			table.insert(player.befriended, value)
 		end,
 	}
 	-- The remotes of the game: what the client sent, and what the server's do as they fire.

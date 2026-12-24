@@ -45,6 +45,16 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
 - `server:tell` waits for a player as `say` does, in the same queue, and is shown by `roblox/client/Toasts.luau`: between the boxes at the top, three
   at most, 160 letters each.
 
+## 3. The list of players
+
+- `PlayerListFragment.knownOf` gives what the host knows of a player: friend, picture, and what asks them to be one. `roblox/client/Friends.luau` is
+  that for Roblox: `IsFriendsWithAsync` once for each when the list first shows them, `rbxthumb` for the picture, which costs no request of
+  a script's, and `PromptSendFriendRequest`. `PlayerFriendedEvent` and `PlayerUnfriendedEvent` keep it right.
+- Who is who goes by the attribute `RodustryName`, which the server sets: display names aren't unique, the world's names are.
+- The list is made anew three times a second, and a press that lasted over that came to nothing, for Votekick too, as upstream. Now it stays while
+  a button of it is pressed.
+- Not there: **Watch**. The watch lane makes the client's side of watching and this list's button with it.
+
 ## Left
 
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of

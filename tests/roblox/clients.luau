@@ -76,11 +76,9 @@ end
 function clients.entry(player: players.Player): (any, { [string]: boolean })
 	local world, rendered = player.world, clients.signal()
 	local hidden: { [string]: boolean } = {}
-	world.services.StarterGui = {
-		SetCoreGuiEnabled = function(_self: any, part: any, on: boolean)
-			hidden[part.Name] = not on
-		end,
-	}
+	world.services.StarterGui.SetCoreGuiEnabled = function(_self: any, part: any, on: boolean)
+		hidden[part.Name] = not on
+	end
 	world.services.Players.LocalPlayer.WaitForChild = function(_self: any, name: string): any
 		assert.equal(name, "PlayerGui")
 		return player.parent
