@@ -7,7 +7,8 @@
 --
 -- Units and bullets are looked up once a tick, before the buildings are updated (`look`). That is enough: what a turret
 -- finds its target by, the teams' trees of units and the group of bullets, was filled before that. Buildings tell of
--- themselves when they come and go (`built`), and so do fires (`lit`), which are few enough to have the whole world as their square.
+-- themselves when they come and go (`built`), and so do fires (`lit`). How many burn in a square is the world's to keep
+-- (Tiles.burns), since a save brings them before anybody waits.
 local Zones = {}
 
 -- How wide a square is, in world units.
@@ -17,8 +18,10 @@ local MOVED = 16
 -- A square's number is its row times this and its column. The world's lower left is at OFF, for what is outside of it.
 local ROW, OFF = 4096, 1024
 
-Zones.UNIT, Zones.BULLET, Zones.BUILDING = 1, 2, 3
+Zones.UNIT, Zones.BULLET, Zones.BUILDING, Zones.FIRE = 1, 2, 3, 4
 local DERELICT = 0
+-- Whose fires are.
+local NOBODY = -1
 
 type Squares = { [number]: number }
 -- By kind, then by team, then by square. Of buildings how many stand there, of the rest the last look that found one.
@@ -29,18 +32,15 @@ local waiting: { { [number]: { any } } } = {}
 local waits: { { [any]: number } } = {}
 -- Whether anybody ever asked for this kind, else it isn't looked for, and whether it was looked for since.
 local wanted: { boolean }, known: { boolean } = {}, {}
--- Who waits for a fire.
-local dark: { [any]: boolean } = {}
 local looks = 0
 
 function Zones.reset()
-	for kind = Zones.UNIT, Zones.BUILDING do
-		waiting[kind], waits[kind], wanted[kind], known[kind] = {}, {}, false, kind == Zones.BUILDING
+	for kind = Zones.UNIT, Zones.FIRE do
+		waiting[kind], waits[kind], wanted[kind], known[kind] = {}, {}, false, kind >= Zones.BUILDING
 		if kind ~= Zones.BUILDING then
 			about[kind] = {}
 		end
 	end
-	dark = {}
 end
 about[Zones.BUILDING] = {}
 Zones.reset()
@@ -112,19 +112,13 @@ function Zones.look(groups: any)
 	end
 end
 
--- Has a building woken by the next fire.
-function Zones.unlit(build: any)
-	dark[build] = true
-end
-
--- A fire starts.
-function Zones.lit()
-	if next(dark) ~= nil then
-		local waited = dark
-		dark = {}
-		for build in waited do
-			Zones.wake(build)
-		end
+-- A fire starts at x, y, or ends there (count is -1). `burns` has how many burn in each square.
+function Zones.lit(burns: Squares, x: number, y: number, count: number)
+	local at = (y // SIZE + OFF) * ROW + x // SIZE + OFF
+	local burnt = burns[at] or 0
+	burns[at] = burnt + count
+	if burnt == 0 then
+		come(Zones.FIRE, NOBODY, at)
 	end
 end
 
@@ -143,7 +137,6 @@ function Zones.built(build: any, team: number, count: number)
 		end
 	end
 	if count < 0 then
-		dark[build] = nil
 		for kind, waited in waits do
 			local range = waited[build]
 			if range ~= nil then
@@ -169,6 +162,28 @@ end
 function Zones.cleared()
 	about[Zones.BUILDING] = {}
 	Zones.reset()
+end
+
+-- From now on one of this kind that comes within `range` wakes a building.
+local function await(build: any, kind: number, range: number)
+	local waited = waits[kind]
+	if (waited[build] or -1) >= range then
+		return
+	end
+	waited[build] = range
+	local lists = waiting[kind]
+	local x, y, far = build.x, build.y, range + MOVED
+	for row = (y - far) // SIZE + OFF, (y + far) // SIZE + OFF do
+		for column = (x - far) // SIZE + OFF, (x + far) // SIZE + OFF do
+			local at = row * ROW + column
+			local list = lists[at]
+			if list == nil then
+				lists[at] = { build }
+			elseif table.find(list, build) == nil then
+				table.insert(list, build)
+			end
+		end
+	end
 end
 
 -- Whether none of this kind that isn't of the building's own team is in the squares that `range` reaches. From then on one
@@ -197,21 +212,29 @@ function Zones.quiet(build: any, kind: number, range: number, derelict: boolean?
 		end
 	end
 
-	local waited = waits[kind]
-	if (waited[build] or -1) < range then
-		waited[build] = range
-		local lists = waiting[kind]
-		for row = (y - far) // SIZE + OFF, top do
-			for at = row * ROW + left, row * ROW + right do
-				local list = lists[at]
-				if list == nil then
-					lists[at] = { build }
-				elseif table.find(list, build) == nil then
-					table.insert(list, build)
-				end
+	await(build, kind, range)
+	return true
+end
+
+-- Whether a fire may burn in the reach of a building: whether one does in any square that its range reaches.
+function Zones.burning(build: any, burns: Squares, range: number): boolean
+	local x, y, far = build.x, build.y, range + MOVED
+	for row = (y - far) // SIZE + OFF, (y + far) // SIZE + OFF do
+		for column = (x - far) // SIZE + OFF, (x + far) // SIZE + OFF do
+			if (burns[row * ROW + column] or 0) > 0 then
+				return true
 			end
 		end
 	end
+	return false
+end
+
+-- Whether none does. From then on one that starts there wakes it.
+function Zones.unlit(build: any, burns: Squares, range: number): boolean
+	if Zones.burning(build, burns, range) then
+		return false
+	end
+	await(build, Zones.FIRE, range)
 	return true
 end
 

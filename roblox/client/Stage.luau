@@ -85,11 +85,14 @@ export type Stage = typeof(setmetatable(
 			time: number,
 			seconds: number,
 			sliced: boolean,
-			-- What a frame of the game's costs and how far apart they are, both of late (Pace).
+			-- What the game's last frame cost, and what one does and how far apart they are of late (Pace).
+			cost: number?,
 			typical: number?,
 			apart: number?,
 			forget: ((self: any) -> ())?,
 		}?,
+		-- What the last of the game's frames cost that Slow heard of.
+		cost: number,
 		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
 		glides: any,
 		shakeX: number,
@@ -139,6 +142,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		width = 0,
 		last = { renderer = nil, world = nil, x = 0, y = 0, width = 0, height = 0, margin = 0 } :: Drawn,
 		pace = nil,
+		cost = 0,
 		shakeX = 0,
 		shakeY = 0,
 		unit = nil,
@@ -254,7 +258,16 @@ local function draw(self: Stage, renderer: any)
 		self.list.board = Board.new()
 	end
 	self.list.pictures = self.list.pictures or Pictures.new()
-	self.list.pictures.strides = if self.view ~= nil then self.view.strides else nil
+	local strides = if self.view ~= nil then self.view.strides else nil
+	if strides ~= nil then
+		strides:begin()
+	end
+	self.list.pictures.strides = strides
+	local bodies = if self.view ~= nil then self.view.bodies else nil
+	if bodies ~= nil then
+		bodies:begin()
+	end
+	self.list.pictures.bodies = bodies
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.lasers = self.list.lasers or Lasers.new()
 	-- What changes as it is drawn changes by what went by since it was.
@@ -327,7 +340,11 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	local pace = self.pace
 	local typical, apart = if pace ~= nil then pace.typical else nil, if pace ~= nil then pace.apart else nil
 	if typical ~= nil and apart ~= nil and apart > 0 then
-		Slow.frame(seconds, typical / apart)
+		if pace ~= nil and pace.cost ~= nil and pace.cost ~= self.cost then
+			self.cost = pace.cost
+			Slow.cost(not self.rests, pace.cost)
+		end
+		Slow.frame(seconds, typical, apart)
 	end
 	local view, glides = self.view, self.glides
 	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then

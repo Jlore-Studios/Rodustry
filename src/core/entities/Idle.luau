@@ -79,6 +79,10 @@ export type Idle = {
 	forever: { boolean },
 	-- While it rests: whether idleFor was sure.
 	sure: { boolean },
+	-- While it rests: the clock's time until which what idleFor said holds, whatever a boost does meanwhile, and the time scale it was
+	-- asked at. It holds at any smaller one too, which only does everything later.
+	owns: { number },
+	paces: { number },
 	-- The clock's time until which one that is awake isn't asked for by a filter, or 0. A client's far buildings wait so.
 	holds: { number },
 	-- Of one that a filter has wait, the clock's time up to which it had its updates, or -1.
@@ -110,6 +114,8 @@ export type Idle = {
 	-- The sum of all whole deltas up to each pass, and the last pass whose delta wasn't whole.
 	sums: { number },
 	uneven: number,
+	-- The last pass whose delta wasn't that of the one before: all since are alike.
+	turned: number,
 	-- While a pass runs, the place it is at. Nil between passes.
 	at: number?,
 	-- The longest tick that all bear which rely on even ones, and the last pass before which one was longer (lengthens).
@@ -133,6 +139,8 @@ function Idle.new(): Idle
 		draws = {},
 		forever = {},
 		sure = {},
+		owns = {},
+		paces = {},
 		holds = {},
 		froms = {},
 		only = nil,
@@ -152,6 +160,7 @@ function Idle.new(): Idle
 		times = table.create(KEPT, 0),
 		sums = table.create(KEPT, 0),
 		uneven = 0,
+		turned = 0,
 		at = nil,
 		longest = math.huge,
 		lengthened = -EVEN,
@@ -476,9 +485,8 @@ function Idle.faster(build: any, scale: number)
 		beltFlow.faster(build, scale)
 	elseif till > 0 then
 		settle(idle, build, place)
-		if not idle.forever[place] or build.power ~= nil then
-			-- long over, and yet it rests until then
-			idle.untils[place] = 1e-9
+		if not idle.forever[place] and scale > idle.paces[place] then
+			idle.owns[place], idle.untils[place] = 0, SOON
 		end
 		untouched[build] = nil
 		rescale(idle, place, scale)
@@ -487,6 +495,38 @@ function Idle.faster(build: any, scale: number)
 	else
 		-- it may stand still
 		rescale(idle, place, scale)
+	end
+end
+
+-- When one that rests has to have its boost end in time, if it has to at all. Its timeScaleDuration is what it was when the clock
+-- was at `now`. A power graph goes by its scale, and one that is slowed down does all sooner than it said. All others may
+-- notice it later.
+local function ends(build: any, now: number): number
+	if build.timeScale == 1 or Idle.check ~= nil or (build.timeScale > 1 and build.power == nil) then
+		return math.huge
+	end
+	-- Half a tick before is early enough for any rounding.
+	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
+end
+
+-- It has got that boost, or the one that it has lasts longer. A rest that this one's end would have ended goes on until then.
+function Idle.lasts(build: any)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if
+		idle ~= nil
+		and place > 0
+		and build.power ~= nil
+		and idle.untils[place] > SOON
+		and group.array.items[place] == build
+	then
+		-- timeScaleDuration is what it is after the last pass that it has counted
+		local counted = idle.clock
+		if idle.boosts[place] < idle.pass then
+			counted -= idle.deltas[idle.pass % KEPT + 1]
+		end
+		idle.untils[place] = math.min(idle.owns[place], ends(build, counted))
 	end
 end
 
@@ -968,7 +1008,7 @@ end
 -- What Mathf.lerpDelta(from, to, alpha) makes of `from` in those passes, one after another.
 function Idle.lerps(idle: Idle, from: number, to: number, alpha: number, first: number, last: number): number
 	-- It ends a rounding away from `to`, where only a longer delta moves it any further.
-	local deltas, still = idle.deltas, 0
+	local deltas, still, alike = idle.deltas, 0, first + 1 >= idle.turned
 	for pass = first + 1, last do
 		if from == to then
 			break
@@ -977,12 +1017,78 @@ function Idle.lerps(idle: Idle, from: number, to: number, alpha: number, first: 
 		if delta > still then
 			local new = Mathf.lerp(from, to, Mathf.clamp(f32(alpha * delta)))
 			if new == from then
+				if alike then
+					break
+				end
 				still = delta
 			end
 			from = new
 		end
 	end
 	return from
+end
+
+-- What `held` is after so many times `held = f32(held + step)`, neither less than 0. Between two powers of two a float has steps of
+-- one size, so each addition adds as much there as the one before, and is done with them at once.
+local function added(held: number, step: number, count: number): number
+	while count > 0 do
+		local new = f32(held + step)
+		local more = new - held
+		if more == 0 then
+			break
+		end
+		held = new
+		count -= 1
+		if count > 1 then
+			local _, power = math.frexp(held)
+			local top = 2 ^ power
+			-- One that falls between two floats goes to the even one, now up and now down.
+			if step * 2 ^ (25 - power) % 2 ~= 1 then
+				local again = f32(held + step) - held
+				if again > 0 then
+					local times = math.min(count, (top - held) // again - 1)
+					if times > 0 then
+						held += times * again
+						count -= times
+					end
+				end
+			end
+		end
+	end
+	return held
+end
+Idle.added = added
+
+-- What a projector's heat and its charge are after those passes: the heat goes on to `to` as in lerps, and each then adds
+-- heat * (delta * scale) to the charge.
+function Idle.charge(
+	idle: Idle,
+	heat: number,
+	to: number,
+	alpha: number,
+	charge: number,
+	scale: number,
+	first: number,
+	last: number
+): (number, number)
+	local deltas, still, alike = idle.deltas, 0, first + 1 >= idle.turned
+	for pass = first + 1, last do
+		local delta = deltas[pass % KEPT + 1]
+		if heat ~= to and delta > still then
+			local new = Mathf.lerp(heat, to, Mathf.clamp(f32(alpha * delta)))
+			if new == heat then
+				still = delta
+			end
+			heat = new
+		end
+		local step = f32(heat * f32(delta * scale))
+		if alike and (heat == to or still > 0) then
+			-- the same for all that are left
+			return heat, added(charge, step, last - pass + 1)
+		end
+		charge = f32(charge + step)
+	end
+	return heat, charge
 end
 
 -- What a counter holds after those passes that each adds its delta to, at this scale and efficiency, and takes `whole`
@@ -1065,17 +1171,6 @@ function Idle.boosted(build: any)
 	end
 end
 
--- When one that rests has to have its boost end in time, if it has to at all. Its timeScaleDuration is what it was when the clock
--- was at `now`. A power graph goes by its scale, and one that is slowed down does all sooner than it said. All others may
--- notice it later.
-local function ends(build: any, now: number): number
-	if build.timeScale == 1 or Idle.check ~= nil or (build.timeScale > 1 and build.power == nil) then
-		return math.huge
-	end
-	-- Half a tick before is early enough for any rounding.
-	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
-end
-
 -- One that rests may go by what another does in the same tick, whose turn comes after its own: it sees that one a tick behind. That
 -- comes to the same if the ticks are as long as each other. Such a building has the longest tick it can bear in the field
 -- `trusts`, and is woken before a longer one.
@@ -1130,6 +1225,8 @@ function Idle.rest(build: any, ticks: number)
 	local idle = builds().idle
 	local place = idle.at
 	idle.untils[place] = idle.clock + math.min(ticks, FOREVER)
+	-- it isn't asked, so a boost has it say that again
+	idle.owns[place], idle.paces[place] = idle.untils[place], 0
 	idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 	idle.draws[place], idle.forever[place], idle.sure[place] = false, ticks >= FOREVER, false
 	if build.trusts then
@@ -1158,7 +1255,7 @@ local function tidy(idle: Idle)
 			settle(idle, items[place], place)
 			if Idle.check == nil then
 				-- its rest is over by the time of its turn in this pass, where Idle.more asks it
-				idle.forever[place], untils[place] = false, SOON
+				idle.forever[place], idle.owns[place], untils[place] = false, 0, SOON
 			end
 		end
 	end
@@ -1180,6 +1277,9 @@ function Idle.begin(idle: Idle)
 	Marks.note(idle.marked, idle.pass, Time.delta)
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
+	if idle.deltas[(idle.pass - 1) % KEPT + 1] ~= Time.delta then
+		idle.turned = idle.pass
+	end
 	idle.deltas[slot], idle.times[slot] = Time.delta, Time.time
 	local whole = Time.delta % 1 == 0
 	idle.sums[slot] = idle.sums[(idle.pass - 1) % KEPT + 1] + (if whole then Time.delta else 0)
@@ -1240,7 +1340,10 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 		return false
 	end
 	local ticks, draw = FOREVER, idle.draws[place] or nil
-	if not idle.forever[place] then
+	if not idle.forever[place] and idle.owns[place] - idle.clock >= LEAST then
+		-- only its boost was over
+		ticks = idle.owns[place] - idle.clock
+	elseif not idle.forever[place] then
 		if build.idleFor == nil then
 			-- it says by itself when it rests again (Idle.rest)
 			return false
@@ -1251,6 +1354,7 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 		if ticks < LEAST then
 			return false
 		end
+		idle.owns[place], idle.paces[place] = idle.clock + ticks, build.timeScale
 	end
 	if draw ~= nil and Idle.drawn(draw) then
 		return false
@@ -1283,7 +1387,8 @@ function Idle.ask(idle: Idle, build: any, place: number)
 		local mark = untils[place]
 		untils[place] = if mark <= -2 and mark > -2 - AGAIN then mark - 1 else 0
 	elseif untils[place] == -1 or untils[place] == -2 or sure then
-		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
+		idle.owns[place], idle.paces[place] = idle.clock + ticks, build.timeScale
+		untils[place] = math.min(idle.owns[place], ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 		idle.draws[place], idle.forever[place], idle.sure[place] = draw or false, ticks >= FOREVER, sure or false
 	else
