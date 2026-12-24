@@ -17,10 +17,12 @@ local Gamemode: any = require("../../src/core/game/Gamemode")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
 local Idle = require("../../src/core/entities/Idle")
+local LAccess: any = require("../../src/core/logic/LAccess")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
 local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
+local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
 local digest = require("./digest")
 
@@ -112,6 +114,8 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	damage = allow("x y amount"),
 	kill = allow("x y"),
 	rotate = allow("x y rotation"),
+	control = allow("x y what p1 p2 p3 p4"),
+	prop = allow("x y what value"),
 	spawn = allow("type team x y rotation " .. ORDERS),
 	unit = allow("unit " .. ORDERS),
 	damageUnit = allow("unit amount"),
@@ -210,7 +214,7 @@ function lib.validate(name: string, scenario: Scenario)
 			error(`{name}: no action "{action["do"]}"`, 0)
 		end
 		local rest = table.clone(action)
-		rest.tick, rest["do"] = nil, nil
+		rest.tick, rest["do"], rest.ifThere = nil, nil, nil
 		check(`a "{action["do"]}" action`, rest, allowed)
 	end
 	for _, metric in scenario.metrics do
@@ -642,6 +646,23 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		build.rotation = a.rotation or 0
 		build:updateProximity()
 	end,
+	-- As a processor does.
+	control = function(a)
+		local build, access = buildAt(a), LAccess[a.what]
+		local p2, p3, p4 = number(a.p2 or 0), number(a.p3 or 0), number(a.p4 or 0)
+		if type(a.p1) == "number" then
+			build:control(access, number(a.p1), p2, p3, p4)
+		else
+			build:controlObject(access, value(a.p1), p2, p3, p4)
+		end
+	end,
+	prop = function(a)
+		if type(a.value) == "number" then
+			buildAt(a):setProp(LAccess[a.what], number(a.value))
+		else
+			buildAt(a):setPropObject(LAccess[a.what], value(a.value))
+		end
+	end,
 	spawn = spawnUnit,
 	unit = function(a)
 		order(placedUnit(a), a)
@@ -876,6 +897,8 @@ end
 local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local current = game.logic
 	game:reset(scenario.seed or 1)
+	-- Java's provider says so from here on.
+	Time.delta = scenario.step or 1
 	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass, and a pass's searches are
 	-- all done before the game goes on.
 	PathClock.maxSteps, PathClock.maxSearch = -1, -1
@@ -945,7 +968,10 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 			if act == nil then
 				error(`unknown action "{a["do"]}"`, 0)
 			end
-			act(a)
+			-- A made-up world's: what it was for may be gone by now.
+			if not a.ifThere or tileAt(a.x, a.y).build ~= nil then
+				act(a)
+			end
 		end
 		game:frame(scenario.step)
 		if tick % scenario.sample == 0 then

@@ -1,0 +1,1281 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Makes scenarios nobody would think of (parity/README.md, "Made-up worlds"): blocks of one kind packed side by side with
+-- what they need, or half of it, some switched off, replaced, turned, hurt or taken away as they work, and a save and a
+-- load in the middle. Java says what is right, as for every scenario.
+--
+--   lune run tools/parity/fuzz <theme|all> <first seed> <how many>
+--
+-- writes build/fuzz/scenarios/<theme>-<seed>.json, the same ones for the same seeds. Then
+--
+--   RODUSTRY_PARITY=build/fuzz sh tools/parity/run.sh            # Java's digests, and the port held to them
+--   RODUSTRY_PARITY=build/fuzz lune run tools/parity check       # the port again
+--   RODUSTRY_PARITY=build/fuzz lune run tools/parity awake       # the port with no building at rest
+--
+-- What a scenario probes is every plain field of each block's building, by parity/fields.json.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local json = require("../json")
+
+type Object = { [string]: any }
+
+local OUT = "build/fuzz/scenarios"
+local content = "data/upstream/content/initialized"
+
+local blocks: { [string]: any } = {}
+for _, block in json.decode(fs.readFile(`{content}/block.json`)).entries do
+	blocks[block.name] = block
+end
+local function names(kind: string): { string }
+	local out = {}
+	for _, one in json.decode(fs.readFile(`{content}/{kind}.json`)).entries do
+		table.insert(out, one.name)
+	end
+	return out
+end
+local ITEMS, LIQUIDS = names("item"), names("liquid")
+local fields = json.decode(fs.readFile("parity/fields.json"))
+
+--#region chance
+
+local function chance(p: number): boolean
+	return math.random() < p
+end
+
+local function pick(list: { any }): any
+	return list[math.random(#list)]
+end
+
+local function words(text: string): { string }
+	return string.split((string.gsub(text, "%s+", " ")), " ")
+end
+
+--#endregion
+--#region themes
+
+export type Theme = {
+	-- the blocks in the middle of a cell, and what is put around them
+	main: { string },
+	around: { string },
+	-- how likely a slot around one is what it takes
+	fed: number,
+	units: { string }?,
+	enemies: { string }?,
+	core: string?,
+	-- cells of one size side by side, as payloads pass
+	grid: number?,
+	-- lines instead: what one is made of, what stands in it now and then, and what it leads to
+	line: { string }?,
+	-- lines of payloads: what one goes through, and where it comes from and ends
+	payload: { string }?,
+	-- blocks for builders to put up
+	built: { string }?,
+	-- a campaign's, which launches and lands
+	sector: Object?,
+	ticks: number?,
+	-- lines whose payloads fit what they go through, and assemblers with all they take
+	fitting: { Fitting }?,
+	assembles: boolean?,
+}
+
+-- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
+export type Fitting = {
+	blocks: { string }?,
+	units: { string }?,
+	makers: { string }?,
+	through: { string },
+	ends: { string },
+}
+
+local MOVERS = words(
+	"conveyor titanium-conveyor armored-conveyor plastanium-conveyor junction bridge-conveyor phase-conveyor sorter "
+		.. "inverted-sorter router overflow-gate underflow-gate unloader item-source item-void conveyor bridge-conveyor"
+)
+local DUCTS = words(
+	"duct duct armored-duct duct-router overflow-duct underflow-duct duct-bridge duct-unloader surge-conveyor "
+		.. "surge-router item-source item-void duct-unloader"
+)
+local PIPES = words(
+	"conduit pulse-conduit plated-conduit liquid-router liquid-junction bridge-conduit phase-conduit liquid-source "
+		.. "liquid-void conduit"
+)
+local PIPES2 = words(
+	"reinforced-conduit reinforced-conduit reinforced-liquid-junction reinforced-bridge-conduit reinforced-liquid-router "
+		.. "liquid-source liquid-void"
+)
+local WIRES =
+	words("power-node diode battery solar-panel power-void beam-node combustion-generator illuminator power-node")
+
+local function join(...: { string }): { string }
+	local out = {}
+	for _, list in { ... } do
+		table.move(list, 1, #list, #out + 1, out)
+	end
+	return out
+end
+
+local THEMES: { [string]: Theme } = {
+	stacks = {
+		main = words("container vault router distributor plastanium-conveyor core-shard item-void conveyor unloader"),
+		around = MOVERS,
+		line = { "plastanium-conveyor" },
+		fed = 0.2,
+	},
+	stacks2 = {
+		main = words("reinforced-container surge-router duct-router slag-incinerator item-void duct duct-unloader"),
+		around = DUCTS,
+		line = { "surge-conveyor" },
+		fed = 0.2,
+	},
+	lines = {
+		main = words(
+			"junction router sorter inverted-sorter overflow-gate underflow-gate bridge-conveyor container unloader"
+		),
+		around = MOVERS,
+		line = words("conveyor titanium-conveyor armored-conveyor"),
+		fed = 0.2,
+	},
+	lines2 = {
+		main = words(
+			"duct-router overflow-duct underflow-duct duct-bridge reinforced-container duct-unloader surge-router"
+		),
+		around = DUCTS,
+		line = words("duct armored-duct"),
+		fed = 0.2,
+	},
+	flows = {
+		main = words(
+			"liquid-router liquid-junction bridge-conduit liquid-container liquid-void phase-conduit liquid-tank"
+		),
+		around = PIPES,
+		line = words("conduit pulse-conduit plated-conduit"),
+		fed = 0.2,
+	},
+	flows2 = {
+		main = words(
+			"reinforced-liquid-router reinforced-liquid-junction reinforced-bridge-conduit reinforced-liquid-container"
+		),
+		around = PIPES2,
+		line = { "reinforced-conduit" },
+		fed = 0.2,
+	},
+	paylines = {
+		main = {},
+		around = words("item-source power-source battery liquid-source unloader conveyor liquid-void"),
+		payload = { "payload-conveyor" },
+		fitting = {
+			{
+				blocks = words(
+					"container vault liquid-container liquid-tank battery battery-large bridge-conveyor mender duo silicon-smelter combustion-generator unloader"
+				),
+				through = words(
+					"payload-conveyor payload-loader payload-loader payload-unloader payload-unloader payload-router"
+				),
+				ends = words("small-deconstructor small-deconstructor payload-conveyor payload-unloader"),
+			},
+			{
+				blocks = words("container liquid-container battery thorium-reactor combustion-generator"),
+				through = words("payload-conveyor payload-loader payload-mass-driver payload-router"),
+				ends = words("payload-conveyor small-deconstructor"),
+			},
+			{
+				units = words("dagger nova crawler flare mono risso retusa"),
+				makers = words("ground-factory air-factory"),
+				through = words("payload-conveyor additive-reconstructor payload-router additive-reconstructor"),
+				ends = words("payload-conveyor small-deconstructor"),
+			},
+		},
+		fed = 0.95,
+		core = "core-nucleus",
+		ticks = 600,
+	},
+	paylines2 = {
+		main = {},
+		around = words("item-source power-source beam-node liquid-source duct-unloader duct reinforced-conduit"),
+		payload = { "reinforced-payload-conveyor" },
+		fitting = {
+			{
+				blocks = words(
+					"reinforced-container reinforced-vault reinforced-liquid-container reinforced-liquid-tank beam-node breach"
+				),
+				makers = { "constructor" },
+				through = words(
+					"reinforced-payload-conveyor payload-loader payload-unloader reinforced-payload-router payload-mass-driver"
+				),
+				ends = words("small-deconstructor reinforced-payload-conveyor"),
+			},
+			{
+				units = { "stell" },
+				makers = { "tank-fabricator" },
+				through = words("reinforced-payload-conveyor tank-refabricator reinforced-payload-router"),
+				ends = words("reinforced-payload-conveyor small-deconstructor"),
+			},
+			{
+				units = { "elude" },
+				makers = { "ship-fabricator" },
+				through = words("reinforced-payload-conveyor ship-refabricator reinforced-payload-router"),
+				ends = { "reinforced-payload-conveyor" },
+			},
+			{
+				units = { "merui" },
+				makers = { "mech-fabricator" },
+				through = words("reinforced-payload-conveyor mech-refabricator payload-mass-driver"),
+				ends = { "reinforced-payload-conveyor" },
+			},
+		},
+		fed = 0.95,
+		core = "core-acropolis",
+		ticks = 600,
+	},
+	paylines5 = {
+		main = {},
+		around = words("item-source power-source battery liquid-source unloader conveyor"),
+		payload = { "large-payload-mass-driver" },
+		fitting = {
+			{
+				blocks = words("ripple cyclone vault laser-drill spectre thruster"),
+				makers = { "large-constructor" },
+				through = words("large-payload-mass-driver"),
+				ends = words("deconstructor payload-void large-payload-mass-driver"),
+			},
+			{
+				units = words("mace horizon poly minke pulsar atrax oxynoe"),
+				through = words("multiplicative-reconstructor large-payload-mass-driver"),
+				ends = words("deconstructor payload-void multiplicative-reconstructor"),
+			},
+			{
+				units = words("locus cleroi avert"),
+				through = words("prime-refabricator large-payload-mass-driver"),
+				ends = words("deconstructor payload-void prime-refabricator"),
+			},
+		},
+		fed = 0.95,
+		core = "core-acropolis",
+		ticks = 600,
+	},
+	assembling = {
+		main = {},
+		around = words("power-source beam-node battery reinforced-conduit"),
+		assembles = true,
+		fed = 1,
+		core = "core-acropolis",
+		ticks = 600,
+	},
+	building = {
+		main = words(
+			"container graphite-press duo conveyor router copper-wall-large mender silicon-smelter battery liquid-router"
+		),
+		around = words("conveyor junction copper-wall conduit router sorter bridge-conveyor power-node battery door"),
+		built = words(
+			"titanium-conveyor conveyor plastanium-conveyor junction sorter bridge-conveyor titanium-wall titanium-wall-large vault container kiln salvo lancer power-node mass-driver pulse-conduit liquid-tank overflow-gate router door door-large unloader mechanical-drill thorium-wall force-projector solar-panel-large"
+		),
+		fed = 0.3,
+		units = words("poly mega poly"),
+		core = "core-foundation",
+	},
+	building2 = {
+		main = words(
+			"reinforced-container duct breach beryllium-wall-large beam-node duct-router reinforced-liquid-container"
+		),
+		around = words("duct duct-router beryllium-wall reinforced-conduit duct-bridge beam-node battery"),
+		built = words(
+			"duct armored-duct duct-router overflow-duct duct-bridge duct-unloader surge-conveyor surge-router tungsten-wall tungsten-wall-large carbide-wall reinforced-vault electric-heater silicon-arc-furnace diffuse beam-tower regen-projector reinforced-conduit reinforced-liquid-tank blast-door shielded-wall constructor"
+		),
+		fed = 0.3,
+		units = words("poly evoke emanate incite"),
+		core = "core-citadel",
+	},
+	booms = {
+		main = words(
+			"thorium-reactor flux-reactor neoplasia-reactor impact-reactor container vault liquid-tank battery-large combustion-generator steam-generator power-node-large mass-driver"
+		),
+		around = words(
+			"battery container conveyor copper-wall surge-wall plastanium-wall thorium-wall mender item-source"
+		),
+		fed = 0.45,
+		units = words("dagger poly"),
+		core = "core-shard",
+	},
+	fixing = {
+		main = words(
+			"mender mend-projector repair-point repair-turret unit-repair-tower regen-projector container duo segment build-tower force-projector shielded-wall thruster scrap-wall-huge scrap-wall-gigantic"
+		),
+		around = words(
+			"copper-wall titanium-wall plastanium-wall thorium-wall phase-wall surge-wall scrap-wall beryllium-wall tungsten-wall reinforced-surge-wall carbide-wall shock-mine"
+		),
+		fed = 0.85,
+		units = words("dagger mace fortress nova poly stell locus merui"),
+		enemies = words("dagger crawler flare horizon atrax avert stell"),
+		core = "core-shard",
+	},
+	cargo = {
+		main = words(
+			"unit-cargo-loader unit-cargo-unload-point unit-cargo-unload-point reinforced-container unit-cargo-loader core-bastion"
+		),
+		around = words("duct duct-unloader item-source beam-node duct-router surge-router"),
+		fed = 0.9,
+		core = "core-bastion",
+	},
+	launches = {
+		main = words("launch-pad advanced-launch-pad landing-pad landing-pad container interplanetary-accelerator"),
+		around = words("unloader conveyor battery conduit bridge-conveyor"),
+		fed = 0.9,
+		core = "core-foundation",
+		sector = { planet = "serpulo", id = 100 },
+	},
+	items = {
+		main = words(
+			"container vault distributor mass-driver router junction sorter unloader core-shard incinerator bridge-conveyor"
+		),
+		around = MOVERS,
+		fed = 0.2,
+	},
+	ducts = {
+		main = words(
+			"reinforced-container reinforced-vault duct-router slag-incinerator unit-cargo-loader unit-cargo-unload-point surge-router duct-bridge container"
+		),
+		around = DUCTS,
+		fed = 0.25,
+		core = "core-bastion",
+	},
+	liquids = {
+		main = words(
+			"liquid-container liquid-tank mechanical-pump rotary-pump impulse-pump liquid-router bridge-conduit phase-conduit water-extractor incinerator wave"
+		),
+		around = PIPES,
+		fed = 0.2,
+	},
+	pipes = {
+		main = words(
+			"reinforced-liquid-container reinforced-liquid-tank reinforced-pump reinforced-liquid-router reinforced-bridge-conduit vent-condenser turbine-condenser"
+		),
+		around = PIPES2,
+		fed = 0.2,
+	},
+	power = {
+		main = words(
+			"battery-large solar-panel-large power-node-large surge-tower combustion-generator steam-generator differential-generator rtg-generator thermal-generator thorium-reactor impact-reactor laser-drill mender battery"
+		),
+		around = WIRES,
+		fed = 0.5,
+	},
+	beams = {
+		main = words(
+			"beam-node beam-tower beam-link turbine-condenser chemical-combustion-chamber pyrolysis-generator flux-reactor neoplasia-reactor battery-large radar regen-projector"
+		),
+		around = words("beam-node battery beam-node solar-panel reinforced-conduit heat-source power-void diode"),
+		fed = 0.55,
+	},
+	crafters = {
+		main = words(
+			"graphite-press multi-press silicon-smelter silicon-crucible kiln plastanium-compressor phase-weaver surge-smelter cryofluid-mixer pyratite-mixer blast-mixer melter separator disassembler spore-press pulverizer coal-centrifuge cultivator"
+		),
+		around = join(MOVERS, PIPES),
+		fed = 0.75,
+	},
+	heat = {
+		main = words(
+			"silicon-arc-furnace electrolyzer atmospheric-concentrator oxidation-chamber electric-heater slag-heater phase-heater heat-redirector small-heat-redirector heat-router slag-incinerator carbide-crucible slag-centrifuge surge-crucible cyanogen-synthesizer phase-synthesizer heat-reactor"
+		),
+		around = join(DUCTS, PIPES2, words("heat-source heat-source heat-source")),
+		fed = 0.7,
+	},
+	drills = {
+		main = words(
+			"mechanical-drill pneumatic-drill laser-drill blast-drill water-extractor oil-extractor cliff-crusher large-cliff-crusher plasma-bore large-plasma-bore impact-drill eruption-drill mechanical-pump rotary-pump cultivator"
+		),
+		around = join(MOVERS, PIPES),
+		fed = 0.55,
+	},
+	support = {
+		main = words(
+			"mender mend-projector overdrive-projector overdrive-dome force-projector regen-projector shockwave-tower shield-projector large-shield-projector shielded-wall repair-point repair-turret unit-repair-tower radar door-large blast-door shock-mine target-dummy build-tower"
+		),
+		around = words(
+			"battery door copper-wall mender shock-mine conveyor plastanium-wall surge-wall phase-wall thruster"
+		),
+		fed = 0.6,
+		units = words("dagger poly flare stell"),
+		enemies = words("dagger flare crawler elude"),
+		core = "core-shard",
+	},
+	turrets = {
+		main = words(
+			"duo scatter scorch hail wave lancer arc parallax swarmer salvo segment tsunami fuse ripple cyclone foreshadow spectre meltdown"
+		),
+		around = words("conveyor bridge-conveyor router copper-wall mender conduit battery unloader"),
+		fed = 0.65,
+		enemies = words("dagger flare mace horizon crawler fortress zenith risso"),
+	},
+	turrets2 = {
+		main = words("breach diffuse sublimate titan disperse afflict lustre scathe smite malign"),
+		around = words("duct duct-router beryllium-wall reinforced-conduit heat-source beam-node carbide-wall"),
+		fed = 0.75,
+		enemies = words("stell elude merui locus dagger flare avert"),
+	},
+	payloads = {
+		main = words(
+			"payload-conveyor payload-router payload-conveyor reinforced-payload-conveyor reinforced-payload-router payload-loader payload-unloader small-deconstructor constructor payload-mass-driver ground-factory additive-reconstructor container vault liquid-tank mech-fabricator mech-refabricator payload-conveyor"
+		),
+		around = words("item-source power-source battery liquid-source unloader conveyor"),
+		fed = 0.6,
+		grid = 3,
+		core = "core-foundation",
+	},
+	payloads5 = {
+		main = words(
+			"payload-source payload-void deconstructor large-constructor large-payload-mass-driver payload-source multiplicative-reconstructor tank-assembler ship-assembler mech-assembler basic-assembler-module prime-refabricator"
+		),
+		around = words("item-source power-source battery liquid-source unloader conveyor"),
+		fed = 0.7,
+		grid = 5,
+		core = "core-citadel",
+	},
+	units = {
+		main = words(
+			"ground-factory air-factory naval-factory additive-reconstructor multiplicative-reconstructor exponential-reconstructor tetrative-reconstructor tank-fabricator ship-fabricator mech-fabricator tank-refabricator ship-refabricator mech-refabricator prime-refabricator"
+		),
+		around = words("unloader conveyor battery container payload-conveyor"),
+		fed = 0.75,
+		core = "core-nucleus",
+	},
+	pads = {
+		main = words(
+			"launch-pad advanced-launch-pad landing-pad interplanetary-accelerator container vault landing-pad"
+		),
+		around = words("unloader conveyor battery conduit bridge-conveyor"),
+		fed = 0.7,
+		core = "core-shard",
+	},
+	logic = {
+		main = words(
+			"micro-processor logic-processor hyper-processor memory-cell memory-bank logic-display tile-logic-display message switch illuminator canvas large-canvas reinforced-message world-processor world-cell world-message world-switch"
+		),
+		around = words("switch conveyor unloader sorter memory-cell door message duo battery"),
+		fed = 0.4,
+	},
+}
+do
+	local all = {}
+	for name, theme in THEMES do
+		if theme.grid == nil and name ~= "logic" and theme.sector == nil and #theme.main > 0 then
+			all = join(all, theme.main)
+		end
+	end
+	table.sort(all)
+	THEMES.mix = {
+		main = all,
+		around = join(MOVERS, PIPES, WIRES, DUCTS, PIPES2),
+		fed = 0.5,
+		core = "core-shard",
+	}
+end
+
+--#endregion
+--#region one scenario
+
+local FLOORS = words(
+	"deep-water sand-water tar molten-slag sand-floor hotrock magmarock basalt spore-moss shale grass ice salt stone"
+)
+local ORES = words("ore-copper ore-lead ore-scrap ore-coal ore-titanium ore-thorium ore-beryllium ore-tungsten")
+local VENTS = words("rhyolite-vent stone-vent arkyic-vent")
+local WALLS = words("stone-wall sand-wall ice-wall dune-wall beryllic-stone-wall")
+local WALL_ORES = words("ore-wall-beryllium ore-wall-tungsten ore-wall-graphite ore-wall-thorium")
+
+local function filtered(filter: { boolean }?, all: { string }): { string }
+	local out = {}
+	for i, takes in filter or {} do
+		if takes then
+			table.insert(out, all[i])
+		end
+	end
+	return out
+end
+
+-- What the unit factories, constructors and reconstructors are set to.
+local PLANS: { [string]: { string } } = {
+	["ground-factory"] = words("dagger crawler nova"),
+	["air-factory"] = words("flare mono"),
+	["naval-factory"] = words("risso retusa"),
+	["tank-fabricator"] = { "stell" },
+	["ship-fabricator"] = { "elude" },
+	["mech-fabricator"] = { "merui" },
+}
+local PLAN_ITEMS =
+	words("silicon lead titanium copper beryllium graphite metaglass coal tungsten thorium carbide plastanium")
+local SMALL = words(
+	"copper-wall-large duo mender router battery container conveyor scrap-wall titanium-wall-large liquid-router power-node graphite-press beryllium-wall-large tungsten-wall-large door hail unloader"
+)
+local UNITS = words("dagger nova flare mace fortress stell merui elude mono poly crawler atrax locus")
+
+local CODE = {
+	"sensor a switch1 @enabled\nop add n n 1\nwrite n cell1 0\nread b cell1 0",
+	"op rand r 10 0\nprint r\nprintflush message1\nwait 0.1",
+	"getlink l i\ncontrol enabled l r 0 0 0\nop add i i 1\nop mod i i @links\nop mod r @tick 2",
+	"drawflush display1\ndraw clear 0 0 0\ndraw color 255 0 0 255\ndraw rect 5 5 n 20\nop add n n 1\ndrawflush display1",
+	"set x 1\nsensor t @this @totalItems\nsensor h @this @health\nend",
+}
+
+local FILTER = words(
+	"tungsten-wall-large beryllium-wall-large carbide-wall-large reinforced-liquid-container reinforced-container beam-node"
+)
+local LARGE = words("vault ripple laser-drill cyclone thruster battery-large liquid-tank")
+
+local function config(name: string): any
+	local block = blocks[name]
+	local class = string.match(block["$extends"] or block["$class"], "([%w_]+)$") :: string
+	if name == "liquid-source" then
+		return { liquid = pick(LIQUIDS) }
+	elseif PLANS[name] then
+		return { unit = pick(PLANS[name]) }
+	elseif class == "Constructor" then
+		return { block = pick(if name == "constructor" then FILTER else LARGE) }
+	elseif class == "PayloadSource" then
+		return if chance(0.5) then { block = pick(SMALL) } else { unit = pick(UNITS) }
+	elseif class == "PayloadRouter" then
+		return if chance(0.5) then { block = pick(SMALL) } else { unit = pick(UNITS) }
+	elseif class == "Door" or class == "SwitchBlock" then
+		return chance(0.5)
+	elseif class == "MessageBlock" then
+		return pick({ "hello", "", "a longer message\nof two lines" })
+	elseif class == "LightBlock" then
+		return math.random(0, 16777215)
+	elseif class == "LogicBlock" then
+		return { code = pick(CODE) }
+	elseif block.configurations and class ~= "TargetDummy" then
+		for _, entry in block.configurations["$map"] do
+			if type(entry[1]) == "table" and entry[1]["$javaclass"] == "mindustry.type.Item" then
+				return { item = pick(ITEMS) }
+			end
+		end
+	end
+	return nil
+end
+
+-- A power node's reach and a bridge's, in tiles.
+local LINKED: { [string]: { reach: number, straight: boolean, many: number? } } = {
+	["bridge-conveyor"] = { reach = 3, straight = true },
+	["phase-conveyor"] = { reach = 11, straight = true },
+	["bridge-conduit"] = { reach = 3, straight = true },
+	["phase-conduit"] = { reach = 11, straight = true },
+	["mass-driver"] = { reach = 50, straight = false },
+	["payload-mass-driver"] = { reach = 80, straight = false },
+	["large-payload-mass-driver"] = { reach = 120, straight = false },
+	["power-node"] = { reach = 6, straight = false, many = 4 },
+	["power-node-large"] = { reach = 14, straight = false, many = 5 },
+	["surge-tower"] = { reach = 40, straight = false, many = 2 },
+	["beam-link"] = { reach = 200, straight = false, many = 1 },
+	["power-source"] = { reach = 6, straight = false, many = 2 },
+}
+
+-- Rules that change what blocks do.
+local RULES: { [string]: { any } } = {
+	reactorExplosions = { false },
+	fire = { false },
+	blockHealthMultiplier = { 0.5, 3 },
+	blockDamageMultiplier = { 2 },
+	solarMultiplier = { 0.3, 2 },
+	unitCostMultiplier = { 2 },
+	deconstructRefundMultiplier = { 1, 0 },
+	coreIncinerates = { false },
+	allowCoreUnloaders = { false },
+	unitPayloadUpdate = { true },
+	unitPayloadsExplode = { true },
+	instantBuild = { true },
+	ghostBlocks = { false },
+	disableUnitCap = { true },
+	unitCap = { 3 },
+	unitCapVariable = { false },
+	derelictRepair = { false },
+	damageExplosions = { false },
+	lighting = { true },
+	infiniteResources = { true },
+	attackMode = { true },
+	fog = { true },
+	planet = { { planet = "erekir" }, { planet = "serpulo" } },
+}
+
+local function make(themeName: string, seed: number): Object
+	math.randomseed(seed * 7919 + #themeName)
+	-- the seeds beside each other begin alike
+	for _ = 1, 10 do
+		local _ = math.random()
+	end
+	local theme = THEMES[themeName]
+	local size = if theme.grid == 5
+			or theme.payload
+			or theme.assembles
+		then 34
+		elseif themeName == "units" or themeName == "pads" then 36
+		else 28
+	local tiles: { Object }, list: { Object } = {}, {}
+	local used: { [number]: Object } = {}
+	-- Whether there is less power than is wanted.
+	local scarce = chance(0.4)
+
+	local function origin(name: string, x: number, y: number): (number, number)
+		-- the lowest tile a block covers, to the tile it is placed on
+		local offset = (blocks[name].size - 1) // 2
+		return x + offset, y + offset
+	end
+	local function free(name: string, x: number, y: number): boolean
+		local s = blocks[name].size
+		if x < 1 or y < 1 or x + s > size - 1 or y + s > size - 1 then
+			return false
+		end
+		for dy = 0, s - 1 do
+			for dx = 0, s - 1 do
+				if used[(y + dy) * size + x + dx] then
+					return false
+				end
+			end
+		end
+		return true
+	end
+	local function put(name: string, x: number, y: number, rotation: number?): Object?
+		if not free(name, x, y) then
+			return nil
+		end
+		local ox, oy = origin(name, x, y)
+		local block = blocks[name]
+		local record: Object = { block = name, x = ox, y = oy }
+		if block.rotate then
+			record.rotation = rotation or math.random(0, 3)
+		end
+		if chance(0.85) then
+			record.config = config(name)
+		end
+		if block.hasPower and block.consPower and block.consPower.buffered then
+			record.power = math.random(0, 10) / 10
+		end
+		if chance(0.08) then
+			record.health = math.max(1, math.floor(block.health * math.random()))
+		end
+		for dy = 0, block.size - 1 do
+			for dx = 0, block.size - 1 do
+				used[(y + dy) * size + x + dx] = record
+			end
+		end
+		table.insert(list, record)
+		return record
+	end
+	local function floor(name: string, x: number, y: number, s: number, overlay: string?)
+		table.insert(tiles, { x = x, y = y, x2 = x + s - 1, y2 = y + s - 1, floor = name, overlay = overlay })
+	end
+
+	-- What a block works on: the ground under it, or the wall before it.
+	local function ground(name: string, x: number, y: number, rotation: number)
+		local block = blocks[name]
+		local s = block.size
+		local class = string.match(block["$extends"] or block["$class"], "([%w_]+)$") :: string
+		if class == "Drill" or class == "BurstDrill" then
+			floor(pick({ "stone", "sand-floor", "basalt" }), x, y, s, if chance(0.9) then pick(ORES) else nil)
+			if chance(0.5) then
+				floor("stone", x, y, 1, pick(ORES))
+			end
+		elseif class == "Pump" then
+			floor(
+				pick({ "deep-water", "sand-water", "tar", "molten-slag", "pooled-cryofluid", "arkycite-floor" }),
+				x,
+				y,
+				s
+			)
+		elseif class == "ThermalGenerator" or class == "AttributeCrafter" then
+			if name == "turbine-condenser" or name == "vent-condenser" then
+				floor(pick(VENTS), x, y, s)
+			else
+				floor(pick({ "hotrock", "magmarock", "basalt", "spore-moss", "grass" }), x, y, s)
+				floor(pick(FLOORS), x, y, 1)
+			end
+		elseif class == "SolidPump" or class == "Fracker" then
+			floor(pick({ "sand-floor", "shale", "ice", "stone", "tar" }), x, y, s)
+		elseif class == "WallCrafter" or class == "BeamDrill" then
+			for i = 0, s - 1 do
+				local far = if class == "BeamDrill" then math.random(0, 2) else 0
+				local wx = if rotation == 0 then x + s + far elseif rotation == 2 then x - 1 - far else x + i
+				local wy = if rotation == 1 then y + s + far elseif rotation == 3 then y - 1 - far else y + i
+				if wx >= 0 and wy >= 0 and wx < size and wy < size and not used[wy * size + wx] and chance(0.9) then
+					used[wy * size + wx] = {}
+					table.insert(tiles, {
+						x = wx,
+						y = wy,
+						block = pick(WALLS),
+						overlay = if class == "BeamDrill" and chance(0.9) then pick(WALL_ORES) else nil,
+					})
+				end
+			end
+		end
+	end
+
+	-- What stands around a block, and gives it what it takes.
+	local function surround(name: string, x: number, y: number)
+		local block = blocks[name]
+		local s = block.size
+		local feeds: { Object } = {}
+		local wanted = filtered(block.itemFilter, ITEMS)
+		if PLANS[name] or name == "constructor" or name == "large-constructor" then
+			wanted = PLAN_ITEMS
+		end
+		if #wanted > 4 and not PLANS[name] then
+			wanted = { pick(wanted), pick(wanted), pick(wanted) }
+		end
+		for _, item in wanted do
+			table.insert(feeds, { block = "item-source", config = { item = item } })
+		end
+		local liquids = filtered(block.liquidFilter, LIQUIDS)
+		if name == "tank-assembler" or name == "ship-assembler" or name == "mech-assembler" then
+			liquids = words("cyanogen hydrogen nitrogen")
+		elseif #liquids > 2 then
+			liquids = { pick(liquids) }
+		end
+		for _, liquid in liquids do
+			table.insert(feeds, { block = "liquid-source", config = { liquid = liquid } })
+		end
+		if block.consPower then
+			table.insert(
+				feeds,
+				{ block = if scarce then pick({ "solar-panel", "battery", "rtg" }) else "power-source" }
+			)
+		end
+		if
+			block.heatRequirement and block.heatRequirement > 0
+			or string.find(name, "heat%-r")
+			or name == "flux-reactor"
+		then
+			table.insert(feeds, { block = "heat-source" })
+			table.insert(feeds, { block = "heat-source" })
+		end
+		-- the slots around it: x, y, and which way it is from there
+		local slots = {}
+		for i = 0, s - 1 do
+			table.insert(slots, { x + s, y + i, 2 })
+			table.insert(slots, { x + i, y + s, 3 })
+			table.insert(slots, { x - 1, y + i, 0 })
+			table.insert(slots, { x + i, y - 1, 1 })
+		end
+		for i = #slots, 2, -1 do
+			local j = math.random(i)
+			slots[i], slots[j] = slots[j], slots[i]
+		end
+		for _, slot in slots do
+			local toward = slot[3]
+			local rotation = if chance(0.35) then toward elseif chance(0.5) then (toward + 2) % 4 else math.random(0, 3)
+			local feed = if #feeds > 0 and chance(theme.fed) then table.remove(feeds, math.random(#feeds)) else nil
+			if feed then
+				local what = if feed.block == "rtg" then "battery" else feed.block
+				local record = put(what, slot[1], slot[2], toward)
+				if record then
+					record.config = feed.config or record.config
+				else
+					table.insert(feeds, feed)
+				end
+			elseif chance(0.8) then
+				put(pick(theme.around), slot[1], slot[2], rotation)
+			end
+		end
+	end
+
+	-- A little of what it takes, as if it had been given it.
+	local function stock(record: Object)
+		local block = blocks[record.block]
+		if block.hasItems and (block.itemCapacity or 0) > 0 then
+			local class = string.match(block["$extends"] or block["$class"], "([%w_]+)$")
+			local wanted = if class == "StorageBlock"
+					or class == "CoreBlock"
+					or class == "Router" and block.size > 1
+				then ITEMS
+				else {}
+			if
+				class == "GenericCrafter"
+				or class == "ConsumeGenerator"
+				or class == "HeatCrafter"
+				or class == "NuclearReactor"
+			then
+				wanted = filtered(block.itemFilter, ITEMS)
+			end
+			if #wanted > 0 and chance(0.6) then
+				record.items = {}
+				for _ = 1, math.random(3) do
+					record.items[pick(wanted)] = math.random(1, math.max(1, block.itemCapacity // 3))
+				end
+			end
+		end
+		if block.hasLiquids and chance(0.4) then
+			local wanted = filtered(block.liquidFilter, LIQUIDS)
+			if #wanted > 0 then
+				record.liquids = { [pick(wanted)] = math.random(1, 10) / 10 * math.min(block.liquidCapacity, 100) }
+			end
+		end
+	end
+
+	if theme.core and (theme.built or chance(0.9)) then
+		local s = blocks[theme.core].size
+		put(theme.core, size - s - 2, size - s - 2)
+	end
+	if theme.enemies then
+		local core = put("core-shard", size - 5, 2)
+		if core then
+			core.team = "crux"
+		end
+	end
+	local grid = theme.grid
+	local WAYS = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+	if theme.line then
+		-- Lines that wind about, each fed at its start, with something else in the way now and then.
+		for _ = 1, 14 do
+			local x, y, way = math.random(3, size - 4), math.random(3, size - 4), math.random(0, 3)
+			local kind = pick(theme.line)
+			local made = blocks[kind].hasLiquids and "liquid-source" or "item-source"
+			local first = put(made, x - WAYS[way + 1][1], y - WAYS[way + 1][2])
+			if first then
+				first.config = config(made)
+			end
+			local long = math.random(4, 14)
+			for i = 1, long do
+				local last = i == long
+				if last or i > 2 and chance(0.08) then
+					local name = pick(theme.main)
+					if last or blocks[name].size == 1 then
+						local s = blocks[name].size
+						-- a larger one with its middle before the line
+						local bx = if way == 2 then x - s + 1 elseif way == 0 then x else x - (s - 1) // 2
+						local by = if way == 3 then y - s + 1 elseif way == 1 then y else y - (s - 1) // 2
+						local record = put(name, bx, by, way)
+						if record then
+							stock(record)
+							if chance(0.6) then
+								surround(name, bx, by)
+							end
+						end
+					end
+				elseif not put(kind, x, y, way) then
+					break
+				end
+				if blocks[kind].consPower and chance(0.3) then
+					put(if scarce then "battery" else "power-source", x + WAYS[way + 1][2], y + WAYS[way + 1][1])
+				end
+				if chance(0.2) then
+					way = (way + pick({ 1, 3 })) % 4
+				elseif chance(0.05) then
+					kind = pick(theme.line)
+				end
+				x += WAYS[way + 1][1]
+				y += WAYS[way + 1][2]
+			end
+		end
+	elseif theme.payload then
+		-- Payloads made at one end, through three or four things to the other, with room for what those need between.
+		local s = blocks[theme.payload[1]].size
+		local small = s == 3
+		local y = 3
+		while y + s < size - 2 do
+			local fit = pick(theme.fitting :: any)
+			local back = chance(0.4)
+			local at = {}
+			for x = 2, size - s - 2, s do
+				table.insert(at, x)
+			end
+			if back then
+				local other = {}
+				for i = #at, 1, -1 do
+					table.insert(other, at[i])
+				end
+				at = other
+			end
+			local way = if back then 2 else 0
+			local ending = math.random(4, math.max(4, #at))
+			for i, x in at do
+				local record
+				if i == 1 then
+					if fit.makers and chance(0.4) then
+						local name = pick(fit.makers)
+						record = put(name, x, y, way)
+						if record then
+							record.config = config(name)
+							surround(name, x, y)
+						end
+						continue
+					elseif small then
+						-- 5 wide, two tiles of which stand beside the line
+						record = put("payload-source", if back then x - 1 else x - 1, y - 1, way)
+					else
+						record = put("payload-source", x, y, way)
+					end
+					if record then
+						record.config = if fit.blocks then { block = pick(fit.blocks) } else { unit = pick(fit.units) }
+					end
+				elseif i == 2 and small then
+					-- behind the source, whose last tile it would stand on
+					record = put(theme.payload[1], if back then x - 1 else x + 1, y, way)
+				elseif i <= ending then
+					local name = pick(if i == ending then fit.ends else fit.through)
+					record = put(
+						name,
+						if small then (if back then x - 1 else x + 1) else x,
+						y,
+						if chance(0.96) then way else math.random(0, 3)
+					)
+					if record then
+						if name ~= "payload-mass-driver" and name ~= "large-payload-mass-driver" then
+							record.config = config(name)
+						end
+						stock(record)
+						surround(name, if small then (if back then x - 1 else x + 1) else x, y)
+					end
+				end
+			end
+			y += s + 2
+		end
+	elseif theme.assembles then
+		local x, y = math.random(8, 10), math.random(12, 16)
+		local name = pick(words("tank-assembler ship-assembler mech-assembler"))
+		local plan = pick(blocks[name].plans)
+		local advanced = plan ~= blocks[name].plans[1]
+		put(name, x, y, 0)
+		if advanced then
+			put("basic-assembler-module", x, y + 5, 3)
+		end
+		for i, one in plan.requirements do
+			local kind, what = string.match(one.item["$ref"], "^(%w+)/(.+)$")
+			local source = if i == 1 then put("payload-source", x - 5, y, 0) else put("payload-source", x, y - 5, 1)
+			if source then
+				source.config = { [kind :: string] = what }
+			end
+		end
+		surround(name, x, y)
+		if advanced then
+			surround("basic-assembler-module", x, y + 5)
+		end
+	elseif grid then
+		local flow = math.random(0, 3)
+		for y = 2, size - grid - 2, grid do
+			for x = 2, size - grid - 2, grid do
+				local name = pick(theme.main)
+				if chance(0.3) then
+					-- a patch of small ones
+					for dy = 0, grid - 1 do
+						for dx = 0, grid - 1 do
+							local small = pick(theme.around)
+							local record = put(small, x + dx, y + dy)
+							if record and small == "item-source" then
+								record.config = { item = pick(PLAN_ITEMS) }
+							end
+						end
+					end
+				elseif blocks[name].size == grid then
+					local record = put(name, x, y, if chance(0.5) then flow else math.random(0, 3))
+					if record then
+						stock(record)
+					end
+				end
+			end
+		end
+	else
+		local y = 2
+		while y < size - 3 do
+			local x = 2 + math.random(0, 2)
+			local tall = 1
+			while x < size - 3 do
+				local name = pick(theme.main)
+				local s = blocks[name].size
+				local rotation = math.random(0, 3)
+				if free(name, x, y) then
+					ground(name, x, y, rotation)
+					local record: any = put(name, x, y, rotation)
+					stock(record)
+					surround(name, x, y)
+				end
+				tall = math.max(tall, s)
+				x += s + math.random(1, 2)
+			end
+			y += tall + math.random(1, 2)
+		end
+	end
+
+	-- Where the bridges, the nodes and the mass drivers lead.
+	for _, record in list do
+		local linked = LINKED[record.block]
+		if linked == nil then
+			continue
+		end
+		local targets = {}
+		for _, other in list do
+			local dx, dy = other.x - record.x, other.y - record.y
+			local reaches = math.max(math.abs(dx), math.abs(dy)) <= linked.reach
+			if other == record or not reaches then
+				continue
+			elseif linked.straight then
+				if (dx == 0 or dy == 0) and other.block == record.block then
+					table.insert(targets, { dx, dy })
+				end
+			elseif linked.many then
+				if blocks[other.block].hasPower and (record.block ~= "beam-link" or other.block == "beam-link") then
+					table.insert(targets, { dx, dy })
+				end
+			elseif other.block == record.block then
+				table.insert(targets, { dx, dy })
+			end
+		end
+		if #targets > 0 and chance(0.8) then
+			if linked.many then
+				local points = {}
+				for _ = 1, math.random(linked.many) do
+					table.insert(points, pick(targets))
+				end
+				record.config = { points = points }
+			else
+				record.config = { point = pick(targets) }
+			end
+		end
+	end
+
+	local ticks = theme.ticks or 300
+	local scenario: Object = {
+		about = `Made up: {themeName}, seed {seed}.`,
+		map = { width = size, height = size, floor = pick({ "stone", "sand-floor", "basalt", "grass" }), tiles = tiles },
+		rules = { waves = false, canGameOver = false, unitBuildSpeedMultiplier = if theme.ticks then 40 else 8 },
+		seed = seed,
+		blocks = list,
+		ticks = ticks,
+		sample = ticks // 30,
+		metrics = { "builds", "unitList", "bulletList", "fires", "puddles", "plans", "rand" },
+	}
+	if chance(0.2) then
+		scenario.step = math.random(2, 4)
+	end
+	if themeName == "logic" then
+		scenario.rules.allowEditWorldProcessors = true
+	end
+	if theme.sector then
+		scenario.sector = theme.sector
+	end
+	if theme.built then
+		scenario.cores = { { team = "sharded", items = {} } }
+		for _, item in ITEMS do
+			scenario.cores[1].items[item] = if chance(0.8) then math.random(200, 4000) else math.random(0, 40)
+		end
+		scenario.rules.buildSpeedMultiplier = pick({ 1, 3, 10 })
+	end
+	for rule, values in RULES do
+		if chance(0.12) then
+			scenario.rules[rule] = pick(values)
+		end
+	end
+	if chance(0.15) then
+		scenario.rules.teams = { sharded = { [pick({ "cheat", "infiniteResources", "fillItems" })] = true } }
+	end
+
+	-- What happens as they work.
+	local actions: { Object } = {}
+	scenario.actions = actions
+	if #list == 0 then
+		error(`{themeName} {seed} is empty`)
+	end
+	for _, record in list do
+		if string.find(record.block, "processor") then
+			-- linked to what is near, one after the other
+			for _ = 1, 4 do
+				local other = pick(list)
+				if math.abs(other.x - record.x) + math.abs(other.y - record.y) < 12 and other ~= record then
+					table.insert(actions, {
+						tick = math.random(1, 3),
+						["do"] = "config",
+						x = record.x,
+						y = record.y,
+						config = { pos = { other.x, other.y } },
+					})
+				end
+			end
+		end
+	end
+	local gone: { [Object]: boolean } = {}
+	local function act(kind: string, record: Object, more: Object)
+		local action: Object =
+			{ tick = math.random(5, ticks - 5), ["do"] = kind, x = record.x, y = record.y, ifThere = true }
+		for key, v in more do
+			action[key] = v
+		end
+		table.insert(actions, action)
+	end
+	for _ = 1, math.random(5, 25) do
+		local record = pick(list)
+		-- one thing to each: a block that has been replaced has no use for the next
+		if gone[record] then
+			continue
+		end
+		gone[record] = true
+		local block = blocks[record.block]
+		local what = math.random(10)
+		if what == 1 then
+			act("remove", record, {})
+		elseif what == 2 then
+			local again = config(record.block)
+			if again ~= nil and block.configurable then
+				act("config", record, { config = again })
+			end
+		elseif what == 3 and block.rotate then
+			act("rotate", record, { rotation = math.random(0, 3) })
+		elseif what == 4 then
+			act("damage", record, { amount = math.floor(block.health * (0.2 + math.random())) })
+		elseif what == 5 then
+			act("control", record, { what = "enabled", p1 = 0 })
+			if chance(0.7) then
+				act("control", record, { what = "enabled", p1 = 1 })
+			end
+		elseif what == 6 then
+			act(
+				"build",
+				record,
+				{ set = { timeScale = pick({ 0.5, 1.5, 2.5 }), timeScaleDuration = math.random(20, 90) } }
+			)
+		elseif what == 7 then
+			-- another of the same size in its place
+			local same = {}
+			for _, name in join(theme.main, theme.around, theme.line or {}) do
+				if blocks[name].size == block.size then
+					table.insert(same, name)
+				end
+			end
+			local name = if #same > 0 then pick(same) else record.block
+			act("place", record, {
+				block = name,
+				rotation = if blocks[name].rotate then math.random(0, 3) else nil,
+				config = config(name),
+			})
+		elseif what == 8 then
+			act("kill", record, {})
+		elseif what == 9 then
+			act("prop", record, { what = "team", value = { team = pick({ "crux", "derelict", "sharded" }) } })
+		elseif what == 10 then
+			act("prop", record, { what = "health", value = math.floor(block.health * math.random()) })
+		end
+	end
+	-- A save loaded this way is no longer a campaign's.
+	if chance(0.35) and theme.sector == nil then
+		table.insert(actions, { tick = math.random(60, ticks - 60), ["do"] = "reload" })
+	end
+	table.sort(actions, function(a, b)
+		return a.tick < b.tick
+	end)
+
+	local units = {}
+	for _, team in { { theme.units, "sharded" }, { theme.enemies, "crux" } } :: { any } do
+		for _ = 1, if team[1] then math.random(3, 9) else 0 do
+			table.insert(units, {
+				type = pick(team[1]),
+				team = team[2],
+				x = math.random(2, size - 3),
+				y = math.random(2, size - 3),
+				rotation = math.random(0, 3) * 90,
+				ai = if team[2] == "crux" and chance(0.5) then "GroundAI" else nil,
+				health = if chance(0.4) then math.random(10, 90) else nil,
+			})
+		end
+	end
+	for _, unit in units do
+		if theme.built and unit.team == "sharded" then
+			-- over what stands there, or beside it, or away with it
+			unit.plans = {}
+			for _ = 1, math.random(4, 9) do
+				local record = pick(list)
+				if chance(0.3) then
+					table.insert(unit.plans, { x = record.x, y = record.y, breaking = true })
+				else
+					local same = {}
+					for _, name in theme.built do
+						if blocks[name].size == blocks[record.block].size then
+							table.insert(same, name)
+						end
+					end
+					local name = if chance(0.7) and #same > 0 then pick(same) else pick(theme.built)
+					table.insert(unit.plans, {
+						block = name,
+						x = record.x,
+						y = record.y,
+						rotation = if blocks[name].rotate then math.random(0, 3) else nil,
+						config = config(name),
+					})
+				end
+			end
+		end
+	end
+	if #units > 0 then
+		scenario.units = units
+	end
+
+	local probe = {}
+	for _, records in { list, actions } do
+		for _, record in records do
+			if record.block and fields[record.block] and #fields[record.block] > 0 then
+				probe[record.block] = fields[record.block]
+			end
+		end
+	end
+	scenario.probe = probe
+	return scenario
+end
+
+--#endregion
+
+-- A scenario as people write one: a record to a line.
+local function show(v: any): string
+	if type(v) ~= "table" then
+		return if type(v) == "string" then string.format("%q", v):gsub("\\\n", "\\n") else tostring(v)
+	elseif #v > 0 then
+		local parts = {}
+		for i, one in v do
+			parts[i] = show(one)
+		end
+		return "[" .. table.concat(parts, ", ") .. "]"
+	end
+	if next(v) == nil then
+		return "[]"
+	end
+	local keys, parts = {}, {}
+	for key in v do
+		table.insert(keys, key)
+	end
+	table.sort(keys)
+	for i, key in keys do
+		parts[i] = `"{key}": {show(v[key])}`
+	end
+	return "{" .. table.concat(parts, ", ") .. "}"
+end
+
+local ORDER = words("about map sector rules seed blocks cores units actions step ticks sample metrics probe")
+local function write(name: string, scenario: Object)
+	local lines = {}
+	for _, key in ORDER do
+		local v = scenario[key]
+		if v == nil then
+			continue
+		elseif key == "blocks" or key == "cores" or key == "units" or key == "actions" then
+			local records = {}
+			for i, record in v do
+				records[i] = "    " .. show(record)
+			end
+			table.insert(
+				lines,
+				if #records == 0 then `  "{key}": []` else `  "{key}": [\n{table.concat(records, ",\n")}\n  ]`
+			)
+		else
+			table.insert(lines, `  "{key}": {show(v)}`)
+		end
+	end
+	fs.writeFile(`{OUT}/{name}.json`, "{\n" .. table.concat(lines, ",\n") .. "\n}\n")
+end
+
+local themeName, first, count = process.args[1], tonumber(process.args[2]), tonumber(process.args[3])
+if first == nil or count == nil or (themeName ~= "all" and THEMES[themeName] == nil) then
+	print("usage: lune run tools/parity/fuzz <theme|all> <first seed> <how many>")
+	process.exit(2)
+	error("unreachable")
+end
+fs.writeDir(OUT)
+for name in THEMES do
+	if themeName == "all" or name == themeName then
+		for seed = first, first + count - 1 do
+			write(`{name}-{seed}`, make(name, seed))
+		end
+	end
+end

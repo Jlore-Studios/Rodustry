@@ -16,6 +16,7 @@
 //
 // Environment, for finding out why two digests differ:
 // - RODUSTRY_REVERSE=1 runs the scenarios in reverse order, to show that none depends on another.
+// - RODUSTRY_FIELDS=<file> also writes the plain fields of each block's building there: parity/fields.json.
 // - RODUSTRY_TRACE=1 also writes <name>.rand.txt: each number drawn from Mathf.rand, by tick, and the code that drew it.
 package rodustry;
 
@@ -44,6 +45,7 @@ import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
 import mindustry.io.*;
+import mindustry.logic.LAccess;
 import mindustry.net.*;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -157,6 +159,7 @@ public class ParityRun{
             return next != -1 ? next : now();
         };
         launch();
+        if(System.getenv("RODUSTRY_FIELDS") != null) writeFields(Paths.get(System.getenv("RODUSTRY_FIELDS")));
         boolean tracing = "1".equals(System.getenv("RODUSTRY_TRACE"));
         if(tracing) Mathf.rand = new TracedRand();
 
@@ -178,6 +181,26 @@ public class ParityRun{
             java.nio.file.Files.write(outDir.resolve("failures.txt"), failures.toString().getBytes(StandardCharsets.UTF_8));
             throw new RuntimeException(failures.toString());
         }
+    }
+
+    /** The plain fields that each block's building adds to Building's, by block: what a made-up world probes (fuzz.luau). */
+    static void writeFields(Path file) throws Exception{
+        List<String> lines = new ArrayList<>();
+        for(Block block : content.blocks()){
+            if(!block.hasBuilding()) continue;
+            List<String> names = new ArrayList<>();
+            for(Class<?> c = block.newBuilding().getClass(); c != Building.class; c = c.getSuperclass()){
+                for(Field f : c.getDeclaredFields()){
+                    Class<?> t = f.getType();
+                    boolean plain = (t.isPrimitive() && t != char.class) || t.isEnum() || t == String.class || t == Team.class || t == Point2.class || t == Vec2.class ||
+                        t == ItemStack.class || t == int[].class || t == float[].class || t == boolean[].class || t == IntSeq.class ||
+                        t == FloatSeq.class || Content.class.isAssignableFrom(t) || Building.class.isAssignableFrom(t) || Unitc.class.isAssignableFrom(t);
+                    if(plain && !f.isSynthetic() && !Modifier.isStatic(f.getModifiers())) names.add(quote(f.getName()));
+                }
+            }
+            lines.add(quote(block.name) + ": [" + String.join(", ", names) + "]");
+        }
+        java.nio.file.Files.write(file, ("{\n" + String.join(",\n", lines) + "\n}\n").getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -617,6 +640,8 @@ public class ParityRun{
     /** One of a scenario's "actions", before its tick's update. */
     static void act(Jval a) throws Exception{
         String kind = a.getString("do", "");
+        // A made-up world's: what it was for may be gone by now.
+        if(a.getBool("ifThere", false) && tile(a.getInt("x", 0), a.getInt("y", 0)).build == null) return;
         switch(kind){
             case "place" -> {
                 eachPlace(a, (x, y) -> put(a, x, y));
@@ -632,6 +657,18 @@ public class ParityRun{
                 Building b = build(a);
                 b.rotation = a.getInt("rotation", 0);
                 b.updateProximity();
+            }
+            case "control" -> {
+                // As a processor does.
+                LAccess what = LAccess.valueOf(a.getString("what"));
+                float p2 = a.getFloat("p2", 0), p3 = a.getFloat("p3", 0), p4 = a.getFloat("p4", 0);
+                if(a.get("p1").isNumber()) build(a).control(what, a.get("p1").asFloat(), p2, p3, p4);
+                else build(a).control(what, value(a.get("p1")), p2, p3, p4);
+            }
+            case "prop" -> {
+                LAccess what = LAccess.valueOf(a.getString("what"));
+                if(a.get("value").isNumber()) build(a).setProp(what, a.get("value").asFloat());
+                else build(a).setProp(what, value(a.get("value")));
             }
             case "spawn" -> spawnUnit(a);
             case "unit" -> order(placed.get(a.getInt("unit", 0)), a);
