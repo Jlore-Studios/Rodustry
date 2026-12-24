@@ -790,7 +790,8 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	catch(flow, slot, pass - 1)
 	flow.states[slot] = MOVING
 	local len = flow.lens[slot]
-	if len == 0 and flow.ends[slot] < math.huge then
+	-- a boost ends an empty one's rest, and each is an ordinary conveyor while they are checked
+	if if len == 0 then flow.ends[slot] < math.huge else Idle.check ~= nil then
 		quit(flow, slot)
 		return false
 	elseif len == 0 then
@@ -808,9 +809,6 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 		end
 		settle(flow, slot, 0, false)
 		return true
-	elseif Idle.check ~= nil then
-		quit(flow, slot)
-		return false
 	end
 	flow.since[slot] = pass
 	if flow.ends[slot] <= idle.clock then
@@ -1130,7 +1128,7 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 	local flow: Flow = idle.flow
 	if flow == nil then
 		flow = newFlow(idle)
-		idle.flow = flow
+		idle.flow, idle.step = flow, BeltFlow.step
 	end
 	local tail = build.tail
 	if tail and not (tail.flow == flow and BeltFlow.within(tail)) then

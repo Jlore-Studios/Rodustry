@@ -191,7 +191,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			local slot = idle.flows[place]
 			if slot then
 				idle.at = place
-				if Idle.step(idle, slot) then
+				if idle.step(idle, slot :: number) then
 					self.indexField += 1
 					continue
 				end
