@@ -241,16 +241,16 @@ tests["what the server had to say of one world isn't over the next one"] = funct
 
 		-- What the place says to a player (Server's `say`) stays until they press OK, over the next world too.
 		local Dialog = require("../../src/core/arc/scene/ui/Dialog") :: any
-		shown.player.remotes.Events:fire("said", "@ok then")
+		shown.player.remotes.Events:fire("said", "@ok")
 		shown.frame(30)
-		assert.truthy(shown.reads("@okthen"))
+		assert.truthy(shown.reads("@ok"))
 		fire(by[1])
 		shown.frame(60)
 		assert.equal(Vars.state:isGame(), true)
-		assert.truthy(shown.reads("@okthen"))
+		assert.truthy(shown.reads("@ok"))
 		shown.click("OK")
 		shown.frame(60)
-		assert.equal(shown.reads("@okthen"), false)
+		assert.equal(shown.reads("@ok"), false)
 		-- One that is longer than the screen is high still has its button on the screen.
 		shown.player.remotes.Events:fire("said", string.rep("many words ", 900))
 		shown.frame(30)
