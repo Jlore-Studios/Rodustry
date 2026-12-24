@@ -58,46 +58,52 @@ Leave these as they are:
 - Who comes late to Hex PvP gets a free hex, and in the end stands before everyone who fell earlier. It follows from the
   plan's order of the places.
 - Hand mining gives about 360 copper a minute, far more than a row of drills. The speed is upstream's.
-- In some 20 rounds, up to 8 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
-  `Look` found nothing but the faults above: every round ended, the places followed from the hexes, and the next round had
-  everyone who was there. Sixteen players were played for 20 minutes, which take seven
-  here.
+- In some 80 rounds, up to 8 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
+  `Look` found nothing but the faults above: every round that was played to its end ended rightly, the places followed from
+  the hexes, and the next round had everyone who was there. Sixteen players were played for 20 minutes.
 
 ## Hex PvP in numbers
 
-Whole rounds, without lost connections, with `spacing` 44 and 3 rings unless said. "Good" makes daggers and maces, sniper puts
-hails at its own edge, turtle never attacks:
+Rounds without lost connections, as the mode is now. "Good" makes daggers and maces with a better economy, "sniper" puts hails at
+its own edge, "turtle" never attacks:
 
-| Players | Newcomers safe | Ended | How |
+| Players | `seed` | Ended | Left at the end |
 |---|---|---|---|
-| good, sniper | no | 9:49, 22:12, 45:00, 6:18 | three times one was left, once the timer |
-| good, turtle | no | 9:51 | the turtle fell |
-| good, good | no | 19:01 | one had 22 hexes |
-| good, good, `spacing` 60 | no | 20:02 | one had 21 |
-| good, fair | 5 minutes | 9:56 | one had 30 hexes |
-| good, dagger | 5 minutes | 11:41 | |
-| sniper, turtle | 5 minutes | 45:00 | 2 hexes to 1 |
-| good, sniper, turtle, horizon | 5 minutes | 45:00 | 2, 1, 1 and 1 hexes |
-| 16 of all styles | 5 minutes | stopped at 20:00 | 7 were left, and one had 21 hexes |
+| good, sniper | 31 | 6:18 | good, 13 hexes |
+| good, sniper | 21 | 9:49 | good, 28 |
+| good, turtle | 41 | 9:51 | good, 8 |
+| good, fair | 81 | 10:03 | good, 30 |
+| good, good | 42 | 22:01 | one of them, 22 |
+| good, dagger | 82 | 24:02 | dagger, 27 |
+| sniper, turtle | 83 | 45:00, the timer | 2 hexes to 1 |
+| good, sniper, turtle, horizon | 85 | 27:55 | good, 28 |
+| good, dagger, fair, mace | 84 | 36:47 | fair, all 37 |
+| good, dagger, fair, mace, sniper, turtle, horizon, new | 86 | stopped at 20:00 | 7 players, one with 18 |
+| 16 of many styles | 24 | stopped at 20:00 | 7 players, one with 21 |
 
-- **Rounds take 10 to 20 minutes** if somebody attacks with units, and the whole 45 if nobody does.
-- **The first two minutes decide less than one would think.** Of 16 players two led after 5 minutes, and both were out by minute 15. In
-  a round of six the leader of minute 5 had 2 hexes in minute 15, and another had 17.
-- **Who takes free hexes wins.** The first six daggers are there after three to four minutes, and then one hex falls every 15
-  seconds, since nothing defends them. An army grows with each, and no turtle stands against 40 daggers.
+- **How long rounds take**: two players 6 to 24 minutes, four 28 and 37. Only two who make no units ran into the timer.
+- **The first two minutes** decide nothing by themselves now: nobody is out before five minutes, unless they leave. The
+  turtle of `seed=85` was out 6 seconds after them. In six of the rounds one player led after five minutes: four of them won, two lost (`seed=82`, `seed=84`).
+- **Free hexes are what one grows by.** The first six daggers are there after three to four minutes, and from then on a player
+  without a rival near takes a hex every 15 seconds (`seed=21`: 8 hexes after 5 minutes, 19 after 8, 28 after 10), since nothing
+  defends them.
+- A big lead was lost twice: from 24 hexes to none (`seed=82`), and from 21 to 3, and then won again (`seed=85`). Don't read much
+  into it. These bots feed their factory by hand and build in new hexes first, so with many hexes they make no more units.
+  A person would send for them.
 - **The start has enough to build with**: drills on five ores, a press, two smelters, a factory and its power stand after two
-  minutes. Then silicon is the bottleneck: one patch of coal gives 60 to 90 of it a minute.
-- **Hails take the free hexes next door** for 120 copper in 40 seconds, but not those behind them, so snipers end with 2 or 3.
+  minutes. Then coal is short: a press and two smelters want more than the first hex gives, and the smelters stand still with
+  their sand (`seed=41`).
+- **Hails take the free hexes next door** for 120 copper in 40 seconds, but not those behind them: snipers never had more than 2.
 
 ## Tower Defense in numbers
 
 What a wave is, as health with its shields and without armor, in thousands: wave 1 has 0.6, wave 10 5.2, wave 15 7.8, wave 20
 4.5, wave 25 45.8, wave 30 29.6, wave 35 67, wave 40 104, wave 45 143, wave 50 167, wave 60 269. Most kinds come together in
-wave 25, which has almost seven times what wave 24 has. So a defence that is a little too weak falls in 25, 31, 35, 40 or 45.
+wave 25, which has almost seven times what wave 24 has.
 Wave 30 comes after 23 minutes, wave 50 after 38.
 
 What a defence holds that always has ammo and power (`tools/rounds/hold`), as the waves cleared. "A minute" is what it shoots, or
-the power it takes a second, on average.
+the power it takes a second, on average. Measured before `coreSides`, and two of them again with it, with the same waves.
 
 | Turrets | Cost | Switchback | Spiral | Longshore | A minute |
 |---|---|---|---|---|---|
@@ -128,27 +134,31 @@ the power it takes a second, on average.
 - The start has enough to build with: its 1500 copper is 40 duos, which hold 30 waves and more on every map while they have
   graphite. It hasn't enough to shoot with. A map's whole coal gives 209 a minute with pneumatic drills on every tile, which is 104
   graphite, and its whole copper 624 (784 on Longshore).
-- So what limits a team is copper, which it both builds with and shoots. In most rounds the core had less than 60 copper from
-  the third minute to the end, with 2000 lead and 1000 titanium unused.
+- So what limits a team is copper, which it both builds with and shoots. In the twelve rounds of the first three rows below, the
+  core had less than 100 copper in nine of ten minutes from the third on, with 1200 to 4600 lead unused at the end.
 
-Rounds with players (`tools/rounds`), as waves cleared:
+Rounds with players (`tools/rounds`), as waves cleared, as the mode is now:
 
 | Players | Switchback | Spiral | Longshore |
 |---|---|---|---|
-| nobody builds | 5 | | |
-| 1, before the path was changed | 15, 16 | 12 | 16 |
-| 1, with belts and lancers | 18 | 18 | 10 |
-| 4, mixed | 20, 20, 22 | 22 | 18, 20 |
-| 12, mixed | 24 | 24 | 24 |
-| 12 who all feed their duos by belts | | 28 | |
+| 1, good | 16 | 11 | 18 |
+| 1, with a belt of duos, then lancers | 18 | 18 | 10 |
+| 4, or 12, of different styles | 22, or 24 | 24, or 26 | 20, or 24 |
+| 4, good | | 21 | |
+| 4 who feed their duos by belts | | | 18 |
+| 12 who feed their duos by belts | | 28 | |
 
-- Wave 10 is held by everyone who builds, alone and together, on each map.
-- Wave 30 wasn't reached by any of the bots, alone or together. It takes 40 duos that never lack graphite, or 10 lancers with
-  their power, so people who feed their turrets by belts can.
-- Wave 50 takes 30 lancers, 20 salvos or 12 fuses. That is within reach of a team in 38 minutes, hardly of one player.
-- All three rounds of twelve ended with the same wave, 25, on three maps.
-- With one kind of turret only, one player got to 13 with duos, 8 with hails, 12 with ripples and 16 with salvos and duos; four got to 16, 12, 12
-  and 12. (Arcs and lancers alone starved for power: the bots can't build enough of it.)
+Before `coreSides`, and with other seeds: one good player got to 15 and 16, 12, and 16, four to 20, 20 and 12, and twelve to 24,
+18 and 24.
+
+- **Wave 10** is held on each map, alone and together, by whoever builds more than one kind of thing. Not by one player with
+  nothing but hails (8), nor by the bots with nothing but arcs or lancers (5, as if nobody built: they don't get the power).
+- **Wave 30** was held by nobody, alone or together. It comes after 23 minutes, and only the twelve with belts lived to see it.
+  It takes 40 duos that never lack graphite, or 10 lancers with their power.
+- **Wave 50** takes 30 lancers, 20 salvos or 12 fuses that never lack anything. No round came near it.
+- Twelve players hold two to four waves more than four do.
+- With one kind of turret, one player on Switchback got to 12 with duos, 12 with ripples and duos, 16 with salvos and duos; four on
+  Longshore got to 12 with each, and with hails.
 
 ## Changed
 
@@ -168,17 +178,18 @@ The bench's `hex` and `tower` turn both off, so their worlds and hashes are what
 
 Not changed, since they are a matter of taste or rest on the bots alone. For whoever tunes the modes:
 
-- **More copper on Tower Defense's maps** (`TowerMaps`): a radius of 5 and 6 for the two patches rather than 3 and 4. Four players on
-  Spiral then cleared 24 waves, not 21. Copper is what everyone runs out of.
 - **Wave 25** (`TowerConfig.waves`): let `spiroct` begin at 22 and `scepter` at 25, one wave later each, so that not all
-  kinds come at once. In two rounds of twelve that gave one wave more in one, and none in the other.
-- **Waves by the number of players**: twelve players hold two to four waves more than four do, since all share one
-  map's ore. More ore for more players would help more than weaker waves.
+  kinds come at once. Two rounds of twelve with that got one wave further, and no
+  further, so it alone is no cure.
+- **Waves by the number of players**: twelve players share one map's ore and hold two to four waves more than four
+  do. Ore by the number of players would have to be tried with people. Only larger patches of copper did no good: with a
+  radius two tiles larger, the same seeds got from 21 waves to 24, but from 18 to 14, 22 to 18 and 24 to 20, and once stayed at 20.
 - **`placeRate` 120 and `breakRate` 60 in ten seconds**: 60 and 20 make a player wait half a minute for a line of 200 conveyors, and
   20 seconds to take down 60 of their own.
-- **A few turrets in the hexes that nobody holds**: with six daggers a player takes one every 15 seconds, and had 27 hexes eight
-  minutes after the first. It decides a round more than any fight does.
-- **`rings` 2 for up to 12 players**: 19 hexes rather than 37, so that they meet before one of them has all that is free.
+- **A few turrets in the hexes that nobody holds**: with six daggers a player takes one every 15 seconds, and had 28
+  hexes after ten minutes (`seed=21`).
+- **`rings` 2 for up to 12 players**: 19 hexes rather than 37, so that they meet before one of them has all that is free. Not
+  played yet.
 - **A minute to come back** after a lost connection in Hex PvP. The plan has whoever leaves be out at once, so that is the
   owner's to decide.
 
@@ -186,4 +197,5 @@ Not changed, since they are a matter of taste or rest on the bots alone. For who
 
 - The bots never get past wave 28, and most carry their ammo by hand. That a team can hold wave 30 and 50 is known from `hold`
   only.
-- Sixteen players were not played to a round's end.
+- Rounds of 8 and 16 were played for 20 minutes as the mode is now, not to their end. One of 8 with lost connections ended at 21:00.
+- In Hex PvP the bots should send for units before they build in the next hex, and build a new factory when they lose the first.
