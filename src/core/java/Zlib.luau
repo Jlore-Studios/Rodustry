@@ -940,7 +940,10 @@ local function compress(w: Writer, input: buffer, level: number)
 
 	-- Writes the block up to `stop` the cheapest way: stored, under the fixed codes or under its own.
 	local function flushBlock(stop: number, last: number)
-		Threads().rest()
+		-- What is small enough for one block is done at once.
+		if blockStart > 0 then
+			Threads().rest()
+		end
 		local cost: Cost = { opt = 0, static = 0 }
 		buildTree(lTree, cost)
 		buildTree(dTree, cost)
