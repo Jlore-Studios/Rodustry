@@ -54,7 +54,18 @@ A bullet in empty air flew for 1.0 µs, and now for 0.5 (interpreted 2.1 and 1.1
 All are held to the way without them by `tests/core/entities/Flight.spec.luau`, on random worlds, to the bit. Of 25 mutations of their conditions all but one fail it, and that
 one changes nothing: the shield's own consumer asks for `absorbable` again.
 
-The times against main, three runs of each in turn: still being measured.
+Against main (ee0b80ff1), `bench/pair`, interpreted, three runs of each in turn, a container. The hashes are the same. The long ticks are the middle run's, ms:
+
+| | of the time before, three runs | middle | 95 in 100 within | 99 within |
+|---|---|---|---|---|
+| `hex` | 0.930, 0.940, 0.952 | 0.940 | 76.2, now 76.7 | 119.7, now 113.4 |
+| `fight` | 0.938, 0.973, 0.976 | 0.973 | 34.4, now 34.3 | 42.8, now 43.6 |
+| `tower` | 0.921, 0.979, 1.000 | 0.979 | 15.2, now 13.2 | 21.9, now 22.4 |
+| `crowd`, 300 units, 400 turrets, some 500 bullets | 0.908, 0.945, 0.959 | 0.945 | 97.7, now 91.1 | 153.8, now 130.0 |
+| `heavy` | 0.909, 0.939, 0.944 | 0.939 | 40.8, now 37.6 | 44.9, now 43.0 |
+| `tools/bases/pair`, one run | 0.992 | | | |
+
+`tower` is too short a tick for this: its runs are 8 in 100 apart. The longest ticks gain little, since they are not the bullets'.
 
 ## What was looked at, and left
 
