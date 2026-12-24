@@ -8,6 +8,7 @@
 --
 -- The private any flag is updateTile's scratch.
 local Block = require("../../Block")
+local BlockIndexer = require("../../../ai/BlockIndexer")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -18,6 +19,7 @@ local Drawf = require("../../../graphics/Drawf")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
 local Fx = require("../../../content/Fx")
+local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local Lines = require("../../../arc/graphics/g2d/Lines")
 local Lod = require("../../../graphics/Lod")
@@ -32,6 +34,9 @@ local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+
+-- Closer than this to where it goes, the light a projector gives is drawn the same.
+local NEAR = 0.002
 
 local MendProjector = setmetatable({}, Block)
 MendProjector.__index = MendProjector
@@ -161,9 +166,7 @@ function MendBuild.updateTile(self: any)
 
 		block.any = false
 
-		Vars.indexer:eachBlock(self, realRange, function(b: any): boolean
-			return b:damaged() and not b:isHealSuppressed()
-		end, function(other: any)
+		Vars.indexer:eachBlock(self, realRange, BlockIndexer.mendable, function(other: any)
 			local percent = f32(block.healPercent + f32(self.phaseHeat * block.phaseBoost))
 			other:heal(f32(f32(f32(other.maxHealth * percent) / 100) * self.efficiency))
 			other:recentlyHealed();
@@ -175,6 +178,46 @@ function MendBuild.updateTile(self: any)
 			block.mendSound:at(self, f32(1 + Mathf.range(f32(0.1))), block.mendSoundVolume)
 		end
 	end
+end
+
+-- Rests while it charges (Idle.luau), once what it draws by has all but come to where it goes.
+function MendBuild.idleFor(self: any): number
+	local block, efficiency, boost = self.block, self.efficiency, self.optionalEfficiency
+	local heat = if efficiency > 0 then 1 else 0
+	if
+		not self.enabled
+		or self:isHealSuppressed()
+		or math.abs(self.heat - heat) > NEAR
+		or math.abs(self.smoothEfficiency - efficiency) > NEAR
+		or math.abs(self.phaseHeat - boost) > NEAR
+		or self.charge >= block.reload
+	then
+		return 0
+	end
+	local most = Idle.steady(self)
+	local rate = math.max(self.heat, heat) * self.timeScale
+	if rate > 0 then
+		most = math.min(most, (block.reload - self.charge) / rate - 0.5)
+	end
+	if boost > 0 then
+		most = math.min(most, block.useTime / self.timeScale - self.timerField:getTime(block.timerUse) - 0.5)
+	end
+	return most
+end
+
+function MendBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local efficiency, scale = self.efficiency, self.timeScale
+	self.smoothEfficiency = Idle.lerps(idle, self.smoothEfficiency, efficiency, f32(0.08), from, to)
+	self.phaseHeat = Idle.lerps(idle, self.phaseHeat, self.optionalEfficiency, f32(0.1), from, to)
+	local heat, charge, target = self.heat, self.charge, if efficiency > 0 then 1 else 0
+	local deltas, kept = idle.deltas, Idle.KEPT
+	for pass = from + 1, to do
+		if heat ~= target then
+			heat = Idle.lerps(idle, heat, target, f32(0.08), pass - 1, pass)
+		end
+		charge = f32(charge + f32(heat * f32(deltas[pass % kept + 1] * scale)))
+	end
+	self.heat, self.charge = heat, charge
 end
 
 function MendBuild.sense(self: any, sensor: any): any

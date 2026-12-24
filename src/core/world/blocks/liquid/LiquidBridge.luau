@@ -46,6 +46,11 @@ function LiquidBridgeBuild.updateTransport(self: any, other: any)
 	end
 end
 
+-- Its liquid flows, or not, by its neighbors'.
+function LiquidBridgeBuild.idleFor(_self: any): number
+	return 0
+end
+
 function LiquidBridgeBuild.doDump(self: any)
 	self:dumpLiquid(self.liquids:current(), 1)
 end

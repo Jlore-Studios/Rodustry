@@ -23,6 +23,7 @@ local EventType = require("../../../../game/EventType")
 local Events = require("../../../../arc/Events")
 local Image = require("../../../../arc/scene/ui/Image") :: any
 local Items: any = require("../../../../content/Items")
+local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
 local MultiReqImage = require("../../../../ui/MultiReqImage") :: any
 local Num = require("../../../../java/Num")
@@ -258,6 +259,11 @@ function ItemTurretBuild.acceptItem(self: any, _source: any, item: any): boolean
 	local bulletType = self.block.ammoTypes:get(item)
 	return bulletType ~= nil and f32(self.totalAmmo + bulletType.ammoMultiplier) <= self.block.maxAmmo
 end
+-- useAmmo tells of it.
+Idle.accepting(ItemTurretBuild, function(self: any, _source: any, who: any): boolean
+	Idle.follow(self, who)
+	return true
+end)
 
 function ItemTurretBuild.version(_self: any): number
 	return 2

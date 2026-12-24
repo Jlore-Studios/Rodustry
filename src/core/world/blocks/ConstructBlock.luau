@@ -175,6 +175,9 @@ function ConstructBlock.constructFinish(tile: any, block: any, builder: any, rot
 
 	if tile.build ~= nil and tile.build.block == block then
 		tile.build.health = f32(block.health * healthf)
+		if Vars.indexer ~= nil then
+			(Vars.indexer :: any):notifyHurt(tile.build)
+		end
 
 		if config ~= nil then
 			tile.build:configured(builder, config)

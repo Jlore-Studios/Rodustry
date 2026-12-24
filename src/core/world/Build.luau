@@ -151,6 +151,9 @@ function Build.beginBreak(unit: any, team: any, x: number, y: number)
 	build:setDeconstruct(previous)
 	build.prevBuild = prevBuild
 	tile.build.health = f32(tile.build.maxHealth * prevPercent)
+	if vars().indexer ~= nil then
+		vars().indexer:notifyHurt(tile.build)
+	end
 
 	if unit ~= nil and unit:getControllerName() ~= nil then
 		tile.build.lastAccessed = unit:getControllerName()
@@ -202,7 +205,7 @@ function Build.beginPlace(unit: any, result: any, team: any, x: number, y: numbe
 		and state.rules.derelictRepair
 	then
 		tile.build.rotation = rotation
-		tile.build:changeTeam(team)
+		tile.build:changeTeam(team) -- and has it no longer rest (Idle.luau)
 		tile.build.enabled = true
 		if tile.build.power ~= nil then
 			tile.build.power.links:clear()

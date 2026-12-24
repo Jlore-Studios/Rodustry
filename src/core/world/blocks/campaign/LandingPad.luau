@@ -33,6 +33,7 @@ local Fx = require("../../../content/Fx")
 local Graphics = require("../../../arc/Graphics")
 local Icon = require("../../../gen/Icon")
 local Interp = require("../../../arc/math/Interp")
+local Idle = require("../../../entities/Idle")
 local Item = require("../../../type/Item")
 local ItemSelection = require("../ItemSelection")
 local Layer = require("../../../graphics/Layer")
@@ -596,6 +597,7 @@ end
 function LandingPadBuild.acceptItem(_self: LandingPadBuild, _source: any, _item: any): boolean
 	return false
 end
+Idle.accepting(LandingPadBuild, Idle.never)
 
 function LandingPadBuild.config(self: LandingPadBuild): any?
 	return self.configField

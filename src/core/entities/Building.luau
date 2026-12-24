@@ -19,6 +19,7 @@ local TeamComp = require("./comp/TeamComp")
 local HealthComp = require("./comp/HealthComp")
 local TimerComp = require("./comp/TimerComp")
 local BuildingComp = require("./comp/BuildingComp")
+local Idle = require("./Idle")
 local Interval = require("../arc/util/Interval")
 local Seq = require("../arc/struct/Seq")
 
@@ -373,6 +374,7 @@ Building.drawConfigure = BuildingComp.drawConfigure
 Building.drawDisabled = BuildingComp.drawDisabled
 Building.updateTableAlign = BuildingComp.updateTableAlign
 Building.getCursor = BuildingComp.getCursor
+Idle.accepting(Building, Idle.byItems)
 Building.updateFogVisibility = BuildingComp.updateFogVisibility
 Building.display = BuildingComp.display
 Building.displayConsumption = BuildingComp.displayConsumption

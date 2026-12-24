@@ -10,6 +10,7 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -60,6 +61,19 @@ function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolea
 
 	return to ~= nil and to:acceptItem(self, item) and to.team == self.team
 end
+-- It takes what one of those around it does.
+Idle.accepting(OverflowGateBuild, function(self: any, source: any, who: any, depth: number): boolean
+	if depth >= 3 then
+		return false
+	end
+	Idle.follow(self, who)
+	for _, other in self.proximity.items do
+		if other ~= source and not Idle.watchAccept(other, self, who, depth + 1) then
+			return false
+		end
+	end
+	return true
+end)
 
 function OverflowGateBuild.handleItem(self: any, source: any, item: any)
 	local target = self:getTileTarget(item, source, true)

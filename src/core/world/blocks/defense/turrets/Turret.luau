@@ -31,6 +31,7 @@ local Effect: any = require("../../../../entities/Effect")
 local EventType = require("../../../../game/EventType")
 local Events = require("../../../../arc/Events")
 local Fx = require("../../../../content/Fx")
+local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
@@ -823,6 +824,7 @@ function TurretBuild.useAmmo(self: any): any
 
 	local ammoPerShot = self.block.ammoPerShot
 	local entry = self.ammo:peek()
+	Idle.tell(self)
 	entry.amount -= ammoPerShot
 	if entry.amount <= 0 then
 		self.ammo:pop()

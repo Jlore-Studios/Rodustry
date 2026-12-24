@@ -272,12 +272,12 @@ function PayloadLoaderBuild.updateTile(self: PayloadLoaderBuild)
 
 			--charge the battery
 			local cap = held.consPower.capacity
-			build.power.status = f32(build.power.status + f32(f32(availableInput / cap) * self:edelta()))
+			build.power:setStatus(f32(build.power.status + f32(f32(availableInput / cap) * self:edelta())))
 
 			--export if full
 			if build.power.status >= 1 then
 				self.exporting = true
-				build.power.status = Mathf.clamp(build.power.status)
+				build.power:setStatus(Mathf.clamp(build.power.status))
 			end
 		end
 	end

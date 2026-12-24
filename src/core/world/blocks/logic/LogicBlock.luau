@@ -50,6 +50,7 @@ local FloatSeq = require("../../../arc/struct/FloatSeq")
 local Graphics = require("../../../arc/Graphics")
 local Groups: any = require("../../../gen/Groups")
 local Icon: any = require("../../../gen/Icon")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local IntSeq = require("../../../arc/struct/IntSeq")
 local IntSet = require("../../../arc/struct/IntSet")
@@ -201,6 +202,7 @@ function LogicBlock.construct(self: LogicBlock, name: string)
 		if oldSize > entity.links.size then --check whether any were removed
 			--re-enable the target when unlinking
 			if lbuild.block.autoResetEnabled and lbuild.lastDisabler == entity then
+				Idle.changed(lbuild)
 				lbuild.enabled = true
 			end
 		else
@@ -599,6 +601,7 @@ function LogicBuild.removeFromProximity(self: any)
 
 	for _, link in self.executor.links do
 		if not link.enabled and link.lastDisabler == self then
+			Idle.changed(link)
 			link.enabled = true
 		end
 	end

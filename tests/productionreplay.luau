@@ -57,6 +57,7 @@ local Writes = require("../src/core/arc/util/io/Writes")
 local json = require("../tools/json")
 local latest = require("./latest")
 local longhex = require("./longhex")
+local Idle = require("../src/core/entities/Idle")
 local fs = require("@lune/fs")
 
 local f32 = Num.f32
@@ -598,6 +599,7 @@ function ops.remove(op: Op)
 end
 
 function ops.enabled(op: Op)
+	Idle.changed(buildAt(op.x, op.y))
 	buildAt(op.x, op.y).enabled = op.value
 end
 

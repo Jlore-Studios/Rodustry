@@ -172,6 +172,9 @@ function SectorDamage.apply(fraction: number)
 						resultDamage = f32(resultDamage - build.health)
 
 						build.health = f32(build.health - currDamage)
+						if Vars.indexer ~= nil then
+							Vars.indexer:notifyHurt(build)
+						end
 						--don't kill the core!
 						if CoreBlock.instanceOf(other:block()) then
 							build.health = math.max(build.health, 1)
