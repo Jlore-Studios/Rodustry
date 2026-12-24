@@ -99,18 +99,33 @@ turret that heals, one that needs heat, one that a player or a processor control
 
 Unloaders rest while they have nothing to move: they wait for the items of all their neighbors, and for those that refuse.
 
-`tests/core/entities/Zones.spec.luau` has the turrets' world. Take a wake away, and it fails.
+What holds liquids rests while nothing flows: routers, containers, tanks, pumps, extractors, bridge and phase conduits. `Idle.still` says
+that `dumpLiquid` would give nobody anything, `Idle.stays` the same of `moveLiquid`. Each asks whether a neighbor holds less, and whether it would refuse
+(`Idle.acceptingLiquid` says which class's `acceptLiquid` can be waited for). Next to a conduit or a liquid junction none rests: neither can be waited for yet.
+Upstream fills some cores in every tick. An amount that is set to what it was wakes nobody (`ItemModule.set`).
+
+A `PowerGraph` keeps what each consumer needs while it rests, and the status it gave it. `Idle.keep` has a wake forget both.
+
+`tests/core/entities/Zones.spec.luau` has the turrets' world, `IdleLiquids.spec.luau` the waterworks and `PowerGraphRest.spec.luau` the graph. Take a
+wake away, and they fail.
+
+Tried and dropped: asking a building that was woken from a long rest right after its next update, not within 8. 0.6% fewer updates.
 
 ## Done
 
 1. `lane/bases-01-measure`: `tools/bases`, and the baseline. Nothing in the port changes.
 2. `lane/bases-02-rest`: buildings that rest. A tick of the server, of the last 20 of 100: 114 pulses in one run, now 79 to 96 in four.
 3. `lane/bases-03-turrets`: turrets and unloaders rest. The same tick: 68 to 73 pulses in three runs.
+4. `lane/bases-04-liquids`: what holds liquids rests, a power graph keeps what those that rest need, and `dump`, `dumpLiquid` and
+   `updateConsumption` ask what sorts out most first. The same tick: @@.
+
+A base comes to rest slowly, as its liquids level out: 5,400 of its buildings are updated after 150 ticks, 4,800 after 375 and 4,300 after 900, and a
+tick takes 0.68 of what it does after 150.
 
 ## Next
 
-1. More kinds that rest, by what they cost now: what holds or makes liquids (about 45 ms of 130), landing pads, force and overdrive projectors,
-   generators.
-2. `PowerGraph` (12 ms).
+1. Most of what is awake now does something, so each update has to cost less. By kind: unloaders, bridge conduits, extractors, bridge conveyors.
+2. More kinds that rest: landing pads, generators, overdrive projectors, cryofluid mixers. A force projector can't: it takes from the
+   world's random source in each tick (`Mathf.chanceDelta`). Conduits, liquid junctions and overflow gates, as neighbors that can be waited for.
 3. On a client, buildings far outside the view, as `src/view/FarUnits.luau` has it for units.
 4. A base of a player's own, with full conveyors: `lune run bench serpulo`.

@@ -62,9 +62,8 @@ local function play(resting: boolean): ({ string }, number)
 				node:configured(nil, at(5, 16):pos())
 			elseif tick == 600 then
 				at(18, 12).power:setStatus(0.75)
-			elseif tick == 650 then
-				node:configured(nil, at(22, 22):pos())
-			elseif tick == 750 then
+			elseif tick == 650 or tick == 750 then
+				-- linked, and cut again
 				node:configured(nil, at(22, 22):pos())
 			elseif tick == 800 then
 				Vars.state.rules.teams:get(node.team).cheat = true
