@@ -426,8 +426,10 @@ local tests = {
 
 	["levels: what lies higher is drawn further out, so all the room of a frame together is bounded"] = function()
 		-- As many sprites on top of each other under each cover as counts says, and the last ones above them all.
+		local x = 0
 		local function fill(levels: any, counts: { number }): (number, { number })
 			local at = {}
+			levels:within(x - 100, -100, x + 100, 100)
 			levels:clear()
 			for i, count in counts do
 				for _ = 1, count do
@@ -446,7 +448,10 @@ local tests = {
 		local highest, moves, tightMoves = 0, 0, 0
 		local before: { number }, tightBefore: { number } = {}, {}
 		local countsBefore, topBefore = table.clone(counts), 0
+		-- How far the camera goes in a frame.
+		local moving = 9
 		local function step()
+			x += moving
 			local tight, more = 0, 0
 			for i, count in counts do
 				tight += count + if i < #counts then 1 else 0
@@ -485,24 +490,25 @@ local tests = {
 		moves, tightMoves = 0, 0
 		walk(1000, 0, 12)
 		assert.truthy(moves < tightMoves / 4, `{moves} moves for {tightMoves}`)
-		-- A peak that goes: what it had pushed up is down before long, but for the sprites, up to 8 under each cover.
+		-- A peak that goes: what it had pushed up is down before long, once and for good.
 		local calm = { 1, 1, 1, 6, 1, 1, 35, 28 }
 		local function peak(least: number)
 			counts = { 1, 1, 1, 10, 1, 1, 160, 20 }
 			step()
 			counts = table.clone(calm)
+			moving = 0
 			local last = math.huge
-			for frame = 1, 1500 do
+			for frame = 1, 1000 do
 				moves = 0
 				local top, tight = step()
 				assert.equal(tight, 81)
 				assert.truthy(top <= last, "it only comes down")
 				last = top
-				assert.truthy(frame < 250 or top <= tight + least, tostring(top))
-				assert.truthy(frame < 1200 or moves == 0, "and stands in the end")
+				assert.truthy(frame < 361 or top <= tight + least, tostring(top))
+				assert.truthy(frame < 361 or moves == 0, "and stands in the end")
 			end
 		end
-		peak(8 * #counts)
+		peak(40)
 		steady = Levels.new(8, 4, true)
 		topBefore = 0
 		peak(24)
@@ -510,8 +516,11 @@ local tests = {
 
 	["levels: a steady sprite keeps its place while it isn't much too high, and none in a picture above the ceiling"] = function()
 		local levels = Levels.new(8, 4, true)
-		-- One at 100, 0 on so many others.
-		local function on(count: number): number
+		-- One at 100, 0 on so many others, as the camera moves.
+		local x = 0
+		local function on(count: number, stands: boolean?): number
+			x = if stands then x // 9 * 9 + (x + 1) % 2 else x // 9 * 9 + 9
+			levels:within(x - 200, -100, x + 200, 100)
 			levels:clear()
 			for i = 1, count do
 				levels:place(0, 0, 200, 4 + i / 8, 0)
@@ -527,6 +536,17 @@ local tests = {
 		assert.equal(on(11), 12)
 		assert.equal(on(170), 171)
 		assert.equal(on(169), 170)
+		-- Asking costs something, so once the camera stood for long, but for an explosion's shaking, nothing is asked, and all is as low as it can be.
+		assert.equal({ on(20), on(12), on(12) }, { 21, 13, 13 })
+		assert.equal({ on(10), on(5) }, { 13, 13 })
+		for _ = 1, 29 do
+			assert.equal(on(5, true), 13)
+		end
+		on(5, true)
+		on(5, true)
+		assert.equal({ on(5, true), on(3, true), on(5, true) }, { 6, 4, 6 })
+		-- Nor does it start with what was there before that.
+		assert.equal({ on(3), on(1) }, { 4, 4 })
 	end,
 
 	["levels: large sprites and small ones keep their order wherever they touch"] = function()

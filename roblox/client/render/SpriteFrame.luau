@@ -977,7 +977,7 @@ local function show(
 	if slot == nil then
 		slot = newSlot(self, pool)
 		pool.slots[used] = slot
-	elseif slot.look ~= pool.look then
+	elseif pool.turns ~= nil and slot.look ~= pool.look then
 		slot = relook(self, pool, slot)
 		pool.slots[used] = slot
 	end
