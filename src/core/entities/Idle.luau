@@ -11,7 +11,8 @@
 --     Asked after an update. How many ticks may go by in which another update would change nothing but what catchUp
 --     makes up for, as long as what the building watches stays the same, or 0. It calls watch for each module
 --     of items, liquids and power that the update reads, its own (Idle.steady does) and its neighbors'. An update that
---     takes from the random source, or shows an effect, isn't one to pass over.
+--     takes from the random source, or shows an effect, isn't one to pass over. Zones.luau says whether anybody is near, and
+--     wakes the building when somebody comes.
 --   catchUp(self, idle, from, to)
 --     Does what the updates of the passes from + 1 to `to` would have done: timers and counters that go by themselves
 --     (idle.deltas and idle.times have each pass's Time.delta and Time.time). Nothing outside of the building.
@@ -31,6 +32,7 @@
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
+local Zones = require("./Zones")
 
 local f32 = Num.f32
 
@@ -155,6 +157,7 @@ function Idle.wake(build: any)
 end
 
 local wake = Idle.wake
+Zones.wake = wake
 
 -- Lists that nobody uses now.
 local spare: { { any } } = {}
@@ -434,6 +437,9 @@ end
 -- Before a pass over the group: what holds for all in it.
 function Idle.begin(idle: Idle)
 	idle.at = nil
+	builds()
+	-- Whoever this wakes owes nothing of the pass to come.
+	Zones.look(groups)
 	idle.pass += 1
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
@@ -480,9 +486,13 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	end
 end
 
--- Whether any team began to cheat, or stopped, since it was last asked: then consumers go by other rules.
-function Idle.cheating(idle: Idle, active: any): boolean
-	local cheats = ""
+-- Whether any team began to cheat, or stopped, since it was last asked: then consumers go by other rules. So do turrets by
+-- the world's rules for fog and for the cores that are nobody's.
+function Idle.cheating(idle: Idle, active: any, rules: any): boolean
+	local cheats = if rules.fog then "fog " else ""
+	if rules.coreCapture then
+		cheats ..= "capture "
+	end
 	for _, data in active do
 		if data.team:rules().cheat then
 			cheats ..= `{data.team.id} `

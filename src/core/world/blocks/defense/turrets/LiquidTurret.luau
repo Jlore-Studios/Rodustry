@@ -25,6 +25,7 @@ local StatValues = require("../../../meta/StatValues")
 local Turret = require("./Turret")
 local Vars = require("../../../../Vars")
 local World = require("../../../../core/World")
+local Zones = require("../../../../entities/Zones")
 
 local f32 = Num.f32
 
@@ -128,7 +129,7 @@ end
 
 function LiquidTurretBuild.findTarget(self: any)
 	local block = self.block
-	if block.extinguish and self.liquids:current():canExtinguish() then
+	if block.extinguish and self.liquids:current():canExtinguish() and Vars.world.tiles.burning ~= 0 then
 		local Fires = fires()
 		local tx, ty = World.toTile(self.x), World.toTile(self.y)
 		local result: any = nil
@@ -168,6 +169,16 @@ function LiquidTurretBuild.findTarget(self: any)
 	end
 
 	TurretBuild.findTarget(self)
+end
+
+function LiquidTurretBuild.idleFor(self: any): number
+	if self.block.extinguish and self.liquids:current():canExtinguish() then
+		if Vars.world.tiles.burning > 0 then
+			return 0
+		end
+		Zones.unlit(self)
+	end
+	return TurretBuild.idleFor(self)
 end
 
 function LiquidTurretBuild.useAmmo(self: any): any

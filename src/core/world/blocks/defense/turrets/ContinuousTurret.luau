@@ -167,6 +167,10 @@ function ContinuousTurretBuild.updateBullet(self: any, entry: any)
 	end
 end
 
+function ContinuousTurretBuild.reloadRests(self: any): boolean
+	return not self.bullets:any()
+end
+
 function ContinuousTurretBuild.updateReload(_self: any)
 	--continuous turrets don't have a concept of reload, they are always firing when possible
 end
