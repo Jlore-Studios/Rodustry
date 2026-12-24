@@ -126,6 +126,7 @@ stood still since it was last live: a belt with items on it still, in line with 
    | `tools/bases/fight.txt`, 20 frames a second | 130.4, 128.3, 169.6 | 128.1, 128.1, 181.0 (0.983) |
    | | 127.5, 124.8, 169.4 | 122.3, 116.7, 187.8 (0.895) |
    | | 125.6, 125.5, 164.1 | 124.8, 120.6, 177.9 (0.984) |
+   | the same, alone on the machine, 200 frames in place of 60 | 111.5, 105.0, 153.0 | 105.8, 98.4, 155.6 (0.957) |
 
    `tools/bases/fight.txt` is the most crowded place there is on that map, tile 520, 54, with a hundred units that shoot. `Logic.updateEntities` takes 24.9 ms in it: buildings 8.5,
    units 6.6, bullets 7.7 (their update 4.6, `collide` 2.5, `updatePhysics` 0.6), effects 0.7, fires and puddles 0.5, graphs 0.3. The bullets are lane clientunits'.
