@@ -15,6 +15,7 @@ local Num = require("../java/Num")
 local Point2 = require("../arc/math/geom/Point2")
 local Threads = require("../arc/util/Threads")
 local Tile = require("./Tile")
+local Zones = require("../entities/Zones")
 
 local int32 = Num.int32
 
@@ -30,6 +31,8 @@ type Fields = {
 	-- Java's Puddle[] and Fire[], from 1 here.
 	puddles: { any },
 	fires: { any },
+	-- how many fires there are
+	burning: number,
 	-- Java's long[] tmp states, 8 bytes an entry, or nil until first set.
 	tmpFloorState: buffer?,
 	tmpBlockState: buffer?,
@@ -46,6 +49,7 @@ function Tiles.new(width: number, height: number): Tiles
 			array = table.create(size),
 			puddles = table.create(size),
 			fires = table.create(size),
+			burning = 0,
 			tmpFloorState = nil,
 			tmpBlockState = nil,
 		} :: Fields,
@@ -115,7 +119,12 @@ function Tiles.getFire(self: Tiles, pos: number): any
 end
 
 function Tiles.setFire(self: Tiles, pos: number, f: any)
+	local was = self.fires[pos + 1]
 	self.fires[pos + 1] = f
+	self.burning += (if f == nil then 0 else 1) - (if was == nil then 0 else 1)
+	if f ~= nil then
+		Zones.lit()
+	end
 end
 
 function Tiles.each(self: Tiles, cons: (number, number) -> ())

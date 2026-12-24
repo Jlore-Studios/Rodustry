@@ -235,6 +235,7 @@ function ItemTurretBuild.handleItem(self: any, _source: any, item: any)
 	if bulletType == nil then
 		return
 	end
+	Idle.wake(self)
 	-- Java's += of a float to an int casts the sum.
 	self.totalAmmo = Num.toInt(f32(self.totalAmmo + bulletType.ammoMultiplier))
 

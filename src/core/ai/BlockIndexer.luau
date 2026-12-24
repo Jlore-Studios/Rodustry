@@ -22,6 +22,7 @@ local BlockFlag = require("../world/meta/BlockFlag")
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
+local Idle = require("../entities/Idle")
 local IntSeq = require("../arc/struct/IntSeq")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -34,6 +35,7 @@ local Team = require("../game/Team")
 local Threads = require("../arc/util/Threads")
 local UnitSorts = require("../entities/UnitSorts")
 local Vars = require("../Vars")
+local Zones = require("../entities/Zones")
 
 local idiv = Num.idiv
 
@@ -173,6 +175,7 @@ function BlockIndexer.new(): BlockIndexer
 
 		self.damagedTiles = {}
 		self.hurt = {}
+		Zones.cleared()
 		self.floorMap = {}
 		self.activeTeams = Seq.new()
 		self.reaches = {}
@@ -333,6 +336,8 @@ end
 
 -- Whoever takes health from a building tells of it here, or by healthChanged, which does: eachBlock finds mend projectors no others.
 function BlockIndexer.notifyHurt(self: BlockIndexer, build: any)
+	-- a turret's unit has its health
+	Idle.wake(build)
 	if not build:damaged() then
 		return
 	end
@@ -366,8 +371,8 @@ function BlockIndexer.removeIndex(self: BlockIndexer, tile: any)
 
 		data.unitCap -= tile:block().unitCapModifier
 
-		if data.buildingTree ~= nil then
-			data.buildingTree:remove(build)
+		if data.buildingTree ~= nil and data.buildingTree:remove(build) then
+			Zones.built(build, team.id, -1)
 		end
 		local hurt = self.hurt[team.id + 1]
 		if hurt ~= nil then
@@ -670,9 +675,7 @@ end
 
 function BlockIndexer.notifyHealthChanged(self: BlockIndexer, build: any)
 	local damaged = build:damaged()
-	if damaged then
-		self:notifyHurt(build)
-	end
+	self:notifyHurt(build)
 
 	if build.wasDamaged ~= damaged then
 		local tiles = (self.damagedTiles[build.team.id + 1] or Seq.new(false)) :: Seq.Seq
@@ -723,6 +726,7 @@ local function insert(self: BlockIndexer, team: any, tree: any, build: any)
 	end
 	tree:insert(build)
 	self:notifyHurt(build)
+	Zones.built(build, team.id, 1)
 end
 
 function BlockIndexer.allBuildings(self: BlockIndexer, x: number, y: number, range: number, cons: (any) -> ())

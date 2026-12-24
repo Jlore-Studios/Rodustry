@@ -130,7 +130,7 @@ end
 -- update() of a group in which some rest: the same loop, but for those.
 local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) -> boolean)?)
 	local state = vars().state
-	if state ~= nil and Idle.cheating(idle, state.teams:getActive()) then
+	if state ~= nil and Idle.cheating(idle, state.teams:getActive(), state.rules) then
 		Idle.wakeAll()
 	end
 	Idle.begin(idle)

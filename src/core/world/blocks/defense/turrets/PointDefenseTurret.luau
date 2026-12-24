@@ -9,6 +9,7 @@ local Color = require("../../../../arc/graphics/Color")
 local Draw = require("../../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../../graphics/Drawf")
 local Fx = require("../../../../content/Fx")
+local Idle = require("../../../../entities/Idle")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
 local ReloadTurret = require("./ReloadTurret")
@@ -18,6 +19,7 @@ local StatUnit = require("../../../meta/StatUnit")
 local Tmp = require("../../../../arc/util/Tmp")
 local Vars = require("../../../../Vars")
 local Vec2 = require("../../../../arc/math/geom/Vec2")
+local Zones = require("../../../../entities/Zones")
 
 local f32 = Num.f32
 
@@ -141,6 +143,23 @@ function PointDefenseBuild.updateTile(self: any)
 			self.reloadCounter = 0
 		end
 	end
+end
+
+function PointDefenseBuild.idleFor(self: any): number
+	local block = self.block
+	if
+		self.target ~= nil
+		or not self.enabled
+		or (block.coolant ~= nil and self.reloadCounter < block.reload and self.efficiency > 0)
+		or not Zones.quiet(self, Zones.BULLET, block.range)
+	then
+		return 0
+	end
+	return Idle.steady(self)
+end
+
+function PointDefenseBuild.catchUp(self: any, idle: any, from: number, to: number)
+	Idle.timer(idle, self, self.block.timerTarget, self.block.retargetTime, from, to)
 end
 
 function PointDefenseBuild.shouldConsume(self: any): boolean

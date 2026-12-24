@@ -183,6 +183,11 @@ function PayloadTurretBuild.peekAmmo(self: any): any
 	return nil
 end
 
+-- What comes into its payloads doesn't wake it.
+function PayloadTurretBuild.idleFor(_self: any): number
+	return 0
+end
+
 function PayloadTurretBuild.getPayloads(self: any): any
 	return self.payloads
 end
