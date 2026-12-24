@@ -71,6 +71,19 @@ A frame that waits there, or for an answer of the server's, goes on by itself, a
 - What is further off than 48 units was put there, and is there at once. A camera that went further than it sees, too.
 - If the game's frame is done in Roblox's own, all is shown just where the game has it, to the bit.
 
+**On a slow client the parts take turns** (`Glides.hold`). A part that is moved costs Roblox about as much as us, in each frame anew. So while
+frames take longer than 1/54 s on average, half of the entities have their parts moved in one frame and the other half in the next, and
+one that went less than a pixel (`LEAST`) waits until that adds up. The places themselves (`x` and `y`) go on in each frame as before.
+
+- One that goes is put half a step ahead, though never beyond the place that the game has it at. So it is as far ahead of its place in one
+  frame as it is behind in the next, and nothing seems slower or later. Without that it would be a whole step behind.
+- Nothing is ever more than `Glides.MOST`, 2 pixels, from its place. What is so fast that it would be, as most bullets, moves in each frame.
+- So do the player's own unit, what is within 24 world units (`NEAR`) of where they point, and the camera.
+- A new picture has everything in its place, and that frame moves nothing else.
+- A client that has 60 pictures a second is never slow, so nothing changes for it. One that has them only by taking turns stops doing so after 2
+  seconds, finds out, and waits twice as long before it tries again, up to 32.
+- `Glides.MOST = 0` turns it off while the game runs.
+
 A new picture has everything where it is shown now, not where the game drew it (`Glides.adopt`, `DrawList.shift`), so nothing jumps back.
 
 ### Input
@@ -88,8 +101,12 @@ there (`Stage.through`): a click means what was under it. What the event itself 
   in `between` is told the same way and doesn't end the frame.
 - **`Pace.BUDGET` changed while a frame is under way**: that frame is finished, and the next one goes by the new one.
 - **A window without focus**: Roblox runs no or few frames then. One that is longer than 0.13 seconds is given to the game whole.
-- **Light, weather and a background** (`edged` in Stage) are drawn for just the view, so there the camera moves only when the world is drawn.
-  Units still glide. This is what looks least even, and is for a later slice (Next, 5).
+- **Light and weather** are drawn as far as the camera's margin, like all else (`Lights.begin`, `NoiseEffect`, the tint under water), so the
+  camera goes on over them. On a client whose frames are sliced the lights are drawn in each frame of the game's, not in every other, so that
+  the glow around the player's own unit doesn't stay behind. Drops of rain have their places in a box as large as the furthest zoom sees.
+  When zoomed out that far, there are none in the few pixels beyond it that the camera goes over between two frames of the game's.
+- **What lies behind a world** (`edged` in Stage: a texture, a planet, a callback) goes with the camera, or slower than the world. So there the
+  camera still moves only when the world is drawn.
 - **A world of one's own, the editor and the menu** have the places between modules and drawn entities, and none in their updates.
 - **A place's scripts** that call the client's functions can now run between two slices. Between two units or two buildings, all of them
   are whole, but some have this frame's update and some not yet. `docs/API.md` says to hand packets over between two frames. `Core.app:post`
@@ -153,19 +170,48 @@ Three runs of each in turn, against the train that this slice was joined to (`tr
 
 `sh tools/frame/pair.sh` has a clock that stands, so there every frame is whole: it says what the change costs a client without slices.
 
+### Slice 2: fewer parts moved between two pictures
+
+Studio, with the tenth batch in the fight: 41 to 44 frames a second, and 54 with `WorldView.glide` doing nothing. So gliding cost 2.2 to 4.5 ms
+of a frame, 1.3 of them our script and the rest Roblox's.
+
+`VSYNC=0` has the model wait for no picture, as Studio does, and `MOVED=6` counts so many µs for each part moved: with `ROBLOX=11`, gliding costs
+what it did in Studio. `sh tools/before.sh`, then `FPS=real SPEED=1.9 PACE=6 VSYNC=0 ROBLOX=11 MOVED=6` and `tools/frame/even.txt` as above.
+
+Three runs of each in turn against `train/1224-m`:
+
+| | fight, before | now | flying over it, before | now |
+|---|---|---|---|---|
+| frames a second | 48.2, 48.7, 49.0 | 51.2, 51.0, 50.5 | 52.0, 52.0, 52.0 | 52.5, 52.5, 52.5 |
+| parts moved in a frame that glides | 401, 400, 398 | 232, 240, 241 | 260, 256, 250 | 220, 211, 220 |
+| in one with a new picture | 844, 850, 841 | 827, 834, 824 | 411, 384, 396 | 395, 402, 386 |
+| script, ms a frame | 6.7, 6.5, 6.3 | 6.2, 6.1, 6.5 | 6.5, 6.4, 6.4 | 6.4, 6.5, 6.5 |
+| units off an even way, px on average | 0.38, 0.40, 0.38 | 0.86, 0.79, 0.80 | 0.34, 0.43, 0.31 | 0.85, 0.98, 0.91 |
+| 99 in 100 within, px | 1.6, 1.6, 1.7 | 2.7, 2.2, 2.2 | 1.3, 1.4, 1.0 | 2.2, 2.9, 3.2 |
+
+So it saves two fifths of the parts and some 2 frames a second, and what glides is less even for it: a little under a pixel off, twice as much as
+before. Whether that shows is for an eye in Studio.
+
+### Slice 3: the camera over light and weather
+
+In a lit world, or one with weather, the camera waited for the game's frame. `tools/frame/lit.txt` is the fight in the dark, with fog and rain.
+NUMBERS3
+
 ## Other lanes' files
 
 `src/view/DrawList` (`shift`), `SpriteFrame.glide` and `WorldView.glide` (places can be given, and steps too small to see add up), `Screen.frame`,
 `UI.update`, `Renderer.draw`, `FarUnits` and `Turrets` (a place to wait each), and `Threads.slice`, which isn't upstream's.
+
+From slice 3: `Lights.begin`, `LightMap.start` and `SpriteFrame`'s `ambient` (beside), `NoiseEffect`, `EnvRenderers`.
 
 **For whoever changes those:** a place to wait must not be put where a local still holds a building or a unit that may be gone after it, nor
 between two writes that belong together. A long piece without one is what limits the frame, so new work of more than a millisecond needs one.
 
 ## Next
 
-2. **Fewer parts moved between two of the game's frames**: it costs Roblox as much as our script. What lies outside the view needn't glide, and of
-   what does, not every part in each frame.
+2. **Fewer parts moved by a new picture**: 850 in a fight, against 240 in a frame that glides. A mech's legs and body stray from the way the unit
+   goes, so many of them move by less than anybody sees.
 3. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
    and does it all at once would let `SpriteFrame.show` wait inside. The interface has 2 to 4 ms of the same.
 4. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. They should be a part of it.
-5. Worlds with light, weather or a background: draw for a view that is a little larger, so that the camera can glide.
+5. Worlds with something behind them (`edged`): the picture behind would have to glide too, at its own speed.

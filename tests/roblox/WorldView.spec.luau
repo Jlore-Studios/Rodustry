@@ -26,6 +26,7 @@ local Fonts = require("../../src/core/ui/Fonts") :: any
 local gamefonts = require("../gamefonts")
 local Groups = require("../../src/core/gen/Groups") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
+local NoiseEffect = require("../../src/core/entities/effect/NoiseEffect") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
 local Threads = require("../../src/core/arc/util/Threads")
@@ -841,6 +842,150 @@ local tests = {
 			end)
 			renderer.update, Time.delta, DrawList.sees, Core.input = nil, delta, sees, input
 			Threads.setSlice(nil)
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
+	["on a slow client the camera goes on in each frame over a lit world with fog, which covers all that it sees"] = function()
+		with(false, nil, function(shown)
+			local rules = Vars.state.rules
+			rules.lighting, rules.ambientLight = true, Color.valueOf("000000cc")
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local pace = { clock = 0, time = 0, seconds = 0, sliced = true }
+			stage.pace = pace
+			local renderer, delta, input = Vars.renderer, Time.delta, Core.input
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = 0 }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			local noise = Texture.new("noise.png", 128, 128)
+			local fog = { width = 0, height = 0, x = 0 }
+			local ok, why = pcall(function()
+				Time.delta = 1
+				local at = 160
+				renderer.update = function()
+					busyworld.look(at, 200, 4)
+					renderer:draw()
+				end
+				-- What the noise is drawn with: it has to reach as far as the lights do.
+				local draw = renderer.lights.draw
+				renderer.lights.draw = function(self: any)
+					draw(self)
+					local rect = Draw.rect
+					Draw.rect = function(_region: any, x: number, _y: number, width: number, height: number)
+						fog = { x = x, width = width, height = height }
+					end
+					NoiseEffect.drawNoise(noise, Color.white, 1000, 1, 1, 1, 1, 0, 0)
+					Draw.rect = rect
+				end
+				-- As a frame of the game's sees it, and with a backdrop, over which the camera waits.
+				for _, backdrop in { false, true } do
+					rules.customBackgroundCallback = if backdrop then "none" else nil
+					local frames, moved, last = 0, 0, 0
+					for f = 1, 120 do
+						pace.time += 1 / 45
+						if f % 3 == 0 then
+							at += 2
+							pace.clock, pace.seconds = pace.time, 1 / 45
+							stage:game()
+						end
+						if stage.view == nil then
+							continue
+						end
+						stage:between(1 / 45, pace.time)
+						local x = Space.toWorld(camera.CFrame.X, camera.CFrame.Z)
+						if f > 60 then
+							frames += 1
+							moved += if math.abs(x - last) > 0.05 then 1 else 0
+							local _, middle, _, width, height = stage.view.lights:shown()
+							local wide = WIDTH / 4 / 2
+							assert.truthy(middle - width / 2 <= x - wide and middle + width / 2 >= x + wide)
+							assert.truthy(height >= HEIGHT / 4)
+							assert.truthy(
+								fog.x - fog.width / 2 <= x - wide + 0.01 and fog.x + fog.width / 2 >= x + wide - 0.01,
+								`{fog.x} {fog.width} for {x}`
+							)
+						end
+						last = x
+					end
+					assert.near(moved / frames, if backdrop then 1 / 3 else 1, 0.05)
+				end
+			end)
+			rules.customBackgroundCallback = nil
+			Core.input, Time.delta, renderer.update = input, delta, nil
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
+	["on a slow client a unit's parts move in every other frame and stay within two pixels, and on another in each"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local pace = { clock = 0, time = 0, seconds = 0, sliced = true }
+			stage.pace = pace
+			local renderer, delta, input = Vars.renderer, Time.delta, Core.input
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = 0 }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			local unit: any = nil
+			for _, other in Groups.unit do
+				unit = other
+			end
+			local ok, why = pcall(function()
+				Time.delta = 1
+				renderer.update = function()
+					busyworld.look(240, 200, 4)
+					renderer:draw()
+				end
+				for _, case in { { 1 / 60, 1 }, { 0.022, 0.5 } } do
+					local seconds, share = case[1], case[2]
+					unit:set(200, 200)
+					-- Nine frames of the screen's to one of the game's, 80 pixels a second.
+					local moved, frames, most = 0, 0, 0
+					for f = 1, 270 do
+						pace.time += seconds
+						if f % 9 == 0 then
+							unit.x += 20 * seconds * 9
+							pace.clock, pace.seconds = pace.time, seconds
+							stage:game()
+						end
+						if stage.view == nil then
+							continue
+						end
+						local sprites, glides = stage.view.sprites, stage.glides
+						local number: number? = nil
+						for n = 1, sprites.entityCount do
+							number = if sprites.entities[n] == unit then n else number
+						end
+						local before = if number ~= nil then sprites.entityX[number] else 0
+						stage:between(seconds, pace.time)
+						if f > 90 and f % 9 ~= 0 and number ~= nil then
+							local at = sprites.entityX[number]
+							frames += 1
+							moved += if at ~= before then 1 else 0
+							most = math.max(most, math.abs(at - glides.x[number]) * 4)
+						end
+					end
+					assert.truthy(frames > 100, tostring(frames))
+					assert.near(moved / frames, share, 0.1)
+					assert.truthy(most <= (if share == 1 then 1 / 8 else 2 + 1 / 8), tostring(most))
+				end
+			end)
+			Core.input, Time.delta, renderer.update = input, delta, nil
 			if not ok then
 				error(why, 0)
 			end

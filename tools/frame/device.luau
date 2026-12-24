@@ -7,16 +7,15 @@
 --              How fast this machine is just now is timed between the frames, so that two runs can be compared.
 --   SPEED=2    or: twice as fast as this machine, whatever that is
 --   ROBLOX=8   what Roblox takes in ms, with nothing of the game's moving
---
--- With SLOW, each part that is moved costs Roblox MOVED ms on the laptop, and as many times as much as the phone is slower: 1,700 of them
--- took 4.6 ms in Studio (docs/lanes/pace.md). The 8 aren't more on a phone, since most of what that laptop had was Studio's.
+--   MOVED=6    and in µs for each part that is moved. With SLOW it is 2.7 for each time that the phone is slower: 1,700 of them took
+--              4.6 ms on the laptop (docs/lanes/pace.md). The 8 aren't more on a phone, since most of what that laptop had was Studio's.
 local process = require("@lune/process") :: any
 
 local meter = require("./meter")
 
 local device = {}
 
-local MOVED = 0.0027
+local MOVED = 2.7
 -- What meter's yardstick takes on the laptop, in seconds: the fight's script has Studio's length so.
 local YARD = 0.00055
 
@@ -62,16 +61,9 @@ for _ = 1, LOOKED do
 	device.look()
 end
 
-local base = (tonumber(process.env.ROBLOX) or 8) / 1000
-local counted = 0
-
--- What Roblox takes of the frame that was just run, in seconds.
-function device.roblox(): number
-	local moved = if meter.told ~= nil then meter.told["parts moved"] or 0 else 0
-	local more = if moved >= counted then moved - counted else moved
-	counted = moved
-	return base + more * MOVED / 1000 * (slow or 0)
-end
+-- What Roblox takes of each frame, and for each part that was moved in it, in seconds.
+device.ROBLOX = (tonumber(process.env.ROBLOX) or 8) / 1000
+device.MOVED = (tonumber(process.env.MOVED) or MOVED * (slow or 0)) / 1e6
 
 -- When each of the game's frames began, and by when the world and all that it changed was shown, by the player's clock.
 local begins: { number }, ends: { number } = {}, {}

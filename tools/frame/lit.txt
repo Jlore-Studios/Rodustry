@@ -1,0 +1,12 @@
+-- For tools/play as even.txt, in the dark, with lights, and with fog and rain. docs/lanes/pace.md says what it printed.
+server([[
+local rules = Vars.state.rules
+rules.lighting = true
+rules.ambientLight = module("arc/graphics/Color").valueOf("01010c99")
+for _, name in { "fog", "rain" } do
+	local entry = module("type/Weather").WeatherEntry.new(Vars.content:weather(name))
+	entry.always = true
+	rules.weather:add(entry)
+end
+]])
+include("tools/frame/even.txt")

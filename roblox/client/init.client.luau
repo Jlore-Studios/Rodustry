@@ -227,6 +227,9 @@ stage.pace = app.pace
 app.between = function(seconds: number, at: number)
 	stage:between(seconds, at)
 end
+stage.points = function(): (number, number)
+	return app.input:mouseX(), app.input:mouseY()
+end
 app.input.sees = function(): any
 	return stage:sees()
 end

@@ -35,7 +35,6 @@ local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: 
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
-local Groups = require(rodustry:WaitForChild("core"):WaitForChild("gen"):WaitForChild("Groups")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(rodustry:WaitForChild("core"):WaitForChild("Vars")) :: any
@@ -82,6 +81,8 @@ export type Stage = typeof(setmetatable(
 		pace: { clock: number, time: number, seconds: number, sliced: boolean, forget: ((self: any) -> ())? }?,
 		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
 		glides: any,
+		-- The host's: where the player points, in pixels from the bottom left. What is there is always shown just where it is.
+		points: (() -> (number, number))?,
 		shakeX: number,
 		shakeY: number,
 		-- The player's unit, and where it and the player are shown. They aren't late.
@@ -129,6 +130,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		width = 0,
 		last = { renderer = nil, world = nil, x = 0, y = 0, width = 0, height = 0, margin = 0 } :: Drawn,
 		pace = nil,
+		points = nil,
 		shakeX = 0,
 		shakeY = 0,
 		unit = nil,
@@ -181,15 +183,11 @@ function Stage.recover(self: Stage)
 	clean(self.list)
 end
 
--- Whether what the renderer draws goes by the view's edge, which a margin (Camera.margin) doesn't reach.
-local function edged(renderer: any): boolean
+-- Whether there is something behind the world that goes with the camera, or slower than the world does. It is right only where
+-- it was drawn.
+local function edged(): boolean
 	local rules = Vars.state.rules
-	return (rules.lighting and renderer.drawLight)
-		or rules.backgroundTexture ~= nil
-		or rules.planetBackground ~= nil
-		or rules.customBackgroundCallback ~= nil
-		or rules.weather.size > 0
-		or Groups.weather:size() > 0
+	return rules.backgroundTexture ~= nil or rules.planetBackground ~= nil or rules.customBackgroundCallback ~= nil
 end
 
 -- Whether this frame can go without drawing the world: the last one drew it, or a dialog is over it (Behind), and the camera, which
@@ -230,7 +228,7 @@ local function draw(self: Stage, renderer: any)
 		-- The camera goes on for longer until the world is drawn again: for two of the game's frames, and as long as they take.
 		far = math.min(far * 1.5, camera.height / 4)
 	end
-	last.margin = if far > camera.height / 4 or edged(renderer) then 0 else far
+	last.margin = if far > camera.height / 4 or edged() then 0 else far
 	local forget = if self.pace ~= nil then self.pace.forget else nil
 	if last.world ~= Vars.world.tiles and forget ~= nil then
 		forget(self.pace)
@@ -265,6 +263,11 @@ local function aim(self: Stage)
 		now = at
 	end
 	local x, y = camera.position.x, camera.position.y
+	if self.points ~= nil then
+		local pointX, pointY = self.points()
+		self.glides.pointX = x + (pointX / Core.graphics:getWidth() - 0.5) * camera.width
+		self.glides.pointY = y + (pointY / Core.graphics:getHeight() - 0.5) * camera.height
+	end
 	local moveX, moveY = x - self.eyeX, y - self.eyeY
 	self.eyeX, self.eyeY = x, y
 
@@ -318,7 +321,8 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	local x, y, height = eye.x, eye.y, eye.height
 	if self.shown ~= at then
 		glides:advance(at, seconds)
-		view:glide(glides.x, glides.y)
+		glides:hold(seconds, glides.eye.height / Core.graphics:getHeight())
+		view:glide(glides.hereX, glides.hereY)
 	end
 	if self.bound then
 		glides:put(x, y, height, at)
@@ -444,8 +448,9 @@ function Stage.game(self: Stage)
 			glides:advance(now, seconds)
 			glides:adopt(list, now)
 			self.shown = now
+			view.slow = self.pace ~= nil and self.pace.sliced
 			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
-			self.bound = self.pace ~= nil and edged(renderer)
+			self.bound = self.pace ~= nil and edged()
 			if seen ~= nil and self.bound then
 				glides:put(camera.position.x, camera.position.y, camera.height, now)
 				self.rig:look(seen.x, seen.y, seen.height)
