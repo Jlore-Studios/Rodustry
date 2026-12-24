@@ -84,15 +84,15 @@ local LONG = "What a server says can be long, and then it takes several lines, o
 
 -- The console, which a setting gives a player: the button that a phone then has, or a key.
 local function console(): Screen
-	local function set(it: screens.Screens, shown: boolean)
+	local function set(it: screens.Screens, wanted: boolean)
 		if Vars.mobile then
 			Vars.ui.consolefrag:toggleMobile()
 		else
 			it.key("F8")
 		end
 		it.settle()
-		if Vars.ui.consolefrag:shown() ~= shown then
-			error(`shown: {not shown}`)
+		if Vars.ui.consolefrag:shown() ~= wanted then
+			error(`shown: {not wanted}`)
 		end
 	end
 	return {

@@ -153,7 +153,7 @@ function SaveVersion.write(self: SaveVersion, stream: any, options: any)
 		self:writeContentHeader(out)
 	end)
 	self:writeRegion("map", stream, function(out: any)
-		self:writeMap(out)
+		self:writeMap(out, options.rests)
 	end)
 	self:writeRegion("entities", stream, function(out: any)
 		self:writeEntities(out)
@@ -383,7 +383,11 @@ function MapOutput.write(self: any, b: buffer, off: number, len: number)
 	buffer.copy(self.out, at, b, off, len)
 end
 
-function SaveVersion.writeMap(self: SaveVersion, stream: any)
+-- A host may rest after each so many of a map's runs of tiles or its buildings.
+local RUNS = 32
+
+-- rests: whether a host may rest meanwhile (SaveOptions).
+function SaveVersion.writeMap(self: SaveVersion, stream: any, rests: boolean?)
 	local world = Vars.world
 	local width, height = world:width(), world:height()
 	-- Java's geti(i) is array[i + 1]. Both loops look at each tile, so they read the ids where tile:floorID() does.
@@ -399,8 +403,12 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	local out = output.out
 
 	-- floor + overlay
-	local i = 0
+	local i, runs = 0, 0
 	while i < len do
+		if rests and runs % RUNS == 0 then
+			Threads.rest()
+		end
+		runs += 1
 		local tile = array[i + 1]
 		local floor, overlay = tile.floorField, tile.overlayField
 		local floorID, overlayID = floor.id, overlay.id
@@ -435,8 +443,12 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	end
 
 	-- blocks
-	i = 0
+	i, runs = 0, 0
 	while i < len do
+		if rests and runs % RUNS == 0 then
+			Threads.rest()
+		end
+		runs += 1
 		local tile = array[i + 1]
 		local block = tile.blockField
 		local blockID = block.id
@@ -493,9 +505,6 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	end
 	output:flush()
 end
-
--- A host may rest after each so many of a map's runs of tiles or its buildings.
-local RUNS = 32
 
 -- The floors, which every version writes alike: a floor, an overlay and how many tiles after it have the same. Creates
 -- the tiles. Upstream has this loop in each readMap.

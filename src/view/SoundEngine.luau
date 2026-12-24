@@ -12,11 +12,14 @@
 --
 -- A voice's end is by this engine's clock and the sound's length, so all but the speakers is the same on any host.
 --
--- What Arc's own version of SoLoud decides, by the words of AudioSource.java, whose native code isn't in the Java:
---   - A sound's group has at most maxConcurrent voices of it. One more takes the place of the oldest whose priority isn't
---     above its own and which has played for minConcurrentInterrupt seconds. If there is none, it doesn't play.
+-- What Arc's own version of SoLoud decides, as its library does when it is run (docs/lanes/sounds.md). Its code isn't in the
+-- Java:
+--   - A sound's group has at most maxConcurrent voices of it. One more takes the place of the oldest that has played for
+--     minConcurrentInterrupt seconds, both by the sound that comes, and whatever the priorities. If there is none, it doesn't
+--     play.
 --   - When all voices are taken, one more takes the oldest of the lowest priority, if that isn't above its own. A protected
 --     one (music) is never taken.
+-- A voice whose sound is still on its way to the host hasn't begun.
 -- A filter is known by its kind and parameters, and the speakers make of it what they can.
 local Soloud = require("../core/arc/audio/Soloud")
 
@@ -27,6 +30,9 @@ SoundEngine.__index = SoundEngine
 SoundEngine.MOST_VOICES = 48
 -- How long after its end a voice waits for speakers that are still at it, in seconds: the sound came late.
 local LATE = 3
+-- How long one waits for a sound that is still on its way, in seconds: a shot that comes later is of no use, and a protected
+-- voice (music) has more to say. A loop waits as long as it takes.
+local WAIT, LONG_WAIT = 3, 60
 
 -- A filter as the speakers get it. wet, from 0 to 1, is how much of it is heard.
 export type Filter = { kind: string, params: { number } }
@@ -51,6 +57,8 @@ export type Speakers = {
 	setLoop: (self: any, channel: Channel, loop: boolean) -> (),
 	setPaused: (self: any, channel: Channel, paused: boolean) -> (),
 	seek: (self: any, channel: Channel, seconds: number) -> (),
+	-- Whether a channel's sound has arrived. It begins by itself once it has.
+	ready: (self: any, channel: Channel) -> boolean,
 	-- Whether a channel that plays once is still heard.
 	sounding: (self: any, channel: Channel) -> boolean,
 	-- The channel is free from here on.
@@ -89,6 +97,8 @@ type Voice = {
 	-- Seconds since it began, while not paused, and where in the sound it is.
 	age: number,
 	position: number,
+	-- Whether its sound had arrived when it was last asked.
+	begun: boolean,
 	-- A bus's filters: how much of each is heard, and the fade it is in.
 	wet: { [number]: number },
 	fades: { [number]: { from: number, to: number, seconds: number, passed: number } },
@@ -203,8 +213,18 @@ local function showFilter(self: SoundEngine, bus: Voice, index: number)
 	)
 end
 
--- The oldest voice that may go for one of this priority, of those with the lowest. group is nil for any.
-local function oldest(self: SoundEngine, priority: number, group: number?, interrupt: number): Voice?
+-- The oldest voice of a group that has played for so many seconds.
+local function oldestOf(self: SoundEngine, group: number, interrupt: number): Voice?
+	for _, voice in self.voices do
+		if voice.source.group == group and not voice.protected and voice.age >= interrupt then
+			return voice
+		end
+	end
+	return nil
+end
+
+-- The oldest voice that may go for one of this priority, of those with the lowest.
+local function leastOf(self: SoundEngine, priority: number): Voice?
 	local found: Voice? = nil
 	for _, voice in self.voices do
 		local source = voice.source
@@ -212,9 +232,7 @@ local function oldest(self: SoundEngine, priority: number, group: number?, inter
 			not source.bus
 			and not voice.protected
 			and source.priority <= priority
-			and (group == nil or source.group == group)
-			and voice.age >= interrupt
-			and (found == nil or (group == nil and source.priority < found.source.priority))
+			and (found == nil or source.priority < found.source.priority)
 		then
 			found = voice
 		end
@@ -250,13 +268,13 @@ local function play(
 			group += if voice.source.group == source.group then 1 else 0
 		end
 		if source.most > 0 and group >= source.most then
-			local gone = oldest(self, source.priority, source.group, source.interrupt)
+			local gone = oldestOf(self, source.group, source.interrupt)
 			if gone == nil then
 				return 0
 			end
 			end_(self, gone)
 		elseif count >= SoundEngine.MOST_VOICES then
-			local gone = oldest(self, source.priority, nil, 0)
+			local gone = leastOf(self, source.priority)
 			if gone == nil then
 				return 0
 			end
@@ -277,6 +295,7 @@ local function play(
 		protected = false,
 		age = 0,
 		position = 0,
+		begun = source.bus,
 		wet = {},
 		fades = {},
 	}
@@ -336,6 +355,15 @@ function SoundEngine.update(self: SoundEngine, seconds: number)
 				showFilter(self, voice, index)
 			end
 			continue
+		end
+		if not voice.begun then
+			voice.begun = self.speakers:ready(voice.channel)
+			if not voice.begun then
+				if not voice.loop and voice.age >= (if voice.protected then LONG_WAIT else WAIT) then
+					end_(self, voice)
+				end
+				continue
+			end
 		end
 		local length = voice.source.length
 		voice.position += seconds * voice.pitch

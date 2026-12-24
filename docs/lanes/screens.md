@@ -34,8 +34,9 @@ Every screen a player can reach, on a desktop and on a phone: does it open, fit,
   scrolls. Upstream lets it shrink to nothing, but there it has Roblox's 58 points more. A hint begins below the box of
   the wave for the same reason.
 
-- A phone's prompt (`host/TextPrompt`): the field and its buttons are at the top, where the keyboard isn't. A text of more
-  than two lines is under them, and the keyboard then waits for a touch on the field. The field isn't wrapped: Roblox
+- A phone's prompt (`host/TextPrompt`): the field and its buttons are at the top, where the keyboard isn't. A message of
+  more than two lines is under them and scrolls, and the keyboard then waits for a touch on the field (one of two lines
+  is above, without its title: lane touch's). The field isn't wrapped: Roblox
   moves a text along with the cursor only then, and doesn't draw wrapped lines that have no room.
 
 ## Looked at and right

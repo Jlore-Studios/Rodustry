@@ -25,6 +25,7 @@ local task = require("@lune/task")
 
 local Terms = require("@self/Terms")
 local lib = require("@self/lib")
+local Made = require("@self/made/Sounds")
 
 local KNOWN, MODULE, OUT = "build/sounds.json", "build/RodustrySounds.luau", "build/sounds/pack"
 local CONVERTED = "build/sounds/converted.wav"
@@ -73,6 +74,10 @@ local host = {
 	end,
 	save = function(known)
 		fs.writeFile(KNOWN, serde.encode("json", known, true))
+	end,
+	loops = function(name)
+		local made = Made.byName[name]
+		return made ~= nil and made.loop
 	end,
 	convert = function(path)
 		local arguments = { "-nostdin", "-v", "error", "-y", "-i", path, "-map_metadata", "-1", "-bitexact" }

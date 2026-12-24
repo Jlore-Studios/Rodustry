@@ -20,6 +20,7 @@ export type TextPrompt = typeof(setmetatable(
 	TextPrompt
 ))
 
+-- As wide as the screen, but no wider than this.
 local WIDTH = 600
 local LINE = 40
 local LABEL = 24
@@ -64,11 +65,21 @@ local function allowed(input: any, text: string): string
 	return if over ~= nil then string.sub(text, 1, over - 1) else text
 end
 
+-- A place whose x is below zero is that far from the right, and so is a width.
 local function place(object: GuiObject, parent: Instance, x: number, y: number, width: number, height: number)
-	object.Position = UDim2.fromOffset(x, y)
-	object.Size = UDim2.fromOffset(width, height)
+	object.Position = UDim2.new(if x < 0 then 1 else 0, x, 0, y)
+	object.Size = UDim2.new(if width <= 0 then 1 else 0, width, 0, height)
 	object.BorderSizePixel = 0
 	object.Parent = parent
+end
+
+-- How high a label is for all the lines of its text: Roblox leaves out those that it has no room for.
+local function heightOf(text: string?, width: number): number
+	if text == nil or text == "" then
+		return 0
+	end
+	local lines = TextService:GetTextSize(text, TEXT, FONT, Vector2.new(width, 1e5)).Y
+	return math.ceil(lines / TEXT) * LABEL
 end
 
 local function write(object: any, text: string)
@@ -91,37 +102,35 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 
 	local panel = Instance.new("Frame")
 	panel.BackgroundColor3 = BACK
-	-- Of a text that is wrapped, Roblox leaves out the lines that its label has no room for.
-	local wide = WIDTH - 2 * PAD
-	local texts: { { text: string, height: number } } = {}
-	local tall = 0
-	for _, text in { input.title, input.message } do
-		if text ~= nil and text ~= "" then
-			local lines = TextService:GetTextSize(text, TEXT, FONT, Vector2.new(wide, 1e5)).Y
-			local height = math.max(LABEL, math.ceil(lines) + LABEL - TEXT)
-			table.insert(texts, { text = text, height = height })
-			tall += height
+	local insets = Core.graphics:getSafeInsets()
+	local wide = math.min(WIDTH, Core.graphics:getWidth() - insets[1] - insets[2]) - 2 * PAD
+	local title, message = heightOf(input.title, wide), heightOf(input.message, wide)
+	-- What the keyboard leaves no room for above the field is under it, and scrolls.
+	local long = math.max(title, message) > 2 * LABEL
+	if not long and message > 0 and title + message > 2 * LABEL then
+		-- There is no room for both.
+		title = 0
+	end
+	local function tell(parent: Instance, x: number, y: number, width: number)
+		for _, one in { { input.title, title }, { input.message, message } } :: { { any } } do
+			if one[2] > 0 then
+				local label = Instance.new("TextLabel")
+				label.BackgroundTransparency = 1
+				label.TextWrapped = true
+				write(label, one[1])
+				place(label, parent, x, y, width, one[2])
+				y += one[2]
+			end
 		end
 	end
-	local function tell(parent: Instance, x: number, y: number)
-		for _, one in texts do
-			local label = Instance.new("TextLabel")
-			label.BackgroundTransparency = 1
-			label.TextWrapped = true
-			write(label, one.text)
-			place(label, parent, x, y, wide, one.height)
-			y += one.height
-		end
-	end
-	local long = tall > 2 * LABEL
 	local y = PAD
 	if not long then
-		tell(panel, PAD, y)
-		y += tall
+		tell(panel, PAD, y, -2 * PAD)
+		y += title + message
 	end
 
 	-- The field and its answers are side by side.
-	local field = WIDTH - 2 * (BUTTON + PAD) - 2 * PAD
+	local answers = 2 * (BUTTON + PAD)
 	local box = Instance.new("TextBox")
 	box.BackgroundColor3 = FIELD
 	box.ClearTextOnFocus = false
@@ -132,26 +141,30 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	write(box, input.text)
 	local height = if input.multiline then 2 * LINE else LINE
-	place(box, panel, PAD, y, field, height)
+	place(box, panel, PAD, y, -answers - 2 * PAD, height)
 
 	local cancel, ok = Instance.new("TextButton"), Instance.new("TextButton")
 	cancel.BackgroundColor3, ok.BackgroundColor3 = FIELD, FIELD
 	write(cancel, Core.bundle:get("cancel"))
 	write(ok, Core.bundle:get("ok"))
-	place(cancel, panel, field + 2 * PAD, y, BUTTON, LINE)
-	place(ok, panel, field + 3 * PAD + BUTTON, y, BUTTON, LINE)
+	place(cancel, panel, -answers, y, BUTTON, LINE)
+	place(ok, panel, -BUTTON - PAD, y, BUTTON, LINE)
 	y += height + PAD
 	if long then
 		local pane = Instance.new("ScrollingFrame")
 		pane.BackgroundTransparency = 1
 		pane.ScrollBarThickness = PAD
+		local tall = title + message
 		pane.CanvasSize = UDim2.fromOffset(wide, tall)
-		place(pane, panel, PAD, y, wide + PAD, math.min(tall, TALL))
-		tell(pane, 0, 0)
+		place(pane, panel, PAD, y, -PAD, math.min(tall, TALL))
+		tell(pane, 0, 0, wide)
 		y += math.min(tall, TALL) + PAD
 	end
 
-	place(panel, gui, 0, 0, WIDTH, y)
+	place(panel, gui, 0, 0, 0, y)
+	local widest = Instance.new("UISizeConstraint")
+	widest.MaxSize = Vector2.new(WIDTH, math.huge)
+	widest.Parent = panel
 	panel.AnchorPoint = Vector2.new(0.5, 0)
 	panel.Position = UDim2.fromScale(0.5, 0)
 

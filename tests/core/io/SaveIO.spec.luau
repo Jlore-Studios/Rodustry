@@ -120,6 +120,26 @@ return savefiles.inGame({
 		end)
 		finish()
 	end,
+	["a host may rest as the tiles of the editor's map are written, and not as those of a game are"] = function()
+		Vars.saveDirectory = Fi.new("data"):child("saves")
+		Vars.saveDirectory:mkdirs()
+		savefiles.scene(3)
+		local file = Vars.saveDirectory:child("rests.msav")
+		local ver = SaveIO.getVersion()
+		local write = ver.writeMap
+		local rests = {}
+		ver.writeMap = function(self: any, stream: any, may: boolean?)
+			table.insert(rests, may == true)
+			write(self, stream, may)
+		end
+		local ok, err = pcall(function()
+			SaveIO.save(file)
+			MapIO.writeMap(file, Map.new(StringMap.of("name", "The scene")))
+		end)
+		ver.writeMap = nil
+		assert.truthy(ok, tostring(err))
+		assert.equal(rests, { false, true })
+	end,
 	["a map without the core that its rules need tells the player whose"] = function()
 		Vars.saveDirectory = Fi.new("data"):child("saves")
 		Vars.saveDirectory:mkdirs()

@@ -119,10 +119,11 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rotate = allow("x y rotation"),
 	control = allow("x y what p1 p2 p3 p4"),
 	prop = allow("x y what value"),
+	tap = allow("x y on"),
 	aim = allow("player x y shoot"),
 	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
-	unit = allow("unit " .. ORDERS),
+	unit = allow("unit snap " .. ORDERS),
 	player = allow("player team unit boosting plans leave hold"),
 	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
@@ -378,6 +379,14 @@ local VALUES: { [string]: (any) -> any } = {
 		end
 		return bytes
 	end,
+	-- A number for each item: SectorInfo's importRateCache.
+	rates = function(v)
+		local rates = table.create(Vars.content:items().size, 0)
+		for name, rate in v do
+			rates[Vars.content:item(name).id + 1] = Num.f32(number(rate))
+		end
+		return rates
+	end,
 	points = function(v)
 		local points = {}
 		for _, p in v do
@@ -412,7 +421,7 @@ local function setFields(target: any, what: string, values: Object?, skip: strin
 			continue
 		end
 		-- The port's name for a field that shares its own with a method, or that hides its parent's.
-		if target[key .. "Field"] ~= nil then
+		if target[key .. "Field"] ~= nil or type(target[key]) == "function" then
 			key ..= "Field"
 		end
 		-- An object's field may be null, which Luau can't tell from one the port lacks. A plain one never is.
@@ -474,6 +483,18 @@ local function setRules(rules: any, values: Object?)
 			rules.loadout = Seq.new()
 			for name, amount in v do
 				rules.loadout:add(ItemStack.new(item(name), amount))
+			end
+		elseif key == "bannedBlocks" then
+			for _, name in v do
+				rules.bannedBlocks:add(blockOf(name))
+			end
+		elseif key == "bannedUnits" then
+			for _, name in v do
+				rules.bannedUnits:add(named(ContentType.unit, "unit type", name))
+			end
+		elseif key == "blockLimits" then
+			for name, limit in v do
+				rules.blockLimits:put(blockOf(name), limit)
 			end
 		else
 			setFields(rules, "rule", { [key] = v })
@@ -674,6 +695,10 @@ local function order(unit: any, u: Object)
 		end
 	end
 	setFields(unit, "unit field", u.set)
+	-- Where a player's unit is told to be, it goes back from, unless that is the last its client said.
+	if u.snap then
+		unit:snapInterpolation()
+	end
 end
 
 local function spawnUnit(u: Object)
@@ -858,6 +883,17 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		end
 	end,
 	-- One who has joined, without a connection: the core gives them their unit.
+	-- With what stands there chosen, a player taps another building, or the one itself.
+	tap = function(a)
+		if a.on == nil then
+			buildAt(a):tapped()
+			return
+		end
+		local on = value(a.on)
+		if on ~= nil then
+			buildAt(a):onConfigureBuildTapped(on)
+		end
+	end,
 	aim = function(a)
 		local player = players[a.player + 1]
 		player.shooting = a.shoot == true
