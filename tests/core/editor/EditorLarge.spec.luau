@@ -86,7 +86,7 @@ return {
 			assert.equal(longest, HEIGHT)
 		end)
 	end,
-	["a map is written with a rest at every 32 runs of tiles"] = function()
+	["a map is written with a rest at every 32 runs of tiles, and a server's world without any"] = function()
 		edit(function(editor)
 			editor:beginEdit(WIDTH, HEIGHT)
 			-- No two neighbors are alike, so that each tile is a run.
@@ -100,8 +100,15 @@ return {
 			Threads.setRest(function()
 				rests += 1
 			end)
-			SaveIO.getSaveWriter():writeMap(DataOutputStream.new(ByteArrayOutputStream.new()))
+			local function write(may: boolean?)
+				SaveIO.getSaveWriter():writeMap(DataOutputStream.new(ByteArrayOutputStream.new()), may)
+			end
+			write(true)
 			assert.equal(rests, 2 * math.ceil(WIDTH * HEIGHT / 32))
+			-- A server writes its world within a tick, for whoever joins (NetworkIO).
+			rests = 0
+			write()
+			assert.equal(rests, 0)
 		end)
 	end,
 	["an operation takes 8 bytes, and up to three quarters more are ready"] = function()

@@ -75,6 +75,7 @@ function MapIO.writeMap(file: any, map: Map.Map, embed: boolean?)
 	local options = SaveOptions.new()
 	options.extraTags = map.tags
 	options.embedAssets = embed ~= false
+	options.rests = true
 	local ok, err = pcall(SaveIO.write :: any, file, options)
 	if not ok then
 		local cause = Throwable.of(err)

@@ -153,7 +153,7 @@ function SaveVersion.write(self: SaveVersion, stream: any, options: any)
 		self:writeContentHeader(out)
 	end)
 	self:writeRegion("map", stream, function(out: any)
-		self:writeMap(out)
+		self:writeMap(out, options.rests)
 	end)
 	self:writeRegion("entities", stream, function(out: any)
 		self:writeEntities(out)
@@ -386,7 +386,8 @@ end
 -- A host may rest after each so many of a map's runs of tiles or its buildings.
 local RUNS = 32
 
-function SaveVersion.writeMap(self: SaveVersion, stream: any)
+-- rests: whether a host may rest meanwhile (SaveOptions).
+function SaveVersion.writeMap(self: SaveVersion, stream: any, rests: boolean?)
 	local world = Vars.world
 	local width, height = world:width(), world:height()
 	-- Java's geti(i) is array[i + 1]. Both loops look at each tile, so they read the ids where tile:floorID() does.
@@ -404,7 +405,7 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	-- floor + overlay
 	local i, runs = 0, 0
 	while i < len do
-		if runs % RUNS == 0 then
+		if rests and runs % RUNS == 0 then
 			Threads.rest()
 		end
 		runs += 1
@@ -444,7 +445,7 @@ function SaveVersion.writeMap(self: SaveVersion, stream: any)
 	-- blocks
 	i, runs = 0, 0
 	while i < len do
-		if runs % RUNS == 0 then
+		if rests and runs % RUNS == 0 then
 			Threads.rest()
 		end
 		runs += 1

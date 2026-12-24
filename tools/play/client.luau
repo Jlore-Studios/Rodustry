@@ -53,6 +53,7 @@
 --   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
 --   hud(on)                   the interface over the world, or not
 --   texts()                   every text on the screen, a line each
+--   warnings()                what the client has warned of so far, each frame that failed too
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
@@ -304,6 +305,10 @@ local contents: { [string]: any } = {}
 local makeContent = service.CreateDataModelContentAsync
 function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
 	local result, fixed = makeContent(self, content)
+	if PICTURE == nil then
+		-- Nobody will see it, and all that were ever made would be in what a client is measured to hold.
+		return result, fixed
+	end
 	for image, of in world.contents do
 		if of == content and fixed ~= nil then
 			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
@@ -1300,6 +1305,9 @@ local environment: any = {
 	end,
 	load = world.load,
 	texts = texts,
+	warnings = function(): { string }
+		return world.warnings
+	end,
 	module = module,
 	look = look,
 	hud = hud,
