@@ -1142,6 +1142,13 @@ local function part(object: any): any
 	end
 	if decal ~= nil then
 		of.image, of.color, of.clear = read(decal, "Texture"), color(decal.Color3), decal.Transparency
+		-- Which part of its image it shows, in images: from where, and how much. Lune knows none of one that wasn't set.
+		local set, offset, scale = pcall(function(): (any, any)
+			return decal.UVOffset, decal.UVScale
+		end)
+		if set and texture == nil and scale.X ~= 0 then
+			of.uv = { offset.X, offset.Y, scale.X, scale.Y }
+		end
 	elseif surface ~= nil then
 		local label = surface:FindFirstChildOfClass("ImageLabel")
 		if label == nil then

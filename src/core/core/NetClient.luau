@@ -308,8 +308,8 @@ function NetClient.new(): NetClient
 		disconnect(self, packet)
 	end)
 	net:handleClient(Packets.WorldStream, function(data)
-		Log.info("Received world data: @", { Strings.formatByteCount(Long.fromNumber(data.stream:available())) })
-		NetworkIO.loadWorld(InflaterInputStream.new(data.stream))
+		Log.info("Received world data: @", { Strings.formatByteCount(Long.fromNumber(data.size)) })
+		NetworkIO.loadWorld(if data.inflated then data.stream else InflaterInputStream.new(data.stream))
 
 		self:finishConnecting()
 	end)

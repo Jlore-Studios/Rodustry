@@ -48,6 +48,8 @@ Leave these as they are:
 - A factory whose units nobody sends away stops after some three daggers: they stand in front of its door. Ours does what
   `UnitFactory`, `UnitBlock` and `Units` do in Java, compared line by line. (A parity scenario for it couldn't be run:
   the Java build's libraries can't be downloaded in the container.)
+- Who is out of Hex PvP and watches is of the derelict team, and can neither become a derelict turret or unit nor shoot. They can
+  write on a derelict message block, as anyone of a block's team can in upstream.
 - Players' units can't close Tower Defense's path. Twelve daggers or four scepters that hold their position across it are
   walked past, and nothing of the wave stops. Nor does the push of 8 `wave` or 6 `tsunami` turrets with water.
 - Enemies of Tower Defense pass by players' units without a shot, as the plan has it, so units alone hold the first waves.
@@ -56,11 +58,158 @@ Leave these as they are:
 - Who comes late to Hex PvP gets a free hex, and in the end stands before everyone who fell earlier. It follows from the
   plan's order of the places.
 - Hand mining gives about 360 copper a minute, far more than a row of drills. The speed is upstream's.
-- In some 20 rounds, up to 8 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
-  `Look` found nothing but the faults above: every round ended, the places followed from the hexes, and the next round had
-  everyone who was there. Sixteen players were only played for eight minutes so far.
+- In some 80 rounds, up to 8 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
+  `Look` found nothing but the faults above: every round that was played to its end ended rightly, the places followed from
+  the hexes, and the next round had everyone who was there. Sixteen players were played for 20 minutes.
+
+## Hex PvP in numbers
+
+**These rounds are to be played again.** They were played while a first core was tried out as safe for five minutes, which the mode
+doesn't have (see "Decided"). Without that a player can be out much earlier: with eight players (`seed=23`), a sniper's hails
+had one out after 46 seconds.
+
+No connection was lost in them. "Good" makes daggers and maces with a better economy, "sniper" puts hails at its own edge,
+"turtle" never attacks:
+
+| Players | `seed` | Ended | Left at the end |
+|---|---|---|---|
+| good, sniper | 31 | 6:18 | good, 13 hexes |
+| good, sniper | 21 | 9:49 | good, 28 |
+| good, turtle | 41 | 9:51 | good, 8 |
+| good, fair | 81 | 10:03 | good, 30 |
+| good, good | 42 | 22:01 | one of them, 22 |
+| good, dagger | 82 | 24:02 | dagger, 27 |
+| sniper, turtle | 83 | 45:00, the timer | 2 hexes to 1 |
+| good, sniper, turtle, horizon | 85 | 27:55 | good, 28 |
+| good, dagger, fair, mace | 84 | 36:47 | fair, all 37 |
+| good, dagger, fair, mace, sniper, turtle, horizon, new | 86 | stopped at 20:00 | 7 players, one with 18 |
+| 16 of many styles | 24 | stopped at 20:00 | 7 players, one with 21 |
+
+- **How long rounds take**: two players 6 to 24 minutes, four 28 and 37. Only two who make no units ran into the timer.
+- **The first two minutes** can decide it for one player, whose neighbour puts three hails at the edge at once, and that is meant so.
+  In six of these rounds one player led after five minutes: four of them won, two lost (`seed=82`, `seed=84`).
+- **Free hexes are what one grows by.** The first six daggers are there after three to four minutes, and from then on a player
+  without a rival near takes a hex every 15 seconds (`seed=21`: 8 hexes after 5 minutes, 19 after 8, 28 after 10), since nothing
+  defends them.
+- A big lead was lost twice: from 24 hexes to none (`seed=82`), and from 21 to 3, and then won again (`seed=85`). Don't read much
+  into it. These bots feed their factory by hand and build in new hexes first, so with many hexes they make no more units.
+  A person would send for them.
+- **The start has enough to build with**: drills on five ores, a press, two smelters, a factory and its power stand after two
+  minutes. Then coal is short: a press and two smelters want more than the first hex gives, and the smelters stand still with
+  their sand (`seed=41`).
+- **Hails take the free hexes next door** for 120 copper in 40 seconds, but not those behind them: snipers never had more than 2.
+
+## Tower Defense in numbers
+
+What a wave is, as health with its shields and without armor, in thousands: wave 1 has 0.6, wave 10 5.2, wave 15 7.8, wave 20
+4.5, wave 25 45.8, wave 30 29.6, wave 35 67, wave 40 104, wave 45 143, wave 50 167, wave 60 269. Most kinds come together in
+wave 25, which has almost seven times what wave 24 has.
+Wave 30 comes after 23 minutes, wave 50 after 38.
+
+What a defence holds that always has ammo and power (`tools/rounds/hold`), as the waves cleared. "A minute" is what it shoots, or
+the power it takes a second, on average. Two of them again with `coreSides` held the same waves.
+
+| Turrets | Cost | Switchback | Spiral | Longshore | A minute |
+|---|---|---|---|---|---|
+| nothing | | 5 | | | |
+| 10 duos, graphite | copper 350 | 21 | | | |
+| 20 duos, graphite | copper 700 | 26 | | | |
+| 40 duos, graphite | copper 1400 | 35 | 36 | 30 | 268 graphite, to wave 25 |
+| 40 duos, graphite and water | copper 1400 | 39 | | | 611 graphite |
+| 40 duos, silicon | copper 1400 | 30 | | | 504 silicon |
+| 40 duos, copper | copper 1400 | 24 | | | |
+| 100 duos, graphite | copper 3500 | 44 | | | 926 graphite |
+| 20 hails | copper 800, graphite 340 | 30 | | | |
+| 60 hails | copper 2400, graphite 1020 | 44 | | | 794 graphite |
+| 14 arcs | copper 700, lead 700 | 23 | | | 312 power a second, to wave 15 |
+| 40 arcs | copper 2000, lead 2000 | 28 | | | |
+| 10 lancers | copper 600, lead 700, silicon 600, titanium 300 | 39 | | | 712 power a second, to wave 20 |
+| 30 lancers | copper 1800, lead 2100, silicon 1800, titanium 900 | 50 | | | |
+| 5 salvos, graphite | copper 500, graphite 400, titanium 250 | 30 | | | |
+| 20 salvos, graphite | copper 2000, graphite 1600, titanium 1000 | 50 | | | 568 graphite |
+| 5 ripples, graphite | copper 750, graphite 675, titanium 300 | 34 | | | |
+| 15 ripples, graphite | copper 2250, graphite 2025, titanium 900 | 44 | 44 | 44 | 157 graphite |
+| 10 cyclones, metaglass | copper 2000, titanium 1250, plastanium 800 | 45 | | | 313 metaglass |
+| 12 fuses, titanium | copper 2700, graphite 2700, thorium 1200 | 50 | | | 44 titanium |
+
+- No turret beats all else. For what they cost, lancers hold the most of those that a team can build early, and need no ammo;
+  but ten of them take what 100 solar panels or 12 combustion generators give. Ripples get the most out of a piece of
+  graphite. Arcs are the worst for their price.
+- The start has enough to build with: its 1500 copper is 40 duos, which hold 30 waves and more on every map while they have
+  graphite. It hasn't enough to shoot with. A map's whole coal gives 209 a minute with pneumatic drills on every tile, which is 104
+  graphite, and its whole copper 624 (784 on Longshore).
+- So what limits a team is copper, which it both builds with and shoots. In the twelve rounds of the first three rows below, the
+  core had less than 100 copper in nine of ten minutes from the third on, with 1200 to 4600 lead unused at the end.
+
+Rounds with players (`tools/rounds`), as waves cleared, played with `config=coreSides:true` (see the
+proposals):
+
+| Players | Switchback | Spiral | Longshore |
+|---|---|---|---|
+| 1, good | 16 | 11 | 18 |
+| 1, with a belt of duos, then lancers | 18 | 18 | 10 |
+| 4, or 12, of different styles | 22, or 24 | 24, or 26 | 20, or 24 |
+| 4, good | | 21 | |
+| 4 who feed their duos by belts | | | 18 |
+| 12 who feed their duos by belts | | 28 | |
+
+As the mode is, without it, and with other seeds: one good player got to 15 and 16, 12, and 16, four to 20, 20 and 12, and twelve
+to 24, 18 and 24.
+
+- **Wave 10** is held on each map, alone and together, by everyone who builds duos. Not by one player with nothing but
+  hails (8), nor by the bots with nothing but arcs or lancers (5, as if nobody built: they don't get the power).
+- **Wave 30** was held by nobody, alone or together. It comes after 23 minutes, and only the twelve with belts lived to see it.
+  It takes 40 duos that never lack graphite, or 10 lancers with their power.
+- **Wave 50** takes 30 lancers, 20 salvos or 12 fuses that never lack anything. No round came near it.
+- Twelve players hold two to four waves more than four do.
+- With one kind of turret, one player on Switchback got to 12 with duos, 12 with ripples and duos, 16 with salvos and duos; four on
+  Longshore got to 12 with each, and with hails.
+
+## Decided
+
+- **A player's first core is open to attack from the start** (Hex PvP, the owner, 2026-12-24). A time in which nothing harms it was
+  built and tried, and taken out again. Three hails for 120 copper at the edge of the next hex reach that core, and can have
+  a player out within the first minute. That is part of the mode: don't propose a protection again.
+
+## Options
+
+`TowerConfig.coreSides` is new, and false unless a config gives it: the path ends at the core's edge, and doesn't go on around it.
+Whether that becomes Tower Defense's own way is for the owner to say, and not decided yet.
+
+## Proposals
+
+Not changed, since how the modes play is the owner's to decide, or since they rest on the bots alone:
+
+- **`coreSides` true in Tower Defense.** For it: the path's floor goes round the core, and of the 16 tiles beside it 5 are free on
+  Switchback and 9 on the others, for the conveyors of five ores and every unloader. With the option it is 12 on each. The
+  enemies stop before that edge, even a reign. The same nine seeds got further with it in five rounds, all three of four
+  players among them, less far in two, and as far in two: one wave more on average. One round of each is little to go by.
+  In waves cleared, without it and with it:
+
+  | Players | Switchback | Spiral | Longshore |
+  |---|---|---|---|
+  | 1, good | 16, 16 | 11, 11 | 16, 18 |
+  | 1, with belts and lancers | 15, 18 | 20, 18 | 12, 10 |
+  | 4, of different styles | 20, 22 | 22, 24 | 15, 20 |
+
+- **Wave 25** (`TowerConfig.waves`): let `spiroct` begin at 22 and `scepter` at 25, one wave later each, so that not all
+  kinds come at once. Two rounds of twelve with that got one wave further, and no
+  further, so it alone is no cure.
+- **Waves by the number of players**: twelve players share one map's ore and hold two to four waves more than four
+  do. Ore by the number of players would have to be tried with people. Only larger patches of copper did no good: with a
+  radius two tiles larger, the same seeds got from 21 waves to 24, but from 18 to 14, 22 to 18 and 24 to 20, and once stayed at 20.
+- **`placeRate` 120 and `breakRate` 60 in ten seconds**: 60 and 20 make a player wait half a minute for a line of 200 conveyors, and
+  20 seconds to take down 60 of their own.
+- **A few turrets in the hexes that nobody holds**: with six daggers a player takes one every 15 seconds, and had 28
+  hexes after ten minutes (`seed=21`).
+- **`rings` 2 for up to 12 players**: 19 hexes rather than 37, so that they meet before one of them has all that is free. Not
+  played yet.
+- **A minute to come back** after a lost connection in Hex PvP. The plan has whoever leaves be out at once, so that is the
+  owner's to decide.
 
 ## What isn't done yet
 
-The numbers: how long rounds take, which turret holds which wave, and proposals for the modes' values. They come with the
-next slice.
+- The bots never get past wave 28, and most carry their ammo by hand. That a team can hold wave 30 and 50 is known from `hold`
+  only.
+- Rounds of 8 and 16 were played for 20 minutes as the mode is now, not to their end. One of 8 with lost connections ended at 21:00.
+- In Hex PvP the bots should send for units before they build in the next hex, and build a new factory when they lose the first.

@@ -178,8 +178,9 @@ Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundO
 - `breakVote`, `breakVoteOver`: a vote for the building at `x`, `y`, called by `player`: `needed` votes pass it, and it `passed`
   or not.
 
-In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
-and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
+In `"towerDefense"` a player begins only so many builds in a while (`placeRate`, `breakRate`). Plans over that are passed over
+for now, so send them again, as clients do. Only the player who began a block takes it down, unless a vote opens it to all: the
+intents `breakVote` and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
 (`logicUnitControl`), and what explodes does no damage (`reactorExplosions`, `damageExplosions`). `rules` can turn those
 three rules on again. How often a player may call a vote is the host's to say.
 
@@ -308,6 +309,9 @@ world = Rodustry.loadWorld(saved, { seed = 43 })
   refused too, though the editor can save it or someone write it by hand: one whose waves bring more than 3000 units
   within a minute, or whose generation filters go around more often than the editor lets them. Nothing else bounds how
   many buildings and units a file has, so give players' own files a limit of their own.
+- A map can have world processors, which are programs of whoever made it: they may do all that the game's rules may, and one
+  that starts waves in a loop stops the server. For a map whose maker you don't trust, give the rule
+  `disableWorldProcessors = true`: they stand in the world then, and do nothing.
 - Some of Mindustry's maps have a team that builds its own bases (`buildAi`), out of the game's `basepartnames` and
   `baseparts/`. Give those to `useFiles`; without them such a map is refused, unless a rule turns that off.
 - A map's file takes longer to start than a made one of its size, about a second for 200 by 200.
@@ -512,7 +516,10 @@ On the server:
   since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
   sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's
   `clientSnapshot` names (`viewX`, `viewY`, `viewWidth`, `viewHeight`) comes once a second; without a view, all come each time. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
-  has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole.
+  has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole. The world comes
+  packed (`src/net/WorldPack.luau`), in some half of the bytes.
+- `world:join({ ..., deltas = true, names = names })`: `names` is what the client's `packetReader().names` is. If that says that the client
+  has the content that the server has, by the same names, the world comes without those, which are 4 KB. Anything else is no harm.
 - What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
 
 On the client:
@@ -532,7 +539,7 @@ On the client:
 What to count on:
 
 - A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but for a delta, whose first
-  byte is 253, 254 or 255 (`src/net/EntityDeltas.luau`).
+  byte is 253, 254 or 255 (`src/net/EntityDeltas.luau`), and for a packed world, whose first byte is 252.
 - A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.
@@ -952,7 +959,9 @@ Besides the world's there are:
 #### Packs of a place
 
 One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
-`{ image, width, height, left?, top? }` each, and `instances` a list. A player's client gets those whose content their world has.
+`{ image, width, height, left?, top?, pageWidth?, pageHeight? }` each, and `instances` a list. A player's client gets those whose content their world has.
+`left` and `top` are for a sprite on a page of many. Such a page is taken to be 1024 by 1024 pixels, as `tools/upload` makes them: if yours has other sides, say
+so in `pageWidth` and `pageHeight`, or its sprites show the wrong part of it.
 As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
 
 These packs show the content of the game. New content is a content pack ("Packs", above), an option of a round's world, and brings

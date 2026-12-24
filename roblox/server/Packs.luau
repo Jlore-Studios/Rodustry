@@ -35,8 +35,16 @@ Packs.WORLD = ""
 -- How often a player may ask: a burst, and how many more each second.
 Packs.ASKS, Packs.ASKS_PER_SECOND = 40, 1
 
--- As client/render/Assets takes it: left and top are for a sprite on a page of many.
-export type Asset = { image: string, width: number, height: number, left: number?, top: number? }
+-- As client/render/Assets takes it: left and top are for a sprite on a page of many, and the page's size if it isn't 1024 a side.
+export type Asset = {
+	image: string,
+	width: number,
+	height: number,
+	left: number?,
+	top: number?,
+	pageWidth: number?,
+	pageHeight: number?,
+}
 export type Pack = {
 	name: string,
 	planets: { string }?,
