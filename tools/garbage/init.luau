@@ -23,7 +23,17 @@ local Profiler = require("../bench/Profiler")
 local stats = require("../bench/stats")
 local still = require("@self/still")
 
-local options: { [string]: string } = { ticks = "120", warm = "", rows = "40", as = "none", by = "function", collector = "working", out = "", turns = "", side = "" }
+local options: { [string]: string } = {
+	ticks = "120",
+	warm = "",
+	rows = "40",
+	as = "none",
+	by = "function",
+	collector = "working",
+	out = "",
+	turns = "",
+	side = "",
+}
 local name = "fight"
 do
 	local i = 1
@@ -189,6 +199,16 @@ local function hashOf(world: any): () -> string
 end
 
 if string.sub(name, 1, 5) == "place" then
+	-- The place's own scripts come from Roblox's side of the specs. Who plays is in tests/, and counts as crowd.
+	local host = load("tests/roblox/host")
+	local run = host.run
+	function host.run(path: string, ...: any): any
+		local module = run(path, ...)
+		if options.by ~= "time" then
+			profiler:watch(`{path}.luau`, module)
+		end
+		return module
+	end
 	local crowd = load("tests/roblox/crowd").new({
 		players = 30,
 		seed = 1,
@@ -201,14 +221,20 @@ if string.sub(name, 1, 5) == "place" then
 		look = false,
 		strangers = false,
 	})
-	-- What the players do is in the bytes too: the rows tell it apart.
-	measure(function()
-		crowd:tick()
-	end, 600, function()
-		return `{crowd:inside()} players`
-	end, function()
-		return "a crowd's"
-	end)
+	-- What the players do is in the bytes too: the rows tell it apart. This one is the server's part of a tick, without what they send.
+	crowd.heartbeat.fire = profiler:wrap("the server's Heartbeat", crowd.heartbeat.fire)
+	measure(
+		function()
+			crowd:tick()
+		end,
+		600,
+		function()
+			return `{crowd:inside()} players`
+		end,
+		function()
+			return "a crowd's"
+		end
+	)
 	crowd:close()
 elseif string.find(name, "-", 1, true) ~= nil then
 	local host, landing = load("tests/hostcampaign"), load("tools/bases/landing")

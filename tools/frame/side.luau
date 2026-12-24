@@ -60,7 +60,9 @@ return function(
 		-- What the specs' own objects stand in for, a TextBox and its kind and what has events, stays theirs.
 		environment.Instance = {
 			new = function(class: string): any
-				return if class == "TextBox" or class == "TextButton" or class == "BindableEvent"
+				return if class == "TextBox"
+						or class == "TextButton"
+						or class == "BindableEvent"
 					then own.new(class)
 					else standins.Instance.new(class)
 			end,
