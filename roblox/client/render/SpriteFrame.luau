@@ -57,7 +57,7 @@ type Slot = {
 	cutTop: number,
 	-- Whether any of those four isn't 0.
 	isCut: boolean,
-	-- What it shows of an image that repeats.
+	-- What it shows of an image that repeats, or of a sheet.
 	part: { number }?,
 }
 
@@ -116,7 +116,7 @@ export type Options = {
 
 -- Whites.luau's side of this.
 export type Whites = {
-	get: (self: any, name: string, u: number, v: number, u2: number, v2: number) -> any?,
+	get: (self: any, name: string, u: number, v: number, u2: number, v2: number) -> (any?, { number }?),
 }
 
 -- Discs.luau's side of this.
@@ -151,8 +151,8 @@ export type Images = {
 
 -- Lights.luau's side of this.
 export type Lights = {
-	-- Starts on what a box of the world has. False if it stays as it was.
-	begin: (self: any, left: number, bottom: number, right: number, top: number) -> boolean,
+	-- Starts on what a box of the world has, and so far beside it. False if it stays as it was.
+	begin: (self: any, left: number, bottom: number, right: number, top: number, beside: number) -> boolean,
 	draw: (self: any, list: any, index: number) -> (),
 	-- All of them are there. What is shown stays as it was until finish.
 	mix: (self: any, ambient: any) -> (),
@@ -207,6 +207,8 @@ type Shown = {
 	-- Of a grown one, the image and the part of it that is asked for: a quad shows no more.
 	image: string?,
 	at: { number }?,
+	-- Its darkest and lightest red, green and blue, once its white image is there and if they are near each other (Whites).
+	range: { number }?,
 	-- Another whose key is the same.
 	next: Shown?,
 }
@@ -220,6 +222,8 @@ type Quick = {
 	v2: number,
 	pool: Pool,
 	image: boolean,
+	-- Whether the texture is a sheet, all of whose cells this is for.
+	cells: boolean,
 	backX: boolean,
 	backY: boolean,
 	grown: boolean,
@@ -410,7 +414,7 @@ export type SpriteFrame = typeof(setmetatable(
 		-- What it cuts off the sprite that is shown next, and false if that is sure to be nothing.
 		cut: { number },
 		cuts: boolean,
-		-- What the sprite that is shown next has of an image that repeats: u, v, u2 and v2.
+		-- What the sprite that is shown next has of an image that repeats, or of a sheet: u, v, u2 and v2.
 		part: { number },
 		-- What the frame sees: left, bottom, right, top.
 		box: { number },
@@ -430,6 +434,9 @@ local AROUND = 0.01
 local LEAST_SIDES, SOLID = 8, 0.99
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
 local FAINT = 26
+-- Nor is one that no pixel of the sprite is further from, however strong: a mech's leg, that is drawn in two grays, turns toward
+-- the lighter of them with each step. By the color alone, so that it isn't there in one frame and gone in the next.
+local NEAR = 28
 -- A quad that isn't turned is a rectangle if its sides are longer than this, as Shapes.box has it.
 local UPRIGHT = 1e-4
 -- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
@@ -582,11 +589,28 @@ local function glyphPool(self: SpriteFrame, page: any, code: number): Pool
 	return pool
 end
 
+-- The pool of a sheet (src/view/Bursts), an image made as the game runs that stays: all of its cells, each of which has its part of it.
+local function cellPool(self: SpriteFrame, object: any): Pool
+	local number = self.pages[object]
+	if number == nil then
+		number = self.pageCount + 1
+		self.pageCount = number
+		self.pages[object] = number
+	end
+	local pool = poolOf(self, `\0cells{number}`, "image", nil, 0, 0, 1, 1)
+	pool.look.object, pool.look.cells = object, true
+	return pool
+end
+
 local SPACE = 32
 
 -- What a texture shows between texture coordinates, the first time it is asked for.
 local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Shown
 	local shown: Shown = { u = u, v = v, u2 = u2, v2 = v2, grown = false, moveX = 0, moveY = 0, growX = 1, growY = 1 }
+	if texture ~= nil and texture.object ~= nil then
+		shown.pool = cellPool(self, texture.object)
+		return shown
+	end
 	if self.find ~= nil then
 		local code, region = self.find(texture, u, v, u2, v2)
 		if code ~= nil then
@@ -894,7 +918,7 @@ local function show(
 			setCut(backend, slot.sprite, cut[1], cut[2], cut[3], cut[4])
 		end
 	end
-	if pool.look.repeats then
+	if pool.look.repeats or pool.look.cells then
 		local part, told = self.part, slot.part
 		if told == nil or told[1] ~= part[1] or told[2] ~= part[2] or told[3] ~= part[3] or told[4] ~= part[4] then
 			slot.part = table.move(part, 1, 4, 1, told or {})
@@ -1005,6 +1029,34 @@ local function tint(list: any, color: number, mix: number): (number, number)
 end
 
 -- What a sprite shows whose texture is a plain one, which is kept by its coordinates, or nil.
+-- Whether all of a sprite is near a mix color as it is, in its own color. range: its darkest and lightest.
+local function isNear(range: { number }, color: number, mix: number): boolean
+	for n = 0, 2 do
+		local own, to = bit32.extract(color, n * 8, 8) / 255, bit32.extract(mix, n * 8, 8)
+		if to - range[n + 1] * own > NEAR or range[n + 4] * own - to > NEAR then
+			return false
+		end
+	end
+	return true
+end
+
+-- The white image that a sprite needs to be turned toward a mix color, or nil: it isn't there yet, or the color is faint. And
+-- whether it needs none, since it is near that color as it is.
+local function whiteOf(whites: Whites, texture: any, shown: Shown, color: number, mix: number): (any?, boolean)
+	local range = shown.range
+	if range ~= nil and isNear(range, color, mix) then
+		return nil, true
+	elseif bit32.rshift(mix, 24) <= FAINT then
+		return nil, false
+	end
+	local white, found = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+	if range == nil and found ~= nil then
+		shown.range = found
+		return white, isNear(found, color, mix)
+	end
+	return white, false
+end
+
 local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Quick?
 	if texture.name == "framebuffer" or repeated(texture, u, v, u2, v2) then
 		return nil
@@ -1021,6 +1073,7 @@ local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u
 		v2 = v2,
 		pool = pool,
 		image = pool.look.kind == "image",
+		cells = pool.look.cells == true,
 		backX = u2 < u,
 		backY = v2 < v,
 		grown = shown.grown,
@@ -1259,7 +1312,9 @@ local function ambient(self: SpriteFrame, color: any, left: number, bottom: numb
 	)
 	local x, y = (left + right) / 2, (bottom + top) / 2
 	local pool = rectPool(self)
-	show(self, pool, x, y, level, 0, right - left, top - bottom, false, false, packed, color.a)
+	-- As far as the camera may go before the next frame.
+	local more = self.beside * 2
+	show(self, pool, x, y, level, 0, right - left + more, top - bottom + more, false, false, packed, color.a)
 end
 
 -- "begin": what is drawn is a mask. "contents": what is drawn shows in the mask. "end": all is as it was.
@@ -1446,7 +1501,7 @@ end
 -- How many lights to work out between two places to wait.
 local LIGHTS = 16
 
--- Works out the lights that a list draws from its command i on, a "lightBegin", in a box. What is shown stays as it was. wait, if it is
+-- Works out the lights that a list draws from its command i on, a "lightBegin", in a box and so far beside it. What is shown stays as it was. wait, if it is
 -- there, is called wherever that can wait.
 local function gather(
 	self: SpriteFrame,
@@ -1456,10 +1511,11 @@ local function gather(
 	bottom: number,
 	right: number,
 	top: number,
+	beside: number,
 	wait: (() -> ())?
 )
 	local lights = self.options.lights
-	self.lit = lights ~= nil and lights:begin(left, bottom, right, top)
+	self.lit = lights ~= nil and lights:begin(left, bottom, right, top, beside)
 	if lights == nil or not self.lit then
 		return
 	end
@@ -1513,7 +1569,7 @@ local function target(self: SpriteFrame, list: any, i: number, pixels: number): 
 			self.lit = false
 		elseif not self.lighted then
 			local box = self.box
-			gather(self, list, i, box[1], box[2], box[3], box[4])
+			gather(self, list, i, box[1], box[2], box[3], box[4], self.beside)
 		end
 		self.lighted = false
 		self.mode = "skip"
@@ -1639,7 +1695,7 @@ function SpriteFrame.show(
 	self.lighted = false
 end
 
--- Works out the lights of a finished list that sees such a box, which show then shows. What is shown now stays as it is, so this can wait
+-- Works out the lights of a finished list that sees such a box and so far beside it, which show then shows. What is shown now stays as it is, so this can wait
 -- (Breaks.slice), and showing the world, which can't, is that much shorter.
 function SpriteFrame.light(
 	self: SpriteFrame,
@@ -1648,6 +1704,7 @@ function SpriteFrame.light(
 	bottom: number,
 	right: number,
 	top: number,
+	beside: number,
 	wait: (() -> ())?
 )
 	self.lighted = false
@@ -1660,7 +1717,7 @@ function SpriteFrame.light(
 			elseif name == "bufferEnd" then
 				depth -= 1
 			elseif name == "lightBegin" and depth == 0 then
-				gather(self, list, i, left, bottom, right, top, wait)
+				gather(self, list, i, left, bottom, right, top, beside, wait)
 				self.lighted = true
 				return
 			end
@@ -2162,7 +2219,7 @@ local run: Run
 -- Has a picture's items be one in the backend: a box around them all, whose middle moves. False if one of them can't be in one.
 local function groupShot(self: SpriteFrame, shot: Shot): boolean
 	local backend: any = self.backend
-	if shot.count < 2 or not backend.createGroup then
+	if shot.count < 2 or not backend.createGroup or shot.picture.loose then
 		return false
 	end
 	local left, bottom, right, top = math.huge, math.huge, -math.huge, -math.huge
@@ -2268,14 +2325,30 @@ local function toneShot(self: SpriteFrame, shot: Shot): boolean
 		return false
 	end
 	for at = 0, (count - 1) * STRIDE, STRIDE do
-		-- One that flashes may be two sprites.
-		if readu8(data, at) ~= picture.SPRITE or readu8(data, at + 11) ~= 0 or readu8(data, at + 15) == 0 then
+		-- One that flashes may be two sprites, and a quad's color is the first corner's if all have it.
+		if readu8(data, at) == picture.QUAD then
+			local color = readu32(data, at + 20)
+			if
+				readu32(data, at + 40) ~= color
+				or readu32(data, at + 60) ~= color
+				or readu32(data, at + 80) ~= color
+				or readu8(data, at + 11) ~= 0
+				or readu8(data, at + 23) == 0
+			then
+				return false
+			end
+		elseif readu8(data, at) ~= picture.SPRITE or readu8(data, at + 11) ~= 0 or readu8(data, at + 15) == 0 then
 			return false
 		end
 	end
 	for n = 1, count do
-		local packed, item = readu32(data, (n - 1) * STRIDE + 12), shot.items[n]
+		local at = (n - 1) * STRIDE
+		local quad = readu8(data, at) == picture.QUAD
+		local packed, item = readu32(data, if quad then at + 20 else at + 12), shot.items[n]
 		local color, alpha = bit32.band(packed, 0xffffff), bit32.rshift(packed, 24) * (255 / 254) / 255
+		if quad and alpha > 1 then
+			alpha = 1
+		end
 		if item.color ~= color or item.alpha ~= alpha then
 			item.color, item.alpha = color, alpha
 			if shot.group ~= nil then
@@ -2427,11 +2500,20 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			local quick: Quick? = if texture ~= nil then quicks[texture] else nil
 			local u, v, u2, v2 =
 				readf32(data, at + 44), readf32(data, at + 48), readf32(data, at + 52), readf32(data, at + 56)
-			while quick ~= nil and (quick.u ~= u or quick.v ~= v or quick.u2 ~= u2 or quick.v2 ~= v2) do
-				quick = quick.next
-			end
-			if quick == nil and texture ~= nil then
-				quick = newQuick(self, texture, u, v, u2, v2)
+			if quick ~= nil and quick.cells then
+				local part = self.part
+				part[1], part[2], part[3], part[4] = u, v, u2, v2
+			else
+				while quick ~= nil and (quick.u ~= u or quick.v ~= v or quick.u2 ~= u2 or quick.v2 ~= v2) do
+					quick = quick.next
+				end
+				if quick == nil and texture ~= nil then
+					quick = newQuick(self, texture, u, v, u2, v2)
+					if quick ~= nil and quick.cells then
+						local part = self.part
+						part[1], part[2], part[3], part[4] = u, v, u2, v2
+					end
+				end
 			end
 			if
 				quick ~= nil
@@ -2545,10 +2627,13 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 				end
 				-- One that flashes, as below.
 				local mix = readu32(data, at + 8)
-				local white = nil
-				if mixed > FAINT and quick.image and whites ~= nil then
-					local of = quick.shown
-					white = whites:get(nameOf(texture), of.u, of.v, of.u2, of.v2)
+				local white, near = nil, false
+				if quick.image and whites ~= nil then
+					white, near = whiteOf(whites, texture, quick.shown, color, mix)
+				end
+				if near then
+					show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+					continue
 				end
 				if white == nil then
 					color = tint(list, packed, mix)
@@ -2646,6 +2731,10 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			if pool == nil then
 				continue
 			end
+			if pool.look.cells then
+				local part = self.part
+				part[1], part[2], part[3], part[4] = u, v, u2, v2
+			end
 			if self.edge > 0 and pool.look.kind == "rect" then
 				local cos, sin = math.cos(math.rad(rotation)) / 2, math.sin(math.rad(rotation)) / 2
 				local ax, ay, bx, by = width * cos, width * sin, -height * sin, height * cos
@@ -2670,10 +2759,12 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			then
 				continue
 			end
-			if whites ~= nil and pool.look.kind == "image" and bit32.rshift(list:mixColor(i), 24) > FAINT then
-				local white = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
-				if white ~= nil then
-					local mix = list:mixColor(i)
+			if whites ~= nil and pool.look.kind == "image" and bit32.rshift(list:mixColor(i), 24) > 0 then
+				local mix = list:mixColor(i)
+				local white, near = whiteOf(whites, texture, shown, list:color(i), mix)
+				if near then
+					color = tint(list, list:color(i), 0)
+				elseif white ~= nil then
 					local mixed, own = bit32.rshift(mix, 24), tint(list, list:color(i), 0)
 					if mixed < MIXED then
 						self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, own, alpha)
@@ -2726,8 +2817,9 @@ function SpriteFrame.draw(
 	self.masked, self.before = false, nil
 	local port = self.viewport
 	port[1], port[2], port[3], port[4] = left, bottom, right - left, top - bottom
-	local box = self.box
+	local box, beside = self.box, self.beside
 	box[1], box[2], box[3], box[4] = left, bottom, right, top
+	levels:within(left - beside, bottom - beside, right + beside, top + beside)
 	levels:clear(base)
 	self.moves = 0
 	self.owner, self.ownedCount = 0, 0
@@ -2735,7 +2827,6 @@ function SpriteFrame.draw(
 		pool.last = pool.used
 		pool.used = 0
 	end
-	local beside = self.beside
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
 
 	-- What the last frame showed and this one doesn't.

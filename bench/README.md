@@ -1,19 +1,22 @@
 # Benchmarks
 
-How long the port takes for a tick (docs/PLAN.md, M17), on five worlds of `src/api` that are the same every time:
+How long the port takes for a tick (docs/PLAN.md, M17), on worlds of `src/api` that are the same every time:
 
 | Scenario | World |
 |---|---|
 | `serpulo` | A large map late in a game: 400 by 400 tiles, 16 bases with about 6,600 buildings, 316 units, 4 players |
 | `hex` | A round of Hex PvP: 37 hexes, 16 players, each with a base and an army of 14 |
 | `tower` | Wave 40 of Tower Defense: 44 enemies against 360 buildings along the path, 4 players |
+| `tower60` | Wave 60 of a round of 8 on Switchback: the units of three waves on the road, 136 turrets as eight players would have built them, their drills, smelters and power, and clients that are sent everything |
+| `tower20`, `tower40` | The same at waves 20 and 40, with 44 and 90 turrets. Only by name |
 | `fight` | 90 units against 40 and 36 turrets, 4 players who shoot, and hardly anything else. Nobody dies |
 | `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
 | `factory` | A base of a player's own at its best: 3,000 conveyors with items on them, 312 drills, 200 crafters, some ducts, nobody at war |
 | `ducts` | The same on Erekir: 3,000 ducts, duct routers and gates in 24 lines, of which a quarter each is full, nearly empty, blocked, and ends in routers |
+| `works` | A base where everything runs: 5,000 belts with items on them, plastanium lines, ducts, routers, bridges, unloaders, drills, 500 crafters and cores that take in items (docs/lanes/belts.md) |
 
 ```sh
-lune run bench                      # each once, against bench/baseline.json
+lune run bench                      # each once but for those only by name, against bench/baseline.json
 lune run bench hex --runs 3         # one of them, the run in the middle of three
 lune run bench save                 # writes the baseline, from three runs each
 lune run bench profile hex          # where its time goes, by function, without what the profiler itself costs
@@ -62,9 +65,20 @@ give, which is also what `lune run` does with the port, and `--as none` what no 
 
 Those that take most of a server's tick, and no others: native code is about 20 times the size of a module's bytecode, and
 Roblox stops compiling at a limit on memory that it doesn't publish. (`debug.dumpcodesize()` on a server says how much is in use.)
-All of the modules of `src` would be 69 MB or more. The 116 that say it are about 11 MB, take 97% of the scenarios' time, and
-get nearly all that native code everywhere would give.
+All of the modules of `src` would be 69 MB or more. The 136 that say it are about 13.3 MB, and native code everywhere would give
+next to nothing more. To compile them takes a server a second.
 
-A module joins them when `lune run bench profile` has it among the hottest and `compare` shows a gain. The small helpers
+A module joins them when `sh bench/native-falls.sh <name> 200 time` has it high in the interpreter's part, and it takes clearly less for each 100
+of all the others with the directive than without (`native-falls.luau` says how to ask). What counts numbers in loops takes half or less.
+What mostly calls methods and reads fields takes as long as before, however hot it is, and isn't worth its memory. The small helpers
 that everything calls matter most: `java/Num` alone, at 38 KB, gave a tenth or more. The profiler can't see them, since their
 tables are frozen. `sh bench/native-size.sh` prints what a module costs.
+
+### Whether it really runs natively
+
+`sh bench/native-falls.sh <name>` counts, by Luau's own counters, where native code gives a call up to the interpreter. There should be next to
+no such exits. Those that were found had one cause: a local without a type that is set in two branches, in a function where `f32` is
+inlined. Native code takes it for the vector that `f32` makes. `local x: number` puts it right.
+
+`lune run bench/pair <folder> <name> --as server` compares two checkouts as a Roblox server compiles them. With native code one run of it can be off by 6 in 100 with
+the same code on both sides, however many ticks it has, so take several, or `compare`.

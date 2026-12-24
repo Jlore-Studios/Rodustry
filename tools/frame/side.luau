@@ -112,6 +112,7 @@ return function(
 			local show = module.show
 			function module.show(self: any, list: any, ...: any)
 				show(self, list, ...)
+				meter.pixels = (select(5, ...)) or 1
 				meter.shown(self, list)
 			end
 		end

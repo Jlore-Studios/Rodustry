@@ -41,6 +41,7 @@ local Fill = require("../arc/graphics/g2d/Fill")
 local FrameBuffer = require("../arc/graphics/gl/FrameBuffer")
 local InflaterInputStream = require("../java/InflaterInputStream")
 local IntMap = require("../arc/struct/IntMap")
+local Idle = require("../entities/Idle")
 local IntSet = require("../arc/struct/IntSet")
 local ItemBridge = require("../world/blocks/distribution/ItemBridge")
 local ItemSource = require("../world/blocks/sandbox/ItemSource")
@@ -670,6 +671,7 @@ function Schematics.create(_self: Schematics, x: number, y: number, x2: number, 
 		for cy = oy, oy2 do
 			local tile, realBlock, building = taken(cx, cy)
 			if tile ~= nil and not counted:contains(tile:pos()) then
+				Idle.settled(tile)
 				local config = if building then tile.lastConfig else tile:config()
 
 				tiles:add(Stile.new(realBlock, tile:tileX() + offsetX, tile:tileY() + offsetY, config, tile.rotation))

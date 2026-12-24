@@ -56,6 +56,32 @@ return {
 		assert.equal({ pixels.at(red, 1, 0) }, { 0x10, 0, 0, 1 })
 	end,
 
+	["it says between which colors a sprite of nearly one color is, and nothing of others"] = function()
+		local whites, service = setup(2)
+		local create = service.CreateEditableImageAsync
+		local change: { [number]: number } = {}
+		service.CreateEditableImageAsync = function(self: any, content: any): any
+			local image = create(self, content)
+			for at, pixel in change do
+				buffer.writeu32(image.data, at * 4, pixel)
+			end
+			return image
+		end
+		-- Pixels as clear as these aren't seen, whatever they are.
+		change = { [40] = 0xff40243c, [41] = 0x80181a34, [42] = 0x19ffffff, [43] = 0 }
+		whites:get("s1", 0, 0, 1, 1)
+		local image, range = whites:get("s1", 0, 0, 1, 1)
+		assert.truthy(image ~= nil)
+		assert.equal(range, { 0x10, 0x1a, 0x18, 0x3c, 0x24, 0x40 })
+		assert.equal(select(2, whites:get("s1", 0, 0, 1, 1)), range)
+		-- One light pixel, the last of them.
+		change = { [32 * 32 - 1] = 0xffffffff }
+		whites:get("s2", 0, 0, 1, 1)
+		image, range = whites:get("s2", 0, 0, 1, 1)
+		assert.truthy(image ~= nil)
+		assert.equal(range, nil)
+	end,
+
 	["what can't be had is asked for again only once there are more images"] = function()
 		local whites, service = setup(1)
 		assert.equal(whites:get("none", 0, 0, 1, 1), nil)

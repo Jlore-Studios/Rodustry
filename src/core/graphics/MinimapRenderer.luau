@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/MinimapRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, and for panes the units come in their group's order.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, a host can have the picture made a few rows a frame, and for panes the units come in their group's order.
 
 -- The map in the corner, and the big one: a picture of the world, a pixel a tile, and what is drawn over it.
 --
@@ -8,7 +8,11 @@
 -- Pixmap each time it changes, so a host can tell by that.
 --
 -- drawEntities leaves whatever transform was set before it.
+--
+-- later isn't upstream's, and a host's to set: updateAll then only notes that the picture is to be made, and update() makes some of its rows a
+-- frame, from the camera's outward. Whoever asks for the pixels (getPixmap) gets all of them.
 local Align = require("../arc/util/Align")
+local Block: any = require("../world/Block")
 local Blocks: any = require("../content/Blocks")
 local Color = require("../arc/graphics/Color")
 local Core: any = require("../arc/Core")
@@ -46,9 +50,13 @@ local f32 = Num.f32
 local tilesize = Vars.tilesize
 
 local baseSize, updateInterval = 16, 2
+-- How many tiles a frame makes with `later`, in whole rows, and after how many rows the picture is shown again: that copies all of it.
+local TILES, SHOWS = 600, 64
 
 local MinimapRenderer = {}
 MinimapRenderer.__index = MinimapRenderer
+
+MinimapRenderer.later = false
 
 export type MinimapRenderer = typeof(setmetatable(
 	{} :: {
@@ -62,6 +70,11 @@ export type MinimapRenderer = typeof(setmetatable(
 		-- How often updates was emptied, which BlockRenderer.recacheWall asks.
 		emptied: number,
 		updateCounter: number,
+		-- With `later`: how many rows of the picture were gone through, or nil if it is whole, the row that was the first, and the colors that
+		-- tiles of the same kind have (colors).
+		made: number?,
+		first: number,
+		known: { [number]: number },
 	},
 	MinimapRenderer
 ))
@@ -77,6 +90,9 @@ function MinimapRenderer.new(): MinimapRenderer
 		updates = IntSet.new(),
 		emptied = 0,
 		updateCounter = 0,
+		made = nil :: number?,
+		first = 0,
+		known = {},
 	}, MinimapRenderer)
 
 	Events.on(EventType.WorldLoadEvent, function(_event: any)
@@ -151,11 +167,102 @@ local function colorFor(tile: any): number
 	return color:rgba()
 end
 
+-- What of colorFor isn't told by the kinds of a tile's blocks: more ids than this, or darkness that isn't a whole number. And the
+-- darkness that is black.
+local IDS, DARKS, BLACK = 4096, 8, 4
+
+-- colorFor for a pass over many tiles, in which the rules stay as they are. Tiles of one kind have one color: `known` keeps it by all
+-- that colorFor goes by. A block or a floor with a color of its own for each tile is asked.
+local function colors(known: { [number]: number }): (tile: any) -> number
+	local world, air = Vars.world, Blocks.air
+	local edge, high = world:edgeDarkness(), world:height()
+	local plain: { [any]: boolean } = {}
+	local function isPlain(block: any): boolean
+		local is = plain[block]
+		if is == nil then
+			is = block.minimapColor == Block.minimapColor and block.id < IDS
+			plain[block] = is
+		end
+		return is
+	end
+	return function(tile: any): number
+		local block, floor, overlay, real = tile:block(), tile:floor(), tile:overlay(), realBlock(tile)
+		if not (isPlain(real) and isPlain(floor) and isPlain(overlay)) then
+			return colorFor(tile)
+		end
+		local x, y = tile.x, tile.y
+		-- World.getDarkness
+		local dark = edge(x, y)
+		if tile:isDarkened() then
+			dark = math.max(dark, tile.data)
+		end
+		-- From 4 on it is black. Outside of a small map's limits it goes on to some hundred.
+		dark = math.min(dark, BLACK)
+		if dark % 1 ~= 0 or dark < 0 then
+			return colorFor(tile)
+		end
+		local shade = 0
+		if real == air and y < high - 1 and realBlock(world:tile(x, y + 1)).solid then
+			shade = 1
+		elseif floor.isLiquid and (y >= high - 1 or not world:tile(x, y + 1):floor().isLiquid) then
+			shade = 2
+		end
+		local kind = ((real.id * IDS + floor.id) * IDS + overlay.id) * 256 + tile:getTeamID()
+		kind = (kind * DARKS + dark) * 6 + shade * 2 + (if block == air then 1 else 0)
+		local color = known[kind]
+		if color == nil then
+			color = colorFor(tile)
+			known[kind] = color
+		end
+		return color
+	end
+end
+
+-- The rows still to make with `later`, of `most` tiles: the next is as far above the first as the one before was below it.
+local function makeRows(self: MinimapRenderer, most: number)
+	local tiles, pixmap = Vars.world.tiles, self.pixmap
+	local width, height = tiles.width, tiles.height
+	-- Another world is on its way, whose load makes a picture of its own.
+	if pixmap:isDisposed() or pixmap.width ~= width or pixmap.height ~= height then
+		return
+	end
+	local count = math.max(most // width, 1)
+	local made = self.made :: number
+	local color = colors(self.known)
+	local first = self.first
+	local rows = 0
+	while rows < count and made < height * 2 do
+		-- 0, 1, -1, 2, -2, ...: what is outside of the map is passed over.
+		local y = if made % 2 == 1 then first + (made + 1) // 2 else first - made // 2
+		made += 1
+		if y >= 0 and y < height then
+			for x = 0, width - 1 do
+				pixmap:set(x, pixmap.height - 1 - y, color(tiles:getn(x, y)))
+			end
+			rows += 1
+		end
+	end
+	if made >= height * 2 then
+		self.made = nil
+		table.clear(self.known)
+		self.texture:draw(pixmap)
+	else
+		if made // SHOWS ~= (self.made :: number) // SHOWS then
+			self.texture:draw(pixmap)
+		end
+		self.made = made
+	end
+end
+
 -- update(): once a frame. update(tile): the tile, and what is about it, changed.
 function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 	if tile ~= nil then
 		self:updateTile(tile)
 		return
+	end
+
+	if self.made ~= nil then
+		makeRows(self, TILES)
 	end
 
 	--updates are batched to occur every 2 frames
@@ -185,6 +292,9 @@ function MinimapRenderer.update(self: MinimapRenderer, tile: any?)
 end
 
 function MinimapRenderer.getPixmap(self: MinimapRenderer): any
+	if self.made ~= nil then
+		makeRows(self, math.huge)
+	end
 	return self.pixmap
 end
 
@@ -209,6 +319,7 @@ end
 function MinimapRenderer.reset(self: MinimapRenderer)
 	self.updates:clear()
 	self.emptied += 1
+	self.made = nil
 	if self.pixmap ~= nil then
 		self.pixmap:dispose()
 		self.texture:dispose()
@@ -479,12 +590,20 @@ function MinimapRenderer.updateAll(self: MinimapRenderer)
 	if pixmap:isDisposed() or self.texture:isDisposed() then
 		return
 	end
+	table.clear(self.known)
+	if MinimapRenderer.later then
+		self.made = 0
+		self.first = Mathf.clamp(Core.camera.position.y // tilesize, 0, Vars.world:height() - 1)
+		return
+	end
+	local color = colors(self.known)
 	for _, tile in Vars.world.tiles do
 		if tile.x == 0 then
 			Threads.rest()
 		end
-		pixmap:set(tile.x, pixmap.height - 1 - tile.y, colorFor(tile))
+		pixmap:set(tile.x, pixmap.height - 1 - tile.y, color(tile))
 	end
+	table.clear(self.known)
 	self.texture:draw(pixmap)
 end
 

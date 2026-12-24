@@ -208,6 +208,44 @@ return keep({ Core, FileSystem }, {
 		assert.equal(asked, { "*", "maps/default/" })
 	end,
 
+	["files asked for ahead come at once, and nobody asks for one twice"] = function()
+		local world = host.new()
+		local asked, answers = {}, {} :: { [string]: thread }
+		world.replicated.RodustryFiles = {
+			InvokeServer = function(_self: any, path: string): any
+				table.insert(asked, path)
+				answers[path] = coroutine.running()
+				return coroutine.yield()
+			end,
+		}
+		local function answer(path: string, value: any)
+			local thread = answers[path]
+			answers[path] = nil
+			world.task.spawn(thread, value)
+		end
+		local files = world.load("roblox/client/Files").new()
+		files.ahead({ "*", "locales", "maps/default/", "contributors" })
+		files.ahead({ "locales" })
+		assert.equal(asked, { "*", "locales", "maps/default/", "contributors" }, "all of them, before any has come")
+
+		-- Two that wait for one file, and it comes before the list does.
+		local got: { any } = {}
+		for i = 1, 2 do
+			world.task.spawn(function()
+				got[i] = files.resource("locales")
+			end)
+		end
+		answer("locales", buffer.fromstring("en"))
+		answer("*", buffer.fromstring("locales\ncontributors\nmaps/default/maze.msav"))
+		assert.equal({ text(got[1]), text(got[2]) }, { "en", "en" })
+		-- One that came before anybody read it.
+		answer("contributors", buffer.fromstring("Ana"))
+		assert.equal(text(files.resource("contributors")), "Ana")
+		answer("maps/default/", { ["maps/default/maze.msav"] = buffer.fromstring("maze") })
+		assert.equal(text(files.resource("maps/default/maze.msav")), "maze")
+		assert.equal(#asked, 4)
+	end,
+
 	["the game's files are there before they have come"] = function()
 		local world = host.new()
 		local read = {}

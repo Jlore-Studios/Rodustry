@@ -16,6 +16,7 @@
 --     upstream's rules never have, every check is Java's.
 local Events = require("../arc/Events")
 local Geometry = require("../arc/math/geom/Geometry")
+local Idle = require("../entities/Idle")
 local IntSet = require("../arc/struct/IntSet")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -126,6 +127,9 @@ function Build.beginBreak(unit: any, team: any, x: number, y: number)
 		prevPercent = tile.build:healthf()
 	end
 
+	if tile.build ~= nil then
+		Idle.settled(tile.build)
+	end
 	local rotation = if tile.build ~= nil then tile.build.rotation else 0
 	local previous = tile:block()
 
@@ -421,6 +425,9 @@ function Build.validPlaceIgnoreUnits(
 			local wy = dy + offsety + tile.y
 
 			local check = w:tile(wx, wy)
+			if check ~= nil and check.build ~= nil and blockType.rotate then
+				Idle.settled(check.build)
+			end
 
 			if
 				check == nil -- nothing there

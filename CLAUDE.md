@@ -107,7 +107,14 @@ Read JSON with numbers in it through `tools/json.luau`, not Lune's `serde`. serd
 last place off, and the specs compare Java's numbers to the bit.
 
 In a cloud container, `cd roblox && selene .` can fail: selene downloads Roblox's API dump with its own TLS roots,
-and a container's proxy certificate isn't among them. CI's runners have no such proxy, so CI runs that lint.
+and a container's proxy certificate isn't among them. CI's runners have no such proxy, so CI runs that lint. Give it
+the dump that the branch `selene-roblox-std` keeps, once in a container, and it lints there too:
+
+```sh
+mkdir -p ~/.cache/selene
+curl -fsSL https://raw.githubusercontent.com/Jlore-Studios/Rodustry/selene-roblox-std/roblox.yml -o ~/.cache/selene/roblox.yml
+(cd roblox && selene .)
+```
 
 ## The tracker
 

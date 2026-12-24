@@ -288,8 +288,8 @@ local function settle(self: Gamepad)
 		local tile = Vars.world:tile(x, y)
 		if tile ~= nil and (control:isPlacing() or control:canMine(tile)) then
 			local offset = if control:isPlacing() then control.block.offset else 0
-			local place = Core.camera:project(x * Vars.tilesize + offset, y * Vars.tilesize + offset)
-			self.goal = { button = nil, x = place.x, y = place.y, been = 0 }
+			local middle = Core.camera:project(x * Vars.tilesize + offset, y * Vars.tilesize + offset)
+			self.goal = { button = nil, x = middle.x, y = middle.y, been = 0 }
 		end
 	end
 end

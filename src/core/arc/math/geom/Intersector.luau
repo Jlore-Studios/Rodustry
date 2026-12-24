@@ -246,6 +246,20 @@ function Intersector.isInRegularPolygon(
 	x: number,
 	y: number
 ): boolean
+	-- The corners are needed only between the circle through them and the one that its sides touch: a margin leaves both to them.
+	local dx, dy = x - cx, y - cy
+	local square = dx * dx + dy * dy
+	local outer = radius * 1.001 + 1
+	if radius >= 0 and sides >= 3 and math.abs(cx) + math.abs(cy) < 1000000 then
+		if square > outer * outer then
+			return false
+		end
+		local inner = radius * math.cos(math.pi / sides) * 0.999 - 1
+		if inner > 0 and square < inner * inner then
+			return true
+		end
+	end
+
 	floatArray:clear()
 	for i = 0, sides - 1 do
 		s:trns(f32(f32(f32(i * 360) / sides) + rotation), radius)
