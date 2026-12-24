@@ -12,11 +12,13 @@
 -- Which kinds have one is KINDS, by what their rotation does. tests/view/Bursts.spec.luau holds each to what that says, and compares what
 -- the sheets show with what upstream draws, at all ages. An effect that isn't in it, that reads its data, or that draws an image of its
 -- own draws itself as ever, and so does any while its sheet isn't made yet, or once its renderer, its layer or its lifetime is another.
+-- Its light, if it has one, is added as it would add it.
 --
 -- A sheet is made when its kind was drawn some times, a little in each frame (Threads.beside). The host makes the image (make).
 local Color = require("../core/arc/graphics/Color") :: any
 local Core = require("../core/arc/Core") :: any
 local DrawList = require("./DrawList") :: any
+local Effect = require("../core/entities/Effect") :: any
 local Fx = require("../core/content/Fx") :: any
 local Num = require("../core/java/Num")
 local Threads = require("../core/arc/util/Threads") :: any
@@ -48,7 +50,6 @@ local KINDS: { [string]: number } = {
 	despawn = TURNS,
 	electrified = STILL,
 	explosion = STILL,
-	fire = STILL,
 	fireHit = STILL,
 	flakExplosion = STILL,
 	flakExplosionBig = STILL,
@@ -155,7 +156,17 @@ end
 -- What is drawn of a kind at one age: DrawList's records as numbers. A disc is its color, x, y and radius, and a shape its color
 -- and its corners.
 type Shape = { number }
-type Cell = { shapes: { Shape }, left: number, bottom: number, right: number, top: number, z: number }
+-- A light at the effect's place: its radius, its color, or false for the effect's, and its opacity.
+type Light = { radius: number, color: any, opacity: number }
+type Cell = {
+	shapes: { Shape },
+	lights: { Light },
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	z: number,
+}
 
 -- A kind's sheet. One is known from the first time that its kind is drawn, and has a texture once it can be shown.
 export type Sheet = {
@@ -181,6 +192,7 @@ export type Sheet = {
 	bottoms: { number },
 	widths: { number },
 	heights: { number },
+	lights: { { Light } },
 	-- Whether it is white, to be tinted: all that it draws at one age is one color. And by the effect's color, that color by age.
 	white: boolean,
 	tints: { [number]: { number } },
@@ -211,12 +223,30 @@ function Bursts.new(make: Make): Bursts
 	}, Bursts)
 end
 
--- Has an effect draw at the middle of the world into the list, and gives that back.
-local function render(self: Bursts, sheet: Sheet, id: number, color: any, age: number): any
-	local list = self.list
+-- What stands in for LightRenderer while a kind is looked at: it keeps what is added. A light of another kind than the plain one, or one that
+-- isn't at the effect's place, is one too many.
+local Lamps = {}
+Lamps.__index = Lamps
+
+function Lamps.add(self: any, x: any, y: any, radius: any, color: any, opacity: any, more: any)
+	if type(radius) ~= "number" or x ~= 0 or y ~= 0 or more ~= nil then
+		self.odd = true
+		return
+	end
+	local own = rawequal(color, Effect.container.color)
+	table.insert(self.lights, { radius = radius, color = if own then false else color:cpy(), opacity = opacity })
+end
+
+function Lamps.line(self: any)
+	self.odd = true
+end
+
+-- Has an effect draw at the middle of the world into the list, and gives that back. lamps is where its light goes.
+local function render(self: Bursts, sheet: Sheet, id: number, color: any, age: number, lamps: any): any
+	local list, renderer = self.list, Vars.renderer
 	list:begin()
-	local before = Core.batch
-	Core.batch = list
+	local before, lights = Core.batch, renderer.lights
+	Core.batch, renderer.lights = list, lamps
 	local ok, fault = pcall(
 		sheet.effect.render,
 		sheet.effect,
@@ -229,7 +259,7 @@ local function render(self: Bursts, sheet: Sheet, id: number, color: any, age: n
 		0,
 		nil
 	)
-	Core.batch = before
+	Core.batch, renderer.lights = before, lights
 	list:finish()
 	if not ok then
 		error(fault, 0)
@@ -239,10 +269,15 @@ end
 
 -- What a kind draws at an age, or nil if a sheet can't show it.
 local function look(self: Bursts, sheet: Sheet, id: number, age: number): Cell?
-	local list = render(self, sheet, id, Color.white, age)
+	local lamps: any = setmetatable({ lights = {}, odd = false }, Lamps)
+	local list = render(self, sheet, id, Color.new(Color.white), age, lamps)
+	if lamps.odd then
+		return nil
+	end
 	local white, circle = Core.atlas:white().texture, Core.atlas:find("circle").texture
 	local cell: Cell = {
 		shapes = {},
+		lights = lamps.lights,
 		left = math.huge,
 		bottom = math.huge,
 		right = -math.huge,
@@ -303,6 +338,13 @@ local function look(self: Bursts, sheet: Sheet, id: number, age: number): Cell?
 		table.insert(cell.shapes, shape)
 	end
 	return cell
+end
+
+-- Gives what is clear beside something the color of that, which it is mixed with when it is shown at another size.
+local function hem(pixels: buffer, at: number, color: number)
+	if buffer.readu32(pixels, at) == 0 then
+		buffer.writeu32(pixels, at, color)
+	end
 end
 
 -- Puts one color over a pixel, that covers so much of it. `whole`: the same thing goes on beside this, so that where two of its pieces share
@@ -366,10 +408,10 @@ local function fill(
 			table.move({ 0, 0, 1 }, 1, 3, #sides + 1, sides)
 		end
 	end
-	local whole = alpha > 0.98
-	for y = max(top, floor(lowY - 0.5)), min(bottom, ceil(highY + 0.5)) - 1 do
+	local whole, color = alpha > 0.98, bit32.bor(r, bit32.lshift(g, 8), bit32.lshift(b, 16))
+	for y = max(top, floor(lowY - 1.5)), min(bottom, ceil(highY + 1.5)) - 1 do
 		local at = y * stride
-		for x = max(left, floor(lowX - 0.5)), min(right, ceil(highX + 0.5)) - 1 do
+		for x = max(left, floor(lowX - 1.5)), min(right, ceil(highX + 1.5)) - 1 do
 			-- What is between two sides across from each other, and between the others.
 			local one, other = 1, 1
 			for n = 1, #sides, 3 do
@@ -388,6 +430,8 @@ local function fill(
 			end
 			if one > 0 and other > 0 then
 				dab(pixels, at + x * 4, r, g, b, one * other * alpha, whole)
+			else
+				hem(pixels, at + x * 4, color)
 			end
 		end
 	end
@@ -410,13 +454,15 @@ local function dot(
 	alpha: number
 )
 	-- One smaller than a pixel covers less of it.
-	local most = min(1, radius * 2) * alpha
-	for atY = max(top, floor(y - radius - 0.5)), min(bottom, ceil(y + radius + 0.5)) - 1 do
-		for atX = max(left, floor(x - radius - 0.5)), min(right, ceil(x + radius + 0.5)) - 1 do
+	local most, color = min(1, radius * 2) * alpha, bit32.bor(r, bit32.lshift(g, 8), bit32.lshift(b, 16))
+	for atY = max(top, floor(y - radius - 1.5)), min(bottom, ceil(y + radius + 1.5)) - 1 do
+		for atX = max(left, floor(x - radius - 1.5)), min(right, ceil(x + radius + 1.5)) - 1 do
 			local dx, dy = atX + 0.5 - x, atY + 0.5 - y
 			local cover = radius + 0.5 - sqrt(dx * dx + dy * dy)
 			if cover > 0 then
 				dab(pixels, atY * stride + atX * 4, r, g, b, min(1, cover) * most, false)
+			else
+				hem(pixels, atY * stride + atX * 4, color)
 			end
 		end
 	end
@@ -437,8 +483,7 @@ local function convex(c: { number }): boolean
 	return true
 end
 
--- Draws a cell into a sheet, its box from left, top to right, bottom, with sharp pixels to a unit. Then what is clear beside something has
--- the color of that, which it is mixed with when it is shown at another size.
+-- Draws a cell into a sheet, its box from left, top to right, bottom, with sharp pixels to a unit.
 local function paint(
 	pixels: buffer,
 	stride: number,
@@ -475,27 +520,6 @@ local function paint(
 			local one, other = { x1, y1, corners[3], corners[4], x3, y3 }, { x3, y3, corners[7], corners[8], x1, y1 }
 			fill(pixels, stride, one, left, top, right, bottom, r, g, b, alpha)
 			fill(pixels, stride, other, left, top, right, bottom, r, g, b, alpha)
-		end
-	end
-	if white then
-		return
-	end
-	for y = top, bottom - 1 do
-		for x = left, right - 1 do
-			local at = y * stride + x * 4
-			if readu8(pixels, at + 3) ~= 0 then
-				continue
-			end
-			for n = 1, 4 do
-				local toX, toY =
-					x + (if n == 1 then 1 elseif n == 2 then -1 else 0),
-					y + (if n == 3 then 1 elseif n == 4 then -1 else 0)
-				local from = toY * stride + toX * 4
-				if toX >= left and toX < right and toY >= top and toY < bottom and readu8(pixels, from + 3) ~= 0 then
-					buffer.copy(pixels, at, pixels, from, 3)
-					break
-				end
-			end
 		end
 	end
 end
@@ -612,14 +636,9 @@ local function bake(self: Bursts, sheet: Sheet)
 	self.pixels += wide * high
 
 	local pixels, stride = buffer.create(wide * high * 4), wide * 4
-	if sheet.white then
-		for at = 0, wide * high * 4 - 4, 4 do
-			buffer.writeu32(pixels, at, 0x00ffffff)
-		end
-	end
 	local texture = { name = "\0burst", width = wide, height = high, object = nil :: any }
 	for n, cell in cells do
-		sheet.regions[n] = false
+		sheet.regions[n], sheet.lights[n] = false, cell.lights
 		if #cell.shapes > 0 then
 			local x, y, width, height = xs[n], ys[n], widths[n], heights[n]
 			paint(pixels, stride, cell, x, y, x + width, y + height, sharp, sheet.white)
@@ -668,6 +687,7 @@ local function newSheet(effect: any, turn: number, rotation: number): Sheet
 		bottoms = {},
 		widths = {},
 		heights = {},
+		lights = {},
 		white = true,
 		tints = {},
 		tinted = 0,
@@ -690,7 +710,7 @@ local function tintOf(self: Bursts, sheet: Sheet, color: any, age: number): numb
 	local tint = known[age + 1]
 	if tint == nil then
 		-- Its alpha is in the sheet.
-		local drawn = render(self, sheet, 0, color, age)
+		local drawn = render(self, sheet, 0, color, age, setmetatable({ lights = {} }, Lamps))
 		tint = if drawn.count > 0
 			then solid(if drawn:kind(0) == drawn.QUAD then select(3, drawn:corner(0, 0)) else drawn:color(0))
 			else WHITE
@@ -727,10 +747,9 @@ function Bursts.again(self: Bursts, list: any, entity: any): boolean
 	end
 	assert(sheet)
 	local texture = sheet.texture
-	-- Its light would be missing.
-	if texture == nil or Vars.state.rules.lighting then
+	if texture == nil then
 		sheet.drawn += 1
-		if sheet.drawn >= WORTH and not sheet.asked and not Vars.state.rules.lighting then
+		if sheet.drawn >= WORTH and not sheet.asked then
 			sheet.asked = true
 			Threads.beside(function()
 				bake(self, sheet :: Sheet)
@@ -746,6 +765,9 @@ function Bursts.again(self: Bursts, list: any, entity: any): boolean
 	local age = floor(entity.time / lifetime * ages)
 	age = if age < 0 then 0 elseif age >= ages then ages - 1 else age
 	local n = id % sheet.looks * ages + age + 1
+	for _, light in sheet.lights[n] do
+		Vars.renderer.lights:add(entity.x, entity.y, light.radius, light.color or entity.color, light.opacity)
+	end
 	local region = sheet.regions[n]
 	if not region then
 		return true

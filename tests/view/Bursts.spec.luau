@@ -8,6 +8,7 @@ local ContentLoader: any = require("../../src/core/core/ContentLoader")
 local Core: any = require("../../src/core/arc/Core")
 local DrawList: any = require("../../src/view/DrawList")
 local Fx: any = require("../../src/core/content/Fx")
+local Num = require("../../src/core/java/Num")
 local Threads: any = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
@@ -284,16 +285,59 @@ return keep({ Core, Vars }, {
 		assert.truthy(wide[1] < wide[2] and wide[2] < wide[3])
 	end,
 
-	["an effect draws itself without a sheet, with light, and once it is another than when that was made"] = function()
+	["its light is as upstream adds it"] = function()
+		local list, bursts = setup()
+		local rules, lights = Vars.state.rules, Vars.renderer.lights
+		rules.lighting, rules.ambientLight = true, Color.new(0, 0, 0, 0.5)
+		-- What was added since, as numbers.
+		local function added(): { number }
+			local out = {}
+			for n = 1, lights.circleIndex do
+				local light = lights.circles[n]
+				for _, value in { light.x, light.y, light.radius } do
+					table.insert(out, value)
+				end
+				local r, g, b, a = list.components(bit32.band(Num.floatToRawIntBits(light.color), 0xffffffff))
+				for _, value in { r / 255, g / 255, b / 255, a / 255 } do
+					table.insert(out, value)
+				end
+			end
+			lights.circleIndex = 0
+			assert.equal(lights.lights.size, 0)
+			return out
+		end
+		local lit = 0
+		for _, name in names do
+			bursts.pixels = 0
+			assert.truthy(warm(list, entityOf(name, 0, 0)), `{name} has a sheet`)
+			-- None is left of when it was made.
+			added()
+			local sheet = bursts.sheets[Fx[name]][strengthOf(name)]
+			for age = 0, sheet.ages - 1, 5 do
+				local entity = entityOf(name, age, (age + 0.5) / sheet.ages * sheet.lifetime, BLUE)
+				entity.x, entity.y, entity.rotation = 40, -20, if strengthOf(name) == 1 then 1 else 77
+				list.bursts = nil
+				draw(list, entity)
+				local want = added()
+				list.bursts = bursts
+				assert.equal(draw(list, entity), false)
+				local got = added()
+				assert.equal(#got, #want, name)
+				for n, value in got do
+					assert.near(value, want[n], 0.01, `{name} at {age}`)
+				end
+				lit += if #want > 0 then 1 else 0
+			end
+		end
+		assert.truthy(lit > 30, lit)
+	end,
+
+	["an effect draws itself without a sheet, and once it is another than when that was made"] = function()
 		local list, bursts, image = setup()
 		local entity = entityOf("hitLancer", 0, 3)
 		assert.equal(draw(list, entity), true)
 		assert.equal(warm(list, entity), true)
 		assert.equal(image.count, 1)
-		Vars.state.rules.lighting = true
-		assert.equal(draw(list, entity), true)
-		Vars.state.rules.lighting = false
-		assert.equal(draw(list, entity), false)
 		-- One that has another time to live.
 		entity.lifetime += 5
 		assert.equal(draw(list, entity), true)
