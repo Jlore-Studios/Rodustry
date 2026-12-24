@@ -45,10 +45,11 @@ while there is any in it, and the items are watched.
 | the flows base | 0.905, 0.903, 0.922 | 12.2 | 45.7 to 45.7, 65.0 to 59.9, 57.3 to 55.9 |
 | serpulo | 0.975 | 12.8 | 49.8 to 43.0 |
 | sector 27 | 0.987, 0.988, 0.996 | 17.2 | |
-| sector 27 under attack, four ticks at a time | 1.013, one run | 26.2 | |
+| sector 27 at 15 updates a second (`--length 4`) | 1.013, one run | 26.2 | |
+| sector 27 with 100 units fighting (`--fight 100`) | 1.007, 0.995, 1.003 | 25.7 | |
 
-Measured on 2a8c07f1, before main was merged once more. One run of hex15 had a longer 99 in 100 (39.5 ms after 32.9), the other two didn't. The run under attack is
-within what such a run varies by, and shows no gain.
+Measured on 2a8c07f1, before main was merged once more, and the fights on b13f02bb after it. One run of hex15 had a longer 99 in 100 (39.5 ms after 32.9), the other two didn't. Sector
+27 gains nothing in a fight or with long ticks.
 
 Sector 27 gains the least: some 1,200 of its consumers don't rest, and have to be asked. What asking one costs is what is left there, 1.7 µs interpreted.
 
