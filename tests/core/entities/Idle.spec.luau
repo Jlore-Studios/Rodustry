@@ -54,8 +54,9 @@ local function put(build: Stub)
 	build.index__build = Groups.build:addIndex(build)
 end
 
--- 200 passes over 60 stand-ins, of which ten wake others and take some out as they are updated.
-local function play(resting: boolean): ({ { number } }, { number })
+-- 200 passes over 60 stand-ins, of which ten wake others and take some out as they are updated. Filtered, those ten have a delta of
+-- their own, and only every other pass (as src/view/Turrets.luau has it).
+local function play(resting: boolean, filtered: boolean?): ({ { number } }, { number })
 	Idle.on = resting
 	local rand = Rand.new(5)
 	local logs: { { number } }, builds: { Stub }, updated = {}, {}, { 0 }
@@ -82,8 +83,18 @@ local function play(resting: boolean): ({ { number } }, { number })
 		end
 	end
 	for pass = 1, 200 do
-		Time.delta = 0.5 + pass % 3
-		Groups.build:update()
+		local delta = 0.5 + pass % 3
+		Time.delta = delta
+		if filtered then
+			Groups.build:update(function(build: any): boolean
+				local rests = build.idleFor ~= nil
+				Time.delta = if rests then delta else 100
+				return rests or pass % 2 == 0
+			end)
+			Time.delta = delta
+		else
+			Groups.build:update()
+		end
 	end
 	for _, build in builds do
 		Idle.settled(build)
@@ -96,6 +107,15 @@ local tests: { [string]: () -> () } = {
 	["each gets every pass once, by an update or by catchUp"] = function()
 		local plain, all = play(false)
 		local rested, some = play(true)
+		for i, log in plain do
+			assert.equal(table.concat(rested[i], " "), table.concat(log, " "), `stand-in {i}`)
+		end
+		assert.truthy(some[1] < all[1] * 0.6, `{some[1]} updates of {all[1]}`)
+	end,
+
+	["with a filter those that rest still do, by the pass's own delta"] = function()
+		local plain, all = play(false, true)
+		local rested, some = play(true, true)
 		for i, log in plain do
 			assert.equal(table.concat(rested[i], " "), table.concat(log, " "), `stand-in {i}`)
 		end
