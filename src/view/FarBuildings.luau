@@ -5,18 +5,25 @@
 -- and storage hold, and what is in the cores. What a client's own update does is to go on in between.
 --
 -- One that is far has its update once in some ticks, with Time.delta that of all the frames since its last, as upstream has it
--- with fewer frames a second. One that comes near has it at once, and MARGIN before it is seen. Each kind waits only as long as
--- it loses nothing by it:
---   HANDS    what passes on as much as the time that passed allows: unloaders and phase conveyors, whose updates catch up. And
---            liquids' routers, bridges and pumps: an update of theirs passes on more than a pump gives in that time. Conduits
---            hold less, and don't wait.
---   WORK     what goes by the time that passed: crafters, drills, extractors, generators, menders. A crafter crafts
---            once in an update at most, so a fast one waits for a part of its craftTime.
+-- with fewer frames a second. One that comes near has it at once, and MARGIN before it is seen. Each waits only as long as nothing that
+-- comes into the view is less for it:
+--   HANDS    what passes on as much as the time that passed allows: liquids' routers, bridges and pumps, of which an update passes on
+--            more than a pump gives in that time (conduits hold less, and don't wait). Three times as long after one that passed on next
+--            to nothing, as most do in a base whose tanks are full. And phase conveyors. And shields, which no
+--            bullet crosses in that time, and turrets that reach nothing in view.
+--   WORK     what goes by the time that passed: crafters, drills, extractors, generators, menders, unit factories. An update of theirs
+--            crafts once, and puts out one item or as much liquid as a conduit takes. So one that works faster waits only for as
+--            long as that takes it, and one that has more to give than it just made only until it may give
+--            the next.
+--            Unloaders and landing pads, whose updates catch up, if all that they give to or take from holds enough for it: what the
+--            server sends (turrets, crafters, generators, storage).
+--   BOOST    overdrive projectors, whose boosts last a tick longer than the 60 from one to the next.
 --
 -- Always updated: what passes on one item in an update (conveyors, routers, junctions, bridge conveyors): with 4 ticks in each a full
--- titanium conveyor passes a quarter fewer, and a line that leads out of the view would back up into it. Every other kind (cores, processors, reactors, units' factories and what is being built among them), what has
--- an updateTile of its own, one whose rest ended by its own clock (Idle.luau: that is when a mender mends), and all buildings
--- of a server or of a world of one's own.
+-- titanium conveyor passes a quarter fewer, and a line that leads out of the view would back up into it. So is an unloader or a
+-- landing pad that gives to one of them. And every other kind (cores, processors, mass drivers and more), what has an updateTile of its own, one whose
+-- rest ended by its own clock (Idle.luau: that is when a mender mends), and all buildings of a server or of a world of one's own.
+local BlockGroup = require("../core/world/meta/BlockGroup") :: any
 local Core = require("../core/arc/Core") :: any
 local Rect = require("../core/arc/math/geom/Rect") :: any
 local Time = require("../core/arc/util/Time") :: any
@@ -25,31 +32,121 @@ local FarBuildings = {}
 
 -- In ticks.
 FarBuildings.HANDS = 8
-FarBuildings.WORK = 12
+-- One of HANDS that gave next to nothing. A multiple of that, so that both end at the same times.
+FarBuildings.QUIET = 24
+FarBuildings.WORK = 30
+FarBuildings.BOOST = 12
 -- How far outside the view a building is still near, in world units.
 FarBuildings.MARGIN = 80
+-- What an update can give a conduit, of the 10 that the smallest holds.
+local LIQUID = 5
+-- What part of its tank is next to nothing.
+local LITTLE = 0.01
 
--- The longest wait by a class's updateTile, for the kinds that may wait.
-local waits: { [any]: number }? = nil
-local function kinds(): { [any]: number }
+-- How long a building may wait at the pace that it has now, if its kind may for `span`.
+type Pace = (build: any, span: number) -> number
+type Kind = { span: number, pace: Pace?, passes: boolean? }
+
+-- By block, the time in which one that isn't boosted needs its next items, or has made its next, or as much liquid as LIQUID.
+local times: { [any]: number } = {}
+
+local function works(build: any, span: number): number
+	return math.min(span, times[build.block] / build.timeScale)
+end
+
+-- One that has more to give than it just made gives as often as it ever does.
+local function backlog(build: any, span: number): number
+	return math.min(span, build.block.dumpTime / build.timeScale)
+end
+
+local function crafts(build: any, span: number): number
+	local outputs = build.block.outputItems
+	if outputs ~= nil then
+		for _, output in outputs do
+			if build.items:get(output.item) > output.amount then
+				return backlog(build, span)
+			end
+		end
+	end
+	return works(build, span)
+end
+
+local function drills(build: any, span: number): number
+	if build.items.totalField > 1 then
+		return backlog(build, span)
+	end
+	-- items in a tick
+	local speed = build.lastDrillSpeed * build.timeScale
+	return if speed * span > 1 then 1 / speed else span
+end
+
+-- One that gives away as many items as the time allows, to another: 0 if that takes a single one at a time. Items go through a gate at
+-- once, so it is those behind it that count, and through two of them at the most.
+local function gives(span: number, to: any, from: any, gates: number): number
+	local block = to.block
+	if block.sync or not block.acceptsItems or block.group ~= BlockGroup.transportation or to.possibleBlocks ~= nil then
+		-- What uses items up holds enough of them. The last is an unloader, which takes none.
+		return span
+	elseif block.instantTransfer then
+		if gates == 2 then
+			return span
+		end
+		local near = to.proximity
+		for i = 1, near.size do
+			local other = near.items[i]
+			if other ~= from then
+				span = gives(span, other, to, gates + 1)
+			end
+		end
+		return span
+	elseif block.itemCapacity < 10 then
+		return 0
+	end
+	return math.min(span, FarBuildings.HANDS)
+end
+
+local function unloads(build: any, span: number): number
+	local possible = build.possibleBlocks
+	for i = 1, possible.size do
+		span = gives(span, possible.items[i].building, build, 0)
+	end
+	return span
+end
+
+local function lands(build: any, span: number): number
+	local near = build.proximity
+	for i = 1, near.size do
+		span = gives(span, near.items[i], build, 0)
+	end
+	return span
+end
+
+-- The kinds that may wait, by their class's updateTile.
+local waits: { [any]: Kind }? = nil
+local function kinds(): { [any]: Kind }
 	if waits ~= nil then
 		return waits
 	end
 	local function of(path: string, class: string): any
 		return (require :: any)("../core/world/blocks/" .. path)[class].updateTile
 	end
-	local HANDS, WORK = FarBuildings.HANDS, FarBuildings.WORK
-	local made: { [any]: number } = {
-		[of("liquid/LiquidRouter", "LiquidRouterBuild")] = HANDS,
-		[of("production/Pump", "PumpBuild")] = HANDS,
-		[of("distribution/ItemBridge", "ItemBridgeBuild")] = HANDS,
-		[of("storage/Unloader", "UnloaderBuild")] = HANDS,
-		[of("production/SolidPump", "SolidPumpBuild")] = WORK,
-		[of("production/GenericCrafter", "GenericCrafterBuild")] = WORK,
-		[of("production/Drill", "DrillBuild")] = WORK,
-		[of("defense/MendProjector", "MendBuild")] = WORK,
-		[of("defense/OverdriveProjector", "OverdriveBuild")] = WORK,
-		[of("power/ConsumeGenerator", "ConsumeGeneratorBuild")] = WORK,
+	local HANDS, WORK, BOOST = FarBuildings.HANDS, FarBuildings.WORK, FarBuildings.BOOST
+	local made: { [any]: Kind } = {
+		[of("liquid/LiquidRouter", "LiquidRouterBuild")] = { span = HANDS, passes = true },
+		[of("production/Pump", "PumpBuild")] = { span = HANDS, passes = true },
+		[of("distribution/ItemBridge", "ItemBridgeBuild")] = { span = HANDS, passes = true },
+		[of("defense/ForceProjector", "ForceBuild")] = { span = HANDS },
+		[of("storage/Unloader", "UnloaderBuild")] = { span = WORK, pace = unloads },
+		[of("campaign/LandingPad", "LandingPadBuild")] = { span = WORK, pace = lands },
+		[of("production/SolidPump", "SolidPumpBuild")] = { span = WORK, pace = works },
+		[of("production/GenericCrafter", "GenericCrafterBuild")] = { span = WORK, pace = crafts },
+		[of("production/Drill", "DrillBuild")] = { span = WORK, pace = drills },
+		[of("defense/MendProjector", "MendBuild")] = { span = WORK },
+		[of("defense/OverdriveProjector", "OverdriveBuild")] = { span = BOOST },
+		[of("power/ConsumeGenerator", "ConsumeGeneratorBuild")] = { span = WORK, pace = works },
+		[of("power/ImpactReactor", "ImpactReactorBuild")] = { span = WORK, pace = works },
+		[of("units/UnitFactory", "UnitFactoryBuild")] = { span = WORK },
+		[of("units/Reconstructor", "ReconstructorBuild")] = { span = WORK },
 	}
 	waits = made
 	return made
@@ -57,62 +154,141 @@ end
 
 -- How long a building of a block may wait, in ticks, or 0, by block.
 local spans: { [any]: number } = {}
-local function spanOf(build: any): number
-	local span = kinds()[build.updateTile] or 0
+local paces: { [any]: Pace? } = {}
+-- Those that pass liquids on.
+local passing: { [any]: boolean } = {}
+local function learn(build: any)
 	local block = build.block
+	local kind = kinds()[build.updateTile]
+	local span = if kind ~= nil then kind.span else 0
 	if build.buffer ~= nil then
 		-- a bridge conveyor
 		span = 0
-	elseif block.craftTime ~= nil then
-		-- an overdrive dome has it craft two and a half times as fast
-		span = math.min(span, block.craftTime / 3)
 	end
-	return span
+	local time = math.huge
+	for _, one in { block.craftTime or false, block.itemDuration or false } :: { any } do
+		if one then
+			time = math.min(time, one / (1 + (block.maxBoost or 0)))
+		end
+	end
+	for _, output in block.outputLiquids or {} do
+		time = math.min(time, LIQUID / output.amount)
+	end
+	if block.pumpAmount ~= nil then
+		time = math.min(time, LIQUID / block.pumpAmount)
+	end
+	for _, consumer in block.consumers do
+		for _, one in consumer.liquids or { consumer } do
+			if one.liquid ~= nil and one.amount ~= nil and one.amount > 0 then
+				-- a third of its tank at the most
+				time = math.min(time, block.liquidCapacity / (3 * one.amount))
+			end
+		end
+	end
+	times[block] = time
+	passing[block] = kind ~= nil and kind.passes == true and block.hasLiquids
+	spans[block], paces[block] = span, if kind ~= nil then kind.pace else nil
 end
 
--- What the far ones haven't had yet, in ticks.
-local owes: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
+-- How long each that waits may, by its pace. Numbers only: nothing in it leads back to a building.
+local held: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
 local view = Rect.new()
 local left, right, bottom, top = 0, 0, 0, 0
 local clock, before, passed = 0, 0, 0
+-- Where the view was when all were last asked.
+local heldX, heldY, heldWidth, heldHeight = math.huge, 0, 0, 0
 
--- A frame of so many ticks begins.
-function FarBuildings.begin(delta: number)
+-- A frame of so many ticks begins. Returns whether the view has moved so far that all that wait have to be asked for again: those
+-- are MARGIN outside of where it was, so none is seen before that.
+function FarBuildings.begin(delta: number): boolean
 	Core.camera:bounds(view)
 	local margin = FarBuildings.MARGIN
 	left, right = view.x - margin, view.x + view.width + margin
 	bottom, top = view.y - margin, view.y + view.height + margin
 	before, passed = clock, delta
 	clock += delta
+	local most = margin / 2
+	if
+		math.abs(view.x - heldX) + math.abs(view.width - heldWidth) < most
+		and math.abs(view.y - heldY) + math.abs(view.height - heldHeight) < most
+	then
+		return false
+	end
+	heldX, heldY, heldWidth, heldHeight = view.x, view.y, view.width, view.height
+	return true
 end
 
--- Whether a building has its update in this frame, with Time.delta what it is due.
-function FarBuildings.turn(build: any, roused: boolean?): boolean
+-- Whether it, and all so far around it, is outside of the view.
+local function far(build: any, around: number): boolean
+	local x, y = build.x, build.y
+	return x + around < left or x - around > right or y + around < bottom or y - around > top
+end
+
+-- One that may wait so long: whether it has its update in this frame all the same, and for how many ticks from now on it has none. Each
+-- has its own time, so that every frame has as many.
+function FarBuildings.takes(build: any, span: number): (boolean, number)
+	local id = build.id
+	local turn = (clock + id) // span
+	return (before + id) // span ~= turn, (turn + 1) * span - id - clock
+end
+local takes = FarBuildings.takes
+
+-- Whether a turret reaches nothing in the view. What it shoots isn't seen, and the server says what it holds.
+function FarBuildings.beyond(turret: any): boolean
+	return far(turret, math.max(turret:range(), turret.block.clipSize / 2))
+end
+
+-- What the one that has its update now held before it.
+local level = 0
+-- One that gave less than a hundredth of what it can hold waits for QUIET. If more comes meanwhile it gives more, and the next
+-- wait is as short as ever.
+local function afterFlow(build: any, wait: number): number
+	local block, now = build.block, build.liquids:currentAmount()
+	-- A pump adds and gives in one update, which leaves its level where it was. What it gave is missing from a full one.
+	local gave = math.abs((if block.pumpAmount ~= nil then block.liquidCapacity else level) - now)
+	return if gave < block.liquidCapacity * LITTLE then wait + FarBuildings.QUIET - FarBuildings.HANDS else wait
+end
+
+-- Whether a building has its update in this frame, with Time.delta what it is due: this frame, and what it is owed besides. And for how
+-- many ticks from now on it has none, if it waits (EntityGroup's Filter).
+function FarBuildings.turn(
+	build: any,
+	roused: boolean?,
+	owed: number?
+): (boolean, number?, ((build: any, wait: number) -> number)?)
 	local block = build.block
 	local span = spans[block]
 	if span == nil then
-		span = spanOf(build)
-		spans[block] = span
+		learn(build)
+		span = spans[block]
 	end
-	if span > passed and not roused then
-		local x, y, half = build.x, build.y, block.clipSize / 2
-		if x + half < left or x - half > right or y + half < bottom or y - half > top then
-			-- Each at its own time, so that every frame has as many.
-			local id = build.id
-			if (before + id) // span == (clock + id) // span then
-				owes[build] = (owes[build] or 0) + passed
-				return false
+	local wait: number? = nil
+	if span > passed and far(build, block.clipSize / 2) then
+		local pace = paces[block]
+		if pace ~= nil then
+			-- as it is when it begins to wait
+			local own = held[build]
+			if own == nil then
+				own = pace(build, span)
+				held[build] = own
+			end
+			span = own
+		end
+		if span > passed then
+			local has
+			has, wait = takes(build, span)
+			if not has and not roused then
+				return false, wait
 			end
 		end
 	end
-	local owed = owes[build]
-	if owed ~= nil then
-		owes[build] = nil
-		Time.delta = passed + owed
-	else
-		Time.delta = passed
+	held[build] = nil
+	Time.delta = passed + (owed or 0)
+	if wait ~= nil and passing[block] then
+		level = build.liquids:currentAmount()
+		return true, wait, afterFlow
 	end
-	return true
+	return true, wait
 end
 
 return FarBuildings

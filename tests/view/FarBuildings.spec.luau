@@ -229,16 +229,25 @@ local SPANS = {
 	["core-shard"] = 1,
 }
 
+-- Those that pass liquids on, and wait longer while next to nothing flows.
+local PASSING = { ["liquid-router"] = true, ["bridge-conduit"] = true, ["rotary-pump"] = true }
+
 return keep({ Core, Vars, Time }, {
 	["far ones take turns and miss no time"] = function()
 		for _, delta in { 1, 3, 4 } do
 			local far = played(false, 1200, delta, FAR, true)
 			for name, span in SPANS do
 				local seen = far.seen[name]
-				assert.truthy(seen.ticks > 1200 - span and seen.ticks <= 1200, `{name}: {seen.ticks} ticks at {delta}`)
-				assert.truthy(seen.longest < span + delta, `{name}: one of {seen.longest} ticks at {delta}`)
+				local longest = if PASSING[name] then FarBuildings.QUIET else span
+				assert.truthy(
+					seen.ticks > 1200 - longest and seen.ticks <= 1200,
+					`{name}: {seen.ticks} ticks at {delta}`
+				)
+				assert.truthy(seen.longest < longest + delta, `{name}: one of {seen.longest} ticks at {delta}`)
 				local want = 1200 / math.max(span, delta)
-				assert.truthy(math.abs(seen.updates - want) <= 1, `{name}: {seen.updates} for {want} at {delta}`)
+				assert.truthy(seen.updates - want <= 1, `{name}: {seen.updates} for {want} at {delta}`)
+				local least = 1200 / math.max(longest, delta)
+				assert.truthy(seen.updates - least >= -1, `{name}: {seen.updates}, at least {least} at {delta}`)
 			end
 		end
 	end,
@@ -284,6 +293,60 @@ return keep({ Core, Vars, Time }, {
 		for name in SPANS do
 			assert.equal(game.seen[name].ticks, 101, name)
 		end
+	end,
+
+	["one that waits isn't asked again before its turn, and none in view ever waits"] = function()
+		for _, step in { 0, 9, 33, 60 } do
+			local turn, asked, had, late = FarBuildings.turn, 0, 0, 0
+			function FarBuildings.turn(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
+				asked += 1
+				local has, wait, after = turn(build, roused, owed)
+				had += if has then 1 else 0
+				return has, wait, after
+			end
+			local counts: { [string]: number } = {}
+			local shown = 0
+			-- The view comes by from the left, so many units in each frame of 2 ticks.
+			local ok, why = pcall(played, true, 400, 2, -1000, true, function(tick: number, seen: { [string]: Seen })
+				local camera = Core.camera
+				for name, one in seen do
+					local build = one.build
+					local inside = math.abs(build.x - camera.position.x) <= 100
+						and math.abs(build.y - camera.position.y) <= 100
+					if tick > 2 and inside and not Idle.rests(build) then
+						shown += 1
+						-- it may have come to rest and woken since
+						late += if one.updates == counts[name] then 1 else 0
+					end
+					counts[name] = one.updates
+				end
+				camera.position.x += step
+			end)
+			FarBuildings.turn = turn
+			assert.truthy(ok, tostring(why))
+			assert.equal(late, 0, `in view and not updated, with {step} a frame`)
+			assert.truthy(step == 0 or shown > 25, `{shown} in view`)
+			-- all but those that have a new place after one before them left
+			assert.truthy(step > 9 or asked < had * 1.35, `asked {asked} times for {had} updates, with {step} a frame`)
+		end
+	end,
+
+	["one that takes the place of one that waited doesn't wait for it"] = function()
+		local checked = false
+		played(true, 60, 1, NEAR, true, function(tick: number)
+			if tick == 50 then
+				local builds = Groups.build
+				local place = Vars.world:build(5, 40).index__build + 1
+				local last = builds.array.size
+				assert.truthy(place < last)
+				builds.idle.holds[place], builds.idle.holds[last] = 1e9, 0
+				Vars.world:build(5, 40).tile:remove()
+				assert.truthy(builds.idle.holds[place] <= builds.idle.clock)
+				assert.equal(builds.idle.holds[last], nil)
+				checked = true
+			end
+		end)
+		assert.truthy(checked)
 	end,
 
 	["one whose rest is over by its own clock has its turn at once, and what carries an item an update never waits"] = function()
