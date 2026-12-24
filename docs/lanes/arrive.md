@@ -103,6 +103,36 @@ small map, most of which lies far outside of its limits, asked each tile for its
   written in slices.
 - The first client that asks has the server read all of the folders' files: 70 ms, once, before anybody plays.
 
+## In Studio, and why the lane ends here
+
+The coordinator's times for sector 27, two runs each in turns, before and after 01 and 02, client and server on one PC:
+
+| | before | after |
+|---|---|---|
+| the client's first line to the world being played, s | 39.7 30.3 | 26.4 21.8 |
+| the menu's loading, s | 5.8 4.6 | 3.1 2.1 |
+| the server's message to the world, s | 18.2 13.4 | 9.0 8.5 |
+| the longest frame of the first second, ms | 173 123 | 118 94 |
+
+7 s of each are the server's four tries at a data store that an unpublished place has not.
+
+**Could half of the 8.5 s go? No, a third at most.** It is neither the unpacking (600 of some 6,200 ms here) nor the server's packing (some 500 ms for a join), but the
+buildings. With whole parts taken out of the code, which no real change could do for nothing, `asking for the world` in ms, one run each and two of the first:
+
+| | |
+|---|---|
+| as it is | 6407 6089 |
+| no trees of what to draw (`BlockRenderer.recordIndex`) | 5700 |
+| and no `Pathfinder.packTiles` | 5862 |
+| and no `BuildingComp.repeatProximity` | 4146 |
+
+So the trees and the ways would give a tenth together if they were made beside the game. The one part worth a look by whoever has a slice for it is `repeatProximity`, some 1,500 ms and
+a server's load too: a building of several tiles tells itself and its neighbors again at each of its tiles (95,000 times), as upstream does. To leave that out it would have to be
+shown for each `onProximityAdded` and `onProximityUpdate` that the second time changes nothing, the order of power graphs and of sums of floats among it.
+
+**`tools/memory/heap` gives up in a process with a large heap** ("the collector doesn't get to the end"), and every spec after it then finds its world still open.
+`main` at ec0404d99 fails 31 that way in `lune run tests/run core/entities/ core/core/NetClient core/world/ Headers Purity Memory`, from `AimRest` on, and passes each of them alone.
+
 ## What is left, by size
 
 - The loading screen: `createBaseContent` 260, `MenuRenderer` 140 (its `generate` resizes `Vars.world`, so it can't be made beside a world that loads), `Maps.load` 230
