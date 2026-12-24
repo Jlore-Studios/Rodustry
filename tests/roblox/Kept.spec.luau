@@ -666,6 +666,68 @@ return {
 		assert.equal(KeptFiles.unpack(KeptFiles.pack({})), {})
 	end,
 
+	["what a machine sends can't keep the server busy"] = function()
+		local roblox = setup()
+		local server = roblox.server("one")
+		local kept = server.kept
+		local Frames = server.world.load("roblox/shared/Frames")
+		local KeptFiles = server.world.load("roblox/shared/KeptFiles")
+		local Plain = server.world.load("roblox/shared/Plain")
+		-- How many changes were read, as they are what takes the time.
+		local read = 0
+		local change = KeptFiles.change
+		function KeptFiles.change(packet: buffer): any
+			read += 1
+			return change(packet)
+		end
+
+		-- One event of all the bytes that a player has: two million packets with nothing in them.
+		server.client(ANA).get()
+		kept:take(ANA, buffer.create(server.Kept.BYTES))
+		assert.equal({ read, server.refused } :: any, { 0, { "all" } } :: any)
+
+		-- The smallest changes there are, in chunks like any other.
+		local bo = { UserId = 8, Name = "bo" }
+		server.client(bo).get()
+		local changes = {}
+		for i = 1, 20000 do
+			changes[i] = { name = "a" }
+		end
+		local chunks = KeptFiles.packChanges(changes)
+		assert.truthy(#chunks * Frames.CHUNK < server.Kept.BYTES)
+		for _, chunk in chunks do
+			kept:take(bo, chunk)
+		end
+		assert.truthy(read > 1000 and read <= server.Kept.BYTES / server.Kept.CHANGE, tostring(read))
+		assert.equal(server.refused, { "all", "all" })
+
+		-- Tables in a change, which could be millions.
+		local cy = { UserId = 9, Name = "cy" }
+		server.client(cy).get()
+		for _, one in { { "a" }, { name = "a", more = { 1 } }, { name = "a", more = { x = {} } }, {} } :: { any } do
+			for _, chunk in Frames.stream({ Plain.encode(one) }) do
+				kept:take(cy, chunk)
+			end
+		end
+		assert.equal(kept.shelves[cy].count, 0)
+		assert.equal(#server.refused, 2)
+	end,
+
+	["as many files as a player may keep can come at once"] = function()
+		local server = setup().server("one")
+		local client = server.client(ANA)
+		client.get()
+		local changes = {}
+		for i = 1, server.Kept.MOST_FILES do
+			changes[i] = { name = `saves/{i}.msav`, bytes = buffer.create(2900) }
+		end
+		client.keep(changes)
+		-- And all of them change.
+		client.keep(changes)
+		assert.equal(server.refused, {})
+		assert.equal(server.kept.shelves[ANA].count, server.Kept.MOST_FILES)
+	end,
+
 	["without a limit of the place's nobody is asked, and schematics are files like any other"] = function()
 		local roblox = setup()
 		local server = roblox.server("one")
