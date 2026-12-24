@@ -307,13 +307,8 @@ local contents: { [string]: any } = {}
 local makeContent = service.CreateDataModelContentAsync
 function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
 	local result, fixed = makeContent(self, content)
-<<<<<<< HEAD
-	if out == nil then
-		-- No picture is taken, and all that was ever baked would stay in memory.
-=======
 	if PICTURE == nil then
 		-- Nobody will see it, and all that were ever made would be in what a client is measured to hold.
->>>>>>> origin/main
 		return result, fixed
 	end
 	for image, of in world.contents do

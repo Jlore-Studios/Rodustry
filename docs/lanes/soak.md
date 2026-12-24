@@ -94,8 +94,7 @@ Ours does here what Java's game does, so leave it:
 - `unitBuildSpeedMultiplier` of a team differs in Erekir's sectors: a world processor sets it on each side by its own clock.
 - A boulder can be gone on one side only: tanks and legged units crush them on each side by themselves.
 - "Failed to fetch community servers" in the console once somebody presses that setting: there are none to be had. Java says so without a network.
-- **The whole client's memory** after three minutes of random hands: 420 MB, and no more after the fifth visit to the editor than after the third. Until this slice
-  `tools/play` kept each floor that was baked, which looked like 70 MB for each visit to the editor's largest map.
+- **The whole client's memory** after three minutes of random hands: 420 MB, and no more after the fifth visit to the editor than after the third.
 
 ## Decisions
 
