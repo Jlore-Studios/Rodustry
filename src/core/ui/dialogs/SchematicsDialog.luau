@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SchematicsDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: SchematicInfoDialog.show(schem) is showSchematic, checkTags takes a schematic or nothing, and SchematicImage's scaling is scalingField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: SchematicInfoDialog.show(schem) is showSchematic, checkTags takes a schematic or nothing, and SchematicImage's scaling is scalingField; a host can limit how many schematics the player keeps (Schematics.whenRoom).
 
 -- The player's schematics: their pictures, their tags, what is searched for, and what goes in and out as a file or as
 -- text. SchematicImage is a schematic's picture, and SchematicInfoDialog says what one needs.
@@ -327,6 +327,11 @@ local function use(self: any, s: any)
 	end
 end
 
+-- Runs go if the player may change a schematic, or keep so many more (Schematics.whenRoom).
+local function whenRoom(adds: number, go: () -> (), otherwise: (() -> ())?)
+	(Vars :: any).schematics:whenRoom(adds, go, otherwise)
+end
+
 -- The buttons above a schematic's picture.
 local function actions(self: any, buttons: any, s: any)
 	buttons:left()
@@ -437,6 +442,17 @@ function SchematicsDialog.setup(self: SchematicsDialog)
 		s:left()
 		s:image(Icon.zoom)
 		s:add(searchField):growX()
+		local room = Schematics.room
+		if room ~= nil then
+			--where a host limits them: how many there are, of how many there may be
+			s:label(function(): string
+				local count, most = room:count(), room:limit()
+				if most == nil then
+					return ""
+				end
+				return `{if count < most then "[lightgray]" else "[scarlet]"}{count}[lightgray]/{most}`
+			end):padLeft(8)
+		end
 	end)
 		:fillX()
 		:padBottom(4)
@@ -560,18 +576,25 @@ function SchematicsDialog.showImport(self: SchematicsDialog)
 			t:row()
 			t:button("@load.clipboard", Icon.copy, style, function()
 				dialog:hide()
-				local ok, thrown = pcall(function()
+				local function try(run: () -> ())
+					local ok, thrown: any = pcall(run :: () -> any)
+					if not ok then
+						ui:showException(Throwable.of(thrown))
+					end
+				end
+				try(function()
 					local s = Schematics.readBase64(Core.app:getClipboardText())
 					s:removeSteamID()
-					schematics:add(s)
-					self:setup()
-					ui:showInfoFade("@schematic.saved")
-					self:checkTags(s)
-					self:showInfo(s)
+					whenRoom(1, function()
+						try(function()
+							schematics:add(s)
+							self:setup()
+							ui:showInfoFade("@schematic.saved")
+							self:checkTags(s)
+							self:showInfo(s)
+						end)
+					end)
 				end)
-				if not ok then
-					ui:showException(Throwable.of(thrown))
-				end
 			end)
 				:marginLeft(12)
 				:disabledBoolf(function(_b: any): boolean
@@ -585,24 +608,36 @@ function SchematicsDialog.showImport(self: SchematicsDialog)
 
 					local last: any = nil
 
-					for _, file in files do
-						local ok, thrown = pcall(function()
-							local s = Schematics.read(file)
-							s:removeSteamID()
-							schematics:add(s)
-							self:checkTags(s)
-							last = s
-						end)
-						if not ok then
-							ui:showException(Throwable.of(thrown))
+					local function finish()
+						if last ~= nil then
+							self:showInfo(last)
 						end
+
+						self:setup()
 					end
 
-					if last ~= nil then
-						self:showInfo(last)
+					--one after another, up to the first that there is no room for
+					local function take(i: number)
+						local file = files[i]
+						if file == nil then
+							finish()
+							return
+						end
+						whenRoom(1, function()
+							local ok, thrown = pcall(function()
+								local s = Schematics.read(file)
+								s:removeSteamID()
+								schematics:add(s)
+								self:checkTags(s)
+								last = s
+							end)
+							if not ok then
+								ui:showException(Throwable.of(thrown))
+							end
+							take(i + 1)
+						end, finish)
 					end
-
-					self:setup()
+					take(1)
 				end)
 			end):marginLeft(12)
 			t:row()
@@ -620,18 +655,20 @@ function SchematicsDialog.showImport(self: SchematicsDialog)
 end
 
 function SchematicsDialog.importAndShow(self: SchematicsDialog, file: any)
-	local ok, thrown = pcall(function()
-		local s = Schematics.read(file)
-		s:removeSteamID();
-		(Vars :: any).schematics:add(s)
-		self:checkTags(s)
+	whenRoom(1, function()
+		local ok, thrown = pcall(function()
+			local s = Schematics.read(file)
+			s:removeSteamID();
+			(Vars :: any).schematics:add(s)
+			self:checkTags(s)
 
-		self:setup()
-		self:showInfo(s)
+			self:setup()
+			self:showInfo(s)
+		end)
+		if not ok then
+			Vars.ui:showException(Throwable.of(thrown))
+		end
 	end)
-	if not ok then
-		Vars.ui:showException(Throwable.of(thrown))
-	end
 end
 
 function SchematicsDialog.showExport(_self: SchematicsDialog, s: any)
@@ -667,7 +704,7 @@ function SchematicsDialog.showExport(_self: SchematicsDialog, s: any)
 	dialog:show()
 end
 
-function SchematicsDialog.showEdit(self: SchematicsDialog, s: any)
+local function showEdit(self: any, s: any)
 	local dialog = BaseDialog.new("@schematic.edit")
 	local cont, buttons = dialog.cont, dialog.buttons
 	dialog:setFillParent(true)
@@ -693,11 +730,13 @@ function SchematicsDialog.showEdit(self: SchematicsDialog, s: any)
 	local descField = cont:area(s:description(), Styles.areaField, function(_t: string) end):size(400, 140):left():get()
 
 	local function accept()
-		s.tags:put("name", nameField:getText())
-		s.tags:put("description", descField:getText())
-		s:save()
-		dialog:hide()
-		self.rebuildPane()
+		whenRoom(0, function()
+			s.tags:put("name", nameField:getText())
+			s.tags:put("description", descField:getText())
+			s:save()
+			dialog:hide()
+			self.rebuildPane()
+		end)
 	end
 
 	buttons:defaults():size(210, 64):pad(4)
@@ -714,6 +753,12 @@ function SchematicsDialog.showEdit(self: SchematicsDialog, s: any)
 		end
 	end)
 	dialog:show()
+end
+
+function SchematicsDialog.showEdit(self: SchematicsDialog, s: any)
+	whenRoom(0, function()
+		showEdit(self, s)
+	end)
 end
 
 -- checkTags(): adds all new tags to the global list of tags. checkTags(s): adds any new tags found to it.
@@ -755,16 +800,27 @@ function SchematicsDialog.tagsChanged(self: SchematicsDialog)
 	Core.settings:putJson("schematic-tags", "java.lang.String", self.tags)
 end
 
-function SchematicsDialog.addTag(self: SchematicsDialog, s: any, tag: string)
-	s.labels:add(tag)
-	s:save()
-	self:tagsChanged()
+-- done runs once the schematic has the tag, or has it no more.
+function SchematicsDialog.addTag(self: SchematicsDialog, s: any, tag: string, done: (() -> ())?)
+	whenRoom(0, function()
+		s.labels:add(tag)
+		s:save()
+		self:tagsChanged()
+		if done ~= nil then
+			done()
+		end
+	end)
 end
 
-function SchematicsDialog.removeTag(self: SchematicsDialog, s: any, tag: string)
-	s.labels:remove(tag)
-	s:save()
-	self:tagsChanged()
+function SchematicsDialog.removeTag(self: SchematicsDialog, s: any, tag: string, done: (() -> ())?)
+	whenRoom(0, function()
+		s.labels:remove(tag)
+		s:save()
+		self:tagsChanged()
+		if done ~= nil then
+			done()
+		end
+	end)
 end
 
 --shows a dialog for creating a new tag
@@ -859,6 +915,18 @@ function SchematicsDialog.showNewIconTag(self: SchematicsDialog, cons: (string) 
 	dialog:show()
 end
 
+-- Runs go if every schematic that has tags may change. None may have any.
+local function whenTagsRoom(go: () -> ())
+	local any = (Vars :: any).schematics:all():containsBoolf(function(s: any): boolean
+		return s.labels:any()
+	end)
+	if any then
+		whenRoom(0, go)
+	else
+		go()
+	end
+end
+
 -- Renames a tag, in every schematic too.
 local function renameTag(self: any, tag: string, rebuild: () -> ())
 	local ui, tags = Vars.ui, self.tags
@@ -871,16 +939,18 @@ local function renameTag(self: any, tag: string, rebuild: () -> ())
 		if tags:contains(result) then
 			ui:showInfo("@schematic.tagexists")
 		else
-			for _, s in (Vars :: any).schematics:all() do
-				if s.labels:any() then
-					s.labels:replace(tag, result)
-					s:save()
+			whenTagsRoom(function()
+				for _, s in (Vars :: any).schematics:all() do
+					if s.labels:any() then
+						s.labels:replace(tag, result)
+						s:save()
+					end
 				end
-			end
-			self.selectedTags:replace(tag, result)
-			tags:replace(tag, result)
-			self:tagsChanged()
-			rebuild()
+				self.selectedTags:replace(tag, result)
+				tags:replace(tag, result)
+				self:tagsChanged()
+				rebuild()
+			end)
 		end
 	end)
 end
@@ -888,17 +958,19 @@ end
 -- Deletes a tag, from every schematic too.
 local function deleteTag(self: any, tag: string, rebuild: () -> ())
 	Vars.ui:showConfirm("@schematic.tagdelconfirm", function()
-		for _, s in (Vars :: any).schematics:all() do
-			if s.labels:any() then
-				s.labels:remove(tag)
-				s:save()
+		whenTagsRoom(function()
+			for _, s in (Vars :: any).schematics:all() do
+				if s.labels:any() then
+					s.labels:remove(tag)
+					s:save()
+				end
 			end
-		end
-		self.selectedTags:remove(tag)
-		self.tags:remove(tag)
-		self:tagsChanged()
-		self.rebuildPane()
-		rebuild()
+			self.selectedTags:remove(tag)
+			self.tags:remove(tag)
+			self:tagsChanged()
+			self.rebuildPane()
+			rebuild()
+		end)
 	end)
 end
 
@@ -1060,8 +1132,9 @@ local function showAddTag(self: any, schem: any, t: any, name: boolean)
 				end
 
 				local next = Elem.newButton(tag, function()
-					self:addTag(schem, tag)
-					self:buildTags(schem, t, name)
+					self:addTag(schem, tag, function()
+						self:buildTags(schem, t, name)
+					end)
 					dialog:hide()
 				end)
 				next:getLabel():setWrap(false)
@@ -1091,8 +1164,9 @@ local function showAddTag(self: any, schem: any, t: any, name: boolean)
 
 			local function handleTag(res: string)
 				dialog:hide()
-				self:addTag(schem, res)
-				self:buildTags(schem, t, name)
+				self:addTag(schem, res, function()
+					self:buildTags(schem, t, name)
+				end)
 			end
 
 			p:row()
@@ -1139,8 +1213,9 @@ function SchematicsDialog.buildTags(self: SchematicsDialog, schem: any, t: any, 
 			s:table(Tex.button, function(i: any)
 				i:add(tag):padRight(4):height(tagh):labelAlign(Align.center)
 				i:button(Icon.cancelSmall, Styles.emptyi, function()
-					self:removeTag(schem, tag)
-					self:buildTags(schem, t, named)
+					self:removeTag(schem, tag, function()
+						self:buildTags(schem, t, named)
+					end)
 				end)
 					:size(tagh)
 					:padRight(-9)

@@ -141,6 +141,9 @@ function place.new(): Place
 			notKept = function(file: any)
 				table.insert(machine.events, { "notKept", file })
 			end,
+			mostSchematics = function(most: any)
+				table.insert(machine.events, { "mostSchematics", most })
+			end,
 		})
 		local reader = Api.packetReader()
 		local enter = machine.link.enter

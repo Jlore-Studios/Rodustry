@@ -80,6 +80,9 @@ export type Player = {
 	kept: { [string]: buffer },
 	saving: boolean,
 	changes: { buffer },
+	-- How many schematics they may keep, by the place, and what hears that the client asks for more and returns the answer.
+	most: any,
+	more: ((adds: number) -> any)?,
 	packs: { [string]: any },
 	-- Why they were sent out of the place, if they were.
 	kicked: string?,
@@ -210,9 +213,12 @@ function players.setup(): Player
 	player.kept, player.saving, player.changes = {}, true, {}
 	local KeptFiles = world.load("roblox/shared/KeptFiles")
 	world.replicated[KeptFiles.GET] = {
-		InvokeServer = function(_self: any, number: number): ...any
+		InvokeServer = function(_self: any, number: any, adds: number): ...any
+			if number == KeptFiles.MORE then
+				return player.more(adds)
+			end
 			local chunks = KeptFiles.pack(player.kept)
-			return chunks[number], #chunks, player.saving
+			return chunks[number], #chunks, player.saving, nil, player.most
 		end,
 	}
 	world.replicated[KeptFiles.KEEP] = {

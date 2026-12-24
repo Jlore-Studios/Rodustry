@@ -8,13 +8,31 @@ local Plain = require("./Plain")
 
 local KeptFiles = {}
 
--- A RemoteFunction: the chunk of that number, from 1, how many there are, and whether what the player changes is kept.
+-- A RemoteFunction: the chunk of that number, from 1, how many there are, whether what the player changes is kept, whether
+-- nobody's is, and how many schematics they may keep (Most). Asked for MORE and a number of schematics, only the last: the
+-- player wants to add so many, or to change one, for 0.
 KeptFiles.GET = "RodustryKept"
+KeptFiles.MORE = "more"
 -- A RemoteEvent: the next chunk of the player's changes.
 KeptFiles.KEEP = "RodustryKeep"
 
 export type Files = { [string]: buffer }
 export type Change = { name: string, bytes: buffer? }
+-- How many schematics a player may keep: as many as they like, for nil. False while the place has yet to say.
+export type Most = number | false | nil
+
+-- What a schematic's name begins with. The game reads them from nowhere else.
+KeptFiles.SCHEMATICS = "schematics/"
+
+function KeptFiles.isSchematic(name: string): boolean
+	return string.sub(name, 1, #KeptFiles.SCHEMATICS) == KeptFiles.SCHEMATICS
+end
+
+-- Whether there is room for so many new schematics where there are count, or to change one, for 0. Not for sure, while the
+-- place has yet to say.
+function KeptFiles.fits(most: Most, count: number, adds: number): boolean
+	return most == nil or (most ~= false and count + adds <= most)
+end
 
 -- What a name can be: a path in the game's data directory, "saves/1.msav".
 local MOST_NAME = 200
