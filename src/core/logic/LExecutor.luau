@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LExecutor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an instruction whose variables are known is made ready once (LRuns).
 
 -- Runs a logic program: the instructions, their variables, and what the instructions share (the text and graphics
 -- buffers, the links, the bound units).
@@ -47,6 +47,7 @@ local LVar = require("./LVar")
 local LWritable = require("./LWritable")
 local LogicDisplay = require("../world/blocks/logic/LogicDisplay")
 local LogicOp = require("./LogicOp")
+local LRuns = require("./LRuns")
 local LogicRule = require("./LogicRule")
 local Long = require("../java/Long")
 local LongSeq = require("../arc/struct/LongSeq")
@@ -140,6 +141,9 @@ type Fields = {
 	privileged: boolean,
 	--maps variable name to index in vars; lazily initialized
 	nameMap: ObjectIntMap.ObjectIntMap?,
+	-- What each instruction does, made ready once (LRuns.luau), and the instructions that it is of.
+	runs: { (any, any) -> () },
+	runsOf: { any }?,
 }
 
 export type LExecutor = typeof(setmetatable({} :: Fields, LExecutor))
@@ -236,6 +240,8 @@ function LExecutor.new(): LExecutor
 			team = Team.derelict,
 			privileged = false,
 			nameMap = nil,
+			runs = {},
+			runsOf = nil,
 		} :: Fields,
 		LExecutor
 	)
@@ -299,6 +305,43 @@ function LExecutor.runOnce(self: LExecutor)
 		-- Java's (int) of a number from 0 up.
 		instructions[math.floor(at) + 1]:run(self)
 	end
+end
+
+-- Runs one instruction after the other, as runOnce does, for as long as `accumulator` has one left or until one yields. What is left of it
+-- then, of which each instruction that didn't yield takes 1: that is exact for any float from 1 up.
+function LExecutor.runWhile(self: LExecutor, accumulator: number): number
+	local instructions, runs = self.instructions, self.runs
+	local count = #instructions
+	if self.runsOf ~= instructions then
+		runs = table.create(count)
+		for i, one in instructions do
+			runs[i] = one.ready ~= nil and one:ready() or one.run
+		end
+		self.runs, self.runsOf = runs, instructions
+	end
+	local counter = self.counter
+	while accumulator >= 1 do
+		local at = counter.numval
+		if at >= count or at < 0 then
+			at = 0
+		end
+		counter.isobj = false
+		counter.numval = at + 1
+		local place = at + 1
+		local run = runs[place]
+		if run == nil then
+			-- a jump to between two
+			place = math.floor(place)
+			run = runs[place]
+		end
+		run(instructions[place], self)
+		if self.yield then
+			self.yield = false
+			break
+		end
+		accumulator -= 1
+	end
+	return accumulator
 end
 
 -- Loads with a specified assembler. Resets all variables.
@@ -867,6 +910,7 @@ function WriteI.run(self: any, exec: LExecutor)
 end
 
 local SenseI = instruction("SenseI", { "from", "to", "type" })
+SenseI.ready = LRuns.sense
 
 function SenseI.run(self: any, exec: LExecutor)
 	local target, sense, to = self.from:obj(), self.type:obj(), self.to
@@ -1008,6 +1052,7 @@ function RadarI.find(self: any, b: any, range: number, sortDir: number, team: an
 end
 
 local SetI = instruction("SetI", { "from", "to" })
+SetI.ready = LRuns.set
 
 function SetI.run(self: any, _exec: LExecutor)
 	if not self.to.constant then
@@ -1016,6 +1061,7 @@ function SetI.run(self: any, _exec: LExecutor)
 end
 
 local OpI = instruction("OpI", { "op", "a", "b", "dest" })
+OpI.ready = LRuns.op
 
 function OpI.run(self: any, _exec: LExecutor)
 	local op, a, b, dest = self.op, self.a, self.b, self.dest
@@ -1300,6 +1346,7 @@ function PrintFlushI.run(self: any, exec: LExecutor)
 end
 
 local JumpI = instruction("JumpI", { "op", "value", "compare", "address" })
+JumpI.ready = LRuns.jump
 
 function JumpI.run(self: any, exec: LExecutor)
 	if self.address ~= -1 and self.op:test(self.value, self.compare) then
@@ -1802,6 +1849,7 @@ local setters: { [any]: RuleSetter } = {
 	end,
 	[LogicRule.lighting] = function(rules, value)
 		rules.lighting = value:bool()
+		Idle.relight()
 	end,
 	[LogicRule.canGameOver] = function(rules, value)
 		rules.canGameOver = value:bool()
@@ -1820,12 +1868,14 @@ local setters: { [any]: RuleSetter } = {
 	end,
 	[LogicRule.ambientLight] = function(rules, value)
 		rules.ambientLight:fromDouble(value:num())
+		Idle.relight()
 	end,
 	[LogicRule.unitLight] = function(rules, value)
 		rules.unitLight = value:bool()
 	end,
 	[LogicRule.solarMultiplier] = function(rules, value)
 		rules.solarMultiplier = Num.max(value:numf(), 0)
+		Idle.relight()
 	end,
 	[LogicRule.dragMultiplier] = function(rules, value)
 		rules.dragMultiplier = Num.max(value:numf(), 0)
