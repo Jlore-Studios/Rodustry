@@ -95,6 +95,11 @@ function HostInput.press(self: HostInput, event: () -> ())
 	end
 end
 
+-- Whether a button of the mouse or a finger is down.
+function HostInput.held(self: HostInput): boolean
+	return next(self.buttons) ~= nil or next(self.fingers) ~= nil
+end
+
 -- Starts to listen.
 function HostInput.connect(self: HostInput)
 	local connections = self.connections

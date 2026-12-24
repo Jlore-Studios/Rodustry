@@ -187,4 +187,15 @@ return keep({ Core, Vars }, {
 			assert.equal(Slow.waits(), 0, name)
 		end
 	end,
+
+	["who drags something is to see it at once, and who shoots isn't dragging"] = function()
+		local Slow = setup()
+		Vars.control, Vars.player = nil, nil
+		assert.equal({ Slow.busy(false), Slow.busy(true) }, { false, true })
+		Vars.player = { shooting = true }
+		assert.equal({ Slow.busy(false), Slow.busy(true) }, { false, false })
+		-- With a block in hand it doesn't matter.
+		Vars.control = { input = { block = {}, selectPlans = { size = 0 }, linePlans = { size = 0 } } }
+		assert.equal({ Slow.busy(false), Slow.busy(true) }, { true, true })
+	end,
 })

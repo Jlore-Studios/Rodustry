@@ -126,6 +126,13 @@ function Slow.handles(): boolean
 		)
 end
 
+-- Whether what the player does is to be seen as soon as can be: they have something in hand, or hold a button or a finger down (held) to drag
+-- something, as the camera, a list or a slider. Who shoots holds one too, and for long, but nothing is dragged by it.
+function Slow.busy(held: boolean): boolean
+	local player = Vars.player
+	return Slow.handles() or (held and not (player ~= nil and player.shooting))
+end
+
 -- For how many ticks the world may wait now. 0: for its turn only.
 function Slow.waits(): number
 	return if step == 0 or Slow.handles() then 0 else Slow.STEPS[step]

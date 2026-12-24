@@ -238,7 +238,9 @@ stage.pace = app.pace
 app.between = function(seconds: number, at: number)
 	stage:between(seconds, at)
 end
-app.pace.eager = Slow.handles
+app.pace.eager = function(): boolean
+	return Slow.busy(app.input:held())
+end
 app.input.hurry = function()
 	app.pace:hurry()
 end
