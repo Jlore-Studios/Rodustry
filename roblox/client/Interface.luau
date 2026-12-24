@@ -20,6 +20,7 @@ local arc, ui = core:WaitForChild("arc"), core:WaitForChild("ui")
 local AssetManager = require(arc:WaitForChild("assets"):WaitForChild("AssetManager")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Fonts = require(ui:WaitForChild("Fonts")) :: any
+local GestureDetector = require(arc:WaitForChild("input"):WaitForChild("GestureDetector")) :: any
 local HostFonts = require(view:WaitForChild("HostFonts")) :: any
 local Iconc = require(core:WaitForChild("gen"):WaitForChild("Iconc")) :: any
 local LanguageDialog = require(ui:WaitForChild("dialogs"):WaitForChild("LanguageDialog")) :: any
@@ -30,6 +31,10 @@ local Sprites = require(view:WaitForChild("Sprites")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+
+-- A pixel here is a point of the phone's, which has two or three of its own to one, and it's those that upstream counts. Its
+-- 20 for a finger that hasn't moved yet are 10 points on a phone with two.
+local TAP_SCALE = 0.5
 
 local Interface = {}
 
@@ -82,6 +87,7 @@ function Interface.prepare()
 	if Vars.mobile then
 		-- The setting is a part of this: 100% is what fits a phone.
 		Scl.setProduct(Scl.getProduct() * Core.graphics:phoneScale())
+		GestureDetector.tapScale = TAP_SCALE
 	end
 	settle()
 	Core.atlas = Sprites.atlas()
