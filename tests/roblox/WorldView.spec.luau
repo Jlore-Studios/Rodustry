@@ -778,9 +778,13 @@ local tests = {
 					end
 					error("it waits for too long")
 				end
+				for _ = 1, 300 do
+					Slow.cost(true, 0.04)
+					Slow.cost(false, 0.02)
+				end
 				local function late(seconds: number)
 					for _ = 1, seconds * 20 do
-						Slow.frame(1 / 20, 0.6)
+						Slow.frame(1 / 15, 0.036, 0.06)
 					end
 				end
 				late(1.2)
@@ -828,6 +832,24 @@ local tests = {
 				assert.equal(frames(4), "0101")
 				hand.block = nil
 				assert.equal(frames(4), "0001")
+
+				-- It hears once what each of the game's frames cost, and whether that drew the world.
+				local heard: { any } = {}
+				local cost = Slow.cost
+				Slow.cost = function(draws: boolean, seconds: number)
+					table.insert(heard, draws)
+					table.insert(heard, seconds)
+				end
+				local pace =
+					{ clock = 0, time = 0, seconds = 0, sliced = true, cost = 0.03, typical = 0.03, apart = 0.06 }
+				stage.pace = pace
+				stage:between(0.01, 1)
+				stage:between(0.01, 1.01)
+				frames(1)
+				pace.cost = 0.02
+				stage:between(0.01, 1.02)
+				Slow.cost = cost
+				assert.equal(heard, { true, 0.03, false, 0.02 })
 			end)
 			Slow.reset()
 			class.draw = draw

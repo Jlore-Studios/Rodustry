@@ -166,7 +166,7 @@ A crafter that makes or takes liquids rests only while it stands still. So do un
 building's turn, so the world's random source is taken from in the same order. If it comes up, the number is put back and the building has its real update.
 The first landing pad of a world that keeps the shared timers (`LandingPad.keeper`) never rests.
 
-**A boost wakes nobody.** One that rests is settled before its time scale changes and is asked again at its next turn (`Idle.faster`), since its time runs out sooner. When
+**A boost wakes nobody.** One that rests is settled before its time scale changes, and is asked again at its next turn (`Idle.faster`) if the scale is greater than when it was last asked, since its time runs out sooner. When
 the boost ends isn't noticed: `settle` finds the pass in which it did, makes up for those before at the old scale and for the rest at 1. Only one with power has to have it end
 in time (`ends`), as its graph goes by the scale (`PowerGraph.rescale`).
 A rest that only a wake ends (`FOREVER`) holds at any scale, so then nobody is asked. So **`timeScale` is a field that `catchUp` makes up for**: whoever reads it settles the building first.

@@ -6,18 +6,31 @@ local assert = require("../assert")
 local Core = require("../../src/core/arc/Core") :: any
 local host = require("./host")
 local keep = require("../keep")
+local Rand = require("../../src/core/arc/math/Rand") :: any
 local Vars = require("../../src/core/Vars") :: any
 
+-- How far apart the game's frames are, in seconds.
+local APART = 0.06
+
+-- What a frame of the game's costs that draws the world, and one that doesn't.
+local function costs(Slow: any, drawn: number, rests: number)
+	for _ = 1, 300 do
+		Slow.cost(true, drawn)
+		Slow.cost(false, rests)
+	end
+end
+
 -- The module, and what runs it: frames that come so often, of which the game has that part, for so many seconds. It says each step that it
--- came to meanwhile.
+-- came to meanwhile. The world's picture is a third of what the game costs.
 local function setup(): (any, (fps: number, part: number, seconds: number) -> string)
 	local Slow = host.new().load("roblox/client/Slow")
 	Slow.reset()
+	costs(Slow, 0.04, 0.02)
 	return Slow,
 		function(fps: number, part: number, seconds: number): string
 			local steps, last = "", Slow.step()
 			for _ = 1, math.round(fps * seconds) do
-				Slow.frame(1 / fps, part)
+				Slow.frame(1 / fps, part * APART, APART)
 				if Slow.step() ~= last then
 					last = Slow.step()
 					steps ..= last
@@ -34,10 +47,11 @@ return keep({ Core, Vars }, {
 		-- As fast as a laptop in a large fight.
 		assert.equal(run(41, 0.4, 20), "")
 		Slow.reset()
+		costs(Slow, 0.04, 0.02)
 		-- One step at a time, each after it has been seen what the last one did.
-		assert.equal({ run(20, 0.6, 1.2), Slow.waits() }, { "1", 9 } :: { any })
-		assert.equal({ run(20, 0.6, 1), Slow.waits() }, { "2", 13 } :: { any })
-		assert.equal(run(20, 0.6, 20), "")
+		assert.equal({ run(15, 0.6, 1.2), Slow.waits() }, { "1", 9 } :: { any })
+		assert.equal({ run(15, 0.6, 1), Slow.waits() }, { "2", 13 } :: { any })
+		assert.equal(run(15, 0.6, 20), "")
 		assert.equal(run(60, 0.4, 2), "")
 		assert.equal({ run(60, 0.4, 8), Slow.waits() }, { "10", 0 } :: { any })
 	end,
@@ -49,14 +63,70 @@ return keep({ Core, Vars }, {
 		assert.equal(run(44, 0.4, 120), "")
 	end,
 
+	["the second step is for a client that is far too late with the first, and is taken back sooner"] = function()
+		local _, run = setup()
+		-- A laptop in a fight of 400 units, which has 24 without a step and 28 with the first.
+		assert.equal(run(22, 0.6, 1.2), "1")
+		assert.equal(run(25, 0.6, 120), "")
+		-- A phone in one, and then in a smaller one.
+		assert.equal(run(12, 0.8, 5), "2")
+		assert.equal(run(24, 0.6, 120), "")
+		assert.equal(run(31, 0.5, 5), "1")
+		assert.equal(run(27, 0.5, 120), "")
+	end,
+
 	["where the game has little of the time, the world is drawn as ever"] = function()
 		local _, run = setup()
 		-- Roblox itself is late.
 		assert.equal(run(20, 0.3, 60), "")
 		-- A screen that shows no more than 30 frames a second, on which there is time again.
-		assert.equal(run(20, 0.6, 5), "12")
-		assert.equal(run(30, 0.4, 60), "")
-		assert.equal(run(30, 0.2, 10), "10")
+		assert.equal(run(15, 0.6, 5), "12")
+		assert.equal(run(30, 0.4, 60), "1")
+		assert.equal(run(30, 0.2, 10), "0")
+	end,
+
+	["where the world's picture costs little, no step is taken, and one that saves nothing any more is taken back"] = function()
+		local Slow, run = setup()
+		-- As who looks away from a fight of 400 units, on a phone three times as slow as a laptop.
+		costs(Slow, 0.105, 0.1)
+		assert.near(Slow.saves(), 0.00125, 1e-5)
+		assert.equal(run(9, 1.1, 60), "")
+		-- They look at it again, and away.
+		costs(Slow, 0.14, 0.1)
+		assert.equal(run(9, 1.1, 5), "12")
+		costs(Slow, 0.112, 0.1)
+		assert.equal(run(9, 1.1, 30), "")
+		costs(Slow, 0.103, 0.1)
+		assert.equal(run(9, 1.1, 30), "10")
+		-- Nothing is known where the world is drawn in each frame, or in none.
+		Slow.reset()
+		Slow.cost(true, 0.1)
+		assert.equal(run(9, 1.1, 30), "")
+	end,
+
+	["frames that cost now more and now less don't look as if a picture was dear"] = function()
+		local Slow, run = setup()
+		local rand = Rand.new(7)
+		-- Ten minutes of nine frames a second, each of 60 to 140 ms, whether it draws or not. By chance it may be wrong once.
+		local steps = ""
+		costs(Slow, 0.1, 0.1)
+		for _ = 1, 600 do
+			for i = 1, 9 do
+				Slow.cost(i % 2 == 0, rand:random(0.06, 0.14))
+			end
+			steps ..= run(9, 1.1, 1)
+		end
+		assert.truthy(#steps <= 4, steps)
+		-- With a picture that costs 40 ms it is right all the same, and stays so.
+		steps = ""
+		for _ = 1, 600 do
+			for i = 1, 9 do
+				Slow.cost(i % 2 == 0, rand:random(0.06, 0.14) + if i % 2 == 0 then 0.04 else 0)
+			end
+			steps ..= run(9, 1.1, 1)
+		end
+		assert.equal(string.sub(steps, -2), "12")
+		assert.truthy(#steps <= 4, steps)
 	end,
 
 	["a client that is late without a step and has time with it doesn't go back and forth"] = function()
@@ -81,13 +151,13 @@ return keep({ Core, Vars }, {
 
 	["a single long frame, as when a world loads, changes nothing"] = function()
 		local Slow, run = setup()
-		Slow.frame(9, 1)
+		Slow.frame(9, APART, APART)
 		assert.equal(run(60, 0.9, 5), "")
 	end,
 
 	["who has something in hand has the world drawn as ever"] = function()
 		local Slow, run = setup()
-		assert.equal(run(20, 0.6, 5), "12")
+		assert.equal(run(15, 0.6, 5), "12")
 		local PlaceMode = require("../../src/core/input/PlaceMode") :: any
 		local function input(): any
 			return {

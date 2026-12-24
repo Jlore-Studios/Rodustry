@@ -436,6 +436,10 @@ function ForceBuild.catchUp(self: any, idle: any, from: number, to: number)
 			radscl = Idle.lerps(idle, radscl, warmup, f32(0.05), pass - 1, pass)
 			warmup = Idle.lerps(idle, warmup, efficiency, f32(0.1), pass - 1, pass)
 			if radius == radscl and warm == warmup then
+				if pass >= idle.turned then
+					-- those that are left are as long
+					break
+				end
 				still = delta
 			end
 		end

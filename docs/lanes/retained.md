@@ -1,5 +1,7 @@
 # Lane: retained
 
+**The lane has ended** (2026-12-24). Why, and what is left, is under "The end" at the bottom.
+
 See [LANES.md](../LANES.md). What a sprite costs our script that was there in the last frame, too: `src/view/DrawList`, `Board`, and
 `roblox/client/render/SpriteFrame`, `Levels` and `WorldView`. [speed.md](speed.md) and [fights.md](fights.md) are what was done before,
 [factories.md](factories.md) has the belts, which showed the way.
@@ -259,12 +261,64 @@ What a picture of that scene (`show`) and a frame between two (`glide`) tell, co
 - `BulkMoveTo` is called once for what moves, and once for each pool that hides something.
 - 85 sprites a picture get another owner. Places in a pool go by the order of drawing, so one effect that ends moves all behind it.
 
-None of these three is changed yet. Whether it pays is what the trial's third table (`run prices`) asks: what so many changes cost while the rest stands. If 50 moving parts cost as much as 1,000, Roblox charges for any change and not for how many. That would explain why 30 in 100 fewer moving parts gained nothing (#550).
+### What a change costs
 
-## Next
+The trial's third table (`run prices`) held the picture and changed a known number of things in each frame, too little to see. Render thread in ms:
 
-The three above, by what `run prices` says. Nothing else in `show` that is known to save more than a few in 100. Nothing is drawn in vain: of 867 sprites in the fight, 3 are smaller than a pixel one way, 2 out of the view and none clear. It costs what it does since a picture has a thousand sprites that really change, at some 3 us each. So what makes it shorter is **fewer sprites, or fewer pictures**:
+| changes a frame | | more than held |
+|---|---|---|
+| none | 17.30 | |
+| 50, 400 and all of 1,085 parts move | 17.32, 17.32, 17.61 | 0, 0, 0.3 |
+| 400 move by 7 calls; without the waiting parts | 17.47, 17.37 | 0.2, 0.1 |
+| 200 sizes | 18.00 | 0.7 |
+| 200 parts of images (`UVOffset`) | 19.29 | 2.0 |
+| 200 Decals' clearness | 19.39 | 2.1 |
+| 10 bodies move, and all 209 | 18.03, 18.19 | 0.7, 0.9 |
+| a label's clearness on 10 bodies, and on all | 17.98, 18.22 | 0.7, 0.9 |
+| a label's part of an image on all bodies | 18.65 | 1.3 |
 
-- **Effects** are 250 of the 867 (lane sparks).
+Differences below 1 ms say little. Moving a part that is in view costs the render thread nothing, and nor does one that waits. Writing what a Decal shows costs 1 ms for a hundred. **The table has no row for a part that comes into view from where parts wait, or goes there.** The next section is why that matters.
+
+## A cell with parts of its own: tried, and no gain
+
+**#600, closed. It isn't in the game** (branch `lane/retained-08-cells`).
+
+A mech's step (`Strides`) and an effect (`Bursts`) are cells of a sheet, and nearly each such sprite is told another `UVOffset` and `UVScale` in each picture. By the prices, moves are free and those writes aren't. So each cell got parts of its own: at the next cell another part came, which showed that cell already, and the old one went to where parts wait.
+
+In Studio (by the coordinator, 400 units, 911 by 416, with #599 and #602 in both), one after the other:
+
+| | frames a second | render thread | primitives |
+|---|---|---|---|
+| without | 38.1 | 12.9 ms | 4,909 |
+| with | 31.8 | 14.9 | 5,916 |
+| without, once more | 32.3 | 14.1 | |
+
+The laptop got warmer from the first row to the second, so the last two are the ones to compare: 0.5 frames fewer and 0.8 ms more. That is within what runs differ by, so it may cost nothing, but the 1.5 ms that the prices promised aren't there.
+
+Counted without Studio on the same code, for each picture of the game, over ticks 120 to 240 of `tools/crowds/wave.txt`:
+
+| | without | with |
+|---|---|---|
+| `UVOffset` and `UVScale` | 204 | 13 |
+| `Size` | 135 | 92 |
+| parts that come into view | 9 | 115 |
+| parts that leave it | 10 | 116 |
+| parts that move in view | 863 | 759 |
+
+The writes did go. What came in their place is some 210 more parts that cross into view or out of it. The likely reason is that **a part that crosses costs about as much as the write that it saves**. This wasn't measured by itself. The trial's second table fits it: without moves the render thread took 4.5 ms less, though moves are free, and in that row nothing new came into sight. Who wants to know adds a row to #592's `run prices` in which 100 parts a frame come and 100 go.
+
+So: **don't trade a write for a part that comes and one that goes.** What does pay is fewer sprites: #599 and #602 took the crowd from 22.1 to 33.5 frames a second, the script from 22.4 to 12.1 ms and the render thread from 21.0 to 16.5.
+
+## The end
+
+What is left in this lane's files, in the fight of 121 units (`tools/play/fight.txt`, 60 frames a second, with #599 and #602, without Studio):
+
+- `SpriteFrame.show` is 1.55 of 11.6 ms of script a frame, 13 in 100. To save 3 in 100 of the fight, a quarter of it would have to go.
+- Of its `draw`, 4.0 ms a picture there with a clock around each part, 3.0 are the commands themselves, 0.85 the moves (a `CFrame` for each part and the call), and 0.15 the walks through the pools and what is hidden.
+- The commands had their turn in #576. What each still does is tell Roblox what really changed, 50 to 100 parts of images, 60 sizes and 15 to 40 colors a picture.
+
+Nothing here is known to save 3 in 100, so the lane ends. What could make a picture cheaper is **fewer sprites, or fewer pictures**:
+
+- **A step or an effect that goes to its next cell less often.** Each time is one write, at 1 ms for a hundred. `Strides` has 32 steps (lane crowds), `Bursts` its ages (lane sparks). In the fight that is at most 1 ms a picture, and half of it if every second is left out. Not tried, and it would show in slow steps.
 - **How often the world is drawn** (lane pace).
 - **Legs as one part**: tried in #550, and no use. **Buildings**: tried in #525, and saves little.
