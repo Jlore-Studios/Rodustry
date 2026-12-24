@@ -557,6 +557,8 @@ return {
 					heard += 1
 				end
 				Groups.all:clear()
+				-- None waits twice, and an earlier spec may have ended with a frame that waited.
+				Shots.updateAll(false)
 				local all: { any } = {}
 				for i = 1, 6 do
 					local fire = Fire.create()
