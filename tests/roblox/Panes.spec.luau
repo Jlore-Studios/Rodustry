@@ -4,6 +4,7 @@
 -- presses, what is on the screen once it rests is what upstream draws in every frame.
 local assert = require("../assert")
 local clients = require("./clients")
+local collected = require("../collected")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local keep = require("../keep")
@@ -175,8 +176,26 @@ return keep({ Core, FileSystem, Panes, Time, UI, Vars }, {
 			Vars.ui.paused:show()
 			compare(shown, "paused")
 			Vars.ui.paused:hide()
+			-- Once a world is left, nothing that was drawn of it is kept: what the lists had, and the images of the layers.
+			point(shown, 450, 250)
+			local held: any = setmetatable({}, { __mode = "k" })
+			local function hold()
+				for _, pane in Core.scene.panes.panes do
+					if pane.view ~= nil and pane.holder.group == Vars.ui.hudGroup then
+						held[pane.list], held[pane.spare], held[pane.view] = "a list", "a list", "a layer"
+					end
+				end
+			end
+			hold()
 			Vars.logic:reset()
 			compare(shown, "the menu again")
+			collected()
+			assert.equal(#Core.scene.panes.gone, 0)
+			local left = {}
+			for _, what in held do
+				table.insert(left, what)
+			end
+			assert.equal(left, {})
 		end)()
 	end,
 })

@@ -25,6 +25,8 @@ local core = rodustry:WaitForChild("core")
 local arc = core:WaitForChild("arc")
 local CacheLayer = require(core:WaitForChild("graphics"):WaitForChild("CacheLayer")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
+local Events = require(arc:WaitForChild("Events")) :: any
+local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
@@ -56,6 +58,8 @@ export type Screen = typeof(setmetatable(
 		list: any,
 		sprites: SpriteFrame.SpriteFrame,
 		options: SpriteFrame.Options,
+		-- Whether a world was left since the last frame.
+		left: boolean,
 		-- Whether the list had anything in the last frame.
 		filled: boolean,
 		panes: any,
@@ -115,8 +119,9 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		rest = Breaks.rest,
 		scenes = scenes :: any,
 	}
-	return setmetatable({
+	local self: Screen = setmetatable({
 		list = list,
+		left = false,
 		scenes = scenes,
 		sprites = SpriteFrame.new(backend :: any, options),
 		options = options,
@@ -139,6 +144,10 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		mouseY = 0,
 		settles = 0,
 	}, Screen)
+	Events.on(EventType.ResetEvent, function()
+		self.left = true
+	end)
+	return self
 end
 
 -- Runs what draws into the interface's list apart from a frame, as the menu's world does while the interface is made: it
@@ -255,6 +264,26 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	graphics.deltaTime, Time.delta = seconds, ticks
 end
 
+local function destroy(layer: Layer)
+	layer.sprites:destroy()
+	layer.backend:destroyLayer()
+end
+
+-- Once a world was left: a layer that isn't seen has its images until something else is shown in it.
+local function letGo(self: any)
+	for _, pane in self.panes.panes do
+		if pane.view ~= nil and not pane.seen then
+			destroy(pane.view)
+			pane.view = nil
+		end
+	end
+	for _, layer in self.spares do
+		destroy(layer)
+	end
+	table.clear(self.spares)
+	self.panes:release()
+end
+
 -- Shows those panes that changed, and takes those that are gone off the screen.
 local function stack(self: any)
 	local panes, spares = self.panes, self.spares
@@ -266,9 +295,7 @@ local function stack(self: any)
 		end
 	end
 	while #spares > SPARES do
-		local layer = table.remove(spares, 1) :: Layer
-		layer.sprites:destroy()
-		layer.backend:destroyLayer()
+		destroy(table.remove(spares, 1) :: Layer)
 	end
 	for _, pane in panes.changed do
 		local list, layer = pane.list, pane.view
@@ -313,6 +340,10 @@ function Screen.frame(self: Screen, draw: () -> ())
 		self.sprites:show(list, 0, 0, width, height)
 	end
 	stack(self)
+	if self.left then
+		self.left = false
+		letGo(self)
+	end
 	if self.charts ~= nil then
 		self.charts:finish()
 	end
