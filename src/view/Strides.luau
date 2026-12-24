@@ -29,11 +29,13 @@ local Strides = {}
 Strides.__index = Strides
 
 -- How many places of a step have a picture. A dagger's takes some 32 ticks.
-local STEPS, ACROSS = 32, 8
+local STEPS = 32
 Strides.STEPS = STEPS
 -- Pixels to a unit, as upstream's sprites have them, and how far a cell goes to each side of the mech at most: a larger one draws itself.
 -- A scepter's or a reign's sheet would be 6 to 9 MB, and they never come in crowds.
-local SHARP, FURTHEST = 4, 24
+local SHARP, FURTHEST = 4, 21
+-- An image has at most so many pixels to a side in Roblox: six cells of the largest.
+local LARGEST = 1024
 -- What all sheets have together, at most: 16 MB, as Roblox holds them.
 local ALL = 4000000
 -- How often a type is drawn before it has a sheet.
@@ -268,14 +270,20 @@ local function keyOf(region: any): string
 	return `{region.texture.name}\0{region.u}\0{region.v}\0{region.u2}\0{region.v2}`
 end
 
+-- How many cells of so many pixels to a side are in a row, and how large the image is.
+local function layout(side: number): (number, number, number)
+	local across = min(8, LARGEST // side)
+	return across, side * across, side * ceil(STEPS / across)
+end
+
 -- Paints the cells, once the pixels of all their sprites are here.
 local function bake(self: Strides, sheet: Sheet, cells: { { Piece } }, known: { [string]: Pixels })
 	local side = ceil(sheet.reach * SHARP) * 2
-	local wide, high = side * ACROSS, side * STEPS / ACROSS
+	local across, wide, high = layout(side)
 	local pixels = buffer.create(wide * high * 4)
 	local texture = { name = "\0stride", width = wide, height = high, object = nil :: any }
 	for n, pieces in cells do
-		local x, y = (n - 1) % ACROSS * side, (n - 1) // ACROSS * side
+		local x, y = (n - 1) % across * side, (n - 1) // across * side
 		for i = #pieces, 1, -1 do
 			paint(pixels, wide, x + side / 2, y + side / 2, pieces[i], known[keyOf(pieces[i].region)])
 			Threads.rest()
@@ -311,8 +319,12 @@ local function ask(self: Strides, sheet: Sheet, kind: any)
 	end
 	-- A clear pixel around it, for its edge to be mixed with.
 	reach += 1 / SHARP
-	local count = (ceil(reach * SHARP) * 2) ^ 2 * STEPS
-	if reach > FURTHEST or self.pixels + count > ALL then
+	if reach > FURTHEST then
+		return
+	end
+	local _, wide, high = layout(ceil(reach * SHARP) * 2)
+	local count = wide * high
+	if self.pixels + count > ALL then
 		return
 	end
 	self.pixels += count

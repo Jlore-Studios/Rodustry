@@ -214,7 +214,12 @@ return keep({ Core, Vars, Draw }, {
 					continue
 				end
 				table.insert(with, kind.name)
-				local image, side = rig.image, rig.image.width / 8
+				local image, side = rig.image, rig.strides.sheets[kind].reach * 8
+				local inRow = image.width // side
+				assert.truthy(
+					image.width <= 1024 and image.height <= 1024,
+					`{kind.name}: {image.width} by {image.height}`
+				)
 				local worst, off, points = "", 0, 0
 				for step = 0, Strides.STEPS - 1, 5 do
 					unit.hitTime = 0
@@ -227,7 +232,7 @@ return keep({ Core, Vars, Draw }, {
 					kind:drawUnitSoftShadow(X + sway.x, Y + sway.y, 90, 1)
 					list:finish()
 					Core.batch = was
-					local left, top = step % 8 * side, step // 8 * side
+					local left, top = step % inRow * side, step // inRow * side
 					for down = 1, side - 2, 3 do
 						for across = 1, side - 2, 3 do
 							local r, g, b, a =
