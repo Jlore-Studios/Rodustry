@@ -9,7 +9,8 @@ local Plain = require("./Plain")
 local KeptFiles = {}
 
 -- A RemoteFunction: the chunk of that number, from 1, how many there are, whether what the player changes is kept, whether
--- nobody's is, and how many schematics they may keep (Most). Asked for MORE and a number of schematics, only the last: the
+-- nobody's is, how many schematics they may keep (Most), and, if the place has the schematics in a store of its own, whether those
+-- were loaded. Asked for MORE and a number of schematics, only the last: the
 -- player wants to add so many, or to change one, for 0.
 KeptFiles.GET = "RodustryKept"
 KeptFiles.MORE = "more"

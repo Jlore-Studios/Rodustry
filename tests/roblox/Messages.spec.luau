@@ -4,11 +4,13 @@
 -- one require, and nothing but data goes from one side to the other.
 
 local assert = require("../assert")
+local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local campaigns = require("./campaigns")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local hosted = require("./hosted")
 local keep = require("../keep")
+local Rodustry = require("../../src/api") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 type Hosted = hosted.Hosted
@@ -21,7 +23,7 @@ type Place = {
 	-- What was told, in order.
 	told: { { any } },
 	-- What the place answers, by question. Its players are user ids.
-	answers: { [string]: (userId: number) -> ...any },
+	answers: { [string]: (userId: number, ...any) -> ...any },
 	players: { [number]: any },
 	-- Ask's own function, past the test's copies.
 	raw: (what: any, ...any) -> ...any,
@@ -83,8 +85,8 @@ local function begin(it: Hosted): Place
 	assert.equal({ made[1].Name, made[2].Name, made[3].Name }, { "Ask", "Question", "Told" })
 	local folder = world.services.ServerStorage:FindFirstChild("RodustryMessages")
 	assert.truthy(folder ~= nil and made[1].Parent == folder and made[3].Parent == folder)
-	made[2].OnInvoke = function(what: string, userId: number): ...any
-		return self.answers[what](userId)
+	made[2].OnInvoke = function(what: string, ...: any): ...any
+		return self.answers[what](...)
 	end
 	self.raw = made[1].OnInvoke
 	function self.try(...: any): ...any
@@ -130,11 +132,24 @@ return keep({ Core, Vars, FileSystem.current }, {
 	["a place starts the game by a message, hears it, and has it"] = function()
 		hosted.setup(function(it)
 			local self = begin(it)
-			self.ask(
-				"start",
-				{ playlist = ROUNDS, name = "Mine", most = 5, straight = true, source = "with me", store = true }
+			self.ask("start", {
+				playlist = ROUNDS,
+				name = "Mine",
+				most = 5,
+				straight = true,
+				source = "with me",
+				store = true,
+				nameStyles = { gold = { colors = { "ffd700" } } },
+			})
+			assert.equal(
+				it.place.said,
+				{
+					straight = true,
+					leaves = false,
+					source = "with me",
+					nameStyles = "gold - ffd700",
+				} :: any
 			)
-			assert.equal(it.place.said, { straight = true, leaves = false, source = "with me" } :: any)
 			assert.equal(it.dataName, "RodustryFiles")
 			local ana, bo = self.enter("ana"), self.enter("bo")
 			it.beat(30)
@@ -148,6 +163,13 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(heard(self, "event", "world"), { { type = "world", tick = 0, round = 1, map = "Ridges" } })
 			assert.equal(#heard(self, "event", "joined"), 2)
 
+			-- A style that there isn't is an error, as it is by a function.
+			local styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { nameStyle = "silver" })
+			assert.equal(styled, false)
+			assert.truthy(string.find(wrong, `"nameStyles" has no "silver"`, 1, true), wrong)
+			styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { title = "" })
+			assert.equal(styled, false)
+			assert.truthy(string.find(wrong, "title is a text of 1 to 16 letters", 1, true), wrong)
 			-- By a number, or by a text as the events have it.
 			assert.equal(self.ask("setAppearance", { player = ana.player.UserId }, { nameStyle = "gold" }), true)
 			assert.equal(self.ask("setAppearance", { player = infos[2].id }, { nameStyle = "gold" }), true)
@@ -155,6 +177,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 				{ self.ask("setAppearance", { player = 999 }, { nameStyle = "gold" }) },
 				{ false, "they left" } :: any
 			)
+			assert.equal(self.ask("say", ana.player.UserId, "Well done."), true)
+			assert.equal(ana.events, { { "said", "Well done." } } :: any)
+			assert.equal(self.ask("say", 999, "Who?"), false)
 			assert.equal(self.ask("letOut", bo.player.UserId, "Your turn is over."), true)
 			assert.equal(self.ask("letOut", 999, "Who?"), false)
 			assert.equal(names(self), { "ana" })
@@ -214,6 +239,106 @@ return keep({ Core, Vars, FileSystem.current }, {
 		end)
 	end,
 
+	["the place has the schematics itself, and answers for them"] = function()
+		hosted.setup(function(it)
+			local self = begin(it)
+			local text = Rodustry.writeSchematic({
+				name = "Mine",
+				width = 1,
+				height = 1,
+				blocks = { { block = "conveyor", x = 0, y = 0 } },
+			})
+			local shelf: { [string]: string } = { first = text }
+			local asked: { any } = {}
+			function self.answers.listSchematics(userId: number): any
+				local out = {}
+				for id, one in shelf do
+					table.insert(out, { id = id, text = one })
+				end
+				table.insert(asked, { "list", userId })
+				return out
+			end
+			function self.answers.saveSchematic(userId: number, id: string, name: string, one: string): ...any
+				table.insert(asked, { "save", userId, id, name })
+				if name == "No" then
+					return false, "Not this one."
+				end
+				shelf[id] = one
+				return true
+			end
+			function self.answers.renameSchematic(userId: number, id: string, name: string, one: string): ...any
+				table.insert(asked, { "rename", userId, id, name })
+				shelf[id] = one
+				return true
+			end
+			function self.answers.deleteSchematic(userId: number, id: string): ...any
+				table.insert(asked, { "delete", userId, id })
+				shelf[id] = nil
+				return true
+			end
+			local ok, why = self.try("start", { playlist = ROUNDS, questions = { "listSchematics", "saveSchematic" } })
+			assert.equal(ok, false)
+			assert.truthy(string.find(why, `answers "deleteSchematic" too`, 1, true), why)
+			self.ask("start", {
+				playlist = ROUNDS,
+				questions = {
+					"listSchematics",
+					"saveSchematic",
+					"renameSchematic",
+					"deleteSchematic",
+					"mostSchematics",
+				},
+			})
+			function self.answers.mostSchematics(): number
+				return 2
+			end
+			local ana = self.enter("ana")
+			local id = ana.player.UserId
+			local KeptFiles = it.place.server.load("roblox/shared/KeptFiles")
+			local chunk, _, saving, none, most, listed = it.place.functions.RodustryKept.OnServerInvoke(ana.player, 1)
+			assert.equal({ saving, none, most, listed } :: { any }, { false, true, 2, true } :: { any })
+			local files = KeptFiles.unpack({ chunk })
+			assert.equal(Base64Coder.encode(files["schematics/first.msch"]), text)
+			local function change(name: string, title: string?)
+				local bytes = if title == nil
+					then nil
+					else Base64Coder.decode(Rodustry.writeSchematic({
+						name = title,
+						width = 1,
+						height = 1,
+						blocks = { { block = "conveyor", x = 0, y = 0 } },
+					}))
+				for _, one in KeptFiles.packChanges({ { name = `schematics/{name}.msch`, bytes = bytes } }) do
+					(it :: any).keeping:fire(ana.player, one)
+				end
+			end
+			change("first", "Better")
+			change("second", "No")
+			change("second", "Yes")
+			change("first")
+			local new = asked[4][3]
+			assert.equal(
+				asked,
+				{
+					{ "list", id },
+					{ "rename", id, "first", "Better" },
+					{ "save", id, asked[3][3], "No" },
+					{ "save", id, new, "Yes" },
+					{ "delete", id, "first" },
+				} :: { any }
+			)
+			assert.equal(Rodustry.readSchematic(shelf[new]).name, "Yes")
+			assert.equal(shelf.first, nil)
+			assert.equal(
+				ana.events,
+				{
+					{ "schematicsBack", { files = { { name = "schematics/second.msch" } }, why = "Not this one." } },
+				} :: { any }
+			)
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["the place says what each round is, or has the next one from a playlist"] = function()
 		hosted.setup(function(it)
 			local self = begin(it)
@@ -250,6 +375,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 			end
 			refused("hasn't been started", "status")
 			refused("hasn't been started", "letOut", 5, "Who?")
+			refused("hasn't been started", "say", 5, "Who?")
 			refused(`no "dance"`, "dance")
 			refused(`no "nil"`, nil)
 			refused("takes a table of options", "start")
@@ -259,8 +385,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 			self.ask("start", { playlist = ROUNDS })
 			refused("started before", "start", { playlist = ROUNDS })
 			refused("a user id", "letOut", "ana", "Who?")
+			refused("the text is empty", "say", tostring(self.enter("bo").player.UserId), "")
 			refused("the reason as a text", "letOut", self.enter("ana").player.UserId, nil)
-			assert.equal(names(self), { "ana" })
+			assert.equal(names(self), { "bo", "ana" })
 			assert.equal(it.warnings, {})
 		end)
 	end,

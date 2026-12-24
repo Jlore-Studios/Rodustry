@@ -25,4 +25,7 @@ source file and states that Jlore Studios translated it to Luau, with the date a
 
 Rodustry is not affiliated with or endorsed by Anuke or the Mindustry project.
 
-The terms of Mindustry's art, sound, music, fonts and other assets are recorded in LICENSES.md.
+The terms of Mindustry's art, sound, music, fonts and other assets are recorded in LICENSES.md. This repository holds none
+of its sounds and music. A place that is given them may have, by data/sounds/terms.json:
+  15 tracks of Mindustry's music, by Anuke, under the GNU General Public License version 3.
+  One sound, "Synthetic explosion 1", by Iwan Gabovitch, public domain.

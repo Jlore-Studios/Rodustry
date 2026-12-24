@@ -20,6 +20,11 @@ local Remotes = {}
 
 local FOLDER = "RodustryRemotes"
 
+-- The attribute of a Player with the id of their name style.
+Remotes.NAME_STYLE = "RodustryNameStyle"
+-- And the one with their title.
+Remotes.TITLE = "RodustryTitle"
+
 export type Remotes = {
 	Intents: RemoteEvent,
 	Events: RemoteEvent,
@@ -30,8 +35,16 @@ export type Remotes = {
 
 -- straight: into the world at once, without the main menu. leaves: the server hears of who leaves the world, and the place
 -- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil. source: where the
--- source code of what the place runs is, for its credits: this repository, if nil.
-export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { string }?, source: string? }
+-- source code of what the place runs is, for its credits: this repository, if nil. nameStyles: those there are, as
+-- src/net/NameStyles writes them.
+export type Said = {
+	straight: boolean,
+	leaves: boolean,
+	menu: { string }?,
+	paused: { string }?,
+	source: string?,
+	nameStyles: string?,
+}
 
 -- The server's: makes them.
 function Remotes.create(said: Said?): Remotes
@@ -58,6 +71,7 @@ function Remotes.create(said: Said?): Remotes
 		folder:SetAttribute("Menu", if said.menu ~= nil then table.concat(said.menu, ",") else nil)
 		folder:SetAttribute("Paused", if said.paused ~= nil then table.concat(said.paused, ",") else nil)
 		folder:SetAttribute("Source", said.source)
+		folder:SetAttribute("NameStyles", said.nameStyles)
 	end
 	-- Last, so that a client that finds the folder finds them all.
 	folder.Parent = ReplicatedStorage
@@ -92,6 +106,7 @@ function Remotes.said(): Said
 		menu = list("Menu"),
 		paused = list("Paused"),
 		source = folder:GetAttribute("Source") :: string?,
+		nameStyles = folder:GetAttribute("NameStyles") :: string?,
 	}
 end
 

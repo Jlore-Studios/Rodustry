@@ -54,6 +54,9 @@ power, a liquid or items. `init`, `reinitializeConsumers` and `afterPatch` forge
 **What a graph knows of a consumer** (`needs`, `asks`, `scales` and `given` of `PowerGraph`): what one that rests asks for and has. It is kept from the first tick of a rest, since most rests are short, and `Idle` has the graph forget it
 when the rest ends.
 
+**`still`** (`PowerGraph`): nothing makes or holds power in it, and every consumer rests. An update then only adds the same balance once more. 165 of the 218 graphs in `tower` are so, most of them one mender. A consumer that stops resting (`forget`), another time
+scale (`rescale`), another place (`forgetAll`), a building that joins (`add`), energy that somebody moves and a tick of another length end it. `PowerGraphRest.spec` has each. 0.97 of the time before in `tower` (`lane/costs-06-power`).
+
 **`silent`** (`Sound`): whether its file is empty. A client gives each sound that the place doesn't have an empty file, so it has a handle and is never heard. `SoundControl` asks nothing for those. `load` sets it.
 
 **The squares of `EntityCollisions`** (numbers, good for one pass over the bullets): where the units of each team's tree are, so that a bullet with no enemy near asks no tree. A hit may move units, so it has them made anew,
@@ -68,6 +71,9 @@ world doesn't come by, one by one. Take one of the lines away that forget someth
 
 Only `Groups.build` updates, and gates, containers and walls aren't in it: whoever has to reach all buildings goes by `state.teams` (`TeamData.buildings`).
 
+**A turret's rest until it looks again** (`Turret.idleFor`): with ammo and an enemy near, but no target, it rests until its timer comes round (`Idle.left`), at most 20 ticks. Nothing gives it a target in between, and all else that its update reads wakes it as before. 56 turrets are
+updated in `tower` instead of 104, and 215 in `hex` instead of 316. `Zones.spec` has somebody hover near four of them. 0.91 of the time before in `tower`, 0.96 in `hex` (`lane/costs-07-search`).
+
 ## Slices
 
 1. `lane/costs-01-liquids`: liquids, dumps, bridges, unloaders and gates ask less. An update of 4 ticks takes 0.83 to 0.84 of main's time, 50 to 61 pulses from 61 to 75, in four runs of `pair`.
@@ -79,6 +85,9 @@ Only `Groups.build` updates, and gates, containers and walls aren't in it: whoev
 
 4. `lane/costs-04-woken`: a power graph knows a consumer from the first tick of its rest, an unloader goes over the items that somebody near takes and no others, a filter of items looks at the amounts first, and a sound that is never heard costs
    nothing. 0.96 of the time before on a server. On a client, the sounds take 2.3 ms of a frame instead of 5.5, and the frame 0.95 of the time.
+
+5. `lane/costs-05-hex`: a turret's update asks once whether its target still counts, what ammo it has and who controls it, and its unit is told only what is new. 0.95 of the time before in `tower` (0.948, 0.965 and 0.942 in three runs of `pair`), 0.975 in `hex` (0.969, 0.979, 0.977). `KeptTurrets.spec` has what changes
+   an answer within an update: logic that lets go, a cooling that spends the ammo, a turret that heals, moves or changes its team.
 
 **A local of a module never keeps a building after the call that put it there**, nor a stat, a graph or a list with one in it: a building leads to its whole base, and that stays in
 memory when its world is closed. Keep numbers in such a list (where in `near.takers` it is, a graph's ID), or let go of the slots on the way out. `IdleMemory.spec` closes a world and runs
@@ -92,6 +101,8 @@ an empty one after it, since a world like the first overwrites the slots and hid
 
 - `distributePower` reads the status of each awake consumer, though it is nearly always what the graph set last. To pass over it, whoever else sets a status (a save, a client's snapshot) would have to tell the graph. All of `distributePower` is
   2 ms of 90, and less than half of it is this.
+- What a player more costs in `hex` is mostly that each search for a unit asks the tree of every other team: 2,000 of them in a tick, and 1 in 100 finds one. A box around each team's units would answer most of them, but a tree asks
+  its units where they are now, and they move after it was filled, so such a box can miss one. A question is 0.9 us, and the test would cost half of that: 2 % at best.
 - `dumpLiquid` is the dearest function, 8 ms of 90, and has nothing left that is asked in vain: of 2,000 calls 1,500 move something, and the rest look at two or three neighbors.
 
 ## Next
@@ -105,6 +116,14 @@ By what it costs in an update of 4 ticks, of about 90 ms (updates 55, questions 
    its time is memory.
 2. `updateConsumption` is 7 ms for 2,700 calls, and 98 of 100 find what the last one did. To know that without looking would take a mark on the power, the liquids and the items, which `Idle` has, for those that rest.
 3. A client's first seconds after it lands: each overdrive projector looks once for whom it boosts, 1 ms each. It keeps them after that.
+
+In the bench, with slices 5 to 7 together (interpreted, in the container of 2026-12-24):
+
+- `hex`, some 37 ms: all buildings take 7.8, of which turrets with a target 5 to 6 (`fights`) and conveyors 1. Units, bullets and the trees they are looked up in take most of the rest. What is this lane's comes to about 6 ms, and none of it to more than 2:
+  the paths 1.8, `Teams.updateTeamStats` 1.8 (nearly all of it putting units in their team's tree), searches for buildings 1.2, snapshots 0.9, power 0.6, unloaders 0.3.
+- `tower`, some 4.5 ms: buildings 1.1. Twelve players instead of four add 0.6 ms, 0.08 each.
+- Tried and left out: passing over the 256 teams that have nothing in `updateTeamStats` saves 13 us. Half of the clusters that `ControlPathfinder` searches anew have the tiles they had, but past the first second that is 0.1 ms a tick.
+- A turret whose timer came round is updated twice before it rests again. With `-2` as below it would be once: 17 updates fewer in `hex`, 8 of 56 in `tower`.
 
 To measure a client's steady state, have `tools/bases/client.txt` wait longer than 8 frames before it measures (a copy with `pass(80)`, played by `tools/play/run.sh`). It needs the packed sprites: `sh tools/sprites/run.sh`. If that stops at a file that
 Maven Central has, Gradle remembers a refusal: run it once with `--refresh-dependencies`.

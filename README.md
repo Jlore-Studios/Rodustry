@@ -11,8 +11,9 @@ project.** Please report problems with Rodustry here, not to Mindustry.
 ## Status
 
 Every source file in scope is ported, replaced or left out for a stated reason: [PORT_STATUS.md](PORT_STATUS.md) counts
-them, and [HANDOFF.md](HANDOFF.md) says what was checked and what wasn't yet, above all play with many real people. It has no
-sounds or music, whose terms are unclear ([LICENSES.md](LICENSES.md)), and its sprites have to be uploaded to Roblox first.
+them, and [HANDOFF.md](HANDOFF.md) says what was checked and what wasn't yet, above all play with many real people. It is
+silent as it comes: 15 of Mindustry's 16 tracks and one of its sounds may be used, and the other sounds' terms are a no or unknown
+([LICENSES.md](LICENSES.md)). Its sprites have to be uploaded to Roblox first.
 It ports Mindustry **v160.8** and the Arc commit that release builds with ([UPSTREAM.md](UPSTREAM.md)).
 [docs/PLAN.md](docs/PLAN.md) has the milestones.
 

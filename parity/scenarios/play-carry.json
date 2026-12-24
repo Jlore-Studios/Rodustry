@@ -1,0 +1,60 @@
+{
+  "about": "Someone who plays with a unit that carries: they pick up units and a building, put them down on the ground and into blocks, and turn blocks.",
+  "seed": 416,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 40, "x2": 41, "y": 2, "y2": 10, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "constructor", "x": 31, "y": 5, "rotation": 2},
+    {"block": "constructor", "x": 13, "y": 16, "rotation": 3},
+    {"block": "mass-driver", "x": 26, "y": 17, "rotation": 3},
+    {"block": "power-node", "x": 12, "y": 21, "rotation": 3},
+    {"block": "duo", "x": 30, "y": 13, "rotation": 2},
+    {"block": "power-node", "x": 12, "y": 23, "rotation": 3}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "quad", "x": 19, "y": 10},
+    {"type": "merui", "x": 17, "y": 15},
+    {"type": "atrax", "x": 18, "y": 39},
+    {"type": "fortress", "x": 31, "y": 15}
+  ],
+  "actions": [
+    {"tick": 1, "do": "player"},
+    {"tick": 45, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"placed": 0}]},
+    {"tick": 50, "do": "player", "player": 0, "hold": {"to": [30, 13]}},
+    {"tick": 63, "do": "call", "name": "rotateBlock", "args": [{"player": 0}, {"build": [26, 17]}, true]},
+    {"tick": 110, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 240, 104]},
+    {"tick": 120, "do": "player", "player": 0, "hold": {"to": [17, 15]}},
+    {"tick": 180, "do": "call", "name": "requestUnitPayload", "args": [{"player": 0}, {"placed": 1}]},
+    {"tick": 184, "do": "call", "name": "rotateBlock", "args": [{"player": 0}, {"build": [12, 21]}, true]},
+    {"tick": 190, "do": "player", "player": 0, "hold": {"to": [31, 5]}},
+    {"tick": 250, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 248, 40]},
+    {"tick": 260, "do": "player", "player": 0, "hold": {"to": [17, 15]}},
+    {"tick": 320, "do": "call", "name": "requestUnitPayload", "args": [{"player": 0}, {"placed": 1}]},
+    {"tick": 330, "do": "player", "player": 0, "hold": {"to": [26, 17]}},
+    {"tick": 390, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 208, 136]},
+    {"tick": 400, "do": "player", "player": 0, "hold": {"to": [30, 13]}},
+    {"tick": 460, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 240, 104]},
+    {"tick": 470, "do": "player", "player": 0, "hold": {"to": [26, 17]}},
+    {"tick": 530, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 208, 136]},
+    {"tick": 540, "do": "player", "player": 0, "hold": {"to": [32, 29]}},
+    {"tick": 565, "do": "player", "player": 0, "hold": {"to": [31, 5]}},
+    {"tick": 640, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [31, 5]}]},
+    {"tick": 645, "do": "player", "player": 0, "hold": {"to": [41, 26]}},
+    {"tick": 720, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 328, 208]},
+    {"tick": 730, "do": "call", "name": "unitClear", "args": [{"player": 0}]}
+  ],
+  "ticks": 840,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave", "players"],
+  "probe": {
+    "quad": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "merui": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "fortress": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}
