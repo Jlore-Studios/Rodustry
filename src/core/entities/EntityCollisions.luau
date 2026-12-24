@@ -490,13 +490,24 @@ function updateCollision(self: EntityCollisions, solid: any)
 
 	-- get all targets based on what entity wants to collide with
 	if look > 0 then
-		-- BulletComp's, but for the teams that have nobody there
+		-- BulletComp's, but for the teams that have nobody there. Whom a bullet meets first goes by the order, but most meet one at most: then
+		-- the lists of units will do.
 		local seen, team = Squares.units.seen, solid.team
+		local right, top = f32(r2.x + r2.width), f32(r2.y + r2.height)
+		local all = true
 		for _, other in teams.present.items do
-			if other.team ~= team and (seen[other.team.id] or 0) >= look then
-				local tree = other.unitTree or other:tree()
-				if tree.totalObjects > 0 then
-					tree:intersect(r2, arrOut)
+			if other.team ~= team and (seen[other.team.id] or 0) >= look and other.units.size > 0 then
+				all = other:listed(r2.x, r2.y, right, top, arrOut) and arrOut.size <= 1
+				if not all then
+					arrOut:clear()
+					break
+				end
+			end
+		end
+		if not all then
+			for _, other in teams.present.items do
+				if other.team ~= team and (seen[other.team.id] or 0) >= look and other.units.size > 0 then
+					other:tree():intersect(r2, arrOut)
 				end
 			end
 		end

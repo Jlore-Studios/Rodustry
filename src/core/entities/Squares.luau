@@ -221,19 +221,28 @@ local function mark(id: number, team: number, x: number, y: number, size: number
 	end
 end
 
--- The units of this Teams are noted next. Returns whether the last ones were its too, and nobody put others into the trees.
-function Squares.begin(of: number): boolean
-	local known = owner == of
+local function clear(of: number)
+	units:clear()
+	table.clear(xs)
+	table.clear(ys)
+	table.clear(sizes)
+	table.clear(teamOf)
+	owner, ticks = of, 0
+end
+
+-- The units of this Teams are noted next.
+function Squares.begin(of: number)
 	ticks += 1
 	if owner ~= of or ticks >= KEPT then
-		units:clear()
-		table.clear(xs)
-		table.clear(ys)
-		table.clear(sizes)
-		table.clear(teamOf)
-		owner, ticks = of, 0
+		clear(of)
 	end
-	return known
+end
+
+-- Nobody's units are noted from now on.
+function Squares.drop()
+	if next(teamOf) ~= nil or owner ~= 0 then
+		clear(0)
+	end
 end
 
 -- A unit is in this team's tree from now on.

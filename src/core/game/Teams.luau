@@ -19,7 +19,7 @@
 --     once and clears only what isn't clear. (bench/)
 --   - In a server's game a client counts when a unit came, went or changed its team, and else every COUNT ticks; and it fills a team's tree of units once
 --     somebody asks for it, which mostly nobody does (TeamData.treeWaits).
---   - A server fills a team's tree when somebody asks for it too, with the units in the order and at the places in which Java puts them there
+--   - With many teams (MANY) a server fills a team's tree when somebody asks for it too, with the units in the order and at the places in which Java puts them there
 --     (TeamData.xs). Squares.luau knows which teams have units where, so few trees are asked.
 local ContentType = require("../ctype/ContentType")
 local EntityProcess = require("../entities/EntityProcess")
@@ -74,7 +74,10 @@ end
 
 -- Vars.tilesize
 local tilesize = 8
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local derelictBuffer = IntSeq.new()
 local clusterChunkSize = 70
@@ -279,6 +282,11 @@ local datas: { any } = table.create(256)
 -- How often, in ticks, a client counts though the same units are in the same teams: until then a new boss, a payload, or the first building of
 -- a team isn't in the statistics.
 Teams.COUNT = 10
+-- With so many teams a server notes where the units are (Squares), and fills a team's tree once somebody asks for it. With fewer that costs
+-- more than it saves (docs/lanes/targets.md).
+Teams.MANY = 5
+-- A list of more units than this isn't gone through one by one (TeamData.listed).
+Teams.LISTED = 24
 
 -- A unit goes into its team's tree, as data:tree():insert(unit) puts it there: the tree is filled when somebody asks for it, and most are
 -- never asked. By then the units have moved, so where each was is noted.
@@ -298,6 +306,8 @@ end
 
 -- trees: whether the units go into their teams' trees.
 local function count(self: Teams, trees: boolean)
+	-- Whether they wait there until somebody asks. Few teams' trees are all asked for.
+	local late = trees and self.present.size >= Teams.MANY
 	self.present:clear()
 	self.bosses:clear()
 
@@ -348,10 +358,12 @@ local function count(self: Teams, trees: boolean)
 	end
 
 	local waveTeam = state.rules.waveTeam
-	-- The first count of a world fills the trees at once, and so does one in which a unit's box isn't its hitSize around it.
-	local plain, strange, atOnce = QuadTree.sized.hitbox, false, false
-	if trees then
-		atOnce = not Squares.begin(self.number)
+	-- one whose box isn't its hitSize around it
+	local plain, strange = QuadTree.sized.hitbox, false
+	if late then
+		Squares.begin(self.number)
+	elseif trees then
+		Squares.drop()
 	end
 
 	-- TODO this is slow and dumb
@@ -362,13 +374,15 @@ local function count(self: Teams, trees: boolean)
 		end
 		local data = datas[unit.team.id + 1]
 		data.units:add(unit)
-		if trees then
+		if late then
 			if unit.hitbox ~= plain or unit.id == nil or type(unit.hitSize) ~= "number" then
 				strange = true
 			else
 				Squares.note(unit, data.team.id)
 			end
 			noteUnit(data, unit)
+		elseif trees then
+			data:tree():insert(unit)
 		end
 		data.presentFlag = true
 
@@ -396,8 +410,6 @@ local function count(self: Teams, trees: boolean)
 
 	if strange then
 		Squares.forget()
-	end
-	if strange or atOnce then
 		for _, data in datas do
 			if data.treeWaits then
 				data:tree()
@@ -722,6 +734,41 @@ local function insertNoted(self: TeamData, tree: any)
 		tree:insert(items[i])
 	end
 	swap(self)
+end
+
+-- Hands out what tree():intersect gives for the rectangle with these edges, in no order: from the list of units, for which no tree has to be
+-- filled. False if only the tree can tell. Then some were handed out already.
+-- A unit is in a node that its box fitted in when it was noted. If that box overlaps the rectangle, so does the node, and the unit is found if
+-- its box overlaps it now. If only the one of now does, the tree may miss the unit, as Java's does.
+function TeamData.listed(self: TeamData, x: number, y: number, right: number, top: number, out: any): boolean
+	local units = self.units
+	if units.size > Teams.LISTED then
+		return false
+	end
+	local items, xs, ys, sizes = units.items, self.xs, self.ys, self.sizes
+	local isCons = type(out) == "function"
+	for i = 1, units.size do
+		local unit = items[i]
+		local size = unit.hitSize
+		local half = f32(size / 2)
+		local left = f32(unit.x - half)
+		if left < right and f32(left + size) > x then
+			local bottom = f32(unit.y - half)
+			if bottom < top and f32(bottom + size) > y then
+				size = sizes[i]
+				half = f32(size / 2)
+				left, bottom = f32(xs[i] - half), f32(ys[i] - half)
+				if not (left < right and f32(left + size) > x and bottom < top and f32(bottom + size) > y) then
+					return false
+				elseif isCons then
+					out(unit)
+				else
+					out:add(unit)
+				end
+			end
+		end
+	end
+	return true
 end
 
 function TeamData.tree(self: TeamData): any
