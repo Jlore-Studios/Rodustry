@@ -94,7 +94,7 @@ return function(load: (path: string) -> any): Checked
 			if Idle.drawn(draw) then
 				-- It comes up, and the building would have woken.
 				build:update()
-				idle.since[place] = idle.pass
+				idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 				Idle.wake(build)
 				return
 			end
@@ -120,7 +120,7 @@ return function(load: (path: string) -> any): Checked
 		local after: { [string]: any } = {}
 		read(build, after, "", 0)
 		write(build, before, "", 0)
-		idle.since[place] = idle.pass - 1
+		idle.since[place], idle.boosts[place] = idle.pass - 1, idle.pass - 1
 		idle.at = place
 		Idle.settle(idle, build, place)
 		local made: { [string]: any } = {}

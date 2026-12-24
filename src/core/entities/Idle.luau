@@ -50,6 +50,8 @@ export type Idle = {
 	-- when it was last asked, and the last pass it had.
 	untils: { number },
 	since: { number },
+	-- While it rests: the last pass that its timeScaleDuration has counted.
+	boosts: { number },
 	-- While it rests: what each update would ask Mathf.chanceDelta, or false if it takes nothing from the random source.
 	draws: { number | false },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
@@ -61,6 +63,9 @@ export type Idle = {
 	-- Of the last KEPT passes, by pass % KEPT + 1.
 	deltas: { number },
 	times: { number },
+	-- The sum of all whole deltas up to each pass, and the last pass whose delta wasn't whole.
+	sums: { number },
+	uneven: number,
 	-- While a pass runs, the place it is at. Nil between passes.
 	at: number?,
 	-- The last pass before which all have woken.
@@ -77,6 +82,7 @@ function Idle.new(): Idle
 	return {
 		untils = {},
 		since = {},
+		boosts = {},
 		draws = {},
 		graphs = {},
 		consumers = {},
@@ -84,6 +90,8 @@ function Idle.new(): Idle
 		clock = 0,
 		deltas = table.create(KEPT, 0),
 		times = table.create(KEPT, 0),
+		sums = table.create(KEPT, 0),
+		uneven = 0,
 		at = nil,
 		fresh = 0,
 		cheats = "",
@@ -120,6 +128,22 @@ end
 
 --#region waking
 
+-- BuildingComp.update counts this down whatever it is.
+local function countBoost(idle: Idle, build: any, place: number, to: number)
+	local left, deltas = build.timeScaleDuration, idle.deltas
+	local from = idle.boosts[place]
+	idle.boosts[place] = to
+	if from >= idle.uneven and left % 1 == 0 and math.abs(left) < 8388608 then
+		-- whole numbers, which a float holds as they are
+		build.timeScaleDuration = left - (idle.sums[to % KEPT + 1] - idle.sums[from % KEPT + 1])
+		return
+	end
+	for pass = from + 1, to do
+		left = f32(left - deltas[pass % KEPT + 1])
+	end
+	build.timeScaleDuration = left
+end
+
 -- Of a building that rests: does what it owes up to this pass.
 local function settle(idle: Idle, build: any, place: number)
 	-- One whose turn is still to come in this pass owes no more than the pass before.
@@ -130,12 +154,7 @@ local function settle(idle: Idle, build: any, place: number)
 		return
 	end
 	idle.since[place] = to
-	-- BuildingComp.update counts this down whatever it is.
-	local left, deltas = build.timeScaleDuration, idle.deltas
-	for pass = from + 1, to do
-		left = f32(left - deltas[pass % KEPT + 1])
-	end
-	build.timeScaleDuration = left
+	countBoost(idle, build, place, to)
 	local catchUp = build.catchUp
 	if catchUp ~= nil then
 		catchUp(build, idle, from, to)
@@ -568,6 +587,24 @@ end
 --#endregion
 --#region EntityGroup's part
 
+-- One that rests on is boosted (BuildingComp.applyBoost): has its timeScaleDuration be what it would be, and nothing else.
+function Idle.boosted(build: any)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle == nil or place <= 0 then
+		return
+	elseif group.array.items[place] ~= build then
+		wake(build)
+	elseif idle.untils[place] > 0 then
+		local at = idle.at
+		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
+		if to > idle.boosts[place] then
+			countBoost(idle, build, place, to)
+		end
+	end
+end
+
 -- Before a pass over the group: what holds for all in it.
 function Idle.begin(idle: Idle)
 	idle.at = nil
@@ -578,6 +615,11 @@ function Idle.begin(idle: Idle)
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
 	idle.deltas[slot], idle.times[slot] = Time.delta, Time.time
+	local whole = Time.delta % 1 == 0
+	idle.sums[slot] = idle.sums[(idle.pass - 1) % KEPT + 1] + (if whole then Time.delta else 0)
+	if not whole then
+		idle.uneven = idle.pass
+	end
 	if idle.pass - idle.fresh >= KEPT - 1 then
 		-- So many passes in so little time that a delta that is still owed would be lost.
 		idle.pass -= 1
@@ -643,7 +685,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 		untils[place] = 0
 	elseif untils[place] < 0 then
 		untils[place] = idle.clock + math.min(ticks, LONGEST)
-		idle.since[place] = idle.pass
+		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 		idle.draws[place] = draw or false
 	else
 		untils[place] = -1

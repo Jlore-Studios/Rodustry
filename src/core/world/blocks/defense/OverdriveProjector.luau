@@ -18,6 +18,7 @@ local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Lines = require("../../../arc/graphics/g2d/Lines")
 local Lod = require("../../../graphics/Lod")
+local Idle = require("../../../entities/Idle")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Sounds = require("../../../gen/Sounds")
@@ -29,6 +30,9 @@ local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
 local f32 = Num.f32
+
+-- What is this close to its end may be drawn as if it was there.
+local NEAR = 0.001
 
 local OverdriveProjector = setmetatable({}, Block)
 OverdriveProjector.__index = OverdriveProjector
@@ -177,10 +181,9 @@ function OverdriveBuild.updateTile(self: any)
 		local realRange = f32(block.range + f32(self.phaseHeat * block.phaseRangeBoost))
 
 		self.charge = 0
-		Vars.indexer:eachBlock(self, realRange, function(other: any): boolean
-			return other.block.canOverdrive
-		end, function(other: any)
-			other:applyBoost(self:realBoost(), f32(block.reload + 1))
+		local boost, duration = self:realBoost(), f32(block.reload + 1)
+		Vars.indexer:eachBlock(self, realRange, boostable, function(other: any)
+			other:applyBoost(boost, duration)
 		end)
 	end
 
@@ -191,6 +194,52 @@ function OverdriveBuild.updateTile(self: any)
 	if self.useProgress >= block.useTime then
 		self:consume()
 		self.useProgress = math.fmod(self.useProgress, block.useTime)
+	end
+end
+
+-- Until it is charged, or takes the next items.
+function OverdriveBuild.idleFor(self: any): number
+	local block, efficiency = self.block, self.efficiency
+	local heat = if efficiency > 0 then 1 else 0
+	if
+		getmetatable(self).updateTile ~= OverdriveBuild.updateTile
+		or not self.enabled
+		or math.abs(self.heat - heat) > NEAR
+		or math.abs(self.smoothEfficiency - efficiency) > NEAR
+		or (block.hasBoost and math.abs(self.phaseHeat - self.optionalEfficiency) > NEAR)
+		or self.charge >= block.reload
+		or self.useProgress >= block.useTime
+	then
+		return 0
+	end
+	local most = Idle.steady(self)
+	local rate = math.max(self.heat, heat)
+	if rate > 0 then
+		most = math.min(most, (block.reload - self.charge) / rate - 0.5)
+	end
+	if efficiency > 0 then
+		most = math.min(most, (block.useTime - self.useProgress) / self.timeScale - 0.5)
+	end
+	return most
+end
+
+function OverdriveBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local efficiency = self.efficiency
+	self.smoothEfficiency = Idle.lerps(idle, self.smoothEfficiency, efficiency, f32(0.08), from, to)
+	if self.block.hasBoost then
+		self.phaseHeat = Idle.lerps(idle, self.phaseHeat, self.optionalEfficiency, f32(0.1), from, to)
+	end
+	local heat, charge, target = self.heat, self.charge, if efficiency > 0 then 1 else 0
+	local deltas, kept = idle.deltas, Idle.KEPT
+	for pass = from + 1, to do
+		if heat ~= target then
+			heat = Idle.lerps(idle, heat, target, f32(0.08), pass - 1, pass)
+		end
+		charge = f32(charge + f32(heat * deltas[pass % kept + 1]))
+	end
+	self.heat, self.charge = heat, charge
+	if efficiency > 0 then
+		self.useProgress = Idle.counter(idle, self.useProgress, math.huge, self.timeScale, 1, from, to)
 	end
 end
 

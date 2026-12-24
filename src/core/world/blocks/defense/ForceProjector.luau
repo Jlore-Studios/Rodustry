@@ -400,24 +400,31 @@ end
 -- Whole, and with no bullet near. Each update still asks whether it smokes.
 function ForceBuild.idleFor(self: any): (number, number?)
 	local block, efficiency = self.block, self.efficiency
+	local boosted = block.itemConsumer ~= nil and block.itemConsumer:efficiency(self) > 0
 	if
 		not self.enabled
 		or self.broken
 		or self.buildup > 0
 		or self.hit > 0
-		or self.phaseHeat > NEAR
+		or math.abs(self.phaseHeat - (if boosted then 1 else 0)) > NEAR
 		or math.abs(self.warmupField - efficiency) > NEAR
 		or math.abs(self.radscl - efficiency) > NEAR
-		or (block.itemConsumer ~= nil and block.itemConsumer:efficiency(self) > 0)
-		or not Zones.quiet(self, Zones.BULLET, block.radius + block.phaseRadiusBoost * NEAR)
+		or not Zones.quiet(self, Zones.BULLET, block.radius + block.phaseRadiusBoost * (if boosted then 1 else NEAR))
 	then
 		return 0
 	end
-	return Idle.steady(self), 0
+	local most = Idle.steady(self)
+	if boosted then
+		-- until it takes the next item
+		most = math.min(most, block.phaseUseTime / self.timeScale - self.timerField:getTime(block.timerUse) - 0.5)
+	end
+	return most, 0
 end
 
 function ForceBuild.catchUp(self: any, idle: any, from: number, to: number)
-	self.phaseHeat = Idle.lerps(idle, self.phaseHeat, 0, f32(0.1), from, to)
+	local boost = self.block.itemConsumer
+	local heat = if boost ~= nil and boost:efficiency(self) > 0 then 1 else 0
+	self.phaseHeat = Idle.lerps(idle, self.phaseHeat, heat, f32(0.1), from, to)
 	local radscl, warmup, efficiency = self.radscl, self.warmupField, self.efficiency
 	local deltas, kept = idle.deltas, Idle.KEPT
 	-- the longest delta that moved neither any more

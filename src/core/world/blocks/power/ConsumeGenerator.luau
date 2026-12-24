@@ -29,9 +29,6 @@ local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
 
--- A warmup this close to its end may be drawn as if it was there.
-local NEAR = 0.001
-
 local ConsumeGenerator = setmetatable({}, PowerGenerator)
 ConsumeGenerator.__index = ConsumeGenerator
 
@@ -237,7 +234,6 @@ function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
 		or block.outputLiquid ~= nil
 		or not self.enabled
 		or self.productionEfficiency ~= f32(self.efficiency * self.efficiencyMultiplier)
-		or math.abs(self.warmupField - (if valid then 1 else 0)) > NEAR
 		or (not valid and self.generateTime > 0)
 	then
 		return 0
@@ -281,6 +277,7 @@ function ConsumeGeneratorBuild.consumeTriggerValid(self: any): boolean
 end
 
 function ConsumeGeneratorBuild.warmup(self: any): number
+	Idle.settled(self)
 	return self.warmupField
 end
 
@@ -290,6 +287,7 @@ function ConsumeGeneratorBuild.totalProgress(self: any): number
 end
 
 function ConsumeGeneratorBuild.drawLight(self: any)
+	Idle.settled(self)
 	--???
 	self.block.drawer:drawLight(self)
 	--TODO hard coded
