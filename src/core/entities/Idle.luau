@@ -503,10 +503,47 @@ end
 --#endregion
 --#region for idleFor and catchUp
 
+-- By the plan that a block's consumers make (BuildingComp.updateConsumption), which is another when they change: whether they go
+-- only by which kinds of items there are, since they take one of each. Unloaders pass phase fabric around among projectors all the time.
+local single: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function ones(block: any): boolean
+	local plan = block.consumePlan
+	if plan == nil then
+		return false
+	end
+	local known = single[plan]
+	if known ~= nil then
+		return known
+	end
+	local all = true
+	local Consume = (require :: any)("../world/consumers/Consume")
+	local OfItems = (require :: any)("../world/consumers/ConsumeItems")
+	local Filter = (require :: any)("../world/consumers/ConsumeItemFilter")
+	local others = {
+		(require :: any)("../world/consumers/ConsumePower").efficiency,
+		(require :: any)("../world/consumers/ConsumeLiquid").efficiency,
+		(require :: any)("../world/consumers/ConsumeLiquids").efficiency,
+	}
+	for _, cons in block.consumers do
+		if cons.efficiency == OfItems.efficiency and cons.multiplier == Consume.one then
+			for _, stack in cons.items do
+				all = all and stack.amount <= 1
+			end
+		elseif cons.efficiency == Filter.efficiency then
+			all = all and cons.getConsumed == Filter.getConsumed
+		else
+			all = all and table.find(others, cons.efficiency) ~= nil
+		end
+	end
+	single[plan] = all
+	return all
+end
+
 -- What idleFor begins with: watches the building's own modules. How long the rest of it holds if they don't change, or 0 if its consumers take
 -- something in each update. The class vouches for shouldConsume, productionValid and the rest of its own, and with `dry` for its
--- liquids: that no update goes by them.
-function Idle.steady(build: any, dry: boolean?): number
+-- liquids: that no update goes by them. With `kinds` it vouches that an update goes by its items only through its consumers.
+function Idle.steady(build: any, dry: boolean?, kinds: boolean?): number
 	if build.efficiency > 0 then
 		for _, cons in build.block.updateConsumers do
 			if takes(cons, build) then
@@ -518,7 +555,11 @@ function Idle.steady(build: any, dry: boolean?): number
 		return 0
 	end
 	if build.items ~= nil then
-		Idle.watch(build.items, build)
+		if kinds and ones(build.block) then
+			Idle.watchKinds(build.items, build)
+		else
+			Idle.watch(build.items, build)
+		end
 	end
 	if build.liquids ~= nil and not dry then
 		Idle.watch(build.liquids, build)
@@ -797,6 +838,7 @@ end
 -- When one that rests has to have its boost end in time, if it has to at all. Its timeScaleDuration is what it was when the clock
 -- was at `now`. A power graph goes by its scale, and one that is slowed down does all sooner than it said. All others may
 -- notice it later.
+local AGAIN = 4
 local function ends(build: any, now: number): number
 	if build.timeScale == 1 or Idle.check ~= nil or (build.timeScale > 1 and build.power == nil) then
 		return math.huge
@@ -988,7 +1030,8 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	local ticks, draw = idleFor(build, true)
 	local untils = idle.untils
 	if ticks < LEAST then
-		untils[place] = 0
+		local mark = untils[place]
+		untils[place] = if mark <= -2 and mark > -2 - AGAIN then mark - 1 else 0
 	elseif untils[place] < 0 then
 		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
