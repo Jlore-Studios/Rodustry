@@ -362,6 +362,42 @@ return {
 		end)
 	end,
 
+	["Tower Defense: nobody calls votes again and again"] = function()
+		setup(function(it)
+			play(it, { mode = "towerDefense" })
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.tick(60)
+			local core = Team.sharded:core().tile
+			local tile = Vars.world:tile(core.x + 6, core.y)
+			tile:setNet(Vars.content:block("router"), Team.sharded, 0)
+			Events.fire(EventType.BlockBuildBeginEvent.new(tile, Team.sharded, playerOf(ana).unit, false))
+			local player = playerOf(bo)
+			player.mouseX, player.mouseY = tile.x * 8, tile.y * 8
+			told(ana)
+			-- By the command and without it.
+			for i = 1, 20 do
+				if i % 2 == 0 then
+					bo.link:send({ type = "sendChatMessage", message = "/break" })
+				else
+					bo.link:send({ type = "breakVote", tile = { x = tile.x, y = tile.y } })
+				end
+				bo.link:send({ type = "castBreakVote", yes = false })
+				it.tick(1)
+			end
+			-- Each is called, and has failed.
+			assert.equal(#told(ana, "sendMessage"), 2 * it.Game.VOTES)
+			told(bo)
+			bo.link:send({ type = "sendChatMessage", message = "/break" })
+			it.tick(1)
+			assert.equal(told(bo, "sendMessage"), { "[scarlet]You have called enough votes for now." })
+			-- Another player's are their own, and there are more after a while.
+			it.place.now += 61
+			bo.link:send({ type = "sendChatMessage", message = "/break" })
+			it.tick(1)
+			assert.equal(#told(ana, "sendMessage"), 1)
+		end)
+	end,
+
 	["Tower Defense: the core falls, and the next map comes"] = function()
 		setup(function(it)
 			play(it, { mode = "towerDefense", round = "Spiral" })

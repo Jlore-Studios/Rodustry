@@ -1,0 +1,33 @@
+-- For tools/play: what a client holds in a sector with a large base. tools/memory/client.sh runs it.
+local heap, Tally, meter = load("tools/memory/heap"), load("tools/memory/tally"), load("tools/frame/meter")
+local function say(name)
+	local all, hidden = 0, 0
+	local lines = {}
+	for _, one in meter.census() do
+		all += one.count
+		hidden += one.away
+		if one.count >= 100 then
+			table.insert(lines, string.format("    %-12s %-12s %6d, %6d of them hidden", one.place, one.class, one.count, one.away))
+		end
+	end
+	print(string.format("%s: %.1f MB, %d Instances, %d of them hidden", name, heap.size(), all, hidden))
+	print(table.concat(lines, "\n"))
+end
+say("the menu")
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+pass(8)
+play(12)
+say("at the core")
+-- As far out as the wheel goes, and over the base.
+scroll(-20)
+play(60)
+say("zoomed out")
+for i = 1, 6 do
+	look(60 + i * 70, 300)
+	play(24)
+end
+say("after a flight over the base")
+print(table.concat(Tally.tree({ Vars = Vars, Core = Core, Groups = Groups }, 3), "\n"))

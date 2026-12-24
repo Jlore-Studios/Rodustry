@@ -71,8 +71,12 @@ function loader.run(file: string, text: string, native: boolean, names: { string
 end
 
 -- A require for modules by their path from the root: loader.new("server")("bench/scenarios/hex"). `watch` sees each
--- module's value before anything else does (Profiler).
-function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (path: string) -> any
+-- module's value before anything else does (Profiler). `given` is what the modules get for one of Lune's, by its name.
+function loader.new(
+	kind: Kind,
+	watch: ((file: string, value: any) -> ())?,
+	given: { [string]: any }?
+): (path: string) -> any
 	local loaded: { [string]: { value: any } } = {}
 	local loading: { [string]: boolean } = {}
 
@@ -99,7 +103,9 @@ function loader.new(kind: Kind, watch: ((file: string, value: any) -> ())?): (pa
 			local found = known[name]
 			if found == nil then
 				local value
-				if string.sub(name, 1, 6) == "@lune/" then
+				if given ~= nil and given[name] ~= nil then
+					value = given[name]
+				elseif string.sub(name, 1, 6) == "@lune/" then
 					value = (require :: any)(name)
 				elseif string.sub(name, 1, 6) == "@self/" then
 					value = load(tidy(`{string.match(file, "^(.*)/")}/{string.sub(name, 7)}`))

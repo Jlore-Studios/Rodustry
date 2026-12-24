@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ai/types/MissileAI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: dead(), of a shooter that is a turret's.
 
 -- A missile unit: it flies forward forever, turns to where its shooter aims, and dies on the first enemy building.
 local AIController = require("../../entities/units/AIController")
@@ -33,6 +33,11 @@ function MissileAI.instanceOf(x: any): boolean
 	return AIController.isA(x, MissileAI)
 end
 
+-- shooter.dead(): a turret's unit is dead once the turret is (BlockUnitComp's isDead), and its field never says so.
+local function isDead(shooter: any): boolean
+	return if EntityProcess.is(shooter, "BlockUnitComp") then shooter:isDead() else shooter.dead
+end
+
 function MissileAI.resetTimers(self: any)
 	self.timer:reset(timerTarget, 5)
 end
@@ -44,7 +49,7 @@ function MissileAI.updateMovement(self: any)
 	local shooter = self.shooter
 	local flown = if EntityProcess.is(unit, "TimedKillComp") then unit.time else 1000000
 
-	if flown >= unit.type.homingDelay and shooter ~= nil and not shooter.dead then
+	if flown >= unit.type.homingDelay and shooter ~= nil and not isDead(shooter) then
 		unit:lookAt(shooter.aimX, shooter.aimY)
 	end
 

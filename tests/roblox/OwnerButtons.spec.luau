@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Two buttons that the owner of a campaign on a server has outside of the planets' map, with the server and the whole
+-- What the owner of a campaign on a server has outside of the planets' map: hints, and two buttons. With the server and the whole
 -- client (docs/API.md, "The campaign"): the one on a landing pad that has the other sectors send its item here, and the
 -- one that goes on after a sector is lost.
 local assert = require("../assert")
@@ -105,6 +105,11 @@ return keep({ Core, Vars, FileSystem }, {
 			assert.equal(owning.sent(shown, "playSector"), { on })
 			during("on")
 			assert.equal({ rawequal(Vars.state.rules.sector, frozen), Vars.state.gameOver }, { true, false })
+
+			-- Whoever hosts a campaign gets its hints, from eight seconds on.
+			assert.equal(ui.hints:shown(), false)
+			shown.frame(500)
+			assert.equal({ Vars.state:isGame(), ui.hints:shown() }, { true, true })
 		end)
 	end,
 })
