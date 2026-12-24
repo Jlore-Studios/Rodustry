@@ -344,8 +344,8 @@ return {
 
 	-- What is kept from one packet for the next may only ever stand for the same grid.
 	["a packet is the same whatever was packed before it"] = function()
-		local function map(width: number, change: (tiles: { Tile }) -> ()): string
-			local tiles = ground(width, 60 // width * 6, function(i: number): number
+		local function map(width: number, height: number, change: (tiles: { Tile }) -> ()): string
+			local tiles = ground(width, height, function(i: number): number
 				return i // 7 % 3
 			end)
 			for i = 1, #tiles, 5 do
@@ -355,30 +355,56 @@ return {
 			change(tiles)
 			return mapOf(width, #tiles // width, tiles)
 		end
-		local last = 60 // 10 * 6 * 10
+		local last = 360
+		-- Two by two tiles of one block, with no other building.
+		local function square(block: number): (tiles: { Tile }) -> ()
+			return function(tiles)
+				for _, tile in tiles do
+					tile.block, tile.build, tile.bytes = 0, nil, nil
+				end
+				for k = 0, if sizeOf(block) == 1 then 3 else 0 do
+					place(tiles, 10, 4 + k % 2, 4 + k // 2, block, "four")
+				end
+			end
+		end
 		local maps = {
-			map(10, function() end),
-			map(10, function() end),
+			map(10, 36, function() end),
+			map(10, 36, function() end),
 			-- One tile of each grid, the first or the last.
-			map(10, function(tiles)
+			map(10, 36, function(tiles)
 				tiles[last].floor = 1 + tiles[last].floor % 2
 			end),
-			map(10, function(tiles)
+			map(10, 36, function(tiles)
 				tiles[1].floor = 1
 			end),
-			map(10, function(tiles)
+			map(10, 36, function() end),
+			map(10, 36, function(tiles)
+				tiles[2].floor = 1
+			end),
+			map(10, 36, function(tiles)
 				tiles[last].overlay = 4
 			end),
-			map(10, function(tiles)
+			map(10, 36, function(tiles)
 				tiles[last].block = 1
 			end),
-			map(10, function(tiles)
+			map(10, 36, function(tiles)
 				place(tiles, 10, 1, 1, 11, "others")
 				tiles[1].block = 1
 			end),
 			-- The same bytes in rows of another length.
-			map(12, function() end),
-			map(10, function() end),
+			map(12, 30, function() end),
+			map(10, 36, function() end),
+			-- What it has and a row more.
+			map(10, 37, function() end),
+			-- An odd number of tiles, and another last one.
+			map(9, 7, function() end),
+			map(9, 7, function(tiles)
+				tiles[63].floor = 1 - tiles[63].floor % 2
+			end),
+			-- The same cells: four blocks of one tile, and one block of four.
+			map(10, 36, square(10)),
+			map(10, 36, square(11)),
+			map(10, 36, square(10)),
 		}
 		local kept: WorldPack.Kept = {}
 		for i, one in maps do
