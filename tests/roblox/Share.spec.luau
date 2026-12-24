@@ -16,6 +16,8 @@ type Played = {
 	-- What a frame of the game's costs, and Roblox's own part.
 	cost: number,
 	roblox: number,
+	-- What of it can't be cut.
+	piece: number,
 	-- What the frame waits for besides, whatever our script does: the graphics card.
 	card: number,
 	run: (count: number) -> (),
@@ -38,12 +40,13 @@ local function played(cost: number, roblox: number): Played
 		games = 0,
 		cost = cost,
 		roblox = roblox,
+		piece = 0.0002,
 		card = 0,
 	}
 	self.pace = self.Pace.new(function()
-		for _ = 1, math.round(self.cost / 0.0002) do
+		for _ = 1, math.round(self.cost / self.piece) do
 			self.Breaks.slice()
-			clock += 0.0002
+			clock += self.piece
 		end
 		self.games += 1
 	end, function() end)
@@ -130,6 +133,69 @@ return {
 		it.roblox = 0.0126
 		it.run(120)
 		assert.truthy(it.pace.share.spared > 0.001, tostring(it.pace.share.spared))
+	end,
+
+	["a long frame now and then isn't the game's, and nothing is given back for it"] = function()
+		-- Sector 27's core: 60 frames a second, and one that takes 50 ms twice a second or so, which makes each second late by the mean.
+		local it = played(0.0035, 0.009)
+		for _ = 1, 60 do
+			it.run(24)
+			it.roblox = 0.05
+			it.run(1)
+			it.roblox = 0.009
+			assert.equal(it.pace.share.spared, 0)
+		end
+	end,
+
+	["a single late second isn't believed before the next one is late too"] = function()
+		local it = played(0.0035, 0.009)
+		it.run(120)
+		it.roblox = 0.017
+		it.run(24)
+		it.roblox = 0.009
+		it.run(120)
+		assert.equal(it.pace.share.spared, 0)
+	end,
+
+	["pieces that can't be cut take more than the game's share, and don't hide how late it is"] = function()
+		local it = played(0.0056, 0.0135)
+		it.piece = 0.0014
+		it.run(1200)
+		-- 4 ms are there for it, and it needs 2.8 for thirty frames a second.
+		it.run(600)
+		assert.truthy(mean(it.lengths) < it.Share.LATE + 0.0002, tostring(mean(it.lengths)))
+	end,
+
+	["what the game costs differs from second to second, and it gives back as much all the same"] = function()
+		local it = played(0.0085, 0.0135)
+		it.run(600)
+		local games, seconds = 0, 0
+		for i = 1, 60 do
+			it.cost = if i % 2 == 0 then 0.0079 else 0.0091
+			it.run(30)
+			games += it.games
+			seconds += mean(it.lengths) * 30
+		end
+		-- As few as may be, or there would be more of Roblox's. It leaves alone what is less than 0.3 ms of the 4.7 it has here, so there can be
+		-- 6 in 100 more than thirty.
+		assert.truthy(games / seconds < 30 * (1 + 0.3 / 4.7), tostring(games / seconds))
+		assert.truthy(games / seconds > 29, tostring(games / seconds))
+	end,
+
+	["a dear half second is over when it is over, and the game doesn't keep the time for it"] = function()
+		local it = played(0.0076, 0.0135)
+		it.run(600)
+		local spared, looks = 0, 0
+		for i = 1, 80 do
+			it.cost = if i % 4 == 0 then 0.0105 else 0.0076
+			it.run(30)
+			if i % 4 ~= 0 then
+				spared += it.pace.share.spared
+				looks += 1
+			end
+		end
+		-- 1.4 ms in between, and 0.8 if each dear one were to stay in the mean.
+		assert.truthy(spared / looks > 0.0011, tostring(spared / looks))
 	end,
 
 	["once there is room again, the game takes it back step by step"] = function()

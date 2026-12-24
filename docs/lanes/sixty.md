@@ -1,7 +1,7 @@
 # Lane: sixty
 
 See [LANES.md](../LANES.md). The last 2 ms of the usual fight (Tower Defense, 121 units, 36 turrets, 911 by 416), so that a player has 60 frames a second in it. The lane owns
-`roblox/client/Share` and `tools/frame/budget`. [pace.md](pace.md) has the frames in slices, which this builds on.
+`roblox/client/Share`, `tools/frame/budget` and `tools/frame/share`. [pace.md](pace.md) has the frames in slices, which this builds on.
 
 Where it began, in Studio on 2026-12-24: 53.1 frames a second, 18.8 ms each, of which our script had 6.1 and Roblox's render thread 11.6.
 
@@ -40,17 +40,17 @@ Roblox's next one, and the others have none. So a clock around those in Studio m
 
 ## Slice 1: a late client gives the game less of each frame
 
-`roblox/client/Share`. When Roblox's frames come later than 58.5 a second, the game gives back as much of its 6 ms as they are late by, but keeps enough for 30 of its own frames a second. What moves glides on in each of Roblox's frames, as before.
+`roblox/client/Share`. When Roblox's frames come later than 58.5 a second, the game gives back as much of its 6 ms as they are late by, but keeps enough for 30 of its own frames a second on average. What moves glides on in each of Roblox's frames, as before.
 
 - **It is found by trying.** What is given back stays only if frames are shorter for it by at least a third of that. If not, the game takes all of it again and tries again after 10 seconds, then 20, up to 160. So a client whose graphics card or screen is the limit isn't
   made worse for nothing.
 - **Once there is room, it is taken back** by half a millisecond after 4 seconds on time. If frames are late for that, the next try comes after twice the time.
 - **A press, a wheel or a finger that goes down or up has the whole budget** until the frame that hears it is over (`Pace.hurry`). So has whoever holds a block or plans in hand, or drags something, for as long (`Pace.eager`, `Slow.busy`). Who shoots holds a button too, and isn't dragging.
-- **A mean says what a frame of the game's costs**, as one second can be a third off. A dearer second is believed at once, though, or the game had 27 frames a second and not 30 for some seconds as a fight began. The spec for that failed when this lane's first session ended, and it was the code that was
-  wrong.
+- **A mean of 4 seconds says what a frame of the game's costs**, since costs jump (4 to 17 ms in Studio). Half a second that is more than 15 in 100 dearer is believed at once, or the game had 27 frames a second and not 30 as a fight began. It doesn't stay in the mean, though: see below.
+- **One long frame isn't a late client.** A frame counts for 1.5 times the middle one of its half second at most, and two half seconds in a row have to be late before the first is given back.
 - Another world begins anew.
 
-In turns, both at the same time on one machine, `main` first and then this:
+In turns, both at the same time on one machine, `main` first and then this. (The first version of `Share`; the second has a section of its own below.)
 
 | | frames a second | the game's frames a second | script, ms a frame | 95 in 100 within, ms | the game's clock |
 |---|---|---|---|---|---|
@@ -72,9 +72,10 @@ frames a second already.
 
 - The game has some 36 of its frames a second and not 53, so there are 18 to 20 new pictures of the world a second and not 29. Legs, turning turrets, effects and shots change that often. What moves still moves in every frame.
 - Other units are shown some 85 ms late, where it was 50, and 24 px from where the server has them, where it was 23.
-- A press is heard after 9 to 11 ms on average, as before. What it does is seen after 42 to 44 ms, where it was 37 to 38, and at most after 54, where it was 56.
+- A press costs nothing to tell: `tools/frame/share` has it heard after 16.0 ms on average and what it does seen after 61.2, where `main` has 16.1 and 61.9. **The line on presses in the summary of `FRAME=1` says otherwise** (heard after 16 to 18 ms and seen after 56 to 62, where `main` has 9 to 10 and 41 to 42):
+  that is worked out from how far apart the game's frames are, for a press that the game doesn't know of. A mouse that moves without a button is such a one.
 
-Only Studio can say whether frames there are shorter by what the script leaves. If they aren't, `Share` gives it all back after two to three seconds. To turn it off and on within one run, with `Share` from the client's own modules:
+To turn it off and on within one run, with `Share` from the client's own modules:
 
 ```lua
 local on = Share.frame
@@ -82,7 +83,41 @@ Share.frame = function(self) self:forget() end   -- as main
 Share.frame = on                                 -- as it is now
 ```
 
-Turns of 12 seconds, each without its first 4: it looks at frames for a second at a time, and begins anew in each turn. In a made-up game that gave 53.2 and 59.3 frames a second in each of three rounds.
+Turns of 12 seconds, each without its first 4: it begins anew in each turn.
+
+### What Studio said, and the second version
+
+911x416, on 2026-12-24, turns of 12 seconds within one run, the first 4 of each left out, with the first version:
+
+| | frames a second | script, ms | render thread, ms | 95 and 99 in 100 within, ms | draw calls | given back, ms |
+|---|---|---|---|---|---|---|
+| the usual fight, off | 51.7 | 6.18 | 11.93 | 23.4, 26.0 | 325 | 0 |
+| on | **56.2** | 5.36 | 11.06 | 21.8, 24.4 | 311 | 0.92 |
+| sector 27's core, off | 60.0 | | | | | 0 |
+| on | 59.7 | | | | | 0.36, once 2.54 |
+| its crowded spot, off | 55.1 | 6.07 | | 99: 23.4 | | 0 |
+| on | **58.3** | 5.12 | | 99: 21.5 | | |
+
+**So frames there are shorter for less script**, the render thread's part too: 1.5 ms of a frame for 0.92 given back. Two things were asked.
+
+**Why did it give back 2.54 ms at the core, which has 60 anyway?** One long frame made the mean of its second late, and that one second was enough. From then on it took back half a millisecond at a time, every 4 seconds, and the next long frame came before it was at 0. Now it takes two half seconds in a row, and a long frame hardly counts.
+
+**Could it give back more in the fight?** `lune run tools/frame/share [folder ...]` is a made-up game with frames as uneven as Studio's, ten runs of two minutes for each row:
+
+| | `main` | the first version | the second |
+|---|---|---|---|
+| the usual fight | 51.0 | 53.4, 0.89 ms given back | 53.6, 0.98 ms |
+| the same, costs jump by 40 in 100 | 51.2 | 52.9, 0.69 ms | 53.0, 0.75 ms |
+| time to spare, a long frame every 12 s | 59.7 | 59.7, **2.45 ms** | 59.7, **0** |
+| a fight begins there, its 1st, 2nd and 8th second | 50.4, 50.9, 50.9 | 56.8, 55.0, 54.0 | 51.1, 53.6, 55.0 |
+
+- **Little more, and the mean isn't why: 30 of the game's frames a second are.** With `Share.GAP` at 1/27 the usual fight has 55.0 frames a second (1.51 ms given back), at 1/25 56.0 (1.93), at 1/20 57.5 (2.75), for 28, 26 and 22 of the game's and not 31. That is 14, 13 and 11 new pictures of the world a second, and legs and turrets would step. It stays at 30.
+- **Not sooner either.** The first version was only quicker as a fight began since it had already given back what it shouldn't have at the core. From nothing, both take a second.
+- **A dear half second mustn't stay in the mean.** A try at this put it there: with costs that jump, 0.34 ms were given back and not 0.69. `Share.spec` has that now.
+- A try that helped has the next doubt cost 10 seconds again, and not up to 160.
+- When the game's frames become dearer by a fifth while it is late, it has 26 to 28 of them a second for some seconds, until the mean has it.
+
+In the model of the client (`SLOW=1 ROBLOX=12.5`, two runs each, `main` and then this): 54.8, 54.5 and 59.3, 59.2 frames a second, script 5.7, 5.8 and 3.9, 4.0 ms, the game's clock 1.00. The first and the second version next to each other: 59.0, 59.2 and 58.8, 58.8, so no gain there, where costs hardly jump.
 
 Flying over the fight at 400 px a second (`ROBLOX=12.5`, two runs, `main` and then this), px off an even way on average: the camera 0.86, 0.81 and 0.68, 1.02, the player's own unit 2.28, 2.28 and 2.01, 2.44. So both go as evenly as before. There the
 fight is mostly out of view and little is late: 59.0, 58.3 frames a second and 59.5, 60.0.
@@ -105,5 +140,5 @@ The bar for a slice is half a millisecond of a frame, script and render thread t
 
 ## Next
 
-1. **Studio's answer to slice 1** ([#620](https://github.com/Jlore-Studios/Rodustry/pull/620)). If `spared` goes back to 0 there, frames aren't shorter for less script, and it should be closed.
+1. **Studio with the second version** ([#620](https://github.com/Jlore-Studios/Rodustry/pull/620)): `share.spared` should be 0 at sector 27's core, and in the fight no less than the 0.92 it was. And how keys and sliders feel, which nobody has tried.
 2. Nothing else that was found is worth a slice.
