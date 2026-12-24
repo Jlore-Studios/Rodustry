@@ -111,6 +111,9 @@ function LogicLink.new(x: number, y: number, name: string, valid: boolean): Logi
 	self.valid = valid
 	self.lastBuild = nil
 	self.logicVar = nil
+	-- The building that validLink was last true for, or nil, and the tile that the link is to (linked).
+	self.held = nil
+	self.tile = nil
 	return self
 end
 
@@ -620,6 +623,33 @@ function LogicBuild.range(self: any): number
 	return self.block.range
 end
 
+-- Whether all that validLink goes by is still as it was when it last held for each link: nothing else of a building in its place changes.
+local function linked(self: any): boolean
+	local links, team, block = self.links, self.team, self.block
+	local items: { any } = links.items
+	local other = nil
+	if block.privileged then
+		-- it links to any team, but for one that a rule may forbid
+		local rules = Vars.state.rules
+		team, other = nil, if rules.worldProcessorPlayerLink then nil else rules.defaultTeam
+	end
+	for i = 1, links.size do
+		local l = items[i]
+		local held = l.held
+		if held == nil then
+			-- Nothing was there, and nothing is.
+			if l.valid or l.lastBuild ~= nil or l.tile == nil or l.tile.build ~= nil then
+				return false
+			end
+		elseif l.tile.build ~= held or l.lastBuild ~= held or not l.valid or held.dead then
+			return false
+		elseif held.team ~= team and (team ~= nil or held.team == other) then
+			return false
+		end
+	end
+	return true
+end
+
 function LogicBuild.updateTile(self: any)
 	self:checkReadCode()
 
@@ -642,13 +672,14 @@ function LogicBuild.updateTile(self: any)
 	end
 
 	--check for previously invalid links to add after configuration
-	local changed, updates = false, true
+	local changed, updates = false, not linked(self)
 
 	while updates do
 		updates = false
 
 		for i = 0, links.size - 1 do
 			local l = links:get(i)
+			l.held, l.tile = nil, nil
 
 			local cur = world:build(l.x, l.y)
 
@@ -656,6 +687,9 @@ function LogicBuild.updateTile(self: any)
 			local lastBlock = if l.lastBuild == nil then nil else l.lastBuild.block
 			if l.lastBuild == nil then
 				l.lastBuild = cur
+			end
+			if valid == l.valid and l.lastBuild == cur then
+				l.held, l.tile = if valid then cur else nil, world:tile(l.x, l.y)
 			end
 			if valid ~= l.valid or l.lastBuild ~= cur then
 				l.lastBuild = cur
@@ -710,14 +744,8 @@ function LogicBuild.updateTile(self: any)
 			self.accumulator = most
 		end
 
-		while self.accumulator >= 1 do
-			executor:runOnce()
-			if executor.yield then
-				executor.yield = false
-				break
-			end
-			self.accumulator = f32(self.accumulator - 1)
-		end
+		-- upstream's loop over runOnce
+		self.accumulator = executor:runWhile(self.accumulator)
 
 		-- Do not move in front of the loop, otherwise the curTime accumulated in WaitI
 		-- may get out of sync with the accumulator increase.
