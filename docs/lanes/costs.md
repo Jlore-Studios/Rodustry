@@ -109,6 +109,14 @@ By what it costs in an update of 4 ticks, of about 90 ms (updates 55, questions 
 2. `updateConsumption` is 7 ms for 2,700 calls, and 98 of 100 find what the last one did. To know that without looking would take a mark on the power, the liquids and the items, which `Idle` has, for those that rest.
 3. A client's first seconds after it lands: each overdrive projector looks once for whom it boosts, 1 ms each. It keeps them after that.
 
+In the bench, with slices 5 to 7 together (interpreted, in the container of 2026-12-24):
+
+- `hex`, some 37 ms: all buildings take 7.8, of which turrets with a target 5 to 6 (`fights`) and conveyors 1. Units, bullets and the trees they are looked up in take most of the rest. What is this lane's comes to about 6 ms, and none of it to more than 2:
+  the paths 1.8, `Teams.updateTeamStats` 1.8 (nearly all of it putting units in their team's tree), searches for buildings 1.2, snapshots 0.9, power 0.6, unloaders 0.3.
+- `tower`, some 4.5 ms: buildings 1.1. Twelve players instead of four add 0.6 ms, 0.08 each.
+- Tried and left out: passing over the 256 teams that have nothing in `updateTeamStats` saves 13 us. Half of the clusters that `ControlPathfinder` searches anew have the tiles they had, but past the first second that is 0.1 ms a tick.
+- A turret whose timer came round is updated twice before it rests again. With `-2` as below it would be once: 17 updates fewer in `hex`, 8 of 56 in `tower`.
+
 To measure a client's steady state, have `tools/bases/client.txt` wait longer than 8 frames before it measures (a copy with `pass(80)`, played by `tools/play/run.sh`). It needs the packed sprites: `sh tools/sprites/run.sh`. If that stops at a file that
 Maven Central has, Gradle remembers a refusal: run it once with `--refresh-dependencies`.
 
