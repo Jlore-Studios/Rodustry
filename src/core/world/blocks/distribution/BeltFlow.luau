@@ -29,8 +29,17 @@ local Vars = require("../../../Vars")
 
 local BeltFlow = {}
 
--- What all of one speed do in a tick of `delta`: how far they go, as a number and for each of the three, and how far to the side.
-type Pace = { speed: number, delta: number, moved: number, by: vector, slide: number }
+-- What all of one block's speed and one time scale, `speed` in all, do in a tick of `delta`: how far they go, as a number and for each of the
+-- three, and how far to the side.
+type Pace = {
+	base: number,
+	scale: number,
+	speed: number,
+	delta: number,
+	moved: number,
+	by: vector,
+	slide: number,
+}
 
 -- By slot, from 1, but for the last three.
 export type Flow = {
@@ -39,7 +48,8 @@ export type Flow = {
 	-- Its place in the group, and the last pass that it had.
 	places: { number },
 	since: { number },
-	-- How many items it has, and of the three how far they are along it, how far to the side, and what they are (by id).
+	-- How many items it has, and of the three how far they are along it, how far to the side, and what they are (by id, or -1 for
+	-- a place that never had one).
 	lens: { number },
 	ys: { vector },
 	xs: { vector },
@@ -56,6 +66,9 @@ export type Flow = {
 	paces: { Pace },
 	turns: { number },
 	aligned: { boolean },
+	-- Of one with a boost, the clock's time up to which that lasts at least. Before then its timeScaleDuration needn't be looked at. Otherwise
+	-- math.huge.
+	ends: { number },
 	clogs: { number },
 	-- The next conveyor's slot, 0 if that has none so far, or -1 if there is none.
 	nexts: { number },
@@ -73,7 +86,7 @@ export type Flow = {
 
 	-- The slot of one that is in the middle of its step, whose heat isn't yet what this pass makes of it, or 0.
 	busy: number,
-	bySpeed: { [number]: Pace },
+	bySpeed: { [number]: { [number]: Pace } },
 	-- Slots of those that are gone.
 	spare: { number },
 	idle: any,
@@ -135,8 +148,39 @@ local function upTo(idle: Idle.Idle, place: number): number
 end
 
 local function measure(pace: Pace, delta: number)
-	local moved = f32(pace.speed * f32(delta))
+	local moved = f32(pace.base * f32(delta * pace.scale))
 	pace.delta, pace.moved, pace.by, pace.slide = delta, moved, vector.create(moved, moved, moved), f32(moved * 2)
+end
+
+local function paceOf(flow: Flow, base: number, scale: number): Pace
+	local scales = flow.bySpeed[base]
+	if scales == nil then
+		scales = {}
+		flow.bySpeed[base] = scales
+	end
+	local pace = scales[scale]
+	if pace == nil then
+		pace = { base = base, scale = scale, speed = base * scale, delta = -1, moved = 0, by = ZERO, slide = 0 }
+		scales[scale] = pace
+	end
+	return pace
+end
+
+-- Counts what is left of its boost up to this pass, as BuildingComp.update does.
+local function age(flow: Flow, slot: number, to: number)
+	local build = flow.builds[slot]
+	Idle.countBoost(flow.idle, build, flow.places[slot], to)
+	if build.timeScale ~= 1 and build.timeScaleDuration <= 0 then
+		build.timeScale = 1
+	end
+end
+
+-- After that, in its turn: goes by what is left.
+local function scale(flow: Flow, slot: number)
+	local build = flow.builds[slot]
+	flow.paces[slot] = paceOf(flow, build.block.speed, build.timeScale)
+	-- half a tick before is early enough for any rounding
+	flow.ends[slot] = if build.timeScale == 1 then math.huge else flow.idle.clock + build.timeScaleDuration - 0.5
 end
 
 -- An item's way to the middle in one tick.
@@ -197,9 +241,15 @@ local function catch(flow: Flow, slot: number, to: number)
 	end
 end
 
--- Has one take its next step in its next turn.
+-- Has one take its next step in its next turn. One that left may rest on, as an ordinary conveyor.
 local function rouse(flow: Flow, slot: number)
-	if flow.states[slot] > MOVING then
+	local state = flow.states[slot]
+	if state == OUT then
+		local build = flow.builds[slot]
+		if build then
+			Idle.wake(build)
+		end
+	elseif state > MOVING then
 		local idle, place = flow.idle, flow.places[slot]
 		catch(flow, slot, upTo(idle, place))
 		flow.states[slot] = MOVING
@@ -256,11 +306,11 @@ local function open(flow: Flow, slot: number, len: number, minitem: number)
 	end
 end
 
-local function put(at: number, into: vector, value: number): vector
-	return if at == 0
-		then vector.create(value, into.x, into.y)
-		elseif at == 1 then vector.create(into.x, value, into.y)
-		else vector.create(into.x, into.y, value)
+-- A list of `len` with one more (addInt). `at` is `mid` at most, which is 0 or 1. What is behind the last stays there, as upstream.
+local function put(at: number, into: vector, value: number, len: number): vector
+	return if at == 1
+		then vector.create(into.x, value, into.y)
+		else vector.create(value, into.x, if len < 2 then into.z else into.y)
 end
 
 -- Whether it takes an item from the side whose x this is, or from behind with 0 (ConveyorBuild.acceptItem).
@@ -291,9 +341,11 @@ local function take(flow: Flow, slot: number, side: number, item: number, source
 	else
 		at, y = flow.mids[slot], 0.5
 	end
-	local len = flow.lens[slot] + 1
-	local ys = put(at, flow.ys[slot], y)
-	flow.ys[slot], flow.xs[slot], flow.ids[slot] = ys, put(at, flow.xs[slot], x), put(at, flow.ids[slot], item)
+	local len = flow.lens[slot]
+	local ys = put(at, flow.ys[slot], y, len)
+	flow.ys[slot], flow.xs[slot], flow.ids[slot] =
+		ys, put(at, flow.xs[slot], x, len), put(at, flow.ids[slot], item, len)
+	len += 1
 	flow.lens[slot] = len
 	if flow.counted[slot] then
 		flow.builds[slot].items:addAt(item, 1)
@@ -357,7 +409,8 @@ local function free(flow: Flow, slot: number, len: number): number
 	elseif flow.held[next] then
 		return clear
 	end
-	local pace = flow.paces[next].speed
+	-- a boost may end
+	local pace = flow.paces[next].base
 	local room = CLEAR + last - first
 	local spare = if place > flow.places[slot] then Idle.spare() else 0
 	if room <= spare * pace then
@@ -418,7 +471,10 @@ end
 local function settle(flow: Flow, slot: number, len: number, still: boolean)
 	local state, ticks = MOVING, 0
 	flow.trusts[slot] = 0
-	if len == 0 then
+	if len == 0 and flow.ends[slot] < math.huge then
+		-- with a boost it doesn't fall asleep, as its next step has it
+		ticks = 0
+	elseif len == 0 then
 		state, ticks = EMPTY, TIME_TO_SLEEP - flow.slept[slot] - ROUNDING
 	elseif still then
 		state, ticks = STILL, if waitsFor(flow, slot) then FOREVER else 0
@@ -427,6 +483,7 @@ local function settle(flow: Flow, slot: number, len: number, still: boolean)
 		if ticks >= LEAST and len < CAPACITY and flow.opens[slot] > 0 then
 			ticks = math.min(ticks, opensIn(flow, slot, flow.mins[slot]))
 		end
+		ticks = math.min(ticks, flow.ends[slot] - flow.idle.clock)
 		if ticks >= LEAST then
 			state = FREE
 		end
@@ -486,16 +543,7 @@ local function show(flow: Flow, slot: number, build: any)
 	local len, y, x, id = flow.lens[slot], flow.ys[slot], flow.xs[slot], flow.ids[slot]
 	ys[1], ys[2], ys[3] = y.x, y.y, y.z
 	xs[1], xs[2], xs[3] = x.x, x.y, x.z
-	ids[1], ids[2], ids[3] = nil, nil, nil
-	if len > 0 then
-		ids[1] = all[id.x + 1]
-	end
-	if len > 1 then
-		ids[2] = all[id.y + 1]
-	end
-	if len > 2 then
-		ids[3] = all[id.z + 1]
-	end
+	ids[1], ids[2], ids[3] = all[id.x + 1], all[id.y + 1], all[id.z + 1]
 	local heat, from = 0, flow.heated[slot]
 	if from >= 0 then
 		local deltas = flow.idle.deltas
@@ -522,9 +570,9 @@ local function hide(flow: Flow, slot: number, build: any)
 	flow.lens[slot] = len
 	flow.ys[slot], flow.xs[slot] = vector.create(ys[1], ys[2], ys[3]), vector.create(xs[1], xs[2], xs[3])
 	flow.ids[slot] = vector.create(
-		if len > 0 then ids[1].id else 0,
-		if len > 1 then ids[2].id else 0,
-		if len > 2 then ids[3].id else 0
+		if ids[1] == nil then -1 else ids[1].id,
+		if ids[2] == nil then -1 else ids[2].id,
+		if ids[3] == nil then -1 else ids[3].id
 	)
 	flow.mins[slot], flow.mids[slot], flow.slept[slot] = build.minitem, build.mid, build.sleepTime
 	flow.heats[slot] = build.clogHeat
@@ -555,25 +603,48 @@ function BeltFlow.within(build: any): boolean
 	return flow and flow.states[build.flowSlot] ~= OUT
 end
 
--- Has it be an ordinary conveyor again, as it is after the last turn it had, and awake.
+-- Has it be an ordinary conveyor again, as it is after the last turn it had. If it rests, it rests on, and whoever waits for it does.
 leave = function(build: any)
 	local flow: Flow, slot = build.flow, build.flowSlot
 	local idle, place = flow.idle, flow.places[slot]
 	catch(flow, slot, upTo(idle, place))
-	local to = flow.since[slot]
+	local to, state = flow.since[slot], flow.states[slot]
 	flow.states[slot] = OUT
 	show(flow, slot, build)
-	Idle.countBoost(idle, build, place, to)
-	idle.since[place], idle.untils[place], idle.flows[place] = to, 0, false
+	age(flow, slot, to)
+	idle.since[place], idle.flows[place] = to, false
 	build.flowAway = idle.pass + AWAY
+	if state == MOVING then
+		idle.untils[place] = 0
+	else
+		build.belt = state - EMPTY + BeltRest.EMPTY
+		build.trusts = flow.trusts[slot] > 0 and flow.trusts[slot]
+		idle.forever[place] = idle.untils[place] > idle.clock + FOREVER / 2
+	end
+
 	-- they go by its fields from now on
-	rouseTail(flow, slot)
-	flow.followed[slot] = false
-	rouseWaiting(flow, slot)
+	local tail, waits = flow.tails[slot], flow.waits[slot]
+	flow.tails[slot], flow.waits[slot], flow.followed[slot] = 0, ZERO, false
+	if tail > 0 then
+		build.tail = flow.builds[tail]
+	end
+	if waits ~= ZERO then
+		for _, who in { waits.x, waits.y, waits.z } do
+			if who > 0 and flow.builds[who] then
+				Idle.follow(build, flow.builds[who])
+			end
+		end
+	end
 	if flow.opens[slot] > 0 then
 		local list = build.openers
 		flow.opens[slot], build.openers = 0, false
-		Idle.wakeList(list)
+		if state == STILL then
+			for _, who in list do
+				Idle.follow(build, who)
+			end
+		else
+			Idle.wakeList(list)
+		end
 	end
 end
 BeltFlow.leave = leave
@@ -617,6 +688,12 @@ local function hand(flow: Flow, slot: number, at: number, id: number, x: number)
 	return taken
 end
 
+-- Has one leave at the beginning of its turn, so that it has an update of its own in that.
+local function quit(flow: Flow, slot: number)
+	flow.idle.at = flow.places[slot] - 1
+	leave(flow.builds[slot])
+end
+
 -- An update of the one in this place, in its turn. False if it needs one of its own, as an ordinary conveyor.
 function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	local flow: Flow = idle.flow
@@ -624,10 +701,13 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	catch(flow, slot, pass - 1)
 	flow.states[slot] = MOVING
 	local len = flow.lens[slot]
-	if len == 0 then
+	if len == 0 and flow.ends[slot] < math.huge then
+		quit(flow, slot)
+		return false
+	elseif len == 0 then
 		local slept = f32(flow.slept[slot] + delta)
 		if slept >= TIME_TO_SLEEP or Idle.check ~= nil then
-			leave(flow.builds[slot])
+			quit(flow, slot)
 			return false
 		end
 		flow.since[slot] = pass
@@ -640,16 +720,21 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 		settle(flow, slot, 0, false)
 		return true
 	elseif Idle.check ~= nil then
-		leave(flow.builds[slot])
+		quit(flow, slot)
 		return false
 	end
 	flow.since[slot] = pass
+	if flow.ends[slot] <= idle.clock then
+		age(flow, slot, pass)
+		scale(flow, slot)
+	end
 
 	local pace, aligned = flow.paces[slot], flow.aligned[slot]
 	if pace.delta ~= delta then
 		measure(pace, delta)
 	end
-	local moved = pace.moved
+	-- others of this speed may be made up for meanwhile, in ticks of another length
+	local moved, slide = pace.moved, pace.slide
 	local ys, xs = flow.ys[slot], flow.xs[slot]
 	local first = if len == 1 then ys.x elseif len == 2 then ys.y else ys.z
 	local nextMax, next = 1, -1
@@ -709,7 +794,7 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 		if slides then
 			x = if i == 1 then xs.x elseif i == 2 then xs.y else xs.z
 			if x ~= 0 then
-				x = slid(x, pace.slide)
+				x = slid(x, slide)
 				xs = if i == 1
 					then vector.create(x, xs.y, xs.z)
 					elseif i == 2 then vector.create(xs.x, x, xs.z)
@@ -762,7 +847,7 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	clog(flow, slot, minitem, pass - 1)
 	flow.slept[slot] = 0
 
-	local held = minitem < GAP and ys.x < last + pace.speed * delta - ROUNDING
+	local held = minitem < GAP and ys.x < last + pace.base * delta - ROUNDING
 	flow.held[slot] = held
 	if held then
 		rouseTail(flow, slot)
@@ -798,6 +883,26 @@ function BeltFlow.rouse(build: any)
 	rouse(build.flow, build.flowSlot)
 end
 
+-- The same as Idle.settled, but for what whoever reads it has made up for. It stays here.
+function BeltFlow.settled(build: any)
+	local flow: Flow, slot = build.flow, build.flowSlot
+	age(flow, slot, upTo(flow.idle, flow.places[slot]))
+end
+
+-- One is about to have a greater time scale, and is settled.
+function BeltFlow.faster(build: any, faster: number)
+	local flow: Flow, slot = build.flow, build.flowSlot
+	if flow.states[slot] == EMPTY then
+		leave(build)
+		return
+	end
+	if flow.states[slot] == FREE then
+		rouse(flow, slot)
+	end
+	-- how long it lasts is looked at in its next step
+	flow.paces[slot], flow.ends[slot] = paceOf(flow, build.block.speed, faster), 0
+end
+
 local function newFlow(idle: Idle.Idle): Flow
 	return {
 		builds = {},
@@ -816,6 +921,7 @@ local function newFlow(idle: Idle.Idle): Flow
 		paces = {},
 		turns = {},
 		aligned = {},
+		ends = {},
 		clogs = {},
 		nexts = {},
 		held = {},
@@ -830,15 +936,6 @@ local function newFlow(idle: Idle.Idle): Flow
 		spare = {},
 		idle = idle,
 	}
-end
-
-local function paceOf(flow: Flow, speed: number): Pace
-	local pace = flow.bySpeed[speed]
-	if pace == nil then
-		pace = { speed = speed, delta = -1, moved = 0, by = ZERO, slide = 0 }
-		flow.bySpeed[speed] = pace
-	end
-	return pace
 end
 
 local function slotOf(flow: Flow, build: any): number
@@ -893,7 +990,7 @@ end
 function BeltFlow.enter(build: any, still: boolean): boolean
 	local idle = Idle.current()
 	if
-		build.timeScale ~= 1
+		build.timeScale < 1
 		or build.len == 0
 		or idle.pass < build.flowAway
 		or not Vars.headless
@@ -922,8 +1019,8 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 	local next = build.nextc
 	build.flowClass = getmetatable(build)
 	flow.states[slot], flow.places[slot], flow.since[slot] = MOVING, place, idle.pass
-	flow.paces[slot], flow.turns[slot], flow.aligned[slot] =
-		paceOf(flow, build.block.speed), build.rotation % 4, build.aligned
+	flow.turns[slot], flow.aligned[slot] = build.rotation % 4, build.aligned
+	scale(flow, slot)
 	flow.clogs[slot] = if build.blendbits == 1 then CLOG_SPACE_TURN else SPACE
 	flow.nexts[slot] = if next == nil then -1 elseif next.flow == flow then next.flowSlot else 0
 	flow.tails[slot], flow.waits[slot], flow.opens[slot] = 0, ZERO, 0

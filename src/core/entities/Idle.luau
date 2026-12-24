@@ -199,7 +199,7 @@ end
 Idle.countBoost = countBoost
 
 -- Conveyors whose items are elsewhere (BeltFlow.luau, which requires this). To Idle they rest, and those that settle one have it
--- leave there, awake.
+-- leave there. It rests on if it did.
 local flow: any = nil
 function Idle.flowing(module: any)
 	flow = module
@@ -418,8 +418,7 @@ function Idle.settled(build: any)
 		wake(build)
 	elseif idle.flows[place] then
 		-- all that isn't here is settled by whoever asks for it
-		local at = idle.at
-		countBoost(idle, build, place, if at ~= nil and place > at then idle.pass - 1 else idle.pass)
+		flow.settled(build)
 	elseif idle.untils[place] > 0 then
 		settle(idle, build, place)
 	end
@@ -449,7 +448,9 @@ function Idle.faster(build: any, scale: number)
 		return
 	end
 	local till = idle.untils[place]
-	if till > 0 then
+	if idle.flows[place] then
+		flow.faster(build, scale)
+	elseif till > 0 then
 		settle(idle, build, place)
 		if not idle.forever[place] or build.power ~= nil then
 			-- long over, and yet it rests until then
@@ -1021,6 +1022,8 @@ function Idle.boosted(build: any)
 		return
 	elseif group.array.items[place] ~= build then
 		wake(build)
+	elseif idle.flows[place] then
+		flow.settled(build)
 	elseif idle.untils[place] > 0 then
 		local at = idle.at
 		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
