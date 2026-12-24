@@ -4,12 +4,15 @@
 -- upstream NetConnection. There is no transport here. What a client would send, the API hands to the server itself
 -- (World.join, Intents). What the server sends a player whose client the host serves waits here as bytes until the host
 -- takes it. For the others it goes nowhere, but for a kick, which says why.
+local Administration = require("../core/net/Administration") :: any
+local BlockFlag = require("../core/world/meta/BlockFlag") :: any
 local Core = require("../core/arc/Core")
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
 local EntityDeltas = require("../net/EntityDeltas")
 local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
+local Point2 = require("../core/arc/math/geom/Point2") :: any
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
 
@@ -56,15 +59,25 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	if self.sent == nil then
 		return
 	elseif self.deltas ~= nil and packet.call == "entitySnapshot" then
-		for _, data in self.deltas:write(self.provider:source(packet)) do
-			table.insert(self.sent, table.freeze({ data = data, reliable = reliable }))
-		end
+		self:sendChanges(self.provider:source(packet))
+	elseif self.deltas ~= nil and packet.call == "stateSnapshot" then
+		self:sendChanges(self.provider:state(packet))
+	elseif self.deltas ~= nil and self.provider.whole then
+		-- All of the blocks at once: theirs come bit by bit (writeBlocks).
+		return
 	elseif packet.call == "clientPlanSnapshotReceived" then
 		if newPlans(self, packet) then
 			table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = true }))
 		end
 	else
 		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = reliable }))
+	end
+end
+
+-- What has changed of a snapshot for this client, which may be lost.
+function Connection.sendChanges(self: Connection, source: EntityDeltas.Source)
+	for _, data in self.deltas:write(source) do
+		table.insert(self.sent, table.freeze({ data = data, reliable = false }))
 	end
 end
 
@@ -102,6 +115,10 @@ function Connection.disconnect(self: Connection, reason: string)
 	self.provider:remove(self)
 end
 
+-- Over how many milliseconds the server's synced buildings go out to clients with deltas: what upstream has between two
+-- block snapshots (NetServer's blockSyncTime).
+local ROUND = 6000
+
 local Provider: { [string]: any } = setmetatable({}, { __index = Net.NetProvider }) :: any
 Provider.__index = Provider
 
@@ -126,15 +143,35 @@ function Connections.provider(): Provider
 		starts = {} :: { number },
 		apart = nil :: any,
 		lastSource = nil :: EntityDeltas.Source?,
+		-- the last state snapshot, and the same of it
+		lastState = nil :: any,
+		stateSource = nil :: EntityDeltas.Source?,
+		-- the positions of the buildings that have yet to be written in this round, from the last to the first, and when it ends
+		blocks = {} :: { number },
+		roundEnds = 0,
+		-- while the server writes all of its buildings at once, for those without deltas
+		whole = false,
 	}, Provider)
 end
 
 -- Listens to this server as it writes, which is the one time that anyone can tell where an entity's bytes end.
 function Provider.watch(self: Provider, server: any)
-	local writeState, writeEntity = server.writeStateSnapshot, server.writeEntity
-	server.writeStateSnapshot = function(...: any)
+	local writeState, writeEntity, writeAll = server.writeStateSnapshot, server.writeEntity, server.writeBlockSnapshots
+	server.writeStateSnapshot = function(other: any)
 		self.syncs += 1
-		writeState(...)
+		writeState(other)
+		self:writeBlocks(other)
+	end
+	server.writeBlockSnapshots = function(other: any)
+		self:beginBlocks()
+		for _, con in self.connections do
+			if con.sent ~= nil and con.deltas == nil then
+				self.whole = true
+				writeAll(other)
+				self.whole = false
+				break
+			end
+		end
 	end
 	server.writeEntity = function(other: any, entity: any, dataStream: any)
 		local at = other.syncStream:size()
@@ -144,6 +181,68 @@ function Provider.watch(self: Provider, server: any)
 		table.insert(self.starts, at)
 		writeEntity(other, entity, dataStream)
 	end
+end
+
+-- Has the buildings that upstream sends in one tick, every six seconds, go out with the snapshots of the next six: in a large base
+-- they are some 200 KB, which no client gets at once, and take the server many ticks' time. What is left of the last round
+-- goes first.
+function Provider.beginBlocks(self: Provider)
+	if #self.blocks > 0 then
+		return
+	end
+	local blocks = self.blocks
+	for _, team in Vars.state.teams.present do
+		for _, build in Vars.indexer:getFlagged(team.team, BlockFlag.synced) do
+			table.insert(blocks, build:pos())
+		end
+	end
+	-- By rows, so that the steps from one to the next are short.
+	table.sort(blocks, function(a, b)
+		local ya, yb = Point2.y(a), Point2.y(b)
+		return if ya ~= yb then ya > yb else a > b
+	end)
+	self.roundEnds = Time.millis() + ROUND
+end
+
+-- Writes as many of the buildings as are due, once for all who get them.
+function Provider.writeBlocks(self: Provider, server: any)
+	local blocks = self.blocks
+	if #blocks == 0 then
+		return
+	end
+	local to: { Connection } = {}
+	for _, con in self.connections do
+		if con.deltas ~= nil and con.hasConnected then
+			table.insert(to, con)
+		end
+	end
+	local times = (self.roundEnds - Time.millis()) // Administration.Config.snapshotInterval:num()
+	local stream, starts = server.syncStream, {}
+	stream:reset()
+	for _ = 1, math.ceil(#blocks / math.max(1, times)) do
+		local pos = table.remove(blocks) :: number
+		local build = if #to > 0 then Vars.world:build(pos) else nil
+		if build ~= nil and build:pos() == pos then
+			table.insert(starts, stream:size())
+			server.dataStream:writeInt(pos)
+			server.dataStream:writeShort(build.block.id)
+			build:writeSync(server.dataStreamWrites)
+		end
+	end
+	if #starts > 0 then
+		local source = EntityDeltas.blocks(self.syncs, stream:toByteArray(), starts)
+		for _, con in to do
+			con:sendChanges(source)
+		end
+	end
+	stream:reset()
+end
+
+function Provider.state(self: Provider, packet: any): EntityDeltas.Source
+	if not rawequal(self.lastState, packet) then
+		self.lastState, self.stateSource = packet, EntityDeltas.state(self.syncs, PacketCodec.write(packet, true))
+	end
+	return self.stateSource :: any
 end
 
 -- An entity snapshot that has just been written, taken apart: once for all who get it.
@@ -248,6 +347,7 @@ function Provider.closeServer(self: Provider)
 	self.connections = {}
 	self.waiting = {}
 	self.last, self.lastBytes = nil, nil
+	self.blocks = {}
 end
 
 function Provider.disconnectClient(_self: Provider) end
