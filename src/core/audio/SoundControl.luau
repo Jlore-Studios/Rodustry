@@ -11,8 +11,9 @@
 --     is read.
 --   - loop(sound, volume), loop(sound, pos, volume) and loop(sound, pos, volume, pitch) are one method. The static one, on
 --     a SoundData, is loopData.
---   - The port ships no sounds (gen/Sounds). One that has no file and waits for none plays nothing, so nothing is summed up for it: neither
---     what loops it nor those that hum with it. One that is loaded later begins from silence, as one that nobody was near.
+--   - The port ships no sounds (gen/Sounds), and a place may have few. One that is never heard is asked for nothing: neither what
+--     loops it nor those that hum with it add up their volumes. One that gets a file later begins from silence, as when
+--     somebody comes near.
 --   - findMusic does without Vars.mods, where Java's fails.
 local AudioBus = require("../arc/audio/AudioBus")
 local Core = require("../arc/Core")
@@ -37,9 +38,9 @@ local Vars: any = require("../Vars")
 
 local f32 = Num.f32
 
--- Whether a sound plays when it is asked to: it is loaded, or is when it is first played.
+-- Whether a sound can be heard when it is asked to play: it is loaded and its file isn't empty, or it loads when it is first played.
 local function plays(sound: any): boolean
-	return sound:valid() or sound:isLazy()
+	return not sound.silent and (sound:valid() or sound:isLazy())
 end
 
 local SoundControl = {}
@@ -635,6 +636,12 @@ function SoundControl.updateLoops(self: SoundControl)
 	local avol = f32(Core.settings:getInt("ambientvol", 100) / 100)
 
 	self.sounds:each(function(sound: any, data: any)
+		if data.soundID <= 0 and not plays(sound) then
+			-- it turned out to have no file, or lost it
+			data.curVolume = 0
+			resetData(data)
+			return
+		end
 		data.curVolume = Mathf.lerpDelta(data.curVolume, f32(data.volume * avol), f32(0.11))
 
 		local play = data.curVolume > f32(0.01)

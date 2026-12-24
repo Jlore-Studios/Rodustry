@@ -713,6 +713,12 @@ return keep({}, {
 			frames(30)
 			assert.truthy(asked > 0, "one that is loaded when it is first played")
 			sound.lazyLoad = false
+			sound:load(buffer.create(0))
+			assert.truthy(sound:valid())
+			control.sounds:clear()
+			asked = 0
+			frames(30)
+			assert.equal({ asked, control.sounds.size }, { 0, 0 }, "its file is empty")
 			assert.equal(control.ambientThread.sources.size, 1)
 			stands = false
 			frames(30)
