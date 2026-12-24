@@ -185,8 +185,9 @@ return {
 		end)
 	end,
 
-	["Hex PvP: who enters looks at their hex, or without one at another's, and not at the map's empty corner"] = function()
+	["who enters looks at their hex or core, or without one at another's, and not at the map's empty corner"] = function()
 		setup(function(it)
+			local first = it.options
 			play(it, { mode = "hexPvp", config = { rings = 1 } })
 			local function looks(machine: place.Machine): { { number } }
 				local out = {}
@@ -224,11 +225,18 @@ return {
 			it.tick(5)
 			local own = it.game.world:hexes()[hexOf(it, leader.name)]
 			assert.equal(looks(second), { { own.x * 8, own.y * 8 } })
-			-- Elsewhere their client knows.
+			-- Tower Defense gives them their team as late as Hex PvP does.
 			play(it, { mode = "towerDefense" })
 			local dan = it.enter("dan")
 			it.tick(5)
-			assert.equal(looks(dan), {})
+			local base = playerOf(dan).team:core()
+			assert.equal(looks(dan), { { base.x, base.y } })
+			-- Elsewhere their client knows.
+			play(it, first)
+			local eve = it.enter("eve")
+			it.tick(5)
+			assert.truthy(playerOf(eve).team:core() ~= nil)
+			assert.equal(looks(eve), {})
 		end)
 	end,
 

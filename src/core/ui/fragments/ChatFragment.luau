@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/ChatFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields shown and layout take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields shown and layout take a Field suffix; the messages are beside a phone's notch.
 --
 -- draw lays each message out twice in each frame in Java, once for its height and once to draw it. Here a line keeps what
 -- it laid out until its text, its place, its width or the font is another. (tools/frame)
@@ -276,7 +276,8 @@ end
 function ChatFragment.draw(self: ChatFragment)
 	local scene = Core.scene
 	local shown, chatfield, shadowColor = self.shownField, self.chatfield, self.shadowColor
-	local offsetx, offsety = self.offsetx, self.offsety
+	-- Upstream leaves marginLeft out, and so draws the first letters under a phone's notch.
+	local offsetx, offsety = f32(self.offsetx + scene.marginLeft), self.offsety
 	local opacity = f32(Core.settings:getInt("chatopacity") / 100)
 	local textWidth = Num.min(f32(Core.graphics:getWidth() / 1.5), Scl.scl(700))
 
