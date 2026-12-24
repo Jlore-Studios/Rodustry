@@ -7,7 +7,7 @@
 --
 -- A class whose buildings can rest has these methods:
 --
---   idleFor(self, updated): (number, number?)
+--   idleFor(self, updated): (number, number?, boolean?)
 --     Asked after an update. How many ticks may go by in which another update would change nothing but what catchUp
 --     makes up for, as long as what the building watches stays the same, or 0. It calls watch for each module
 --     of items, liquids and power that the update reads, its own (Idle.steady does) and its neighbors'. An update that
@@ -24,6 +24,9 @@
 --
 -- One rests once it was asked after two updates in a row with nothing to wake it in between. So the second had before it
 -- what the first left behind, and what the one after it would have.
+--
+-- Whose idleFor goes only by what holds right after its update, and by nothing that the next one would work out anew first, as its
+-- efficiency, says that with a third result, true: then once is enough.
 --
 -- What wakes a building: a change in a module it watches (ItemModule, LiquidModule and PowerModule say so before each),
 -- wake(build), which every method of BuildingComp does that changes how a building is updated, and the end of the time it
@@ -59,6 +62,8 @@ local LEAST = 4
 -- Most have a tick to go, or have just taken an item. After that it says twice that it can, as one that was woken: its fields may be
 -- from before what that update did.
 local AGAIN = 4
+-- What one that rested has in `untils` once it is woken: it is asked as soon, but has to say it twice, unless it is sure.
+local WOKEN = -3
 
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
@@ -89,6 +94,8 @@ export type Idle = {
 	-- By place: the slot of a conveyor whose items are in `flow` (BeltFlow.luau), or false.
 	flows: { number | false },
 	flow: any,
+	-- BeltFlow.step, once there is one.
+	step: (idle: any, slot: number) -> boolean,
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
@@ -131,6 +138,7 @@ function Idle.new(): Idle
 		consumers = {},
 		flows = {},
 		flow = nil,
+		step = nil :: any,
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
@@ -200,12 +208,10 @@ Idle.countBoost = countBoost
 
 -- Conveyors whose items are elsewhere (BeltFlow.luau, which requires this). To Idle they rest, and those that settle one have it
 -- leave there. It rests on if it did.
-local flow: any = nil
+local beltFlow: any = nil
 function Idle.flowing(module: any)
-	flow = module
-	Idle.step = module.step
+	beltFlow = module
 end
-Idle.step = nil :: any
 
 -- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
 local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
@@ -214,7 +220,7 @@ Idle.untouched = untouched
 -- Of a building that rests: does what it owes up to this pass.
 local function settle(idle: Idle, build: any, place: number)
 	if idle.flows[place] then
-		flow.leave(build)
+		beltFlow.leave(build)
 		return
 	end
 	-- One whose turn is still to come in this pass owes no more than the pass before.
@@ -276,7 +282,7 @@ end
 
 -- It doesn't rest any more, and its power graph asks it again.
 local function stand(idle: Idle, place: number, soon: boolean?)
-	idle.untils[place] = if soon then -2 else 0
+	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 then WOKEN else 0
 	if next(untouched) ~= nil then
 		local build = builds().array.items[place]
 		if build ~= nil then
@@ -332,8 +338,8 @@ local spare: { { any } } = {}
 -- Something changed that these wait for.
 local function wakeList(list: { any })
 	for _, build in list do
-		if build.flow and flow.within(build) then
-			flow.rouse(build)
+		if build.flow and beltFlow.within(build) then
+			beltFlow.rouse(build)
 		else
 			wake(build)
 		end
@@ -418,7 +424,7 @@ function Idle.settled(build: any)
 		wake(build)
 	elseif idle.flows[place] then
 		-- all that isn't here is settled by whoever asks for it
-		flow.settled(build)
+		beltFlow.settled(build)
 	elseif idle.untils[place] > 0 then
 		settle(idle, build, place)
 	end
@@ -449,7 +455,7 @@ function Idle.faster(build: any, scale: number)
 	end
 	local till = idle.untils[place]
 	if idle.flows[place] then
-		flow.faster(build, scale)
+		beltFlow.faster(build, scale)
 	elseif till > 0 then
 		settle(idle, build, place)
 		if not idle.forever[place] or build.power ~= nil then
@@ -603,7 +609,7 @@ function Idle.gone(idle: Idle, build: any, place: number, last: number)
 	idle.grown = true
 	idle.flows[last] = nil :: any
 	if build.flow then
-		flow.gone(build)
+		beltFlow.gone(build)
 	end
 	local only, live = idle.only, idle.live
 	if only == nil or live == nil then
@@ -1023,7 +1029,7 @@ function Idle.boosted(build: any)
 	elseif group.array.items[place] ~= build then
 		wake(build)
 	elseif idle.flows[place] then
-		flow.settled(build)
+		beltFlow.settled(build)
 	elseif idle.untils[place] > 0 then
 		local at = idle.at
 		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
@@ -1056,7 +1062,7 @@ end
 -- comes to the same if the ticks are as long as each other. Such a building has the longest tick it can bear in the field
 -- `trusts`, and is woken before a longer one.
 local function lengthens(idle: Idle)
-	local delta, longest = Time.delta, if idle.flow ~= nil then flow.lengthens(idle) else math.huge
+	local delta, longest = Time.delta, if idle.flow ~= nil then beltFlow.lengthens(idle) else math.huge
 	local array, untils, only = builds().array, idle.untils, idle.only
 	for i = 1, if only ~= nil then #only else array.size do
 		local place = if only ~= nil then only[i] else i
@@ -1128,7 +1134,7 @@ local function tidy(idle: Idle)
 		local place = if only ~= nil then only[at] else at
 		if (untils[place] or 0) > 0 then
 			if idle.flows[place] then
-				flow.tidy(items[place])
+				beltFlow.tidy(items[place])
 				continue
 			end
 			settle(idle, items[place], place)
@@ -1251,12 +1257,12 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if idleFor == nil then
 		return
 	end
-	local ticks, draw = idleFor(build, true)
+	local ticks, draw, sure = idleFor(build, true)
 	local untils = idle.untils
 	if ticks < LEAST then
 		local mark = untils[place]
 		untils[place] = if mark <= -2 and mark > -2 - AGAIN then mark - 1 else 0
-	elseif untils[place] == -1 or untils[place] == -2 then
+	elseif untils[place] == -1 or untils[place] == -2 or sure then
 		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 		idle.draws[place], idle.forever[place] = draw or false, ticks >= FOREVER

@@ -502,7 +502,7 @@ end
 
 -- Until it has drilled the next item, or for as long as it is full or has nothing to drill with. Each update that drills asks
 -- whether it smokes.
-function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?)
+function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boolean?)
 	local block, item = self.block, self.dominantItem
 	if getmetatable(self).updateTile ~= DrillBuild.updateTile or not self.enabled then
 		return 0
@@ -529,7 +529,8 @@ function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?)
 	if not (if updated and refused == self.id then self:waitsForTakers() else self:dumpBlocked()) then
 		return 0
 	end
-	return math.min(Idle.steady(self), left), chance
+	-- its efficiency is still the same if it had room before as well, or it would have had none
+	return math.min(Idle.steady(self), left), chance, works
 end
 
 function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)

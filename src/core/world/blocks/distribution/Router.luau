@@ -103,14 +103,13 @@ function RouterBuild.updateTile(self: any)
 end
 
 -- One rests that is empty, or whose item nobody takes (Idle.luau). Not one with a unit, of which getTileTarget says how it is.
-function RouterBuild.idleFor(self: any): number
+function RouterBuild.idleFor(self: any): (number, number?, boolean?)
 	if getmetatable(self).updateTile ~= RouterBuild.updateTile or not self.enabled or self.unitField ~= nil then
 		return 0
 	end
 	local item, from, proximity = self.lastItem, self.lastInput, self.proximity
 	if item == nil then
-		-- it is empty, since its update takes up what there is
-		return Idle.steady(self)
+		return if self.items.totalField == 0 then Idle.steady(self) else 0, nil, true
 	end
 	for i = 1, proximity.size do
 		local other = proximity.items[i]
@@ -121,7 +120,7 @@ function RouterBuild.idleFor(self: any): number
 			return 0
 		end
 	end
-	return Idle.steady(self)
+	return Idle.steady(self), nil, true
 end
 
 function RouterBuild.catchUp(self: any, idle: any, from: number, to: number)
