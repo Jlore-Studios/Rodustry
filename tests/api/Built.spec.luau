@@ -6,8 +6,6 @@ local Api = require("../../src/api")
 local assert = require("../assert")
 local Call: any = require("../../src/core/gen/Call")
 local Core = require("../../src/core/arc/Core")
-local Events: any = require("../../src/core/arc/Events")
-local EventType: any = require("../../src/core/game/EventType")
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Groups: any = require("../../src/core/gen/Groups")
 local hostcampaign = require("../hostcampaign")
@@ -133,7 +131,6 @@ return keep({ Core, Vars, FileSystem }, {
 		player.con = nil
 		local tile, router = Vars.world:tile(30, 30), Vars.content:block("router")
 		Call.constructFinish(tile, router, unit, 0, Vars.state.rules.defaultTeam, nil)
-		Events.fire(EventType.PlayerLeave.new(player))
 		player.con = con
 		world:step(120)
 		assert.truthy(Vars.world:build(30, 30) ~= nil)
