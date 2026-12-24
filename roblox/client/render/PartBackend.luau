@@ -20,6 +20,7 @@ local Groups = require("./Groups")
 local Letters = require("./Letters")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local TopFace = require("./TopFace")
+local Trials = require("./Trials")
 
 local PartBackend = {}
 PartBackend.__index = PartBackend
@@ -98,6 +99,7 @@ local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
 	part.Material = Enum.Material.SmoothPlastic
 	part.CFrame = AWAY
 	part.Parent = self.folder
+	Trials.count("new parts", 1)
 	return part
 end
 
@@ -374,6 +376,7 @@ local function send(self: PartBackend, count: number)
 		parts[i], frames[i] = nil, nil
 	end
 	self.count = count
+	Trials.count("parts moved", count)
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 

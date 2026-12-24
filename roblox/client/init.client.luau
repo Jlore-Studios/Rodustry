@@ -37,6 +37,7 @@ local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 local TextSize = require("@self/TextSize")
 local Toasts = require("@self/Toasts")
+local Trials = require("@self/render/Trials")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
 local WatchPad = require("@self/WatchPad")
@@ -244,11 +245,14 @@ app.input.through = function(seen: any, event: () -> ())
 	stage:through(seen, event)
 end
 app:init()
+Trials.follow()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
 local arrives = true
 RunService.RenderStepped:Connect(function(seconds: number)
-	app:step(seconds, Vars.clientLoaded)
+	Trials.frame(function()
+		app:step(seconds, Vars.clientLoaded)
+	end)
 	if arrives then
 		-- The game's own loading screen is drawn in its first frame.
 		arrives = false

@@ -15,6 +15,7 @@ local ChunkGrid = require("./ChunkGrid")
 local Sources = require("./Sources")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local TopFace = require("./TopFace")
+local Trials = require("./Trials")
 
 local FloorBaker = {}
 FloorBaker.__index = FloorBaker
@@ -104,6 +105,7 @@ function FloorBaker.paint(
 	order: { number }?
 ): boolean
 	local lost, drawn = false, 0
+	local since, most = os.clock(), if Trials.way == "anew slowly" then Trials.SLOWLY else AT_ONCE
 	image:DrawRectangle(Vector2.zero, image.Size, Color3.new(), 1, Enum.ImageCombineType.Overwrite)
 	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
 	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
@@ -140,11 +142,15 @@ function FloorBaker.paint(
 				how
 			)
 			drawn += 1
-			if pause ~= nil and drawn % AT_ONCE == 0 then
+			Trials.count("sprites painted", 1)
+			if pause ~= nil and drawn % most == 0 then
+				Trials.count("ms of that", (os.clock() - since) * 1000)
 				pause()
+				since = os.clock()
 			end
 		end
 	end
+	Trials.count("ms of that", (os.clock() - since) * 1000)
 	return lost
 end
 
@@ -188,6 +194,7 @@ local function settle(self: FloorBaker, floor: Floor, image: EditableImage)
 		return AssetService:CreateDataModelContentAsync(Content.fromObject(image))
 	end)
 	local made = ok and result == Enum.CreateContentResult.Success
+	Trials.count("images settled", 1)
 	if made and floor.image == image and not floor.gone then
 		local before = floor.decal
 		floor.decal = decalOf(floor.part, content)

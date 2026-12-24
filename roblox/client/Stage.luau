@@ -17,6 +17,7 @@ local Breaks = require("./Breaks")
 local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
+local Trials = require("./render/Trials")
 local Detail = require("./Detail")
 local Slow = require("./Slow")
 local Turns = require("./Turns")
@@ -434,6 +435,7 @@ function Stage.game(self: Stage)
 	local menu = Vars.state:isMenu()
 	self.rests = self.rests and not menu
 	if not menu then
+		Trials.fly(camera, Core.graphics:getDeltaTime())
 		aim(self)
 	end
 	-- With pixelate, something else than draw has the camera.

@@ -17,6 +17,7 @@ local AssetService = game:GetService("AssetService")
 
 local Shapes = require("./Shapes")
 local Sources = require("./Sources")
+local Trials = require("./Trials")
 
 local Images = {}
 Images.__index = Images
@@ -68,6 +69,8 @@ export type Images = typeof(setmetatable(
 		-- A rectangle that waits for one to go on from it: left, top, right and bottom in pixels, its color and its alpha.
 		rect: { number },
 		waiting: boolean,
+		-- Those that Trials kept from being written.
+		late: { [Target]: boolean },
 	},
 	Images
 ))
@@ -92,6 +95,7 @@ function Images.new(about: (buffer: any) -> Mask?, screen: () -> (number, number
 		clip = { 0, 0, 0, 0 },
 		rect = { 0, 0, 0, 0, 0, 0 },
 		waiting = false,
+		late = {},
 	}, Images)
 end
 
@@ -106,8 +110,30 @@ local function newImage(width: number, height: number): EditableImage?
 	return if ok then image else nil
 end
 
+-- Uploads what was drawn into a mask.
+local function write(target: Target)
+	local width, rows = target.width, target.last - target.first + 1
+	local part = target.pixels
+	if rows < target.height then
+		part = buffer.create(width * rows * 4)
+		buffer.copy(part, 0, target.pixels, target.first * width * 4, width * rows * 4)
+	end
+	Trials.wrote(Vector2.new(width, rows))
+	target.image:WritePixelsBuffer(Vector2.new(0, target.first), Vector2.new(width, rows), part)
+	target.first, target.last = math.huge, -1
+end
+
 -- Starts a frame.
 function Images.next(self: Images)
+	if next(self.late) ~= nil and not Trials.unwritten() then
+		-- What wasn't written while Trials kept it from that.
+		for target in self.late do
+			if target.last >= target.first and self.targets[target.texture] == target then
+				write(target)
+			end
+		end
+		table.clear(self.late)
+	end
 	self.frame += 1
 	if self.frame % SWEEP ~= 0 then
 		return
@@ -315,6 +341,7 @@ local function tint(image: EditableImage, r: number, g: number, b: number, a: nu
 		buffer.writeu8(data, at + 2, math.round(buffer.readu8(data, at + 2) * b / 255))
 		buffer.writeu8(data, at + 3, math.round(buffer.readu8(data, at + 3) * a / 255))
 	end
+	Trials.wrote(size)
 	image:WritePixelsBuffer(Vector2.zero, size, data)
 end
 
@@ -541,15 +568,11 @@ function Images.finish(self: Images, _frameBuffer: any)
 	self.target = nil
 	if target == nil or target.mask == nil or target.last < target.first then
 		return
+	elseif Trials.unwritten() then
+		self.late[target] = true
+		return
 	end
-	local width, rows = target.width, target.last - target.first + 1
-	local part = target.pixels
-	if rows < target.height then
-		part = buffer.create(width * rows * 4)
-		buffer.copy(part, 0, target.pixels, target.first * width * 4, width * rows * 4)
-	end
-	target.image:WritePixelsBuffer(Vector2.new(0, target.first), Vector2.new(width, rows), part)
-	target.first, target.last = math.huge, -1
+	write(target)
 end
 
 -- What is in a buffer, as Core.graphics:readPixels gives it: width by height pixels of four bytes, red first, the bottom
@@ -601,6 +624,7 @@ function Images.find(self: Images, texture: any, pixmap: any?): (any?, boolean?,
 		image = newImage(size.X, size.Y)
 	end
 	if image ~= nil then
+		Trials.wrote(size)
 		image:WritePixelsBuffer(Vector2.zero, size, pixmap:getPixels())
 	end
 	self.pictures[texture] = { pixmap = pixmap, image = image }

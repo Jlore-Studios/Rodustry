@@ -28,6 +28,7 @@ local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
 local Sources = require("./Sources")
 local SpriteFrame = require("./SpriteFrame")
+local Trials = require("./Trials")
 local Whites = require("./Whites")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -239,6 +240,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		still = STILL,
 		waiting = WAITING,
 	})
+	Trials.sprites, Trials.floors = self.backend.folder, self.floors
 	return setmetatable(self, WorldView) :: any
 end
 

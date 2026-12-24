@@ -11,6 +11,7 @@
 -- time hits many kinds of units, and each of a kind's parts takes as long as a piece of the game's frame. They count toward the 80 MB that a client has for
 -- what it can edit, so there are at most LIMIT pixels of them. The sprites after those only have the tint.
 local Sources = require("./Sources")
+local Trials = require("./Trials")
 
 local Whites = {}
 Whites.__index = Whites
@@ -71,6 +72,7 @@ local function whiten(image: EditableImage): Range?
 		buffer.writeu16(pixels, at, 0xffff)
 		buffer.writeu8(pixels, at + 2, 0xff)
 	end
+	Trials.wrote(size)
 	image:WritePixelsBuffer(Vector2.zero, size, pixels)
 	return if near and highR >= lowR then { lowR, lowG, lowB, highR, highG, highB } else nil
 end

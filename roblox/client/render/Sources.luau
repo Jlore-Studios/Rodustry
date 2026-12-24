@@ -18,6 +18,7 @@
 local AssetService = game:GetService("AssetService")
 
 local Assets = require("./Assets")
+local Trials = require("./Trials")
 
 local Sources = {}
 Sources.__index = Sources
@@ -83,6 +84,7 @@ function Sources.copy(
 		end
 		pixels = turned
 	end
+	Trials.wrote(size)
 	made:WritePixelsBuffer(Vector2.zero, size, pixels)
 	return made
 end
@@ -201,6 +203,7 @@ function Sources.repaint(image: EditableImage, change: (pixel: number) -> number
 	for at = 0, buffer.len(pixels) - 4, 4 do
 		buffer.writeu32(pixels, at, change(buffer.readu32(pixels, at)))
 	end
+	Trials.wrote(size)
 	image:WritePixelsBuffer(Vector2.zero, size, pixels)
 end
 

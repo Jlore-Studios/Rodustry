@@ -11,6 +11,7 @@
 -- All the images of a frame's floor lie at one level, its lowest layer's, whether a chunk has that layer or not. The camera
 -- sees neighbors at two levels a little from the side, and through the gap between them, a black line now and then.
 local ChunkGrid = require("./ChunkGrid")
+local Trials = require("./Trials")
 
 -- How many frames a chunk that there was no memory for waits until it is tried again.
 local AGAIN = 300
@@ -210,7 +211,7 @@ end
 -- Returns whether one was, and none is on the way.
 function Floors.finish(self: Floors, left: number, bottom: number, right: number, top: number): boolean
 	self.frame += 1
-	if self.busy then
+	if self.busy or Trials.way == "bare" then
 		return false
 	end
 	resize(self)

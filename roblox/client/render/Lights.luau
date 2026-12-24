@@ -8,6 +8,7 @@
 local AssetService = game:GetService("AssetService")
 
 local LightMap = require("./LightMap")
+local Trials = require("./Trials")
 
 local Lights = {}
 Lights.__index = Lights
@@ -110,6 +111,10 @@ function Lights.finish(self: Lights)
 	end
 	local image = kept.image
 	if image ~= nil then
+		if Trials.unwritten() then
+			return
+		end
+		Trials.wrote(size)
 		image:WritePixelsBuffer(Vector2.zero, size, map.pixels)
 	end
 end
