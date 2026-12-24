@@ -36,7 +36,9 @@ return keep({ Vars }, {
 			local bodies = {}
 			for j, made in case.made do
 				local body = PhysicsProcess.PhysicsBody.new()
-				body.x, body.y, body.radius, body.mass = entities.floats({ table.unpack(made, 1, 4) })
+				local x, y, radius, mass = entities.floats({ table.unpack(made, 1, 4) })
+				body.x, body.y, body.mass = x, y, mass
+				body:setRadius(radius)
 				body.local_ = made[5] == 1
 				bodies[j] = body
 				world:add(body)
@@ -106,7 +108,8 @@ return keep({ Vars }, {
 			local bodies = {}
 			for i = 1, count do
 				local body = PhysicsProcess.PhysicsBody.new()
-				body.x, body.y, body.radius, body.mass, body.local_ = i * 3, 20 + i % 2, 4, 50, i == own
+				body.x, body.y, body.mass, body.local_ = i * 3, 20 + i % 2, 50, i == own
+				body:setRadius(4)
 				-- As it was left by a step in which it collided.
 				body.collided = true
 				bodies[i] = body

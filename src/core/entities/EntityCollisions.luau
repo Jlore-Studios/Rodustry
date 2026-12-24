@@ -11,6 +11,10 @@
 --   - collide(floats, out) keeps the name, and collide(EntityGroup) is collideEntityGroup (CLAUDE.md, rule 3).
 --   - The scratch rectangles belong to the instance (Vars.collisions), as Java's fields do. overlapsTile reads the
 --     width move last left in r1: that is upstream's code, and it is kept.
+--   - A bullet asks the tree of units of each team but its own, and nearly all find nobody. So a pass over the bullets first marks
+--     the squares of the map that a unit is in now, with its team, and a bullet in a square that has none of another team asks no
+--     tree (nobodyNear). A tree's query goes by where its units are now, and so do the marks. What a hit runs may move units, so
+--     each hit has them made anew, and after the third the pass goes on without.
 local Geometry = require("../arc/math/geom/Geometry")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
@@ -63,6 +67,78 @@ local function round(value: number): number
 	local whole = math.floor(value + 0.5)
 	-- Num.toInt, but for what no map reaches
 	return if whole > -2147483648 and whole < 2147483647 then whole + 0 else Num.toInt(whole)
+end
+
+-- BulletComp's getCollisions, which asks the teams' trees. It sets this.
+EntityCollisions.asksTeams = nil :: any
+
+-- The squares that units are in now, in world units a side: by row and column the id of the team, or MIXED.
+local SQUARE, ROW, MIXED = 64, 65536, -1
+-- What is farther out than any map isn't marked, nor is a bullet's box that is in more squares a side than this looked up.
+local FAR, SPAN = 1000000, 3
+local marks: { [number]: number } = {}
+-- Whether they are right, and how often this pass may make them yet.
+local marked, turns = false, 0
+
+-- Marks where the units of the teams' trees are: TeamData.units has the same as the tree, or more. False if it can't say.
+local function mark(): boolean
+	table.clear(marks)
+	for _, data in vars().state.teams.present.items do
+		local tree, units = data.unitTree, data.units
+		if tree == nil or tree.totalObjects == 0 then
+			continue
+		elseif tree.totalObjects > units.size then
+			return false
+		end
+		local team = data.team.id
+		for _, unit in units.items do
+			local x, y, reach = unit.x, unit.y, unit.hitSize / 2 + 1
+			if not (math.abs(x) < FAR and math.abs(y) < FAR and reach < FAR) then
+				return false
+			end
+			for row = (y - reach) // SQUARE, (y + reach) // SQUARE do
+				for at = row * ROW + (x - reach) // SQUARE, row * ROW + (x + reach) // SQUARE do
+					local was = marks[at]
+					if was == nil then
+						marks[at] = team
+					elseif was ~= team then
+						marks[at] = MIXED
+					end
+				end
+			end
+		end
+	end
+	return true
+end
+
+-- Whether no unit of a team other than this one has a box that overlaps a rectangle.
+local function nobodyNear(rect: Rect.Rect, team: number): boolean
+	if not marked then
+		if turns == 0 then
+			return false
+		end
+		turns -= 1
+		marked = mark()
+		if not marked then
+			turns = 0
+			return false
+		end
+	end
+	local x, y = rect.x, rect.y
+	local left, right = x // SQUARE, (x + rect.width) // SQUARE
+	local bottom, top = y // SQUARE, (y + rect.height) // SQUARE
+	if not (right - left < SPAN and top - bottom < SPAN and math.abs(x) < FAR and math.abs(y) < FAR) then
+		return false
+	end
+	for row = bottom, top do
+		for at = row * ROW + left, row * ROW + right do
+			local is = marks[at]
+			if is ~= nil and is ~= team then
+				return false
+			end
+		end
+	end
+	return true
 end
 
 local updateCollision: (self: EntityCollisions, solid: any) -> ()
@@ -287,6 +363,7 @@ local function checkCollide(self: EntityCollisions, a: any, b: any)
 				l1
 			)
 		if collide then
+			marked = false
 			a:collision(b, l1.x, l1.y)
 			b:collision(a, l1.x, l1.y)
 		end
@@ -355,7 +432,10 @@ end
 
 -- collide(EntityGroup).
 function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any)
+	-- one that begins within another leaves that one's marks to be made anew
+	marked, turns = false, 3
 	groupa:each(self.hitCons)
+	marked, turns = false, 0
 end
 
 function updateCollision(self: EntityCollisions, solid: any)
@@ -368,6 +448,10 @@ function updateCollision(self: EntityCollisions, solid: any)
 	r2:merge(r1)
 
 	arrOut:clear()
+
+	if solid.getCollisions == EntityCollisions.asksTeams and nobodyNear(r2, solid.team.id) then
+		return
+	end
 
 	-- get all targets based on what entity wants to collide with
 	solid:getCollisions(self.treeCons)

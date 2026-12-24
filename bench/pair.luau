@@ -1,0 +1,119 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What a change saves in one of the bench's worlds: this checkout and another one, in one process, tick by tick in turn, as
+-- tools/bases/pair does for a base.
+--
+--   lune run bench/pair build/before hex [--ticks 150] [--swap 1]
+--
+-- `build/before` is another checkout, inside of this one (docs/lanes/costs.md). The ticks after the opening are timed, and who comes first
+-- alternates. Both have to have the same hash at the end. Which one is made first matters by a percent or two: `--swap 1` makes this one
+-- first. Everything is interpreted, as in Studio.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local loader = require("./loader")
+local stats = require("./stats")
+
+local words: { string } = {}
+local options: { [string]: number } = { ticks = 150, swap = 0 }
+do
+	local i = 1
+	while i <= #process.args do
+		local name = string.match(process.args[i], "^%-%-(%l+)$")
+		if name == nil then
+			table.insert(words, process.args[i])
+		else
+			i += 1
+			assert(options[name], `no option --{name}`)
+			options[name] = assert(tonumber(process.args[i]), `--{name} takes a number`)
+		end
+		i += 1
+	end
+end
+local folder, scenarioName = words[1], words[2]
+if folder == nil or scenarioName == nil or not fs.isDir(`{folder}/src/core`) then
+	print("pair takes the folder of another checkout, inside of this one, and a scenario")
+	process.exit(2)
+end
+
+type Side = {
+	name: string,
+	step: (tick: number) -> (),
+	hash: () -> string,
+	stop: () -> (),
+	times: { number },
+	warm: number,
+}
+
+local function make(name: string, at: string): Side
+	local load = loader.new("none")
+	local function own(path: string): any
+		return load(at .. path)
+	end
+	local scenario = own(`bench/scenarios/{scenarioName}`)
+	local world = scenario.start(scenario.seed)
+	own("src/api").settleClasses()
+	return {
+		name = name,
+		warm = scenario.warm,
+		times = {},
+		step = function(tick: number)
+			scenario.act(world, tick)
+			world:step()
+		end,
+		hash = function(): string
+			return world:hash()
+		end,
+		stop = function()
+			scenario.stop(world)
+		end,
+	}
+end
+
+local before: Side, now: Side
+if options.swap ~= 0 then
+	now = make("now", "")
+	before = make("before", `{folder}/`)
+else
+	before = make("before", `{folder}/`)
+	now = make("now", "")
+end
+
+local ratios: { number } = {}
+for tick = 1, now.warm + options.ticks do
+	for turn = 0, 1 do
+		local side = if (tick + turn) % 2 == 0 then before else now
+		local began = os.clock()
+		side.step(tick)
+		if tick > now.warm then
+			table.insert(side.times, (os.clock() - began) * 1000)
+		end
+	end
+	if tick > now.warm then
+		table.insert(ratios, now.times[#now.times] / before.times[#before.times])
+	end
+end
+for _, side in { before, now } do
+	print(
+		string.format(
+			"%-6s mean %.2f ms, the middle tick %.2f ms: %s",
+			side.name,
+			stats.mean(side.times),
+			stats.percentile(side.times, 0.5),
+			side.hash()
+		)
+	)
+end
+print(
+	string.format(
+		"now takes %.3f of the time, by the middle one of the ratios, and %.3f by the means",
+		stats.percentile(ratios, 0.5),
+		stats.mean(now.times) / stats.mean(before.times)
+	)
+)
+local same = before.hash() == now.hash()
+before.stop()
+now.stop()
+if not same then
+	print("ANOTHER WORLD")
+	process.exit(1)
+end
