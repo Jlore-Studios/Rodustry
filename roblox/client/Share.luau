@@ -24,8 +24,11 @@ Share.GAP = 1 / 30
 local LOOKED, LONGEST = 1, 0.25
 -- What is less than that isn't worth a change, and how much is taken back at a time.
 local LEAST, BACK = 0.0003, 0.0005
--- What frames have to be shorter by, as a part of what the game gave back.
-local HELPS = 1 / 3
+-- What frames have to be shorter by, as a part of what the game gave back, and how many times in a row they have to be found not to be: a
+-- second in which something else took long says nothing.
+local HELPS, SURE = 1 / 3, 2
+-- Of how many looks the mean cost of a frame of the game's is: one second's can be a third off.
+local MEAN = 4
 -- For how long frames are on time before some is taken back, and after how long it is tried again where it was no help: at first and at
 -- most, in seconds.
 local SOON, SELDOM = 4, 64
@@ -40,7 +43,9 @@ export type Share = typeof(setmetatable(
 		used: number,
 		games: number,
 		-- What a frame took and what the game had of it before it gave something back, until it is known whether that helps.
-		before: { took: number, used: number }?,
+		before: { took: number, used: number, doubts: number }?,
+		-- What a frame of the game's costs on average of late, 0 before it is known.
+		cost: number,
 		-- How long there was room, whether some was just taken back, and how long it waits for that.
 		room: number,
 		tried: boolean,
@@ -60,6 +65,7 @@ function Share.new(): Share
 		used = 0,
 		games = 0,
 		before = nil :: any,
+		cost = 0,
 		room = 0,
 		tried = false,
 		patience = SOON,
@@ -76,7 +82,7 @@ end
 -- What it has learned is of another world, or of when the game had more to do for the player.
 function Share.forget(self: Share)
 	look(self)
-	self.spared, self.before = 0, nil
+	self.spared, self.before, self.cost = 0, nil, 0
 	self.room, self.tried, self.patience, self.rests, self.again = 0, false, SOON, 0, AGAIN
 end
 
@@ -95,13 +101,22 @@ function Share.frame(self: Share, seconds: number, used: number, games: number, 
 		return
 	end
 	local looked, took, had = self.seconds, self.seconds / self.frames, self.used / self.frames
+	if self.games > 0 then
+		local cost = self.used / self.games
+		self.cost = if self.cost == 0 then cost else self.cost + (cost - self.cost) / MEAN
+	end
 	-- With less, its frames would be further apart than GAP.
-	local least = if self.games > 0 then self.used / self.games * took / Share.GAP else budget
+	local least = if self.cost > 0 then self.cost * took / Share.GAP else budget
 	look(self)
 	self.rests = math.max(0, self.rests - looked)
 	local before = self.before
 	self.before = nil
 	if before ~= nil and before.used - had > LEAST and before.took - took < (before.used - had) * HELPS then
+		before.doubts += 1
+		if before.doubts < SURE then
+			self.before = before
+			return
+		end
 		self.spared, self.rests = 0, self.again
 		self.again = math.min(self.again * 2, RARELY)
 		self.room, self.tried = 0, false
@@ -118,7 +133,7 @@ function Share.frame(self: Share, seconds: number, used: number, games: number, 
 		local share = math.max(least, had - (took - Share.AIM))
 		if self.rests <= 0 and budget - self.spared - share > LEAST then
 			self.spared = budget - share
-			self.before = { took = took, used = had }
+			self.before = { took = took, used = had, doubts = 0 }
 		end
 		return
 	end

@@ -121,6 +121,17 @@ return {
 		assert.truthy(saved <= 12, tostring(saved))
 	end,
 
+	["one second in which something else takes long doesn't have the game take it all back"] = function()
+		local it = played(0.007, 0.0126)
+		it.run(60)
+		assert.truthy(it.pace.share.spared > 0.001)
+		it.roblox = 0.016
+		it.run(50)
+		it.roblox = 0.0126
+		it.run(120)
+		assert.truthy(it.pace.share.spared > 0.001, tostring(it.pace.share.spared))
+	end,
+
 	["once there is room again, the game takes it back step by step"] = function()
 		local it = played(0.007, 0.0126)
 		it.run(900)
