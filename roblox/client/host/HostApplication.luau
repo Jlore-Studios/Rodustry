@@ -130,6 +130,7 @@ local function listen(self: HostApplication, method: string, ...: any)
 	local i = 0
 	while i < self.listeners.size do
 		local listener = self.listeners:get(i)
+		Breaks.slice()
 		listener[method](listener, ...)
 		i += 1
 	end

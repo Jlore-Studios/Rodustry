@@ -196,6 +196,7 @@ function UI.update(_self: UI)
 	Events.fire(EventType.Trigger.uiDrawBegin)
 
 	scene:act()
+	Threads.slice()
 	scene:draw()
 
 	if Core.input:keyTap(KeyCode.mouseLeft) and scene:hasField() then

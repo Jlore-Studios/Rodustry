@@ -13,6 +13,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
+local Breaks = require("./Breaks")
 local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
@@ -75,7 +76,7 @@ export type Stage = typeof(setmetatable(
 		width: number,
 		last: Drawn,
 		-- What says when a frame of the game's began and what the time is, if its frames can take several of the screen's.
-		pace: { began: number, time: number }?,
+		pace: { began: number, time: number, seconds: number }?,
 		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
 		glides: any,
 		shakeX: number,
@@ -86,6 +87,8 @@ export type Stage = typeof(setmetatable(
 		playerAhead: any,
 		-- When the game's last frame began, and whether what is shown is being changed, as by a frame that waits.
 		since: number,
+		-- The time at which the world was shown last.
+		shown: number,
 		showing: boolean,
 		-- Whether the camera has to stay where the world was drawn (edged).
 		bound: boolean,
@@ -126,6 +129,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		unitAhead = Glides.Ahead.new(),
 		playerAhead = Glides.Ahead.new(),
 		since = 0,
+		shown = -1,
 		showing = false,
 		bound = false,
 	}
@@ -285,8 +289,10 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	end
 	local eye = glides.eye
 	local x, y, height = eye.x, eye.y, eye.height
-	glides:advance(at, seconds)
-	view:glide(glides.x, glides.y)
+	if self.shown ~= at then
+		glides:advance(at, seconds)
+		view:glide(glides.x, glides.y)
+	end
 	if self.bound then
 		eye.x, eye.y, eye.height = x, y, height
 		return
@@ -384,15 +390,27 @@ function Stage.game(self: Stage)
 		end
 	end
 	Turns.draws = self.rests
+	if not self.rests then
+		Breaks.slice()
+		list:finish()
+		-- From here on it is shown, all at once.
+		Breaks.slice("the world")
+	end
 	self.showing = true
 	if not self.rests then
-		list:finish()
 		if Vars.state:isMenu() then
 			view:hide(list)
 			glides:clear()
 			self.unit = nil
 		else
-			glides:adopt(list, if self.pace ~= nil then self.pace.time else self.since)
+			-- Where it is in this frame of the screen's, so that nothing has to move once more.
+			local now, seconds = self.since, Core.graphics:getDeltaTime()
+			if self.pace ~= nil then
+				now, seconds = self.pace.time, self.pace.seconds
+			end
+			glides:advance(now, seconds)
+			glides:adopt(list, now)
+			self.shown = now
 			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
 			self.bound = self.pace ~= nil and edged(renderer)
 			if seen ~= nil and self.bound then

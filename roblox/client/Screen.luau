@@ -190,8 +190,11 @@ function Screen.frame(self: Screen, draw: () -> ())
 	self:into(function()
 		Draw.reset()
 		draw()
+		Breaks.slice("the interface's list")
 		list:finish()
 	end)
+	-- From here on it is shown, all at once.
+	Breaks.slice("the interface")
 	self.sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
 	if self.charts ~= nil then
 		self.charts:finish()

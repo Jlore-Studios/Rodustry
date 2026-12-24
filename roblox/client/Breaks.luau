@@ -9,6 +9,8 @@
 --                    many as it is given besides f
 --   Breaks.slice()   where the game's frame can wait for Roblox's next one, with nothing half done: neither in what is shown nor in
 --                    what the code around it still holds. Does so if the slice it runs in is over (Pace)
+--   Breaks.slice("show")   the same before something long, up to the next slice(): it also waits if what is left of the slice is
+--                    less than that took of late, by its name
 --
 -- What the game shows stays as it is meanwhile, and HostApplication begins no other frame. The core's own long work calls
 -- Threads.rest, which HostApplication makes this one. Threads.beside is the other.
@@ -34,19 +36,44 @@ end
 -- The game's frame that waits at a slice's end, and when the one that runs now is over.
 local waiting: thread? = nil
 local till = math.huge
+-- When this slice began, the long thing that runs and since when, and how long each took of late.
+local start = 0
+local long: string?, longSince = nil, 0
+local took: { [string]: number } = {}
 
-function Breaks.slice()
-	if till == math.huge or os.clock() < till or not coroutine.isyieldable() then
+function Breaks.slice(name: string?)
+	if till == math.huge then
 		return
 	end
-	local thread = coroutine.running()
-	if thread ~= frame then
-		return
+	local now = os.clock()
+	if long ~= nil then
+		local spent = now - longSince
+		took[long] += (spent - took[long]) / 4
+		long = nil
 	end
-	waiting = thread
-	coroutine.yield()
-	-- What runs in a slice isn't a long wait for a player.
-	since = os.clock()
+	local over = now >= till
+	if name ~= nil then
+		local will = took[name]
+		if will == nil then
+			will = 0
+			took[name] = 0
+		end
+		-- One that no slice has room for has the better part of one.
+		over = over or (now + will > till and now - start > (till - start) / 4)
+	end
+	if over and coroutine.isyieldable() then
+		local thread = coroutine.running()
+		if thread == frame then
+			waiting = thread
+			coroutine.yield()
+			now = os.clock()
+			-- What runs in a slice isn't a long wait for a player.
+			since = now
+		end
+	end
+	if name ~= nil then
+		long, longSince = name, now
+	end
 end
 
 -- Whether a frame waits at a slice's end. If not, it waits for something of Roblox's.
@@ -56,12 +83,13 @@ end
 
 -- The next frame has no slices.
 function Breaks.whole()
-	frame, waiting, till = nil, nil, math.huge
+	frame, waiting, till, long = nil, nil, math.huge, nil
 end
 
 -- Has a frame go on until a time (os.clock).
 function Breaks.resume(thread: thread, ends: number)
 	frame, waiting, till = thread, nil, ends
+	start = os.clock()
 	local ok, fault = coroutine.resume(thread)
 	till = math.huge
 	if not ok then

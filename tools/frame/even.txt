@@ -1,0 +1,16 @@
+-- For tools/play with FRAME=1 and FPS=real: how even the frames of a player are, first over a fight that they look at (fight.txt), then as
+-- they fly over it and shoot, with the camera on their unit. docs/lanes/pace.md says what it printed.
+include("tools/play/fight.txt")
+server([[
+Vars.net:getConnections()
+for _, player in Groups.player do
+	player.unit:set(6 * 8, 43 * 8)
+	module("gen/Call").setPosition(player.con, 6 * 8, 43 * 8)
+end
+]])
+look()
+play(60)
+keyDown("D")
+play(40)
+measure("flying over it", 40)
+keyUp("D")

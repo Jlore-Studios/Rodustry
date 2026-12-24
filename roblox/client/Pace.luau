@@ -15,8 +15,9 @@
 -- A frame of the game's that is over with time to spare is followed by the next one at once, if time went by since it began. So in
 -- a small world each of Roblox's frames has one of the game's, whole, as if there were no slices.
 --
--- No client falls behind for ever: a game's frame that would take more than LONGEST seconds at this rate has larger slices. On a
--- client so slow that its own frames are longer than that, each has a whole one.
+-- No client falls behind for ever: a game's frame ends within `most` of Roblox's, however much is left of it. That is as many as
+-- there is time for: if the game's frames then are more than LIMIT seconds apart on average, it is one less, until a client so slow
+-- that its own frames are longer than that has the game's whole, one in each. Now and then one more is tried again.
 local Breaks = require("./Breaks")
 
 local Pace = {}
@@ -24,11 +25,17 @@ Pace.__index = Pace
 
 -- How many seconds of each of Roblox's frames the game's may take. math.huge: each of its frames runs whole, as it is asked for.
 Pace.BUDGET = 0.006
--- How long a frame of the game's may take from its beginning to its end, in seconds. Its clock can't pass more than
--- Vars.maxDeltaClient ticks in one, 0.067 seconds.
-Pace.LONGEST = 0.05
--- Of how many frames the mean cost is taken. They come in two kinds, one that draws the world and one that draws the interface.
-local MEAN = 8
+-- How far apart the game's frames may be on average, in seconds.
+Pace.LIMIT = 0.06
+-- What the game's clock can pass in one: Vars.maxDeltaClient ticks. What one is late over that is the next one's, so that nothing runs
+-- slower for it, up to as much again. After more, or if every frame is whole, it gets all of it at once, and its clock loses the rest.
+Pace.LONGEST = 4 / 60
+-- Of how many of the game's frames the average is.
+local MEAN = 4
+-- How many of Roblox's frames one of the game's may take at the start, and at most: a screen can have 240 a second.
+local FIRST, MOST = 3, 12
+-- After how many seconds one more is tried, the first time and at most: each time that it fails, twice as many.
+local SOON, LATE = 0.5, 8
 
 export type Pace = typeof(setmetatable(
 	{} :: {
@@ -38,13 +45,22 @@ export type Pace = typeof(setmetatable(
 		thread: thread?,
 		time: number,
 		owed: number,
-		-- When the one that is under way began, by that time.
+		-- How long this one of Roblox's is.
+		seconds: number,
+		-- When the one that is under way began, by that time, and in how many of Roblox's frames it had a slice.
 		began: number,
-		-- What it cost so far, and one costs on average.
+		slices: number,
+		-- How far apart they are of late.
+		apart: number,
+		-- What it cost so far, and what the last two did. They come in two kinds, one that draws the world and one that draws the
+		-- interface.
 		spent: number,
 		cost: number,
-		-- How long one of Roblox's frames is of late.
-		length: number,
+		costBefore: number,
+		-- In how many of Roblox's frames it has to end, when one more is tried, and how long after the last time.
+		most: number,
+		tries: number,
+		waits: number,
 	},
 	Pace
 ))
@@ -56,28 +72,52 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		thread = nil :: thread?,
 		time = 0,
 		owed = 0,
+		seconds = 0,
 		began = 0,
+		slices = 0,
+		apart = 0,
 		spent = 0,
 		cost = 0,
-		length = 1 / 60,
+		costBefore = 0,
+		most = FIRST,
+		tries = 0,
+		waits = SOON,
 	}, Pace)
 end
 
 -- How many seconds the game's frame has in this one of Roblox's.
 function Pace.budget(self: Pace): number
-	local most = math.max(1, math.floor(Pace.LONGEST / self.length))
-	-- One that costs more than it should has to end too.
-	return math.max(Pace.BUDGET, math.max(self.cost, self.spent) / most)
+	local left = self.most - self.slices
+	if left <= 1 then
+		return math.huge
+	end
+	return math.max(Pace.BUDGET, (math.max(self.cost, self.costBefore) - self.spent) / left)
+end
+
+-- A frame of the game's begins, so many seconds after the last one did, which took `slices` of Roblox's.
+local function learn(self: Pace, seconds: number)
+	self.apart += (math.min(seconds, 0.25) - self.apart) / MEAN
+	if self.apart > Pace.LIMIT and self.slices > 1 then
+		self.apart = Pace.LIMIT / 2
+		self.most = math.max(1, math.min(self.most, self.slices) - 1)
+		self.waits = if self.time < self.tries + self.waits then math.min(self.waits * 2, LATE) else SOON
+		self.tries = self.time + self.waits
+	elseif self.time >= self.tries and self.most < MOST and self.slices >= self.most then
+		self.most += 1
+		self.tries = self.time + self.waits
+	end
 end
 
 function Pace.step(self: Pace, seconds: number)
 	self.time += seconds
-	self.length += (math.min(seconds, 0.25) - self.length) / MEAN
+	self.seconds = seconds
 	local thread = self.thread
 	if thread == nil or Breaks.waits(thread) then
 		self.owed += seconds
+	else
+		-- It waits for something of Roblox's, as the server's answer, and goes on by itself. That time isn't the game's.
+		self.began += seconds
 	end
-	-- Else it waits for something of Roblox's, as the server's answer, and goes on by itself. That time isn't the game's.
 	if Pace.BUDGET == math.huge then
 		if self.thread == nil then
 			self.thread = coroutine.running()
@@ -92,35 +132,47 @@ end
 
 -- Runs the game's frame, or as much of it as this one of Roblox's has room for, and of the next.
 function Pace.slice(self: Pace)
-	local left = self:budget()
-	local till = os.clock() + left
+	-- What a frame that is over leaves is the next one's, which then has not had one of Roblox's for itself.
+	local left, whole = Pace.BUDGET, true
 	while left > 0 do
 		if self.thread == nil then
-			if self.owed <= 0 then
+			if self.time <= self.began then
 				return
 			end
+			learn(self, self.time - self.began)
+			self.slices = 0
 			self.thread = coroutine.create(function()
 				self:frame()
 			end)
 		elseif not Breaks.waits(self.thread :: thread) then
 			return
 		end
-		Breaks.resume(self.thread :: thread, till)
-		local over = till - os.clock()
-		self.spent += left - over
-		left = over
-		if self.thread == nil then
-			self.cost += (self.spent - self.cost) / MEAN
-			self.spent = 0
+		local has = if whole then self:budget() else left
+		if whole then
+			self.slices += 1
 		end
+		local since = os.clock()
+		Breaks.resume(self.thread :: thread, since + has)
+		local took = os.clock() - since
+		self.spent += took
+		left -= took
+		whole = false
+		if self.thread ~= nil then
+			-- It may have waited before its time was over, as what comes next is long.
+			return
+		end
+		self.costBefore, self.cost, self.spent = self.cost, self.spent, 0
 	end
 end
 
 function Pace.frame(self: Pace)
-	local seconds = self.owed
-	self.owed, self.began = 0, self.time
+	local seconds, left = self.owed, 0
+	if self.most > 1 and Pace.BUDGET ~= math.huge and seconds < Pace.LONGEST * 2 then
+		left = math.max(0, seconds - Pace.LONGEST)
+	end
+	self.owed, self.began = left, self.time
 	Breaks.begin()
-	self.run(seconds)
+	self.run(seconds - left)
 	self.thread = nil
 end
 
