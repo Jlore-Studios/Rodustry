@@ -47,8 +47,6 @@ end
 
 -- Size of one quadrant.
 local quadrantSize = 20
--- Half of Vars.tilesize.
-local HALF_TILE = 4
 local rect = Rect.new()
 local returnBool = false
 
@@ -910,9 +908,9 @@ function BlockIndexer.findTile(
 		i += 1
 		local next = breturnArray.items[i]
 
-		-- next.dst(x, y) - next.hitSize() / 2f, in place
+		-- next.dst(x, y), in place
 		local dx, dy = f32(next.x - x), f32(next.y - y)
-		local bdst = f32(f32(math.sqrt(f32(f32(dx * dx) + f32(dy * dy)))) - next.tile:block().size * HALF_TILE)
+		local bdst = f32(f32(math.sqrt(f32(f32(dx * dx) + f32(dy * dy)))) - f32(next:hitSize() / 2))
 		if
 			bdst < range
 			and (
