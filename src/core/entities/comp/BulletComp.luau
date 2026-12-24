@@ -500,7 +500,6 @@ end
 
 function BulletComp.sense(entity: any, sensor: any): number
 	local World = worldClass()
-	local tilesize = vars().tilesize
 	if sensor == LAccess.rotation then
 		return entity.rotationField
 	elseif sensor == LAccess.health then
@@ -542,7 +541,6 @@ end
 
 function BulletComp.setProp(entity: any, prop: any, value: number)
 	local World = worldClass()
-	local tilesize = vars().tilesize
 	if prop == LAccess.health then
 		entity.damage = f32(value)
 	elseif prop == LAccess.x then

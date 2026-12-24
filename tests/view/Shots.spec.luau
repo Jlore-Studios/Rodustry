@@ -529,12 +529,12 @@ return {
 			Fx.hitBulletSmall:at(50, 40)
 			local effect = Groups.effect.array.items[1]
 			Time.delta = 1.5
-			local got = {}
+			local times = {}
 			for i = 1, 5 do
 				Shots.updateEffects(true)
-				got[i] = effect.time
+				times[i] = effect.time
 			end
-			assert.equal(got, { 0, 3, 3, 6, 6 })
+			assert.equal(times, { 0, 3, 3, 6, 6 })
 			-- The pool gives it again after it waited, and it owes nothing of that.
 			effect:remove()
 			Groups.updatePooling()
