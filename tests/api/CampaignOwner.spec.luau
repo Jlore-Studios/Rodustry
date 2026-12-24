@@ -160,7 +160,7 @@ return keep({ Core, Vars, FileSystem }, {
 					if packet.call == "clientBinaryPacketReliable" then
 						packet:handled()
 						local news = read(packet.contents) :: any
-						for _, place in if news == nil then {} else news.invaded do
+						for _, place in if news == nil then {} else news.invaded or {} :: { any } do
 							table.insert(out, place)
 						end
 					end
