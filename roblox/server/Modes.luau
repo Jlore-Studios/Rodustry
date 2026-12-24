@@ -29,7 +29,6 @@ local OVER = {
 local GOALS: { [string]: string } = {
 	hexPvp = "[accent]Hex PvP.[] Every player has a hex. Destroy the core of another, a player's or one that nobody has, "
 		.. "and that is yours too. Whoever has the most when the time is up wins, or whoever is left.\n"
-		.. "Nothing harms the core you begin with for a while. "
 		.. "If your last core falls, or you leave, you are out until the next round.",
 	towerDefense = "[accent]Tower Defense.[] The enemies follow the path to the core. Build turrets beside it, since "
 		.. "nothing can stand on it, and hold off as many waves as you can.\n"
@@ -84,7 +83,11 @@ function Modes.goal(world: any): string?
 		return nil
 	end
 	local round = world:status().round
-	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
+	local goal = GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
+	if round ~= nil and round.safe ~= nil then
+		goal ..= `\nNothing harms the core you begin with for the first {time(round.safe)} minutes.`
+	end
+	return goal
 end
 
 -- What an event tells everyone in the chat, or nil. shown gives a player's name as the chat has it, by their id.

@@ -13,7 +13,7 @@
 --   - A player builds only in their own hexes: Rules.polygonCoreProtection gives a tile to the nearest core.
 --   - The hex goes to the last enemy to damage its core, or is free again if they are out. What its last owner built there
 --     turns derelict. Upstream's coreCapture rule isn't used: with it, turrets and units also fire at derelict blocks.
---   - Nothing harms the core a player begins with for the first minutes (HexConfig.newcomerTicks).
+--   - With HexConfig.newcomerTicks, nothing harms the core a player begins with for that long.
 --   - A player who leaves is out, and their hexes are free. Coming back in the same round, they spectate.
 --   - A team is used once a round: what upstream does to a dead team goes on for some seconds after it falls.
 --   - The timer starts when the first player joins, and "one player is left" needs two to have played.

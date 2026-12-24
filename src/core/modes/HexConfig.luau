@@ -22,8 +22,8 @@ export type HexConfig = {
 	-- The core of every hex, by name, and what a player's first one holds.
 	core: string,
 	loadout: { { item: string, amount: number } },
-	-- For how many ticks nothing harms the core in the hex that a player begins with. Without it, one can be out within the
-	-- first minute: three hails at the edge of the next hex reach their core (docs/lanes/modes.md).
+	-- For how many ticks nothing harms the core in the hex that a player begins with. 0 for no such time: then one can be
+	-- out within the first minute, since hails at the edge of the next hex reach their core (docs/lanes/modes.md).
 	newcomerTicks: number,
 	-- The planet whose content the round allows, by name.
 	planet: string,
@@ -65,7 +65,7 @@ local defaults: HexConfig = {
 		{ item = "graphite", amount = 400 },
 		{ item = "silicon", amount = 400 },
 	},
-	newcomerTicks = 5 * 60 * 60,
+	newcomerTicks = 0,
 	planet = "serpulo",
 	neutralTeam = 5,
 	firstTeam = 6,

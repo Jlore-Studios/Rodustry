@@ -54,6 +54,8 @@ export type Status = {
 	elapsed: number,
 	-- "hexPvp": ticks left on the timer
 	left: number?,
+	-- "hexPvp": for how many ticks nothing harms the core a player begins with, or nil if there is no such time
+	safe: number?,
 	-- "towerDefense": the map's name, and the waves that are over
 	map: string?,
 	cleared: number?,
@@ -301,6 +303,9 @@ function Rounds.status(round: Round): Status
 	}
 	if round.name == HexPvp.name then
 		status.left = math.max(mode.config.roundTicks - mode.elapsed, 0)
+		if mode.config.newcomerTicks > 0 then
+			status.safe = mode.config.newcomerTicks
+		end
 	else
 		status.map = mode:map().name
 		status.cleared = mode.cleared
@@ -422,7 +427,9 @@ function Rounds.write(round: Round, out: any)
 			out:str(entry.uuid)
 			out:i(entry.team.id)
 			out:d(entry.fell or -1)
-			out:d(entry.safe)
+			if mode.config.newcomerTicks > 0 then
+				out:d(entry.safe)
+			end
 		end
 		return
 	end

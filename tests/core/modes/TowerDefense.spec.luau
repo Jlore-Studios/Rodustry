@@ -124,7 +124,7 @@ return modegames.games({
 	end,
 
 	["the map of a round"] = function(logic)
-		started(logic, { coreSides = false })
+		started(logic)
 		local rows = {}
 		for y = 19, 0, -1 do
 			local row = {}
@@ -169,7 +169,8 @@ return modegames.games({
 	end,
 
 	["three of the core's sides are free on every map, and walls all along them stop nobody"] = function(logic)
-		local mode = TowerDefense.new(logic)
+		-- With coreSides.
+		local mode = TowerDefense.new(logic, TowerConfig.with({ coreSides = true }))
 		local team = Vars.state.rules.defaultTeam
 		for index, map in TowerMaps do
 			mode:start(index)

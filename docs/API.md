@@ -160,10 +160,10 @@ a map's name in `"towerDefense"` (the next one if nil). Everyone who is there pl
 without a result. A player with a client is sent the new world, isn't in `players()` meanwhile, and is back when their
 client says `connectConfirm` again. `tick` starts over with each round.
 
-- The mode gives out the teams, so `join` takes no `team`. In `"hexPvp"` a player for whom no hex is free watches,
-  and nothing harms the core that a player begins with for five minutes (`newcomerTicks`).
+- The mode gives out the teams, so `join` takes no `team`. In `"hexPvp"` a player for whom no hex is free watches.
 - `status().round` is `{ mode, number, running, elapsed }`, with `left` (ticks) in `"hexPvp"`, and `map` and `cleared` (waves)
-  in `"towerDefense"`.
+  in `"towerDefense"`. With `newcomerTicks` in the config of `"hexPvp"`, nothing harms the core a player begins with for that
+  many ticks, and `safe` says how many. It is 0 if left out.
 - `world:hexes()` lists every hex as `{ x, y, team }`: its middle tile and who holds it. Hex 0 of an event is the first.
 
 Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundOver` don't come):
