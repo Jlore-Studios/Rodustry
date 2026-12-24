@@ -1743,7 +1743,8 @@ local function make(themeName: string, seed: number, times: number): Object
 				other = pick(list)
 			end
 			act("tap", record, { on = { build = { other.x, other.y } } })
-		elseif what == 15 then
+		elseif what == 15 and not theme.each then
+			-- (one that a builder is building again asks Java for the player at the screen)
 			local door = record
 			for _ = 1, 30 do
 				if string.find(door.block, "^door") then

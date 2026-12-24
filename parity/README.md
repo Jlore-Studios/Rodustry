@@ -192,7 +192,8 @@ arithmetic shows (`src/core/java/Num.luau`), and the tolerances absorb the rest.
 What nobody thought of, `tools/parity/fuzz.luau` finds: it makes scenarios up. Each packs blocks of one kind side by side,
 next to what they need, half of it or none, turned and set at random. As they work, some are switched off, hit, burnt,
 turned, set again, replaced, taken away or go over to another team, builders build among them, a player carries them off
-and takes things from them, and the game may be saved and loaded in the middle. It then compares every plain field of
+and takes things from them, and the game may be saved and loaded in the middle, begin with a clock that has run for days, or have ticks of changing
+length. The theme `each` leaves nothing to chance: it goes through every block by everything that can happen to it. It then compares every plain field of
 every building, and what each building and each unit writes to a save. The same theme and seed always make the same world.
 
 ```sh

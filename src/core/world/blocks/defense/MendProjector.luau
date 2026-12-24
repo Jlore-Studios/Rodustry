@@ -200,7 +200,7 @@ function MendBuild.idleFor(self: any): number
 		most = math.min(most, (block.reload - self.charge) / rate - 0.5)
 	end
 	if boost > 0 then
-		most = math.min(most, block.useTime / self.timeScale - self.timerField:getTime(block.timerUse) - 0.5)
+		most = math.min(most, Idle.left(self, block.timerUse, block.useTime / self.timeScale) - 0.5)
 	end
 	return most
 end
