@@ -612,7 +612,8 @@ local function hide(flow: Flow, slot: number, build: any)
 	)
 	flow.mins[slot], flow.mids[slot], flow.slept[slot] = build.minitem, build.mid, build.sleepTime
 	flow.heats[slot] = build.clogHeat
-	flow.heated[slot] = if build.minitem < flow.clogs[slot]
+	-- in the middle of its step minitem isn't worked out yet, and its heat is still that of the last one
+	flow.heated[slot] = if build.clogHeat > 0 or build.minitem < flow.clogs[slot]
 		then flow.since[slot] - (if flow.busy == slot then 1 else 0)
 		else -1
 	flow.held[slot], flow.followed[slot] = build.held, build.followers ~= false
