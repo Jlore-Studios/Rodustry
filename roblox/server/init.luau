@@ -195,6 +195,10 @@ local function check(options: Options)
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
 	end
+	local store: any = options.store
+	if store ~= nil and (type(store.load) ~= "function" or type(store.save) ~= "function") then
+		error(`Rodustry: the option "store" has the functions load and save`, 0)
+	end
 	if options.schematics ~= nil then
 		SchematicStore.check(options.schematics)
 	end
@@ -207,12 +211,16 @@ end
 
 -- What a playlist (server/Playlist) plays, as `rounds`: { mode?, maps?, seed?, read? }.
 function Server.playlist(options: Playlist.Options?): (round: number) -> (any, string?)
-	local given = options or {} :: Playlist.Options
+	local given = (if options == nil then {} else options) :: Playlist.Options
+	Playlist.check(given)
 	return Playlist.new({ mode = given.mode, maps = given.maps, seed = given.seed, read = given.read or Files.read })
 end
 
 -- The players' files in a data store of this experience, as `store`: "RodustryFiles", if it has no name.
 function Server.dataStore(name: string?): Store.Interface
+	if name ~= nil and (type(name) ~= "string" or name == "") then
+		error("Rodustry: a data store's name is a text", 0)
+	end
 	return Store.new(game.JobId, task.wait, name) :: any
 end
 
@@ -530,6 +538,12 @@ function Running.status(self: Server): any
 	end
 	local status = table.clone(self.game.world:status())
 	status.number, status.map, status.left = self.game.round, self.game:mapName(), self.game.left
+	if status.round ~= nil then
+		-- As the events have it (Game).
+		local round = table.clone(status.round)
+		round.number = self.game.round
+		status.round = table.freeze(round)
+	end
 	return table.freeze(status)
 end
 
@@ -540,12 +554,14 @@ end
 
 -- The game as it is now, as a buffer of a save. Nil when there is no world to save: the server has stopped, or the world has
 -- just failed or is being made. A place writes what it gets over the save it has, so this doesn't wait for a world that may
--- not be the one it means.
+-- not be the one it means. Nor is there one of a round of Rodustry's own modes, Hex PvP and Tower Defense: its map would come back
+-- without the round, as a world that nobody can win or lose and that never ends.
 function Running.save(self: Server): buffer?
 	if self.stopped or self.game:isBusy() or self.game.broken then
 		return nil
 	end
-	return self.game.world:save()
+	local world = self.game.world
+	return if world:status().round == nil then world:save() else nil
 end
 
 -- How the campaign stands that is played (docs/API.md, "The campaign"), or nil.
@@ -646,6 +662,9 @@ end
 -- Stops the server for good: everyone is let out of the world and told the reason, the world is gone, and the players' files
 -- are saved, for which it yields. To keep the world, save() before.
 function Running.stop(self: Server, reason: string?)
+	if reason ~= nil and (type(reason) ~= "string" or utf8.len(reason) == nil) then
+		error("Rodustry: stop takes the reason as a text", 2)
+	end
 	if not self.stopped then
 		self.stopped = true
 		self.runner:stop()

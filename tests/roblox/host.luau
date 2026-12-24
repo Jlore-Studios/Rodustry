@@ -76,7 +76,8 @@ function host.new(): World
 	local world: any = {}
 	world.warnings = {}
 	world.workspace = {}
-	world.contents = {}
+	-- As long as there is the image: what a client holds is measured with this too.
+	world.contents = setmetatable({}, { __mode = "k" }) :: any
 	world.makers = {}
 	world.modules = {}
 	world.game = {
@@ -184,7 +185,7 @@ function host.new(): World
 				end,
 			},
 		}
-		for _, name in { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vector3" } do
+		for _, name in { "CFrame", "Color3", "Enum", "Instance", "NumberRange", "UDim2", "Vector2", "Vector3" } do
 			environment[name] = roblox[name]
 		end
 		environment.Instance = {

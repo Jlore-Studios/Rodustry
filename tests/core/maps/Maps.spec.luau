@@ -18,6 +18,7 @@ local Mathf = require("../../../src/core/arc/math/Mathf")
 local Pixmap: any = require("../../../src/core/arc/graphics/Pixmap")
 local StringMap = require("../../../src/core/arc/struct/StringMap")
 local Texture = require("../../../src/core/arc/graphics/Texture")
+local Threads = require("../../../src/core/arc/util/Threads") :: any
 local Vars = require("../../../src/core/Vars") :: any
 local Zlib = require("../../../src/core/java/Zlib")
 
@@ -187,7 +188,22 @@ return savefiles.inGame({
 		step("saved by a client", function()
 			savefiles.scene(4)
 			Vars.headless = false
+			-- What is looked at between two rests is a column at most.
+			local asked, longest = 0, 0
+			local made = Vars.world
+			local rawTile = getmetatable(made).rawTile
+			made.rawTile = function(...): any
+				asked += 1
+				longest = math.max(longest, asked)
+				return rawTile(...)
+			end
+			Threads.setRest(function()
+				asked = 0
+			end)
 			local ok, map = pcall(maps.saveMap, maps, StringMap.of("name", "Seen"))
+			Threads.setRest(nil)
+			made.rawTile = nil
+			assert.equal(longest, made:height())
 			Vars.headless = true
 			if not ok then
 				error(map, 0)

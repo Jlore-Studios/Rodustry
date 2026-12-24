@@ -24,6 +24,8 @@ export type Options = {
 	seed: number?,
 	-- Ticks in an update: 1 to 4, or 0 for updates that come late, each by chance.
 	length: number?,
+	-- Whether the clients' frames are of any length, as a player's machine has them, and not of whole ticks.
+	uneven: boolean?,
 	loss: number?,
 	delay: number?,
 	rules: { [string]: any }?,
@@ -35,6 +37,8 @@ export type Options = {
 	-- How many buildings of any kind the server puts down near each player's core every ten seconds, with sources among
 	-- them, so that what players seldom build runs too; 0 for none. Of those that it did, 400 are left standing at most.
 	plots: number?,
+	-- Whether units of any kind come, up to the largest, with any status, and not only small ones.
+	zoo: boolean?,
 	-- How many units there may be before no more come by themselves.
 	units: number?,
 	-- Every how many ticks the owner's scripts do something (place.luau); 0 for never.
@@ -316,6 +320,27 @@ local function happen(self: Soak)
 	local Vars = self.server.Vars
 	local alive = self.server.Groups.unit:size()
 	local Units = self.unitNames
+	-- One of any kind, but for those that a building makes for itself.
+	local function any(): any
+		local all = Vars.content:units()
+		for _ = 1, 20 do
+			local kind = all:get(self:part(all.size))
+			if not kind.internal and not kind:isHidden() then
+				return kind
+			end
+		end
+		return Vars.content:unit("dagger")
+	end
+	local function come(kind: any, team: any, x: number, y: number)
+		if self.options.zoo and self:part(4) ~= 0 then
+			kind = any()
+		end
+		local unit = kind:spawn(team, x, y)
+		if self.options.zoo and self:part(3) == 0 then
+			local effects = Vars.content:statusEffects()
+			unit:apply(effects:get(self:part(effects.size)), 60 + self:part(1200))
+		end
+	end
 	for _, seat in self.seats do
 		if alive > (self.options.units or 40) or not seat.client.playing() then
 			continue
@@ -334,10 +359,10 @@ local function happen(self: Soak)
 		if self:part(3) == 0 and enemy ~= nil then
 			local angle = self:part(628) / 100
 			local kind = Vars.content:unit(ENEMIES[1 + self:part(#ENEMIES)])
-			kind:spawn(enemy, core.x + math.cos(angle) * 300, core.y + math.sin(angle) * 300)
+			come(kind, enemy, core.x + math.cos(angle) * 300, core.y + math.sin(angle) * 300)
 		else
 			local kind = Vars.content:unit(Units[1 + self:part(#Units)])
-			kind:spawn(player.team, core.x + self:part(80) - 40, core.y + self:part(80) - 40)
+			come(kind, player.team, core.x + self:part(80) - 40, core.y + self:part(80) - 40)
 		end
 	end
 end
@@ -438,7 +463,11 @@ function Soak.step(self: Soak, quiet: boolean?)
 				seat.client.receive(data)
 			end
 		end
-		seat.client.frame(math.min(length, 6), function()
+		local frame = math.min(length, 6)
+		if self.options.uneven then
+			frame *= (40 + self:part(121)) / 100
+		end
+		seat.client.frame(frame, function()
 			seat.acts.act(length)
 		end)
 		self:collect(seat.client.problems)
@@ -556,8 +585,19 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			end
 		end
 	end
+	-- A boulder that a tank or a legged unit crushed on one side: each does it by itself (TankComp, LegsComp), as upstream.
+	local content = self.server.Vars.content
+	local function crushed(mine: string, theirs: string?): boolean
+		local one, two = string.match(mine, "^(.*) (%S+) 0$")
+		local other, three = string.match(theirs or "", "^(.*) (%S+) 0$")
+		return one == other
+			and two ~= nil
+			and three ~= nil
+			and (two == "air" or three == "air")
+			and content:block(if two == "air" then three else two).unitMoveBreakable
+	end
 	for i, tile in server.tiles do
-		if client.tiles[i] ~= tile and not refused[i] then
+		if client.tiles[i] ~= tile and not refused[i] and not crushed(tile, client.tiles[i]) then
 			local key =
 				`{string.match(tile, "%S+ %S+$")} / {string.match(client.tiles[i] or "nothing nothing", "%S+ %S+$")}`
 			differ(

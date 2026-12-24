@@ -73,6 +73,32 @@ return keep({ Core, Vars }, {
 		world:close()
 	end,
 
+	["nor is any of what a player's reader does with the world they get"] = function()
+		local counted = steps.new()
+		local api = counted.require("src/api")
+		local world = api.createWorld({ mode = "hexPvp", seed = 1 })
+		local reader = api.packetReader()
+		world:join({ id = "ana", name = "Ana", client = true, deltas = true, names = reader.names })
+		local packet = world:packets("ana")[1].data
+		local last, longest, where = counted.steps(), 0, ""
+		local began = last
+		local function rest()
+			local now = counted.steps()
+			if now - last > longest then
+				longest, where = now - last, debug.traceback()
+			end
+			last = now
+		end
+		api.setRest(rest)
+		assert.truthy(reader:read(packet).inflated)
+		rest()
+		api.setRest(nil)
+		local all = counted.steps() - began
+		assert.truthy(all > MOST * 2, `{all} steps`)
+		assert.truthy(longest <= MOST, `{longest} steps of {all} without a rest, until {where}`)
+		world:close()
+	end,
+
 	["no part of what makes a world is long"] = function()
 		local other = Api.createWorld({ mode = "hexPvp", seed = 1 })
 		local save = other:save()

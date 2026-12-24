@@ -6,6 +6,9 @@
 -- puts at a fixed place, as far to a side as it pans, and no distance makes it quieter. One in the middle is flat, so
 -- that music keeps its own two sides.
 --
+-- A sound's name is its content id, and if it is only a part of that file, the seconds where it begins and ends after it
+-- (SoundPack): "rbxassetid://1 2.5 3". It plays and goes round between those two.
+--
 -- Of the filters, the lowpass, highpass and bandpass (biquad, the only one the game uses: a pause muffles the sounds) are an
 -- equalizer's three bands, each as loud as the filter leaves a tone in its middle. The echo is an echo. The others aren't
 -- heard.
@@ -27,10 +30,12 @@ local BANDS: { [string]: number } = { LowGain = 200, MidGain = 1265, HighGain = 
 -- As quiet as an equalizer makes a band, in decibels.
 local QUIETEST = -80
 
-type Channel = { sound: Sound, point: Attachment?, name: string }
+type Channel = { sound: Sound, point: Attachment?, name: string, from: number }
 
 export type Speakers = typeof(setmetatable(
 	{} :: {
+		-- Where the part is that has the voices around it: the workspace.
+		parent: Instance?,
 		part: Part?,
 		groups: { [number]: SoundGroup },
 		effects: { [string]: SoundEffect },
@@ -39,8 +44,9 @@ export type Speakers = typeof(setmetatable(
 	Speakers
 ))
 
-function Speakers.new(): Speakers
+function Speakers.new(parent: Instance?): Speakers
 	return setmetatable({
+		parent = parent,
 		part = nil :: Part?,
 		groups = {},
 		effects = {},
@@ -73,7 +79,7 @@ local function around(self: Speakers): Part
 	part.CanTouch = false
 	part.Transparency = 1
 	part.CFrame = LISTENER
-	part.Parent = workspace
+	part.Parent = self.parent or workspace
 	SoundService:SetListener(Enum.ListenerType.CFrame, LISTENER)
 	self.part = part
 	return part
@@ -103,11 +109,18 @@ function Speakers.start(
 	loop: boolean,
 	paused: boolean
 ): Channel
+	local id, first, to = string.match(name, "^(%S+) (%S+) (%S+)$")
+	local from = tonumber(first) or 0
 	local spare = self.spare[name]
 	local sound = if spare ~= nil then table.remove(spare) else nil
 	if sound == nil then
 		local new = Instance.new("Sound")
-		new.SoundId = name
+		new.SoundId = if id ~= nil then id else name
+		if id ~= nil then
+			local region = NumberRange.new(from, tonumber(to) :: number)
+			new.PlaybackRegionsEnabled = true
+			new.PlaybackRegion, new.LoopRegion = region, region
+		end
 		new.RollOffMode = Enum.RollOffMode.Linear
 		new.RollOffMaxDistance = FAR
 		new.RollOffMinDistance = NEAR
@@ -118,12 +131,13 @@ function Speakers.start(
 	sound.PlaybackSpeed = pitch
 	sound.Looped = loop
 	sound.SoundGroup = groupOf(self, bus)
-	local channel: Channel = { sound = sound, point = nil, name = name }
+	local channel: Channel = { sound = sound, point = nil, name = name, from = from }
 	place(self, channel, pan)
 	if channel.point == nil then
 		sound.Parent = SoundService
 	end
-	sound.TimePosition = 0
+	-- A Sound tells its time in the whole file.
+	sound.TimePosition = from
 	sound:Play()
 	if paused then
 		sound:Pause()
@@ -156,7 +170,11 @@ function Speakers.setPaused(_self: Speakers, channel: Channel, paused: boolean)
 end
 
 function Speakers.seek(_self: Speakers, channel: Channel, seconds: number)
-	channel.sound.TimePosition = seconds
+	channel.sound.TimePosition = channel.from + seconds
+end
+
+function Speakers.ready(_self: Speakers, channel: Channel): boolean
+	return channel.sound.IsLoaded
 end
 
 function Speakers.sounding(_self: Speakers, channel: Channel): boolean

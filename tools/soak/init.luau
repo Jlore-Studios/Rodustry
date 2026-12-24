@@ -11,12 +11,14 @@
 -- seed      what they do follows from it
 -- minutes   of the game
 -- length    ticks in each update: 1 to 4, or 0 for updates that come late
+-- uneven    1: the clients' frames are of any length, and not of whole ticks
 -- every     minutes from one comparison of the worlds to the next
 -- round     minutes from one end of a round to the next, which the soak brings about; 0 for never: the players lose, or
 --           win if there is an enemy's core. In a campaign its owner goes to another sector then
 -- place     minutes from one thing that the owner's scripts do to the next (place.luau); 0 for nothing
 -- restart   minutes from one server to the next, which goes on with what the last one kept; 0 for one server
 -- build     how many times faster everyone builds: more buildings, of more kinds, in the same minutes
+-- zoo       1: units of any kind come, with any status, for the players and against them
 -- plots     how many buildings of any kind the server puts down near each player's core every ten seconds; 0 for none
 -- watch     1: every update that a resting building is spared is held to what is made up for it, all the time (tools/bases)
 -- loss      of a hundred unreliable events, how many are lost
@@ -40,11 +42,13 @@ local given: { [string]: string } = {
 	seed = "1",
 	minutes = "10",
 	length = "1",
+	uneven = "0",
 	every = "2",
 	round = "0",
 	place = "0",
 	restart = "0",
 	build = "1",
+	zoo = "0",
 	plots = "0",
 	watch = "0",
 	loss = "0",
@@ -75,6 +79,8 @@ local soak = Soak.new({
 	length = number("length"),
 	place = number("place") * 3600,
 	rules = if number("build") ~= 1 then { buildSpeedMultiplier = number("build") } else nil,
+	uneven = number("uneven") == 1,
+	zoo = number("zoo") == 1,
 	plots = number("plots"),
 	watch = number("watch") == 1,
 	loss = number("loss"),

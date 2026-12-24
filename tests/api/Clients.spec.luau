@@ -5,16 +5,22 @@
 
 local Api = require("../../src/api")
 local BlockFlag = require("../../src/core/world/meta/BlockFlag") :: any
+local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream") :: any
+local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream") :: any
 local Call: any = require("../../src/core/gen/Call")
 local Core: any = require("../../src/core/arc/Core")
+local DataInputStream = require("../../src/core/java/DataInputStream") :: any
 local EntityDeltas = require("../../src/net/EntityDeltas")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
 local Menus = require("../../src/core/ui/Menus") :: any
+local Num = require("../../src/core/java/Num")
+local Reads = require("../../src/core/arc/util/io/Reads") :: any
 local Team: any = require("../../src/core/game/Team")
 local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
+local Zlib = require("../../src/core/java/Zlib")
 local assert = require("../assert")
 local gameclient = require("../gameclient")
 local keep = require("../keep")
@@ -410,6 +416,154 @@ return keep({ Core, Vars }, {
 			local sent = world:packets("a")
 			assert.equal(#sent, 1)
 			assert.equal(reader:read(sent[1].data).amount, 1)
+		end
+	),
+
+	["with deltas for all who are served, a unit's snapshot has rounded numbers, and else upstream's"] = closing(
+		function()
+			local world = create()
+			world:join({ id = "a", name = "a", client = true, deltas = true })
+			world:apply("a", { type = "connectConfirm" })
+			-- One without a client gets nothing, so what they would get doesn't matter.
+			world:join({ id = "bot", name = "bot" })
+			local dagger = Vars.content:unit("dagger")
+			local unit = dagger:create(Team.sharded)
+			local function set()
+				unit.x, unit.y, unit.rotation, unit.baseRotation = 200.03, 150.03, 359.995, 12.36
+				unit.vel:set(-0.0039, 1.2421)
+				unit.aimX, unit.aimY, unit.health = -0.01, 77.77, 99.12345
+				unit.mounts[1].aimX, unit.mounts[1].aimY, unit.mounts[1].shoot = 300.3, 100.1, true
+				unit.mounts[1].rotate = true
+			end
+			set()
+			local function values(of: any): { any }
+				local mount = of.mounts[1]
+				return {
+					{ of.x, of.y, of.rotation, of.baseRotation, of.vel.x, of.vel.y, of.aimX, of.aimY, of.health },
+					{ mount.aimX, mount.aimY, mount.shoot, mount.rotate, of.mounts[2].shoot },
+				} :: { any }
+			end
+			local before = values(unit)
+			-- What the server writes, and what a client reads of it.
+			local server = Vars.netServer
+			local function written(): (string, any)
+				server.syncStream:reset()
+				-- As it does within a snapshot.
+				Vars.net.provider:gather(server.writeEntity, server, unit, server.dataStream)
+				local bytes = server.syncStream:toByteArray()
+				server.syncStream:reset()
+				local read = dagger:create(Team.crux)
+				local stream = ByteArrayInputStream.new(bytes)
+				local input = Reads.new(DataInputStream.new(stream))
+				assert.equal({ input:i(), input:ub() }, { unit.id, unit:classId() })
+				read:readSync(input)
+				assert.equal(stream:available(), 0)
+				read:snapSync()
+				return buffer.tostring(bytes), read
+			end
+			local function exact(): string
+				server.syncStream:reset()
+				unit:writeSync(server.dataStreamWrites)
+				local bytes = buffer.tostring(server.syncStream:toByteArray())
+				server.syncStream:reset()
+				return bytes
+			end
+			local short, read = written()
+			assert.equal(
+				values(read),
+				{
+					{ 200, 150, 360, 12.359375, 0, 1.2421875, 0, 77.75, Num.f32(99.12345) },
+					{ 300.3125, 100.125, true, true, false },
+				} :: { any }
+			)
+			-- 0 as 0 and not as -0, which is another byte.
+			assert.equal({ 1 / read.vel.x, 1 / read.aimX }, { math.huge, math.huge })
+			-- The unit is as it was, and only this way of writing is any different.
+			assert.equal(values(unit), before)
+			local plain = exact()
+			assert.equal(#plain + 5, #short)
+			assert.truthy(string.sub(short, 6) ~= plain)
+
+			world:join({ id = "b", name = "b", client = true })
+			world:apply("b", { type = "connectConfirm" })
+			assert.equal(string.sub((written()), 6) == plain, true)
+			-- And again without them.
+			world:leave("b")
+			assert.equal((written()) == short, true)
+		end
+	),
+
+	["with deltas a player gets the world in fewer bytes, and their reader has upstream's of them"] = closing(
+		function()
+			local world = create()
+			local reader = Api.packetReader()
+			-- What the server wrote, as upstream's stream has it before it is deflated.
+			local NetworkIO = require("../../src/core/net/NetworkIO") :: any
+			local written = NetworkIO.writeWorld
+			local streams: { string } = {}
+			-- Whether the marks are at the right places: nothing else makes a map that can't be packed.
+			local right = true
+			function NetworkIO.writeWorld(player: any, os: any, mark: any)
+				local bytes = ByteArrayOutputStream.new()
+				written(player, bytes)
+				table.insert(streams, buffer.tostring(bytes:toByteArray()))
+				local marks = 0
+				written(
+					player,
+					os,
+					if mark == nil
+						then nil
+						else function()
+							marks += 1
+							for _ = 1, if right then 1 elseif marks == 2 then 2 elseif marks == 3 then 0 else 1 do
+								mark()
+							end
+						end
+				)
+			end
+			local function got(id: string, options: { [string]: any }): (number, any)
+				options.id, options.name, options.client = id, id, true
+				assert.equal({ world:join(options) }, { true })
+				local sent = world:packets(id)
+				assert.equal(#sent, 1)
+				assert.equal(sent[1].reliable, true)
+				return buffer.len(sent[1].data), reader:read(sent[1].data)
+			end
+			local ok, err = pcall(function()
+				local plainSize, upstreams = got("a", {})
+				assert.equal(upstreams.inflated, false)
+				local size, packet = got("b", { deltas = true })
+				assert.equal(
+					{ packet.kind.name, packet.inflated, packet.size },
+					{ "WorldStream", true, size } :: { any }
+				)
+				assert.equal(buffer.tostring(packet.stream:readAllBytes()) == streams[2], true)
+				local least, named = got("c", { deltas = true, names = reader.names })
+				assert.equal(buffer.tostring(named.stream:readAllBytes()) == streams[3], true)
+				assert.truthy(least < plainSize - 3500, `{least} and {plainSize}`)
+				assert.truthy(least < size - 3500, `{least} and {size}`)
+				-- Someone with other content gets all names.
+				local other, whole = got("d", { deltas = true, names = "9889:1" })
+				assert.truthy(other >= size, `{other} and {size}`)
+				assert.equal(buffer.tostring(whole.stream:readAllBytes()) == streams[4], true)
+				-- And again for /sync.
+				world:apply("c", { type = "connectConfirm" })
+				Vars.netServer:sendWorldData(Vars.net.provider:find("c").player)
+				local again = world:packets("c")
+				assert.equal(buffer.tostring(reader:read(again[#again].data).stream:readAllBytes()) == streams[5], true)
+				assert.truthy(buffer.len(again[#again].data) < size - 3500)
+				-- A world that WorldPack doesn't take goes as upstream sends it.
+				right = false
+				local large, plain = got("f", { deltas = true, names = reader.names })
+				assert.equal({ plain.inflated, large > size } :: { any }, { false, true } :: { any })
+				local inflated = Zlib.inflate(plain.stream:readAllBytes())
+				assert.equal(buffer.tostring(inflated) == streams[6], true)
+				assert.errors(function()
+					world:join({ id = "e", name = "e", client = true, names = reader.names })
+				end, "names are a text, for a player with deltas")
+			end)
+			NetworkIO.writeWorld = written
+			assert.equal({ ok, err }, { true } :: { any })
 		end
 	),
 

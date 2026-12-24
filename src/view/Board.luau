@@ -42,8 +42,9 @@ export type Group = {
 export type Board = typeof(setmetatable(
 	{} :: {
 		turn: number,
-		-- The turn of the last step, and the layer it is on.
+		-- The turn of the last step, that of the last one that a flush has drawn, and the layer it is on.
 		stepped: number,
+		drawn: number,
 		z: number,
 		step: { name: string, groups: { Group } },
 		-- By their pictures, then by their kind.
@@ -54,7 +55,7 @@ export type Board = typeof(setmetatable(
 
 function Board.new(): Board
 	return setmetatable(
-		{ turn = 1, stepped = 0, z = 0, step = { name = "board", groups = {} }, known = {} } :: any,
+		{ turn = 1, stepped = 0, drawn = 0, z = 0, step = { name = "board", groups = {} }, known = {} } :: any,
 		Board
 	)
 end

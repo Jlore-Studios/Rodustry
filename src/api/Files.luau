@@ -13,6 +13,7 @@ local InflaterInputStream = require("../core/java/InflaterInputStream")
 local MapIO = require("../core/io/MapIO")
 local SaveIO = require("../core/io/SaveIO")
 local SaveOptions = require("../core/io/SaveOptions")
+local Threads = require("../core/arc/util/Threads")
 local Throwable = require("../core/java/Throwable")
 local Vars: any = require("../core/Vars")
 
@@ -90,6 +91,24 @@ local function read(what: string, data: buffer, context: any)
 	end
 end
 
+-- What a filter of a map's file may be given, where that is how often it goes around for each tile: as much as upstream's
+-- editor gives (the sliders of NoiseFilter and OreMedianFilter), and any other text can be in a file. A billion octaves
+-- take a server years, in one go.
+local MOST: { { field: string, most: number } } = { { field = "octaves", most = 10 }, { field = "radius", most = 12 } }
+
+local function checkFilters(map: any)
+	for _, one in map:filters() do
+		local filter: any = one
+		for _, limit in MOST do
+			local value = filter[limit.field]
+			-- NaN isn't at most anything.
+			if type(value) == "number" and not (value <= limit.most) then
+				fail(`its {filter:simpleName()} filter has {limit.field} = {value}, and {limit.most} is the most`)
+			end
+		end
+	end
+end
+
 local function mapOf(what: string, data: any): any
 	check(what, data)
 	local ok, map = pcall(MapIO.createMap, fileOf(data), false)
@@ -102,7 +121,14 @@ end
 -- Loads a map's file as World.loadMap does on upstream's server, and returns its rules in this mode (a Gamemode).
 function Files.loadMap(data: any, mode: any): any
 	local map = mapOf("the map", data)
-	read("the map", data, Vars.world:filterContext(map))
+	local context = Vars.world:filterContext(map)
+	local apply = context.applyFilters
+	-- Once the map's own content is there, which they may name.
+	function context.applyFilters()
+		checkFilters(map)
+		apply()
+	end
+	read("the map", data, context)
 	Vars.state.map = map
 	local cored = Vars.state.teams:getActive():containsBoolf(function(team: any): boolean
 		return team:hasCore()
@@ -126,6 +152,64 @@ function Files.checkBases(rules: any)
 				`the team {data.team.name} builds its own bases, and there are no base parts here: give the game's files `
 					.. "basepartnames and baseparts/ to useFiles, or make it a world with the rule "
 					.. `teams = \{ {data.team.name} = \{ buildAi = false } }`
+			)
+		end
+	end
+end
+
+-- How many units a map's waves may bring within a minute, and how many waves are looked at: at two minutes each, ten hours.
+-- Units that live make each update longer, and by more than their number: 3000 took 0.7 seconds, 5000 took 3.5 and 10000
+-- took 19, where Roblox stops a script that goes ten without a pause. A map of Mindustry's has some 1000 at most.
+Files.MOST_UNITS, Files.WAVES = 3000, 300
+local MINUTE = 60 * 60
+
+-- How many waves can come within a minute, by Logic.update: one a tick if there is no time between them, whatever the
+-- other rules say, and else one, where they wait for the enemies or for a player's word.
+local function wavesTogether(rules: any): number
+	if not (rules.waveSpacing > 0) then
+		return MINUTE
+	elseif rules.waitEnemies or not rules.waveTimer then
+		return 1
+	end
+	return math.clamp(math.ceil(MINUTE / rules.waveSpacing), 1, MINUTE)
+end
+
+-- The editor's dialogs take any number of units for a group of the waves, and as many come at each spawn. A server that
+-- updates too many stands still for everyone, so such a map is refused as it starts.
+function Files.checkWaves(rules: any)
+	if not rules.waves then
+		return
+	end
+	local places: { number } = {}
+	for i, group in rules.spawns do
+		local count = 0
+		local function each()
+			count += 1
+		end
+		if group.type == nil then
+			continue
+		elseif group.type.flying then
+			Vars.spawner:eachFlyerSpawn(group.spawn, each)
+		else
+			Vars.spawner:eachGroundSpawn(group.spawn, each)
+		end
+		places[i] = count
+	end
+	local together = wavesTogether(rules)
+	local waves: { number } = {}
+	local units = 0
+	for wave = 1, math.max(Files.WAVES, together) do
+		Threads.rest()
+		local came = 0
+		for i, group in rules.spawns do
+			came += (places[i] or 0) * math.max(0, group:getSpawned(wave - 1))
+		end
+		waves[wave] = came
+		units += came - (waves[wave - together] or 0)
+		if units > Files.MOST_UNITS then
+			fail(
+				`by its wave {wave}, the map's waves bring {units} units within a minute, and {Files.MOST_UNITS} is the `
+					.. "most a server takes"
 			)
 		end
 	end

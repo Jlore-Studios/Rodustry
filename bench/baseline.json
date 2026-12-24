@@ -64,6 +64,19 @@
 		"speed": 2.332,
 		"hash": "ded3afe6-c06b5"
 	},
+	"ducts": {
+		"mean": 4.074,
+		"p95": 5.221,
+		"worst": 6.752,
+		"over": 0.000,
+		"opening": 8.620,
+		"memory": 155.169,
+		"start": 1.610,
+		"buildings": 3049.000,
+		"units": 0.000,
+		"speed": 2.335,
+		"hash": "1f4ee178-5a61f"
+	},
 	"fight": {
 		"mean": 10.255,
 		"p95": 12.721,

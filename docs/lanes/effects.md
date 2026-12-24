@@ -20,7 +20,7 @@ lune run tests/run MadeSounds          # the check
 | `families/` | Each sound: how it is made, what it is for, how loud the port plays it. `doubt` says why a person should listen to it first |
 | `Master` | The last step: no lows below 28 Hz, no click, the right loudness, no sample over -1 dB |
 | `Meter` | BS.1770's K weighting; a sound's loudest 400 ms, or a loop's mean. It agrees with ffmpeg's `ebur128` to 0.1 LU |
-| `Sounds` | The catalogue. `pending.luau` lists the names that nobody has made |
+| `Sounds` | The catalogue. `pending.luau` lists the names that nobody has made, `cleared.luau` those of upstream's that may be used |
 | `Scenes`, `Page`, `Picture` | The three scenes, the page, the spectrograms |
 
 - **The bytes are the same on every machine**: sin, exp, log and tan are made from + - * /, and the seed is the sound's name. To change a sound's
@@ -41,7 +41,35 @@ lune run tests/run MadeSounds          # the check
    A phone's loudspeaker has nothing below 250 Hz, and there the first heavy guns were quieter than a duo: they have a chest now, and the check holds
    them over the small ones on a phone too.
 
+3. `lane/effects-03-world`: explosions by size, breaking, placing and carrying, mass drivers and what else moves a load, the core's and the pads'
+   journeys, shields, healing, the interface. `cleared.luau` lists what the lane `sounds` has cleared, which needs no sound of ours: one so far.
+4. `lane/effects-04-machines`: machines, engines, steps, weather, and what goes on in a fight (fire, water, turrets that wake). Every name has its
+   sound now, and all of them went down by 3 dB, since the scenes went over full scale. The spec has a test more: the horn before a wave holds
+   its tone for three times as long as any gun.
+
 ## Next
 
-The other names, by families: `pending.luau`. What the lane `sounds` clears needs no sound of ours: take it out there, and say so in `pending.luau`.
-Then whatever a person who has listened says.
+Nothing that can be done unheard. A person listens, first to the sounds with a `doubt`, which the page marks, and says what is wrong: a family's
+recipe is a few lines. What the lane `sounds` clears needs no sound of ours: take it out of its family, and into `cleared.luau`. If it takes one
+back, give the name a recipe, or put it into `pending.luau`.
+
+## Timed by the game
+
+The port starts these before what they are for, so their height is at a time that the game sets. Whoever changes one keeps it.
+
+| Sound | When | By |
+|---|---|---|
+| `coreLand` | The core is down at 2.67 s | `CoreBlock.landDuration`, 160 ticks |
+| `padLand` | The pod is down at 2.5 s | `LandingPad.arrivalDuration`, 150 ticks |
+| `acceleratorCharge` | The core leaves at 3.67 s | the interplanetary accelerator's charge, 220 ticks |
+| `chargeLancer`, `chargeVela`, `chargeCorvus` | The shot leaves at 0.67 s, 0.67 s, 1.33 s | the weapons' `firstShotDelay` |
+
+## Looked at and found right
+
+- Every spectrogram, once its sound was as it is now, or nearly: nothing cut off at an end, no whistle where none is meant.
+- The loops: none closes with a click or a gap, and none goes up and down by over 5 dB (12 for weather). The check once let through loops that
+  faded at their ends; it no longer does.
+- `Meter` against ffmpeg's `ebur128`: within 0.1 LU, for shots and loops.
+- `loopCombustion`, `loopCutter`, `loopHover2`, `loopMachine2`, `loopSteam`, `wind2` and `wind3` are played by nothing, in Java neither. They have a
+  sound all the same.
+- The scenes: -30.8, -19.2 and -17.3 LUFS. Two samples of a boss are over it by a hundredth.

@@ -27,6 +27,8 @@
 --   overlay of air. A map has hundreds of thousands of tiles, and Luau makes room for a power of two: with four fields one takes
 --   176 bytes, with up to eight 304, and with the ten it had 560. So whoever writes a 0 asks first whether it is one already
 --   (tests/Memory.spec).
+-- - A wall's darkness is its tile's data, and a third of a large map is walls: shade gives a tile a class of that darkness in place of a
+--   fifth field. It answers as Tile (getmetatable), and a tile whose data is written has its own again.
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -186,6 +188,28 @@ local function bare(overlay: any): any
 		error("NullPointerException: a tile without an overlay", 0)
 	end
 	return if overlay == nothing then nil else overlay
+end
+
+-- By a wall's darkness, what a tile of it has for a class.
+local shades: { [number]: any } = {}
+
+-- tile.data = data, for World.addDarkness.
+function Tile.shade(tile: Tile, data: number)
+	if tile.data == data then
+		return
+	end
+	-- One without data of its own that has 0 has no shade yet: there is none of 0.
+	if tile.data ~= 0 or rawget(tile :: any, "data") ~= nil or getmetatable(tile :: any) ~= Tile then
+		tile.data = data
+		return
+	end
+	local shade = shades[data]
+	if shade == nil then
+		shade = { data = data, __metatable = Tile, __tostring = Tile.__tostring }
+		shade.__index = shade
+		shades[data] = setmetatable(shade, Tile)
+	end
+	setmetatable(tile :: any, shade)
 end
 
 -- Makes `count` tiles alike in a map's array, from an index on, as Tile.new does one by one. Returns false, having done

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Router.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language, and that one that is empty or blocked rests (Idle.luau).
 
 -- One item in, one item out to a neighbour in turn, at most one held and one every
 -- speed ticks at full rate. Its building carries a proxy unit a player can aim
@@ -66,6 +66,7 @@ function RouterBuild.unit(self: any): any
 	if self.unitField == nil then
 		self.unitField = UnitTypes.block:create(self.team)
 		self.unitField:setTile(self)
+		Idle.wake(self)
 	end
 	return self.unitField
 end
@@ -99,6 +100,40 @@ function RouterBuild.updateTile(self: any)
 			self.lastItem = nil
 		end
 	end
+end
+
+-- One rests that is empty, or whose item nobody takes (Idle.luau). Not one with a unit, of which getTileTarget says how it is.
+function RouterBuild.idleFor(self: any): number
+	if getmetatable(self).updateTile ~= RouterBuild.updateTile or not self.enabled or self.unitField ~= nil then
+		return 0
+	end
+	local item, from, proximity = self.lastItem, self.lastInput, self.proximity
+	if item == nil then
+		-- it is empty, since its update takes up what there is
+		return Idle.steady(self)
+	end
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		if other.tile == from and from:block() == Blocks.overflowGate then
+			continue
+		end
+		if other:acceptItem(self, item) or not Idle.watchAccept(other, self, self) then
+			return 0
+		end
+	end
+	return Idle.steady(self)
+end
+
+function RouterBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.lastItem == nil then
+		return
+	end
+	local step, scale, waited = f32(1 / self.block.speed), self.timeScale, self.time
+	local deltas, kept = idle.deltas, Idle.KEPT
+	for pass = from + 1, to do
+		waited = f32(waited + f32(step * f32(deltas[pass % kept + 1] * scale)))
+	end
+	self.time = waited
 end
 
 function RouterBuild.acceptStack(_self: any, _item: any, _amount: number, _source: any): number

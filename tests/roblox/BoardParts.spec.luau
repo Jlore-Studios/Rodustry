@@ -283,6 +283,40 @@ local tests: { [string]: () -> () } = {
 		end
 	end,
 
+	["one that is drawn after a flush in mid-frame is over what was drawn before it"] = function()
+		for _, boarded in { true, false } do
+			local rig = setup(boarded)
+			local belts = beltsOf()
+			local first: any, second: any = {}, {}
+			for turn = 1, 3 do
+				frameOf(rig, function()
+					Draw.z(29.8)
+					Draw.stand(first, belts[1], 1, 0, 0, 0, 8, 8, 0)
+					Draw.z(29.9)
+					Draw.rect(Core.atlas:find("half"), 8, 0, 5, 5)
+					Draw.flush()
+					Draw.z(29.8)
+					Draw.stand(second, belts[1], 1, 0, 8, 0, 8, 8, 0)
+				end)
+				show(rig)
+				local under, over = nil :: number?, nil :: number?
+				for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+					local at = part.CFrame
+					if at.Y > -1000 and math.abs(at.X * 20 - 8) < 1 then
+						-- The belt is 8 wide, what was there before it 5.
+						if part.Size.X * 20 > 6 then
+							over = at.Y
+						else
+							under = at.Y
+						end
+					end
+				end
+				assert.truthy(under ~= nil and over ~= nil, "both are shown")
+				assert.truthy((over :: number) > (under :: number), `turn {turn}, with a board: {boarded}`)
+			end
+		end
+	end,
+
 	["parts that nobody needs any more are gone after a while"] = function()
 		local rig = setup(true)
 		local belts = beltsOf()
@@ -344,6 +378,9 @@ local tests: { [string]: () -> () } = {
 					Draw.zTransform(function(z: number): number
 						return z + 1
 					end)
+				end,
+				flushed = function()
+					Draw.flush()
 				end,
 				look = function()
 					DrawList.who = { skin = "s" }

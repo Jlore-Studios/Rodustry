@@ -1,0 +1,41 @@
+{
+  "about": "An assembler with a module on two sides, one of which goes and comes back, and one without. Their drones are shot, they are saved and loaded, switched off, their unit is banned, and what they build goes where it was told or into what stands there.",
+  "map": {"width": 44, "height": 66, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "unitBuildSpeedMultiplier": 20, "planet": {"planet": "erekir"}},
+  "blocks": [
+    {"block": "tank-assembler", "x": 10, "y": 24, "rotation": 0},
+    {"block": "liquid-source", "x": 9, "y": 27, "config": {"liquid": "cyanogen"}},
+    {"block": "liquid-source", "x": 8, "y": 27, "config": {"liquid": "hydrogen"}},
+    {"block": "power-source", "x": 11, "y": 27},
+    {"block": "basic-assembler-module", "x": 19, "y": 33, "rotation": 3},
+    {"block": "power-source", "x": 16, "y": 33},
+    {"block": "payload-source", "x": 19, "y": 38, "rotation": 3, "config": {"unit": "locus"}},
+    {"block": "basic-assembler-module", "x": 19, "y": 15, "rotation": 1},
+    {"block": "power-source", "x": 16, "y": 15},
+    {"block": "payload-source", "x": 19, "y": 10, "rotation": 1, "config": {"block": "carbide-wall-large"}},
+    {"block": "core-bastion", "x": 4, "y": 40},
+    {"block": "tank-assembler", "x": 10, "y": 54, "rotation": 0},
+    {"block": "liquid-source", "x": 9, "y": 57, "config": {"liquid": "cyanogen"}},
+    {"block": "liquid-source", "x": 8, "y": 57, "config": {"liquid": "hydrogen"}},
+    {"block": "power-source", "x": 11, "y": 57},
+    {"block": "payload-source", "x": 5, "y": 54, "rotation": 0, "config": {"unit": "stell"}},
+    {"block": "payload-source", "x": 10, "y": 49, "rotation": 1, "config": {"block": "tungsten-wall-large"}}
+  ],
+  "actions": [
+    {"tick": 1, "do": "build", "x": 10, "y": 24, "set": {"commandPos": {"vec": [38.5, 24.5]}}},
+    {"tick": 1, "do": "build", "x": 10, "y": 54, "set": {"commandPos": {"vec": [38.5, 54.5]}}},
+    {"tick": 130, "do": "killUnits", "team": "sharded"},
+    {"tick": 400, "do": "reload"},
+    {"tick": 480, "do": "remove", "x": 19, "y": 33},
+    {"tick": 520, "do": "place", "block": "basic-assembler-module", "x": 19, "y": 33, "rotation": 3},
+    {"tick": 560, "do": "control", "x": 10, "y": 24, "what": "enabled", "p1": 0},
+    {"tick": 600, "do": "control", "x": 10, "y": 24, "what": "enabled", "p1": 1},
+    {"tick": 700, "do": "place", "block": "payload-void", "x": 19, "y": 54},
+    {"tick": 1100, "do": "rules", "rules": {"bannedUnits": ["vanquish"]}},
+    {"tick": 1300, "do": "rules", "rules": {"bannedUnits": []}}
+  ],
+  "ticks": 1600,
+  "sample": 80,
+  "metrics": ["builds", "unitList", "lastId", "rand"],
+  "probe": {"tank-assembler": ["progress", "warmup", "droneWarmup", "powerWarmup", "currentTier", "lastTier", "wasOccupied", "droneProgress", "units.size", "modules.size", "blocks.total()", "commandPos", "saved"], "basic-assembler-module": ["link", "payload", "saved"]}
+}
