@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/logic/LExecutor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an instruction whose variables are known is made ready once (LRuns).
 
 -- Runs a logic program: the instructions, their variables, and what the instructions share (the text and graphics
 -- buffers, the links, the bound units).
