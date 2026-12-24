@@ -93,15 +93,24 @@ wakes it (`Idle.tell`).
 A mend projector that is charged looks for damaged buildings among some thousand in its range. `BlockIndexer` keeps those that are
 damaged (`notifyHurt`), and the search is only made if one is in range. **Whoever takes health from a building without `damage` has to call `notifyHurt`.**
 
+Turrets rest without a target, while nobody they could aim at is near. `src/core/entities/Zones.luau` cuts the world into squares of 32 tiles and keeps
+who is in which: units and bullets by a look once a tick, buildings and fires as they come. A turret waits at the squares that its range reaches. A
+turret that heals, one that needs heat, one that a player or a processor controls and one loaded with payloads don't rest.
+
+Unloaders rest while they have nothing to move: they wait for the items of all their neighbors, and for those that refuse.
+
+`tests/core/entities/Zones.spec.luau` has the turrets' world. Take a wake away, and it fails.
+
 ## Done
 
 1. `lane/bases-01-measure`: `tools/bases`, and the baseline. Nothing in the port changes.
-2. `lane/bases-02-rest`: buildings that rest. A tick of the server, of the last 20 of 100: 114 pulses, now 82.
+2. `lane/bases-02-rest`: buildings that rest. A tick of the server, of the last 20 of 100: 114 pulses in one run, now 79 to 96 in four.
+3. `lane/bases-03-turrets`: turrets and unloaders rest. The same tick: 68 to 73 pulses in three runs.
 
 ## Next
 
-1. More kinds that rest, by what they cost now: turrets without a target (45 ms of 165), unloaders with nothing to move (29), what holds
-   liquids (50), landing pads, force projectors, generators.
+1. More kinds that rest, by what they cost now: what holds or makes liquids (about 45 ms of 130), landing pads, force and overdrive projectors,
+   generators.
 2. `PowerGraph` (12 ms).
 3. On a client, buildings far outside the view, as `src/view/FarUnits.luau` has it for units.
 4. A base of a player's own, with full conveyors: `lune run bench serpulo`.
