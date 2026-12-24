@@ -123,7 +123,9 @@ function Built.listen(now: () -> number, push: (event: any) -> ()): Built
 		self.had = {}
 	end)
 	Events.on(EventType.PlayerLeave, function(e: any)
-		self.had[e.player.con.uuid] = nil
+		if e.player.con ~= nil then
+			self.had[e.player.con.uuid] = nil
+		end
 	end)
 	return self
 end

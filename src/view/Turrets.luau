@@ -15,6 +15,7 @@ local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
 local Horizon = require("./Horizon")
 local Idle = require("../core/entities/Idle") :: any
+local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Turret = require("../core/world/blocks/defense/turrets/Turret") :: any
 local Vars = require("../core/Vars") :: any
@@ -55,6 +56,8 @@ function Turrets.update(waits: boolean?)
 		Idle.release()
 	end
 	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
+		-- No building is half updated here.
+		Threads.slice()
 		local block = build.block
 		local may = waiting[block]
 		if may == nil then
@@ -65,7 +68,7 @@ function Turrets.update(waits: boolean?)
 			return FarBuildings.turn(build, roused, owed)
 		end
 		local pause: number? = nil
-		if not build.unitField:isPlayer() then
+		if not build:controlled() then
 			-- One that is out of reach goes by its own time alone: that might always come in a frame in which the others wait.
 			if FarBuildings.HANDS > delta and FarBuildings.beyond(build) then
 				local has

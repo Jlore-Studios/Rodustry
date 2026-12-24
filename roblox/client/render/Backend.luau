@@ -53,6 +53,29 @@ export type Backend = {
 	-- How much of a sprite that isn't turned is cut off at its left, bottom, right and top, each from 0 to 1. A backend
 	-- without this shows a sprite at a scissor's edge whole, if its middle is inside.
 	setCut: ((self: any, sprite: Sprite, left: number, bottom: number, right: number, top: number) -> ())?,
+	-- Several images and plain rectangles that move as one: a group is a sprite that move and hide take, too. A backend without
+	-- these moves each by itself. What is in it has numbers from 1, and a higher one covers a lower one.
+	createGroup: ((self: any) -> Sprite)?,
+	-- The size of the box that all of it is in, and how many there are.
+	sizeGroup: ((self: any, group: Sprite, width: number, height: number, count: number) -> ())?,
+	-- What the nth shows, with x and y from the box's middle.
+	setInGroup: ((
+		self: any,
+		group: Sprite,
+		n: number,
+		look: Look,
+		x: number,
+		y: number,
+		rotation: number,
+		width: number,
+		height: number,
+		flipX: boolean,
+		flipY: boolean
+	) -> ())?,
+	-- Its color, red in the lowest 8 bits, then green and blue.
+	colorInGroup: ((self: any, group: Sprite, n: number, color: number, alpha: number) -> ())?,
+	-- One that is done with, which may be the next group.
+	dropGroup: ((self: any, group: Sprite) -> ())?,
 	-- The frame has been told.
 	finish: ((self: any) -> ())?,
 }

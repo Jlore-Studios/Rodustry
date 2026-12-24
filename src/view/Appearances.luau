@@ -55,6 +55,8 @@ local lookOf: { [any]: Look } = setmetatable({}, { __mode = "k" }) :: any
 local styles: NameStyles.Styles = {}
 type Named = { name: string, style: NameStyles.Style, moment: number, text: string }
 local namedOf: { [any]: Named } = setmetatable({}, { __mode = "k" }) :: any
+-- The moment of the moving names that the list of players has read, until it is over.
+local read: number? = nil
 
 -- A player's name in the style that they have, or nil if there is none of that id.
 local function named(player: any): string?
@@ -216,6 +218,13 @@ function Appearances.update(self: Appearances)
 	if #self.targets == 0 and next(self.dressed) == nil then
 		return
 	end
+	if read ~= nil and read ~= NameStyles.moment(Time.globalTime / 60) then
+		-- The list waits for its turn to be drawn (Panes), and its names would move in fits and starts.
+		read = nil
+		if Core.scene ~= nil and Core.scene.panes ~= nil then
+			Core.scene.panes:hurry(Vars.ui.listfrag.content, 0)
+		end
+	end
 	local now: { [any]: Look } = {}
 	for _, target in self.targets do
 		local entity: any = nil
@@ -277,7 +286,11 @@ function Appearances.named(_self: Appearances, player: any): (() -> string)?
 		return nil
 	end
 	return function(): string
-		return named(player) or player.name
+		local text = named(player)
+		if text ~= nil and namedOf[player].style.moves ~= nil then
+			read = namedOf[player].moment
+		end
+		return text or player.name
 	end
 end
 

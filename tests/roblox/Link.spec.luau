@@ -419,6 +419,7 @@ return {
 				{ straight = true, leaves = true, menu = { "join", "settings" }, paused = { "quit" } },
 				{ straight = true, leaves = false, menu = {}, paused = nil },
 				{ straight = false, leaves = true, menu = nil, paused = {} },
+				{ straight = false, leaves = false, robloxList = true },
 			} :: { any }
 		do
 			local world = host.new()

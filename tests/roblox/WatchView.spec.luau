@@ -344,6 +344,30 @@ tests["with fingers: a drag, a tap and two at once, and the next world"] = funct
 		one("InputEnded", wide / 2, high / 2)
 		assert.equal(Watching.isFree(), false)
 
+		-- A finger is over nothing until it is there, and the last one was somewhere else. So what counts is where this one came
+		-- down: after a button the world, and after the world something of the interface.
+		local menu = Core.scene:find("menu")
+		local function middle(element: any): (number, number)
+			local corner = element:localToStageCoordinates(Vec2.new(0, 0))
+			return corner.x + element:getWidth() / 2, corner.y + element:getHeight() / 2
+		end
+		local bx, by_ = middle(Core.scene:find("watchname"))
+		one("InputBegan", bx, by_)
+		one("InputEnded", bx, by_)
+		shown.frame(30)
+		one("InputBegan", wide / 2, high / 2)
+		for i = 1, 4 do
+			one("InputChanged", wide / 2, high / 2 + i * 20)
+		end
+		one("InputEnded", wide / 2, high / 2 + 80)
+		assert.equal(Watching.isFree(), true, "a drag after a button")
+		shown.frame(30)
+		local mx, my = middle(menu)
+		assert.equal(Core.scene:hasMouse(mx, my), true)
+		one("InputBegan", mx, my)
+		one("InputEnded", mx, my)
+		assert.equal(Watching.isFree(), true, "a press on the interface is none on the world")
+
 		-- The next world: they watch it as this one, once its server says so.
 		for _, all in by.world do
 			serving.fire(shown.player, all)

@@ -77,7 +77,60 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
   doesn't come in 30 seconds (upstream's `dataTimeout`), and doesn't count while it is set.
 - There is no limit of the server's own: Roblox says `Connected` after a few minutes of a device that never reports.
 
+## 7. Values with names, and Roblox's own list
+
+- `Server.setStats` writes `leaderstats` (`roblox/server/Stats.luau`), and the client reads them from there and from nowhere else (`roblox/client/PlayerStats.luau`),
+  so those that a place makes itself are shown too. The list looks at them as it is made anew, three times a second while it is open.
+- They stand under the name, at three quarters of its size, in one line and on a phone in two: beside it a phone's row has no room, which is 350 points wide with up to three buttons.
+- `robloxList`: Roblox opens its list whenever it is enabled, also one that the player had closed, and draws it over the minimap. So it is enabled with
+  the first Tab, by the hook `PlayerListFragment.instead`, and never disabled. After that Roblox takes the key itself, and HostInput leaves out what Roblox has
+  taken. On a phone it is enabled as the player enters a world. **None of this can be seen without Studio.**
+
+## 8. Roblox's setting Text Size
+
+- Roblox draws every text larger for players who chose so (`GuiService.PreferredTextSize`), also a TextLabel of the game's, and there is no way out but
+  `TextScaled`. Each of the game's letters is a label with a place of its own, so they would run into each other. `roblox/client/TextSize.luau` measures what
+  Roblox adds and gives it the size that comes out right. For players who chose nothing that is one comparison for a letter that moves.
+- The game doesn't take the setting for its own size: its layout goes by UI Scaling, which players have in the game's settings.
+
+## 9. Roblox's own menu
+
+- `roblox/client/OwnMenu.luau`: **Reset Character** (`ResetButtonCallback`) gives a new unit from the core, as V does, since there is no character to reset. With
+  **Reduce Motion** the view doesn't shake, whatever the game's own setting says.
+
+## 10. Voice
+
+- Option `voice`, `"everyone"` or `"team"` (`roblox/server/Voice.luau`). Roblox's own voice comes from characters, and there are none, so nobody heard anybody.
+- The server makes each player an `AudioDeviceInput`, wired to one `AudioDeviceOutput` in SoundService, and says by `SetUserIdAccessList` who may hear it: never the
+  player themselves. Teams are looked at once a second. No client has a part in it.
+- The two properties of `VoiceChatService` are the place's to set in Studio, since nothing says that a script may do so while the game runs. The server warns.
+- Seen by nobody yet: it needs two people with voice in a published place.
+
+## 11. A gamepad
+
+- `roblox/client/host/Gamepad.luau`: before, somebody on a console couldn't press Play. The right stick moves a pointer of the game's own, and the rest are the mouse's
+  buttons and the keys that upstream begins with, so `src/core` knows nothing of it. The list is in `docs/API.md` and in `Notices.gamepad`, which
+  each player sees once.
+- It is made at the first sign of a gamepad, and shown once a player uses one. Whoever moves a mouse has that back at once.
+- Keys that the player bound otherwise in the game's settings aren't followed: a button presses the key, and not what it is for.
+- A game for fingers (a phone or a tablet, also with a gamepad) takes none: it has no pointer.
+
+## What Roblox has besides, and what became of it
+
+| Feature | |
+| --- | --- |
+| Text Size, Reduce Motion, Reset Character, voice, gamepads | sections 8 to 11 |
+| Captures and sharing, Roblox's camera button, self view | Left on. The client turns off only what stands for a character or in the way: the backpack, health, emotes, and the list of players |
+| Language | The game begins in Roblox's (`Interface.luau`), and players can choose another |
+| The screen's insets, notches | `HostGraphics` keeps the interface inside them |
+| Background Transparency (`PreferredTransparency`) | Not followed. The game's own panels are part of upstream's look, and most are dark enough to read on |
+| Haptics | None. Upstream asks for none (`Input.vibrate` has no caller), so what should shake would be a choice of design |
+| Screen readers | Can't work: the game's buttons are drawn, and Roblox knows them only as letters and images |
+
 ## Left
 
+- On a television the interface may be small from a sofa. Players have UI Scaling. `GuiService.ViewportDisplaySize` could choose a larger one at first.
+- Texts typed on a console go through Roblox's own keyboard for a `TextBox`, which nobody has tried with the game's fields.
+- Buttons of the gamepad that players can choose themselves.
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of
   that.

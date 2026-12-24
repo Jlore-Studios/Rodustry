@@ -33,6 +33,7 @@
 --   scroll(n)                 the wheel, n turns away from the player, or toward them if n is below 0
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
 --   hold(name, n)             a key held for n ticks, or while a function runs
+--   pad(name, long, x, y)        a gamepad's button by its name in Enum.KeyCode, or a stick with x and y, for so many frames
 --   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
@@ -62,7 +63,11 @@
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
 --   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
 --                             is one, is called before each frame, as for a mouse that moves.
---                             With FPS=15 the client has that many frames a second meanwhile, in place of 60
+--                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
+--                             below
+--   pace(ms)                  from here on the game's frame has so many milliseconds of each of Roblox's (Pace), and without a
+--                             number runs whole, as it does until then
+--   include(path)             another script, as if it stood here
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
 --   photo(name)               a picture of now, next to the one of the end: end.png's is end-name.png
@@ -70,6 +75,11 @@
 --   chat(text)                opens the game's chat, types, and sends
 --   reads()                   the texts that are on the screen, a line each, from the top
 --   join()                    into the server's world, from the menu
+--
+-- FPS=real has each frame of Roblox's in measure() last as long as it would on a player's computer: the client's own time, and
+-- ROBLOX=8 ms for Roblox itself, up to the screen's next picture, of which there are 60 a second. SPEED=2 says that the computer is so
+-- many times as fast as this one. PACE=6 is what the game's frame may take of each, on that computer; without it, it runs whole. It
+-- prints how many frames there were, how much they differ, and how evenly what moves went (tools/frame/evenness.luau).
 --
 -- The first player is Ana. Others come with `local bo = friend("Bo")`, which waits for their client to load. Each is a
 -- client of its own, in a process of its own, that plays on by itself, a frame for each tick:
@@ -97,6 +107,7 @@ local Icon = require("../../src/core/gen/Icon") :: any
 local Images = require("./images")
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
+local evenness = require("../frame/evenness")
 local meter = require("../frame/meter")
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
@@ -167,6 +178,13 @@ end
 
 local player = players.setup()
 local world = player.world
+-- The client's own clock is the player's computer's too: it has work wait for another frame by it.
+local SPEED = tonumber(process.env.SPEED) or 1
+world.os = setmetatable({
+	clock = function(): number
+		return os.clock() / SPEED
+	end,
+}, { __index = os }) :: any
 world.services.Players.LocalPlayer.DisplayName = me
 world.services.Players.LocalPlayer.UserId = tonumber(ask("/hello", ""))
 
@@ -299,6 +317,7 @@ function service.CreateEditableImage(self: any, options: any): any
 		image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any, _how: any)
 			stamp(image, at, scale, turn, source)
 		end
+		meter.watch(image, options.Size)
 	end
 	return image
 end
@@ -428,7 +447,27 @@ end
 -- As Server.start's `straight`: the client goes into the world by itself.
 local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
 player.said = { straight = straight, leaves = false }
+-- What shows the world, and where the camera looks: what the player sees (evenness).
+local stage: any, eye: { number }? = nil, nil
+local Stage, CameraRig = world.load("roblox/client/Stage"), world.load("roblox/client/render/CameraRig")
+local makeStage, lookAt = Stage.new, CameraRig.look
+function Stage.new(...: any): any
+	stage = makeStage(...)
+	return stage
+end
+function CameraRig.look(self: any, x: number, y: number, height: number)
+	lookAt(self, x, y, height)
+	eye = { x, y }
+end
+
 local rendered = clients.entry(player)
+-- How long the game's frame may go on in one of Roblox's, in ms, or nil for all of it. Another checkout may have no Pace.
+local function pace(ms: number?)
+	local has, Pace = pcall(world.load, "roblox/client/Pace")
+	if has then
+		Pace.BUDGET = if ms == nil then math.huge else ms / 1000
+	end
+end
 local bytes, ticks = 0, 0
 local outgoing: { buffer } = {}
 local Plain = world.load("roblox/shared/Plain")
@@ -442,11 +481,17 @@ local answered: { any } = {}
 local answers: { [number]: any } = {}
 
 -- A frame that waits (Breaks) is several of Roblox's.
+-- With FPS=real, what each took on the player's computer, in seconds.
+local ROBLOX = (tonumber(process.env.ROBLOX) or 8) / 1000
+local lengths: { number }? = nil
 type Time = { took: number, ended: string }
 local times: { Time } = {}
 local function timed()
 	local took = math.round((os.clock() - began) * 1000)
 	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
+	if lengths ~= nil then
+		table.insert(lengths, (os.clock() - began) / SPEED)
+	end
 	meter.frame(os.clock() - began)
 	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
 	began = os.clock()
@@ -454,10 +499,29 @@ end
 function player.world.task.wait()
 	timed()
 end
+-- How many of the server's ticks go by from one frame to the next: 1, but in measure().
+local apart, behind = 1, 0
 local function step(seconds: number)
+	local first = if lengths ~= nil then #lengths else 0
 	began = os.clock()
 	rendered.fire(seconds)
 	timed()
+	if lengths ~= nil then
+		local took = 0
+		for i = first + 1, #lengths do
+			took += lengths[i] + ROBLOX
+		end
+		apart = math.max(1, math.ceil(took * 60 - 0.05))
+		local view = stage.view
+		local pace_, glides = stage.pace, stage.glides
+		evenness.frame(
+			seconds,
+			view.sprites,
+			Vars.player.unit,
+			eye,
+			if pace_ ~= nil and glides ~= nil then pace_.time - glides.shown else nil
+		)
+	end
 end
 
 local function longest(over: number?): string
@@ -477,8 +541,6 @@ local function longest(over: number?): string
 	return table.concat(most, " ")
 end
 
--- How many of the server's ticks go by from one frame to the next: 1, but in measure().
-local apart, behind = 1, 0
 local function play(count: number)
 	for _ = 1, count do
 		local sending = outgoing
@@ -588,6 +650,22 @@ local function scroll(turns: number)
 		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, math.sign(turns)), false)
 		play(1)
 	end
+end
+
+-- A gamepad's button, or its stick at x, y, for so many frames.
+local function pad(name: string, long: number?, x: number?, y: number?)
+	if x ~= nil then
+		uis.InputChanged:fire(players.event("Gamepad1", name, x, y), false)
+	else
+		uis.InputBegan:fire(players.event("Gamepad1", name), false)
+	end
+	play(long or 3)
+	if x ~= nil then
+		uis.InputChanged:fire(players.event("Gamepad1", name, 0, 0), false)
+	else
+		uis.InputEnded:fire(players.event("Gamepad1", name), false)
+	end
+	play(3)
 end
 
 local function keyDown(name: string)
@@ -1131,6 +1209,34 @@ local function part(object: any): any
 	return of
 end
 
+-- What a group shows (roblox/client/render/Groups): a part for each label on it, a little above the one before.
+local function group(object: any, surface: any): { any }
+	local frame, size, all = object.CFrame, object.Size, {}
+	for _, label in surface:GetChildren() do
+		if not label.Visible then
+			continue
+		end
+		local position, scale = label.Position, label.Size
+		local place = frame * roblox.CFrame.new((position.Y.Scale - 0.5) * size.X, 0, (0.5 - position.X.Scale) * size.Z)
+		local angle = math.rad(label.Rotation)
+		local along = frame.LookVector * math.cos(angle) + frame.RightVector * math.sin(angle)
+		local of: any = {
+			at = { place.X, place.Y + label.ZIndex / 10000, place.Z },
+			size = { scale.X.Scale * size.Z, scale.Y.Scale * size.X },
+			along = { along.X, along.Z },
+		}
+		if label.ImageTransparency == 1 then
+			of.color, of.clear = color(label.BackgroundColor3), label.BackgroundTransparency
+		else
+			of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
+			of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
+			of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
+		end
+		table.insert(all, of)
+	end
+	return all
+end
+
 -- Writes what is on the screen for picture.js, which draws it once all is played.
 local shots: { any } = {}
 function capture(name: string)
@@ -1157,7 +1263,15 @@ function capture(name: string)
 	for _, object in folder:GetDescendants() do
 		-- What isn't used now waits far below.
 		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-			table.insert(shown.parts, part(object))
+			local surface = object:FindFirstChildOfClass("SurfaceGui")
+			local label = if surface ~= nil then surface:FindFirstChildOfClass("ImageLabel") else nil
+			if label ~= nil and label.AnchorPoint.X == 0.5 then
+				for _, one in group(object, surface) do
+					table.insert(shown.parts, one)
+				end
+			else
+				table.insert(shown.parts, part(object))
+			end
 		end
 	end
 	table.insert(
@@ -1289,6 +1403,70 @@ local function friend(who: string, as: { phone: (boolean | string)?, menu: boole
 	})
 end
 
+-- Where the server has the units.
+local WHERE = [[
+local all = {}
+for _, unit in Groups.unit do
+	table.insert(all, `{unit.id}:{unit.x}:{unit.y}`)
+end
+return table.concat(all, " ")
+]]
+
+-- What a player's computer has of it, for so many ticks of the server.
+local function measureReal(name: string, count: number)
+	local budget = tonumber(process.env.PACE)
+	pace(budget)
+	-- It has to find its pace.
+	local took: { number } = {}
+	lengths = took
+	play(30)
+	table.clear(took)
+	local first = Core.graphics:getFrameId()
+	evenness.begin()
+	meter.measure(name, count, function()
+		for _ = 1, count // 10 do
+			play(10)
+			local places: { [string]: { number } } = {}
+			for id, x, y in string.gmatch(server(WHERE), "(%d+):([-%d.]+):([-%d.]+)") do
+				places[id] = { tonumber(x) :: number, tonumber(y) :: number }
+			end
+			evenness.truth(places)
+		end
+	end)
+	local games = Core.graphics:getFrameId() - first
+	lengths, apart = nil, 1
+	local sum, off = 0, 0
+	for _, seconds in took do
+		sum += seconds
+	end
+	for i = 2, #took do
+		off += math.abs(took[i] - took[i - 1])
+	end
+	table.sort(took)
+	local function within(share: number): number
+		return took[math.ceil(#took * share)] * 1000
+	end
+	print(
+		string.format(
+			"  on the player's computer: %.1f frames a second, %.1f of the game's",
+			#took / count * 60,
+			games / count * 60
+		)
+	)
+	print(
+		string.format(
+			"  script: %.1f ms a frame, 90 in 100 within %.1f, 95 within %.1f, 99 within %.1f, the longest %.1f; %.1f from one to the next",
+			sum / #took * 1000,
+			within(0.9),
+			within(0.95),
+			within(0.99),
+			within(1),
+			off / math.max(1, #took - 1) * 1000
+		)
+	)
+	evenness.finish(Vars.renderer.camerascale)
+end
+
 local quitting = false
 -- kept is what a script leaves for the next one, which has its own globals.
 local environment: any = {
@@ -1315,6 +1493,7 @@ local environment: any = {
 	hold = hold,
 	keyDown = keyDown,
 	keyUp = keyUp,
+	pad = pad,
 	tap = tap,
 	swipe = swipe,
 	finger = finger,
@@ -1337,7 +1516,13 @@ local environment: any = {
 	parts = parts,
 	longest = longest,
 	stretches = stretches,
+	pace = pace,
 	measure = function(name: string, count: number, each: (() -> ())?)
+		if process.env.FPS == "real" then
+			-- Six seconds of a game say how often a frame is long.
+			measureReal(name, count * 3)
+			return
+		end
 		apart = math.max(1, math.round(60 / (tonumber(process.env.FPS) or 60)))
 		meter.measure(name, count // apart, function(frames: number)
 			if each == nil then
@@ -1367,6 +1552,9 @@ local environment: any = {
 		quitting = true
 	end,
 }
+function environment.include(path: string)
+	luau.load(fs.readFile(path), { debugName = path, environment = environment })()
+end
 local function run(path: string): (boolean, any)
 	return xpcall(function()
 		luau.load(fs.readFile(path), { debugName = path, environment = environment })()

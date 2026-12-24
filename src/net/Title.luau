@@ -10,14 +10,15 @@ Title.MOST = 16
 -- Its color, of which no team's names are: Color.lightGray.
 local COLOR = "bfbfbf"
 
--- What is wrong with a value as a title, or nil.
-function Title.wrong(value: any): string?
+-- What is wrong with a value as a title, or as another short text that `what` names, or nil.
+function Title.wrong(value: any, what: string?): string?
+	local name = what or "title"
 	local length = if type(value) == "string" then utf8.len(value) else nil
 	if length == nil or length < 1 or length > Title.MOST then
-		return `title is a text of 1 to {Title.MOST} letters`
+		return `{name} is a text of 1 to {Title.MOST} letters`
 	end
 	if string.match(value, "^%s") ~= nil or string.match(value, "%s$") ~= nil then
-		return "title has a space before it or behind it"
+		return `{name} has a space before it or behind it`
 	end
 	for _, code in utf8.codes(value) do
 		-- Line breaks and their like, those that turn the direction of the text around or can't be seen, and the game's icons, of which
@@ -32,7 +33,7 @@ function Title.wrong(value: any): string?
 			or code == 0xfeff
 			or code >= 0xe0000
 		then
-			return string.format("title has a letter that it can't have: U+%04X", code)
+			return string.format("%s has a letter that it can't have: U+%04X", name, code)
 		end
 	end
 	return nil

@@ -20,14 +20,17 @@ local LOOP = 18
 -- How long a way stands before it is timed, and is timed, in seconds. And how long the scene is empty after it.
 local SETTLE, SECONDS, AFTER = 1.5, 3, 0.4
 local EVERY = 4
+-- By how much the empty scenes of a run may differ, in ms, before its text says so.
+local DRIFT = 1
 
 export type Way = {
 	name: string,
 	-- Makes the scene. May yield. The second function takes away what isn't in the folder.
-	make: (folder: Folder) -> (((frame: number) -> ())?, (() -> ())?),
+	-- A step that returns true did what isn't to be timed.
+	make: (folder: Folder) -> (((frame: number) -> ...any)?, (() -> ())?),
 }
 
-export type Options = { loop: number?, seconds: number?, settle: number? }
+export type Options = { loop: number?, seconds: number?, settle: number?, look: (() -> ())? }
 
 export type Row = {
 	way: string,
@@ -84,18 +87,23 @@ end
 
 type Sums = { cpu: number, gpu: number, draws: number, guiDraws: number, step: number }
 
-local function time(step: ((frame: number) -> ())?, loop: number, seconds: number): ({ number }, Sums, string?)
+local function time(step: ((frame: number) -> ...any)?, loop: number, seconds: number): ({ number }, Sums, string?)
 	local frames: { number } = {}
 	local sums: Sums = { cpu = 0, gpu = 0, draws = 0, guiDraws = 0, step = 0 }
 	local last: number? = nil
 	local count, failed = 0, nil :: string?
+	-- How many frames from now on aren't timed.
+	local skip = 0
 	local began = os.clock()
 	local connection = RunService.PreRender:Connect(function()
 		local start = os.clock()
-		if last ~= nil then
+		if last ~= nil and skip > 0 then
+			skip -= 1
+		elseif last ~= nil then
 			table.insert(frames, (start - last) * 1000)
-			sums.cpu += stat("RenderCPUFrameTime")
-			sums.gpu += stat("RenderGPUFrameTime")
+			-- Roblox has these in seconds.
+			sums.cpu += stat("RenderCPUFrameTime") * 1000
+			sums.gpu += stat("RenderGPUFrameTime") * 1000
 			sums.draws += stat("SceneDrawcallCount")
 			sums.guiDraws += stat("UI3DDrawcallCount")
 		end
@@ -103,6 +111,9 @@ local function time(step: ((frame: number) -> ())?, loop: number, seconds: numbe
 		count += 1
 		if step ~= nil and failed == nil then
 			local ok, why: any = pcall(step :: any, count)
+			if ok and why == true then
+				skip = 2
+			end
 			if not ok then
 				failed = tostring(why)
 			end
@@ -120,7 +131,13 @@ local function time(step: ((frame: number) -> ())?, loop: number, seconds: numbe
 	return frames, sums, failed
 end
 
-local function rowOf(name: string, step: ((frame: number) -> ())?, loop: number, seconds: number, folder: Folder): Row
+local function rowOf(
+	name: string,
+	step: ((frame: number) -> ...any)?,
+	loop: number,
+	seconds: number,
+	folder: Folder
+): Row
 	local parts = 0
 	for _, object in folder:GetDescendants() do
 		if object:IsA("BasePart") then
@@ -184,6 +201,9 @@ function Meter.run(name: string, ways: { Way }, options: Options?): { rows: { Ro
 	Meter.stage()
 	local given: Options = options or {}
 	local loop, seconds, settle = given.loop or LOOP, given.seconds or SECONDS, given.settle or SETTLE
+	if given.look ~= nil then
+		given.look()
+	end
 	local rows: { Row } = {}
 	-- Where the empty ones are among the rows.
 	local empties: { number } = {}
@@ -233,6 +253,17 @@ function Meter.run(name: string, ways: { Way }, options: Options?): { rows: { Ro
 		row.more = row.frame - (rows[before].frame * (1 - share) + rows[after].frame * share)
 	end
 	local text = Meter.text(name, rows)
+	local least, most = math.huge, 0
+	for _, at in empties do
+		least, most = math.min(least, rows[at].frame), math.max(most, rows[at].frame)
+	end
+	if most - least > DRIFT then
+		text ..= string.format(
+			"\n\nThe empty scene took from %.1f to %.1f ms: something else kept the computer busy, so the rows are no better than that. Run it again.",
+			least,
+			most
+		)
+	end
 	print(text)
 	return { rows = rows, text = text }
 end

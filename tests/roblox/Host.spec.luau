@@ -34,6 +34,8 @@ type Player = players.Player
 
 local function started(player: Player): any
 	local world = player.world
+	-- Whole frames, whatever the machine's speed: Pace.spec has those in slices.
+	world.load("roblox/client/Pace").BUDGET = math.huge
 	local files = world.load("roblox/client/host/HostFiles").new(nil, world.load("roblox/client/Files").new().resource)
 	return world.load("roblox/client/host/HostApplication").new(player.parent, player.assets, files)
 end
@@ -155,6 +157,151 @@ local tests = {
 			player.uis.InputBegan:fire(event("MouseButton3"), false)
 			app:frame(1 / 60)
 			said({ "touchDown 62 60 0 mouseRight", "touchDown 62 60 0 mouseMiddle" })
+		end)
+	end,
+
+	["a gamepad's right stick moves a pointer, its left one steers, and its buttons are the mouse's and the keys"] = function()
+		local player = setup()
+		-- A console.
+		player.uis.PreferredInput = roblox.Enum.PreferredInput.Gamepad
+		player.uis.MouseEnabled, player.uis.KeyboardEnabled = false, false
+		local guis = player.world.services.GuiService
+		run(player, function(app, _, said)
+			local uis = player.uis
+			local function press(name: string)
+				uis.InputBegan:fire(event("Gamepad1", name), false)
+			end
+			local function leave(name: string)
+				uis.InputEnded:fire(event("Gamepad1", name), false)
+			end
+			local function stick(name: string, x: number, y: number)
+				uis.InputChanged:fire(event("Gamepad1", name, x, y), false)
+			end
+			local function pointer(): any
+				return player.parent:FindFirstChild("RodustryPointer")
+			end
+			local playing = Vars.state
+			local menu = false
+			Vars.state = {
+				isMenu = function(): boolean
+					return menu
+				end,
+			}
+			-- One that only lies there does nothing.
+			assert.equal({ pointer() }, {})
+			stick("Thumbstick2", 0.1, -0.1)
+			app:frame(1 / 60)
+			said({})
+			assert.equal({ pointer().Enabled, guis.GuiNavigationEnabled }, { false, false })
+
+			-- From the middle of the screen, in whole pixels, faster the further it leans.
+			stick("Thumbstick2", 1, 0)
+			app:frame(0)
+			said({ "mouseMoved 100 50" })
+			app:frame(0.1)
+			said({ "mouseMoved 113 50" })
+			stick("Thumbstick2", 0, 0.6)
+			app:frame(0.1)
+			said({ "mouseMoved 113 53" })
+			stick("Thumbstick2", 0, 0)
+			app:frame(0.1)
+			said({})
+			assert.equal(pointer().Enabled, true)
+			assert.equal(uis.MouseIconEnabled, false)
+			local at = pointer():FindFirstChildOfClass("Frame").Position
+			assert.equal({ at.X.Offset, at.Y.Offset }, { 113, 47 })
+
+			-- Two buttons that are the same to the game are down until both are up, and a move is a drag.
+			press("ButtonA")
+			press("ButtonR2")
+			app:frame(0)
+			said({ "touchDown 113 53 0 mouseLeft" })
+			stick("Thumbstick2", -1, 0)
+			leave("ButtonA")
+			app:frame(0.1)
+			said({ "touchDragged 100 53 0" })
+			stick("Thumbstick2", 0, 0)
+			leave("ButtonR2")
+			app:frame(0.1)
+			said({ "touchUp 100 53 0 mouseLeft" })
+
+			stick("Thumbstick1", 0.7, 0.7)
+			app:frame(0.1)
+			said({ "keyDown d", "keyDown w" })
+			stick("Thumbstick1", 1, 0.1)
+			app:frame(0.1)
+			said({ "keyUp w" })
+			-- In a menu it moves the pointer.
+			menu = true
+			app:frame(0)
+			said({ "keyUp d" })
+			app:frame(0.1)
+			said({ "mouseMoved 113 55" })
+			stick("Thumbstick1", 0, 0)
+
+			-- B goes back there, and elsewhere it is the mouse's right button.
+			press("ButtonB")
+			menu = false
+			leave("ButtonB")
+			press("ButtonB")
+			app:frame(0)
+			said({ "keyDown escape", "keyUp escape", "touchDown 113 55 0 mouseRight" })
+			leave("ButtonB")
+			app:frame(0)
+			said({ "touchUp 113 55 0 mouseRight" })
+
+			-- A bumper that is held goes on.
+			press("ButtonR1")
+			app:frame(0.1)
+			said({ "scrolled 0 -1" })
+			app:frame(0.2)
+			said({})
+			app:frame(0.15)
+			said({ "scrolled 0 -1" })
+			leave("ButtonR1")
+			press("ButtonL1")
+			leave("ButtonL1")
+			app:frame(1)
+			said({ "scrolled 0 1" })
+
+			-- Roblox's menu lets go of all of it, and has the gamepad while it is open.
+			press("DPadDown")
+			press("ButtonA")
+			stick("Thumbstick1", -1, 0)
+			app:frame(0.1)
+			said({ "keyDown space", "touchDown 113 55 0 mouseLeft", "keyDown a" })
+			guis.MenuOpened:fire()
+			guis.MenuIsOpen = true
+			press("ButtonB")
+			stick("Thumbstick2", 1, 0)
+			app:frame(0.1)
+			said({ "keyUp a", "keyUp space", "touchUp 113 55 0 mouseLeft" })
+			leave("ButtonA")
+			leave("DPadDown")
+			guis.MenuIsOpen = false
+			app:frame(0.1)
+			said({})
+
+			-- Who takes a mouse has that one's.
+			player.mouse = Vector2.new(60, 40)
+			uis.InputChanged:fire(event("MouseMovement"), false)
+			app:frame(0)
+			said({ "mouseMoved 60 60" })
+			assert.equal({ pointer().Enabled, uis.MouseIconEnabled }, { false, true })
+			Vars.state = playing
+		end)
+	end,
+
+	["a gamepad does nothing in a game for fingers"] = function()
+		local player = setup()
+		player.uis.PreferredInput = roblox.Enum.PreferredInput.Touch
+		run(player, function(app, _, said)
+			player.uis.InputBegan:fire(event("Gamepad1", "ButtonA"), false)
+			player.uis.InputChanged:fire(event("Gamepad1", "Thumbstick2", 1, 0), false)
+			player.uis.InputEnded:fire(event("Gamepad1", "ButtonA"), false)
+			app:frame(1)
+			said({})
+			assert.equal(player.parent:FindFirstChild("RodustryPointer"), nil)
 		end)
 	end,
 

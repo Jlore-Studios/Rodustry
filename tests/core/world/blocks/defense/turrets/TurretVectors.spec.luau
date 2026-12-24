@@ -368,7 +368,7 @@ tests["Logic and a player can take a turret over"] = function()
 		block.warmupMaintainTime = 5
 		block:init()
 		local b = ready(block, 1106)
-		local unit = b.unitField
+		local unit = b:ownUnit()
 		foe(UnitTypes.dagger, true, false)
 		run(b, 220, { Items.copper }, function(i)
 			if i == 0 then

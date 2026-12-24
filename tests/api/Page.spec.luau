@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- docs/API.md, all before "Places": who builds a host on the API alone reads that. So what is there it names, what it names is
+-- docs/API.md, from "The API by itself" on: who builds a host on the API alone reads that. So what is there it names, what it names is
 -- there, and each of its scripts runs as it stands and does what the page says.
 
 local assert = require("../assert")
@@ -14,8 +14,8 @@ local luau = require("@lune/luau")
 local Core = require("../../src/core/arc/Core") :: any
 local Vars = require("../../src/core/Vars") :: any
 
-local page = fs.readFile("docs/API.md")
-page = string.sub(page, 1, string.find(page, "\n## Places\n", 1, true))
+local whole = fs.readFile("docs/API.md")
+local page = string.sub(whole, string.find(whole, "\n## The API by itself\n", 1, true) :: number)
 
 -- What stands under a heading, up to the next one.
 local function under(heading: string): string
@@ -57,6 +57,38 @@ local function rows(of: string): { string }
 		for name in string.gmatch(first, "`(%w+)[^`]*`") do
 			out[name] = true
 		end
+	end
+	return sorted(out)
+end
+
+-- What a list says of each `name` that it begins with, up to its next one. Two that are told of together may have a sentence each.
+local function bullets(of: string): { [string]: string }
+	local items: { string } = {}
+	for _, line in string.split(of, "\n") do
+		if string.sub(line, 1, 3) == "- `" then
+			table.insert(items, line)
+		elseif string.sub(line, 1, 2) == "  " and #items > 0 then
+			items[#items] ..= " " .. line
+		end
+	end
+	local out: { [string]: string } = {}
+	for _, item in items do
+		for name in string.gmatch(string.match(item, "^[^:]+") :: string, "`(%w+)`") do
+			out[name] = item
+		end
+		for name in string.gmatch(item, "%. `(%w+)`: ") do
+			out[name] = item
+		end
+	end
+	return out
+end
+
+-- The keys of a table in a file's source, `local NAME = { key = true, ... }`.
+local function keysIn(path: string, name: string): { string }
+	local list = string.match(fs.readFile(path), `\nlocal {name}[^\n]-= (%b\{\})`) :: string
+	local out: { [string]: any } = {}
+	for key in string.gmatch(list, "(%w+) = ") do
+		out[key] = true
 	end
 	return sorted(out)
 end
@@ -125,6 +157,83 @@ return keep({ Core, Vars }, {
 		end
 		assert.equal(rows(under("## A world")), sorted(methods))
 	end),
+
+	["each event is on the page with what it has, where it says that it comes, and none besides"] = function()
+		for heading, path in
+			{
+				["## A world"] = "src/api/World.luau",
+				["## Rounds: Hex PvP and Tower Defense"] = "src/api/Rounds.luau",
+				["## The campaign"] = "src/api/Campaign.luau",
+			}
+		do
+			-- A mode's and a campaign's come after what else they have, and after which of any world's don't come.
+			local section, never = under(heading), nil :: string?
+			if heading ~= "## A world" then
+				never, section = string.match(section, "events, besides? those of any world %(but (.-)%)(.+)$")
+				assert.truthy(never ~= nil, heading)
+				local names = {}
+				for name in string.gmatch(never :: string, "`(%w+)`") do
+					table.insert(names, name)
+				end
+				assert.equal(names, { "teamOut", "roundOver" })
+			end
+			local said = bullets(section)
+			local union = string.match(fs.readFile(path), "\nexport type Event =\n(.-)\n\n") :: string
+			local count = 0
+			for one in string.gmatch(union, "%b{}") do
+				local kind = string.match(one, 'type: "(%w+)"') :: string
+				count += 1
+				assert.truthy(said[kind] ~= nil, kind)
+				for field in string.gmatch(string.gsub(one, "type: ", ""), "(%w+): ") do
+					local there = field == "tick"
+						or string.find(said[kind], `%f[%w]{field}%f[%W]`) ~= nil
+						-- "the same"
+						or (string.match(kind, "^sector") ~= nil or kind == "saveBroken")
+							and string.find(said.sectorStarted, `\`{field}\``, 1, true) ~= nil
+					assert.truthy(there, `{kind}: {field}`)
+				end
+			end
+			assert.truthy(count >= 7, heading)
+			local known: { [string]: any } = {}
+			for kind in string.gmatch(union, 'type: "(%w+)"') do
+				known[kind] = true
+			end
+			assert.equal(sorted(said), sorted(known), heading)
+		end
+	end,
+
+	["each option is on the page, and none besides"] = function()
+		local options = under("## Options")
+		local said: { [string]: any } = {}
+		for name in bullets(options) do
+			said[name] = true
+		end
+		for name in bullets(under("## Rounds: Hex PvP and Tower Defense")) do
+			if table.find({ "config", "maps", "round" }, name) ~= nil then
+				said[name] = true
+			end
+		end
+		assert.equal(sorted(said), keysIn("src/api/World.luau", "OPTIONS"))
+		local map: { [string]: any } = {}
+		for names in string.gmatch(options, "\n  %- ([^:]+):") do
+			for name in string.gmatch(names, "`(%w+)`") do
+				map[name] = true
+			end
+		end
+		assert.equal(sorted(map), keysIn("src/api/World.luau", "MAP"))
+		local join: { [string]: any } = {}
+		for list in string.gmatch(page, "world:join%((%b{})") do
+			for name in string.gmatch(list, "(%w+)%??[ ,}=]") do
+				join[name] = true
+			end
+		end
+		join["true"] = nil
+		for _, name in keysIn("src/api/World.luau", "JOIN") do
+			assert.truthy(join[name], name)
+			join[name] = nil
+		end
+		assert.equal(sorted(join), {})
+	end,
 
 	["each intent of the page is one, and has the fields that it says and no others"] = closing(function()
 		local world = Rodustry.createWorld({ mode = "towerDefense", seed = 1 })
@@ -204,6 +313,31 @@ return keep({ Core, Vars }, {
 		end
 		assert.equal(fields, sorted(taken))
 	end),
+
+	["each link goes to a heading of the page, and none says where on it that is"] = function()
+		local slugs: { [string]: any } = {}
+		local code = false
+		for _, line in string.split(whole, "\n") do
+			code = code ~= (string.match(line, "^%s*```") ~= nil)
+			local heading = if code then nil else string.match(line, "^#+ (.+)$")
+			if heading ~= nil then
+				-- As GitHub makes them.
+				local slug = string.gsub(string.gsub(string.lower(heading), "[^%w%- ]", ""), " ", "-")
+				assert.equal(slugs[slug], nil, slug)
+				slugs[slug] = true
+			end
+		end
+		local count = 0
+		for text, slug in string.gmatch(whole, "%[([^%]\n]+)%]%(#([^)]+)%)") do
+			count += 1
+			assert.truthy(slugs[slug], `{text}: {slug}`)
+		end
+		assert.truthy(count >= 60, `{count}`)
+		-- Sections move.
+		for _, way in { "above", "below" } do
+			assert.equal(string.match(whole, `[%w%-]", {way}`), nil)
+		end
+	end,
 
 	["the first script makes a world and closes it"] = closing(function()
 		local said = {}

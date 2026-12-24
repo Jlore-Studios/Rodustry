@@ -67,6 +67,8 @@ function HostGraphics.new(assets: Assets.Assets): HostGraphics
 			frames = 0,
 			fps = 0,
 			counted = 0,
+			-- Whether the screen's own frames are counted (shown).
+			screens = false,
 		} :: any,
 		HostGraphics
 	)
@@ -74,10 +76,7 @@ function HostGraphics.new(assets: Assets.Assets): HostGraphics
 	return self
 end
 
--- A frame begins, so many seconds after the last. Whether the window has another size, or other parts are covered (a
--- phone that was turned over has its notch at the other side).
-function HostGraphics.tick(self: HostGraphics, seconds: number): boolean
-	self.deltaTime = seconds
+local function count(self: any, seconds: number)
 	self.counted += seconds
 	if self.counted >= 1 then
 		self.fps = self.frames
@@ -85,8 +84,24 @@ function HostGraphics.tick(self: HostGraphics, seconds: number): boolean
 		self.counted = 0
 	end
 	self.frames += 1
+end
+
+-- A frame begins, so many seconds after the last. Whether the window has another size, or other parts are covered (a
+-- phone that was turned over has its notch at the other side).
+function HostGraphics.tick(self: HostGraphics, seconds: number): boolean
+	self.deltaTime = seconds
+	if not self.screens then
+		count(self, seconds)
+	end
 	self.frameId += 1
 	return measure(self)
+end
+
+-- A frame of the screen's, so many seconds after the last. The game's can take several (Pace), and what a player means by frames a
+-- second is these. A host that never says has a frame of the game's for each.
+function HostGraphics.shown(self: HostGraphics, seconds: number)
+	self.screens = true
+	count(self, seconds)
 end
 
 function HostGraphics.getWidth(self: HostGraphics): number

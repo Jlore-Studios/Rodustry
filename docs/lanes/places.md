@@ -73,6 +73,24 @@ most of that, and this one adds to it.
    - The specs take a table by its head (`Option`, `Function`, `Field`), for a section can have several. The fields of who watches are held to the
      code too, in both halves of the page, and the functions by messages.
    - `watch` and `tell` had the checks of `letOut` and `say` already. `Builder.spec` holds them now.
+9. `lane/places-09-events`: the page once more by hand, with the events of lane social in it.
+   - It said that only `wave`, `joined`, `left` and `chat` come in Hex PvP and Tower Defense besides the modes' own. `blocksBuilt`, `unitBuilt` and
+     `watches` do too. The names taken in a PlayerGui were two of six.
+   - `Page.spec` and `Places.spec` hold every event to the code, with its fields, and the options of `createWorld` and `join`, a campaign's server
+     and the questions of the messages. `Builder.spec` builds in three modes, by functions and by messages.
+10. `lane/places-10-train`: slice 9 joined into train m, whose page counted twelve functions of thirteen.
+11. `lane/places-11-scripts`: the page's scripts as an owner would run them, found by somebody who had only the page.
+   - The whole script kept every server's world under one key: with two servers each wrote over the other's. It goes by the server's own id now, which only
+     reserved and private servers have, and the page has the lobby's script that reserves one.
+   - A save that couldn't be played was written over by the next world five minutes later, without a word. It is put aside, with a warning.
+   - It stopped keeping the world if there was none for a moment. The golden name came from an attribute that nothing set; it is a game pass's.
+   - A campaign's server belonged to nobody, and all of them to the same key, wherever the server isn't a private one.
+   - `Places.spec` runs all three.
+12. `lane/places-12-reading`: the page for somebody who has never seen the port. The first commit only moves whole sections (the places first) and makes every
+   "above" and "below" a link; `Page.spec` checks that each link has its heading. The next ones say things once, explain the port's words at the top, and give
+   a first script of three lines, which `Places.spec` runs. Two readers who had only the page went over it, before and after.
+   - Cut on purpose: what a campaign's player sees in the first minute, and half the numbers of what a campaign weighs (`tools/weight` has them).
+   - The part of the API by itself was only put in order. Whoever builds a place doesn't need it.
 
 ## Decisions
 
@@ -114,6 +132,8 @@ most of that, and this one adds to it.
 - Bytes that are no schematic, ones that inflate to megabytes, too many changes, ids that would be paths.
 - By the page, for each mode, both ways: rounds one after the other, `left`, `nextRound` with and without a save, `letOut`, `say`, looks, who only watches, `stop`.
   A save of a game that is already over shows its end for 12 seconds, and then the next round comes.
+- The page's project, with a script and by messages, built by Rojo with nothing but this repository beside it. The numbers of the page (how often,
+  how many, how long) against the server's constants.
 - In a content pack: a color of any letters is some color, and a block without a `type` is a plain one, as in upstream (`Color.valueOf`). A wrong
   type of a value, an unknown item or class, JSON that isn't, and a sprite with `left` were refused with the pack and the part already.
 
