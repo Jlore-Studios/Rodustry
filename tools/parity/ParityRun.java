@@ -28,7 +28,7 @@ import arc.math.geom.*;
 import arc.mock.*;
 import arc.struct.*;
 import arc.util.*;
-import arc.util.io.FastDeflaterOutputStream;
+import arc.util.io.*;
 import arc.util.pooling.*;
 import arc.util.serialization.*;
 import mindustry.*;
@@ -56,6 +56,7 @@ import org.junit.jupiter.api.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutput;
 import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
@@ -1591,6 +1592,10 @@ public class ParityRun{
                 record.put(path, senses((Senseable)target));
                 continue;
             }
+            if(path.equals("saved")){
+                record.put(path, saved(target));
+                continue;
+            }
             Object value = target;
             for(String part : path.split("\\.")){
                 if(value == null) break;
@@ -1604,6 +1609,44 @@ public class ParityRun{
             }
             record.put(path, value);
         }
+    }
+
+    /** What a building or a unit writes to a save: its floats as they are, and the bytes of all that is between them in hexadecimal. */
+    static List<Object> saved(Object target){
+        List<Object> out = new ArrayList<>();
+        StringBuilder bytes = new StringBuilder();
+        Writes writes = new Writes(new DataOutput(){
+            void number(Object value){
+                if(bytes.length() > 0) out.add(bytes.toString());
+                bytes.setLength(0);
+                out.add(value);
+            }
+            void bits(long value, int count){
+                for(int i = count - 1; i >= 0; i--) bytes.append(String.format("%02x", (value >>> (i * 8)) & 0xff));
+            }
+            @Override public void write(int b){ bits(b, 1); }
+            @Override public void write(byte[] b){ write(b, 0, b.length); }
+            @Override public void write(byte[] b, int off, int len){ for(int i = 0; i < len; i++) bits(b[off + i], 1); }
+            @Override public void writeBoolean(boolean v){ bits(v ? 1 : 0, 1); }
+            @Override public void writeByte(int v){ bits(v, 1); }
+            @Override public void writeShort(int v){ bits(v, 2); }
+            @Override public void writeChar(int v){ bits(v, 2); }
+            @Override public void writeInt(int v){ bits(v, 4); }
+            @Override public void writeLong(long v){ bits(v, 8); }
+            @Override public void writeFloat(float v){ number(v); }
+            @Override public void writeDouble(double v){ number(v); }
+            @Override public void writeBytes(String s){ throw new UnsupportedOperationException(); }
+            @Override public void writeChars(String s){ throw new UnsupportedOperationException(); }
+            @Override public void writeUTF(String s){
+                byte[] text = s.getBytes(StandardCharsets.UTF_8);
+                bits(text.length, 2);
+                write(text);
+            }
+        });
+        if(target instanceof Building build) build.writeAll(writes);
+        else ((Unit)target).write(writes);
+        if(bytes.length() > 0) out.add(bytes.toString());
+        return out;
     }
 
     /** All that a processor's sensor reads of it, by name, but for its id. What it can't sense, or none of, is left out. */

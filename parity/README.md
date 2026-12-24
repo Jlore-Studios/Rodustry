@@ -142,6 +142,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `probe`: what the records add, by block name, unit type name, or `bullet`, `fire`, `puddle`. Each is a path of
   upstream's fields, private ones too, and of methods without parameters: `progress`, `warmup()`,
   `power.graph.getSatisfaction()`. `senses` is all that a processor's `sensor` can read of the building.
+  `saved` is what a building or a unit writes to a save: its floats, and in hexadecimal the bytes between them.
 - `seed` (optional, 1): `Mathf.rand`'s.
 - `tolerances` (optional): overrides of `tolerances.json`.
 
@@ -184,7 +185,7 @@ What nobody thought of, `tools/parity/fuzz.luau` finds: it makes scenarios up. E
 next to what they need, half of it or none, turned and set at random. As they work, some are switched off, hit, burnt,
 turned, set again, replaced, taken away or go over to another team, builders build among them, a player carries them off
 and takes things from them, and the game may be saved and loaded in the middle. It then compares every plain field of
-every building. The same theme and seed always make the same world.
+every building, and what each building and each unit writes to a save. The same theme and seed always make the same world.
 
 ```sh
 lune run tools/parity/fuzz all 1 2                                  # two worlds of each theme, into build/fuzz

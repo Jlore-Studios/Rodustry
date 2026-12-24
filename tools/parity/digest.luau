@@ -231,10 +231,78 @@ local function senses(target: any): { [string]: any }
 	return out
 end
 
+-- What a building or a unit writes to a save: its floats as they are, and the bytes of all that is between them in hexadecimal.
+local function saved(target: any): { any }
+	local out: { any }, bytes: { string } = {}, {}
+	local function flush()
+		if #bytes > 0 then
+			table.insert(out, table.concat(bytes))
+			table.clear(bytes)
+		end
+	end
+	local function bits(value: number, count: number)
+		for i = count - 1, 0, -1 do
+			table.insert(bytes, string.format("%02x", bit32.extract(bit32.band(value, 0xFFFFFFFF), i * 8, 8)))
+		end
+	end
+	local output = {}
+	function output.write(_: any, b: number | buffer, offset: number?, length: number?)
+		if type(b) == "number" then
+			bits(b, 1)
+			return
+		end
+		local from = offset or 0
+		for i = from, from + (length or buffer.len(b)) - 1 do
+			bits(buffer.readu8(b, i), 1)
+		end
+	end
+	function output.writeByte(_: any, v: number)
+		bits(v, 1)
+	end
+	function output.writeBoolean(_: any, v: boolean)
+		bits(if v then 1 else 0, 1)
+	end
+	function output.writeShort(_: any, v: number)
+		bits(v, 2)
+	end
+	function output.writeChar(_: any, v: number)
+		bits(v, 2)
+	end
+	function output.writeInt(_: any, v: number)
+		bits(v, 4)
+	end
+	function output.writeLong(_: any, hi: number, lo: number)
+		bits(hi, 4)
+		bits(lo, 4)
+	end
+	function output.writeFloat(_: any, v: number)
+		flush()
+		table.insert(out, plain(v))
+	end
+	output.writeDouble = output.writeFloat
+	function output.writeUTF(_: any, text: string)
+		bits(#text, 2)
+		for i = 1, #text do
+			bits(string.byte(text, i), 1)
+		end
+	end
+	local writes = require("../../src/core/arc/util/io/Writes").new(output)
+	if target.writeAll ~= nil then
+		target:writeAll(writes)
+	else
+		target:write(writes)
+	end
+	flush()
+	return out
+end
+
 local function probe(record: { [string]: any }, probes: Probes, key: string, target: any)
 	for _, path in probes[key] or {} do
 		if path == "senses" then
 			record[path] = senses(target)
+			continue
+		elseif path == "saved" then
+			record[path] = saved(target)
 			continue
 		end
 		local value = target

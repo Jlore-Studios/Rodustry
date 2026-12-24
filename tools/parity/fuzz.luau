@@ -14,7 +14,8 @@
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check       # the port again
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check awake # the port with no building at rest
 --
--- What a scenario probes is every plain field of each block's building, by parity/fields.json.
+-- What a scenario probes is every plain field of each block's building, by parity/fields.json, and what each building and
+-- each unit writes to a save.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local json = require("../json")
@@ -1439,6 +1440,7 @@ local function make(themeName: string, seed: number, times: number): Object
 						x = record.x,
 						y = record.y,
 						config = { pos = { other.x, other.y } },
+						ifThere = true,
 					})
 				end
 			end
@@ -1826,11 +1828,17 @@ local function make(themeName: string, seed: number, times: number): Object
 						table.insert(probe[record.block], "config()")
 					end
 				end
+				if string.find(record.block, "processor") == nil then
+					table.insert(probe[record.block], "saved")
+				end
 				if #probe[record.block] == 0 then
 					probe[record.block] = nil
 				end
 			end
 		end
+	end
+	for _, name in names("unit") do
+		probe[name] = { "saved" }
 	end
 	scenario.probe = probe
 	return scenario
