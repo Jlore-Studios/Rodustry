@@ -149,13 +149,13 @@ local function approaches(idle: Idle.Idle, from: number, to: number, speed: numb
 	return from
 end
 
--- Whether a turret that has turned all the way after its target does so in each of those passes: then how it is turned in the last ones goes by
--- nothing but where the target is in them. That holds if its aim turns by less than `most` radians from one pass to the next.
+-- Whether a turret that has turned all the way after its target does so in each of those passes: then how it is turned in the last ones
+-- goes by nothing but where the target is in them. That holds if its aim turns by less than `most` radians from one pass to the next.
 --
--- It aims at P + D * (t + wait), where P is where the target is, D its speed, and t how long the bullet, whose speed is v, takes to get
--- there: |P + D * (t + wait) - S| = v * t. With q = P + D * wait - S and |D| <= v / 2, t lies between |q| / 1.5v and 2|q| / v. If P and D
--- change by dP and dD, then by the derivative of that equation the point moves by 2 * (|dq| + t * |dD|) at most, seen from
--- v * t away. So the aim turns by 3 * |dq| / |q| + 2 * |dD| / v at most, with |dq| <= |dP| + wait * |dD|.
+-- It aims at P + D * (t + w), where P is where the target is, D its speed, w the delay of the first shot, and t how long the bullet, whose
+-- speed is v, takes to get there: |P + D * (t + w) - S| = v * t. With q = P + D * w - S and |D| <= v / 2, t lies between |q| / 1.5v and
+-- 2|q| / v. If P and D change by dP and dD, then by the derivative of that equation the point moves by 2 * (|dq| + t * |dD|) at most, seen
+-- from v * t away. So the aim turns by 3 * |dq| / |q| + 2 * |dD| / v at most, with |dq| <= |dP| + w * |dD|.
 local function stays(
 	self: any,
 	mark: Marks.Mark,
@@ -176,7 +176,7 @@ local function stays(
 			jolt = jolts[slot]
 		end
 	end
-	local wait = if block.accurateDelay and not block.moveWhileCharging then block.shoot.firstShotDelay else 0
+	local delayed = if block.accurateDelay and not block.moveWhileCharging then block.shoot.firstShotDelay else 0
 	local passes, v = to - from, ammo.speed
 	local slot = to % MARKS + 1
 	local dx, dy = mark.xs[slot] - self.x, mark.ys[slot] - self.y
@@ -186,8 +186,8 @@ local function stays(
 	if v < 0.1 or fastest > v / 2 then
 		return false
 	end
-	local nearest = math.sqrt(dx * dx + dy * dy) - (passes + 1) * step - wait * fastest
-	return nearest > 1 and 3 * (step + wait * jolt) / nearest + 2 * jolt / v < most
+	local nearest = math.sqrt(dx * dx + dy * dy) - (passes + 1) * step - delayed * fastest
+	return nearest > 1 and 3 * (step + delayed * jolt) / nearest + 2 * jolt / v < most
 end
 
 -- What the updates of the passes from + 1 to `to` would have made of a turret that rests with a target.

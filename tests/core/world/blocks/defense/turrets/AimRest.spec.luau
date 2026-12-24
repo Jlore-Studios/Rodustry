@@ -330,7 +330,7 @@ local function circle(resting: boolean, one: Placed, turns: number?): { string }
 		turret.block.rotateSpeed = turns or was
 		local unit = enemy("dagger", 40, 34, 1e6)
 		local angle, speed = 90, math.rad(turret.block.rotateSpeed)
-		for tick = 1, 900 do
+		for tick = 1, 600 do
 			-- at once, and little by little
 			angle += speed * (if turns == nil
 				then if tick % 90 < 30 then 1.2 + tick // 300 * 0.7 else 0.1 + tick // 300 * 0.1

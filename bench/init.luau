@@ -23,9 +23,9 @@ local loader = require("@self/loader")
 local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
-local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight" }
--- Those that the bench runs only by name: the baseline has none of their times.
-local ON_CALL = { "tower20", "tower40", "tower60" }
+local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight", "tower60" }
+-- Those that the bench runs only by name.
+local ON_CALL = { "tower20", "tower40" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
@@ -124,7 +124,7 @@ local FIELDS = { "mean", "p95", "worst", "over", "opening", "memory", "start", "
 
 local function writeBaseline(baseline: { [string]: stats.Run })
 	local parts: { string } = {}
-	for _, name in SCENARIOS do
+	for _, name in table.move(ON_CALL, 1, #ON_CALL, #SCENARIOS + 1, table.clone(SCENARIOS)) do
 		local run: any = baseline[name]
 		if run == nil then
 			continue
