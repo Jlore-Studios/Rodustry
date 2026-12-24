@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/PlayerListFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf), and have others in the list than those who play (plays, others) and a button for invites (invites).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf), have others in the list than those who play (plays, others) and a button for invites (invites), and know of a player whether they are a friend, how they look and how to ask them to be one (knownOf); the list stays as it is while a button of it is pressed.
 
 local BaseDialog = require("../dialogs/BaseDialog")
 local Call = require("../../gen/Call")
@@ -57,6 +57,15 @@ PlayerListFragment.plays = nil :: ((user: any) -> boolean)?
 -- returns whether there are any.
 PlayerListFragment.others = nil :: ((content: any, search: string, height: number) -> boolean)?
 
+-- And what the host knows of who plays, or nil: friends come first in the list and have a mark, a picture is shown with the unit's
+-- icon in its corner, and befriend is what a button does that asks them to be a friend.
+export type Known = {
+	friend: boolean,
+	picture: any?,
+	befriend: (() -> ())?,
+}
+PlayerListFragment.knownOf = nil :: ((user: any) -> Known?)?
+
 -- Draws a title behind a name, if the name has one line and there is room left in it. The rest of the list lies as without it.
 local function drawBehind(name: any, text: string)
 	local title: any = Label.new(text, Styles.outlineLabel)
@@ -70,6 +79,18 @@ local function drawBehind(name: any, text: string)
 			title:draw()
 		end
 	end
+end
+
+-- Whether a button of the list is being pressed. A press that lasts until the list is made anew would come to nothing, as it does
+-- upstream: a finger's often does.
+local function pressed(content: any): boolean
+	local focuses = Core.scene.touchFocuses
+	for i = 1, focuses.size do
+		if focuses.items[i].listenerActor:isDescendantOf(content) then
+			return true
+		end
+	end
+	return false
 end
 
 function PlayerListFragment.new(): PlayerListFragment
@@ -100,7 +121,7 @@ function PlayerListFragment.build(self: PlayerListFragment, parent: any)
 				return
 			end
 
-			if self.visible and self.timer:get(20) then
+			if self.visible and not pressed(content) and self.timer:get(20) then
 				self:rebuild()
 				content:pack()
 				content:act(Core.graphics:getDeltaTime())
@@ -303,14 +324,30 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 		players:retainAll(PlayerListFragment.plays)
 	end
 
-	players:sort(Structs.comps(
+	local knownOf = PlayerListFragment.knownOf
+	local known: { [any]: Known } = {}
+	if knownOf ~= nil then
+		for _, user in players:toArray() do
+			known[user] = knownOf(user) :: any
+		end
+	end
+
+	local byTeam = Structs.comps(
 		Structs.comparing(function(p: any): any
 			return p.team
 		end),
 		Structs.comparingBool(function(p: any): boolean
 			return not p.admin
 		end)
-	))
+	)
+	players:sort(if next(known) == nil
+		then byTeam
+		else Structs.comps(
+			Structs.comparingBool(function(p: any): boolean
+				return not (known[p] ~= nil and known[p].friend)
+			end),
+			byTeam
+		))
 	if search:getText() ~= "" then
 		players:retainAll(function(p: any): boolean
 			local name = Strings.stripColors(JavaString.toLowerCase(p.name))
@@ -348,7 +385,16 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 			iconTable:addListener(HandCursorListener.new())
 		end
 		iconTable:margin(8)
-		iconTable:add(Image.new(user:icon()):setScaling(Scaling.bounded)):grow()
+		local icon = Image.new(user:icon()):setScaling(Scaling.bounded)
+		local person = known[user]
+		if person ~= nil and person.picture ~= nil then
+			local corner = Table.new()
+			corner:bottom():right():add(icon):size(20)
+			iconTable:margin(4)
+			iconTable:stack({ Image.new(person.picture), corner }):grow()
+		else
+			iconTable:add(icon):grow()
+		end
 		iconTable.name = user.name
 		iconTable.touchableField = Touchable.enabled
 
@@ -385,12 +431,20 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 			:get()
 			:updateVisibility()
 
+		if person ~= nil and person.friend then
+			button:image(Icon.players, Pal.accent):name("friend"):size(h)
+		end
+
 		local ustyle = ImageButton.ImageButtonStyle.new()
 		ustyle.down = Styles.none
 		ustyle.up = Styles.none
 		ustyle.imageDownColor = Pal.accent
 		ustyle.imageUpColor = Color.white
 		ustyle.imageOverColor = Color.lightGray
+
+		if person ~= nil and person.befriend ~= nil then
+			button:button(Icon.add, ustyle, person.befriend):name("befriend"):size(h)
+		end
 
 		if net:server() or (player.admin and (not user.admin or user == player)) then
 			button:add():growY()

@@ -794,6 +794,7 @@ end
 local function connected(self: Game, seat: Seat)
 	for _, player in self.world:players() do
 		if player.id == seat.id then
+			seat.player:SetAttribute(Remotes.NAME, player.name)
 			if seat.name == nil then
 				seat.name = player.name
 				tellAll(self, {
@@ -817,6 +818,7 @@ local function disconnected(self: Game, seat: Seat)
 	local name = seat.name
 	if name ~= nil then
 		seat.name = nil
+		seat.player:SetAttribute(Remotes.NAME, nil)
 		tellAll(
 			self,
 			{ call = "sendMessage", message = `[accent]{shown(self, seat.id, name)}[accent] has disconnected.` }

@@ -446,6 +446,28 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a player says by which name the world has them"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local Remotes = it.place.server.load("roblox/shared/Remotes")
+			local function comes(name: string): any
+				local machine = it.place.machine(name, "Ana")
+				machine.link:enter({})
+				machine.link:send({ type = "connectConfirm" })
+				return machine
+			end
+			local ana = comes("ana")
+			it.beat(1)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME), "Ana")
+			local other = comes("ana_2")
+			it.beat(1)
+			assert.equal(other.player:GetAttribute(Remotes.NAME), "@ana_2")
+			it.leave(ana)
+			it.beat(1)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME), nil)
+		end)
+	end,
+
 	["a line that goes away by itself is told as a text to read is, in its order"] = function()
 		setup(function(it)
 			it.start({ rounds = noting({}) })

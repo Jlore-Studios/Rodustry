@@ -278,7 +278,10 @@ return keep({ Core, Vars }, {
 			it.start({ rounds = hosted.options, store = it.Server.dataStore() })
 			local server, client, attributes = string.match(taken, "^(.-)PlayerGui(.+)on a `Player` (.+)$")
 			local Remotes = it.place.server.load("roblox/shared/Remotes")
-			assert.equal(found(attributes :: string, "`(Rodustry%w+)`"), { Remotes.NAME_STYLE, Remotes.TITLE })
+			assert.equal(
+				found(attributes :: string, "`(Rodustry%w+)`"),
+				{ Remotes.NAME, Remotes.NAME_STYLE, Remotes.TITLE }
+			)
 			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
 			assert.equal(found(client :: string, "`(Rodustry%w*)`"), { "Rodustry", "RodustryPacks" })
 		end)

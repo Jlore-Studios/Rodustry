@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 
+local Arriving = require("./Arriving")
+
 local Waiting = {}
 
 -- After how many seconds the player is told what they wait for, and after how many that it may be for nothing.
@@ -46,6 +48,7 @@ local function show(playerGui: Instance): (ScreenGui, TextLabel)
 	text.Text = Waiting.STARTING
 	text.Parent = gui
 	gui.Parent = playerGui
+	Arriving.done(playerGui)
 	return gui, text
 end
 
