@@ -4,6 +4,7 @@
 
 -- A conveyor with sides: it takes items only from conveyors and from blocks facing
 -- it head-on, so its blending is the armored one.
+local BeltFlow = require("./BeltFlow")
 local Conveyor = require("./Conveyor")
 local Edges = require("../../Edges")
 local Geometry = require("../../../arc/math/geom/Geometry")
@@ -75,6 +76,9 @@ function ArmoredConveyorBuild.acceptItem(self: any, source: any, item: any): boo
 end
 
 Idle.accepting(ArmoredConveyorBuild, Conveyor.watched)
+BeltFlow.join(ArmoredConveyorBuild, Conveyor.sideOf, function(source: any): boolean
+	return Conveyor.instanceOf(source.block)
+end)
 
 -- Whether x is an ArmoredConveyor: its class, or a superclass of its class, is ArmoredConveyor.
 function ArmoredConveyor.instanceOf(x: any): boolean

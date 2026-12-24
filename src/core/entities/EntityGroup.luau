@@ -191,6 +191,18 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 		local item = array.items[place]
 		local till, roused, pause, after = untils[place], false, nil :: number?, nil :: After?
 		if till > 0 then
+			local slot = idle.flows[place]
+			if slot then
+				idle.at = place
+				if idle.step(idle, slot :: number) then
+					self.indexField += 1
+					continue
+				end
+				-- it isn't there any more, and has an update of its own
+				till = 0
+			end
+		end
+		if till > 0 then
 			idle.at = place - 1
 			if check == nil and till > clock and not Idle.drawn(draws[place] :: number) then
 				self.indexField += 1

@@ -8,8 +8,8 @@ local base = require("../base")
 local Canvas = require("../Canvas")
 local Vars: any = require("../../src/core/Vars")
 
-local WIDTH, HEIGHT = 240, 200
-local CORES = { 40, 120, 200 }
+-- How large it is: the cores by their x, and the halls, so many in a row. The ducts are in the last rows.
+export type Size = { about: string, width: number, height: number, cores: { number }, halls: number, across: number }
 -- A hall is this wide, without the gap to the next, and this high with it.
 local WIDE, HIGH = 48, 10
 -- One that has nothing to do with the others' content: what its belt brings, and what it is made of.
@@ -190,11 +190,12 @@ local function ducts(x: number, y: number)
 end
 
 -- Draws the base, and says what world it stands in: createWorld's options. Its buildings are filled by canvas:finish() once they stand.
-local function draw(seed: number): any
+local function draw(size: Size, seed: number): any
+	local WIDTH, HEIGHT = size.width, size.height
 	canvas = Canvas.new(WIDTH, HEIGHT)
 	table.clear(stores)
 	local ground: { any } = { { x = 0, y = 0, x2 = WIDTH - 1, y2 = HEIGHT - 1, floor = "stone" } }
-	for i, x in CORES do
+	for i, x in size.cores do
 		canvas:put("sharded", "core-shard", x - 1, 39, 0)
 		for rotation = 0, 3 do
 			local ore = if (i + rotation) % 2 == 0 then "ore-copper" else "ore-lead"
@@ -203,12 +204,12 @@ local function draw(seed: number): any
 			end)
 		end
 	end
-	for i = 0, 19 do
-		hall(i, 6 + i % 4 * 57, 78 + i // 4 * HIGH)
+	for i = 0, size.halls - 1 do
+		hall(i, 6 + i % size.across * 57, 78 + i // size.across * HIGH)
 	end
-	canvas:put("malis", "core-bastion", 10, 185)
+	canvas:put("malis", "core-bastion", 10, HEIGHT - 15)
 	for i = 0, 1 do
-		ducts(20 + i * 57, 180)
+		ducts(20 + i * 57, HEIGHT - 20)
 	end
 	return {
 		map = { width = WIDTH, height = HEIGHT, ground = ground, blocks = canvas.blocks },
@@ -219,45 +220,61 @@ local function draw(seed: number): any
 	}
 end
 
-return table.freeze({
-	about = "240 by 200 tiles, 3,000 conveyors, 312 drills, 200 crafters",
-	seed = 2412,
-	-- Belts are half full at first. After this they are as full as they get.
-	warm = 240,
-	ticks = 240,
+-- The scenario of this size, which `works` makes a larger one of.
+local function of(size: Size): any
+	return {
+		about = size.about,
+		seed = 2412,
+		-- Belts are half full at first. After this they are as full as they get.
+		warm = 240,
+		ticks = 240,
 
-	-- What start does in two steps, for a server that makes its world itself (tools/play/server).
-	draw = draw,
-	fill = function()
-		canvas:finish()
-	end,
+		-- What start does in two steps, for a server that makes its world itself (tools/play/server).
+		draw = function(seed: number): any
+			return draw(size, seed)
+		end,
+		fill = function()
+			canvas:finish()
+		end,
 
-	start = function(seed: number): Api.World
-		local world = Api.createWorld(draw(seed))
-		canvas:finish()
-		return world
-	end,
+		start = function(seed: number): Api.World
+			local world = Api.createWorld(draw(size, seed))
+			canvas:finish()
+			return world
+		end,
 
-	stop = function(world: Api.World)
-		world:close()
-	end,
+		stop = function(world: Api.World)
+			world:close()
+		end,
 
-	standing = function(): number
-		return canvas:standing()
-	end,
+		standing = function(): number
+			return canvas:standing()
+		end,
 
-	-- Before each tick. What the halls are fed from never runs out.
-	act = function(_world: Api.World?, tick: number)
-		if tick % 120 == 0 then
-			for _, store in stores do
-				local build = Vars.world:tile(store.x, store.y).build
-				for _, item in Vars.content:items() do
-					local amount = store.brings[item.name]
-					if amount ~= nil then
-						build.items:set(item, amount)
+		-- Before each tick. What the halls are fed from never runs out.
+		act = function(_world: Api.World?, tick: number)
+			if tick % 120 == 0 then
+				for _, store in stores do
+					local build = Vars.world:tile(store.x, store.y).build
+					for _, item in Vars.content:items() do
+						local amount = store.brings[item.name]
+						if amount ~= nil then
+							build.items:set(item, amount)
+						end
 					end
 				end
 			end
-		end
-	end,
+		end,
+	}
+end
+
+local factory = of({
+	about = "240 by 200 tiles, 3,000 conveyors, 312 drills, 200 crafters",
+	width = 240,
+	height = 200,
+	cores = { 40, 120, 200 },
+	halls = 20,
+	across = 4,
 })
+factory.of = of
+return table.freeze(factory)

@@ -207,22 +207,40 @@ function SerpuloPlanetGenerator.getColor(self: any, position: any, out: any)
 	out:set(block.mapColor):aFloat(f32(1 - block.albedo))
 end
 
-function SerpuloPlanetGenerator.getEmissiveColor(self: any, position: any, out: any)
-	local dst, captureDst, lightScl = 999, 999, 0
-	local seed, basePos, metalDstScl = self.seed, self.basePos, SerpuloPlanetGenerator.metalDstScl
-
+-- Not upstream's, which asks every sector for each color: those that have a glow, for the colors of a whole mesh. Where an enemy's is,
+-- and how much wider it glows, in turns; then where a player's is, and its light.
+function SerpuloPlanetGenerator.glows(_self: any): any
+	local enemies: { any }, bases: { any } = {}, {}
 	for _, sector in Planets.serpulo.sectors do
 		if sector:hasEnemyBase() and not sector:isCaptured() then
 			local offset = if sector.preset ~= nil
 				then f32(f32(f32(sector.preset.difficulty / 10) * f32(0.03)) - f32(0.03))
 				else 0
-			dst = math.min(dst, f32(position:dst(sector.tile.v) - offset))
+			table.insert(enemies, sector.tile.v)
+			table.insert(enemies, offset)
 		elseif sector:hasBase() then
-			local cdst = position:dst(sector.tile.v)
-			if cdst < captureDst then
-				captureDst = cdst
-				lightScl = sector.info.lightCoverage
-			end
+			table.insert(bases, sector.tile.v)
+			table.insert(bases, sector.info.lightCoverage)
+		end
+	end
+	return { enemies = enemies, bases = bases }
+end
+
+-- glowing: what glows() gave, if it is for more than one color.
+function SerpuloPlanetGenerator.getEmissiveColor(self: any, position: any, out: any, glowing: any?)
+	local dst, captureDst, lightScl = 999, 999, 0
+	local seed, basePos, metalDstScl = self.seed, self.basePos, SerpuloPlanetGenerator.metalDstScl
+
+	local glows = glowing or self:glows()
+	local enemies, bases = glows.enemies, glows.bases
+	for i = 1, #enemies, 2 do
+		dst = math.min(dst, f32(position:dst(enemies[i]) - enemies[i + 1]))
+	end
+	for i = 1, #bases, 2 do
+		local cdst = position:dst(bases[i])
+		if cdst < captureDst then
+			captureDst = cdst
+			lightScl = bases[i + 1]
 		end
 	end
 
