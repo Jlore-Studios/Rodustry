@@ -9,12 +9,14 @@
 local Packs = require("@self/Packs")
 local EntityDeltas = require("./net/EntityDeltas")
 local PacketCodec = require("./net/PacketCodec")
+local Packets = require("./core/net/Packets")
 local SchematicText = require("@self/SchematicText")
 local settle = require("@self/settle")
 local Threads = require("./core/arc/util/Threads")
 local Upstream = require("./core/Upstream")
 local Vars: any = require("./core/Vars")
 local World = require("@self/World")
+local WorldPack = require("./net/WorldPack")
 
 export type World = World.World
 export type WorldOptions = World.Options
@@ -58,7 +60,9 @@ local function packetReader(): PacketReader
 	local entities = EntityDeltas.reader()
 	return table.freeze({
 		read = function(_self: PacketReader, data: buffer): any
-			if not EntityDeltas.is(data) then
+			if WorldPack.is(data) then
+				return Packets.Streamable.new(Packets.WorldStream, WorldPack.unpack(data), buffer.len(data))
+			elseif not EntityDeltas.is(data) then
 				return PacketCodec.read(data, true)
 			end
 			local bytes, amount = entities:read(data)

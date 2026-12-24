@@ -575,7 +575,11 @@ local function serve(world: Game)
 				if world.campaign ~= nil then
 					Campaign.filter(world.campaign)
 				end
-				send(self, player)
+				if name == "sendWorldData" and player.con.deltas ~= nil then
+					player.con:sendWorld()
+				else
+					send(self, player)
+				end
 			end
 		end
 	end

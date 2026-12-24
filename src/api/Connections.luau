@@ -6,17 +6,21 @@
 -- takes it. For the others it goes nowhere, but for a kick, which says why.
 local Administration = require("../core/net/Administration") :: any
 local BlockFlag = require("../core/world/meta/BlockFlag") :: any
+local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream") :: any
 local Core = require("../core/arc/Core")
 local EntityIO = require("../core/entities/EntityIO")
 local EntityProcess: any = require("../core/entities/EntityProcess")
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
 local EntityDeltas = require("../net/EntityDeltas")
+local NetworkIO = require("../core/net/NetworkIO") :: any
 local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
 local Point2 = require("../core/arc/math/geom/Point2") :: any
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
+local WorldPack = require("../net/WorldPack")
+local Zlib = require("../core/java/Zlib")
 
 local Connection: { [string]: any } = setmetatable({}, { __index = NetConnection }) :: any
 Connection.__index = Connection
@@ -90,6 +94,24 @@ end
 function Connection.sendStream(self: Connection, kind: any, bytes: buffer)
 	if self.sent ~= nil then
 		table.insert(self.sent, table.freeze({ data = PacketCodec.writeStream(kind, bytes), reliable = true }))
+	end
+end
+
+-- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again.
+function Connection.sendWorld(self: Connection)
+	local out = ByteArrayOutputStream.new()
+	local marks: { number } = {}
+	NetworkIO.writeWorld(self.player, out, function()
+		table.insert(marks, out:size())
+	end)
+	local raw = out:toByteArray()
+	local packed = WorldPack.pack(raw, marks[1], marks[2], function(id: number): number
+		return Vars.content:block(id).size
+	end)
+	if packed == nil then
+		self:sendStream(Packets.WorldStream, Zlib.deflate(raw))
+	elseif self.sent ~= nil then
+		table.insert(self.sent, table.freeze({ data = packed, reliable = true }))
 	end
 end
 
