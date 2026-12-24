@@ -309,7 +309,7 @@ local THEMES: { [string]: Theme } = {
 		),
 		fed = 0.85,
 		units = words("dagger mace fortress nova poly stell locus merui"),
-		enemies = words("dagger crawler flare horizon atrax avert stell"),
+		enemies = words("dagger crawler flare horizon atrax avert stell quell navanax"),
 		core = "core-shard",
 	},
 	cargo = {
@@ -479,6 +479,18 @@ local THEMES: { [string]: Theme } = {
 		fed = 0.7,
 		core = "core-shard",
 	},
+	-- what processors do to other blocks
+	control = {
+		main = words(
+			"logic-processor world-processor logic-processor hyper-processor memory-bank canvas ripple salvo lancer breach afflict wave force-projector payload-source air-factory tank-fabricator constructor thorium-reactor battery-large mass-driver additive-reconstructor container core-shard target-dummy payload-router surge-tower"
+		),
+		around = words(
+			"micro-processor memory-cell message duo hail sorter inverted-sorter unloader bridge-conveyor phase-conveyor door switch illuminator power-node diode mender item-source liquid-source duct-router duct-unloader mechanical-drill conveyor battery world-cell canvas"
+		),
+		fed = 0.6,
+		units = words("dagger poly mono"),
+		enemies = words("dagger flare stell"),
+	},
 	logic = {
 		main = words(
 			"micro-processor logic-processor hyper-processor memory-cell memory-bank logic-display tile-logic-display message switch illuminator canvas large-canvas reinforced-message world-processor world-cell world-message world-switch"
@@ -490,7 +502,7 @@ local THEMES: { [string]: Theme } = {
 do
 	local all = {}
 	for name, theme in THEMES do
-		if theme.grid == nil and name ~= "logic" and theme.sector == nil and #theme.main > 0 then
+		if theme.grid == nil and name ~= "logic" and name ~= "control" and theme.sector == nil and #theme.main > 0 then
 			all = join(all, theme.main)
 		end
 	end
@@ -546,12 +558,38 @@ local UNITS = words("dagger nova flare mace fortress stell merui elude mono poly
 
 local COMMANDS = words("move repair rebuild assist mine enterPayload loadUnits loopPayload")
 
+local EACH = "getlink l i\nop add i i 1\nop mod i i @links\n"
 local CODE = {
 	"sensor a switch1 @enabled\nop add n n 1\nwrite n cell1 0\nread b cell1 0",
 	"op rand r 10 0\nprint r\nprintflush message1\nwait 0.1",
-	"getlink l i\ncontrol enabled l r 0 0 0\nop add i i 1\nop mod i i @links\nop mod r @tick 2",
+	EACH .. "control enabled l r 0 0 0\nop mod r @tick 2",
 	"drawflush display1\ndraw clear 0 0 0\ndraw color 255 0 0 255\ndraw rect 5 5 n 20\nop add n n 1\ndrawflush display1",
 	"set x 1\nsensor t @this @totalItems\nsensor h @this @health\nend",
+	-- the turrets it is linked to shoot where it says, or at whom they see
+	EACH .. "op add x @thisx 9\nop rand r 20 0\nop sub y @thisy 10\nop add y y r\ncontrol shoot l x y 1 0",
+	EACH .. "radar enemy any any distance l 1 u\nsensor t @this @team\ncontrol shootp l u 1 0 0",
+	-- it sets what it is linked to
+	EACH .. "op rand r 16 0\nlookup item v r\ncontrol config l v 0 0 0",
+	EACH .. "control config l l 0 0 0\ncontrol color l %ff880080 0 0 0\nop mod o @second 2\ncontrol config l o 0 0 0",
+	EACH .. "sensor v l @config\ncontrol config p v 0 0 0\nset p l",
+	-- what it reads of them it writes down, and into the pictures
+	EACH .. "sensor a l @progress\nwrite a cell1 i\nsensor b l @firstItem\nsensor c l b\nop add j i 8\nwrite c cell1 j",
+	'op rand p 144 0\nop rand c 8 0\nwrite c canvas1 p\nread d canvas1 p\nwrite d cell1 3\nwrite d processor2 "n"',
+	'read a processor1 "n"\nwrite a cell1 1\nread b message1 2\nwrite b cell1 2\nset n @tick',
+}
+-- What only a world processor may do.
+local WORLD_CODE = {
+	EACH .. "op rand r 60 0\nsetprop @copper l r\nsetprop @water l r\nsetprop @silicon l 5\nwait 0.2",
+	EACH .. "op rand r 900 1\nsetprop @health l r\nsetprop @shield l r\nwait 0.3",
+	EACH .. "setprop @totalPower l 500\nsetprop @rotation l i\nwait 0.2",
+	EACH .. "setprop @team l @crux\nwait 0.5\nsetprop @team l @sharded\nwait 0.5",
+	EACH
+		.. "setprop @payloadType l @router\nwait 0.2\nsetprop @payloadType l @dagger\nwait 0.3\nsetprop @payloadType l null",
+	"op rand x 38 2\nop rand y 38 2\ngetblock building b x y\ngetblock block k x y\nsetblock block k x y @crux 1\nwait 0.4",
+	"op rand x 38 2\nop rand y 38 2\nsetblock block @conveyor x y @sharded 2\nsetblock ore @ore-lead x y\nwait 0.2",
+	"op rand x 38 2\nop rand y 38 2\nsetblock floor @deep-water x y\nsetblock floor @magmarock x y\nwait 0.2",
+	"op rand x 38 2\nop rand y 38 2\nexplosion @crux x y 4 90 true true false false\nwait 0.5",
+	"op rand x 38 2\nop rand y 38 2\nspawn @dagger x y 90 @crux u\nstatus false burning u 5\nwait 1",
 }
 
 local FILTER = words(
@@ -583,8 +621,25 @@ local function config(name: string): any
 	elseif class == "LightBlock" then
 		return math.random(0, 16777215)
 	elseif class == "LogicBlock" then
-		return { code = pick(CODE) }
-	elseif block.configurations and class ~= "TargetDummy" then
+		return { code = pick(if name == "world-processor" and chance(0.8) then WORLD_CODE else CODE) }
+	elseif class == "CanvasBlock" then
+		local bytes = table.create(block.canvasSize ^ 2 * (if name == "canvas" then 3 else 4) // 8, 0)
+		for i = 1, #bytes do
+			bytes[i] = math.random(-128, 127)
+		end
+		return { bytes = bytes }
+	elseif class == "TargetDummy" then
+		-- of whom, boosting, armor, how long until it rests, and the bits of a size
+		return {
+			ints = {
+				math.random(0, 1),
+				math.random(0, 1),
+				math.random(0, 20),
+				math.random(10, 200),
+				pick({ 1090519040, 1098907648, 1107296256, 2143289344 }),
+			},
+		}
+	elseif block.configurations then
 		for _, entry in block.configurations["$map"] do
 			if type(entry[1]) == "table" and entry[1]["$javaclass"] == "mindustry.type.Item" then
 				return { item = pick(ITEMS) }
@@ -1216,7 +1271,20 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 	if chance(0.15) then
-		scenario.rules.teams = { sharded = { [pick({ "cheat", "infiniteResources", "fillItems" })] = true } }
+		scenario.rules.teams = {
+			[pick({ "sharded", "sharded", "crux" })] = { [pick({ "cheat", "infiniteResources", "fillItems" })] = true },
+		}
+	elseif chance(0.15) then
+		scenario.rules.teams = {
+			sharded = {
+				[pick(
+					words(
+						"unitBuildSpeedMultiplier unitCostMultiplier unitHealthMultiplier unitDamageMultiplier blockHealthMultiplier blockDamageMultiplier buildSpeedMultiplier"
+					)
+				)] = pick({ 0.5, 2, 3 }),
+				unitFactoryActivationDelay = if chance(0.4) then math.random(1, 200) else nil,
+			},
+		}
 	end
 
 	-- What happens as they work.
@@ -1228,9 +1296,9 @@ local function make(themeName: string, seed: number): Object
 	for _, record in list do
 		if string.find(record.block, "processor") then
 			-- linked to what is near, one after the other
-			for _ = 1, 4 do
+			for _ = 1, 12 do
 				local other = pick(list)
-				if math.abs(other.x - record.x) + math.abs(other.y - record.y) < 12 and other ~= record then
+				if math.abs(other.x - record.x) + math.abs(other.y - record.y) < 16 and other ~= record then
 					table.insert(actions, {
 						tick = math.random(1, 3),
 						["do"] = "config",
