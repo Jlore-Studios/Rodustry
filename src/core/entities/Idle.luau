@@ -585,6 +585,30 @@ local function refuses(build: any, other: any, liquid: any): boolean
 	return true
 end
 
+-- Where a liquid ends up that `source` gives a liquid junction: what its getLiquidDestination answers, and has `who` woken before that
+-- changes. Nil if nobody can say when.
+local function through(who: any, source: any, junction: any, liquid: any): any
+	Idle.follow(junction, who)
+	if not junction.enabled then
+		return junction
+	end
+	local next = junction:nearby((source:relativeTo(junction.tile.x, junction.tile.y) + 4) % 4)
+	if next == nil then
+		return junction
+	elseif next.getLiquidDestination ~= comp().getLiquidDestination then
+		return through(who, junction, next, liquid)
+	end
+	local says = drinkers[next.acceptLiquid]
+	if says == nil or not says(next) then
+		return nil
+	end
+	if next.liquids ~= nil then
+		Idle.watch(next.liquids, who)
+	end
+	Idle.follow(next, who)
+	return if next:acceptLiquid(junction, liquid) then next else junction
+end
+
 -- Whether so little would flow that neither side would show it.
 local function nothing(build: any, other: any, liquid: any, flow: number): boolean
 	local held, there = build.liquids:get(liquid), other.liquids:get(liquid)
@@ -604,8 +628,10 @@ function Idle.still(build: any, liquid: any, scaling: number): boolean
 	local fract = f32(held / capacity)
 	for _, other in build.proximity.items do
 		if other.getLiquidDestination ~= comp().getLiquidDestination then
-			-- a junction, which asks the one behind it
-			return false
+			other = through(build, build, other, liquid)
+			if other == nil then
+				return false
+			end
 		end
 		if other.block.hasLiquids and other.liquids ~= nil and build:canDumpLiquid(other, liquid) then
 			local there, most = other.liquids:get(liquid), other.block.liquidCapacity
@@ -630,10 +656,14 @@ end
 
 -- The same for moveLiquid(next, liquid).
 function Idle.stays(build: any, next: any, liquid: any): boolean
-	local held, there = build.liquids:get(liquid), next.liquids
 	if next.getLiquidDestination ~= comp().getLiquidDestination then
-		return false
-	elseif next.team ~= build.team or there == nil or held <= 0 then
+		next = through(build, build, next, liquid)
+		if next == nil then
+			return false
+		end
+	end
+	local held, there = build.liquids:get(liquid), next.liquids
+	if next.team ~= build.team or there == nil or held <= 0 then
 		return true
 	elseif there:current() ~= liquid and there:currentAmount() > 0 then
 		-- They may react.

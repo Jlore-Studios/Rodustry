@@ -2168,6 +2168,10 @@ function BuildingComp.updateProximity(entity: any)
 		local other = if at == nil then nil else at.build
 
 		if other == nil or other == last or other.team ~= team then
+			if other ~= nil and other ~= last then
+				-- a liquid junction gives to whoever stands behind it
+				Idle.tell(other)
+			end
 			continue
 		end
 		last = other

@@ -21,6 +21,7 @@ local DirectionBridge = require("../distribution/DirectionBridge")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local ItemBridge = require("../distribution/ItemBridge")
 local Layer = require("../../../graphics/Layer")
 local Liquid = require("../../../type/Liquid")
@@ -253,6 +254,7 @@ function ConduitBuild.draw(self: any)
 end
 
 function ConduitBuild.drawBool(self: any, under: boolean)
+	Idle.settled(self)
 	local block, x, y, r = self.block, self.x, self.y, self.rotation
 
 	if under then
@@ -362,6 +364,8 @@ function ConduitBuild.acceptLiquid(self: any, source: any, liquid: any): boolean
 		and (tile == nil or source == self or (source:relativeTo(tile.x, tile.y) + 2) % 4 ~= self.rotation)
 end
 
+Idle.acceptingLiquid(ConduitBuild.acceptLiquid)
+
 function ConduitBuild.updateTile(self: any)
 	local block, liquids = self.block, self.liquids
 	self.smoothLiquid =
@@ -372,6 +376,34 @@ function ConduitBuild.updateTile(self: any)
 		self:noSleep()
 	else
 		self:sleep()
+	end
+end
+
+-- It rests while nothing flows on. What shows of its liquid still evens out.
+function ConduitBuild.idleFor(self: any): number
+	local block, liquids = self.block, self.liquids
+	if getmetatable(self).updateTile ~= ConduitBuild.updateTile or not self.enabled then
+		return 0
+	elseif liquids:currentAmount() > f32(0.0001) then
+		local next = self.tile:nearby(self.rotation)
+		if next ~= nil then
+			if next.build == nil then
+				if block.leaks then
+					return 0
+				end
+			elseif not Idle.stays(self, next.build, liquids:current()) then
+				return 0
+			end
+		end
+	end
+	return Idle.steady(self)
+end
+
+function ConduitBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local block, amount = self.block, self.liquids:currentAmount()
+	self.smoothLiquid = Idle.lerps(idle, self.smoothLiquid, f32(amount / block.liquidCapacity), f32(0.05), from, to)
+	if amount > f32(0.0001) then
+		Idle.timer(idle, self, block.timerFlow, 1, from, to)
 	end
 end
 
