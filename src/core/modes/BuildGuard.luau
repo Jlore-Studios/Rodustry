@@ -9,12 +9,17 @@
 -- A block's builder is the player who began it. A unit no player controls doesn't become one: a block it rebuilds stays
 -- its builder's. Replacing another's block takes it down, and so does picking it up, so both follow the same rule. Two
 -- players may still build one block together.
+--
+-- What a player asked for while a place was free may only begin once someone else has built there: as a site begins, the
+-- plans of others that would take it down are dropped. And no unit is told to pick up blocks by itself (loadBlocksCommand),
+-- since nobody asks whose they are.
 local ActionType = (require("../net/Administration") :: any).ActionType
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local ModeEvents = require("./ModeEvents")
 local Team = require("../game/Team")
 local TowerConfig = require("./TowerConfig")
+local UnitCommand = require("../ai/UnitCommand") :: any
 
 local BuildGuard = {}
 BuildGuard.__index = BuildGuard
@@ -136,6 +141,49 @@ local function timesOf(lists: { [string]: { number } }, uuid: string): { number 
 	return times
 end
 
+-- Whether a player may build this at a tile, whose buildings that are in its way it takes down.
+local function mayPlace(self: BuildGuard, uuid: string, tile: any, block: any): boolean
+	local build = tile.build
+	if build ~= nil and build.tile == tile and isSite(build) and build.current == block then
+		return true -- helping with it, or going on
+	end
+	local mine = true
+	tile:getLinkedTilesAs(block, function(other: any)
+		-- A core can only be replaced by a bigger one, which is everyone's gain.
+		if other.build ~= nil and not isCore(other.build) and not self:mayBreak(uuid, other.build) then
+			mine = false
+		end
+	end)
+	return mine
+end
+
+-- Drops what the players but the one of this unit still have in line and may not do any more.
+local function dropPlans(self: BuildGuard, beginner: any?)
+	for _, player in ((require :: any)("../gen/Groups")).player do
+		local unit = player.unit
+		if unit == nil or unit == beginner or unit.plans == nil then
+			continue
+		end
+		local uuid, plans = player:uuid(), unit.plans
+		for i = plans.size - 1, 0, -1 do
+			local plan = plans:get(i)
+			local tile = plan:tile()
+			if tile == nil then
+				continue
+			end
+			local may
+			if plan.breaking then
+				may = tile.build == nil or self:mayBreak(uuid, tile.build)
+			else
+				may = mayPlace(self, uuid, tile, plan.block)
+			end
+			if not may then
+				plans:removeIndex(i)
+			end
+		end
+	end
+end
+
 function BuildGuard.began(self: BuildGuard, e: any)
 	local pos = e.tile:pos()
 	local player = if e.unit == nil then nil else e.unit:getPlayer()
@@ -149,6 +197,10 @@ function BuildGuard.began(self: BuildGuard, e: any)
 		end
 	elseif player ~= nil then
 		self.builders[pos] = player:uuid()
+	end
+
+	if not e.breaking then
+		dropPlans(self, e.unit)
 	end
 
 	if player ~= nil then
@@ -168,7 +220,11 @@ end
 
 function BuildGuard.allow(self: BuildGuard, action: any): boolean
 	local tile, uuid = action.tile, action.player:uuid()
-	if tile == nil then
+	-- A factory's config is what the units it makes are told.
+	local lifts = UnitCommand.loadBlocksCommand
+	if lifts ~= nil and (action.unitCommand == lifts or action.config == lifts) then
+		return false
+	elseif tile == nil then
 		return true
 	end
 
@@ -185,16 +241,10 @@ function BuildGuard.allow(self: BuildGuard, action: any): boolean
 	elseif action.type == ActionType.placeBlock then
 		local build = tile.build
 		if build ~= nil and build.tile == tile and isSite(build) and build.current == action.block then
-			return true -- helping with it, or going on
+			return true
 		end
-		local mine = true
-		tile:getLinkedTilesAs(action.block, function(other: any)
-			-- A core can only be replaced by a bigger one, which is everyone's gain.
-			if other.build ~= nil and not isCore(other.build) and not self:mayBreak(uuid, other.build) then
-				mine = false
-			end
-		end)
-		return mine and hasRoom(timesOf(self.placed, uuid), self.config.placeRate, self.now)
+		return mayPlace(self, uuid, tile, action.block)
+			and hasRoom(timesOf(self.placed, uuid), self.config.placeRate, self.now)
 	end
 	return true
 end

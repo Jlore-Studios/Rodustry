@@ -200,8 +200,8 @@ function Modes.view(world: any, id: string): (number?, number?)
 	return x * Vars.tilesize, y * Vars.tilesize
 end
 
--- Puts the command on a new world's server, if its mode has votes.
-function Modes.serve(world: any)
+-- Puts the command on a new world's server, if its mode has votes. call calls one, as world:apply does.
+function Modes.serve(world: any, call: (id: string, intent: any) -> (boolean, string?))
 	local round = world:status().round
 	if round == nil or round.mode ~= "towerDefense" then
 		return
@@ -212,22 +212,29 @@ function Modes.serve(world: any)
 		"Vote to let anyone take down the building under your cursor.",
 		function(args: { string }, player: any)
 			local answer = if args[1] == nil then nil else string.lower(args[1])
-			local intent: any
+			local ok, why
 			if answer == nil then
 				local tilesize = Vars.tilesize
 				-- Tile's middles are whole numbers of tiles (World.toTile).
 				local x, y = math.round(player.mouseX / tilesize), math.round(player.mouseY / tilesize)
-				intent = { type = "breakVote", tile = { x = x, y = y } }
+				ok, why = call(player:uuid(), { type = "breakVote", tile = { x = x, y = y } })
 			elseif answer == "y" or answer == "n" then
-				intent = { type = "castBreakVote", yes = answer == "y" }
+				ok, why = world:apply(player:uuid(), { type = "castBreakVote", yes = answer == "y" })
 			else
 				player:sendMessage("[scarlet]Vote either 'y' (yes) or 'n' (no).")
 				return
 			end
-			local ok, why = world:apply(player:uuid(), intent)
 			if not ok then
 				-- The API says it of "the player", to its host.
-				local said = string.gsub(string.gsub(why, "the player isn't", "you aren't"), "the player", "you")
+				local said = string.gsub(
+					string.gsub(
+						string.gsub(why :: string, "the player isn't", "you aren't"),
+						"the player has",
+						"you have"
+					),
+					"the player",
+					"you"
+				)
 				player:sendMessage(`[scarlet]{string.upper(string.sub(said, 1, 1))}{string.sub(said, 2)}.`)
 			end
 		end

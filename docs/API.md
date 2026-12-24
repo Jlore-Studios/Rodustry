@@ -178,7 +178,8 @@ Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundO
   or not.
 
 In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
-and `castBreakVote`.
+and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), and processors control none
+(`logicUnitControl`, which `rules` can turn on again). How often a player may call a vote is the host's to say.
 
 ## The campaign
 

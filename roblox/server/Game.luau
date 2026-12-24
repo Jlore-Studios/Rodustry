@@ -64,6 +64,9 @@ Game.LOOKS, Game.LOOKS_PER_SECOND = 10, 2
 Game.ENTERS_AT_ONCE = 5
 -- How often the place hears that a player wants to leave, the same way.
 Game.QUITS, Game.QUITS_PER_SECOND = 2, 0.1
+-- How many of Tower Defense's votes a player may call: a burst, and how many more each second. Everyone is told of each in
+-- the chat, and who calls one can end it at once by voting against it.
+Game.VOTES, Game.VOTES_PER_SECOND = 3, 1 / 60
 -- A world whose update fails is given up for a new round. When so many rounds in a row fail within this many ticks, the
 -- next one would too.
 Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
@@ -190,6 +193,7 @@ export type Game = typeof(setmetatable(
 		-- And how much they do, in bytes.
 		acts: any,
 		looked: any,
+		votes: any,
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -229,6 +233,7 @@ function Game.new(options: Options): Game
 		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
 		looked = RateLimit.new(Game.LOOKS, Game.LOOKS_PER_SECOND),
+		votes = RateLimit.new(Game.VOTES, Game.VOTES_PER_SECOND),
 		entered = 0,
 		enteredAt = -math.huge,
 		dated = options.clock(),
@@ -536,6 +541,19 @@ local function load(self: Game, make: () -> ())
 	end
 end
 
+-- Calls one of Tower Defense's votes for a player, as world:apply does, but only so many. One that can't be isn't counted.
+local function callVote(self: Game, id: string, intent: any): (boolean, string?)
+	local now = self.options.clock()
+	if not self.votes:has(id, 1, now) then
+		return false, "the player has called enough votes for now"
+	end
+	local called, why = self.world:apply(id, intent)
+	if called then
+		self.votes:take(id, 1, now)
+	end
+	return called, why
+end
+
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
@@ -557,7 +575,9 @@ local function open(self: Game, given: Given, world: any)
 	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	-- Upstream's message of the day.
 	Config.motd:set(Modes.goal(self.world) or "off")
-	Modes.serve(self.world)
+	Modes.serve(self.world, function(id: string, intent: any): (boolean, string?)
+		return callVote(self, id, intent)
+	end)
 	-- So that /help doesn't offer what isn't taken.
 	for command in Texts.CHAT do
 		Vars.netServer.clientCommands:removeCommand(command)
@@ -987,6 +1007,9 @@ function Game.take(self: Game, player: Player, data: buffer)
 		return
 	elseif intent.type == "requestBlockSnapshot" then
 		look(self, seat, intent.pos)
+		return
+	elseif intent.type == "breakVote" then
+		callVote(self, seat.id, intent)
 		return
 	end
 	local session, round, state = seat.session, self.round, Vars.state

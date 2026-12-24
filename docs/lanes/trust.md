@@ -24,6 +24,8 @@ takes long, since all share the server's one thread.
    admin tools on their next visit.
 2. `lane/trust-02-costly-asks`: small asks that took the server a second or more: a command that names one unit a thousand
    times, a processor's code asked for a hundred times a second, a thousand plans deleted among thousands.
+3. `lane/trust-03-tower-defense`: in Tower Defense only a block's builder takes it down, but a plan that waited, a unit
+   told to pick up blocks and a processor's unit did too. And one player could fill everyone's chat with votes.
 
 ## Looked at, and right
 
@@ -38,6 +40,9 @@ takes long, since all share the server's one thread.
 - `Kept`: packets after a player left, whose files they are (by `UserId`), names, sizes and how many. Asking for the first
   chunk again and again packs 4 MB each time, but 200 at once are 0.6 s, and one a second after that.
 - `GameFiles.forClients` lets no other path through.
+- Tower Defense's `BuildGuard` is asked for a plan, a break and a pick-up by hand, by any tile of a block. Configuring and
+  rotating another's building, and taking its items, is open to the whole team, as upstream has it: docs/PLAN.md limits
+  taking down only.
 - The campaign's intents need `con.owner`.
 
 - `Texts`: what a config of bytes inflates to has a budget, a text in a processor, plan, launch, menu or command is filtered
@@ -49,5 +54,5 @@ takes long, since all share the server's one thread.
 
 ## Still to look at
 
-- `configure` of every block, `TypeIO`'s readers, texts that others see, `BuildGuard`, votes, the campaign.
+- `configure` of every block, `TypeIO`'s readers, texts that others see, the campaign.
 - A spec with made-up packets of every kind.
