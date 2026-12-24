@@ -67,7 +67,7 @@ end
 function ReloadTurretBuild.updateCooling(self: any): boolean
 	local block = self.block
 	local coolant = block.coolant
-	if self.efficiency <= 0 then
+	if not (self.efficiency > 0) then
 		return false
 	end
 	-- asked once, where Java asks again below: nothing between changes it

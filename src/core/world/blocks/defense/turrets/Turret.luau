@@ -960,7 +960,8 @@ function TurretBuild.handleReload(self: any): (boolean?, any)
 	if (self.block.reloadWhileCharging or not self:charging()) and self.reloadCounter < self.block.reload then
 		--update the two reload related methods
 		local loaded, ammo = self:updateReload()
-		if not self:updateCooling() then
+		-- One of another class may not say whether it used any: then it is asked again.
+		if self:updateCooling() == false then
 			return loaded, ammo
 		end
 	end
