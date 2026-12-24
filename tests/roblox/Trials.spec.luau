@@ -43,7 +43,8 @@ local function counted(folder: any): Counted
 			all.plain += 1
 		end
 		local color = if decal ~= nil then `{decal.Color3} {decal.Transparency}` else `{part.Color} {part.Transparency}`
-		table.insert(lines, `{part.CFrame} {part.Size} {color}`)
+		-- A turn that comes back can have 0 for -0.
+		table.insert(lines, (string.gsub(`{part.CFrame} {part.Size} {color}`, "%-0%f[, ]", "0")))
 	end
 	table.sort(lines)
 	all.text = table.concat(lines, "\n")
@@ -117,6 +118,51 @@ return keep({ Core, Vars }, {
 			same(again, {}, "back")
 			assert.equal(again.text, still.text, "the picture is what it was")
 			assert.truthy(frame("").text ~= still.text, "and the game's goes on")
+		end)
+	end,
+	["so many change in each frame of the held picture, and are what they were after it"] = function()
+		running(function(frame, world, trials, view)
+			view.backend:move({ view.backend:createGroup() }, { 480, 200, 1, 0 }, 1)
+			frame("", 3)
+			local still = frame("still")
+			local moved: { number } = {}
+			local move = world.workspace.BulkMoveTo
+			world.workspace.BulkMoveTo = function(self: any, parts: { any }, ...: any)
+				table.insert(moved, #parts)
+				move(self, parts, ...)
+			end
+			-- How many lines of the picture a frame changes, some of which may lie on each other.
+			local function changed(names: string): number
+				local before = {}
+				for line in string.gmatch(frame(names).text, "[^\n]+") do
+					before[line] = (before[line] or 0) + 1
+				end
+				table.clear(moved)
+				trials.step()
+				local n = 0
+				for line in string.gmatch(counted(view.backend.folder.Parent).text, "[^\n]+") do
+					if (before[line] or 0) > 0 then
+						before[line] -= 1
+					else
+						n += 1
+					end
+				end
+				return n
+			end
+			assert.equal(changed("still"), 0, "nothing by itself")
+			assert.equal(changed("still move 10"), 10, "ten")
+			assert.equal(#moved, 1, "by one call")
+			assert.equal(changed("still move 20 calls"), 20, "twenty")
+			assert.equal(#moved, 7, "by seven")
+			assert.equal(changed("still move all"), still.decals + still.plain + still.bare, "all of them")
+			assert.equal(changed("still size 10"), 10, "sizes")
+			assert.equal(changed("still color 10"), 10, "colors")
+			assert.equal(changed("still body 5"), 1, "the one body there is")
+			trials.step()
+			trials.step()
+			assert.equal(frame("still").text, still.text, "and back")
+			trials.step()
+			assert.equal(counted(view.backend.folder.Parent).text, still.text, "nothing goes on")
 		end)
 	end,
 	["the interface and the screen's effects are off, and on again"] = function()
@@ -221,6 +267,7 @@ return keep({ Core, Vars }, {
 		local trials: any = nil
 		world.services.RunService = {
 			PreRender = {
+				Connect = function() end,
 				Wait = function()
 					trials.apply(sprites, { floor })
 					-- A frame without the world is shorter.

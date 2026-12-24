@@ -5,6 +5,7 @@
 --
 --   ""            the game as it is
 --   "run"         goes through all of them by itself, in turns, and prints two tables: some 5 minutes
+--   "run prices"  a third table, some 5 minutes: what a change costs, by how many there are
 --   "run stands"  the first table alone, "run told" the second
 --
 -- What stands. "still" holds the picture: Roblox is told nothing of the world, while the game goes on. Each of the others is with it, and
@@ -23,6 +24,15 @@
 -- What is told. The game goes on, and Roblox isn't told one kind of change:
 --
 --   "moves", "sizes" (and which part of an image shows), "colors", "labels" (all that changes on units' bodies)
+--
+-- What a change costs. The picture is held, and in each frame so many of those in sight change a little, back and forth, too little to see:
+--
+--   "still move 400"     Decals and plain parts move, by one call. "all" in place of a number is every one
+--   "still move 400 calls"     the same by 7 calls
+--   "still size 200", "still cell 200", "still color 200"     their size, which part of the image shows, their color
+--   "still body 100"     units' bodies move
+--   "still label 10"     one label on each of so many bodies changes how clear it is
+--   "still picture 10"   one label on each shows another part of its image
 local Trials = {}
 
 Trials.ATTRIBUTE = "RodustryTrial"
@@ -39,6 +49,22 @@ Trials.STANDS = {
 	"still grading",
 }
 Trials.TOLD = { "", "still", "moves", "sizes", "colors", "labels" }
+Trials.PRICES = {
+	"still",
+	"still move 50",
+	"still move 400",
+	"still move all",
+	"still move 400 calls",
+	"still parked move 400",
+	"still size 200",
+	"still cell 200",
+	"still color 200",
+	"still body 10",
+	"still body all",
+	"still label 10",
+	"still label all",
+	"still picture all",
+}
 -- How many more wait with "more".
 Trials.MORE = 3000
 local ROUNDS, SETTLE, SECONDS = 3, 2, 4
@@ -85,6 +111,110 @@ local function kindsOf(folder: any): Kinds
 		)
 	end
 	return kinds
+end
+
+-- What each frame does to the held picture, once in one way and once in the other.
+local change: ((on: boolean) -> ())? = nil
+local turn = false
+-- How many calls "calls" moves by: as many as a picture of the game has.
+local CALLS = 7
+
+-- The first so many that `of` gives something for, by what it gives.
+local function some(parts: { any }, most: number, of: (part: any) -> any): { any }
+	local found = {}
+	for _, part in parts do
+		local it = if #found < most then of(part) else nil
+		if it ~= nil then
+			table.insert(found, it)
+		end
+	end
+	return found
+end
+
+-- Has each frame give a property of these one of two values: what it is, and what `other` makes of that.
+local function flips(objects: { any }, property: string, other: (value: any) -> any)
+	local first, second = {}, {}
+	for n, object in objects do
+		first[n], second[n] = object[property], other(object[property])
+	end
+	change = function(on: boolean)
+		local values = if on then second else first
+		for n, object in objects do
+			object[property] = values[n]
+		end
+	end
+end
+
+local function moving(parts: { any }, calls: number)
+	local first, second, groups = {}, {}, {}
+	for n = 1, calls do
+		first[n], second[n], groups[n] = {}, {}, {}
+	end
+	for n, part in parts do
+		local at = n % calls + 1
+		table.insert(groups[at], part)
+		table.insert(first[at], part.CFrame)
+		-- A third of a pixel of the usual zoom.
+		table.insert(second[at], part.CFrame + Vector3.new(0.005, 0, 0))
+	end
+	change = function(on: boolean)
+		for n, group in groups do
+			workspace:BulkMoveTo(group, if on then second[n] else first[n], Enum.BulkMoveMode.FireCFrameChanged)
+		end
+	end
+end
+
+local function changing(on: { [string]: boolean }, kinds: Kinds)
+	local most = if on.all then math.huge else tonumber(string.match(names, "%d+")) or math.huge
+	local function whole(part: any): any
+		return part
+	end
+	local function decal(part: any): any
+		return part:FindFirstChildOfClass("Decal")
+	end
+	local function label(part: any): any
+		return part:FindFirstChildOfClass("SurfaceGui"):FindFirstChildOfClass("ImageLabel")
+	end
+	if on.move then
+		moving(some(kinds.sprites, most, whole), if on.calls then CALLS else 1)
+	elseif on.body then
+		moving(some(kinds.guis, most, whole), 1)
+	elseif on.size then
+		flips(some(kinds.sprites, most, whole), "Size", function(size: any): any
+			return size * Vector3.new(1.01, 1, 1)
+		end)
+	elseif on.cell then
+		flips(some(kinds.sprites, most, decal), "UVOffset", function(offset: any): any
+			return offset + Vector2.new(0.001, 0)
+		end)
+	elseif on.color then
+		flips(some(kinds.sprites, most, decal), "Transparency", function(clear: any): any
+			return if clear > 0.5 then clear - 0.02 else clear + 0.02
+		end)
+	elseif on.label then
+		flips(some(kinds.guis, most, label), "ImageTransparency", function(clear: any): any
+			return if clear > 0.5 then clear - 0.02 else clear + 0.02
+		end)
+	elseif on.picture then
+		flips(some(kinds.guis, most, label), "ImageRectOffset", function(offset: any): any
+			return offset + Vector2.new(1, 0)
+		end)
+	end
+	turn = false
+	if change ~= nil then
+		table.insert(undo, function()
+			(change :: any)(false)
+			change = nil
+		end)
+	end
+end
+
+-- A frame of the screen's.
+function Trials.step()
+	if change ~= nil then
+		turn = not turn
+		change(turn)
+	end
 end
 
 -- So many parts as those that wait, with the image of one that does.
@@ -157,6 +287,7 @@ function Trials.apply(sprites: any, floors: { any }): (boolean, boolean)
 	end
 	Trials.counts =
 		`{#kinds.sprites} Decals and plain parts in sight, {#kinds.guis} SurfaceGuis in sight, {#kinds.parked} parts that wait far below, {chunks} of the floor`
+	changing(on, kinds)
 	if on.more then
 		more(sprites, kinds)
 	end
@@ -282,9 +413,15 @@ end
 local function run(which: string)
 	local told = {}
 	-- What stands comes first: after a change that wasn't told the sprites are made anew, and then hardly any wait.
-	for _, name in { "stands", "told" } do
-		if which == "run" or which == `run {name}` then
-			table.insert(told, timed(if name == "stands" then Trials.STANDS else Trials.TOLD))
+	for _, table_ in
+		{
+			{ name = "stands", ways = Trials.STANDS },
+			{ name = "told", ways = Trials.TOLD },
+			{ name = "prices", ways = Trials.PRICES },
+		}
+	do
+		if (which == "run" and table_.name ~= "prices") or which == `run {table_.name}` then
+			table.insert(told, timed(table_.ways))
 			print(told[#told])
 		end
 	end
@@ -297,6 +434,7 @@ function Trials.follow()
 		-- Not Roblox's.
 		return
 	end
+	game:GetService("RunService").PreRender:Connect(Trials.step)
 	workspace:GetAttributeChangedSignal(Trials.ATTRIBUTE):Connect(function()
 		local new = tostring(workspace:GetAttribute(Trials.ATTRIBUTE) or "")
 		if running then
