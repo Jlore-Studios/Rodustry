@@ -80,6 +80,10 @@ local function isCore(build: any): boolean
 	return build ~= nil and (require :: any)("../entities/Building").instanceOf(build, CoreBlock.CoreBuild)
 end
 
+local function isSite(build: any): boolean
+	return ((require :: any)("../world/blocks/ConstructBlock")).instanceOf(build.block)
+end
+
 function HexPvp.new(logic: any, config: HexConfig.HexConfig?): HexPvp
 	local used = config or HexConfig.with()
 	local self: HexPvp
@@ -98,6 +102,9 @@ function HexPvp.new(logic: any, config: HexConfig.HexConfig?): HexPvp
 			drop = Events.collect(function()
 				Events.on(EventType.BlockDestroyEvent, function(e: any)
 					self:coreDestroyed(e.tile.build)
+				end)
+				Events.on(EventType.BlockBuildEndEvent, function(e: any)
+					self:built(e)
 				end)
 				Events.run(EventType.Trigger.afterGameUpdate, function()
 					self:update()
@@ -307,6 +314,30 @@ function HexPvp.hexOf(self: HexPvp, build: any): number
 	return self.grid:hexAt(build.tile.x, build.tile.y)
 end
 
+-- Whether a building stands where its team may build (Rules.polygonCoreProtection in Build.validPlace): no core is nearer
+-- than one of its own.
+function HexPvp.mayStand(_self: HexPvp, build: any): boolean
+	local nearest, by = math.huge, build.team
+	for _, data in vars().state.teams.active do
+		for _, core in data.cores do
+			local dst = core:dst2(build)
+			if dst < nearest then
+				nearest, by = dst, data.team
+			end
+		end
+	end
+	return by == build.team
+end
+
+-- A block is done. Anyone may take down what is no one's, wherever it stands, and could then have it built up again as
+-- their own.
+function HexPvp.built(self: HexPvp, e: any)
+	local build = e.tile.build
+	if self.running and not e.breaking and build ~= nil and not isCore(build) and not self:mayStand(build) then
+		build.tile:removeNet()
+	end
+end
+
 -- Notes who takes the hex of a core as it is destroyed. The next update, later in the same frame, gives it to them.
 function HexPvp.coreDestroyed(self: HexPvp, build: any)
 	if not self.running or not isCore(build) then
@@ -325,14 +356,19 @@ function HexPvp.setOwner(self: HexPvp, hex: number, team: any)
 	end
 	self.owners[hex + 1] = team
 
-	-- What the former owner built there is no one's now.
+	-- What the former owner built there is no one's now, and what they were building there goes: a site without an owner is
+	-- anyone's to finish, and would be a building of theirs.
 	local data = former:data()
 	local builds = Seq.new()
 	if data.buildingTree ~= nil then
 		data.buildingTree:getObjects(builds)
 	end
 	for _, build in builds do
-		if not build.block.privileged and not isCore(build) and self:hexOf(build) == hex then
+		if build.block.privileged or isCore(build) or self:mayStand(build) then
+			continue
+		elseif isSite(build) then
+			build.tile:removeNet()
+		else
 			data:scheduleDerelict(build)
 		end
 	end

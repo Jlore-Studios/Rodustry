@@ -66,9 +66,8 @@ function Look.hex(mode: any, say: Say)
 	for _, build in Groups.build do
 		local team = build.team
 		if team.id ~= 0 and build.tile ~= nil then
-			local hex = mode:hexOf(build)
-			if hex == -1 or mode:owner(hex) ~= team then
-				say(`a {build.block.name} of {team.name} stands in another's hex`)
+			if not mode:mayStand(build) then
+				say(`a {build.block.name} of {team.name} stands in another's hex, at {build.tile.x}, {build.tile.y}`)
 				break
 			end
 		end
