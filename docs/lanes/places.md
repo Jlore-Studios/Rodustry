@@ -78,6 +78,14 @@ most of that, and this one adds to it.
      `watches` do too. The names taken in a PlayerGui were two of six.
    - `Page.spec` and `Places.spec` hold every event to the code, with its fields, and the options of `createWorld` and `join`, a campaign's server
      and the questions of the messages. `Builder.spec` builds in three modes, by functions and by messages.
+10. `lane/places-10-train`: slice 9 joined into train m, whose page counted twelve functions of thirteen.
+11. `lane/places-11-scripts`: the page's scripts as an owner would run them, found by somebody who had only the page.
+   - The whole script kept every server's world under one key: with two servers each wrote over the other's. It goes by the server's own id now, which only
+     reserved and private servers have, and the page has the lobby's script that reserves one.
+   - A save that couldn't be played was written over by the next world five minutes later, without a word. It is put aside, with a warning.
+   - It stopped keeping the world if there was none for a moment. The golden name came from an attribute that nothing set; it is a game pass's.
+   - A campaign's server belonged to nobody, and all of them to the same key, wherever the server isn't a private one.
+   - `Places.spec` runs all three.
 
 ## Decisions
 

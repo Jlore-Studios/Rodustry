@@ -707,12 +707,14 @@ the folder `rodustry` of yours (a git submodule, say):
 
 ### A whole script
 
-A place whose players go straight into one world, which goes on where the last server left it, and back to a lobby when they leave:
+A place where friends play in a world of their own, which goes on where they left it, and are back in a lobby when they leave. Whoever has
+the game pass has a golden name:
 
 ```lua
 -- server.server.luau
 local DataStoreService = game:GetService("DataStoreService")
 local EncodingService = game:GetService("EncodingService")
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 local TeleportService = game:GetService("TeleportService")
@@ -720,20 +722,28 @@ local TeleportService = game:GetService("TeleportService")
 local Server = require(ServerScriptService:WaitForChild("RodustryServer"))
 
 local LOBBY = 1234567 -- your lobby's place id
+local GOLD_PASS = 7654321 -- your game pass
 local worlds = DataStoreService:GetDataStore("Worlds")
 
--- The world as the last server left it, or nil. A data store keeps text, up to 4 MB of it, and a save is a buffer.
-local found, last = pcall(function()
-	local text = worlds:GetAsync("main")
-	return if text ~= nil then EncodingService:Base64Decode(buffer.fromstring(text)) else nil
-end)
-if not found then
-	warn("The world couldn't be loaded, so this one won't be kept: " .. last)
+-- A reserved or a private server has an id of its own, and is the only one that has it: its world is kept under that. Of a place's
+-- public servers many run at once, and would write over each other's world. Theirs isn't kept.
+local key = if game.PrivateServerId ~= "" then "world_" .. game.PrivateServerId else nil
+
+-- The world as this server's last visit left it. A data store keeps text, up to 4 MB of it, and a save is a buffer.
+local text = nil
+if key ~= nil then
+	local found, problem = pcall(function()
+		text = worlds:GetAsync(key)
+	end)
+	if not found then
+		-- It is still there: don't write over it.
+		warn("The world couldn't be loaded, so this one won't be kept: " .. problem)
+		key = nil
+	end
 end
 
-local server
 local function start(save)
-	server = Server.start({
+	return Server.start({
 		save = save,
 		rounds = Server.playlist({ mode = "survival", seed = math.random(1, 1e9) }),
 		name = "The long game",
@@ -753,29 +763,31 @@ local function start(save)
 			TeleportService:TeleportAsync(LOBBY, { player })
 		end,
 		onEvent = function(event)
-			if event.type == "joined" then
-				local player = Players:GetPlayerByUserId(tonumber(event.player))
-				if player ~= nil and player:GetAttribute("Gold") then
-					server:setAppearance({ player = player }, { nameStyle = "gold" })
-				end
-			elseif event.type == "failed" then
+			if event.type == "failed" then
 				warn("The game stands still: " .. event.problem)
 			end
 		end,
 	})
 end
 
--- A save that can't be read any more is no reason to have no game.
-if not (found and pcall(start, last)) then
-	start(nil)
+local played, server = pcall(function()
+	return start(if text ~= nil then EncodingService:Base64Decode(buffer.fromstring(text)) else nil)
+end)
+if not played then
+	-- A save that can't be played is no reason to have no game. It is put aside, so that you can look what is wrong with it.
+	local problem = server
+	server = start(nil)
+	warn("The saved world couldn't be played: " .. tostring(problem))
+	if text ~= nil and not pcall(worlds.SetAsync, worlds, key .. "_unread", text) then
+		key = nil
+	end
 end
 
 local function keep()
 	local save = server:save()
-	-- What couldn't be loaded is still there: don't write over it.
-	if save ~= nil and found then
+	if save ~= nil and key ~= nil then
 		local ok, problem = pcall(function()
-			worlds:SetAsync("main", buffer.tostring(EncodingService:Base64Encode(save)))
+			worlds:SetAsync(key, buffer.tostring(EncodingService:Base64Encode(save)))
 		end)
 		if not ok then
 			warn("The world wasn't kept: " .. problem)
@@ -784,7 +796,7 @@ local function keep()
 end
 
 task.spawn(function()
-	while server:status() ~= nil do
+	while true do
 		task.wait(300)
 		keep()
 	end
@@ -794,6 +806,39 @@ game:BindToClose(function()
 	keep()
 	server:stop("The server is closing.")
 end)
+
+local function dress(player)
+	if MarketplaceService:UserOwnsGamePassAsync(player.UserId, GOLD_PASS) then
+		server:setAppearance({ player = player }, { nameStyle = "gold", title = "VIP" })
+	end
+end
+Players.PlayerAdded:Connect(dress)
+-- Some came while the server started.
+for _, player in Players:GetPlayers() do
+	task.spawn(dress, player)
+end
+```
+
+The lobby is a place of the same experience. It sends friends to a server of their own, and keeps the code of that server to send them to
+the same world another day:
+
+```lua
+-- In the lobby, on the server
+local TeleportService = game:GetService("TeleportService")
+
+local GAME = 2345678 -- the place with the script above
+
+-- code: what this returned for their world the last time, or nil for a new one.
+local function send(players, code)
+	local options = Instance.new("TeleportOptions")
+	if code ~= nil then
+		options.ReservedServerAccessCode = code
+	else
+		options.ShouldReserveServer = true
+	end
+	local result = TeleportService:TeleportAsync(GAME, players, options)
+	return code or result.ReservedServerAccessCode
+end
 ```
 
 ### The server
@@ -814,7 +859,7 @@ to leave.
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
 | `mostWatchers` | How many may watch ("Who watches", below), admins aside: no limit if nil. They don't count for `most`. |
-| `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
+| `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. They find the tools in the list of players. A ban lasts as long as the server runs, in every round: for a longer one there is Roblox's `Players:BanAsync`. |
 | `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. `true, { watch = userId }` lets them in to watch only ("Who watches", below). Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
 | `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store` or with `schematics`. ("How many schematics a player keeps", below.) |
@@ -1332,10 +1377,20 @@ it out of what players are sent, and ask a lawyer.
 ### A campaign's server
 
 A server can play one player's campaign, or a group's ("The campaign", above): one sector at a time, with everyone who is
-there. In a private server, whose owner Roblox names, that may be:
+there. This one plays its owner's, whether they have a private server, or a lobby reserved one for them ("A whole script", above):
 
 ```lua
+local Players = game:GetService("Players")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Server = require(ServerScriptService:WaitForChild("RodustryServer"))
+
+-- Whose campaign it is: the owner's of a private server. Any other has none, and is for the first who comes.
 local owner = game.PrivateServerOwnerId
+if owner == 0 then
+	local first = Players:GetPlayers()[1] or Players.PlayerAdded:Wait()
+	owner = first.UserId
+end
 
 local server = Server.start({
 	name = "A campaign",
