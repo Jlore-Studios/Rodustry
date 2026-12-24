@@ -84,6 +84,27 @@ The specs: `api/Watchers`, `api/WatchedGames` (whole games, with and without the
    To look at it: `sh tools/play/run.sh` with a script that says `friend("Bo")`, then in `server(...)`
    `started:watch(player, { watch = userId, canStep = true })`, the players being in `started:players()`.
 
+## Tried
+
+**In Studio**, by the coordinator on 2026-12-24, with two clients on one server (`StudioTestService:ExecuteMultiplayerTestAsync`, from the
+command bar or the MCP server):
+
+- `server:watch(two, { watch = one.UserId })` returned true, and two was back in the world within 6 seconds. `players()` had them as
+  `derelict` with `watcher`, `watches` and the place of whom they watch.
+- As one flew 12 tiles right and 8 up, two's camera followed 0.1 to 0.4 seconds behind, and came to rest at the same tenth of a tile.
+- Two had the name and Quit at the bottom and no unit, and a try to place a conveyor built nothing. One's list had two in a line
+  of their own with whom they watch, and 1 player at the top.
+- `server:watch(two, false)` had them play again, with a unit at the core. When they left, the list had one alone.
+
+**With `tools/play`** (three clients in processes of their own, the watcher with a small phone's screen and fingers):
+
+- With fog, a watcher who flies away sees it end where it does on the watched player's own screen.
+- The arrow goes to another player and the camera with it. While that one is dead it goes to the core, and to their new unit after.
+- In Hex PvP the watched player loses their last core: the camera stays where it was, and nobody is let out.
+- `server:nextRound()`: they follow the same player in the new world, also one who had lost.
+
+Not tried on Roblox: a gamepad (`roblox/client/WatchPad.luau`), and two real phones.
+
 ## Next
 
 Nothing that this lane needs. What could come: whoever is out in Hex PvP gets this view by itself. A place can do it today, with
