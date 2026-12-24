@@ -161,6 +161,51 @@ local tests = {
 		assert.equal(#set.files:changes(), 0)
 	end,
 
+	["sounds that share a file play their own part of it, go round in it, and never reach the next"] = function()
+		local world = host.new()
+		local heard = sounds.use(world, { ["rbxassetid://7"] = 10 })
+		local SoundPack = world.load("roblox/client/audio/SoundPack")
+		local entries = SoundPack.parse(
+			"sounds/block/click 7 0.25 0.5\nsounds/block/door 7 1.25 2 Someone, CC0\nmusic/menu 8 - 70.0604 Anuke, GPL-3.0\n"
+		)
+		assert.equal(entries, {
+			["sounds/block/click"] = { sound = "rbxassetid://7", from = 0.25, seconds = 0.5 },
+			["sounds/block/door"] = { sound = "rbxassetid://7", from = 1.25, seconds = 2, by = "Someone, CC0" },
+			["music/menu"] = { sound = "rbxassetid://8", seconds = 70.0604, by = "Anuke, GPL-3.0" },
+		})
+		assert.errors(function()
+			SoundPack.parse("sounds/block/click 7 0.25")
+		end, "not a sound's line")
+		local files = SoundPack.new(entries):files()
+		local engine = SoundEngine.new(world.load("roblox/client/audio/Speakers").new(), files)
+		engine:install()
+		local click, door = Soloud.wavLoadFile("sounds/block/click.ogg"), Soloud.wavLoadFile("sounds/block/door.ogg")
+		assert.equal(Soloud.wavLength(click), 0.5)
+		Soloud.sourcePlay(click, 1, 1, 0, false)
+		local one = heard.playing()[1]
+		assert.equal(one.SoundId, "rbxassetid://7")
+		assert.equal(one.TimePosition, 0.25)
+		assert.equal(one.PlaybackRegion.Max, 0.75)
+		heard.pass(0.49)
+		assert.equal(#heard.playing(), 1)
+		heard.pass(0.02)
+		assert.equal(#heard.playing(), 0, "it ended with its part")
+		engine:update(0.6)
+		local id = Soloud.sourcePlay(door, 1, 1, 0, true)
+		local two = heard.playing()[1]
+		assert.equal(two.TimePosition, 1.25)
+		heard.pass(2.5)
+		engine:update(2.5)
+		assert.near(two.TimePosition, 1.75, 1e-6)
+		assert.near(Soloud.idPosition(id), 0.5, 1e-6)
+		Soloud.idSeek(id, 1)
+		assert.equal(two.TimePosition, 2.25)
+		-- The same part again takes the Sound that is done, from its beginning.
+		Soloud.sourcePlay(click, 1, 1, 0, false)
+		assert.equal(one.TimePosition, 0.25)
+		assert.equal(#heard.made, 2)
+	end,
+
 	["a sound that isn't in the pack is there, and silent, and other files are as they were"] = function()
 		local set = setup()
 		local door = set.load(Sound, "sounds/block/door.ogg")
@@ -208,6 +253,12 @@ local tests = {
 		assert.equal(#heard.playing(), 0)
 		assert.equal(Sounds.click:countPlaying(), 0)
 		app:close()
+	end,
+
+	["a place without a pack has no credits for one"] = function()
+		local world = host.new()
+		sounds.use(world, {})
+		assert.equal(world.load("roblox/client/audio/SoundPack").new():credits(), nil)
 	end,
 
 	["a pause muffles the sounds: the higher, the more"] = function()

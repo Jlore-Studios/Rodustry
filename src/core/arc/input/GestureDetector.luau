@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/input/GestureDetector.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: times come from Core.input and the simulation's clock.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: times come from Core.input and the simulation's clock, a host scales the tap square.
 
 -- An InputProcessor that detects gestures (tap, long press, fling, pan, zoom, pinch) and hands them to a GestureListener.
 -- @author mzechner
@@ -177,6 +177,10 @@ export type GestureDetector = any
 GestureDetector.GestureListener = table.freeze(GestureListener)
 GestureDetector.VelocityTracker = table.freeze(VelocityTracker)
 
+-- Not upstream's: how many of the host's pixels one of a tap square's is. A host whose pixels are larger than a phone's own
+-- sets it before the first detector is made.
+GestureDetector.tapScale = 1
+
 -- (long)(seconds * 1000000000L)
 local function toNanos(seconds: number): number
 	return (math.modf(f32(seconds * 1000000000)))
@@ -210,8 +214,8 @@ function GestureDetector.new(...: any): GestureDetector
 		initialPointer2 = Vec2.new(),
 		longPressFired = false,
 		pointer1 = Vec2.new(),
-		tapRectangleWidth = f32(width),
-		tapRectangleHeight = f32(height),
+		tapRectangleWidth = f32(width * GestureDetector.tapScale),
+		tapRectangleHeight = f32(height * GestureDetector.tapScale),
 		tapCountInterval = toNanos(f32(tapInterval)),
 		longPressSeconds = f32(longPress),
 		maxFlingDelay = toNanos(f32(flingDelay)),
@@ -453,8 +457,8 @@ function GestureDetector.setTapRectangleSize(
 	halfTapRectangleWidth: number,
 	halfTapRectangleHeight: number
 )
-	self.tapRectangleWidth = f32(halfTapRectangleWidth)
-	self.tapRectangleHeight = f32(halfTapRectangleHeight)
+	self.tapRectangleWidth = f32(halfTapRectangleWidth * GestureDetector.tapScale)
+	self.tapRectangleHeight = f32(halfTapRectangleHeight * GestureDetector.tapScale)
 end
 
 -- tapCountInterval: time in seconds that must pass for two touch down/up sequences to be detected as consecutive taps.
