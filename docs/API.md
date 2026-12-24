@@ -14,7 +14,7 @@ What some words mean here:
 | tick | A 60th of a second in the game |
 | content | What the game is made of: blocks, units, items and so on. Each has Mindustry's name for it, such as `"core-shard"` |
 | world | One map with a game on it. A server has one at a time |
-| round | In a place: a world from its beginning until it is won, lost or ended. Then the next round begins, in a new world |
+| round | In a place: a world from its beginning until it is won, lost or ended. Then the next round begins, in a new world. Only a campaign is one round with many worlds |
 | core | A team's main building. It holds the team's items, and who loses the last one has lost |
 | sector | One of the maps of a campaign, on a planet: Serpulo or Erekir |
 | save | A world in a buffer, to go on with later |
@@ -27,7 +27,8 @@ The folder `roblox` is a whole server and client for a Roblox place. Your own sc
 
 ### Your project
 
-You need [Rojo](https://rojo.space), and this repository in the folder `rodustry` of your project (a git submodule, say), at one of its releases.
+You need [Rojo](https://rojo.space), and this repository in the folder `rodustry` of your project (a git submodule, say). Read
+this page in the version that you take: an older release has less than the newest page says.
 Your project has two files of your own beside it, `server.server.luau` with [your script](#a-whole-script) and `default.project.json`:
 
 ```json
@@ -65,9 +66,20 @@ Your project has two files of your own beside it, `server.server.luau` with [you
 
 Then:
 
-1. Make `rodustry/build`, by the commands that follow.
-2. `rojo build -o MyPlace.rbxl` makes the place, to open in Studio. Or `rojo serve`, and connect Studio's Rojo plugin to it.
-3. Allow the game to make images ("Before you publish it", in this list), and publish.
+1. Make `rodustry/build`, by the commands that follow. The uploads need a key from Roblox's Creator Dashboard with the Assets API's Read and Write,
+   and the id of the user or the group that will own the place.
+2. Back in your project's folder (`cd ..`, in the same shell), `rojo build -o MyPlace.rbxl` makes the place, to open in Studio. If you installed the
+   tools with Rokit, copy `rodustry/rokit.toml` there first: Rokit goes by the folder.
+3. To see the game before you write more, this is enough of a `server.server.luau`. Press Play in Studio, and choose Join Game:
+
+   ```lua
+   local ServerScriptService = game:GetService("ServerScriptService")
+   local Server = require(ServerScriptService:WaitForChild("RodustryServer"))
+
+   Server.start({ rounds = Server.playlist({ mode = "survival" }) })
+   ```
+
+4. Publish it to Roblox, where a new experience is private, and allow the game to make images (see the end of this list) before you let players in.
 
 - `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
 
@@ -96,12 +108,12 @@ Then:
 - A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
   see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
 - **Upload under the user or the group that owns the place.** Roblox lets the game read no others' images, and plays no others' sounds.
-  The key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. `tools/upload` writes `build/RodustryImages.luau`, and
+  `tools/upload` writes `build/RodustryImages.luau`, and
   `tools/sounds` `build/RodustrySounds.luau`. Build the place after them.
 - Without the images everything is plain rectangles, and without the sounds the game is silent. They are 15 of Mindustry's tracks, and
   effects of Rodustry's own. `lune run tools/sounds pack` only packs them, to listen to, and says how many files it is: an account may
   upload only so many in a month.
-- **Before you publish it, allow the game to make images**: in Studio, Experience Settings, Security, "Allow Mesh / Image APIs", or in the
+- **Before you let players in, allow the game to make images**: in Studio, Experience Settings, Security, "Allow Mesh / Image APIs", or in the
   Creator Dashboard, Configure, Settings, "Enable Mesh / Image APIs". A published game may make none otherwise, however right all
   looks in Studio, and the baked floors, the shadows, the fog, the lights in the dark and sloped shapes are such images.
 - `Server.dataStore` and `Server.campaignStore` keep nothing in Studio unless Experience Settings, Security, "Enable Studio Access to API
@@ -153,7 +165,7 @@ local function start(save)
 		rounds = Server.playlist({ mode = "survival", seed = math.random(1, 1e9) }),
 		name = "The long game",
 		most = 20,
-		isAdmin = Server.admins("12, 34"),
+		isAdmin = Server.admins("12, 34"), -- user ids: put yours here
 		mayEnter = function(player)
 			if player.AccountAge < 1 then
 				return false, "Come back tomorrow."
@@ -281,9 +293,14 @@ to leave.
 What is there to fill them in with:
 
 - `Server.playlist({ mode?, maps?, seed? })`, for `rounds`: a mode, `"survival"` if nil, `"attack"`, `"sandbox"`, `"pvp"`, `"hexPvp"` or
-  `"towerDefense"`, and its maps in turn, by name with commas between them. For Mindustry's own modes that is its own maps, if
-  `tools/files` put them in `ServerStorage.RodustryFiles`, or `"ridges"`, which is always there. Another `seed` for each server gives
+  `"towerDefense"`, and its maps in turn, by name with commas between them, `maps = "veins, glacier"`. For Mindustry's own modes that is its own maps, if
+  `tools/files` put them in `ServerStorage.RodustryFiles`, named as in `rodustry/upstream/mindustry/core/assets/maps/default`, or `"ridges"`, which is
+  always there, and is all they play without `maps`. `"attack"` and `"pvp"` need `maps`, for they want an enemy's core: the error says which have one.
+  `"towerDefense"` plays all of its own in turn without `maps`, and `"hexPvp"` makes its own and takes none. Another `seed` for each server gives
   each its own rounds.
+- **A map of your own**, for `rounds`: a file that Mindustry's editor saves is a buffer in `map`, `{ mode = "survival", map = data }`. Put its Base64 text into
+  the place, in StringValues of 200,000 letters at most (Rojo makes one of each `.txt` file), and put it together:
+  `EncodingService:Base64Decode(buffer.fromstring(first.Value .. second.Value))`.
 - `Server.dataStore(name?)`, for `store`: a data store of your experience, `"RodustryFiles"` if it has no name. A store of your own is a
   table with two functions, which may yield, and error when it can't be done now:
   `store:load(userId)` returns the player's files, a buffer by name, and `store:save(userId, files, leaving)` keeps all of them, and
@@ -314,12 +331,12 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 
 | Function | What it does |
 |---|---|
-| `server:status()` | The world's `status()`, and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
-| `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ([Who watches](#who-watches)). |
+| `server:status()` | The [world's `status()`](#a-world), and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
+| `server:players()` | Those in the world, as the world's `players()` has them ([Players](#players)), each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ([Who watches](#who-watches)). |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ([The campaign](#the-campaign)). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer, or nil if there is none to give. It is for who keeps the campaign without a `store` ([A campaign's server](#a-campaigns-server)). |
-| `server:setAppearance(target, look)` | As the world's ([Appearance](#appearance)), and `{ player = player }` takes a `Player` or a user id, as a number or a text. They keep it from world to world until they leave the place, and may have it before they enter. |
+| `server:setAppearance(target, look)` | As the world's ([Appearance](#appearance)), and `{ player = player }` takes a `Player` or a user id, as a number or a text. They keep it from world to world until they leave the place. Before they have entered, give the `Player`: an id is only known from then on. |
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ([The list of players](#the-list-of-players)). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ([Who watches](#who-watches)). Returns `true`, or `false` and why. |
@@ -430,11 +447,13 @@ follow.
 | Where | Over the game, until they press OK. A long text can be scrolled | A line at the top of the screen, in the middle, beside the game's own boxes. It takes no click |
 | How long | Until they press OK, also into the next round | 5 to 12 seconds, by its length |
 | How much | 10,000 bytes | 160 letters are shown, and "..." for the rest |
-| How many | Ten wait at most, and of more the oldest are dropped | Three under each other, and the oldest goes first |
-| Not in a world yet, or in the main menu | It waits until they are in one. Who leaves the place before never sees it | It isn't seen in the main menu, nor while the player has hidden the interface |
+| How many | Any number, over each other | Three under each other, and the oldest goes first |
+| Not in a world yet, or in the main menu | It waits until they are in one | The same. It isn't seen while the player has hidden the interface |
 
 For both:
 
+- Ten texts of both kinds together can wait for a player who isn't in a world, and of more the oldest are dropped. Who leaves the place never sees what
+  still waited.
 - They never yield, so call them as a player comes to the place, or from `onEvent`.
 - A text that is empty, longer than 10,000 bytes or not UTF-8 is an error.
 - Mindustry's markup works: `[accent]gold[]`, `[#ff8800]orange[]`, and `[[` for a `[` that is one.
@@ -674,7 +693,7 @@ its sprites itself. The game's sounds are in neither: `tools/sounds` puts them i
 The server was tried with 30 simulated players (`tools/place`), not yet with as many real ones. These limits are there so that
 no player costs the others the game, and none can be set:
 
-- In that trial, two minutes of survival, each player was sent some 12 KB a second. If the snapshots grow, they come less often.
+- In that trial, two minutes of survival, each player was sent some 12 KB a second. What changes in the world is sent some five times a second, and less often where that is much.
 - Of players who all come at once, five get the world at once, and one more in each tick after it. Nobody waits for them.
 - A player's machine may send 120 intents and 128 KB a second. Of what a player does, but for moving and building, the server
   takes 64 KB at once and 8 KB a second. The rest is dropped, and their client shows the building as it is.
@@ -684,7 +703,8 @@ no player costs the others the game, and none can be set:
 ### A campaign's server
 
 A server can play one player's campaign, or a group's ([The campaign](#the-campaign)): one sector at a time, with everyone who is
-there. This one plays its owner's, whether they have a private server, or a lobby reserved one for them ([A whole script](#a-whole-script)):
+there. In a private server this one plays its owner's. In any
+other, such as one that a lobby reserved ([A whole script](#a-whole-script)), it plays that of the first who comes, so have the lobby send the owner before their friends:
 
 ```lua
 local Players = game:GetService("Players")
@@ -746,12 +766,12 @@ local server = Server.start({
 - **If you keep the campaign yourself**, without `store`, call `saveCampaign()` every few minutes, as the owner leaves, and as the
   server closes, and keep what isn't nil: it is what `state` takes.
   - While a world is being made, as in a launch, it gives at once the last whole campaign that the server has kept, up to two minutes
-    old, or nil if there is none.
+    old, or nil if there is none: the one from before the launch.
   - It is never another campaign than the one given last. Until the server has saved that for the first time, up to two minutes after
     `nextRound`, it gives while a world is being made the `state` that you gave, or nil for a new campaign.
   - It is nil if no campaign is played, and when its world has failed.
-  - Only as Roblox closes the server does it wait for the sector that is being made, 15 seconds at most, so that a launch isn't lost. If you
-    connect `BindToClose` before `Server.start`, call `server:status()` first, as here, which waits in any case:
+  - Only as Roblox closes the server does it wait for the sector that is being made, 15 seconds at most, so that a launch isn't lost. It
+    knows of that only if your `BindToClose` was connected after `Server.start`. Else call `server:status()` first, as here, which waits in any case:
 
   ```lua
   game:BindToClose(function()
@@ -888,8 +908,9 @@ server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `Rod
 
 ## The API by itself
 
-`src/api` is the game without Roblox: a server or client of your own, a bot or a test makes a world, lets it run and gives it what players want to
-do. A place with Rodustry's server needs none of it. Of the port's modules it is the only one that other code may require by itself, and the
+`src/api` is the game without Roblox: a server of your own, a bot or a test makes a world, lets it run and gives it what players want to
+do, and a client of your own reads what that server sends. A place with Rodustry's server makes no world itself, and needs of this only what [The server](#the-server)
+points to. Of the port's modules it is the only one that other code may require by itself, and the
 tables that it hands out are frozen.
 
 ```lua

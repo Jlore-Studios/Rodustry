@@ -430,6 +430,33 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["the first script is enough for a game"] = function()
+		hosted.setup(function(it: any)
+			local world = it.place.server
+			-- It stands in a list, by three spaces.
+			local script = string.match(under("### Your project"), "\n   ```lua\n(.-)\n   ```") :: string
+			luau.load(script, {
+				debugName = "docs/API.md",
+				environment = {
+					game = world.game,
+					require = function(what: any): any
+						local module = table.clone(world.load(what.path))
+						local start = module.start
+						function module.start(options: any): any
+							it.server = start(options)
+							return it.server
+						end
+						return module
+					end,
+				},
+			})()
+			it.enter("ana", 101)
+			it.beat(5)
+			assert.equal(#it.server:players(), 1)
+			assert.equal(it.server:status().map, "Ridges")
+		end)
+	end,
+
 	["the whole script runs, and does what it says"] = function()
 		local script = code(under("### A whole script"), "lua")
 		-- What the place has of its own between its servers.

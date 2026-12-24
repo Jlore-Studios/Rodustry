@@ -14,8 +14,8 @@ local luau = require("@lune/luau")
 local Core = require("../../src/core/arc/Core") :: any
 local Vars = require("../../src/core/Vars") :: any
 
-local all = fs.readFile("docs/API.md")
-local page = string.sub(all, string.find(all, "\n## The API by itself\n", 1, true) :: number)
+local whole = fs.readFile("docs/API.md")
+local page = string.sub(whole, string.find(whole, "\n## The API by itself\n", 1, true) :: number)
 
 -- What stands under a heading, up to the next one.
 local function under(heading: string): string
@@ -317,7 +317,7 @@ return keep({ Core, Vars }, {
 	["each link goes to a heading of the page, and none says where on it that is"] = function()
 		local slugs: { [string]: any } = {}
 		local code = false
-		for _, line in string.split(all, "\n") do
+		for _, line in string.split(whole, "\n") do
 			code = code ~= (string.match(line, "^%s*```") ~= nil)
 			local heading = if code then nil else string.match(line, "^#+ (.+)$")
 			if heading ~= nil then
@@ -328,14 +328,14 @@ return keep({ Core, Vars }, {
 			end
 		end
 		local count = 0
-		for text, slug in string.gmatch(all, "%[([^%]\n]+)%]%(#([^)]+)%)") do
+		for text, slug in string.gmatch(whole, "%[([^%]\n]+)%]%(#([^)]+)%)") do
 			count += 1
 			assert.truthy(slugs[slug], `{text}: {slug}`)
 		end
 		assert.truthy(count >= 60, `{count}`)
 		-- Sections move.
 		for _, way in { "above", "below" } do
-			assert.equal(string.match(all, `[%w%-]", {way}`), nil)
+			assert.equal(string.match(whole, `[%w%-]", {way}`), nil)
 		end
 	end,
 
