@@ -56,6 +56,9 @@ Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
 -- has room, and as many again each second. Most of it goes on to everyone as it came, and a command to a thousand units
 -- costs the server 4 ms: without this, one machine could fill everyone's connection. A thousand units commanded are 5 KB.
 Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND = 65536, 8192
+-- How often the server tells one player what a building holds: a burst, and how many more each second. A client asks as its
+-- player opens one, in a few bytes, and a processor's 100 KB of code are 20 ms to pack.
+Game.LOOKS, Game.LOOKS_PER_SECOND = 10, 2
 -- How many players who come at once are sent the world in one tick. Writing it takes some 20 ms for each, and the players of a
 -- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
 Game.ENTERS_AT_ONCE = 5
@@ -186,6 +189,7 @@ export type Game = typeof(setmetatable(
 		quits: any,
 		-- And how much they do, in bytes.
 		acts: any,
+		looked: any,
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -224,6 +228,7 @@ function Game.new(options: Options): Game
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
+		looked = RateLimit.new(Game.LOOKS, Game.LOOKS_PER_SECOND),
 		entered = 0,
 		enteredAt = -math.huge,
 		dated = options.clock(),
@@ -927,6 +932,13 @@ local function quit(self: Game, player: Player)
 	Guard.tell("onLeave", onLeave :: any, player)
 end
 
+-- Tells a player's client what a building holds.
+local function look(self: Game, seat: Seat, place: any)
+	if self.looked:take(seat.player.UserId, 1, self.options.clock()) then
+		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = place })
+	end
+end
+
 -- Does what a player's client sent. Whatever makes no sense, or can't be done, is left undone: the client has its own
 -- game, and the server's packets put that right.
 function Game.take(self: Game, player: Player, data: buffer)
@@ -970,8 +982,11 @@ function Game.take(self: Game, player: Player, data: buffer)
 	then
 		if intent.type == "tileConfig" then
 			-- Their client shows it as done.
-			self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+			look(self, seat, intent.build)
 		end
+		return
+	elseif intent.type == "requestBlockSnapshot" then
+		look(self, seat, intent.pos)
 		return
 	end
 	local session, round, state = seat.session, self.round, Vars.state
@@ -1028,7 +1043,7 @@ function Game.refuse(self: Game, player: Player, why: Texts.Refusal, intent: any
 	local told: any = if waited then { why = why, build = intent.build } else why
 	self.options.link:event(player, "textRefused", told)
 	if intent.type == "tileConfig" then
-		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+		look(self, seat, intent.build)
 	elseif intent.type == "renameSector" then
 		-- Without a name the world refuses it, and tells them what the sector is called.
 		self.world:apply(seat.id, { type = "renameSector", sector = intent.sector })
