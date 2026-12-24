@@ -7,11 +7,10 @@ local clients = require("./clients")
 local Core = require("../../src/core/arc/Core") :: any
 local DataAssetType = require("../../src/core/mod/data/DataAssetType") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local ingame = require("./ingame")
 local keep = require("../keep")
 local Planets = require("../../src/core/content/Planets") :: any
 local players = require("./players")
-local rounds = require("../../roblox/server/Rounds")
-local serving = require("./serving")
 local HintsFragment = require("../../src/core/ui/fragments/HintsFragment") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
@@ -23,44 +22,13 @@ local roblox = require("@lune/roblox") :: any
 -- Longer than a pane waits, so that all of them wait for as long as they may.
 local LONG = 90
 
--- In a server's game, with a block's building in the middle of the view.
-local function game(test: (shown: clients.Shown, built: (name: string, team: any) -> any) -> ()): () -> ()
-	return function()
-		local by = table.unpack(serving.play(rounds, function(served: serving.Served): any
-			served.ana.link:send({ type = "connectConfirm" })
-			local fired = { served.take() }
-			for i = 1, 60 do
-				fired[i + 1] = served.tick()
-			end
-			return { fired }
-		end))
-		clients.playing(false, function(shown: clients.Shown)
-			shown.load()
-			shown.frame(30)
-			Vars.ui.join:connect("roblox", Vars.port)
-			shown.frame(5)
-			for i, fired in by do
-				serving.fire(shown.player, fired)
-				shown.frame(if i == 1 then 5 else 1)
-			end
-			assert.equal(Vars.state:isGame(), true)
-			test(shown, function(name: string, team: any): any
-				local position = Core.camera.position
-				local tile = Vars.world:tileWorld(position.x, position.y)
-				tile:setBlock(Vars.content:block(name), team, 0)
-				return tile.build
-			end)
-		end)()
-	end
-end
-
 local function point(shown: clients.Shown, x: number, y: number)
 	shown.player.mouse = roblox.Vector2.new(x, y)
 	shown.player.uis.InputChanged:fire(players.event("MouseMovement"), false)
 end
 
 return keep({ Core, FileSystem, Time, UI, Vars }, {
-	["what is open of a building goes with it"] = game(function(shown, built)
+	["what is open of a building goes with it"] = ingame(function(shown, built)
 		local input = Vars.control.input
 		local build = built("container", Vars.player.team)
 		build.items:set(Vars.content:item("copper"), 100)
@@ -80,7 +48,7 @@ return keep({ Core, FileSystem, Time, UI, Vars }, {
 		assert.truthy(input.config:getSelected() == nil, "its options")
 	end),
 
-	["an item is held for as long as upstream has it"] = game(function(shown, built)
+	["an item is held for as long as upstream has it"] = ingame(function(shown, built)
 		local input = Vars.control.input
 		local build = built("container", Vars.player.team)
 		build.items:set(Vars.content:item("copper"), 100)
@@ -107,7 +75,7 @@ return keep({ Core, FileSystem, Time, UI, Vars }, {
 		assert.equal(taken, { 1, 1, 1 })
 	end),
 
-	["the hint of a derelict building sees the pointer pass over one"] = game(function(shown)
+	["the hint of a derelict building sees the pointer pass over one"] = ingame(function(shown)
 		local hints = Vars.ui.hints
 		local x, y = Core.graphics:getWidth() / 2, Core.graphics:getHeight() / 2
 		-- None is there to be shown now.
