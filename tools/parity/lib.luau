@@ -809,8 +809,11 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	tap = function(a)
 		if a.on == nil then
 			buildAt(a):tapped()
-		else
-			buildAt(a):onConfigureBuildTapped(value(a.on))
+			return
+		end
+		local on = value(a.on)
+		if on ~= nil then
+			buildAt(a):onConfigureBuildTapped(on)
 		end
 	end,
 	aim = function(a)

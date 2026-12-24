@@ -769,7 +769,7 @@ public class ParityRun{
             case "tap" -> {
                 // With what stands there chosen, a player taps another building, or the one itself.
                 if(a.get("on") == null) build(a).tapped();
-                else build(a).onConfigureBuildTapped((Building)value(a.get("on")));
+                else if(value(a.get("on")) instanceof Building on) build(a).onConfigureBuildTapped(on);
             }
             case "aim" -> {
                 // As a client's snapshot does.
