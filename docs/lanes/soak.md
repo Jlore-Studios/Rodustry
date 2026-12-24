@@ -131,6 +131,8 @@ Ours does here what Java's game does, so leave it:
   in bursts hand over a whole load, by each side's own clock. The server's hash there is the same for 2,400 ticks whether buildings rest or not.
 - **Each of the campaign's 46 sectors with a map**, a minute with a player in it: nothing differs but by what this file explains. The largest are `origin`
   (15,665 buildings that update; a tick took 43 ms with another process beside it), `planetaryTerminal` (9,270) and `stronghold` (8,304).
+- The largest sectors take long to soak with `watch` and `plots`: seed 213 of a campaign with both didn't get through a minute in eight, and without
+  `watch` it took two. That is the checking and no fault.
 
 ## Decisions
 
