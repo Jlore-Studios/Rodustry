@@ -1574,6 +1574,11 @@ function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
 	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
 		return true
 	end
+	local size = entity.proximity.size
+	if size > 0 and entity.cdump >= size then
+		-- A neighbor went. The next dump brings the turn back among those that are left, whoever takes something or not.
+		return false
+	end
 	local near = entity.near
 	local takers: { any } = near and near.takers or takersOf(entity)
 	if #takers == 1 then
