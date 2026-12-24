@@ -1,0 +1,38 @@
+{
+  "about": "A cargo unit whose unloading points change their item while it is on its way, and one is taken away.",
+  "seed": 432,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "unitBuildSpeedMultiplier": 8},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "unit-cargo-loader", "x": 20, "y": 22, "items": {"tungsten": 150, "copper": 118, "silicon": 30}, "set": {"buildProgress": 0.97}},
+    {"block": "power-source", "x": 22, "y": 22},
+    {"block": "liquid-source", "x": 20, "y": 24, "config": {"liquid": "nitrogen"}},
+    {"block": "unit-cargo-unload-point", "x": 34, "y": 33, "rotation": 1, "config": {"item": "tungsten"}},
+    {"block": "unit-cargo-unload-point", "x": 43, "y": 13, "rotation": 3, "config": {"item": "tungsten"}, "items": {"tungsten": 100}},
+    {"block": "unit-cargo-unload-point", "x": 10, "y": 16, "rotation": 1, "config": {"item": "copper"}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "actions": [
+    {"tick": 150, "do": "config", "x": 43, "y": 13, "config": {"item": "copper"}},
+    {"tick": 307, "do": "config", "x": 34, "y": 33, "config": {"item": "tungsten"}},
+    {"tick": 464, "do": "config", "x": 43, "y": 13, "config": {"item": "tungsten"}},
+    {"tick": 621, "do": "config", "x": 34, "y": 33, "config": {"item": "copper"}},
+    {"tick": 778, "do": "config", "x": 34, "y": 33, "config": {"item": "copper"}},
+    {"tick": 900, "do": "remove", "x": 34, "y": 33},
+    {"tick": 1249, "do": "config", "x": 43, "y": 13, "config": {"item": "tungsten"}},
+    {"tick": 1406, "do": "config", "x": 43, "y": 13, "config": {"item": "copper"}},
+    {"tick": 1563, "do": "config", "x": 43, "y": 13, "config": {"item": "tungsten"}},
+    {"tick": 1720, "do": "config", "x": 43, "y": 13, "config": {"item": "copper"}},
+    {"tick": 1877, "do": "config", "x": 43, "y": 13, "config": {"item": "copper"}},
+    {"tick": 2034, "do": "config", "x": 43, "y": 13, "config": {"item": "tungsten"}}
+  ],
+  "ticks": 2100,
+  "sample": 60,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "manifold": ["item().name", "stack.amount", "vel.x", "vel.y"],
+    "unit-cargo-unload-point": ["stale", "staleTimer"]
+  }
+}

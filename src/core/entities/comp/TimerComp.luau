@@ -37,11 +37,17 @@ function TimerComp.timer(entity: any, index: number, ticks: number): boolean
 	if ticks == math.huge or ticks == -math.huge then
 		return false
 	end
+	local timers = entity.timerField
+	if timers == nil then
+		-- a building that doesn't update has none until it asks (Building.construct)
+		timers = Interval.new(entity.block.timers)
+		entity.timerField = timers
+	end
 	-- Interval.get, without its calls: buildings ask thousands of times a tick
-	local times = entity.timerField.times
+	local times = timers.times
 	local last = times[index + 1]
 	if last == nil then
-		return entity.timerField:get(index, ticks)
+		return timers:get(index, ticks)
 	end
 	local now = Time.time
 	if vector.create(now - last, 0, 0).x >= ticks or now < last then

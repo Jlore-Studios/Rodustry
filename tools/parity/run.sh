@@ -9,9 +9,10 @@
 #
 # sh tools/parity/run.sh <name ...> runs only those scenarios and leaves the other digests as they are. With
 # RODUSTRY_TRACE=1 it also writes build/parity/<name>.rand.txt, where Java drew each random number: read it when "rand"
-# is the first metric to differ.
+# is the first metric to differ. With RODUSTRY_PARITY=build/fuzz it runs that folder's scenarios, not parity's.
 set -eu
 cd "$(dirname "$0")/../.."
+parity="${RODUSTRY_PARITY:-parity}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -28,10 +29,10 @@ fi
 
 mkdir -p "$work/scenarios"
 if [ $# -eq 0 ]; then
-	cp parity/scenarios/*.json "$work/scenarios"
+	cp "$parity"/scenarios/*.json "$work/scenarios"
 else
 	for name in "$@"; do
-		cp "parity/scenarios/$name.json" "$work/scenarios"
+		cp "$parity/scenarios/$name.json" "$work/scenarios"
 	done
 fi
 
@@ -43,13 +44,13 @@ RODUSTRY_OVERLAY="$work/overlay" RODUSTRY_SCENARIOS="$work/scenarios" RODUSTRY_O
 	exit 1
 }
 if [ $# -eq 0 ]; then
-	rm -rf parity/expected
+	rm -rf "$parity/expected"
 fi
 if [ -n "${RODUSTRY_TRACE:-}" ]; then
 	mkdir -p build/parity
 	mv "$work"/java/*.rand.txt build/parity
 fi
-mkdir -p parity/expected
-mv "$work"/java/*.json parity/expected
-echo "parity: wrote parity/expected"
+mkdir -p "$parity/expected"
+mv "$work"/java/*.json "$parity/expected"
+echo "parity: wrote $parity/expected"
 lune run tools/parity check "$@"

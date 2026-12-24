@@ -129,8 +129,8 @@ function SectorPreset.removeContent(self: SectorPreset)
 end
 
 -- The planet's own sector for a dumped one: ContentData fills a preset's sector and shieldSectors as plain
--- tables of their own, while upstream's are the planet's Sector objects themselves, so init first points each
--- at its planet's (Planet.init then gives those their class, in place). A sector whose planet's table it
+-- tables of their own, while upstream's are the planet's Sector objects themselves, so each is pointed
+-- at its planet's (Planet.ensureSectors gives those their class, in place). A sector whose planet's table it
 -- already is passes through.
 local function resolve(sector: any): any
 	if type(sector) ~= "table" or type(sector.planet) ~= "table" or type(sector.id) ~= "number" then
@@ -168,6 +168,15 @@ local function mapOf(self: SectorPreset, dumped: any): any
 	)
 end
 
+-- What Java's constructors have done by the time that the content is made: the saves are read before its init, and find
+-- their sectors by this.
+function SectorPreset.resolveSectors(self: SectorPreset)
+	self.sector = resolve(self.sector)
+	for i = 1, self.shieldSectors.size do
+		self.shieldSectors:set(i - 1, resolve(self.shieldSectors:get(i - 1)))
+	end
+end
+
 function SectorPreset.init(self: SectorPreset)
 	UnlockableContent.init(self)
 
@@ -177,10 +186,7 @@ function SectorPreset.init(self: SectorPreset)
 		self.generator = FileMapGenerator.new(mapOf(self, dumped.map), self)
 	end
 
-	self.sector = resolve(self.sector)
-	for i = 1, self.shieldSectors.size do
-		self.shieldSectors:set(i - 1, resolve(self.shieldSectors:get(i - 1)))
-	end
+	self:resolveSectors()
 
 	-- note that sectors can only have one visual shield target
 	for _, other in self.shieldSectors do

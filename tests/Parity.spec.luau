@@ -213,6 +213,39 @@ return {
 		assert.truthy(rawequal(Vars.world, before), "after a run that errors")
 	end,
 
+	["a game starts afresh, whatever the one before it left behind"] = function()
+		local blocks: { any } = {
+			{ block = "core-shard", x = 40, y = 40 },
+			{ block = "power-source", x = 6, y = 4 },
+			{ block = "copper-wall", x = 9, y = 4, health = 10 },
+			{ block = "copper-wall", x = 7, x2 = 13, y = 11, y2 = 17, team = "crux" },
+			{ block = "copper-wall", x = 20, x2 = 35, y = 5, y2 = 20, team = "crux" },
+		}
+		for _, x in { 3, 6, 12 } do
+			table.insert(blocks, { block = "regen-projector", x = x, y = 7, liquids = { hydrogen = 10 } })
+		end
+		local scenario: any = {
+			map = { width = 48, height = 48, floor = "stone" },
+			rules = { waves = false, canGameOver = false },
+			blocks = blocks,
+			actions = {
+				{ tick = 1, ["do"] = "config", x = 6, y = 4, config = { points = { { -3, 3 }, { 0, 3 }, { 6, 3 } } } },
+				-- what this one hits, and in which order, is told by what is to be rebuilt
+				{ tick = 5, ["do"] = "areaDamage", team = "sharded", x = 10, y = 14, radius = 7, amount = 9000 },
+				-- and this one hits more tiles than the map of them had room for
+				{ tick = 8, ["do"] = "areaDamage", team = "sharded", x = 28, y = 12, radius = 12, amount = 9000 },
+			},
+			ticks = 12,
+			sample = 1,
+			metrics = { "builds", "plans", "rand" },
+		}
+		local first = lib.run("s", scenario)
+		local samples = first.samples :: { any }
+		assert.truthy(#samples[7].plans.crux >= 40, "the first blast takes walls down")
+		assert.truthy(#samples[13].plans.crux >= 80, "and the second many more")
+		assert.equal(lib.run("s", scenario), first)
+	end,
+
 	["every block class and AI type has a scenario that moves it"] = function()
 		local digests = {}
 		for _, name in names("parity/scenarios", "%.json") do

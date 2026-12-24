@@ -12,4 +12,6 @@ return EntityProcess.define({
 	name = "BlockUnitUnit",
 	value = { UnitComp, BlockUnitComp },
 	classId = 2,
+	-- It is in no group, and is only what a player sits in: a turret's hardly ever differs from a new one.
+	still = true,
 })

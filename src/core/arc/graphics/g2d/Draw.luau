@@ -141,7 +141,9 @@ function Draw.z(z: number?): number
 	if z == nil then
 		return actualZ
 	end
-	actualZ = f32(z)
+	-- f32, written out: a frame sets thousands of layers.
+	writef32(bytes, 0, z)
+	actualZ = readf32(bytes, 0)
 	local layer = if zTransformer == nil then actualZ else f32(zTransformer(actualZ))
 	local batch = Core.batch
 	if batch.zField ~= layer then
@@ -365,6 +367,43 @@ function Draw.rect(region: any, x: any, y: any, a: number?, b: number?, c: numbe
 		end
 	end
 	Core.batch:draw(region, x - w / 2, y - h / 2, originX, originY, w, h, rotation)
+end
+
+-- The port's: rect(regions[frame + 1], x, y, w, h, rotation), of one that stands there and turns from picture to picture with all others
+-- that have these regions and are of this kind. A batch that has them told once is DrawList.
+function Draw.stand(
+	owner: any,
+	regions: { any },
+	kind: number,
+	frame: number,
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	rotation: number
+)
+	local batch = Core.batch
+	if
+		zTransformer == nil
+		and batch.stand ~= nil
+		and batch:stand(owner, regions, kind, frame, x, y, w, h, rotation)
+	then
+		return
+	end
+	Draw.rect(regions[frame + 1], x, y, w, h, rotation)
+end
+
+-- The port's: z(z) and rect(region, x, y, w, h), in one call for the many small ones that have a layer each, as items on belts do.
+function Draw.rectAt(z: number, region: any, x: number, y: number, w: number, h: number)
+	local batch = Core.batch
+	if zTransformer ~= nil or batch.drawAt == nil then
+		Draw.z(z)
+		Draw.rect(region, x, y, w, h)
+		return
+	end
+	writef32(bytes, 0, z)
+	actualZ = readf32(bytes, 0)
+	batch:drawAt(region, x - w / 2, y - h / 2, w, h, actualZ)
 end
 
 function Draw.vert(texture: any, verts: { number }, offset: number, length: number)

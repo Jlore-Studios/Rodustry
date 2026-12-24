@@ -99,6 +99,8 @@ local hitrect = Rect.new()
 local vec, seg1, seg2 = Vec2.new(), Vec2.new(), Vec2.new()
 local collidedBlocks = IntSet.new()
 local damages = IntFloatMap.new()
+-- For Host, which has each game start with an empty one.
+Damage.damages = damages
 local collided = Seq.new()
 local collidePool = Pools.get(Collided, Collided.new)
 local builds = Seq.new()
