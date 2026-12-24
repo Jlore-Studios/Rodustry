@@ -340,6 +340,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 	local function at(pos: number): string
 		return `{bit32.arshift(pos, 16)}, {bit32.band(pos, 0xffff)}`
 	end
+	for side, ghosts in { [self.server] = server.ghosts, [seat] = client.ghosts } do
+		for _, ghost in ghosts do
+			self:problem(`{if side == seat then "a client" else "the server"} has a building on no tile: {ghost}`)
+		end
+	end
 	for i, tile in server.tiles do
 		if client.tiles[i] ~= tile then
 			local key =
@@ -456,22 +461,24 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			differ(self, seat, "core", "only the client's", team)
 		end
 	end
-	if server.rules ~= client.rules then
-		local n = 1
-		while string.byte(server.rules, n) == string.byte(client.rules, n) do
-			n += 1
+	for _, sides in { { server.rules, client.rules }, { client.rules, server.rules } } do
+		for field in sides[1] do
+			local mine, theirs = server.rules[field] or "nothing", client.rules[field] or "nothing"
+			if mine ~= theirs and (sides[2][field] == nil or sides[1] == server.rules) then
+				local n = 1
+				while string.byte(mine, n) == string.byte(theirs, n) do
+					n += 1
+				end
+				n = math.max(1, n - 40)
+				differ(
+					self,
+					seat,
+					"rules",
+					field,
+					`{string.sub(mine, n, n + 100)}, client {string.sub(theirs, n, n + 100)}`
+				)
+			end
 		end
-		differ(
-			self,
-			seat,
-			"rules",
-			string.gsub(string.sub(server.rules, math.max(1, n - 30), n + 10), "%d+", "#"),
-			`{string.sub(server.rules, math.max(1, n - 60), n + 60)}, client {string.sub(
-				client.rules,
-				math.max(1, n - 60),
-				n + 60
-			)}`
-		)
 	end
 	for _, field in { "wave", "enemies", "gameOver", "paused", "width", "height" } do
 		if server.state[field] ~= client.state[field] then

@@ -14,10 +14,13 @@ export type Look = {
 	tiles: { [number]: string },
 	-- By their position.
 	builds: { [number]: any },
+	-- Those that the game goes on with and no tile has.
+	ghosts: { string },
 	units: { [number]: any },
 	-- What each team's core has.
 	cores: { [string]: { [string]: number } },
-	rules: string,
+	-- By field.
+	rules: { [string]: string },
 	state: { [string]: any },
 	fires: number,
 	puddles: number,
@@ -44,17 +47,37 @@ end
 
 -- A set has its values in the order of their hashes, which are others on each machine. And a group whose effect is none says so
 -- once it was read, and before that it has none to say. The mission is what each player is told of their own.
-local function rulesOf(json: string): string
+local function rulesOf(json: string): { [string]: string }
 	json = string.gsub(string.gsub(json, ",effect:none", ""), `,mission:"[^"]*"`, "")
+	-- A team's rules are there once somebody has asked for them.
+	json = string.gsub(json, "%d+:{},?", "")
+	json = string.gsub(json, ",}", "}")
 	-- Only the server counts these down.
 	json = string.gsub(json, ",cooldown:[%d%.]+", "")
-	return (
-		string.gsub(json, "values:%[([^%[%]{}]*)%]", function(values: string): string
-			local all = string.split(values, ",")
-			table.sort(all)
-			return `values:[{table.concat(all, ",")}]`
-		end)
-	)
+	-- What has no weather is taken out by the server as it goes on.
+	json = string.gsub(json, "{weather:null,[^{}]*},?", "")
+	json = string.gsub(json, ",weather:%[%]", "")
+	json = string.gsub(json, "values:%[([^%[%]{}]*)%]", function(values: string): string
+		local all = string.split(values, ",")
+		table.sort(all)
+		return `values:[{table.concat(all, ",")}]`
+	end)
+	local fields, from, depth = {}, 2, 0
+	for i = 2, #json do
+		local char = string.sub(json, i, i)
+		if (char == "," and depth == 0) or i == #json then
+			local name, value = string.match(string.sub(json, from, i - 1), "^(%w+):(.*)$")
+			if name ~= nil then
+				fields[name] = value
+			end
+			from = i + 1
+		elseif char == "{" or char == "[" then
+			depth += 1
+		elseif char == "}" or char == "]" then
+			depth -= 1
+		end
+	end
+	return fields
 end
 
 -- A processor's code, and what it is linked with.
@@ -71,6 +94,7 @@ return function(): Look
 	local look: Look = {
 		tiles = {},
 		builds = {},
+		ghosts = {},
 		units = {},
 		cores = {},
 		rules = rulesOf(JsonIO.write(state.rules)),
@@ -88,13 +112,23 @@ return function(): Look
 		weather = Groups.weather:size(),
 		players = {},
 	}
+	local builds = {}
 	for i = 0, world:width() * world:height() - 1 do
 		local tile = world.tiles:geti(i)
+		-- By the tiles: one that sleeps isn't in Groups.build.
+		if tile.build ~= nil and rawequal(tile.build.tile, tile) then
+			table.insert(builds, tile.build)
+		end
 		local block = tile:block()
 		look.tiles[i] =
 			`{tile:floor().name} {tile:overlay().name} {block.name} {if tile.build ~= nil then tile:team().id else 0}`
 	end
 	for _, build in Groups.build do
+		if build.tile == nil or not rawequal(build.tile.build, build) then
+			table.insert(look.ghosts, `{build.block.name} of {build.team.name} at {build:tileX()}, {build:tileY()}`)
+		end
+	end
+	for _, build in builds do
 		local items: { [string]: number }? = nil
 		if build.items ~= nil then
 			local held: { [string]: number } = {}
