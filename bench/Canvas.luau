@@ -51,6 +51,7 @@ local SIZES: { [string]: number } = {
 	["salvo"] = 2,
 	["ripple"] = 3,
 	["cyclone"] = 3,
+	["fuse"] = 3,
 	["scatter"] = 2,
 	["swarmer"] = 2,
 	["segment"] = 2,

@@ -20,6 +20,7 @@ local BuildVisibility = require("../world/meta/BuildVisibility")
 local Call = require("../gen/Call")
 local CutsceneAction = require("./CutsceneAction")
 local EntityProcess = require("../entities/EntityProcess")
+local Idle = require("../entities/Idle")
 local Fonts = require("../ui/Fonts")
 local Geometry = require("../arc/math/geom/Geometry")
 local LLocate = require("./LLocate")
@@ -672,6 +673,9 @@ local controls: { [any]: Control } = {
 
 			unit:clearBuilding()
 			local tile = plan:tile()
+			if tile ~= nil and tile.build ~= nil then
+				Idle.settled(tile.build)
+			end
 
 			if tile ~= nil and not (tile:block() == block and tile.build ~= nil and tile.build.rotation == rot) then
 				unit.updateBuilding = true
