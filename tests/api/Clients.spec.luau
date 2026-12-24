@@ -337,6 +337,51 @@ return keep({ Core, Vars }, {
 		end
 	),
 
+	["in fog a team's units go with each snapshot wherever they are, for what they uncover on the way"] = closing(
+		function()
+			local world = create({ fog = true })
+			world:join({ id = "a", name = "a", client = true, deltas = true })
+			world:apply("a", { type = "connectConfirm" })
+			local flare = Vars.content:unit("flare"):spawn(Team.sharded, 460, 340)
+			local reader = Api.packetReader()
+			-- In how many snapshots of three seconds it was, as it goes on where the player doesn't look.
+			local function follow(): number
+				local came = 0
+				for i = 1, 180 do
+					flare:set(400 + i / 3, 340)
+					if i % 4 == 1 then
+						world:apply(
+							"a",
+							{ type = "clientSnapshot", viewX = 40, viewY = 150, viewWidth = 120, viewHeight = 80 }
+						)
+					end
+					world:step(1)
+					for _, one in world:packets("a") do
+						local packet = reader:read(one.data)
+						if packet.call == "entitySnapshot" then
+							Vars.netServer.syncStream:reset()
+							Vars.netServer.dataStream:writeInt(flare.id)
+							Vars.netServer.dataStream:writeByte(flare:classId())
+							local head = buffer.tostring(Vars.netServer.syncStream:toByteArray())
+							Vars.netServer.syncStream:reset()
+							came += if string.find(buffer.tostring(packet.data), head, 1, true) ~= nil then 1 else 0
+						end
+					end
+					local intent = reader:received()
+					if intent ~= nil then
+						world:apply("a", intent)
+					end
+				end
+				return came
+			end
+			follow()
+			assert.equal(follow(), 15)
+			Vars.state.rules.fog = false
+			follow()
+			assert.equal(follow(), 3)
+		end
+	),
+
 	["who has deltas gets a unit that is far from the view once a second, and the own one and those near with each snapshot"] = closing(
 		function()
 			local world = create({ unitCap = 50 })
