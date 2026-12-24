@@ -3,14 +3,14 @@
 -- What a change saves in one of the bench's worlds: this checkout and another one, in one process, tick by tick in turn, as
 -- tools/bases/pair does for a base.
 --
---   lune run bench/pair build/before hex [--ticks 150] [--swap 1] [--opening 1] [--server 1]
+--   lune run bench/pair build/before hex [--ticks 150] [--swap 1] [--opening 1] [--as server] [--against native]
 --   UNITS=500 lune run bench/pair build/before crowd      a fight of any size (bench/crowd)
 --
 -- `build/before` is another checkout, inside of this one (docs/lanes/costs.md). The ticks after the opening are timed, and who comes first
 -- alternates. Both have to have the same hash at the end. Which one is made first matters by a percent or two: `--swap 1` makes this one
 -- first. `--opening 1` times the ticks of the opening too, where ways are searched for the first time. What a player feels as a stutter
--- is in the long ticks, so those are told as well: 95 and 99 in 100 ticks are within so many ms. Everything is interpreted, as in Studio, but
--- with `--server 1`, which has native code where a file asks for it, as a server has. A pulse is a fixed work timed between the ticks (bench/pulse), about 0.94 ms in Studio on
+-- is in the long ticks, so those are told as well: 95 and 99 in 100 ticks are within so many ms. Everything is interpreted, as in Studio. `--as server` compiles both sides as a Roblox server does, and `--against` the other
+-- side alone in another way: `. hex --as server --against none` is what native code gives (`.` is this checkout). A pulse is a fixed work timed between the ticks (bench/pulse), about 0.94 ms in Studio on
 -- the PC of docs/lanes/bases.md: a tick's 16 ms are some 17 of them.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -18,7 +18,9 @@ local loader = require("./loader")
 local stats = require("./stats")
 
 local words: { string } = {}
-local options: { [string]: number } = { ticks = 150, swap = 0, opening = 0, server = 0 }
+local options: { [string]: number } = { ticks = 150, swap = 0, opening = 0 }
+-- How each side is compiled (loader).
+local kinds: { [string]: loader.Kind } = { as = "none" }
 do
 	local i = 1
 	while i <= #process.args do
@@ -27,8 +29,14 @@ do
 			table.insert(words, process.args[i])
 		else
 			i += 1
-			assert(options[name], `no option --{name}`)
-			options[name] = assert(tonumber(process.args[i]), `--{name} takes a number`)
+			if name == "as" or name == "against" then
+				local kind = process.args[i]
+				assert(kind == "server" or kind == "native" or kind == "none", `--{name} takes server, native or none`)
+				kinds[name] = kind :: loader.Kind
+			else
+				assert(options[name], `no option --{name}`)
+				options[name] = assert(tonumber(process.args[i]), `--{name} takes a number`)
+			end
 		end
 		i += 1
 	end
@@ -48,8 +56,8 @@ type Side = {
 	warm: number,
 }
 
-local function make(name: string, at: string): Side
-	local load = loader.new(if options.server ~= 0 then "server" else "none")
+local function make(name: string, at: string, kind: loader.Kind): Side
+	local load = loader.new(kind)
 	local function own(path: string): any
 		return load(at .. path)
 	end
@@ -77,12 +85,13 @@ end
 local pulse: () -> number = loader.new("none")("bench/pulse")
 local pulses: { number } = {}
 local before: Side, now: Side
+local at = if folder == "." then "" else `{folder}/`
 if options.swap ~= 0 then
-	now = make("now", "")
-	before = make("before", `{folder}/`)
+	now = make("now", "", kinds.as)
+	before = make("before", at, kinds.against or kinds.as)
 else
-	before = make("before", `{folder}/`)
-	now = make("now", "")
+	before = make("before", at, kinds.against or kinds.as)
+	now = make("now", "", kinds.as)
 end
 
 local ratios: { number } = {}

@@ -24,6 +24,8 @@ local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
 local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight" }
+-- Those that run only when they are named, and have no baseline: a round of Hex PvP after so many minutes (docs/lanes/hexserver.md).
+local MORE = { "hex5", "hex15", "hex30" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
@@ -239,10 +241,10 @@ do
 			if not fs.isDir(`{other}/bench/scenarios`) then
 				fail("compare takes the folder of another checkout, one that has the bench")
 			end
-		elseif table.find(SCENARIOS, arg) then
+		elseif table.find(SCENARIOS, arg) or table.find(MORE, arg) then
 			table.insert(names, arg)
 		else
-			fail(`no scenario "{arg}". There are {table.concat(SCENARIOS, ", ")}`)
+			fail(`no scenario "{arg}". There are {table.concat(SCENARIOS, ", ")}, and {table.concat(MORE, ", ")}`)
 		end
 		i += 1
 	end

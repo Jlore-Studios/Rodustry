@@ -11,12 +11,12 @@ how units push each other collide's, whom they look for targets', where they go 
 lune run tools/unitcost                                       # microseconds for each unit and tick, by kind and by part. A minute and a half
 lune run tools/unitcost --kinds dagger,zenith --units 100,300,600
 lune run tools/unitcost --kinds nova --by function            # every function has a row; --by calls says how often each is called
-KINDS=spiroct UNITS=150 lune run bench/pair build/before crowd --server 1 --swap 0       # a kind of its own, against another checkout
+KINDS=spiroct UNITS=150 lune run bench/pair build/before crowd --as server --swap 0       # a kind of its own, against another checkout
 ```
 
 - `tools/unitcost` has the scene of `bench/crowd` with units of one kind. A row under 1 µs is mostly the profiler's clock. Its times differ by a
   tenth from run to run; what a change saves is `bench/pair`'s to say.
-- `bench/pair --server 1` has native code where a file asks for it, as a server has. Without it all is interpreted, as in Studio. The side that is made
+- `bench/pair --as server` has native code where a file asks for it, as a server has. Without it all is interpreted, as in Studio. The side that is made
   first is a few percent faster, so take both `--swap`s.
 
 ## What a unit costs

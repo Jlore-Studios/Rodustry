@@ -4,7 +4,9 @@
 -- the same for the same seed. What the modes do is in tests/core/modes.
 
 local Api = require("../../src/api")
+local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream") :: any
 local Core: any = require("../../src/core/arc/Core")
+local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local Team: any = require("../../src/core/game/Team")
 local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
@@ -239,6 +241,95 @@ return keep({ Core, Vars }, {
 			assert.truthy(player.team ~= "derelict", player.id)
 		end
 	end),
+
+	["everyone's world of the next round is written once, and each has what would be written for them alone"] = closing(
+		function()
+			local reader = Api.packetReader()
+			local written, times = NetworkIO.writeWorld, 0
+			local function alone(id: string): string
+				local bytes = ByteArrayOutputStream.new()
+				written(Vars.net.provider:find(id).player, bytes)
+				return buffer.tostring(bytes:toByteArray())
+			end
+			local function got(world: any, id: string): string?
+				local last: string? = nil
+				for _, one in world:packets(id) do
+					local packet = reader:read(one.data)
+					if packet.kind ~= nil and packet.kind.name == "WorldStream" then
+						last = buffer.tostring(packet.stream:readAllBytes())
+					end
+				end
+				return last
+			end
+			local function join(world: any, id: string, name: string)
+				local options = { id = id, name = name, client = true, deltas = true, names = reader.names }
+				assert.equal({ world:join(options) }, { true })
+			end
+			local people = { { "a", "Ana" }, { "b", "Bo, who has a longer name" }, { "c", "C" }, { "d", "Dora" } }
+			local function each(world: any, writes: number, what: string)
+				assert.equal(times, writes, what)
+				for _, one in people do
+					local stream = got(world, one[1])
+					assert.truthy(stream ~= nil and stream == alone(one[1]), `{what}: the world of {one[2]}`)
+				end
+			end
+			NetworkIO.writeWorld = function(...: any)
+				times += 1
+				return written(...)
+			end
+			local ok, err = pcall(function()
+				local world = hexes()
+				for _, one in people do
+					join(world, one[1], one[2])
+				end
+				for i = 1, 3 do
+					world:apply(people[i][1], { type = "connectConfirm" })
+				end
+				world:step(5)
+				-- Dora is still loading the first world.
+				times = 0
+				world:startRound()
+				each(world, 2, "a round")
+
+				-- What comes after it is written as the world is then.
+				for _, one in people do
+					world:apply(one[1], { type = "connectConfirm" })
+				end
+				world:step(3)
+				Vars.world:tile(60, 74):setBlock(Vars.content:block("copper-wall"), Team.derelict)
+				times = 0
+				for _, id in { "a", "b" } do
+					Vars.netServer:sendWorldData(Vars.net.provider:find(id).player)
+					assert.truthy(got(world, id) == alone(id), "a world that is asked for again")
+				end
+				join(world, "e", "Eve")
+				assert.truthy(got(world, "e") == alone("e"), "a late player's world")
+				assert.equal(times, 3)
+
+				-- Nor is one kept from a round that couldn't start.
+				assert.errors(function()
+					world:startRound("no seed")
+				end, "seed")
+				Vars.world:tile(61, 74):setBlock(Vars.content:block("copper-wall"), Team.derelict)
+				Vars.netServer:sendWorldData(Vars.net.provider:find("a").player)
+				assert.truthy(got(world, "a") == alone("a"), "a world after a round that didn't start")
+				world:close()
+
+				-- With fog each team is sent the units that it sees.
+				world = hexes({ rules = { fog = true } })
+				for _, one in people do
+					join(world, one[1], one[2])
+					world:apply(one[1], { type = "connectConfirm" })
+				end
+				world:step(3)
+				times = 0
+				world:startRound()
+				each(world, 4, "a round with fog")
+			end)
+			NetworkIO.writeWorld = written
+			assert.equal({ ok, err }, { true } :: { any })
+		end
+	),
 
 	["towerDefense tells what gets through and what the core's fall ends, and goes on to the next map"] = closing(
 		function()

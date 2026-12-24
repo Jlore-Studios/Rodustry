@@ -413,6 +413,42 @@ local tests = {
 		end
 	end,
 
+	["weather that covers the view reaches beside it while the camera moves, and lies where it lay"] = function()
+		local made = setup(false)
+		local texture = noise()
+		local before = Time.time
+		Time.time = 777
+		local camera = Core.camera
+		local ok, why = pcall(function()
+			local function shown(): any
+				made.frame(function()
+					NoiseEffect.drawNoise(texture, Color.scarlet, 1000, 0.24, 0.4, 1, 1, 0.5, 0.1)
+				end)
+				local on = all(made.folder, "Texture")
+				assert.equal(#on, 1)
+				return on[1]
+			end
+			local points, still = {}, shown()
+			local size = still.Parent.Size
+			local x, y = camera.position.x, camera.position.y
+			for i = -1, 1 do
+				table.insert(points, { onPart(still, x + i * 20, y - i * 11) })
+			end
+			camera.margin = 30
+			local wide = shown()
+			assert.near(wide.Parent.Size.X - size.X, 60 * Space.STUDS_PER_UNIT, 1e-3)
+			assert.near(wide.Parent.Size.Z - size.Z, 60 * Space.STUDS_PER_UNIT, 1e-3)
+			for i = -1, 1 do
+				local u, v = onPart(wide, x + i * 20, y - i * 11)
+				assert.truthy(apart(u, points[i + 2][1]) < 1e-3 and apart(v, points[i + 2][2]) < 1e-3)
+			end
+		end)
+		camera.margin, Time.time = 0, before
+		if not ok then
+			error(why, 0)
+		end
+	end,
+
 	["the scorching air's layers are a part each, whatever their speed"] = function()
 		local made = setup(false)
 		local texture = noise()
