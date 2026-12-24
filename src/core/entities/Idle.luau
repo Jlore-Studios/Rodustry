@@ -7,12 +7,15 @@
 --
 -- A class whose buildings can rest has these methods:
 --
---   idleFor(self): number
+--   idleFor(self, updated): (number, number?)
 --     Asked after an update. How many ticks may go by in which another update would change nothing but what catchUp
 --     makes up for, as long as what the building watches stays the same, or 0. It calls watch for each module
 --     of items, liquids and power that the update reads, its own (Idle.steady does) and its neighbors'. An update that
 --     takes from the random source, or shows an effect, isn't one to pass over. Zones.luau says whether anybody is near, and
 --     wakes the building when somebody comes.
+--     But if all that an update takes from the random source is one Mathf.chanceDelta, which rarely comes up, that chance is
+--     the second result. Then each pass asks just that, in the building's turn, and wakes it if it comes up.
+--     `updated` says that it is asked right after its update, not before one.
 --   catchUp(self, idle, from, to)
 --     Does what the updates of the passes from + 1 to `to` would have done: timers and counters that go by themselves
 --     (idle.deltas and idle.times have each pass's Time.delta and Time.time). Nothing outside of the building.
@@ -50,6 +53,10 @@ export type Idle = {
 	-- when it was last asked, or -2 if it is asked after its next update. And the last pass it had.
 	untils: { number },
 	since: { number },
+	-- While it rests: the last pass that its timeScaleDuration has counted.
+	boosts: { number },
+	-- While it rests: what each update would ask Mathf.chanceDelta, or false if it takes nothing from the random source.
+	draws: { number | false },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
@@ -59,6 +66,9 @@ export type Idle = {
 	-- Of the last KEPT passes, by pass % KEPT + 1.
 	deltas: { number },
 	times: { number },
+	-- The sum of all whole deltas up to each pass, and the last pass whose delta wasn't whole.
+	sums: { number },
+	uneven: number,
 	-- While a pass runs, the place it is at. Nil between passes.
 	at: number?,
 	-- The last pass before which all have woken.
@@ -75,12 +85,16 @@ function Idle.new(): Idle
 	return {
 		untils = {},
 		since = {},
+		boosts = {},
+		draws = {},
 		graphs = {},
 		consumers = {},
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
 		times = table.create(KEPT, 0),
+		sums = table.create(KEPT, 0),
+		uneven = 0,
 		at = nil,
 		fresh = 0,
 		cheats = "",
@@ -88,18 +102,29 @@ function Idle.new(): Idle
 end
 
 -- These load EntityGroup, which loads this, so they are asked for when they are first needed.
-local groups: any, consume: any, vars: any = nil, nil, nil
+local groups: any, consume: any, ofLiquid: any, vars: any = nil, nil, nil, nil
 local function builds(): any
 	if groups == nil then
 		groups = (require :: any)("../gen/Groups")
 	end
 	return groups.build
 end
-local function Consume(): any
+-- Whether a consumer takes something in each update: most have a hook that does nothing.
+local function takes(cons: any, build: any): boolean
 	if consume == nil then
-		consume = (require :: any)("../world/consumers/Consume")
+		ofLiquid = (require :: any)("../world/consumers/ConsumeLiquid").updateBuilding
+		consume = {
+			[(require :: any)("../world/consumers/Consume").updateBuilding] = true,
+			[(require :: any)("../world/consumers/ConsumeItemFilter").updateBuilding] = true,
+		}
 	end
-	return consume
+	local update = cons.updateBuilding
+	if update == ofLiquid then
+		-- One that isn't there, as the water that would speed up a drill. Its tank is watched.
+		local liquids = build.liquids
+		return liquids:get(cons.liquid) ~= 0 or liquids.currentField ~= cons.liquid
+	end
+	return not consume[update]
 end
 local plain: any = nil
 local function comp(): any
@@ -117,6 +142,22 @@ end
 
 --#region waking
 
+-- BuildingComp.update counts this down whatever it is.
+local function countBoost(idle: Idle, build: any, place: number, to: number)
+	local left, deltas = build.timeScaleDuration, idle.deltas
+	local from = idle.boosts[place]
+	idle.boosts[place] = to
+	if from >= idle.uneven and left % 1 == 0 and math.abs(left) < 8388608 then
+		-- whole numbers, which a float holds as they are
+		build.timeScaleDuration = left - (idle.sums[to % KEPT + 1] - idle.sums[from % KEPT + 1])
+		return
+	end
+	for pass = from + 1, to do
+		left = f32(left - deltas[pass % KEPT + 1])
+	end
+	build.timeScaleDuration = left
+end
+
 -- Of a building that rests: does what it owes up to this pass.
 local function settle(idle: Idle, build: any, place: number)
 	-- One whose turn is still to come in this pass owes no more than the pass before.
@@ -127,12 +168,7 @@ local function settle(idle: Idle, build: any, place: number)
 		return
 	end
 	idle.since[place] = to
-	-- BuildingComp.update counts this down whatever it is.
-	local left, deltas = build.timeScaleDuration, idle.deltas
-	for pass = from + 1, to do
-		left = f32(left - deltas[pass % KEPT + 1])
-	end
-	build.timeScaleDuration = left
+	countBoost(idle, build, place, to)
 	local catchUp = build.catchUp
 	if catchUp ~= nil then
 		catchUp(build, idle, from, to)
@@ -193,26 +229,41 @@ local function wakeList(list: { any })
 	table.insert(spare, list)
 end
 
--- Those that follow a building, by it.
-local followers: { [any]: { any } } = setmetatable({}, { __mode = "k" }) :: any
-
--- Has `who` woken when `build` is changed, or has room again: for what its modules don't show.
-function Idle.follow(build: any, who: any)
-	local list = followers[build]
-	if list == nil then
-		list = table.remove(spare) or {}
-		followers[build] = list
-	elseif table.find(list, who) ~= nil then
-		return
+-- Adds one to a list of those that wait. A list grows until what they wait for comes, which may be never: each time it has
+-- grown by eight, those that were removed leave it.
+local function join(list: { any }, who: any)
+	local count = #list
+	if count >= 8 and count % 8 == 0 then
+		for i = count, 1, -1 do
+			if list[i].added == false then
+				list[i] = list[#list]
+				list[#list] = nil
+			end
+		end
 	end
 	table.insert(list, who)
 end
 
+-- Those that follow a building are a field of it, `followers`. A table by building, even with weak keys, would hold every one
+-- for ever: what is in its list leads back to it.
+
+-- Has `who` woken when `build` is changed, or has room again: for what its modules don't show.
+function Idle.follow(build: any, who: any)
+	local list: any = rawget(build, "followers")
+	if not list then
+		list = table.remove(spare) or {}
+		build.followers = list
+	elseif table.find(list, who) ~= nil then
+		return
+	end
+	join(list, who)
+end
+
 -- Something about it is about to change that its items don't show, and that those that follow it go by.
 function Idle.tell(build: any)
-	local list = followers[build]
-	if list ~= nil then
-		followers[build] = nil
+	local list: any = rawget(build, "followers")
+	if list then
+		build.followers = false
 		wakeList(list)
 	end
 end
@@ -297,7 +348,7 @@ function Idle.watch(module: any, build: any)
 	elseif table.find(list, build) ~= nil then
 		return
 	end
-	table.insert(list, build)
+	join(list, build)
 end
 
 -- The same for a module of items when it is about to hold a kind that it didn't, or no longer: what most of a storage's
@@ -310,7 +361,7 @@ function Idle.watchKinds(items: any, build: any)
 	elseif table.find(list, build) ~= nil then
 		return
 	end
-	table.insert(list, build)
+	join(list, build)
 end
 
 function Idle.stirKinds(items: any)
@@ -334,7 +385,7 @@ end
 function Idle.steady(build: any): number
 	if build.efficiency > 0 then
 		for _, cons in build.block.updateConsumers do
-			if cons.updateBuilding ~= Consume().updateBuilding then
+			if takes(cons, build) then
 				return 0
 			end
 		end
@@ -577,6 +628,24 @@ end
 --#endregion
 --#region EntityGroup's part
 
+-- One that rests on is boosted (BuildingComp.applyBoost): has its timeScaleDuration be what it would be, and nothing else.
+function Idle.boosted(build: any)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle == nil or place <= 0 then
+		return
+	elseif group.array.items[place] ~= build then
+		wake(build)
+	elseif idle.untils[place] > 0 then
+		local at = idle.at
+		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
+		if to > idle.boosts[place] then
+			countBoost(idle, build, place, to)
+		end
+	end
+end
+
 -- Before a pass over the group: what holds for all in it.
 function Idle.begin(idle: Idle)
 	idle.at = nil
@@ -587,6 +656,11 @@ function Idle.begin(idle: Idle)
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
 	idle.deltas[slot], idle.times[slot] = Time.delta, Time.time
+	local whole = Time.delta % 1 == 0
+	idle.sums[slot] = idle.sums[(idle.pass - 1) % KEPT + 1] + (if whole then Time.delta else 0)
+	if not whole then
+		idle.uneven = idle.pass
+	end
 	if idle.pass - idle.fresh >= KEPT - 1 then
 		-- So many passes in so little time that a delta that is still owed would be lost.
 		idle.pass -= 1
@@ -599,6 +673,18 @@ end
 -- Before the update of one that rested, whose time is up or whose rest is only checked.
 function Idle.settle(idle: Idle, build: any, place: number)
 	settle(idle, build, place)
+end
+
+-- Takes from the random source what the update of one that rests would, Mathf.chanceDelta(chance). True if that comes up: then
+-- the number is back, and the update has to be done.
+function Idle.drawn(chance: number): boolean
+	local rand = Mathf.rand
+	local hi0, lo0, hi1, lo1 = rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo
+	if not Mathf.chanceDelta(chance) then
+		return false
+	end
+	rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo = hi0, lo0, hi1, lo1
+	return true
 end
 
 -- Has the graph keep what a consumer needs for as long as it rests. False if it doesn't.
@@ -615,10 +701,15 @@ end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
 function Idle.more(idle: Idle, build: any, place: number): boolean
-	local ticks = build:idleFor() - Time.delta
+	local ticks, draw = build:idleFor()
+	ticks -= Time.delta
 	if ticks < LEAST then
 		return false
 	end
+	if draw ~= nil and Idle.drawn(draw) then
+		return false
+	end
+	idle.draws[place] = draw or false
 	idle.untils[place] = idle.clock + math.min(ticks, LONGEST)
 	return true
 end
@@ -629,13 +720,14 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if idleFor == nil then
 		return
 	end
-	local ticks = idleFor(build)
+	local ticks, draw = idleFor(build, true)
 	local untils = idle.untils
 	if ticks < LEAST then
 		untils[place] = 0
 	elseif untils[place] == -1 then
 		untils[place] = idle.clock + math.min(ticks, LONGEST)
-		idle.since[place] = idle.pass
+		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
+		idle.draws[place] = draw or false
 	else
 		untils[place] = -1
 	end

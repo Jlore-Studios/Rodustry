@@ -284,7 +284,7 @@ end
 
 -- build(x, y) reads the grid; build(pos) unpacks a packed position first.
 function World.build(self: World, a: any, b: number?): any
-	local tile = self:tile(a, b)
+	local tile = if b ~= nil then self.tiles:get(a, b) else self:tile(a)
 	if tile == nil then
 		return nil
 	end

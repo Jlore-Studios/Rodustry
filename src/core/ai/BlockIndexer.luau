@@ -16,6 +16,7 @@
 -- - Java's arrays by item, team, block or flag are Luau arrays, from 1. ores and wallOres hold an item's quadrants in one
 --   table, at qx * quadHeight + qy, in place of an array by qx of arrays by qy.
 -- - eachBlock with mendable, a mend projector's own predicate, asks first whether any damaged building is in range.
+-- - eachBlock with boostable, an overdrive projector's, keeps what it found until the team's tree changes.
 -- - Each team's tree of buildings has its reach: the edges of all that was put in it. findTile and allBuildings, which
 --   ask every team, pass over a tree that they are out of reach of. Upstream walks it, and finds nothing. (bench/)
 local BlockFlag = require("../world/meta/BlockFlag")
@@ -69,6 +70,8 @@ type Fields = {
 	-- Stores all damaged tile entities by team.
 	damagedTiles: { [number]: Seq.Seq? },
 	hurt: { [number]: Hurt? },
+	-- By team: how often its tree of buildings changed.
+	changes: { [number]: number },
 	-- All ores present on the map - can be wall or floor.
 	allPresentOres: Seq.Seq,
 	-- All ores available on this map.
@@ -143,6 +146,7 @@ function BlockIndexer.new(): BlockIndexer
 			oreCount = 0,
 			damagedTiles = {},
 			hurt = {},
+			changes = {},
 			allPresentOres = Seq.new(),
 			allOres = ObjectIntMap.new(),
 			allWallOres = ObjectIntMap.new(),
@@ -197,6 +201,7 @@ function BlockIndexer.new(): BlockIndexer
 			if data ~= nil then
 				if data.buildingTree ~= nil then
 					data.buildingTree:clear()
+					self:notifyChanged(team)
 				end
 				if data.turretTree ~= nil then
 					data.turretTree:clear()
@@ -334,6 +339,11 @@ local function forget(hurt: Hurt, build: any)
 	end
 end
 
+-- A building came to a team's tree, or left it.
+function BlockIndexer.notifyChanged(self: BlockIndexer, team: any)
+	self.changes[team.id + 1] = (self.changes[team.id + 1] or 0) + 1
+end
+
 -- Whoever takes health from a building tells of it here, or by healthChanged, which does: eachBlock finds mend projectors no others.
 function BlockIndexer.notifyHurt(self: BlockIndexer, build: any)
 	-- a turret's unit has its health
@@ -373,6 +383,7 @@ function BlockIndexer.removeIndex(self: BlockIndexer, tile: any)
 
 		if data.buildingTree ~= nil and data.buildingTree:remove(build) then
 			Zones.built(build, team.id, -1)
+			self:notifyChanged(team)
 		end
 		local hurt = self.hurt[team.id + 1]
 		if hurt ~= nil then
@@ -544,6 +555,50 @@ function BlockIndexer.mendable(build: any): boolean
 	return build:damaged() and not build:isHealSuppressed()
 end
 
+-- Which buildings an overdrive projector boosts.
+function BlockIndexer.boostable(build: any): boolean
+	return build.block.canOverdrive
+end
+
+-- eachBlock for an overdrive projector, which asks for the same thousand buildings with every charge. What it found is kept until
+-- the team's tree of buildings changes.
+local function eachBoostable(self: BlockIndexer, from: any, range: number, cons: (any) -> ()): boolean
+	local team = from.team
+	local wx: number, wy: number, buildings = from:getX(), from:getY(), team:data().buildingTree
+	if buildings == nil then
+		return false
+	end
+	local changes = self.changes[team.id + 1]
+	-- a field of the projector, since a table by projector would hold it for ever: what it found leads back to it
+	local held = rawget(from, "boostedOnes")
+	if
+		held == nil
+		or held.tree ~= buildings
+		or held.changes ~= changes
+		or held.range ~= range
+		or held.x ~= wx
+		or held.y ~= wy
+	then
+		local found: { any } = {}
+		local size = f32(range * 2)
+		buildings:intersect(f32(wx - range), f32(wy - range), size, size, function(build: any)
+			if
+				build:within(wx, wy, f32(range + f32(build:hitSize() / 2)))
+				and BlockIndexer.boostable(build)
+				and not build.block.privileged
+			then
+				table.insert(found, build)
+			end
+		end)
+		held = { tree = buildings, changes = changes, range = range, x = wx, y = wy, found = found }
+		from.boostedOnes = held
+	end
+	for _, build in held.found do
+		cons(build)
+	end
+	return #held.found > 0
+end
+
 -- eachBlock(from, range, BlockIndexer.mendable, cons). Few
 -- are, and mostly none in reach: then it is done. Else health is what it asks for first, and the tree fills a list, which it
 -- does faster than it calls.
@@ -589,6 +644,8 @@ function BlockIndexer.eachBlock(self: BlockIndexer, a: any, b: any, c: any, d: a
 		if type(b) == "number" then
 			if pred == BlockIndexer.mendable then
 				return eachMendable(self, a, b, cons)
+			elseif pred == BlockIndexer.boostable then
+				return eachBoostable(self, a, b, cons)
 			end
 			return self:eachBlock(a.team, a:getX(), a:getY(), b, pred, cons)
 		end
@@ -725,6 +782,7 @@ local function insert(self: BlockIndexer, team: any, tree: any, build: any)
 		reach.top = math.max(reach.top, f32(rect.y + rect.height))
 	end
 	tree:insert(build)
+	self:notifyChanged(team)
 	self:notifyHurt(build)
 	Zones.built(build, team.id, 1)
 end

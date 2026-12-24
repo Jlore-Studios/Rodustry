@@ -88,6 +88,21 @@ return function(load: (path: string) -> any): Checked
 		local rand = Mathf.rand
 		local seeds = { rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo }
 
+		-- What it says that it takes.
+		local draw = idle.draws[place]
+		if draw then
+			if Idle.drawn(draw) then
+				-- It comes up, and the building would have woken.
+				build:update()
+				idle.since[place], idle.boosts[place] = idle.pass, idle.pass
+				Idle.wake(build)
+				return
+			end
+			local after = { rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo }
+			rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo = seeds[1], seeds[2], seeds[3], seeds[4]
+			seeds = after
+		end
+
 		build:update()
 
 		if
@@ -105,7 +120,7 @@ return function(load: (path: string) -> any): Checked
 		local after: { [string]: any } = {}
 		read(build, after, "", 0)
 		write(build, before, "", 0)
-		idle.since[place] = idle.pass - 1
+		idle.since[place], idle.boosts[place] = idle.pass - 1, idle.pass - 1
 		idle.at = place
 		Idle.settle(idle, build, place)
 		local made: { [string]: any } = {}

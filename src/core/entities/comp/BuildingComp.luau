@@ -669,7 +669,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	if intensity > entity.timeScale then
 		Idle.nudge(entity)
 	else
-		Idle.settled(entity)
+		Idle.boosted(entity)
 	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then
@@ -1115,6 +1115,7 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 	if liquids.liquids[slot] <= f32(0.0001) then
 		return
 	end
+	local destination = BuildingComp.getLiquidDestination
 	local canDump = entity.canDumpLiquid
 	if canDump == BuildingComp.canDumpLiquid then
 		canDump = nil
@@ -1126,7 +1127,8 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 
 	local i = 0
 	while i < proximity.size do
-		entity:incrementDump(proximity.size)
+		-- incrementDump
+		entity.cdump = (entity.cdump + 1) % proximity.size
 
 		local other = proximity.items[(i + dump) % proximity.size + 1]
 		i += 1
@@ -1134,7 +1136,9 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 			continue
 		end
 
-		other = other:getLiquidDestination(entity, liquid)
+		if other.getLiquidDestination ~= destination then
+			other = other:getLiquidDestination(entity, liquid)
+		end
 
 		-- most neighbors have none, and few of the rest hold less: the questions that sort out most come first
 		local there = if other ~= nil then other.liquids else nil

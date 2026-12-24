@@ -65,11 +65,14 @@ LandingPad.__index = LandingPad
 export type LandingPad = any
 
 LandingPad.waiting = ObjectMap.new()
+-- The pad that kept the timers in the last update: the first of all, which has to go on.
+LandingPad.keeper = nil :: any
 LandingPad.lastUpdateIdHi = 4294967295
 LandingPad.lastUpdateIdLo = 4294967295
 
 Events.onStatic(EventType.ResetEvent, function(_e: any)
 	LandingPad.waiting:clear()
+	LandingPad.keeper = nil
 	LandingPad.lastUpdateIdHi = 4294967295
 	LandingPad.lastUpdateIdLo = 4294967295
 end)
@@ -154,6 +157,7 @@ function LandingPad.setBars(self: LandingPad)
 	--TODO: does cooldown even need to exist?
 	self:addBar("cooldown", function(entity: any): any
 		return Bar.new("bar.cooldown", Pal.lightOrange, function(): number
+			Idle.settled(entity)
 			return entity.cooldown
 		end)
 	end)
@@ -195,6 +199,7 @@ function LandingPadBuild.handleLanding(self: LandingPadBuild)
 	if self.configField == nil then
 		return
 	end
+	Idle.wake(self)
 
 	self.cooldown = 1
 	self.arriving = self.configField
@@ -204,6 +209,43 @@ function LandingPadBuild.handleLanding(self: LandingPadBuild)
 
 	if Vars.state:isCampaign() and not self:isFake() then
 		Vars.state.rules.sector.info.importCooldownTimers:put(self.configField, 0)
+	end
+end
+
+-- One that waits for somebody to take its items, or for its cooldown. One of them has to keep the time for all (updateTimers): the
+-- first, which is the one that did in this tick.
+function LandingPadBuild.idleFor(self: LandingPadBuild): number
+	local items = self.items
+	if self.arriving ~= nil or LandingPad.keeper == self then
+		return 0
+	elseif items:total() > 0 then
+		return if Idle.blocked(self) then Idle.steady(self) else 0
+	elseif self.cooldown > 0 then
+		return math.min(Idle.steady(self), self.cooldown * self.block.cooldownTime / self.timeScale - 0.5)
+	end
+	return if self.configField == nil or self.efficiency <= 0 then Idle.steady(self) else 0
+end
+
+function LandingPadBuild.catchUp(self: LandingPadBuild, idle: any, from: number, to: number)
+	local scale, whole, cooldown = self.timeScale, self.block.cooldownTime, self.cooldown
+	if self.items:total() > 0 then
+		self.dumpAccum = Idle.counter(idle, self.dumpAccum, 1, scale, 1, from, to)
+	end
+	for pass = from + 1, to do
+		if cooldown <= 0 then
+			break
+		end
+		cooldown = Mathf.clamp(f32(cooldown - f32(f32(idle.deltas[pass % Idle.KEPT + 1] * scale) / whole)))
+	end
+	self.cooldown = cooldown
+end
+
+function LandingPadBuild.onRemoved(self: LandingPadBuild)
+	Building.onRemoved(self)
+	if LandingPad.keeper == self then
+		-- The next is the first of those that are left, which may rest.
+		LandingPad.keeper = nil
+		Idle.wakeAll()
 	end
 end
 
@@ -222,6 +264,7 @@ function LandingPadBuild.updateTimers(self: LandingPadBuild)
 	local hi, lo = state.updateId // 4294967296 % 4294967296, state.updateId % 4294967296
 	if state:isCampaign() and (LandingPad.lastUpdateIdHi ~= hi or LandingPad.lastUpdateIdLo ~= lo) then
 		LandingPad.lastUpdateIdHi, LandingPad.lastUpdateIdLo = hi, lo
+		LandingPad.keeper = self
 
 		local info = state.rules.sector.info
 		local imports = info:getImportRates(state:getPlanet())
@@ -263,6 +306,7 @@ function LandingPadBuild.updateTimers(self: LandingPadBuild)
 end
 
 function LandingPadBuild.draw(self: LandingPadBuild)
+	Idle.settled(self)
 	local block, x, y = self.block, self.x, self.y
 	local size, liquidPad = block.size, block.liquidPad
 	local podRegion = block.podRegion
@@ -346,6 +390,7 @@ function LandingPadBuild.draw(self: LandingPadBuild)
 end
 
 function LandingPadBuild.drawLight(self: LandingPadBuild)
+	Idle.settled(self)
 	Drawf.light(
 		self.x,
 		self.y,
