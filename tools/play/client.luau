@@ -481,6 +481,35 @@ if slice ~= nil and spikes.on then
 		slice(name)
 	end
 end
+spikes.watch(world.load("roblox/client/render/SpriteFrame"), {
+	showKept = "a chunk of blocks that is shown",
+	hide = "a chunk of blocks that is hidden",
+	glide = "what glides",
+	show = "all of a picture",
+})
+spikes.watch(world.load("roblox/client/render/BoardParts"), { see = "belts", finish = "belts that leave" })
+if spikes.on then
+	-- The world's sprites are those that have the belts' boards, the interface's have none.
+	local frame = world.load("roblox/client/render/SpriteFrame")
+	local show = frame.show
+	frame.show = function(self: any, ...: any)
+		show(self, ...)
+		if self.options.boards ~= nil then
+			spikes.height(self.outerLevels.top)
+		end
+	end
+end
+-- What runs beside the game's frames has a few ms of each of Roblox's, and here all of it at once: that is no long piece of a frame.
+local aside = false
+if spikes.on and Breaks.beside ~= nil then
+	local beside = Breaks.beside
+	function Breaks.beside(...)
+		local before = aside
+		aside = true
+		clock.outside(beside, ...)
+		aside = before
+	end
+end
 
 -- As Server.start's `straight`: the client goes into the world by itself.
 local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
@@ -569,6 +598,9 @@ if process.env.FPS == "real" then
 	end
 end
 function player.world.task.wait()
+	if aside then
+		return
+	end
 	local thread = coroutine.running()
 	if table.find(besides, thread) ~= nil then
 		coroutine.yield()
