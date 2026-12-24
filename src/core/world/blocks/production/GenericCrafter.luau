@@ -332,7 +332,7 @@ function GenericCrafterBuild.idleFor(self: any): (number, number?)
 	end
 	if block.outputItems ~= nil then
 		for _, output in block.outputItems do
-			if not Idle.blocked(self, output.item) then
+			if not self:dumpBlocked(output.item) then
 				return 0
 			end
 		end

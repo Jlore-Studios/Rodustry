@@ -36,6 +36,10 @@ local BlockFlag = require("../../world/meta/BlockFlag")
 local BlockRenderer = require("../../graphics/BlockRenderer")
 local BlockStatus = require("../../world/meta/BlockStatus")
 local Category = require("../../type/Category")
+local Consume: any = require("../../world/consumers/Consume")
+local ConsumeItems: any = require("../../world/consumers/ConsumeItems")
+local ConsumeLiquid: any = require("../../world/consumers/ConsumeLiquid")
+local ConsumePower: any = require("../../world/consumers/ConsumePower")
 local Color = require("../../arc/graphics/Color")
 local Core = require("../../arc/Core")
 local Displayable = require("../../ui/Displayable")
@@ -74,6 +78,7 @@ local Sounds = require("../../gen/Sounds")
 local StatUnit = require("../../world/meta/StatUnit")
 local Strings = require("../../arc/util/Strings")
 local Team = require("../../game/Team")
+local TeamComp = require("./TeamComp")
 local Time = require("../../arc/util/Time")
 
 -- Num.f32, here so that the compiler puts it in place of each call: buildings make tens of thousands a tick.
@@ -1528,8 +1533,65 @@ function BuildingComp.waitsForTakers(entity: any): boolean
 	return true
 end
 
--- The slots of the items that a dump has to give, while it asks around.
+-- The slots of the items that a dump has to give, while it asks around, and where in the list of takers those are that refused. Numbers
+-- only: what a local of a module holds stays when its world is gone, and a building leads to its whole base.
 local holding: { number } = {}
+local waiting: { number } = {}
+
+-- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. As Idle.blocked, but it
+-- goes by what is kept of the neighbors, and has nobody watched before all have refused. Or dump(only), if there is one.
+function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
+	local items = entity.items
+	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
+		return true
+	end
+	local near = entity.near
+	local takers: { any } = near and near.takers or takersOf(entity)
+	if #takers == 1 then
+		return true
+	end
+	local held = 0
+	if only ~= nil then
+		held = 1
+		holding[1] = only.id + 1
+	else
+		for slot, amount in items.items do
+			if amount > 0 then
+				held += 1
+				holding[held] = slot
+			end
+		end
+	end
+	local all = (varsModule or vars()).content:items().items
+	local canDump = entity.canDump
+	local asks = canDump ~= BuildingComp.canDump and not entity.keepsDump
+	local count = 0
+	for at = 2, #takers, TAKER do
+		local other, filter, most = takers[at + 1], takers[at + 2], takers[at + 3]
+		local refused = false
+		for j = 1, held do
+			local slot = holding[j]
+			local item = all[slot]
+			-- one that can never take it isn't waited for
+			if (not filter or filter[slot]) and (not asks or canDump(entity, other, item)) then
+				if takesItem(entity, other, filter, most, item, slot) then
+					return false
+				end
+				refused = true
+			end
+		end
+		if refused then
+			count += 1
+			waiting[count] = at + 1
+		end
+	end
+	for i = 1, count do
+		if not Idle.watchAccept(takers[waiting[i]], entity, entity) then
+			return false
+		end
+	end
+	return true
+end
 
 -- Try dumping a specific item near the building, or, with nil, any item.
 function BuildingComp.dump(entity: any, todump: any?): boolean
@@ -2459,16 +2521,84 @@ function BuildingComp.efficiencyScale(_entity: any): number
 	return 1
 end
 
--- Every building runs this every tick, so it takes each method from the class: a building is a large table, and looking
--- there first for what it never holds costs more than the call.
-function BuildingComp.updateConsumption(entity: any)
-	local block = entity.block
-	local class = getmetatable(entity)
+-- What updateConsumption goes by of a block's consumers, which the block keeps (Block.consumePlan) until they are others: init,
+-- reinitializeConsumers and afterPatch forget it. One flat list: whether the class scales its efficiency; where the optional consumers and those that are updated begin; and
+-- for each consumer what it is, itself, and
+--   LIQUID, a ConsumeLiquid: its liquid's slot, and the amount;
+--   ITEMS, a ConsumeItems: the slot and the amount of each item, in turn;
+--   POWER, a ConsumePower that isn't buffered. ASK is any other, or one with a multiplier.
+local POWER, LIQUID, ITEMS, ASK = 1, 2, 3, 4
+local CONSUMER = 4
+
+local function planOf(block: any, class: any): { any }
 	-- the base's multiplies by 1
 	local scales = class.updateEfficiencyMultiplier ~= BuildingComp.updateEfficiencyMultiplier
 		or class.efficiencyScale ~= BuildingComp.efficiencyScale
+	local plan: { any } = { scales, 0, 0 }
+	local function put(cons: any)
+		local kind, a: any, b: any = ASK, false, false
+		if cons.efficiency == ConsumePower.efficiency then
+			kind = POWER
+		elseif cons.multiplier ~= Consume.one then
+			kind = ASK
+		elseif
+			cons.efficiency == ConsumeLiquid.efficiency
+			and cons.updateBuilding == ConsumeLiquid.updateBuilding
+			and class.efficiencyScale == BuildingComp.efficiencyScale
+		then
+			kind, a, b = LIQUID, cons.liquid.id + 1, cons.amount
+		elseif
+			cons.efficiency == ConsumeItems.efficiency
+			and class.consumeTriggerValid == BuildingComp.consumeTriggerValid
+		then
+			kind, a = ITEMS, {}
+			for _, stack in cons.items do
+				table.insert(a, stack.item.id + 1)
+				table.insert(a, stack.amount)
+			end
+		end
+		table.move({ kind, cons, a, b }, 1, CONSUMER, #plan + 1, plan)
+	end
+	for _, cons in block.nonOptionalConsumers do
+		put(cons)
+	end
+	plan[2] = #plan + 1
+	for _, cons in block.optionalConsumers do
+		put(cons)
+	end
+	plan[3] = #plan + 1
+	for _, cons in block.updateConsumers do
+		-- most have nothing to do then
+		if cons.updateBuilding ~= Consume.updateBuilding then
+			put(cons)
+		end
+	end
+	block.consumePlan = plan
+	return plan
+end
+
+local LEAST_EDELTA = f32(0.00000001)
+
+-- Every building runs this every tick, so it takes each method from the class: a building is a large table, and looking
+-- there first for what it never holds costs more than the call. For the same reason upstream's steps go by locals here, and each
+-- field is written once, but for a consumer that is asked: it may go by them.
+function BuildingComp.updateConsumption(entity: any)
+	local block = entity.block
+	local class = getmetatable(entity)
+	local plan: { any } = block.consumePlan or planOf(block, class)
+	local scales = plan[1]
+	local cheats = false
+	if block.hasConsumers then
+		local rule = (varsModule or vars()).state.rules.teams.values[entity.team.id + 1]
+		-- cheating()
+		if rule ~= nil and class.cheating == TeamComp.cheating then
+			cheats = rule.cheat
+		else
+			cheats = class.cheating(entity)
+		end
+	end
 	-- everything is valid when cheating
-	if not block.hasConsumers or class.cheating(entity) then
+	if cheats or not block.hasConsumers then
 		-- what most of these are, and stay
 		if
 			not scales
@@ -2505,56 +2635,82 @@ function BuildingComp.updateConsumption(entity: any)
 
 	local update = class.shouldConsume(entity) and class.productionValid(entity)
 
-	local minEfficiency = 1
-	local consPower = block.consPower
-
 	-- assume efficiency is 1 for the calculations below
-	entity.efficiency = 1
-	entity.optionalEfficiency = 1
-	entity.shouldConsumePower = true
+	local minEfficiency, optionalEfficiency, shouldConsumePower = 1, 1, true
+	local delta = 0
 
-	-- first pass: get the minimum efficiency of any consumer
-	for _, cons in block.nonOptionalConsumers do
-		local result = cons:efficiency(entity)
+	-- first pass: get the minimum efficiency of any consumer, and the same for optionals
+	local optionals, updates = plan[2], plan[3]
+	for at = 4, updates - 1, CONSUMER do
+		local kind, result = plan[at], 1
+		if kind == POWER then
+			result = entity.power.status
+		elseif kind == LIQUID then
+			-- edelta()
+			delta = f32(Time.delta * entity.timeScale)
+			result = if delta <= LEAST_EDELTA
+				then 0
+				else f32(entity.liquids.liquids[plan[at + 2]] / f32(plan[at + 3] * delta))
+			-- there can be more liquid than necessary, so cap at 1
+			if result > 1 then
+				result = 1
+			end
+		elseif kind == ITEMS then
+			local held, needs = entity.items.items, plan[at + 2]
+			for i = 1, #needs, 2 do
+				if held[needs[i]] < needs[i + 1] then
+					result = 0
+					break
+				end
+			end
+		else
+			entity.efficiency = 1
+			entity.optionalEfficiency = optionalEfficiency
+			entity.shouldConsumePower = shouldConsumePower
+			result = plan[at + 1]:efficiency(entity)
+		end
 
 		if result ~= 1 then
-			if cons ~= consPower and result <= f32(0.0000001) then
-				entity.shouldConsumePower = false
+			if at >= optionals then
+				optionalEfficiency = Num.min(optionalEfficiency, result)
+			else
+				if result <= f32(0.0000001) and plan[at + 1] ~= block.consPower then
+					shouldConsumePower = false
+				end
+				minEfficiency = Num.min(minEfficiency, result)
 			end
-
-			minEfficiency = Num.min(minEfficiency, result)
 		end
 	end
 
-	-- same for optionals
-	for _, cons in block.optionalConsumers do
-		entity.optionalEfficiency = Num.min(entity.optionalEfficiency, cons:efficiency(entity))
+	-- efficiency is now this minimum value
+	if minEfficiency ~= 1 then
+		optionalEfficiency = Num.min(optionalEfficiency, minEfficiency)
 	end
 
-	-- efficiency is now this minimum value
-	entity.efficiency = minEfficiency
-	entity.optionalEfficiency = Num.min(entity.optionalEfficiency, minEfficiency)
-
 	-- assign "potential"
-	entity.potentialEfficiency = entity.efficiency
+	entity.potentialEfficiency = minEfficiency
+	entity.shouldConsumePower = shouldConsumePower
 
 	-- no updating means zero efficiency
 	if not update then
-		entity.efficiency = 0
-		entity.optionalEfficiency = 0
+		minEfficiency, optionalEfficiency = 0, 0
 	end
+	entity.efficiency = f32(minEfficiency)
+	entity.optionalEfficiency = f32(optionalEfficiency)
 
 	if scales then
 		class.updateEfficiencyMultiplier(entity)
-	else
-		entity.efficiency = f32(entity.efficiency)
-		entity.optionalEfficiency = f32(entity.optionalEfficiency)
 	end
 
 	-- second pass: update every consumer based on efficiency
 	if update and entity.efficiency > 0 then
-		for _, cons in block.updateConsumers do
-			cons:updateBuilding(entity)
+		for at = updates, #plan, CONSUMER do
+			local cons = plan[at + 1]
+			if plan[at] == LIQUID then
+				entity.liquids:remove(cons.liquid, f32(plan[at + 3] * f32(entity.efficiency * delta)))
+			else
+				cons:updateBuilding(entity)
+			end
 		end
 	end
 end
@@ -2910,8 +3066,9 @@ end
 -- @Final: a block's building overrides updateTile.
 function BuildingComp.update(entity: any)
 	--TODO refactor to separate loop?
-	entity.timeScaleDuration = f32(entity.timeScaleDuration - Time.delta)
-	if entity.timeScaleDuration <= 0 then
+	local left = f32(entity.timeScaleDuration - Time.delta)
+	entity.timeScaleDuration = left
+	if left <= 0 then
 		entity.timeScale = 1
 	end
 

@@ -222,7 +222,7 @@ function LandingPadBuild.idleFor(self: LandingPadBuild, updated: boolean?): numb
 	if self.arriving ~= nil or LandingPad.keeper == self then
 		return 0
 	elseif items:total() > 0 then
-		local blocked = if updated and refused == self.id then self:waitsForTakers() else Idle.blocked(self)
+		local blocked = if updated and refused == self.id then self:waitsForTakers() else self:dumpBlocked()
 		return if blocked then Idle.steady(self) else 0
 	elseif self.cooldown > 0 then
 		return math.min(Idle.steady(self), self.cooldown * self.block.cooldownTime / self.timeScale - 0.5)
