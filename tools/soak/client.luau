@@ -188,9 +188,15 @@ function client.new(name: string, seed: number, link: any): any
 		local room = Build.validPlace(result, team, x, y, rotation)
 		self.refused[Point2.pack(x, y)] = if room then nil else true
 		if not room and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true) then
+			local tile = Vars.world:tile(x, y)
+			local there = if tile == nil
+				then "nothing"
+				else `{tile.blockField.name} of {tile:team().name}, turned {if tile.build ~= nil
+					then tile.build.rotation
+					else 0}`
 			table.insert(
 				problems,
-				`{name} has no room for a {result.name} that the server has begun, and not for a unit`
+				`{name} has no room for a {result.name} that the server has begun, and not for a unit: {x}, {y}, turned {rotation}, on {there}`
 			)
 		end
 		Build.beginPlace(unit, result, team, x, y, rotation, ...)

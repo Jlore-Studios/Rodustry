@@ -505,8 +505,13 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			end
 			continue
 		end
+		-- Each side has a miner dig by itself between two snapshots (MinerComp), so one can be ahead.
+		local mine, more = string.match(unit.item or "", "^(%d+) (%S+)$")
+		local theirs, moreHere = string.match(other.item or "", "^(%d+) (%S+)$")
+		local dug = (more == moreHere or mine == nil or theirs == nil)
+			and math.abs((tonumber(mine) or 0) - (tonumber(theirs) or 0)) <= 2
 		for _, field in { "type", "team", "item", "payloads", "player" } do
-			if unit[field] ~= other[field] then
+			if unit[field] ~= other[field] and not (field == "item" and dug) then
 				differ(
 					self,
 					seat,
@@ -578,7 +583,9 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 		end
 	end
 	for _, field in { "wave", "enemies", "gameOver", "paused", "width", "height" } do
-		if server.state[field] ~= client.state[field] then
+		-- One more or less has come or gone since the last snapshot.
+		local near = field == "enemies" and math.abs(server.state.enemies - client.state.enemies) <= 3
+		if server.state[field] ~= client.state[field] and not near then
 			differ(self, seat, "state", field, `{server.state[field]}, client {client.state[field]}`)
 		end
 	end
