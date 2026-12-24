@@ -427,6 +427,20 @@ function EntityGroup.intersect(
 	return self.intersectArray
 end
 
+-- intersect(x - radius, y - radius, radius * 2, radius * 2, consumer) for a shield and its consumer (LateTree.shield). Only for Groups.bullet.
+function EntityGroup.intersectShield(
+	self: EntityGroup,
+	team: any,
+	sides: number,
+	x: number,
+	y: number,
+	radius: number,
+	rotation: number,
+	consumer: (any) -> ()
+)
+	LateTree.shield(self.late, self, team, sides, x, y, radius, rotation, consumer)
+end
+
 function EntityGroup.intersectBoolf(
 	self: EntityGroup,
 	x: number,

@@ -7,22 +7,30 @@
 -- The tree has to be the one that Java would have, whose nodes, and with them the order of what it finds, come from where everything was at
 -- updatePhysics. So note() keeps who was in the group and their boxes. fill() puts everyone back into them for as long as it fills.
 -- What has moved, left the group or been made anew by its pool since then is in the tree as it is in Java's.
+--
+-- A shield asks the tree of bullets in every tick, and mostly none of its enemies' is near. shield() looks at who is in the tree instead.
+local Intersector = require("../arc/math/geom/Intersector")
+local Num = require("../java/Num")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Seq = require("../arc/struct/Seq")
+
+local f32 = Num.f32
 
 local LateTree = {}
 
 export type LateTree = {
 	-- Whether the tree is still to be filled with these.
 	waits: boolean,
+	-- Who is in the tree, filled or not. Without `whole` it holds others.
 	entities: Seq.Seq,
+	whole: boolean,
 	xs: { number },
 	ys: { number },
 	sizes: { number },
 }
 
 function LateTree.new(): LateTree
-	return { waits = false, entities = Seq.new(false, 32), xs = {}, ys = {}, sizes = {} }
+	return { waits = false, entities = Seq.new(false, 32), whole = true, xs = {}, ys = {}, sizes = {} }
 end
 
 -- Fills the tree with these entities, where they are now, once it is asked.
@@ -30,7 +38,7 @@ function LateTree.note(late: LateTree, tree: QuadTree.QuadTree, array: Seq.Seq)
 	local entities, xs, ys, sizes = late.entities, late.xs, late.ys, late.sizes
 	local items, size, plain = array.items, array.size, QuadTree.sized.hitbox
 	entities:clear()
-	late.waits = false
+	late.waits, late.whole = false, false
 	for i = 1, size do
 		local entity = items[i]
 		if plain == nil or entity.hitbox ~= plain then
@@ -46,7 +54,7 @@ function LateTree.note(late: LateTree, tree: QuadTree.QuadTree, array: Seq.Seq)
 	if tree.totalObjects > 0 then
 		tree:clear()
 	end
-	late.waits = true
+	late.waits, late.whole = true, true
 end
 
 function LateTree.fill(late: LateTree, tree: QuadTree.QuadTree)
@@ -67,7 +75,54 @@ function LateTree.fill(late: LateTree, tree: QuadTree.QuadTree)
 	for i = size, 1, -1 do
 		swap(i)
 	end
-	entities:clear()
+end
+
+-- tree:intersect(...) for the shield of this team, a regular polygon that these are of, with its consumer, which takes only bullets of others
+-- that can be absorbed and are in the polygon. Without one there is nothing to ask the tree for. What it finds goes by where a bullet is now, too,
+-- so a single one can be handed over without it, if it is where it was noted: then the tree has it in a square that the shield reaches.
+-- With two or more, the tree says which is the first.
+function LateTree.shield(
+	late: LateTree,
+	group: any,
+	team: any,
+	sides: number,
+	x: number,
+	y: number,
+	radius: number,
+	rotation: number,
+	consumer: (any) -> ()
+)
+	local only, alone = nil :: any, late.whole
+	if alone then
+		-- its corners are at its radius, but for the last bits of a float
+		local far = radius + 1
+		local left, right, bottom, top = x - far, x + far, y - far, y + far
+		local xs, ys, sizes = late.xs, late.ys, late.sizes
+		local items = late.entities.items
+		for i = 1, late.entities.size do
+			local bullet = items[i]
+			local bx, by = bullet.x, bullet.y
+			if bx > left and bx < right and by > bottom and by < top and bullet.team ~= team then
+				local type_ = bullet.type
+				if
+					type_ == nil
+					or type_.absorbable and Intersector.isInRegularPolygon(sides, x, y, radius, rotation, bx, by)
+				then
+					if only ~= nil or type_ == nil or xs[i] ~= bx or ys[i] ~= by or sizes[i] ~= bullet.hitSize then
+						alone = false
+						break
+					end
+					only = bullet
+				end
+			end
+		end
+	end
+	if not alone then
+		local size = f32(radius * 2)
+		group:intersect(f32(x - radius), f32(y - radius), size, size, consumer)
+	elseif only ~= nil then
+		consumer(only)
+	end
 end
 
 return LateTree
