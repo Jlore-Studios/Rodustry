@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/Tile.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the differences listed below.
+-- Translated to Luau by Jlore Studios, 2026-12-12. Changes: the differences listed below, and setTeams lets a host rest (Threads.rest).
 
 -- A tile in the world grid.
 --
@@ -35,6 +35,7 @@ local Point2 = require("../arc/math/geom/Point2")
 local Position = require("../arc/math/geom/Position")
 local Scaling = require("../arc/util/Scaling")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 
 local f32 = Num.f32
 local idiv = Num.idiv
@@ -1157,6 +1158,8 @@ function Tile.setTeams(positions: { number }, team: any)
 				end
 			end
 			build:changeTeam(team, false)
+			-- A large sector that is captured has tens of thousands, a thousand to a call.
+			Threads.rest()
 		end
 	end
 
@@ -1168,6 +1171,7 @@ function Tile.setTeams(positions: { number }, team: any)
 	for _, pos in positions do
 		Tile.reflowPower(team, world():build(pos))
 	end
+	Threads.rest()
 end
 
 function Tile.reflowPower(team: any, build: any)

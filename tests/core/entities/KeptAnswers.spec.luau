@@ -11,6 +11,7 @@ local Fixture: any = require("../../upstream/mindustry/power/PowerTestFixture")
 local Idle: any = require("../../../src/core/entities/Idle")
 local PatchAsset: any = require("../../../src/core/mod/data/PatchAsset")
 local PowerGraph: any = require("../../../src/core/world/blocks/power/PowerGraph")
+local Rand: any = require("../../../src/core/arc/math/Rand")
 local Seq: any = require("../../../src/core/arc/struct/Seq")
 local Team: any = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
@@ -53,6 +54,70 @@ local function within(places: { { any } }, body: (world: any) -> ()): () -> ()
 end
 
 return keep({ Idle, Vars }, {
+	["a power network that loses a building is what upstream's own search finds, in its order"] = within(
+		{},
+		function(world)
+			local rand = Rand.new(7)
+			local names =
+				{ "battery", "battery", "combustion-generator", "power-node", "diode", "plastanium-wall", "mender" }
+			local function change()
+				local x, y = 5 + rand:randomInt(7), 5 + rand:randomInt(7)
+				set(names[1 + rand:randomInt(#names - 1)], x, y, if rand:randomInt(9) == 0 then Team.crux else nil)
+			end
+			for _ = 1, 160 do
+				change()
+			end
+			local seen, split = 0, 0
+			for _ = 1, 400 do
+				change()
+				local tile = Vars.world:tile(5 + rand:randomInt(7), 5 + rand:randomInt(7))
+				local build = tile.build
+				if build == nil or build.power == nil then
+					continue
+				end
+				-- PowerGraph.java's remove, by what each building says of its connections now.
+				local old, found, of = build.power.graph, {}, {} :: { [any]: any }
+				for _, other in build:getPowerConnections(Seq.new()):copy() do
+					if other.power.graph ~= old or of[other] ~= nil then
+						continue
+					end
+					local all = { other }
+					of[other] = all
+					local i = 1
+					while all[i] ~= nil do
+						for _, next in all[i]:getPowerConnections(Seq.new()) do
+							if next ~= build and of[next] ~= all then
+								of[next] = all
+								table.insert(all, next)
+							end
+						end
+						i += 1
+					end
+					table.insert(found, all)
+				end
+				if rand:randomInt(3) == 0 then
+					-- one of another team in its place, or its neighbors' lasers
+					build:changeTeam(if build.team == Team.sharded then Team.crux else Team.sharded)
+					continue
+				end
+				old:remove(build)
+				for _, all in found do
+					local graph = all[1].power.graph
+					assert.truthy(graph ~= old, "a network of its own")
+					assert.equal(graph.all.size, #all)
+					for k, one in all do
+						assert.truthy(rawequal(graph.all.items[k], one), "the same order")
+					end
+					seen += #all
+				end
+				split += if #found > 1 then 1 else 0
+				tile:remove()
+			end
+			assert.truthy(seen > 300 and split > 20, `{seen} buildings in networks, {split} fell apart`)
+			world:step(2)
+		end
+	),
+
 	["a bridge asks anew for a source that stands elsewhere"] = within(
 		{ { "bridge-conveyor", 10, 10 }, { "bridge-conveyor", 13, 10 }, { "router", 9, 10 } },
 		function(world)
