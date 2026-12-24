@@ -18,6 +18,7 @@ local serving = require("./serving")
 local Team = require("../../src/core/game/Team") :: any
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
+local WorldPack = require("../../src/net/WorldPack")
 
 type Fired = serving.Fired
 
@@ -78,7 +79,9 @@ tests["from the menu into the server's world, and out again"] = function()
 		shown.click("Map:Ridges/Survival")
 		assert.equal(#player.sent, 1)
 		-- Upstream's first color of a player's, the setting's default.
-		assert.equal(player.sent[1], { type = "enter", session = 1, mobile = false, color = "ffa108" })
+		-- This client's own content, as the server's.
+		local names = WorldPack.id(WorldPack.names())
+		assert.equal(player.sent[1], { type = "enter", session = 1, mobile = false, color = "ffa108", names = names })
 		assert.equal(Vars.net:client(), true)
 
 		fire(by[1])

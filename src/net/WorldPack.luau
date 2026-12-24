@@ -278,7 +278,6 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 	-- The blocks: first what the stream has of each tile, a number for each kind of it (id * 16 + KIND).
 	local tiles = buffer.create(count * 4)
 	local order: { Group } = {}
-	local ids: { number } = {}
 	local groups: { [number]: Group } = {}
 	local data: { number } = {}
 	i, last, lastRun = 0, -1, RUN
@@ -314,7 +313,6 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 					group = { cells = {}, at = {}, sizes = {} }
 					groups[id] = group
 					table.insert(order, group)
-					table.insert(ids, id)
 				end
 				table.insert(group.cells, i)
 				table.insert(group.at, at + 4)
