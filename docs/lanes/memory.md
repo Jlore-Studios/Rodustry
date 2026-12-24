@@ -26,12 +26,14 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 |
-|---|---|---|
-| a server's modules and content | 79 | 79 |
-| an empty world, bytes a tile | 610 | 217 |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 |
-| a client there, at its core | 778 | 669 |
+| | before | 1 | 2 |
+|---|---|---|---|
+| a server's modules and content | 79 | 79 | |
+| an empty world, bytes a tile | 610 | 217 | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | |
+| a client there, at its core | 778 | 669 | |
+| the same after a long flight | | 829 | 755 |
+| its Instances then | | 48,020 | 16,627 |
 
 ## Slices
 
@@ -41,12 +43,21 @@ MB in use, by slice:
    An update of sector 27 takes 1.006 and 0.993 of the time (`tools/bases/pair`, either side first), the bench's `tower` 0.95 and `hex`
    1.01, which is their noise. Making an empty map takes 0.85.
 
+2. `lane/memory-02-instances`: what a client's camera flew past. A chunk of blocks is a kept list with sprites of its own, some 300, three
+   Instances each, and waited hidden for 600 frames of the world after it left the screen: the faster one flies, the more. Now those that
+   left first go once more than 1,024 sprites wait, or as many as are on the screen (`waiting`, `SpriteFrame.show`), and their Instances
+   become those of the chunks that come (`Backend.spare`, `PartBackend.another`). A minute's flight there and back over sector 27, zoomed
+   out: 48,020 Instances before and still growing, 16,627 after. Half as many are made on the way, and the frames take as long as before.
+   - `moved` held the sprites of the largest frame there was, those destroyed too, and in the menu the last frame's units stayed held.
+   - The picture after such a flight is the same to the byte.
+
 ## Next, the largest first
 
-Of a client in sector 27, 669 MB at its core and 749 after a flight over the base:
+Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
 
-1. **Instances.** After that flight there are 31,000, of which 25,800 are hidden: parts of chunks and pools that were seen once and
-   wait for 600 frames, which a slow client takes a minute for. A sprite from a page is three: a part, a SurfaceGui and an ImageLabel.
+1. **A sprite from a page is three Instances**: a part, a SurfaceGui and an ImageLabel. A Decal has `UVOffset` and `UVScale` in Roblox's API
+   now, and could show a part of a page, mirrored too: two Instances, and no gui to draw. Only Studio can say whether it does. Asked
+   for in the pull request of slice 2.
 2. **The floor's draw lists**, 61 MB: `FloorRenderer` draws every chunk of the map as it loads, and keeps all of them.
 3. **Buildings**, some 110 MB: `timerField`, `proximity` and an ItemModule's lists for each, 4 KB for a turret's `unitField`.
 4. **Trees**, some 50 MB: `blockTree`, `blockLightTree`, `blockCachedTree` and the indexer's.
@@ -57,3 +68,6 @@ Of a client in sector 27, 669 MB at its core and 749 after a flight over the bas
 
 - A closed world of `src/api` stays in memory until the next is made. That one drops it before it makes its own (`Logic.reset`), so there
   are never two.
+- A pool of `SpriteFrame` lets go of the sprites that it didn't need for 600 frames. In the interface that is 20 seconds to a minute: the
+  2,400 triangles that the menu's planets leave go by themselves.
+- A menu destroys all of the world's sprites and floors (`WorldView.hide`), and so does a new pack of images.
