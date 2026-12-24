@@ -50,5 +50,18 @@
 		"units": 100.000,
 		"speed": 1.933,
 		"hash": "d6da4c41-11d718-c29e-837a446d"
+	},
+	"fight": {
+		"mean": 10.255,
+		"p95": 12.721,
+		"worst": 16.538,
+		"over": 0.000,
+		"opening": 41.937,
+		"memory": 119.051,
+		"start": 1.465,
+		"buildings": 53.000,
+		"units": 133.000,
+		"speed": 2.429,
+		"hash": "c6d924dd-24370"
 	}
 }

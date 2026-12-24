@@ -1,12 +1,13 @@
 # Benchmarks
 
-How long the port takes for a tick (docs/PLAN.md, M17), on four worlds of `src/api` that are the same every time:
+How long the port takes for a tick (docs/PLAN.md, M17), on five worlds of `src/api` that are the same every time:
 
 | Scenario | World |
 |---|---|
 | `serpulo` | A large map late in a game: 400 by 400 tiles, 16 bases with about 6,600 buildings, 316 units, 4 players |
 | `hex` | A round of Hex PvP: 37 hexes, 16 players, each with a base and an army of 14 |
 | `tower` | Wave 40 of Tower Defense: 44 enemies against 360 buildings along the path, 4 players |
+| `fight` | 90 units against 40 and 36 turrets, 4 players who shoot, and hardly anything else. Nobody dies |
 | `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
 
 ```sh
