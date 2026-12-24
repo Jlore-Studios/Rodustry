@@ -29,7 +29,7 @@ local AimRest = {}
 local LEAST = 2
 -- More than what rounding makes of a sum of reloads.
 local ROUNDING = 0.01
-local IDLE, MARKS = Idle.KEPT, Marks.KEPT
+local IDLE, MARKS, SMOOTH = Idle.KEPT, Marks.KEPT, Marks.SMOOTH
 
 -- What an update calls that a class may have its own way of: then catchUp wouldn't know it.
 local METHODS = {
@@ -149,45 +149,71 @@ local function approaches(idle: Idle.Idle, from: number, to: number, speed: numb
 	return from
 end
 
--- Whether a turret that has turned all the way after its target does so in each of those passes: then how it is turned in the last ones
--- goes by nothing but where the target is in them. That holds if its aim turns by less than `most` radians from one pass to the next.
+-- Whether a turret has turned all the way after its target by its update in the pass `to`. It turns by `turn` radians in each. `onto` says
+-- that it had in the pass `from`. If not, it was then `last` radians from where it aims in the pass `to`. It is a bound: if this says no,
+-- it may have all the same.
 --
 -- It aims at P + D * (t + w), where P is where the target is, D its speed, w the delay of the first shot, and t how long the bullet, whose
 -- speed is v, takes to get there: |P + D * (t + w) - S| = v * t. With q = P + D * w - S and |D| <= v / 2, t lies between |q| / 1.5v and
 -- 2|q| / v. If P and D change by dP and dD, then by the derivative of that equation the point moves by 2 * (|dq| + t * |dD|) at most, seen
 -- from v * t away. So the aim turns by 3 * |dq| / |q| + 2 * |dD| / v at most, with |dq| <= |dP| + w * |dD|.
-local function stays(
+local function arrives(
 	self: any,
 	mark: Marks.Mark,
 	ammo: any,
-	most: number,
-	delta: number,
+	turn: number,
 	from: number,
-	to: number
+	to: number,
+	onto: boolean,
+	last: number
 ): boolean
-	local block, steps, jolts = self.block, mark.steps, mark.jolts
-	local step, jolt = 0, 0
-	for pass = from + 1, to do
-		local slot = pass % MARKS + 1
-		if steps[slot] > step then
-			step = steps[slot]
-		end
-		if jolts[slot] > jolt then
-			jolt = jolts[slot]
-		end
+	local block, ways, sways = self.block, mark.ways, mark.sways
+	local slot, was = to % MARKS + 1, from % MARKS + 1
+	local way, sway = ways[slot] - ways[was], sways[slot] - sways[was]
+	-- at most, in any of them
+	local speed = mark.speeds[slot] + sway
+	local delayed, v = 0, ammo.speed
+	if not block.predictTarget or v < 0.01 then
+		-- then it aims at the target itself
+		v, speed = math.huge, 0
+	elseif block.accurateDelay and not block.moveWhileCharging then
+		delayed = block.shoot.firstShotDelay
 	end
-	local delayed = if block.accurateDelay and not block.moveWhileCharging then block.shoot.firstShotDelay else 0
-	local passes, v = to - from, ammo.speed
-	local slot = to % MARKS + 1
-	local dx, dy = mark.xs[slot] - self.x, mark.ys[slot] - self.y
-	-- `delta` is the last tick's
-	local speedX, speedY = mark.deltaXs[slot] / delta, mark.deltaYs[slot] / delta
-	local fastest = math.sqrt(speedX * speedX + speedY * speedY) + jolt * passes
-	if v < 0.1 or fastest > v / 2 then
+	if v < 0.1 or speed > v / 2 then
 		return false
 	end
-	local nearest = math.sqrt(dx * dx + dy * dy) - (passes + 1) * step - delayed * fastest
-	return nearest > 1 and 3 * (step + delayed * jolt) / nearest + 2 * jolt / v < most
+	local dx, dy = mark.xs[slot] - self.x, mark.ys[slot] - self.y
+	local nearest = math.sqrt(dx * dx + dy * dy) - way - delayed * speed
+	if nearest < 1 then
+		return false
+	end
+	local byStep, byJolt = 3 / nearest, 3 * delayed / nearest + 2 / v
+	local left = if onto then 0 else last + way * byStep + sway * byJolt
+	if mark.rough <= from then
+		-- none of them turns it by more than this
+		local aim = SMOOTH * byStep + SMOOTH / 50 * byJolt
+		if aim < turn and left <= (to - from) * (turn - aim) then
+			return true
+		end
+	end
+	for pass = from + 1, to do
+		slot, was = pass % MARKS + 1, slot
+		if pass == from + 1 then
+			was = from % MARKS + 1
+		end
+		left = math.max(left + (ways[slot] - ways[was]) * byStep + (sways[slot] - sways[was]) * byJolt - turn, 0)
+	end
+	return left == 0
+end
+
+-- Sets the turret's targetPos as in this pass, and returns its delta.
+local function aimAt(self: any, idle: Idle.Idle, mark: Marks.Mark, ammo: any, pass: number): number
+	local delta, slot = idle.deltas[pass % IDLE + 1], pass % MARKS + 1
+	past.x, past.y, past.deltaX, past.deltaY = mark.xs[slot], mark.ys[slot], mark.deltaXs[slot], mark.deltaYs[slot]
+	-- the caller puts it back
+	Time.delta = delta
+	self:targetPosition(past, ammo)
+	return delta
 end
 
 -- What the updates of the passes from + 1 to `to` would have made of a turret that rests with a target.
@@ -218,29 +244,50 @@ function AimRest.catchUp(self: any, idle: Idle.Idle, from: number, to: number)
 	local now, targetPos = Time.delta, self.targetPos
 	local reloaded, rotation, turned, targetRot = self.reloadCounter, self.rotationField, 0, 0
 	local multiplier, rotateSpeed, shortest = ammo.reloadMultiplier, block.rotateSpeed, math.huge
-	for pass = from + 1, to do
-		local own = f32(deltas[pass % IDLE + 1] * scale)
-		reloaded = f32(reloaded + f32(f32(own * multiplier) * efficiency))
-		shortest = math.min(shortest, own)
-	end
-	local first = from + 1
 	if
-		self.onto
-		and to - first >= 2
-		and stays(self, mark, ammo, 0.9 * math.rad(rotateSpeed * shortest * potential), deltas[to % IDLE + 1], from, to)
+		from >= idle.uneven
+		and scale == 1
+		and efficiency == 1
+		and multiplier * 256 % 1 == 0
+		and reloaded * 256 % 1 == 0
+		and reloaded + multiplier < 8192
 	then
-		first = to - 1
+		-- a float holds each of these sums as it is
+		reloaded += multiplier * (idle.sums[to % IDLE + 1] - idle.sums[from % IDLE + 1])
+		shortest = 1
+	else
+		for pass = from + 1, to do
+			local own = f32(deltas[pass % IDLE + 1] * scale)
+			reloaded = f32(reloaded + f32(f32(own * multiplier) * efficiency))
+			shortest = math.min(shortest, own)
+		end
 	end
-	for pass = first, to do
-		local delta, slot = deltas[pass % IDLE + 1], pass % MARKS + 1
-		local own = f32(delta * scale)
-		past.x, past.y, past.deltaX, past.deltaY = mark.xs[slot], mark.ys[slot], mark.deltaXs[slot], mark.deltaYs[slot]
-		Time.delta = delta
-		self:targetPosition(past, ammo)
+	-- A turret that turns faster than its aim does gets all the way after it, and from then on is so in each pass. So if the last pass but
+	-- one is surely later than that, how it is turned goes by nothing but the target in these two. If that can't be said from the start,
+	-- it may be once it is there.
+	local pass, before = from + 1, to - 1
+	-- less than it does, for what rounding makes of it
+	local turn, aimed, asked = 0.9 * math.rad(rotateSpeed * shortest * potential), 0, true
+	if before - pass >= 1 then
+		aimAt(self, idle, mark, ammo, before)
+		aimed = self:angleTo(targetPos)
+		if arrives(self, mark, ammo, turn, from, before, self.onto, math.rad(Angles.angleDist(rotation, aimed))) then
+			pass, rotation = to, aimed
+		else
+			asked = false
+		end
+	end
+	while pass <= to do
+		local own = f32(aimAt(self, idle, mark, ammo, pass) * scale)
 		targetRot, turned = self:angleTo(targetPos), rotation
-		rotation = if pass == first and first > from + 1
-			then targetRot
-			else Angles.moveToward(rotation, targetRot, f32(f32(rotateSpeed * own) * potential))
+		rotation = Angles.moveToward(rotation, targetRot, f32(f32(rotateSpeed * own) * potential))
+		if not asked and rotation == targetRot and pass >= mark.rough and before - pass >= 2 then
+			asked = true
+			if arrives(self, mark, ammo, turn, pass, before, true, 0) then
+				pass, rotation = before, aimed
+			end
+		end
+		pass += 1
 	end
 	Time.delta = now
 	self.reloadCounter, self.rotationField = reloaded, rotation

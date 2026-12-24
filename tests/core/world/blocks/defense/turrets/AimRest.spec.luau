@@ -319,24 +319,46 @@ for name, length in LENGTHS do
 	end
 end
 
--- A unit is led around a turret that turns slowly, or as it does, now more slowly than that and now faster.
-local function circle(resting: boolean, one: Placed, turns: number?): { string }
+-- How a unit is led around a turret: by how many radians in each tick, where the turret can turn by `turn`. With `turns` it can only by so
+-- many degrees.
+type Course = { distance: number, turns: number?, by: (tick: number, turn: number) -> number }
+local COURSES: { [string]: Course } = {
+	["now faster and now slower than it can"] = {
+		distance = 45,
+		by = function(tick, turn)
+			return turn * (if tick % 90 < 30 then 1.2 + tick // 300 * 0.7 else 0.1 + tick // 300 * 0.1)
+		end,
+	},
+	["and gets faster little by little"] = {
+		distance = 45,
+		turns = 1,
+		by = function(tick, turn)
+			return turn * (0.8 + 0.7 * math.sin(tick / 60))
+		end,
+	},
+	["and jumps"] = {
+		distance = 80,
+		by = function(tick)
+			return if tick % 37 == 0 or tick % 43 == 0 or tick % 11 == 0 then 0.3 else 0.001
+		end,
+	},
+}
+
+local function circle(resting: boolean, one: Placed, course: Course): ({ string }, number)
 	Idle.on = resting
 	local world = open({ one })
 	local block = Vars.content:block(one[1])
-	local lines, was = {}, block.rotateSpeed
+	local lines, was, rests = {}, block.rotateSpeed, 0
 	local ok, err = pcall(function()
 		local turret = at(one[2] :: number, one[3] :: number)
-		turret.block.rotateSpeed = turns or was
+		block.rotateSpeed = course.turns or was
 		local unit = enemy("dagger", 40, 34, 1e6)
-		local angle, speed = 90, math.rad(turret.block.rotateSpeed)
-		for tick = 1, 600 do
-			-- at once, and little by little
-			angle += speed * (if turns == nil
-				then if tick % 90 < 30 then 1.2 + tick // 300 * 0.7 else 0.1 + tick // 300 * 0.1
-				else 0.8 + 0.7 * math.sin(tick / 60))
-			unit:set(turret.x + 45 * math.cos(angle), turret.y + 45 * math.sin(angle))
+		local angle = 90
+		for tick = 1, 500 do
+			angle += course.by(tick, math.rad(block.rotateSpeed))
+			unit:set(turret.x + course.distance * math.cos(angle), turret.y + course.distance * math.sin(angle))
 			world:step(1)
+			rests += if turret.follows and Idle.rests(turret) then 1 else 0
 			if tick % 7 == 0 then
 				table.insert(lines, `{tick}: {state(turret)}`)
 			end
@@ -345,17 +367,26 @@ local function circle(resting: boolean, one: Placed, turns: number?): { string }
 	block.rotateSpeed = was
 	world:close()
 	assert.truthy(ok, err)
-	return lines
+	return lines, rests
 end
 
-for _, one in { { "hail", 40, 20, "graphite" }, { "ripple", 40, 20, "graphite" }, { "lancer", 40, 20 } } :: { Placed } do
-	tests[`a {one[1]} turns after what goes around it as if it never rested`] = function()
-		for _, turns in { false, 1 } :: { any } do
-			local rested = circle(true, one, turns or nil)
-			for i, line in circle(false, one, turns or nil) do
-				assert.equal(rested[i], line)
-			end
+local CIRCLES: { { any } } = {
+	{ { "hail", 31, 20, "graphite" }, "now faster and now slower than it can" },
+	{ { "hail", 31, 20, "graphite" }, "and gets faster little by little" },
+	{ { "hail", 31, 20, "graphite" }, "and jumps" },
+	-- it allows for the time that it charges
+	{ { "lancer", 31, 20 }, "now faster and now slower than it can" },
+	-- it aims at where the target is
+	{ { "arc", 31, 20 }, "and jumps" },
+}
+for _, circles in CIRCLES do
+	local one: Placed, name: string = circles[1], circles[2]
+	tests[`one of {one[1]} turns after what goes around it {name} as if it never rested`] = function()
+		local rested, rests = circle(true, one, COURSES[name])
+		for i, line in circle(false, one, COURSES[name]) do
+			assert.equal(rested[i], line)
 		end
+		assert.truthy(rests > 100, `it rested in {rests} ticks`)
 	end
 end
 

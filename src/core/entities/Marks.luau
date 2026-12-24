@@ -17,6 +17,10 @@ Marks.KEPT = KEPT
 -- Ticks shorter than this would make more passes of a rest than are kept.
 Marks.SHORTEST = 0.5
 
+-- What most units that walk stay under in most ticks.
+local SMOOTH = 1
+Marks.SMOOTH = SMOOTH
+
 -- What a unit has in its field `mark` while turrets follow it.
 export type Mark = {
 	-- by pass % KEPT + 1
@@ -24,9 +28,13 @@ export type Mark = {
 	ys: { number },
 	deltaXs: { number },
 	deltaYs: { number },
-	-- how far it was from where the pass before had it, and how much its speed had changed since, in a tick of any length
-	steps: { number },
-	jolts: { number },
+	-- how far it has come up to each pass, and how much its speed has changed, in world units a tick
+	ways: { number },
+	sways: { number },
+	-- its speed
+	speeds: { number },
+	-- the last pass in which it came farther than SMOOTH, or in which its speed changed by more than SMOOTH / 50
+	rough: number,
 	-- the last one
 	speedX: number,
 	speedY: number,
@@ -51,8 +59,10 @@ function Marks.follow(units: { any }, build: any, unit: any): boolean
 			ys = {},
 			deltaXs = {},
 			deltaYs = {},
-			steps = {},
-			jolts = {},
+			ways = {},
+			sways = {},
+			speeds = {},
+			rough = 0,
 			speedX = 0,
 			speedY = 0,
 			team = unit.team,
@@ -119,9 +129,14 @@ function Marks.note(units: { any }, pass: number, delta: number)
 		local mark: Mark = unit.mark
 		local x, y, speedX, speedY = unit.x, unit.y, unit.deltaX / delta, unit.deltaY / delta
 		local dx, dy = x - (mark.xs[last] or x), y - (mark.ys[last] or y)
-		mark.steps[slot] = math.sqrt(dx * dx + dy * dy)
+		local step = math.sqrt(dx * dx + dy * dy)
 		dx, dy = speedX - mark.speedX, speedY - mark.speedY
-		mark.jolts[slot] = math.sqrt(dx * dx + dy * dy)
+		local jolt = math.sqrt(dx * dx + dy * dy)
+		mark.ways[slot], mark.sways[slot] = (mark.ways[last] or 0) + step, (mark.sways[last] or 0) + jolt
+		if step > SMOOTH or jolt > SMOOTH / 50 then
+			mark.rough = pass
+		end
+		mark.speeds[slot] = math.sqrt(speedX * speedX + speedY * speedY)
 		mark.speedX, mark.speedY = speedX, speedY
 		mark.xs[slot], mark.ys[slot] = x, y
 		mark.deltaXs[slot], mark.deltaYs[slot] = unit.deltaX, unit.deltaY
