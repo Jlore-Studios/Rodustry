@@ -845,13 +845,14 @@ function BlockIndexer.findEnemyTile(
 	local left, bottom = rect.x, rect.y
 	local right, top = f32(left + rect.width), f32(bottom + rect.height)
 
+	local teams = Vars.state.teams
 	for i = 1, self.activeTeams.size do
 		local enemy = self.activeTeams.items[i]
-		if skipped(team, enemy) then
+		if enemy == team then
 			continue
 		end
-		local buildings = enemy:data().buildingTree
-		if buildings == nil or outOfReach(self, enemy, buildings, left, bottom, right, top) then
+		local buildings = teams:get(enemy).buildingTree
+		if buildings == nil or outOfReach(self, enemy, buildings, left, bottom, right, top) or skipped(team, enemy) then
 			continue
 		end
 
