@@ -1081,15 +1081,16 @@ content rating too.
 
 | Button | |
 | --- | --- |
-| Left stick | Moves the unit, or the view without one. In menus it moves the pointer |
-| Right stick | The pointer |
+| Left stick | Moves the unit, or the view without one. In menus it moves the pointer, and in the research the tree |
+| Right stick | The pointer. It comes to rest in a button, or in the middle of a tile that can be built on or mined |
 | A, right trigger | The left mouse button |
 | B, left trigger | The right mouse button. In menus B goes back |
 | X | Picks the block under the pointer |
 | Bumpers | The mouse wheel |
 | Y | Control: with A it takes over a unit, with the bumpers it zooms while building |
 | Left stick pressed, right stick pressed | Shift: commands units, or flies. R: turns a built block, with the bumpers |
-| D-pad up, down, left, right | The map, pause, clear the plans, hold the building |
+| D-pad left and right, up and down | The block to build before or after, and the kind of blocks. In menus the pointer goes to the next button that way |
+| Y held, and D-pad up, down, left, right | The map, pause, clear the plans, hold the building |
 | View (Xbox), Create (PlayStation) | The game's menu |
 
 #### Voice
