@@ -46,7 +46,7 @@ for _, arg in process.args do
 	if name == nil or given[name] == nil then
 		error(`{arg} is none of what this file's header lists`, 0)
 	end
-	given[name] = assert(value)
+	given[name] = value :: string
 end
 local function number(name: string): number
 	return tonumber(given[name]) or error(`{name} is a number`, 0)
@@ -96,7 +96,31 @@ local function clock(ticks: number): string
 end
 
 local show = number("show") > 0
+-- How everyone stands, as each minute is over.
+local function told(minute: Round.Minute)
+	if given.mode == "towerDefense" then
+		local one = minute.players[1]
+		if one ~= nil then
+			print(
+				`  {math.round(minute.minute)}' wave {minute.wave}, core {math.round(minute.core)} | {list(one.units)}`
+					.. ` | {list(one.items)} | {list(one.blocks)}`
+			)
+		end
+		return
+	end
+	for _, player in minute.players do
+		print(
+			`  {math.round(minute.minute)}' {player.id} {styles[tonumber(string.sub(player.id, 2)) :: number]}: `
+				.. `{player.cores} | {list(player.units)} | {list(player.items)} | {list(player.blocks)}`
+		)
+	end
+end
+
 Round.play({
+	minute = if show then told else nil,
+	fault = function(what: string, tick: number)
+		print(`  {clock(tick)} FAULT {what}`)
+	end,
 	mode = given.mode,
 	styles = styles,
 	seed = number("seed"),
@@ -110,7 +134,9 @@ Round.play({
 }, function(result)
 	print(
 		`round {result.round}: {result.reason} at {clock(result.elapsed)}`
-			.. `{if result.waves ~= nil then `, {result.waves} waves` else ""} ({math.round(result.seconds)} s)`
+			.. `{if result.waves ~= nil then `, {result.waves} waves` else ""} ({math.round(result.seconds)} s, {math.round(
+				result.stepped
+			)} of them the world's)`
 	)
 	for _, place in result.places or {} :: { any } do
 		print(
@@ -119,26 +145,6 @@ Round.play({
 		)
 	end
 	if show then
-		for _, minute in result.minutes do
-			if given.mode == "towerDefense" then
-				local one = minute.players[1]
-				if one ~= nil then
-					print(
-						`  {math.round(minute.minute)}' wave {minute.wave}, core {math.round(minute.core)} | {list(
-							one.units
-						)}` .. ` | {list(one.items)} | {list(one.blocks)}`
-					)
-				end
-				continue
-			end
-			for _, player in minute.players do
-				print(
-					`  {math.round(minute.minute)}' {player.id} {result.styles[player.id]}: {player.cores} | {list(
-						player.units
-					)}` .. ` | {list(player.items)} | {list(player.blocks)}`
-				)
-			end
-		end
 		for _, event in result.events do
 			if event.type == "hexCaptured" and not (event.from == "blue" and event.tick < 130) then
 				print(`  {clock(event.tick)} hex {event.hex}: {event.from} to {event.to}`)

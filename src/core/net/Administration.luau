@@ -48,6 +48,8 @@ export type Administration = typeof(setmetatable(
 		whitelistField: Seq.Seq,
 		chatFilters: Seq.Seq,
 		actionFilters: Seq.Seq,
+		-- Ours: whether a plan that the filters refuse only has to wait (NetServer.clientSnapshot).
+		planWaits: ((player: any, tile: any, plan: any) -> boolean)?,
 		subnetBans: Seq.Seq,
 		dosBlacklist: ObjectSet.ObjectSet,
 		kickedIPs: ObjectMap.ObjectMap,

@@ -31,6 +31,9 @@ export type Options = {
 	stir: boolean,
 	-- The minute at which the ground is printed, or 0.
 	draw: number,
+	-- Told each minute as it is over, and each fault the first time.
+	minute: ((minute: any) -> ())?,
+	fault: ((what: string, tick: number) -> ())?,
 }
 
 export type Minute = { minute: number, wave: number, core: number, players: { { [string]: any } } }
@@ -50,6 +53,8 @@ export type Result = {
 	-- The style of each player, by id.
 	styles: { [string]: string },
 	seconds: number,
+	-- Of those, the world's own.
+	stepped: number,
 }
 
 local function look(hands: Player.Player): { [string]: any }?
@@ -180,8 +185,13 @@ function Round.play(options: Options, done: (result: Result) -> ())
 			refused = {},
 			styles = styles,
 			seconds = 0,
+			stepped = 0,
 		}
+		local tick, over = 0, false
 		local function say(what: string)
+			if result.faults[what] == nil and options.fault ~= nil then
+				options.fault(what, tick)
+			end
 			result.faults[what] = (result.faults[what] or 0) + 1
 		end
 		-- When each comes: most at the start, and with stir some later.
@@ -198,7 +208,6 @@ function Round.play(options: Options, done: (result: Result) -> ())
 		end
 		local marks: Look.Marks = {}
 		local began = os.clock()
-		local tick, over = 0, false
 		local EVERY = math.max(Player.EVERY // options.length, 1)
 		local updates = 0
 		while not over and tick < options.minutes * 3600 do
@@ -208,7 +217,9 @@ function Round.play(options: Options, done: (result: Result) -> ())
 					join(id)
 				end
 			end
+			local before = os.clock()
 			world:step(options.length, options.length)
+			result.stepped += os.clock() - before
 			tick += options.length
 			updates += 1
 			local hexes: any = nil
@@ -278,6 +289,9 @@ function Round.play(options: Options, done: (result: Result) -> ())
 				local core = Vars.state.rules.defaultTeam:core()
 				minute.core = if core == nil then 0 else core.health
 				table.insert(result.minutes, minute)
+				if options.minute ~= nil then
+					options.minute(minute)
+				end
 			end
 		end
 		result.elapsed = tick
