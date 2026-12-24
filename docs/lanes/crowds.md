@@ -112,6 +112,9 @@ What moved in a frame there, on `main` at `ee0b80ff1` with the lane sparks (#568
 - **`Strides` for insects: legs, joints, feet, base and shadows are one sprite**, where an atrax had 22. Its feet stay where they stand, so no one number says what they look like. But one that walks straight on does the same again after each
   round of its groups of legs, which is 15.75 units for an atrax. So upstream's own `LegsComp.update` walks a stand-in for some rounds, once, and the sheet has 32 pictures of the last. An insect gets the one for how far it has walked (`totalLength`).
   Only where eight or more of a type are in the picture, and until there are fewer than five: few of them keep their own legs. Those with a sheet: atrax (3.3 MB), spiroct, corvus and merui, the last three with 2 to 4 pixels a unit. The painting is in `src/view/Sheets`, for whoever wants a sheet of something else.
+- **`src/view/Bodies`: the body of a unit in a crowd is one sprite**, with its outline, cell and weapons, where it was a SurfaceGui with some six labels that change whenever it shoots or is hurt. Its look goes by its type, its team and how far each weapon is drawn back, so there is a sheet for each type and team, with three or four
+  places of each weapon. Upstream's own draw methods draw every cell. A hurt unit has a second sprite, the shape of its cells in black as far as they are dark, and one that was hit a third, all of its shape in the flash's color: both come to the very color that upstream has (`tests/view/Bodies.spec` compares them point by point). Only where eight or more of a type and team
+  are in the picture, until there are fewer than five. Those that can: dagger, mace, fortress, nova, pulsar, crawler, atrax. Not: those whose weapons turn, glow or lie on another layer, and whose engines run (all that fly). A wave's dagger, mace, fortress and nova have 3.8 MB of sheets together.
 - **`OverlayRenderer.apart`: one indicator for all enemies of a team within two degrees**, on a client only. In a crowd hundreds lay on each other. One is four degrees wide.
 
 In turns, three runs each, every sheet made before:
@@ -140,10 +143,24 @@ In turns, three runs each, every sheet made before:
 
 In `fight.txt`, one run: 205 parts moved a frame, was 323, and 0.93 of the time. In Studio, no legs at all had 25 in 100 more frames (below); the sheets haven't been tried there yet.
 
+**The bodies**, against the branch with the insects' legs, in `wave.txt`, three runs, in turns:
+
+| | before | after | |
+|---|---|---|---|
+| SurfaceGuis, and labels on them | 219, 1354 | 0, 0 | |
+| parts in the view | 811 | 822 | a second or third sprite for the hurt and the hit |
+| draw calls, about | 743 | 429 | 42 in 100 fewer |
+| parts moved, a frame | 480 | 487 | |
+| the time of our script, by the middle one of the ratios | 1 | 0.96 0.98 0.96 | 4 less |
+| 95 in 100 within, ms | 27.8 27.4 26.3 | 26.4 26.1 25.9 | 4 less |
+
+In `fight.txt`, one run: 0.95 of the time. What it gains is on Roblox's side, where one sprite a body had 17 in 100 more frames in Studio (below); these sheets haven't been tried there yet.
+
 - **What a player could notice**: a mech's legs don't flash white when it is hit, only its body does. Its step has 32 places. Around the player there is one mark where many lay on each other.
 - **Of insects, where there are many**: their feet turn with them and glide a little where they turn, are pushed or stand still, instead of staying where they are. A lifted foot has no shadow of its own, and legs don't flash when they are hit. When the eighth comes into view, the others' legs jump to another place of
   their step, once. A picture of
   an atrax that stands still, from the sheet and by its own sprites, has the same brightness; from the sheet its edges are a little softer.
+- **Of bodies, where there are many**: a weapon goes back in two or three steps in place of any number. Nothing else that a point by point comparison or a picture of the wave shows.
 - What this leaves is flat: by function nothing has more than 2.6 ms of 39 with the profile on, and the time goes by how many parts there are. Half of the game's part is `UnitSteps` and the units' trees, which their own lanes have.
 
 ## What a crowd's sprites cost Roblox
@@ -176,4 +193,5 @@ The trial [#591](https://github.com/Jlore-Studios/Rodustry/pull/591) (branch `la
 
 ## Next
 
-Nothing that this lane has found is left to do before someone looks at 400 units in Studio with #568 and this. If a step looks coarse there, `STEPS` in `Strides` is what to change.
+- Studio has to say what the insects' sheets and the bodies' gain, each and together (the steps are in their pull requests), and whether steps, turns and recoil look even. If not: `STEPS` in `Strides`, `APART` and `LEVELS` in `Bodies`.
+- If parts are still what costs most then: a mech's body and its legs are two sprites, since the body turns by itself.
