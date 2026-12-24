@@ -127,13 +127,14 @@ for _, name in Sounds.names do
 		signals[name] = result.signal
 	end
 	say(
-		"%-26s %5.2f s  %6.1f LUFS  peak %4.2f  squeezed %4.1f dB  middle %5.0f Hz",
+		"%-26s %5.2f s  %6.1f LUFS  peak %4.2f  squeezed %4.1f dB  middle %5.0f Hz  on a phone %5.1f",
 		name,
 		made.seconds,
 		result.loudness,
 		Meter.peak(result.signal),
 		result.squeezed,
-		Meter.middle(Kit.new(name, made.seconds, false), result.signal)
+		Meter.middle(Kit.new(name, made.seconds, false), result.signal),
+		Meter.phone(Kit.new(name, made.seconds, made.loop), result.signal) - result.loudness
 	)
 end
 if mode == "hashes" then

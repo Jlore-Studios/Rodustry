@@ -130,7 +130,7 @@ function tests.explosionsAreOverGunsOverMachinesOverWind()
 	for _, part in Sounds.FAMILIES do
 		of[part.file] = part.family.loudness
 	end
-	local order = { "explosions", "heavyGuns", "smallGuns", "steps", "machines", "weather" }
+	local order = { "explosions", "heavyGuns", "mediumGuns", "smallGuns", "steps", "machines", "weather" }
 	for i = 2, #order do
 		if of[order[i]] ~= nil then
 			assert.truthy(of[order[i - 1]] > of[order[i]], `{order[i - 1]} over {order[i]}`)
@@ -226,6 +226,32 @@ function tests.aHeavyGunIsToldFromASmallOne()
 		end
 	end
 	assert.none(wrong, "heavy guns like small ones")
+end
+
+function tests.aPhonePlaysThemToo()
+	-- Its loudspeaker has no lows. No sound may live by them alone, and a heavy gun has to stay over a small one there.
+	local function onPhone(name: string): number
+		local made = Sounds.byName[name]
+		return Meter.phone(Kit.new(name, made.seconds, made.loop), heard(name))
+	end
+	assert.none(
+		each(function(name, signal, made)
+			local lost = Meter.loudness(signal, made.loop) - onPhone(name)
+			return if lost > 11 then `{lost} dB quieter there` else nil
+		end),
+		"what a phone leaves of them"
+	)
+	local function mean(sounds: { [string]: any }): number
+		local sum, count = 0, 0
+		for name in sounds do
+			sum += onPhone(name)
+			count += 1
+		end
+		return sum / count
+	end
+	local heavy = mean(require("../../tools/sounds/made/families/heavyGuns").sounds)
+	local small = mean(require("../../tools/sounds/made/families/smallGuns").sounds)
+	assert.truthy(heavy > small + 2, `heavy guns {heavy} LUFS, small ones {small}`)
 end
 
 function tests.theBytesAreTheSame()
