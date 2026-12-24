@@ -19,6 +19,7 @@ lune run bench clients              # what clients cost: how long a late join st
 lune run bench joins hex            # where the time of a late join goes, by function
 lune run bench steps hex            # what longer steps cost: 1 to 4 ticks at once
 lune run bench compare ../before    # this checkout against another, such as a git worktree of the code before a change
+lune run bench/pair build/before hex  # the same in one process, tick by tick: slower to start, and good to 1 or 2 %
 ```
 
 A target of 60 ticks a second leaves 16.7 ms for everything.

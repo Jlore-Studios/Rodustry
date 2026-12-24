@@ -14,6 +14,7 @@
 --   - PhysicsBody's `local`, a Luau keyword, is local_.
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
 local AsyncProcess = require("./AsyncProcess")
+local HitboxComp = require("../entities/comp/HitboxComp")
 local Mathf = require("../arc/math/Mathf")
 local PerfCounter = require("../core/PerfCounter")
 local QuadTree = require("../arc/math/geom/QuadTree")
@@ -58,6 +59,8 @@ export type PhysicsBody = typeof(setmetatable(
 		x: number,
 		y: number,
 		radius: number,
+		-- twice the radius (setRadius)
+		hitSize: number,
 		mass: number,
 		collided: boolean,
 		local_: boolean,
@@ -66,11 +69,19 @@ export type PhysicsBody = typeof(setmetatable(
 ))
 
 function PhysicsBody.new(): PhysicsBody
-	return setmetatable({ x = 0, y = 0, radius = 0, mass = 0, collided = false, local_ = true }, PhysicsBody)
+	return setmetatable(
+		{ x = 0, y = 0, radius = 0, hitSize = 0, mass = 0, collided = false, local_ = true },
+		PhysicsBody
+	)
 end
 
-function PhysicsBody.hitbox(self: PhysicsBody, out: Rect.Rect)
-	out:setCentered(self.x, self.y, f32(self.radius * 2), f32(self.radius * 2))
+-- Upstream's is the square of radius * 2 around it. That is a unit's hitbox, if the body has a hitSize: a tree works that one out
+-- itself (QuadTree.sized.hitbox).
+PhysicsBody.hitbox = HitboxComp.hitbox
+
+function PhysicsBody.setRadius(self: PhysicsBody, radius: number)
+	self.radius = radius
+	self.hitSize = f32(radius * 2)
 end
 
 local PhysicRef = {}
@@ -258,7 +269,7 @@ function PhysicsProcess.add(self: PhysicsProcess, unit: any)
 	body.x = unit.x
 	body.y = unit.y
 	body.mass = unit:mass()
-	body.radius = f32(unit.hitSize * vars().unitCollisionRadiusScale)
+	body:setRadius(f32(unit.hitSize * vars().unitCollisionRadiusScale))
 
 	local ref = PhysicRef.new(unit, body)
 	self.refs:add(ref)
