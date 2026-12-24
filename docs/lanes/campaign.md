@@ -277,8 +277,9 @@ generated sectors (23 seconds to 18), for 0.92 MB.
 - **Loading is in one piece**, within `apply`, until the server sets `Threads.setRest`, which the host lane is doing. Then it
   mustn't tick, apply or let anyone in until `apply` has returned, and it should take the rest away again: path search rests
   while a game is played, too. In Studio, going to frozenForest stopped the server for 1.8 seconds and a save took 0.1.
-- **What only Studio shows**: how long a generated sector takes there. With slices 8 and 9, The Onset took 8.2 seconds from the
-  launch until it could be played (12.8 before) and sector 27 took 40, with the server standing still for 3.5 at most.
+- **What Studio showed**, one run each. With slice 10, serpulo 57, a generated sector, loads on the server in 19.6 seconds (44.1
+  before), and the server stands still for 0.17 at most (0.21 before). With slices 8 and 9, The Onset took 8.2 seconds from
+  the launch until it could be played (12.8 before) and sector 27 took 40, with the server standing still for 3.5 at most.
 - **Those 3.5 seconds aren't explained.** No piece of the landing is that long in `src`. The likely reason is the ticks after it
   (above), if a frame that is late runs several of them.
 - **A tick of sector 27 is too slow for a real server too**: up to 0.46 seconds with native code. That is the work of 15,000

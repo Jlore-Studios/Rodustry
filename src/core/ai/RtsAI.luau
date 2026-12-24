@@ -54,7 +54,7 @@ RtsAI.__index = RtsAI
 export type RtsAI = any
 
 -- must be static, as this class can get instantiated many times; event listeners are hard to clean up
-Events.on(EventType.BuildDamageEvent, function(e: any)
+Events.onStatic(EventType.BuildDamageEvent, function(e: any)
 	if e.build.team:rules().rtsAi then
 		local ai = e.build.team:data().rtsAi
 		if ai ~= nil then

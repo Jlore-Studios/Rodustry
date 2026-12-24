@@ -154,7 +154,7 @@ LExecutor.maxTextBuffer = maxTextBuffer
 --yes, this is a minor memory leak, but it's probably not significant enough to matter
 local unitTimeouts = IntFloatMap.new()
 
-Events.on(EventType.ResetEvent, function(_e: any)
+Events.onStatic(EventType.ResetEvent, function(_e: any)
 	unitTimeouts:clear()
 end)
 
