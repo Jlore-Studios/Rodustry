@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/ResearchDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: checkNodes shows the items once, not once a node; the campaign can be the player's own on a server (OwnedCampaign); on a low screen the tree begins in view, and a node's details stay there (isLow).
 
 -- The tech tree: what's researched, what can be, and what it costs, paid from every sector's core.
 --
@@ -467,11 +467,22 @@ function ResearchDialog.switchTree(self: ResearchDialog, node: any?)
 	self:rebuildItems()
 end
 
+-- Whether the screen is lower than any of upstream's, as a phone's is: a pixel here is a point there, and it has under 400.
+local function isLow(): boolean
+	return Core.graphics:getHeight() < 600
+end
+
+-- Where the tree's root is at first, from the middle of the view. Upstream's is 200 pixels below it, whatever the screen,
+-- which on a low one is out of sight, behind the buttons.
+local function startY(): number
+	return if isLow() then f32(-Core.graphics:getHeight() / 5) else -200
+end
+
 function ResearchDialog.rebuildTree(self: ResearchDialog, node: any)
 	self:switchTree(node)
 	local view = self.view
 	view.panX = 0
-	view.panY = -200
+	view.panY = startY()
 	view:setScale(1)
 
 	view.hoverNode = nil
@@ -588,7 +599,7 @@ function View.construct(self: any, dialog: ResearchDialog)
 	Group.construct(self)
 	self.dialog = dialog
 	self.panX = 0
-	self.panY = -200
+	self.panY = startY()
 	self.lastZoom = -1
 	self.moved = false
 	self.hoverNode = nil
@@ -612,15 +623,18 @@ local function clickNode(self: any, button: any, node: any)
 	if Vars.mobile then
 		self.hoverNode = button
 		self:rebuild()
-		local right = self.infoTable:getRight()
-		if right > Core.graphics:getWidth() then
-			local moveBy = f32(right - Core.graphics:getWidth())
+		local infoTable = self.infoTable
+		local moveBy = math.max(f32(infoTable:getRight() - Core.graphics:getWidth()), 0)
+		-- Upstream moves the tree sideways only. On a low screen the details can also end below the view, behind the buttons.
+		local moveUp = if isLow() then math.max(math.min(-infoTable.y, f32(self.height - infoTable:getTop())), 0) else 0
+		if moveBy > 0 or moveUp > 0 then
 			local action: any = setmetatable({}, RelativeTemporalAction)
 			RelativeTemporalAction.construct(action)
 			action.duration = f32(0.1)
 			action.interpolation = Interp.fade
 			function action.updateRelative(_: any, percentDelta: number)
 				self.panX = f32(self.panX - f32(moveBy * percentDelta))
+				self.panY = f32(self.panY + f32(moveUp * percentDelta))
 			end
 			self:addAction(action)
 		end
