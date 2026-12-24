@@ -13,7 +13,7 @@ OwnerNews.__index = OwnerNews
 -- How many updates apart it looks for what has changed, unless an owner has just decided something: half a second.
 local EVERY = 30
 
-type Told = { settings: { [string]: any }, saves: string }
+type Told = { settings: { [string]: any }, saves: string, invaded: { CampaignNews.Place } }
 
 export type OwnerNews = typeof(setmetatable(
 	{} :: {
@@ -81,6 +81,15 @@ function OwnerNews.soon(self: OwnerNews)
 	self.left = 0
 end
 
+-- Enemies have come to a sector. Upstream's host is told so at once, wherever they play. Whoever is still told all of it
+-- sees it there.
+function OwnerNews.invasion(self: OwnerNews, sector: any)
+	for _, told in self.told do
+		table.insert(told.invaded, { planet = sector.planet.name, id = sector.id })
+	end
+	self.left = 0
+end
+
 -- An owner opens the planets' map, which upstream's host sees with what the sector that is played makes and takes in now. Its
 -- setting has that as of the last save. Has the next update tell them, and how long it was played.
 function OwnerNews.look(self: OwnerNews, con: any)
@@ -134,7 +143,7 @@ function OwnerNews.update(self: OwnerNews, connections: { any })
 			saves, names = savesOf(self)
 		end
 		local before: Told? = self.told[con]
-		local told: Told = before or { settings = {}, saves = "" }
+		local told: Told = before or { settings = {}, saves = "", invaded = {} }
 		local values, numbers = Core.settings.values, Core.settings.numberTypes
 		local changed: { CampaignNews.Setting }, removed: { string } = {}, {}
 		local looked = self.looked
@@ -152,10 +161,11 @@ function OwnerNews.update(self: OwnerNews, connections: { any })
 			end
 			told.settings[key] = value
 		end
-		if before ~= nil and #changed == 0 and #removed == 0 and told.saves == names then
+		local invaded = told.invaded
+		if before ~= nil and #changed == 0 and #removed == 0 and #invaded == 0 and told.saves == names then
 			continue
 		end
-		told.saves = names
+		told.saves, told.invaded = names, {}
 		self.told[con] = told
 		local planets: { string } = {}
 		for i, planet in self.planets do
@@ -167,6 +177,7 @@ function OwnerNews.update(self: OwnerNews, connections: { any })
 			saves = saves :: { CampaignNews.Save },
 			settings = changed,
 			removed = removed,
+			invaded = invaded,
 		})
 		for _, contents in packets do
 			con:send({ call = "clientBinaryPacketReliable", type = CampaignNews.TYPE, contents = contents }, true)

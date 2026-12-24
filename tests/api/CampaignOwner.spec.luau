@@ -6,6 +6,8 @@ local Api = require("../../src/api")
 local CampaignContent = require("../../src/net/CampaignContent")
 local CampaignNews = require("../../src/net/CampaignNews")
 local Core: any = require("../../src/core/arc/Core")
+local Events: any = require("../../src/core/arc/Events")
+local EventType: any = require("../../src/core/game/EventType")
 local FileSystem = require("../../src/core/java/FileSystem")
 local SectorInfo: any = require("../../src/core/game/SectorInfo")
 local Vars: any = require("../../src/core/Vars")
@@ -143,6 +145,42 @@ return keep({ Core, Vars, FileSystem }, {
 		world:step(40)
 		assert.equal({ #told("a"), #told("b") }, { 0, 0 })
 	end),
+
+	["the owner's client is told that enemies come to a sector, once, and nobody else's"] = hostcampaign.closing(
+		function()
+			local world = twoBases()
+			world:join({ id = "o", name = "Olga", owner = true, client = true })
+			world:apply("o", { type = "connectConfirm" })
+			world:apply("b", { type = "connectConfirm" })
+			local read = CampaignNews.reader()
+			local function told(id: string): { any }
+				local out = {}
+				for _, one in world:packets(id) do
+					local packet = Api.readPacket(one.data)
+					if packet.call == "clientBinaryPacketReliable" then
+						packet:handled()
+						local news = read(packet.contents) :: any
+						for _, place in if news == nil then {} else news.invaded do
+							table.insert(out, place)
+						end
+					end
+				end
+				return out
+			end
+			world:step(40)
+			assert.equal(told("o"), {})
+			-- A turn has enemies come by chance (Universe.runTurn).
+			local away = Vars.content:sector("groundZero").sector
+			assert.equal(away:isBeingPlayed(), false)
+			away.info.waves, away.info.winWave = true, 30
+			away:saveInfo()
+			Events.fire(EventType.SectorInvasionEvent.new(away))
+			world:step(1)
+			assert.equal(told("o"), { { planet = "serpulo", id = away.id } })
+			world:step(90)
+			assert.equal({ #told("o"), #told("b") }, { 0, 0 })
+		end
+	),
 
 	["who opens the planets' map is told what the sector makes now, not as of its last save"] = hostcampaign.closing(
 		function()

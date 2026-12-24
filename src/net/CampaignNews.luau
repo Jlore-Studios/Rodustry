@@ -24,6 +24,9 @@ export type Setting = { key: string, value: any, number: number? }
 -- A sector with a save, and for how many milliseconds it was played.
 export type Save = { planet: string, id: number, played: number }
 
+-- A sector.
+export type Place = { planet: string, id: number }
+
 export type News = {
 	-- whether this is all there is, and not what has changed
 	whole: boolean,
@@ -33,6 +36,8 @@ export type News = {
 	settings: { Setting },
 	-- the settings that are gone
 	removed: { string },
+	-- the sectors that enemies have just come to
+	invaded: { Place }?,
 }
 
 local function writeSetting(out: any, setting: Setting)
@@ -108,6 +113,10 @@ function CampaignNews.write(news: News): { buffer }
 	end)
 	writeAll(out, news.settings, writeSetting)
 	writeAll(out, news.removed, writeText)
+	writeAll(out, news.invaded or {}, function(to: any, place: Place)
+		to:writeUTF(place.planet)
+		to:writeInt(place.id)
+	end)
 
 	local all: buffer = bytes:toByteArray()
 	local packets: { buffer }, size = {}, buffer.len(all)
@@ -139,6 +148,9 @@ function CampaignNews.reader(): (packet: buffer) -> News?
 			end),
 			settings = readAll(from, readSetting),
 			removed = readAll(from, readText),
+			invaded = readAll(from, function(of: any): Place
+				return { planet = of:readUTF(), id = of:readInt() }
+			end),
 		}
 	end
 end

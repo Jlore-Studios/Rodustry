@@ -533,6 +533,9 @@ local function listen(self: Campaign)
 	end)
 	Events.on(EventType.SectorInvasionEvent, function(e: any)
 		tell(self, "sectorInvaded", e.sector)
+		if self.news ~= nil then
+			self.news:invasion(e.sector)
+		end
 	end)
 	Events.on(EventType.SectorLaunchEvent, function()
 		self.launched = true
