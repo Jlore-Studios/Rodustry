@@ -128,6 +128,24 @@ In turns, three runs each, every sheet made before:
 - **What a player could notice**: a mech's legs don't flash white when it is hit, only its body does. Its step has 32 places. Around the player there is one mark where many lay on each other.
 - What this leaves is flat: by function nothing has more than 2.6 ms of 39 with the profile on, and the time goes by how many parts there are. Half of the game's part is `UnitSteps` and the units' trees, which their own lanes have.
 
+## What a crowd's sprites cost Roblox
+
+The trial [#591](https://github.com/Jlore-Studios/Rodustry/pull/591) (branch `lane/crowds-05-trial`, closed, never merged) took one thing away at a time, in turns, in one running place. In Studio, on a quiet laptop, on 2026-12-24, 400 units, 911 by 416:
+
+| what was shown | frames a second | ms a frame | 95 in 100 within | render thread, CPU, ms | GPU, ms | draw calls |
+|---|---|---|---|---|---|---|
+| as it is, with `Strides` | 26.8 | 37.3 | 53.1 | 18.1 | 5.8 | 977 |
+| each body is one sprite | 31.3 | 32.0 | 42.7 | 15.8 | 5.0 | 642 |
+| insects have no legs | 33.6 | 29.8 | 39.2 | 15.6 | 4.6 | 693 |
+| both | 37.0 | 27.1 | 35.0 | 14.1 | 4.1 | 342 |
+| no bodies | 28.4 | 35.2 | 48.7 | 16.1 | 5.0 | 546 |
+| every second sprite | 32.7 | 30.6 | 40.0 | 14.7 | 4.2 | 516 |
+| nothing | 46.1 | 21.7 | 28.1 | 10.5 | 2.1 | 7 |
+
+- **In Lune it looked like nothing**: a body as one sprite took 0.97 and 0.98 of our script's time. What it saves is on Roblox's side, which only Studio shows.
+- What there was to draw, by `tools/draws` on a recording of `wave.txt`, 212 units in view: 1,178 parts, of them 219 with a SurfaceGui and 1,354 labels on those. Some 16 atrax had 350 of the parts.
+- The retained lane's trial (#592) agrees: labels that change cost the render thread 3.2 ms, SurfaceGuis that stand 1.8, Decals that stand 2.4, parts that move 4.5, and parts out of sight nothing.
+
 ## Tried and left out
 
 - **Throngs: few effects of a kind at one place** (#567, closed; the branch `lane/crowds-02-throngs`). Where many effects of a kind are at a place, no more were made. In the crowd of `tools/crowds client --units 400 --room 10 --zoom 2`, with 1,474 effects in view, 25 in 100 fewer commands and 17 less time, and 10 less beside #568, which makes
