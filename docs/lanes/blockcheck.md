@@ -90,7 +90,11 @@ with Java in every field and in what is saved:
 - The rules that change blocks: `derelictRepair`, `reactorExplosions`, `coreIncinerates`, `fog`, `coreCapture`, cheating teams,
   the multipliers of a team, and so on (`RULES` in fuzz.luau).
 - Those rules, a team's own and the map's area changed 5 to 14 times while the game runs, as world processors and owners of a place do:
-  240 worlds, of every block and of the mix (`ruled`, `ruledmix`). In the first 80 the changes made 248 kinds of block end otherwise.
+  280 worlds, of every block and of the mix (`ruled`, `ruledmix`). In the first 80 the changes made 248 kinds of block end otherwise.
+- All 114 of upstream's maps for 600 ticks with waves, by what each building would save, and the 94 of them that have 30 buildings or
+  more for 500 ticks with up to 120 events each (killed, hurt, on fire, blown up, switched off, slowed, taken away, gone over to
+  another team), long ticks, late clocks and a save among them. These were run with resting buildings only, and aren't kept: Java writes
+  4 MB for one of them. In `parity` a flow field is finished in each update, so a large map takes minutes there.
 
 Read beside Java, line by line: LiquidJunction, ItemBridge's accept and its links, Unloader's trades, Router, StorageBlock,
 CoreBlock's rules, UnitAssembler's update, PowerGraph's removal, PayloadComp's pickup, ConstructBlock's finish.
