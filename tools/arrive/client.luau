@@ -20,6 +20,7 @@ local standins = require("../frame/standins")
 
 local FOLDER = process.env.FOLDER or ""
 local byFunction = process.env.BY == "function"
+local SPEED = tonumber(process.env.SPEED) or 1
 local ROWS = tonumber(process.env.ROWS) or 30
 -- What Roblox itself takes of a frame, and what one lasts at least, in seconds.
 local ROBLOX, SCREEN = 0.008, 1 / 60
@@ -80,7 +81,7 @@ local clock = os.clock
 -- What the clock doesn't count, and what the modules' own code took since somebody asked.
 local without, ran = 0, 0
 local function now(): number
-	return clock() - without
+	return (clock() - without) / SPEED
 end
 
 local own = setmetatable({ clock = now }, { __index = os })
