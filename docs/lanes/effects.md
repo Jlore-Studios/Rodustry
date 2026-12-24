@@ -25,17 +25,13 @@ lune run tests/run MadeSounds          # the check
 
 - **The bytes are the same on every machine**: sin, exp, log and tan are made from + - * /, and the seed is the sound's name. To change a sound's
   noise and nothing else, draw once more from the kit before it.
-- **A loop's length** is a whole number of upstream's, at least 4 s: one that comes round each second is heard to. No code of the port asks
-  a loop how long it is, but for how soon another may take its voice (`setMinConcurrentInterruptFraction`, at most 0.5 s).
+- **A loop's length** is a whole number of upstream's, at least 4 s: one that comes round each second is heard to. The port asks a
+  sound's length to show it in the editor, and for how soon another may take its voice: half of it, at most 0.25 s
+  (`setMinConcurrentInterruptFraction`), which is the same for a longer loop.
 - **Clicks of the interface** are shorter than upstream's files, whose silence would hold one of 48 voices for 1.7 s.
 - **Loudness**: a family has one as the game plays it. A file's is that, less the volume that the port plays it at. A machine's volume is that of as many
   as one sees at once, since the port adds them up (`SoundControl.loopData`).
 - What a family sounds like goes by how often it is heard. Small guns stay under 4 kHz.
-
-## What was looked at and found right
-
-- `Sound.at`, `SoundLoop`, `SoundControl.loop` and `SoundEngine` play what they are given at the volume, pitch and pan that Java's do; they
-  needed nothing for these sounds.
 
 ## Slices
 
