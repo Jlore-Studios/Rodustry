@@ -43,8 +43,10 @@ local Idle = {}
 
 -- A building is asked whether it can rest once in so many ticks: asking costs, too.
 local EVERY = 8
--- The most ticks one rests, and the most passes, whose deltas and times are kept.
-local LONGEST, KEPT = 600, 2048
+-- What idleFor says for a building that only a wake can end the rest of.
+local FOREVER = 1e9
+-- Of so many passes the deltas and times are kept. One that rests is settled at least once in half as many (tidy).
+local KEPT = 2048
 -- Less isn't worth it.
 local LEAST = 4
 
@@ -57,6 +59,8 @@ export type Idle = {
 	boosts: { number },
 	-- While it rests: what each update would ask Mathf.chanceDelta, or false if it takes nothing from the random source.
 	draws: { number | false },
+	-- While it rests: whether idleFor said FOREVER, which holds at any time scale. Then a boost is no reason to ask again.
+	forever: { boolean },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
@@ -71,8 +75,8 @@ export type Idle = {
 	uneven: number,
 	-- While a pass runs, the place it is at. Nil between passes.
 	at: number?,
-	-- The last pass before which all have woken.
-	fresh: number,
+	-- The place that tidy has come to.
+	tidied: number,
 	-- The teams that cheat, as the last pass had them.
 	cheats: string,
 }
@@ -87,6 +91,7 @@ function Idle.new(): Idle
 		since = {},
 		boosts = {},
 		draws = {},
+		forever = {},
 		graphs = {},
 		consumers = {},
 		pass = 0,
@@ -96,7 +101,7 @@ function Idle.new(): Idle
 		sums = table.create(KEPT, 0),
 		uneven = 0,
 		at = nil,
-		fresh = 0,
+		tidied = 0,
 		cheats = "",
 	}
 end
@@ -370,8 +375,10 @@ function Idle.faster(build: any)
 	local till = idle.untils[place]
 	if till > 0 then
 		settle(idle, build, place)
-		-- long over, and yet it rests until then
-		idle.untils[place] = 1e-9
+		if not idle.forever[place] or build.power ~= nil then
+			-- long over, and yet it rests until then
+			idle.untils[place] = 1e-9
+		end
 		untouched[build] = nil
 		forget(idle, place)
 	elseif till == -1 then
@@ -489,7 +496,7 @@ function Idle.steady(build: any, dry: boolean?): number
 	if build.power ~= nil then
 		Idle.watch(build.power, build)
 	end
-	return LONGEST
+	return FOREVER
 end
 
 -- What each class that has an acceptItem of its own has to say of it (accepting).
@@ -783,12 +790,27 @@ local function ends(build: any, now: number): number
 	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
 end
 
+-- Settles a few of those that rest, by turns, so that nobody owes a pass whose delta isn't kept any more.
+local function tidy(idle: Idle)
+	local items = builds().array.items
+	local size = #idle.untils
+	local place = idle.tidied
+	for _ = 1, math.ceil(size / (KEPT / 2)) do
+		place = place % size + 1
+		if (idle.untils[place] or 0) > 0 then
+			settle(idle, items[place], place)
+		end
+	end
+	idle.tidied = place
+end
+
 -- Before a pass over the group: what holds for all in it.
 function Idle.begin(idle: Idle)
 	idle.at = nil
 	builds()
 	-- Whoever this wakes owes nothing of the pass to come.
 	Zones.look(groups)
+	tidy(idle)
 	idle.pass += 1
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
@@ -797,13 +819,6 @@ function Idle.begin(idle: Idle)
 	idle.sums[slot] = idle.sums[(idle.pass - 1) % KEPT + 1] + (if whole then Time.delta else 0)
 	if not whole then
 		idle.uneven = idle.pass
-	end
-	if idle.pass - idle.fresh >= KEPT - 1 then
-		-- So many passes in so little time that a delta that is still owed would be lost.
-		idle.pass -= 1
-		Idle.wakeAll()
-		idle.pass += 1
-		idle.fresh = idle.pass
 	end
 end
 
@@ -851,16 +866,20 @@ end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
 function Idle.more(idle: Idle, build: any, place: number): boolean
-	local ticks, draw = build:idleFor()
-	ticks -= Time.delta
-	if ticks < LEAST then
-		return false
+	local ticks, draw = FOREVER, idle.draws[place] or nil
+	if not idle.forever[place] then
+		ticks, draw = build:idleFor()
+		idle.forever[place] = ticks >= FOREVER
+		ticks -= Time.delta
+		if ticks < LEAST then
+			return false
+		end
 	end
 	if draw ~= nil and Idle.drawn(draw) then
 		return false
 	end
 	idle.draws[place] = draw or false
-	idle.untils[place] = idle.clock + math.min(ticks, LONGEST)
+	idle.untils[place] = idle.clock + ticks
 	if build.timeScale ~= 1 then
 		local now = idle.clock - Time.delta
 		if build.timeScaleDuration - Time.delta <= 0.5 then
@@ -886,9 +905,9 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if ticks < LEAST then
 		untils[place] = 0
 	elseif untils[place] == -1 then
-		untils[place] = math.min(idle.clock + math.min(ticks, LONGEST), ends(build, idle.clock))
+		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
-		idle.draws[place] = draw or false
+		idle.draws[place], idle.forever[place] = draw or false, ticks >= FOREVER
 	else
 		untils[place] = -1
 	end
