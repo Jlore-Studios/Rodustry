@@ -65,3 +65,16 @@ Shares are of a profiled frame, so they are rough.
 | Tractor beams | 0.08 ms of 20.5 | the crowded spot |
 | Drills | 0.03 ms of 20.5 | the crowded spot |
 | The minimap's units | 0.19 ms of 22.8 | the fight |
+| A turret in the hand (its two circles of dashes) | 0.58 and 0.70 ms of 26 and 29 | the fight |
+| A turret under the mouse | no more than chance: 19.3 and 19.4 ms a frame, 20.5 and 21.3 without | the fight |
+
+Names over units weren't measured with many players: these scenes have one.
+
+`run.sh` with a picture's name plays the client compiled to native code and ignores `FRAME=1`. Leave the name out to measure.
+
+## Open: the minimap when a tile changes
+
+`MinimapRenderer.update` draws its whole picture into its texture when any tile has changed, at most every second tick. In sector 27 that is 600 by 600 pixels: about 2 ms of script and 1.4 MB of garbage in a frame that has a change, and then Roblox
+gets all the pixels again (`Images.find`). A tile changed in every sixth frame, over 60 frames: 10.0 ms a frame for 9.0, one run. By function it is about 0.3 ms a frame.
+
+How long Roblox takes for the pixels can't be seen here. If Studio shows a stutter, the way is to keep one image in the texture and write only the rows that changed, in `Texture`, `MinimapRenderer` and `Images`. If it doesn't, leave it.
