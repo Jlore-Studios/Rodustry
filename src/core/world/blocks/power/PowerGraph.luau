@@ -175,9 +175,16 @@ local function steadyAsk(consumer: any): number | false
 	return if consumer.shouldConsumePower then consumePower:requestedPower(consumer) else 0
 end
 
+-- By a consumer's place, for those that don't rest: whether getPowerNeeded just found it to be one without a buffer that should
+-- have power. distributePower goes by it in the same update, and so needs to look at few of them again.
+local wants: { boolean } = {}
+local wantsOf: any = nil
+
 -- The consumer in this place doesn't rest any more (Idle.luau).
 function PowerGraph.forget(self: PowerGraph, consumer: number)
 	self.needs[consumer], self.asks[consumer], self.given[consumer] = false, false, false
+	-- it may be between the two
+	wants[consumer] = false
 end
 
 -- The consumers have other places now.
@@ -185,11 +192,6 @@ local function forgetAll(self: PowerGraph)
 	self.needs, self.asks, self.scales, self.given, self.powers = {}, {}, {}, {}, {}
 	self.places = 0
 end
-
--- By a consumer's place, for those that don't rest: whether getPowerNeeded just found it to be one without a buffer that should
--- have power. distributePower goes by it in the same update, and so needs to look at few of them again.
-local wants: { boolean } = {}
-local wantsOf: any = nil
 
 -- The lists that go by place get those of the consumers that were added.
 local function makePlaces(self: PowerGraph, size: number)
@@ -251,8 +253,7 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 				wants[i] = not consumePower.buffered
 			end
 			if requested ~= 0 then
-				-- consumer:delta()
-				powerNeeded = f32(powerNeeded + f32(requested * f32(Time.delta * consumer.timeScale)))
+				powerNeeded = f32(powerNeeded + f32(requested * consumer:delta()))
 			end
 		else
 			wants[i] = false
