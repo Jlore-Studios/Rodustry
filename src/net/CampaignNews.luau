@@ -130,6 +130,11 @@ function CampaignNews.write(news: News): { buffer }
 	return packets
 end
 
+-- As they were sent: nothing, for no places.
+local function none(places: { Place }): { Place }?
+	return if #places == 0 then nil else places
+end
+
 -- Puts together what came in parts. Give it each packet's contents: it returns the news once they are whole.
 function CampaignNews.reader(): (packet: buffer) -> News?
 	local parts: { string } = {}
@@ -148,9 +153,9 @@ function CampaignNews.reader(): (packet: buffer) -> News?
 			end),
 			settings = readAll(from, readSetting),
 			removed = readAll(from, readText),
-			invaded = readAll(from, function(of: any): Place
+			invaded = none(readAll(from, function(of: any): Place
 				return { planet = of:readUTF(), id = of:readInt() }
-			end),
+			end)),
 		}
 	end
 end
