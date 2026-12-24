@@ -235,6 +235,43 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 	),
 
+	["the planets' map points out a new sector once, and not on each visit of the owner"] = hostcampaign.closing(
+		function()
+			local world = twoBases()
+			local content = Vars.content
+			-- What the map of someone who joins has as new.
+			local function new(): { string }
+				local out = {}
+				for _, preset in content:sectors() do
+					local info =
+						Core.settings:getJson(CampaignContent.infoKey(preset.sector), SectorInfo, SectorInfo.new)
+					local counts = preset:isUnlocked() and preset.requireUnlock and not preset.alwaysUnlocked
+					if counts and not preset.sector:hasBase() and not info.shown then
+						table.insert(out, preset.name)
+					end
+				end
+				return out
+			end
+			content:sector("crateredBattleground"):unlock()
+			world:join({ id = "c", name = "Cay", client = true, owner = true })
+			world:apply("c", { type = "connectConfirm" })
+			world:step(40)
+			assert.equal(new(), { "crateredBattleground" })
+			-- One that their client hasn't heard of yet, they haven't seen either.
+			content:sector("ruinousShores"):unlock()
+			assert.equal({ world:apply("c", { type = "lookAtMap" }) }, { true })
+			assert.equal(new(), { "ruinousShores" })
+			world:step(40)
+			world:apply("c", { type = "lookAtMap" })
+			assert.equal(new(), {})
+			local state = world:saveCampaign()
+			world:close()
+			hostcampaign.create({ campaign = { state = state } })
+			assert.equal(new(), {})
+			assert.equal(Vars.content:sector("crateredBattleground").sector.info.shown, true)
+		end
+	),
+
 	["the client of the owner who is refused something is told why"] = hostcampaign.closing(function()
 		local world = hostcampaign.create()
 		world:join({ id = "a", name = "Ana", client = true, owner = true })
