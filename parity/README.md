@@ -157,7 +157,8 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
 - A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
   from 0, and the entity pools empty.
 - What upstream keeps from one game to the next in statics is empty: what regen projectors had yet to mend, by position,
-  and the size of the map that a blast goes through, which its order depends on.
+  how far the furthest power node of any game reached, by which a new block looks for nodes to link to, and the size of the
+  map that a blast goes through, which its order depends on.
 - Units on exactly the same spot part in a random direction, from a `Rand` of each physics layer, which Java doesn't seed.
   Here its seed is the layer's number, as the port's is.
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity

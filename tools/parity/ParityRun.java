@@ -340,6 +340,8 @@ public class ParityRun{
         // with a table that has, the order is another one.
         ((IntFloatMap)field(mindustry.world.blocks.defense.RegenProjector.class, "mendMap").get(null)).clear(51);
         field(mindustry.world.blocks.defense.RegenProjector.class, "lastUpdateFrame").setLong(null, -1);
+        // The furthest that a node reached, of all that were ever built: how far a new block looks for nodes to link to.
+        field(mindustry.world.blocks.power.PowerNode.class, "maxRange").setFloat(null, 0f);
         ((IntFloatMap)field(Damage.class, "damages").get(null)).clear(51);
         placed.clear();
         players.clear();
