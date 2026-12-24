@@ -1204,7 +1204,7 @@ On the server:
 - `world:join({ ..., client = true, deltas = true })`: snapshots, nearly all of the traffic, are only what has changed
   since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
   sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's
-  `clientSnapshot` names (`viewX`, `viewY`, `viewWidth`, `viewHeight`) comes once a second; without a view, all come each time. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
+  `clientSnapshot` names (`viewX`, `viewY`, `viewWidth`, `viewHeight`) comes once a second; without a view, all come each time. With `fog` and `staticFog`, units that see come each time wherever they are, since each client works out by itself what its team's have uncovered. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
   has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole. The world comes
   packed (`src/net/WorldPack.luau`), in some half of the bytes.
 - `world:join({ ..., deltas = true, names = names })`: `names` is what the client's `packetReader().names` is. If that says that the client

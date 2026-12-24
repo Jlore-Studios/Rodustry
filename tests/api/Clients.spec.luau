@@ -376,7 +376,8 @@ return keep({ Core, Vars }, {
 			end
 			follow()
 			assert.equal(follow(), 15)
-			Vars.state.rules.fog = false
+			-- Where nothing stays uncovered, once a second does.
+			Vars.state.rules.staticFog = false
 			follow()
 			assert.equal(follow(), 3)
 		end

@@ -259,8 +259,9 @@ function Provider.watch(self: Provider, server: any)
 		table.insert(self.starts, at)
 		local places, count = self.places, #self.starts * 3
 		if EntityProcess.is(entity, "UnitComp") then
-			-- Where a unit goes uncovers the map, and each client of its team works out what by itself: it needs the whole way there.
-			local uncovers = Vars.state.rules.fog and entity.type.fogRadius > 0 and not entity.team:isOnlyAI()
+			-- What a unit uncovers on its way stays so, and each client of its team works it out by itself: it needs the whole way.
+			local rules = Vars.state.rules
+			local uncovers = rules.fog and rules.staticFog and entity.type.fogRadius > 0 and not entity.team:isOnlyAI()
 			places[count - 2], places[count - 1] = entity.x, entity.y
 			places[count] = if uncovers then math.huge else entity.type.maxRange
 		else
