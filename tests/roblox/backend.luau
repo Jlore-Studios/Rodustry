@@ -22,6 +22,14 @@ return function(): any
 		count("flip")
 		sprite.flipX, sprite.flipY = x, y
 	end
+	function backend.setLook(_self: any, sprite: any, look: any): boolean
+		count("look")
+		if backend.stiff then
+			return false
+		end
+		sprite.look = look
+		return true
+	end
 	function backend.setPart(_self: any, sprite: any, u: number, v: number, u2: number, v2: number)
 		count("part")
 		sprite.u, sprite.v, sprite.u2, sprite.v2 = u, v, u2, v2

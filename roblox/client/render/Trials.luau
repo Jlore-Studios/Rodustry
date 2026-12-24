@@ -6,19 +6,24 @@
 --
 --   "idle"         the client's game doesn't run, and its script waits for as long as a short one takes: what Roblox does by itself
 --   "stand"        the camera stands
---   "as it is"     it flies, over a floor that was painted on an earlier lap
+--   "as it was"    it flies, over a floor that was painted on an earlier lap, and the sprites are shown as they were before
+--                  lane/spikes-03-rows
+--   "as it is"     the same with that
+--   "sprites"      all that stands and moves on the floor is out of the world, while the script does all it does
+--   "interface"    no ScreenGuis
+--
+-- These had their answer, and are flown only if Trials.WAYS names them:
+--
 --   "anew"         the floor is forgotten before the lap: each chunk is painted as it comes into view
 --   "anew slowly"  the same, SLOWLY sprites at once in place of FloorBaker's 500
 --   "bare"         the same, and nothing is painted: black
---   "sprites"      all that stands and moves on the floor is out of the world, while the script does all it does
 --   "images"       the lights, the shadows and the fog are worked out, and not written into their images
---   "interface"    no ScreenGuis
 --
 -- The picture is wrong with most of them, and right again after them.
 local Trials = {}
 
 Trials.ATTRIBUTE = "RodustryTrial"
-Trials.WAYS = { "idle", "stand", "as it is", "anew", "anew slowly", "bare", "sprites", "images", "interface" }
+Trials.WAYS = { "idle", "stand", "as it was", "as it is", "sprites", "interface" }
 Trials.SLOWLY = 150
 -- Those that forget the floor before their lap.
 local FORGET: { [string]: boolean } = { anew = true, ["anew slowly"] = true, bare = true }
@@ -27,7 +32,7 @@ local SIDE, SPEED, TILE = 60, 24, 8
 local LAP = 4 * SIDE / SPEED
 -- How long each has before its lap begins, and what the one after "idle" has, whose game has much to hear.
 local SETTLE, LATE = 1.5, 4
-Trials.ROUNDS = 3
+Trials.ROUNDS = 4
 -- What stands for our script while the game doesn't run, in seconds.
 local SCRIPT = 0.005
 -- The share of the frames that are the long ones, and how many are told one by one.
@@ -35,6 +40,8 @@ local LONG, WORST = 0.02, 6
 
 -- The one that is on, or "".
 Trials.way = ""
+-- Whether the world's sprites are to be shown as they were (WorldView, SpriteFrame).
+Trials.old = false
 -- What WorldView shows: the folder of its sprites, and its floors (Floors).
 Trials.sprites = nil :: any
 Trials.floors = nil :: any
@@ -113,6 +120,7 @@ function Trials.set(way: string)
 	end
 	table.clear(undo)
 	Trials.way, flown = way, nil
+	Trials.old = way == "as it was"
 	if FORGET[way] and Trials.floors ~= nil then
 		Trials.floors:forget()
 	elseif way == "sprites" and Trials.sprites ~= nil then
@@ -302,7 +310,7 @@ function Trials.tables(rows: { [string]: Row }): string
 			mean(`{way}: the longest {math.round(LONG * 100)} in 100`, table.move(sorted, 1, long, 1, {}))
 		)
 		table.insert(second, mean(`{way}: the others`, table.move(sorted, long + 1, n, 1, {})))
-		if way == "as it is" or way == "anew" then
+		if way == "as it is" or way == "as it was" or way == "anew" then
 			for i = 1, math.min(WORST, n) do
 				table.insert(second, mean(`{way}: number {i}`, { sorted[i] }))
 			end

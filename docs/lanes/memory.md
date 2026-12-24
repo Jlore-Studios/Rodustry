@@ -129,6 +129,15 @@ MB in use, by slice:
    went from 15 fields to 17, and so to room for 32: only what changes is written now, 3 MB. A pane of the interface has two draw lists, each with room for 256
    records at first, and most draw a dozen: 16 now, 1 MB. Its strings of records are 0.02 MB.
 
+15. `lane/memory-15-play`: units and bullets that are gone. A `QuadTree` splits what it is filled with into four lists, which Java clears when the same node is split the
+   next time. Where nobody fights any more that is never, and the units that were there last stayed until the next world. They are cleared right after now.
+   A team's tree that was put aside until somebody asks held its units as well (`Teams`). In the first 300 frames after all units died, a client gave back 4 MB
+   (1,434 units), and with this 20 (1,590). A server has the same trees; what it saves wasn't measured. The lists were cleared before as well, only later, so it
+   takes no longer that could be told from noise.
+16. `lane/memory-16-payload`, asked for by the coordinator: a unit inside a building whose team loses it comes out and dies (`Teams.destroyPayload`), and Java tells
+   clients only that it came out. They are told of its death as well now, by `unitDeath`. With a team's last core its cap is 0 and nothing comes out, unless the
+   rules give a cap of their own or it is the waves' team.
+
 ## What is kept from one frame to the next
 
 Measured for the coordinator on the train of 2026-12-24 with `lane/retained-02-units` and `lane/retained-03-buildings`:
@@ -137,6 +146,33 @@ Measured for the coordinator on the train of 2026-12-24 with `lane/retained-02-u
 - **Turrets and power nodes** (`Stands`, not merged): 5 KB for each that was seen once, for as long as it stands. After a tour of the base that is 9.6 MB for 1,892.
   For 2 % of a frame in a factory and nothing in a fight that isn't worth it. If it comes after all, it should let go of what wasn't drawn for some seconds.
 - Under light neither keeps anything, and in a campaign the light is on by the planet's hour (`Universe`), as it was in sector 27 each time that I looked.
+
+## A long play in sector 27: it nearly levels off
+
+On 2026-12-24 a client in the largest sector went from 359 to 528 MB in 1.8 hours of play, and 95 MB of that had no explanation. Two things were found:
+
+- **The measure's own**, most of it. `tools/play` kept each page of images it had read, 4 MB a page and some thirty of them, where the game keeps the last, and a
+  record of every frame. With `CENSUS=1` it keeps neither now. What was measured before, after a long play or a flight, may have some of it.
+- **Units that were gone**, up to 20 KB each: slice 15.
+
+With both fixed, 25 rounds of twelve places anywhere on the map, a dialog and a zoom, amid up to 1,219 units:
+
+| | MB |
+|---|---|
+| at its core | 360 |
+| after round 1, 5, 10, 15 | 399, 416, 425, 440 |
+| after round 20, 21, 22, 23, 24, 25 | 453, 447, 448, 450, 452, 452 |
+| all units killed, and 300, 1,300 and 2,300 frames later | 441, 435, 441 |
+
+What stays then was seen or opened: sprites that wait, images made while playing, dialogs (the database alone 4 MB), 8,000 things drawn, mostly wreckage, which fades
+with the game's time (5 MB), the last page (4 MB), and 100 new units.
+In Studio the coordinator held the camera at the base for 17 minutes, with 45 to 791 units: `LuaHeap` 820 MB at first, client and server together, 833 at the end.
+
+After a fight 13 of 1,590 dead units were still held, and as many 400 frames later. By what is not known: nothing in `Vars`, `Groups` or `Core` leads to them.
+
+`BuildTurret` makes its unit as it is built, as in Java, and `Router` only when it is asked for. The first is Erekir's build tower: nobody has counted
+how many a large base there has.
+Before a change to what a building makes, run `NetClient.spec` and the turrets' scenarios (`lune run tools/parity check turret-duo turret-scathe-lost ...`).
 
 ## Next, the largest first
 

@@ -13,7 +13,13 @@
 --
 -- What covers everything (over(): a map's shadow, a chunk of the floor or of kept blocks) goes above all that came
 -- before it, and all that comes after goes above that. So as not to move it, and all that is on it, each time something
--- under it is a level higher or lower, it keeps the level it had in the last frame while that is high enough.
+-- under it is a level higher or lower, it keeps the level it had in the last frame while that is high enough and not far too high.
+-- A camera that flies over a base has more on top of each other in one place than in the next, and each time all of the picture
+-- moves at once, which makes a frame that a player feels. So the world's are steady: they leave more room, and come down only when
+-- they were much too high for long.
+--
+-- Steady ones also give each sprite the level that one of its size had in its place in the last frame, if that isn't much too high: else one
+-- more thing that comes into view has all that is over it in a row go up by one, and down again after it.
 local Levels = {}
 Levels.__index = Levels
 
@@ -27,8 +33,14 @@ local FEW_CELLS, BLOCK, MOST_CELLS = 64, 8, 1024
 local ACROSS = 65536
 -- The cells of a box that are kept at most: of a larger one, as if it had none.
 local MOST_KEPT = 262144
--- How many levels to leave free under what had to move up, and how many may be free before it comes down.
-local ROOM, MOST_ROOM = 8, 32
+-- How many levels to leave free under what had to move up, and how many may be free before it comes down. For steady ones, at least so many, and
+-- a share of those under it, and for how many frames they were free.
+local ROOM, SHARE, MOST_ROOM, LONG = 8, 1 / 4, 32, 600
+-- How many levels too high a steady sprite may stay.
+local LOOSE = 8
+
+-- The levels that over() gave for one key, in turn: how many in this frame, and for each the most that was needed since when.
+type Held = { turn: number, count: number, levels: { number }, most: { number }, since: { number } }
 
 export type Levels = typeof(setmetatable(
 	{} :: {
@@ -52,16 +64,21 @@ export type Levels = typeof(setmetatable(
 		-- What everything is above, and the highest level so far.
 		base: number,
 		top: number,
-		-- The levels over() gave, in turn, in this frame or the last one, and how many of them in this one.
-		held: { number },
-		covers: number,
+		-- What over() gave, by its key, and by that of what it comes after. Counts the frames.
+		held: { [any]: Held },
+		after: { [any]: Held },
+		turn: number,
+		steady: boolean,
+		-- Of steady ones, the level of each sprite in the last frame and in this one, by its place and its size.
+		were: { [number]: number },
+		are: { [number]: number },
 	},
 	Levels
 ))
 
 -- cell: how wide the cells are, in the units of the sprites. shift: how far before 0 one of them starts. A tile's sprites
 -- start half a tile before it, so with that shift a block touches no more cells than it has tiles.
-function Levels.new(cell: number?, shift: number?): Levels
+function Levels.new(cell: number?, shift: number?, steady: boolean?): Levels
 	return setmetatable({
 		cell = cell or CELL,
 		shift = shift or 0,
@@ -78,8 +95,12 @@ function Levels.new(cell: number?, shift: number?): Levels
 		larges = false,
 		base = 0,
 		top = 0,
-		held = {},
-		covers = 0,
+		held = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Held },
+		after = (setmetatable({}, { __mode = "k" }) :: any) :: { [any]: Held },
+		turn = 0,
+		steady = steady == true,
+		were = {},
+		are = {},
 	}, Levels)
 end
 
@@ -118,21 +139,49 @@ function Levels.clear(self: Levels, base: number?)
 	end
 	self.base = base or 0
 	self.top = self.base
-	self.covers = 0
+	self.turn += 1
+	if self.steady then
+		self.were, self.are = self.are, self.were
+		table.clear(self.are)
+	end
 end
 
--- A level over everything so far, and under everything to come. tall: of so many levels, this is the lowest.
-function Levels.over(self: Levels, tall: number?): number
-	local needed = self.top + 1
-	local n = self.covers + 1
-	self.covers = n
-	local level = self.held[n]
+-- A level over everything so far, and under everything to come. tall: of so many levels, this is the lowest. key: what asks,
+-- so that it has its own level again when something else that covers everything comes or goes. after: it is for what comes on
+-- top of that.
+function Levels.over(self: Levels, tall: number?, key: any?, after: boolean?): number
+	local needed, turn = self.top + 1, self.turn
+	local all, by = if after then self.after else self.held, key or "any"
+	local held = all[by]
+	if held == nil then
+		held = { turn = turn, count = 0, levels = {}, most = {}, since = {} }
+		all[by] = held
+	elseif held.turn ~= turn then
+		held.turn, held.count = turn, 0
+	end
+	local n = held.count + 1
+	held.count = n
+	local level, steady = held.levels[n], self.steady
 	if level == nil then
 		level = needed
-	elseif level < needed or level > needed + MOST_ROOM then
-		level = needed + ROOM
+		held.most[n], held.since[n] = needed, turn
+	elseif level < needed then
+		level = needed + if steady then math.max(ROOM, needed * SHARE // 1) else ROOM
+		held.most[n], held.since[n] = needed, turn
+	elseif not steady then
+		level = if level > needed + MOST_ROOM then needed + ROOM else level
+	else
+		local most = math.max(held.most[n], needed)
+		held.most[n] = most
+		if turn - held.since[n] >= LONG then
+			local room = math.max(ROOM, most * SHARE // 1)
+			if level > most + room + MOST_ROOM then
+				level = most + room
+			end
+			held.most[n], held.since[n] = needed, turn
+		end
 	end
-	self.held[n] = level
+	held.levels[n] = level
 	self.top = if tall ~= nil then level + tall - 1 else level
 	self.base = self.top
 	return level
@@ -152,6 +201,22 @@ function Levels.place(self: Levels, x: number, y: number, width: number, height:
 		halfX, halfY = cos * halfX + sin * halfY, sin * halfX + cos * halfY
 	end
 	return Levels.put(self, x, y, halfX, halfY)
+end
+
+-- The level that a sprite had in its place, if it may have it, or the one it is given.
+local function kept(self: Levels, x: number, y: number, halfX: number, halfY: number, level: number): number
+	local are = self.are
+	local key = (x * 8192 + y) * 512 + halfX * 8 + halfY
+	while are[key] ~= nil do
+		-- Several lie in one place.
+		key += 1 / 8
+	end
+	local was, under = self.were[key], self.under
+	if was ~= nil and was >= level - under and was <= level - under + LOOSE then
+		level = was + under
+	end
+	are[key] = level - under
+	return level
 end
 
 -- place, of the box that a sprite is within, however it is turned: halfX to either side of x, and halfY of y. tall: so many levels
@@ -227,6 +292,9 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 			end
 		end
 		level += rise
+		if self.steady then
+			level = kept(self, x, y, halfX, halfY, level)
+		end
 		self.larges = true
 		local blockLeft, blockRight = left // BLOCK, right // BLOCK
 		for cy = bottom // BLOCK * ACROSS, up // BLOCK * ACROSS, ACROSS do
@@ -240,12 +308,18 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 			level = there
 		end
 		level += rise
+		if self.steady then
+			level = kept(self, x, y, halfX, halfY, level)
+		end
 		cells[from] = level
 	elseif wide < 2 and rows <= across then
 		-- Most others: an item on a belt lies on two cells, or four. A cell may be here twice.
 		local to = from + wide
 		local over, overTo = from + rows, to + rows
 		level = math.max(level, cells[from] or 0, cells[to] or 0, cells[over] or 0, cells[overTo] or 0) + rise
+		if self.steady then
+			level = kept(self, x, y, halfX, halfY, level)
+		end
 		cells[from], cells[to], cells[over], cells[overTo] = level, level, level, level
 	else
 		for start = from, from + rows, across do
@@ -257,6 +331,9 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 			end
 		end
 		level += rise
+		if self.steady then
+			level = kept(self, x, y, halfX, halfY, level)
+		end
 		for start = from, from + rows, across do
 			for key = start, start + wide do
 				cells[key] = level

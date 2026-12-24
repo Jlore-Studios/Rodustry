@@ -485,6 +485,95 @@ return {
 		assert.equal({ backend.waiting, #backend.folder:GetChildren(), #backend.parts }, { 0, 0, 0 })
 	end,
 
+	["a sprite that is told to show another image looks as one that was made of it, where it is"] = function()
+		local backend, _, assets = setup()
+		assets:add({
+			ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 },
+			arc = { image = "rbxassetid://8", width = 16, height = 24, left = 300, top = 20 },
+			wave = { image = "rbxassetid://9", width = 48, height = 16 },
+		})
+		local function told(name: string): any
+			local sprite = backend:create(look("image", name, 0.25, 0.75))
+			backend:setFlip(sprite, true, false)
+			backend:setSize(sprite, 8, 6)
+			backend:setColor(sprite, 0.5, 0.25, 1, 0.5)
+			backend:move({ sprite }, { 3, 4, 5, 30 }, 1)
+			return sprite
+		end
+		for _, from in { "ray", "arc", "wave" } do
+			for _, to in { "ray", "arc", "wave" } do
+				local sprite, new = told(from), told(to)
+				local part = sprite.part
+				assert.equal(backend:setLook(sprite, look("image", to, 0.25, 0.75)), true)
+				assert.equal(sprite.part == part, true)
+				assert.equal(sprite.part.CFrame, new.part.CFrame)
+				assert.equal(sprite.part.Size, new.part.Size)
+				for _, name in { "Texture", "Color3", "Transparency", "UVScale", "UVOffset", "Face" } do
+					assert.equal(sprite.decal[name], new.decal[name], `{from} to {to}: {name}`)
+				end
+				-- Mirrored again, it is the new one's part of the page.
+				backend:setFlip(sprite, false, true)
+				backend:setFlip(new, false, true)
+				assert.equal(sprite.decal.UVOffset, new.decal.UVOffset)
+			end
+		end
+		-- What isn't an image, or is one that isn't there.
+		assert.equal(backend:setLook(told("ray"), look("image", "nowhere")), false)
+		assert.equal(backend:setLook(told("nowhere"), look("image", "ray")), false)
+		assert.equal(backend:setLook(told("ray"), look("rect")), false)
+		assert.equal(backend:setLook(backend:create(look("rect")), look("image", "ray")), false)
+	end,
+
+	["images' parts that are to be ready are made a few in a frame, and look as new ones do"] = function()
+		local backend, _, assets = setup()
+		assets:add({ ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 } })
+		local function there(): number
+			return #backend.folder:GetChildren()
+		end
+		backend:finish()
+		assert.equal(there(), 0, "nobody asked for any")
+		backend.ready = 20
+		backend:finish()
+		assert.equal({ there(), backend.waiting }, { 8, 8 })
+		-- What the picture needed counts: such a frame is long enough. Those that wait are taken first.
+		local shown = {}
+		for i = 1, 13 do
+			shown[i] = backend:create(look("image", "ray"))
+		end
+		assert.equal({ there(), backend.waiting }, { 13, 0 })
+		backend:finish()
+		assert.equal({ there(), backend.waiting }, { 13 + 3, 3 })
+		for _ = 1, 9 do
+			backend:finish()
+		end
+		assert.equal({ there(), backend.waiting }, { 13 + 20, 20 }, "no more than that")
+		-- One that waited shows nothing of its own.
+		local new = shown[13]
+		local again = backend:create(look("image", "ray"))
+		assert.equal(there(), 33)
+		for _, name in { "Texture", "Color3", "Transparency", "UVScale", "UVOffset", "Face" } do
+			local ok, value = pcall(function()
+				return new.decal[name]
+			end)
+			local same, other = pcall(function()
+				return again.decal[name]
+			end)
+			assert.equal({ same, tostring(other) }, { ok, tostring(value) }, name)
+		end
+		assert.near(again.part.CFrame.Y, -10000, 1e-3, "nor is it seen before it is moved")
+		-- Those that are done with go by and by, down to as many as are to be ready.
+		for _, sprite in shown do
+			backend:spare(sprite)
+		end
+		for _ = 1, 30 do
+			backend:finish()
+		end
+		assert.equal({ backend.waiting, there() }, { 20, 21 })
+		backend:spare(again)
+		backend:clear()
+		assert.equal({ backend.waiting, there() }, { 0, 0 })
+	end,
+
 	["the camera looks down with north up and sees the view's height"] = function()
 		local world = host.new()
 		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }

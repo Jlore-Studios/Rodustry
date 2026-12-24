@@ -66,6 +66,11 @@ local SHIELD_EDGE = 2
 local STILL = 1 / 8
 -- How many sprites of blocks' chunks that left the screen may wait there for the camera to come back.
 local WAITING = 1024
+-- How many sprites of the blocks that aren't seen yet are put in their places in a frame: in Studio, on 2026-12-24, the longest frames of a flight over
+-- a base were those that made 300 parts and moved 2,000.
+local AHEAD = 30
+-- How many parts wait for what comes into view (PartBackend.ready).
+local READY = 96
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -84,6 +89,9 @@ export type WorldView = typeof(setmetatable(
 		background: Background.Background,
 		floors: Floors.Floors,
 		sprites: SpriteFrame.SpriteFrame,
+		spriteOptions: SpriteFrame.Options,
+		-- Whether they are shown as they were (Trials.old).
+		old: boolean,
 		hidden: boolean,
 		-- Whether nothing of the floor waits to be baked.
 		settled: boolean,
@@ -203,6 +211,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
 	}
+	self.backend.ready = READY
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
 		walls = CacheLayer.walls,
@@ -216,7 +225,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 	self.background = Background.new(assets, function(): any
 		return if Vars.renderer ~= nil then Vars.renderer.backgroundBuffer else nil
 	end, pause or task.wait :: any)
-	self.sprites = SpriteFrame.new(self.backend, {
+	self.spriteOptions = {
 		find = HostFonts.find,
 		shift = HALF_TILE,
 		cropped = WorldView.cropped(assets),
@@ -239,7 +248,9 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		rest = Breaks.rest,
 		still = STILL,
 		waiting = WAITING,
-	})
+		ahead = AHEAD,
+	}
+	self.sprites, self.old = SpriteFrame.new(self.backend, self.spriteOptions), false
 	Trials.sprites, Trials.floors = self.backend.folder, self.floors
 	return setmetatable(self, WorldView) :: any
 end
@@ -294,6 +305,13 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.sources:retry()
 		self.whites:retry()
 		self.floors:forget()
+	end
+	if self.old ~= Trials.old then
+		self.old = Trials.old
+		self.spriteOptions.ahead = if self.old then nil else AHEAD
+		self.backend.ready = if self.old then 0 else READY
+		self.sprites:destroy()
+		self.sprites = SpriteFrame.new(self.backend, self.spriteOptions)
 	end
 	-- A mod can make other shaders, and init() makes them anew.
 	table.clear(self.fades)

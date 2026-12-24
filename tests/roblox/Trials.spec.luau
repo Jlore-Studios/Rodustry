@@ -3,6 +3,7 @@
 -- NOT TO BE MERGED, as roblox/client/render/Trials: each switch takes away what it says, in a world that is running, and what it took is
 -- back after it. A run flies its laps by itself, and tells what the long frames had.
 local assert = require("../assert")
+local Space = require("../../roblox/shared/Space")
 local busyworld = require("./busyworld")
 local host = require("./host")
 local keep = require("../keep")
@@ -26,7 +27,11 @@ return keep({ Core, Vars }, {
 	["a switch takes away what it says, and that is back after it"] = function()
 		local world = host.new()
 		world.services.AssetService = meshes.service(world.contents)
-		world.workspace.BulkMoveTo = function() end
+		world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
+			for n, part in parts do
+				part.CFrame = frames[n]
+			end
+		end
 		local gui, off = roblox.Instance.new("ScreenGui"), roblox.Instance.new("ScreenGui")
 		off.Enabled = false
 		local playerGui = {
@@ -92,6 +97,75 @@ return keep({ Core, Vars }, {
 			frame("stand")
 			assert.equal(gui.Enabled, true, "it is back")
 			assert.equal(off.Enabled, false, "and what was off stays so")
+			-- What a decal shows. Lune has no value for what wasn't set, as the name of an image made as the game runs.
+			local function faceOf(decal: any): string
+				local out = {}
+				for n, name in { "Texture", "UVOffset", "UVScale" } do
+					local ok, value = pcall(function()
+						return decal[name]
+					end)
+					out[n] = if ok then tostring(value) else "-"
+				end
+				return table.concat(out, " ")
+			end
+			-- What a frame shows, as far as the camera sees: by its look, where each part is and how large.
+			local pixel = 1
+			local function shown(way: string): ({ [string]: { { number } } }, number)
+				trials.set(way)
+				local seen = view:show(busy.list, WIDTH)
+				pixel = seen.width / WIDTH
+				local out, count = {}, 0
+				for _, part in sprites:GetChildren() do
+					local at = part.CFrame.Position
+					local x, y = Space.toWorld(at.X, at.Z)
+					if
+						at.Y > -100
+						and math.abs(x - seen.x) < seen.width / 2
+						and math.abs(y - seen.y) < seen.height / 2
+					then
+						local decal = part:FindFirstChildOfClass("Decal")
+						local look = `{part.ClassName} {if decal ~= nil then faceOf(decal) else ""}`
+						out[look] = out[look] or {}
+						table.insert(out[look], { x, y, Space.toWorld(part.Size.X, 0), Space.toWorld(part.Size.Z, 0) })
+						count += 1
+					end
+				end
+				return out, count
+			end
+			-- The same parts are there, each in its place, but for the eighth of a pixel that WorldView doesn't move one for: from that to either side.
+			local function same(was: { [string]: { { number } } }, is: { [string]: { { number } } }, count: number)
+				local found = 0
+				for look, places in was do
+					local others = table.clone(is[look] or {})
+					for _, place in places do
+						for n, other in others do
+							local far = 0
+							for i = 1, 4 do
+								far = math.max(far, math.abs(place[i] - other[i]))
+							end
+							if far <= pixel / 4 then
+								table.remove(others, n)
+								found += 1
+								break
+							end
+						end
+					end
+				end
+				assert.equal(found, count)
+			end
+			for _ = 1, 6 do
+				busyworld.step(busy)
+				busyworld.frame(busy, 480, 200, 4)
+				local was, count = shown("as it was")
+				local is, now = shown("as it is")
+				local back, again = shown("as it was")
+				assert.truthy(count > 100, `{count} sprites`)
+				assert.equal({ now, again }, { count, count })
+				same(was, is, count)
+				same(was, back, count)
+				busy.list:begin()
+			end
+			frame("stand")
 			-- Rows of a shadow's image that are drawn anew, and are there once they may be.
 			local images = view.images
 			local function shadow()
@@ -192,6 +266,18 @@ return keep({ Core, Vars }, {
 		end
 		local trials = world.load("roblox/client/render/Trials")
 		trials.ROUNDS = 2
+		trials.WAYS = {
+			"idle",
+			"stand",
+			"as it was",
+			"as it is",
+			"anew",
+			"anew slowly",
+			"bare",
+			"sprites",
+			"images",
+			"interface",
+		}
 		local forgot = 0
 		trials.floors = {
 			forget = function()
