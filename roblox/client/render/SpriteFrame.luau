@@ -57,7 +57,7 @@ type Slot = {
 	cutTop: number,
 	-- Whether any of those four isn't 0.
 	isCut: boolean,
-	-- What it shows of an image that repeats.
+	-- What it shows of an image that repeats, or of a sheet.
 	part: { number }?,
 }
 
@@ -218,6 +218,8 @@ type Quick = {
 	v2: number,
 	pool: Pool,
 	image: boolean,
+	-- Whether the texture is a sheet, all of whose cells this is for.
+	cells: boolean,
 	backX: boolean,
 	backY: boolean,
 	grown: boolean,
@@ -405,7 +407,7 @@ export type SpriteFrame = typeof(setmetatable(
 		-- What it cuts off the sprite that is shown next, and false if that is sure to be nothing.
 		cut: { number },
 		cuts: boolean,
-		-- What the sprite that is shown next has of an image that repeats: u, v, u2 and v2.
+		-- What the sprite that is shown next has of an image that repeats, or of a sheet: u, v, u2 and v2.
 		part: { number },
 		-- What the frame sees: left, bottom, right, top.
 		box: { number },
@@ -575,11 +577,28 @@ local function glyphPool(self: SpriteFrame, page: any, code: number): Pool
 	return pool
 end
 
+-- The pool of a sheet (src/view/Bursts), an image made as the game runs that stays: all of its cells, each of which has its part of it.
+local function cellPool(self: SpriteFrame, object: any): Pool
+	local number = self.pages[object]
+	if number == nil then
+		number = self.pageCount + 1
+		self.pageCount = number
+		self.pages[object] = number
+	end
+	local pool = poolOf(self, `\0cells{number}`, "image", nil, 0, 0, 1, 1)
+	pool.look.object, pool.look.cells = object, true
+	return pool
+end
+
 local SPACE = 32
 
 -- What a texture shows between texture coordinates, the first time it is asked for.
 local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Shown
 	local shown: Shown = { u = u, v = v, u2 = u2, v2 = v2, grown = false, moveX = 0, moveY = 0, growX = 1, growY = 1 }
+	if texture ~= nil and texture.object ~= nil then
+		shown.pool = cellPool(self, texture.object)
+		return shown
+	end
 	if self.find ~= nil then
 		local code, region = self.find(texture, u, v, u2, v2)
 		if code ~= nil then
@@ -887,7 +906,7 @@ local function show(
 			setCut(backend, slot.sprite, cut[1], cut[2], cut[3], cut[4])
 		end
 	end
-	if pool.look.repeats then
+	if pool.look.repeats or pool.look.cells then
 		local part, told = self.part, slot.part
 		if told == nil or told[1] ~= part[1] or told[2] ~= part[2] or told[3] ~= part[3] or told[4] ~= part[4] then
 			slot.part = table.move(part, 1, 4, 1, told or {})
@@ -1014,6 +1033,7 @@ local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u
 		v2 = v2,
 		pool = pool,
 		image = pool.look.kind == "image",
+		cells = pool.look.cells == true,
 		backX = u2 < u,
 		backY = v2 < v,
 		grown = shown.grown,
@@ -2349,11 +2369,20 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			local quick: Quick? = if texture ~= nil then quicks[texture] else nil
 			local u, v, u2, v2 =
 				readf32(data, at + 44), readf32(data, at + 48), readf32(data, at + 52), readf32(data, at + 56)
-			while quick ~= nil and (quick.u ~= u or quick.v ~= v or quick.u2 ~= u2 or quick.v2 ~= v2) do
-				quick = quick.next
-			end
-			if quick == nil and texture ~= nil then
-				quick = newQuick(self, texture, u, v, u2, v2)
+			if quick ~= nil and quick.cells then
+				local part = self.part
+				part[1], part[2], part[3], part[4] = u, v, u2, v2
+			else
+				while quick ~= nil and (quick.u ~= u or quick.v ~= v or quick.u2 ~= u2 or quick.v2 ~= v2) do
+					quick = quick.next
+				end
+				if quick == nil and texture ~= nil then
+					quick = newQuick(self, texture, u, v, u2, v2)
+					if quick ~= nil and quick.cells then
+						local part = self.part
+						part[1], part[2], part[3], part[4] = u, v, u2, v2
+					end
+				end
 			end
 			if
 				quick ~= nil
@@ -2569,6 +2598,10 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			local pool = shown.pool
 			if pool == nil then
 				continue
+			end
+			if pool.look.cells then
+				local part = self.part
+				part[1], part[2], part[3], part[4] = u, v, u2, v2
 			end
 			if self.edge > 0 and pool.look.kind == "rect" then
 				local cos, sin = math.cos(math.rad(rotation)) / 2, math.sin(math.rad(rotation)) / 2

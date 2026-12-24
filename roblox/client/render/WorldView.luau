@@ -19,6 +19,7 @@ local Assets = require("./Assets")
 local Background = require("./Background")
 local BoardParts = require("./BoardParts")
 local Breaks = require("../Breaks")
+local Cells = require("./Cells")
 local Discs = require("./Discs")
 local FloorBaker = require("./FloorBaker")
 local Floors = require("./Floors")
@@ -37,6 +38,7 @@ local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts"
 local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :: any
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
+local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
 
 local WorldView = {}
 WorldView.__index = WorldView
@@ -81,6 +83,8 @@ export type WorldView = typeof(setmetatable(
 		fades: { [any]: number },
 		edges: { [any]: number },
 		whites: Whites.Whites,
+		-- For the draw list, which has effects by it (DrawList.bursts).
+		bursts: any,
 	},
 	WorldView
 ))
@@ -184,6 +188,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		fades = {},
 		edges = {},
 		whites = Whites.new(sources),
+		bursts = Bursts.new(Cells.make),
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {

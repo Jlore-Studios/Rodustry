@@ -30,7 +30,16 @@ if folder == nil or MIX == nil then
 	process.exit(1)
 end
 
-type Side = { times: { number }, drew: number, showed: number, commands: number, frame: (n: number) -> () }
+type Side = {
+	times: { number },
+	drew: number,
+	showed: number,
+	commands: number,
+	works: number,
+	worked: number,
+	longest: number,
+	frame: (n: number) -> (),
+}
 
 -- The nth of a kind's place and age don't go by chance, so both checkouts have the same.
 local function part(n: number): number
@@ -65,6 +74,9 @@ local function new(at: string): Side
 		CreateEditableImage = function(_: any, options: any): any
 			return standins.image(options.Size)
 		end,
+		CreateDataModelContentAsync = function(_: any, content: any): (any, any)
+			return standins.Enum.CreateContentResult.Success, content
+		end,
 	}
 	-- What counts takes its place (side.luau).
 	function world.workspace.BulkMoveTo() end
@@ -83,6 +95,13 @@ local function new(at: string): Side
 	-- Its options are the game's own.
 	local view = world.load("roblox/client/render/WorldView").new(assets, folderOf, function() end)
 	local sprites = view.sprites
+	list.bursts = view.bursts
+	-- What runs beside the frames, as making sheets does, has its own time.
+	local works: { () -> () } = {}
+	load("src/core/arc/util/Threads").setBeside(function(run: () -> ())
+		table.insert(works, run)
+	end)
+	local entities: { any } = {}
 	local bolt = Seq.new()
 	for i = 0, 9 do
 		bolt:add(Vec2.new(i * 8, (i % 3) * 4))
@@ -100,6 +119,9 @@ local function new(at: string): Side
 		drew = 0,
 		showed = 0,
 		commands = 0,
+		works = 0,
+		worked = 0,
+		longest = 0,
 		frame = function(n: number)
 			local began = os.clock()
 			list:begin()
@@ -118,21 +140,33 @@ local function new(at: string): Side
 					local life = age // effect.lifetime
 					local id = i * 100000 + k * 5000 + life
 					entity += 1
-					list.owner = entity
-					effect:render(
-						id,
-						color,
-						age % effect.lifetime,
-						effect.lifetime,
-						one.turn or part(id) * 360,
-						left + part(id * 3 + 1) * WIDTH / SCALE,
-						bottom + part(id * 7 + 2) * HEIGHT / SCALE,
-						if effect == Fx.lightning then bolt else nil
-					)
+					local state = entities[entity]
+					if state == nil then
+						state = { color = color }
+						entities[entity] = state
+					end
+					state.effect, state.id, state.time, state.lifetime =
+						effect, id, age % effect.lifetime, effect.lifetime
+					state.rotation = one.turn or part(id) * 360
+					state.x, state.y =
+						left + part(id * 3 + 1) * WIDTH / SCALE, bottom + part(id * 7 + 2) * HEIGHT / SCALE
+					-- As the game does (EntityGroup.draw, EffectStateComp.draw).
+					if list:own(state) then
+						effect:render(
+							id,
+							color,
+							state.time,
+							state.lifetime,
+							state.rotation,
+							state.x,
+							state.y,
+							if effect == Fx.lightning then bolt else nil
+						)
+					end
 				end
 				self.times[i] += os.clock() - from
 			end
-			list.owner = 0
+			list:own(nil)
 			list:setSort(false)
 			list:finish()
 			local drawn = os.clock()
@@ -140,6 +174,15 @@ local function new(at: string): Side
 			self.commands += list.count
 			self.drew += drawn - began
 			self.showed += os.clock() - drawn
+			for _, run in works do
+				local since = os.clock()
+				run()
+				local took = os.clock() - since
+				self.works += 1
+				self.worked += took
+				self.longest = math.max(self.longest, took)
+			end
+			table.clear(works)
 		end,
 	}
 	return self
@@ -184,6 +227,16 @@ local each = 1000 / FRAMES
 row("drawing", now.drew * each, before.drew * each)
 row("showing", now.showed * each, before.showed * each)
 row("both", (now.drew + now.showed) * each, (before.drew + before.showed) * each)
+print(
+	string.format(
+		"beside the frames: %d works, %.0f ms, the longest %.0f; was %d, %.0f",
+		now.works,
+		now.worked * 1000,
+		now.longest * 1000,
+		before.works,
+		before.worked * 1000
+	)
+)
 print("a picture:")
 row("commands", now.commands / FRAMES, before.commands / FRAMES)
 local names = {}
