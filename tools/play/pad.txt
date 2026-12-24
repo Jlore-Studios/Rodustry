@@ -1,0 +1,294 @@
+-- For tools/play: what a console player does most in the first level, by a hand that isn't better than a player's, and what each
+-- takes of presses and seconds (docs/lanes/social.md, "A gamepad").
+-- `SEED=1 MODE=campaign OWNERS=Ana STRAIGHT=1 WINDOW=1280x720 sh tools/play/run.sh tools/play/pad.txt`: another SEED is another hand.
+-- WAY=pointer does all of it with the pointer. Without it the D-pad chooses the block, and the left stick
+-- moves the research.
+--
+-- The hand sees the pointer as it was 0.2 s ago, moves the stick ten times a second, a tenth of its way at the finest and
+-- some degrees off, and lets go when it sees the pointer on what it wants. Then it looks once more, and presses.
+local Num = module("java/Num")
+local LATE, EACH, LOOK = 12, 6, 12
+local stick = load("roblox/client/host/Gamepad")
+local seed = 7919 * (tonumber(env.SEED) or 1)
+local function chance()
+	seed = (seed * 16807) % 2147483647
+	return seed / 2147483647
+end
+
+local presses, frames, misses = 0, 0, 0
+local uis = player.uis
+local function tell(event, name, x, y)
+	uis[event]:fire(events("Gamepad1", name, x, y), false)
+end
+local function lean(name, x, y)
+	tell("InputChanged", name, x, y)
+end
+local function pass_(n)
+	play(n)
+	frames += n
+end
+local function begin(name)
+	presses += 1
+	tell("InputBegan", name)
+end
+local function finish(name)
+	tell("InputEnded", name)
+end
+local function push(name)
+	begin(name)
+	pass_(5)
+	finish(name)
+	pass_(3)
+end
+
+-- The pointer to a box: x, y its middle, and how far from that still counts. box() is asked each time, as the view moves.
+local seen = {}
+local function sight()
+	table.insert(seen, { Core.input:mouseX(), Core.input:mouseY() })
+	if #seen > LATE then
+		table.remove(seen, 1)
+	end
+	return seen[1][1], seen[1][2]
+end
+local function aim(box)
+	local since, x, y = frames, 0, 0
+	table.clear(seen)
+	while true do
+		assert(frames - since < 1200, "the hand doesn't get there")
+		local px, py = sight()
+		local bx, by, wide, high = box()
+		-- A player goes for the middle, and is content a little within the edge.
+		if math.abs(px - bx) < wide * 0.8 and math.abs(py - by) < high * 0.8 then
+			if x ~= 0 or y ~= 0 then
+				x, y = 0, 0
+				lean("Thumbstick2", 0, 0)
+			end
+			for _ = 1, LOOK do
+				pass_(1)
+				px, py = sight()
+			end
+			bx, by, wide, high = box()
+			if math.abs(px - bx) < wide and math.abs(py - by) < high then
+				return
+			end
+			misses += 1
+		else
+			local dx, dy = bx - px, by - py
+			local far = math.sqrt(dx * dx + dy * dy)
+			-- As fast as what is left of the way allows somebody who sees it late.
+			local part = math.min(1, far * 3.2 / (stick.SPEED * Core.graphics:getHeight()))
+			local by_ = math.clamp(math.round((stick.DEAD + (1 - stick.DEAD) * math.sqrt(part)) * 10) / 10, 0.3, 1)
+			local angle = math.atan2(dy, dx) + (chance() - 0.5) * 0.3
+			x, y = math.cos(angle) * by_, math.sin(angle) * by_
+			lean("Thumbstick2", x, y)
+			for _ = 1, EACH do
+				pass_(1)
+				sight()
+			end
+		end
+	end
+end
+
+local function button(name)
+	return function()
+		local it = if type(name) == "string" then Core.scene:find(name) else name()
+		assert(it ~= nil, `no {name}`)
+		local mid = it:localToStageCoordinates(Vec2.new(it:getWidth() / 2, it:getHeight() / 2))
+		return mid.x, mid.y, it:getWidth() / 2, it:getHeight() / 2
+	end
+end
+local function tile(x, y)
+	return function()
+		local mid = Core.camera:project(x * Vars.tilesize, y * Vars.tilesize)
+		local mx, my = mid.x, mid.y
+		local half = (Core.camera:project((x + 1) * Vars.tilesize, y * Vars.tilesize).x - mx) / 2
+		return mx, my, half, half
+	end
+end
+local function centre()
+	return Core.graphics:getWidth() / 2, Core.graphics:getHeight() / 2, 30, 30
+end
+
+-- The D-pad, and a look at what that did.
+local function step(name)
+	push(name)
+	pass_(LOOK)
+end
+local WAY = env.WAY ~= "pointer"
+
+local all = { 0, 0 }
+local function task(name, run)
+	presses, frames, misses = 0, 0, 0
+	local right = run()
+	print(string.format("%-34s %2d presses %5.1f s %2d corrections %s", name, presses, frames / 60, misses, if right then "" else "WRONG"))
+	all[1] += presses
+	all[2] += frames / 60
+	play(20)
+end
+
+-- The level some minutes in: a few blocks are there, and what they cost. The place is quiet.
+local GIVE = [[
+	for _, name in { "conveyor", "mechanical-drill", "duo", "junction", "router", "scatter", "graphite-press" } do
+		Vars.content:block(name):quietUnlock()
+	end
+]]
+server(GIVE .. [[
+	local items = Vars.state.rules.defaultTeam:core().items
+	for _, name in { "copper", "lead", "graphite" } do items:add(Vars.content:item(name), 400) end
+	Vars.state.rules.waveTimer = false
+]])
+for _, name in { "conveyor", "mechanical-drill", "duo", "junction", "router", "scatter", "graphite-press" } do
+	Vars.content:block(name):quietUnlock()
+end
+Vars.ui.hudfrag.blockfrag:rebuild()
+play(60)
+local input = Vars.control.input
+local core = Vars.player:core()
+local cx, cy = core.tile.x, core.tile.y
+
+-- The first use of a gamepad says what it does.
+lean("Thumbstick2", 1, 0)
+play(6)
+lean("Thumbstick2", 0, 0)
+play(40)
+if Core.scene:hasDialog() then
+	pad("ButtonB")
+	play(40)
+end
+assert(not Core.scene:hasDialog(), "a dialog is open")
+aim(centre)
+
+task("a conveyor from the menu", function()
+	if WAY then
+		while input.block == nil or input.block.category.name ~= "distribution" do
+			step("DPadDown")
+		end
+		while input.block.name ~= "conveyor" do
+			step("DPadRight")
+		end
+		return true
+	end
+	aim(button("category-distribution"))
+	push("ButtonA")
+	pass_(3)
+	aim(button("block-conveyor"))
+	push("ButtonA")
+	return input.block ~= nil and input.block.name == "conveyor"
+end)
+if input.block == nil or input.block.name ~= "conveyor" then
+	pick("conveyor")
+end
+
+local left, row = cx - 6, cy + 4
+task("a line of 9 conveyors", function()
+	aim(tile(left, row))
+	begin("ButtonA")
+	pass_(5)
+	aim(tile(left + 8, row))
+	finish("ButtonA")
+	pass_(3)
+	return input:tileX(Core.input:mouseX()) == left + 8
+end)
+
+task("the next one turned, and placed", function()
+	aim(tile(left + 9, row))
+	push("ButtonL1")
+	push("ButtonA")
+	return true
+end)
+
+pass(300)
+-- What there is of them on the server says whether the two were right.
+print(server(`local out = \{} for x = {left}, {left + 9} do local b = Vars.world:build(x, {row}) table.insert(out, if b ~= nil then b.block.name .. " " .. b.rotation else "nothing") end return "  " .. table.concat(out, ", ")`))
+task("one that is built, turned", function()
+	push("ButtonB")
+	aim(tile(left + 4, row))
+	begin("ButtonR3")
+	pass_(5)
+	push("ButtonL1")
+	finish("ButtonR3")
+	pass_(3)
+	play(10)
+	local build = Vars.world:build(left + 4, row)
+	return build ~= nil and build.rotation == 3
+end)
+
+-- The ore that is nearest to the core, and has ore about it.
+local ore, near = nil, math.huge
+for x = cx - 20, cx + 20 do
+	for y = cy - 12, cy + 12 do
+		local t = Vars.world:tile(x, y)
+		if t ~= nil and t:drop() ~= nil and t:drop().name == "copper" and t:block() == Vars.content:block("air") then
+			local far = (x - cx) ^ 2 + (y - cy) ^ 2
+			if far < near then
+				ore, near = t, far
+			end
+		end
+	end
+end
+task("ore by hand", function()
+	aim(tile(ore.x, ore.y))
+	push("ButtonA")
+	return Vars.player.unit.mineTile ~= nil and Vars.player.unit.mineTile:drop().name == "copper"
+end)
+
+task("the research, opened", function()
+	aim(button(function()
+		local found
+		local function walk(group)
+			for _, child in group:getChildren() do
+				if child.getImage ~= nil and child:getImage() ~= nil and child:getImage():getDrawable() == Icon.tree then
+					found = child
+				elseif child.getChildren ~= nil then
+					walk(child)
+				end
+			end
+		end
+		walk(Core.scene:find("inputTable"))
+		return found
+	end))
+	push("ButtonA")
+	return Vars.ui.research:isShown()
+end)
+task("a node of it", function()
+	local node
+	for _, one in Vars.ui.research.view:getChildren() do
+		if one.userObject ~= nil and one.userObject.content ~= nil and one.userObject.content.name == "junction" then
+			node = one
+		end
+	end
+	local place = button(function()
+		return node
+	end)
+	if WAY then
+		-- It is beyond the edge: the left stick moves the view there.
+		lean("Thumbstick1", -1, 0)
+		while place() < Core.graphics:getWidth() * 0.3 do
+			pass_(1)
+		end
+		pass_(LOOK)
+		lean("Thumbstick1", 0, 0)
+		aim(place)
+	else
+		-- It is beyond the edge: the tree is dragged, again if the pointer comes to the edge.
+		while place() < 100 do
+			aim(function()
+				return Core.graphics:getWidth() * 0.3, Core.graphics:getHeight() * 0.75, 40, 40
+			end)
+			begin("ButtonA")
+			lean("Thumbstick2", 0.8, 0)
+			while place() < 100 and Core.input:mouseX() < Core.graphics:getWidth() - 2 do
+				pass_(1)
+			end
+			pass_(LOOK)
+			lean("Thumbstick2", 0, 0)
+			finish("ButtonA")
+			pass_(3)
+		end
+		aim(place)
+	end
+	push("ButtonA")
+	return Vars.ui.research.view.hoverNode == node
+end)
+photo("research")
+print(string.format("%-34s %2d presses %5.1f s", "all of it", all[1], all[2]))

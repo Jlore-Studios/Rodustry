@@ -235,6 +235,22 @@ function Soak.did(self: Soak, what: string)
 	self.placed[what] = (self.placed[what] or 0) + 1
 end
 
+-- Whether the server keeps a player out, as after a vote. It lets them in again: an hour is too long for those that play here.
+local function votedOut(self: Soak, name: string): boolean
+	local now = self.load("src/core/arc/util/Time").millis()
+	local admins, out = self.server.Vars.netServer.admins, false
+	for _, info in admins:findByName(name) do
+		if info.lastKicked > now then
+			info.lastKicked = 0
+			out = true
+		end
+	end
+	if out then
+		admins.kickedIPs:clear()
+	end
+	return out
+end
+
 function Soak.part(self: Soak, most: number): number
 	return self.rand:randomInt(most - 1)
 end
@@ -502,8 +518,12 @@ function Soak.step(self: Soak, quiet: boolean?)
 		elseif seat.back == nil and not seat.client.connected() then
 			local sent = seat.sent
 			if sent == nil then
-				-- Kicked, or the connection failed.
-				self:problem(`{seat.name} isn't connected any more`)
+				-- Voted out, or the connection failed.
+				if votedOut(self, seat.name) then
+					self:did("votedOut")
+				else
+					self:problem(`{seat.name} isn't connected any more`)
+				end
 			end
 			self:go(seat, "place", if sent ~= nil then sent.away else 60 * 15)
 			seat.sent = nil
