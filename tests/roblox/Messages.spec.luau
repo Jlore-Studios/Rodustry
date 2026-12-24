@@ -4,106 +4,21 @@
 -- one require, and nothing but data goes from one side to the other.
 
 local assert = require("../assert")
+local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local campaigns = require("./campaigns")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local hosted = require("./hosted")
 local keep = require("../keep")
+local messaging = require("./messaging")
+local Rodustry = require("../../src/api") :: any
 local Vars = require("../../src/core/Vars") :: any
 
 type Hosted = hosted.Hosted
 
-type Place = {
-	-- Ask:Invoke, and what it answers.
-	try: (what: any, ...any) -> ...any,
-	-- The same for what can be: errors if it can't.
-	ask: (what: string, ...any) -> ...any,
-	-- What was told, in order.
-	told: { { any } },
-	-- What the place answers, by question. Its players are user ids.
-	answers: { [string]: (userId: number) -> ...any },
-	players: { [number]: any },
-	-- Ask's own function, past the test's copies.
-	raw: (what: any, ...any) -> ...any,
-	enter: (name: string) -> any,
-}
+type Place = messaging.Place
 
--- What becomes of a value on its way through a BindableFunction or a BindableEvent: tables are copies, without their
--- metatables. Roblox would lose half of a table that is a list and has names too, and it does let a function through.
-local function sent(value: any): any
-	if type(value) == "buffer" then
-		local copy = buffer.create(buffer.len(value))
-		buffer.copy(copy, 0, value)
-		return copy
-	elseif type(value) ~= "table" then
-		assert.truthy(type(value) ~= "function" and type(value) ~= "userdata", `a {type(value)} isn't data`)
-		return value
-	end
-	local out, count = {}, 0
-	for key, inner in value do
-		out[key] = sent(inner)
-		count += 1
-	end
-	assert.truthy(#value == 0 or #value == count, "a table is a list or has names, not both")
-	return out
-end
-
-local function allSent(...: any): ...any
-	local values = table.pack(...)
-	for i = 1, values.n do
-		values[i] = sent(values[i])
-	end
-	return table.unpack(values, 1, values.n)
-end
-
-local function begin(it: Hosted): Place
-	local world = it.place.server
-	local made: { any } = {}
-	function world.makers.BindableFunction(): any
-		local one: any = {}
-		function one.Invoke(_self: any, ...: any): ...any
-			return allSent(one.OnInvoke(allSent(...)))
-		end
-		table.insert(made, one)
-		return one
-	end
-	local self: any = { told = {}, answers = {}, players = {} }
-	function world.makers.BindableEvent(): any
-		local one: any = {}
-		function one.Fire(_self: any, ...: any)
-			table.insert(self.told, { allSent(...) })
-		end
-		table.insert(made, one)
-		return one
-	end
-	function world.services.Players.GetPlayerByUserId(_self: any, userId: number): any
-		return self.players[userId]
-	end
-	world.load("roblox/messages/server.server")
-	assert.equal({ made[1].Name, made[2].Name, made[3].Name }, { "Ask", "Question", "Told" })
-	local folder = world.services.ServerStorage:FindFirstChild("RodustryMessages")
-	assert.truthy(folder ~= nil and made[1].Parent == folder and made[3].Parent == folder)
-	made[2].OnInvoke = function(what: string, userId: number): ...any
-		return self.answers[what](userId)
-	end
-	self.raw = made[1].OnInvoke
-	function self.try(...: any): ...any
-		return made[1]:Invoke(...)
-	end
-	function self.ask(...: any): ...any
-		local answer = table.pack(made[1]:Invoke(...))
-		assert.equal({ answer[1], if answer[1] then nil else answer[2] } :: any, { true })
-		return table.unpack(answer, 2, answer.n)
-	end
-	function self.enter(name: string): any
-		local machine = it.place.machine(name)
-		self.players[machine.player.UserId] = machine.player
-		machine.link:enter({})
-		machine.link:send({ type = "connectConfirm" })
-		return machine
-	end
-	return self
-end
+local begin = messaging.begin
 
 -- What was told of this kind, for "event" of these events.
 local function heard(self: Place, what: string, kind: string?): { any }
@@ -130,11 +45,24 @@ return keep({ Core, Vars, FileSystem.current }, {
 	["a place starts the game by a message, hears it, and has it"] = function()
 		hosted.setup(function(it)
 			local self = begin(it)
-			self.ask(
-				"start",
-				{ playlist = ROUNDS, name = "Mine", most = 5, straight = true, source = "with me", store = true }
+			self.ask("start", {
+				playlist = ROUNDS,
+				name = "Mine",
+				most = 5,
+				straight = true,
+				source = "with me",
+				store = true,
+				nameStyles = { gold = { colors = { "ffd700" } } },
+			})
+			assert.equal(
+				it.place.said,
+				{
+					straight = true,
+					leaves = false,
+					source = "with me",
+					nameStyles = "gold - ffd700",
+				} :: any
 			)
-			assert.equal(it.place.said, { straight = true, leaves = false, source = "with me" } :: any)
 			assert.equal(it.dataName, "RodustryFiles")
 			local ana, bo = self.enter("ana"), self.enter("bo")
 			it.beat(30)
@@ -148,6 +76,13 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(heard(self, "event", "world"), { { type = "world", tick = 0, round = 1, map = "Ridges" } })
 			assert.equal(#heard(self, "event", "joined"), 2)
 
+			-- A style that there isn't is an error, as it is by a function.
+			local styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { nameStyle = "silver" })
+			assert.equal(styled, false)
+			assert.truthy(string.find(wrong, `"nameStyles" has no "silver"`, 1, true), wrong)
+			styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { title = "" })
+			assert.equal(styled, false)
+			assert.truthy(string.find(wrong, "title is a text of 1 to 16 letters", 1, true), wrong)
 			-- By a number, or by a text as the events have it.
 			assert.equal(self.ask("setAppearance", { player = ana.player.UserId }, { nameStyle = "gold" }), true)
 			assert.equal(self.ask("setAppearance", { player = infos[2].id }, { nameStyle = "gold" }), true)
@@ -155,6 +90,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 				{ self.ask("setAppearance", { player = 999 }, { nameStyle = "gold" }) },
 				{ false, "they left" } :: any
 			)
+			assert.equal(self.ask("say", ana.player.UserId, "Well done."), true)
+			assert.equal(ana.events, { { "said", "Well done." } } :: any)
+			assert.equal(self.ask("say", 999, "Who?"), false)
 			assert.equal(self.ask("letOut", bo.player.UserId, "Your turn is over."), true)
 			assert.equal(self.ask("letOut", 999, "Who?"), false)
 			assert.equal(names(self), { "ana" })
@@ -214,6 +152,106 @@ return keep({ Core, Vars, FileSystem.current }, {
 		end)
 	end,
 
+	["the place has the schematics itself, and answers for them"] = function()
+		hosted.setup(function(it)
+			local self = begin(it)
+			local text = Rodustry.writeSchematic({
+				name = "Mine",
+				width = 1,
+				height = 1,
+				blocks = { { block = "conveyor", x = 0, y = 0 } },
+			})
+			local shelf: { [string]: string } = { first = text }
+			local asked: { any } = {}
+			function self.answers.listSchematics(userId: number): any
+				local out = {}
+				for id, one in shelf do
+					table.insert(out, { id = id, text = one })
+				end
+				table.insert(asked, { "list", userId })
+				return out
+			end
+			function self.answers.saveSchematic(userId: number, id: string, name: string, one: string): ...any
+				table.insert(asked, { "save", userId, id, name })
+				if name == "No" then
+					return false, "Not this one."
+				end
+				shelf[id] = one
+				return true
+			end
+			function self.answers.renameSchematic(userId: number, id: string, name: string, one: string): ...any
+				table.insert(asked, { "rename", userId, id, name })
+				shelf[id] = one
+				return true
+			end
+			function self.answers.deleteSchematic(userId: number, id: string): ...any
+				table.insert(asked, { "delete", userId, id })
+				shelf[id] = nil
+				return true
+			end
+			local ok, why = self.try("start", { playlist = ROUNDS, questions = { "listSchematics", "saveSchematic" } })
+			assert.equal(ok, false)
+			assert.truthy(string.find(why, `answers "deleteSchematic" too`, 1, true), why)
+			self.ask("start", {
+				playlist = ROUNDS,
+				questions = {
+					"listSchematics",
+					"saveSchematic",
+					"renameSchematic",
+					"deleteSchematic",
+					"mostSchematics",
+				},
+			})
+			function self.answers.mostSchematics(): number
+				return 2
+			end
+			local ana = self.enter("ana")
+			local id = ana.player.UserId
+			local KeptFiles = it.place.server.load("roblox/shared/KeptFiles")
+			local chunk, _, saving, none, most, listed = it.place.functions.RodustryKept.OnServerInvoke(ana.player, 1)
+			assert.equal({ saving, none, most, listed } :: { any }, { false, true, 2, true } :: { any })
+			local files = KeptFiles.unpack({ chunk })
+			assert.equal(Base64Coder.encode(files["schematics/first.msch"]), text)
+			local function change(name: string, title: string?)
+				local bytes = if title == nil
+					then nil
+					else Base64Coder.decode(Rodustry.writeSchematic({
+						name = title,
+						width = 1,
+						height = 1,
+						blocks = { { block = "conveyor", x = 0, y = 0 } },
+					}))
+				for _, one in KeptFiles.packChanges({ { name = `schematics/{name}.msch`, bytes = bytes } }) do
+					(it :: any).keeping:fire(ana.player, one)
+				end
+			end
+			change("first", "Better")
+			change("second", "No")
+			change("second", "Yes")
+			change("first")
+			local new = asked[4][3]
+			assert.equal(
+				asked,
+				{
+					{ "list", id },
+					{ "rename", id, "first", "Better" },
+					{ "save", id, asked[3][3], "No" },
+					{ "save", id, new, "Yes" },
+					{ "delete", id, "first" },
+				} :: { any }
+			)
+			assert.equal(Rodustry.readSchematic(shelf[new]).name, "Yes")
+			assert.equal(shelf.first, nil)
+			assert.equal(
+				ana.events,
+				{
+					{ "schematicsBack", { files = { { name = "schematics/second.msch" } }, why = "Not this one." } },
+				} :: { any }
+			)
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["the place says what each round is, or has the next one from a playlist"] = function()
 		hosted.setup(function(it)
 			local self = begin(it)
@@ -250,6 +288,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 			end
 			refused("hasn't been started", "status")
 			refused("hasn't been started", "letOut", 5, "Who?")
+			refused("hasn't been started", "say", 5, "Who?")
 			refused(`no "dance"`, "dance")
 			refused(`no "nil"`, nil)
 			refused("takes a table of options", "start")
@@ -259,8 +298,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 			self.ask("start", { playlist = ROUNDS })
 			refused("started before", "start", { playlist = ROUNDS })
 			refused("a user id", "letOut", "ana", "Who?")
+			refused("the text is empty", "say", tostring(self.enter("bo").player.UserId), "")
 			refused("the reason as a text", "letOut", self.enter("ana").player.UserId, nil)
-			assert.equal(names(self), { "ana" })
+			assert.equal(names(self), { "bo", "ana" })
 			assert.equal(it.warnings, {})
 		end)
 	end,

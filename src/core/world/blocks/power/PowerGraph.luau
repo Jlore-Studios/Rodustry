@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a resting consumer needs is kept, and a host may rest after a walk (Threads.rest).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a resting consumer needs is kept, a graph that nothing feeds passes over its updates, and a host may rest after a walk (Threads.rest).
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
@@ -78,6 +78,9 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	self.given = {}
 	-- How many places those lists have: from the first on, so that they are arrays.
 	self.places = 0
+	-- Whether nothing makes or holds power here, every consumer rests, and has none (settles). Then an update gives what the last one
+	-- did, until a consumer stops resting (forget), has another time scale (rescale), has another place (forgetAll) or somebody joins (add).
+	self.still = false
 	self.batteries = Seq.new(false, 16)
 	self.all = Seq.new(false, 16)
 	self.powerBalance = WindowedMean.new(60)
@@ -87,6 +90,7 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	self.lastScaledPowerIn = 0
 	self.lastScaledPowerOut = 0
 	self.lastCapacity = 0
+	self.lastBalance = 0
 	--diodes workaround for correct energy production info
 	self.energyDelta = 0
 	local entity: any = nil
@@ -191,6 +195,7 @@ local wantsOf: number? = nil
 
 -- The consumer in this place doesn't rest any more (Idle.luau).
 function PowerGraph.forget(self: PowerGraph, consumer: number)
+	self.still = false
 	self.needs[consumer], self.asks[consumer], self.given[consumer] = false, false, false
 	-- it may be between the two
 	wants[consumer] = false
@@ -200,6 +205,7 @@ end
 function PowerGraph.rescale(self: PowerGraph, consumer: number, scale: number)
 	local ask = self.asks[consumer]
 	if ask then
+		self.still = false
 		self.scales[consumer] = scale
 		self.needs[consumer] = f32(ask * f32(self.needsDelta * scale))
 	end
@@ -209,6 +215,7 @@ end
 local function forgetAll(self: PowerGraph)
 	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
 	self.places = 0
+	self.still = false
 end
 
 -- The lists that go by place get those of the consumers that were added.
@@ -418,6 +425,21 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 	end
 end
 
+-- Whether an update that found all this would only find it again: see still. None of its consumers has power then, and to give one some ends its
+-- rest.
+local function settles(self: PowerGraph): boolean
+	if self.producers.size > 0 or self.batteries.size > 0 then
+		return false
+	end
+	local needs = self.needs
+	for i = 1, self.consumers.size do
+		if not needs[i] then
+			return false
+		end
+	end
+	return true
+end
+
 function PowerGraph.update(self: PowerGraph)
 	if self.consumers.size > 0 and self.consumers.items[1]:cheating() then
 		if next(self.given) ~= nil then
@@ -430,6 +452,11 @@ function PowerGraph.update(self: PowerGraph)
 
 		self.lastPowerNeeded = 1
 		self.lastPowerProduced = 1
+		return
+	end
+
+	if self.still and self.needsDelta == Time.delta and self.energyDelta == 0 then
+		self.powerBalance:add(self.lastBalance)
 		return
 	end
 
@@ -446,7 +473,8 @@ function PowerGraph.update(self: PowerGraph)
 	self.lastCapacity = self:getTotalBatteryCapacity()
 	self.lastPowerStored = self:getBatteryStored()
 
-	self.powerBalance:add(f32(f32(f32(powerProduced - powerNeeded) + energyDelta) / delta))
+	self.lastBalance = f32(f32(f32(powerProduced - powerNeeded) + energyDelta) / delta)
+	self.powerBalance:add(self.lastBalance)
 	self.energyDelta = 0
 
 	if not (self.consumers.size == 0 and self.producers.size == 0 and self.batteries.size == 0) then
@@ -466,6 +494,7 @@ function PowerGraph.update(self: PowerGraph)
 		self:distributePower(powerNeeded, powerProduced, charged)
 	end
 	wantsOf = nil
+	self.still = energyDelta == 0 and settles(self)
 end
 
 function PowerGraph.addGraph(self: PowerGraph, graph: PowerGraph)
@@ -503,6 +532,7 @@ function PowerGraph.add(self: PowerGraph, build: any)
 			end
 		end
 
+		self.still = false
 		build.power.graph = self
 		build.power.init = true
 		self.all:add(build)

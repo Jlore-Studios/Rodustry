@@ -215,8 +215,8 @@ function lib.body(creator: Creator, name: string, png: string, boundary: string)
 		.. `Content-Type: image/png\r\n\r\n{png}\r\n--{boundary}--\r\n`
 end
 
--- Makes a request, again when there was no room for it. Errors on what trying again won't change.
-local function ask(host: Host, request: Request): any
+-- Makes a request, again when there was no room for it. Errors on what trying again won't change. tools/sounds asks by it too.
+function lib.ask(host: Host, request: Request): any
 	for try = 1, lib.TRIES do
 		local response = host.request(request)
 		local code = response.statusCode
@@ -237,7 +237,7 @@ end
 -- Uploads one image. Returns its asset's id, or nil and why Roblox won't have it.
 function lib.upload(host: Host, key: string, creator: Creator, name: string, png: string): (string?, string?)
 	local boundary = `rodustry-{host.hash(png)}`
-	local operation = ask(host, {
+	local operation = lib.ask(host, {
 		url = lib.CREATE,
 		method = "POST",
 		headers = { ["x-api-key"] = key, ["content-type"] = `multipart/form-data; boundary={boundary}` },
@@ -254,7 +254,7 @@ function lib.upload(host: Host, key: string, creator: Creator, name: string, png
 		end
 		host.wait(1)
 		operation =
-			ask(host, { url = lib.OPERATION .. operation.path, method = "GET", headers = { ["x-api-key"] = key } })
+			lib.ask(host, { url = lib.OPERATION .. operation.path, method = "GET", headers = { ["x-api-key"] = key } })
 	end
 	return nil, "Roblox is still at it: run this again"
 end

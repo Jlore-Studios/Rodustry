@@ -98,6 +98,23 @@ function OwnerNews.look(self: OwnerNews, con: any)
 	if sector == nil or told == nil then
 		return
 	end
+	-- What the map points out as new now (PlanetDialog.show), once, and not on each visit. Not what their client hasn't heard of.
+	for _, preset in Vars.content:sectors() do
+		local new = preset.sector
+		if
+			preset.planet == sector.planet
+			and preset:isUnlocked()
+			and new.preset == preset
+			and not preset.alwaysUnlocked
+			and not new.info.shown
+			and preset.requireUnlock
+			and not new:hasBase()
+			and told.settings[CampaignContent.unlockedKey(preset)] ~= nil
+		then
+			new.info.shown = true
+			new:saveInfo()
+		end
+	end
 	-- As its saveInfo writes it, but the campaign keeps what it had.
 	local key = CampaignContent.infoKey(sector)
 	local before, modified = store.values:get(key), store.modifiedField

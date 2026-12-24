@@ -22,6 +22,9 @@ local MEMBERS = {
 	RollOffMinDistance = 10,
 	RollOffMaxDistance = 10000,
 	IsPlaying = false,
+	PlaybackRegionsEnabled = false,
+	PlaybackRegion = roblox.NumberRange.new(0, 60000),
+	LoopRegion = roblox.NumberRange.new(0, 60000),
 }
 
 -- The one in use. Lune takes a method for a class once.
@@ -83,9 +86,21 @@ function sounds.use(world: any, lengths: { [string]: number }): any
 	function heard.pass(seconds: number)
 		for _, sound in heard.playing() do
 			local at, length = sound.TimePosition + seconds * sound.PlaybackSpeed, lengths[sound.SoundId] or 0
-			if at >= length then
+			local from, last = 0, length
+			if sound.PlaybackRegionsEnabled then
+				-- As the Sound's page says: a region is in the file's seconds, and one without a length is none. The loop's is
+				-- inside the other.
+				local whole, loop = sound.PlaybackRegion, sound.LoopRegion
+				if whole.Min ~= whole.Max then
+					from, last = math.max(whole.Min, 0), math.min(whole.Max, length)
+				end
+				if sound.Looped and loop.Min ~= loop.Max then
+					from, last = math.max(from, loop.Min), math.min(last, loop.Max)
+				end
+			end
+			if at >= last then
 				if sound.Looped then
-					at %= length
+					at = from + (at - from) % (last - from)
 				else
 					sound.Stop()
 					continue
