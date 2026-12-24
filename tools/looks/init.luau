@@ -119,7 +119,7 @@ local function watch(class: any, kind: string, name: string, returns: boolean)
 			return real(...)
 		end
 		local who = `{asker()} > {name}`
-		nodes, through, found, spent = 0, 0, 0, 0
+		nodes, through, spent = 0, 0, 0
 		depth = 1
 		local began = os.clock()
 		local out = table.pack(real(...))
