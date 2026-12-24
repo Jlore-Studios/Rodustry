@@ -30,6 +30,7 @@ local Link = require("@self/Link")
 local Packs = require("@self/Packs")
 local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
+local SchematicStore = require("@self/SchematicStore")
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
@@ -66,8 +67,10 @@ export type Options = {
 	-- Where the players' files (settings, saves, schematics) are between visits: nowhere, if nil.
 	store: Store.Interface?,
 	-- How many schematics a player may keep, a whole number: as many as there is room for, if nil. Asked as their files are
-	-- loaded, and again whenever they want more than the last answer. Only with a store.
+	-- loaded, and again whenever they want more than the last answer. Only with a store, or the next one.
 	mostSchematics: ((player: Player) -> number?)?,
+	-- Where the players' schematics are, if the place has them itself: with the other files, if nil.
+	schematics: SchematicStore.Functions?,
 	-- Images, sounds and Instances that show the content (server/Packs). A world's own content is an option of its round.
 	packs: { Packs.Pack }?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
@@ -95,6 +98,7 @@ local OPTIONS: { [string]: string } = {
 	mayEnter = "function",
 	store = "table",
 	mostSchematics = "function",
+	schematics = "table",
 	packs = "table",
 	straight = "boolean",
 	menu = "table",
@@ -186,6 +190,9 @@ local function check(options: Options)
 	end
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
+	end
+	if options.schematics ~= nil then
+		SchematicStore.check(options.schematics)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
 	checkEntries("paused", options.paused, Server.PAUSED)
@@ -424,6 +431,18 @@ local function start(options: Options): Server
 				count = count,
 				most = most,
 			})
+		end,
+		schematics = if options.schematics == nil
+			then nil
+			else SchematicStore.new(options.schematics, {
+				clock = os.clock,
+				wait = task.wait,
+				newId = function(): string
+					return game:GetService("HttpService"):GenerateGUID(false)
+				end,
+			}),
+		back = function(player: Player, files: { any }, why: string?, most: number?)
+			link:event(player, "schematicsBack", { files = files, why = why, most = most })
 		end,
 	})
 	kept:serve()

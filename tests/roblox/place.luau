@@ -144,6 +144,9 @@ function place.new(): Place
 			mostSchematics = function(most: any)
 				table.insert(machine.events, { "mostSchematics", most })
 			end,
+			schematicsBack = function(back: any)
+				table.insert(machine.events, { "schematicsBack", back })
+			end,
 		})
 		local reader = Api.packetReader()
 		local enter = machine.link.enter
