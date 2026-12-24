@@ -339,7 +339,8 @@ local COURSES: { [string]: Course } = {
 	["and jumps"] = {
 		distance = 80,
 		by = function(tick)
-			return if tick % 37 == 0 or tick % 43 == 0 or tick % 11 == 0 then 0.3 else 0.001
+			-- twice between two looks at it, once in a while
+			return if tick % 37 == 0 or tick % 14 == 1 or tick % 14 == 6 then 0.3 else 0.001
 		end,
 	},
 }
