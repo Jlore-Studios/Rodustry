@@ -18,7 +18,6 @@ local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
 local Groups = require("../gen/Groups")
 local Idle = require("../entities/Idle")
-local Intersector = require("../arc/math/geom/Intersector")
 local Log = require("../arc/util/Log")
 local MapException = require("../maps/MapException")
 local Mathf = require("../arc/math/Mathf")
@@ -792,40 +791,62 @@ function World.checkMapArea(_self: World, x: number, y: number, w: number, h: nu
 	end
 end
 
--- How far (x, y) is outside a sector's polygon in a world of this size, with upstream's noise: in getDarkness upstream.
-local function sectorEdge(sector: any, width: number, height: number, x: number, y: number): number
+-- More than the two noises below ever add: each is a mean of what four gradients of length 1 give, no further than a tile's diagonal.
+local NOISE = 16
+
+-- How far (x, y) is outside a sector's polygon in a world of this size, with upstream's noise: in getDarkness upstream. Each step is
+-- rounded as Java's, but what is the same for all tiles is worked out once, and where the noise can't bring a tile outside, it is 0.
+local function sectorEdge(sector: any, width: number, height: number): (x: number, y: number) -> number
 	local circleBlend = 5
 	-- quantized angle
 	local offset = f32(sector.rect.rotation + 90)
-	local angle = f32(Angles.angle(x, y, Num.idiv(width, 2), Num.idiv(height, 2)) + offset)
+	local radians = f32(offset * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local middleX, middleY = Num.idiv(width, 2), Num.idiv(height, 2)
 	-- polygon sides, depends on sector
 	local sides = #sector.tile.corners
 	local step = f32(360 / sides)
-	-- prev and next angles of poly
-	local prev = Mathf.round(angle, step)
-	local next = f32(prev + step)
 	-- raw line length to be translated
 	local length = f32(sector:getSize() / 2)
-	local rawDst = f32(
-		f32(
-			Intersector.distanceLinePoint(
-				Tmp.v1:trns(prev, length),
-				Tmp.v2:trns(next, length),
-				Tmp.v3:set(x - Num.idiv(width, 2), y - Num.idiv(height, 2)):rotate(offset)
-			) / Mathf.sqrt3
-		) - 1
-	)
+	local edge = f32(length - circleBlend)
+	-- By the angle that a side begins at: its beginning, its way and how long that is.
+	local lines: { [number]: { number } } = {}
+	return function(x: number, y: number): number
+		local angle = f32(Angles.angle(x, y, middleX, middleY) + offset)
+		-- prev and next angles of poly
+		local prev = Mathf.round(angle, step)
+		local line = lines[prev]
+		if line == nil then
+			local from, to = Tmp.v1:trns(prev, length), Tmp.v2:trns(f32(prev + step), length)
+			local dx, dy = f32(to.x - from.x), f32(to.y - from.y)
+			line = { from.x, from.y, dx, dy, f32(math.sqrt(f32(f32(dx * dx) + f32(dy * dy)))) }
+			lines[prev] = line
+		end
+		local fromX, fromY, dx, dy = line[1], line[2], line[3], line[4]
+		-- Vec2.rotate, and Intersector.distanceLinePoint
+		local awayX, awayY = x - middleX, y - middleY
+		local pointX = f32(f32(awayX * cos) - f32(awayY * sin))
+		local pointY = f32(f32(awayX * sin) + f32(awayY * cos))
+		local distance = f32(math.abs(f32(f32(f32(pointX - fromX) * dy) - f32(f32(pointY - fromY) * dx))) / line[5])
+		local rawDst = f32(f32(distance / Mathf.sqrt3) - 1)
+		if rawDst + NOISE < edge then
+			return 0
+		end
 
-	-- noise
-	rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
+		-- noise
+		rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
 
-	return Num.toInt(f32(rawDst - f32(length - circleBlend)))
+		return Num.toInt(f32(rawDst - edge))
+	end
 end
+-- For the spec that holds it to the formula in World.java.
+World.sectorEdge = sectorEdge
 
 -- What sectorEdge gave for each tile of the sector asked for last. A sector's shape never changes, and a generator asks
 -- for its tiles' darkness some eight times each.
 local UNKNOWN = -2147483648
 local edges: buffer? = nil
+local edgesAt: (x: number, y: number) -> number
 local edgesSector: any, edgesWidth, edgesHeight, edgesSize, edgesRotation = nil, 0, 0, 0, 0
 
 local function edgesOf(sector: any, width: number, height: number): buffer
@@ -845,6 +866,7 @@ local function edgesOf(sector: any, width: number, height: number): buffer
 		end
 		edges, edgesSector, edgesWidth, edgesHeight = known, sector, width, height
 		edgesSize, edgesRotation = size, rotation
+		edgesAt = sectorEdge(sector, width, height)
 	end
 	return known :: buffer
 end
@@ -878,11 +900,11 @@ local function edgeDark(
 			local at = (x + y * width) * 4
 			circleDst = buffer.readi32(known, at)
 			if circleDst == UNKNOWN then
-				circleDst = sectorEdge(sector, width, height, x, y)
+				circleDst = edgesAt(x, y)
 				buffer.writei32(known, at, circleDst)
 			end
 		else
-			circleDst = sectorEdge(sector, width, height, x, y)
+			circleDst = edgesAt(x, y)
 		end
 		if circleDst > 0 then
 			dark = math.max(circleDst, dark)

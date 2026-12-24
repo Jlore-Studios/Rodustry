@@ -44,6 +44,7 @@ local WatchPad = require("@self/WatchPad")
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
+local EffectsDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("EffectsDialog")) :: any
 local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorRenderer")) :: any
 local MinimapRenderer = require(core:WaitForChild("graphics"):WaitForChild("MinimapRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
@@ -53,6 +54,7 @@ local NameStyles =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
+local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
@@ -110,6 +112,7 @@ local function getPacks()
 end
 getPacks()
 local files = Files.new()
+files.ahead(Interface.files())
 -- The sounds, if tools/sounds has put them on Roblox. Without any, the game is silent.
 local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
 local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
@@ -156,8 +159,8 @@ local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Interface.prepare()
 BlockRenderer.joins = true
--- A world is there before all of its floor and of its small map are.
-FloorRenderer.dynamic, MinimapRenderer.later = true, true
+-- A world is there before all of its floor and of its small map are, and the game before the planets.
+FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
 -- Between two entities that draw, nothing is half done.
 DrawList.sees = function(entity: any): boolean
 	Breaks.slice()

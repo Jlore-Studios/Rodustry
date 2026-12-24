@@ -276,11 +276,16 @@ function clients.entry(player: any): (any, any)
 	meter.frame()
 	meter.step("the loading screen")
 	stood = clock()
+	local Vars, up = player.world.load("src/core/Vars"), false
 	return {
 		fire = function(seconds: number)
 			without += clock() - stood
 			since = now()
 			rendered.fire(seconds)
+			if not up and Vars.clientLoaded then
+				up = true
+				meter.step("the menu comes up")
+			end
 			stood = clock()
 		end,
 	},

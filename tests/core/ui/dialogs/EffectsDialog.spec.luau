@@ -25,6 +25,7 @@ local Stack = require("../../../../src/core/arc/scene/ui/layout/Stack")
 local Tex = require("../../../../src/core/gen/Tex")
 local Time = require("../../../../src/core/arc/util/Time")
 local Vars = require("../../../../src/core/Vars") :: any
+local VisibilityEvent = require("../../../../src/core/arc/scene/event/VisibilityEvent")
 
 local EffectEntry = LogicFx.EffectEntry
 
@@ -138,6 +139,54 @@ return keep({ Core, Vars, Time }, {
 				Core.batch = batch
 			end,
 		})
+		unmeasured()
+	end,
+
+	["later: the list is made when it is shown, and is the one that it would have been"] = function()
+		logicdialogs.content()
+		unmeasured()
+		screens.hosted(logicdialogs.vectors(), function()
+			local batch = Core.batch
+			Core.scene = Scene.new()
+			Tex.loadStyles()
+			Vars.renderer = renderer()
+			local function some(): any
+				return Seq.with(
+					EffectEntry.new(Fx.explosion):name("a"),
+					EffectEntry.new(Fx.none):name("none"),
+					EffectEntry.new(Fx.blockCrash):name("b"):data(Block)
+				)
+			end
+			local function cells(dialog: any): number
+				local count = 0
+				local function walk(element: any)
+					count += if getmetatable(element) == Stack then 1 else 0
+					for _, child in if element.children ~= nil then element.children else {} do
+						walk(child)
+					end
+				end
+				walk(dialog.cont)
+				return count
+			end
+			local at_once = EffectsDialog.new(some())
+			local ok, message = pcall(function()
+				EffectsDialog.later = true
+				local late = EffectsDialog.new(some())
+				assert.equal(cells(late), 0, "nobody has seen it")
+				assert.equal(late.entries:get(0).boundsField, -1, "nor measured one")
+				late:fire(VisibilityEvent.new(false))
+				assert.equal(cells(at_once) > 0, true)
+				assert.equal(cells(late), cells(at_once))
+				for i = 0, 2 do
+					assert.equal(late.entries:get(i).boundsField, at_once.entries:get(i).boundsField)
+				end
+			end)
+			EffectsDialog.later = false
+			Core.batch = batch
+			if not ok then
+				error(message, 0)
+			end
+		end, {})
 		unmeasured()
 	end,
 
