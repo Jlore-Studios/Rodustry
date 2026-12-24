@@ -555,7 +555,8 @@ the folder `rodustry` of yours (a git submodule, say):
 		"ReplicatedStorage": {
 			"Rodustry": { "$path": "rodustry/src" },
 			"RodustryShared": { "$path": "rodustry/roblox/shared" },
-			"RodustryImages": { "$path": { "optional": "rodustry/build/RodustryImages.luau" } }
+			"RodustryImages": { "$path": { "optional": "rodustry/build/RodustryImages.luau" } },
+			"RodustrySounds": { "$path": { "optional": "rodustry/build/RodustrySounds.luau" } }
 		},
 		"ServerStorage": {
 			"RodustryFiles": { "$path": { "optional": "rodustry/build/files" } }
@@ -573,13 +574,17 @@ the folder `rodustry` of yours (a git submodule, say):
 }
 ```
 
-- `Rodustry`, `RodustryShared`, `RodustryFiles` and `RodustryImages` are found by these names, there. `RodustryServer` is a
+- `Rodustry`, `RodustryShared`, `RodustryFiles`, `RodustryImages` and `RodustrySounds` are found by these names, there. `RodustryServer` is a
   ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
 - `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
   nothing differs in it: what a place says of it are options of the server ("How players come and go", below).
 - `rodustry/build` isn't in the repository. From `rodustry/`, `sh tools/fetch-upstream.sh` and `lune run tools/files` make `build/files`, the
   game's texts and maps, without which the client doesn't start. `sh tools/sprites/run.sh` and `lune run tools/upload` make the images, without
   which everything is plain rectangles.
+- `lune run tools/sounds` uploads the music and the effects, without which the game is silent: 15 of Mindustry's tracks, and effects of
+  Rodustry's own that `lune run tools/sounds/made` makes first. `lune run tools/sounds pack` only packs them, to listen to. Upload under the
+  account or the group that owns the place, since Roblox plays them nowhere else, and see there how many files it is: an account may
+  upload only so many in a month.
 - The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
 
 ### A whole script
