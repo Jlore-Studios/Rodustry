@@ -836,9 +836,18 @@ function BlockIndexer.findEnemyTile(
 		return pred(build) and build:isDiscovered(team)
 	end
 
+	-- findTile's rectangle: most teams have nothing in it, and aren't asked
+	rect:setCentered(x, y, f32(range * 2))
+	local left, bottom = rect.x, rect.y
+	local right, top = f32(left + rect.width), f32(bottom + rect.height)
+
 	for i = 1, self.activeTeams.size do
 		local enemy = self.activeTeams.items[i]
 		if skipped(team, enemy) then
+			continue
+		end
+		local buildings = enemy:data().buildingTree
+		if buildings == nil or outOfReach(self, enemy, buildings, left, bottom, right, top) then
 			continue
 		end
 

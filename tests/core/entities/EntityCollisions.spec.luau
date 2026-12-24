@@ -8,19 +8,24 @@ local assert = require("../../assert")
 local keep = require("../../keep")
 local entities = require("../../entities")
 local Blocks = require("../../../src/core/content/Blocks")
+local BulletComp: any = require("../../../src/core/entities/comp/BulletComp")
 local EntityCollisions = require("../../../src/core/entities/EntityCollisions")
 local EntityGroup = require("../../../src/core/entities/EntityGroup")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local HitboxComp = require("../../../src/core/entities/comp/HitboxComp")
+local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
+local Rand = require("../../../src/core/arc/math/Rand")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
+local Seq = require("../../../src/core/arc/struct/Seq")
 local Vars = require("../../../src/core/Vars")
 local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 
 local vectors = entities.vectors("collisions")
+local f32 = require("../../../src/core/java/Num").f32
 
 local Box = EntityProcess.define({ name = "Box", value = { HitboxComp }, excludeGroups = { "all" } })
 
-return keep({}, {
+return keep({ EntityCollisions, Vars, Vars.state }, {
 	["collide(boxes) is Java's"] = function()
 		for i, row in vectors.collide do
 			local a = { entities.floats({ table.unpack(row, 1, 12) }) }
@@ -154,6 +159,88 @@ return keep({}, {
 				)
 			end
 		end
+	end,
+
+	-- Bullets ask no tree where no unit is near (nobodyNear). Each round is played with that and without it.
+	["bullets hit whom they would if they asked every team's tree, also when a hit moves units"] = function()
+		local asksTeams = EntityCollisions.asksTeams
+		assert.truthy(asksTeams == BulletComp.getCollisions)
+
+		local function play(round: number): string
+			local rand = Rand.new(round)
+			local collisions, log = EntityCollisions.new(), {}
+			local present, units = Seq.new(), {}
+			for id = 1, 3 do
+				local data: any = { team = { id = id }, units = Seq.new() }
+				data.unitTree = QuadTree.new(Rect.new(-1000, -1000, 4000, 4000))
+				present:add(data)
+			end
+			local function boxed(size: number, x: number, y: number, team: number): any
+				local one = Box.create()
+				one.hitSize, one.x, one.y, one.lastX, one.lastY = f32(size), f32(x), f32(y), f32(x), f32(y)
+				one.team = present:get(team - 1).team
+				one.collides = function(): boolean
+					return true
+				end
+				return one
+			end
+			for i = 1, 30 do
+				local team = rand:randomInt(2) + 1
+				-- some so large that they are in several squares, some on the line between two, some west of 0
+				local size = if i % 6 == 0 then rand:random(100, 300) else rand:random(4, 30)
+				local x, y = rand:random(-300, 900), rand:random(-300, 900)
+				if i % 5 == 0 then
+					x = math.floor(x / 64) * 64 + size / 2 * (i % 2 * 2 - 1)
+				end
+				local unit = boxed(size, x, y, team)
+				unit.collision = function(_self: any, other: any)
+					table.insert(log, `{other.name}>{i}`)
+					-- a hit throws the next one somewhere else
+					local next = units[i % 30 + 1]
+					next.x, next.y = f32(rand:random(-300, 900)), f32(rand:random(-300, 900))
+				end
+				units[i] = unit
+				present:get(team - 1).units:add(unit)
+				present:get(team - 1).unitTree:insert(unit)
+			end
+			Vars.state.teams = { present = present } :: any
+			local bullets: any = {}
+			for i = 1, 250 do
+				-- every eighth in the same place as a unit, the others anywhere
+				local at = units[i % 30 + 1]
+				local x = if i % 8 == 0 then at.x else rand:random(-400, 1000)
+				local y = if i % 8 == 0 then at.y else rand:random(-400, 1000)
+				local bullet = boxed(rand:random(2, 20), x, y, rand:randomInt(2) + 1)
+				-- one that came from far, and one from farther than is looked up
+				bullet.lastX = f32(x + rand:random(-1, 1) * (if i % 9 == 0 then 400 else 20))
+				bullet.name = `{i}`
+				bullet.getCollisions = BulletComp.getCollisions
+				bullet.collision = function() end
+				bullets[i] = bullet
+			end
+			collisions:collideEntityGroup({
+				each = function(_self: any, cons: (any) -> ())
+					for _, bullet in bullets do
+						cons(bullet)
+					end
+				end,
+			})
+			return table.concat(log, " ")
+		end
+
+		local wrong, hits = {}, 0
+		for round = 1, 30 do
+			local got = play(round)
+			EntityCollisions.asksTeams = nil :: any
+			local want = play(round)
+			EntityCollisions.asksTeams = asksTeams
+			if got ~= want then
+				table.insert(wrong, `round {round}`)
+			end
+			hits += #string.split(want, " ")
+		end
+		assert.none(wrong, "rounds with other hits")
+		assert.truthy(hits > 200, `{hits} hits`)
 	end,
 
 	["solid, waterSolid and legsSolid read the world"] = function()
