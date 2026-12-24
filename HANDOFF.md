@@ -79,6 +79,8 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    373 to 386 MB each time that Roblox collects, also after the fight. One run with the fix, none without it.
    **Fixed on the way:** eight snapshots failed to be read in #615's run (`IdleSync`, a building whose boost had ended on the server but not yet on
    the client). `IdleSync.spec` has it. It wasn't seen again in the five minutes above, which may not have met the same case.
+   **A unit inside a building of a hex that is lost** (#613), two players in Studio's local server, four times in one round: with Java's bare
+   `killed()` a dagger that is gone stayed on both screens in one of two, with the fix in none of two.
    **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
    #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
    30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
