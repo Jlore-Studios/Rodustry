@@ -510,6 +510,49 @@ local tests = {
 		end)
 	end,
 
+	["a prompt is on the screen as a whole, whatever its width, and shows all it asks"] = function()
+		local player = setup()
+		run(player, function(app)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			-- Held upright, an old small phone, and a tablet.
+			for i, width in { 390, 568, 1024 } do
+				player.camera.ViewportSize = Vector2.new(width, 700)
+				app:frame(1 / 60)
+				app:frame(1 / 60)
+				local input = Input.TextInput.new()
+				input.title, input.message = "Vote-Kick Reason", "Are you sure?\nIf yes, please enter the reason:"
+				input.accepted, input.canceled = function() end, function() end
+				Core.input:getTextInput(input)
+				local panel = player.parent:FindFirstChild("RodustryPrompt"):GetChildren()[1]
+				local limit = panel:FindFirstChildOfClass("UISizeConstraint")
+				local wide = panel.Size.X.Offset + panel.Size.X.Scale * width
+				if limit ~= nil then
+					wide = math.min(wide, limit.MaxSize.X)
+				end
+				assert.equal(wide, math.min(width, 600))
+				-- The field, what cancels it and what sends it are beside each other.
+				local right = 0
+				for _, part in { player.boxes[i + 1], player.buttons[2 * i - 1], player.buttons[2 * i] } do
+					local x = part.Position.X.Scale * wide + part.Position.X.Offset
+					local size = part.Size.X.Scale * wide + part.Size.X.Offset
+					assert.truthy(x >= right + 8 and size >= 90, `{x}, {size}`)
+					right = x + size
+					assert.truthy(part.Position.Y.Offset + part.Size.Y.Offset <= 110)
+				end
+				assert.truthy(right <= wide - 8)
+				-- A line of 20 points for each of the message's.
+				local label = panel:FindFirstChildOfClass("TextLabel")
+				assert.equal(label.Text, input.message)
+				assert.truthy(label.Size.Y.Offset >= 2 * 20)
+				player.buttons[2 * i].Activated:fire()
+			end
+		end)
+	end,
+
 	["a prompt for a number takes digits, and one that needs an answer isn't given none"] = function()
 		local player = setup()
 		run(player, function(app)

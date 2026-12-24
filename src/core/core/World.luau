@@ -729,9 +729,7 @@ function World.addDarkness(_self: World, tiles: any)
 			local isDarkened = buffer.readu8(darkened, idx) ~= 0
 			local own = buffer.readu8(dark, idx)
 
-			if isDarkened then
-				tiles:geti(idx).data = own
-			end
+			local data = if isDarkened then own else nil
 
 			if own == radius then
 				local full = true
@@ -744,8 +742,11 @@ function World.addDarkness(_self: World, tiles: any)
 				end
 
 				if full then
-					tiles:geti(idx).data = radius + 1
+					data = radius + 1
 				end
+			end
+			if data ~= nil then
+				Tile.shade(tiles:geti(idx), data)
 			end
 		end
 	end

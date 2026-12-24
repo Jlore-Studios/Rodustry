@@ -4,8 +4,8 @@
 -- what they need, or half of it, some switched off, replaced, turned, hurt or taken away as they work, and a save and a
 -- load in the middle. Java says what is right, as for every scenario.
 --
---   lune run tools/parity/fuzz <theme|all> <first seed> <how many>
---   lune run tools/parity/fuzz keep <theme> <seed>
+--   lune run tools/parity/fuzz <theme|all> <first seed> <how many> [times as long]
+--   lune run tools/parity/fuzz keep <theme> <seed> [times as long]
 --
 -- The first writes build/fuzz/scenarios/<theme>-<seed>.json, the same ones for the same seeds, and the second one of them,
 -- made smaller, into parity/scenarios. Then
@@ -14,7 +14,8 @@
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check       # the port again
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check awake # the port with no building at rest
 --
--- What a scenario probes is every plain field of each block's building, by parity/fields.json.
+-- What a scenario probes is every plain field of each block's building, by parity/fields.json, and what each building and
+-- each unit writes to a save.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local json = require("../json")
@@ -82,6 +83,14 @@ export type Theme = {
 	-- lines whose payloads fit what they go through, and assemblers with all they take
 	fitting: { Fitting }?,
 	assembles: boolean?,
+	-- lots of open ground instead, each fit for one of these, which builders put up there if it isn't yet
+	lots: { string }?,
+	-- how many of the lots have theirs from the start
+	stands: number?,
+	-- a player who carries blocks about, in every world
+	carries: boolean?,
+	-- how fast units build
+	speed: number?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -263,6 +272,7 @@ local THEMES: { [string]: Theme } = {
 		main = {},
 		around = words("power-source beam-node battery reinforced-conduit"),
 		assembles = true,
+		units = words("tecta cleroi obviate dagger nova atrax stell elude merui avert"),
 		fed = 1,
 		core = "core-acropolis",
 		ticks = 600,
@@ -480,6 +490,52 @@ local THEMES: { [string]: Theme } = {
 		around = words("unloader conveyor battery conduit bridge-conveyor"),
 		fed = 0.7,
 		core = "core-shard",
+	},
+	placing = {
+		main = {},
+		around = words("item-source liquid-source battery conveyor conduit power-source"),
+		lots = words(
+			"mechanical-drill pneumatic-drill laser-drill blast-drill water-extractor oil-extractor cultivator thermal-generator mechanical-pump rotary-pump impulse-pump naval-factory additive-reconstructor power-node bridge-conveyor mass-driver force-projector core-foundation core-shard launch-pad thorium-reactor duo container"
+		),
+		stands = 0.25,
+		fed = 0.4,
+		units = words("poly mega poly gamma"),
+		core = "core-shard",
+	},
+	placing2 = {
+		main = {},
+		around = words("item-source liquid-source duct reinforced-conduit beam-node power-source"),
+		lots = words(
+			"impact-drill eruption-drill cliff-crusher large-cliff-crusher plasma-bore large-plasma-bore turbine-condenser vent-condenser reinforced-pump unit-cargo-loader unit-cargo-loader unit-cargo-unload-point tank-assembler ship-assembler mech-assembler basic-assembler-module basic-assembler-module tank-assembler beam-node beam-tower duct-bridge build-tower regen-projector core-citadel core-bastion breach shielded-wall reinforced-container"
+		),
+		stands = 0.25,
+		fed = 0.4,
+		units = words("evoke emanate poly mega poly"),
+		core = "core-bastion",
+	},
+	-- towers that build, on their own, what a unit builds, or again what was lost
+	towers = {
+		main = {},
+		around = words("liquid-source power-source beam-node reinforced-conduit duct beryllium-wall"),
+		lots = words(
+			"build-tower build-tower breach shielded-wall reinforced-container regen-projector duct-bridge beam-tower plasma-bore unit-cargo-unload-point electrolyzer"
+		),
+		stands = 0.55,
+		fed = 0.8,
+		units = words("evoke emanate poly"),
+		core = "core-bastion",
+		speed = 1,
+	},
+	carrying = {
+		main = {},
+		around = words("item-source liquid-source battery conveyor conduit duct reinforced-conduit power-node diode"),
+		lots = words(
+			"mechanical-drill pneumatic-drill laser-drill water-extractor cliff-crusher plasma-bore cultivator thermal-generator turbine-condenser vent-condenser mechanical-pump rotary-pump reinforced-pump force-projector shield-projector shielded-wall mender mend-projector regen-projector overdrive-projector power-node beam-node bridge-conveyor phase-conveyor duct-bridge mass-driver unloader duct-unloader sorter container vault reinforced-container liquid-tank battery battery-large solar-panel rtg-generator combustion-generator thorium-reactor silicon-smelter heat-redirector slag-heater duo lancer ripple breach segment unit-cargo-loader ground-factory payload-loader canvas micro-processor memory-cell plastanium-conveyor surge-conveyor door parallax radar logic-display"
+		),
+		stands = 0.95,
+		carries = true,
+		fed = 0.6,
+		core = "core-foundation",
 	},
 	-- what processors do to other blocks
 	control = {
@@ -755,6 +811,38 @@ local RULES: { [string]: { any } } = {
 	coreDestroyClear = { true },
 	allowEnvironmentDeconstruct = { true },
 	planet = { { planet = "erekir" }, { planet = "serpulo" } },
+	unitFactoryActivationDelay = { 120 },
+	bannedUnits = {
+		words("mono flare dagger stell elude merui poly mega atrax pulsar mace"),
+		words("nova horizon crawler zenith quasar locus avert cleroi oct quad"),
+	},
+	bannedBlocks = {
+		words("battery conveyor duo mender beam-node build-tower tank-assembler thorium-reactor mechanical-drill"),
+	},
+	blockLimits = { { ["power-node"] = 3, ["beam-node"] = 2, duo = 1, container = 1, ["unit-cargo-loader"] = 1 } },
+	buildCostMultiplier = { 0.5, 2 },
+	unitMineSpeedMultiplier = { 3 },
+	logicUnitControl = { false },
+	logicUnitBuild = { false },
+	logicUnitDeconstruct = { true },
+	disableWorldProcessors = { true },
+	itemDepositCooldown = { 0, 2 },
+	placeRangeCheck = { true },
+	-- in space, under water, on land without spores and oxygen, and in what every one of them is
+	env = { 2, 4, 1, 255 },
+	editor = { true },
+	pvp = { true },
+	unitDamageMultiplier = { 0.4, 2 },
+	unitHealthMultiplier = { 0.5, 3 },
+	dragMultiplier = { 0.3 },
+	possessionAllowed = { false },
+	allowLogicData = { true },
+	weather = {
+		{ { weather = "rain", always = true } },
+		{ { weather = "sandstorm", always = true } },
+		{ { weather = "sporestorm", always = true } },
+		{ { weather = "suspend-particles", always = true } },
+	},
 }
 
 local function commandable(block: any): boolean
@@ -783,8 +871,35 @@ local HANDY: { [number]: (any) -> boolean } = {
 -- What every building answers.
 local ASKED = words(
 	"senses status() shouldConsume() getPowerProduction() progress() totalProgress() warmup() canPickup() isValid() "
-		.. "productionValid()"
+		.. "productionValid() shouldAmbientSound() explosionItemCap() efficiencyScale() getCommandPosition()"
 )
+
+-- What only those of a class answer, by a name's start or end in it.
+local ASKED_OF: { { any } } = {
+	{ "Turret$", { "estimateDps()" }, { BuildTurret = true, RepairTurret = true } },
+	{
+		"Turret$",
+		{ "isShooting()", "getAmmoFraction()", "hasAmmo()", "shouldActiveSound()", "activeSoundVolume()" },
+		{ BuildTurret = true, RepairTurret = true, TractorBeamTurret = true, PointDefenseTurret = true },
+	},
+	{ "^HeatCrafter$", { "heatRequirement()", "sideHeat()" } },
+	{ "^HeatConductor$", { "heatRequirement()", "sideHeat()", "heatFrac()" } },
+	{ "^VariableReactor$", { "heatRequirement()", "sideHeat()" } },
+	{ "^NuclearReactor$", { "heatFrac()" } },
+	{ "^HeaterGenerator$", { "heatFrac()" } },
+	{ "^HeatProducer$", { "heatFrac()" } },
+	{ "^UnitFactory$", { "fraction()", "canSetCommand()" } },
+	{ "^Reconstructor$", { "fraction()", "canSetCommand()" } },
+	{ "^PayloadLoader$", { "fraction()" } },
+	{ "^PayloadUnloader$", { "fraction()" } },
+	{ "^Constructor$", { "fraction()" } },
+	{ "^UnitAssembler$", { "ready()" } },
+	{ "^SolidPump$", { "typeLiquid()" } },
+	{ "^Fracker$", { "typeLiquid()" } },
+	{ "^AttributeCrafter$", { "efficiencyMultiplier()" } },
+	{ "^ForceProjector$", { "realRadius()" } },
+	{ "^Accelerator$", { "canLaunch()" } },
+}
 
 -- By tick, and those of one tick as they came.
 local function inOrder(actions: { Object })
@@ -797,7 +912,7 @@ local function inOrder(actions: { Object })
 	end)
 end
 
-local function make(themeName: string, seed: number): Object
+local function make(themeName: string, seed: number, times: number): Object
 	math.randomseed(seed * 7919 + #themeName)
 	-- the seeds beside each other begin alike
 	for _ = 1, 10 do
@@ -808,10 +923,12 @@ local function make(themeName: string, seed: number): Object
 			or theme.payload
 			or theme.assembles
 		then 34
+		elseif theme.lots then 40
 		elseif themeName == "units" or themeName == "pads" then 36
 		else 28
 	local tiles: { Object }, list: { Object } = {}, {}
 	local used: { [number]: Object } = {}
+	local lots: { Object } = {}
 	-- Whether there is less power than is wanted.
 	local scarce = chance(0.4)
 
@@ -990,6 +1107,9 @@ local function make(themeName: string, seed: number): Object
 					or class == "Router" and block.size > 1
 				then ITEMS
 				else {}
+			if class == "PayloadDeconstructor" then
+				wanted = PLAN_ITEMS
+			end
 			if
 				class == "GenericCrafter"
 				or class == "ConsumeGenerator"
@@ -1001,7 +1121,8 @@ local function make(themeName: string, seed: number): Object
 			if #wanted > 0 and chance(0.6) then
 				record.items = {}
 				for _ = 1, math.random(3) do
-					record.items[pick(wanted)] = math.random(1, math.max(1, block.itemCapacity // 3))
+					local most = if class == "PayloadDeconstructor" then block.itemCapacity else block.itemCapacity // 3
+					record.items[pick(wanted)] = math.random(1, math.max(1, most))
 				end
 			end
 		end
@@ -1013,7 +1134,7 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 
-	if theme.core and (theme.built or chance(0.9)) then
+	if theme.core and (theme.built or theme.lots or chance(0.9)) then
 		local s = blocks[theme.core].size
 		put(theme.core, size - s - 2, size - s - 2)
 	end
@@ -1155,6 +1276,26 @@ local function make(themeName: string, seed: number): Object
 		if advanced then
 			surround("basic-assembler-module", x, y + 5)
 		end
+	elseif theme.lots then
+		for y = 2, size - 8, 7 do
+			for x = 2, size - 8, 7 do
+				local name = pick(theme.lots)
+				local rotation = math.random(0, 3)
+				-- an assembler works on the ground before it
+				if not free(name, x, y) then
+					continue
+				end
+				ground(name, x, y, rotation)
+				if chance(theme.stands :: number) then
+					local record: any = put(name, x, y, rotation)
+					stock(record)
+					surround(name, x, y, record.config)
+				elseif chance(0.5) then
+					surround(name, x, y)
+				end
+				table.insert(lots, { block = name, x = x, y = y, rotation = rotation })
+			end
+		end
 	elseif grid then
 		local flow = math.random(0, 3)
 		for y = 2, size - grid - 2, grid do
@@ -1238,7 +1379,7 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 
-	local ticks = theme.ticks or 300
+	local ticks = (theme.ticks or 300) * times
 	local scenario: Object = {
 		about = `Made up: {themeName}, seed {seed}.`,
 		map = { width = size, height = size, floor = pick({ "stone", "sand-floor", "basalt", "grass" }), tiles = tiles },
@@ -1259,18 +1400,39 @@ local function make(themeName: string, seed: number): Object
 	end
 	if theme.sector or themeName == "cores" and chance(0.4) then
 		scenario.sector = theme.sector or { planet = "serpulo", id = 100 }
+		-- what other sectors send
+		local rates = {}
+		for _ = 1, math.random(2, 5) do
+			rates[pick(ITEMS)] = math.random(3, 60)
+		end
+		scenario.sector = table.clone(scenario.sector)
+		scenario.sector.info = { importRateCache = { rates = rates } }
 	end
-	if theme.built then
+	if theme.built or theme.lots then
 		scenario.cores = { { team = "sharded", items = {} } }
 		for _, item in ITEMS do
-			scenario.cores[1].items[item] = if chance(0.8) then math.random(200, 4000) else math.random(0, 40)
+			scenario.cores[1].items[item] = if theme.lots and chance(0.95)
+				then 4000
+				elseif chance(0.8) then math.random(200, 4000)
+				else math.random(0, 40)
 		end
-		scenario.rules.buildSpeedMultiplier = pick({ 1, 3, 10 })
+		scenario.rules.buildSpeedMultiplier = if theme.lots then theme.speed or 20 else pick({ 1, 3, 10 })
 	end
 	for rule, values in RULES do
 		if chance(0.12) then
 			scenario.rules[rule] = pick(values)
 		end
+	end
+	if chance(0.08) then
+		-- what is outside of this is switched off, or only out of reach
+		scenario.rules.limitMapArea = true
+		scenario.rules.limitX, scenario.rules.limitY = math.random(0, 9), math.random(0, 9)
+		scenario.rules.limitWidth, scenario.rules.limitHeight = math.random(9, size - 9), math.random(9, size - 9)
+		scenario.rules.disableOutsideArea = chance(0.7)
+	end
+	if theme.lots then
+		-- where the blocks of every planet can be built
+		scenario.rules.planet = { planet = "sun" }
 	end
 	if chance(0.15) then
 		scenario.rules.teams = {
@@ -1307,6 +1469,7 @@ local function make(themeName: string, seed: number): Object
 						x = record.x,
 						y = record.y,
 						config = { pos = { other.x, other.y } },
+						ifThere = true,
 					})
 				end
 			end
@@ -1329,7 +1492,7 @@ local function make(themeName: string, seed: number): Object
 		end
 		gone[record] = true
 		local block = blocks[record.block]
-		local what = math.random(13)
+		local what = math.random(15)
 		if what == 11 then
 			act("areaDamage", record, {
 				radius = math.random(1, 6),
@@ -1376,6 +1539,27 @@ local function make(themeName: string, seed: number): Object
 				rotation = if blocks[name].rotate then math.random(0, 3) else nil,
 				config = config(name),
 			})
+		elseif what == 14 then
+			-- the one that it can be linked to, for the most part
+			local other = pick(list)
+			for _ = 1, 30 do
+				if other ~= record and (other.block == record.block or blocks[record.block].consPower) then
+					if math.abs(other.x - record.x) < 8 and math.abs(other.y - record.y) < 8 then
+						break
+					end
+				end
+				other = pick(list)
+			end
+			act("tap", record, { on = { build = { other.x, other.y } } })
+		elseif what == 15 then
+			local door = record
+			for _ = 1, 30 do
+				if string.find(door.block, "^door") then
+					act("tap", door, {})
+					break
+				end
+				door = pick(list)
+			end
 		elseif what == 8 then
 			act("kill", record, {})
 		elseif what == 9 then
@@ -1383,6 +1567,34 @@ local function make(themeName: string, seed: number): Object
 		elseif what == 10 then
 			act("prop", record, { what = "health", value = math.floor(block.health * math.random()) })
 		end
+	end
+	-- What comes to only a few kinds.
+	for _, record in list do
+		if record.block == "landing-pad" and scenario.sector and chance(0.7) then
+			-- a player can choose only what is unlocked
+			local coming = {}
+			for name in scenario.sector.info.importRateCache.rates do
+				table.insert(coming, name)
+			end
+			table.sort(coming)
+			act("build", record, { set = { config = { item = pick(coming) } } })
+		elseif record.block == "impact-reactor" and chance(0.6) then
+			act("build", record, { set = { warmup = 0.9995 } })
+		elseif record.block == "force-projector" and chance(0.3) then
+			act("prop", record, { what = "shield", value = math.random(0, 900) })
+		elseif string.find(record.block, "^core") and chance(0.12) then
+			-- enough to have it change hands, where the rules say that it does
+			act("areaDamage", record, { radius = 3, amount = 40000, team = "crux" })
+			scenario.rules.coreCapture = if chance(0.7) then true else nil
+		elseif record.block == "target-dummy" and chance(0.3) then
+			act("prop", record, { what = "team", value = { team = "derelict" } })
+		elseif commandable(blocks[record.block]) and chance(0.05) then
+			scenario.rules.unitFactoryActivationDelay = 150
+		end
+	end
+	if chance(0.1) and not theme.carries then
+		-- all at once: drones, those of a dummy, and who carries something
+		table.insert(actions, { tick = math.random(20, ticks - 10), ["do"] = "killUnits", team = "sharded" })
 	end
 	-- A save loaded this way is no longer a campaign's.
 	local reload = if chance(0.35) and scenario.sector == nil then math.random(60, ticks - 60) else nil
@@ -1406,7 +1618,29 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 	for _, unit in units do
-		if theme.built and unit.team == "sharded" then
+		if theme.lots and unit.team == "sharded" then
+			unit.plans = {}
+			for _ = 1, math.random(3, 8) do
+				local lot = pick(lots)
+				local name = if chance(0.85) then lot.block else pick(theme.lots)
+				local middle = (blocks[name].size - 1) // 2
+				table.insert(unit.plans, {
+					block = name,
+					-- now and then not quite where it belongs
+					x = lot.x + middle + if chance(0.1) then math.random(-1, 1) else 0,
+					y = lot.y + middle + if chance(0.1) then math.random(-1, 1) else 0,
+					rotation = if not blocks[name].rotate
+						then nil
+						elseif chance(0.9) then lot.rotation
+						else math.random(0, 3),
+					config = config(name),
+				})
+			end
+			if chance(0.5) then
+				local lot = pick(lots)
+				table.insert(unit.plans, { x = lot.x, y = lot.y, breaking = true })
+			end
+		elseif theme.built and unit.team == "sharded" then
 			-- over what stands there, or beside it, or away with it
 			unit.plans = {}
 			for _, record in list do
@@ -1446,12 +1680,12 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 	-- A player, who flies about in one of the units and does by hand what players do.
-	if chance(0.5) then
+	if theme.carries or chance(0.5) then
 		-- a unit that was loaded is another one, and so is a player's
 		local last = if reload then reload - 1 else ticks - 5
 		local hands = #units
 		table.insert(units, {
-			type = pick({ "mega", "quad", "oct", "poly", "oct" }),
+			type = if theme.carries then "oct" else pick({ "mega", "quad", "oct", "poly", "oct" }),
 			team = "sharded",
 			x = math.random(2, size - 3),
 			y = math.random(2, size - 3),
@@ -1471,14 +1705,34 @@ local function make(themeName: string, seed: number): Object
 		end
 		local me = { player = 0 }
 		call("unitControl", { me, { placed = hands } })
+		for _, record in list do
+			if commandable(blocks[record.block]) and chance(0.5) then
+				local one = pick(list)
+				call("commandBuilding", {
+					me,
+					{ positions = { { record.x, record.y } } },
+					-- where units are to go once they are made, or what they are to go into
+					{ vec = { one.x, one.y } },
+				})
+			end
+		end
 		local carries = false
 		while true do
 			tick += math.random(3, math.max(4, ticks // 40))
 			if tick > last then
 				break
 			end
-			local what = math.random(13)
+			local what = if theme.carries and chance(0.75) then 1 else math.random(13)
 			local record = pick(list)
+			if theme.carries and what <= 3 then
+				-- one that this can lift, for the most part
+				for _ = 1, 20 do
+					if blocks[record.block].size <= 3 and table.find(theme.lots :: any, record.block) then
+						break
+					end
+					record = pick(list)
+				end
+			end
 			-- what this is for, if any is there
 			for _ = 1, 40 do
 				local fits = HANDY[what]
@@ -1493,17 +1747,30 @@ local function make(themeName: string, seed: number): Object
 			table.insert(actions, {
 				tick = tick - 2,
 				["do"] = "unit",
+				snap = true,
 				unit = hands,
 				set = { x = record.x * 8, y = record.y * 8 },
 			})
 			if what <= 2 or what == 3 and carries then
 				if carries then
-					local there = if chance(0.5) then record else { x = math.random(2, size - 3), y = record.y }
+					local there = if #lots > 0 and chance(0.7)
+						then pick(lots)
+						elseif chance(0.5) then record
+						else { x = math.random(2, size - 3), y = record.y }
 					if chance(0.5) then
 						table.insert(
 							actions,
 							{ tick = tick, ["do"] = "remove", x = there.x, y = there.y, ifThere = true }
 						)
+					end
+					if chance(0.8) then
+						table.insert(actions, {
+							tick = tick - 2,
+							["do"] = "unit",
+							snap = true,
+							unit = hands,
+							set = { x = there.x * 8, y = there.y * 8 },
+						})
 					end
 					call("requestDropPayload", { me, there.x * 8, there.y * 8 })
 				else
@@ -1587,16 +1854,28 @@ local function make(themeName: string, seed: number): Object
 				probe[record.block] = table.clone(fields[record.block] or {})
 				if asks then
 					table.move(ASKED, 1, #ASKED, #probe[record.block] + 1, probe[record.block])
+					local class = string.match(block["$extends"] or block["$class"], "([%w_]+)$") :: string
+					for _, of in ASKED_OF do
+						if string.find(class, of[1]) and not (of[3] and of[3][class]) then
+							table.move(of[2], 1, #of[2], #probe[record.block] + 1, probe[record.block])
+						end
+					end
 					-- a processor's is compressed, which each does in its own way
 					if string.find(record.block, "processor") == nil then
 						table.insert(probe[record.block], "config()")
 					end
+				end
+				if string.find(record.block, "processor") == nil then
+					table.insert(probe[record.block], "saved")
 				end
 				if #probe[record.block] == 0 then
 					probe[record.block] = nil
 				end
 			end
 		end
+	end
+	for _, name in names("unit") do
+		probe[name] = { "saved" }
 	end
 	scenario.probe = probe
 	return scenario
@@ -1657,7 +1936,7 @@ end
 if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.args[3]) then
 	-- Small enough to commit: the numbers drawn and the entities made hold the ticks between the samples to Java's.
 	local name, seed = process.args[2], tonumber(process.args[3]) :: number
-	local scenario = make(name, seed)
+	local scenario = make(name, seed, tonumber(process.args[4]) or 1)
 	scenario.sample = scenario.ticks // 3
 	scenario.metrics = { "builds", "unitList", "refused", "lastId", "rand" }
 	scenario.probe = nil
@@ -1666,7 +1945,9 @@ if process.args[1] == "keep" and THEMES[process.args[2]] and tonumber(process.ar
 end
 local themeName, first, count = process.args[1], tonumber(process.args[2]), tonumber(process.args[3])
 if first == nil or count == nil or (themeName ~= "all" and THEMES[themeName] == nil) then
-	print("usage: lune run tools/parity/fuzz <theme|all> <first seed> <how many>, or keep <theme> <seed>")
+	print(
+		"usage: lune run tools/parity/fuzz <theme|all> <first seed> <how many> [times], or keep <theme> <seed> [times]"
+	)
 	process.exit(2)
 	error("unreachable")
 end
@@ -1674,7 +1955,7 @@ fs.writeDir(OUT)
 for name in THEMES do
 	if themeName == "all" or name == themeName then
 		for seed = first, first + count - 1 do
-			write(`{OUT}/{name}-{seed}.json`, make(name, seed))
+			write(`{OUT}/{name}-{seed}.json`, make(name, seed, tonumber(process.args[4]) or 1))
 		end
 	end
 end

@@ -30,15 +30,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
-|---|---|---|---|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | | | | | |
-| an empty world, bytes a tile | 610 | 217 | | | | | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | |
-| a client there, at its core | 778 | 669 | | | | | | | |
-| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 |
-| the same after a long flight | | 829 | 755 | | | | | | |
-| its Instances then | | 48,020 | 16,627 | | | | | | |
+| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 |
+| a client there, at its core | 778 | 669 | | | | | | | | |
+| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 |
+| the same after a long flight | | 829 | 755 | | | | | | | |
+| its Instances then | | 48,020 | 16,627 | | | | | | | |
 
 ## Slices
 
@@ -94,6 +94,12 @@ MB in use, by slice:
    Three of four nodes of a `QuadTree` are leaves, and had the fields of the children they don't have: 304 bytes now, not 560. 10 MB less for a client,
    3 for a server. `bench/pair`: `hex` 1.004 on average in eight runs, `serpulo` 1.003 in six, and `hex` against a copy of itself 0.992 to 1.009.
    Of the 74 MB between the columns 7 and 8, 28 aren't the game's: tools/play held the pixels of images that the game had destroyed.
+
+9. `lane/memory-09-shades`: the walls' tiles. A third of the largest sector's tiles, 132,013, are walls whose only field beyond a plain tile's
+   four was how dark they are, and a fifth field makes room for eight. `Tile.shade` gives such a tile a class of that darkness instead, five of them in all.
+   It answers as `Tile` (`__metatable`), and one whose `data` is written has its own. 16 MB less for a client and a server.
+   A method takes 25 ns longer to find on such a tile, and a tick of the sector's server reads 6 of them, so it can't be measured:
+   `tools/bases/pair` 1.005 on average in six runs, the same code against itself 0.997, `bench/pair` 1.001 in four.
 
 ## Next, the largest first
 

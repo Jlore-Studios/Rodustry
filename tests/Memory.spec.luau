@@ -78,6 +78,7 @@ return keep({ Core, Vars }, {
 		assert.truthy(PlanetGrid.create(3) == planet.grid, "one that a planet has is shared")
 		assert.equal(#PlanetGrid.create(4).tiles, 812)
 	end,
+
 	["a tile has room for what it is, and no more"] = function()
 		local world = open(40)
 		local tiles = Vars.world.tiles
@@ -85,6 +86,37 @@ return keep({ Core, Vars }, {
 		assert.equal(Tally.table(tiles:get(5, 5)), EIGHT, "one with a building")
 		tiles:get(20, 5):setOverlay(Blocks.oreCopper)
 		assert.equal(Tally.table(tiles:get(20, 5)), EIGHT, "one with an ore")
+		world:close()
+	end,
+
+	["nor has a wall, for its darkness"] = function()
+		local world = open(40)
+		local tiles = Vars.world.tiles
+		-- As a map is made.
+		Vars.world.generating = true
+		for x = 8, 20 do
+			for y = 8, 20 do
+				tiles:get(x, y):setBlock(Blocks.stoneWall)
+			end
+		end
+		Vars.world.generating = false
+		Vars.world:addDarkness(tiles)
+		local deep, next_, edge = tiles:get(14, 14), tiles:get(14, 15), tiles:get(8, 14)
+		assert.equal({ deep.data, next_.data, edge.data, tiles:get(10, 14).data }, { 5, 5, 0, 2 })
+		for _, tile in { deep, next_, edge } do
+			assert.equal(Tally.table(tile), FOUR)
+			assert.truthy(getmetatable(tile) == Tile, "it is a Tile like any other")
+			assert.truthy(tile:block() == Blocks.stoneWall and tile:solid())
+		end
+		assert.equal(tostring(deep), deep:toString())
+		-- What one is given is its own.
+		deep.data = 0
+		assert.equal({ deep.data, next_.data }, { 0, 5 })
+		Vars.world:addDarkness(tiles)
+		assert.equal({ deep.data, next_.data }, { 5, 5 })
+		tiles:get(14, 16):setBlock(Blocks.air)
+		Vars.world:addDarkness(tiles)
+		assert.equal({ deep.data, next_.data, tiles:get(14, 17).data }, { 1, 0, 0 })
 		world:close()
 	end,
 

@@ -28,7 +28,7 @@ import arc.math.geom.*;
 import arc.mock.*;
 import arc.struct.*;
 import arc.util.*;
-import arc.util.io.FastDeflaterOutputStream;
+import arc.util.io.*;
 import arc.util.pooling.*;
 import arc.util.serialization.*;
 import mindustry.*;
@@ -56,6 +56,7 @@ import org.junit.jupiter.api.*;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.DataOutput;
 import java.lang.reflect.*;
 import java.nio.charset.*;
 import java.nio.file.*;
@@ -246,6 +247,43 @@ public class ParityRun{
         }
     }
 
+    /**
+     * Makes what an assembler holds iterate by the contents' types and ids. Upstream's iterates by identity hash, so what
+     * it saves differs from run to run.
+     */
+    static void inOrder(PayloadSeq held){
+        try{
+            Field field = field(PayloadSeq.class, "payloads");
+            @SuppressWarnings("unchecked")
+            ObjectIntMap<UnlockableContent> upstreams = (ObjectIntMap<UnlockableContent>)field.get(held);
+            if(upstreams.getClass() != ObjectIntMap.class) return;
+            ObjectIntMap<UnlockableContent> map = new ObjectIntMap<>(){
+                @Override
+                public Entries<UnlockableContent> entries(){
+                    Seq<Entry<UnlockableContent>> all = new Entries<>(this).toArray();
+                    all.sort(Structs.comps(Structs.comparingInt(e -> e.key.getContentType().ordinal()), Structs.comparingInt(e -> e.key.id)));
+                    return new Entries<>(this){
+                        int at = 0;
+
+                        @Override
+                        public boolean hasNext(){
+                            return at < all.size;
+                        }
+
+                        @Override
+                        public Entry<UnlockableContent> next(){
+                            return all.get(at++);
+                        }
+                    };
+                }
+            };
+            map.putAll(upstreams);
+            field.set(held, map);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
     /** Starts Mindustry headless, as upstream's ApplicationTests does, then stops its loop so this thread steps it. */
     static void launch() throws Throwable{
         boolean[] begins = {false};
@@ -344,6 +382,8 @@ public class ParityRun{
         // with a table that has, the order is another one.
         ((IntFloatMap)field(mindustry.world.blocks.defense.RegenProjector.class, "mendMap").get(null)).clear(51);
         field(mindustry.world.blocks.defense.RegenProjector.class, "lastUpdateFrame").setLong(null, -1);
+        // The furthest that a node reached, of all that were ever built: how far a new block looks for nodes to link to.
+        field(mindustry.world.blocks.power.PowerNode.class, "maxRange").setFloat(null, 0f);
         ((IntFloatMap)field(Damage.class, "damages").get(null)).clear(51);
         placed.clear();
         players.clear();
@@ -657,6 +697,8 @@ public class ParityRun{
             }
         }
         setFields(unit, u.get("set"));
+        // Where a player's unit is told to be, it goes back from, unless that is the last its client said.
+        if(u.getBool("snap", false)) unit.snapInterpolation();
     }
 
     static void plans(Unit unit, Jval list) throws Exception{
@@ -809,6 +851,11 @@ public class ParityRun{
                 if(a.get("value").isNumber()) build(a).setProp(what, a.get("value").asFloat());
                 else build(a).setProp(what, value(a.get("value")));
             }
+            case "tap" -> {
+                // With what stands there chosen, a player taps another building, or the one itself.
+                if(a.get("on") == null) build(a).tapped();
+                else if(value(a.get("on")) instanceof Building on) build(a).onConfigureBuildTapped(on);
+            }
             case "aim" -> {
                 // As a client's snapshot does.
                 Player player = players.get(a.getInt("player", 0));
@@ -942,6 +989,12 @@ public class ParityRun{
             case "sector" -> named(ContentType.sector, e.value.asString());
             case "code" -> mindustry.world.blocks.logic.LogicBlock.compress(e.value.asString(), new Seq<>());
             case "float" -> e.value.asFloat();
+            // A number for each item: SectorInfo's importRateCache.
+            case "rates" -> {
+                float[] rates = new float[content.items().size];
+                for(var rate : e.value.asObject()) rates[((Item)named(ContentType.item, rate.key)).id] = rate.value.asFloat();
+                yield rates;
+            }
             case "build" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build;
             case "tile" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
             case "vec" -> point(e.value);
@@ -1145,6 +1198,15 @@ public class ParityRun{
                 case "loadout" -> {
                     rules.loadout = new Seq<>();
                     for(var i : e.value.asObject()) rules.loadout.add(new ItemStack(named(ContentType.item, i.key), i.value.asInt()));
+                }
+                case "bannedBlocks" -> {
+                    for(Jval name : e.value.asArray()) rules.bannedBlocks.add(block(name.asString()));
+                }
+                case "bannedUnits" -> {
+                    for(Jval name : e.value.asArray()) rules.bannedUnits.add(unitType(name.asString()));
+                }
+                case "blockLimits" -> {
+                    for(var i : e.value.asObject()) rules.blockLimits.put(block(i.key), i.value.asInt());
                 }
                 default -> setField(rules, e.key, e.value);
             }
@@ -1641,6 +1703,10 @@ public class ParityRun{
                 record.put(path, senses((Senseable)target));
                 continue;
             }
+            if(path.equals("saved")){
+                record.put(path, saved(target));
+                continue;
+            }
             Object value = target;
             for(String part : path.split("\\.")){
                 if(value == null) break;
@@ -1654,6 +1720,45 @@ public class ParityRun{
             }
             record.put(path, value);
         }
+    }
+
+    /** What a building or a unit writes to a save: its floats as they are, and the bytes of all that is between them in hexadecimal. */
+    static List<Object> saved(Object target){
+        List<Object> out = new ArrayList<>();
+        StringBuilder bytes = new StringBuilder();
+        Writes writes = new Writes(new DataOutput(){
+            void number(Object value){
+                if(bytes.length() > 0) out.add(bytes.toString());
+                bytes.setLength(0);
+                out.add(value);
+            }
+            void bits(long value, int count){
+                for(int i = count - 1; i >= 0; i--) bytes.append(String.format("%02x", (value >>> (i * 8)) & 0xff));
+            }
+            @Override public void write(int b){ bits(b, 1); }
+            @Override public void write(byte[] b){ write(b, 0, b.length); }
+            @Override public void write(byte[] b, int off, int len){ for(int i = 0; i < len; i++) bits(b[off + i], 1); }
+            @Override public void writeBoolean(boolean v){ bits(v ? 1 : 0, 1); }
+            @Override public void writeByte(int v){ bits(v, 1); }
+            @Override public void writeShort(int v){ bits(v, 2); }
+            @Override public void writeChar(int v){ bits(v, 2); }
+            @Override public void writeInt(int v){ bits(v, 4); }
+            @Override public void writeLong(long v){ bits(v, 8); }
+            @Override public void writeFloat(float v){ number(v); }
+            @Override public void writeDouble(double v){ number(v); }
+            @Override public void writeBytes(String s){ throw new UnsupportedOperationException(); }
+            @Override public void writeChars(String s){ throw new UnsupportedOperationException(); }
+            @Override public void writeUTF(String s){
+                byte[] text = s.getBytes(StandardCharsets.UTF_8);
+                bits(text.length, 2);
+                write(text);
+            }
+        });
+        if(target instanceof mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild build) inOrder(build.blocks);
+        if(target instanceof Building build) build.writeAll(writes);
+        else ((Unit)target).write(writes);
+        if(bytes.length() > 0) out.add(bytes.toString());
+        return out;
     }
 
     /** All that a processor's sensor reads of it, by name, but for its id. What it can't sense, or none of, is left out. */

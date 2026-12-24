@@ -25,12 +25,15 @@ type Set = {
 	playing: () -> string,
 	-- Whether the speakers still hear a sound that is past its end.
 	late: { [string]: boolean },
+	-- Whether they still wait for its file.
+	loading: { [string]: boolean },
 }
 
 local function setup(files: { [string]: buffer }?): Set
 	local lines: { string } = {}
 	local channels: { any } = {}
 	local late: { [string]: boolean } = {}
+	local loading: { [string]: boolean } = {}
 	local function round(x: any): string
 		return if type(x) == "number" then tostring(math.round(x * 1000) / 1000) else tostring(x)
 	end
@@ -47,6 +50,9 @@ local function setup(files: { [string]: buffer }?): Set
 		end,
 		sounding = function(_: any, channel: any): boolean
 			return late[channel.name] == true
+		end,
+		ready = function(_: any, channel: any): boolean
+			return loading[channel.name] ~= true
 		end,
 		stop = function(_: any, channel: any)
 			table.insert(lines, `stop {channel.name}`)
@@ -82,6 +88,7 @@ local function setup(files: { [string]: buffer }?): Set
 	return {
 		engine = engine,
 		late = late,
+		loading = loading,
 		told = function(): { string }
 			local out = table.clone(lines)
 			table.clear(lines)
@@ -146,6 +153,42 @@ local tests = {
 		assert.equal(set.playing(), "")
 	end,
 
+	["what is still on its way hasn't begun: music waits a minute for it, and a sound three seconds"] = function()
+		local set = setup({ ["/m"] = SoundEngine.reference("m", 100) })
+		local music = Music.create({
+			path = function()
+				return "/m"
+			end,
+		} :: any)
+		set.loading.m, set.loading.a = true, true
+		music:play()
+		set.sound("a", 1):play(1)
+		set.engine:update(2)
+		assert.equal(set.playing(), "m a")
+		set.engine:update(1.1)
+		assert.equal(set.playing(), "m")
+		set.engine:update(20)
+		assert.equal(music:getPosition(), 0)
+		set.loading.m = nil
+		set.engine:update(99)
+		assert.near(music:getPosition(), 99, 1e-6)
+		assert.truthy(music:isPlaying())
+		set.engine:update(1)
+		assert.truthy(not music:isPlaying())
+		-- One that never comes makes way for another.
+		set.loading.m = true
+		music:play()
+		set.engine:update(59)
+		assert.truthy(music:isPlaying())
+		set.engine:update(2)
+		assert.truthy(not music:isPlaying())
+		-- A loop is there once its file is, however late.
+		local id = set.sound("a", 1):loop(1)
+		Core.audio:protect(id, true)
+		set.engine:update(100)
+		assert.truthy(Core.audio:isPlaying(id))
+	end,
+
 	["a loop goes on, and changes as it plays, telling only what changed"] = function()
 		local set = setup()
 		local a = set.sound("a", 2)
@@ -194,12 +237,37 @@ local tests = {
 		set.engine:update(0.1)
 		assert.truthy(b:play(1) > 0)
 		assert.equal(set.playing(), "b")
-		-- The oldest is too important, so there is no place.
-		b:setPriority(1)
-		set.engine:update(1)
-		assert.equal(a:play(1), 0)
-		a:setPriority(1)
-		assert.truthy(a:play(1) > 0)
+	end,
+
+	["in a group the oldest goes, however important it is, by the time and the number of the one that comes"] = function()
+		-- What Arc's own library does (docs/lanes/sounds.md).
+		local set = setup()
+		local high, low = set.sound("high", 10), set.sound("low", 10)
+		for _, sound in { high, low } do
+			sound:setMaxConcurrent(2)
+			sound:setConcurrentGroup(1)
+		end
+		high:setPriority(2)
+		low:setPriority(1)
+		local first = high:play(1)
+		set.engine:update(0.1)
+		high:play(1)
+		set.engine:update(0.1)
+		assert.truthy(low:play(1) > 0)
+		assert.truthy(not Core.audio:isPlaying(first))
+		assert.equal(set.playing(), "high low")
+		-- One that is held to a time takes none that is younger, and one that isn't takes it.
+		high:setMinConcurrentInterrupt(5)
+		assert.equal(high:play(1), 0)
+		assert.truthy(low:play(1) > 0)
+		assert.equal(set.playing(), "low low")
+		-- A protected one stays, and the next oldest goes.
+		local kept = low:play(1)
+		Core.audio:protect(kept, true)
+		low:play(1)
+		low:play(1)
+		assert.truthy(Core.audio:isPlaying(kept))
+		assert.equal(low:countPlaying(), 2)
 	end,
 
 	["when every voice is taken, the oldest of the least important goes, and music never"] = function()
