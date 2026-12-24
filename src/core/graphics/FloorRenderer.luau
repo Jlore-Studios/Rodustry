@@ -161,6 +161,9 @@ end
 local GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_DST_ALPHA = 0x0302, 0x0303, 0x0304
 FloorRenderer.underwaterBlend = Blending.new(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_DST_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
 
+-- A chunk that is being made, by its place among the chunks, and what makes it.
+type Ahead = { x: number, y: number, draws: thread }
+
 type Fields = {
 	batch: any,
 	texture: any,
@@ -176,7 +179,7 @@ type Fields = {
 	drawnLayers: IntSeq.IntSeq,
 	used: { [any]: boolean },
 	-- The chunk around the view that cacheAhead is at.
-	ahead: { x: number, y: number, draws: thread }?,
+	ahead: Ahead?,
 	underwaterDraw: Seq.Seq,
 }
 
@@ -425,8 +428,9 @@ function FloorRenderer.cacheAhead(self: FloorRenderer)
 		ahead = { x = cx, y = cy, draws = coroutine.create(cacheChunk) }
 		self.ahead = ahead
 	end
+	local begun = ahead :: Ahead
 	local left = COLUMNS
-	local ok, why = coroutine.resume(ahead.draws, self, ahead.x, ahead.y, false, function()
+	local ok, why = coroutine.resume(begun.draws, self, begun.x, begun.y, false, function()
 		left -= 1
 		if left < 0 then
 			coroutine.yield()
@@ -436,7 +440,7 @@ function FloorRenderer.cacheAhead(self: FloorRenderer)
 	if not ok then
 		self.ahead = nil
 		error(why, 0)
-	elseif coroutine.status(ahead.draws) == "dead" then
+	elseif coroutine.status(begun.draws) == "dead" then
 		self.ahead = nil
 	end
 end
