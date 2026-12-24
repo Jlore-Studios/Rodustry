@@ -86,7 +86,10 @@ if given.config ~= "" then
 	local changes: { [string]: any } = {}
 	for _, part in string.split(given.config, ",") do
 		local field, value = string.match(part, "^(%w+):(.+)$")
-		changes[field or error(`{part} is no field:value`, 0)] = tonumber(value) or value
+		changes[field or error(`{part} is no field:value`, 0)] = if value == "true"
+			then true
+			elseif value == "false" then false
+			else tonumber(value) or value
 	end
 	config = changes
 end

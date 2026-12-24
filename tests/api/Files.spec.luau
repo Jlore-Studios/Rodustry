@@ -391,6 +391,28 @@ return keep({ Core, Vars }, {
 		assert.equal(Vars.world:width(), 70, "the next world is as ever")
 	end),
 
+	["a mass driver in a state that there is none of is refused, for its world could never be saved"] = closing(
+		function()
+			for _, name in { "mass-driver", "payload-mass-driver" } do
+				for _, state in { -10, -1, 3 } do
+					local options = small()
+					table.insert(options.map.blocks, { block = name, x = 40, y = 10 })
+					local world = create(options)
+					Vars.world:build(40, 10).state = { ordinal = state }
+					local data = world:save()
+					world:close()
+					local message = `Index {state} out of bounds for length 3`
+					refuses(function()
+						Api.createWorld({ map = data })
+					end, message)
+					refuses(function()
+						Api.loadWorld(data)
+					end, message)
+				end
+			end
+		end
+	),
+
 	["a map whose waves no server could update is refused, and one that is only hard is played"] = closing(function()
 		-- The small map with one group of daggers in its waves, saved: the editor's dialogs take any number.
 		local function waves(units: number, spawns: number, rules: { [string]: any }?): buffer

@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- Makes every dialog fit the screen: what can't get as small as the room there is for it scrolls. Upstream's dialogs are
 -- made for a phone's whole height. Here Roblox's own top bar has a part of it, and what has no more room is drawn over the
--- title and the buttons, or off the screen.
+-- title and the buttons, or off the screen. A hint moves out from under what tells of the wave for the same reason.
 --
 --   Fitting.fit()     before the scene acts, each frame
 --
@@ -12,18 +12,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local scene = core:WaitForChild("arc"):WaitForChild("scene")
+local Cell = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Cell")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Dialog = require(scene:WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local MapEditorDialog = require(core:WaitForChild("editor"):WaitForChild("MapEditorDialog")) :: any
 local Obj = require(core:WaitForChild("java"):WaitForChild("Obj")) :: any
+local Scl = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")) :: any
 local ScrollPane = require(scene:WaitForChild("ui"):WaitForChild("ScrollPane")) :: any
 local Styles = require(core:WaitForChild("ui"):WaitForChild("Styles")) :: any
 local Table = require(scene:WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Table")) :: any
+local Vars = require(core:WaitForChild("Vars")) :: any
+local Vec2 = require(core:WaitForChild("arc"):WaitForChild("math"):WaitForChild("geom"):WaitForChild("Vec2")) :: any
 
 local Fitting = {}
 
 -- The panes made here, by what is in them.
 local panes: { [any]: any } = setmetatable({} :: any, { __mode = "k" })
+
+-- Which of its scroll bars each pane had when what it lies in was last laid out. With one, a pane is larger, and it only
+-- learns that it needs one as it is laid out itself.
+local bars: { [any]: string } = setmetatable({} :: any, { __mode = "k" })
 
 -- Content that is a cell of `table`, or in a pane in that cell, gets no more than this.
 local function limit(table: any, content: any, width: number, height: number)
@@ -53,6 +61,35 @@ local function limit(table: any, content: any, width: number, height: number)
 		pane:setScrollingDisabled(not wide, not tall)
 		pane:invalidateHierarchy()
 	end
+	local has = `{pane:isScrollX()} {pane:isScrollY()}`
+	if bars[pane] ~= has then
+		bars[pane] = has
+		pane:invalidateHierarchy()
+	end
+end
+
+-- A list in a dialog gives way until nothing is left of it, and then nobody can read it nor scroll it. Each keeps this
+-- much of its height, or all of what is in it if that is less, and the dialog's content scrolls for it if it must.
+local LEAST = 60
+
+-- The cells whose least height was set here. One that upstream gave a height keeps it.
+local given: { [any]: number } = setmetatable({} :: any, { __mode = "k" })
+
+local function lists(table: any, deeper: boolean)
+	for _, child: any in table:getChildren() do
+		if Obj.instanceOf(child, ScrollPane) then
+			local least = math.min(child:getPrefHeight(), Scl.scl(LEAST))
+			local cell = if child:getHeight() < least - 1 then table:getCell(child) else nil
+			local was = if cell ~= nil then cell.minHeightField else nil
+			if cell ~= nil and was < least and (was == Cell.unset or was == given[cell]) then
+				cell:minHeight(least / Scl.scl(1))
+				given[cell] = cell.minHeightField
+				table:invalidateHierarchy()
+			end
+		elseif deeper and Obj.instanceOf(child, Table) then
+			lists(child, false)
+		end
+	end
 end
 
 local function dialog(it: any, width: number, height: number)
@@ -61,6 +98,9 @@ local function dialog(it: any, width: number, height: number)
 	local held = if pane ~= nil and pane.parent == it then pane else content
 	if held.parent ~= it then
 		return
+	end
+	if not content:needsLayout() then
+		lists(content, true)
 	end
 	-- What the title, the buttons and the margins take.
 	limit(
@@ -89,6 +129,22 @@ local function editor(it: any, height: number)
 	end
 end
 
+-- A hint is in the middle of the left edge, below what tells of the wave, which is drawn over it. With Roblox's bar above
+-- them there isn't always room for both, and a long hint loses its first line: it begins lower then.
+local function hint()
+	local text, waves = Vars.ui.hints.last, Vars.ui.hudGroup:find("statustable")
+	if text == nil or waves == nil or text:needsLayout() or text:getHeight() == 0 then
+		return
+	end
+	local room, height = text:getHeight(), text:getPrefHeight() - text:getMarginTop()
+	local low = waves:localToAscendantCoordinates(Vars.ui.hudGroup, Vec2.new(0, 0)).y
+	local down = math.max(0, math.min(room - height, room + height - 2 * low))
+	if math.abs(down - text:getMarginTop()) > 1 then
+		text:marginTop(down / Scl.scl(1))
+		text:invalidate()
+	end
+end
+
 function Fitting.fit()
 	local shown = Core.scene
 	if shown == nil then
@@ -103,6 +159,7 @@ function Fitting.fit()
 			dialog(child, width, height)
 		end
 	end
+	hint()
 end
 
 return Fitting

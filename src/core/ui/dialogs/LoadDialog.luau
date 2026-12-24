@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/LoadDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields slots, hidden and pane have a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields slots, hidden and pane have a Field suffix; the list's columns are counted by what the scene's margins leave.
 
 -- The saves, to load one. A subclass has its own addSetup and modifyButton.
 local Align = require("../../arc/util/Align")
@@ -16,6 +16,7 @@ local Icon = require("../../gen/Icon") :: any
 local JavaString = require("../../java/JavaString")
 local Log = require("../../arc/util/Log")
 local Num = require("../../java/Num")
+local Room = require("../Room")
 local SaveIO = require("../../io/SaveIO") :: any
 local Scaling = require("../../arc/util/Scaling") :: any
 local Scl = require("../../arc/scene/ui/layout/Scl")
@@ -192,7 +193,7 @@ function LoadDialog.rebuild(self: LoadDialog)
 		return if a < b then 1 elseif a > b then -1 else 0
 	end)
 
-	local cols = math.max(Num.toInt(Num.f32(Core.graphics:getWidth() / Scl.scl(470))), 1)
+	local cols = math.max(Num.toInt(Num.f32(Room.width() / Scl.scl(470))), 1)
 	local i = 0
 	local any = false
 
