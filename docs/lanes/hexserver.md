@@ -66,7 +66,7 @@ So **no part of a usual tick that is this lane's is worth 3 in 100**. The goal i
 - `HexPvp.mayStand` measured from every core by `dst2` for every building of who loses a hex. The cores' places are now taken once for all of them, with the same rounding.
 
 **Not merged: the grid** (branch `lane/hexserver-02-grid`). `HexGrid.nearest` goes over 61 middles for each tile. With the few that can be nearest kept for each square of 16 tiles it takes 53 ms in
-place of 243 as a round's map is made. But then a Hex PvP world is made in 2.9 million steps, and `tests/api/Rests.spec.luau` wants more than 5 million, as a proof that its counter
+place of 243 as a round's map is made, and a round begins in 970 ms in place of 1,264 (medians of eight in turns). But then a Hex PvP world is made in 2.9 million steps, and `tests/api/Rests.spec.luau` wants more than 5 million, as a proof that its counter
 counts. That number is not this lane's to change to fit the code. The coordinator decides.
 
 ## What was tried or looked at, and left
