@@ -34,5 +34,5 @@ that loads it.
 ## Next
 
 To prove or to rule out: what undo keeps of large fills; sizes that `MapResizeDialog`'s OK takes; the steps that don't rest in
-`MapEditor.createTiles`, `MapEditor.resize`, `EditorRenderer.updateAll` and `MapIO`'s picture of the tiles; the undo of
+`MapEditor.createTiles`, `MapEditor.resize`, `EditorRenderer.recache` and `MapIO`'s picture of the tiles; the undo of
 copper walls (20 seconds at 500x500); long names of maps and what is kept of large ones.
