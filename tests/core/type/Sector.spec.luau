@@ -11,12 +11,14 @@ local keep = require("../../keep")
 local Core = require("../../../src/core/arc/Core")
 local Item = require("../../../src/core/type/Item")
 local ItemStack = require("../../../src/core/type/ItemStack")
+local Num = require("../../../src/core/java/Num")
 local Planet = require("../../../src/core/type/Planet")
 local PlanetGrid = require("../../../src/core/graphics/g3d/PlanetGrid")
 local Sector = require("../../../src/core/type/Sector")
 local SectorDifficulty = require("../../../src/core/type/SectorDifficulty")
 local Settings = require("../../../src/core/arc/Settings") :: any
 local Vars = require("../../../src/core/Vars")
+local Vec3 = require("../../../src/core/arc/math/geom/Vec3")
 
 -- A planet with a size-1 grid (32 sectors) and two items to count, with settings that hold nothing.
 local function world(): (any, any, any)
@@ -74,6 +76,20 @@ return keep({ Core }, {
 		assert.truthy(middle == sector.rect.result)
 		assert.equal({ middle.x, middle.y, middle.z }, { 0, 0, 0 })
 		assert.equal({ sector.rect:project(1, 0).x, sector.rect:project(1, 0).y }, { 1, -1 })
+	end,
+
+	["SectorRect.coordinates are what Java's vectors make of the rect"] = function()
+		local planet = world()
+		for id = 0, 11 do
+			local rect = planet.sectors:get(id).rect
+			for i = 0, 20 do
+				local sx, sy = Num.f32(i / 7 - 1), Num.f32(i * i / 90)
+				local nx, ny = Num.f32(Num.f32(sx - 0.5) * 2), Num.f32(Num.f32(sy - 0.5) * 2)
+				local want = Vec3.new():set(rect.center):add(rect.right, nx):add(rect.top, ny)
+				local x, y, z = rect:coordinates(sx, sy)
+				assert.equal({ x, y, z }, { want.x, want.y, want.z }, `sector {id} at {sx}, {sy}`)
+			end
+		end
 	end,
 
 	["near lists the tile's neighbours, both ways; isNear agrees"] = function()
@@ -181,7 +197,6 @@ return keep({ Core }, {
 		planet:updateBaseCoverage()
 		-- the base itself: (1 + 0.88) / 5; a neighbour: (1 + 0.9) / 5; a preset: its difficulty out of 10; the
 		-- rest sit at the 0.3 floor. Held as Java's float text, as the content dump writes these very threats.
-		local Num = require("../../../src/core/java/Num")
 		assert.equal(Num.floatToString(base.threat), "0.376")
 		assert.equal(Num.floatToString(base:near():get(0).threat), "0.38")
 		assert.equal(Num.floatToString(presetSector.threat), "0.5")

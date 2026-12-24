@@ -85,7 +85,7 @@ LogicDisplay.displayDrawType = 30
 
 LogicDisplay.scaleStep = f32(0.05)
 
-Events.on(EventType.ResetEvent, function(_e: any)
+Events.onStatic(EventType.ResetEvent, function(_e: any)
 	LogicDisplay.displays:clear()
 end)
 

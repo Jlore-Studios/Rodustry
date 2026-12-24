@@ -3,6 +3,7 @@
 -- The event bus (src/core/arc/Events.luau). Each test uses its own event class or trigger and removes its listeners,
 -- since the bus is global.
 
+local fs = require("@lune/fs")
 local assert = require("../../assert")
 local keep = require("../../keep")
 local JavaEnum = require("../../../src/core/java/JavaEnum")
@@ -132,5 +133,55 @@ return keep({}, {
 		end, "no")
 		Events.fireAs(key, nil)
 		assert.equal(heard, { "before", "after" })
+	end,
+
+	["collect leaves what a module listens for as it loads"] = function()
+		local key, heard = {}, {}
+		local function static()
+			table.insert(heard, "static")
+		end
+		local drop, putBack = Events.collect(function()
+			Events.on(key, function()
+				table.insert(heard, "collected")
+			end)
+			Events.onStatic(key, static)
+		end)
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "collected", "static" })
+		table.clear(heard)
+		drop()
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "static" })
+		table.clear(heard)
+		putBack()
+		Events.fireAs(key, nil)
+		assert.equal(heard, { "static", "collected" }, "it isn't there twice")
+		drop()
+		assert.truthy(Events.remove(key, static))
+	end,
+
+	-- With on() it would go with whatever was collecting as the module loaded, and never come back.
+	["a module that listens as it loads does so with onStatic"] = function()
+		local wrong: { string } = {}
+		local static = 0
+		local function scan(dir: string)
+			for _, entry in fs.readDir(dir) do
+				local path = `{dir}/{entry}`
+				if fs.isDir(path) then
+					scan(path)
+					continue
+				end
+				for call in string.gmatch(`\n{fs.readFile(path)}`, "\nEvents%.(%a+)%(") do
+					if call == "onStatic" then
+						static += 1
+					else
+						table.insert(wrong, `{path}: {call}`)
+					end
+				end
+			end
+		end
+		scan("src")
+		assert.none(wrong, "modules whose listeners can be collected")
+		assert.truthy(static >= 6, `only {static} found`)
 	end,
 })
