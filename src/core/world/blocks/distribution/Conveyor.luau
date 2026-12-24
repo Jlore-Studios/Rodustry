@@ -274,6 +274,7 @@ function ConveyorBuild.construct(self: any, block: any)
 	self.flowSlot = 0
 	self.flowAway = 0
 	self.flowSuits = nil
+	self.openers = false
 	self.followers = false
 	-- Who was last asked about or gave an item, and from which side (sideOf).
 	self.giver = nil

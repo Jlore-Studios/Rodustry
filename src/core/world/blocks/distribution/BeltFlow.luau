@@ -66,6 +66,10 @@ export type Flow = {
 	-- Who waits for it to change: up to three slots, 0 for none, and whether others do.
 	waits: { vector },
 	followed: { boolean },
+	-- Whether others wait until it has room again (`openers` of the building): 0, or from where they give, OPENS and what follows it.
+	opens: { number },
+	-- Whether its ItemModule goes on counting, since an unloader beside it goes by that.
+	counted: { boolean },
 
 	-- The slot of one that is in the middle of its step, whose heat isn't yet what this pass makes of it, or 0.
 	busy: number,
@@ -77,6 +81,9 @@ export type Flow = {
 
 -- Not here, or one of BeltRest's and 1.
 local OUT, MOVING, EMPTY, FREE, STILL = 0, 1, 2, 3, 4
+
+-- Who waits for room gives from behind, or from the side only, which needs more.
+local OPENS, OPENS_WIDE = 1, 2
 
 local CAPACITY = 3
 local KEPT = Idle.KEPT
@@ -231,6 +238,24 @@ local function rouseWaiting(flow: Flow, slot: number)
 	end
 end
 
+-- For how many ticks at least it takes nothing from those that wait for room.
+local function opensIn(flow: Flow, slot: number, minitem: number): number
+	local most = if flow.opens[slot] == OPENS then SPACE else SIDE_SPACE
+	return (most - ROUNDING - minitem) / flow.paces[slot].speed
+end
+
+-- After a step: tells those that wait for room if there is some.
+local function open(flow: Flow, slot: number, len: number, minitem: number)
+	local opens = flow.opens[slot]
+	if len < CAPACITY and (if opens == OPENS then minitem >= SPACE else minitem > SIDE_SPACE) then
+		flow.opens[slot] = 0
+		local build = flow.builds[slot]
+		local list = build.openers
+		build.openers = false
+		Idle.wakeList(list)
+	end
+end
+
 local function put(at: number, into: vector, value: number): vector
 	return if at == 0
 		then vector.create(value, into.x, into.y)
@@ -270,6 +295,9 @@ local function take(flow: Flow, slot: number, side: number, item: number, source
 	local ys = put(at, flow.ys[slot], y)
 	flow.ys[slot], flow.xs[slot], flow.ids[slot] = ys, put(at, flow.xs[slot], x), put(at, flow.ids[slot], item)
 	flow.lens[slot] = len
+	if flow.counted[slot] then
+		flow.builds[slot].items:addAt(item, 1)
+	end
 	-- Whether it has room, so that all of them go on.
 	if free and (len == 1 or ys.y - ys.x < GAP or (len == 3 and ys.z - ys.y < GAP)) then
 		rouse(flow, slot)
@@ -396,6 +424,9 @@ local function settle(flow: Flow, slot: number, len: number, still: boolean)
 		state, ticks = STILL, if waitsFor(flow, slot) then FOREVER else 0
 	else
 		ticks = free(flow, slot, len)
+		if ticks >= LEAST and len < CAPACITY and flow.opens[slot] > 0 then
+			ticks = math.min(ticks, opensIn(flow, slot, flow.mins[slot]))
+		end
 		if ticks >= LEAST then
 			state = FREE
 		end
@@ -442,11 +473,15 @@ end
 
 -- Has the building's fields be what they are here.
 local function show(flow: Flow, slot: number, build: any)
-	local module, ids, xs, ys = build.itemsField, build.idsField, build.xsField, build.ysField
+	local ids, xs, ys = build.idsField, build.xsField, build.ysField
 	setmetatable(build, build.flowClass)
-	setmetatable(module, ItemModule)
-	module.items, module.owner = module.itemsField, nil
-	module.totalField = count(flow, slot, module.itemsField, 1)
+	if not flow.counted[slot] then
+		local module = build.itemsField
+		setmetatable(module, ItemModule)
+		module.items, module.owner = module.itemsField, nil
+		module.totalField = count(flow, slot, module.itemsField, 1)
+		build.items = module
+	end
 	local all = Vars.content:items().items
 	local len, y, x, id = flow.lens[slot], flow.ys[slot], flow.xs[slot], flow.ids[slot]
 	ys[1], ys[2], ys[3] = y.x, y.y, y.z
@@ -473,7 +508,7 @@ local function show(flow: Flow, slot: number, build: any)
 			heat = f32(heat + (if left > step then step elseif left < -step then -step else left))
 		end
 	end
-	build.items, build.ids, build.xs, build.ys, build.len = module, ids, xs, ys, len
+	build.ids, build.xs, build.ys, build.len = ids, xs, ys, len
 	build.minitem, build.mid, build.clogHeat, build.sleepTime = flow.mins[slot], flow.mids[slot], heat, flow.slept[slot]
 	build.belt, build.held, build.tail = BeltRest.MOVING, flow.held[slot], false
 	if not rawget(build, "followers") then
@@ -483,7 +518,7 @@ end
 
 -- Has the fields of the building be here, and nowhere else.
 local function hide(flow: Flow, slot: number, build: any)
-	local module, ids, xs, ys, len = build.items, build.ids, build.xs, build.ys, build.len
+	local ids, xs, ys, len = build.ids, build.xs, build.ys, build.len
 	flow.lens[slot] = len
 	flow.ys[slot], flow.xs[slot] = vector.create(ys[1], ys[2], ys[3]), vector.create(xs[1], xs[2], xs[3])
 	flow.ids[slot] = vector.create(
@@ -497,11 +532,15 @@ local function hide(flow: Flow, slot: number, build: any)
 		then flow.since[slot] - (if flow.busy == slot then 1 else 0)
 		else -1
 	flow.held[slot], flow.followed[slot] = build.held, build.followers ~= false
-	count(flow, slot, module.items, -1)
-	module.itemsField, module.items, module.totalField, module.owner = module.items, nil, nil, build
-	setmetatable(module, Hidden)
-	build.itemsField, build.idsField, build.xsField, build.ysField = module, ids, xs, ys
-	build.items, build.ids, build.xs, build.ys, build.len = nil, nil, nil, nil, nil
+	if not flow.counted[slot] then
+		local module = build.items
+		count(flow, slot, module.items, -1)
+		module.itemsField, module.items, module.totalField, module.owner = module.items, nil, nil, build
+		setmetatable(module, Hidden)
+		build.itemsField, build.items = module, nil
+	end
+	build.idsField, build.xsField, build.ysField = ids, xs, ys
+	build.ids, build.xs, build.ys, build.len = nil, nil, nil, nil
 	build.minitem, build.mid, build.clogHeat, build.sleepTime = nil, nil, nil, nil
 	build.belt, build.held, build.tail = nil, nil, nil
 	if not build.followers then
@@ -531,6 +570,11 @@ leave = function(build: any)
 	rouseTail(flow, slot)
 	flow.followed[slot] = false
 	rouseWaiting(flow, slot)
+	if flow.opens[slot] > 0 then
+		local list = build.openers
+		flow.opens[slot], build.openers = 0, false
+		Idle.wakeList(list)
+	end
 end
 BeltFlow.leave = leave
 
@@ -590,6 +634,9 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 		flow.mins[slot], flow.mids[slot], flow.slept[slot] = 1, 0, slept
 		flow.heated[slot], flow.held[slot] = -1, false
 		rouseWaiting(flow, slot)
+		if flow.opens[slot] > 0 then
+			open(flow, slot, 0, 1)
+		end
 		settle(flow, slot, 0, false)
 		return true
 	elseif Idle.check ~= nil then
@@ -695,6 +742,9 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 				slides = xs ~= ZERO
 			end
 			if taken then
+				if flow.counted[slot] then
+					flow.builds[slot].items:remove(Vars.content:items().items[item + 1], flow.lens[slot] - i + 1)
+				end
 				len = math.min(i - 1, flow.lens[slot])
 				flow.lens[slot] = len
 				-- the one behind it is the first now
@@ -719,6 +769,9 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	end
 	if not still then
 		rouseWaiting(flow, slot)
+	end
+	if flow.opens[slot] > 0 then
+		open(flow, slot, len, minitem)
 	end
 	settle(flow, slot, len, still)
 	return true
@@ -770,6 +823,8 @@ local function newFlow(idle: Idle.Idle): Flow
 		trusts = {},
 		waits = {},
 		followed = {},
+		opens = {},
+		counted = {},
 		busy = 0,
 		bySpeed = {},
 		spare = {},
@@ -813,8 +868,9 @@ function BeltFlow.gone(build: any)
 	build.flow, build.flowSlot = false, 0
 end
 
--- Whether a conveyor is one that only carries. Kept until its neighbors change.
-local function suits(build: any): boolean
+-- Whether a conveyor is one that only carries, or does so beside an unloader. Kept until its neighbors change.
+local NO, YES, COUNTED = 0, 1, 2
+local function suits(build: any): number
 	local block = build.block
 	if
 		block.size ~= 1
@@ -822,15 +878,15 @@ local function suits(build: any): boolean
 		or f32(block.speed) ~= block.speed
 		or classes[getmetatable(build)] == nil
 	then
-		return false
+		return NO
 	end
 	for _, other in build.proximity do
 		if other.possibleBlocks ~= nil then
 			-- an unloader looks at the items of all that are beside it
-			return false
+			return COUNTED
 		end
 	end
-	return true
+	return YES
 end
 
 -- After an update of its own, in its turn: whether it comes here. `still` says that the update changed nothing but clogHeat.
@@ -843,8 +899,6 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 		or not Vars.headless
 		or Idle.check ~= nil
 		or not build.enabled
-		or build.items.watch
-		or build.items.watchKinds
 	then
 		return false
 	end
@@ -853,7 +907,7 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 		carries = suits(build)
 		build.flowSuits = carries
 	end
-	if not carries then
+	if carries == NO or (carries == YES and (build.items.watch or build.items.watchKinds)) then
 		return false
 	end
 	local flow: Flow = idle.flow
@@ -872,7 +926,8 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 		paceOf(flow, build.block.speed), build.rotation % 4, build.aligned
 	flow.clogs[slot] = if build.blendbits == 1 then CLOG_SPACE_TURN else SPACE
 	flow.nexts[slot] = if next == nil then -1 elseif next.flow == flow then next.flowSlot else 0
-	flow.tails[slot], flow.waits[slot] = 0, ZERO
+	flow.tails[slot], flow.waits[slot], flow.opens[slot] = 0, ZERO, 0
+	flow.counted[slot] = carries == COUNTED
 	hide(flow, slot, build)
 	idle.since[place], idle.boosts[place], idle.flows[place] = idle.pass, idle.pass, slot
 	idle.draws[place], idle.forever[place] = false, false
@@ -936,19 +991,39 @@ local function handleItem(self: any, source: any, item: any)
 	take(flow, slot, side, item.id, -1, side)
 end
 
--- For whoever rests while it is refused (Conveyor.watched).
-local function watched(build: any, _source: any, who: any): boolean
-	local state = build.flow.states[build.flowSlot]
-	if state == MOVING or state == FREE then
-		return false
+-- For whoever rests while it is refused: has it woken in the turn that leaves room for what it gives, or as this one leaves.
+local function watched(build: any, source: any, who: any): boolean
+	local flow: Flow, slot = build.flow, build.flowSlot
+	local opens = if build.giver == source and build.side == BEHIND then OPENS else OPENS_WIDE
+	local was = flow.opens[slot]
+	if was == 0 or opens < was then
+		flow.opens[slot] = opens
+		if flow.states[slot] == FREE and flow.lens[slot] < CAPACITY then
+			local idle, place = flow.idle, flow.places[slot]
+			local to = upTo(idle, place)
+			catch(flow, slot, to)
+			-- the clock as it was in the last turn that it had
+			local clock = if to == idle.pass then idle.clock else idle.clock - Time.delta
+			idle.untils[place] =
+				math.max(SOON, math.min(idle.untils[place], clock + opensIn(flow, slot, flow.mins[slot])))
+		end
 	end
-	Idle.follow(build, who)
+	local list = build.openers
+	if not list then
+		build.openers = { who }
+	elseif table.find(list, who) == nil then
+		table.insert(list, who)
+	end
 	return true
 end
 
 -- What a save has of its items comes first, and then where they are.
 local function writeBase(self: any, write: any)
 	local flow: Flow, slot, module = self.flow, self.flowSlot, self.itemsField
+	if flow.counted[slot] then
+		self.flowClass.writeBase(self, write)
+		return
+	end
 	setmetatable(module, ItemModule)
 	module.items, module.totalField = module.itemsField, count(flow, slot, module.itemsField, 1)
 	rawset(self, "items", module)
