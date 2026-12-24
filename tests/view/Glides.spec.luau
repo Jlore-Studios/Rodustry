@@ -222,6 +222,120 @@ return {
 		assert.equal({ glides.eye.x, glides.eye.y, glides.eye.height }, { 7, 8, 200 })
 	end,
 
+	["on a slow client the parts take turns: none is further from its place than it may be, or goes back, and half as many move"] = function()
+		local own = Glides.Ahead.new()
+		-- 40 that go from 2 to 158 pixels a second, one that is as fast as a bullet, one that is pointed at, and the player's.
+		local PIXEL, LONG = 1 / 3, 0.022
+		local things: { Thing } = {}
+		for n = 1, 43 do
+			things[n] = { x = n * 100, y = 5 }
+		end
+		local bullet, pointed, mine = things[41], things[42], things[43]
+		local function speed(n: number): number
+			return if n <= 40 then (4 * n - 2) * PIXEL elseif n == 41 then 600 * PIXEL else 80 * PIXEL
+		end
+		local glides = Glides.new(function(entity: any): any
+			return if entity == mine then own else nil
+		end)
+		local moved, asked, off, offs, most = 0, 0, 0, 0, 0
+		local game, last = 0, {}
+		for f = 1, 400 do
+			local now = f * LONG
+			-- The game has a frame in two or three of the screen's.
+			local new = f % 5 == 0 or f % 5 == 2
+			if new then
+				for n, thing in things do
+					thing.x += speed(n) * (now - game)
+				end
+				game = now
+				own:set(mine.x, mine.y, speed(43), 0, now, now)
+				glides:aim(now, now, 0, 0, 139, nil)
+				glides.pointX, glides.pointY = pointed.x, pointed.y + 10
+			end
+			glides:advance(now, LONG)
+			if f % 10 == 0 then
+				glides:adopt(drawn(things), now)
+				last = table.clone(glides.hereX)
+				assert.equal(glides.hereX, glides.x)
+				continue
+			end
+			glides:hold(LONG, PIXEL)
+			if f < 100 then
+				last = table.clone(glides.hereX)
+				continue
+			end
+			assert.equal(glides.slow, true)
+			for n = 1, #things do
+				local here = glides.hereX[n]
+				local away = (here - glides.x[n]) / PIXEL
+				assert.truthy(math.abs(away) <= Glides.MOST + 1e-9, `{n} is {away} pixels off`)
+				-- Nothing is beyond the place that the game has it at.
+				assert.truthy(n == 43 or here <= glides.toX[n] + 1e-9, tostring(n))
+				if n >= 41 then
+					assert.equal(away, 0)
+				else
+					assert.truthy(here >= last[n] - 1e-9, `{n} went back`)
+					asked += 1
+					moved += if here ~= last[n] then 1 else 0
+					off += away
+					offs += 1
+					most = math.max(most, math.abs(away))
+				end
+			end
+			last = table.clone(glides.hereX)
+		end
+		assert.truthy(moved / asked < 0.52, tostring(moved / asked))
+		-- They are as often ahead as behind.
+		assert.truthy(math.abs(off / offs) < 0.35, tostring(off / offs))
+		assert.truthy(most > 1, tostring(most))
+	end,
+
+	["what stands or stops is in its place within two frames of a slow client, but for a pixel"] = function()
+		local thing: Thing = { x = 0, y = 0 }
+		local glides = Glides.new()
+		glides:adopt(drawn({ thing }), 0)
+		local now = 0
+		for f = 1, 60 do
+			now = f * 0.03
+			thing.x += if f < 50 then 0.7 else 0
+			glides:aim(now, now, 0, 0, 139, nil)
+			glides:advance(now, 0.03)
+			glides:hold(0.03, 1 / 3)
+		end
+		assert.truthy(math.abs(glides.hereX[1] - thing.x) < 1 / 3 + 1e-9, tostring(glides.hereX[1] - thing.x))
+	end,
+
+	["a client that keeps up has all in its place, and one that is slow now and then doesn't change its ways all the time"] = function()
+		local thing: Thing = { x = 0, y = 0 }
+		local glides = Glides.new()
+		glides:adopt(drawn({ thing }), 0)
+		local now, changes, was = 0, 0, false
+		local function screen(seconds: number)
+			now += seconds
+			thing.x += 0.01
+			glides:aim(now, now, 0, 0, 139, nil)
+			glides:advance(now, seconds)
+			glides:hold(seconds, 1 / 3)
+			changes += if glides.slow ~= was then 1 else 0
+			was = glides.slow
+			if not was then
+				assert.equal(glides.hereX[1], glides.x[1])
+			end
+		end
+		-- 60, 144 and 240 pictures a second, and one that is missed every second.
+		for _, rate in { 60, 144, 240 } do
+			for f = 1, rate * 5 do
+				screen(if f % rate == 0 then 2 / rate else 1 / rate)
+			end
+		end
+		assert.equal(changes, 0)
+		-- It has 60 while they take turns, and 45 without.
+		for _ = 1, 60 * 60 do
+			screen(if glides.slow then 1 / 60 else 1 / 45)
+		end
+		assert.truthy(changes >= 3 and changes <= 12, tostring(changes))
+	end,
+
 	["a list whose entities are shown elsewhere has all of theirs there, and nothing else"] = function()
 		local list = DrawList.new()
 		list:begin()

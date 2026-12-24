@@ -264,6 +264,9 @@ local function aim(self: Stage)
 		now = at
 	end
 	local x, y = camera.position.x, camera.position.y
+	local input = Core.input
+	self.glides.pointX = x + (input:mouseX() / Core.graphics:getWidth() - 0.5) * camera.width
+	self.glides.pointY = y + (input:mouseY() / Core.graphics:getHeight() - 0.5) * camera.height
 	local moveX, moveY = x - self.eyeX, y - self.eyeY
 	self.eyeX, self.eyeY = x, y
 
@@ -317,7 +320,8 @@ function Stage.between(self: Stage, seconds: number, at: number)
 	local x, y, height = eye.x, eye.y, eye.height
 	if self.shown ~= at then
 		glides:advance(at, seconds)
-		view:glide(glides.x, glides.y)
+		glides:hold(seconds, glides.eye.height / Core.graphics:getHeight())
+		view:glide(glides.hereX, glides.hereY)
 	end
 	if self.bound then
 		glides:put(x, y, height, at)

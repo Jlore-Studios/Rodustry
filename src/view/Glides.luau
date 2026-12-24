@@ -19,7 +19,15 @@
 --   glides:advance(now, seconds)   a frame of the screen: from here on, x and y are the places, by the list's entities, and eye
 --                                  is the camera
 --
+--   glides:hold(seconds, pixel)    after advance, in a frame without a new picture: hereX and hereY are where the parts of each
+--                                  are to be, which on a slow client isn't quite where it is
+--
 -- With a game whose frame is done in the screen's own, as in a small world, all is shown just where the game has it.
+--
+-- To move a part costs Roblox about as much as us, in each frame anew. So on a client whose frames are longer than a screen's (SLOW),
+-- half of the entities go in one frame and the other half in the next, and what went less than a pixel waits until that adds up. One
+-- that goes is put as far ahead as it is behind when its next turn comes, half a step, so it is right on average. What is fast
+-- (MOST), what the player moves and what they point at go in each frame. A new picture has everything in its place.
 local Glides = {}
 Glides.__index = Glides
 
@@ -39,6 +47,17 @@ local SPARE = 0.008
 local SAME = 1e-6
 -- How soon a wrong guess is put right, in seconds: by then a third of it is left.
 local RIGHTS = 0.06
+-- A client whose frames are longer than this on average, in seconds, has its parts take turns, and one whose are shorter than FAST for
+-- STAYS seconds no longer does. If that is too much for it again within as long, it waits for twice as long the next time.
+local SLOW, FAST = 1 / 54, 1 / 58
+local STAYS, LONGEST = 2, 32
+-- Of how many frames the average is.
+local MEAN = 16
+-- How far off its place anything may be shown, in pixels, for as long as it is slow, and how far it is before it is moved.
+Glides.MOST = 2
+Glides.LEAST = 1
+-- How near to where the player points something isn't held, in world units.
+Glides.NEAR = 24
 -- What is further off than this, in world units, didn't go there: it was put there.
 Ahead.FAR = 48
 
@@ -128,6 +147,21 @@ export type Glides = typeof(setmetatable(
 		offY: number,
 		toOffX: number,
 		toOffY: number,
+		-- Where the parts of each are, and how far it goes in a frame.
+		hereX: { number },
+		hereY: { number },
+		wentX: { number },
+		wentY: { number },
+		-- Whether they take turns, whose it is, how long the frames are of late, for how long they were short, and how long they have
+		-- to be.
+		slow: boolean,
+		turn: number,
+		mean: number,
+		short: number,
+		stays: number,
+		-- Where the player points, in the world.
+		pointX: number,
+		pointY: number,
 		-- What the player moves: by entity, or nil. The caller sets it.
 		ahead: (entity: any) -> Ahead?,
 	},
@@ -158,6 +192,17 @@ function Glides.new(ahead: ((entity: any) -> Ahead?)?): Glides
 		offY = 0,
 		toOffX = 0,
 		toOffY = 0,
+		hereX = {},
+		hereY = {},
+		wentX = {},
+		wentY = {},
+		slow = false,
+		turn = 0,
+		mean = 1 / 60,
+		short = 0,
+		stays = STAYS,
+		pointX = math.huge,
+		pointY = math.huge,
 		ahead = ahead or none,
 	}, Glides)
 end
@@ -244,7 +289,9 @@ function Glides.advance(self: Glides, at: number, seconds: number)
 		eye.x, eye.y = x + self.offX, y + self.offY
 	end
 	local entities, xs, ys, toX, toY, ahead = self.entities, self.x, self.y, self.toX, self.toY, self.ahead
+	local wentX, wentY = self.wentX, self.wentY
 	for n = 1, self.count do
+		wentX[n], wentY[n] = xs[n], ys[n]
 		local own = ahead(entities[n])
 		if own ~= nil then
 			xs[n], ys[n] = own:where(at)
@@ -253,6 +300,68 @@ function Glides.advance(self: Glides, at: number, seconds: number)
 		else
 			local x, y = xs[n], ys[n]
 			xs[n], ys[n] = x + (toX[n] - x) * part, y + (toY[n] - y) * part
+		end
+	end
+end
+
+-- Whether this client is slow, by how long its frames are.
+local function learn(self: Glides, seconds: number)
+	self.mean += (math.min(seconds, 0.1) - self.mean) / MEAN
+	if not self.slow then
+		self.short += seconds
+		if self.mean > SLOW then
+			self.slow = true
+			self.stays = if self.short < self.stays then math.min(self.stays * 2, LONGEST) else STAYS
+			self.short = 0
+		end
+	elseif self.mean < FAST then
+		self.short += seconds
+		if self.short >= self.stays then
+			self.slow, self.short = false, 0
+		end
+	else
+		self.short = 0
+	end
+end
+
+-- Where the parts of everything are to be in this frame, which was so many seconds long, with so many world units to a pixel.
+function Glides.hold(self: Glides, seconds: number, pixel: number)
+	learn(self, seconds)
+	self.turn = 1 - self.turn
+	local count, xs, ys, hereX, hereY = self.count, self.x, self.y, self.hereX, self.hereY
+	if not self.slow then
+		table.move(xs, 1, count, 1, hereX)
+		table.move(ys, 1, count, 1, hereY)
+		return
+	end
+	local entities, ahead, wentX, wentY, toX, toY =
+		self.entities, self.ahead, self.wentX, self.wentY, self.toX, self.toY
+	local turn, least, most, near = self.turn, Glides.LEAST * pixel, Glides.MOST * pixel, Glides.NEAR
+	local pointX, pointY = self.pointX, self.pointY
+	for n = 1, count do
+		local x, y = xs[n], ys[n]
+		local offX, offY = x - hereX[n], y - hereY[n]
+		-- How far it went in this frame, and will in the next.
+		local stepX, stepY = x - wentX[n], y - wentY[n]
+		local off, step = math.max(math.abs(offX), math.abs(offY)), math.max(math.abs(stepX), math.abs(stepY))
+		if
+			-- Between two turns it would be further off than it may.
+			step / 2 > most
+			or (math.abs(x - pointX) < near and math.abs(y - pointY) < near)
+			or ahead(entities[n]) ~= nil
+		then
+			hereX[n], hereY[n] = x, y
+		elseif off > most or (n % 2 == turn and off >= least) then
+			-- Never beyond the place that the game has it at.
+			local leftX, leftY = toX[n] - x, toY[n] - y
+			local leadX, leadY = stepX / 2, stepY / 2
+			if leftX * leadX <= 0 or math.abs(leftX) < math.abs(leadX) then
+				leadX = if leftX * leadX <= 0 then 0 else leftX
+			end
+			if leftY * leadY <= 0 or math.abs(leftY) < math.abs(leadY) then
+				leadY = if leftY * leadY <= 0 then 0 else leftY
+			end
+			hereX[n], hereY[n] = x + leadX, y + leadY
 		end
 	end
 end
@@ -290,12 +399,15 @@ function Glides.adopt(self: Glides, list: any, at: number)
 	end
 	self.entities, self.count = table.move(entities, 1, count, 1, table.create(count)), count
 	self.x, self.y, self.toX, self.toY = xs, ys, toX, toY
+	self.hereX, self.hereY = table.clone(xs), table.clone(ys)
+	self.wentX, self.wentY = table.clone(xs), table.clone(ys)
 end
 
 -- The world is gone, or isn't shown.
 function Glides.clear(self: Glides)
 	self.entities, self.count = {}, 0
 	self.x, self.y, self.toX, self.toY = {}, {}, {}, {}
+	self.hereX, self.hereY, self.wentX, self.wentY = {}, {}, {}, {}
 	self.eye.height, self.follows = 0, nil
 end
 
