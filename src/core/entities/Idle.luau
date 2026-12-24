@@ -38,7 +38,7 @@ local f32 = Num.f32
 
 local Idle = {}
 
--- A building is asked whether it can rest once in so many updates: asking costs, too.
+-- A building is asked whether it can rest once in so many ticks: asking costs, too.
 local EVERY = 8
 -- The most ticks one rests, and the most passes, whose deltas and times are kept.
 local LONGEST, KEPT = 600, 2048
