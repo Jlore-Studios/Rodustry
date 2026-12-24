@@ -16,6 +16,8 @@
 -- - An int[] of a field's weights is a buffer of i32, 4 bytes a tile. innerCosts is a buffer of f32, a tile of the
 --   cluster each, in place of an IntFloatMap by tile: innerAstar never leaves its cluster. It takes no team or cost:
 --   loadCluster reads what the cluster's tiles cost before the first of its searches. Its heap is PathfindQueue's too.
+--   Its answers are kept (innerCost), by what those tiles cost: the clusters of several teams are often alike, and
+--   most of what is built or broken leaves a cluster's costs as they were.
 -- - clusterAstar numbers a node by its place, in a slot (NODE_SLOTS), and keeps what it knows of each in buffers of the
 --   pathfinder's: upstream's maps and queue of a request, costs, cameFrom and frontier. Its heap takes PathfindQueue's
 --   steps, so ties go the same way.
@@ -274,6 +276,9 @@ end
 local GRID_WIDTH = clusterSize + 2
 local GRID_FIRST = GRID_WIDTH * 2 + 1
 local GRID_SIZE = GRID_WIDTH * (clusterSize + 4)
+local CLUSTER_TILES = clusterSize * clusterSize
+-- How many clusters' answers are kept: some 2 KB each. One more, and all are let go.
+local MOST_KNOWN = 512
 
 -- One unit's request for a path.
 local PathRequest = {}
@@ -285,6 +290,8 @@ export type PathRequest = typeof(setmetatable(
 		destination: number,
 		team: number,
 		costId: number,
+		-- its place among all that its pathfinder was asked for
+		id: number,
 		-- resulting path of nodes
 		resultPath: IntSeq.IntSeq,
 		lastUpdateId: number,
@@ -303,8 +310,9 @@ export type PathRequest = typeof(setmetatable(
 	PathRequest
 ))
 
-function PathRequest.new(unit: any, team: number, costId: number, destination: number): PathRequest
+function PathRequest.new(unit: any, team: number, costId: number, destination: number, id: number): PathRequest
 	return setmetatable({
+		id = id,
 		unit = unit,
 		destination = destination,
 		team = team,
@@ -321,6 +329,11 @@ function PathRequest.new(unit: any, team: number, costId: number, destination: n
 		lastTile = 0,
 		lastTargetTile = nil,
 	}, PathRequest)
+end
+
+-- The order of a set of requests. Java's is by identity hash, so any, and Obj's would count what the games before did.
+function PathRequest.hashCode(self: PathRequest): number
+	return self.id
 end
 
 -- A flow field to one destination, over the clusters that some path to it crosses.
@@ -394,6 +407,8 @@ type Fields = {
 	queue: TaskQueue.TaskQueue,
 	-- individual requests based on unit
 	unitRequests: ObjectMap.ObjectMap,
+	-- how many there have been
+	requestCount: number,
 	threadPathRequests: Seq.Seq,
 	-- maps position in world in (x + y * width format) | path type | team (bitpacked to long with FieldIndex.get) to a
 	-- cache of flow fields
@@ -403,6 +418,11 @@ type Fields = {
 	-- innerAstar's, by tile of a grid (GRID_WIDTH): what entering it costs, and what the way to it has.
 	innerTiles: buffer,
 	innerCosts: buffer,
+	-- What innerAstar answered, by the costs of the cluster (all of innerTiles, as a string) and there by its search
+	-- (innerCost); how many clusters that has; and those of the cluster in innerTiles.
+	known: { [string]: { [number]: number } },
+	knownCount: number,
+	answers: { [number]: number },
 	-- Its frontier, a heap: the tiles, and their weights.
 	innerQueue: buffer,
 	innerWeights: buffer,
@@ -911,11 +931,15 @@ function ControlPathfinder.new(): ControlPathfinder
 			usedEdges = IntSet.new(),
 			queue = TaskQueue.new(),
 			unitRequests = ObjectMap.new(),
+			requestCount = 0,
 			threadPathRequests = Seq.new(false),
 			fields = LongMap.new(),
 			fieldList = Seq.new(false),
 			innerTiles = buffer.create(GRID_SIZE * 4),
 			innerCosts = buffer.create(GRID_SIZE * 4),
+			known = {},
+			knownCount = 0,
+			answers = {},
 			innerQueue = buffer.create(256 * 4),
 			innerWeights = buffer.create(256 * 4),
 			nodeCosts = buffer.create(slots * 4),
@@ -1217,6 +1241,52 @@ function ControlPathfinder.loadCluster(
 			)
 		end
 	end
+
+	local key = buffer.tostring(grid)
+	local answers = self.known[key]
+	if answers == nil then
+		if self.knownCount >= MOST_KNOWN then
+			table.clear(self.known)
+			self.knownCount = 0
+		end
+		answers = {}
+		self.known[key] = answers
+		self.knownCount += 1
+	end
+	self.answers = answers
+end
+
+-- innerAstar's answer, which is kept: it comes of nothing but the costs of the cluster that loadCluster read, and where in
+-- the cluster these are.
+function ControlPathfinder.innerCost(
+	self: ControlPathfinder,
+	minX: number,
+	minY: number,
+	startPos: number,
+	goalPos: number,
+	goalX1: number,
+	goalY1: number,
+	goalX2: number,
+	goalY2: number
+): number
+	local wwidth = Pathfinder.wwidth
+	local startX, startY = imod(startPos, wwidth) - minX, idiv(startPos, wwidth) - minY
+	if startX < -1 or startY < -1 or startX > clusterSize or startY > clusterSize then
+		return -1
+	end
+	-- the start is in the cluster or beside it, and the rest are tiles of it
+	local key = (startX + 1) + (startY + 1) * GRID_WIDTH
+	key = key * CLUSTER_TILES + goalPos % wwidth - minX + (goalPos // wwidth - minY) * clusterSize
+	key = key * CLUSTER_TILES + goalX1 - minX + (goalY1 - minY) * clusterSize
+	key = key * CLUSTER_TILES + goalX2 - minX + (goalY2 - minY) * clusterSize
+
+	local answers = self.answers
+	local answer = answers[key]
+	if answer == nil then
+		answer = self:innerAstar(minX, minY, startPos, goalPos, goalX1, goalY1, goalX2, goalY2)
+		answers[key] = answer
+	end
+	return answer
 end
 
 function ControlPathfinder.updateInnerEdges(
@@ -1285,7 +1355,7 @@ function ControlPathfinder.updateInnerEdges(
 						continue
 					end
 
-					local connectionCost = self:innerAstar(
+					local connectionCost = self:innerCost(
 						minX,
 						minY,
 						x + y * wwidth,
@@ -1509,7 +1579,7 @@ local function findClosestNode(
 			local otherAverage = (otherFrom + otherTo) // 2
 			local otherX, otherY = moveX * otherAverage + ox, moveY * otherAverage + oy
 
-			local connectionCost = self:innerAstar(
+			local connectionCost = self:innerCost(
 				minX,
 				minY,
 				tileX + tileY * wwidth,
@@ -2393,7 +2463,8 @@ function ControlPathfinder.getPathPosition(
 		end
 
 		-- queue new request.
-		local f = PathRequest.new(unit, team, costId, destPos)
+		self.requestCount += 1
+		local f = PathRequest.new(unit, team, costId, destPos, self.requestCount)
 		self.unitRequests:put(unit, f)
 		f.oldCache = previousField
 		f.lastRecomputeTime = PathClock.ticks

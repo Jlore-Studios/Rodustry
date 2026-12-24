@@ -8,15 +8,16 @@
 -- argument is the side or the attractor.
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
-local Vec2 = require("../arc/math/geom/Vec2")
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local InverseKinematics = {}
 
-local mat1 = { Vec2.new(), Vec2.new() }
-local mat2 = { Vec2.new(), Vec2.new() }
-local temp, temp2, at1 = Vec2.new(), Vec2.new(), Vec2.new()
+-- Java's works on vectors: at1, the attractor, mat2, the two axes, and mat1, their transpose. Every leg asks this in each update, so here they
+-- are numbers, rounded where Java's methods round.
 
 -- inputs:
 -- lengthA: first line segment length
@@ -31,23 +32,48 @@ local temp, temp2, at1 = Vec2.new(), Vec2.new(), Vec2.new()
 -- lengthA and lengthB
 -- Returns whether IK succeeded (this can fail if target is too far, for example).
 function InverseKinematics.solve(lengthA: number, lengthB: number, target: any, side: any, result: any): boolean
-	local attractor = side
+	local x, y = target.x, target.y
+	local atX, atY
 	if type(side) == "boolean" then
-		attractor = at1:set(target)
-			:rotate(if side then 1 else -1)
-			:setLength(f32(lengthA + lengthB))
-			:add(f32(target.x / 2), f32(target.y / 2))
+		-- at1.set(target).rotate(side ? 1 : -1).setLength(lengthA + lengthB).add(target.x / 2, target.y / 2)
+		local radians = f32((if side then 1 else -1) * Mathf.degreesToRadians)
+		local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+		atX, atY = f32(f32(x * cos) - f32(y * sin)), f32(f32(x * sin) + f32(y * cos))
+		local long = f32(lengthA + lengthB)
+		local len2, old = f32(long * long), f32(f32(atX * atX) + f32(atY * atY))
+		if old ~= 0 and old ~= len2 then
+			local scale = f32(math.sqrt(f32(len2 / old)))
+			atX, atY = f32(atX * scale), f32(atY * scale)
+		end
+		atX, atY = f32(atX + f32(x / 2)), f32(atY + f32(y / 2))
+	else
+		atX, atY = side.x, side.y
 	end
-	local axis = mat2[1]:set(target):nor()
-	mat2[2]:set(attractor):sub(temp2:set(axis):scl(attractor:dot(axis))):nor()
-	mat1[1]:set(mat2[1].x, mat2[2].x)
-	mat1[2]:set(mat2[1].y, mat2[2].y)
-	result:set(mat2[1]:dot(target), mat2[2]:dot(target))
-	local len = result:len()
+
+	-- mat2[0].set(target).nor()
+	local axisX, axisY = x, y
+	local long = f32(math.sqrt(f32(f32(x * x) + f32(y * y))))
+	if long ~= 0 then
+		axisX, axisY = f32(x / long), f32(y / long)
+	end
+	-- mat2[1].set(attractor).sub(temp2.set(mat2[0]).scl(attractor.dot(mat2[0]))).nor()
+	local dot = f32(f32(atX * axisX) + f32(atY * axisY))
+	local upX, upY = f32(atX - f32(axisX * dot)), f32(atY - f32(axisY * dot))
+	long = f32(math.sqrt(f32(f32(upX * upX) + f32(upY * upY))))
+	if long ~= 0 then
+		upX, upY = f32(upX / long), f32(upY / long)
+	end
+
+	-- result.set(mat2[0].dot(target), mat2[1].dot(target))
+	local alongX = f32(f32(axisX * x) + f32(axisY * y))
+	local alongY = f32(f32(upX * x) + f32(upY * y))
+	local len = f32(math.sqrt(f32(f32(alongX * alongX) + f32(alongY * alongY))))
 	local ratio = f32(f32(f32(lengthA * lengthA) - f32(lengthB * lengthB)) / len)
 	local dist = Num.max(0, Num.min(lengthA, f32(f32(len + ratio) / 2)))
-	local src = temp:set(dist, Mathf.sqrt(f32(f32(lengthA * lengthA) - f32(dist * dist))))
-	result:set(mat1[1]:dot(src), mat1[2]:dot(src))
+	local high = Mathf.sqrt(f32(f32(lengthA * lengthA) - f32(dist * dist)))
+	-- result.set(mat1[0].dot(src), mat1[1].dot(src))
+	result.x = f32(f32(axisX * dist) + f32(upX * high))
+	result.y = f32(f32(axisY * dist) + f32(upY * high))
 
 	return dist > 0 and dist < lengthA
 end

@@ -21,7 +21,7 @@ local Throwable = require("../../java/Throwable")
 local Threads = {}
 
 local resting: (() -> ())? = nil
-local besides: ((() -> ()) -> ())? = nil
+local besides: ((() -> (), number?) -> ())? = nil
 
 local ThreadLocal = {}
 ThreadLocal.__index = ThreadLocal
@@ -106,17 +106,18 @@ end
 
 -- Not upstream's: a task that Java gives another thread, and whose result the game takes whenever it comes. A host can run
 -- it beside its frames, a bit in each, where it rests. Without such a host it is Core.executor's, which runs it here.
-function Threads.beside(run: () -> ())
+-- share: how many seconds of a frame it may take, for work that the player waits for. The host's own measure without it.
+function Threads.beside(run: () -> (), share: number?)
 	if besides ~= nil then
-		besides(run)
+		besides(run, share)
 		return
 	end
 	Core = Core or (require :: any)("../Core")
 	Core.executor:submit(run)
 end
 
--- What beside(run) does: a host's to say, or nil. Not upstream's.
-function Threads.setBeside(run: ((() -> ()) -> ())?)
+-- What beside(run, share) does: a host's to say, or nil. Not upstream's.
+function Threads.setBeside(run: ((() -> (), number?) -> ())?)
 	besides = run
 end
 

@@ -114,6 +114,9 @@ function Bloom.setThreshold(self: Bloom, threshold: number)
 	self.threshold = threshold
 end
 
+-- Upstream gives its shaders their values anew, which a window that was away may have lost. A host's need none.
+function Bloom.resume(_self: Bloom) end
+
 function Bloom.dispose(_self: Bloom) end
 
 return Bloom

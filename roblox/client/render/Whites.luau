@@ -23,6 +23,9 @@ export type Whites = typeof(setmetatable(
 	{} :: {
 		sources: Sources.Sources,
 		kept: { [string]: Kept },
+		-- The same by name, and there by a number of its coordinates, where one takes the place of another: what flashes asks in
+		-- each frame, and making its key takes longer than all else.
+		found: { [string]: { [number]: Kept } },
 		-- Those that are still to be made, from the first on, and whether something makes them now.
 		waiting: { Kept },
 		busy: boolean,
@@ -35,6 +38,7 @@ function Whites.new(sources: Sources.Sources): Whites
 	return setmetatable({
 		sources = sources,
 		kept = {},
+		found = {},
 		waiting = {},
 		busy = false,
 		pixels = 0,
@@ -62,6 +66,15 @@ local function work(self: Whites)
 end
 
 function Whites.get(self: Whites, name: string, u: number, v: number, u2: number, v2: number): any?
+	local named, number = self.found[name], u * 65536 + v * 256 + u2 * 16 + v2
+	if named == nil then
+		named = {}
+		self.found[name] = named
+	end
+	local last = named[number]
+	if last ~= nil and last.u == u and last.v == v and last.u2 == u2 and last.v2 == v2 then
+		return last.image
+	end
 	local key = `{name}\0{u}\0{v}\0{u2}\0{v2}`
 	local kept = self.kept[key]
 	if kept == nil then
@@ -73,11 +86,13 @@ function Whites.get(self: Whites, name: string, u: number, v: number, u2: number
 			task.spawn(work, self)
 		end
 	end
+	named[number] = kept
 	return kept.image
 end
 
 -- What couldn't be had is asked for again: there are more images now.
 function Whites.retry(self: Whites)
+	table.clear(self.found)
 	for key, kept in self.kept do
 		if kept.image == nil and table.find(self.waiting, kept) == nil then
 			self.kept[key] = nil

@@ -279,10 +279,20 @@ function service.CreateEditableImage(self: any, options: any): any
 	end
 	return image
 end
--- One of upload's, a page or a picture, read.
+-- When the frame began that is timed (timed).
+local began = 0
+-- One of upload's, a page or a picture, read. Decoding it is Roblox's own work, but takes as long as ten frames here: so it is done
+-- once (Sources reads a page again whenever another was read in between), and the frame's clock stands meanwhile.
+local decoded: { [number]: any } = {}
 function service.CreateEditableImageAsync(self: any, content: any): any
-	local png = images[tonumber(string.match(content.Uri, "%d+$")) :: number].png
-	local pixmap = PixmapIO.readPNG(buffer.fromstring(png))
+	local number = tonumber(string.match(content.Uri, "%d+$")) :: number
+	local pixmap = decoded[number]
+	if pixmap == nil then
+		local since = os.clock()
+		pixmap = PixmapIO.readPNG(buffer.fromstring(images[number].png))
+		decoded[number] = pixmap
+		began += os.clock() - since
+	end
 	local size = roblox.Vector2.new(pixmap.width, pixmap.height)
 	local image = self:CreateEditableImage({ Size = size })
 	image:WritePixelsBuffer(roblox.Vector2.zero, size, pixmap.pixels)
@@ -404,7 +414,6 @@ local answers: { [number]: any } = {}
 -- A frame that waits (Breaks) is several of Roblox's.
 type Time = { took: number, ended: string }
 local times: { Time } = {}
-local began = 0
 local function timed()
 	local took = math.round((os.clock() - began) * 1000)
 	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}

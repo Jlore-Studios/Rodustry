@@ -8,6 +8,7 @@ local json = require("../../../tools/json")
 local modegames = require("../../modegames")
 local Blocks = require("../../../src/core/content/Blocks") :: any
 local Build = require("../../../src/core/world/Build") :: any
+local BuildPlan = require("../../../src/core/entities/units/BuildPlan") :: any
 local HexConfig = require("../../../src/core/modes/HexConfig")
 local HexGrid = require("../../../src/core/modes/HexGrid")
 local HexPvp = require("../../../src/core/modes/HexPvp")
@@ -407,6 +408,74 @@ return modegames.games({
 		end
 		frames(logic, 1)
 		assert.equal(Vars.world:build(x + 5, y).team, b)
+	end,
+
+	["what was being built in a lost hex is gone, and nobody can finish it there"] = function(logic)
+		local mode, players = started(logic, { "a", "b", "c" })
+		local a, b = players[1].team, players[2].team
+		local free = held(mode, mode:neutral())[1]
+		destroy(mode, free, b)
+		frames(logic, 1)
+		local x, y = mode.grid:middle(free)
+		-- One in five of what turns derelict falls by itself soon after, by chance.
+		local spots = { { x + 5, y }, { x - 5, y }, { x, y + 5 }, { x, y - 5 } }
+		for _, at in spots do
+			local unit = UnitTypes.poly:spawn(b, at[1] * 8, at[2] * 8)
+			unit.controller.updateUnit = function() end
+			unit.updateBuilding = true
+			unit.plans:addLast(BuildPlan.new(at[1], at[2], 0, Blocks.ripple))
+		end
+		b:core().items:set(Items.titanium, 1000)
+		b:core().items:set(Items.graphite, 1000)
+		local function there(): { string }
+			local out = {}
+			for i, at in spots do
+				local build = Vars.world:build(at[1], at[2])
+				out[i] = if build == nil
+					then "nothing"
+					else `{build.block.name} of {if build.team == b then "b" else build.team.name}`
+			end
+			return out
+		end
+		frames(logic, 30)
+		assert.equal(there(), { "build3 of b", "build3 of b", "build3 of b", "build3 of b" })
+		destroy(mode, free, a)
+		frames(logic, 1200)
+		assert.equal(mode:owner(free), a)
+		assert.equal(there(), { "nothing", "nothing", "nothing", "nothing" })
+	end,
+
+	["nobody makes a building of their own out of what stands derelict in another's hex"] = function(logic)
+		local mode, players = started(logic, { "a", "b", "c" })
+		local a, b = players[1].team, players[2].team
+		local x, y = mode.grid:middle(held(mode, a)[1])
+		Vars.world:tile(x + 5, y):setBlock(Blocks.hail, Team.derelict)
+		local unit = UnitTypes.poly:spawn(b, (x + 5) * 8, y * 8)
+		unit.controller.updateUnit = function() end
+		unit.updateBuilding = true
+		unit.plans:addLast(BuildPlan.new(x + 5, y))
+		frames(logic, 5)
+		unit.plans:clear()
+		assert.equal(Vars.world:build(x + 5, y).current, Blocks.hail, "it is being taken down")
+		unit.plans:addLast(BuildPlan.new(x + 5, y, 0, Blocks.hail))
+		frames(logic, 300)
+		assert.equal(unit.plans.size, 0)
+		assert.truthy(Vars.world:build(x + 5, y) == nil, "it stands in the hex of another")
+	end,
+
+	["a unit that came as its player was out falls too"] = function(logic)
+		local mode, players = started(logic, { "a", "b", "c", "d" })
+		local a, b = players[1].team, players[2].team
+		frames(logic, 2)
+		-- As a factory lets them out, after the teams have counted their units.
+		local x, y = mode.grid:middle(held(mode, a)[1])
+		local left = { UnitTypes.dagger:spawn(a, (x + 5) * 8, y * 8), UnitTypes.dagger:spawn(b, (x - 5) * 8, y * 8) }
+		mode:leave(players[1])
+		destroy(mode, held(mode, b)[1], players[3].team)
+		mode:update()
+		assert.equal({ mode:playing(a), mode:playing(b) }, { false, false })
+		frames(logic, 60 * 6)
+		assert.equal({ left[1]:isAdded(), left[2]:isAdded() }, { false, false })
 	end,
 
 	["of two players, the one left wins"] = function(logic)

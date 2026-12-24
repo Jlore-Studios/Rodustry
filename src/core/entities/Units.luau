@@ -48,6 +48,9 @@ export type BuildingPriorityf = (build: any) -> number
 local INT_MAX = 2147483647
 local FLOAT_MAX = 3.4028234663852886e38
 
+-- The components of what has none.
+local NOTHING: { [string]: boolean } = table.freeze({}) :: any
+
 local hitrect = Rect.new()
 local result: any = nil
 local cdist, cpriority = 0, 0
@@ -215,17 +218,20 @@ function Units.invalidateTarget(target: any?, a: any, b: number, c: number?, d: 
 	if target == nil then
 		return true
 	end
-	local is = EntityProcess.is
-	local building, unit = is(target, "BuildingComp"), is(target, "UnitComp")
+	-- EntityProcess.is, with one look at the target's components
+	local is: { [string]: boolean } = if type(target) == "table" and type(target.components) == "table"
+		then target.components
+		else NOTHING
 	if range ~= FLOAT_MAX then
-		local extra = if building or is(target, "HitboxComp") then f32(Sized.hitSize(target) / 2) else 0
+		local extra = if is.BuildingComp or is.HitboxComp then f32(Sized.hitSize(target) / 2) else 0
 		if not target:within(x, y, f32(range + extra)) then
 			return true
 		end
 	end
-	return (is(target, "TeamComp") and target.team == team)
-		or (is(target, "HealthComp") and not target:isValid())
-		or (unit and not target:targetable(team))
+	return (is.TeamComp and target.team == team)
+		or (is.HealthComp and not target:isValid())
+		or (is.UnitComp and not target:targetable(team))
+		or false
 end
 
 -- Returns whether there are any entities on this tile, or in this square or rectangle. With a check, only the units it

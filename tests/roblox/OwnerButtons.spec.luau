@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- What the owner of a campaign on a server has outside of the planets' map: hints, and two buttons. With the server and the whole
+-- What the owner of a campaign on a server has outside of the planets' map: hints, and a few buttons. With the server and the whole
 -- client (docs/API.md, "The campaign"): the one on a landing pad that has the other sectors send its item here, and the
 -- one that goes on after a sector is lost.
 local assert = require("../assert")
@@ -31,6 +31,14 @@ return keep({ Core, Vars, FileSystem }, {
 				enter(name, moved)
 			end
 			enter("joined")
+			-- Its map has that later: until then nobody can call a wave.
+			Vars.state.rules.waveSending = true
+			(require("../../src/core/gen/Call") :: any).setRules(Vars.state.rules)
+			during("waves", 5)
+			assert.equal(Vars.state.wave, 1)
+			link:send({ type = "skipWave" })
+			during("skipped", 5)
+			assert.equal(Vars.state.wave, 2)
 			for _, name in { "copper", "lead" } do
 				core().items:set(content:item(name), 4000)
 			end
@@ -68,9 +76,28 @@ return keep({ Core, Vars, FileSystem }, {
 		owning.client(all, function(shown, during)
 			local content = Vars.content
 			local ground, frozen = content:sector("groundZero").sector, content:sector("frozenForest").sector
-			for _, name in { "captured", "launched", "back", "pad" } do
-				during(name)
+			-- The planets' map opens on the sector that was played last.
+			local function last(): any
+				return content:planet("serpulo"):getLastSector()
 			end
+			-- Upstream's host needn't wait for the next wave.
+			local skip = Vars.ui.hudGroup:find("skip")
+			shown.frame(2)
+			assert.equal(skip:isDisabled(), true)
+			during("waves")
+			shown.frame(2)
+			assert.equal({ Vars.state.wave, skip:isDisabled() }, { 1, false })
+			skip:fireClick()
+			assert.equal(owning.sent(shown, "skipWave"), { { type = "skipWave" } })
+			assert.equal(Vars.state.wave, 1)
+			during("skipped")
+			assert.equal(Vars.state.wave, 2)
+			during("captured")
+			during("launched")
+			assert.equal(rawequal(last(), frozen), true)
+			during("back")
+			assert.equal(rawequal(last(), ground), true)
+			during("pad")
 			table.clear(shown.player.sent)
 
 			local pad = Vars.world:build(x, y)
@@ -89,6 +116,25 @@ return keep({ Core, Vars, FileSystem }, {
 			into:act(0)
 			assert.equal(button:isDisabled(), true)
 
+			-- Upstream's host gives the sector up from the paused game too.
+			local paused = Vars.ui.paused
+			paused:rebuild()
+			local abandon: any = nil
+			for _, one in paused.cont:getChildren() do
+				if one.getText ~= nil and one:getText() == Core.bundle:get("abandon") then
+					abandon = one
+				end
+			end
+			paused.cont:act(0)
+			assert.equal(abandon:isDisabled(), false)
+			abandon:fireClick()
+			shown.frame(10)
+			shown.click("OK")
+			assert.equal(
+				owning.sent(shown, "abandonSector"),
+				{ { type = "abandonSector", sector = { planet = "serpulo", id = ground.id } } }
+			)
+
 			-- Upstream shows it a moment after.
 			local ui = Vars.ui
 			assert.equal(ui.restart:isShown(), false)
@@ -99,6 +145,7 @@ return keep({ Core, Vars, FileSystem }, {
 			owning.press(ui.restart, "continue")
 			shown.frame(40)
 			assert.equal({ ui.restart:isShown(), ui.planet:isShown() }, { false, true })
+			assert.equal(owning.sent(shown, "lookAtMap"), { { type = "lookAtMap" } })
 			ui.planet:selectSector(frozen)
 			shown.frame(5)
 			ui.planet:playSelected()

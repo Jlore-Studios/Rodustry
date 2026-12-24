@@ -26,6 +26,7 @@ local OwnerCampaign = require(rodustry:WaitForChild("view"):WaitForChild("OwnerC
 local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
+local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local Groups = require(rodustry:WaitForChild("core"):WaitForChild("gen"):WaitForChild("Groups")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
@@ -58,6 +59,8 @@ export type Stage = typeof(setmetatable(
 		-- What the server of the client that was heard last gives units, buildings and players to look like.
 		heard: any,
 		appearances: any,
+		-- The name styles that the place has (src/net/NameStyles), which are here before the first game is.
+		nameStyles: any,
 		-- Whether the world wasn't drawn in this frame: what is drawn already moved. Drawing it is half of a frame, so it has
 		-- every other one, and the interface the others (Turns).
 		rests: boolean,
@@ -90,6 +93,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		scale = 4,
 		heard = nil :: any,
 		appearances = nil :: any,
+		nameStyles = nil :: any,
 		rests = false,
 		ticks = 0,
 		x = 0,
@@ -178,6 +182,10 @@ local function draw(self: Stage, renderer: any)
 	last.renderer, last.world = renderer, Vars.world.tiles
 	last.x, last.y, last.width, last.height = x, y, camera.width, camera.height
 	self.x, self.y, self.width = x, y, camera.width
+	if self.list.board == nil then
+		-- Not the one from before a menu, which has missed what happened.
+		self.list.board = Board.new()
+	end
 	-- What changes as it is drawn changes by what went by since it was.
 	local ticks = Time.delta
 	Time.delta, camera.margin = self.ticks, last.margin
@@ -209,7 +217,7 @@ function Stage.game(self: Stage)
 	-- A game makes its client anew when it starts.
 	if self.heard ~= Vars.netClient then
 		self.heard = Vars.netClient
-		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient) else nil
+		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient, self.nameStyles) else nil
 		if Vars.netClient ~= nil then
 			OwnerCampaign.listen(Vars.netClient)
 		end
@@ -222,6 +230,7 @@ function Stage.game(self: Stage)
 	-- With pixelate, something else than draw has the camera.
 	if renderer.pixelate or Vars.state:isMenu() then
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
+		list.board = nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)

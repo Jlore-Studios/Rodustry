@@ -14,12 +14,14 @@
 --     Boolf one is intersectBoolf, as QuadTree's is.
 --   - Every loop runs on the group's own indexField, as Java's does, so removing an entity mid-loop moves it back and a
 --     loop inside another on the same group moves the outer one.
+--   - A tree is filled when it is asked, with what updatePhysics would have filled it with (LateTree.luau).
 --   - Groups.build passes over the buildings that rest (Idle.luau), whose update would change nothing.
 local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
 local Idle = require("./Idle")
 local IntMap = require("../arc/struct/IntMap")
 local IntSet = require("../arc/struct/IntSet")
+local LateTree = require("./LateTree")
 local Num = require("../java/Num")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Rect = require("../arc/math/geom/Rect")
@@ -41,6 +43,7 @@ type Fields = {
 	indexer: EntityIndexer.EntityIndexer?,
 	map: IntMap.IntMap?,
 	treeField: QuadTree.QuadTree?,
+	late: LateTree.LateTree,
 	clearing: boolean,
 	indexField: number,
 	viewport: Rect.Rect,
@@ -83,6 +86,7 @@ function EntityGroup.new(spatial: boolean, mapping: boolean, indexer: EntityInde
 			indexer = indexer,
 			map = if mapping then IntMap.new() else nil,
 			treeField = if spatial then QuadTree.new(Rect.new(0, 0, 0, 0)) else nil,
+			late = LateTree.new(),
 			clearing = false,
 			indexField = 0,
 			viewport = Rect.new(),
@@ -127,8 +131,14 @@ function EntityGroup.updatePhysics(self: EntityGroup)
 	collisions():updatePhysics(self)
 end
 
+-- Asked for one that is awake: whether it has its update now, and for how many ticks from now on it has none, if that is known. The
+-- other arguments are whether its rest has just ended by its own clock, and what it is due besides this pass, in ticks. The last result
+-- is asked after the update whether it is longer than that.
+type After = (item: any, pause: number) -> number
+type Filter = (item: any, roused: boolean?, owed: number?) -> (boolean, number?, After?)
+
 -- update() of a group in which some rest: the same loop, but for those.
-local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, boolean?) -> boolean)?)
+local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	local state = vars().state
 	if state ~= nil and Idle.cheating(idle, state.teams:getActive(), state.rules) then
 		Idle.wakeAll()
@@ -136,6 +146,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 	Idle.begin(idle)
 	local array, untils, clock, pass = self.array, idle.untils, idle.clock, idle.pass
 	local check, draws = Idle.check, idle.draws
+	-- only a filter has anyone wait
+	local holds, froms = if filter ~= nil then idle.holds else nil, idle.froms
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
 	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
@@ -144,8 +156,14 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 	while true do
 		local place, size = self.indexField + 1, array.size
 		if check == nil then
-			while place <= size and untils[place] > clock and not draws[place] do
-				place += 1
+			if holds == nil then
+				while place <= size and untils[place] > clock and not draws[place] do
+					place += 1
+				end
+			else
+				while place <= size and ((untils[place] > clock and not draws[place]) or holds[place] > clock) do
+					place += 1
+				end
 			end
 		end
 		if place > size then
@@ -156,7 +174,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 			Time.delta = delta
 		end
 		local item = array.items[place]
-		local till, roused = untils[place], false
+		local till, roused, pause, after = untils[place], false, nil :: number?, nil :: After?
 		if till > 0 then
 			idle.at = place - 1
 			if check == nil and till > clock and not Idle.drawn(draws[place] :: number) then
@@ -179,24 +197,38 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 		end
 		idle.at = place
 		if filter ~= nil then
-			if not filter(item, roused) then
+			local from = froms[place]
+			local has
+			has, pause, after = filter(item, roused, if from < 0 then 0 else clock - delta - from)
+			if not has then
+				if from < 0 then
+					froms[place] = clock - delta
+				end
+				if pause ~= nil then
+					idle.holds[place] = clock + pause
+				end
 				self.indexField += 1
 				continue
 			end
 			-- One that has fewer updates with more time in each is asked as often: if its turn was in any pass since its last one.
 			-- By this pass alone, one that is updated in every other might never be.
 			passes = math.round(Time.delta / delta)
+			froms[place] = -1
 		end
 		item:update()
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
-		if mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
+		if Idle.on and mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
 			if self.indexField == place - 1 then
 				Idle.ask(idle, item, place)
 			else
 				-- One before it left, and it has another turn.
 				untils[place] = 0
 			end
+		end
+		-- One that has come to rest has nobody to wait for.
+		if pause ~= nil and (untils[place] or 1) <= 0 and array.items[place] == item then
+			froms[place], idle.holds[place] = clock, clock + if after ~= nil then after(item, pause) else pause
 		end
 		self.indexField += 1
 	end
@@ -206,15 +238,18 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 	idle.at = nil
 end
 
--- update() and update(filter).
-function EntityGroup.update(self: EntityGroup, filter: ((any, boolean?) -> boolean)?)
+-- update() and update(filter). In Groups.build a filter may say as well for how many ticks more it will say no: then one that is awake
+-- isn't asked for until that is over, or until Idle.release.
+function EntityGroup.update(self: EntityGroup, filter: Filter?)
 	local idle = self.idle
 	if idle ~= nil then
-		if Idle.on then
+		if not Idle.on then
+			Idle.wakeAll()
+		end
+		if Idle.on or filter ~= nil then
 			updateAwake(self, idle, filter)
 			return
 		end
-		Idle.wakeAll()
 	end
 	local array = self.array
 	self.indexField = 0
@@ -388,7 +423,20 @@ function EntityGroup.tree(self: EntityGroup): QuadTree.QuadTree
 	if tree == nil then
 		error("This group does not support quadtrees! Enable quadtrees when creating it.", 2)
 	end
+	if self.late.waits then
+		LateTree.fill(self.late, tree)
+	end
 	return tree
+end
+
+-- tree().fill(rawSeq()), by the next that asks for the tree.
+function EntityGroup.fillTree(self: EntityGroup)
+	local tree = self.treeField
+	if tree == nil then
+		self:tree()
+	else
+		LateTree.note(self.late, tree, self.array)
+	end
 end
 
 function EntityGroup.rawSeq(self: EntityGroup): Seq.Seq
@@ -399,6 +447,7 @@ end
 function EntityGroup.resize(self: EntityGroup, x: number, y: number, w: number, h: number)
 	if self.treeField ~= nil then
 		self.treeField = QuadTree.new(Rect.new(x, y, w, h))
+		self.late = LateTree.new()
 	end
 end
 
@@ -429,7 +478,8 @@ function EntityGroup.add(self: EntityGroup, type_: any)
 	self.array:add(type_)
 	local idle = self.idle
 	if idle ~= nil then
-		idle.untils[self.array.size], idle.since[self.array.size] = 0, 0
+		idle.untils[self.array.size], idle.since[self.array.size], idle.holds[self.array.size] = 0, 0, 0
+		idle.froms[self.array.size] = -1
 	end
 
 	if self.map ~= nil then
@@ -456,6 +506,8 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 			last:wakeLinked()
 		end
 		idle.forever[array.size] = nil :: any
+		idle.holds[place], idle.froms[place] = idle.holds[array.size], idle.froms[array.size]
+		idle.holds[array.size], idle.froms[array.size] = nil :: any, nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =
 			nil, nil, nil, nil
 	end

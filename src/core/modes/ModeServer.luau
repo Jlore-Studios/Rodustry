@@ -65,6 +65,9 @@ function ModeServer.new(mode: any): ModeServer
 	end
 	if filter ~= nil then
 		server.admins:addActionFilter(filter)
+		server.admins.planWaits = function(player: any, tile: any, plan: any): boolean
+			return guard:waits(player:uuid(), tile, plan)
+		end
 	end
 	return self
 end
@@ -83,6 +86,7 @@ function ModeServer.stop(self: ModeServer)
 	self.server.assigner = self.assigner
 	if self.filter ~= nil then
 		self.server.admins.actionFilters:remove(self.filter)
+		self.server.admins.planWaits = nil
 	end
 	self.mode:stop()
 end
