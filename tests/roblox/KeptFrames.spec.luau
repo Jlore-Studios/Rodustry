@@ -325,8 +325,8 @@ local tests = {
 		assert.equal(backend.calls.create, 6)
 		-- Twice around, one, two or three further each time.
 		local turn = 0
-		for step = 1, 50 do
-			turn += step % 3 + 1
+		for again = 1, 50 do
+			turn += again % 3 + 1
 			check(scene(turn), turn, 3)
 			assert.equal(backend.calls, { look = 6 }, "nothing is made, moved or hidden")
 			check(scene(turn), turn, 3)

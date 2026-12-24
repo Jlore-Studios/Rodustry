@@ -58,11 +58,46 @@ from 11.8 to 9.5 ms. **The frames didn't follow**: 56.5 and 56.7 a second, 95 in
 
 ## What isn't our script's (`lane/spikes-02-trial`, a trial that isn't merged)
 
-So the slowest frames have 10 ms of script at most and take 29. `roblox/client/render/Trials` flies the camera by itself and takes one thing away in each lap: the
-painting of the floor, the sprites, the writing of images, the interface, the whole game. It says what the 2 in 100 longest frames had. What Studio says goes here.
+So the slowest frames have 10 ms of script at most and take 29. `roblox/client/render/Trials` flies the camera by itself and takes one thing away in each lap. Studio's
+answer (the same place, square and size, 2026-12-24, a wave of 43 to 107 units in it):
 
-The first to look at is the floor. A chunk is 960x960 pixels, painted 500 sprites at a time in a coroutine that waits by `task.wait` (`FloorBaker`), so neither the
-script's time nor `spikes.luau`'s pieces have it.
+| | frames a second | 95 in 100 within | 99 within | the longest |
+|---|---|---|---|---|
+| the game doesn't run | 59.9 | 18.2 | 19.6 | 23.9 |
+| the camera stands | 56.8 | 21.2 | 23.7 | 28.3 |
+| it flies | 53.5 | 24.5 | 31.7 | 58.5 |
+| the floor painted anew | 52.6 | 25.2 | 29.5 | 38.2 |
+| no floor | 53.6 | 24.3 | 28.7 | 36.3 |
+| no sprites | 58.5 | 21.0 | 23.8 | 27.6 |
+| lights and shadows not written | 53.3 | 24.6 | 28.3 | 31.7 |
+| no interface | 55.7 | 22.6 | 26.2 | 29.8 |
+
+**It isn't the floor. It is what stands on it.** The 2 in 100 longest frames made 80 parts and moved 883, where the others made 6 and moved 119. The very longest made 351
+and moved 2,296.
+
+## Slice 2: fewer parts are made and moved in one frame (`lane/spikes-03-rows`)
+
+`tools/frame/spikes.luau` counts them now, for each frame and by what of the picture, and `sh tools/frame/spikes.sh lap` flies the trial's square. What the fullest frames
+were, and what was done:
+
+1. **A chunk of 30x30 tiles was shown whole** as its corner came into view, some 420 parts, and hidden whole. Now its sprites stand in the world by themselves
+   (`Standing`): what is in the picture is there at once, the rest comes 30 a frame, the nearest first, and stays as the camera leaves. A building that comes or goes moves
+   nothing else of its chunk.
+2. **All of the picture went up by some levels at once**, 10 to 20 times a lap, up to 560 parts: there was more on top of each other in one place than in the last, so
+   what covers everything went up, and all on it. The world's levels are steady now (`Levels.new`'s third parameter): more room, down again only after ten seconds, and by
+   what asks for them, so that one more cover doesn't shift the ones after it. And a sprite keeps the level it had in its place if that is at most 8 too high.
+3. **A fluid's next image had parts of its own.** All tanks and conduits in view change theirs in one frame, 13 times a second: 60 parts were shown or made, and 60 hidden.
+   This made more new parts than the camera did. Now the same parts show the next image (`SpriteFrame`'s follow, `Backend.setLook`).
+4. 96 parts for images wait ready, made at most 8 a frame (`PartBackend.ready`).
+
+NUMBERS
+
+Tried, and left out:
+
+- **A sprite finds the part that it had by its place**, where a pool's order shifts as a block leaves the view: some 50 parts of a full frame. By Studio's 2.3 µs for each that
+  is 0.1 ms, and finding them isn't free.
+
+Not a cause: 90 new parts of `block-select` in the first lap are the outline of the core that the pointer of the scene happens to be over.
 
 ## Looked at, and left
 

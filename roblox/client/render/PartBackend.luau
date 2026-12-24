@@ -47,7 +47,7 @@ local MISSING = Color3.new(1, 0, 1)
 -- How many sprites that are done with may wait to be others.
 local SPARES = 1024
 -- How many are made in a frame for those that are ready, less those that it made for what it shows.
-local MAKES = 8
+local MAKES = 20
 
 type PartSprite = {
 	look: Backend.Look,
@@ -491,6 +491,7 @@ local function blank(self: PartBackend): PartSprite
 	local part, decal = newPart(self, "Part"), Instance.new("Decal")
 	part.Transparency = 1
 	decal.Face = Enum.NormalId.Top
+	decal.Texture = ""
 	decal.Parent = part
 	return {
 		look = BLANK,
