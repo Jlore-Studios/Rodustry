@@ -988,10 +988,9 @@ return tests({
 		local pathfinder: any
 		walk(worlds[1], function(path)
 			pathfinder = path
-			path.heapSlots, path.heapWeights = buffer.create(4), buffer.create(4)
+			path.heap = buffer.create(8)
 		end)
-		assert.truthy(buffer.len(pathfinder.heapSlots) >= 16, "it grew")
-		assert.equal(buffer.len(pathfinder.heapWeights), buffer.len(pathfinder.heapSlots))
+		assert.truthy(buffer.len(pathfinder.heap) >= 32, "it grew")
 	end,
 
 	["units a pass sends the same way share a search, until a cluster is calculated"] = function()
