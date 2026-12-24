@@ -1,0 +1,46 @@
+{
+  "about": "A fight that is saved and loaded in the middle, bullets, status effects and targets with it.",
+  "seed": 1015,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "fire": true, "unitCapVariable": true, "unitCap": 24},
+  "blocks": [
+    {"block": "core-foundation", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "surge-wall-large", "x": 24, "y": 28, "rotation": 2},
+    {"block": "router", "x": 12, "y": 33, "rotation": 0},
+    {"block": "phase-wall", "x": 6, "y": 29, "rotation": 3},
+    {"block": "router", "x": 23, "y": 17, "rotation": 1},
+    {"block": "container", "x": 21, "y": 10, "rotation": 0, "health": 68},
+    {"block": "fuse", "x": 20, "y": 40, "rotation": 2, "ammo": {"titanium": 11}},
+    {"block": "phase-wall", "x": 37, "y": 3, "rotation": 1, "health": 36, "team": "crux"},
+    {"block": "surge-wall-large", "x": 34, "y": 28, "rotation": 3, "team": "crux"},
+    {"block": "copper-wall", "x": 41, "y": 5, "rotation": 3, "health": 48, "team": "crux"},
+    {"block": "mender", "x": 46, "y": 33, "rotation": 3, "health": 46, "team": "crux"},
+    {"block": "spectre", "x": 51, "y": 30, "rotation": 0, "ammo": {"thorium": 6}, "team": "crux"},
+    {"block": "breach", "x": 47, "y": 17, "rotation": 0, "ammo": {"carbide": 12}, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}, {"team": "crux", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}],
+  "units": [
+    {"type": "gamma", "x": 22.9, "y": 25.8, "rotation": 312, "shield": 72, "ai": "BuilderAI"},
+    {"type": "avert", "x": 46.9, "y": 14.4, "rotation": 96, "team": "crux", "moveTo": [28.7, 26.4]},
+    {"type": "dagger", "x": 19.1, "y": 10.5, "rotation": 13, "ai": "GroundAI"},
+    {"type": "eclipse", "x": 42.6, "y": 21.9, "rotation": 324, "team": "crux", "ai": "FlyingAI"},
+    {"type": "flare", "x": 24.4, "y": 8.3, "rotation": 304, "status": {"blasted": 104}, "moveTo": [15.5, 17.6]},
+    {"type": "emanate", "x": 44.9, "y": 16.2, "rotation": 290, "team": "crux", "ai": "RepairAI"}
+  ],
+  "actions": [
+    {"tick": 88, "do": "reload"}
+  ],
+  "step": 3,
+  "ticks": 300,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "puddles", "plans"],
+  "probe": {
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "emanate": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "avert": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "eclipse": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "gamma": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

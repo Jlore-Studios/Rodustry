@@ -85,10 +85,42 @@ the rules and it fails; try that after a change there.
 | | before | after |
 |---|---|---|
 | A server's tick in `factory` | 1 | 0.73 (0.72, 0.74, and 0.79, 0.66 with the other side made first), against main with #406 |
-| The same in `serpulo` | 1 | 0.93 (0.93, 0.93) |
+| The same in `serpulo` | 1 | 0.95 (0.95, 0.95, 0.93) |
 | A client's frame | 31.1 ms, the middle one 26.5 | 25.8 ms, the middle one 21.3 |
+
+## Drawing belts
+
+A window of 1920x1080 on `factory` shows 860 conveyors with 1,650 items. The world is drawn in every other frame, and had some 3,500 sprites then. Each cost
+5 to 7 us on its way from `Draw.rect` over the draw list, its sorting, `SpriteFrame` and `Levels` to `PartBackend`.
+
+- **A belt is told once** (`src/view/Board.luau`, `roblox/client/render/BoardParts.luau`). It never moves, it only turns through four pictures, and all belts of a
+  kind turn together. `Draw.stand` puts it on the draw list's board. The client has a part for each belt and picture, with all parts of a picture in one array and
+  their places in another. The next picture is then two calls of `BulkMoveTo`, whatever the number of belts. As many parts as before: each picture had a pool of them.
+  - A belt that is clogged, turned off or boosted is in a group of its own kind (`kind`). One that has another color or a look, or is out of step, is drawn as a sprite.
+  - All that stands is on one level, so it may not overlap. What is drawn later is over it.
+  - The board is there only while `Stage` draws the world itself: not with `pixelate`, in a menu or in other lists.
+- **An item's layer and sprite go in one call** (`Draw.rectAt`, `DrawList.drawAt`), its place is summed in vectors, and an upright sprite has a short way
+  through `SpriteFrame.draw`.
+- `DrawList.flush` sorts one array of numbers. It made a table for each layer, and kept it for ever: each place of an item is a layer of its own.
+- Parts that go away do so in one `BulkMoveTo` (`hideAll`), not by a property each.
+
+| | before | after |
+|---|---|---|
+| A client's frame, 1920x1080 | 1 | 0.90 (0.87 to 0.94 in 8 pairs) |
+| The same, 911x416 | 1 | 0.97 (0.93, 0.97, 0.98) |
+| `Part.CFrame` set one by one, a frame | 366 | 23 |
+| Parts moved in bulk, a frame | 1,279 | 1,617 |
+
+Pairs are made with `tools/frame/pair.sh` of the lane `fights`. Some end at once, since the ports it takes can be in use: run those again. Pictures of four moments are the same to the byte.
+
+`BoardParts.spec.luau` shows the same random scenes with a board and without one and compares the parts. `BeltDraw.spec.luau` holds `ConveyorBuild.draw` to Java's
+formula, float by float.
+
+What is left are the items: each has to be moved, and costs some 4 us. An item can't be put on a level by itself, since which of two that touch is in front goes by where
+they are.
 
 ## What is left to do
 
 - The other kinds: ducts, routers and plastanium conveyors have all their updates.
-- Drawing: `Stage.game` and `Screen.frame` are some 8 ms of a frame here.
+- The liquids' animation has 50 pictures, and `SpriteFrame` makes a part for each sprite and picture: 100 liquid sources come to 5,000 parts. A board
+  could have one part for each instead, if changing a part's picture turns out to be cheap in Studio.

@@ -1,0 +1,293 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Shows what stands in its place and only turns from picture to picture (src/view/Board.luau). Each member of a group has a part for
+-- each picture, made when that is first shown. All parts of a picture are in one array, and beside it is where they go. So a
+-- group that turns to its next picture is two calls, however many are in it: the old picture's parts go away, the new one's come.
+local Backend = require("./Backend")
+
+local BoardParts = {}
+BoardParts.__index = BoardParts
+
+-- A part, and what it was told.
+type Piece = {
+	sprite: Backend.Sprite,
+	look: Backend.Look,
+	width: number,
+	height: number,
+	flipX: boolean,
+	flipY: boolean,
+	-- Whether it is among those that come in this turn.
+	comes: boolean,
+}
+
+-- A picture of a group: by member's place, its piece, its part and where that goes.
+type Picture = { pieces: { Piece }, parts: { any }, frames: { any } }
+
+type Shown = {
+	-- How many of the group's ops it knows, the level it is on, and which picture it shows, from 0.
+	total: number,
+	level: number,
+	frame: number,
+	pictures: { [number]: Picture },
+	-- As many times where parts wait as the group has members.
+	away: { any },
+	seen: number,
+}
+
+-- What a region looks like on the screen: the backend's look, its middle, its size, its turn and whether it is mirrored.
+export type Resolve = (
+	region: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number
+) -> (Backend.Look, number, number, number, number, number, boolean, boolean)
+
+export type BoardParts = typeof(setmetatable(
+	{} :: {
+		-- PartBackend's, which has frameOf and send besides what Backend names.
+		backend: any,
+		resolve: Resolve,
+		shown: { [any]: Shown },
+		-- The groups shown, in the order they came.
+		order: { any },
+		-- Pieces that nobody has, by their looks: those of late, and older ones, which go when they turn old again.
+		spare: { [Backend.Look]: { Piece } },
+		old: { [Backend.Look]: { Piece } },
+		turn: number,
+		-- What goes away before anything comes, in this turn.
+		gone: { any },
+		goneTo: { any },
+		come: { Piece },
+		comeParts: { any },
+		comeTo: { any },
+	},
+	BoardParts
+))
+
+-- So many frames a piece is kept that nobody has, or up to twice as many.
+local KEEP = 600
+
+function BoardParts.new(backend: any, resolve: Resolve): BoardParts
+	return setmetatable({
+		backend = backend,
+		resolve = resolve,
+		shown = {},
+		order = {},
+		spare = {},
+		old = {},
+		turn = 0,
+		gone = {},
+		goneTo = {},
+		come = {},
+		comeParts = {},
+		comeTo = {},
+	}, BoardParts)
+end
+
+local function take(self: BoardParts, look: Backend.Look): Piece
+	for _, pieces in { self.spare[look] or {}, self.old[look] or {} } do
+		local piece = table.remove(pieces)
+		if piece ~= nil then
+			return piece
+		end
+	end
+	local sprite = self.backend:create(look)
+	self.backend:setColor(sprite, 1, 1, 1, 1)
+	return { sprite = sprite, look = look, width = -1, height = -1, flipX = false, flipY = false, comes = false }
+end
+
+-- Nobody has it any more. It goes away if it was on the screen.
+local function release(self: BoardParts, piece: Piece, visible: boolean)
+	if piece.comes then
+		-- It came and leaves in the same turn.
+		local n = table.find(self.come, piece) :: number
+		table.remove(self.come, n)
+		table.remove(self.comeParts, n)
+		table.remove(self.comeTo, n)
+		piece.comes = false
+	elseif visible then
+		table.insert(self.gone, piece.sprite.part)
+		table.insert(self.goneTo, self.backend.AWAY)
+	end
+	local pieces = self.spare[piece.look]
+	if pieces == nil then
+		pieces = {}
+		self.spare[piece.look] = pieces
+	end
+	table.insert(pieces, piece)
+end
+
+-- Adds a member at the end of a picture.
+local function add(self: BoardParts, picture: Picture, region: any, level: number, member: any): Piece
+	local look, x, y, width, height, rotation, flipX, flipY =
+		self.resolve(region, member.x, member.y, member.width, member.height, member.rotation)
+	local backend, piece = self.backend, take(self, look)
+	local sprite = piece.sprite
+	if piece.width ~= width or piece.height ~= height then
+		piece.width, piece.height = width, height
+		backend:setSize(sprite, width, height)
+	end
+	if piece.flipX ~= flipX or piece.flipY ~= flipY then
+		piece.flipX, piece.flipY = flipX, flipY
+		backend:setFlip(sprite, flipX, flipY)
+	end
+	table.insert(picture.pieces, piece)
+	table.insert(picture.parts, sprite.part)
+	table.insert(picture.frames, backend:frameOf(sprite, x, y, level, rotation))
+	return piece
+end
+
+-- A picture of a group with all its members, made if it isn't there.
+local function pictureOf(self: BoardParts, shown: Shown, group: any, n: number): Picture
+	local picture = shown.pictures[n]
+	if picture == nil then
+		picture = { pieces = {}, parts = {}, frames = {} }
+		shown.pictures[n] = picture
+		for _, member in group.members do
+			add(self, picture, group.regions[n], shown.level, member)
+		end
+	end
+	return picture
+end
+
+local function forget(self: BoardParts, shown: Shown)
+	for n, picture in shown.pictures do
+		for _, piece in picture.pieces do
+			release(self, piece, n == shown.frame + 1)
+		end
+	end
+	table.clear(shown.pictures)
+	table.clear(shown.away)
+	shown.frame = -1
+end
+
+-- What changed in a group since the last frame.
+local function follow(self: BoardParts, shown: Shown, group: any)
+	local away, AWAY = shown.away, self.backend.AWAY
+	for _, op in group.ops do
+		if type(op) == "number" then
+			for n, picture in shown.pictures do
+				release(self, picture.pieces[op], n == shown.frame + 1)
+				for _, list: any in { picture.pieces, picture.parts, picture.frames } :: { any } do
+					list[op] = list[#list]
+					list[#list] = nil
+				end
+			end
+			away[#away] = nil
+		else
+			-- By number: in which order they take from the spare ones makes no difference to what is seen.
+			for n = 1, #group.regions do
+				local picture = shown.pictures[n]
+				if picture ~= nil then
+					local piece = add(self, picture, group.regions[n], shown.level, op)
+					if n == shown.frame + 1 then
+						piece.comes = true
+						table.insert(self.come, piece)
+						table.insert(self.comeParts, piece.sprite.part)
+						table.insert(self.comeTo, picture.frames[#picture.frames])
+					end
+				end
+			end
+			table.insert(away, AWAY)
+		end
+	end
+end
+
+-- Sends what goes away, and after it what comes in the place of it.
+local function flush(self: BoardParts)
+	local gone, come = self.gone, self.come
+	if #gone > 0 then
+		self.backend:send(gone, self.goneTo)
+		table.clear(gone)
+		table.clear(self.goneTo)
+	end
+	if #come > 0 then
+		self.backend:send(self.comeParts, self.comeTo)
+		for _, piece in come do
+			piece.comes = false
+		end
+		table.clear(come)
+		table.clear(self.comeParts)
+		table.clear(self.comeTo)
+	end
+end
+
+-- Shows a board's step on a level.
+function BoardParts.see(self: BoardParts, step: any, level: number)
+	local backend = self.backend
+	for _, group in step.groups do
+		local shown = self.shown[group]
+		if shown == nil then
+			shown = { total = -1, level = level, frame = -1, pictures = {}, away = {}, seen = 0 }
+			self.shown[group] = shown
+			table.insert(self.order, group)
+		end
+		shown.seen = self.turn
+		if shown.total ~= group.total or shown.level ~= level then
+			if shown.level == level and shown.total == group.total - #group.ops then
+				follow(self, shown, group)
+			else
+				forget(self, shown)
+				shown.level = level
+				for _ = 1, #group.members do
+					table.insert(shown.away, backend.AWAY)
+				end
+			end
+			shown.total = group.total
+		end
+		flush(self)
+		if shown.frame ~= group.frame and #group.members > 0 then
+			local before = shown.pictures[shown.frame + 1]
+			local picture = pictureOf(self, shown, group, group.frame + 1)
+			if before ~= nil then
+				backend:send(before.parts, shown.away)
+			end
+			backend:send(picture.parts, picture.frames)
+			shown.frame = group.frame
+		end
+	end
+end
+
+-- The frame has been told: what no step had goes.
+function BoardParts.finish(self: BoardParts)
+	local order = self.order
+	for n = #order, 1, -1 do
+		local shown = self.shown[order[n]]
+		if shown.seen ~= self.turn then
+			forget(self, shown)
+			self.shown[order[n]] = nil
+			table.remove(order, n)
+		end
+	end
+	flush(self)
+	self.turn += 1
+	if self.turn % KEEP == 0 then
+		for _, pieces in self.old do
+			for _, piece in pieces do
+				self.backend:destroy(piece.sprite)
+			end
+		end
+		self.old, self.spare = self.spare, {}
+	end
+end
+
+function BoardParts.destroy(self: BoardParts)
+	for _, group in self.order do
+		forget(self, self.shown[group])
+	end
+	table.clear(self.shown)
+	table.clear(self.order)
+	flush(self)
+	for _, all in { self.spare, self.old } do
+		for _, pieces in all do
+			for _, piece in pieces do
+				self.backend:destroy(piece.sprite)
+			end
+		end
+		table.clear(all)
+	end
+end
+
+return BoardParts

@@ -53,7 +53,8 @@ end
 
 function EntityComp.isLocal(entity: any): boolean
 	local player = vars().player
-	return entity == player or (isUnit(entity) and entity.controller == player)
+	-- what it is last: nearly no unit is the player's
+	return entity == player or (entity.controller == player and isUnit(entity))
 end
 
 function EntityComp.isRemote(entity: any): boolean

@@ -77,8 +77,7 @@ function KeybindDialog.construct(self: any)
 
 	self.cont:row()
 	self.cont:add(pane):grow()
-
-	rebuildBinds(self)
+	-- Its rows come with each showing. Upstream makes them here too, which nobody sees.
 end
 
 function KeybindDialog.new(): KeybindDialog

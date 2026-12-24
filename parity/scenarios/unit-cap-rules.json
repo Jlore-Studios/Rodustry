@@ -1,0 +1,54 @@
+{
+  "about": "Factories where the unit cap is 0 and cores add nothing to it, so that they build no unit; teams build units at speeds of their own, and a core is always kept full.",
+  "seed": 279,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "unitCap": 0, "unitCapVariable": false, "unitBuildSpeedMultiplier": 12, "disableUnitCap": false, "unitWhitelist": true, "allowEnvironmentDeconstruct": true, "deconstructRefundMultiplier": 0, "teams": {"sharded": {"extraCoreBuildRadius": 100, "fillItems": true, "unitBuildSpeedMultiplier": 4}, "crux": {"unitBuildSpeedMultiplier": 4}}},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "air-factory", "x": 25, "y": 14, "rotation": 2, "items": {"silicon": 90, "lead": 90}, "power": 1, "config": {"unit": "flare"}, "team": "crux"},
+    {"block": "power-source", "x": 27, "y": 14, "team": "crux"},
+    {"block": "ground-factory", "x": 20, "y": 13, "rotation": 3, "items": {"silicon": 90, "lead": 90, "coal": 90}, "power": 1, "config": {"unit": "dagger"}, "team": "crux"},
+    {"block": "power-source", "x": 22, "y": 13, "team": "crux"},
+    {"block": "ground-factory", "x": 44, "y": 13, "rotation": 3, "items": {"silicon": 90, "lead": 90, "coal": 90}, "power": 1, "config": {"unit": "nova"}, "team": "crux"},
+    {"block": "power-source", "x": 46, "y": 13, "team": "crux"},
+    {"block": "air-factory", "x": 17, "y": 19, "rotation": 3, "items": {"silicon": 90, "lead": 90}, "power": 1, "config": {"unit": "mono"}},
+    {"block": "power-source", "x": 19, "y": 19, "team": "sharded"},
+    {"block": "naval-factory", "x": 20, "y": 28, "rotation": 2, "items": {"silicon": 90, "metaglass": 90, "titanium": 90}, "power": 1, "config": {"unit": "retusa"}},
+    {"block": "power-source", "x": 22, "y": 28, "team": "sharded"},
+    {"block": "ground-factory", "x": 24, "y": 17, "rotation": 1, "items": {"silicon": 90, "lead": 90, "coal": 90}, "power": 1, "config": {"unit": "dagger"}, "team": "crux"},
+    {"block": "additive-reconstructor", "x": 40, "y": 5, "rotation": 3, "items": {"silicon": 80, "graphite": 80}, "power": 1},
+    {"block": "power-source", "x": 40, "y": 7},
+    {"block": "additive-reconstructor", "x": 39, "y": 35, "rotation": 2, "items": {"silicon": 80, "graphite": 80}, "power": 1},
+    {"block": "power-source", "x": 39, "y": 37},
+    {"block": "additive-reconstructor", "x": 43, "y": 4, "rotation": 0, "items": {"silicon": 80, "graphite": 80}, "power": 1},
+    {"block": "power-source", "x": 43, "y": 6}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "flare", "x": 40, "y": 9, "command": "move", "moveTo": [40, 5]},
+    {"type": "flare", "x": 39, "y": 4, "command": "move", "moveTo": [43, 4]},
+    {"type": "nova", "x": 32, "y": 11},
+    {"type": "dagger", "x": 32, "y": 18, "team": "crux"},
+    {"type": "flare", "x": 17, "y": 30, "team": "crux"},
+    {"type": "dagger", "x": 45, "y": 39, "team": "crux"},
+    {"type": "dagger", "x": 23, "y": 38}
+  ],
+  "actions": [
+    {"tick": 302, "do": "killUnit", "unit": 5},
+    {"tick": 389, "do": "killUnit", "unit": 5},
+    {"tick": 449, "do": "killUnit", "unit": 4}
+  ],
+  "ticks": 600,
+  "sample": 20,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "nova": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "ground-factory": ["progress", "payload"],
+    "air-factory": ["progress", "payload"],
+    "naval-factory": ["progress", "payload"],
+    "additive-reconstructor": ["progress", "payload"]
+  }
+}

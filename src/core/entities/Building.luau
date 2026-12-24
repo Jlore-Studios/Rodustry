@@ -76,13 +76,23 @@ Building.lastDisabler = BuildingComp.fields.lastDisabler
 Building.lastAccessed = BuildingComp.fields.lastAccessed
 Building.hitTime = HealthComp.fields.hitTime
 Building.dead = HealthComp.fields.dead
+-- And what one that never updates doesn't change either, as a wall: a base has as many of those as of all others.
+Building.added = EntityComp.fields.added
+Building.index__build = -1
+Building.cdump = BuildingComp.fields.cdump
+Building.rotation = BuildingComp.fields.rotation
+Building.enabled = BuildingComp.fields.enabled
+Building.efficiency = BuildingComp.fields.efficiency
+Building.optionalEfficiency = BuildingComp.fields.optionalEfficiency
+Building.potentialEfficiency = BuildingComp.fields.potentialEfficiency
+Building.shouldConsumePower = BuildingComp.fields.shouldConsumePower
+Building.timeScale = BuildingComp.fields.timeScale
+Building.timeScaleDuration = BuildingComp.fields.timeScaleDuration
 
 -- Sets this instance's fields to their initializers. A block's building class calls its superclass's construct first,
 -- then sets its own. block is the block it is made for, Java's outer instance; create sets the field.
-function Building.construct(self: any, _block: any?)
-	self.added = EntityComp.fields.added
+function Building.construct(self: any, block: any?)
 	self.id = EntityGroup.nextId()
-	self.index__build = -1
 	self.x = PosComp.fields.x
 	self.y = PosComp.fields.y
 	self.team = TeamComp.fields.team
@@ -90,6 +100,16 @@ function Building.construct(self: any, _block: any?)
 	self.maxHealth = HealthComp.fields.maxHealth
 	self.tile = BuildingComp.fields.tile
 	self.block = BuildingComp.fields.block
+	self.initialized = BuildingComp.fields.initialized
+	self.indexerBuildIndex = BuildingComp.fields.indexerBuildIndex
+	self.indexerBuildTypeIndex = BuildingComp.fields.indexerBuildTypeIndex
+	self.proximity = Seq.new(true, 6)
+	if block ~= nil and not block.update then
+		-- With sixteen fields or fewer it takes half the room. Its timers come with the first that is asked (TimerComp.timer).
+		return
+	end
+	self.added = EntityComp.fields.added
+	self.index__build = -1
 	self.cdump = BuildingComp.fields.cdump
 	self.rotation = BuildingComp.fields.rotation
 	self.enabled = BuildingComp.fields.enabled
@@ -102,10 +122,6 @@ function Building.construct(self: any, _block: any?)
 	self.shouldConsumePower = BuildingComp.fields.shouldConsumePower
 	self.timeScale = BuildingComp.fields.timeScale
 	self.timeScaleDuration = BuildingComp.fields.timeScaleDuration
-	self.initialized = BuildingComp.fields.initialized
-	self.indexerBuildIndex = BuildingComp.fields.indexerBuildIndex
-	self.indexerBuildTypeIndex = BuildingComp.fields.indexerBuildTypeIndex
-	self.proximity = Seq.new(true, 6)
 	self.timerField = Interval.new(6)
 end
 
@@ -390,6 +406,10 @@ Building.displayConsumption = BuildingComp.displayConsumption
 function Building.add(entity: any)
 	if entity.added then
 		return
+	end
+	if entity.timerField == nil then
+		-- Its block didn't update as it was made.
+		entity.timerField = Interval.new(entity.block.timers)
 	end
 	entity.index__build = Groups.build:addIndex(entity)
 	BuildingComp.add(entity)

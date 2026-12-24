@@ -279,18 +279,36 @@ ConveyorBuild.noSleep = BeltRest.noSleep
 ConveyorBuild.wakeLinked = BeltRest.wakeTail
 local settle = BeltRest.settle
 
+local ITEM_LAYER = f32(Layer.block - f32(0.1))
+-- By rotation, what ConveyorBuild.draw goes by for each item: Tmp.v1.trns(rotation * 90, tilesize, 0), and the two parts of
+-- Tmp.v2.trns(rotation * 90, -tilesize / 2, xs * tilesize / 2), the second one a unit long.
+type Way = { along: vector, back: vector, sideways: vector }
+local ways: { [number]: Way } = {}
+local function wayOf(rotation: number): Way
+	local radians = f32(rotation * 90 * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local way = {
+		along = vector.create(tilesize * cos, tilesize * sin, 0),
+		back = vector.create(-tilesize / 2 * cos, -tilesize / 2 * sin, 0),
+		sideways = vector.create(-sin, cos, 0),
+	}
+	ways[rotation] = way
+	return way
+end
+
 function ConveyorBuild.draw(self: any)
 	settle(self)
 	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
-	local frame = if self.enabled
-			and self.clogHeat <= 0.5
-			and not Vars.state.rules.editor
+	local runs = self.enabled and self.clogHeat <= 0.5 and not Vars.state.rules.editor
+	local frame = if runs
 		then Num.toInt(math.fmod(f32(f32(f32(f32(Time.time * block.speed) * 8) * self.timeScale) * self.efficiency), 4))
 		else 0
 
 	--draw extra conveyors facing this one for non-square tiling purposes
-	Draw.z(Layer.blockUnder)
-	for i = 0, 3 do
+	if self.blending ~= 0 then
+		Draw.z(Layer.blockUnder)
+	end
+	for i = 0, if self.blending == 0 then -1 else 3 do
 		if bit32.band(self.blending, bit32.lshift(1, i)) ~= 0 then
 			local dir = rotation - i
 			local rot = if i == 0 then rotation * 90 else dir * 90
@@ -306,8 +324,11 @@ function ConveyorBuild.draw(self: any)
 
 	Draw.z(Layer.block - 0.2)
 
-	Draw.rect(
-		block.regions[self.blendbits + 1][frame + 1],
+	Draw.stand(
+		self,
+		block.regions[self.blendbits + 1],
+		if runs then self.timeScale * self.efficiency else 0,
+		frame,
 		x,
 		y,
 		tilesize * self.blendsclx,
@@ -315,33 +336,34 @@ function ConveyorBuild.draw(self: any)
 		rotation * 90
 	)
 
-	Draw.z(Layer.block - 0.1)
-	local layer = f32(Layer.block - f32(0.1))
-	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
-
 	local len = self.len
 	if len == 0 then
+		-- What is drawn next is on this layer, unless it sets another.
+		Draw.z(ITEM_LAYER)
 		return
 	end
 
-	-- Tmp.v1.trns(rotation * 90, tilesize, 0) and Tmp.v2.trns(rotation * 90, -tilesize / 2, xs * tilesize / 2), with the
-	-- angle looked up once for all the items.
+	local layer = ITEM_LAYER
+	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
+	local way = ways[rotation] or wayOf(rotation)
+	local along, back, sideways = way.along, way.back, way.sideways
 	local ids, xs, ys, itemSize = self.ids, self.xs, self.ys, Vars.itemSize
-	local radians = f32(rotation * 90 * Mathf.degreesToRadians)
-	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
-	local alongX, alongY = f32(tilesize * cos), f32(tilesize * sin)
-	local backX, backY = f32(-tilesize / 2 * cos), f32(-tilesize / 2 * sin)
+	local middle, whole = vector.create(x, y, 0), vector.create(wwidth, wheight, 1)
 
 	for i = 1, len do
-		local item = ids[i]
-		local side = f32(f32(xs[i] * tilesize) / 2)
-
-		local ix = f32(f32(x + f32(alongX * ys[i])) + f32(backX - f32(side * sin)))
-		local iy = f32(f32(y + f32(alongY * ys[i])) + f32(backY + f32(side * cos)))
+		-- A vector's sums are Java's of floats, each part rounded.
+		local place = (middle + along * ys[i]) + (back + sideways * (f32(xs[i] * tilesize) / 2))
+		local part = place / whole
 
 		--keep draw position deterministic.
-		Draw.z(f32(layer + f32(f32(f32(ix / wwidth) + f32(iy / wheight)) * scaling)))
-		Draw.rect(item.fullIcon, ix, iy, itemSize, itemSize)
+		Draw.rectAt(
+			f32(layer + f32(f32(part.x + part.y) * scaling)),
+			ids[i].fullIcon,
+			place.x,
+			place.y,
+			itemSize,
+			itemSize
+		)
 	end
 end
 

@@ -1,0 +1,57 @@
+{
+  "about": "People who play take over turrets of several kinds, with and without power, ammunition and coolant, and aim and shoot them.",
+  "seed": 462,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 35, "x2": 41, "y": 4, "y2": 4, "block": "stone-wall"},
+    {"x": 37, "x2": 37, "y": 32, "y2": 35, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "tsunami", "x": 20, "y": 20, "rotation": 1},
+    {"block": "liquid-source", "x": 20, "y": 18, "config": {"liquid": "slag"}},
+    {"block": "afflict", "x": 13, "y": 16, "rotation": 1},
+    {"block": "power-source", "x": 11, "y": 16},
+    {"block": "lustre", "x": 24, "y": 26, "rotation": 1},
+    {"block": "power-source", "x": 22, "y": 26},
+    {"block": "liquid-source", "x": 24, "y": 24, "config": {"liquid": "nitrogen"}},
+    {"block": "scatter", "x": 13, "y": 19, "rotation": 3, "ammo": {"scrap": 3}},
+    {"block": "cyclone", "x": 17, "y": 22, "rotation": 2, "ammo": {"surge-alloy": 6}},
+    {"block": "liquid-source", "x": 17, "y": 20, "config": {"liquid": "water"}},
+    {"block": "copper-wall-large", "x": 38, "y": 9, "rotation": 2, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "crawler", "x": 37, "y": 19, "team": "crux", "moveTo": [31, 6]},
+    {"type": "stell", "x": 39, "y": 12, "team": "crux", "moveTo": [14, 10]},
+    {"type": "stell", "x": 41, "y": 7, "team": "crux", "moveTo": [44, 26]}
+  ],
+  "actions": [
+    {"tick": 1, "do": "player"},
+    {"tick": 2, "do": "player"},
+    {"tick": 50, "do": "player", "player": 0, "control": {"build": [13, 16]}, "hold": {"aim": [34.8, 39.6], "shoot": true, "build": false}},
+    {"tick": 60, "do": "player", "player": 1, "respawn": true},
+    {"tick": 110, "do": "player", "player": 0, "respawn": true},
+    {"tick": 128, "do": "player", "player": 0, "control": {"build": [13, 19]}, "hold": {"aim": [21.6, 40.9], "shoot": true, "boost": true}},
+    {"tick": 142, "do": "player", "player": 1, "control": {"build": [13, 16]}, "hold": {"to": [45.3, 12.6], "aim": [14.0, 28.6], "shoot": true}},
+    {"tick": 151, "do": "player", "player": 0, "control": {"build": [13, 19]}, "hold": {"to": [19.7, 31.2], "aim": [15.5, 20.9], "shoot": true}},
+    {"tick": 204, "do": "player", "player": 0, "hold": {"to": [42.0, 24.8], "aim": [25.9, 36.0], "shoot": true}},
+    {"tick": 221, "do": "player", "player": 1, "hold": {"to": [42.1, 10.9], "aim": [5.6, 36.4], "shoot": false, "boost": true}},
+    {"tick": 279, "do": "player", "player": 1, "respawn": true},
+    {"tick": 294, "do": "player", "player": 0, "control": {"build": [17, 22]}, "hold": {"to": [19.7, 9.0], "aim": [8.2, 19.0], "shoot": true}},
+    {"tick": 314, "do": "player", "player": 1, "control": {"build": [20, 20]}, "hold": {"to": [19.1, 12.0], "aim": [50.6, 24.4], "shoot": true}},
+    {"tick": 376, "do": "player", "player": 0, "hold": {"aim": [10.4, 38.2], "shoot": true}},
+    {"tick": 395, "do": "player", "player": 1, "hold": {"to": [23.9, 8.2], "aim": [21.6, 24.0], "shoot": true}},
+    {"tick": 410, "do": "player", "player": 0, "control": {"build": [13, 19]}, "hold": {"to": [44.2, 38.6], "aim": [42.7, 26.1], "shoot": true}},
+    {"tick": 447, "do": "player", "player": 0, "control": {"build": [13, 16]}, "hold": {"to": [27.4, 34.4], "aim": [15.9, 40.3], "shoot": true, "build": false}},
+    {"tick": 470, "do": "player", "player": 0, "leave": true}
+  ],
+  "ticks": 500,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave", "players"],
+  "probe": {
+    "crawler": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "stell": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

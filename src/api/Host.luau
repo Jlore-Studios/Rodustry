@@ -24,6 +24,7 @@ local Colors = require("../core/arc/graphics/Colors")
 local Connections = require("./Connections")
 local Core = require("../core/arc/Core")
 local Effect = require("../core/entities/Effect")
+local Damage: any = require("../core/entities/Damage")
 local EntityGroup = require("../core/entities/EntityGroup")
 local Events = require("../core/arc/Events")
 local Fonts = require("../core/ui/Fonts")
@@ -38,6 +39,7 @@ local OrderedMap = require("../core/arc/struct/OrderedMap")
 local PathClock = require("../core/ai/PathClock")
 local Pools = require("../core/arc/util/pooling/Pools")
 local PowerNode = require("../core/world/blocks/power/PowerNode")
+local RegenProjector: any = require("../core/world/blocks/defense/RegenProjector")
 local Scl = require("../core/arc/scene/ui/layout/Scl")
 local ServerLauncher = require("./ServerLauncher")
 local Team: any = require("../core/game/Team")
@@ -52,6 +54,9 @@ require("../core/logic/LExecutor")
 require("../core/mod/Mods")
 require("../core/world/blocks/campaign/LandingPad")
 require("../core/world/blocks/logic/LogicDisplay")
+
+-- What a map of Arc's that is made without a size has room for.
+local MAP_CAPACITY = 51
 
 local Host = {}
 Host.__index = Host
@@ -256,6 +261,11 @@ function Host.reset(self: Host, seed: number)
 	Mathf.rand:setSeed(seed)
 	GlobalVars.rand:setSeed(seed)
 	Lightning.lastSeed = 0
+	-- What regen projectors had yet to mend, by position, would mend what stands there now.
+	RegenProjector.mendMap:clear(MAP_CAPACITY)
+	RegenProjector.lastUpdateFrameHi, RegenProjector.lastUpdateFrameLo = 4294967295, 4294967295
+	-- A map that has grown never shrinks, and goes through what it has in another order: the one that a blast hits in.
+	Damage.damages:clear(MAP_CAPACITY)
 	PowerNode.maxRange = self.maxRange
 end
 
