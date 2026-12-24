@@ -742,6 +742,7 @@ to leave.
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ("Name styles", below). |
 | `robloxList` | `true` for Roblox's own list of players, with its tabs Friends and Global, in place of the game's ("The list of players", below). |
+| `voice` | Who hears a player who talks: `"everyone"` in the place, or `"team"` for those who play for the same one. Nobody, if nil ("Voice", below). |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ("Invites", below). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
@@ -943,6 +944,16 @@ store that you register in Creator Hub.
 - At a computer Roblox draws it at the top right, over the minimap. So it isn't there from the start: Tab opens it, and closes it again. The
   game's own list is in the menu, as Player List, since only that one has the votes to kick somebody, an admin's tools, and Invite Friends.
 - On a phone it is in Roblox's menu at the top left, and the game's button for players still opens the game's list.
+
+#### Voice
+
+Roblox lets players be heard from their characters, and the game has none: without this option nobody hears anybody. With `voice` those who
+may talk do so equally loud wherever they are, `"everyone"` in the place or a `"team"` among itself.
+
+- In Studio, enable the experience's Voice Chat (Experience Settings, Communication), and in `VoiceChatService` set `UseAudioApi` to Enabled and
+  `EnableDefaultVoice` to false. The server warns if these two aren't so. A place for more than 100 players has no voice.
+- Who may talk at all, and with whom, is Roblox's to say, by age and settings. Players mute themselves and others with Roblox's own buttons.
+- Who joins or changes teams is heard by the right ones within a second. With `"team"` those who aren't in the world hear nobody, and nobody hears them.
 
 #### How many schematics a player keeps
 

@@ -8,10 +8,12 @@ local Api = require("../../src/api")
 local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local Appearance = require("../../src/net/Appearance")
 local Core = require("../../src/core/arc/Core") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
 local place = require("./place")
+local roblox: any = require("@lune/roblox")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -1789,6 +1791,117 @@ return keep({ Core, Vars }, {
 			local packs = it.place.functions.RodustryPacks
 			assert.equal(packs.OnServerInvoke({ UserId = 1 })[1].name, "mine")
 			assert.equal(packs.OnServerInvoke({ UserId = 1, FindFirstChild = function() end }, "mine").sprites, sprites)
+		end)
+	end,
+
+	["players talk with everyone, or with their team, and nobody hears themselves"] = function()
+		setup(function(it: Hosted)
+			local world = it.place.server
+			local here: { any } = {}
+			world.services.Players.GetPlayers = function(): { any }
+				return table.clone(here)
+			end
+			local rollout, access = roblox.Enum.AudioApiRollout, roblox.Enum.AccessModifierType
+			world.services.VoiceChatService = { UseAudioApi = rollout.Enabled, EnableDefaultVoice = false }
+			local devices: { [any]: any }, wires, speakers = {}, {}, nil :: any
+			function world.makers.AudioDeviceInput(): any
+				return setmetatable({
+					SetUserIdAccessList = function(self: any, ids: { number })
+						self.asked, self.ids = (self.asked or 0) + 1, ids
+					end,
+				}, {
+					__newindex = function(self: any, name: string, value: any)
+						rawset(self, name, value)
+						if name == "Parent" then
+							-- Settled before anyone could hear it.
+							assert.equal({ value == self.Player, self.ids ~= nil }, { true, true })
+							devices[value] = self
+						end
+					end,
+				})
+			end
+			function world.makers.AudioDeviceOutput(): any
+				speakers = {}
+				return speakers
+			end
+			function world.makers.Wire(): any
+				local wire = {}
+				table.insert(wires, wire)
+				return wire
+			end
+			assert.errors(function()
+				it.Server.start({ rounds = options, voice = "loudly" })
+			end, `the option "voice" is "everyone" or "team"`)
+
+			it.start({ rounds = options, voice = "team" })
+			assert.equal({ #it.warnings, speakers.Parent == world.services.SoundService }, { 0, true } :: { any })
+			local ana, bo, cy = it.enter("Ana", 1).player, it.enter("Bo", 2).player, it.enter("Cy", 3).player
+			-- In the place, and not in the world.
+			local dee: any = { UserId = 4 }
+			here = { ana, bo, cy, dee }
+			it.beat(70)
+			local function heard(player: any): any
+				local device = devices[player]
+				assert.equal(device.AccessType, access.Allow)
+				return device.ids
+			end
+			assert.equal({ heard(ana), heard(bo), heard(cy), heard(dee) }, { { 2, 3 }, { 1, 3 }, { 1, 2 }, {} })
+			assert.equal(#wires, 4)
+			for _, wire in wires do
+				assert.equal({ wire.TargetInstance == speakers, wire.Parent == wire.SourceInstance }, { true, true })
+			end
+
+			-- Said again only when it changes.
+			it.beat(130)
+			assert.equal(devices[ana].asked, 1)
+			Groups.player:each(function(one: any)
+				if one.name == "Bo" then
+					one:setTeam(Team.crux)
+				end
+			end)
+			it.beat(70)
+			assert.equal({ heard(ana), heard(bo), heard(cy) }, { { 3 }, {}, { 1 } })
+
+			-- Who comes back has a new one.
+			here = { bo, cy }
+			it.beat(70)
+			local old = devices[ana]
+			here = { ana, bo, cy }
+			it.beat(70)
+			assert.equal(devices[ana] ~= old, true)
+		end)
+	end,
+
+	["with voice for everyone, whoever is in the place is heard, and a place that isn't set up for it reads so"] = function()
+		setup(function(it: Hosted)
+			local world = it.place.server
+			local ana: any = { UserId = 1 }
+			world.services.Players.GetPlayers = function(): { any }
+				return { ana }
+			end
+			world.services.VoiceChatService =
+				{ UseAudioApi = roblox.Enum.AudioApiRollout.Automatic, EnableDefaultVoice = true }
+			local device: any = {
+				SetUserIdAccessList = function(self: any, ids: { number })
+					self.ids = ids
+				end,
+			}
+			function world.makers.AudioDeviceInput(): any
+				return device
+			end
+			function world.makers.AudioDeviceOutput(): any
+				return {}
+			end
+			function world.makers.Wire(): any
+				return {}
+			end
+			it.start({ rounds = options, voice = "everyone" })
+			assert.equal(#it.warnings, 1)
+			assert.truthy(string.find(it.warnings[1], "UseAudioApi", 1, true))
+			assert.equal(
+				{ device.AccessType, device.ids, device.Parent } :: { any },
+				{ roblox.Enum.AccessModifierType.Deny, { 1 }, ana } :: { any }
+			)
 		end)
 	end,
 })

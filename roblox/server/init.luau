@@ -37,6 +37,7 @@ local Stats = require("@self/Stats")
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
+local Voice = require("@self/Voice")
 
 -- How often what players changed is looked at. Kept says how often it is saved.
 local KEEP_SECONDS = 5
@@ -88,6 +89,8 @@ export type Options = {
 	nameStyles: { [string]: { colors: { string }, moves: number? } }?,
 	-- Whether players have Roblox's own list of who plays, with its tabs for friends and the whole world, in place of the game's.
 	robloxList: boolean?,
+	-- Who hears a player who talks: "everyone", or "team" for those of the same one. Nobody, if nil.
+	voice: string?,
 	-- What a friend whom a player invites from the game brings along, a text of 200 letters at most (Player:GetJoinData().LaunchData):
 	-- nothing, if nil. Asked as the player presses the button for it, and may yield for a second or two. friend is the user id of whom
 	-- the invite is for, or nil if the player has yet to choose.
@@ -117,6 +120,7 @@ local OPTIONS: { [string]: string } = {
 	source = "string",
 	nameStyles = "table",
 	robloxList = "boolean",
+	voice = "string",
 	launchData = "function",
 	onLeave = "function",
 	onEvent = "function",
@@ -214,6 +218,9 @@ local function check(options: Options)
 	end
 	if options.nameStyles ~= nil then
 		NameStyles.check(options.nameStyles)
+	end
+	if options.voice ~= nil and table.find(Voice.WHO, options.voice) == nil then
+		error(`Rodustry: the option "voice" is "everyone" or "team"`, 0)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
 	checkEntries("paused", options.paused, Server.PAUSED)
@@ -517,6 +524,17 @@ local function start(options: Options): Server
 		game:BindToClose(closing)
 	end
 	runner:start()
+	if options.voice ~= nil then
+		local voice = Voice.new(options.voice, function(): { any }
+			return playing:players()
+		end)
+		task.spawn(function()
+			while not self.stopped do
+				voice:update()
+				task.wait(Voice.PAUSE)
+			end
+		end)
+	end
 	task.spawn(function()
 		while not self.stopped do
 			task.wait(KEEP_SECONDS)

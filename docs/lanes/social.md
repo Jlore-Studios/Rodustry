@@ -98,6 +98,14 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
 - `roblox/client/OwnMenu.luau`: **Reset Character** (`ResetButtonCallback`) gives a new unit from the core, as V does, since there is no character to reset. With
   **Reduce Motion** the view doesn't shake, whatever the game's own setting says.
 
+## 10. Voice
+
+- Option `voice`, `"everyone"` or `"team"` (`roblox/server/Voice.luau`). Roblox's own voice comes from characters, and there are none, so nobody heard anybody.
+- The server makes each player an `AudioDeviceInput`, wired to one `AudioDeviceOutput` in SoundService, and says by `SetUserIdAccessList` who may hear it: never the
+  player themselves. Teams are looked at once a second. No client has a part in it.
+- The two properties of `VoiceChatService` are the place's to set in Studio, since nothing says that a script may do so while the game runs. The server warns.
+- Seen by nobody yet: it needs two people with voice in a published place.
+
 ## Left
 
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of
