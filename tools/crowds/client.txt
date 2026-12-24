@@ -1,0 +1,25 @@
+-- For tools/play, with MODE=crowd: a player who looks on at the fight of bench/crowd.luau where it is thickest. The environment says how large
+-- it is, and how far the camera is out (UNITS and the rest; CROWD_ZOOM). `lune run tools/crowds client` plays it at one size after another, and
+-- `UNITS=500 MODE=crowd WINDOW=911x416 sh tools/play/run.sh tools/crowds/client.txt build/crowd.png` takes its picture.
+local VIEW = "local x, y, zoom, frames = scene.view() return `{x} {y} {zoom} {frames} {scene.warm}`"
+local x, y, zoom, frames, warm = string.match(server(VIEW), "(%S+) (%S+) (%S+) (%S+) (%S+)")
+look(tonumber(x), tonumber(y))
+if tonumber(zoom) ~= 0 then
+	scroll(-tonumber(zoom))
+end
+pass(tonumber(warm) // 2)
+-- A client hears of the ammo every six seconds, or now.
+server("Vars.netServer:writeBlockSnapshots()")
+pass(math.max(1, tonumber(warm) // 2 - 40))
+x, y = string.match(server(VIEW), "(%S+) (%S+)")
+look(tonumber(x), tonumber(y))
+play(40)
+local wide, high = Core.camera.width / 2, Core.camera.height / 2
+local seen = 0
+for _, unit in Groups.unit do
+	if math.abs(unit.x - Core.camera.position.x) < wide and math.abs(unit.y - Core.camera.position.y) < high then
+		seen += 1
+	end
+end
+print(`CROWD {Groups.unit:size()} units, {Groups.bullet:size()} bullets, {seen} in view`)
+measure("the crowd", tonumber(frames))
