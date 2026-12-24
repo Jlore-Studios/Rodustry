@@ -80,6 +80,9 @@ Only `Groups.build` updates, and gates, containers and walls aren't in it: whoev
 4. `lane/costs-04-woken`: a power graph knows a consumer from the first tick of its rest, an unloader goes over the items that somebody near takes and no others, a filter of items looks at the amounts first, and a sound that is never heard costs
    nothing. 0.96 of the time before on a server. On a client, the sounds take 2.3 ms of a frame instead of 5.5, and the frame 0.95 of the time.
 
+5. `lane/costs-05-hex`: a turret's update asks once whether its target still counts, what ammo it has and who controls it, and its unit is told only what is new. 0.95 of the time before in `tower` (0.948, 0.965 and 0.942 in three runs of `pair`), 0.975 in `hex` (0.969, 0.979, 0.977). `KeptTurrets.spec` has what changes
+   an answer within an update: logic that lets go, a cooling that spends the ammo, a turret that heals, moves or changes its team.
+
 **A local of a module never keeps a building after the call that put it there**, nor a stat, a graph or a list with one in it: a building leads to its whole base, and that stays in
 memory when its world is closed. Keep numbers in such a list (where in `near.takers` it is, a graph's ID), or let go of the slots on the way out. `IdleMemory.spec` closes a world and runs
 an empty one after it, since a world like the first overwrites the slots and hides this.
@@ -92,6 +95,8 @@ an empty one after it, since a world like the first overwrites the slots and hid
 
 - `distributePower` reads the status of each awake consumer, though it is nearly always what the graph set last. To pass over it, whoever else sets a status (a save, a client's snapshot) would have to tell the graph. All of `distributePower` is
   2 ms of 90, and less than half of it is this.
+- What a player more costs in `hex` is mostly that each search for a unit asks the tree of every other team: 2,000 of them in a tick, and 1 in 100 finds one. A box around each team's units would answer most of them, but a tree asks
+  its units where they are now, and they move after it was filled, so such a box can miss one. A question is 0.9 us, and the test would cost half of that: 2 % at best.
 - `dumpLiquid` is the dearest function, 8 ms of 90, and has nothing left that is asked in vain: of 2,000 calls 1,500 move something, and the rest look at two or three neighbors.
 
 ## Next
