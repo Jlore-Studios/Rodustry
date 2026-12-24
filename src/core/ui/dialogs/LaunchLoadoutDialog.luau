@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/LaunchLoadoutDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(core, ...) is showCoreBlock; whose campaign a server plays is offered only what it accepts (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(core, ...) is showCoreBlock; whose campaign a server plays is offered only what it accepts (OwnedCampaign); the list's columns are counted by what the scene's margins leave.
 
 -- Dialog for selecting loadout at sector launch.
 local Align = require("../../arc/util/Align")
@@ -16,6 +16,7 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local OwnedCampaign = require("../../net/OwnedCampaign")
 local PlanetDialog = require("./PlanetDialog")
+local Room = require("../Room")
 local SchematicImage = (require("./SchematicsDialog") :: any).SchematicImage
 local Scl = require("../../arc/scene/ui/layout/Scl")
 local Styles = require("../Styles")
@@ -231,7 +232,7 @@ function LaunchLoadoutDialog.showCoreBlock(
 		cell:colspan(2):size(160 + 160 + 4, 64)
 	end
 
-	local cols = math.max(toInt(f32(Core.graphics:getWidth() / Scl.scl(230))), 1)
+	local cols = math.max(toInt(f32(Room.width() / Scl.scl(230))), 1)
 	local group = ButtonGroup.new()
 	self.selected = universe:getLoadout(core)
 	if self.selected == nil then

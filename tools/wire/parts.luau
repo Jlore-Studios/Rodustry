@@ -1,7 +1,8 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- What the world that a player gets on joining is made of, for tools/wire: the bytes of each part of NetworkIO.writeWorld, how many
--- they are once deflated alone, and the milliseconds that writing, deflating and inflating take.
+-- they are once deflated alone, and the milliseconds that writing, deflating and inflating take. And the same of src/net/WorldPack, in
+-- whose form a client with deltas gets it, and which knows the content's names.
 local parts = {}
 
 local WRITERS = {
@@ -22,6 +23,8 @@ function parts.print(load: (string) -> any)
 	local NetworkIO, SaveIO = load("src/core/net/NetworkIO"), load("src/core/io/SaveIO")
 	local Zlib = load("src/core/java/Zlib")
 	local JsonIO = load("src/core/io/JsonIO")
+	-- Older code (--from) has none.
+	local ok, WorldPack = pcall(load, "src/net/WorldPack")
 	local player = Groups.player:index(0)
 	local out = ByteArrayOutputStream.new()
 	local writer = SaveIO.getSaveWriter()
@@ -56,6 +59,31 @@ function parts.print(load: (string) -> any)
 			(os.clock() - began) * 1000
 		)
 	)
+	if ok then
+		local at = {}
+		for _, mark in marks do
+			if mark.name == "writeContentHeader" or mark.name == "writeMap" then
+				table.insert(at, mark.from)
+				at[3] = mark.to
+			end
+		end
+		local names = WorldPack.names()
+		began = os.clock()
+		local pack = WorldPack.pack(whole, at, function(id: number): number
+			return Vars.content:block(id).size
+		end, WorldPack.id(names))
+		local packing = os.clock() - began
+		began = os.clock()
+		WorldPack.unpack(pack, names)
+		print(
+			string.format(
+				"as WorldPack has it: %d bytes. %.1f ms to pack, %.1f to unpack",
+				buffer.len(pack),
+				packing * 1000,
+				(os.clock() - began) * 1000
+			)
+		)
+	end
 	print(string.format("  rules: %d bytes", #JsonIO.write(Vars.state.rules)))
 	for _, mark in marks do
 		local piece = buffer.create(mark.to - mark.from)

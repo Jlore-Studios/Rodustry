@@ -1,0 +1,23 @@
+{
+  "name": "RodustryProbe",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Probe": {
+        "$className": "Folder",
+        "Meter": { "$path": "Meter.luau" },
+        "Ways": { "$path": "Ways.luau" },
+        "Scenes": { "$path": "Scenes.luau" },
+        "probes": { "$path": "probes" }
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "ProbeRun": { "$path": "Run.client.luau" }
+      }
+    },
+    "Lighting": {
+      "$properties": { "Technology": "Voxel" }
+    }
+  }
+}

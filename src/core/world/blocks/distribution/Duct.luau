@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Duct.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but that one that is empty or blocked rests (Idle.luau).
 
 -- Erekir's belt: one item at a time, an item every speed ticks, drawn under what it
 -- feeds. An armored one blends only head-on, as an armored conveyor does.
@@ -17,9 +17,11 @@ local Core = require("../../../arc/Core")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local DuctBridge = require("./DuctBridge")
 local DuctJunction = require("./DuctJunction")
+local DuctRest = require("./DuctRest")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local ItemBridge = require("./ItemBridge")
 local LAccess = require("../../../logic/LAccess")
 local Layer = require("../../../graphics/Layer")
@@ -30,10 +32,16 @@ local Point2 = require("../../../arc/math/geom/Point2")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
-local f32 = Num.f32
+local scratch = buffer.create(4)
+-- Num.f32, here so that the compiler puts it in place of its calls.
+local function f32(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
+end
 local tilesize = Vars.tilesize
 local SliceMode = Autotiler.SliceMode
 
@@ -274,6 +282,7 @@ function DuctBuild.drawUnder(self: any, under: boolean)
 
 	--draw item
 	if not under and self.current ~= nil then
+		-- One that rests (DuctRest) has its item at the end, however far its progress went on.
 		Draw.z(Layer.blockUnder + 0.1)
 		Tmp.v1:set(Geometry.d4x(self.recDir) * tilesize / 2, Geometry.d4y(self.recDir) * tilesize / 2):lerp(
 			Geometry.d4x(r) * tilesize / 2,
@@ -315,14 +324,17 @@ function DuctBuild.drawAt(self: any, x: number, y: number, bits: number, rotatio
 end
 
 function DuctBuild.updateTile(self: any)
-	local speed = self.block.speed
-	self.progressField = f32(self.progressField + f32(f32(self:edelta() / speed) * 2))
-
-	if self.current ~= nil and self.next ~= nil then
-		if self.progressField >= f32(1 - f32(1 / speed)) and self:moveForward(self.current) then
-			self.items:remove(self.current, 1)
+	local current = self.current
+	if current ~= nil and self.next ~= nil then
+		-- edelta() / speed * 2
+		local speed = self.block.speed
+		local moved = f32(f32(f32(self.efficiency * f32(Time.delta * self.timeScale)) / speed) * 2)
+		local progress = f32(self.progressField + moved)
+		self.progressField = progress
+		if progress >= f32(1 - f32(1 / speed)) and self:moveForward(current) then
+			self.items:remove(current, 1)
 			self.current = nil
-			self.progressField = math.fmod(self.progressField, f32(1 - f32(1 / speed)))
+			self.progressField = math.fmod(progress, f32(1 - f32(1 / speed)))
 		end
 	else
 		self.progressField = 0
@@ -330,6 +342,27 @@ function DuctBuild.updateTile(self: any)
 
 	if self.current == nil and self.items:total() > 0 then
 		self.current = self.items:first()
+	end
+end
+
+-- One rests that is empty, or whose item nobody takes (Idle.luau).
+function DuctBuild.idleFor(self: any): number
+	if
+		DuctRest.may(self, DuctBuild.updateTile)
+		and (
+			self.current == nil
+			or (self.current ~= nil and self.next == nil)
+			or (DuctRest.tried(self) and DuctRest.refused(self, self.next))
+		)
+	then
+		return Idle.steady(self)
+	end
+	return 0
+end
+
+function DuctBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.current ~= nil and self.next ~= nil then
+		DuctRest.catchUp(self, idle, from, to)
 	end
 end
 
@@ -350,6 +383,8 @@ function DuctBuild.acceptItem(self: any, source: any, _item: any): boolean
 	return facing ~= nil and math.abs(facing:relativeTo(self.tile.x, self.tile.y) - self.rotation) ~= 2
 end
 
+Idle.accepting(DuctBuild, Idle.byItems)
+
 function DuctBuild.removeStack(self: any, item: any, amount: number): number
 	local removed = Building.removeStack(self, item, amount)
 	if item == self.current then
@@ -364,6 +399,7 @@ function DuctBuild.handleStack(self: any, item: any, amount: number, source: any
 end
 
 function DuctBuild.handleItem(self: any, source: any, item: any)
+	Idle.wake(self)
 	self.current = item
 	self.progressField = -1
 	self.recDir = self:relativeToEdge(source.tile)
@@ -409,6 +445,7 @@ end
 
 function DuctBuild.sense(self: any, sensor: any): number
 	if sensor == LAccess.progress then
+		Idle.settled(self)
 		return self.progressField
 	end
 	return Building.sense(self, sensor)

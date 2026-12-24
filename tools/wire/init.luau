@@ -57,8 +57,10 @@ local joins: { { bytes: number, took: number } } = {}
 
 -- The scenarios' players are served.
 load("bench/players").join = function(world: any, id: string, team: string?)
+	-- nil in older code
+	local names = Api.packetReader().names
 	local began = os.clock()
-	assert(world:join({ id = id, name = id, team = team, client = true, deltas = true }))
+	assert(world:join({ id = id, name = id, team = team, client = true, deltas = true, names = names }))
 	local took = (os.clock() - began) * 1000
 	local bytes = 0
 	for _, sent in world:packets(id) do
