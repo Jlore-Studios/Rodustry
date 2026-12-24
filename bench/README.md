@@ -9,6 +9,7 @@ How long the port takes for a tick (docs/PLAN.md, M17), on five worlds of `src/a
 | `tower` | Wave 40 of Tower Defense: 44 enemies against 360 buildings along the path, 4 players |
 | `fight` | 90 units against 40 and 36 turrets, 4 players who shoot, and hardly anything else. Nobody dies |
 | `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
+| `factory` | A base of a player's own at its best: 3,000 conveyors with items on them, 312 drills, 200 crafters, some ducts, nobody at war |
 
 ```sh
 lune run bench                      # each once, against bench/baseline.json
@@ -16,6 +17,8 @@ lune run bench hex --runs 3         # one of them, the run in the middle of thre
 lune run bench save                 # writes the baseline, from three runs each
 lune run bench profile hex          # where its time goes, by function, without what the profiler itself costs
 lune run bench allocations hex      # what makes garbage, by function
+lune run bench kinds factory        # by kind of building, and how many of each rest (docs/lanes/bases.md)
+lune run bench check factory        # holds each update that is passed over to what is made up for it, as tools/bases --check
 lune run bench clients              # what clients cost: how long a late join stops the server, and the KB/s each is sent
 lune run bench joins hex            # where the time of a late join goes, by function
 lune run bench steps hex            # what longer steps cost: 1 to 4 ticks at once

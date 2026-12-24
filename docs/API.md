@@ -370,7 +370,8 @@ This repository's server sends the players of its world those sprites, and its c
 `world:join({ id, name, team?, color?, admin?, mobile?, locale?, client?, owner? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
 unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
-(`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say.
+(`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say. So is who is an
+admin, each time: whoever joins without `admin` is none, even if they were one on their last visit.
 
 `world:players()` lists `{ id, name, team, admin, unit?, x, y }` in the order they joined. `unit` is the id of the unit they
 are, `nil` while they have none.
