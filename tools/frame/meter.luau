@@ -19,11 +19,17 @@ local meter = {}
 meter.STAGES = {
 	"HostApplication.frame",
 	"Logic.update",
+	"Logic.updateEntities",
+	"EntityCollisions.updatePhysics",
+	"Turns.updateBullets",
+	"Turns.updateEffects",
+	"Turns.updateAll",
 	"Turns.updateUnits",
 	"Turns.updateBuildings",
 	"Turns.updateTeamStats",
 	"AsyncCore.begin",
 	"EntityGroup.update",
+	"PowerGraphs.update",
 	"PowerGraph.update",
 	"NetClient.update",
 	"NetClient.entitySnapshot",
@@ -51,6 +57,8 @@ meter.changes = process.env.CHANGES == "1"
 -- The profiler, and what Roblox was told, if tools/frame/client is what loaded this.
 meter.profiler = nil :: Profiler.Profiler?
 meter.told = nil :: { [string]: number }?
+-- What writes it all down (recorder.luau), if RECORD says where.
+meter.recorder = nil :: any
 -- Which objects there are, with CENSUS=1 (standins.census), for tools/memory.
 meter.census = nil :: (() -> { any })?
 
@@ -110,11 +118,31 @@ function meter.shown(frame: any, list: any)
 	end
 end
 
+-- tools/play/client: counts what is written into an image that was made as the game runs, since Roblox has to load an image
+-- anew that was written into. Each size of image has a row of its own.
+function meter.watch(image: any, size: any)
+	local told = meter.told
+	if told == nil then
+		return
+	end
+	for _, name in { "WritePixelsBuffer", "DrawRectangle", "DrawImageTransformed", "DrawTriangle" } do
+		local write = image[name]
+		local key = `EditableImage:{name}, {size.X} by {size.Y}`
+		image[name] = function(...): any
+			told[key] = (told[key] or 0) + 1
+			return write(...)
+		end
+	end
+end
+
 -- tools/play/client: what a frame took, in seconds.
 function meter.frame(seconds: number)
 	if listening ~= nil then
 		table.insert(listening.times, seconds)
 		table.insert(listening.yards, yardstick())
+		if meter.recorder ~= nil then
+			meter.recorder.frame()
+		end
 	end
 end
 
@@ -135,6 +163,9 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 		profiler:start()
 	end
 	listening = frames
+	if meter.recorder ~= nil then
+		meter.recorder.begin()
+	end
 	local found = nil
 	if process.env.BY == "kind" then
 		found = kinds.measure(Groups.build, function()
@@ -223,7 +254,7 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 			return if told[a] ~= told[b] then told[a] > told[b] else a < b
 		end)
 		print("  what Roblox was told, a frame:")
-		for i = 1, math.min(24, #names) do
+		for i = 1, math.min(tonumber(process.env.ROWS) or 24, #names) do
 			print(string.format("  %8.1f  %s", told[names[i]] / count, names[i]))
 		end
 	end

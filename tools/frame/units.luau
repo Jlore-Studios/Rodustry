@@ -52,6 +52,8 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 	local Groups, Time, Vars = own("src/core/gen/Groups"), own("src/core/arc/util/Time"), own("src/core/Vars")
 	local EntityIO, FarUnits = own("src/core/entities/EntityIO"), own("src/view/FarUnits")
 	local Turrets = own("src/view/Turrets")
+	-- A checkout may not have it yet.
+	local Shots = if fs.isFile(at .. "src/view/Shots.luau") then own("src/view/Shots") else nil
 	local crux = own("src/core/game/Team").crux
 	busyworld.new(0, 911, 416)
 	own("src/api").settleClasses()
@@ -125,12 +127,21 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 			FarUnits.update(frames % 2 == 1)
 		end,
 		effects = function()
-			Groups.effect:update()
-			Groups.all:update()
+			if Shots ~= nil then
+				Shots.updateEffects(frames % 2 == 0)
+				Shots.updateAll(frames % 2 == 0)
+			else
+				Groups.effect:update()
+				Groups.all:update()
+			end
 		end,
 		bullets = function()
-			Groups.bullet:update()
-			Groups.bullet:collide()
+			if Shots ~= nil then
+				Shots.updateBullets(frames % 2 == 0)
+			else
+				Groups.bullet:update()
+				Groups.bullet:collide()
+			end
 		end,
 	}
 	local times: { [string]: { number } } = {}

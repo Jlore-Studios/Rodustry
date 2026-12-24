@@ -1947,6 +1947,28 @@ function UnitType.setEnginesMirror(self: UnitType, array: { any })
 	end
 end
 
+-- Two steps of draw, apart from it for src/view/Pictures.luau, which has what a unit drew last again. The layer of its body,
+-- if it isn't a segment or a payload:
+function UnitType.bodyLayer(self: UnitType, unit: any): number
+	if unit.elevation > 0.5 or (self.flying and unit.dead) then
+		-- dead flying units are assumed to be falling, and to prevent weird clipping issue with the dark "fog", they
+		-- always draw above it
+		return self.flyingLayer
+	end
+	return f32(self.groundLayer + Mathf.clamp(f32(self.hitSize / 4000), 0, F_001))
+end
+
+-- And how far a mech's body is from its place as it walks.
+function UnitType.sway(self: UnitType, mech: any, out: any): any
+	-- side
+	local side = f32(Mathf.sin(mech:walkExtend(true), SCL_SIDE, 1) * self.mechSideSway)
+	out:trns(mech.baseRotation, 0, Mathf.lerp(side, 0, mech.elevation))
+
+	-- front
+	local front = f32(Mathf.sin(mech:walkExtend(true), SCL_FRONT, 1) * self.mechFrontSway)
+	return out:add(Tmp.v1:trns(f32(mech.baseRotation + 90), 0, Mathf.lerp(front, 0, mech.elevation)))
+end
+
 function UnitType.draw(self: UnitType, unit: any)
 	local scl = Draw.xscl
 	if unit:inFogTo(Vars.player.team) then
@@ -1971,16 +1993,12 @@ function UnitType.draw(self: UnitType, unit: any)
 	local z
 	if isPayload then
 		z = Draw.z()
-	elseif unit.elevation > 0.5 or (self.flying and unit.dead) then
-		-- dead flying units are assumed to be falling, and to prevent weird clipping issue with the dark "fog", they
-		-- always draw above it
-		z = self.flyingLayer
-	elseif components.SegmentComp then
+	elseif components.SegmentComp and not (unit.elevation > 0.5 or (self.flying and unit.dead)) then
 		local order = self.segmentLayerOrder
 		z = f32(self.groundLayer + f32(f32(unit.segmentIndex / 4000) * (if order then 1 else -1)))
 		z = f32(z + (if not order then F_001 else 0))
 	else
-		z = f32(self.groundLayer + Mathf.clamp(f32(self.hitSize / 4000), 0, F_001))
+		z = self:bodyLayer(unit)
 	end
 
 	if not isPayload and (unit:isFlying() or self.shadowElevation > 0) then
@@ -1993,14 +2011,7 @@ function UnitType.draw(self: UnitType, unit: any)
 	if mech ~= nil then
 		self:drawMech(mech)
 
-		-- side
-		local side = f32(Mathf.sin(mech:walkExtend(true), SCL_SIDE, 1) * self.mechSideSway)
-		legOffset:trns(mech.baseRotation, 0, Mathf.lerp(side, 0, unit.elevation))
-
-		-- front
-		local front = f32(Mathf.sin(mech:walkExtend(true), SCL_FRONT, 1) * self.mechFrontSway)
-		legOffset:add(Tmp.v1:trns(f32(mech.baseRotation + 90), 0, Mathf.lerp(front, 0, unit.elevation)))
-
+		self:sway(mech, legOffset)
 		unit:trns(legOffset.x, legOffset.y)
 	end
 

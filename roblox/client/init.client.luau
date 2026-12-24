@@ -12,6 +12,7 @@ local TextChatService = game:GetService("TextChatService")
 
 local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
+local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
@@ -151,11 +152,16 @@ local screen = Screen.new(stage.assets, playerGui, stage.images)
 TextSize.follow(playerGui, workspace)
 Interface.prepare()
 BlockRenderer.joins = true
-DrawList.sees = Reach.sees
+-- Between two entities that draw, nothing is half done.
+DrawList.sees = function(entity: any): boolean
+	Breaks.slice()
+	return Reach.sees(entity)
+end
 Detail.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
+Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
@@ -211,6 +217,16 @@ app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), pro
 app.recover = function()
 	stage:recover()
 	screen:recover()
+end
+stage.pace = app.pace
+app.between = function(seconds: number, at: number)
+	stage:between(seconds, at)
+end
+app.input.sees = function(): any
+	return stage:sees()
+end
+app.input.through = function(seen: any, event: () -> ())
+	stage:through(seen, event)
 end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.

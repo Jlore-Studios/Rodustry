@@ -109,7 +109,7 @@ return keep({ Vars }, {
 
 	["a turret's unit is where the turret is, as healthy, and of its team"] = function()
 		with(function(duo)
-			local unit = duo.unitField
+			local unit = duo:ownUnit()
 			for _, by in { { 8, 0 }, { 0, 8 }, { -16, -16 } } do
 				-- as one that is carried
 				duo.x += by[1]

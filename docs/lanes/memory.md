@@ -30,15 +30,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | | | | | | | | |
-| an empty world, bytes a tile | 610 | 217 | | | | | | | | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 | 272 | |
-| a client there, at its core | 778 | 669 | | | | | | | | | | |
-| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 | 419 | 396 |
-| the same after a long flight | | 829 | 755 | | | | | | | | | |
-| its Instances then | | 48,020 | 16,627 | | | | | | | | | |
+| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | | | | | | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | | | | | | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 | 272 | | 264 | |
+| a client there, at its core | 778 | 669 | | | | | | | | | | | | |
+| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 | 419 | 396 | 390 | 378 |
+| the same after a long flight | | 829 | 755 | | | | | | | | | | | |
+| its Instances then | | 48,020 | 16,627 | | | | | | | | | | | |
 
 ## Slices
 
@@ -115,6 +115,15 @@ MB in use, by slice:
    which takes 0.1 ms for a chunk, when it is baked. A list with more than plain sprites is sealed as before. 24 MB less for a client: 28.1 are 4.3 now.
    Drawing the floor as a map loads takes as long as before, 4.25 s here: packing takes longer than sealing, but one list serves to draw all chunks into.
 
+12. `lane/memory-12-turrets`: a turret's unit, 2.7 KB in nine tables, for each of 3,314 turrets. Java makes it with the turret, but only a player who takes
+   it over, logic that asks for it and the turret's own aim touch it. Now a turret takes the unit's id and its three random numbers when it is built, so
+   that all that comes after is as in Java, and `ownUnit` makes the rest with the first target or the first who asks. 8 MB less for a server,
+   6 to 8 for a client. Making one takes 12 µs. A `BuildTurret` still makes its own at once, since that builds with it all the time.
+
+13. `lane/memory-13-once`: what was made for one time and stayed that large. The loading screen writes the names of all assets with one font, 9,000 letters,
+   whose cache and glyph runs kept 6 MB: they go with that screen. Blocks without a region for teams share one list of 256. The planets' batch
+   starts with 256 corners, not 20,000, and doubles. 10 MB less for a client, from the menu on.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
@@ -127,6 +136,9 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
 
 ## Looked at and right
 
+- The pictures of the maps that are listed, 5.8 MB of 4 bytes a pixel: with a palette they would take a quarter, but all would have to be unpacked in the
+  frame that opens the list.
+- What `tools/play` itself holds at the menu, 48 of the client's 148 MB, and the code of all modules, 25: what a tally of `Vars` and `Core` misses there.
 - A `Seq` has four fields, `ordered` and `capacity` nearly always the same. With those in its class it would take 64 bytes less, 3 MB for the
   buildings' neighbors, but every `add` reads `capacity`.
 - The renderer's tree of lights holds every building, though 7,723 of 44,812 in sector 27 shine. With those alone it would be 7 MB

@@ -237,11 +237,11 @@ local function check(options: Options)
 	if options.nameStyles ~= nil then
 		NameStyles.check(options.nameStyles)
 	end
-	if options.voice ~= nil and table.find(Voice.WHO, options.voice) == nil then
-		error(`Rodustry: the option "voice" is "everyone" or "team"`, 0)
-	end
 	if options.packs ~= nil then
 		Packs.check(options.packs)
+	end
+	if options.voice ~= nil and table.find(Voice.WHO, options.voice) == nil then
+		error(`Rodustry: the option "voice" is "everyone" or "team"`, 0)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
 	checkEntries("paused", options.paused, Server.PAUSED)

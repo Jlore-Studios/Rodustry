@@ -43,6 +43,11 @@ function HostInput.new(parent: Instance): HostInput
 	local self: any = setmetatable({}, HostInput)
 	Input.construct(self)
 	self.queue = {} :: { () -> () }
+	-- The host's: what the player sees now, or nil if that is where the game's camera is, and what runs an event with what they
+	-- saw as it came (Stage). By the event's number in the queue.
+	self.sees = nil :: (() -> any)?
+	self.through = nil :: ((seen: any, event: () -> ()) -> ())?
+	self.seen = {} :: { [number]: any }
 	self.x, self.y = 0, 0
 	self.dx, self.dy = 0, 0
 	-- The mouse's buttons that are down, and the keys, by Roblox's name: what the game was told each is.
@@ -75,6 +80,9 @@ end
 
 function HostInput.push(self: HostInput, event: () -> ())
 	table.insert(self.queue, event)
+	if self.sees ~= nil then
+		self.seen[#self.queue] = self.sees()
+	end
 end
 
 -- Starts to listen.
@@ -399,10 +407,14 @@ function HostInput.process(self: HostInput)
 	if self.pad ~= nil then
 		self.pad:update(Core.graphics:getDeltaTime())
 	end
-	local queue = self.queue
-	self.queue = {}
-	for _, event in queue do
-		event()
+	local queue, seen = self.queue, self.seen
+	self.queue, self.seen = {}, {}
+	for i, event in queue do
+		if seen[i] ~= nil and self.through ~= nil then
+			self.through(seen[i], event)
+		else
+			event()
+		end
 	end
 	self.typing:setOpen(writing(self))
 end

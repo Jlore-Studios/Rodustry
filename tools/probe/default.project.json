@@ -8,6 +8,8 @@
         "Meter": { "$path": "Meter.luau" },
         "Ways": { "$path": "Ways.luau" },
         "Scenes": { "$path": "Scenes.luau" },
+        "Recording": { "$path": "Recording.luau" },
+        "replay": { "$path": { "optional": "../../build/replay" } },
         "probes": { "$path": "probes" }
       }
     },
