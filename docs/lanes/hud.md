@@ -33,6 +33,11 @@ This lane has `roblox/client/Screen` (but whose turn it is: `Screen.turn` is the
 - A step of the draw list that isn't a scissor (a planet's mesh, the editor's floor, a buffer) has its pane drawn in each of the
   interface's frames, since `Charts`, `Sheets` and `Scene` work on over several frames.
 - `Core.scene:act(0)` from within an element's update acts its pane alone.
+- What an update does besides its own picture has to be right when it runs five times a second. What the game goes by belongs on
+  `Trigger.update` (a camera, music that is to wait, what the pointer passes over), or `Screen.follow` hurries its pane (what is open of a
+  building). Fine as they are: a key or a button that is asked for, since a press has all of them acted; what fades or counts by
+  `Time.delta`; anything in a dialog that shows something else each time, or draws a planet or the editor's floor, for that has every
+  frame. After a wait, `Time.delta` has the time from before a press too, so what is held must not count from there.
 
 ## Measuring
 
@@ -69,6 +74,13 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    tooltip's container when it is first shown, and a constructor's own fields don't go through `Element.__newindex`. That branch has
    two scripts for `tools/play`: `open.txt` (what opening each thing takes) and `busy.txt` (a turret pointed at, a block held, the
    database open).
+
+3. `lane/hud-03-beyond`, from the train with the first two: what the interface does besides its picture. Every `update`, `act`, `draw` and
+   `visible` of `src/core`, `src/view` and `roblox/client` was read. Late were: the inventory, the options of a building and those of a plan, which
+   hide once it is gone and decide till then what a tap does; holding an item in the inventory, which took one after as little as 8 ticks
+   and not 20; the hint for derelict buildings, which missed a pointer that passes over one; and the editor's sounds, under which the music went
+   on in every other frame. `tests/roblox/PanesBeyond.spec` has each, and that the editor's view and the planets' camera move in every frame.
+   `tests/roblox/Panes.spec` also asks that each layer on the screen belongs to a pane.
 
 ## Tried, and left out
 

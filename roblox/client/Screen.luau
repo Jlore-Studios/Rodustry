@@ -215,16 +215,24 @@ local function follow(self: any)
 			break
 		end
 	end
-	if still then
-		return
-	end
 	self.cameraX, self.cameraY = at.x, at.y
-	for _, group in { input.uiGroup or false, input.group or false } :: { any } do
-		if group then
-			local children = group.children
-			for i = 1, children.size do
-				self.panes:hurry(children.items[i], STANDS)
+	-- The options of a building, what is in it and a plan's options: they say when they are done with, which decides what a tap in
+	-- the world does, and how long an item is held.
+	local group = input.group
+	if group then
+		local children = group.children
+		for i = 1, children.size do
+			local element = children.items[i]
+			if element.visibleField then
+				self.panes:hurry(element, STANDS)
 			end
+		end
+	end
+	local over = input.uiGroup
+	if over and not still then
+		local children = over.children
+		for i = 1, children.size do
+			self.panes:hurry(children.items[i], STANDS)
 		end
 	end
 end
