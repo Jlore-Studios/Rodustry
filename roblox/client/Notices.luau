@@ -214,6 +214,8 @@ local ABOUT = "Rodustry is an unofficial port of Mindustry to Roblox, by Jlore S
 	.. "Rodustry has Mindustry's code, translated to Luau and changed, and its art, maps and texts, and parts of Arc (Anuken/Arc), "
 	.. "which are under the Apache License 2.0. It is free software under the GNU General Public License, version 3, and comes "
 	.. "with no warranty. You may copy, change and share it under that license.\n\nIts complete source code: "
+-- Whose the sounds and the music are (SoundPack.credits), or nil if the place has none.
+Notices.heard = nil :: string?
 Notices.SOURCE = "on GitHub, Jlore-Studios/Rodustry"
 
 -- Roblox's Community Standards ("Directing Users Off-Platform") allow no game to show another site's address, and the license has
@@ -257,7 +259,7 @@ function Notices.about(dialog: any, source: string?)
 		setup(self)
 		self.cont:clear()
 		self.cont
-			:add(`{ABOUT}{source or Notices.SOURCE}.`)
+			:add(`{ABOUT}{source or Notices.SOURCE}.` .. (if Notices.heard ~= nil then `\n\n{Notices.heard}` else ""))
 			:width(math.min(600, Core.graphics:getWidth() / Scl.scl() - 40))
 			:wrap()
 		self.buttons:button("License", Notices.license):size(200, 64)

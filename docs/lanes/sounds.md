@@ -15,15 +15,16 @@ See [LANES.md](../LANES.md). The music and the sounds, as far as their terms all
      of the effects lane's that end are, and its 11 loops are at 900 and more of 32767).
    - `SoundPack` calls a part of a file `<asset> <from> <to>`, and `Speakers` makes it the Sound's `PlaybackRegion` and `LoopRegion`.
    - `Sound`, not `AudioPlayer`: Speakers already used it, and its page describes the regions the same way.
+3. `lane/sounds-03-credits`: `SoundPack.credits`, which the About screen shows under the rest (`Notices.heard`). Without a pack it says nothing.
 
 ## Next
 
-3. The credits, in the About screen.
 4. The playing itself, against Java and with the real lengths.
 
 ## Found right, so nobody has to look again
 
 - The music's history, read commit by commit with git: 15 of 16 files are Anuken's alone since the first of the present ones.
+- A text too long for a phone's screen scrolls in any dialog already (`Fitting`), so the About screen needs no pane of its own.
 - No two of the 221 files hold the same audio.
 
 ## For a person
