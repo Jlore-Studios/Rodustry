@@ -101,6 +101,9 @@ MB in use, by slice:
    A method takes 25 ns longer to find on such a tile, and a tick of the sector's server reads 6 of them, so it can't be measured:
    `tools/bases/pair` 1.005 on average in six runs, the same code against itself 0.997, `bench/pair` 1.001 in four.
 
+10. `lane/memory-10-trees`: the trees' leaves again. All nodes of all trees had a field for the one scratch rectangle they share. It is `QuadTree`'s
+   now, and a leaf has four fields: 176 bytes, not 304. 5 MB less for a client. `bench/pair`: 0.997 on average in eight runs, 0.990 to 1.011.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
@@ -114,6 +117,9 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
 
 ## Looked at and right
 
+- The renderer's tree of lights holds every building, though 7,723 of 44,812 in sector 27 shine. With those alone it would be 7 MB
+  smaller, but a tree with fewer things splits elsewhere and gives them in another order, and so the lights are drawn in another
+  than Java's (`Renderers.spec`).
 - A closed world of `src/api` stays in memory until the next is made. That one drops it before it makes its own (`Logic.reset`), so there
   are never two.
 - A pool of `SpriteFrame` lets go of the sprites that it didn't need for 600 frames. In the interface that is 20 seconds to a minute: the
