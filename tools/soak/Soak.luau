@@ -121,6 +121,14 @@ function Soak.new(options: Options): Soak
 	self.look = self.load("tools/soak/look")
 	self.unitNames = UNITS
 	self.EntityGroup = self.load("src/core/entities/EntityGroup")
+	if options.mode == "campaign" then
+		-- What takes a campaign hours to come by, but for some, which are left to research.
+		for _, block in self.server.Vars.content:blocks() do
+			if block.techNode ~= nil and self:part(4) ~= 0 then
+				block:unlock()
+			end
+		end
+	end
 	for i = 1, options.players or 1 do
 		local own = load(i + 1)
 		local parts = own("tools/soak/player")
@@ -598,6 +606,16 @@ function Soak.lose(self: Soak, team: any?)
 	end
 end
 
+-- A team with a core and no players, that these can win against, or nil.
+function Soak.enemy(self: Soak): any
+	for _, data in self.server.Vars.state.teams.active do
+		if data.players.size == 0 and data.cores.size > 0 and data.team.id ~= 0 then
+			return data.team
+		end
+	end
+	return nil
+end
+
 -- A campaign goes on: its owner wins the sector or loses it, researches what they can pay, and goes to another one.
 function Soak.travel(self: Soak)
 	local Vars = self.server.Vars
@@ -629,14 +647,14 @@ function Soak.travel(self: Soak)
 			self:step(true)
 		end
 	end
-	-- Some can't be launched to from here.
+	-- Some can't be launched to from here. And with 9,000 buildings an hour of play takes one.
 	local from = Vars.state:getSector()
 	for _ = 1, 8 do
 		owner.machine.link:send({ type = "playSector", sector = presets[1 + self:part(#presets)] })
 		for _ = 1, 30 do
 			self:step(true)
 		end
-		if Vars.state:getSector() ~= from then
+		if Vars.state:getSector() ~= from and self.server.Groups.build:size() < 4000 then
 			return
 		end
 	end
