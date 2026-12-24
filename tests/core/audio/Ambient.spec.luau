@@ -11,6 +11,9 @@ local SLICE = AudioThread.SLICE
 local SOUNDS = {}
 for i = 1, 3 do
 	SOUNDS[i] = {
+		valid = function(): boolean
+			return true
+		end,
 		calcFalloff = function(_self: any, x: number, y: number): number
 			return 1 / (1 + x * x + y * y)
 		end,
