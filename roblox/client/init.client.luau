@@ -35,6 +35,7 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
+local Trials = require("@self/render/Trials")
 local TextSize = require("@self/TextSize")
 local Toasts = require("@self/Toasts")
 local Turns = require("@self/Turns")
@@ -219,6 +220,7 @@ app.recover = function()
 	screen:recover()
 end
 stage.pace = app.pace
+Trials.follow()
 app.between = function(seconds: number, at: number)
 	stage:between(seconds, at)
 end

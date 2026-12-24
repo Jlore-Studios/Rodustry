@@ -8,6 +8,7 @@
 local Assets = require("./Assets")
 local Backend = require("./Backend")
 local TopFace = require("./TopFace")
+local Trials = require("./Trials")
 
 local Groups = {}
 Groups.__index = Groups
@@ -77,11 +78,12 @@ end
 function Groups.create(self: Groups): Group
 	local group = table.remove(self.waiting)
 	if group ~= nil then
-		group.gui.Enabled = true
+		group.gui.Enabled = not Trials.on.guis
 		return group
 	end
 	local part, gui = self.tools.part(), self.tools.surface()
 	part.Transparency = 1
+	gui.Enabled = not Trials.on.guis
 	gui.Parent = part
 	return {
 		part = part,
@@ -156,12 +158,17 @@ local function dress(self: Groups, member: Member, look: Backend.Look, flipX: bo
 	end
 	label.BackgroundTransparency = 1
 	local left, top, wide, high = 0, 0, 0, 0
+	local same = Trials.texture(if asset ~= nil then asset.image else nil)
 	if object ~= nil then
-		label.ImageContent = Content.fromObject(object)
+		if same ~= nil then
+			label.Image = same
+		else
+			label.ImageContent = Content.fromObject(object)
+		end
 		wide, high = object.Size.X, object.Size.Y
 	else
 		local its = asset :: Assets.Asset
-		label.Image = its.image
+		label.Image = same or its.image
 		left, top, wide, high = its.left or 0, its.top or 0, its.width, its.height
 	end
 	local x, y = left + look.u * wide, top + look.v * high

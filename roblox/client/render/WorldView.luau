@@ -27,6 +27,7 @@ local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
 local Sources = require("./Sources")
 local SpriteFrame = require("./SpriteFrame")
+local Trials = require("./Trials")
 local Whites = require("./Whites")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -68,6 +69,8 @@ export type WorldView = typeof(setmetatable(
 		assets: Assets.Assets,
 		-- The count of asset packs that the sprites were made with.
 		version: number,
+		-- The switch that they were made with.
+		trial: number,
 		backend: any,
 		images: Images.Images,
 		sources: Sources.Sources,
@@ -177,6 +180,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		images = pictures,
 		assets = assets,
 		version = assets.version,
+		trial = Trials.version,
 		backend = PartBackend.new(assets, parent),
 		sources = sources,
 		hidden = false,
@@ -265,6 +269,11 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 		self.sources:retry()
 		self.whites:retry()
 		self.floors:forget()
+	end
+	if self.trial ~= Trials.version then
+		self.trial = Trials.version
+		self.sprites:destroy()
+		self.backend:clear()
 	end
 	-- A mod can make other shaders, and init() makes them anew.
 	table.clear(self.fades)
