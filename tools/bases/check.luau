@@ -13,8 +13,16 @@ export type Checked = {
 }
 
 -- What leads out of a building, and what upstream has no part in.
-local OUTSIDE =
-	{ block = true, team = true, tile = true, proximity = true, graph = true, watch = true, index__build = true }
+local OUTSIDE = {
+	block = true,
+	team = true,
+	tile = true,
+	proximity = true,
+	graph = true,
+	watch = true,
+	index__build = true,
+	drains = true,
+}
 
 -- Whether a building's table is its own, and not another building, a kind of item or a class.
 local function own(value: any): boolean

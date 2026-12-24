@@ -121,6 +121,8 @@ export type Fields = {
 	wasDamaged: boolean,
 	indexerBuildIndex: number,
 	indexerBuildTypeIndex: number,
+	-- What is kept of its neighbors, for dumpLiquid, or false (drainsOf).
+	drains: any,
 }
 
 BuildingComp.fields = {
@@ -155,6 +157,7 @@ BuildingComp.fields = {
 	wasDamaged = false,
 	indexerBuildIndex = 0,
 	indexerBuildTypeIndex = 0,
+	drains = false,
 } :: Fields
 
 -- The buildings a proximity change touches, in the order the edges reach them (the header says why it is ordered).
@@ -246,6 +249,14 @@ local function isBuilding(x: any): boolean
 end
 
 -- Sets up all the necessary variables, but does not add this entity anywhere.
+-- Its neighbors are others than before, or aren't what they were: forgets what is kept of them.
+local function proximityChanged(entity: any)
+	if entity.drains then
+		entity.drains = false
+	end
+end
+BuildingComp.proximityChanged = proximityChanged
+
 function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 	entity.block = block
 	entity.team = team
@@ -282,6 +293,7 @@ function BuildingComp.init(entity: any, tile: any, team: Team.Team, shouldAdd: b
 		end
 	end
 	entity.proximity:clear()
+	proximityChanged(entity)
 	entity.rotation = rotation
 	entity.tile = tile
 
@@ -1102,53 +1114,121 @@ function BuildingComp.handleLiquid(entity: any, _source: any, liquid: any, amoun
 	entity.liquids:add(liquid, amount)
 end
 
+-- Which of its neighbors dumpLiquid may give a liquid, kept until one comes or goes: most hold no liquids, or take others.
+-- By the liquid's slot, in the field `drains` of the building that asks. proximityChanged forgets it, and so does a patch of a
+-- block (Block.afterPatch). What else decides is asked for each time: how much both hold, and acceptLiquid where a class has its own.
+type Drains = {
+	-- Their places in proximity from 0, ascending, and the buildings.
+	places: { number },
+	others: { any },
+	-- Whether what it is given goes to where getLiquidDestination says, and whether it takes all of this liquid without
+	-- being asked, as acceptLiquid and handleLiquid of Building do for a block that consumes it.
+	leads: { boolean },
+	takes: { boolean },
+}
+
+local function drainsOf(entity: any, liquid: any): Drains
+	local drains: Drains = { places = {}, others = {}, leads = {}, takes = {} }
+	local proximity = entity.proximity
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		local leads = other.getLiquidDestination ~= BuildingComp.getLiquidDestination
+		local plain = other.acceptLiquid == BuildingComp.acceptLiquid
+		if not leads then
+			local block = other.block
+			if other.liquids == nil or not block.hasLiquids or (plain and not block:consumesLiquid(liquid)) then
+				continue
+			end
+		end
+		table.insert(drains.places, i - 1)
+		table.insert(drains.others, other)
+		table.insert(drains.leads, leads)
+		table.insert(drains.takes, plain and not leads and other.handleLiquid == BuildingComp.handleLiquid)
+	end
+	local kept = entity.drains
+	if not kept then
+		kept = {}
+		entity.drains = kept
+	end
+	kept[liquid.id + 1] = drains
+	return drains
+end
+
 --TODO entire liquid system is awful
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
 -- direction.
 function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, outputDir: number?)
-	local scl = if scaling == nil then 2 else scaling
-	local dir = if outputDir == nil then -1 else outputDir
-	local dump = entity.cdump
-	local proximity, capacity = entity.proximity, entity.block.liquidCapacity
 	local liquids, slot = entity.liquids, liquid.id + 1
-
-	if liquids.liquids[slot] <= f32(0.0001) then
+	local held = liquids.liquids[slot]
+	if held <= f32(0.0001) then
 		return
 	end
-	local destination = BuildingComp.getLiquidDestination
-	local canDump = entity.canDumpLiquid
-	if canDump == BuildingComp.canDumpLiquid then
-		canDump = nil
-	end
 
-	if not vars().net:client() and vars().state:isCampaign() and entity.team == rules().defaultTeam then
+	local Vars = varsModule or vars()
+	local r = Vars.state.rules
+	if r.sector ~= nil and entity.team == r.defaultTeam and not liquid.unlocked and not Vars.net:client() then
 		liquid:unlock()
 	end
 
-	local i = 0
-	while i < proximity.size do
-		-- incrementDump
-		entity.cdump = (entity.cdump + 1) % proximity.size
+	local size = entity.proximity.size
+	if size == 0 then
+		return
+	end
+	-- Upstream moves cdump on by one for each neighbor (incrementDump), which brings it back to where it was.
+	local first = entity.cdump
+	if first >= size then
+		first %= size
+		entity.cdump = first
+	end
 
-		local other = proximity.items[(i + dump) % proximity.size + 1]
-		i += 1
-		if dir ~= -1 and (dir + entity.rotation) % 4 ~= entity:relativeTo(other) then
+	local kept = entity.drains
+	local drains: Drains = kept and kept[slot] or drainsOf(entity, liquid)
+	local places, others = drains.places, drains.others
+	local count = #places
+	if count == 0 then
+		return
+	end
+	local from = 1
+	while from <= count and places[from] < first do
+		from += 1
+	end
+
+	local capacity = entity.block.liquidCapacity
+	local fract = f32(held / capacity)
+	for i = from, from + count - 1 do
+		local at = if i > count then i - count else i
+		local other = others[at]
+		if outputDir ~= nil and outputDir ~= -1 and (outputDir + entity.rotation) % 4 ~= entity:relativeTo(other) then
 			continue
 		end
 
-		if other.getLiquidDestination ~= destination then
+		if drains.leads[at] then
 			other = other:getLiquidDestination(entity, liquid)
+			if other == nil or other.liquids == nil or not other.block.hasLiquids then
+				continue
+			end
 		end
 
-		-- most neighbors have none, and few of the rest hold less: the questions that sort out most come first
-		local there = if other ~= nil then other.liquids else nil
-		if there ~= nil and other.block.hasLiquids then
-			local ofract = f32(there.liquids[slot] / other.block.liquidCapacity)
-			local fract = f32(liquids.liquids[slot] / capacity)
-
-			if ofract < fract and (canDump == nil or canDump(entity, other, liquid)) then
-				entity:transferLiquid(other, f32(f32(f32(fract - ofract) * capacity) / scl), liquid)
+		local there, most = other.liquids.liquids[slot], other.block.liquidCapacity
+		local ofract = f32(there / most)
+		if ofract < fract then
+			local canDump = entity.canDumpLiquid
+			if canDump ~= BuildingComp.canDumpLiquid and not canDump(entity, other, liquid) then
+				continue
 			end
+			local amount = f32(f32(f32(fract - ofract) * capacity) / (scaling or 2))
+			if drains.takes[at] then
+				-- transferLiquid, without asking
+				local flow = f32(most - there)
+				if amount < flow then
+					flow = amount
+				end
+				other.liquids:add(liquid, flow)
+				liquids:remove(liquid, flow)
+			else
+				entity:transferLiquid(other, amount, liquid)
+			end
+			fract = f32(liquids.liquids[slot] / capacity)
 		end
 	end
 end
@@ -2118,9 +2198,11 @@ function BuildingComp.removeFromProximity(entity: any)
 	for _, other in tmpTiles.items do
 		Idle.changed(other)
 		other.proximity:remove(entity, true)
+		proximityChanged(other)
 		other:onProximityUpdate()
 	end
 	entity.proximity:clear()
+	proximityChanged(entity)
 end
 
 -- What updateProximity does once it knows the neighbors.
@@ -2160,6 +2242,7 @@ end
 function BuildingComp.updateProximity(entity: any)
 	local proximity = entity.proximity
 	proximity:clear()
+	proximityChanged(entity)
 
 	local tile, team = entity.tile, entity.team
 	local tiles = world().tiles
@@ -2174,6 +2257,7 @@ function BuildingComp.updateProximity(entity: any)
 		last = other
 		if table.find(proximity.items, other) == nil then
 			other.proximity:addUnique(entity)
+			proximityChanged(other)
 			proximity:add(other)
 		end
 	end

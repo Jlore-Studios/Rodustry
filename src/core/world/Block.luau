@@ -1060,6 +1060,11 @@ function Block.afterPatch(self: Block)
 			consume:apply(self)
 		end
 	end
+
+	-- what buildings keep of their neighbors goes by what those take
+	for _, build in (require :: any)("../gen/Groups").build do
+		build:proximityChanged()
+	end
 end
 
 local function filtered(filter: { boolean }, id: number): boolean

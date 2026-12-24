@@ -23,7 +23,10 @@ local Num = require("../../java/Num")
 local Vars = require("../../Vars")
 local WindowedMean = require("../../arc/math/WindowedMean")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local LiquidModule = setmetatable({}, BlockModule)
 LiquidModule.__index = LiquidModule
@@ -173,18 +176,21 @@ function LiquidModule.clear(self: LiquidModule)
 end
 
 function LiquidModule.add(self: LiquidModule, liquid: any, amount: number)
-	local held = self.liquids[liquid.id + 1]
+	local liquids, slot = self.liquids, liquid.id + 1
+	local held = liquids[slot]
 	local new = f32(held + f32(amount))
-	-- an amount too small for what is there to show it changes nothing
+	if new == held and self.currentField == liquid and self.flow == nil then
+		-- an amount too small for what is there to show it changes nothing
+		return
+	end
 	if self.watch and (new ~= held or self.currentField ~= liquid) then
 		Idle.stir(self)
 	end
-	self.liquids[liquid.id + 1] = new
+	liquids[slot] = new
 	self.currentField = liquid
 
-	local sums = cacheSums
-	if self.flow ~= nil and sums ~= nil then
-		sums[liquid.id + 1] = f32(sums[liquid.id + 1] + Num.max(f32(amount), 0))
+	if self.flow ~= nil then
+		self:handleFlow(liquid, amount)
 	end
 end
 
@@ -197,7 +203,8 @@ end
 
 function LiquidModule.remove(self: LiquidModule, liquid: any, amount: number)
 	-- cap to prevent negative removal
-	self:add(liquid, Num.max(-f32(amount), -self.liquids[liquid.id + 1]))
+	local taken, least = -f32(amount), -self.liquids[liquid.id + 1]
+	self:add(liquid, if taken > least then taken else Num.max(taken, least))
 end
 
 function LiquidModule.each(self: LiquidModule, cons: (any, number) -> ())
