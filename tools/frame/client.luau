@@ -26,7 +26,7 @@ local client = side(KIND, "", nil, function(file: string, module: any)
 	profiler:watch(file, module, stages)
 end, standins.tell)
 local meter = client.meter
-meter.profiler, meter.told = profiler, standins.told
+meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
 if not (meter.byFunction or meter.memory) then
 	stages = {}
 	for _, name in meter.STAGES do
