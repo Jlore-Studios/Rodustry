@@ -1517,7 +1517,7 @@ function BuildingComp.dumpAccumulate(entity: any, item: any?): (boolean, boolean
 	return res, refused
 end
 
--- For idleFor, right after a dump that nobody took anything of: what Idle.blocked says, without asking them all again. Whoever could
+-- For idleFor, right after a dump that nobody took anything of: what dumpBlocked says, without asking them all again. Whoever could
 -- take something has the building woken when that may change. False if one can't be waited for.
 function BuildingComp.waitsForTakers(entity: any): boolean
 	if entity.items.totalField == 0 then
@@ -1538,8 +1538,8 @@ end
 local holding: { number } = {}
 local waiting: { number } = {}
 
--- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. As Idle.blocked, but it
--- goes by what is kept of the neighbors, and has nobody watched before all have refused. Or dump(only), if there is one.
+-- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. Or
+-- dump(only), if there is one. It goes by what is kept of the neighbors, and has nobody watched before all have refused.
 function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
 	local items = entity.items
 	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
