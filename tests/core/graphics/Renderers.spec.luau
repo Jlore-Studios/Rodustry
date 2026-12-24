@@ -407,6 +407,22 @@ local function run(blocks: any, world: any, worldName: string): { string }
 				end
 			end
 			Groups.effect:clear()
+			-- What each building and each chunk keeps from being seen (docs/lanes/memory.md).
+			for _, tile in Vars.world.tiles do
+				local build = tile.build
+				if build ~= nil and build.wasVisible and rawget(build, "visibleFlagsHi") ~= nil then
+					table.insert(failures, `{worldName}, frame {number}: {build.block.name} has a field for 0`)
+				end
+			end
+			for _, column in blocks.cacheChunks do
+				for _, chunk in column do
+					for _, cache in if chunk then chunk.caches else {} do
+						if cache and cache.list.count > 0 and cache.list.packed == nil then
+							table.insert(failures, `{worldName}, frame {number}: {cache.spot} isn't packed`)
+						end
+					end
+				end
+			end
 		end
 	end)
 	Groups.clear()

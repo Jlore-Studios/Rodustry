@@ -8,6 +8,8 @@ local Effect = require("../../src/core/entities/Effect") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local keep = require("../keep")
 local PlayerListFragment = require("../../src/core/ui/fragments/PlayerListFragment") :: any
+local players = require("./players")
+local roblox: any = require("@lune/roblox")
 local screens = require("./screens")
 local Vars = require("../../src/core/Vars") :: any
 local visiting = require("./visiting")
@@ -227,7 +229,52 @@ local function ownMenu(shown: Shown)
 	assert.equal(renderer.shakeTime, 60)
 end
 
+-- A console's player in a world.
+local function gamepad(shown: Shown)
+	local uis = shown.player.uis
+	local function push(name: string)
+		uis.InputBegan:fire(players.event("Gamepad1", name), false)
+		shown.frame(3)
+		uis.InputEnded:fire(players.event("Gamepad1", name), false)
+		shown.frame(30)
+	end
+	shown.frame(5)
+	assert.equal(Core.scene:hasDialog(), false)
+	push("DPadLeft")
+	-- What the buttons do, once, and all of it on the screen.
+	local dialog = Core.scene:getDialog()
+	assert.truthy(string.find(screens.sight(dialog), "Left stick: move", 1, true))
+	assert.equal(screens.look(dialog, { width = 911, height = 416, edges = { 0, 0, 0, 0 }, fingers = false }), {})
+	push("ButtonB")
+	assert.equal(Core.scene:hasDialog(), false)
+	push("ButtonX")
+	assert.equal(Core.scene:hasDialog(), false)
+
+	local unit = Vars.player.unit
+	local x = unit.x
+	uis.InputChanged:fire(players.event("Gamepad1", "Thumbstick1", 1, 0), false)
+	shown.frame(30)
+	assert.truthy(unit.x > x + 8)
+	uis.InputChanged:fire(players.event("Gamepad1", "Thumbstick1", 0, 0), false)
+
+	push("ButtonSelect")
+	assert.equal(Vars.ui.paused:isShown(), true)
+	push("ButtonB")
+	assert.equal(Vars.ui.paused:isShown(), false)
+end
+
 return keep({ Core, Vars, FileSystem, PlayerListFragment }, {
+	["who has only a gamepad reads what its buttons do, moves, and gets into the menu and back"] = visiting.playing(
+		false,
+		false,
+		gamepad,
+		nil,
+		nil,
+		function(player: any)
+			player.uis.PreferredInput = roblox.Enum.PreferredInput.Gamepad
+			player.uis.MouseEnabled, player.uis.KeyboardEnabled = false, false
+		end
+	),
 	["Roblox's own menu gives a new unit, and calms the view"] = visiting.playing(
 		false,
 		false,
