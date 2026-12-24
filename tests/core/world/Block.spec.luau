@@ -995,6 +995,24 @@ return {
 		end)
 	end,
 
+	["blocks without a region for teams have one list of them, and one with a region has its own"] = function()
+		withWorld(function()
+			local plain, other, painted = newBlock(), newBlock(), newBlock()
+			drawn.withAtlas({ `{painted.name}-team`, `{painted.name}-team-crux` }, function()
+				for _, block in { plain, painted, other } do
+					block:load()
+					assert.equal(#block.teamRegions, #Team.all)
+				end
+				assert.truthy(rawequal(plain.teamRegions, other.teamRegions), "256 times the same region, once")
+				for _, team in Team.all do
+					assert.truthy(rawequal(plain.teamRegions[team.id + 1], plain.teamRegion))
+				end
+				assert.equal(painted.teamRegions[Team.crux.id + 1].name, `{painted.name}-team-crux`)
+				assert.equal(painted.teamRegions[Team.sharded.id + 1].name, `{painted.name}-team`)
+			end)
+		end)
+	end,
+
 	["the regions, icons and colors of a block answer as Java's do"] = function()
 		withWorld(function()
 			local block = newBlock()
