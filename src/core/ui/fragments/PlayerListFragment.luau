@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/PlayerListFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf), have a button for invites (invites), know of a player whether they are a friend, how they look and how to ask them to be one (knownOf), give lines to show under a name (statsOf) and show another list in place of this one (instead); the list stays as it is while a button of it is pressed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf), have others in the list than those who play (plays, others) and a button for invites (invites), know of a player whether they are a friend, how they look and how to ask them to be one (knownOf), give lines to show under a name (statsOf) and show another list in place of this one (instead); the list stays as it is while a button of it is pressed.
 
 local BaseDialog = require("../dialogs/BaseDialog")
 local Call = require("../../gen/Call")
@@ -49,6 +49,13 @@ PlayerListFragment.titleOf = nil :: ((user: any) -> string?)?
 -- And what a button for inviting friends does, or nil while there is none. It is a client's, in the place of the two that only a
 -- server can press.
 PlayerListFragment.invites = nil :: (() -> (() -> ())?)?
+
+-- And whether somebody belongs in the list, who may only watch.
+PlayerListFragment.plays = nil :: ((user: any) -> boolean)?
+
+-- What a host has in the list after the players, that has this text in it (none is ""): adds its rows, as high as theirs, and
+-- returns whether there are any.
+PlayerListFragment.others = nil :: ((content: any, search: string, height: number) -> boolean)?
 
 -- And what the host knows of who plays, or nil: friends come first in the list and have a mark, a picture is shown with the unit's
 -- icon in its corner, and befriend is what a button does that asks them to be a friend.
@@ -131,7 +138,10 @@ function PlayerListFragment.build(self: PlayerListFragment, parent: any)
 
 		cont:table(Tex.buttonTrans, function(pane: any)
 			pane:label(function(): string
-				local size = Groups.player:size()
+				local size, plays = Groups.player:size(), PlayerListFragment.plays
+				if plays ~= nil then
+					size = Groups.player:count(plays)
+				end
 				return Core.bundle:format(if size == 1 then "players.single" else "players", { size })
 			end)
 			pane:row()
@@ -316,6 +326,9 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 
 	players:clear()
 	Groups.player:copy(players)
+	if PlayerListFragment.plays ~= nil then
+		players:retainAll(PlayerListFragment.plays)
+	end
 
 	local knownOf = PlayerListFragment.knownOf
 	local known: { [any]: Known } = {}
@@ -393,8 +406,10 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 
 		iconTable:tapped(function()
 			if not user:dead() and clickable then
-				Vars.control.input:spectate(user.unit)
-				Vars.ui:showInfoFade(bundle:format("viewplayer", { user.name }), 1)
+				-- Ours: false if they can't, for one who only watches (view/Watching).
+				if Vars.control.input:spectate(user.unit) ~= false then
+					Vars.ui:showInfoFade(bundle:format("viewplayer", { user.name }), 1)
+				end
 			end
 		end)
 
@@ -495,6 +510,11 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 
 		content:add(button):width(if Vars.mobile then 350 else 470):height(h + 14)
 		content:row()
+	end
+
+	local others = PlayerListFragment.others
+	if others ~= nil then
+		found = others(content, JavaString.toLowerCase(search:getText()), h) or found
 	end
 
 	if not found then

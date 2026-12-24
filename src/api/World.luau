@@ -43,6 +43,7 @@ local Title = require("../net/Title")
 local Throwable = require("../core/java/Throwable")
 local Core: any = require("../core/arc/Core")
 local Vars: any = require("../core/Vars")
+local Watchers = require("./Watchers")
 local Version: any = require("../core/core/Version")
 local Writes = require("../core/arc/util/io/Writes")
 
@@ -101,8 +102,11 @@ export type MapInfo = Files.Info
 export type Event =
 	{ type: "wave", tick: number, wave: number }
 	| { type: "teamOut", tick: number, team: string }
-	| { type: "joined", tick: number, player: string, team: string }
-	| { type: "left", tick: number, player: string, reason: string }
+	-- watcher: whether they only watch, and watches: whom
+	| { type: "joined", tick: number, player: string, team: string, watcher: boolean?, watches: string? }
+	| { type: "left", tick: number, player: string, reason: string, watcher: boolean?, watches: string? }
+	-- One who watches follows another, or nobody. before: whom they followed, who may be gone
+	| { type: "watches", tick: number, player: string, watches: string?, before: string? }
 	| { type: "chat", tick: number, player: string, text: string }
 	| { type: "roundOver", tick: number, wave: number, winner: string, placements: { { string } } }
 	-- what a player finished in a second, how many of each block
@@ -160,7 +164,12 @@ export type JoinOptions = {
 	names: string?,
 	-- Whether the campaign is theirs: they may research, launch and go to other sectors.
 	owner: boolean?,
+	-- They only watch, and this is what they may see: no team, no admin and no owner then.
+	watches: Watchers.Watches?,
 }
+
+export type Watches = Watchers.Watches
+export type Watcher = Watchers.Watcher
 
 export type Sent = Connections.Sent
 export type Look = Appearances.Look
@@ -203,6 +212,7 @@ type Game = {
 	drop: () -> (),
 	packs: { Packs.Loaded },
 	appearances: Appearances.Appearances,
+	watchers: Watchers.Watchers,
 }
 
 -- The game of each world that is open.
@@ -525,6 +535,7 @@ local function listen(world: Game)
 	end)
 	Events.on(EventType.PlayerConnectionConfirmed, function(e: any)
 		world.appearances:greet(e.player.con)
+		world.watchers:greet(e.player.con)
 	end)
 	Events.on(EventType.PlayerJoin, function(e: any)
 		local player = e.player
@@ -593,10 +604,18 @@ local function serve(world: Game)
 				if world.campaign ~= nil then
 					Campaign.filter(world.campaign)
 				end
-				if name == "sendWorldData" and player.con.deltas ~= nil then
-					player.con:sendWorld()
+				local function write()
+					if name == "sendWorldData" and player.con.deltas ~= nil then
+						player.con:sendWorld()
+					else
+						send(self, player)
+					end
+				end
+				local watching = player.con.watching
+				if watching ~= nil and watching.open then
+					world.host.connections:unveiled(write)
 				else
-					send(self, player)
+					write()
 				end
 			end
 		end
@@ -604,6 +623,9 @@ local function serve(world: Game)
 	Vars.net.provider:watch(server)
 	local assign = server.assigner
 	server.assigner = function(player: any, players: any): any
+		if player.con.watching ~= nil then
+			return world.watchers:admit(player)
+		end
 		-- Where no team can take a player, they watch.
 		return player.con.team or assign(player, players) or Team.derelict
 	end
@@ -718,6 +740,15 @@ local function startMap(world: Game, options: Options)
 	world.seen = teamsWithCores()
 end
 
+-- One without a client has loaded the world as soon as it is there.
+local function confirm(running: Game, con: any)
+	if con.watching ~= nil then
+		running.watchers:confirm(con)
+	else
+		Remote.handleServer({ call = "connectConfirm" }, con)
+	end
+end
+
 -- Runs what makes another world of the server's, with everyone who is here: whoever has a client is sent the new one, and
 -- is back once it has loaded.
 local function travel(running: Game, go: () -> ())
@@ -728,13 +759,15 @@ local function travel(running: Game, go: () -> ())
 			table.insert(loading, con.player)
 		end
 	end
+	running.watchers:travel()
 	go()
+	running.watchers:arrive()
 	for _, player in loading do
 		Vars.netServer:sendWorldAndAssets(player)
 	end
 	for _, con in running.host.connections:getConnections() do
 		if con.sent == nil and con.player ~= nil then
-			Remote.handleServer({ call = "connectConfirm" }, con)
+			confirm(running, con)
 		end
 	end
 end
@@ -874,8 +907,13 @@ local function make(begin: (world: Game) -> ()): World
 		update = 0,
 		length = 1,
 		drop = function() end,
+		watchers = nil :: any,
 		packs = table.freeze({}) :: any,
 	}
+	running.watchers = Watchers.new(host.connections, function(event: any)
+		event.tick = now(running)
+		push(running, event)
+	end)
 	local world: World = table.freeze(setmetatable({}, World))
 	games[world] = running
 	making = { world = world, thread = coroutine.running() }
@@ -955,6 +993,26 @@ function World.step(self: World, ticks: number?, length: number?)
 		running.ticks, running.update = now(running), Vars.state.updateId
 	end
 	running.appearances:sweep()
+	running.watchers:update()
+end
+
+-- For a host whose world stands still, since nobody plays, while someone watches: sends those who are in what is due after so
+-- many milliseconds, and leaves the game as it is. To their clients it is paused.
+function World.idle(self: World, milliseconds: number)
+	local running = open(self)
+	Time.setMillis(Time.millis() + whole("the milliseconds", milliseconds, 0, 2147483647))
+	local state = Vars.state
+	local was = state.state
+	if was == GameState.State.playing then
+		-- Not by set(), which the game hears.
+		state.state = GameState.State.paused
+	end
+	local ok, problem = pcall(Vars.netServer.sync, Vars.netServer)
+	state.state = was
+	if not ok then
+		error(problem, 0)
+	end
+	running.watchers:update()
 end
 
 local JOIN = {
@@ -969,7 +1027,17 @@ local JOIN = {
 	deltas = true,
 	names = true,
 	owner = true,
+	watches = true,
 }
+local WATCHES = { player = true, everything = true, canStep = true, canPlay = true }
+
+local function watchesOf(watches: Watches): Watches
+	known("watches", watches, WATCHES)
+	if watches.player ~= nil and type(watches.player) ~= "string" then
+		fail("whom one watches is given by their id, a text")
+	end
+	return watches
+end
 
 -- Lets a player in. Returns whether the server took them, and if not why: upstream's KickReason ("nameInUse"), or a text.
 function World.join(self: World, options: JoinOptions): (boolean, string?)
@@ -997,6 +1065,14 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 		fail(`"{running.round.name}" gives out the teams`)
 	end
 
+	local watches = options.watches
+	if watches ~= nil then
+		watchesOf(watches)
+		if options.team ~= nil or options.admin or options.owner then
+			fail("one who watches has no team, and is no admin and no owner")
+		end
+	end
+
 	if options.admin then
 		Vars.netServer.admins:adminPlayer(id, id)
 	else
@@ -1009,6 +1085,9 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	if options.client then
 		running.host.connections:serve(con, id, options.deltas, options.names)
 	end
+	if watches ~= nil then
+		running.watchers:add(con, watches)
+	end
 	local connect = Packets.Connect.new()
 	connect.addressTCP = id
 	Vars.net:handleServerReceived(con, connect)
@@ -1020,10 +1099,11 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	Vars.net:handleServerReceived(con, packet)
 	if con.player == nil then
 		running.host.connections:remove(con)
+		running.watchers:remove(con)
 		return false, con.refusal or "refused"
 	end
 	if not options.client then
-		Remote.handleServer({ call = "connectConfirm" }, con)
+		confirm(running, con)
 	end
 	return true
 end
@@ -1121,6 +1201,24 @@ function World.players(self: World): { Player }
 	return table.freeze(out)
 end
 
+-- Lets one who watches see something else: as `watches` of join says it. Returns whether there is such a one, or why not. A player isn't: they
+-- leave, and join again to watch.
+function World.watch(self: World, watcher: string, watches: Watches): (boolean, string?)
+	local running = open(self)
+	watchesOf(watches)
+	local con = running.host.connections:find(watcher)
+	if con == nil or con.watching == nil then
+		return false, "nobody of this id watches"
+	end
+	running.watchers:set(con, watches)
+	return true
+end
+
+-- Those who watch, in the order they joined.
+function World.watchers(self: World): { Watcher }
+	return open(self).watchers:list()
+end
+
 -- Does what a player asks, now (docs/API.md lists the intents). Returns whether the server took it, and if not, why.
 function World.apply(self: World, player: string, intent: Intent): (boolean, string?)
 	local running = open(self)
@@ -1128,7 +1226,7 @@ function World.apply(self: World, player: string, intent: Intent): (boolean, str
 	if con == nil then
 		return false, "no such player"
 	end
-	return Intents.apply(con, intent, running.round, running.campaign)
+	return Intents.apply(con, intent, running.round, running.campaign, running.watchers)
 end
 
 function World.status(self: World): Status

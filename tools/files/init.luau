@@ -50,7 +50,10 @@ for _, name in lib.MADE do
 	if fs.isFile(`{lib.SOURCE}/{name}`) then
 		pack(name)
 	else
-		print(`files: no {name}: sh tools/sprites/run.sh makes it`)
+		print(
+			`files: no {name}: sh tools/sprites/run.sh makes it. Run this again after it: without it there are no pictures of `
+				.. `the maps either, and each player's game makes them itself, which takes some twenty seconds`
+		)
 	end
 end
 -- They need what upstream's packer makes: the blocks' colors.

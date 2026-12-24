@@ -148,6 +148,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	local check, draws = Idle.check, idle.draws
 	-- only a filter has anyone wait
 	local holds, froms = if filter ~= nil then idle.holds else nil, idle.froms
+	-- a client goes over those that are live, and turn is where it is among them
+	local only, live, turn = idle.only, idle.live, 0
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
 	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
@@ -155,7 +157,17 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	self.indexField = 0
 	while true do
 		local place, size = self.indexField + 1, array.size
-		if check == nil then
+		if only ~= nil and live ~= nil then
+			repeat
+				turn += 1
+				place = only[turn] or math.huge
+			until place > size
+				or (
+					(untils[place] <= clock or draws[place])
+					and (holds == nil or holds[place] <= clock)
+					and live[place]
+				)
+		elseif check == nil then
 			if holds == nil then
 				while place <= size and untils[place] > clock and not draws[place] do
 					place += 1
@@ -216,6 +228,10 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			froms[place] = -1
 		end
 		item:update()
+		if only ~= nil and array.items[place] ~= item then
+			-- It has left, and whoever has its place now is still to come, as in update().
+			turn -= 1
+		end
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
 		if Idle.on and mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
@@ -480,6 +496,7 @@ function EntityGroup.add(self: EntityGroup, type_: any)
 	if idle ~= nil then
 		idle.untils[self.array.size], idle.since[self.array.size], idle.holds[self.array.size] = 0, 0, 0
 		idle.froms[self.array.size] = -1
+		Idle.came(idle, type_, self.array.size)
 	end
 
 	if self.map ~= nil then
@@ -510,6 +527,7 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 		idle.holds[array.size], idle.froms[array.size] = nil :: any, nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =
 			nil, nil, nil, nil
+		Idle.gone(idle, array.items[place], place, array.size)
 	end
 end
 

@@ -187,8 +187,13 @@ function client.new(name: string, seed: number, link: any): any
 	)
 		local room = Build.validPlace(result, team, x, y, rotation)
 		self.refused[Point2.pack(x, y)] = if room then nil else true
-		if not room and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true) then
-			local tile = Vars.world:tile(x, y)
+		local tile = Vars.world:tile(x, y)
+		-- A rotateBlock that was lost can have left it here as the server is about to have it.
+		local turned = tile ~= nil
+			and tile.blockField == result
+			and tile.build ~= nil
+			and tile.build.rotation == rotation
+		if not room and not turned and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true) then
 			local there = if tile == nil
 				then "nothing"
 				else `{tile.blockField.name} of {tile:team().name}, turned {if tile.build ~= nil

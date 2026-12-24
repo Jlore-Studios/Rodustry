@@ -462,72 +462,123 @@ function Source.readString(self: any): string
 	return self.text
 end
 
+-- Plays the console's case. made: what is to be done with the console first.
+local function consoles(case: string, mobile: boolean, made: ((any) -> ())?)
+	local frag: any = nil
+	local says = {
+		"abc",
+		"a b c ab abc cab a b c aab bbc cba a c b abc abc cab bca a b c ab abc cab a b c aab bbc cba a c b abc abc",
+		"a[red]b",
+	}
+	local acts: { [number]: () -> () } = {
+		[3] = function()
+			frag:clearMessages()
+		end,
+		[4] = function()
+			frag:toggle()
+		end,
+		[5] = function()
+			frag:hide()
+		end,
+		[6] = function()
+			frag:close()
+		end,
+		[7] = function()
+			frag:toggleMobile()
+		end,
+		[8] = function()
+			tell(frag:open(), frag:shown())
+		end,
+		[9] = function()
+			Core.scene:setKeyboardFocus(TextField.new("a"))
+		end,
+		[10] = function()
+			Core.scene:setKeyboardFocus(Element.new())
+		end,
+		[11] = function()
+			Core.scene:setKeyboardFocus(nil)
+		end,
+		[12] = function()
+			Core.scene.marginBottom = 7
+		end,
+		[13] = function()
+			Core.scene.root:addChild(Element.new())
+		end,
+		[14] = function()
+			chosen:handleChooseResult({ source("a.js", "good") })
+		end,
+		[15] = function()
+			chosen:handleChooseResult({ source("a.js", "bad") })
+		end,
+		[16] = function()
+			local focus = Core.scene:getKeyboardFocus()
+			tell(focus == nil, focus == field())
+		end,
+	}
+	scene(case, function()
+		Vars.mobile = mobile
+		frag = ConsoleFragment.new()
+		Vars.ui.consolefrag = frag
+		frag:build(nil)
+		if made ~= nil then
+			made(frag)
+		end
+	end, function(n)
+		if n < 3 then
+			frag:addMessage(says[n + 1])
+		else
+			acts[n]()
+		end
+	end)
+end
+
 for case, mobile in { console = false, ["console mobile"] = true } do
 	tests[`the {case} is Java's`] = function()
-		local frag: any = nil
-		local says = {
-			"abc",
-			"a b c ab abc cab a b c aab bbc cba a c b abc abc cab bca a b c ab abc cab a b c aab bbc cba a c b abc abc",
-			"a[red]b",
-		}
-		local acts: { [number]: () -> () } = {
-			[3] = function()
-				frag:clearMessages()
-			end,
-			[4] = function()
-				frag:toggle()
-			end,
-			[5] = function()
-				frag:hide()
-			end,
-			[6] = function()
-				frag:close()
-			end,
-			[7] = function()
-				frag:toggleMobile()
-			end,
-			[8] = function()
-				tell(frag:open(), frag:shown())
-			end,
-			[9] = function()
-				Core.scene:setKeyboardFocus(TextField.new("a"))
-			end,
-			[10] = function()
-				Core.scene:setKeyboardFocus(Element.new())
-			end,
-			[11] = function()
-				Core.scene:setKeyboardFocus(nil)
-			end,
-			[12] = function()
-				Core.scene.marginBottom = 7
-			end,
-			[13] = function()
-				Core.scene.root:addChild(Element.new())
-			end,
-			[14] = function()
-				chosen:handleChooseResult({ source("a.js", "good") })
-			end,
-			[15] = function()
-				chosen:handleChooseResult({ source("a.js", "bad") })
-			end,
-			[16] = function()
-				local focus = Core.scene:getKeyboardFocus()
-				tell(focus == nil, focus == field())
-			end,
-		}
-		scene(case, function()
-			Vars.mobile = mobile
-			frag = ConsoleFragment.new()
-			Vars.ui.consolefrag = frag
-			frag:build(nil)
-		end, function(n)
-			if n < 3 then
-				frag:addMessage(says[n + 1])
-			else
-				acts[n]()
+		consoles(case, mobile)
+	end
+end
+
+tests["the console's messages are beside a phone's notch, not under it"] = function()
+	local seen = 0
+	-- Where a frame of it puts its boxes, from the left, and how wide they are.
+	local function places(console: any): { { x: number, width: number } }
+		local out = {}
+		local batch, rect = Core.batch, Draw.rect
+		Core.batch = DrawList.new()
+		Draw.rect = function(region: any, x: number, _y: number, w: number)
+			-- The rest is its buttons', which the layout puts beside the notch.
+			if region == "whiteui" then
+				table.insert(out, { x = x - w / 2, width = w })
+			end
+		end
+		local ok, why = pcall(ConsoleFragment.draw, console)
+		Draw.flush()
+		Core.batch, Draw.rect = batch, rect
+		assert.truthy(ok, tostring(why))
+		return out
+	end
+	consoles("console mobile", true, function(console: any)
+		rawset(console, "draw", function(self: any)
+			ConsoleFragment.draw(self)
+			local stage = Core.scene
+			local left, right = stage.marginLeft, stage.marginRight
+			stage.marginLeft, stage.marginRight = 0, 0
+			local plain = places(self)
+			stage.marginLeft, stage.marginRight = 47, 31
+			local moved = places(self)
+			stage.marginLeft, stage.marginRight = left, right
+			-- It was laid out beside the notch as well.
+			self:invalidate()
+			self:validate()
+			assert.equal(#moved, #plain)
+			for i, one in plain do
+				assert.near(moved[i].x, one.x + 47, 1e-3)
+				assert.near(moved[i].width, one.width - 78, 1e-3)
+				seen += 1
 			end
 		end)
-	end
+	end)
+	assert.truthy(seen > 5, `{seen} boxes`)
 end
 
 local function touch(name: string, kind: any)

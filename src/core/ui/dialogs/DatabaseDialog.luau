@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/DatabaseDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: translated to Luau.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an icon's tooltip is made when it is first shown.
 
 -- The core database: every content the player has found, by category and tag, of one planet or all, with a search.
 local BaseDialog = require("./BaseDialog")
@@ -194,7 +194,7 @@ function DatabaseDialog.addContents(self: DatabaseDialog, list: any, array: any)
 					Vars.ui.content:show(unlock)
 				end
 			end)
-			image:addListener(Tooltip.new(function(t: any)
+			image:addListener(Tooltip.later(function(t: any)
 				t:background(Tex.button)
 					:add(
 						unlock.localizedName

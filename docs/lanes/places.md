@@ -43,6 +43,36 @@ most of that, and this one adds to it.
    - The page: what each round has to say of itself, `joined` in each round, the hexes that nobody has, a script for name styles that
      missed who was there before it, and all the commands that make the game's files and images.
    The page's scripts are run by `Places.spec` word for word, and its two Rojo projects were built by hand.
+6. `lane/places-06-packs`: a pack that can't be is refused as the server starts, by its name and what of it.
+   - Before, nothing of the option `packs` was looked at: 32 kinds of wrong ones started, and a player's machine showed nothing for them, or got no
+     pack at all. `roblox/server/Packs` has `check` (the option), `checkFolder` (`Server.packsIn`) and `checkWorld` (a round's content packs, from
+     `Game.make`).
+   - What upstream only warns of in a content pack was in `world:packs()` and nowhere that a place sees. It is an error of the server's now.
+   - `src/api/Packs` warns of two things more: a sprite whose name nothing in the packs has, and a sound that nobody has. The second is upstream's own
+     warning, which only a client gives: `ContentParser.bringsAudio` has a server give it, while `Packs.load` runs and never else.
+   - A pack's `sounds` went to the client, and nothing there ever read them. They are refused, with where the game's sounds are.
+   - `server:nextRound()` said `true` for a round of `rounds`' that couldn't be, and of one given to it only that the log says why.
+   - Tests: `tests/roblox/WrongPacks.spec`, `tests/api/Packs.spec`.
+7. `lane/places-07-page`: the page's first half held to the code, and what a place gives wrongly while the server runs.
+   - `tests/api/Page.spec` runs each script before "Places" as it stands, and holds the lists of functions, methods and intents to the code. Two
+     scripts were wrong: the one for rounds made a second world beside the first, which is an error, and the one for the campaign did
+     nothing at all, for Ann's client hadn't said `connectConfirm`.
+   - `mayEnter` without a `return` kept everybody out, and the log said nothing.
+   - A reason of more than 64 KB: `stop` failed halfway and didn't save the players' files, `letOut` failed with the player out already, and whom
+     `mayEnter` refused heard nothing. A map's name as long let nobody in, and one that is a number or a table was shown as such.
+     `Guard.wrongText` is the one check for all of them.
+   - `letOut` said `false` for a user id, and `setAppearance` failed inside for one. The first is an error as for `say`, the second goes by it.
+   - The page's project left out what `demo.project.json` sets: a place that is built from a file has the legacy chat then, without name styles and
+     titles. And its commands had `tools/files` before `tools/sprites/run.sh`, which makes what `tools/files` draws the maps' pictures of: each
+     player's game drew them itself. It said nothing of "Allow Mesh / Image APIs" and "Enable Studio Access to API Services", or of how
+     `tools/sounds` is called. `Places.spec` holds the first two, and the project of the page was built by hand with Rojo.
+   - `Builder.spec` plays a campaign too, by functions and by messages: a launch, a world in between, and the next server.
+8. `lane/places-08-train`: the page and its specs with what the lanes watch and social added.
+   - The page's list of a world's methods had no `watch` and `watchers`, it counted eleven functions of the server's for twelve, and named a field `maps` that
+     the API doesn't have.
+   - The specs take a table by its head (`Option`, `Function`, `Field`), for a section can have several. The fields of who watches are held to the
+     code too, in both halves of the page, and the functions by messages.
+   - `watch` and `tell` had the checks of `letOut` and `say` already. `Builder.spec` holds them now.
 
 ## Decisions
 
@@ -64,15 +94,28 @@ most of that, and this one adds to it.
 - Ids are the place's to choose for what it lists, and the server's (GUIDs) for new ones: then `save` can be tried twice by a place without
   making two.
 - `mostSchematics` stays the one way to say how many there can be, with and without `schematics`.
+- `Server.start` refuses what `createWorld` only warns of. The API's own caller can read `warnings`; the owner of a place has nothing that shows them.
+- A sprite's name that the game doesn't have is an error, though a client of the place's own could draw it: a misspelled name looks like that too.
+  Names of files (`clouds.png`, `cursor/hand`) and of a world's content (`dp-tin`) aren't looked at.
+- `Packs.read` still takes a script's fields and leaves out the others, as its spec says. `checkFolder` looks at them before.
+
+- `mayEnter`'s answers count as before, so what isn't `true` keeps a player out. A warning is enough for the place's owner, and to let somebody
+  in for a fault in a script would be worse. `isAdmin` that returns nothing is a usual way to say no, and isn't warned of.
+- An empty reason of `letOut` and `stop` is taken as it is. One of `mayEnter` isn't shown: the player reads that they can't enter now.
 
 ## Looked at and found right
 
+- Misspelled options, rules, modes, configs, playlists, seeds, menus, targets and looks, and saves of garbage: each is an error that says which.
+  After `stop`, the functions return what the page says.
+- The intents: each has the fields of the page, and no field besides.
 - Looks (`setAppearance`) before the player is in the world, over a new round, a new visit to the world, as a spectator, by `Player` and by id.
 - The files of a regular `store` beside `schematics`: settings and saves are kept as ever, old schematics neither shown nor touched.
 - Changes before the first files were asked for, after the player left, in the main menu, while a world is made, and after `letOut`.
 - Bytes that are no schematic, ones that inflate to megabytes, too many changes, ids that would be paths.
 - By the page, for each mode, both ways: rounds one after the other, `left`, `nextRound` with and without a save, `letOut`, `say`, looks, who only watches, `stop`.
   A save of a game that is already over shows its end for 12 seconds, and then the next round comes.
+- In a content pack: a color of any letters is some color, and a block without a `type` is a plain one, as in upstream (`Color.valueOf`). A wrong
+  type of a value, an unknown item or class, JSON that isn't, and a sprite with `left` were refused with the pack and the part already.
 
 ## Next
 
