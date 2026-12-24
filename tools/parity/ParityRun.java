@@ -84,6 +84,7 @@ public class ParityRun{
         METRICS.put("unitList", ParityRun::unitList);
         METRICS.put("bulletList", ParityRun::bulletList);
         METRICS.put("statuses", ParityRun::statuses);
+        METRICS.put("players", ParityRun::players);
         METRICS.put("fires", ParityRun::fires);
         METRICS.put("puddles", ParityRun::puddles);
         METRICS.put("weather", ParityRun::weather);
@@ -110,6 +111,8 @@ public class ParityRun{
     static final List<Unit> placed = new ArrayList<>();
     /** Who joined, by the "player" action. */
     static final List<Player> players = new ArrayList<>();
+    /** What each of them, by when they joined, holds down and points at: what their game would send. */
+    static final Map<Integer, Jval> held = new HashMap<>();
     /** Each game over of the scenario: the winning team and the update it came in. */
     static final List<Object> overs = new ArrayList<>();
     /** What a build's, unit's or bullet's record adds, by block name, unit type name or "bullet". */
@@ -292,10 +295,11 @@ public class ParityRun{
         Groups.updatePooling();
         ((ObjectMap<?, ?>)field(Pools.class, "typePools").get(null)).clear();
         // Each scenario starts at game time 0, whatever ran before it in this JVM, and an hour of clock after it, so no
-        // interval upstream measures in real time carries over.
+        // interval upstream measures in real time carries over. The hour starts on a whole minute, since where a player's
+        // unit is between two snapshots goes by milliseconds, which three frames in a row round each their own way.
         Time.setInternalTime(0);
         Time.setDeltaProvider(() -> step);
-        frame += 60 * 60 * 60;
+        frame = (frame / (60 * 60) + 1 + 60) * 60 * 60;
         field(EntityGroup.class, "lastId").setInt(null, 0);
         Mathf.rand.setSeed(scenario.getInt("seed", 1));
         // Two more sources of random numbers outlive a world: lightning's counter and logic's "rand".
@@ -303,6 +307,7 @@ public class ParityRun{
         mindustry.logic.GlobalVars.rand.setSeed(scenario.getInt("seed", 1));
         placed.clear();
         players.clear();
+        held.clear();
         overs.clear();
         probes.clear();
         Jval probe = scenario.get("probe");
@@ -365,6 +370,7 @@ public class ParityRun{
         for(int tick = 1; tick <= ticks; tick++){
             if(trace != null) trace.append("tick ").append(tick).append('\n');
             for(Jval action : actions.getOrDefault(tick, List.of())) act(action);
+            for(int i = 0; i < players.size(); i++) if(tick % 4 == 0 && held.get(i) != null) snapshot(players.get(i), held.get(i));
             step();
             if(tick % sample == 0){
                 out.append(",\n");
@@ -684,7 +690,80 @@ public class ParityRun{
         if(a.get("unit") != null) player.unit(placed.get(a.getInt("unit", 0)));
         if(a.get("boosting") != null) player.boosting = a.getBool("boosting", false);
         if(a.get("plans") != null) plans(player.unit(), a.get("plans"));
-        if(a.getBool("leave", false)) player.remove();
+        if(a.get("control") != null){
+            Object it = value(a.get("control"));
+            if(it instanceof Integer i) InputHandler.unitControl(player, placed.get(i));
+            // As InputHandler.selectedUnit() and selectedControlBuild() tell them apart.
+            else if(it instanceof mindustry.world.blocks.ControlBlock c && c.canControl()) InputHandler.unitControl(player, c.unit());
+            else InputHandler.buildingControlSelect(player, (Building)it);
+        }
+        if(a.getBool("respawn", false)) InputHandler.unitClear(player);
+        if(a.get("take") != null){
+            Jval t = a.get("take");
+            InputHandler.requestItem(player, build(t), named(ContentType.item, t.getString("item")), t.getInt("amount", 1));
+        }
+        if(a.get("give") != null) InputHandler.transferInventory(player, build(a.get("give")));
+        if(a.getBool("dropItem", false)) InputHandler.dropItem(player, 0);
+        if(a.get("pickUp") != null){
+            Object it = value(a.get("pickUp"));
+            if(it instanceof Integer i) InputHandler.requestUnitPayload(player, placed.get(i));
+            else InputHandler.requestBuildPayload(player, (Building)it);
+        }
+        if(a.get("putDown") != null){
+            Vec2 to = point(a.get("putDown"));
+            InputHandler.requestDropPayload(player, to.x, to.y);
+        }
+        if(a.get("turn") != null) InputHandler.rotateBlock(player, build(a.get("turn")), a.get("turn").getBool("direction", true));
+        if(a.get("configure") != null){
+            Jval c = a.get("configure");
+            InputHandler.tileConfig(player, build(c), c.get("config") == null ? null : value(c.get("config")));
+        }
+        if(a.get("send") != null){
+            Jval c = a.get("send");
+            InputHandler.commandBuilding(player, new int[]{build(c).pos()}, point(c.get("to")));
+        }
+        if(a.get("hold") != null) held.put(players.indexOf(player), a.get("hold"));
+        if(a.getBool("leave", false)){
+            held.remove(players.indexOf(player));
+            player.remove();
+        }
+    }
+
+    /** A connection to nobody: what the server would send goes nowhere. */
+    static class NoConnection extends mindustry.net.NetConnection{
+        NoConnection(){ super("nobody"); }
+        @Override public void send(Object object, boolean reliable){}
+        @Override public void close(){}
+    }
+
+    /**
+     * What the player's game sends every four frames (NetClient.sync), by NetServer's own method for it: "to" is where the
+     * player steers, "aim" where they point, "shoot", "boost" and "build" what they hold down, "mine" the tile they mine.
+     */
+    static void snapshot(Player player, Jval h) throws Exception{
+        if(player.con == null) player.con = new NoConnection();
+        boolean dead = player.dead();
+        Unit unit = dead ? null : player.unit();
+        float x = dead ? player.x : unit.x, y = dead ? player.y : unit.y;
+        Vec2 way = new Vec2(), vel = new Vec2();
+        if(!dead && h.get("to") != null){
+            way.set(point(h.get("to"))).sub(x, y);
+            vel.set(way).limit(unit.speed());
+            way.limit(unit.speed() * 4f);
+        }
+        Vec2 aim = h.get("aim") != null ? point(h.get("aim")) : new Vec2(x, y);
+        float rotation = dead ? 0f : h.get("aim") != null ? unit.angleTo(aim) : vel.isZero() ? unit.rotation : vel.angle();
+        float baseRotation = unit instanceof Mechc m ? vel.isZero() ? m.baseRotation() : vel.angle() : 0f;
+        arc.struct.Queue<BuildPlan> plans = null;
+        if(unit != null && player.isBuilder()){
+            plans = new arc.struct.Queue<>();
+            for(BuildPlan plan : unit.plans) plans.addLast(plan);
+        }
+        Jval mine = h.get("mine");
+        NetServer.clientSnapshot(player, player.con.lastReceivedClientSnapshot + 1, dead ? -1 : unit.id, dead,
+            x + way.x, y + way.y, aim.x, aim.y, rotation, baseRotation, vel.x, vel.y,
+            mine == null ? null : tile(mine.asArray().get(0).asInt(), mine.asArray().get(1).asInt()),
+            h.getBool("boost", false), h.getBool("shoot", false), false, h.getBool("build", true), null, 0, plans, 0, 0, 0, 0);
     }
 
     /** One of a scenario's "actions", before its tick's update. */
@@ -1170,6 +1249,27 @@ public class ParityRun{
                 throw new RuntimeException(e);
             }
             out.add(effects);
+        }
+        return out;
+    }
+
+    static Object players(){
+        List<Object> out = new ArrayList<>();
+        for(Player player : players){
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("x", player.x);
+            r.put("y", player.y);
+            r.put("dead", player.dead());
+            Unit unit = player.unit();
+            if(unit != null){
+                r.put("unit", unit.type.name);
+                r.put("rotation", unit.rotation);
+                r.put("shooting", unit.isShooting());
+                r.put("docked", unit.dockedType == null ? null : unit.dockedType.name);
+                r.put("core", unit.spawnedByCore);
+                if(unit instanceof BlockUnitc b) r.put("at", at(b.tile().tile));
+            }
+            out.add(r);
         }
         return out;
     }
