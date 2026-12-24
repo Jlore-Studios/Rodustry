@@ -150,6 +150,9 @@ local function serve(): { { serving.Fired } }
 			end
 			tick()
 		end
+		-- A tick that throws ends the round for all, and a new one begins.
+		assert.equal(it.server.warnings, {})
+		assert.equal(served.game.round, 1)
 		local ana = playerOf("Ana")
 		assert.truthy(ana ~= nil, "she is still in the server's game")
 		assert.equal({ ana.team.name, ana.admin }, { "sharded", false } :: { any })
