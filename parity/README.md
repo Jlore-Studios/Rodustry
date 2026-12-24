@@ -169,6 +169,8 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
   hash, so in upstream the order of a building's `proximity` is arbitrary, and with it who gets its items first. Here
   they are in the order they were added, that of `Edges.getEdges`. The port must do the same: an `OrderedSet` there.
 
+- What an assembler holds, a map that iterates by identity hash too, is saved by the contents' types and ids.
+
 `sh tools/parity/steady.sh` runs the scenarios again in reverse order and with other identity hashes. The digests must not
 change. Run it after adding scenarios.
 `RODUSTRY_REVERSE=1 lune run tools/parity check` does the same with the port's order.

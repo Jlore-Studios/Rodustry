@@ -244,6 +244,43 @@ public class ParityRun{
         }
     }
 
+    /**
+     * Makes what an assembler holds iterate by the contents' types and ids. Upstream's iterates by identity hash, so what
+     * it saves differs from run to run.
+     */
+    static void inOrder(PayloadSeq held){
+        try{
+            Field field = field(PayloadSeq.class, "payloads");
+            @SuppressWarnings("unchecked")
+            ObjectIntMap<UnlockableContent> upstreams = (ObjectIntMap<UnlockableContent>)field.get(held);
+            if(upstreams.getClass() != ObjectIntMap.class) return;
+            ObjectIntMap<UnlockableContent> map = new ObjectIntMap<>(){
+                @Override
+                public Entries<UnlockableContent> entries(){
+                    Seq<Entry<UnlockableContent>> all = new Entries<>(this).toArray();
+                    all.sort(Structs.comps(Structs.comparingInt(e -> e.key.getContentType().ordinal()), Structs.comparingInt(e -> e.key.id)));
+                    return new Entries<>(this){
+                        int at = 0;
+
+                        @Override
+                        public boolean hasNext(){
+                            return at < all.size;
+                        }
+
+                        @Override
+                        public Entry<UnlockableContent> next(){
+                            return all.get(at++);
+                        }
+                    };
+                }
+            };
+            map.putAll(upstreams);
+            field.set(held, map);
+        }catch(ReflectiveOperationException e){
+            throw new RuntimeException(e);
+        }
+    }
+
     /** Starts Mindustry headless, as upstream's ApplicationTests does, then stops its loop so this thread steps it. */
     static void launch() throws Throwable{
         boolean[] begins = {false};
@@ -1649,6 +1686,7 @@ public class ParityRun{
                 write(text);
             }
         });
+        if(target instanceof mindustry.world.blocks.units.UnitAssembler.UnitAssemblerBuild build) inOrder(build.blocks);
         if(target instanceof Building build) build.writeAll(writes);
         else ((Unit)target).write(writes);
         if(bytes.length() > 0) out.add(bytes.toString());
