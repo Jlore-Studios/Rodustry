@@ -13,44 +13,12 @@ local changes = require("./changes")
 local sparks = require("./sparks")
 local kinds = require("../bases/kinds")
 local Profiler = require("../../bench/Profiler")
+local stages = require("./stages")
 local still = require("../garbage/still")
 
 local meter = {}
 
--- What a frame is made of, by the names that the profiler gives functions, in the order they are printed.
-meter.STAGES = {
-	"HostApplication.frame",
-	"Logic.update",
-	"Logic.updateEntities",
-	"EntityCollisions.updatePhysics",
-	"Turns.updateBullets",
-	"Turns.updateEffects",
-	"Turns.updateAll",
-	"Turns.updateUnits",
-	"Turns.updateBuildings",
-	"Turns.updateTeamStats",
-	"AsyncCore.begin",
-	"EntityGroup.update",
-	"PowerGraphs.update",
-	"PowerGraph.update",
-	"NetClient.update",
-	"NetClient.entitySnapshot",
-	"Control.update",
-	"Stage.game",
-	"Renderer.update",
-	"EntityGroup.draw",
-	"BlockRenderer.drawBlocks",
-	"WorldView.show",
-	"Screen.frame",
-	"UI.update",
-	"Scene.act",
-	"Scene.draw",
-	"SpriteFrame.show",
-	"PartBackend.move",
-	"ScreenBackend.finish",
-	"Images.draw",
-	"Lights.finish",
-}
+meter.STAGES = stages
 
 meter.byFunction = process.env.BY == "function"
 meter.memory = process.env.BY == "memory"

@@ -1,0 +1,37 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What a frame is made of, by the names that the profiler gives functions, in the order meter prints them. In a file of its own, since
+-- it has to be there before the first module of the game is loaded: only these get a clock then.
+return {
+	"HostApplication.frame",
+	"Logic.update",
+	"Logic.updateEntities",
+	"EntityCollisions.updatePhysics",
+	"Turns.updateBullets",
+	"Turns.updateEffects",
+	"Turns.updateAll",
+	"Turns.updateUnits",
+	"Turns.updateBuildings",
+	"Turns.updateTeamStats",
+	"AsyncCore.begin",
+	"EntityGroup.update",
+	"PowerGraphs.update",
+	"PowerGraph.update",
+	"NetClient.update",
+	"NetClient.entitySnapshot",
+	"Control.update",
+	"Stage.game",
+	"Renderer.update",
+	"EntityGroup.draw",
+	"BlockRenderer.drawBlocks",
+	"WorldView.show",
+	"Screen.frame",
+	"UI.update",
+	"Scene.act",
+	"Scene.draw",
+	"SpriteFrame.show",
+	"PartBackend.move",
+	"ScreenBackend.finish",
+	"Images.draw",
+	"Lights.finish",
+}

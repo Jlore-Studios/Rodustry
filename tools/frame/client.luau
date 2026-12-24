@@ -19,13 +19,29 @@ local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
 local side = require("./side")
 local recorder = require("./recorder")
+local STAGES = require("./stages")
 local standins = require("./standins")
 
 local FOLDER = process.env.FOLDER or ""
 local KIND = (process.env.KIND or "none") :: loader.Kind
 
-local profiler = Profiler.new(if process.env.BY == "memory" then "memory" else "time")
+local budget: any = nil
+local profiler = Profiler.new(
+	if process.env.BY == "memory" then "memory" else "time",
+	if process.env.BUDGET ~= nil
+		then function(): number
+			return budget.now()
+		end
+		else nil
+)
+-- All functions have a clock, or only the stages: those of a frame's that draws are called thousands of times.
 local stages: { [string]: boolean }? = nil
+if process.env.BY ~= "function" and process.env.BY ~= "memory" then
+	stages = {}
+	for _, name in STAGES do
+		(stages :: any)[name] = true
+	end
+end
 
 local client = side(
 	KIND,
@@ -33,18 +49,19 @@ local client = side(
 	if FOLDER == "" then nil else checkout(FOLDER, process.args),
 	function(file: string, module: any)
 		profiler:watch(file, module, stages)
+		if budget ~= nil then
+			budget.watch(file, module)
+		end
 	end,
 	standins.tell
 )
 local meter = client.meter
+budget = if process.env.BUDGET ~= nil then client.load("tools/frame/budget") else nil
+if budget ~= nil then
+	budget.profiler, budget.told = profiler, standins.told
+end
 meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
 if recorder.path ~= nil then
 	meter.recorder = recorder
-end
-if not (meter.byFunction or meter.memory) then
-	stages = {}
-	for _, name in meter.STAGES do
-		(stages :: any)[name] = true
-	end
 end
 client.start()

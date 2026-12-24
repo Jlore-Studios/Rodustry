@@ -109,6 +109,7 @@ local Icon = require("../../src/core/gen/Icon") :: any
 local Images = require("./images")
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
+local budgets = require("../frame/budget")
 local device = require("../frame/device")
 local evenness = require("../frame/evenness")
 local meter = require("../frame/meter")
@@ -566,7 +567,12 @@ local function step(seconds: number)
 		kind[1] += moved
 		kind[2] += 1
 		took += moved * device.MOVED
+		local script = 0
+		for i = first + 1, #lengths do
+			script += lengths[i]
+		end
 		apart = math.max(1, if VSYNC then math.ceil(took * 60 - 0.05) else took * 60)
+		budgets.frame(script, apart / 60)
 		device.look()
 		local view = stage.view
 		local pace_, glides = stage.pace, stage.glides
@@ -1485,6 +1491,10 @@ local function measureReal(name: string, count: number)
 	local first = Core.graphics:getFrameId()
 	evenness.begin()
 	device.begin(stage.pace.time, Time.time)
+	budgets.speed = function(): number
+		return device.speed
+	end
+	budgets.begin()
 	meter.measure(name, count, function()
 		for _ = 1, count // 10 do
 			play(10)
@@ -1495,6 +1505,7 @@ local function measureReal(name: string, count: number)
 			evenness.truth(places)
 		end
 	end)
+	budgets.finish()
 	local games = Core.graphics:getFrameId() - first
 	local now, clock = stage.pace.time, Time.time
 	lengths, apart, behind = nil, 1, 0
