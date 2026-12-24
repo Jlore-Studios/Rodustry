@@ -101,8 +101,12 @@ there (`Stage.through`): a click means what was under it. What the event itself 
   in `between` is told the same way and doesn't end the frame.
 - **`Pace.BUDGET` changed while a frame is under way**: that frame is finished, and the next one goes by the new one.
 - **A window without focus**: Roblox runs no or few frames then. One that is longer than 0.13 seconds is given to the game whole.
-- **Light, weather and a background** (`edged` in Stage) are drawn for just the view, so there the camera moves only when the world is drawn.
-  Units still glide. This is what looks least even, and is for a later slice (Next, 5).
+- **Light and weather** are drawn as far as the camera's margin, like all else (`Lights.begin`, `NoiseEffect`, the tint under water), so the
+  camera goes on over them. On a client whose frames are sliced the lights are drawn in each frame of the game's, not in every other, so that
+  the glow around the player's own unit doesn't stay behind. Drops of rain have their places in a box as large as the furthest zoom sees.
+  When zoomed out that far, there are none in the few pixels beyond it that the camera goes over between two frames of the game's.
+- **What lies behind a world** (`edged` in Stage: a texture, a planet, a callback) goes with the camera, or slower than the world. So there the
+  camera still moves only when the world is drawn.
 - **A world of one's own, the editor and the menu** have the places between modules and drawn entities, and none in their updates.
 - **A place's scripts** that call the client's functions can now run between two slices. Between two units or two buildings, all of them
   are whole, but some have this frame's update and some not yet. `docs/API.md` says to hand packets over between two frames. `Core.app:post`
@@ -188,10 +192,17 @@ Three runs of each in turn against `train/1224-m`:
 So it saves two fifths of the parts and some 2 frames a second, and what glides is less even for it: a little under a pixel off, twice as much as
 before. Whether that shows is for an eye in Studio.
 
+### Slice 3: the camera over light and weather
+
+In a lit world, or one with weather, the camera waited for the game's frame. `tools/frame/lit.txt` is the fight in the dark, with fog and rain.
+NUMBERS3
+
 ## Other lanes' files
 
 `src/view/DrawList` (`shift`), `SpriteFrame.glide` and `WorldView.glide` (places can be given, and steps too small to see add up), `Screen.frame`,
 `UI.update`, `Renderer.draw`, `FarUnits` and `Turrets` (a place to wait each), and `Threads.slice`, which isn't upstream's.
+
+From slice 3: `Lights.begin`, `LightMap.start` and `SpriteFrame`'s `ambient` (beside), `NoiseEffect`, `EnvRenderers`.
 
 **For whoever changes those:** a place to wait must not be put where a local still holds a building or a unit that may be gone after it, nor
 between two writes that belong together. A long piece without one is what limits the frame, so new work of more than a millisecond needs one.
@@ -203,4 +214,4 @@ between two writes that belong together. A long piece without one is what limits
 3. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
    and does it all at once would let `SpriteFrame.show` wait inside. The interface has 2 to 4 ms of the same.
 4. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. They should be a part of it.
-5. Worlds with light, weather or a background: draw for a view that is a little larger, so that the camera can glide.
+5. Worlds with something behind them (`edged`): the picture behind would have to glide too, at its own speed.
