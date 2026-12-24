@@ -28,15 +28,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 | 5 |
-|---|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | | |
-| an empty world, bytes a tile | 610 | 217 | | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | |
-| a client there, at its core | 778 | 669 | | | | |
-| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 | 586 |
-| the same after a long flight | | 829 | 755 | | | |
-| its Instances then | | 48,020 | 16,627 | | | |
+| | before | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | |
+| a client there, at its core | 778 | 669 | | | | | |
+| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 | 586 | 558 |
+| the same after a long flight | | 829 | 755 | | | | |
+| its Instances then | | 48,020 | 16,627 | | | | |
 
 ## Slices
 
@@ -73,6 +73,14 @@ MB in use, by slice:
    has its constant fields from its class too (`still` in its definition): 1,072 bytes and not 4,144. A server needs 27 MB less, a client 29.
    Speed: `bench/pair` 0.988 to 1.015 in ten runs, either side first, 1.001 on average; `tools/bases/pair` 0.998.
 
+6. `lane/memory-06-interface`: what the interface made at the start and few ever see. The editor's list of blocks in the HUD (420 buttons) waits for
+   the first frame that shows it (`HudFragment.blocksWait`, which `UI.init` sets; by itself the fragment is Java's, as its vectors want). The picker of icons
+   (500 buttons, twice) comes with its first use. The controls' rows were made twice, at the start and with each showing: now only then.
+   A client needs 30 MB less, in the menu too. Who opens the picker first waits 51 ms, an editor's world 124 ms once, which loading took before.
+   The research tree (6 MB) stays: it follows what is unlocked while it is hidden.
+
+   `bench/loader` keeps what it compiled, for `tools/soak`: some 30 MB that aren't the game's. What measures memory sets `loader.keeps = false`.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
@@ -82,7 +90,7 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
    for in the pull request of slice 2.
 2. **Buildings**, what is left on a server: the lists of neighbors 7.5 MB, the items 6.8 (22 numbers in a list for each), the timers of those that update
    2.2. A turret has some 50 fields and so room for 64, a bridge 39: below 33 each would take half, but they are read in every tick.
-3. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
+3. **The interface**, some 20 MB that a tally sees: 5,000 elements at 4 to 5 KB. A button has 62 fields of its own, two lists of listeners and a cell for defaults.
 4. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
 
 ## Looked at and right
