@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/DatabaseDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an icon's tooltip is made when it is first shown, and only the icons in view are acted and drawn.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an icon's tooltip is made when it is first shown, only the icons in view are acted and drawn, and most are made in the frames after it opens.
 
 -- The core database: every content the player has found, by category and tag, of one planet or all, with a search.
 local BaseDialog = require("./BaseDialog")
@@ -43,6 +43,9 @@ local Vec2 = require("../../arc/math/geom/Vec2")
 
 local f32 = Num.f32
 
+-- The port's: how many icons are made in a frame as it opens. A few of its lists have more, and are made in one.
+local AT_ONCE = 48
+
 -- The port's: where a host shows the scene in panes (src/view/Panes), a list of icons acts and draws only those that all, which it is
 -- in, has in view: there are hundreds. at: where all is drawn. Those that don't act would only go back to the color that they have.
 local function onlySeen(list: any, all: any, at: any)
@@ -82,6 +85,11 @@ local function onlySeen(list: any, all: any, at: any)
 	end
 end
 
+-- How many icons a list has in a row.
+local function columns(): number
+	return Num.toInt(Mathf.clamp(f32(f32(Core.graphics:getWidth() - Scl.scl(30)) / Scl.scl(32 + 12)), 1, 22))
+end
+
 local DatabaseDialog: any = setmetatable({}, BaseDialog)
 DatabaseDialog.__index = DatabaseDialog
 DatabaseDialog.__newindex = (BaseDialog :: any).__newindex
@@ -94,6 +102,8 @@ function DatabaseDialog.construct(self: any)
 	self.tmpCategory = OrderedMap.new()
 	self.all = Table.new()
 	self.allTabs = nil
+	-- The port's: what fill() has to do yet, the next one last.
+	self.unmade = {}
 	--sun means "all content"
 	self.tab = Planets.sun
 
@@ -111,7 +121,7 @@ function DatabaseDialog.construct(self: any)
 			self.tab = state.rules.planet
 		end
 
-		self:rebuild()
+		self:rebuild(Core.scene.panes ~= nil and self.paneField:getScrollY() == 0)
 	end)
 	self:onResize(function()
 		self:rebuild()
@@ -122,6 +132,10 @@ function DatabaseDialog.construct(self: any)
 	function all.draw(own: any)
 		at:set(own.x, own.y)
 		Table.draw(own)
+	end
+	function all.act(own: any, delta: number)
+		self:fill()
+		Table.act(own, delta)
 	end
 
 	self.all:margin(20):marginTop(0):marginRight(30)
@@ -141,7 +155,7 @@ function DatabaseDialog.construct(self: any)
 		:padBottom(4)
 		:row()
 
-	self.cont:pane(self.all):scrollX(false)
+	self.paneField = self.cont:pane(self.all):scrollX(false):get()
 end
 
 function DatabaseDialog.new(): DatabaseDialog
@@ -208,7 +222,7 @@ function DatabaseDialog.addContents(self: DatabaseDialog, list: any, array: any)
 	list:left()
 	onlySeen(list, self.all, self.allAt)
 
-	local cols = Num.toInt(Mathf.clamp(f32(f32(Core.graphics:getWidth() - Scl.scl(30)) / Scl.scl(32 + 12)), 1, 22))
+	local cols = columns()
 	local count = 0
 
 	for _, unlock in array do
@@ -266,8 +280,10 @@ function DatabaseDialog.addContents(self: DatabaseDialog, list: any, array: any)
 	end
 end
 
-function DatabaseDialog.rebuild(self: DatabaseDialog)
+-- slowly: the port's, whether the icons are made in the frames to come. Their place is there at once.
+function DatabaseDialog.rebuild(self: DatabaseDialog, slowly: boolean?)
 	self:checkTabList()
+	table.clear(self.unmade)
 
 	local all, sortedContents, tmpCategory = self.all, self.sortedContents, self.tmpCategory
 	all:clear()
@@ -372,9 +388,17 @@ function DatabaseDialog.rebuild(self: DatabaseDialog)
 					sub:row()
 				end
 
-				sub:tableCons(function(list: any)
-					self:addContents(list, array)
+				local cell = sub:tableCons(function(list: any)
+					if slowly then
+						table.insert(self.unmade, 1, { list = list, array = array })
+					else
+						self:addContents(list, array)
+					end
 				end)
+				if slowly then
+					local cols, each = columns(), Vars.iconMed + 3 * 2
+					cell:minWidth(cols * each):minHeight(math.ceil(array.size / cols) * each)
+				end
 				sub:row()
 			end
 		end)
@@ -387,6 +411,16 @@ function DatabaseDialog.rebuild(self: DatabaseDialog)
 
 	if not hasResult then
 		all:add("@none.found")
+	end
+end
+
+-- The port's: makes the next icons of those that rebuild left.
+function DatabaseDialog.fill(self: DatabaseDialog)
+	local unmade, made = self.unmade, 0
+	while #unmade > 0 and made < AT_ONCE do
+		local one = table.remove(unmade) :: any
+		self:addContents(one.list, one.array)
+		made += one.array.size
 	end
 end
 
