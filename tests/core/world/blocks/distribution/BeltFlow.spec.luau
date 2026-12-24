@@ -284,6 +284,38 @@ local tests: { [string]: () -> () } = {
 		world:close()
 	end,
 
+	["whoever is offered its item sees it as it is before its heat changes"] = function()
+		local told: { [boolean]: { string } } = {}
+		local asked = 0
+		for _, rests in { false, true } do
+			local seen = {}
+			told[rests] = seen
+			Idle.on = rests
+			local world = open()
+			world:step(WARM)
+			local void, tick = Vars.world:build(34, 5), 0
+			-- It opens now and then, so that the last conveyor is clogged and gets free again.
+			void.acceptItem = function(_: any, source: any): boolean
+				if tick % 23 == 0 and (not rests or BeltFlow.within(source)) then
+					asked += if rests then 1 else 0
+					seen[tick] = bits(source.clogHeat)
+				end
+				return tick % 90 < 30
+			end
+			Idle.changed(void)
+			for at = 1, 900 do
+				tick = at
+				Idle.changed(void)
+				world:step()
+			end
+			world:close()
+		end
+		assert.truthy(asked > 10, `asked {asked} of those there`)
+		for tick, heat in told[true] do
+			assert.equal(heat, told[false][tick], `tick {tick}`)
+		end
+	end,
+
 	["the places of those that are gone are used again"] = function()
 		local world = open()
 		world:step(WARM)
