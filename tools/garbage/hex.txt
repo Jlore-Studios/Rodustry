@@ -1,0 +1,16 @@
+-- For tools/play, with MODE=hexPvp: a player's hex with an army before it, and the camera on it. What a client allocates there:
+-- BY=memory FRAME=1 MODE=hexPvp WINDOW=911x416 sh tools/play/run.sh tools/garbage/hex.txt
+server([[
+local player = Groups.player:first()
+local core = player.team:core()
+local KINDS = { "dagger", "nova", "mace", "flare", "horizon", "atrax" }
+Vars.state.rules.canGameOver = false
+for i = 0, 59 do
+	local team = if i % 2 == 0 then player.team else Team.crux
+	local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(team, core.x + (i % 10 - 5) * 16, core.y + (i // 10 - 3) * 16)
+	unit.maxHealth, unit.health = 1000000, 1000000
+end
+]])
+pass(90)
+print("units", Groups.unit:size(), "bullets", Groups.bullet:size())
+measure("the hex", 120)
