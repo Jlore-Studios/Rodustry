@@ -126,8 +126,11 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
 
 ## What is left
 
-In the fight at 30 frames a second the interface takes 0.85 ms of a frame of 14, spread over all it does. The small map, which was the
-suspect, is 0.05 of it. While a turret is pointed at it takes 1.6, since the block's info changes in each of its frames.
+In the fight at 60 frames a second the interface takes 0.75 ms of a frame of 11 to 12 (a container, interpreted, on a quiet machine). By pane, drawing
+and acting: the small map 0.09, the blocks to build 0.08, the waves 0.08, the items 0.03, the chat 0.02. Most of the last four is asking again what
+turns out the same, 5 times a second, for bars, colors and what shows or hides. Less often would be seen. The rest is showing what changed, and finding what the
+pointer is on. No single part is worth a slice any more. While a turret is pointed at it takes 1.6 at 30, since the block's info
+changes in each of its frames.
 
 Opening takes one frame more, in ms: the categories of blocks 5.5 to 6.8, the tech tree 4.5 to 5.4 and the settings 4.2 to 4.5
 (`tools/play/open.txt`). A letter in the database's search makes it anew, 23 at most. Behind a dialog, most of a frame is the game's own update, which goes on.
