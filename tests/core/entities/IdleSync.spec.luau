@@ -213,6 +213,38 @@ return {
 		end)
 	end,
 
+	["one whose boost is over on the server only is read, and not remembered by bytes that are shorter than its own"] = function()
+		base(function(step, at)
+			for _, place in { { 8, 5 }, { 10, 25 } } do
+				local build = at(place[1], place[2])
+				step(200)
+				build:applyBoost(1.5, 600)
+				step(20)
+				-- a server's, that has all as this one has but the boost
+				Idle.settled(build)
+				local scale, left = build.timeScale, build.timeScaleDuration
+				assert.equal(scale, 1.5)
+				build.timeScale = 1
+				local bytes = sent(build)
+				build.timeScale = scale
+				assert.equal(buffer.len(sent(build)), buffer.len(bytes) + 8)
+				assert.truthy(Idle.rests(build), build.block.name)
+				for _ = 1, 3 do
+					assert.truthy(get(build, bytes), "it is read each time")
+					assert.truthy(Idle.rests(build), "and wakes nobody")
+					-- as Java's, which keeps what the bytes don't have
+					assert.equal({ build.timeScale, build.timeScaleDuration }, { scale, left })
+				end
+				-- with a boost in them they are known as ever
+				local boosted = sent(build)
+				assert.truthy(get(build, boosted))
+				assert.equal(get(build, boosted), false)
+				assert.truthy(get(build, bytes))
+				assert.truthy(get(build, boosted))
+			end
+		end)
+	end,
+
 	["the same bytes are read again by one that changed since"] = function()
 		base(function(step, at)
 			local container, unloader = at(5, 5), at(7, 5)
