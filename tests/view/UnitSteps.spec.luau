@@ -1,0 +1,274 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A client's short update of a unit (src/view/UnitSteps), held to upstream's: every kind of unit that has one, told the same by a
+-- server, is the same after each frame, field by field, to the bit, and chance fell the same way.
+local Core: any = require("../../src/core/arc/Core")
+local EntityGroup: any = require("../../src/core/entities/EntityGroup")
+local EntityIO: any = require("../../src/core/entities/EntityIO")
+local FarUnits = require("../../src/view/FarUnits")
+local Groups: any = require("../../src/core/gen/Groups")
+local Mathf: any = require("../../src/core/arc/math/Mathf")
+local Num = require("../../src/core/java/Num")
+local Rand: any = require("../../src/core/arc/math/Rand")
+local StatusEffects: any = require("../../src/core/content/StatusEffects")
+local Team: any = require("../../src/core/game/Team")
+local Time: any = require("../../src/core/arc/util/Time")
+local UnitSteps = require("../../src/view/UnitSteps")
+local Vars: any = require("../../src/core/Vars")
+local assert = require("../assert")
+local busyworld = require("../roblox/busyworld")
+local keep = require("../keep")
+
+local f32 = Num.f32
+
+-- A server's snapshots come every so many ticks.
+local SNAPSHOT = 12
+local FRAMES = 190
+
+-- What the short way doesn't keep up (UnitSteps' header).
+local UNKEPT = { drag = true, targetRotation = true }
+-- What it calls 0 once nobody can see it.
+local FADES = { warmup = true, smoothReload = true }
+
+local function buffer(): any
+	local values: { number }, at = {}, 0
+	return {
+		put = function(_: any, value: number)
+			table.insert(values, value)
+		end,
+		get = function(): number
+			at += 1
+			return values[at]
+		end,
+	}
+end
+
+-- A snapshot of a unit, as the server has it.
+local function told(unit: any, x: number, y: number, rotation: number)
+	local before = { unit.x, unit.y, unit.rotation, unit.baseRotation }
+	unit.x, unit.y, unit.rotation = f32(x), f32(y), f32(rotation)
+	if unit.baseRotation ~= nil then
+		unit.baseRotation = f32((rotation + 340) % 360)
+	end
+	local sent = buffer()
+	unit:writeSyncManual(sent)
+	unit.x, unit.y, unit.rotation, unit.baseRotation = before[1], before[2], before[3], before[4]
+	unit:readSyncManual(sent)
+end
+
+type Row = { [string]: any }
+
+-- All numbers and answers of a table, and of what it holds that belongs to it.
+local function note(into: Row, prefix: string, from: any)
+	for key, value in from do
+		if type(key) == "string" and not UNKEPT[key] then
+			if type(value) == "number" then
+				into[prefix .. key] = if FADES[key] and value < 1e-4 then 0 else value
+			elseif type(value) == "boolean" then
+				into[prefix .. key] = value
+			end
+		end
+	end
+end
+
+local function row(unit: any): Row
+	local out: Row = {}
+	note(out, "", unit)
+	note(out, "vel.", unit.vel)
+	for i, mount in unit.mounts do
+		note(out, `mount{i}.`, mount)
+		out[`mount{i}.bullet`] = mount.bullet ~= nil
+	end
+	for i, ability in unit.abilities do
+		note(out, `ability{i}.`, ability)
+	end
+	for i, entry in unit.statuses do
+		note(out, `status{i}.`, entry)
+		out[`status{i}.effect`] = entry.effect.name
+	end
+	for i, half in unit.applied.bits do
+		out[`applied{i}`] = half
+	end
+	for i, leg in unit.legs or {} do
+		note(out, `leg{i}.`, leg)
+		note(out, `leg{i}.joint.`, leg.joint)
+		note(out, `leg{i}.base.`, leg.base)
+	end
+	for _, name in { "trail", "tleft", "tright" } do
+		if unit[name] ~= nil then
+			note(out, `{name}.`, unit[name])
+			out[`{name}.points`] = unit[name].points.size
+		end
+	end
+	return out
+end
+
+-- The units of all kinds of the content for which UnitSteps has a way, in a base with water, belts and walls.
+local function names(): { string }
+	local out = {}
+	for _, kind in Vars.content:units() do
+		if not kind.internal and not kind:isHidden() then
+			table.insert(out, kind.name)
+		end
+	end
+	return out
+end
+
+type Played = { rows: { { Row } }, names: { string }, chance: { number }, short: { [string]: number }, bullets: number }
+
+-- Plays the units, updated by run. The server's word is the same each time.
+local function played(run: () -> (), env: number?): Played
+	EntityGroup.lastId = 100000
+	Mathf.rand:setSeed(0, 11)
+	local busy = busyworld.new(0, 900, 400)
+	local net = Vars.net
+	local clientOf, delta = rawget(net, "client"), Time.delta
+	local clock = 60000
+	function EntityIO.millis(): number
+		return math.floor(clock * 1000 / 60)
+	end
+	Time.setInternalTime(0)
+	local out: Played = { rows = {}, names = {}, chance = {}, short = {}, bullets = 0 }
+	local step = UnitSteps.step
+	local ok, why = pcall(function()
+		busyworld.look(360, 300, 1)
+		local said = Rand.new(0, 5)
+		local units: { any }, ways = {}, {}
+		Vars.state.rules.env = env or Vars.state.rules.env
+		for i, name in names() do
+			-- Over the river, the drills, the belts and the walls.
+			local x, y = 80 + i % 8 * 60, 40 + i // 8 * 52
+			local unit = Vars.content:unit(name):spawn(if i % 2 == 0 then Team.crux else Team.sharded, x, y)
+			units[i], out.names[i] = unit, name
+			ways[i] = { x = x, y = y, rotation = 20 }
+			told(unit, x, y, 20)
+			unit:snapSync()
+			unit:updateLastPosition()
+		end
+		function net.client(): boolean
+			return true
+		end
+		function UnitSteps.step(unit: any, kind: any): boolean
+			out.short[unit.type.name] = (out.short[unit.type.name] or 0) + 1
+			return step(unit, kind)
+		end
+		for frame = 1, FRAMES do
+			-- Frames aren't all as long.
+			Time.delta = f32(1 + frame % 3 * 0.25)
+			clock += Time.delta
+			Time.update()
+			for i, unit in units do
+				if (frame + i) % SNAPSHOT == 1 and unit:isAdded() then
+					local way = ways[i]
+					if said:random(1) < 0.8 then
+						way.rotation = (way.rotation + said:range(80) + 360) % 360
+						local far = unit.type.speed * SNAPSHOT
+						way.x = math.clamp(way.x + math.cos(math.rad(way.rotation)) * far, 4, 700)
+						way.y = math.clamp(way.y + math.sin(math.rad(way.rotation)) * far, 4, 480)
+						unit.vel:trns(f32(way.rotation), f32(unit.type.speed))
+					else
+						unit.vel:setZero()
+					end
+					told(unit, way.x, way.y, way.rotation)
+				end
+				-- What else a snapshot or a bullet does to a unit, seldom: most rest most of the time, as in a game.
+				if (frame + i * 7) % 60 == 5 and unit:isAdded() and frame > 60 then
+					local what = said:randomInt(6)
+					if what <= 1 then
+						local shoots = said:random(1) < 0.6
+						unit:aim(unit.x + said:range(90), unit.y + said:range(90))
+						unit:controlWeapons(shoots, shoots)
+					elseif what == 2 then
+						unit:apply(if said:random(1) < 0.5 then StatusEffects.burning else StatusEffects.overdrive, 25)
+					elseif what == 3 then
+						unit.shield = 5
+						unit:damage(8)
+					elseif what == 4 then
+						unit:heal(3)
+						unit.wasHealed = true
+					elseif what == 5 then
+						unit:controlWeapons(false, false)
+						unit:clearStatuses()
+					end
+				end
+				-- One that boosts lands and starts again.
+				if unit.type.canBoost and frame % 50 == 20 then
+					unit.elevation = if unit.elevation > 0.5 then 0 else 1
+				end
+			end
+			Groups.bullet:updatePhysics()
+			Groups.unit:updatePhysics()
+			run()
+			local seen = {}
+			for i, unit in units do
+				seen[i] = row(unit)
+			end
+			out.rows[frame] = seen
+			out.chance[frame] = Mathf.rand.seed1lo
+			out.bullets = math.max(out.bullets, Groups.bullet:size())
+		end
+	end)
+	UnitSteps.step = step
+	net.client, Time.delta = clientOf, delta
+	busy.close()
+	if not ok then
+		error(why, 0)
+	end
+	return out
+end
+
+local function all()
+	Groups.unit:update()
+end
+
+local function play(run: () -> (), env: number?): Played
+	local out: Played
+	keep({ Core, Vars }, {
+		play = function()
+			out = played(run, env)
+		end,
+	}).play()
+	return out
+end
+
+local function compare(want: Played, got: Played)
+	assert.equal(got.names, want.names)
+	for frame, units in want.rows do
+		for i, unit in units do
+			local own = got.rows[frame][i]
+			for key, value in unit do
+				if own[key] ~= value and not (value ~= value and own[key] ~= own[key]) then
+					error(`{want.names[i]}, frame {frame}: {key} is {own[key]}, not {value}`, 0)
+				end
+			end
+			for key in own do
+				if unit[key] == nil then
+					error(`{want.names[i]}, frame {frame}: {key} is {own[key]}, not nil`, 0)
+				end
+			end
+		end
+		assert.equal(got.chance[frame], want.chance[frame], `chance, frame {frame}`)
+	end
+end
+
+local tests = {
+	["every kind of unit is as upstream's update has it, in every frame"] = function()
+		local want = play(all)
+		local got = play(function()
+			FarUnits.update(false)
+		end)
+		compare(want, got)
+		assert.truthy(want.bullets > 20, `{want.bullets} bullets`)
+		local short, whole = 0, {}
+		for _, name in want.names do
+			if (got.short[name] or 0) > FRAMES / 2 then
+				short += 1
+			else
+				table.insert(whole, name)
+			end
+		end
+		print(short, table.concat(whole, " "), want.bullets)
+	end,
+}
+
+return keep({ Core, Vars, UnitSteps, EntityIO }, tests)

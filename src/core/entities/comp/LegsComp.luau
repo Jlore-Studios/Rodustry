@@ -43,18 +43,26 @@ end
 
 local straightVec = Vec2.new()
 
--- vec.sub(x, y).clampLength(min, max).add(x, y), in numbers: each leg's joint and foot are held twice an update.
-local function hold(vec: any, x: number, y: number, min: number, max: number)
-	local dx, dy = f32(vec.x - x), f32(vec.y - y)
-	local len2, min2, max2 = f32(f32(dx * dx) + f32(dy * dy)), f32(min * min), f32(max * max)
-	local scale = 1
+-- at.sub(from).clampLength(min, max).add(from): each leg's joint and foot are held twice an update. Here and in update(), a place
+-- is a Luau vector, whose sums and products are floats, each rounded as Java's are.
+local function hold(at: vector, from: vector, min: number, max: number): vector
+	local way = at - from
+	local squares = way * way
+	local len2, min2, max2 = f32(squares.x + squares.y), f32(min * min), f32(max * max)
 	if len2 >= max2 then
-		scale = if len2 > max2 then f32(math.sqrt(f32(max2 / len2))) else 1
+		if len2 > max2 then
+			way *= f32(math.sqrt(f32(max2 / len2)))
+		end
 	elseif len2 <= min2 and len2 ~= 0 then
-		scale = f32(math.sqrt(f32(min2 / len2)))
+		way *= f32(math.sqrt(f32(min2 / len2)))
 	end
-	vec.x = f32(f32(dx * scale) + x)
-	vec.y = f32(f32(dy * scale) + y)
+	return way + from
+end
+
+-- from.lerpDelta(target, alpha)
+local function lerpDelta(from: vector, target: vector, alpha: number): vector
+	local by = Mathf.clamp(f32(alpha * Time.delta))
+	return from * f32(1 - by) + target * by
 end
 
 local LegsComp = {}
@@ -235,18 +243,31 @@ function LegsComp.update(entity: any)
 	local deeps = 0
 
 	local minLength, maxLength = f32(type.legMinLength * legLength), f32(type.legMaxLength * legLength)
+	local segment = f32(legLength / 2)
+	local position = vector.create(entity.x, entity.y, 0)
+	local offsetNow = vector.create(moveOffset.x, moveOffset.y, 0)
+	-- legAngle and legOffset of legs that aren't straightened
+	local plain, step, legBaseOffset = type.legStraightness <= 0, f32(360 / count), type.legBaseOffset
 
 	for i = 0, count - 1 do
-		local dstRot = entity:legAngle(i)
-		local baseOffset = entity:legOffset(Tmp.v5, i):add(entity.x, entity.y)
+		local base: vector, toward: vector
+		if plain then
+			local radians = f32(f32(f32(entity.baseRotation + f32(step * i)) + f32(step / 2)) * Mathf.degreesToRadians)
+			toward = vector.create(Mathf.cos(radians), Mathf.sin(radians), 0)
+			base = toward * legBaseOffset + position
+		else
+			local radians = f32(entity:legAngle(i) * Mathf.degreesToRadians)
+			toward = vector.create(Mathf.cos(radians), Mathf.sin(radians), 0)
+			local baseOffset = entity:legOffset(Tmp.v5, i)
+			base = vector.create(baseOffset.x, baseOffset.y, 0) + position
+		end
 		local l = legs[i + 1]
 
-		local baseX, baseY = baseOffset.x, baseOffset.y
-		local joint, foot = l.joint, l.base
-
 		--TODO is limiting twice necessary?
-		hold(joint, baseX, baseY, f32(minLength / 2), f32(maxLength / 2))
-		hold(foot, baseX, baseY, minLength, maxLength)
+		local joint = hold(vector.create(l.joint.x, l.joint.y, 0), base, f32(minLength / 2), f32(maxLength / 2))
+		local foot = hold(vector.create(l.base.x, l.base.y, 0), base, minLength, maxLength)
+		-- what follows looks at it
+		l.base.x, l.base.y = foot.x, foot.y
 
 		local stageF = f32(f32(entity.totalLength + f32(i * type.legPairOffset)) / entity.moveSpace)
 		local stage = Num.toInt(stageF)
@@ -313,30 +334,26 @@ function LegsComp.update(entity: any)
 		end
 
 		--join destination
-		local jointDest, target = Tmp.v2, Tmp.v6
-		local segment = f32(legLength / 2)
-		target.x, target.y = f32(foot.x - baseX), f32(foot.y - baseY)
-		InverseKinematics.solve(segment, segment, target, side, jointDest)
-		local jointX, jointY = f32(jointDest.x + baseX), f32(jointDest.y + baseY)
+		local target = foot - base
+		local jointX, jointY = InverseKinematics.solveAt(segment, segment, target.x, target.y, side)
+		local jointDest = vector.create(jointX, jointY, 0) + base
 
 		if move then
 			local moveFract = math.fmod(stageF, 1)
 			--leg destination
-			local legDest = Tmp.v1:trns(dstRot, f32(legLength * type.legLengthScl))
+			local legDest = toward * f32(legLength * type.legLengthScl) + base + offsetNow
 
-			foot:lerpDelta(
-				f32(f32(legDest.x + baseX) + moveOffset.x),
-				f32(f32(legDest.y + baseY) + moveOffset.y),
-				moveFract
-			)
-			joint:lerpDelta(jointX, jointY, f32(moveFract / 2))
+			foot = lerpDelta(foot, legDest, moveFract)
+			joint = lerpDelta(joint, jointDest, f32(moveFract / 2))
 		end
 
-		joint:lerpDelta(jointX, jointY, f32(moveSpeed / 4))
+		joint = lerpDelta(joint, jointDest, f32(moveSpeed / 4))
 
 		--limit again after updating
-		hold(joint, baseX, baseY, f32(minLength / 2), f32(maxLength / 2))
-		hold(foot, baseX, baseY, minLength, maxLength)
+		joint = hold(joint, base, f32(minLength / 2), f32(maxLength / 2))
+		foot = hold(foot, base, minLength, maxLength)
+		l.joint.x, l.joint.y = joint.x, joint.y
+		l.base.x, l.base.y = foot.x, foot.y
 	end
 
 	--when at least 1 leg is touching land, it can't drown
