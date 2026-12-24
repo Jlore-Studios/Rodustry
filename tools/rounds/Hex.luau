@@ -112,6 +112,10 @@ export type Hex = typeof(setmetatable(
 		-- What can't be had: no patch left, no room. It isn't tried again for a while.
 		tried: { [string]: number },
 		aim: number?,
+		-- Who went there together, by id. Whoever is made meanwhile gathers for the next time.
+		band: { [number]: boolean },
+		-- How many go next: more after a band that didn't come back.
+		needs: number,
 		-- How many units there were last, and since when no more.
 		grown: number,
 		grownAt: number,
@@ -135,6 +139,8 @@ function Hex.new(hands: Player.Player, name: string): Hex
 		done = {},
 		tried = {},
 		aim = nil,
+		band = {},
+		needs = 0,
 		grown = 0,
 		grownAt = 0,
 		slots = {},
@@ -209,32 +215,41 @@ local function command(self: Hex, seen: Seen)
 	end
 	local units = army(seen)
 	local aim = if self.aim ~= nil then seen.hexes[self.aim] else nil
-	if aim ~= nil and (aim.team == seen.team.name or #units == 0) then
-		self.aim, aim = nil, nil
+	local going, waiting = {}, {}
+	for _, unit in units do
+		table.insert(if self.band[unit.id] then going else waiting, unit.id)
+	end
+	if aim ~= nil and aim.team == seen.team.name then
+		self.aim, aim, self.needs = nil, nil, style.band
+	elseif aim ~= nil and #going == 0 then
+		self.aim, aim, self.needs = nil, nil, math.min(math.ceil(math.max(self.needs, style.band) * 1.5), 40)
 	end
 	if #units > self.grown then
 		self.grownAt = seen.now
 	end
 	self.grown = #units
 	-- Fewer go too, if no more come.
-	local enough = #units >= style.band or (#units >= 3 and seen.now - self.grownAt > 90 * 60)
+	local enough = #units >= math.max(self.needs, style.band) or (#units >= 3 and seen.now - self.grownAt > 90 * 60)
 	if aim == nil and enough then
 		self.aim = nextHex(seen)
 		aim = if self.aim ~= nil then seen.hexes[self.aim] else nil
-	end
-	local ids = {}
-	for _, unit in units do
-		table.insert(ids, unit.id)
-	end
-	if aim == nil then
-		-- They gather away from the factories' doors.
-		if #ids > 0 then
-			local x, y = seen.core.x + 13 * 8, seen.core.y
-			self.hands:ask({ type = "commandUnits", unitIds = ids, posTarget = { x = x, y = y } })
+		table.move(waiting, 1, #waiting, #going + 1, going)
+		table.clear(waiting)
+		table.clear(self.band)
+		for _, id in going do
+			self.band[id] = true
 		end
-		return
 	end
-	self.hands:ask({ type = "commandUnits", unitIds = ids, buildTarget = { x = aim.x, y = aim.y } })
+	if aim ~= nil then
+		self.hands:ask({ type = "commandUnits", unitIds = going, buildTarget = { x = aim.x, y = aim.y } })
+	else
+		waiting = table.move(going, 1, #going, #waiting + 1, waiting)
+	end
+	-- The others gather away from the factories' doors.
+	if #waiting > 0 then
+		local x, y = seen.core.x + 13 * 8, seen.core.y
+		self.hands:ask({ type = "commandUnits", unitIds = waiting, posTarget = { x = x, y = y } })
+	end
 end
 
 local function supply(self: Hex, seen: Seen)
@@ -266,7 +281,10 @@ local function supply(self: Hex, seen: Seen)
 			bring(build, "silicon", 10)
 			bring(build, "lead", 10)
 		elseif build.block.ammoTypes ~= nil and build.totalAmmo ~= nil and build.totalAmmo < 12 then
-			bring(build, "graphite", 1)
+			-- What a factory's better units need isn't shot, if anything else can be.
+			local spare = has(home, "graphite") >= 150
+				or not build.block.ammoTypes:containsKey(Vars.content:item("copper"))
+			bring(build, if spare then "graphite" else "copper", 1)
 		end
 	end
 end
@@ -524,6 +542,7 @@ end
 function Hex.think(self: Hex, now: number, round: number, hexes: { { x: number, y: number, team: string } }): boolean
 	if round ~= self.round then
 		self.round, self.ground, self.nextThink, self.aim, self.most, self.quit = round, nil, 0, nil, 0, false
+		self.band, self.needs = {}, 0
 		table.clear(self.done)
 		table.clear(self.tried)
 		self.hands:reset()
