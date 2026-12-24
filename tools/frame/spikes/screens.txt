@@ -1,0 +1,26 @@
+-- For tools/frame/spikes.sh, with MODE=towerDefense: a player who opens each screen once, in a small world.
+look(48, 43)
+play(60)
+spikes("each screen once", function()
+	for _, name in { "paused", "settings", "database", "content", "research", "planet", "schematics", "controls", "language", "about", "admins",
+		"bans" } do
+		local dialog = Vars.ui[name]
+		if name == "content" then
+			dialog:show(Vars.content:block("ripple"))
+		else
+			dialog:show()
+		end
+		play(30)
+		dialog:hide()
+		play(15)
+	end
+	Vars.ui.listfrag:toggle()
+	play(15)
+	Vars.ui.listfrag:toggle()
+	for _, block in { "conveyor", "ripple", "silicon-smelter" } do
+		pick(block)
+		play(10)
+	end
+	pick(nil)
+	play(10)
+end)

@@ -5,6 +5,7 @@
 local assert = require("../../../assert")
 local Ratekeeper = require("../../../../src/core/arc/util/Ratekeeper")
 local TaskQueue = require("../../../../src/core/arc/util/TaskQueue")
+local Threads = require("../../../../src/core/arc/util/Threads")
 local Time = require("../../../../src/core/arc/util/Time")
 local Timekeeper = require("../../../../src/core/arc/util/Timekeeper")
 
@@ -91,5 +92,35 @@ return {
 		queue:clear()
 		queue:run()
 		assert.equal(#log, 3)
+	end,
+
+	["a task queue can wait before each, and what is posted meanwhile is for the next run"] = function()
+		local queue = TaskQueue.new()
+		local log = {}
+		for i = 1, 3 do
+			queue:post(function()
+				table.insert(log, tostring(i))
+			end)
+		end
+		Threads.setSlice(coroutine.yield :: any)
+		local thread = coroutine.create(function()
+			queue:run()
+		end)
+		local waits = -1
+		repeat
+			local ok, why = coroutine.resume(thread)
+			assert.truthy(ok, tostring(why))
+			waits += 1
+			if waits == 1 then
+				queue:post(function()
+					table.insert(log, "later")
+				end)
+			end
+		until coroutine.status(thread) == "dead"
+		Threads.setSlice(nil)
+		assert.equal(waits, 3)
+		assert.equal(table.concat(log, " "), "1 2 3")
+		queue:run()
+		assert.equal(table.concat(log, " "), "1 2 3 later")
 	end,
 }

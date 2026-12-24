@@ -26,20 +26,31 @@ export type Profiler = typeof(setmetatable(
 		-- Each function's own to its wrapped one, and the modules that were watched.
 		wrapped: { [any]: any },
 		modules: { any },
+		of: "time" | "memory",
+		-- Who hears of each call that is over: its row, when it began, its time and its own time (tools/frame/spikes).
+		heard: ((row: Row, started: number, took: number, own: number) -> ())?,
 	},
 	Profiler
 ))
 
-function Profiler.new(of: ("time" | "memory")?): Profiler
+-- now is another clock than os.clock.
+function Profiler.new(of: ("time" | "memory")?, now: (() -> number)?): Profiler
 	local clock = if of == "memory"
 		then function(): number
 			return collectgarbage("count")
 		end
-		else os.clock
-	return setmetatable(
-		{ rows = {}, on = false, clock = clock, within = 0, around = 0, wrapped = {}, modules = {} },
-		Profiler
-	)
+		else now or os.clock
+	return setmetatable({
+		rows = {},
+		on = false,
+		clock = clock,
+		within = 0,
+		around = 0,
+		wrapped = {},
+		modules = {},
+		of = of or "time" :: any,
+		heard = nil :: any,
+	}, Profiler)
 end
 
 -- By depth, for the calls that run: what the calls inside took, and what the profiler's own work in them took.
@@ -54,8 +65,9 @@ function Profiler.wrap(self: Profiler, name: string, fn: (...any) -> ...any): (.
 
 	local function done(level: number, started: number, ...: any): ...any
 		local took = math.max(clock() - started - self.within - spent[level], 0)
+		local own = math.max(took - inside[level], 0)
 		row.calls += 1
-		row.own += math.max(took - inside[level], 0)
+		row.own += own
 		row.depth -= 1
 		if row.depth == 0 then
 			row.total += took
@@ -64,6 +76,9 @@ function Profiler.wrap(self: Profiler, name: string, fn: (...any) -> ...any): (.
 		if top > 0 then
 			inside[top] += took
 			spent[top] += spent[level] + self.within + self.around
+		end
+		if self.heard ~= nil then
+			self.heard(row, started, took, own)
 		end
 		return ...
 	end
@@ -140,7 +155,7 @@ end
 -- Finds out what a wrapped call costs, from many of a function that does nothing.
 local function calibrate(self: Profiler)
 	local CALLS = 200000
-	local probe = Profiler.new()
+	local probe = Profiler.new("time", self.clock)
 	probe.on = true
 	local function nothing(value: any): any
 		return value
@@ -167,7 +182,7 @@ end
 
 function Profiler.start(self: Profiler)
 	mend(self)
-	if self.clock == os.clock and self.within == 0 then
+	if self.of == "time" and self.within == 0 then
 		calibrate(self)
 	end
 	for _, row in self.rows do

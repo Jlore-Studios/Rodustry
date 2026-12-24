@@ -464,6 +464,9 @@ function Stage.game(self: Stage)
 	if not self.rests then
 		Breaks.slice()
 		list:finish()
+		if not Vars.state:isMenu() then
+			view:ready(list, self.last.margin, Breaks.slice)
+		end
 		-- From here on it is shown, all at once.
 		Breaks.slice("the world")
 	end

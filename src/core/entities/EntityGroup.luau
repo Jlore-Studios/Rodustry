@@ -566,6 +566,7 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 			last:wakeLinked()
 		end
 		idle.forever[array.size], idle.owns[array.size], idle.paces[array.size] = nil :: any, nil :: any, nil :: any
+		idle.sure[array.size] = nil :: any
 		idle.holds[place], idle.froms[place] = idle.holds[array.size], idle.froms[array.size]
 		idle.holds[array.size], idle.froms[array.size] = nil :: any, nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =

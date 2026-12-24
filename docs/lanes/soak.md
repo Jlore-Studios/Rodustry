@@ -160,6 +160,10 @@ Ours does here what Java's game does, so leave it:
   `holds` broken, `fresh` says so within two minutes.
 - **A unit that was in a building of a team that fell**, or of a hex that changed hands, can stand on the clients for good and isn't on the server. `Teams.destroyPayload` puts it out, which
   `unitSpawn` tells the clients, and kills it, which nobody tells them: `Teams.java` does the same. The soak met a fortress of that kind (seed 326, `hexPvp`), which led to fault 12.
+- **The whole client in a fight** (`tools/play`, a computer's window and a phone's, a minute of the game each): 60 enemies, blocks and links that come and go every 5 ticks, light that goes on and off,
+  the camera near and far. No warning, and the client's buildings were the server's in the end. Lasers that `view/Lasers` had kept were shown again 8,364 times, each time as many as the node had links to
+  draw. Nodes aren't in `Groups.build`, since they don't update: a script finds them in `team:data().buildings`.
+- **The client under random hands** (`hands.sh`, `survival` and `hexPvp`, two minutes each): nothing but the community servers that can't be fetched.
 - **A round's world that is written once for everybody** (`Provider.together`): it is shared only without fog, one is made in each journey, and whoever was still loading gets their own.
 
 ## Decisions

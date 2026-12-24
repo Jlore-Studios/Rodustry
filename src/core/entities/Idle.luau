@@ -7,7 +7,7 @@
 --
 -- A class whose buildings can rest has these methods:
 --
---   idleFor(self, updated): (number, number?)
+--   idleFor(self, updated): (number, number?, boolean?)
 --     Asked after an update. How many ticks may go by in which another update would change nothing but what catchUp
 --     makes up for, as long as what the building watches stays the same, or 0. It calls watch for each module
 --     of items, liquids and power that the update reads, its own (Idle.steady does) and its neighbors'. An update that
@@ -24,6 +24,9 @@
 --
 -- One rests once it was asked after two updates in a row with nothing to wake it in between. So the second had before it
 -- what the first left behind, and what the one after it would have.
+--
+-- Whose idleFor goes only by what holds right after its update, and by nothing that the next one would work out anew first, as its
+-- efficiency, says that with a third result, true: then once is enough.
 --
 -- What wakes a building: a change in a module it watches (ItemModule, LiquidModule and PowerModule say so before each),
 -- wake(build), which every method of BuildingComp does that changes how a building is updated, and the end of the time it
@@ -60,6 +63,8 @@ local LEAST = 4
 -- Most have a tick to go, or have just taken an item. After that it says twice that it can, as one that was woken: its fields may be
 -- from before what that update did.
 local AGAIN = 4
+-- What one that rested, and was sure of it, has in `untils` once it is woken: it is asked as soon. If it isn't sure then, it has to say it twice.
+local WOKEN = -3
 
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
@@ -72,6 +77,8 @@ export type Idle = {
 	draws: { number | false },
 	-- While it rests: whether idleFor said FOREVER, which holds at any time scale. Then a boost is no reason to ask again.
 	forever: { boolean },
+	-- While it rests: whether idleFor was sure.
+	sure: { boolean },
 	-- While it rests: the clock's time until which what idleFor said holds, whatever a boost does meanwhile, and the time scale it was
 	-- asked at. It holds at any smaller one too, which only does everything later.
 	owns: { number },
@@ -131,6 +138,7 @@ function Idle.new(): Idle
 		boosts = {},
 		draws = {},
 		forever = {},
+		sure = {},
 		owns = {},
 		paces = {},
 		holds = {},
@@ -290,7 +298,7 @@ end
 
 -- It doesn't rest any more, and its power graph asks it again.
 local function stand(idle: Idle, place: number, soon: boolean?)
-	idle.untils[place] = if soon then -2 else 0
+	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 and idle.sure[place] then WOKEN else 0
 	if next(untouched) ~= nil then
 		local build = builds().array.items[place]
 		if build ~= nil then
@@ -1220,7 +1228,7 @@ function Idle.rest(build: any, ticks: number)
 	-- it isn't asked, so a boost has it say that again
 	idle.owns[place], idle.paces[place] = idle.untils[place], 0
 	idle.since[place], idle.boosts[place] = idle.pass, idle.pass
-	idle.draws[place], idle.forever[place] = false, ticks >= FOREVER
+	idle.draws[place], idle.forever[place], idle.sure[place] = false, ticks >= FOREVER, false
 	if build.trusts then
 		idle.longest = math.min(idle.longest, build.trusts)
 	end
@@ -1373,16 +1381,16 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if idleFor == nil then
 		return
 	end
-	local ticks, draw = idleFor(build, true)
+	local ticks, draw, sure = idleFor(build, true)
 	local untils = idle.untils
 	if ticks < LEAST then
 		local mark = untils[place]
 		untils[place] = if mark <= -2 and mark > -2 - AGAIN then mark - 1 else 0
-	elseif untils[place] == -1 or untils[place] == -2 then
+	elseif untils[place] == -1 or untils[place] == -2 or sure then
 		idle.owns[place], idle.paces[place] = idle.clock + ticks, build.timeScale
 		untils[place] = math.min(idle.owns[place], ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
-		idle.draws[place], idle.forever[place] = draw or false, ticks >= FOREVER
+		idle.draws[place], idle.forever[place], idle.sure[place] = draw or false, ticks >= FOREVER, sure or false
 	else
 		untils[place] = -1
 	end
