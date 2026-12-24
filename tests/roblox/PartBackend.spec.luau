@@ -532,25 +532,25 @@ return {
 		end
 		backend:finish()
 		assert.equal(there(), 0, "nobody asked for any")
-		backend.ready = 20
+		backend.ready = 50
 		backend:finish()
-		assert.equal({ there(), backend.waiting }, { 8, 8 })
+		assert.equal({ there(), backend.waiting }, { 20, 20 })
 		-- What the picture needed counts: such a frame is long enough. Those that wait are taken first.
 		local shown = {}
-		for i = 1, 13 do
+		for i = 1, 33 do
 			shown[i] = backend:create(look("image", "ray"))
 		end
-		assert.equal({ there(), backend.waiting }, { 13, 0 })
+		assert.equal({ there(), backend.waiting }, { 33, 0 })
 		backend:finish()
-		assert.equal({ there(), backend.waiting }, { 13 + 3, 3 })
+		assert.equal({ there(), backend.waiting }, { 33 + 7, 7 })
 		for _ = 1, 9 do
 			backend:finish()
 		end
-		assert.equal({ there(), backend.waiting }, { 13 + 20, 20 }, "no more than that")
+		assert.equal({ there(), backend.waiting }, { 33 + 50, 50 }, "no more than that")
 		-- One that waited shows nothing of its own.
-		local new = shown[13]
+		local new = shown[33]
 		local again = backend:create(look("image", "ray"))
-		assert.equal(there(), 33)
+		assert.equal(there(), 83)
 		for _, name in { "Texture", "Color3", "Transparency", "UVScale", "UVOffset", "Face" } do
 			local ok, value = pcall(function()
 				return new.decal[name]
@@ -565,10 +565,10 @@ return {
 		for _, sprite in shown do
 			backend:spare(sprite)
 		end
-		for _ = 1, 30 do
+		for _ = 1, 60 do
 			backend:finish()
 		end
-		assert.equal({ backend.waiting, there() }, { 20, 21 })
+		assert.equal({ backend.waiting, there() }, { 50, 51 })
 		backend:spare(again)
 		backend:clear()
 		assert.equal({ backend.waiting, there() }, { 0, 0 })

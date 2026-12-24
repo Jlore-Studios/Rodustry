@@ -230,6 +230,8 @@ return keep({ Core }, {
 				Core.batch:call(step)
 			end)
 		end
+		-- The first frame of a world, which here has nothing.
+		frame(0, 0, function() end)
 		show(0)
 		-- Five rows of ten reach into the picture and what is beside it. That is enough for one frame.
 		assert.equal(backend.calls.create, 50)
@@ -250,6 +252,23 @@ return keep({ Core }, {
 		show(1000)
 		assert.equal(backend.calls, {}, "wherever the camera goes")
 		sprites:destroy()
+	end,
+
+	["the first frame of a world has all of it, and so has the first after it was destroyed"] = function()
+		local backend, sprites, frame = setup({ ahead = AHEAD })
+		local step = chunk("a", rows(20, 100))
+		for _ = 1, 2 do
+			frame(0, 0, function()
+				Core.batch:call(step)
+			end)
+			assert.equal(#backend.visible(), 100)
+			frame(0, 0, function()
+				Core.batch:call(step)
+			end)
+			assert.equal(backend.calls, {})
+			sprites:destroy()
+			assert.equal(alive(backend), 0)
+		end
 	end,
 
 	["a chunk that the camera has left stays, and is there when it comes back"] = function()

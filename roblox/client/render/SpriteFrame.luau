@@ -117,7 +117,7 @@ export type Options = {
 	-- past that, those that left first go. Without it, only time takes them (keep).
 	waiting: number?,
 	-- Has the kept lists that stand somewhere in the world (their spot's name) be put there by and by (Standing): all that is seen at once, and
-	-- in each frame at most so many of the sprites that aren't yet. Without it they come and go as a whole.
+	-- in each frame at most so many of the sprites that aren't yet, but for the first frame. Without it they come and go as a whole.
 	ahead: number?,
 }
 
@@ -411,6 +411,8 @@ export type SpriteFrame = typeof(setmetatable(
 		-- isn't seen.
 		going: { Standing.Standing },
 		ahead: number,
+		-- Whether nothing was shown yet, or all of it was destroyed.
+		first: boolean,
 		-- The layer of the kept lists that came one after another last, and their level.
 		runLayer: any,
 		runLevel: number,
@@ -526,6 +528,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		standing = nil :: Standing.Standing?,
 		going = {},
 		ahead = 0,
+		first = true,
 		runLayer = nil :: any,
 		runLevel = 0,
 		frame = 0,
@@ -1788,7 +1791,9 @@ function SpriteFrame.show(
 )
 	self.frame += 1
 	self.beside = beside or 0
-	self.ahead = self.options.ahead or 0
+	-- The first frame of a world makes all of it: nobody plays yet, and nothing of it is left to do while they do.
+	self.ahead = if self.first then math.huge else self.options.ahead or 0
+	self.first = false
 	local still = self.options.still
 	if still ~= nil then
 		-- A corner is half the width and the height from the middle at most.
@@ -3386,6 +3391,7 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 		standing:destroy()
 	end
 	table.clear(self.going)
+	self.first = true
 	table.clear(self.kept)
 	table.clear(self.keptOrder)
 end
