@@ -15,6 +15,10 @@
 --   and every char from 0x80 in two or three bytes, a surrogate pair as two three-byte chars. A string over 65535
 --   bytes errors "UTFDataFormatException: encoded string (<first 8 chars>...<last 8>) too long: <n> bytes" before
 --   anything is written, and nil errors NullPointerException, as Java's do.
+--
+-- Nearly every stream that is written goes into a ByteArrayOutputStream, so a number goes straight into the buffer of one (take, as
+-- DataInputStream has it).
+local ByteArrayOutputStream = require("./ByteArrayOutputStream")
 local FilterOutputStream = require("./FilterOutputStream")
 local JavaString = require("./JavaString")
 local Num = require("./Num")
@@ -32,6 +36,8 @@ local readu16, writeu8, writeu32 = buffer.readu16, buffer.writeu8, buffer.writeu
 local byteswap = bit32.byteswap
 
 local scratch = buffer.create(8)
+
+local bytesWrite, room = ByteArrayOutputStream.write, ByteArrayOutputStream.room
 -- The chars of the string being written.
 local chars = buffer.create(256)
 
@@ -56,6 +62,23 @@ local function incCount(self: DataOutputStream, value: number)
 		temp = INT_MAX
 	end
 	self.written = temp
+end
+
+-- The buffer to write the next size bytes to, and where in it. put() then hands them on, if that isn't where they belong.
+local function take(self: DataOutputStream, size: number): (buffer, number)
+	local out = self.out
+	if out.write == bytesWrite then
+		local at = room(out, size)
+		return out.buf, at
+	end
+	return self.writeBuffer, 0
+end
+
+local function put(self: DataOutputStream, b: buffer, size: number)
+	if b == self.writeBuffer then
+		self.out:write(b, 0, size)
+	end
+	incCount(self, size)
 end
 
 -- write(int) writes the number's low 8 bits; write(b) all of the buffer b (through write(b, 0, len)), and
@@ -89,11 +112,10 @@ function DataOutputStream.writeByte(self: DataOutputStream, v: number)
 end
 
 local function writeTwo(self: DataOutputStream, v: number)
-	local b = self.writeBuffer
-	writeu8(b, 0, v // 256)
-	writeu8(b, 1, v)
-	self.out:write(b, 0, 2)
-	incCount(self, 2)
+	local b, at = take(self, 2)
+	writeu8(b, at, v // 256)
+	writeu8(b, at + 1, v)
+	put(self, b, 2)
 end
 
 -- The low 16 bits of v.
@@ -107,19 +129,17 @@ function DataOutputStream.writeChar(self: DataOutputStream, v: number)
 end
 
 function DataOutputStream.writeInt(self: DataOutputStream, v: number)
-	local b = self.writeBuffer
-	writeu32(b, 0, byteswap(v))
-	self.out:write(b, 0, 4)
-	incCount(self, 4)
+	local b, at = take(self, 4)
+	writeu32(b, at, byteswap(v))
+	put(self, b, 4)
 end
 
 -- A long, as hi, lo.
 function DataOutputStream.writeLong(self: DataOutputStream, hi: number, lo: number)
-	local b = self.writeBuffer
-	writeu32(b, 0, byteswap(hi))
-	writeu32(b, 4, byteswap(lo))
-	self.out:write(b, 0, 8)
-	incCount(self, 8)
+	local b, at = take(self, 8)
+	writeu32(b, at, byteswap(hi))
+	writeu32(b, at + 4, byteswap(lo))
+	put(self, b, 8)
 end
 
 function DataOutputStream.writeFloat(self: DataOutputStream, v: number)
@@ -128,10 +148,9 @@ function DataOutputStream.writeFloat(self: DataOutputStream, v: number)
 		buffer.writef32(scratch, 0, v)
 		bits = buffer.readu32(scratch, 0)
 	end
-	local b = self.writeBuffer
-	writeu32(b, 0, byteswap(bits))
-	self.out:write(b, 0, 4)
-	incCount(self, 4)
+	local b, at = take(self, 4)
+	writeu32(b, at, byteswap(bits))
+	put(self, b, 4)
 end
 
 function DataOutputStream.writeDouble(self: DataOutputStream, v: number)
@@ -140,11 +159,10 @@ function DataOutputStream.writeDouble(self: DataOutputStream, v: number)
 		buffer.writef64(scratch, 0, v)
 		lo, hi = buffer.readu32(scratch, 0), buffer.readu32(scratch, 4)
 	end
-	local b = self.writeBuffer
-	writeu32(b, 0, byteswap(hi))
-	writeu32(b, 4, byteswap(lo))
-	self.out:write(b, 0, 8)
-	incCount(self, 8)
+	local b, at = take(self, 8)
+	writeu32(b, at, byteswap(hi))
+	writeu32(b, at + 4, byteswap(lo))
+	put(self, b, 8)
 end
 
 -- Each char's low 8 bits, one byte per char.

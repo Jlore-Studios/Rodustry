@@ -38,6 +38,7 @@ local TextSize = require("@self/TextSize")
 local Toasts = require("@self/Toasts")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
+local WatchPad = require("@self/WatchPad")
 
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -205,6 +206,7 @@ PlayerListFragment.knownOf = function(user: any): any
 end
 PlayerListFragment.statsOf = PlayerStats.ofUser
 ChatNames.show(TextChatService, styles)
+WatchPad.listen()
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
 	stage:recover()

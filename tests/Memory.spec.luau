@@ -234,6 +234,32 @@ return keep({ Core, Vars }, {
 		assert.truthy(bytes / 900 < 110, `{bytes / 900} bytes a record`)
 	end,
 
+	["a map's floor takes 12 bytes for each of its sprites, and one record for all that look the same"] = function()
+		local list = drawn.setup()
+		local stamps, into, kept = list:newStamps(), list:newList(), {}
+		local region = Core.atlas:find("plain")
+		Core.batch = into
+		for chunk = 1, 10 do
+			Draw.reset()
+			for i = 1, 900 do
+				Draw.rect(region, i, chunk, 8, if i % 2 == 0 then 8 else 9)
+			end
+			kept[chunk] = into:pack(stamps)
+		end
+		Core.batch = list
+		local tally = Tally.new()
+		tally:pass(list, region.texture, kept[1].order)
+		local bytes = 0
+		for chunk, one in kept do
+			-- To read one doesn't make it larger.
+			assert.equal({ one:rect(7) }, { 8, chunk, 8, 8, 0 })
+			bytes += tally:of(one)
+		end
+		assert.equal(stamps.count, 2)
+		-- Stamps begin with room for 256.
+		assert.truthy(bytes / 9000 < 17, `{bytes / 9000} bytes a sprite`)
+	end,
+
 	["a node of a tree takes sixteen fields, a leaf four, a list and nothing else"] = function()
 		local bounds = Rect.new(0, 0, 8, 8)
 		heap.collect()

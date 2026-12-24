@@ -477,8 +477,39 @@ local function packetsReceived(con: any, intent: any)
 	end
 end
 
+-- All that a client may say which only watches. Their player isn't in the game, so none of upstream's calls is theirs but the one that asks
+-- for a building's state.
+local function watch(con: any, intent: any, watchers: any)
+	local kind = if type(intent) == "table" then intent.type else nil
+	if kind == "connectConfirm" then
+		table_(kind, intent, { type = true })
+		watchers:confirm(con)
+	elseif not con.watching.loaded then
+		refuse("the player's client is still loading the world")
+	elseif kind == "watch" then
+		watchers:step(con, intent)
+	elseif kind == "clientSnapshot" then
+		-- Only where they look, for what they are told of first.
+		local packet = packetOf(intent, con)
+		con.viewX, con.viewY = packet.viewX, packet.viewY
+		con.viewWidth, con.viewHeight = packet.viewWidth, packet.viewHeight
+	elseif kind == "requestBlockSnapshot" then
+		local packet = packetOf(intent, con)
+		con.asked = "blockSnapshot"
+		Remote.handleServer(packet, con)
+	else
+		refuse("one who watches has no part in the game")
+	end
+end
+
 -- Does what a player asks, now. Returns whether the server took it, and if not, why.
-function Intents.apply(con: any, intent: any, round: any?, campaign: Campaign.Campaign?): (boolean, string?)
+function Intents.apply(
+	con: any,
+	intent: any,
+	round: any?,
+	campaign: Campaign.Campaign?,
+	watchers: any?
+): (boolean, string?)
 	if con.kicked then
 		return false, `kicked: {con.refusal}`
 	end
@@ -486,6 +517,10 @@ function Intents.apply(con: any, intent: any, round: any?, campaign: Campaign.Ca
 		-- Also while they load a new round's world: it says nothing of the game.
 		if type(intent) == "table" and intent.type == "packetsReceived" then
 			packetsReceived(con, intent)
+			return
+		end
+		if con.watching ~= nil then
+			watch(con, intent, watchers)
 			return
 		end
 		-- Net.handleServerReceived drops it.

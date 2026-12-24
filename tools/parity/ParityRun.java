@@ -853,6 +853,10 @@ public class ParityRun{
                 else build(a).control(what, value(a.get("p1")), p2, p3, p4);
             }
             case "prop" -> {
+                if(a.get("what").isObject()){
+                    build(a).setProp((UnlockableContent)value(a.get("what")), a.get("value").asDouble());
+                    return;
+                }
                 LAccess what = LAccess.valueOf(a.getString("what"));
                 if(a.get("value").isNumber()) build(a).setProp(what, a.get("value").asFloat());
                 else build(a).setProp(what, value(a.get("value")));

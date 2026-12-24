@@ -267,6 +267,8 @@ function Host.reset(self: Host, seed: number)
 	-- A map that has grown never shrinks, and goes through what it has in another order: the one that a blast hits in.
 	Damage.damages:clear(MAP_CAPACITY)
 	PowerNode.maxRange = self.maxRange
+	-- A tile that changed in the last world's last tenth of a second would have this one's flow fields refreshed at another time.
+	Vars.pathfinder.needsRefresh, Vars.pathfinder.lastRefreshTime = false, -math.huge
 end
 
 -- One frame of the game: a tick, or as many at once as it is told, as upstream's server takes when it is late

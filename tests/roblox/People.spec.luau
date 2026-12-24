@@ -114,7 +114,8 @@ local function people(phone: boolean): (shown: Shown) -> ()
 			local pane = now[name].parent.parent
 			local under = now[name].parent:getHeight() - now[name].y - now[name]:getHeight()
 			pane:setScrollYForce(math.min(under, pane:getMaxY()))
-			shown.frame(2)
+			-- No wheel and no finger did that, so the list has its turn within a fifth of a second (Panes.LONG).
+			shown.frame(15)
 			press(name, frames)
 		end
 		assert.equal(#player.befriended, 2)

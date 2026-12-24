@@ -71,7 +71,7 @@ tests["a player's name is in the style of the place, over their unit and in the 
 		-- Whether a line on the screen has these letters in these colors.
 		local function has(letters: string, colors: { string }): boolean
 			local lines: { [number]: { any } } = {}
-			for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
+			for _, object in clients.interface(shown.player) do
 				if object.Visible and object.ClassName == "TextLabel" then
 					local y = object.Position.Y.Offset
 					lines[y] = lines[y] or {}

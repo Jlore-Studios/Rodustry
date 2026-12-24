@@ -81,9 +81,42 @@ local function firstMap(): any
 end
 
 local LONG = "What a server says can be long, and then it takes several lines, on a phone as well as on a computer."
+-- As much as a server writes of its rules, more than a screen.
+local PAGE = string.rep("Please read all of the rules before you play here. ", 40)
+
+-- The console, which a setting gives a player: the button that a phone then has, or a key.
+local function console(): Screen
+	local function set(it: screens.Screens, wanted: boolean)
+		if Vars.mobile then
+			Vars.ui.consolefrag:toggleMobile()
+		else
+			it.key("F8")
+		end
+		it.settle()
+		if Vars.ui.consolefrag:shown() ~= wanted then
+			error(`shown: {not wanted}`)
+		end
+	end
+	return {
+		name = "the console",
+		open = function(it)
+			Core.settings:put("console", true)
+			set(it, true)
+		end,
+		-- At a computer its line lies over what is at the bottom of the screen, as upstream's does.
+		root = function(): any
+			return if Vars.mobile then Core.scene.root else Vars.ui.consolefrag
+		end,
+		close = function(it)
+			set(it, false)
+			Core.settings:put("console", false)
+		end,
+	}
+end
 
 everyscreen.MENU = {
 	{ name = "the menu", open = nothing, close = nothing },
+	console(),
 	dialog("effects"),
 	dialog("controls"),
 	dialog("join"),
@@ -161,6 +194,20 @@ everyscreen.MENU = {
 	end),
 	shown("a server's menu", function()
 		Menus.menu(3, "Shop", LONG, { { "Copper", "Lead", "Graphite" }, { "Titanium" }, { "Close" } })
+	end),
+	shown("a text of a page", function()
+		Menus.infoMessage(PAGE)
+	end),
+	shown("a question of a page", function()
+		Vars.ui:showConfirm("@confirm", PAGE, nothing)
+	end),
+	shown("a server's wide menu", function()
+		local many = {}
+		for i = 1, 8 do
+			many[i] = tostring(i)
+		end
+		local offer = "Buy a whole squad of daggers for 500 copper and 200 lead"
+		Menus.menu(3, "Shop", PAGE, { many, { offer }, { "Close" } })
 	end),
 	shown("a server's long menu", function()
 		local options = {}
@@ -323,20 +370,6 @@ local function within(group: any, text: string): any
 	error(`no "{text}"`)
 end
 
-local function toggled(name: string): Screen
-	return {
-		name = name,
-		open = function(it)
-			Vars.ui[name]:toggle()
-			it.settle()
-		end,
-		close = function(it)
-			Vars.ui[name]:toggle()
-			it.settle()
-		end,
-	}
-end
-
 -- Something that opens while the game's rules are these.
 local function during(
 	name: string,
@@ -426,7 +459,7 @@ everyscreen.GAME = {
 			end
 		end,
 	},
-	toggled("consolefrag"),
+	console(),
 	shown("logic", function()
 		Vars.ui.logic:show('set x 1\nprint "text"\nend\n', nil, false, nothing)
 	end),

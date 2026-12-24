@@ -61,7 +61,8 @@
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
---   measure(name, n)          plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1).
+--   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
+--                             is one, is called before each frame, as for a mouse that moves.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
@@ -238,12 +239,23 @@ end
 -- The widths of the letters that picture.js draws with, for the picture's sake.
 if out ~= nil then
 	local widths = json.decode(fs.readFile(if lead then `{out}/widths.json` else `{out}/../widths.json`))
-	world.services.TextService.GetTextSize = function(_self: any, text: string, size: number): any
-		local width = 0
-		for _, code in utf8.codes(text) do
-			width += widths[tostring(code)] or 60
+	world.services.TextService.GetTextSize = function(
+		_self: any,
+		text: string,
+		size: number,
+		_font: any,
+		frame: any?
+	): any
+		local most = if frame ~= nil and frame.X > 0 then frame.X else math.huge
+		local widest, lines = 0, 0
+		for _, line in string.split(text, "\n") do
+			local width = 0
+			for _, code in utf8.codes(line) do
+				width += (widths[tostring(code)] or 60) * size / 100
+			end
+			widest, lines = math.max(widest, math.min(width, most)), lines + math.max(1, math.ceil(width / most))
 		end
-		return roblox.Vector2.new(width * size / 100, size)
+		return roblox.Vector2.new(widest, lines * size)
 	end
 end
 
@@ -1147,8 +1159,9 @@ function capture(name: string)
 	shown.window = { WIDTH, HEIGHT }
 	local prompt = player.parent:FindFirstChild("RodustryPrompt")
 	if prompt ~= nil then
-		-- In what nothing covers, and with a keyboard below it.
+		-- In what nothing covers, and with a keyboard below it while its field has the focus.
 		shown.prompt = screen(prompt)
+		shown.keyboard = player.boxes[#player.boxes].focused
 		shown.free = { EDGES[1], EDGES[2] + BAR, WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4] - BAR }
 	end
 	if phone then
@@ -1182,7 +1195,9 @@ local function reads(): string
 	local lines: { [number]: { { x: number, text: string } } } = {}
 	local rows: { number } = {}
 	for _, object in player.parent:FindFirstChild("Rodustry"):GetDescendants() do
-		local place = if object.ClassName == "TextLabel" and object.Visible then object.Position else nil
+		local layer = object:FindFirstAncestor("Layer")
+		local seen = object.ClassName == "TextLabel" and object.Visible and (layer == nil or layer.Visible)
+		local place = if seen then object.Position else nil
 		-- From the bottom left, down: what is off the screen isn't read, and neither is what is clear.
 		if
 			place ~= nil
@@ -1340,10 +1355,17 @@ local environment: any = {
 	parts = parts,
 	longest = longest,
 	stretches = stretches,
-	measure = function(name: string, count: number)
+	measure = function(name: string, count: number, each: (() -> ())?)
 		apart = math.max(1, math.round(60 / (tonumber(process.env.FPS) or 60)))
 		meter.measure(name, count // apart, function(frames: number)
-			play(frames * apart)
+			if each == nil then
+				play(frames * apart)
+				return
+			end
+			for _ = 1, frames do
+				each()
+				play(apart)
+			end
 		end)
 		apart = 1
 	end,

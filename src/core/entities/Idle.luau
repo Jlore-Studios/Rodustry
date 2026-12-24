@@ -75,7 +75,15 @@ export type Idle = {
 	holds: { number },
 	-- Of one that a filter has wait, the clock's time up to which it had its updates, or -1.
 	froms: { number },
-	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
+	-- On a client in a server's game (src/view/Horizon.luau): the places of those that are live, in order, and by place whether it is one. All
+	-- others stand still: they have no update, aren't asked, and their time doesn't pass. Nil where all are live.
+	only: { number }?,
+	live: { [number]: boolean }?,
+	-- Who came and who left since that was last looked at, whether anybody did, and what else Horizon knows of the world.
+	news: { any },
+	grown: boolean,
+	known: any,
+	-- The power graph that keeps what it needs while it rests or stands still, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
 	-- Passes over the group so far, and the sum of their deltas.
@@ -111,6 +119,11 @@ function Idle.new(): Idle
 		forever = {},
 		holds = {},
 		froms = {},
+		only = nil,
+		live = nil,
+		news = {},
+		grown = false,
+		known = nil,
 		graphs = {},
 		consumers = {},
 		pass = 0,
@@ -192,6 +205,12 @@ local function settle(idle: Idle, build: any, place: number)
 		return
 	end
 	idle.since[place] = to
+	local live = idle.live
+	if live ~= nil and not live[place] then
+		-- its time stands still
+		idle.boosts[place] = to
+		return
+	end
 	local catchUp = build.catchUp
 	if build.timeScale ~= 1 then
 		-- Its boost may have ended on the way. The pass in which it did has the plain scale already (BuildingComp.update).
@@ -266,6 +285,10 @@ function Idle.wake(build: any)
 	local untils = idle.untils
 	local till = untils[place]
 	if till == 0 and group.array.items[place] == build then
+		-- a graph keeps what one needs that stands still, too
+		if idle.graphs[place] then
+			forget(idle, place)
+		end
 		return
 	elseif group.array.items[place] ~= build then
 		-- As EntityGroup.removeIndex has it, an index is wrong now and then.
@@ -406,6 +429,9 @@ function Idle.faster(build: any, scale: number)
 		rescale(idle, place, scale)
 	elseif till == -1 then
 		idle.untils[place] = -2
+	else
+		-- it may stand still
+		rescale(idle, place, scale)
 	end
 end
 
@@ -441,10 +467,125 @@ end
 function Idle.release()
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
-	if idle ~= nil then
-		for place = 1, #idle.holds do
+	if idle == nil then
+		return
+	end
+	local only = idle.only
+	if only ~= nil then
+		for _, place in only do
 			idle.holds[place] = 0
 		end
+		return
+	end
+	for place = 1, #idle.holds do
+		idle.holds[place] = 0
+	end
+end
+
+-- Whether it stands still, on a client that has only some live.
+function Idle.stands(build: any): boolean
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local live = if idle ~= nil then idle.live else nil
+	local place = (build.index__build or -1) + 1
+	return live ~= nil and place > 0 and not live[place]
+end
+
+-- Has only those be live that are raised from now on, or with false all again.
+function Idle.limit(idle: Idle, some: boolean)
+	local live = idle.live
+	if some == (live ~= nil) then
+		return
+	end
+	local items = builds().array.items
+	if live == nil then
+		for place = 1, #idle.untils do
+			if idle.untils[place] > 0 then
+				settle(idle, items[place], place)
+			end
+		end
+		idle.only, idle.live = {}, {}
+		return
+	end
+	for place = 1, #idle.untils do
+		if not live[place] then
+			Idle.wakeAt(idle, items[place], place)
+			idle.holds[place], idle.froms[place] = 0, -1
+		end
+	end
+	idle.only, idle.live = nil, nil
+end
+
+-- Where a place is among those that are live, or would be.
+local function among(only: { number }, place: number): number
+	local low, high = 1, #only + 1
+	while low < high do
+		local middle = (low + high) // 2
+		if only[middle] < place then
+			low = middle + 1
+		else
+			high = middle
+		end
+	end
+	return low
+end
+
+-- Has one be live. It is awake, and is owed nothing.
+function Idle.raise(idle: Idle, build: any)
+	local only, live = idle.only, idle.live
+	local place = (build.index__build or -1) + 1
+	if only == nil or live == nil or place <= 0 or live[place] or builds().array.items[place] ~= build then
+		return
+	end
+	-- before it is live, so that no time is made up for
+	Idle.wakeAt(idle, build, place)
+	idle.holds[place], idle.froms[place] = 0, -1
+	live[place] = true
+	table.insert(only, among(only, place), place)
+end
+
+-- Has one stand still, as its last update left it. What it owes since then is forgotten (settle): twenty seconds at most of what goes by
+-- itself, of one that nobody sees. To make it up for all that a camera leaves behind at once took longer than a frame has.
+function Idle.lower(idle: Idle, build: any)
+	local only, live = idle.only, idle.live
+	local place = (build.index__build or -1) + 1
+	if only == nil or live == nil or not live[place] or builds().array.items[place] ~= build then
+		return
+	end
+	live[place] = nil :: any
+	table.remove(only, among(only, place))
+end
+
+-- One has come, in the last place. It is live until somebody says otherwise.
+function Idle.came(idle: Idle, build: any, place: number)
+	local only, live = idle.only, idle.live
+	if only ~= nil and live ~= nil then
+		live[place] = true
+		table.insert(only, place)
+		table.insert(idle.news, build)
+	end
+end
+
+-- The one in this place is about to leave, and the last one to take it.
+function Idle.gone(idle: Idle, build: any, place: number, last: number)
+	idle.grown = true
+	local only, live = idle.only, idle.live
+	if only == nil or live == nil then
+		return
+	end
+	table.insert(idle.news, build)
+	local had, has = live[place], live[last]
+	live[place], live[last] = has, nil
+	if has then
+		-- it is the greatest place there is
+		only[#only] = nil
+	end
+	if place == last then
+		return
+	elseif had and not has then
+		table.remove(only, among(only, place))
+	elseif has and not had then
+		table.insert(only, among(only, place), place)
 	end
 end
 
@@ -838,7 +979,9 @@ function Idle.boosted(build: any)
 	elseif idle.untils[place] > 0 then
 		local at = idle.at
 		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
-		if to > idle.boosts[place] then
+		if idle.live ~= nil and not idle.live[place] then
+			idle.boosts[place] = to
+		elseif to > idle.boosts[place] then
 			local before, left = idle.boosts[place], build.timeScaleDuration
 			countBoost(idle, build, place, to)
 			if build.timeScale ~= 1 and build.timeScaleDuration <= 0 then
@@ -866,8 +1009,9 @@ end
 -- `trusts`, and is woken before a longer one.
 local function lengthens(idle: Idle)
 	local delta, longest = Time.delta, math.huge
-	local array, untils = builds().array, idle.untils
-	for place = 1, array.size do
+	local array, untils, only = builds().array, idle.untils, idle.only
+	for i = 1, if only ~= nil then #only else array.size do
+		local place = if only ~= nil then only[i] else i
 		if untils[place] > 0 then
 			local build = array.items[place]
 			local trusts = build.trusts
@@ -923,10 +1067,12 @@ end
 local function tidy(idle: Idle)
 	local items = builds().array.items
 	local untils = idle.untils
-	local size = #untils
-	local place = idle.tidied
+	local only = idle.only
+	local size = if only ~= nil then #only else #untils
+	local at = idle.tidied
 	for _ = 1, math.min(size, math.ceil(size * math.max(2 / KEPT, Time.delta / NET))) do
-		place = place % size + 1
+		at = at % size + 1
+		local place = if only ~= nil then only[at] else at
 		if (untils[place] or 0) > 0 then
 			settle(idle, items[place], place)
 			if Idle.check == nil then
@@ -935,7 +1081,7 @@ local function tidy(idle: Idle)
 			end
 		end
 	end
-	idle.tidied = place
+	idle.tidied = at
 end
 
 -- Before a pass over the group: what holds for all in it.
@@ -976,12 +1122,14 @@ function Idle.drawn(chance: number): boolean
 	return true
 end
 
--- Has the graph keep what a consumer needs for as long as it rests. False if it doesn't.
+-- Has the graph keep what a consumer needs for as long as it rests or stands still. False if it does neither.
 function Idle.keep(build: any, graph: any, consumer: number): boolean
 	local group = builds()
 	local idle = if group ~= nil and Idle.on then group.idle else nil
 	local place = (build.index__build or -1) + 1
-	if idle == nil or place <= 0 or group.array.items[place] ~= build or idle.untils[place] <= 0 then
+	if idle == nil or place <= 0 or group.array.items[place] ~= build then
+		return false
+	elseif idle.untils[place] <= 0 and (idle.live == nil or idle.live[place]) then
 		return false
 	end
 	idle.graphs[place], idle.consumers[place] = graph, consumer
