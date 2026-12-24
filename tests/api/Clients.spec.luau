@@ -10,6 +10,7 @@ local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
 local Menus = require("../../src/core/ui/Menus") :: any
 local Team: any = require("../../src/core/game/Team")
+local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local gameclient = require("../gameclient")
@@ -516,6 +517,41 @@ return keep({ Core, Vars }, {
 		assert.equal(hears("b"), { "a: " })
 		world:step(600)
 		assert.equal(hears("b"), {})
+	end),
+
+	["an enemy who picks up a block in the fog ends nobody's connection"] = closing(function()
+		local world = create({ fog = true, pvp = true })
+		world:join({ id = "a", name = "Ana", team = "sharded", client = true })
+		world:join({ id = "b", name = "Bo", team = "crux" })
+		world:apply("a", { type = "connectConfirm" })
+		Vars.world:tile(56, 46):setNet(Vars.content:block("router"), Team.crux, 0)
+		world:step(5)
+		local bo = Groups.player:find(function(player: any): boolean
+			return player.name == "Bo"
+		end)
+		bo:setUnit(UnitTypes.mega:spawn(Team.crux, 56 * 8, 46 * 8))
+		world:step(60)
+		local unit = bo.unit.id
+		assert.equal(bo.unit:isSyncHidden(Team.sharded), true)
+		assert.equal({ world:apply("b", { type = "requestBuildPayload", build = { x = 56, y = 46 } }) }, { true })
+		assert.equal(bo.unit.payloads.size, 1)
+		world:step(20)
+		local sent = world:packets("a")
+		assert.equal(count(sent, "pickedBuildPayload"), 1)
+		closeAll()
+		play({
+			{
+				sent = sent,
+				look = function()
+					-- Ana never saw the unit, and the block is gone for her too.
+					assert.truthy(Groups.unit:getByID(unit) == nil)
+					assert.truthy(Vars.world:build(56, 46) == nil)
+					assert.truthy(Vars.world:build(50, 40) ~= nil)
+				end,
+			},
+		}, function(loads)
+			assert.equal(loads, 1)
+		end)
 	end),
 
 	["a client asks for a building, and answers a menu and a question"] = closing(function()
