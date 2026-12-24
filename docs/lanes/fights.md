@@ -86,3 +86,19 @@ What is still over the target are the long ones: 95 in 100 frames are within 10,
 - Tried and left out: keeping that a turret found no building until one is built or broken. In `hex` that is a third of the looks, but the cheap ones: a tenth of their time.
 - What the replays of Java's vectors record is part of the port: that a turret asks the indexer at all, and that a building's own `isDiscovered` is asked.
 - `tools/frame/pair.sh` can't compare with code from before 2026-12-24: that client doesn't get into the game with today's tools, and the pair shows 3.9 ms a frame for it.
+- **The long ticks of `hex` after its first second are turrets that look for a target together**: some 226 of 320 in one tick, since they were placed together. Of 24 ms more than
+  a usual tick has, 15 are the look for buildings and some 7 the look for units, in the trees of 15 teams each. A cheaper walk through the trees was tried and
+  left out: no difference that can be told. What helps is a turret that doesn't look, which is what the lane costs does (`lane/costs-07-search`).
+- **The longest ticks of all are in the first second**, when ways are searched: of 101 ms, 46 are `innerAstar`. One search from a portal to all others can't take the
+  place of one for each: many tiles of the goal's portal are as good, and which one is found first, and so the cost, is up to the heap's order.
+- Tried and left out: `innerAstar` with its costs in a table, and rounding only above 2^24. 0.89 of its time, but `hex` as a whole takes as long, and its longest ticks 1 to 7 in 100
+  less. With the heap in tables too it was 0.66, but the spec looks into its buffers, and native code gains nothing. Mind that **a cost can be a million** (an enemy's wall), so sums of
+  17 tiles do round.
+- `tests/run` takes a part of a spec's name without `.spec`: with it, nothing is found, and nothing says so when other names are.
+
+## Next
+
+Nothing that this lane has found is left to do before someone measures in Studio (the pull requests say how). After that, by what is seen there:
+
+- If a client's script is still over 8 ms: updating and drawing in thirds instead of halves (above), which is a choice about looks.
+- If `hex` still has long ticks once turrets rest: the first second's searches.

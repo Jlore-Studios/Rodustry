@@ -87,10 +87,13 @@ function Modes.goal(world: any): string?
 	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
 end
 
--- What an event tells everyone in the chat, or nil.
-function Modes.chat(event: any, players: { any }): string?
+-- What an event tells everyone in the chat, or nil. shown gives a player's name as the chat has it, by their id.
+function Modes.chat(event: any, players: { any }, shown: ((id: string, name: string) -> string)?): string?
 	if event.type == "breakVote" then
 		local who = nameOf(players, event.player)
+		if shown ~= nil then
+			who = shown(event.player, who)
+		end
 		return `[accent]{who}[] wants to take down the building at {event.x}, {event.y}, which another player built. `
 			.. `It takes {event.needed} votes: [accent]/{Modes.COMMAND} y[] or [accent]/{Modes.COMMAND} n[].`
 	elseif event.type == "breakVoteOver" then

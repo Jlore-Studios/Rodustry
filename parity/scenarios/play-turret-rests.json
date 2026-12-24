@@ -17,12 +17,14 @@
   ],
   "actions": [
     {"tick": 2, "do": "player", "unit": 0},
-    {"tick": 5, "do": "player", "player": 0, "control": {"build": [12, 10]}, "hold": {"aim": [25, 10], "shoot": true}},
+    {"tick": 5, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"unitOf": [12, 10]}]},
+    {"tick": 5, "do": "player", "player": 0, "hold": {"aim": [25, 10], "shoot": true}},
     {"tick": 100, "do": "player", "player": 0, "hold": {"aim": [25, 30], "shoot": true}},
-    {"tick": 140, "do": "player", "player": 0, "control": {"build": [12, 16]}, "hold": {"aim": [24, 17], "shoot": false}},
+    {"tick": 140, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"unitOf": [12, 16]}]},
+    {"tick": 140, "do": "player", "player": 0, "hold": {"aim": [24, 17], "shoot": false}},
     {"tick": 200, "do": "player", "player": 0, "hold": {"aim": [24, 17], "shoot": true}},
-    {"tick": 300, "do": "player", "player": 0, "control": {"build": [12, 24]}},
-    {"tick": 400, "do": "player", "player": 0, "respawn": true},
+    {"tick": 300, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"unitOf": [12, 24]}]},
+    {"tick": 400, "do": "call", "name": "unitClear", "args": [{"player": 0}]},
     {"tick": 500, "do": "player", "player": 0, "leave": true}
   ],
   "ticks": 560,

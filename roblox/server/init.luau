@@ -28,6 +28,7 @@ local Game = require("@self/Game")
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Packs = require("@self/Packs")
+local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
 local SchematicStore = require("@self/SchematicStore")
@@ -81,6 +82,8 @@ export type Options = {
 	-- Where the source code of what this place runs is, a text for its credits: this repository, if nil. A place that changed
 	-- Rodustry names where its own is.
 	source: string?,
+	-- The colors that a player's name can have, by the ids that setAppearance takes (src/net/NameStyles).
+	nameStyles: { [string]: { colors: { string }, moves: number? } }?,
 	-- Hears a player who has left the world and is done here, for the place to send them elsewhere. Their screen waits for it.
 	-- Those who leave see the main menu, if nil.
 	onLeave: ((player: Player) -> ())?,
@@ -104,6 +107,7 @@ local OPTIONS: { [string]: string } = {
 	menu = "table",
 	paused = "table",
 	source = "string",
+	nameStyles = "table",
 	onLeave = "function",
 	onEvent = "function",
 }
@@ -193,6 +197,9 @@ local function check(options: Options)
 	end
 	if options.schematics ~= nil then
 		SchematicStore.check(options.schematics)
+	end
+	if options.nameStyles ~= nil then
+		NameStyles.check(options.nameStyles)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
 	checkEntries("paused", options.paused, Server.PAUSED)
@@ -356,6 +363,7 @@ local function start(options: Options): Server
 	texts:serve()
 	-- The players who have left the place. What of theirs is still on its way is for nobody, and would seat them for good.
 	local gone: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+	local styles = if options.nameStyles ~= nil then NameStyles.check(options.nameStyles) else nil
 	local link = Link.new(
 		function(player: Player, intent: buffer)
 			if current ~= nil and not gone[player] then
@@ -369,6 +377,7 @@ local function start(options: Options): Server
 			menu = options.menu,
 			paused = options.paused,
 			source = options.source,
+			nameStyles = if styles ~= nil then NameStyles.write(styles) else nil,
 		}
 	)
 	local playing = Game.new({
@@ -385,6 +394,7 @@ local function start(options: Options): Server
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
+		nameStyles = styles,
 		isOwner = if options.campaign ~= nil then options.campaign.isOwner else nil,
 		campaign = campaign,
 		onEvent = if campaign == nil
@@ -576,6 +586,10 @@ end
 function Running.setAppearance(self: Server, target: any, look: any): (boolean, string?)
 	if not there(self) then
 		return false, "the server has stopped"
+	end
+	local styles, style = self.game.options.nameStyles, if type(look) == "table" then look.nameStyle else nil
+	if styles ~= nil and style ~= nil and styles[style] == nil then
+		error(`Rodustry: the option "nameStyles" has no "{tostring(style)}"`, 2)
 	end
 	return self.game:setAppearance(target, look)
 end

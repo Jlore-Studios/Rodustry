@@ -132,11 +132,24 @@ return keep({ Core, Vars, FileSystem.current }, {
 	["a place starts the game by a message, hears it, and has it"] = function()
 		hosted.setup(function(it)
 			local self = begin(it)
-			self.ask(
-				"start",
-				{ playlist = ROUNDS, name = "Mine", most = 5, straight = true, source = "with me", store = true }
+			self.ask("start", {
+				playlist = ROUNDS,
+				name = "Mine",
+				most = 5,
+				straight = true,
+				source = "with me",
+				store = true,
+				nameStyles = { gold = { colors = { "ffd700" } } },
+			})
+			assert.equal(
+				it.place.said,
+				{
+					straight = true,
+					leaves = false,
+					source = "with me",
+					nameStyles = "gold - ffd700",
+				} :: any
 			)
-			assert.equal(it.place.said, { straight = true, leaves = false, source = "with me" } :: any)
 			assert.equal(it.dataName, "RodustryFiles")
 			local ana, bo = self.enter("ana"), self.enter("bo")
 			it.beat(30)
@@ -150,6 +163,13 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(heard(self, "event", "world"), { { type = "world", tick = 0, round = 1, map = "Ridges" } })
 			assert.equal(#heard(self, "event", "joined"), 2)
 
+			-- A style that there isn't is an error, as it is by a function.
+			local styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { nameStyle = "silver" })
+			assert.equal(styled, false)
+			assert.truthy(string.find(wrong, `"nameStyles" has no "silver"`, 1, true), wrong)
+			styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { title = "" })
+			assert.equal(styled, false)
+			assert.truthy(string.find(wrong, "title is a text of 1 to 16 letters", 1, true), wrong)
 			-- By a number, or by a text as the events have it.
 			assert.equal(self.ask("setAppearance", { player = ana.player.UserId }, { nameStyle = "gold" }), true)
 			assert.equal(self.ask("setAppearance", { player = infos[2].id }, { nameStyle = "gold" }), true)

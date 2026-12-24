@@ -11,6 +11,7 @@ local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
 local Assets = require("@self/render/Assets")
+local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
@@ -39,6 +40,10 @@ local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockR
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
+local NameStyles =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("NameStyles")) :: any
+local PlayerListFragment =
+	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
@@ -173,6 +178,15 @@ end, {
 	end,
 })
 provider = HostNet.new(link :: any)
+local styles = NameStyles.read(link:said().nameStyles or "")
+stage.nameStyles = styles
+PlayerListFragment.nameOf = function(user: any): (() -> string)?
+	return if stage.appearances ~= nil then stage.appearances:named(user) else nil
+end
+PlayerListFragment.titleOf = function(user: any): string?
+	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
+end
+ChatNames.show(TextChatService, styles)
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
 	stage:recover()

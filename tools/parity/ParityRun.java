@@ -732,38 +732,6 @@ public class ParityRun{
         if(a.get("unit") != null) player.unit(placed.get(a.getInt("unit", 0)));
         if(a.get("boosting") != null) player.boosting = a.getBool("boosting", false);
         if(a.get("plans") != null) plans(player.unit(), a.get("plans"));
-        if(a.get("control") != null){
-            Object it = value(a.get("control"));
-            if(it instanceof Integer i) InputHandler.unitControl(player, placed.get(i));
-            // As InputHandler.selectedUnit() and selectedControlBuild() tell them apart.
-            else if(it instanceof mindustry.world.blocks.ControlBlock c && c.canControl()) InputHandler.unitControl(player, c.unit());
-            else InputHandler.buildingControlSelect(player, (Building)it);
-        }
-        if(a.getBool("respawn", false)) InputHandler.unitClear(player);
-        if(a.get("take") != null){
-            Jval t = a.get("take");
-            InputHandler.requestItem(player, build(t), named(ContentType.item, t.getString("item")), t.getInt("amount", 1));
-        }
-        if(a.get("give") != null) InputHandler.transferInventory(player, build(a.get("give")));
-        if(a.getBool("dropItem", false)) InputHandler.dropItem(player, 0);
-        if(a.get("pickUp") != null){
-            Object it = value(a.get("pickUp"));
-            if(it instanceof Integer i) InputHandler.requestUnitPayload(player, placed.get(i));
-            else InputHandler.requestBuildPayload(player, (Building)it);
-        }
-        if(a.get("putDown") != null){
-            Vec2 to = point(a.get("putDown"));
-            InputHandler.requestDropPayload(player, to.x, to.y);
-        }
-        if(a.get("turn") != null) InputHandler.rotateBlock(player, build(a.get("turn")), a.get("turn").getBool("direction", true));
-        if(a.get("configure") != null){
-            Jval c = a.get("configure");
-            InputHandler.tileConfig(player, build(c), c.get("config") == null ? null : value(c.get("config")));
-        }
-        if(a.get("send") != null){
-            Jval c = a.get("send");
-            InputHandler.commandBuilding(player, new int[]{build(c).pos()}, point(c.get("to")));
-        }
         if(a.get("hold") != null) held.put(players.indexOf(player), a.get("hold"));
         if(a.getBool("leave", false)){
             held.remove(players.indexOf(player));

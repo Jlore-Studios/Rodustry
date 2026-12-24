@@ -83,7 +83,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ("Schematics", below). |
-| `setAppearance(target, look)`, `appearance(target)` | The skin and the name style that clients show something with ("Appearance", below). |
+| `setAppearance(target, look)`, `appearance(target)` | The skin and the name style that clients show something with, and a player's title ("Appearance", below). |
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
@@ -389,14 +389,15 @@ turns that off.
 
 ## Appearance
 
-A host can give any unit, building or player a skin and a name style. Both are ids that mean something only to the renderer.
+A host can give any unit, building or player a skin and a name style, and a player a title. The first two are ids that mean something only
+to the renderer. A title is a short word that is shown behind the player's name ("Titles", below, says what it can be).
 The game carries them to the players' clients and never reads them: they change no rule, and aren't in `hash()` or `save()`.
 
-`world:setAppearance(target, { skin?, nameStyle? })` returns `true`, or `false` and why if the target isn't there.
+`world:setAppearance(target, { skin?, nameStyle?, title? })` returns `true`, or `false` and why if the target isn't there.
 `world:appearance(target)` is what it was given, or `nil`.
 
 - A `target` is one of `{ unit = id }`, `{ building = { x, y } }` (any tile it is on) and `{ player = id }` (the host's id).
-- An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes both.
+- An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes all of it.
 - It goes with what it is of: when a unit dies, a building is gone or replaced by another block, or a player leaves. A player
   keeps theirs from round to round. For a unit that spawns or a building that is built later, set it then.
 - A client is told all of it once it has loaded the world, and after that each change, also of what its fog hides: of a unit
@@ -417,7 +418,8 @@ What `roblox/client` makes of them:
 - A skin is a set of images that stand in for sprites. The image of the sprite `dagger` in the skin `gold` is the asset
   `dagger@gold`, as large as the sprite's own, in any table given to `stage.assets:add`. A sprite that the skin has no image
   for shows as it is, and so does an id that nobody knows.
-- A name style is the color of the letters: `stage.assets:addNames({ royal = Color3.fromRGB(255, 128, 0) })`.
+- A name style is one of those that the server's option `nameStyles` has ("Name styles", below). A client of your own can also give an id
+  one color itself: `stage.assets:addNames({ royal = Color3.fromRGB(255, 128, 0) })`.
 
 ## Intents
 
@@ -626,6 +628,7 @@ local function start(save)
 		store = Server.dataStore(),
 		straight = true,
 		paused = { "settings", "database", "quit" },
+		nameStyles = { gold = { colors = { "ffd700", "fff3a0" } } },
 		onLeave = function(player)
 			TeleportService:TeleportAsync(LOBBY, { player })
 		end,
@@ -696,6 +699,7 @@ to leave.
 | `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store` or with `schematics`. ("How many schematics a player keeps", below.) |
 | `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
+| `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ("Name styles", below). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
 | `source` | Where the source code of what this place runs is, for the credits that its players read, `"on GitHub, Me/MyRodustry, release 3"`: `"on GitHub, Jlore-Studios/Rodustry"` if nil. See "Whose work it is", below. |
@@ -767,6 +771,58 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - With `straight` and no `onLeave`, who leaves is in the main menu. Leave them a way on there: `"join"` at least.
 - The game's credits are in `"about"` ("Whose work it is", below). If players never see that entry, with `straight` or because `menu` leaves
   it out, it is in the menu in the server's world, whatever `paused` says.
+
+#### Name styles
+
+`nameStyles` says at the start which there are, and `server:setAppearance` which player has which:
+
+```lua
+nameStyles = {
+	gold = { colors = { "ffd700" } },
+	sunset = { colors = { "ff8800", "ff69b4", "c9a0ff" } },
+	wave = { colors = { "00ffff", "ffffff" }, moves = 4 },
+},
+```
+
+```lua
+Players.PlayerAdded:Connect(function(player)
+	server:setAppearance({ player = player }, { nameStyle = "wave" })
+end)
+```
+
+- `colors` are one to eight, each a text of six digits, red, green and blue. One is the color of the whole name. Several go along it, the
+  first at the first letter and the last at the last.
+- `moves` is in how many seconds the colors go once around along the name, 2 to 60. Without it they stand still.
+- A name has its style over the player's unit, in the list of players (Tab), where the game's chat says who comes, goes or calls a vote, and in
+  Roblox's chat window. In both chats a moving one stands still. A player doesn't see their own name over their unit, as in Mindustry.
+- A player keeps it through every round, also as they only watch, and until they leave the place. It is set anew on the next visit.
+  Give it as they come to the place, as above, and the line that says they are here has it too. Many may have the same.
+- **What can't be is an error at the start:** a color too dark to read on every floor, and the error names the nearest that isn't; and a style
+  whose colors are all like that of one of Mindustry's teams, or the one that admins write in. An admin's name keeps its sign beside it,
+  in the color that they chose. With `nameStyles`, `setAppearance` errors for an id that it doesn't have.
+- Everyone else's name is as the game has it, and costs nothing.
+- Roblox's chat window asks one function for all its names, `TextChatService.OnIncomingMessage`, and with `nameStyles` the client sets it.
+  Of two scripts that set it only the later one counts, so leave it alone, or leave `nameStyles` out of the chat by setting it later. A
+  script that shows the names itself finds the id of a player's style in the attribute `RodustryNameStyle` of the `Player`, on every client.
+
+#### Titles
+
+A title is a short word behind a player's name, such as a rank or what they have bought. It needs no option:
+
+```lua
+server:setAppearance({ player = player }, { nameStyle = "wave", title = "Champion" })
+```
+
+- It is one text of 1 to 16 letters, in light gray in every place, whatever style the name has. Brackets are only brackets: `"[VIP]"` shows as
+  that. Line breaks and other letters that can't be seen, the game's icons, and a space before or behind it are an error.
+- **`setAppearance` gives all of a player's looks at once.** To give a title to somebody who has a skin or a name style, name those again.
+- It is where the name style is: over the unit, in the list of players and in both chats. Over the unit it is left out where it would go
+  over the edge of the view or over another player's name, and in the list where the name leaves no room in its line. A chat
+  has always room.
+- It stays as long as the name style does: through every round, and until the player leaves the place.
+- If players write their titles themselves, filter each with Roblox's TextService before you give it: this doesn't.
+- The client sets `TextChatService.OnIncomingMessage` as the first player gets a title, if it hasn't for name styles. The title is
+  in the attribute `RodustryTitle` of the `Player`.
 
 #### What a player is told
 
@@ -904,7 +960,9 @@ is a lawyer, but this much the license plainly asks:
   leaves out the four addresses in the license's text, and says so.
 - **It isn't Mindustry.** The license covers the code and the art, not the name or the logo. Don't call your place by that name or
   show the logo, and say that it is unofficial.
-- Sounds and music aren't in this repository, and their terms are unclear (`LICENSES.md`).
+- Sounds and music aren't in this repository. Of Mindustry's you may use 15 tracks, by Anuke under the GPL-3.0, and one sound, by Iwan
+  Gabovitch, in the public domain. `data/sounds/terms.json` names them and says of each other file why not (`LICENSES.md`). Don't upload
+  the others: some are another's to sell, and of most nobody has said whose they are.
 
 What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
 close they are to it, which the next part is about.
@@ -954,6 +1012,7 @@ ask("start", {
 	name = "My place",
 	store = true,
 	straight = true,
+	nameStyles = { gold = { colors = { "ffd700", "fff3a0" } } },
 	leaves = true,
 	questions = { "mayEnter" },
 })
@@ -1059,7 +1118,7 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the nine functions above.
+  menus' entries. Of what `start` returns, the ten functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1069,7 +1128,8 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept` and `RodustryKeep`, which the
-server makes there, and in a player's PlayerGui `Rodustry` and `RodustryPacks`.
+server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
+`RodustryNameStyle` and `RodustryTitle`.
 
 ## To come
 

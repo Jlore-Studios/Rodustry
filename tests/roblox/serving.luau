@@ -9,7 +9,8 @@ local Version = require("../../src/core/core/Version") :: any
 
 local serving = {}
 
-export type Fired = { remote: string, args: { any } }
+-- player: whom it was fired at.
+export type Fired = { remote: string, args: { any }, player: any }
 
 export type Served = {
 	it: place.Place,
@@ -23,7 +24,8 @@ export type Served = {
 }
 
 -- Has a server play these rounds, with the players of these names as a campaign's owners. play is called once Ana has asked to enter; what it returns, this does.
-function serving.play(rounds: any, play: (served: Served) -> any, owners: { string }?): any
+-- nameStyles: the place's.
+function serving.play(rounds: any, play: (served: Served) -> any, owners: { string }?, nameStyles: any?): any
 	local it = place.new()
 	local server = it.server
 	local fired: { Fired } = {}
@@ -31,7 +33,7 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 		local remote = it.remotes[name]
 		local fire = remote.FireClient
 		remote.FireClient = function(self: any, player: any, ...: any)
-			table.insert(fired, { remote = name, args = { ... } })
+			table.insert(fired, { remote = name, args = { ... }, player = player })
 			fire(self, player, ...)
 		end
 	end
@@ -55,6 +57,7 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 			name = "Rodustry",
 			most = 30,
 			deltas = true,
+			nameStyles = nameStyles,
 			isOwner = function(player: any): boolean
 				return owners ~= nil and table.find(owners, player.DisplayName) ~= nil
 			end,
