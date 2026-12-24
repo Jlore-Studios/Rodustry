@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/effect/NoiseEffect.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: it is drawn as far as the camera's margin.
 
 -- Effect that renders noise layers over the camera view.
 local Core = require("../../arc/Core")
@@ -134,7 +134,7 @@ function NoiseEffect.drawNoise(
 		f32(f32(Tmp.r1.y + Tmp.r1.height) * scale)
 	)
 	Tmp.tr1:scroll(f32(-windx * scroll), f32(-windy * scroll))
-	-- As large as the bounds are, which reach further than the camera sees as it moves (Camera.margin).
+	-- As large as the bounds, which have the camera's margin.
 	Draw.rect(Tmp.tr1, Core.camera.position.x, Core.camera.position.y, Tmp.r1.width, -Tmp.r1.height)
 end
 

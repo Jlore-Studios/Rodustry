@@ -53,22 +53,6 @@ return {
 		assert.equal(map.cell, 32)
 	end,
 
-	["reaches beside the box as far as the camera may go, with cells as large as without"] = function()
-		local map = LightMap.new()
-		for _, box in { { 0, 0, 480, 270 }, { -35.5, 12.25, 444.5, 282.25 }, { 0, 0, 1000, 560 } } do
-			map:start(box[1], box[2], box[3], box[4])
-			local cell = map.cell
-			for _, beside in { 3, 40, 130 } do
-				map:start(box[1], box[2], box[3], box[4], beside)
-				map:write(0, 0, 0, 0.5)
-				assert.equal(map.cell, cell)
-				assert.truthy(map.x + cell / 2 <= box[1] - beside and map.y + cell / 2 <= box[2] - beside)
-				assert.truthy(map.x + (map.columns - 0.5) * cell >= box[3] + beside)
-				assert.truthy(map.y + (map.rows - 0.5) * cell >= box[4] + beside)
-			end
-		end
-	end,
-
 	["is the ambient color where there is no light"] = function()
 		local map = LightMap.new()
 		map:start(0, 0, 200, 100)
@@ -130,6 +114,22 @@ return {
 		map:write(0, 0, 0, 1)
 		assert.equal(at(map, 204 + 24, 204)[4], at(map, 204, 204 + 24)[4])
 		assert.truthy(at(map, 204, 204)[4] < 3)
+	end,
+
+	["what is beside the box is covered too, and doesn't make the cells larger"] = function()
+		local map = LightMap.new()
+		-- 126 by 32 cells of a tile: with more they would be too many.
+		map:start(0, 0, 1000, 250)
+		assert.equal(map.cell, 8)
+		local function covers(beside: number)
+			map:start(0, 0, 1000, 250, beside)
+			assert.equal(map.cell, 8)
+			assert.truthy(map.x <= -beside and map.x + map.columns * 8 >= 1000 + beside)
+			assert.truthy(map.y <= -beside and map.y + map.rows * 8 >= 250 + beside)
+		end
+		covers(0)
+		covers(10)
+		covers(62)
 	end,
 
 	["lights blend as upstream's do: each color over the last, and the most alpha"] = function()

@@ -151,7 +151,7 @@ export type Images = {
 
 -- Lights.luau's side of this.
 export type Lights = {
-	-- Starts on what a box of the world has. False if it stays as it was.
+	-- Starts on what a box of the world has, and so far beside it. False if it stays as it was.
 	begin: (self: any, left: number, bottom: number, right: number, top: number, beside: number) -> boolean,
 	draw: (self: any, list: any, index: number) -> (),
 	finish: (self: any, ambient: any) -> (),
@@ -1252,7 +1252,9 @@ local function ambient(self: SpriteFrame, color: any, left: number, bottom: numb
 	)
 	local x, y = (left + right) / 2, (bottom + top) / 2
 	local pool = rectPool(self)
-	show(self, pool, x, y, level, 0, right - left, top - bottom, false, false, packed, color.a)
+	-- As far as the camera may go before the next frame.
+	local more = self.beside * 2
+	show(self, pool, x, y, level, 0, right - left + more, top - bottom + more, false, false, packed, color.a)
 end
 
 -- "begin": what is drawn is a mask. "contents": what is drawn shows in the mask. "end": all is as it was.
@@ -1386,9 +1388,7 @@ local function step(
 			self.boards:see(source, self.levels:over())
 		end
 	elseif source.name == "lightEnd" then
-		-- As far as the sprites go beside what is seen, where the camera may go before the next frame.
-		local beside = self.beside
-		ambient(self, source.ambient, left - beside, bottom - beside, right + beside, top + beside)
+		ambient(self, source.ambient, left, bottom, right, top)
 	elseif self.onStep ~= nil then
 		self.onStep(list, i)
 	end

@@ -180,8 +180,8 @@ function Stage.recover(self: Stage)
 	clean(self.list)
 end
 
--- Whether what the renderer draws goes by the view's edge, which a margin (Camera.margin) doesn't reach: a sky does. Light, darkness, fog
--- and weather reach as far as the margin.
+-- Whether there is something behind the world that goes with the camera, or slower than the world does. It is right only where
+-- it was drawn.
 local function edged(): boolean
 	local rules = Vars.state.rules
 	return rules.backgroundTexture ~= nil or rules.planetBackground ~= nil or rules.customBackgroundCallback ~= nil
@@ -439,6 +439,7 @@ function Stage.game(self: Stage)
 			glides:advance(now, seconds)
 			glides:adopt(list, now)
 			self.shown = now
+			view.slow = self.pace ~= nil and self.pace.sliced
 			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
 			self.bound = self.pace ~= nil and edged()
 			if seen ~= nil and self.bound then

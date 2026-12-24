@@ -38,7 +38,8 @@ function Lights.new(every: number): Lights
 	}, Lights)
 end
 
--- Starts a frame that sees a box of the world, and may be shown so far beside it. False if the lights stay as they were.
+-- Starts a frame that sees a box of the world, and may see as far as beside outside it until the next. False if the lights
+-- stay as they were.
 function Lights.begin(self: Lights, left: number, bottom: number, right: number, top: number, beside: number): boolean
 	local map = self.map
 	self.passed += 1
