@@ -23,7 +23,7 @@ local loader = require("@self/loader")
 local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
-local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight" }
+local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight", "works" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
