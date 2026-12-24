@@ -654,6 +654,8 @@ leave = function(build: any)
 	if state == MOVING then
 		idle.untils[place] = 0
 	else
+		-- as Idle.rest has it
+		idle.owns[place], idle.paces[place] = idle.untils[place], 0
 		build.belt = state - EMPTY + BeltRest.EMPTY
 		build.trusts = flow.trusts[slot] > 0 and flow.trusts[slot]
 		idle.forever[place] = idle.untils[place] > idle.clock + FOREVER / 2

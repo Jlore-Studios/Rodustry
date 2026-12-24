@@ -538,7 +538,7 @@ function EntityGroup.add(self: EntityGroup, type_: any)
 	local idle = self.idle
 	if idle ~= nil then
 		idle.untils[self.array.size], idle.since[self.array.size], idle.holds[self.array.size] = 0, 0, 0
-		idle.froms[self.array.size] = -1
+		idle.froms[self.array.size], idle.owns[self.array.size], idle.paces[self.array.size] = -1, 0, 0
 		Idle.came(idle, type_, self.array.size)
 	end
 
@@ -565,7 +565,7 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 			-- its turn is elsewhere now
 			last:wakeLinked()
 		end
-		idle.forever[array.size] = nil :: any
+		idle.forever[array.size], idle.owns[array.size], idle.paces[array.size] = nil :: any, nil :: any, nil :: any
 		idle.holds[place], idle.froms[place] = idle.holds[array.size], idle.froms[array.size]
 		idle.holds[array.size], idle.froms[array.size] = nil :: any, nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =

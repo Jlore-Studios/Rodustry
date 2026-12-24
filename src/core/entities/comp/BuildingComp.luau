@@ -738,6 +738,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 		entity.timeScaleDuration = Num.max(entity.timeScaleDuration, duration)
 	end
 	entity.timeScale = Num.max(entity.timeScale, intensity)
+	Idle.lasts(entity)
 end
 
 -- Sets the time scale of the building to the given intensity, unless it's below that value
@@ -1574,6 +1575,11 @@ function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
 	local items = entity.items
 	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
 		return true
+	end
+	local size = entity.proximity.size
+	if size > 0 and entity.cdump >= size then
+		-- A neighbor went. The next dump brings the turn back among those that are left, whoever takes something or not.
+		return false
 	end
 	local near = entity.near
 	local takers: { any } = near and near.takers or takersOf(entity)
