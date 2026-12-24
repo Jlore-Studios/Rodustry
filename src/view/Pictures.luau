@@ -17,7 +17,7 @@
 --   its engines, which pulse                 drawn each time, between what is under them and what is over them on their layer
 --   its shadow, if it flies or has legs      drawn each time: it is one sprite, whose color goes by the floor
 --   its light, in a world that has light     asked for each time (UnitType.drawLight): it is no sprite, but one of LightRenderer's circles
---   a mech's step                            what is under its body, with its soft shadow, is a cell of its type's sheet (Strides), if there is one
+--   a mech's step, an insect's in a crowd    what is under its body, with its soft shadow, is a cell of its type's sheet (Strides), if there is one
 --   where its weapons point and how far they are drawn back, heat, elevation, drowning, team, type, sprites    all is drawn again
 --
 -- A unit that has more to show than that draws itself as ever, and nothing of it is kept: a player's, one with a shield, items, a payload,
@@ -112,7 +112,7 @@ type Kept = {
 	heal: number,
 	floor: any,
 	legs: { number },
-	-- Which of its body is its soft shadow and nothing else, or 0: a mech's sheet has that already.
+	-- Which of its body is its soft shadow and nothing else, or 0: the sheet of its type's legs has that already.
 	shade: number,
 	-- How far a mech's body is from its place.
 	swayX: number,
@@ -129,7 +129,7 @@ export type Pictures = typeof(setmetatable(
 		-- The unit that draws itself now to be kept, for take, and how many requests the list had before.
 		unit: any,
 		requests: number,
-		-- What has mechs' legs as one sprite (Strides.new), if a host gave it.
+		-- What has mechs' and insects' legs as one sprite (Strides.new), if a host gave it.
 		strides: any,
 	},
 	Pictures
@@ -657,7 +657,8 @@ function Pictures.take(self: Pictures, list: any)
 		table.move(upper, 1, #upper, #body + 1, body :: any)
 	end
 	kept.body = body
-	kept.shade = if unit.components.MechComp then shadeOf(kind, body) else 0
+	local components = unit.components
+	kept.shade = if components.MechComp or components.LegsComp then shadeOf(kind, body) else 0
 	if from <= list.numRequests then
 		list:rewind(from - 1, list.requests[from])
 	end

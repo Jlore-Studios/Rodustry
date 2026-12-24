@@ -39,6 +39,7 @@ local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
+local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
 local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
 local WorldView = {}
@@ -195,7 +196,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		edges = {},
 		whites = Whites.new(sources),
 		bursts = Bursts.new(Cells.make),
-		strides = Strides.new(Cells.reader(sources), Cells.make),
+		strides = Strides.new(Sheets.new(Cells.reader(sources), Cells.make)),
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
