@@ -52,6 +52,9 @@ type Seat = {
 	back: number?,
 	-- Since when they have been on their way into a world.
 	waits: number?,
+	-- What their machine keeps: as they had it last, and whether the server has given it to this machine.
+	files: { [string]: buffer },
+	has: boolean,
 }
 
 export type Soak = any
@@ -121,10 +124,18 @@ function Soak.new(options: Options): Soak
 	self.look = self.load("tools/soak/look")
 	self.unitNames = UNITS
 	self.EntityGroup = self.load("src/core/entities/EntityGroup")
+	if options.mode == "campaign" then
+		-- What takes a campaign hours to come by, but for some, which are left to research.
+		for _, block in self.server.Vars.content:blocks() do
+			if block.techNode ~= nil and self:part(4) ~= 0 then
+				block:unlock()
+			end
+		end
+	end
 	for i = 1, options.players or 1 do
 		local own = load(i + 1)
 		local parts = own("tools/soak/player")
-		local seat: any = { name = NAMES[i], id = 100 + i, look = parts.look, load = own }
+		local seat: any = { name = NAMES[i], id = 100 + i, look = parts.look, load = own, files = {}, has = false }
 		-- What goes over the wire is the machine's, which is another one each time they come.
 		local link: any = {}
 		for _, name in { "enter", "leave", "send", "about", "interval", "making" } do
@@ -162,7 +173,25 @@ end
 function Soak.come(self: Soak, seat: Seat)
 	seat.back = nil
 	if seat.machine == nil then
-		seat.machine = self.server.machine(seat.name, seat.id)
+		local machine = self.server.machine(seat.name, seat.id)
+		seat.machine, seat.has = machine, false
+		self.server.files(machine, function(files: { [string]: buffer }, saving: boolean)
+			if seat.machine ~= machine then
+				return
+			elseif not saving then
+				self:problem(`{seat.name}'s files aren't kept`)
+				return
+			end
+			for _, sides in { { files, seat.files }, { seat.files, files } } do
+				for name, bytes in sides[1] do
+					local other = sides[2][name]
+					if other == nil or buffer.tostring(other) ~= buffer.tostring(bytes) then
+						self:problem(`{seat.name}'s files aren't what they were: {name}`)
+					end
+				end
+			end
+			seat.has = true
+		end)
 	end
 	seat.waits = self.ticks
 	seat.client.enter()
@@ -251,6 +280,22 @@ local function happen(self: Soak)
 	end
 end
 
+-- A player changes one of their files, or throws it away.
+local function keep(self: Soak)
+	for _, seat in self.seats do
+		if seat.has and seat.machine ~= nil then
+			local name = `{if self:part(2) == 0 then "schematics" else "saves"}/{self:part(30)}`
+			local bytes = nil
+			if self:part(4) ~= 0 then
+				bytes = buffer.create(1 + self:part(3000))
+				buffer.fill(bytes, 0, self:part(255))
+			end
+			seat.files[name] = bytes :: any
+			self.server.keep(seat.machine, name, bytes)
+		end
+	end
+end
+
 -- An update of the server, and a frame of each client.
 function Soak.step(self: Soak, quiet: boolean?)
 	local length = self.options.length or 1
@@ -310,6 +355,7 @@ function Soak.run(self: Soak, ticks: number)
 			filled = self.ticks + 600
 			fill(self)
 			happen(self)
+			keep(self)
 		end
 		if turnover > 0 and self.ticks - turned >= turnover then
 			turned = self.ticks
@@ -324,6 +370,14 @@ end
 --#region the server's world and a client's
 
 local function differ(self: Soak, seat: Seat, what: string, key: string, text: string)
+	-- The first look only notes it, and the second counts what is still so.
+	local which = `{seat.name} {what} {key}`
+	if self.seen == nil then
+		self.noted[which] = true
+		return
+	elseif not self.seen[which] then
+		return
+	end
 	local all = self.differences[what]
 	if all == nil then
 		all = { count = 0, by = {} }
@@ -346,8 +400,22 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			self:problem(`{if side == seat then "a client" else "the server"} has a building on no tile: {ghost}`)
 		end
 	end
+	-- Where the server has begun a building and a unit stood on this client, as in Java: it has the tile once it is built.
+	local refused, width = {}, server.state.width
+	for pos in seat.client.refused do
+		local build = server.builds[pos]
+		if build ~= nil and string.match(build.block, "^build%d+$") ~= nil and client.builds[pos] == nil then
+			local size = tonumber(string.sub(build.block, 6)) :: number
+			local from = (size - 1) // 2
+			for dx = -from, size - 1 - from do
+				for dy = -from, size - 1 - from do
+					refused[bit32.arshift(pos, 16) + dx + (bit32.band(pos, 0xffff) + dy) * width] = true
+				end
+			end
+		end
+	end
 	for i, tile in server.tiles do
-		if client.tiles[i] ~= tile then
+		if client.tiles[i] ~= tile and not refused[i] then
 			local key =
 				`{string.match(tile, "%S+ %S+$")} / {string.match(client.tiles[i] or "nothing nothing", "%S+ %S+$")}`
 			differ(
@@ -370,7 +438,9 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			continue
 		end
 		if other == nil then
-			differ(self, seat, "building", `{build.block} missing`, at(pos))
+			if not refused[bit32.arshift(pos, 16) + bit32.band(pos, 0xffff) * width] then
+				differ(self, seat, "building", `{build.block} missing`, at(pos))
+			end
 			continue
 		elseif other.block ~= build.block or other.team ~= build.team then
 			differ(self, seat, "building", `{build.block} is {other.block}`, at(pos))
@@ -418,16 +488,30 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			differ(self, seat, "building", `{build.block} is only the client's`, at(pos))
 		end
 	end
+	local viewer: any = nil
+	for _, one in self.server.Groups.player do
+		if one.name == seat.name then
+			viewer = one.team
+		end
+	end
 	for id, unit in server.units do
 		local other = client.units[id]
 		if other == nil then
-			if not unit.dead and before.units[id] ~= nil then
+			-- What fog hides from a player their client isn't told of.
+			local entity = self.server.Groups.unit:getByID(id)
+			local hidden = entity ~= nil and viewer ~= nil and entity:isSyncHidden(viewer)
+			if not unit.dead and before.units[id] ~= nil and not hidden then
 				differ(self, seat, "unit", `{unit.type} missing`, `{id}`)
 			end
 			continue
 		end
+		-- Each side has a miner dig by itself between two snapshots (MinerComp), so one can be ahead.
+		local mine, more = string.match(unit.item or "", "^(%d+) (%S+)$")
+		local theirs, moreHere = string.match(other.item or "", "^(%d+) (%S+)$")
+		local dug = (more == moreHere or mine == nil or theirs == nil)
+			and math.abs((tonumber(mine) or 0) - (tonumber(theirs) or 0)) <= 2
 		for _, field in { "type", "team", "item", "payloads", "player" } do
-			if unit[field] ~= other[field] then
+			if unit[field] ~= other[field] and not (field == "item" and dug) then
 				differ(
 					self,
 					seat,
@@ -499,7 +583,9 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 		end
 	end
 	for _, field in { "wave", "enemies", "gameOver", "paused", "width", "height" } do
-		if server.state[field] ~= client.state[field] then
+		-- One more or less has come or gone since the last snapshot.
+		local near = field == "enemies" and math.abs(server.state.enemies - client.state.enemies) <= 3
+		if server.state[field] ~= client.state[field] and not near then
 			differ(self, seat, "state", field, `{server.state[field]}, client {client.state[field]}`)
 		end
 	end
@@ -542,20 +628,28 @@ function Soak.hold(self: Soak, settle: number?): boolean
 	while self.ticks < till do
 		self:step(true)
 	end
-	local before = self.look()
-	for _ = 1, 30 do
-		self:step(true)
-	end
-	local held = 0
 	self.differences = self.differences or {}
-	if self.rounds == round and self.overAt == nil then
-		local server = self.look()
-		for _, seat in self.seats do
-			if seat.client.playing() then
-				held += 1
-				hold(self, seat, server, seat.look(), before)
+	self.seen = nil
+	local held = 0
+	for _ = 1, 2 do
+		local before = self.look()
+		for _ = 1, 30 do
+			self:step(true)
+		end
+		self.noted, held = {}, 0
+		if self.rounds == round and self.overAt == nil then
+			local server = self.look()
+			for _, seat in self.seats do
+				if seat.client.playing() then
+					held += 1
+					hold(self, seat, server, seat.look(), before)
+				end
 			end
 		end
+		if next(self.noted) == nil then
+			break
+		end
+		self.seen = self.noted
 	end
 	for _, seat in self.seats do
 		seat.acts.busy = true
@@ -598,6 +692,16 @@ function Soak.lose(self: Soak, team: any?)
 	end
 end
 
+-- A team with a core and no players, that these can win against, or nil.
+function Soak.enemy(self: Soak): any
+	for _, data in self.server.Vars.state.teams.active do
+		if data.players.size == 0 and data.cores.size > 0 and data.team.id ~= 0 then
+			return data.team
+		end
+	end
+	return nil
+end
+
 -- A campaign goes on: its owner wins the sector or loses it, researches what they can pay, and goes to another one.
 function Soak.travel(self: Soak)
 	local Vars = self.server.Vars
@@ -610,7 +714,7 @@ function Soak.travel(self: Soak)
 	else
 		self.load("src/core/gen/Call").sectorCapture()
 	end
-	local presets = {}
+	local presets: { any } = {}
 	for _, preset in Vars.content:sectors() do
 		if preset.planet == Vars.state:getPlanet() then
 			preset:unlock()
@@ -629,14 +733,24 @@ function Soak.travel(self: Soak)
 			self:step(true)
 		end
 	end
-	-- Some can't be launched to from here.
+	-- Some can't be launched to from here. And with 9,000 buildings an hour of play takes one.
 	local from = Vars.state:getSector()
-	for _ = 1, 8 do
-		owner.machine.link:send({ type = "playSector", sector = presets[1 + self:part(#presets)] })
-		for _ = 1, 30 do
+	if from ~= nil then
+		for _, sector in from:near() do
+			table.insert(presets, { planet = sector.planet.name, id = sector.id })
+		end
+	end
+	local planet, rounds = Vars.state:getPlanet(), self.rounds
+	for i = 1, 25 do
+		-- The last is where a campaign begins, which is free if all is lost.
+		local to = if i < 25
+			then presets[1 + self:part(#presets)]
+			else { planet = planet.name, id = planet.startSector }
+		owner.machine.link:send({ type = "playSector", sector = to })
+		for _ = 1, 20 do
 			self:step(true)
 		end
-		if Vars.state:getSector() ~= from then
+		if self.rounds ~= rounds and self.server.Groups.build:size() < 4000 then
 			return
 		end
 	end

@@ -75,6 +75,20 @@ local function client(test: (it: Client) -> ()): () -> ()
 end
 
 return keep({ Core, Vars, FileSystem }, {
+	["enemies that come to a sector are the client's event, as they are the host's"] = client(function(it)
+		it.hear({ whole = true })
+		local came: { any } = {}
+		local stop = Events.collect(function()
+			Events.on(EventType.SectorInvasionEvent, function(e: any)
+				table.insert(came, { e.sector.planet.name, e.sector.id })
+			end)
+		end)
+		it.hear({ invaded = { { planet = "serpulo", id = 15 } } })
+		it.hear({ settings = { { key = "duo-unlocked", value = true } } })
+		stop()
+		assert.equal(came, { { "serpulo", 15 } } :: { any })
+	end),
+
 	["what a server said last comes to nothing once the player has left"] = client(function(it)
 		it.hear({ settings = { { key = "duo-unlocked", value = true } } })
 		assert.equal(OwnerCampaign.isOwner(), false)

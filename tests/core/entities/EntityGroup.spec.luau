@@ -10,6 +10,9 @@ local EffectState = require("../../../src/core/entities/EffectState")
 local EntityGroup = require("../../../src/core/entities/EntityGroup")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
 local HitboxComp = require("../../../src/core/entities/comp/HitboxComp")
+local QuadTree = require("../../../src/core/arc/math/geom/QuadTree")
+local Rand = require("../../../src/core/arc/math/Rand")
+local Rect = require("../../../src/core/arc/math/geom/Rect")
 
 local vectors = entities.vectors("groups")
 
@@ -123,6 +126,60 @@ return {
 			assert.equal(any, #query[5] > 0, `query {i}, any`)
 			assert.equal(first, query[5][1], `query {i}, first`)
 		end
+	end,
+
+	["a tree that is asked late is the one that updatePhysics would have filled"] = function()
+		local rand = Rand.new(7)
+		local group = EntityGroup.new(true, false)
+		group:resize(0, 0, 400, 400)
+		local made = {}
+		local function place(box: any)
+			box.x, box.y, box.hitSize = rand:random(400), rand:random(400), rand:random(30)
+		end
+		for i = 1, 60 do
+			made[i] = Box.create()
+			made[i].id = i
+			place(made[i])
+			group:addIndex(made[i])
+		end
+		for round = 1, 6 do
+			local at = QuadTree.new(Rect.new(0, 0, 400, 400))
+			at:fill(group:rawSeq())
+			group:updatePhysics()
+			-- By the time that it is asked, some have moved, one has left and one has come.
+			for i = 1, 60, 3 do
+				place(made[i])
+			end
+			group:removeIndex(made[round * 7], group:rawSeq():indexOf(made[round * 7]))
+			local late = Box.create()
+			late.id = 100 + round
+			place(late)
+			group:addIndex(late)
+
+			local where = {}
+			for i, box in made do
+				where[i] = { box.x, box.y, box.hitSize }
+			end
+			for _ = 1, 20 do
+				local x, y, size = rand:random(400), rand:random(400), rand:random(200)
+				local expected, found = {}, {}
+				at:intersect(x, y, size, size, function(box: any)
+					table.insert(expected, box.id)
+				end)
+				group:intersect(x, y, size, size, function(box: any)
+					table.insert(found, box.id)
+				end)
+				assert.equal(found, expected, `round {round}`)
+			end
+			assert.equal(group:tree().totalObjects, at.totalObjects, `round {round}: how many`)
+			for i, box in made do
+				assert.equal({ box.x, box.y, box.hitSize }, where[i], `round {round}: {i} is where it was`)
+			end
+		end
+		-- One that is resized is empty until the next updatePhysics.
+		group:updatePhysics()
+		group:resize(0, 0, 400, 400)
+		assert.equal(group:tree().totalObjects, 0, "resized")
 	end,
 
 	["update visits everything once, or what a filter lets through"] = function()

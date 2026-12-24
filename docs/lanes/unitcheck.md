@@ -36,7 +36,7 @@ does each do what Java's does? A fault counts once it has been made to happen. W
      `turret-scathe-hits` and `turret-splinters` have the splinters of scathe, titan and afflict. With these every
      bullet of `content/` that flies is in some digest, or in one of the random sweeps'.
    - `play-*`: people who steer, aim, shoot, mine, take, bring, carry, build, take turrets, dock and respawn, by
-     `NetServer.clientSnapshot` and `InputHandler`'s remote methods. 300 more at random agree too, half of them with
+     `NetServer.clientSnapshot` (`hold`) and `InputHandler`'s remote methods (`call`). 300 more at random agree too, half of them with
      `Idle.on = false`.
    - Each scenario starts Java's clock on a whole minute now, as the port's does. Where a player's unit is between two
      snapshots goes by milliseconds, so it depended on how long the scenarios before took.
@@ -79,6 +79,7 @@ Compared with Java's digests: places, turns, health, shields, ammo, statuses, ta
 - Rules few games set: whitelists, build costs and refunds, instant building, core capture, polygonal core protection,
   filled cores, teams' own multipliers, no cap and a cap of 0.
 - The path finders with the server's limits a tick (`ControlPathfinder`), and with tiny ones: units only set out later.
+- A filled core (`fillItems`) near a fire, which burned here until the lane blockcheck's change to `ItemModule`.
 - Some 500 games played twice in one process, with other identity hashes: the same digest, but for what slice 2 fixed.
 - Every other call of `dead()` in upstream: none can meet a turret's unit but `MissileAI`'s.
 
@@ -86,6 +87,3 @@ Compared with Java's digests: places, turns, health, shields, ammo, statuses, ta
 
 Nothing is known to be wrong. By JaCoCo, what Java's AI holds that no scenario has run is code that no game reaches
 (`BoostAI`, `CargoAI.sortTargets`, unused branches) or that needs a client.
-
-- A filled core (`fillItems`) near a fire: Java's `items.total` overflows an int and the core doesn't burn. Ours burned
-  until the lane blockcheck's change to `ItemModule`; `fight` scenarios with `fillItems` and `fire` can be made after it.

@@ -8,6 +8,7 @@
 --
 -- What Roblox's own interface took (a click on its menu, say) the game doesn't hear of. Positions are in pixels from the
 -- bottom left of the window, as the game's screen is.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -92,13 +93,16 @@ function HostInput.connect(self: HostInput)
 			self:ended(input)
 		end)
 	)
-	-- Keys let go of in another window are never heard of.
-	table.insert(
-		connections,
-		UserInputService.WindowFocusReleased:Connect(function()
-			self:release()
-		end)
-	)
+	-- Keys let go of in another window are never heard of, nor may be a finger that a call or Roblox's menu took away. One
+	-- that stayed would keep on shooting, and the next finger would be the second, which only pinches.
+	for _, signal in { UserInputService.WindowFocusReleased, GuiService.MenuOpened } :: { RBXScriptSignal } do
+		table.insert(
+			connections,
+			signal:Connect(function()
+				self:release()
+			end)
+		)
+	end
 end
 
 function HostInput.disconnect(self: HostInput)
@@ -132,6 +136,10 @@ end
 
 function HostInput.began(self: HostInput, input: InputObject, processed: boolean)
 	local kind, name = input.UserInputType.Name, input.KeyCode.Name
+	if kind ~= "Keyboard" and self:isShowingTextInput() then
+		-- Nothing beside Android's dialog can be touched either.
+		return
+	end
 	if kind == "Keyboard" then
 		-- While the box has the focus, every key is its own.
 		if processed and not self.typing:isOpen() then
@@ -223,6 +231,16 @@ function HostInput.release(self: HostInput)
 		end
 		for _, kind in { "MouseButton1", "MouseButton2", "MouseButton3" } do
 			self:buttonEnded(kind)
+		end
+		local fingers = {}
+		for input, finger in self.fingers do
+			table.insert(fingers, { input = input, finger = finger })
+		end
+		table.sort(fingers, function(a, b): boolean
+			return a.finger.pointer < b.finger.pointer
+		end)
+		for _, one in fingers do
+			self:fingerEnded(one.input, one.finger.x, one.finger.y)
 		end
 	end)
 end

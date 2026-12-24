@@ -69,6 +69,19 @@ return {
 		end)
 	end,
 
+	-- PowerGraph(noEntity) has no updater whatever noEntity is: PayloadComp asks for one with false.
+	["new(false) holds no updater either, and makes no entity"] = function()
+		atDelta(function()
+			local EntityGroup = require("../../../../../src/core/entities/EntityGroup")
+			local before = EntityGroup.lastId
+			assert.equal(PowerGraph.new(false).entity, nil)
+			assert.equal(PowerGraph.new(true).entity, nil)
+			assert.equal(EntityGroup.lastId, before)
+			assert.truthy(PowerGraph.new().entity ~= nil)
+			assert.equal(EntityGroup.lastId, before + 1)
+		end)
+	end,
+
 	["add sorts a building by what its block does with power"] = function()
 		atDelta(function()
 			local graph = PowerGraph.new(true)

@@ -28,15 +28,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 |
-|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | |
-| an empty world, bytes a tile | 610 | 217 | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | |
-| a client there, at its core | 778 | 669 | | | |
-| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 |
-| the same after a long flight | | 829 | 755 | | |
-| its Instances then | | 48,020 | 16,627 | | |
+| | before | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | |
+| a client there, at its core | 778 | 669 | | | | |
+| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 | 586 |
+| the same after a long flight | | 829 | 755 | | | |
+| its Instances then | | 48,020 | 16,627 | | | |
 
 ## Slices
 
@@ -66,6 +66,13 @@ MB in use, by slice:
    ones end, all trees have one scratch rectangle, and `fill`'s four lists come with the first `fill`. A client needs 37 MB less, and a
    tick of `hex` takes 0.990 and 0.998 of the time, of `serpulo` 1.001 and 0.999 (`bench/pair`, either side first).
 
+5. `lane/memory-05-buildings`: buildings. A sector's base is mostly of walls, and none of those ever updates, but each had the 26 fields of one
+   that does, and room for 32. Now a building whose block doesn't update has only what is its own, sixteen fields at most
+   (`Building.construct`), and the rest from its class until it is something else. Its timers come when it first asks one, or is added to `Groups.build`.
+   Loading writes only what differs, or each would have them again. A turret's unit, which hardly ever differs from a new one,
+   has its constant fields from its class too (`still` in its definition): 1,072 bytes and not 4,144. A server needs 27 MB less, a client 29.
+   Speed: `bench/pair` 0.988 to 1.015 in ten runs, either side first, 1.001 on average; `tools/bases/pair` 0.998.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
@@ -73,7 +80,8 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
 1. **A sprite from a page is three Instances**: a part, a SurfaceGui and an ImageLabel. A Decal has `UVOffset` and `UVScale` in Roblox's API
    now, and could show a part of a page, mirrored too: two Instances, and no gui to draw. Only Studio can say whether it does. Asked
    for in the pull request of slice 2.
-2. **Buildings**, some 110 MB: `timerField`, `proximity` and an ItemModule's lists for each, 4 KB for a turret's `unitField`.
+2. **Buildings**, what is left on a server: the lists of neighbors 7.5 MB, the items 6.8 (22 numbers in a list for each), the timers of those that update
+   2.2. A turret has some 50 fields and so room for 64, a bridge 39: below 33 each would take half, but they are read in every tick.
 3. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
 4. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
 

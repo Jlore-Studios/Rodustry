@@ -3,9 +3,13 @@
 -- What the owner of a campaign does besides research and travel (tests/api/CampaignHost.spec.luau): launch pads, the
 -- interplanetary accelerator, abandoning, names and the campaign's rules, and what their client is told of it all.
 local Api = require("../../src/api")
+local CampaignContent = require("../../src/net/CampaignContent")
 local CampaignNews = require("../../src/net/CampaignNews")
 local Core: any = require("../../src/core/arc/Core")
+local Events: any = require("../../src/core/arc/Events")
+local EventType: any = require("../../src/core/game/EventType")
 local FileSystem = require("../../src/core/java/FileSystem")
+local SectorInfo: any = require("../../src/core/game/SectorInfo")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local hostcampaign = require("../hostcampaign")
@@ -141,6 +145,95 @@ return keep({ Core, Vars, FileSystem }, {
 		world:step(40)
 		assert.equal({ #told("a"), #told("b") }, { 0, 0 })
 	end),
+
+	["the owner's client is told that enemies come to a sector, once, and nobody else's"] = hostcampaign.closing(
+		function()
+			local world = twoBases()
+			world:join({ id = "o", name = "Olga", owner = true, client = true })
+			world:apply("o", { type = "connectConfirm" })
+			world:apply("b", { type = "connectConfirm" })
+			local read = CampaignNews.reader()
+			local function told(id: string): { any }
+				local out = {}
+				for _, one in world:packets(id) do
+					local packet = Api.readPacket(one.data)
+					if packet.call == "clientBinaryPacketReliable" then
+						packet:handled()
+						local news = read(packet.contents) :: any
+						for _, place in if news == nil then {} else news.invaded or {} :: { any } do
+							table.insert(out, place)
+						end
+					end
+				end
+				return out
+			end
+			world:step(40)
+			assert.equal(told("o"), {})
+			-- A turn has enemies come by chance (Universe.runTurn).
+			local away = Vars.content:sector("groundZero").sector
+			assert.equal(away:isBeingPlayed(), false)
+			away.info.waves, away.info.winWave = true, 30
+			away:saveInfo()
+			Events.fire(EventType.SectorInvasionEvent.new(away))
+			world:step(1)
+			assert.equal(told("o"), { { planet = "serpulo", id = away.id } })
+			world:step(90)
+			assert.equal({ #told("o"), #told("b") }, { 0, 0 })
+		end
+	),
+
+	["who opens the planets' map is told what the sector makes now, not as of its last save"] = hostcampaign.closing(
+		function()
+			local world = hostcampaign.create()
+			world:join({ id = "a", name = "Ana", owner = true, client = true })
+			world:apply("a", { type = "connectConfirm" })
+			local read = CampaignNews.reader()
+			-- What Ana's client has of the sector: the copper it makes in a minute, and how long it was played.
+			local function told(): (number?, number?)
+				local made: number?, played: number? = nil, nil
+				for _, one in world:packets("a") do
+					local packet = Api.readPacket(one.data)
+					if packet.call == "clientBinaryPacketReliable" then
+						packet:handled()
+						local news = read(packet.contents) :: CampaignNews.News
+						for _, setting in news.settings do
+							if setting.key == CampaignContent.infoKey(Vars.state:getSector()) then
+								Core.settings:put("told", setting.value)
+								local info = Core.settings:getJson("told", SectorInfo, SectorInfo.new)
+								Core.settings:remove("told")
+								local stat = info.production:get(Vars.content:item("copper"))
+								made = if stat == nil then 0 else math.round(stat.mean * 60)
+							end
+						end
+						played = if news.saves[1] == nil then nil else news.saves[1].played
+					end
+				end
+				return made, played
+			end
+			world:step(40)
+			assert.equal({ told() }, { 0, 0 })
+			local base, copper = core(), Vars.content:item("copper")
+			for _ = 1, 600 do
+				base:handleItem(base, copper)
+				Vars.state:getSector().info:handleProduction(copper, 1)
+				world:step(1)
+			end
+			local info = Vars.state:getSector().info
+			local now = math.round(info.production:get(copper).mean * 60)
+			assert.truthy(now > 100, `{now} a minute`)
+			assert.equal({ told() }, {})
+			local hash = world:hash()
+			assert.equal({ world:apply("a", { type = "lookAtMap" }) }, { true })
+			assert.equal(world:hash(), hash)
+			world:step(1)
+			local made, played = told()
+			assert.equal(made, now)
+			assert.truthy(played :: number > 9000, `{played} ms`)
+			-- It isn't taken back.
+			world:step(90)
+			assert.equal({ told() }, {})
+		end
+	),
 
 	["the client of the owner who is refused something is told why"] = hostcampaign.closing(function()
 		local world = hostcampaign.create()

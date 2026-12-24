@@ -289,7 +289,10 @@ function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 
 	entity.health = block.health
 	entity.maxHealth = block.health
-	entity.timerField = Interval.new(block.timers)
+	-- One that doesn't update has none (Building.construct).
+	if block.update or entity.timerField ~= nil then
+		entity.timerField = Interval.new(block.timers)
+	end
 
 	if block.hasItems then
 		entity.items = ItemModule.new()
@@ -422,7 +425,10 @@ function BuildingComp.readBase(entity: any, read: any)
 	if Integer.band(rot, 0x80) ~= 0 then
 		version = read:b() -- version of entity save
 		if version >= 1 then
-			entity.enabled = read:b() == 1
+			local enabled = read:b() == 1
+			if enabled ~= entity.enabled then
+				entity.enabled = enabled
+			end
 		end
 
 		-- get which modules should actually be read; this was added in version 2
@@ -460,9 +466,18 @@ function BuildingComp.readBase(entity: any, read: any)
 
 	-- version 3 has efficiency numbers instead of bools
 	if version >= 3 then
-		entity.potentialEfficiency = f32(read:ub() / 255)
-		entity.efficiency = entity.potentialEfficiency
-		entity.optionalEfficiency = f32(read:ub() / 255)
+		-- One that doesn't update has these from its class until they are others (Building.construct).
+		local efficiency = f32(read:ub() / 255)
+		local optional = f32(read:ub() / 255)
+		if efficiency ~= entity.potentialEfficiency then
+			entity.potentialEfficiency = efficiency
+		end
+		if efficiency ~= entity.efficiency then
+			entity.efficiency = efficiency
+		end
+		if optional ~= entity.optionalEfficiency then
+			entity.optionalEfficiency = optional
+		end
 	end
 
 	-- version 4 has visibility flags
@@ -2370,6 +2385,10 @@ function BuildingComp.changeTeam(entity: any, next: any, updatePower: boolean?)
 
 	Idle.changed(entity)
 	entity.team = next
+	-- those beside it that keep who is of their team aren't told otherwise: updateProximity finds only its new one's
+	for _, other in entity.proximity.items do
+		proximityChanged(other)
+	end
 
 	local power = entity.power
 	if power ~= nil and updatePower ~= false then
