@@ -79,7 +79,8 @@ ms of script, three runs in turns, `main` and after both branches. On the screen
   shows what that saves: it is eight times a player's ping, less one.
 - **A sector's darkness** (`World.sectorEdge`): the polygon's sides are worked out once, and the noise only where it can bring a tile outside.
   A client, a server and the generator all ask it. `updateDarkness` of sector 15: 1295 1270 1295 ms before, 541 557 829 after.
-- The loading screen draws 10 times a second and not 20: a picture of it takes 40 ms.
+- The loading screen draws 10 times a second and not 20: a picture of it takes 40 ms. Its panels wait for a font, and by then the rest can
+  be done within one frame. So the first frame with the font shows them and does hardly more (`tests/roblox/Demo` wants to see it).
 
 Two mistakes that only a slow computer showed (`SPEED`): the maps' pictures went on in a game that somebody had joined at once, and groundZero's
 small map, most of which lies far outside of its limits, asked each tile for its color. The longest frame of the first second was 72 ms.

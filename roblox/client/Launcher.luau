@@ -122,7 +122,7 @@ function Launcher.new(
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
 	self.stage, self.screen, self.provider, self.place = stage, screen, provider, place
-	self.finished = false
+	self.finished, self.written = false, false
 	self.loader = nil
 	self.beginTime = 0
 	return self
@@ -451,6 +451,10 @@ function Launcher.update(self: Launcher)
 	PerfCounter.update:begin()
 
 	if not self.finished then
+		-- Its panels wait for a font. Once that is there a frame shows them, and does hardly more, however fast the rest comes.
+		local written = Core.assets:isLoaded("tech")
+		local shows = written and not self.written
+		self.written = written
 		self.screen:frame(function()
 			-- What the glow's clear color does upstream.
 			Draw.color(Color.black)
@@ -465,7 +469,8 @@ function Launcher.update(self: Launcher)
 			if done then
 				start(self)
 			end
-		until done or os.clock() - before > 1 / LOADING_FPS
+			shows = shows or (not written and Core.assets:isLoaded("tech"))
+		until done or shows or os.clock() - before > 1 / LOADING_FPS
 	else
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)
