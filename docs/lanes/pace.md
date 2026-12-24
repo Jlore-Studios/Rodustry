@@ -133,7 +133,23 @@ too kind by about 5 in a fight: `ROBLOX=13` is nearer.
 
 ### Here
 
-NUMBERS
+Three runs of each in turn, against the train that this slice was joined to (`train/1224-l`). `ROBLOX` is what is counted for Roblox, in ms:
+
+| | `ROBLOX` | frames a second, before | now | script, ms a frame, before | now | 99 in 100 within, before | now |
+|---|---|---|---|---|---|---|---|
+| fight | 8 | 34.8, 35.3, 35.0 | 57.3, 59.0, 57.5 | 14.5, 13.2, 14.0 | 7.2, 6.8, 7.0 | 28, 32, 39 | 17, 15, 20 |
+| flying over it | 8 | 33.5, 35.5, 35.5 | 60.0, 59.5, 60.0 | 12.2, 12.4, 10.9 | 6.4, 6.5, 6.3 | 20, 25, 22 | 9.1, 8.6, 7.7 |
+| factories | 8 | 35.7, 34.0, 35.0 | 57.3, 56.0, 58.7 | 11.6, 12.7, 11.7 | 6.5, 6.7, 6.6 | 20, 20, 19 | 11, 11, 10 |
+| largest base | 8 | 60, 60, 59 | 60, 60, 60 | 2.8, 3.4, 3.7 | 3.3, 3.3, 3.3 | 8.2, 7.8, 9.5 | 6.6, 6.5, 6.4 |
+| fight | 13 | 28.7, 29.5, 28.7 | 29.5, 29.2, 30.0 | 14.0, 11.9, 14.5 | 10.8, 11.9, 10.3 | 37, 24, 64 | 39, 27, 25 |
+| flying over it | 13 | 30.0, 30.0, 29.5 | 30.0, 30.5, 29.5 | 11.1, 10.3, 13.2 | 7.5, 8.7, 13.5 | 19, 19, 22 | 14, 17, 22 |
+
+- With 13 ms for Roblox less than 4 are left of a picture, so this model misses every second one with slices or without. Studio, which doesn't
+  wait for a picture so strictly, had 32 to 41. The rest has to come from Roblox's own work (Next, 2).
+- The largest base is at 60 by what other lanes did (what nobody sees stands still). Slices add nothing there.
+- The longest frame of a fight is still 55 to 74 ms (64 to 73 before), about one in a run (Next, 3).
+- What it costs: others' units are shown 0.05 to 0.13 seconds late, some 30 px from where the server has them (20 to 27 before), and 0.4 to
+  0.8 px off an even way (0.1 to 0.3 before). With whole frames a frame takes 1 to 2 percent longer (`pair.sh`, three runs).
 
 `sh tools/frame/pair.sh` has a clock that stands, so there every frame is whole: it says what the change costs a client without slices.
 
