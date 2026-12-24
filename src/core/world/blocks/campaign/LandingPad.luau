@@ -156,6 +156,7 @@ function LandingPad.setBars(self: LandingPad)
 	--TODO: does cooldown even need to exist?
 	self:addBar("cooldown", function(entity: any): any
 		return Bar.new("bar.cooldown", Pal.lightOrange, function(): number
+			Idle.settled(entity)
 			return entity.cooldown
 		end)
 	end)
@@ -304,6 +305,7 @@ function LandingPadBuild.updateTimers(self: LandingPadBuild)
 end
 
 function LandingPadBuild.draw(self: LandingPadBuild)
+	Idle.settled(self)
 	local block, x, y = self.block, self.x, self.y
 	local size, liquidPad = block.size, block.liquidPad
 	local podRegion = block.podRegion
@@ -387,6 +389,7 @@ function LandingPadBuild.draw(self: LandingPadBuild)
 end
 
 function LandingPadBuild.drawLight(self: LandingPadBuild)
+	Idle.settled(self)
 	Drawf.light(
 		self.x,
 		self.y,

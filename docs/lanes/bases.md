@@ -136,8 +136,15 @@ Upstream fills some cores in every tick. An amount that is set to what it was wa
 
 A `PowerGraph` keeps what each consumer needs while it rests, and the status it gave it. `Idle.keep` has a wake forget both.
 
-`tests/core/entities/Zones.spec.luau` has the turrets' world, `IdleLiquids.spec.luau` the waterworks and `PowerGraphRest.spec.luau` the graph. Take a
-wake away, and they fail.
+What works by itself rests between the times that it does something: generators, drills, force projectors, overdrive projectors and landing pads.
+**An update that takes one `Mathf.chanceDelta` can rest too**: its chance is the second result of `idleFor`. `Groups.build` then asks for the chance in the
+building's turn, so the world's random source is taken from in the same order. If it comes up, the number is put back and the building has its real update.
+The first landing pad of a world that keeps the shared timers (`LandingPad.keeper`) never rests.
+
+`BlockIndexer.boostable` keeps the buildings that an overdrive projector found until one of its team comes or goes.
+
+`tests/core/entities/Zones.spec.luau` has the turrets' world, `IdleLiquids.spec.luau` the waterworks, `PowerGraphRest.spec.luau` the graph and
+`IdleWorks.spec.luau` the generators, drills and projectors. Take a wake away, and they fail.
 
 A building is asked whether it can rest once in 8 ticks, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
 (`Idle.nudge`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
@@ -150,6 +157,8 @@ A building is asked whether it can rest once in 8 ticks, and rests if it could t
 4. `lane/bases-04-liquids`: what holds liquids rests, a power graph keeps what those that rest need, and `dump`, `dumpLiquid` and
    `updateConsumption` ask what sorts out most first. The same tick: 53 to 56 pulses in three
    runs, and 66 to 67 without it.
+5. `lane/bases-05-flow`: generators, drills, projectors and landing pads rest, and overflow gates, unloaders and `dumpLiquid` ask less. The same tick: 47 to 49
+   pulses, and with updates of 4 ticks 67 to 69, from 84 to 87.
 
 A base comes to rest slowly, as its liquids level out: 5,400 of its buildings are updated after 150 ticks, 4,800 after 375 and 4,300 after 900, and a
 tick takes 0.68 of what it does after 150.
@@ -157,7 +166,6 @@ tick takes 0.68 of what it does after 150.
 ## Next
 
 1. Most of what is awake now does something, so each update has to cost less. By kind: unloaders, bridge conduits, extractors, bridge conveyors.
-2. More kinds that rest: landing pads, generators, overdrive projectors, cryofluid mixers. A force projector can't: it takes from the
-   world's random source in each tick (`Mathf.chanceDelta`). Conduits, liquid junctions and overflow gates, as neighbors that can be waited for.
+2. More kinds that rest: cryofluid mixers. Conduits, liquid junctions and overflow gates, as neighbors that can be waited for.
 3. On a client, buildings far outside the view, as `src/view/FarUnits.luau` has it for units.
 4. A base of a player's own, with full conveyors: `lune run bench serpulo`.

@@ -259,8 +259,11 @@ end
 held("distributionbridges", { "bridge-conveyor", "phase-conveyor" })
 held("distributionmixed", { "bridge-conveyor", "junction" })
 
+-- What a processor may ask of a building that a rest could leave behind.
+local SENSORS = { LAccess.progress, LAccess.efficiency, LAccess.heat, LAccess.timescale, LAccess.progress }
+
 -- A base that things happen to: its world's hash after each ten ticks, and how many updates its buildings had.
-local function base(resting: boolean, watching: boolean): ({ string }, any)
+local function base(resting: boolean, watching: boolean, sensing: boolean?): ({ string }, any)
 	Idle.on = resting
 	local blocks: { any } = { { block = "core-shard", x = 20, y = 20, team = "sharded" } }
 	local function place(block: string, x: number, y: number, rotation: number?)
@@ -275,6 +278,8 @@ local function base(resting: boolean, watching: boolean): ({ string }, any)
 	end
 	place("duo", 3, 13)
 	place("container", 11, 13)
+	-- half of the menders have power, and so charge
+	place("power-source", 7, 4)
 	-- Unloaders between a container, a turret, a crafter and a conveyor.
 	place("container", 6, 30)
 	place("unloader", 8, 30)
@@ -297,6 +302,9 @@ local function base(resting: boolean, watching: boolean): ({ string }, any)
 			at(26 + i * 2, 12):configured(nil, at(28 + i * 2, 12):pos())
 		end
 		at(6, 28):configured(nil, Vars.content:item("lead"))
+		for i = 0, 2 do
+			at(7, 4):configured(nil, at(4 + i * 3, 8):pos())
+		end
 		for tick = 1, 700 do
 			local stock = at(6, 30)
 			if tick == 100 then
@@ -332,6 +340,15 @@ local function base(resting: boolean, watching: boolean): ({ string }, any)
 				at(26, 12):configured(nil, -1)
 			end
 			world:step()
+			if sensing and tick % 7 == 0 then
+				-- One sensor for each, since the first settles it.
+				local line = {}
+				for i, build in Groups.build do
+					local sensor = SENSORS[(tick // 7 + i) % #SENSORS + 1]
+					table.insert(line, `{build.block.name} {build.tile.x} {sensor.name}: {build:sense(sensor)}`)
+				end
+				table.insert(hashes, table.concat(line, "\n"))
+			end
 			if tick % 10 == 0 then
 				for _, build in Groups.build do
 					Idle.settled(build)
@@ -361,6 +378,13 @@ tests["a base goes the same way whether its buildings rest or not"] = function()
 	local rested, plain = base(true, false), base(false, false)
 	for i, hash in plain do
 		assert.equal(rested[i], hash, `after {i * 10} ticks`)
+	end
+end
+
+tests["a processor senses of one that rests what it would of one that doesn't"] = function()
+	local rested, plain = base(true, false, true), base(false, false, true)
+	for i, line in plain do
+		assert.equal(rested[i], line)
 	end
 end
 

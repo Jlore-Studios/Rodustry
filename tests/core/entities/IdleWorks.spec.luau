@@ -8,6 +8,7 @@ local assert = require("../../assert")
 local check = require("../../../tools/bases/check")
 local keep = require("../../keep")
 local Api = require("../../../src/api")
+local Drawf: any = require("../../../src/core/graphics/Drawf")
 local Groups: any = require("../../../src/core/gen/Groups")
 local Idle: any = require("../../../src/core/entities/Idle")
 local LAccess: any = require("../../../src/core/logic/LAccess")
@@ -124,6 +125,8 @@ local function play(resting: boolean, watching: boolean, length: number): ({ str
 			world:step(length, length)
 			local line = { `{Mathf.rand.seed0hi} {Mathf.rand.seed0lo}` }
 			for _, build in Groups.build do
+				-- before it is settled, as a processor asks
+				table.insert(line, `{build:sense(LAccess.progress)}`)
 				Idle.settled(build)
 				table.insert(
 					line,
@@ -169,4 +172,39 @@ for _, length in { 1, 4 } do
 	end
 end
 
-return keep({ Idle, Mathf, Time, Vars }, tests)
+tests["a landing pad that rests is drawn with the cooldown that it has now"] = function()
+	local function shown(resting: boolean): { number }
+		Idle.on = resting
+		local blocks: { any } = { { block = "core-shard", x = 30, y = 30, team = "sharded" } }
+		-- the first one keeps the timers that all share, and never rests
+		for x = 5, 15, 10 do
+			table.insert(blocks, { block = "landing-pad", x = x, y = 5, team = "sharded" })
+		end
+		local world =
+			Api.createWorld({ map = { width = 40, height = 40, blocks = blocks }, mode = "sandbox", seed = 1 })
+		local out, light = {}, Drawf.light
+		local ok, err = pcall(function()
+			local pad = Vars.world:build(15, 5)
+			pad.cooldown = 1
+			function Drawf.light(...: any)
+				table.insert(out, (select(5, ...)))
+			end
+			for _ = 1, 20 do
+				world:step(13)
+				pad:drawLight()
+			end
+		end)
+		Drawf.light = light
+		world:close()
+		assert.truthy(ok, err)
+		return out
+	end
+	local plain, rested = shown(false), shown(true)
+	assert.equal(#plain, 20)
+	assert.truthy(plain[20] < plain[1], "it cools down")
+	for i, alpha in plain do
+		assert.equal(rested[i], alpha)
+	end
+end
+
+return keep({ Drawf, Idle, Mathf, Time, Vars }, tests)
