@@ -60,17 +60,19 @@ Of 100 looks for a target:
    - **What a turret found among the buildings is kept** (`BlockIndexer.kept`) until a change could alter it. The last 256 changes are held in numbers (`Squares.changed`, `holds`). An own building, one out of
      reach, one that is farther away or comes later in priority, and one that goes and wasn't the one found, alter nothing. Of two that are as near the tree's first is found, and any change may turn
      that around, so such an answer holds only until the next change. Not kept: with fog, with a limited map area, and for turrets with a `buildingFilter` of their own. A patch ends all (`forgetKept`).
+   - `EntityCollisions` is the lanes collide's and bullets2's, so there is only one step in it (`listed`): whom a bullet meets comes from the lists if it is one at most. The branch
+     `lane/bullets2-01-measure` merges with it, and with both `hex` takes 0.94 of the time that it takes with `bullets2` alone, with the same hash.
    - `closestEnemy` and `bestEnemy` ask how far a unit is first, and the rest only of one that would win.
    - `hex`, turrets' looks: 1.35 to 0.43 ms a tick, and the tick in which all look 28 to 9.6 ms.
 
    | `bench/pair`, by the means | first | `--swap 1` | the 99th tick of 100, ms |
    |---|---|---|---|
-   | `hex`, two runs each | 0.897, 0.892 | 0.896, 0.896 | 80 to 63, 149 to 107, 145 to 103, 157 to 107 |
-   | `crowd`, 16 teams, 600 units | 0.977 | 0.993 | |
-   | `serpulo` | 0.986 | 1.001 | |
-   | `fight` | 1.038 | 0.993 | |
-   | `tower` | 1.017 | 0.990 | |
-   | `tower60` | 1.020, 1.015 | 1.002 | 43 to 40, 43 to 34, 44 to 39 |
+   | `hex` | 0.912 | 0.903 | 152 to 107, 156 to 107 |
+   | `serpulo` | 0.998 | | |
+   | `fight` | 1.003 | | |
+   | `tower` | | 0.985 | |
+   | `crowd`, 16 teams, 600 units, before the last change to `EntityCollisions` | 0.977 | 0.993 | |
+   | `tower60`, likewise | 1.020, 1.015 | 1.002 | 43 to 40, 43 to 34, 44 to 39 |
 
    Before is `train/1224-p`. The machine's speed changed by two between runs, so a run's own two numbers are to be compared, and no others. By piece (three runs each, 62.5 against 63.2 ms) `tower60` is level.
    - **A client beside a large base** (`tools/bases/pair --client 1`, four runs): its game's update takes 0.80 to 0.88 of the time, some 1 ms less. Its turrets look for buildings too. A whole frame wasn't
@@ -82,7 +84,7 @@ Of 100 looks for a target:
 ## Found on the way
 
 - Thrown away: noting units with two teams (`tower` 1.03 to 1.05), and a kept answer that ended with any building that came or went within 256 units. In a round of Hex PvP something always does.
-- `tests/run core/core/NetClient Memory Teams`, in one process, fails three tests of `TeamsLate.spec` (`ItemModule:329`), and does so on `train/1224-p` too. Alone they pass.
+- `tests/run core/core/NetClient Memory Teams`, in one process (or `Flight` of `lane/bullets2-01-measure` before `Teams`), fails three tests of `TeamsLate.spec` (`ItemModule:329`), and does so on `train/1224-p` too. Alone they pass.
 - `Units.closestTarget` is called with no team (a bullet that heals homes in): a look for that has to name every team.
 
 ## Tried or weighed, and left out
