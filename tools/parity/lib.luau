@@ -123,9 +123,7 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
 	unit = allow("unit " .. ORDERS),
-	player = allow(
-		"player team unit boosting plans leave control respawn take give dropItem pickUp putDown turn configure send hold"
-	),
+	player = allow("player team unit boosting plans leave hold"),
 	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
 	killUnit = allow("unit"),
@@ -288,6 +286,8 @@ end
 local placed: { any } = {}
 -- The players of the scenario's actions, in the order they joined.
 local players: { any } = {}
+-- What each of them holds down and points at, which their game would send. By place in `players`.
+local held: { [number]: Object } = {}
 
 -- ParityRun.value(): a config or a field's value.
 local VALUES: { [string]: (any) -> any } = {
@@ -483,9 +483,6 @@ end
 
 --#endregion
 --#region the world
-
--- What each player holds down and points at, which their game would send. By place in `players`.
-local held: { [number]: Object } = {}
 
 -- Calls `place` for each origin of a placement: "x" and "y", or every step from there to "x2" and "y2".
 local function eachPlace(p: Object, place: (number, number) -> ())
@@ -737,49 +734,6 @@ local function playerAction(a: Object)
 		player.boosting = a.boosting
 	end
 	addPlans(player.unit, a.plans or {})
-	if a.control ~= nil then
-		local it = value(a.control)
-		if type(it) == "number" then
-			InputHandler.unitControl(player, placed[it + 1])
-		elseif it.canControl ~= nil and it:canControl() then
-			InputHandler.unitControl(player, it:unit())
-		else
-			InputHandler.buildingControlSelect(player, it)
-		end
-	end
-	if a.respawn then
-		InputHandler.unitClear(player)
-	end
-	if a.take then
-		InputHandler.requestItem(player, buildAt(a.take), item(a.take.item), a.take.amount or 1)
-	end
-	if a.give then
-		InputHandler.transferInventory(player, buildAt(a.give))
-	end
-	if a.dropItem then
-		InputHandler.dropItem(player, 0)
-	end
-	if a.pickUp ~= nil then
-		local it = value(a.pickUp)
-		if type(it) == "number" then
-			InputHandler.requestUnitPayload(player, placed[it + 1])
-		else
-			InputHandler.requestBuildPayload(player, it)
-		end
-	end
-	if a.putDown then
-		InputHandler.requestDropPayload(player, world(a.putDown[1]), world(a.putDown[2]))
-	end
-	if a.turn then
-		InputHandler.rotateBlock(player, buildAt(a.turn), a.turn.direction ~= false)
-	end
-	if a.configure then
-		InputHandler.tileConfig(player, buildAt(a.configure), value(a.configure.config))
-	end
-	if a.send then
-		local to = Vec2.new(world(a.send.to[1]), world(a.send.to[2]))
-		InputHandler.commandBuilding(player, { buildAt(a.send):pos() }, to)
-	end
 	if a.hold then
 		held[table.find(players, player) :: number] = a.hold
 	end

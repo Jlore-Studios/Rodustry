@@ -172,6 +172,40 @@ return keep({ Core, Vars }, {
 		assert.equal(told(world, "late"), { ["B 20 10"] = "," })
 	end),
 
+	["a player's title goes with their looks"] = closing(function()
+		local world = create()
+		enter(world, "a")
+		local ana = { player = "a" }
+		assert.equal({ world:setAppearance(ana, { title = "Two words" }) }, { true })
+		assert.equal(world:appearance(ana), { title = "Two words" })
+		local id = Groups.player:index(0).id
+		assert.equal(told(world, "a"), { [`P {id}`] = ",\tTwo words" })
+		-- Another one alone is news, and the same again isn't.
+		world:setAppearance(ana, { title = "VIP", nameStyle = "gold" })
+		world:setAppearance(ana, { title = "VIP", nameStyle = "gold" })
+		world:setAppearance(ana, { title = "[x]", nameStyle = "gold" })
+		assert.equal({ told(world, "a") }, { { [`P {id}`] = ",gold\t[x]" }, 2 } :: { any })
+		enter(world, "b")
+		assert.equal(told(world, "b"), { [`P {id}`] = ",gold\t[x]" })
+		world:setAppearance(ana, { nameStyle = "gold" })
+		assert.equal(told(world, "b"), { [`P {id}`] = ",gold" })
+
+		-- What the clients read of it.
+		local looks: any = {}
+		Appearance.read(Appearance.write({ { of = "P 1", look = { title = "a b" } } })[1], looks)
+		assert.equal(looks, { ["P 1"] = { title = "a b" } })
+		Appearance.read("P 1\tskin\tstyle\nP 2\t\t\tVIP", looks)
+		assert.equal(looks, { ["P 1"] = { skin = "skin", nameStyle = "style" }, ["P 2"] = { title = "VIP" } })
+
+		assert.errors(function()
+			world:setAppearance(ana, { title = "a word that is too long" })
+		end, "title is a text of 1 to 16 letters")
+		assert.errors(function()
+			world:setAppearance({ building = { x = 16, y = 10 } }, { title = "VIP" })
+		end, "only a player has a title")
+		assert.equal(world:appearance(ana), { nameStyle = "gold" })
+	end),
+
 	["it goes with what it is of"] = closing(function()
 		local world = create()
 		local unit = Vars.content:unit("dagger"):spawn(Team.sharded, 120, 200)

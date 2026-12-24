@@ -115,7 +115,7 @@ function Appearances.set(self: Appearances, target: Target, look: Look): (boolea
 		before = nil
 	end
 	local old: Look = if before ~= nil then before.look else entry.look
-	if old.skin == look.skin and old.nameStyle == look.nameStyle then
+	if old.skin == look.skin and old.nameStyle == look.nameStyle and old.title == look.title then
 		return true, nil
 	end
 	if before ~= nil then
@@ -124,7 +124,7 @@ function Appearances.set(self: Appearances, target: Target, look: Look): (boolea
 		self.byKey[entry.key] = entry
 		table.insert(self.list, entry)
 	end
-	entry.look = table.freeze({ skin = look.skin, nameStyle = look.nameStyle })
+	entry.look = table.freeze({ skin = look.skin, nameStyle = look.nameStyle, title = look.title })
 	tellAll(self, { toldOf(entry) })
 	if next(entry.look) == nil then
 		remove(self, entry)

@@ -170,7 +170,8 @@ function players.setup(): Player
 	}
 	world.services.Players = {
 		MaxPlayers = 12,
-		LocalPlayer = {
+		PlayerAdded = host.signal(),
+		LocalPlayer = host.attributed({
 			DisplayName = "Ana",
 			UserId = 7,
 			GetNetworkPing = function(): number
@@ -179,7 +180,7 @@ function players.setup(): Player
 			Kick = function(_self: any, why: string)
 				player.kicked = why
 			end,
-		},
+		}),
 		GetPlayers = function(_self: any): { any }
 			return { world.services.Players.LocalPlayer }
 		end,
