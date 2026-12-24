@@ -64,7 +64,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   `blocks` or `sector`. The port reads it from `upstream/`, with the base parts that an enemy builds its bases from.
 - `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
-  `type`, `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
+  `type` (or `"default"`, upstream's own list, or `{"difficulty", "seed", "attack", "airOnly", "naval"}`, what
+  `Waves.generate` makes), `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
 - `sector` (optional): the game is a campaign's. `planet` and `id`, or `preset`, name the sector, `difficulty` is the planet's, `rules`
   are fields of its `CampaignRules` and `info` of the sector's `SectorInfo`. Every sector's info, the planet's stats and
   the universe start afresh, and the planet sets its rules over the scenario's.
@@ -84,8 +85,14 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   the place in the scenario's own units, from 0. In a campaign that goes from sector to sector, also `unlock` (a list of
   `content`), `save`, `turn` (one of the universe's), `travel` to a sector, `launch` to one with
   `resources` from the core, and `destination`, the sector that the launch pads send to.
+  Also `killUnits` (every unit of a `team`), `wave` (the number that the next `runWave` is), `order` and `player`:
+  - `order` is what a player tells `units` at once, by `InputHandler`'s remote methods: `command`, `stance` (a list, or
+    with `"off": true` what to stop), `moveTo`, `attack` (a unit's place, or a `{"build"}`), `"queue": true` to do it
+    after the rest. Upstream works out a formation on another thread. Here it is there at once, on both sides.
+  - `player` is someone who joins `team`, or, with `"player": 0`, the first who did. `unit` is the unit they take;
+    without one they get their core's, as in the game. `plans` go to that unit, `boosting` is a key, `leave` ends it.
 - A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
-  `unit`, `command`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
+  `unit`, `command`, `status`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
   `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
   config takes it (link it with a `pos` for each block).
 - A unit whose team has no core goes over its cap and dies on the first tick: give its team a core.
@@ -110,7 +117,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   - `objectives`: whether each of the map's objectives is completed, and the flags that are set.
   - `builds`: every building, by position: team, rotation, health, efficiency, items, liquids, power status.
   - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order. A unit's `ai` is
-    the class that drives it, and the one its command gave it: `CommandAI/MinerAI`.
+    the class that drives it, and the one its command gave it: `CommandAI/MinerAI`. `statuses`, in the same order: each
+    unit's effects and how long each lasts.
   - `fires`, `puddles`, `weather`, and `blocks` (every tile with a block but no building).
 - `probe`: what the records add, by block name, unit type name, or `bullet`, `fire`, `puddle`. Each is a path of
   upstream's fields, private ones too, and of methods without parameters: `progress`, `warmup()`,
@@ -153,4 +161,8 @@ arithmetic shows (`src/core/java/Num.luau`), and the tolerances absorb the rest.
 2. `sh tools/parity/run.sh <name>` writes `expected/<name>.json` from Java and checks the port against it. Read the
    digest: a scenario where nothing happens proves nothing. With `waves` off, no team is an AI team, so a unit gets
    `CommandAI` and stands still unless its `ai` says otherwise.
-3. If the port can't run it yet, say what it waits for in `pending`.
+   Its `status` effects must be in upstream's order (`data/upstream/content/initialized/status.json`): the port gives
+   them in that order, whatever the file's is.
+3. `lune run tools/parity check awake <name>` runs it with no building at rest (`Idle.on = false`,
+   [docs/lanes/bases.md](../docs/lanes/bases.md)). It must agree with Java that way too.
+4. If the port can't run it yet, say what it waits for in `pending`.

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/HintsFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name take a Field suffix; the owner of a campaign on a server gets hints too.
 
 -- The hints a player gets at the left of the screen, one at a time, as the game comes to what each is about.
 --
@@ -28,6 +28,7 @@ local KeyCode = require("../../arc/input/KeyCode")
 local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local ObjectSet = require("../../arc/struct/ObjectSet")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local PayloadBlock = require("../../world/blocks/payloads/PayloadBlock") :: any
 local Planets = require("../../content/Planets") :: any
 local Scl = require("../../arc/scene/ui/layout/Scl")
@@ -88,6 +89,15 @@ function HintsFragment.new(): HintsFragment
 	return self
 end
 
+-- How long this save was played, in milliseconds. The owner of a campaign that a server plays has no save here, whose time
+-- upstream's host has: for them it is since they came to the sector. A guest has none in upstream either.
+local function played(): number
+	if OwnedCampaign.ask ~= nil then
+		return Vars.state.tick / 60 * 1000
+	end
+	return Vars.control.saves:getTotalPlaytime()
+end
+
 function HintsFragment.build(self: HintsFragment, parent: any)
 	local group = self.group
 	group:setFillParent(true)
@@ -110,12 +120,7 @@ function HintsFragment.build(self: HintsFragment, parent: any)
 			end)
 			if hint ~= nil and hint:complete() then
 				self.hints:remove(hint)
-			elseif
-				hint ~= nil
-				and not Vars.renderer:isCutscene()
-				and Vars.state:isGame()
-				and Vars.control.saves:getTotalPlaytime() > 8000
-			then
+			elseif hint ~= nil and not Vars.renderer:isCutscene() and Vars.state:isGame() and played() > 8000 then
 				self:display(hint)
 			else
 				--moused over a derelict structure

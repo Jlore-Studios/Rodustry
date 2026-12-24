@@ -1,0 +1,682 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Hours of play: a place's server and its players' clients, each the port in a set of modules of its own (bench/loader.luau), in
+-- one process, with players who do something at random from a seed (acts.luau). Every so often all of them pause, and once the
+-- snapshots have come, each client has to have the world that the server has (look.luau).
+--
+--   local soak = Soak.new({ mode = "survival", players = 2, seed = 1 })
+--   soak:run(3600)       ticks
+--   soak:hold()          the players pause, and the clients are held to the server
+--   soak.problems        what went wrong, by its text: how often, and the first time
+--   soak:close()
+local Check = require("../bases/check")
+local loader = require("../../bench/loader")
+
+local Soak = {}
+Soak.__index = Soak
+
+export type Options = {
+	mode: string?,
+	maps: string?,
+	players: number?,
+	seed: number?,
+	-- Ticks in an update: 1 to 4, or 0 for updates that come late, each by chance.
+	length: number?,
+	loss: number?,
+	delay: number?,
+	rules: { [string]: any }?,
+	config: { [string]: any }?,
+	sector: any,
+	planets: { string }?,
+	-- What the cores are filled up to every ten seconds, so that there is something to build with; 0 for nothing.
+	fill: number?,
+	-- How many units there may be before no more come by themselves.
+	units: number?,
+	-- Every how many ticks somebody leaves, or comes back.
+	turnover: number?,
+	as: string?,
+	-- What the loader keeps apart for each: given where the caller has made some already.
+	loads: { (path: string) -> any }?,
+}
+
+type Problem = { count: number, tick: number, text: string }
+
+type Seat = {
+	name: string,
+	id: number,
+	machine: any,
+	client: any,
+	acts: any,
+	look: () -> any,
+	-- When they come back, if they are away.
+	back: number?,
+	-- Since when they have been on their way into a world.
+	waits: number?,
+}
+
+export type Soak = any
+
+local UNITS = {
+	"dagger",
+	"mace",
+	"nova",
+	"pulsar",
+	"crawler",
+	"atrax",
+	"flare",
+	"horizon",
+	"zenith",
+	"mono",
+	"poly",
+	"mega",
+	"risso",
+	"retusa",
+	"fortress",
+	"quad",
+	"stell",
+	"merui",
+	"elude",
+}
+-- Those that come against the players: a round is to last for some minutes.
+local ENEMIES = { "dagger", "nova", "crawler", "flare", "horizon", "mono", "risso", "retusa", "poly" }
+local NAMES = { "ana", "ben", "cleo", "dan" }
+-- How long the clients have to have the server's world once nobody does anything: a block snapshot comes every six seconds.
+local SETTLE = 60 * 14
+-- A round has to follow within so many ticks of its end, and a player has to be in it as soon.
+local PATIENCE = 60 * 40
+
+function Soak.new(options: Options): Soak
+	local as: any = options.as or "native"
+	local loads = options.loads or {}
+	local function load(i: number): (string) -> any
+		return loads[i] or loader.new(as)
+	end
+	local seed = options.seed or 1
+	local self: any = setmetatable({
+		options = options,
+		problems = {} :: { [string]: Problem },
+		order = {} :: { string },
+		ticks = 0,
+		rounds = 0,
+		seats = {} :: { Seat },
+		took = 0,
+		clientsTook = 0,
+		updates = 0,
+		overAt = nil,
+		heardOf = {},
+	}, Soak)
+	self.load = load(1)
+	self.server = self.load("tools/soak/server").start({
+		mode = options.mode or "survival",
+		maps = options.maps,
+		seed = seed,
+		rules = options.rules,
+		config = options.config,
+		sector = options.sector,
+		planets = options.planets,
+		loss = options.loss or 0,
+		delay = options.delay or 0,
+	})
+	self.rand = self.load("src/core/arc/math/Rand").new(seed)
+	self.look = self.load("tools/soak/look")
+	self.unitNames = UNITS
+	self.EntityGroup = self.load("src/core/entities/EntityGroup")
+	for i = 1, options.players or 1 do
+		local own = load(i + 1)
+		local parts = own("tools/soak/player")
+		local seat: any = { name = NAMES[i], id = 100 + i, look = parts.look, load = own }
+		-- What goes over the wire is the machine's, which is another one each time they come.
+		local link: any = {}
+		for _, name in { "enter", "leave", "send", "about", "interval", "making" } do
+			link[name] = function(_link: any, ...: any): any
+				return if seat.machine ~= nil then seat.machine.link[name](seat.machine.link, ...) else nil
+			end
+		end
+		seat.client = parts.client.new(NAMES[i], seed * 10 + i, link)
+		seat.acts = parts.acts.new(seed * 100 + i)
+		self.seats[i] = seat
+		self:come(seat)
+	end
+	return self
+end
+
+function Soak.problem(self: Soak, text: string)
+	-- The same fault says other numbers each time.
+	local key = string.gsub(string.sub(text, 1, 300), "%d+", "#")
+	for _, name in NAMES do
+		key = string.gsub(key, `^{name}`, "")
+	end
+	local known = self.problems[key]
+	if known ~= nil then
+		known.count += 1
+		return
+	end
+	self.problems[key] = { count = 1, tick = self.ticks, text = text }
+	table.insert(self.order, key)
+end
+
+function Soak.part(self: Soak, most: number): number
+	return self.rand:randomInt(most - 1)
+end
+
+function Soak.come(self: Soak, seat: Seat)
+	seat.back = nil
+	if seat.machine == nil then
+		seat.machine = self.server.machine(seat.name, seat.id)
+	end
+	seat.waits = self.ticks
+	seat.client.enter()
+end
+
+-- how: "menu" to the main menu, else out of the place.
+function Soak.go(self: Soak, seat: Seat, how: string, ticks: number)
+	seat.client.leave()
+	if how ~= "menu" then
+		self.server.gone(seat.machine)
+		seat.machine = nil
+	end
+	seat.back = self.ticks + ticks
+end
+
+local function hear(self: Soak)
+	for _, event in self.server.heard() do
+		self.heardOf[event.type] = (self.heardOf[event.type] or 0) + 1
+		if event.type == "world" or event.type == "sectorStarted" then
+			self.rounds += 1
+			self.overAt = nil
+			for _, seat in self.seats do
+				seat.waits = self.ticks
+			end
+		elseif event.type == "roundOver" or event.type == "hexRoundOver" or event.type == "towerRoundOver" then
+			self.overAt = self.ticks
+		elseif event.type == "failed" then
+			self:problem(`the game stands still: {event.problem}`)
+		end
+	end
+end
+
+local function collect(self: Soak, from: { string })
+	for _, text in from do
+		self:problem(text)
+	end
+	table.clear(from)
+end
+
+local function fill(self: Soak)
+	local Vars, most = self.server.Vars, self.options.fill or 2000
+	if most == 0 then
+		return
+	end
+	for _, player in self.server.Groups.player do
+		local core = player.team:core()
+		if core ~= nil then
+			for _, item in Vars.content:items() do
+				local least = math.min(most, core:getMaximumAccepted(item))
+				if core.items:get(item) < least then
+					core.items:set(item, least)
+				end
+			end
+		end
+	end
+end
+
+-- What a soak has happen in the world besides, for something to go on in it: units come for the players and against them.
+local function happen(self: Soak)
+	local Vars = self.server.Vars
+	local alive = self.server.Groups.unit:size()
+	local Units = self.unitNames
+	for _, seat in self.seats do
+		if alive > (self.options.units or 40) or not seat.client.playing() then
+			continue
+		end
+		local player: any = nil
+		for _, one in self.server.Groups.player do
+			if one.name == seat.name then
+				player = one
+			end
+		end
+		local core = if player ~= nil then player.team:core() else nil
+		if core == nil then
+			continue
+		end
+		local enemy = if Vars.state.rules.waveTeam == player.team then nil else Vars.state.rules.waveTeam
+		if self:part(3) == 0 and enemy ~= nil then
+			local angle = self:part(628) / 100
+			local kind = Vars.content:unit(ENEMIES[1 + self:part(#ENEMIES)])
+			kind:spawn(enemy, core.x + math.cos(angle) * 300, core.y + math.sin(angle) * 300)
+		else
+			local kind = Vars.content:unit(Units[1 + self:part(#Units)])
+			kind:spawn(player.team, core.x + self:part(80) - 40, core.y + self:part(80) - 40)
+		end
+	end
+end
+
+-- An update of the server, and a frame of each client.
+function Soak.step(self: Soak, quiet: boolean?)
+	local length = self.options.length or 1
+	if length == 0 then
+		length = if self:part(3) == 0 then 1 + self:part(9) else 1 + self:part(3)
+	end
+	local before = os.clock()
+	self.server.beat(length / 60)
+	self.took += os.clock() - before
+	collect(self, self.server.problems)
+	before = os.clock()
+	for _, seat in self.seats do
+		if seat.machine ~= nil then
+			local came = seat.machine.packets
+			seat.machine.packets = {}
+			for _, data in came do
+				seat.client.receive(data)
+			end
+		end
+		seat.client.frame(math.min(length, 6), function()
+			seat.acts.act(length)
+		end)
+		collect(self, seat.client.problems)
+		if seat.client.playing() then
+			seat.waits = nil
+		elseif seat.waits ~= nil and self.ticks - seat.waits > PATIENCE then
+			self:problem(`{seat.name} waits for a world that doesn't come`)
+			seat.waits = self.ticks
+		end
+	end
+	self.clientsTook += os.clock() - before
+	self.ticks += length
+	self.updates += 1
+	hear(self)
+	if self.overAt ~= nil and self.ticks - self.overAt > PATIENCE then
+		self:problem("a round is over, and none begins")
+		self.overAt = nil
+	end
+	for _, seat in self.seats do
+		if seat.back ~= nil and self.ticks >= seat.back and not quiet then
+			self:come(seat)
+		elseif seat.back == nil and not seat.client.connected() then
+			-- Kicked, or the connection failed.
+			self:problem(`{seat.name} isn't connected any more`)
+			self:go(seat, "place", 60 * 15)
+		end
+	end
+end
+
+function Soak.run(self: Soak, ticks: number)
+	local till = self.ticks + ticks
+	local filled, turned = 0, self.ticks
+	local turnover = self.options.turnover or 60 * 90
+	while self.ticks < till do
+		self:step()
+		if self.ticks >= filled then
+			filled = self.ticks + 600
+			fill(self)
+			happen(self)
+		end
+		if turnover > 0 and self.ticks - turned >= turnover then
+			turned = self.ticks
+			local seat = self.seats[1 + self:part(#self.seats)]
+			if seat.client.playing() then
+				self:go(seat, if self:part(2) == 0 then "menu" else "place", 60 * (11 + self:part(20)))
+			end
+		end
+	end
+end
+
+--#region the server's world and a client's
+
+local function differ(self: Soak, seat: Seat, what: string, key: string, text: string)
+	local all = self.differences[what]
+	if all == nil then
+		all = { count = 0, by = {} }
+		self.differences[what] = all
+	end
+	all.count += 1
+	if all.by[key] == nil then
+		all.by[key] = { count = 0, first = `tick {self.ticks}, {seat.name}: {text}` }
+	end
+	all.by[key].count += 1
+end
+
+-- before: what the server had a moment earlier. What is still on the move there can't be the same here.
+local function hold(self: Soak, seat: Seat, server: any, client: any, before: any)
+	local function at(pos: number): string
+		return `{bit32.arshift(pos, 16)}, {bit32.band(pos, 0xffff)}`
+	end
+	for side, ghosts in { [self.server] = server.ghosts, [seat] = client.ghosts } do
+		for _, ghost in ghosts do
+			self:problem(`{if side == seat then "a client" else "the server"} has a building on no tile: {ghost}`)
+		end
+	end
+	for i, tile in server.tiles do
+		if client.tiles[i] ~= tile then
+			local key =
+				`{string.match(tile, "%S+ %S+$")} / {string.match(client.tiles[i] or "nothing nothing", "%S+ %S+$")}`
+			differ(
+				self,
+				seat,
+				"tile",
+				key,
+				`{i % server.state.width}, {i // server.state.width}: {tile}, client {client.tiles[i]}`
+			)
+		end
+	end
+	-- What a player wrote is on their machine already while the server has it wait (Texts).
+	local waiting = {}
+	for _, one in self.server.started.game.options.texts.later do
+		waiting[one.build:pos()] = true
+	end
+	for pos, build in server.builds do
+		local other, earlier = client.builds[pos], before.builds[pos]
+		if earlier == nil or earlier.block ~= build.block then
+			continue
+		end
+		if other == nil then
+			differ(self, seat, "building", `{build.block} missing`, at(pos))
+			continue
+		elseif other.block ~= build.block or other.team ~= build.team then
+			differ(self, seat, "building", `{build.block} is {other.block}`, at(pos))
+			continue
+		end
+		for _, field in { "rotation", "config", "enabled", "links", "graph" } do
+			if
+				build[field] ~= other[field]
+				and build[field] == earlier[field]
+				and not (field == "config" and waiting[pos])
+				-- rotateBlock is unreliable, as upstream's.
+				and not (field == "rotation" and (self.options.loss or 0) > 0)
+			then
+				differ(
+					self,
+					seat,
+					`building's {field}`,
+					build.block,
+					`{at(pos)}: {tostring(build[field])}, client {tostring(other[field])}`
+				)
+			end
+		end
+		-- A client heals what the bullets that it sees hit, and the server says what it has once that changes there, as upstream.
+		local more = other.health - build.health
+		if build.health == earlier.health and (more < -1 or more > build.most * 0.3) then
+			differ(self, seat, "building's health", build.block, `{at(pos)}: {build.health}, client {other.health}`)
+		end
+		if build.synced and build.items ~= nil and other.items ~= nil then
+			for item, amount in build.items do
+				if math.abs(amount - (other.items[item] or 0)) > 3 + amount * 0.02 then
+					differ(
+						self,
+						seat,
+						"building's items",
+						build.block,
+						`{at(pos)}: {amount} {item}, client {other.items[item] or 0}`
+					)
+					break
+				end
+			end
+		end
+	end
+	for pos, build in client.builds do
+		if server.builds[pos] == nil and before.builds[pos] == nil then
+			differ(self, seat, "building", `{build.block} is only the client's`, at(pos))
+		end
+	end
+	for id, unit in server.units do
+		local other = client.units[id]
+		if other == nil then
+			if not unit.dead and before.units[id] ~= nil then
+				differ(self, seat, "unit", `{unit.type} missing`, `{id}`)
+			end
+			continue
+		end
+		for _, field in { "type", "team", "item", "payloads", "player" } do
+			if unit[field] ~= other[field] then
+				differ(
+					self,
+					seat,
+					`unit's {field}`,
+					unit.type,
+					`{id}: {tostring(unit[field])}, client {tostring(other[field])}`
+				)
+			end
+		end
+		-- One that moves is where it was a moment ago.
+		local earlier = before.units[id] or unit
+		local moved = math.abs(unit.x - earlier.x) + math.abs(unit.y - earlier.y)
+		if math.abs(unit.x - other.x) + math.abs(unit.y - other.y) > 60 + moved then
+			differ(
+				self,
+				seat,
+				"unit's place",
+				unit.type,
+				`{id}: {unit.x}, {unit.y}, client {other.x}, {other.y}{if unit.player then " (a player's)" else ""}`
+			)
+		end
+		if
+			before.units[id] ~= nil
+			and before.units[id].health == unit.health
+			and math.abs(unit.health - other.health) > 1 + unit.health * 0.1
+		then
+			differ(self, seat, "unit's health", unit.type, `{id}: {unit.health}, client {other.health}`)
+		end
+	end
+	for id, unit in client.units do
+		if server.units[id] == nil and before.units[id] == nil then
+			differ(self, seat, "unit", `{unit.type} is only the client's`, `{id}{if unit.dead then ", dead" else ""}`)
+		end
+	end
+	for team, items in server.cores do
+		local others = client.cores[team]
+		if others == nil then
+			differ(self, seat, "core", "missing", team)
+			continue
+		end
+		for item, amount in items do
+			if math.abs(amount - (others[item] or 0)) > 60 then
+				differ(self, seat, "core's items", item, `{team}: {amount}, client {others[item] or 0}`)
+			end
+		end
+	end
+	for team in client.cores do
+		if server.cores[team] == nil then
+			differ(self, seat, "core", "only the client's", team)
+		end
+	end
+	for _, sides in { { server.rules, client.rules }, { client.rules, server.rules } } do
+		for field in sides[1] do
+			local mine, theirs = server.rules[field] or "nothing", client.rules[field] or "nothing"
+			if mine ~= theirs and (sides[2][field] == nil or sides[1] == server.rules) then
+				local n = 1
+				while string.byte(mine, n) == string.byte(theirs, n) do
+					n += 1
+				end
+				n = math.max(1, n - 40)
+				differ(
+					self,
+					seat,
+					"rules",
+					field,
+					`{string.sub(mine, n, n + 100)}, client {string.sub(theirs, n, n + 100)}`
+				)
+			end
+		end
+	end
+	for _, field in { "wave", "enemies", "gameOver", "paused", "width", "height" } do
+		if server.state[field] ~= client.state[field] then
+			differ(self, seat, "state", field, `{server.state[field]}, client {client.state[field]}`)
+		end
+	end
+	if math.abs(server.state.wavetime - client.state.wavetime) > 60 then
+		differ(self, seat, "state", "wavetime", `{server.state.wavetime}, client {client.state.wavetime}`)
+	end
+	for _, field in { "fires", "puddles", "weather" } do
+		if math.abs(server[field] - client[field]) > 2 + server[field] * 0.2 then
+			differ(self, seat, "effects", field, `{server[field]}, client {client[field]}`)
+		end
+	end
+	for id, player in server.players do
+		local other = client.players[id]
+		if other == nil then
+			differ(self, seat, "player", "missing", player.name)
+			continue
+		end
+		for _, field in { "name", "team", "unit" } do
+			if player[field] ~= other[field] then
+				differ(self, seat, "player", field, `{player.name}: {player[field]}, client {other[field]}`)
+			end
+		end
+	end
+	for id, player in client.players do
+		if server.players[id] == nil then
+			differ(self, seat, "player", "only the client's", player.name)
+		end
+	end
+end
+
+-- Has the players pause until the snapshots have settled, and holds each client's world to the server's. Returns whether it was
+-- done: not if a round began or ended meanwhile.
+function Soak.hold(self: Soak, settle: number?): boolean
+	for _, seat in self.seats do
+		if seat.client.playing() then
+			seat.acts.rest()
+		end
+	end
+	local till, round = self.ticks + (settle or SETTLE), self.rounds
+	while self.ticks < till do
+		self:step(true)
+	end
+	local before = self.look()
+	for _ = 1, 30 do
+		self:step(true)
+	end
+	local held = 0
+	self.differences = self.differences or {}
+	if self.rounds == round and self.overAt == nil then
+		local server = self.look()
+		for _, seat in self.seats do
+			if seat.client.playing() then
+				held += 1
+				hold(self, seat, server, seat.look(), before)
+			end
+		end
+	end
+	for _, seat in self.seats do
+		seat.acts.busy = true
+	end
+	self.held = (self.held or 0) + held
+	return held > 0
+end
+
+--#endregion
+
+-- Has every update that a resting building is spared held to what is made up for it (tools/bases/check.luau), on each side.
+function Soak.rests(self: Soak, updates: number)
+	local checks: { [string]: any } = { ["the server"] = Check(self.load) }
+	for _, seat in self.seats do
+		checks[seat.name] = Check(seat.load)
+	end
+	for _ = 1, updates do
+		self:step(true)
+	end
+	for whose, check in checks do
+		check:stop()
+		for name, wrong in check.wrong do
+			self:problem(`a building that rests on {whose}, {name}: {wrong.first}`)
+		end
+	end
+end
+
+-- The players lose: their cores fall. With `team`, that team's do.
+function Soak.lose(self: Soak, team: any?)
+	local cores = {}
+	for _, data in self.server.Vars.state.teams.active do
+		if if team ~= nil then data.team == team else data.players.size > 0 then
+			for _, core in data.cores do
+				table.insert(cores, core)
+			end
+		end
+	end
+	for _, core in cores do
+		core:kill()
+	end
+end
+
+-- A campaign goes on: its owner wins the sector or loses it, researches what they can pay, and goes to another one.
+function Soak.travel(self: Soak)
+	local Vars = self.server.Vars
+	local owner = self.seats[1]
+	if not owner.client.playing() then
+		return
+	end
+	if self:part(3) == 0 then
+		self:lose()
+	else
+		self.load("src/core/gen/Call").sectorCapture()
+	end
+	local presets = {}
+	for _, preset in Vars.content:sectors() do
+		if preset.planet == Vars.state:getPlanet() then
+			preset:unlock()
+			table.insert(presets, preset.name)
+		end
+	end
+	-- What is still to be taken in goes with the world.
+	for _ = 1, 4 * 60 do
+		self:step(true)
+	end
+	for _ = 1, 40 do
+		local blocks = Vars.content:blocks()
+		local block = blocks:get(self:part(blocks.size))
+		if block.techNode ~= nil and block:locked() then
+			owner.machine.link:send({ type = "research", content = block.name })
+			self:step(true)
+		end
+	end
+	-- Some can't be launched to from here.
+	local from = Vars.state:getSector()
+	for _ = 1, 8 do
+		owner.machine.link:send({ type = "playSector", sector = presets[1 + self:part(#presets)] })
+		for _ = 1, 30 do
+			self:step(true)
+		end
+		if Vars.state:getSector() ~= from then
+			return
+		end
+	end
+end
+
+function Soak.print(self: Soak)
+	for i, key in self.order do
+		if i > 12 then
+			print(`and {#self.order - 12} other problems`)
+			break
+		end
+		local problem = self.problems[key]
+		-- The fault, and where it was.
+		local lines = string.split(problem.text, "\n")
+		local text = table.concat(lines, "\n    ", 1, math.min(#lines, 12))
+		print(`PROBLEM, {problem.count} times, first at tick {problem.tick}: {text}`)
+	end
+	for what, all in self.differences or {} do
+		print(`DIFFERENT {what}, {all.count} times:`)
+		local keys = {}
+		for key in all.by do
+			table.insert(keys, key)
+		end
+		table.sort(keys, function(a, b)
+			return all.by[a].count > all.by[b].count
+		end)
+		for i = 1, math.min(8, #keys) do
+			print(`    {all.by[keys[i]].count} {keys[i]}: {all.by[keys[i]].first}`)
+		end
+	end
+end
+
+function Soak.close(self: Soak)
+	for _, seat in self.seats do
+		if seat.back == nil then
+			seat.client.leave()
+		end
+	end
+	self.server.close()
+	collect(self, self.server.problems)
+end
+
+return Soak

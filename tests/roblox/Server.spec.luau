@@ -10,7 +10,6 @@ local Appearance = require("../../src/net/Appearance")
 local Core = require("../../src/core/arc/Core") :: any
 local hosted = require("./hosted")
 local keep = require("../keep")
-local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -314,7 +313,7 @@ return keep({ Core, Vars }, {
 			it.beat(30)
 			local worlds = 0
 			for _, data in ana.packets do
-				local kind = PacketCodec.read(data, true).kind
+				local kind = ana.read(data).kind
 				worlds += if kind ~= nil and kind.name == "WorldStream" then 1 else 0
 			end
 			assert.equal(worlds, 1)

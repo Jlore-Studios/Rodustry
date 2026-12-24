@@ -1,0 +1,39 @@
+{
+  "about": "Players with builders and without, by whom others that build find something to do.",
+  "seed": 308,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "ghostBlocks": true, "buildSpeedMultiplier": 3, "infiniteResources": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "graphite-press", "x": 23, "y": 26, "rotation": 2},
+    {"block": "router", "x": 25, "y": 22, "rotation": 3},
+    {"block": "graphite-press", "x": 22, "y": 14, "rotation": 1},
+    {"block": "silicon-smelter", "x": 14, "y": 8, "rotation": 0}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "nova", "x": 19, "y": 34, "rotation": 7, "ai": "BuilderAI"},
+    {"type": "quasar", "x": 29, "y": 20, "rotation": 239, "moveTo": [37, 24]},
+    {"type": "horizon", "x": 40, "y": 37, "team": "crux", "moveTo": [18, 17]},
+    {"type": "horizon", "x": 38, "y": 18, "team": "crux", "moveTo": [28, 36]},
+    {"type": "mace", "x": 28, "y": 7, "team": "crux", "moveTo": [29, 20]}
+  ],
+  "actions": [
+    {"tick": 3, "do": "player", "unit": 1, "plans": [{"x": 25, "y": 22, "breaking": true}, {"block": "duo", "x": 27, "y": 37, "rotation": 2}, {"x": 22, "y": 14, "breaking": true}, {"block": "copper-wall-large", "x": 32, "y": 24, "rotation": 3}, {"block": "copper-wall-large", "x": 20, "y": 38, "rotation": 0}]},
+    {"tick": 22, "do": "player", "unit": 0, "plans": [{"block": "titanium-conveyor", "x": 29, "y": 37, "rotation": 1}, {"x": 14, "y": 8, "breaking": true}, {"x": 14, "y": 8, "breaking": true}, {"block": "battery", "x": 24, "y": 9, "rotation": 2}]},
+    {"tick": 139, "do": "player", "player": 0, "plans": [{"block": "copper-wall", "x": 24, "y": 15, "rotation": 1}, {"x": 22, "y": 14, "breaking": true}, {"x": 25, "y": 22, "breaking": true}, {"block": "titanium-conveyor", "x": 28, "y": 8, "rotation": 3}]},
+    {"tick": 175, "do": "player", "player": 1, "plans": [{"block": "duo", "x": 31, "y": 31, "rotation": 0}, {"x": 22, "y": 14, "breaking": true}]},
+    {"tick": 241, "do": "player", "player": 0, "leave": true},
+    {"tick": 289, "do": "player", "player": 1, "leave": true}
+  ],
+  "ticks": 492,
+  "sample": 41,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "nova": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "quasar": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "horizon": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "speedMultiplier"]
+  }
+}

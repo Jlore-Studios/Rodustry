@@ -73,7 +73,7 @@ function EditorRenderer.resize(self: EditorRenderer, width: number, height: numb
 		Threads.rest()
 		for y = 0, height - 1 do
 			local tile = Vars.world:tile(x, y)
-			if StaticWall.instanceOf(tile:block()) then
+			if StaticWall.instanceOf(tile:block()) and tile.data ~= 0 then
 				tile.data = 0
 			end
 		end

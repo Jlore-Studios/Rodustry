@@ -52,6 +52,8 @@ function Sound.construct(self: Sound)
 	self.stream = false
 	self.lazyLoad = false
 	self.currentlyLoading = false
+	-- Not upstream's: whether its file is empty, as that of a sound which a host doesn't have. It loads, and is never heard.
+	self.silent = false
 end
 
 -- Loads a sound from a file, or, without one, creates an empty sound. This sound cannot be played until it is loaded.
@@ -93,6 +95,7 @@ function Sound.load(self: Sound, a: any, stream: boolean?)
 		return
 	end
 	self.stream = stream == true
+	self.silent = buffer.len(a) == 0
 	self.handle = if stream then Soloud.streamLoadBytes(a, buffer.len(a)) else Soloud.wavLoadBytes(a, buffer.len(a))
 
 	if Core.audio ~= nil and Core.audio.defaultSoundMaxConcurrent > 0 then
