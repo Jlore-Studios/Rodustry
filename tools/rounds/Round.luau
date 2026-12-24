@@ -32,7 +32,8 @@ export type Options = {
 	-- The minute at which the ground is printed, or 0.
 	draw: number,
 	-- Told each minute as it is over, and each fault the first time.
-	minute: ((minute: any) -> ())?,
+	-- With the world and its mode, for who keeps them (tools/hexserver/play).
+	minute: ((minute: any, world: any, mode: any) -> ())?,
 	fault: ((what: string, tick: number) -> ())?,
 }
 
@@ -290,7 +291,7 @@ function Round.play(options: Options, done: (result: Result) -> ())
 				minute.core = if core == nil then 0 else core.health
 				table.insert(result.minutes, minute)
 				if options.minute ~= nil then
-					options.minute(minute)
+					options.minute(minute, world, mode)
 				end
 			end
 		end

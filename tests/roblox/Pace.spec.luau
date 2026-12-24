@@ -217,6 +217,24 @@ local tests: { [string]: () -> () } = {
 		assert.near(sum(it.runs), 1200 * FRAME, 0.1)
 	end,
 
+	["a slow client has three slices for as long as the game's clock can keep up"] = function()
+		local it = played()
+		-- 45 ms of work, and 6 of Roblox's own in each frame: three of 15 are 63 ms, and the clock can pass 66.
+		it.run = pieces(it, 150, 0.0003)
+		local seconds, time = FRAME, 0
+		for i = 1, 1000 do
+			it.step(seconds)
+			seconds = it.frames[i] + 0.006
+			time += seconds
+		end
+		local long = 0
+		for i = 101, 1000 do
+			long += if it.frames[i] > 0.0165 then 1 else 0
+		end
+		assert.truthy(long <= 45, tostring(long))
+		assert.near(sum(it.runs), time, 0.1)
+	end,
+
 	["a frame that is late has the next one make up for it, and a long halt is one long frame"] = function()
 		local it = played()
 		it.run = pieces(it, 60, 0.0003)

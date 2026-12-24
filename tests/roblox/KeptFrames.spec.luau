@@ -26,13 +26,13 @@ local function setup(options: any?): (any, any, (() -> ()) -> { any })
 	local sprites = SpriteFrame.new(backend, options)
 	return backend,
 		sprites,
-		function(draw: () -> ()): { any }
+		function(draw: () -> (), beside: number?): { any }
 			list:begin()
 			Draw.reset()
 			backend.calls = {}
 			draw()
 			list:finish()
-			sprites:show(list, -REACH, -REACH, REACH, REACH)
+			sprites:show(list, -REACH, -REACH, REACH, REACH, nil, beside)
 			return backend.visible()
 		end
 end
@@ -781,14 +781,14 @@ local tests = {
 
 	["the ambient light is one rectangle over what is seen"] = function()
 		local _, sprites, frame = setup()
-		local function lit(alpha: number): { any }
+		local function lit(alpha: number, beside: number?): { any }
 			return frame(function()
 				square(0, 0)
 				Core.batch:call({ name = "lightBegin" })
 				square(10, 0)
 				Core.batch:call({ name = "lightEnd", ambient = Color.new(0, 0, 0.2, alpha) })
 				square(20, 0)
-			end)
+			end, beside)
 		end
 		local visible = lit(0.6)
 		assert.equal(#visible, 3)
@@ -804,6 +804,12 @@ local tests = {
 		assert.truthy(dark.level > at(visible, 0, 0).level or at(visible, 0, 0) == dark)
 		assert.truthy(at(visible, 20, 0).level > dark.level)
 		assert.equal(#lit(0), 2)
+		-- And as far beside it as the camera may go before the next.
+		local wide = 0
+		for _, sprite in lit(0.6, 7) do
+			wide = math.max(wide, sprite.width)
+		end
+		assert.equal(wide, 2 * REACH + 14)
 		sprites:destroy()
 	end,
 

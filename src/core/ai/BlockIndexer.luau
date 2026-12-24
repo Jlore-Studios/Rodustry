@@ -32,6 +32,7 @@ local QuadTree = require("../arc/math/geom/QuadTree")
 local Ranged = require("../logic/Ranged")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local Squares = require("../entities/Squares")
 local Team = require("../game/Team")
 local Threads = require("../arc/util/Threads")
 local UnitSorts = require("../entities/UnitSorts")
@@ -89,7 +90,31 @@ type Fields = {
 	floorMap: { [number]: Seq.Seq? }?,
 	-- The reach of each team's tree, by the team's id + 1. Not upstream's.
 	reaches: { [number]: Reach? },
+	-- Which teams have buildings where, and by building what it found last (findEnemyTile). Not upstream's.
+	squares: Squares.Squares,
+	kept: { [any]: Kept },
 }
+
+-- What a building that looks for enemies' buildings found last, by all that its answer goes by. `puts` is the count of its squares then.
+-- Of two that are as near, the tree has one first, and any change may turn that around: then `tied` is true.
+type Kept = {
+	puts: number,
+	tied: boolean,
+	team: any,
+	x: number,
+	y: number,
+	range: number,
+	pred: any,
+	source: any,
+	capture: boolean,
+	-- the building, and its id, its priority and how far it is
+	found: any,
+	id: number?,
+	rank: number,
+	distance: number,
+}
+-- Whether findTile's last search met another building that was as near as the one that it found.
+local tied = false
 
 -- The edges of the hitboxes that were put in a tree since it was empty.
 type Reach = { tree: any, left: number, bottom: number, right: number, top: number }
@@ -156,6 +181,8 @@ function BlockIndexer.new(): BlockIndexer
 			breturnArray = Seq.new(),
 			floorMap = nil,
 			reaches = {},
+			squares = Squares.new(),
+			kept = {},
 		} :: Fields,
 		BlockIndexer
 	)
@@ -180,6 +207,8 @@ function BlockIndexer.new(): BlockIndexer
 		self.damagedTiles = {}
 		self.hurt = {}
 		Zones.cleared()
+		self.squares:clear()
+		self.kept = {}
 		self.floorMap = {}
 		self.activeTeams = Seq.new()
 		self.reaches = {}
@@ -369,6 +398,7 @@ function BlockIndexer.removeIndex(self: BlockIndexer, tile: any)
 		local build = tile.build
 		local flags = tile:block().flags
 		local data = team:data()
+		self.kept[build] = nil
 
 		if flags.size > 0 then
 			for _, flag in flags.array do
@@ -383,6 +413,9 @@ function BlockIndexer.removeIndex(self: BlockIndexer, tile: any)
 
 		if data.buildingTree ~= nil and data.buildingTree:remove(build) then
 			Zones.built(build, team.id, -1)
+			build:hitbox(rect)
+			self.squares:put(team.id, rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, -1)
+			self.squares:changed(-1, team.id, build.x, build.y, rect.width / 2, build.block.priority, build.id)
 			self:notifyChanged(team)
 		end
 		local hurt = self.hurt[team.id + 1]
@@ -774,8 +807,10 @@ local function insert(self: BlockIndexer, team: any, tree: any, build: any)
 		reach = { tree = tree, left = math.huge, bottom = math.huge, right = -math.huge, top = -math.huge }
 		self.reaches[team.id + 1] = reach
 	end
+	build:hitbox(rect)
+	self.squares:put(team.id, rect.x, rect.y, rect.x + rect.width, rect.y + rect.height, 1)
+	self.squares:changed(1, team.id, build.x, build.y, rect.width / 2, build.block.priority, build.id)
 	if reach ~= nil and reach.tree == tree then
-		build:hitbox(rect)
 		reach.left = math.min(reach.left, rect.x)
 		reach.bottom = math.min(reach.bottom, rect.y)
 		reach.right = math.max(reach.right, f32(rect.x + rect.width))
@@ -812,7 +847,35 @@ function BlockIndexer.allBuildings(self: BlockIndexer, x: number, y: number, ran
 	breturnArray.size = 0
 end
 
+-- Whether what a turret found last (Kept) is what it would find now.
+local function stillKept(
+	self: BlockIndexer,
+	kept: Kept,
+	team: any,
+	x: number,
+	y: number,
+	range: number,
+	pred: any,
+	source: any
+): boolean
+	local squares = self.squares
+	return kept.team == team
+		and kept.x == x
+		and kept.y == y
+		and kept.range == range
+		and kept.pred == pred
+		and kept.source == source
+		and kept.capture == Vars.state.rules.coreCapture
+		and (
+			if kept.tied
+				then kept.puts == squares.puts
+				else squares:holds(kept.puts, team.id, x, y, range, kept.id, kept.rank, kept.distance)
+		)
+end
+
 -- findEnemyTile(team, x, y, range, priority, pred, source?) and findEnemyTile(team, x, y, range, pred).
+-- A keeper, which isn't upstream's, is a building that looks from the same place again and again. It keeps what it found until a building
+-- comes or goes near it. Its pred has to go by a building's block alone.
 function BlockIndexer.findEnemyTile(
 	self: BlockIndexer,
 	team: any,
@@ -821,7 +884,8 @@ function BlockIndexer.findEnemyTile(
 	range: number,
 	a: any,
 	b: ((any) -> boolean)?,
-	source: any?
+	source: any?,
+	keeper: any?
 ): any?
 	local priority: (any) -> number, pred: (any) -> boolean
 	if b == nil then
@@ -836,6 +900,28 @@ function BlockIndexer.findEnemyTile(
 		return nil
 	end
 
+	local kept: Kept? = nil
+	-- one that stands on its tile is forgotten by removeIndex
+	if
+		keeper ~= nil
+		and priority == UnitSorts.buildingDefault
+		and keeper.tile ~= nil
+		and keeper.tile.build == keeper
+	then
+		local rules = Vars.state.rules
+		-- where the map ends and what fog hides aren't kept
+		if not rules.limitMapArea and not rules.fog then
+			kept = self.kept[keeper]
+			if kept == nil then
+				kept = {} :: any
+				self.kept[keeper] = kept :: any
+			elseif stillKept(self, kept :: Kept, team, x, y, range, pred, source) then
+				return (kept :: Kept).found
+			end
+		end
+	end
+	local targetTied = false
+
 	local function discovered(build: any): boolean
 		return pred(build) and build:isDiscovered(team)
 	end
@@ -845,10 +931,13 @@ function BlockIndexer.findEnemyTile(
 	local left, bottom = rect.x, rect.y
 	local right, top = f32(left + rect.width), f32(bottom + rect.height)
 
+	local others, look = self.squares:look(if team == nil then -1 else team.id, left, bottom, right, top)
+	local seen, reaches = self.squares.seen, self.reaches
 	local teams = Vars.state.teams
 	for i = 1, self.activeTeams.size do
 		local enemy = self.activeTeams.items[i]
-		if enemy == team then
+		-- A tree without a reach was filled by something else, and is asked.
+		if enemy == team or ((not others or (seen[enemy.id] or 0) < look) and reaches[enemy.id + 1] ~= nil) then
 			continue
 		end
 		local buildings = teams:get(enemy).buildingTree
@@ -872,9 +961,20 @@ function BlockIndexer.findEnemyTile(
 		then
 			target = candidate
 			targetDist = dist
+			targetTied = tied
 		end
 	end
 
+	if kept ~= nil then
+		kept.puts, kept.tied = self.squares.puts, targetTied
+		kept.team, kept.x, kept.y, kept.range, kept.pred = team, x, y, range, pred
+		kept.source, kept.capture, kept.found = source, Vars.state.rules.coreCapture, target
+		if target == nil then
+			kept.id, kept.rank, kept.distance = nil, 0, 0
+		else
+			kept.id, kept.rank, kept.distance = target.id, target.block.priority, targetDist
+		end
+	end
 	return target
 end
 
@@ -927,6 +1027,10 @@ function BlockIndexer.findTile(
 		then
 			dst = bdst
 			closest = next
+			tied = false
+		elseif bdst == dst and closest ~= nil and closest.block.priority == next.block.priority then
+			-- Which of two comes first goes by the whole tree.
+			tied = true
 		end
 	end
 
