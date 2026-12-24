@@ -255,6 +255,12 @@ local tests = {
 		app:close()
 	end,
 
+	["a place without a pack has no credits for one"] = function()
+		local world = host.new()
+		sounds.use(world, {})
+		assert.equal(world.load("roblox/client/audio/SoundPack").new():credits(), nil)
+	end,
+
 	["a pause muffles the sounds: the higher, the more"] = function()
 		local set = setup()
 		local bus = Core.audio.soundBus

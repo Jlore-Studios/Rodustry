@@ -53,6 +53,48 @@ function SoundPack.parse(text: string): { [string]: Entry }
 	return entries
 end
 
+-- Whose the pack's sounds and music are, for the About screen, or nil if the pack is empty.
+function SoundPack.credits(self: SoundPack): string?
+	local lines, own = {}, 0
+	for _, kind in
+		{
+			{ folder = "music/", title = "Music", one = "track", many = "tracks" },
+			{ folder = "sounds/", title = "Sounds", one = "sound", many = "sounds" },
+		}
+	do
+		local counts: { [string]: number } = {}
+		local people: { string } = {}
+		for name, entry in self.entries do
+			if string.sub(name, 1, #kind.folder) ~= kind.folder then
+				continue
+			elseif entry.by == nil then
+				own += 1
+				continue
+			end
+			if counts[entry.by] == nil then
+				table.insert(people, entry.by)
+			end
+			counts[entry.by] = (counts[entry.by] or 0) + 1
+		end
+		table.sort(people)
+		for _, by in people do
+			local count = counts[by]
+			table.insert(
+				lines,
+				`{kind.title}: {count} {if count == 1 then kind.one else kind.many} of Mindustry's, by {by}.`
+			)
+		end
+	end
+	if own > 0 then
+		table.insert(lines, `Sounds: {own} of Rodustry's own, in place of Mindustry's.`)
+	end
+	if #lines == 0 then
+		return nil
+	end
+	table.insert(lines, "The rest of Mindustry's sounds and music isn't in this game.")
+	return table.concat(lines, "\n")
+end
+
 -- What Speakers calls it.
 local function nameOf(entry: Entry): string
 	return if entry.from ~= nil then `{entry.sound} {entry.from} {entry.from + entry.seconds}` else entry.sound
