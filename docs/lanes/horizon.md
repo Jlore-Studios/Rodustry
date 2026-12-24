@@ -16,6 +16,7 @@ lune run tools/bases/awake                                  # what is awake on a
 lune run tools/bases/awake --length 4                       # the same with 4 ticks a frame, as a slow client has
 sh tools/before.sh origin/main
 lune run tools/bases/pair build/before --client 1 --length 1    # a client's updates against another checkout's, in turn. A minute
+FRAME=1 BY=none FPS=15 MENU=1 MODE=campaign SECTOR=serpulo-27 WINDOW=911x416 sh tools/play/run.sh tools/bases/entering.txt    # what comes into view, against the server
 BY=kind FPS=30 sh tools/bases/client.sh                     # the whole client on a server of its own. A minute
 ```
 
@@ -64,7 +65,7 @@ What the server sends of it is still written into it, and whoever builds, breaks
 - A block snapshot of one that stands still is read without a comparison (`IdleSync`), and wakes who waits for it.
 
 **What comes into view** goes on from where it stood. What the server sends (turrets, crafters, generators, storage) is at most a round of snapshots old, six seconds. The rest (belts, bridges, junctions, conduits)
-stood still since it was last live: a belt with items on it still, in line with its neighbors, but perhaps not what the server has by now. The fifth slice asks the server.
+stood still since it was last live: a belt with items on it still, in line with its neighbors, but perhaps not what the server has by now. So the client asks (slice 5).
 
 ### What a player could notice, and which slice sees to it
 
@@ -75,8 +76,10 @@ stood still since it was last live: a belt with items on it still, in line with 
 | A display stands still | done: processors, over memory cells too |
 | Shots off the screen can't be heard | done: turrets are live to 400 units from the view, where a shot has a tenth of its volume. Further ones are silent now |
 | One that comes into view makes up for minutes at once | done: it is owed nothing |
-| A belt is empty that is full on the server, or the other way round, or a wall looks damaged that was mended | the request, slice 5 |
-| A flight over the whole base: how long until all is right | measured, slice 5 |
+| A belt is empty that is full on the server, or the other way round | done, slice 5: the client asks. `Asks.spec`, `Shown.spec` |
+| A wall looks damaged that was mended | nothing to do: the server tells of health wherever it changes. 0 of 116 are off in `tools/bases/entering.txt` |
+| A flight over the whole base: how long until all is right | done, slice 5: at a unit's speed before it is seen. After a jump as long as the way there and back |
+| A full pipe's liquid isn't where the server has it, by a tenth or two of what the pipe holds | stays: it sloshes there as well, by another beat |
 | Long frames: the power graph of 5,000 consumers | done, slice 3: `FarGraphs.spec` |
 | The view drawn out over the most crowded place | slice 6 |
 
@@ -130,7 +133,28 @@ stood still since it was last live: a belt with items on it still, in line with 
 
    `tools/bases/fight.txt` is the most crowded place there is on that map, tile 520, 54, with a hundred units that shoot. `Logic.updateEntities` takes 24.9 ms in it: buildings 8.5,
    units 6.6, bullets 7.7 (their update 4.6, `collide` 2.5, `updatePhysics` 0.6), effects 0.7, fires and puddles 0.5, graphs 0.3. The bullets are lane clientunits'.
-4. The live turrets, and the pass over the live ones in every other frame.
-5. What comes into view is asked of the server.
+4. `lane/horizon-04-turns`, which isn't to be merged: what the live turrets could save. Tractor beams and point defense wait for the frame that draws, a turret with a target looks
+   half as often for a better one, and one out of the view has its update every 16 ticks. The buildings of `tools/bases/fight.txt` take 8.1 ms for 8.8 at 30 frames a second, but the
+   whole frame 1.050, 1.041 and 0.961 of the time, and the base and the tower fight 1.00: it is lost in the noise. A turret's update is some 100 µs, a quarter of it the search for a target and a
+   quarter its shots. Also tried: no bullet for a shot that passes the view by. It takes a quarter of the bullets away and 0.2 ms, since those that cost seek their target
+   (some 70 µs an update each, of salvos, swarmers and zeniths): that search is lane clientunits'. The rest of `updateEntities` there is units 6.6 and bullets 7.7 ms, theirs too.
+5. `lane/horizon-05-ask`: what comes into view is asked of the server. `Horizon` notes each belt, pipe, bridge and the like that becomes live and stood still, `src/view/Asks` asks for up to 256 at once and
+   320 a second, those near the view first, and `src/api/Shown` answers the intent `showBuildings` with one `blockSnapshot`, which arrives and stays in order with what turns and sets buildings.
+   Chains are asked for as well: else a gap would come out of them seconds later.
+   - **A turn that crosses the answer**: a player's own turn is on their client at once, and the server tells everyone but them. An answer written before it came would undo it for good. So who turns or sets
+     what they were shown in the last 5 to 10 seconds is shown it again.
+   - **Not asked for**: one that is live already as the view reaches it, since its items would jump back by the way there and back, and one that has just left the view. An empty belt sleeps, and is asked for.
+
+   `tools/bases/entering.txt` lays two belts and a pipe of 60 tiles far from the view, starts them, and goes there. How many of some 90 buildings in the view are off, 15 frames a second:
+
+   | | without: items, liquid | asked: items, liquid |
+   |---|---|---|
+   | after a jump, at once | 10, 31 | 10, 31 |
+   | 8 ticks on | 10, 31 | 0, 0 |
+   | 240 ticks on | 21, 18 | 0, 8 |
+   | a flight along them at 3 units a tick, the most at any time | 34, 17 | 0, 21 |
+   | at 8 units a tick (60 tiles a second) | 36, 30 | 6 for a moment, then 0, 22 |
+
+   A client at the core takes 0.987, 1.051 and 1.012 of the time, one in flight over the base 0.974, 1.017 and 1.025. An answer of 256 belts takes the server 1.6 ms, interpreted, and is 10 KB.
 6. The view drawn out over the most crowded place.
 
