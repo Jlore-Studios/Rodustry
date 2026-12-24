@@ -8,7 +8,7 @@
 --
 -- The translation:
 --   - The ambient thread has no thread. Its passes, 20 a second by Time.nanos, run in updateLoops, before what they found
---     is read.
+--     is read. One over more than SLICE sources goes on in the next frames, and what the pass before found holds until it ends.
 --   - loop(sound, volume), loop(sound, pos, volume) and loop(sound, pos, volume, pitch) are one method. The static one, on
 --     a SoundData, is loopData.
 --   - findMusic does without Vars.mods, where Java's fails.
@@ -78,6 +78,9 @@ AudioThread.__index = AudioThread
 local targetFps = 20
 local targetNanos = Num.idiv(Time.millisToNanos(1000), targetFps)
 
+-- How many sources a frame asks at most. A sector with a large base has a thousand.
+AudioThread.SLICE = 250
+
 function AudioThread.new(): any
 	return setmetatable({
 		running = true,
@@ -86,6 +89,9 @@ function AudioThread.new(): any
 		-- Time.nanos when the last pass ran.
 		lastPass = -math.huge,
 		sources = Seq.new(false, 16),
+		-- The source that the pass goes on with, and how many it asks. None goes on while the first is 0.
+		at = 0,
+		size = 0,
 		inputSources = {} :: { any },
 		sounds = ObjectMap.new(),
 		--buffer that is built up on the audio thread
@@ -95,19 +101,28 @@ function AudioThread.new(): any
 	}, AudioThread)
 end
 
+-- A pass, or as much of it as one frame does.
 function AudioThread.doLoop(self: any)
 	local sources = self.sources
-	-- Taken before the new ones are added, as upstream does: they are heard from the next pass.
-	local size = sources.size
-	self.localData:clear()
+	if self.at == 0 then
+		-- Taken before the new ones are added, as upstream does: they are heard from the next pass.
+		self.size = sources.size
+		self.localData:clear()
 
-	for _, source in self.inputSources do
-		sources:add(source)
+		for _, source in self.inputSources do
+			sources:add(source)
+		end
+		table.clear(self.inputSources)
 	end
-	table.clear(self.inputSources)
 
-	local i = 0
+	local i, size = self.at, self.size
+	local asked = 0
 	while i < size do
+		if asked == AudioThread.SLICE then
+			self.at, self.size = i, size
+			return
+		end
+		asked += 1
 		local item = sources:get(i)
 		if item:isValid() then
 			if item:shouldAmbientSound() then
@@ -133,6 +148,7 @@ function AudioThread.doLoop(self: any)
 		end
 		i += 1
 	end
+	self.at = 0
 
 	--copy built-up data to output buffer
 	self.outputData:clear()
@@ -152,10 +168,15 @@ end
 
 -- One turn of upstream's run(), once a pass is due.
 function AudioThread.run(self: any)
-	if not self.started or not self.running or Time.nanos() - self.lastPass < targetNanos then
+	if not self.started or not self.running then
 		return
 	end
-	self.lastPass = Time.nanos()
+	if self.at == 0 then
+		if Time.nanos() - self.lastPass < targetNanos then
+			return
+		end
+		self.lastPass = Time.nanos()
+	end
 
 	if Vars.state:isMenu() then
 		self.running = false
