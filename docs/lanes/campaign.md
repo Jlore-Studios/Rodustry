@@ -210,8 +210,35 @@ The Onset takes 2.9 alone. All 95 together went from 842 seconds to 414.
 - **The goal, 5 seconds for the largest preset, isn't reached.** What is left is spread thin. In sector 27, with its 45,000
   buildings, a third is the save and the world sent to the owner (mostly deflate), a quarter makes the buildings, and the rest is
   `World.endMapLoad`.
-- **A generated sector is far slower than any preset**: serpulo 57 took 35.6 seconds and 22 took 33.3, one run each. Slice 8
-  did nothing for the generators. `BasicGenerator`, `Astar` and the noise are where to look next.
+- **After the landing in sector 27, its ticks are what is slow.** Its enemy has some 15,000 buildings that update, and each tick
+  takes 0.3 to 0.9 seconds interpreted, in a container. No piece of the landing itself is longer than 0.7 there.
+
+**A sector without a preset** is made by its planet's generator, and takes longer than any preset does. Interpreted, in a container:
+
+| Sector | Size | Before, s | After, s |
+|---|---|---|---|
+| serpulo 57 | 430 | 32 to 37 | 17 to 23 |
+| serpulo 22 | 432 | 33 to 37 | 15 to 16 |
+| erekir 27 | 586 | 51 to 70 | 27 to 37 |
+
+Those are the fastest and the slowest of a few runs, some with another one beside them. The parts of a sector, one run each but
+where there are two numbers:
+
+| Part of serpulo 57, s | Before | After |
+|---|---|---|
+| 20 path searches, for the river and the roads | 12.0 | 4.8 to 5.6 |
+| 6 passes over the tiles, ores among them | 8.8 | 5.6 |
+| the tiles themselves, floor and wall | 6.5 | 3.3 to 5.8 |
+| `distort`, twice | 2.8 | 2.0 |
+| `median` | 2.3 | 0.6 |
+| `trimDark` | 1.4 | 0.8 |
+| `cells`, the caves, twice | 1.1 | 1.2 |
+
+Most of what is left is noise: sector 57 asks for some 8.5 million octaves, at half a microsecond each.
+
+**The generator never builds an enemy's base there.** Each of Serpulo's 45 attack sectors has a map of its own as a hidden preset
+(`sector-serpulo-0` and so on), and Erekir has none. So `BaseGenerator` and the base parts cost a
+landing nothing.
 
 What made it quicker:
 
@@ -224,11 +251,18 @@ What made it quicker:
 - **What depends only on a floor, an overlay and a block is asked once for each such kind**: in `Pathfinder.packTiles`,
   `BlockIndexer`, `World.addDarkness`, `World.setSectorRules` and `PlanetGenerator.addWeather`.
 - **Floors and blocks are read by runs** (`Tile.newRun`, `Tile.setRun`), and `SaveVersion.writeMap` writes in pieces of 64 KB.
+- From slice 10, for the generators: **an octave of noise with its small functions worked out in place** (`Simplex.noise3d`, and
+  `Ridged.noise3d` within a million of 0, a sixth of the time), **a path search with its queue in two arrays**
+  (`Astar`, which moves tiles just as `PQueue` does, so that equal ones come out in the same order), **what makes the map's edges
+  dark as one function for a whole pass** (`World.edgeDarkness`), and `BasicGenerator.median` with its window found once.
 - From slice 7: `GenerateFilter.applyMaking` and the short way of `Tile.setBlock`, both only while a world is made.
 
 **The same worlds as before.** All 95 presets gave the same hash of every tile, each building's team, health and rotation, the
 sector's resources and where `Mathf.rand` ended. One thing in a save differs from before slice 8: the order of `researched` in the
 rules, a set, which goes by identity hashes and so by how many objects asked for one earlier.
+
+For the generators, the same was compared for 21 sectors without a preset, 13 of Serpulo and 8 of Erekir. Where `Mathf.rand`
+ends depends on which sector was played before, since leaving one draws from it: compare runs that take them in the same order.
 
 **A host can pause** (`Threads.setRest`) at each row of tiles, at every 32nd run or building of a map that is read, and in
 `Zlib`, each 8192 bytes. A stream's bytes are gathered before they are deflated, so a pause can't tear a save or a world. The
@@ -243,5 +277,9 @@ generated sectors (23 seconds to 18), for 0.92 MB.
 - **Loading is in one piece**, within `apply`, until the server sets `Threads.setRest`, which the host lane is doing. Then it
   mustn't tick, apply or let anyone in until `apply` has returned, and it should take the rest away again: path search rests
   while a game is played, too. In Studio, going to frozenForest stopped the server for 1.8 seconds and a save took 0.1.
-- **What only Studio shows**: how long sector 27 and a generated sector take there. With the host's pauses, The Onset's launch
-  stands still for 1.5 seconds at most.
+- **What only Studio shows**: how long a generated sector takes there. With slices 8 and 9, The Onset took 8.2 seconds from the
+  launch until it could be played (12.8 before) and sector 27 took 40, with the server standing still for 3.5 at most.
+- **Those 3.5 seconds aren't explained.** No piece of the landing is that long in `src`. The likely reason is the ticks after it
+  (above), if a frame that is late runs several of them.
+- **A tick of sector 27 is too slow for a real server too**: up to 0.46 seconds with native code. That is the work of 15,000
+  buildings, not of the campaign: conveyors, bridges, turrets, menders and what each consumes.

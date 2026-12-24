@@ -325,8 +325,8 @@ function SerpuloPlanetGenerator.noiseAt(
 	scl: number,
 	mag: number
 ): number
-	local v = self.sector.rect:project(x, y):scl(5)
-	return f32(Simplex.noise3d(self.seed, octaves, falloff, 1 / scl, v.x, v.y, v.z) * f32(mag))
+	local vx, vy, vz = self.sector.rect:coordinates(x, y)
+	return f32(Simplex.noise3d(self.seed, octaves, falloff, 1 / scl, f32(vx * 5), f32(vy * 5), f32(vz * 5)) * f32(mag))
 end
 
 -- Java's Room, local to generate().
@@ -662,8 +662,8 @@ function SerpuloPlanetGenerator.generate_(self: any)
 		local v = sector.rect:project(x, y)
 
 		local rr = f32(Simplex.noise2d(sector.id, 2, f32(0.6), f32(1 / 7), x, y) * f32(0.1))
-		-- rawHeight counts for nothing here, but for making a sum that isn't a number.
-		local value = f32(f32(Ridged.noise3d(2, v.x, v.y, v.z, 1, f32(1 / 55)) + rr) - f32(self:rawHeight(v) * 0))
+		-- Upstream takes away rawHeight(v) * 0, which is 0: noise3d is never below 0, so the height is a number.
+		local value = f32(Ridged.noise3d(2, v.x, v.y, v.z, 1, f32(1 / 55)) + rr)
 		local rrscl = f32(f32(rr * 44) - 2)
 
 		if value > f32(0.17) and not Mathf.within(x, y, playerSpawn.x, playerSpawn.y, f32(12 + rrscl)) then

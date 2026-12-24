@@ -842,42 +842,32 @@ local function edgesOf(sector: any, width: number, height: number): buffer
 	return known :: buffer
 end
 
--- TODO optimize; this is very slow and called too often!
-function World.getDarkness(self: World, x: number, y: number): number
-	local state = vars().state
-	local rules = state.rules
+-- What a map's limits, which are its borders if rules.limitMapArea is off, and the sector's polygon make of (x, y).
+-- `known` are the polygon's distances (edgesOf), or nil if it doesn't count.
+local function edgeDark(
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	border: boolean,
+	sector: any,
+	known: buffer?
+): number
 	local dark = 0
-
-	if rules.borderDarkness then
+	if border then
 		local edgeBlend = 2
-		local edgeDst: number
-
-		if not rules.limitMapArea then
-			edgeDst = math.min(x, math.min(y, math.min(-(x - (self.tiles.width - 1)), -(y - (self.tiles.height - 1)))))
-		else
-			edgeDst = math.min(
-				x - rules.limitX,
-				math.min(
-					y - rules.limitY,
-					math.min(
-						-(x - (rules.limitX + rules.limitWidth - 1)),
-						-(y - (rules.limitY + rules.limitHeight - 1))
-					)
-				)
-			)
-		end
-
+		local edgeDst = math.min(x - left, y - bottom, right - x, top - y)
 		if edgeDst <= edgeBlend then
 			dark = math.max(f32((edgeBlend - edgeDst) * f32(4 / edgeBlend)), dark)
 		end
 	end
-
-	if state:hasSector() and state:getSector().preset == nil then
-		local sector = state:getSector()
-		local width, height = self.tiles.width, self.tiles.height
+	if known ~= nil then
 		local circleDst: number
-		if self.tiles:inInt(x, y) then
-			local known = edgesOf(sector, width, height)
+		if x >= 0 and y >= 0 and x < width and y < height then
 			local at = (x + y * width) * 4
 			circleDst = buffer.readi32(known, at)
 			if circleDst == UNKNOWN then
@@ -891,6 +881,47 @@ function World.getDarkness(self: World, x: number, y: number): number
 			dark = math.max(circleDst, dark)
 		end
 	end
+	return dark
+end
+
+local function limits(self: World, rules: any): (number, number, number, number)
+	if rules.limitMapArea then
+		return rules.limitX, rules.limitY, rules.limitX + rules.limitWidth - 1, rules.limitY + rules.limitHeight - 1
+	end
+	return 0, 0, self.tiles.width - 1, self.tiles.height - 1
+end
+
+-- The sector, if its polygon makes tiles dark, and how far each tile is outside of it.
+local function polygon(self: World, state: any): (any, buffer?)
+	if not state:hasSector() then
+		return nil, nil
+	end
+	local sector = state:getSector()
+	if sector.preset ~= nil then
+		return nil, nil
+	end
+	return sector, edgesOf(sector, self.tiles.width, self.tiles.height)
+end
+
+-- getDarkness as a function of (x, y), but for what the tile there has itself: for a pass over many tiles, in which the
+-- rules, the sector and the world's size stay as they are.
+function World.edgeDarkness(self: World): (x: number, y: number) -> number
+	local state = vars().state
+	local width, height, border = self.tiles.width, self.tiles.height, state.rules.borderDarkness
+	local left, bottom, right, top = limits(self, state.rules)
+	local sector, known = polygon(self, state)
+	return function(x: number, y: number): number
+		return edgeDark(x, y, width, height, left, bottom, right, top, border, sector, known)
+	end
+end
+
+-- TODO optimize; this is very slow and called too often!
+function World.getDarkness(self: World, x: number, y: number): number
+	local state = vars().state
+	local left, bottom, right, top = limits(self, state.rules)
+	local sector, known = polygon(self, state)
+	local width, height, border = self.tiles.width, self.tiles.height, state.rules.borderDarkness
+	local dark = edgeDark(x, y, width, height, left, bottom, right, top, border, sector, known)
 
 	local tile = self:tile(x, y)
 	if tile ~= nil and tile:isDarkened() then
