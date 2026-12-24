@@ -309,18 +309,12 @@ function WorldPack.id(names: buffer): string
 	return `{buffer.len(names)}:{Zlib.adler32(names)}`
 end
 
--- The packet for what NetworkIO.writeWorld wrote. Its marks are where the names begin, where the map does (writeMap) and where that
--- ends. sizeOf gives a block's size by its id, and `has` is the id of the names that the client has. `kept` is a table of the
--- caller's, empty at first, for what this call and the next have alike: the packet is the same without it. nil if the map isn't
--- quite as writeMap writes it: then it has to go as it is.
-function WorldPack.pack(
-	raw: buffer,
-	marks: { number },
-	sizeOf: (block: number) -> number,
-	has: string?,
-	kept: Kept?
-): buffer?
-	local namesAt, from, to = marks[1], marks[2], marks[3]
+-- What a packet has of a stream from where the map begins, coded: the three grids, and the rest until the stream's end, which is
+-- deflated with what comes before the map.
+type Map = { rest: buffer, parts: { buffer } }
+
+-- nil if the map isn't quite as writeMap writes it.
+local function mapOf(raw: buffer, from: number, to: number, sizeOf: (block: number) -> number, kept: Kept?): Map?
 	local width, height = u16(raw, from), u16(raw, from + 2)
 	local count = width * height
 	local at = from + 4
@@ -441,15 +435,7 @@ function WorldPack.pack(
 		return nil
 	end
 
-	local names = 0
-	if has ~= nil then
-		local own = buffer.create(from - namesAt)
-		buffer.copy(own, 0, raw, namesAt, from - namesAt)
-		names = if WorldPack.id(own) == has then from - namesAt else 0
-	end
 	local out: Out = { data = buffer.create(START), size = 0 }
-	putVarint(out, from - names)
-	putBytes(out, raw, 0, from - names)
 	putVarint(out, buffer.len(raw) - to)
 	local head = room(out, 4)
 	putU16(out.data, head, width)
@@ -517,6 +503,48 @@ function WorldPack.pack(
 		encode(kept, 2, { cells = overlays, width = width, kinds = #overlayKinds.list }),
 		encode(kept, 3, { cells = blocks, width = width, kinds = #blockKinds.list, squares = squares }),
 	}
+	return { rest = exactly(out.data, out.size), parts = parts }
+end
+
+-- The map of streams that have one and the same: empty at first, for as long as the caller has such streams.
+export type Shared = { map: Map? }
+
+-- The packet for what NetworkIO.writeWorld wrote. Its marks are where the names begin, where the map does (writeMap) and where that
+-- ends. sizeOf gives a block's size by its id, and `has` is the id of the names that the client has. `kept` is a table of the
+-- caller's, empty at first, for what this call and the next have alike: the packet is the same without it. `common` is for streams
+-- that are the same from the map on, to the byte, as those of a round's world are for all who are sent it. nil if the map isn't
+-- quite as writeMap writes it: then it has to go as it is.
+function WorldPack.pack(
+	raw: buffer,
+	marks: { number },
+	sizeOf: (block: number) -> number,
+	has: string?,
+	kept: Kept?,
+	common: Shared?
+): buffer?
+	local namesAt, from, to = marks[1], marks[2], marks[3]
+	local map = if common ~= nil then common.map else nil
+	if map == nil then
+		map = mapOf(raw, from, to, sizeOf, kept)
+		if map == nil then
+			return nil
+		elseif common ~= nil then
+			common.map = map
+		end
+	end
+	assert(map ~= nil, "a map")
+
+	local names = 0
+	if has ~= nil then
+		local own = buffer.create(from - namesAt)
+		buffer.copy(own, 0, raw, namesAt, from - namesAt)
+		names = if WorldPack.id(own) == has then from - namesAt else 0
+	end
+	local out: Out = { data = buffer.create(START), size = 0 }
+	putVarint(out, from - names)
+	putBytes(out, raw, 0, from - names)
+	putBytes(out, map.rest, 0, buffer.len(map.rest))
+	local parts = table.clone(map.parts)
 	local packet: Out = { data = buffer.create(START), size = 0 }
 	putByte(packet, WorldPack.PACKET)
 	putVarint(packet, buffer.len(raw))

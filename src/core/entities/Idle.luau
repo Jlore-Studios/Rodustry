@@ -32,6 +32,7 @@
 --
 -- `Idle.check` is for the tests: with it, nothing is passed over. Each update that would have been is done, and check is
 -- told what it was before and after, and what catchUp makes of it.
+local Marks = require("./Marks")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
@@ -86,6 +87,8 @@ export type Idle = {
 	-- The power graph that keeps what it needs while it rests or stands still, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
+	-- The units that turrets follow (Marks.luau).
+	marked: { any },
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
@@ -126,6 +129,7 @@ function Idle.new(): Idle
 		known = nil,
 		graphs = {},
 		consumers = {},
+		marked = {},
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
@@ -304,7 +308,7 @@ function Idle.wake(build: any)
 end
 
 local wake = Idle.wake
-Zones.wake = wake
+Zones.wake, Marks.wake = wake, wake
 
 -- Lists that nobody uses now.
 local spare: { { any } } = {}
@@ -1047,6 +1051,11 @@ function Idle.turn(build: any): boolean
 	return at ~= nil and group.indexField == at - 1 and group.array.items[at] == build
 end
 
+-- The group's own, for the one whose turn it is.
+function Idle.current(): Idle
+	return builds().idle
+end
+
 -- Has the one whose turn it is rest for so many ticks, or with math.huge until something wakes it, at whatever time scale. It has a
 -- catchUp, and has checked that it can.
 function Idle.rest(build: any, ticks: number)
@@ -1093,8 +1102,10 @@ function Idle.begin(idle: Idle)
 	if Time.delta > idle.longest then
 		lengthens(idle)
 	end
+	Marks.look(idle.marked, Time.delta)
 	tidy(idle)
 	idle.pass += 1
+	Marks.note(idle.marked, idle.pass, Time.delta)
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
 	idle.deltas[slot], idle.times[slot] = Time.delta, Time.time
