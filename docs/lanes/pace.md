@@ -192,7 +192,7 @@ Frames a second on a screen with 60 pictures a second and 8 ms of Roblox's own, 
 | drawing it costs half | 60 | 45 | 32 | 26 |
 | a picture in every third frame of the game's, not every second | 60 | 40 | 32 | 24 |
 
-- **So spreading it gains nothing. Only less work does.** The third one is less work too, but such a client has 9 pictures a second already, and would have 6.
+- **So spreading it gains no frames. Only less work does.** (Without a screen's rate it made the longest frames at speed 0.7 shorter, 13 ms for 17.) The third one is less work too, but such a client has 9 pictures a second already, and would have 6.
 - Tried and left out: a picture in every frame of the game's, with fewer of those (26 frames a second for 47, on a slow client with a limit of 80 ms); a last slice that has an end as well; half slices below
   three. A limit above 4 ticks, 67 ms, has the game's clock fall behind for good.
 - **What stays:** `Pace.LIMIT` is 65 ms, where it was 60, and the average is of 5 frames, where it was of 4. A slow client gave up slices that its clock had time for.
@@ -206,7 +206,7 @@ Frames a second on a screen with 60 pictures a second and 8 ms of Roblox's own, 
 | `SPEED=0.7 ROBLOX=5 VSYNC=0` | 57, 59, 59 | 59, 59, 60 | 23, 19, 20 | 18, 19, 15 |
 | `SPEED=0.45 ROBLOX=5 VSYNC=0` | 38, 43, 44 | 38, 38, 51 | 46, 35, 34 | 44, 44, 26 |
 
-The last two rows show no gain in frames a second that can be told from chance. A slow client has some 17 of the game's frames a second for 19, and shows others some 10 ms later.
+The last two rows show no gain in frames a second that can be told from chance. A slow client has some 17 of the game's frames a second for 19, and shows others 5 to 23 ms later on average.
 
 ## Other lanes' files
 
