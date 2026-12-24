@@ -114,6 +114,7 @@ function place.new(): Place
 		player.Parent = server.services.Players
 		host.attributed(player)
 		local world = host.new()
+		world.services.Players = { LocalPlayer = player }
 		local ends: { [string]: any } = {}
 		local remotes: any = { About = self.remotes.About }
 		for _, remote in { "Intents", "Events", "Packets", "Snapshots" } do

@@ -62,6 +62,21 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
 - `Arriving.done` is called after the client's first frame, which draws the loading screen, and by `Waiting` as it shows its text. If the client
   never gets that far, the script takes the screen away itself after 90 seconds. A kick's window is Roblox's, over all of it.
 
+## 5. Events for goals and badges
+
+- `src/api/Built.luau` listens to upstream's `BlockBuildEndEvent`, `UnitCreateEvent` and `UnitChangeEvent`, and changes nothing in the game. Blocks are counted for
+  60 ticks and told by kind. A block costs a table's increment, and a world where nobody builds one comparison an update.
+- Whose a factory is goes by upstream's `lastAccessed`, a colored name, compared with those of the team's players. A save doesn't have it.
+- `everCaptured` is `SectorInfo.wasCaptured`, or captured now: a sector without enemies is captured without that.
+
+## 6. Nobody plays under an advertisement
+
+- `roblox/server/Presence.luau` runs what it is given once `Player.Presence` isn't `Loading`, and at once where the engine has no such property.
+  `Game.enter` waits for that before it asks `isAdmin`, `isOwner` and `mayEnter`, so to every part of the server such a player isn't there yet.
+- The attribute `RodustryHeld` is true on the `Player` meanwhile, and while the place's functions think. The client gives up on a world that
+  doesn't come in 30 seconds (upstream's `dataTimeout`), and doesn't count while it is set.
+- There is no limit of the server's own: Roblox says `Connected` after a few minutes of a device that never reports.
+
 ## Left
 
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of
