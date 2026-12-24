@@ -7,6 +7,9 @@ and forgets, clients whose world is no longer the server's, memory and ticks tha
 
 ```sh
 lune run tools/soak mode=hexPvp players=3 minutes=20 length=4 as=server seed=5
+lune run tools/soak mode=sandbox players=1 minutes=2 every=1 length=4 plots=40 zoo=1 watch=1    # a minute: many kinds, each rest checked
+lune run tools/soak mode=campaign players=1 minutes=4 every=1 restart=1 plots=40 length=4       # one server after another
+MENU=1 sh tools/soak/hands.sh 21 3                    # the whole client with random hands, for three minutes of the clock
 ```
 
 `tools/soak/init.luau` lists the arguments. The same arguments play the same game, so a fault comes back by its line.
@@ -20,9 +23,15 @@ lune run tools/soak mode=hexPvp players=3 minutes=20 length=4 as=server seed=5
 - `Soak.luau` has everyone pause for 14 seconds every so often, and then holds each client's world to the server's
   (`look.luau`). What was still changing on the server is left out. Then every update that a resting building is spared, on
   each side, is done and held to what is made up for it (`tools/bases/check.luau`).
+- `place.luau` is what a place's owner has their server do: the next round, on from a save, let somebody out, a kick, another look. With
+  `restart` the server closes and the next one goes on with what the data stores hold. What was saved is held to what comes of it.
+- `plots` has the server put down buildings of every kind with sources among them, `zoo` brings units of every kind, and `watch` holds each
+  update that a resting building is spared to `catchUp` all the time, on the server and the clients. `uneven` gives the clients frames of any length.
+- `hands.sh` plays the whole client of the demo place (`tools/play`, which says what it needs): it clicks, drags, types and presses keys at
+  random in every dialog and menu. Odd seeds stay in games of their own and the editor, even ones join the server.
 - `tests/roblox/Soak.spec.luau` is two minutes of it, in the tests.
 
-What isn't in it: the screen, the dialogs and the sounds, and how Roblox itself carries packets and stops threads.
+What isn't in it: how the screen looks, the sounds, and how Roblox itself carries packets and stops threads.
 
 ## Faults found
 
@@ -74,6 +83,18 @@ Ours does here what Java's game does, so leave it:
 - The derelict team's rules are in one side's `rules.teams` and not in the other's: they are made as somebody asks for them.
 - `planetaryTerminal` has 9,300 buildings, and a tick takes 10 ms without native code.
 - After a loss a campaign's server waits for its owner, who can begin again only where a campaign begins if that was their last.
+
+- **A sector that is lost as the server closes** begins anew on the next one, or where the campaign begins.
+- **Going on from a save, and on the next server** (`lane/soak-03-restarts`): tiles, buildings with their config, items and health, units with how much they
+  carry as payload, rules and the wave, in sandbox, survival, Hex PvP, Tower Defense and campaigns on both planets, with buildings of every kind. All the same.
+- **Buildings that rest**: 5.9 million updates that were spared, of 86 kinds, on servers and clients, as players built, set and took apart what is around
+  them, with 1, 2 and 4 ticks in an update and frames of uneven length. Each would have done what is made up for it.
+- "Error reading entity snapshot" as a player leaves: the snapshot came in the frame in which they did, and is read in the menu. `ArcNetProvider` posts packets in
+  the same way, and so has the same window. It is one line in the console.
+- `unitBuildSpeedMultiplier` of a team differs in Erekir's sectors: a world processor sets it on each side by its own clock.
+- A boulder can be gone on one side only: tanks and legged units crush them on each side by themselves.
+- "Failed to fetch community servers" in the console once somebody presses that setting: there are none to be had. Java says so without a network.
+- **The whole client's memory** after three minutes of random hands: 420 MB, and no more after the fifth visit to the editor than after the third.
 
 ## Decisions
 
