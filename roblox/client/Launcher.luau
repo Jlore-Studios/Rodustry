@@ -30,6 +30,7 @@ local Screen = require("./Screen")
 local Stage = require("./Stage")
 local Textures = require("./Textures")
 
+local Api = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local arc, coreCore = core:WaitForChild("arc"), core:WaitForChild("core")
 local game_, graphics = core:WaitForChild("game"), core:WaitForChild("graphics")
@@ -300,6 +301,8 @@ function Launcher.setup(self: Launcher)
 	end, function()
 		Vars.content:load()
 		Vars.mods:loadModPatches()
+		-- As the server does: from here on no class gets another method.
+		Api.settleClasses()
 	end)
 	-- Maps.new looks for this loader, which upstream has queued by then: upstream's Vars.init runs as the assets load.
 	assets:getLoader(ContentLoader).loaded = function()
