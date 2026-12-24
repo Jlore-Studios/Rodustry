@@ -92,7 +92,7 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
    `NetServer.sync`'s mean, three pairs: fight 1.08, 1.12, 1.12 ms before and 0.89, 1.14, 0.92 after; Hex PvP 0.46, 0.46, 0.45 and 0.40, 0.46, 0.40.
    Mutation check: 16 faults, 5 of which the specs missed at first. One made no difference and its line is gone. All are caught now.
 
-4. `lane/network-04-digits`: the digits, as above. Before and after, from the third slice's code:
+4. `lane/network-05-digits` (begun as `-04-`): the digits, as above. Before and after, from the third slice's code:
 
    | | base | sector 27, `--settle 24` | fight | Hex PvP, 8 |
    |---|---|---|---|---|
@@ -104,6 +104,9 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
    Mutation check: 8 faults, 3 of which the spec missed at first. All are caught now.
    **Tried and dropped:** an entity whose changed bytes are at the places of the last one of its class sends only the bytes. That takes another 6 % off the entity
    snapshots in the fight and 12 % in Hex PvP, for some ninety lines more and a slower server.
+
+   Beside `api/Clients.spec`, `NetClient.spec`'s first script failed, on main too: a client's `Time.runTask` waited in the shared `Timer` for the next spec.
+   `tests/globals.luau` clears it before each spec now.
 
 ## Next
 
