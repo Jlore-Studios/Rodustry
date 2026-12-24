@@ -1092,7 +1092,7 @@ With none of these, `watches = {}`, they follow whoever plays.
   `"pvp"` world, a mode's teams, places and end. `players()` hasn't got them. A world that is watched has the same `hash()` as one
   that isn't. They are no admin and no campaign's owner.
 - **What they ask is refused**, whatever it is, with `"one who watches has no part in the game"`. Taken are `connectConfirm`,
-  `packetsReceived`, of a `clientSnapshot` where they look (`viewX` to `viewHeight`), `requestBlockSnapshot`, and:
+  `packetsReceived`, of a `clientSnapshot` where they look (`viewX` to `viewHeight`), `requestBlockSnapshot`, `showBuildings`, and:
   `{ type = "watch" }` with one of `step` (1 or -1: the next player or the one before, with everything before the first for who
   may see it), `player` (by the id their entity has in the game) and `everything = true`.
 - **They are sent what the team of the player they follow is sent, and no more**: its fog, its plans, its chat and its pings. In a
@@ -1165,6 +1165,7 @@ of a turret or another block that a player can control: a tile of the block), an
 | `packetsReceived` | `ranges`: what a client with `deltas` got, as `packetReader():received()` makes it. Taken while they load, too. |
 | `watch` | One of `step`, `player` and `everything`: only from who watches ([Watching](#watching)) |
 | `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
+| `showBuildings` | `places`: up to 256 tiles, each as `y * 32768 + x`. Sends the client what the belts, pipes and bridges there hold, as one `blockSnapshot`. Only for who has a client, which asks as they come to its view. |
 | `menuChoose` | `menuId`, `option` |
 | `menuBuilderChoose` | `menuId`, `results`: what they chose in a menu that the server built (`MenuBuilder`). `results` is `{ token?, result?, values? }`: the menu's `token` as two halves, `{ hi, lo }`, the button's `result` (left out: they closed it), and `values`, a list of `{ id, value }` with a text, a number, true or false |
 | `adminRequest` | `other` (a player, by the id their entity has in the game), `action` (`"kick"`, `"ban"`, `"trace"`, `"wave"` or `"switchTeam"`), `params` (the team, for `"switchTeam"`). Only from a player who joined with `admin = true`. Kicks and bans last as long as the world. |

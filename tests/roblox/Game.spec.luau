@@ -461,6 +461,39 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a machine that asks for all belts again and again is shown so many, and one that asks as a client does all"] = function()
+		setup(function(it)
+			local blocks: { any } = { { block = "core-shard", x = 10, y = 10 } }
+			local places: { number } = {}
+			for i = 0, 63 do
+				local x, y = 14 + i % 8, 10 + i // 8
+				table.insert(blocks, { block = "router", x = x, y = y })
+				table.insert(places, y * 32768 + x)
+			end
+			it.options.map.blocks = blocks
+			it.game:begin()
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.tick(1)
+			it.heard(ana)
+			it.heard(bo)
+			local Game = it.Game
+			local asks = { type = "showBuildings", places = places }
+			for _ = 1, 100 do
+				ana.link:send(asks)
+			end
+			it.tick(1)
+			-- The world sends none by itself: it has no turret.
+			assert.equal(count(it.heard(ana), "blockSnapshot"), Game.SHOWS // 64)
+			-- Another player's are their own, and five rounds a second are no more than there may be.
+			for _ = 1, 25 do
+				it.place.now += 0.2
+				bo.link:send(asks)
+				it.tick(1)
+				assert.equal(count(it.heard(bo), "blockSnapshot"), 1)
+			end
+		end)
+	end,
+
 	["two players who are shown by one name are told apart"] = function()
 		setup(function(it)
 			local first, second = it.enter("ana_1", "Ana"), it.enter("ana_2", "Ana")
