@@ -156,9 +156,19 @@ local objects: { [any]: boolean }? = if process.env.CENSUS ~= nil
 	then setmetatable({}, { __mode = "k" }) :: any
 	else nil
 
+-- What a BindableEvent has. Nobody fires one here.
+local NEVER = {
+	Connect = function(): any
+		return { Disconnect = function() end }
+	end,
+}
+
 local function make(class: string, like: any?): any
 	tell(`new {class}`, 1)
 	local object = setmetatable({ [PROPERTIES] = defaults(class) }, Object)
+	if class == "BindableEvent" then
+		object[PROPERTIES].Event = NEVER
+	end
 	if objects ~= nil then
 		objects[object] = true
 	end
