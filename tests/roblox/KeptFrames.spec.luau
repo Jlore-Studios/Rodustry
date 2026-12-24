@@ -485,21 +485,27 @@ local tests = {
 		moves, tightMoves = 0, 0
 		walk(1000, 0, 12)
 		assert.truthy(moves < tightMoves / 4, `{moves} moves for {tightMoves}`)
-		-- A peak that goes: all is down again before long, and stays.
-		counts = { 1, 1, 1, 10, 1, 1, 160, 20 }
-		step()
-		counts = { 1, 1, 1, 6, 1, 1, 35, 28 }
-		local top, tight
-		for _ = 1, 240 do
-			top, tight = step()
-		end
-		assert.equal(tight, 81)
-		assert.truthy(top <= tight + 40, tostring(top))
-		moves = 0
-		for _ = 1, 600 do
+		-- A peak that goes: what it had pushed up is down before long, but for the sprites, up to 8 under each cover.
+		local calm = { 1, 1, 1, 6, 1, 1, 35, 28 }
+		local function peak(least: number)
+			counts = { 1, 1, 1, 10, 1, 1, 160, 20 }
 			step()
+			counts = table.clone(calm)
+			local last = math.huge
+			for frame = 1, 1500 do
+				moves = 0
+				local top, tight = step()
+				assert.equal(tight, 81)
+				assert.truthy(top <= last, "it only comes down")
+				last = top
+				assert.truthy(frame < 250 or top <= tight + least, tostring(top))
+				assert.truthy(frame < 1200 or moves == 0, "and stands in the end")
+			end
 		end
-		assert.equal(moves, 0)
+		peak(8 * #counts)
+		steady = Levels.new(8, 4, true)
+		topBefore = 0
+		peak(24)
 	end,
 
 	["levels: a steady sprite keeps its place while it isn't much too high, and none in a picture above the ceiling"] = function()

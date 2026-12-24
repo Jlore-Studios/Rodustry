@@ -44,7 +44,7 @@ local ROOM, MOST_ROOM = 8, 32
 local LEAST_ROOM, SHARE = 2, 1 / 4
 -- The room of all of them together in a frame, for one that goes up and for one that stays, and up to which level there may be more than that.
 local NEW_ROOM, ALL_ROOM, CEILING = 24, 64, 160
--- In every so many frames, one comes down that was more than so many too high in all of them.
+-- In every so many frames, one comes down that was more than so many too high in all of them, or at all if there is more room than a new one has.
 local LONG, SPARE = 120, 8
 -- How many levels too high a steady sprite may stay.
 local LOOSE = 8
@@ -202,7 +202,8 @@ function Levels.over(self: Levels, tall: number?, key: any?, after: boolean?): n
 			held.most[n] = most
 			if turn - held.since[n] >= LONG then
 				local room = math.max(LEAST_ROOM, (most - self.base) * SHARE // 1)
-				if level > most + room + SPARE then
+				local spare = if self.room + level - most > NEW_ROOM then 0 else SPARE
+				if level > most + room + spare then
 					level = math.min(most + room, needed + free)
 				end
 				held.most[n], held.since[n] = needed, turn
