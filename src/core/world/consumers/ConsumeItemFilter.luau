@@ -72,11 +72,13 @@ function ConsumeItemFilter.efficiency(self: ConsumeItemFilter, build: any): numb
 end
 
 function ConsumeItemFilter.getConsumed(self: ConsumeItemFilter, build: any): any?
-	local items = Vars.content:items()
-	for i = 0, items.size - 1 do
-		local item = Vars.content:item(i)
-		if build.items:has(item) and self.filter(item) then
-			return item
+	-- The amounts straight from the module: most are 0, and none of those needs a call.
+	for i, amount in build.items.items do
+		if amount > 0 then
+			local item = Vars.content:item(i - 1)
+			if self.filter(item) then
+				return item
+			end
 		end
 	end
 	return nil

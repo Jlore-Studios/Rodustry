@@ -5,6 +5,8 @@
 
 local Api = require("../../src/api")
 local Core: any = require("../../src/core/arc/Core")
+local Team: any = require("../../src/core/game/Team")
+local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local keep = require("../keep")
@@ -326,6 +328,85 @@ return keep({ Core, Vars }, {
 		assert.equal({ events[2].type, events[2].passed }, { "breakVoteOver", true } :: { any })
 		builds(world, "b", { x = 15, y = 9, breaking = true }, 200)
 		assert.equal(Vars.world:build(15, 9), nil)
+	end),
+
+	["what a player has in line doesn't take down what another built there first"] = closing(function()
+		local world = towers()
+		for _, id in { "a", "b" } do
+			world:join({ id = id, name = id })
+		end
+		world:step(5)
+		-- Three presses first, and then turrets, while nothing is there: Bo says nothing more after that.
+		local plans: { any } = {}
+		for i = 1, 3 do
+			plans[i] = { x = 20 + 3 * i, y = 12, block = "graphite-press" }
+		end
+		-- One where Ana will build, one that only has a corner there, and one right beside it.
+		table.insert(plans, { x = 15, y = 9, block = "hail" })
+		table.insert(plans, { x = 14, y = 8, block = "salvo" })
+		table.insert(plans, { x = 16, y = 9, block = "hail" })
+		assert.equal({ world:apply("b", { type = "clientSnapshot", plans = plans, building = true }) }, { true })
+		-- What a salvo costs, that it isn't for want of it that none is built.
+		for _, item in Vars.content:items() do
+			Team.sharded:core().items:set(item, 1000)
+		end
+		builds(world, "a", { x = 15, y = 9, block = "duo" }, 100)
+		assert.equal(Vars.world:build(15, 9).block.name, "duo")
+		assert.truthy(Vars.world:build(16, 9) == nil)
+		world:step(900)
+		assert.equal({
+			Vars.world:build(15, 9).block.name,
+			Vars.world:build(16, 9).block.name,
+			Vars.world:build(23, 12).block.name,
+		}, { "duo", "hail", "graphite-press" })
+	end),
+
+	["no unit picks up what another built"] = closing(function()
+		local world = towers()
+		for _, id in { "a", "b" } do
+			world:join({ id = id, name = id })
+		end
+		world:step(5)
+		builds(world, "a", { x = 15, y = 9, block = "duo" }, 100)
+		local mega = UnitTypes.mega:spawn(Team.sharded, 15 * 8, 9 * 8 + 40)
+		world:step(2)
+		assert.equal(
+			{ world:apply("b", { type = "setUnitCommand", unitIds = { mega.id }, command = "loadBlocks" }) },
+			{ false, "Player cannot command units." } :: { any }
+		)
+		-- Any other command is theirs to give, and a place of its own.
+		assert.equal(
+			{ world:apply("b", { type = "setUnitCommand", unitIds = { mega.id }, command = "move" }) },
+			{ true }
+		)
+		world:apply("b", { type = "commandUnits", unitIds = { mega.id }, posTarget = { x = 15 * 8, y = 9 * 8 } })
+		world:step(200)
+		assert.equal(Vars.world:build(15, 9).block.name, "duo")
+		-- Nor what a factory tells its units, or a processor.
+		Vars.world:tile(25, 12):setBlock(Vars.content:block("air-factory"), Team.sharded, 0)
+		assert.equal({
+			world:apply("b", { type = "tileConfig", build = { x = 25, y = 12 }, value = { command = "loadBlocks" } }),
+		}, { false, "Player cannot configure a tile." } :: { any })
+		assert.equal(Vars.state.rules.logicUnitControl, false)
+	end),
+
+	["a reactor that explodes takes nobody's blocks along"] = closing(function()
+		local world = towers()
+		world:step(5)
+		local function put(name: string, x: number, y: number): any
+			Vars.world:tile(x, y):setNet(Vars.content:block(name), Team.sharded, 0)
+			return Vars.world:build(x, y)
+		end
+		local duo, reactor = put("duo", 20, 9), put("thorium-reactor", 18, 9)
+		reactor.items:set(Vars.content:item("thorium"), 30)
+		local ticks = 0
+		while reactor:isValid() and ticks < 600 do
+			world:step(1)
+			ticks += 1
+		end
+		assert.equal(reactor:isValid(), false)
+		world:step(60)
+		assert.equal({ duo:isValid(), duo.health == duo.maxHealth }, { true, true })
 	end),
 
 	["a world without votes says so"] = closing(function()

@@ -1,0 +1,216 @@
+{"scenario": "unit-cargo-short", "samples": [
+{"tick": 0, "rand": "a8b5317ada1be69e,fe2d8acc784de43d", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 320.0, "y": 32.0, "rotation": 0.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,5", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"silicon": 15}, "liquids": {"nitrogen": 30.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "37,5", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "35,7", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 0.0, "items": {"lead": 78}, "stale": false, "staleTimer": 0.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"copper": 114, "silicon": 30}, "liquids": {"nitrogen": 30.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 0.0, "items": {}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"silicon": 10, "tungsten": 76}, "liquids": {"nitrogen": 30.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}},
+{"tick": 100, "rand": "43d21fc06ab68597,8da7f5dbf9c66db8", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 360.50583, "y": 20.91199, "rotation": 336.7599, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.34506854, "vel.y": -0.11372011, "isShooting": true, "controller().target": "unit-cargo-loader@35,5", "speedMultiplier": 1.0}], "statuses": [
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 325.1212, "y": 33.601147, "rotation": 171.23439, "time": 15.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 326.04276, "y": 33.762623, "rotation": 172.96742, "time": 15.0, "damage": 14.0}], "builds": [
+  {"at": "35,5", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 589.8, "efficiency": 0.0, "items": {"silicon": 15}, "liquids": {"nitrogen": 100.0}, "power": 0.0, "buildProgress": 0.08958333, "warmup": 0.0},
+  {"at": "35,7", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 1.0, "items": {"lead": 78}, "stale": false, "staleTimer": 0.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"copper": 114, "silicon": 30}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.20833322, "warmup": 1.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"silicon": 10, "tungsten": 76}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.20833322, "warmup": 1.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["power-source 37,5 0"]}},
+{"tick": 200, "rand": "9ff2e2a7b77f6436,aa76a03df6e0af79", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 375.97223, "y": 13.835114, "rotation": 231.75989, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.06877277, "vel.y": -0.022664625, "isShooting": true, "controller().target": "unit-cargo-loader@35,5", "speedMultiplier": 1.0}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,5", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 393.3, "efficiency": 0.0, "items": {"silicon": 15}, "liquids": {"nitrogen": 100.0}, "power": 0.0, "buildProgress": 0.08958333, "warmup": 0.0},
+  {"at": "35,7", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 1.0, "items": {"lead": 78}, "stale": false, "staleTimer": 0.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"copper": 114, "silicon": 30}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.41666636, "warmup": 1.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"silicon": 10, "tungsten": 76}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.41666636, "warmup": 1.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["power-source 37,5 0"]}},
+{"tick": 300, "rand": "13a7f727d38751b6,8412085cf77ec332", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 381.64062, "y": 12.242922, "rotation": 164.72542, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.013706529, "vel.y": -0.004517098, "isShooting": true, "controller().target": "unit-cargo-loader@35,5", "speedMultiplier": 1.0}], "statuses": [
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 350.70914, "y": 26.380913, "rotation": 169.35016, "time": 12.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 350.18094, "y": 26.429762, "rotation": 169.30621, "time": 12.0, "damage": 14.0}], "builds": [
+  {"at": "35,5", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 262.3, "efficiency": 0.0, "items": {"silicon": 15}, "liquids": {"nitrogen": 100.0}, "power": 0.0, "buildProgress": 0.08958333, "warmup": 0.0},
+  {"at": "35,7", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 1.0, "items": {"lead": 78}, "stale": false, "staleTimer": 0.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"copper": 114, "silicon": 30}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.62500125, "warmup": 1.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"silicon": 10, "tungsten": 76}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.62500125, "warmup": 1.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["power-source 37,5 0"]}},
+{"tick": 400, "rand": "e22873b1f306118c,64f4dd4325fa3b46", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 381.21768, "y": 14.00145, "rotation": 165.59447, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.0027317354, "vel.y": -9.0026564E-4, "isShooting": true, "controller().target": "unit-cargo-loader@35,5", "speedMultiplier": 1.0}], "statuses": [
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 295.31015, "y": 36.803925, "rotation": 167.92801, "time": 31.0, "damage": 14.0}], "builds": [
+  {"at": "35,5", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 98.54999, "efficiency": 0.0, "items": {"silicon": 15}, "liquids": {"nitrogen": 100.0}, "power": 0.0, "buildProgress": 0.08958333, "warmup": 0.0},
+  {"at": "35,7", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 1.0, "items": {"lead": 78}, "stale": false, "staleTimer": 0.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"copper": 114, "silicon": 30}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.83333737, "warmup": 1.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"silicon": 10, "tungsten": 76}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.83333737, "warmup": 1.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["power-source 37,5 0"]}},
+{"tick": 500, "rand": "1e2ea0a2142dbeae,4602b0ab323fbfc6", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 380.5771, "y": 11.81994, "rotation": 164.27902, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 5.444394E-4, "vel.y": -1.7942446E-4, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 96.781136, "y": 127.41884, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"silicon": 30}, "controller().unloadTarget": "unit-cargo-unload-point@20,15", "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 30, "vel.x": 0.3495482, "vel.y": -0.017778473},
+  {"type": "manifold", "team": "sharded", "x": 130.9588, "y": 282.73093, "rotation": -9.0, "health": 200.0, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"tungsten": 76}, "controller().unloadTarget": "unit-cargo-unload-point@28,32", "controller().itemTarget": "tungsten", "item().name": "tungsten", "stack.amount": 76, "vel.x": 2.9761467, "vel.y": -0.6989532}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "35,7", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 1.0, "items": {"lead": 78}, "stale": false, "staleTimer": 0.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.666667},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"silicon": 10}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.666667},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["unit-cargo-loader 35,5 3", "power-source 37,5 0"]}},
+{"tick": 600, "rand": "4f072c03f4df60e1,ffc3ce7875fa38f0", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 382.72925, "y": 12.619337, "rotation": 157.49243, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 1.08507746E-4, "vel.y": -3.5759622E-5, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 169.31158, "y": 124.75247, "rotation": 0.12067312, "health": 200.0, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"silicon": 8}, "controller().unloadTarget": "unit-cargo-unload-point@20,15", "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 8, "vel.x": -0.0069406666, "vel.y": 6.933343E-4},
+  {"type": "manifold", "team": "sharded", "x": 134.05545, "y": 227.04662, "rotation": 286.227, "health": 200.0, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"silicon": 10}, "controller().unloadTarget": "unit-cargo-unload-point@20,15", "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 10, "vel.x": 0.9766716, "vel.y": -3.3609688}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 1.0, "items": {"lead": 78, "silicon": 22}, "stale": false, "staleTimer": 62.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {"tungsten": 76}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["liquid-source 35,7 0", "unit-cargo-loader 35,5 3", "power-source 37,5 0"]}},
+{"tick": 700, "rand": "41c578f8073a1db1,cef1d0403ae893d7", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 252.72606, "y": 78.18578, "rotation": 150.88628, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": -1.2940644, "vel.y": 0.64695174, "isShooting": true, "controller().target": "manifold", "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 170.44235, "y": 123.92179, "rotation": 177.44833, "health": 200.0, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"silicon": 8}, "controller().unloadTarget": "unit-cargo-unload-point@20,15", "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 8, "vel.x": -0.07748897, "vel.y": 9.407012E-4},
+  {"type": "manifold", "team": "sharded", "x": 158.43086, "y": 119.8907, "rotation": 37.00273, "health": 200.0, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"silicon": 10}, "controller().unloadTarget": "unit-cargo-unload-point@20,15", "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 10, "vel.x": 0.1297053, "vel.y": 0.09570562}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 228.01056, "y": 96.24694, "rotation": 154.39578, "time": 10.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 231.75407, "y": 95.30779, "rotation": 154.9135, "time": 10.0, "damage": 14.0}], "builds": [
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 285.0, "efficiency": 1.0, "items": {"lead": 78, "silicon": 22}, "stale": false, "staleTimer": 162.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {"tungsten": 76}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["liquid-source 35,7 0", "unit-cargo-loader 35,5 3", "power-source 37,5 0"]}},
+{"tick": 800, "rand": "d3d09f54ea6be256,17de924e58c27383", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 232.72495, "y": 82.08126, "rotation": 146.92563, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.3178612, "vel.y": -0.21986854, "isShooting": true, "controller().target": "manifold", "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 170.31635, "y": 126.0342, "rotation": 198.15967, "health": 85.19057, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"silicon": 8}, "controller().unloadTarget": "unit-cargo-unload-point@20,15", "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 8, "vel.x": -0.106536664, "vel.y": -0.030789422},
+  {"type": "manifold", "team": "sharded", "x": 158.02184, "y": 122.15237, "rotation": 22.148031, "health": 159.0658, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "stack": {"silicon": 10}, "controller().unloadTarget": "unit-cargo-unload-point@20,15", "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 10, "vel.x": 0.040971003, "vel.y": 0.014003187}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 174.83662, "y": 116.050545, "rotation": 160.10548, "time": 29.0, "damage": 14.0}], "builds": [
+  {"at": "20,15", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 2, "health": 162.52, "efficiency": 1.0, "items": {"lead": 78, "silicon": 22}, "stale": false, "staleTimer": 262.0},
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {"tungsten": 76}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["liquid-source 35,7 0", "unit-cargo-loader 35,5 3", "power-source 37,5 0"]}},
+{"tick": 900, "rand": "6265c33f8b051a5d,0bd10bc6c76c1a35", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 249.99133, "y": 72.900505, "rotation": 146.99113, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.06335028, "vel.y": -0.043820184, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 161.4146, "y": 125.39489, "rotation": 187.94269, "health": -15.891359, "shield": 0.0, "elevation": 0.7299999, "ai": "CargoAI", "controller().unloadTarget": null, "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 0, "vel.x": -0.58321464, "vel.y": 0.023814313},
+  {"type": "manifold", "team": "sharded", "x": 147.31345, "y": 157.8782, "rotation": 105.17382, "health": 114.585686, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "controller().unloadTarget": null, "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 0, "vel.x": -0.9166984, "vel.y": 3.3778193}], "statuses": [
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 1.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.029166667, "warmup": 0.23333333},
+  {"at": "14,16", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 9999.833}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {"tungsten": 76}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["unit-cargo-unload-point 20,15 2", "liquid-source 35,7 0", "unit-cargo-loader 35,5 3", "power-source 37,5 0"]}},
+{"tick": 1000, "rand": "f2c45122802f9c2d,556a172b110432b7", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 227.34433, "y": 80.75898, "rotation": 157.26694, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": -0.21346678, "vel.y": 0.089440025, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 110.16122, "y": 292.74496, "rotation": 109.136635, "health": 114.585686, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "controller().unloadTarget": null, "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 0, "vel.x": 0.0045591053, "vel.y": -0.020386584}], "statuses": [
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 134.38966, "y": 115.88452, "rotation": 161.89493, "time": 33.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 139.48541, "y": 114.70526, "rotation": 163.58586, "time": 33.0, "damage": 14.0}], "builds": [
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 625.68, "efficiency": 0.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 0.0, "buildProgress": 0.18749991, "warmup": 0.6000004},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {"tungsten": 76}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["power-source 14,16 0", "unit-cargo-unload-point 20,15 2", "liquid-source 35,7 0", "unit-cargo-loader 35,5 3", "power-source 37,5 0"]}},
+{"tick": 1100, "rand": "b75add8c52dce78f,5447f940d0928862", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 207.57056, "y": 86.976715, "rotation": 159.81204, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": -0.109670274, "vel.y": 0.040324572, "isShooting": true, "controller().target": "unit-cargo-loader@12,16", "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 110.780685, "y": 293.56195, "rotation": 109.136635, "health": 114.585686, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "controller().unloadTarget": null, "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 0, "vel.x": 7.2326657E-4, "vel.y": -0.001925998}], "statuses": [
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 199.79166, "y": 82.89595, "rotation": 155.53618, "time": 2.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 200.03195, "y": 82.78633, "rotation": 155.51418, "time": 2.0, "damage": 14.0}], "builds": [
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 429.18, "efficiency": 0.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 0.0, "buildProgress": 0.18749991, "warmup": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {"tungsten": 76}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["power-source 14,16 0", "unit-cargo-unload-point 20,15 2", "liquid-source 35,7 0", "unit-cargo-loader 35,5 3", "power-source 37,5 0"]}},
+{"tick": 1200, "rand": "e5ea7bae145dce54,86603073d58d13dd", "unitList": [
+  {"type": "zenith", "team": "crux", "x": 203.53854, "y": 90.77304, "rotation": 160.90547, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": -0.028912531, "vel.y": 0.010008742, "isShooting": true, "controller().target": "unit-cargo-loader@12,16", "speedMultiplier": 1.0},
+  {"type": "manifold", "team": "sharded", "x": 109.136566, "y": 291.9727, "rotation": 109.136635, "health": 114.585686, "shield": 0.0, "elevation": 1.0, "ai": "CargoAI", "controller().unloadTarget": null, "controller().itemTarget": "silicon", "item().name": "silicon", "stack.amount": 0, "vel.x": 0.0, "vel.y": 0.0}], "statuses": [
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 144.94324, "y": 107.600624, "rotation": 156.39755, "time": 21.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 143.4182, "y": 107.98039, "rotation": 158.09718, "time": 21.0, "damage": 14.0}], "builds": [
+  {"at": "12,16", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 363.68, "efficiency": 0.0, "items": {"copper": 114}, "liquids": {"nitrogen": 100.0}, "power": 0.0, "buildProgress": 0.18749991, "warmup": 0.0},
+  {"at": "12,18", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1072.88, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "28,32", "block": "unit-cargo-unload-point", "team": "sharded", "rotation": 1, "health": 285.0, "efficiency": 1.0, "items": {"tungsten": 76}, "stale": false, "staleTimer": 0.0},
+  {"at": "14,36", "block": "unit-cargo-loader", "team": "sharded", "rotation": 3, "health": 630.0, "efficiency": 0.0, "items": {}, "liquids": {"nitrogen": 100.0}, "power": 1.0, "buildProgress": 0.0, "warmup": 0.0},
+  {"at": "16,36", "block": "power-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "14,38", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"nitrogen": 10000.0}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"sharded": ["power-source 14,16 0", "unit-cargo-unload-point 20,15 2", "liquid-source 35,7 0", "unit-cargo-loader 35,5 3", "power-source 37,5 0"]}}
+]}

@@ -56,6 +56,8 @@ local SHIELD, BUILD_BEAM = 0.18, 0.43
 local SHIELD_EDGE = 2
 -- How far off its place a sprite may stay, in the screen's pixels: nobody sees an eighth of one.
 local STILL = 1 / 8
+-- How many sprites of blocks' chunks that left the screen may wait there for the camera to come back.
+local WAITING = 1024
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -214,6 +216,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		whites = self.whites :: any,
 		rest = Breaks.rest,
 		still = STILL,
+		waiting = WAITING,
 	})
 	return setmetatable(self, WorldView) :: any
 end
@@ -294,6 +297,9 @@ function WorldView.hide(self: WorldView, list: any)
 	if not self.hidden then
 		self.hidden = true
 		self.sprites:destroy()
+		self.backend:clear()
+		-- The units that drew the last frame.
+		table.clear(list.entities)
 		self.floors:forget()
 	end
 end

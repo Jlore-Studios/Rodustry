@@ -172,8 +172,13 @@ function MapEditor.updateRenderer(self: MapEditor)
 
 		local newTile =
 			EditorTile.new(tile.x, tile.y, tile:floorID(), tile:overlayID(), if build == nil then tile:blockID() else 0)
-		newTile.floorData = tile.floorData
-		newTile.extraData = tile.extraData
+		-- A tile has no room for a 0 (Tile's header).
+		if tile.floorData ~= 0 then
+			newTile.floorData = tile.floorData
+		end
+		if tile.extraData ~= 0 then
+			newTile.extraData = tile.extraData
+		end
 		tiles:seti(i, newTile)
 	end
 
