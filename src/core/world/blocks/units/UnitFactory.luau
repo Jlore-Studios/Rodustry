@@ -30,6 +30,7 @@ local EventType = require("../../../game/EventType")
 local Fonts = require("../../../ui/Fonts")
 local Icon = require("../../../gen/Icon")
 local Iconc = require("../../../gen/Iconc")
+local Idle = require("../../../entities/Idle")
 local ItemSelection = require("../ItemSelection")
 local ItemStack = require("../../../type/ItemStack")
 local LAccess = require("../../../logic/LAccess")
@@ -614,6 +615,8 @@ function UnitFactoryBuild.acceptItem(self: UnitFactoryBuild, _source: any, item:
 			return stack.item == item
 		end)
 end
+-- Its plan is part of its config.
+Idle.accepting(UnitFactoryBuild, Idle.byItems)
 
 function UnitFactoryBuild.unit(self: UnitFactoryBuild): any?
 	return if self.currentPlan == -1 then nil else self.block.plans:get(self.currentPlan).unit

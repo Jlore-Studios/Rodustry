@@ -47,7 +47,7 @@ function LiquidRouterBuild.updateTile(self: any)
 end
 
 function LiquidRouterBuild.idleFor(self: any): number
-	return if self.enabled and Idle.still(self, self.liquids:current()) then Idle.steady(self) else 0
+	return if self.enabled and Idle.still(self, self.liquids:current(), 2) then Idle.steady(self) else 0
 end
 
 function LiquidRouterBuild.draw(self: any)

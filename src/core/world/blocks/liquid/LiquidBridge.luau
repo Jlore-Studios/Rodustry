@@ -54,7 +54,7 @@ end
 function LiquidBridgeBuild.catchUpTransport() end
 
 function LiquidBridgeBuild.dumpRests(self: any): boolean
-	return Idle.still(self, self.liquids:current())
+	return Idle.still(self, self.liquids:current(), 1)
 end
 
 function LiquidBridgeBuild.catchUpDump() end

@@ -209,8 +209,13 @@ function Idle.changed(build: any)
 		build:wakeLinked()
 	end
 	local items = build.items
-	if items ~= nil and items.watch then
-		Idle.stir(items)
+	if items ~= nil then
+		if items.watch then
+			Idle.stir(items)
+		end
+		if items.watchKinds then
+			Idle.stirKinds(items)
+		end
 	end
 	Idle.tell(build)
 end
@@ -265,6 +270,25 @@ function Idle.watch(module: any, build: any)
 		return
 	end
 	table.insert(list, build)
+end
+
+-- The same for a module of items when it is about to hold a kind that it didn't, or no longer: what most of a storage's
+-- changes aren't.
+function Idle.watchKinds(items: any, build: any)
+	local list = items.watchKinds
+	if not list then
+		list = table.remove(spare) or {}
+		items.watchKinds = list
+	elseif table.find(list, build) ~= nil then
+		return
+	end
+	table.insert(list, build)
+end
+
+function Idle.stirKinds(items: any)
+	local list = items.watchKinds
+	items.watchKinds = false
+	wakeList(list)
 end
 
 -- A module that somebody watches is about to change.
@@ -400,20 +424,40 @@ local function refuses(build: any, other: any, liquid: any): boolean
 	return true
 end
 
--- Whether dumpLiquid(liquid) gives nobody anything, and won't until something changes that it now watches.
-function Idle.still(build: any, liquid: any): boolean
+-- Whether so little would flow that neither side would show it.
+local function nothing(build: any, other: any, liquid: any, flow: number): boolean
+	local held, there = build.liquids:get(liquid), other.liquids:get(liquid)
+	return other.liquids:current() == liquid
+		and other.handleLiquid == comp().handleLiquid
+		and f32(there + flow) == there
+		and f32(held + math.max(-flow, -held)) == held
+end
+
+-- Whether dumpLiquid(liquid, scaling) gives nobody anything, and won't until something changes that it now watches.
+function Idle.still(build: any, liquid: any, scaling: number): boolean
 	local held = build.liquids:get(liquid)
 	if held <= f32(0.0001) then
 		return true
 	end
-	local fract = f32(held / build.block.liquidCapacity)
+	local capacity = build.block.liquidCapacity
+	local fract = f32(held / capacity)
 	for _, other in build.proximity.items do
 		if other.getLiquidDestination ~= comp().getLiquidDestination then
 			-- a junction, which asks the one behind it
 			return false
 		end
 		if other.block.hasLiquids and other.liquids ~= nil and build:canDumpLiquid(other, liquid) then
-			if f32(other.liquids:get(liquid) / other.block.liquidCapacity) >= fract then
+			local there, most = other.liquids:get(liquid), other.block.liquidCapacity
+			local ofract = f32(there / most)
+			if
+				ofract >= fract
+				or nothing(
+					build,
+					other,
+					liquid,
+					math.min(f32(most - there), f32(f32(f32(fract - ofract) * capacity) / scaling))
+				)
+			then
 				Idle.watch(other.liquids, build)
 			elseif not refuses(build, other, liquid) then
 				return false
@@ -568,8 +612,14 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 		cheats ..= "unload "
 	end
 	for _, data in active do
-		if data.team:rules().cheat then
+		local own = data.team:rules()
+		if own.cheat then
 			cheats ..= `{data.team.id} `
+		end
+		-- what units cost, by which factories take items
+		local cost = rules.unitCostMultiplier * own.unitCostMultiplier
+		if cost ~= 1 then
+			cheats ..= `{data.team.id}: {cost} `
 		end
 	end
 	local changed = cheats ~= idle.cheats

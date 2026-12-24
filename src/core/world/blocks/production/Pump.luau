@@ -235,7 +235,7 @@ function PumpBuild.idleFor(self: any): number
 	if
 		not self.enabled
 		or self.warmupField ~= 0
-		or (liquidDrop ~= nil and (self.efficiency > 0 or not Idle.still(self, liquidDrop)))
+		or (liquidDrop ~= nil and (self.efficiency > 0 or not Idle.still(self, liquidDrop, 2)))
 	then
 		return 0
 	end

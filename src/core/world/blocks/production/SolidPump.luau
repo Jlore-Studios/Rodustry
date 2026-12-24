@@ -217,7 +217,7 @@ function SolidPumpBuild.idleFor(self: any): number
 		not self.enabled
 		or self.warmupField > f32(0.01)
 		or self.efficiency > 0
-		or not Idle.still(self, self.block.result)
+		or not Idle.still(self, self.block.result, 2)
 	then
 		return 0
 	end
