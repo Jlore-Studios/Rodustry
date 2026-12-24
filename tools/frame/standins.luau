@@ -196,8 +196,8 @@ function standins.census(): { Living }
 		while type(at) == "table" do
 			local properties = at[PROPERTIES]
 			gone = gone or properties.destroyed == true
-			local frame = properties.CFrame
-			away = away or not properties.Visible or (type(frame) == "table" and frame.Y < -5000)
+			local where = properties.CFrame
+			away = away or not properties.Visible or (type(where) == "table" and where.Y < -5000)
 			top = at
 			at = properties.Parent
 		end

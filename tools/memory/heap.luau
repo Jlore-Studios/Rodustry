@@ -18,7 +18,7 @@ local function cycle(): number
 	local least = gcinfo() :: number
 	for _ = 1, MOST do
 		for _ = 1, EACH do
-			buffer.create(PIECE)
+			local _ = buffer.create(PIECE)
 		end
 		least = math.min(least, gcinfo() :: number)
 		if next(gone) == nil then
@@ -28,11 +28,16 @@ local function cycle(): number
 	error("heap: the collector doesn't get to the end")
 end
 
--- In MB. What held something by a weak table, or was let go as a cycle was on its way, needs one or two more.
+-- Has the collector free all that nobody holds. What held something by a weak table, or was let go as a cycle was on its way, needs one or two more.
+function heap.collect(): number
+	cycle()
+	cycle()
+	return cycle()
+end
+
+-- What is in use then, in MB.
 function heap.size(): number
-	cycle()
-	cycle()
-	cycle()
+	heap.collect()
 	return cycle() / 1024
 end
 
