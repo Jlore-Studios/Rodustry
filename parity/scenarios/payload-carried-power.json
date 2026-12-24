@@ -1,0 +1,31 @@
+{
+  "about": "A unit picks up a battery, a power node and a solar panel out of a net, and sets some of them down again: what it carries is in a net of its own, which has no entity, so everything made afterwards has the id it has in Java. The missiles that a zenith fires at the end weave by theirs.",
+  "map": {"width": 40, "height": 24, "floor": "stone"},
+  "rules": {"waves": false, "canGameOver": false},
+  "blocks": [
+    {"block": "core-foundation", "x": 4, "y": 4},
+    {"block": "power-node", "x": 10, "y": 12, "config": {"points": [[-3, 3], [3, 3], [2, -2]]}},
+    {"block": "battery", "x": 7, "y": 15, "power": 0.6},
+    {"block": "solar-panel", "x": 13, "y": 15},
+    {"block": "battery", "x": 12, "y": 10},
+    {"block": "mender", "x": 9, "y": 9},
+    {"block": "mender", "x": 14, "y": 12}
+  ],
+  "units": [
+    {"type": "mega", "x": 10, "y": 11, "rotation": 0}
+  ],
+  "actions": [
+    {"tick": 1, "do": "player", "team": "sharded"},
+    {"tick": 2, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"placed": 0}]},
+    {"tick": 10, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [10, 12]}]},
+    {"tick": 20, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [12, 10]}]},
+    {"tick": 60, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 96.0, 64.0]},
+    {"tick": 100, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 64.0, 96.0]},
+    {"tick": 130, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [9, 9]}]},
+    {"tick": 160, "do": "spawn", "type": "zenith", "x": 30, "y": 10, "team": "crux"}
+  ],
+  "ticks": 420,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "bulletList", "refused", "lastId", "rand"],
+  "probe": {"mega": ["payloads.size"], "power-node": ["power.graph.getID()"]}
+}

@@ -1,0 +1,150 @@
+{"scenario": "payload-carried-power", "samples": [
+{"tick": 0, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "9,9", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "12,10", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
+  {"at": "10,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 0},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0, "y": 88.0, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "payloads.size": 0}], "bulletList": [], "refused": [], "lastId": 14, "rand": "2c0c29df0b39a216,c80f009cd532dbfd"},
+{"tick": 30, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "9,9", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 2}], "bulletList": [], "refused": [], "lastId": 20, "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 60, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "9,9", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1}], "bulletList": [], "refused": [], "lastId": 21, "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 90, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "9,9", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1}], "bulletList": [], "refused": [], "lastId": 21, "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 120, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "9,9", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 0}], "bulletList": [], "refused": [], "lastId": 22, "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 150, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1}], "bulletList": [], "refused": [], "lastId": 23, "rand": "0b86d4640c4c5ec2,8de30ea50ab309e5"},
+{"tick": 180, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 240.94444, "y": 79.61617, "rotation": 30.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [], "refused": [], "lastId": 24, "rand": "6b05d8b2ad42be66,d9d56d691df959c2"},
+{"tick": 210, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 241.17601, "y": 78.22359, "rotation": 171.2366, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 159.33208, "y": 81.51192, "rotation": 175.42941, "time": 30.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 154.58214, "y": 81.9332, "rotation": 175.47336, "time": 30.0, "damage": 14.0}], "refused": [], "lastId": 26, "rand": "18f89206ab8d95cf,63490546b8acc59b"},
+{"tick": 240, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 445.93787, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 239.962, "y": 77.50316, "rotation": 171.64255, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 180.00658, "y": 77.354416, "rotation": 172.92493, "time": 20.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 185.79846, "y": 76.65093, "rotation": 174.88025, "time": 20.0, "damage": 14.0}], "refused": [], "lastId": 30, "rand": "219add49fbe1135b,6a18274e79ce7da4"},
+{"tick": 270, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 421.48663, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 238.8506, "y": 78.37364, "rotation": 172.92531, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 216.79507, "y": 85.62963, "rotation": 178.76509, "time": 9.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 216.25198, "y": 85.08124, "rotation": 179.01585, "time": 9.0, "damage": 14.0}], "refused": [], "lastId": 31, "rand": "f8872aea9f439059,c58268c011b2fd8f"},
+{"tick": 300, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 421.48663, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 239.2592, "y": 79.72491, "rotation": 173.43858, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 136.80351, "y": 86.972626, "rotation": 177.95755, "time": 39.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 134.15166, "y": 86.88105, "rotation": 179.80122, "time": 39.0, "damage": 14.0}], "refused": [], "lastId": 32, "rand": "d4205a76d7caef5a,cefd940988e750b6"},
+{"tick": 330, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 53.839996, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 417.4445, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 240.66663, "y": 79.833755, "rotation": 172.52234, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 162.5226, "y": 80.371925, "rotation": 174.66985, "time": 29.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 165.82755, "y": 80.042175, "rotation": 174.64786, "time": 29.0, "damage": 14.0}], "refused": [], "lastId": 34, "rand": "b6561d6f447f59ae,9ccae525dee8ebbb"},
+{"tick": 360, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 26.719994, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 413.94064, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 241.27806, "y": 78.56133, "rotation": 171.36354, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 195.74496, "y": 86.7639, "rotation": 178.44295, "time": 18.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 192.34477, "y": 86.92246, "rotation": 180.39252, "time": 18.0, "damage": 14.0}], "refused": [], "lastId": 36, "rand": "ff184d14b648b333,6dc26244a8ff7955"},
+{"tick": 390, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 26.719994, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 413.94064, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 240.31367, "y": 77.53036, "rotation": 171.41844, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 113.63002, "y": 87.412895, "rotation": 179.02098, "time": 48.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 103.79169, "y": 88.00408, "rotation": 179.96829, "time": 48.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 217.14726, "y": 72.92383, "rotation": 174.12003, "time": 8.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 217.90988, "y": 73.364494, "rotation": 173.55333, "time": 8.0, "damage": 14.0}], "refused": [], "lastId": 36, "rand": "cce8268785c5aeca,76ab8ae59416b1f3"},
+{"tick": 420, "builds": [
+  {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 13.639994, "efficiency": 0.0, "items": {}, "power": 0.0},
+  {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
+  {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
+  {"type": "mega", "team": "sharded", "x": 80.0498, "y": 88.00453, "rotation": 0.0, "health": 408.25854, "shield": 0.0, "elevation": 1.0, "ai": "Player", "payloads.size": 1},
+  {"type": "zenith", "team": "crux", "x": 239.00333, "y": 78.0556, "rotation": 172.63013, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI"}], "bulletList": [
+  {"type": 32, "team": "crux", "x": 133.07408, "y": 82.297516, "rotation": 172.8655, "time": 38.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 129.15952, "y": 82.67105, "rotation": 174.7859, "time": 38.0, "damage": 14.0}], "refused": [], "lastId": 38, "rand": "7d160de8f2581596,234d3a632cf191c5"}
+]}
