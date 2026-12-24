@@ -443,6 +443,18 @@ A client is told who watches: `src/net/WatchNews` reads it, from text packets of
 follows, as the id that player's entity has. Who watches is also told whom they follow and what they may do. Their own
 `Vars.player` has the team they watch and no unit.
 
+`src/view/Watching` makes a view of it, over upstream's own interface. `Watching.listen(Vars.netClient)` once for each NetClient.
+What its player asks goes through `Vars.net:send` as `{ call = Watching.CALL, intent = intent }`, for a host to pass on.
+`roblox/client` has it, and this is what a player sees:
+
+- The camera follows the unit of whom they watch, and stays at that player's core while they are dead. A drag, or the keys that
+  move a unit, fly it freely. A press on the world, or on the name in the line, goes back.
+- A line at the bottom has the name, the buttons for the player before and the one after (with `canStep`), and one to play (with
+  `canPlay`) or else to leave. There is nothing to build with, and what they press in the world does nothing.
+- In the list of players everybody finds who watches, and whom. With `canStep`, a press on a player there goes to them.
+- A gamepad does all of it: a stick flies, L1 and R1 or left and right of the pad go to another player, up and down of the pad zoom,
+  B goes back and Y is the line's last button.
+
 ## Appearance
 
 A host can give any unit, building or player a skin and a name style, and a player a title. The first two are ids that mean something only
@@ -910,6 +922,7 @@ follow.
   round.
 - If the player isn't in the world as somebody comes to watch, or `mostWatchers` are there, they are told so and aren't let in.
   With a table that makes no sense nobody is let in either, and the server's log says what is wrong with it.
+- What they see on their screen, and what they press, is in "Watching", above.
 
 #### Name styles
 

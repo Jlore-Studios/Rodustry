@@ -516,10 +516,10 @@ function Game.make(options: Made, name: any): any
 		end
 		return world
 	end
-	for name in options do
-		if not SAVE[name] then
+	for option in options do
+		if not SAVE[option] then
 			error(
-				`Rodustry: a round that goes on with a save has a seed and planets besides, and no "{tostring(name)}"`,
+				`Rodustry: a round that goes on with a save has a seed and planets besides, and no "{tostring(option)}"`,
 				0
 			)
 		end
