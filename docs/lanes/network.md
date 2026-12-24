@@ -70,7 +70,7 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
 
    Sector 27 is measured with `--settle 24` here, once the client has all; in its first seconds it gets 17,500, and 19,500 at most. The server's longest `NetServer.sync` there: 63, 66 and
    95 ms before, 15.5, 15.6 and 16.3 after, side by side. On average it is 0.33 to 0.41 ms a tick before and 0.42 to 0.46 after.
-   Mutation check: 16 faults, 6 of which the specs missed at first. Two are left, which make a packet a few bytes longer at most.
+   Mutation check: 16 faults, 6 of which the specs missed at first. One was a check that could never fail, and is gone. One is left: the order of the rows, which only makes the packets longer.
 
 ## Next
 

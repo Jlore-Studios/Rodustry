@@ -339,11 +339,10 @@ local function make(source: Source, known: { Version | false }): { Made }
 			last = id
 			i += 1
 		end
-		if at > FIRST then
-			local data = buffer.create(at)
-			buffer.copy(data, 0, out, 0, at)
-			table.insert(all, { from = from, to = i - 1, left = left, data = data })
-		end
+		-- Never an empty one: the one that the last packet had no room for is in it.
+		local data = buffer.create(at)
+		buffer.copy(data, 0, out, 0, at)
+		table.insert(all, { from = from, to = i - 1, left = left, data = data })
 		from = i
 	end
 	return all
