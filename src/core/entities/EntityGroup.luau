@@ -128,7 +128,7 @@ function EntityGroup.updatePhysics(self: EntityGroup)
 end
 
 -- update() of a group in which some rest: the same loop, but for those.
-local function updateAwake(self: EntityGroup, idle: Idle.Idle)
+local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) -> boolean)?)
 	local state = vars().state
 	if state ~= nil and Idle.cheating(idle, state.teams:getActive()) then
 		Idle.wakeAll()
@@ -136,6 +136,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle)
 	Idle.begin(idle)
 	local array, untils, clock, pass = self.array, idle.untils, idle.clock, idle.pass
 	local check, every = Idle.check, Idle.EVERY
+	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
+	local delta = Time.delta
 	self.indexField = 0
 	while true do
 		local place, size = self.indexField + 1, array.size
@@ -148,6 +150,9 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle)
 			break
 		end
 		self.indexField = place - 1
+		if filter ~= nil then
+			Time.delta = delta
+		end
 		local item = array.items[place]
 		local till = untils[place]
 		if till > 0 then
@@ -166,6 +171,10 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle)
 			untils[place] = 0
 		end
 		idle.at = place
+		if filter ~= nil and not filter(item) then
+			self.indexField += 1
+			continue
+		end
 		item:update()
 		if (untils[place] == -1 or (pass + place) % every == 0) and array.items[place] == item then
 			if self.indexField == place - 1 then
@@ -177,6 +186,9 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle)
 		end
 		self.indexField += 1
 	end
+	if filter ~= nil then
+		Time.delta = delta
+	end
 	idle.at = nil
 end
 
@@ -184,8 +196,8 @@ end
 function EntityGroup.update(self: EntityGroup, filter: ((any) -> boolean)?)
 	local idle = self.idle
 	if idle ~= nil then
-		if filter == nil and Idle.on then
-			updateAwake(self, idle)
+		if Idle.on then
+			updateAwake(self, idle, filter)
 			return
 		end
 		Idle.wakeAll()

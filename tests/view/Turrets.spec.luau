@@ -4,6 +4,7 @@
 -- miss no time. What can't wait doesn't.
 local Core: any = require("../../src/core/arc/Core")
 local Groups: any = require("../../src/core/gen/Groups")
+local Idle: any = require("../../src/core/entities/Idle")
 local Items: any = require("../../src/core/content/Items")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
@@ -91,8 +92,10 @@ local function played(
 	change: ((builds: { any }) -> ())?
 ): { Seen }
 	local out: { Seen } = {}
-	keep({ Core, Vars }, {
+	keep({ Core, Vars, Idle }, {
 		play = function()
+			-- What is counted here is the updates that Turrets gives. That a building rests with a filter is Idle.spec's.
+			Idle.on = false
 			out = play(frames, delta, run, own, change)
 		end,
 	}).play()
