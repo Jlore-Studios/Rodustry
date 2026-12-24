@@ -80,7 +80,7 @@ sh tools/before.sh HEAD && STOPPED=before FPS=60 MODE=towerDefense WINDOW=911x41
 - **And only whole cycles do**: `hex` needs 1,400 ticks, and the client's fight some 1,000 frames (`measure("the fight", 400)` in the script, of which `pair.sh` plays three times as many). In between the collector rests.
 - To give the gigabyte back takes the allocator 10 to 30 ms at once. The longest piece is measured before there is one.
 - A module's frozen helpers and its local functions count for whoever calls them (`bench/Profiler`).
-- `FRAME=1` didn't get into the game since #535: the light stand-ins had no `BindableEvent` with an `Event`. `tools/frame/side` takes the specs' own now.
+- `FRAME=1` didn't get into the game since #535, as the light stand-ins had no `BindableEvent`. The fix here is #550's, to the letter.
 
 ## Next
 
