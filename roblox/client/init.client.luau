@@ -24,6 +24,7 @@ local Notices = require("@self/Notices")
 local Packs = require("@self/Packs")
 local Place = require("@self/Place")
 local Printed = require("@self/Printed")
+local Room = require("@self/Room")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
@@ -31,12 +32,14 @@ local Stage = require("@self/Stage")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
 
+local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
+local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
@@ -91,7 +94,7 @@ getPacks()
 local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()
-local kept, saving, keepsNone = Kept.get()
+local kept, saving, keepsNone, most = Kept.get()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 for name, bytes in files.folder("previews/") do
 	own:put(name, bytes)
@@ -103,6 +106,26 @@ if saving then
 	app.keep = Kept.keep
 elseif not keepsNone then
 	Notices.notSaving()
+end
+-- Without a limit of the place's there is none in the game's screens.
+local room: Room.Room? = nil
+if most ~= nil then
+	room = Room.new(most :: any, {
+		count = function(): number
+			return own:count(KeptFiles.SCHEMATICS)
+		end,
+		more = function(adds: number): number | false | nil
+			-- The server counts what has reached it.
+			app:keepNow()
+			return Kept.more(adds)
+		end,
+		spawn = task.spawn,
+		post = function(run: () -> ())
+			app:post(run)
+		end,
+		full = Notices.full,
+	})
+	Schematics.room = room
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
 Interface.prepare()
@@ -121,7 +144,16 @@ end
 local provider: HostNet.HostNet
 local link = Link.new(function(packet: buffer)
 	provider:receive(packet)
-end, { textRefused = Notices.refused, textWaits = Notices.waits, notKept = Notices.notKept })
+end, {
+	textRefused = Notices.refused,
+	textWaits = Notices.waits,
+	notKept = Notices.notKept,
+	mostSchematics = function(now: number | false | nil)
+		if room ~= nil then
+			room:set(now)
+		end
+	end,
+})
 provider = HostNet.new(link :: any)
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
