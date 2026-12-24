@@ -7,7 +7,7 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
 
 1. **Made-up worlds** (`tools/parity/fuzz.luau`, [parity/README.md](../../parity/README.md), "Made-up worlds"). A theme is a
    list of blocks to pack side by side; `mix` takes all of them. Every field of every building is compared. Hold them to Java
-   both with resting buildings and without (`check` and `awake`): a difference in one only is the resting's.
+   both with resting buildings and without (`check` and `check awake`): a difference in one only is the resting's.
 2. **What they never reach.** Copy `src` and `tools` to another folder, put a line after every `then`, `else`, `do` and
    `function` that notes that it ran, and run `parity check` there. What is left over says which blocks, configurations and
    rules a theme or an action is missing. The committed scenarios reached 4195 of 8722 such places when this began, and the

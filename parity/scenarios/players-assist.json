@@ -1,0 +1,50 @@
+{
+  "about": "Players who join, take units, build and leave, and units told to help them.",
+  "seed": 330,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 16, "x2": 16, "y": 31, "y2": 39, "block": "stone-wall"},
+    {"x": 33, "x2": 33, "y": 18, "y2": 22, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "ghostBlocks": true, "buildSpeedMultiplier": 1, "infiniteResources": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "copper-wall-large", "x": 25, "y": 18, "rotation": 0},
+    {"block": "silicon-smelter", "x": 30, "y": 7, "rotation": 0},
+    {"block": "silicon-smelter", "x": 13, "y": 31, "rotation": 3},
+    {"block": "duo", "x": 17, "y": 39, "rotation": 3}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "mono", "x": 30, "y": 36, "rotation": 206},
+    {"type": "mega", "x": 26, "y": 33, "rotation": 130, "command": "rebuild", "stance": ["holdposition"]},
+    {"type": "poly", "x": 21, "y": 5, "rotation": 237, "command": "assist"},
+    {"type": "alpha", "x": 22, "y": 36, "rotation": 280, "moveTo": [30, 12]},
+    {"type": "quasar", "x": 24, "y": 34, "rotation": 14},
+    {"type": "quad", "x": 17, "y": 10, "rotation": 247, "command": "assist"},
+    {"type": "gamma", "x": 19, "y": 4, "rotation": 92},
+    {"type": "dagger", "x": 44, "y": 20, "team": "crux", "moveTo": [30, 22]}
+  ],
+  "actions": [
+    {"tick": 8, "do": "player", "team": "crux"},
+    {"tick": 25, "do": "player"},
+    {"tick": 56, "do": "player", "unit": 1, "plans": [{"block": "titanium-conveyor", "x": 30, "y": 22, "rotation": 2}, {"block": "mender", "x": 26, "y": 8, "rotation": 3}, {"block": "silicon-smelter", "x": 27, "y": 26, "rotation": 1}]},
+    {"tick": 165, "do": "player", "player": 1, "plans": [{"block": "duo", "x": 24, "y": 28, "rotation": 1}, {"block": "titanium-conveyor", "x": 16, "y": 4, "rotation": 1}]},
+    {"tick": 218, "do": "player", "player": 2, "plans": [{"x": 30, "y": 7, "breaking": true}, {"block": "graphite-press", "x": 18, "y": 25, "rotation": 0}, {"x": 17, "y": 39, "breaking": true}, {"x": 13, "y": 31, "breaking": true}, {"block": "graphite-press", "x": 17, "y": 17, "rotation": 0}]},
+    {"tick": 294, "do": "player", "player": 2, "leave": true},
+    {"tick": 303, "do": "player", "player": 1, "unit": 4}
+  ],
+  "ticks": 492,
+  "sample": 41,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "mono": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "alpha": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "quasar": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "quad": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "gamma": ["vel.x", "vel.y", "isShooting", "speedMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "speedMultiplier"]
+  }
+}

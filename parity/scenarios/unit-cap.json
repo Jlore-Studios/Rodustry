@@ -1,0 +1,49 @@
+{
+  "about": "Factories and a reconstructor of a team at its unit cap, and one below it.",
+  "seed": 308,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "unitCap": 1, "unitCapVariable": false, "unitBuildSpeedMultiplier": 12, "disableUnitCap": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "ground-factory", "x": 37, "y": 35, "rotation": 2, "items": {"silicon": 90, "lead": 90, "coal": 90}, "power": 1, "config": {"unit": "crawler"}, "team": "crux"},
+    {"block": "power-source", "x": 39, "y": 35, "team": "crux"},
+    {"block": "air-factory", "x": 35, "y": 14, "rotation": 1, "items": {"silicon": 90, "lead": 90}, "power": 1, "config": {"unit": "mono"}, "team": "crux"},
+    {"block": "power-source", "x": 37, "y": 14, "team": "crux"},
+    {"block": "ground-factory", "x": 43, "y": 18, "rotation": 3, "items": {"silicon": 90, "lead": 90, "coal": 90}, "power": 1, "config": {"unit": "dagger"}},
+    {"block": "power-source", "x": 45, "y": 18, "team": "sharded"},
+    {"block": "naval-factory", "x": 43, "y": 38, "rotation": 0, "items": {"silicon": 90, "metaglass": 90, "titanium": 90}, "power": 1, "config": {"unit": "retusa"}, "team": "crux"},
+    {"block": "power-source", "x": 45, "y": 38, "team": "crux"},
+    {"block": "additive-reconstructor", "x": 34, "y": 28, "rotation": 2, "items": {"silicon": 80, "graphite": 80}, "power": 1},
+    {"block": "power-source", "x": 34, "y": 30},
+    {"block": "additive-reconstructor", "x": 27, "y": 31, "rotation": 1, "items": {"silicon": 80, "graphite": 80}, "power": 1},
+    {"block": "power-source", "x": 27, "y": 33}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "crawler", "x": 27, "y": 27, "command": "enterPayload", "moveTo": [27, 31]},
+    {"type": "dagger", "x": 15, "y": 34, "team": "crux"},
+    {"type": "dagger", "x": 34, "y": 9, "team": "crux"},
+    {"type": "dagger", "x": 39, "y": 20, "team": "crux"},
+    {"type": "dagger", "x": 25, "y": 35, "team": "crux"},
+    {"type": "retusa", "x": 35, "y": 25},
+    {"type": "dagger", "x": 32, "y": 28},
+    {"type": "dagger", "x": 19, "y": 23},
+    {"type": "retusa", "x": 16, "y": 30}
+  ],
+  "actions": [
+    {"tick": 301, "do": "killUnit", "unit": 2}
+  ],
+  "ticks": 600,
+  "sample": 50,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "crawler": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "retusa": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "ground-factory": ["progress", "payload"],
+    "air-factory": ["progress", "payload"],
+    "naval-factory": ["progress", "payload"],
+    "additive-reconstructor": ["progress", "payload"]
+  }
+}

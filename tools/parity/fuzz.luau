@@ -12,7 +12,7 @@
 --
 --   RODUSTRY_PARITY=build/fuzz sh tools/parity/run.sh            # Java's digests, and the port held to them
 --   RODUSTRY_PARITY=build/fuzz lune run tools/parity check       # the port again
---   RODUSTRY_PARITY=build/fuzz lune run tools/parity awake       # the port with no building at rest
+--   RODUSTRY_PARITY=build/fuzz lune run tools/parity check awake # the port with no building at rest
 --
 -- What a scenario probes is every plain field of each block's building, by parity/fields.json.
 local fs = require("@lune/fs")

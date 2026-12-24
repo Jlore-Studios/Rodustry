@@ -1,0 +1,64 @@
+{
+  "about": "Big and flying units that die over odd floors, and what they fall on.",
+  "seed": 304,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 25, "x2": 32, "y": 29, "y2": 38, "floor": "arkycite-floor"},
+    {"x": 15, "x2": 24, "y": 16, "y2": 24, "floor": "empty"},
+    {"x": 31, "x2": 38, "y": 17, "y2": 25, "floor": "molten-slag"},
+    {"x": 15, "x2": 20, "y": 5, "y2": 10, "floor": "deep-tainted-water"},
+    {"x": 17, "x2": 23, "y": 21, "y2": 25, "floor": "tar"},
+    {"x": 36, "x2": 43, "y": 31, "y2": 36, "floor": "sand-water"},
+    {"x": 25, "x2": 32, "y": 21, "y2": 30, "floor": "sand-water"},
+    {"x": 41, "x2": 44, "y": 22, "y2": 26, "floor": "space"},
+    {"x": 32, "x2": 38, "y": 35, "y2": 42, "floor": "arkycite-floor"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "atrax", "x": 26.18, "y": 22.96, "rotation": 194, "moveTo": [19, 3]},
+    {"type": "antumbra", "x": 38.37, "y": 27.19, "rotation": 93, "team": "crux"},
+    {"type": "mega", "x": 14.62, "y": 18.03, "rotation": 81},
+    {"type": "horizon", "x": 35.41, "y": 33.38, "rotation": 255, "team": "crux", "moveTo": [32, 37]},
+    {"type": "atrax", "x": 17.09, "y": 16.61, "rotation": 336, "moveTo": [17, 5], "health": 40},
+    {"type": "stell", "x": 30.3, "y": 23.41, "rotation": 58, "team": "crux"},
+    {"type": "zenith", "x": 37.91, "y": 11.62, "rotation": 348},
+    {"type": "obviate", "x": 29.76, "y": 28.4, "rotation": 69, "team": "crux", "moveTo": [32, 13], "health": 53},
+    {"type": "toxopid", "x": 42.59, "y": 29.48, "rotation": 155},
+    {"type": "tecta", "x": 28.02, "y": 13.32, "rotation": 161, "team": "crux", "moveTo": [25, 19]},
+    {"type": "mono", "x": 28.41, "y": 6.44, "rotation": 97, "moveTo": [40, 6]},
+    {"type": "crawler", "x": 17.41, "y": 9.46, "rotation": 270, "team": "crux"},
+    {"type": "dagger", "x": 22.93, "y": 36.92, "rotation": 347, "moveTo": [39, 33], "health": 73},
+    {"type": "obviate", "x": 38.45, "y": 31.22, "rotation": 25, "team": "crux", "moveTo": [42, 11], "health": 13}
+  ],
+  "actions": [
+    {"tick": 20, "do": "puddle", "x": 41, "y": 38, "liquid": "slag", "amount": 60},
+    {"tick": 92, "do": "killUnit", "unit": 12},
+    {"tick": 96, "do": "killUnit", "unit": 1},
+    {"tick": 158, "do": "killUnit", "unit": 5},
+    {"tick": 268, "do": "killUnit", "unit": 13},
+    {"tick": 280, "do": "killUnit", "unit": 1},
+    {"tick": 289, "do": "killUnit", "unit": 2},
+    {"tick": 300, "do": "killUnit", "unit": 8}
+  ],
+  "ticks": 396,
+  "sample": 33,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "atrax": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "antumbra": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "mega": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "horizon": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "stell": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "zenith": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "obviate": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "toxopid": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "tecta": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "mono": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "crawler": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "drownTime"]
+  }
+}

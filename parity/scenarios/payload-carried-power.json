@@ -1,31 +1,48 @@
 {
-  "about": "A unit picks up a battery, a power node and a solar panel out of a net, and sets some of them down again: what it carries is in a net of its own, which has no entity, so everything made afterwards has the id it has in Java. The missiles that a zenith fires at the end weave by theirs.",
-  "map": {"width": 40, "height": 24, "floor": "stone"},
-  "rules": {"waves": false, "canGameOver": false},
+  "about": "Units that carry blocks with power, pick some up and drop some, by order and by a player's hand: what they carry is in a net of its own, which has no entity, so everything made afterwards has the id it has in Java. The missiles that a zenith fires weave by theirs.",
+  "map": {"width": 36, "height": 48, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
   "blocks": [
-    {"block": "core-foundation", "x": 4, "y": 4},
-    {"block": "power-node", "x": 10, "y": 12, "config": {"points": [[-3, 3], [3, 3], [2, -2]]}},
-    {"block": "battery", "x": 7, "y": 15, "power": 0.6},
-    {"block": "solar-panel", "x": 13, "y": 15},
-    {"block": "battery", "x": 12, "y": 10},
-    {"block": "mender", "x": 9, "y": 9},
-    {"block": "mender", "x": 14, "y": 12}
+    {"block": "core-shard", "x": 5, "y": 5},
+    {"block": "battery", "x": 20, "y": 9},
+    {"block": "container", "x": 26, "y": 16, "items": {"copper": 30}},
+    {"block": "power-node", "x": 10, "y": 36, "config": {"points": [[-3, 3], [3, 3], [2, -2]]}},
+    {"block": "battery", "x": 7, "y": 39, "power": 0.6},
+    {"block": "solar-panel", "x": 13, "y": 39},
+    {"block": "battery", "x": 12, "y": 34},
+    {"block": "mender", "x": 9, "y": 33},
+    {"block": "mender", "x": 14, "y": 36}
   ],
   "units": [
-    {"type": "mega", "x": 10, "y": 11, "rotation": 0}
+    {"type": "quad", "x": 12, "y": 12, "payload": [{"block": "battery"}, {"block": "combustion-generator"}, {"block": "mender"}]},
+    {"type": "mega", "x": 18, "y": 18, "payload": [{"block": "battery"}, {"block": "power-node"}], "command": "unloadPayload", "moveTo": [22, 18]},
+    {"type": "oct", "x": 28, "y": 6, "payload": [{"block": "thorium-reactor"}, {"unit": "fortress"}, {"block": "mender"}], "command": "unloadPayload"},
+    {"type": "quad", "x": 20, "y": 9, "command": "loadBlocks", "moveTo": [20, 9]},
+    {"type": "quad", "x": 25, "y": 15, "command": "loadBlocks", "moveTo": [26.5, 16.5]},
+    {"type": "mega", "x": 10, "y": 35, "rotation": 0}
   ],
   "actions": [
-    {"tick": 1, "do": "player", "team": "sharded"},
-    {"tick": 2, "do": "call", "name": "unitControl", "args": [{"player": 0}, {"placed": 0}]},
-    {"tick": 10, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [10, 12]}]},
-    {"tick": 20, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [12, 10]}]},
-    {"tick": 60, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 96.0, 64.0]},
-    {"tick": 100, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 64.0, 96.0]},
-    {"tick": 130, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [9, 9]}]},
-    {"tick": 160, "do": "spawn", "type": "zenith", "x": 30, "y": 10, "team": "crux"}
+    {"tick": 1, "do": "player", "unit": 5},
+    {"tick": 10, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [10, 36]}]},
+    {"tick": 20, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [12, 34]}]},
+    {"tick": 60, "do": "spawn", "type": "flare", "x": 10, "y": 20},
+    {"tick": 60, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 96.0, 256.0]},
+    {"tick": 90, "do": "unit", "unit": 3, "command": "unloadPayload", "moveTo": [14, 20]},
+    {"tick": 100, "do": "unit", "unit": 4, "command": "loopPayload", "moveTo": [30, 21]},
+    {"tick": 100, "do": "call", "name": "requestDropPayload", "args": [{"player": 0}, 64.0, 288.0]},
+    {"tick": 130, "do": "call", "name": "requestBuildPayload", "args": [{"player": 0}, {"build": [9, 33]}]},
+    {"tick": 150, "do": "killUnit", "unit": 0},
+    {"tick": 160, "do": "spawn", "type": "zenith", "x": 17, "y": 38, "team": "crux"}
   ],
-  "ticks": 420,
-  "sample": 30,
+  "ticks": 300,
+  "sample": 20,
   "metrics": ["builds", "unitList", "bulletList", "refused", "lastId", "rand"],
-  "probe": {"mega": ["payloads.size"]}
+  "probe": {
+    "quad": ["id", "payloads.size", "vel.x", "vel.y"],
+    "mega": ["id", "payloads.size", "vel.x", "vel.y"],
+    "oct": ["id", "payloads.size", "vel.x", "vel.y"],
+    "flare": ["id", "vel.x"],
+    "battery": ["id"],
+    "fortress": ["id"]
+  }
 }
