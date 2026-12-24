@@ -53,6 +53,8 @@ PosComp.angleTo = Position.angleTo
 PosComp.dst2 = Position.dst2
 PosComp.dst = Position.dst
 PosComp.within = Position.within
+-- For Position: getX() and getY() are the fields x and y.
+PosComp.hasPlace = true
 
 -- Vars, World and the air block, on first use: they load the game state and the content.
 local function world(): any

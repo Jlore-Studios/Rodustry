@@ -263,8 +263,8 @@ end
 
 function AIController.updateWeapons(self: AIController)
 	local unit = self.unit
-	local radians = f32(f32(unit.rotation - 90) * Mathf.degreesToRadians)
-	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	-- of its turn, which only a mount that aims or looks asks for
+	local cos: number?, sin: number = nil, 0
 	local ret = self:retarget()
 
 	if ret then
@@ -285,10 +285,10 @@ function AIController.updateWeapons(self: AIController)
 	end
 
 	unit.isShooting = false
+	local single = unit.type.singleTarget
 
 	for _, mount in unit.mounts do
 		local weapon = mount.weapon
-		local wrange = weapon:range()
 
 		-- let uncontrollable weapons do their own thing
 		if not weapon.controllable or weapon.noAttack then
@@ -300,13 +300,30 @@ function AIController.updateWeapons(self: AIController)
 			continue
 		end
 
+		if single then
+			mount.target = self.targetField
+		end
+		-- a mount that has nobody and doesn't look: nothing below changes what is so already
+		if
+			mount.target == nil
+			and (single or not ret)
+			and not mount.shoot
+			and not mount.rotate
+			and self.noTargetTime < rotateBackTimer
+		then
+			continue
+		end
+
+		local wrange = weapon:range()
+		if cos == nil then
+			local radians = f32(f32(unit.rotation - 90) * Mathf.degreesToRadians)
+			cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+		end
 		-- Angles.trnsx and trnsy, with one look at the angle's sine and cosine
 		local mountX = f32(unit.x + f32(f32(weapon.x * cos) - f32(weapon.y * sin)))
 		local mountY = f32(unit.y + f32(f32(weapon.x * sin) + f32(weapon.y * cos)))
 
-		if unit.type.singleTarget then
-			mount.target = self.targetField
-		else
+		if not single then
 			if ret then
 				mount.target =
 					self:findTarget(mountX, mountY, wrange, weapon.bullet.collidesAir, weapon.bullet.collidesGround)

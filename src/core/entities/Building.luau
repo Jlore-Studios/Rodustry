@@ -166,6 +166,7 @@ Building.buildOn = PosComp.buildOn
 Building.tileOn = PosComp.tileOn
 Building.onSolid = PosComp.onSolid
 Building.getX = PosComp.getX
+Building.hasPlace = true
 Building.getY = PosComp.getY
 Building.angleTo = PosComp.angleTo
 Building.dst = PosComp.dst
