@@ -91,7 +91,7 @@ two thirds of what it was, and only a player's own games and the campaign's scre
 
 What else a start leaves for later (the planets, the list of effects, the enemies' parts) is the lane `arrive`'s ([arrive.md](arrive.md)).
 
-`SettingsMenuDialog.once`, a host's to set, has the settings make their pages once. Upstream makes them again with each setting that is added.
+`SettingsMenuDialog.once`, a host's to set, has the settings make their pages once, with a rest after each setting. Upstream makes them again with each setting that is added.
 
 ## Done
 
@@ -169,13 +169,13 @@ What else a start leaves for later (the planets, the list of effects, the enemie
 
    | | script, ms | bytes from the server | their seconds at 50 KB a second |
    |---|---|---|---|
-   | the scripts begin | 964 to 721 | 650,399 to 214,858 | 13.0 to 4.3 |
-   | the loading screen | 1,604 to 1,506 | none | |
-   | the menu, until the player joins | 1,423 to 1,150 | none | |
-   | joining, up to the world | 405 to 431 | none | |
+   | the scripts begin | 609 to 317 | 719,461 to 214,178 | 14.4 to 4.3 |
+   | the loading screen | 1,353 to 1,096 | none | |
+   | the menu, until the player joins | 1,301 to 1,094 | none | |
+   | joining, up to the world | 336 to 296 | none | |
 
-   The maps are 309 KB of it and their pictures 126. Those were made with stand-in colors for the blocks, as Maven Central refused the container what `tools/sprites/run.sh` needs, so
-   the real ones may be some KB more or less.
+   The maps are 309 KB of it and their pictures 196. Those were made with stand-in colors for the blocks, as Maven Central lacked a file that `tools/sprites/run.sh` needs. With
+   other stand-ins they were 126, so the real gain is some 435 to 505 KB: nine to ten seconds.
 
 ## What is left
 
