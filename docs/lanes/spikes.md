@@ -47,7 +47,125 @@ Three runs of each, in turns, against main at e0ca8c29. ms, the middle run:
 | the fight | 1.91 to 1.63 | 3.6 to 2.7 | 4.0 to 3.1 | 4.1 to 3.2 | 8.2 to 8.1 |
 | the fight at night | 2.07 to 1.41 | 4.1 to 2.2 | 4.9 to 2.5 | 5.3 to 2.6 | 7.5 to 7.4 |
 
+6. **What a camera that comes elsewhere has to look for was one piece** with the small map before it (`Renderer`: on both sides of `processBlocks`).
+
+With the last one, on a quiet machine: the flight 3.82 to 2.08, 99 within 10.55 to 6.72, longest 12.13 to 9.69. Back 2.77 to 1.64, 7.56 to 4.45, 8.12 to 4.77.
+
 One run of the flight had a longest piece of 15.3, as the machine was busy with specs as well. A fight without light or new units gains little: its pieces were short.
+
+In Studio (911x416, sector 27, 24 tiles a second round a square of 60 tiles, by the coordinator, 2026-12-24) the script's 95 and 99 in 100 went from 9.0 to 7.3 and
+from 11.8 to 9.5 ms. **The frames didn't follow**: 56.5 and 56.7 a second, 95 in 100 within 24.0 both, 99 within 28.5 and 29.8.
+
+## What isn't our script's (`lane/spikes-02-trial`, a trial that isn't merged)
+
+So the slowest frames have 10 ms of script at most and take 29. `roblox/client/render/Trials` flies the camera by itself and takes one thing away in each lap. Studio's
+answer (the same place, square and size, 2026-12-24, a wave of 43 to 107 units in it):
+
+| | frames a second | 95 in 100 within | 99 within | the longest |
+|---|---|---|---|---|
+| the game doesn't run | 59.9 | 18.2 | 19.6 | 23.9 |
+| the camera stands | 56.8 | 21.2 | 23.7 | 28.3 |
+| it flies | 53.5 | 24.5 | 31.7 | 58.5 |
+| the floor painted anew | 52.6 | 25.2 | 29.5 | 38.2 |
+| no floor | 53.6 | 24.3 | 28.7 | 36.3 |
+| no sprites | 58.5 | 21.0 | 23.8 | 27.6 |
+| lights and shadows not written | 53.3 | 24.6 | 28.3 | 31.7 |
+| no interface | 55.7 | 22.6 | 26.2 | 29.8 |
+
+**It isn't the floor. It is what stands on it.** The 2 in 100 longest frames made 80 parts and moved 883, where the others made 6 and moved 119. The very longest made 351
+and moved 2,296.
+
+## Slice 2: fewer parts are made and moved in one frame (`lane/spikes-03-rows`)
+
+`tools/frame/spikes.luau` counts them now, for each frame and by what of the picture, and `sh tools/frame/spikes.sh lap` flies the trial's square. What the fullest frames
+were, and what was done:
+
+1. **A chunk of 30x30 tiles was shown whole** as its corner came into view, some 420 parts, and hidden whole. Now its sprites stand in the world by themselves
+   (`Standing`): what is in the picture is there at once, the rest comes 30 a frame, the nearest first, and stays as the camera leaves. A building that comes or goes moves
+   nothing else of its chunk.
+2. **All of the picture went up by some levels at once**, 10 to 20 times a lap, up to 560 parts: there was more on top of each other in one place than in the last, so
+   what covers everything went up, and all on it. The world's levels are steady now (`Levels.new`'s third parameter): they stay up for two to four seconds, and are kept by
+   what asks for them, so that one more cover doesn't shift the ones after it. And a sprite keeps the level it had in its place if that is at most 8 too high. How much
+   room that takes is bounded, see "How high the picture is".
+3. **A fluid's next image had parts of its own.** All tanks and conduits in view change theirs in one frame, 13 times a second: 60 parts were shown or made, and 60 hidden.
+   This made more new parts than the camera did. Now the same parts show the next image (`SpriteFrame`'s follow, `Backend.setLook`).
+4. 96 parts for images wait ready, made at most 20 a frame (`PartBackend.ready`). The first frame of a world makes all of its chunks at once: nobody plays yet.
+
+**Studio** (sector 27, 911x416, some 100 enemies on the map, four laps each in turns in one run, with main at feb2164d in it, by the coordinator):
+
+| | as main shows it | with this |
+|---|---|---|
+| frames a second | 55.2 | 57.1 |
+| frames, half within | 17.3 ms | 17.0 |
+| 95 in 100 within | 24.1 ms | 22.2 |
+| 99 in 100 within | 30.5 ms | 25.8 |
+| the longest | 53.8 ms | 35.4 |
+| our script, 95 / 99 in 100 within, the longest | 7.4 / 12.9 / 27.5 ms | 7.1 / 9.9 / 18.1 |
+| render cpu | 10.9 ms | 10.4 |
+| the 2 in 100 longest frames | 33.0 ms: script 12.6, 104 new parts, 564 moved | 26.7 ms: script 9.3, 38 new, 430 moved |
+
+Standing still has 59.7 frames a second there, and 99 in 100 within 21.6. The first version, in the trial before, had 54.5 for main's 54.3, and 26.5 for 29.1.
+
+**Here**, three runs of each in turns, the middle one, against main at e5498ff. The parts are the same in every run:
+
+| | new parts, 99 in 100 within | the most | parts moved, 99 in 100 within | the most |
+|---|---|---|---|---|
+| a lap over the base | 89 to 30 | 182 to 63 | 423 to 286 | 963 to 518 |
+| another lap | 44 to 6 | 64 to 10 | 438 to 293 | 961 to 562 |
+| the faster flight | 104 to 56 | 222 to 96 | 658 to 433 | 1144 to 619 |
+| and back | 15 to 20 | 119 to 20 | 583 to 452 | 697 to 453 |
+| the fight | 31 | 35 | 370 | 376 |
+
+What bounding the levels cost: with the first version the first four rows had 305, 292, 432 and 377 for the parts moved, 99 in 100 within. So only the way back gains less than it did.
+
+A frame's script, mean, in the same runs: the lap 10.1 to 10.9 ms, another 9.7 to 9.7, the flight 13.4 to 12.3, back 10.0 to 10.5, on a machine that was a quarter slower than the day's
+best and changed within minutes. The rounds before, with the first version: 8.41 to 7.98, 7.78 to 7.04, 10.75 to 10.31 and 8.28 to 8.27. So the script's mean gains little here. The long frames gain, and most of that is Roblox's own work, which only Studio shows.
+
+**The price**: I had called the fight's 0.3 ms noise, and it wasn't. Remembering each sprite's level took 0.1 ms a frame there and gained nothing. Now that is done only while the camera goes, and for 30 pictures after it. With the
+camera at rest, giving the levels takes 0.30 to 0.39 ms a frame for main's 0.35 to 0.39, and showing the world 2.2 to 2.9 for 2.4 to 2.8 (three runs each, in turns). In a fight with a camera that goes, it is 0.1 ms.
+
+### How high the picture is
+
+The camera is a perspective one, 400 studs up, and a level is 0.03 studs: what lies higher is drawn further out from the middle, by half the view's width times the height over 400.
+So room between levels isn't free. The first version gave each cover a quarter of all that was under it, room included, and kept it for ten seconds. Each added to the ones
+before, and the fight stood at 301 levels where main has 123. The coordinator saw it by reading. **`tools/play`'s pictures can't show it: they are flat** (`picture.js` takes the camera's
+height for the scale and no part's), so "the same to the pixel" says nothing about it. `tools/frame/spikes` prints the levels now ("the world's picture has ...").
+
+The rules (`Levels.over`), found by writing down what each cover needed in each frame of four scenes, and trying some 300 rules on that, also with up to three times as much on each cover:
+
+- A cover that must go up gets a quarter of what lies between it and the cover before it, at least 2, and no more than 24 with the room of all covers before it.
+- One that is too high may stay while all room together is at most 64. Every 120 frames all of them come down to what they needed since the last time, if that is much lower.
+- Up to level 160, about where main is in a flight, there may be more. A cover takes off what lay above it in the last frame, so that all of the picture is within that, not each cover.
+- Sprites keep their old level only while the picture is within 160, and only while the camera goes (a tile or more) and for 30 pictures after it: asking costs 0.1 ms a frame in the fight.
+
+| the highest level | main | the first version | now |
+|---|---|---|---|
+| the fight: all of it, in the middle one / at most | 123 / 140 | 301 / 318 | 98 / 115 |
+| the fight at night | 141 / - | 341 / 341 | 127 / 127 |
+| a lap over the base | 87 / 203 | 177 / 177 | 144 / 149 |
+| another lap | 134 / 225 | 236 / 236 | 160 / 160 |
+| the faster flight | 171 / 213 | 196 / 196 | 145 / 157 |
+| and back | 110 / 244 | 196 / 261 | 157 / 204 |
+
+**Still in a full frame** (Studio's worst: 171 new parts, 906 moved, 20 ms of script): a chunk is cached and drawn only once a tile of it is in view, two or three in one
+frame, and then what is seen takes all of the 30. `lane/spikes-04-ahead` caches and draws them before that.
+
+**An order in turns isn't neutral**: the run that comes second was mostly the slower one, by 0.6 ms in the fight. Alternate it, leave the machine alone, and time a part by itself where it matters.
+
+Tried, and left out:
+
+- **A sprite finds the part that it had by its place**, where a pool's order shifts as a block leaves the view: some 50 parts of a full frame. By Studio's 2.3 µs for each that
+  is 0.1 ms, and finding them isn't free.
+
+Not a cause: 90 new parts of `block-select` in the first lap are the outline of the core that the pointer of the scene happens to be over.
+
+## Looked at, and left
+
+- **Building 330 blocks**: the longest piece 2 to 3 ms. **Tearing them down**: one of 7.2, 233 new parts for the smoke of it, once.
+- **Each screen opened for the first time**: 11.9 ms at most, a dialog of 562 labels.
+- **The collector.** Lune's makes pieces of 9 to 15 ms in the flight, where the heap shrinks by 35 to 141 MB. They are gone when it rests. Roblox's isn't Lune's.
+- What is left of the flight: `cacheAhead` asks `World.isAccessible` some 4,000 times, 2 to 4 ms, and the show of the world, 6 to 9.
+- Work that runs beside the frame (`Breaks.beside`) is no piece: the tool ran all of it at once and called that 70 to 119 ms. It is off its clock now.
 
 ## A server's longest ticks
 

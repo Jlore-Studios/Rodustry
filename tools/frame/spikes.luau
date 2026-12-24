@@ -10,6 +10,9 @@
 --   frames    what the game took from one of the server's ticks to the next: mean, 99 in 100 within, the longest
 --   pieces    the longest of each frame, the same way, and how many are over so many ms
 --   by place  between which two places in the code the long ones lie: how many there were, on average, and the longest
+--   parts     how many parts were moved and made in one of Roblox's frames, and by what of the world's picture: Roblox takes its time
+--             over those after our script, and a frame with many is long
+--   whole     with SPIKES=function: what the longest frames of the game did, of however many pieces they are
 --   the longest ones, with the places in the code where each began and ended, and what Roblox was told in its frame more than usual
 --
 -- SPIKES=function puts a clock around every function too, and says of each of the longest which of them took the time, and how much
@@ -38,6 +41,7 @@ spikes.told = nil :: { [string]: number }?
 local ROWS = tonumber(process.env.ROWS) or 8
 local LEAST = (tonumber(process.env.LEAST) or 4) / 1000
 local FUNCTIONS = 8
+local WHOLE = 3
 local PLACES = 8
 
 type Used = { name: string, own: number, total: number, calls: number }
@@ -61,6 +65,9 @@ local longest: { [number]: number } = {}
 local pieces: { Piece } = {}
 -- All of them, by where they began and ended.
 local places: { [string]: { place: string, took: { number } } } = {}
+-- What every function took in a frame, for the longest frames so far.
+local wholes: { { tick: number, took: number, used: { Used } } } = {}
+local inFrame: { [any]: Used } = {}
 -- The piece that runs: its number, when it began and where.
 local epoch, began, from = 0, 0, ""
 local touched: { any } = {}
@@ -69,6 +76,14 @@ local before: { [string]: number } = {}
 local heap = 0
 local firstOfFrame = 1
 local sum: { [string]: number } = {}
+-- What is told of parts, by name, in each of Roblox's frames in which there was any, and how many frames there were.
+local parts: { [string]: { number } } = {}
+local stops = 0
+-- How many levels the world's picture had, each time it was shown.
+local heights: { number } = {}
+-- The frames that moved the most, and what was told of parts in them.
+local fullest: { { tick: number, moved: number, told: { [string]: number } } } = {}
+local FULLEST = 5
 
 local function open(place: string)
 	epoch += 1
@@ -87,9 +102,36 @@ local function heard(row: any, started: number, took: number, own: number)
 	end
 	row.pieceOwn += own
 	row.pieceCalls += 1
-	if row.depth == 0 and started >= began then
-		row.pieceTotal += took
+	local whole = inFrame[row]
+	if whole == nil then
+		whole = { name = row.name, own = 0, total = 0, calls = 0 }
+		inFrame[row] = whole
 	end
+	whole.own += own
+	whole.calls += 1
+	if row.depth == 0 then
+		whole.total += took
+		if started >= began then
+			row.pieceTotal += took
+		end
+	end
+end
+
+-- One of the server's ticks is over: keeps what its frame did, if it is among the longest.
+local function keepWhole()
+	local took = frames[tick]
+	if spikes.byFunction and took ~= nil then
+		local used = {}
+		for _, one in inFrame do
+			table.insert(used, one)
+		end
+		table.insert(wholes, { tick = tick, took = took, used = used })
+		table.sort(wholes, function(a, b): boolean
+			return a.took > b.took
+		end)
+		wholes[WHOLE + 1] = nil
+	end
+	table.clear(inFrame)
 end
 
 local function close(place: string, at: number)
@@ -150,6 +192,9 @@ function spikes.start(at: number)
 		return
 	end
 	clock.outside(function()
+		if at ~= tick then
+			keepWhole()
+		end
 		tick = at
 		firstOfFrame = #pieces + 1
 		if spikes.told ~= nil then
@@ -174,20 +219,61 @@ function spikes.stop()
 		end
 		local made = collectgarbage("count") - heap
 		local more: { [string]: number } = {}
+		stops += 1
 		if spikes.told ~= nil then
 			for name, count in spikes.told do
 				local now = count - (before[name] or 0)
 				if now > 0 then
 					more[name] = now
 					sum[name] = (sum[name] or 0) + now
+					if string.find(name, "^parts moved") ~= nil or string.find(name, "^new Part") ~= nil then
+						local all = parts[name] or {}
+						parts[name] = all
+						table.insert(all, now)
+					end
 				end
 			end
 		end
+		table.insert(fullest, { tick = tick, moved = more["parts moved"] or 0, told = more })
+		table.sort(fullest, function(a, b): boolean
+			return if a.moved ~= b.moved then a.moved > b.moved else a.tick < b.tick
+		end)
+		fullest[FULLEST + 1] = nil
 		for i = firstOfFrame, #pieces do
 			pieces[i].told, pieces[i].made = more, made
 		end
 		firstOfFrame = #pieces + 1
 	end)
+end
+
+-- Says of what a module's functions tell Roblox of parts that it was them: `what` is by the function's name.
+function spikes.watch(module: any, what: { [string]: string })
+	local told = spikes.told
+	if not spikes.on or told == nil then
+		return
+	end
+	for name, cause in what do
+		local own = module[name]
+		module[name] = function(...: any): ...any
+			local moved, made = told["parts moved"] or 0, told["new Part"] or 0
+			local results = table.pack(own(...))
+			moved, made = (told["parts moved"] or 0) - moved, (told["new Part"] or 0) - made
+			if moved > 0 then
+				told[`parts moved by {cause}`] = (told[`parts moved by {cause}`] or 0) + moved
+			end
+			if made > 0 then
+				told[`new Part by {cause}`] = (told[`new Part by {cause}`] or 0) + made
+			end
+			return table.unpack(results, 1, results.n)
+		end
+	end
+end
+
+-- How many levels a picture of the world has. Each lies 0.03 studs over the one before, so many of them show at the picture's edge.
+function spikes.height(levels: number)
+	if listening then
+		table.insert(heights, levels)
+	end
 end
 
 function spikes.begin(name: string)
@@ -197,6 +283,12 @@ function spikes.begin(name: string)
 	table.clear(pieces)
 	table.clear(places)
 	table.clear(sum)
+	table.clear(parts)
+	table.clear(fullest)
+	table.clear(heights)
+	stops = 0
+	table.clear(wholes)
+	table.clear(inFrame)
 	listening = true
 	if spikes.profiler ~= nil then
 		spikes.profiler.heard = heard
@@ -228,7 +320,7 @@ local function line(name: string, values: { number })
 end
 
 -- What it did, by function: those that hold most of it, from the outermost in, and those whose own time is the longest.
-local function printUsed(piece: Piece)
+local function printUsed(piece: { took: number, used: { Used }?, fresh: number?, freshCount: number? })
 	local used = piece.used :: { Used }
 	table.sort(used, function(a: Used, b: Used): boolean
 		return if a.total ~= b.total then a.total > b.total else a.name < b.name
@@ -251,7 +343,7 @@ local function printUsed(piece: Piece)
 		end
 	end
 	print(`      by {table.concat(own, ", ")}`)
-	if (piece.freshCount :: number) > 3 then
+	if (piece.freshCount or 0) > 3 then
 		print(
 			string.format(
 				"      %d functions for the first time, %.1f ms of their own",
@@ -272,6 +364,48 @@ function spikes.finish()
 	print(`{title}: {#whole} frames`)
 	line("frames", whole)
 	line("pieces", most)
+	if #heights > 0 then
+		print(
+			string.format(
+				"  levels  the world's picture has %d at first, %d at the end, %d in the middle one, %d at most",
+				heights[1],
+				heights[#heights],
+				stats.percentile(heights, 0.5),
+				stats.percentile(heights, 1)
+			)
+		)
+	end
+	local names = {}
+	for name in parts do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	for _, name in names do
+		local all = parts[name]
+		for _ = #all + 1, stops do
+			table.insert(all, 0)
+		end
+		print(
+			string.format(
+				"  parts   %-34s %6.1f a frame, 95 in 100 within %4d, 99 within %4d, the most %4d",
+				name,
+				stats.mean(all),
+				stats.percentile(all, 0.95),
+				stats.percentile(all, 0.99),
+				stats.percentile(all, 1)
+			)
+		)
+	end
+	for _, one in fullest do
+		local all = {}
+		for name, count in one.told do
+			if name ~= "parts moved" and parts[name] ~= nil then
+				table.insert(all, `{name} {count}`)
+			end
+		end
+		table.sort(all)
+		print(`    {one.moved} parts moved at {one.tick}: {table.concat(all, ", ")}`)
+	end
 	local long = {}
 	for _, one in places do
 		table.sort(one.took)
@@ -295,6 +429,11 @@ function spikes.finish()
 				one.place
 			)
 		)
+	end
+	keepWhole()
+	for _, one in wholes do
+		print(string.format("  %6.2f ms in all at %d", one.took * 1000, one.tick))
+		printUsed(one)
 	end
 	table.sort(pieces, function(a: Piece, b: Piece): boolean
 		return if a.took ~= b.took then a.took > b.took else a.tick < b.tick

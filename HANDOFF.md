@@ -78,6 +78,12 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    **What the longest frames of a flight are** (#615's trial in Studio, one run, nine switches in turns): not the floor, which costs as much
    painted as left out. It is what stands on it: 53.5 frames a second and 31.7 ms in 99 of 100 as it is, 58.5 and 23.8 without the sprites. In the
    longest frames 500 to 2,300 parts move at once, and the two longest (58 and 51 ms) made over 300 new ones.
+   **Those are fewer now** (#621): a chunk's blocks come into the world by and by, levels stay as the camera goes, and tanks change their image without new
+   parts. The same flight, in turns in one run: 57.1 frames a second for 55.2, 99 in 100 within 25.8 ms for 30.5, the longest 35.4 for 53.8.
+   The usual fight ran at 59.7 with it. A picture may not grow high for this: the camera is a perspective one at 400 studs, so what lies high is drawn
+   further out. `Levels` bounds it, and `KeptFrames.spec` holds that.
+   **Open: after a jump of the camera** (a respawn, a tap on the small map) to a place not seen before, floor and blocks come in pieces: 0.3 to 0.7 s
+   at half of six places in sector 27, up to 2.2 s before #621. The second visit is quick. `spikes` looks at it.
    **A long fight in sector 27** (#612, 600 units in six waves, five minutes, the camera going round): the client's memory comes back to
    373 to 386 MB each time that Roblox collects, also after the fight. One run with the fix, none without it.
    **Fixed on the way:** eight snapshots failed to be read in #615's run (`IdleSync`, a building whose boost had ended on the server but not yet on
