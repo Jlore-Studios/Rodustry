@@ -7,16 +7,17 @@
 -- Nearly all of a world is what SaveVersion.writeMap writes, which zlib doesn't see through. So of that:
 -- - the floors, the ores and the blocks are each a grid of kinds, coded by GridCoder. A building of several tiles is one square.
 --   Upstream names its block again for each of its tiles;
--- - what the buildings write of themselves goes by the block and by how many bytes it is, and of those that have both alike, the
---   first bytes of all, then the second ones, and so on: one health after another, one rotation after another, zlib sees through.
+-- - what the buildings write of themselves goes by the block and by how many bytes it is. Of those that have both alike, first come
+--   the first bytes of all, then the second ones, and so on: zlib sees through one health after another, one rotation after another.
 -- - the names of all content, by which a client tells the server's ids, are its own to the letter unless the world has content of its
 --   own. A client that has said so (WorldPack.id) isn't sent them.
 -- - a building's links are other buildings' places. They go as how far those are from it (NEAR): so two belts' bridges are alike.
 --
 -- A packet, whose first byte no packet of PacketCodec or EntityDeltas has:
---   u8 PACKET, varint the bytes of upstream's stream, varint how many of them are left out as names, varint those of each of the three grids and of the next, the grids,
---   the stream before the map, but for what is left out, deflated: names and rules, and so apart from the rest, whose bytes are others,
---   and until its end, deflated:
+--   u8 PACKET, varint the bytes of upstream's stream, varint how many of them are left out as names
+--   varint the bytes of each of the four parts that follow: the grids of the floors, the overlays and the blocks, and
+--   the stream before the map, but for what is left out, deflated: it is text, and so apart from what isn't
+--   and until the packet's end, deflated:
 --   varint the bytes after the map, u16 its width, u16 its height
 --   varint how many floors, u16 each one's id; the same of the overlays
 --   varint how many kinds of block, for each u16 its id, u8 what follows it in the stream (KIND), u8 how many tiles wide it is
@@ -29,6 +30,7 @@ local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream") :: a
 local DataOutputStream = require("../core/java/DataOutputStream") :: any
 local GridCoder = require("./GridCoder")
 local SaveIO = require("../core/io/SaveIO") :: any
+local Threads = require("../core/arc/util/Threads")
 local Zlib = require("../core/java/Zlib")
 
 local WorldPack = {}
@@ -252,7 +254,8 @@ function WorldPack.id(names: buffer): string
 end
 
 -- The packet for what NetworkIO.writeWorld wrote. Its marks are where the names begin, where the map does (writeMap) and where that
--- ends. sizeOf gives a block's size by its id, and `has` is the id of the names that the client has. nil if the map isn't quite as writeMap writes it: then it has to go as it is.
+-- ends. sizeOf gives a block's size by its id, and `has` is the id of the names that the client has. nil if the map isn't quite as
+-- writeMap writes it: then it has to go as it is.
 function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) -> number, has: string?): buffer?
 	local namesAt, from, to = marks[1], marks[2], marks[3]
 	local width, height = u16(raw, from), u16(raw, from + 2)
@@ -520,7 +523,6 @@ function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 	local floors, overlays = grid(1, #floorIds, nil), grid(2, #overlayIds, nil)
 	local blocks = grid(3, #blockIds, squares)
 
-	-- Where the buildings' centers are.
 	-- How the stream has each cell (KIND): 0 for most, which have no building.
 	local kindAt = buffer.create(count)
 	for cell = 0, count - 1 do
@@ -539,6 +541,7 @@ function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 			buffer.writeu8(kindAt, cell, is)
 		end
 	end
+	Threads.rest()
 	local order: { Group } = {}
 	local groups: { [number]: Group } = {}
 	local dataCells = 0
@@ -563,6 +566,7 @@ function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 	end
 
 	-- Their bytes.
+	Threads.rest()
 	for _, group in order do
 		for i in group.cells do
 			group.sizes[i] = takeVarint(rest)
@@ -586,6 +590,7 @@ function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 					buffer.writeu8(rows, to, buffer.readu8(rest.data, at))
 					at += 1
 				end
+				Threads.rest()
 			end
 			local cells = cellsOf(group, alike.which)
 			for _, k in links do
@@ -602,6 +607,7 @@ function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 	buffer.copy(raw, buffer.len(raw) - after, rest.data, take(rest, after), after)
 
 	-- And the map, as writeMap writes it.
+	Threads.rest()
 	putU16(raw, from, width)
 	putU16(raw, from + 2, height)
 	local at = from + 4
@@ -622,6 +628,7 @@ function WorldPack.unpack(packet: buffer, names: buffer?): buffer
 		at += 5
 		cell += run + 1
 	end
+	Threads.rest()
 	cell = 0
 	local dataMet = 0
 	while cell < count do
