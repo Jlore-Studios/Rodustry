@@ -397,7 +397,14 @@ local function upstreamSearch(path: any, team: number, cost: number, first: numb
 end
 
 -- Upstream's innerAstar the same way.
-local function upstreamInner(cost: any, box: { number }, first: number, goal: number, rect: { number }): number
+local function upstreamInner(
+	cost: any,
+	box: { number },
+	first: number,
+	goal: number,
+	rect: { number },
+	team: number?
+): number
 	local wwidth = Pathfinder.wwidth
 	local tiles = Vars.pathfinder.tiles
 	local costTo, frontier = IntFloatMap.new(), PathfindQueue.new()
@@ -418,7 +425,7 @@ local function upstreamInner(cost: any, box: { number }, first: number, goal: nu
 			if x > box[3] or y > box[4] or x < box[1] or y < box[2] then
 				continue
 			end
-			local add = cost(1, buffer.readi32(tiles, next_ * 4))
+			local add = cost(team or 1, buffer.readi32(tiles, next_ * 4))
 			if add < 0 then
 				continue
 			end
@@ -431,6 +438,71 @@ local function upstreamInner(cost: any, box: { number }, first: number, goal: nu
 		end
 	end
 	return -1
+end
+
+-- Where a cluster's portals lie, as upstream's updateInnerEdges and findClosestNode have them: for each, by direction, the two ends
+-- and the middle.
+type Portal = { dir: number, index: number, rect: { number }, x: number, y: number }
+local function portalsIn(cluster: any, minX: number, minY: number): { Portal }
+	local out = {}
+	for dir = 0, 3 do
+		local portals = cluster.portals[dir + 1]
+		for i = 0, if portals == nil then -1 else portals.size - 1 do
+			local a, b = Point2.x(portals:get(i)), Point2.y(portals:get(i))
+			local mid = (a + b) // 2
+			local function at(k: number): (number, number)
+				if dir == 0 then
+					return minX + 11, minY + k
+				elseif dir == 1 then
+					return minX + k, minY + 11
+				elseif dir == 2 then
+					return minX, minY + k
+				end
+				return minX + k, minY
+			end
+			local x, y = at(mid)
+			local x1, y1 = at(a)
+			local x2, y2 = at(b)
+			table.insert(out, { dir = dir, index = i, rect = { x1, y1, x2, y2 }, x = x, y = y })
+		end
+	end
+	return out
+end
+
+-- The edges of a cluster worked out by upstream's loop, as text by portal, and the same of those that it has.
+local function sameEdges(cluster: any, cost: any, team: number, box: { number }, at: string): number
+	local w = Pathfinder.wwidth
+	local list, want, edges = portalsIn(cluster, box[1], box[2]), {}, 0
+	local function add(from: Portal, to: Portal, amount: number)
+		local key = `{from.dir} {from.index}`
+		want[key] = (want[key] or "") .. `{to.dir} {to.index} {amount}, `
+		edges += 1
+	end
+	for i, from in list do
+		for k = i + 1, #list do
+			local to = list[k]
+			if from.x ~= to.x or from.y ~= to.y then
+				local amount = upstreamInner(cost, box, from.x + from.y * w, to.x + to.y * w, to.rect, team)
+				if amount ~= -1 then
+					add(from, to, amount)
+					add(to, from, amount)
+				end
+			end
+		end
+	end
+	local got = {}
+	for dir, portals in cluster.portalConnections do
+		for portal, seq in portals do
+			local text = ""
+			for i = 0, seq.size - 1 do
+				local hi, lo = seq:get(i)
+				text ..= `{IntraEdge.dir(hi, lo)} {IntraEdge.portal(hi, lo)} {IntraEdge.cost(hi, lo)}, `
+			end
+			got[`{dir - 1} {portal - 1}`] = text
+		end
+	end
+	assert.equal(got, want, at)
+	return edges
 end
 
 -- What clusterAstar knows of the nodes its last search reached, by node: { cost, the node it came from }.
@@ -825,7 +897,7 @@ return tests({
 			end
 			local path = load(world)
 			-- Room for one tile: the queue has to grow.
-			path.innerQueue, path.innerWeights = buffer.create(4), buffer.create(4)
+			path.innerQueue = buffer.create(8)
 			-- A crux wall costs a million. The first world is full of them: a sum of 17 isn't exact as a float.
 			for _ = 1, if seed == 1 then 3000 else 40 do
 				Vars.world
@@ -856,6 +928,9 @@ return tests({
 					local want = upstreamInner(cost, box, first, goal, rect)
 					local got = path:innerAstar(minX, minY, first, goal, rect[1], rect[2], rect[3], rect[4])
 					assert.equal(got, want, `world {seed}, search {n}, from {x}, {y}`)
+					-- And without a search, where one flood gives the answer.
+					got = path:innerCost(minX, minY, first, goal, rect[1], rect[2], rect[3], rect[4])
+					assert.equal(got, want, `world {seed}, search {n}, from {x}, {y}, as kept`)
 					if x < minX or y < minY or x > box[3] or y > box[4] then
 						outside += 1
 					end
@@ -866,8 +941,7 @@ return tests({
 					end
 				end
 			end
-			assert.truthy(buffer.len(path.innerQueue) >= 64, "the queue grew")
-			assert.equal(buffer.len(path.innerWeights), buffer.len(path.innerQueue))
+			assert.truthy(buffer.len(path.innerQueue) >= 128, "the queue grew")
 		end
 		assert.truthy(found > 1000 and lost > 100 and outside > 100, `{found} found, {lost} not, {outside} outside`)
 	end,
@@ -929,6 +1003,98 @@ return tests({
 			count += 1
 		end
 		assert.equal(count, path.knownCount)
+	end,
+
+	["what is kept of clusters that are alike is what upstream works out for each, for every team and cost"] = function()
+		local edges, none, far = 0, 0, 0
+		for seed = 1, 3 do
+			local rand = Rand.new(seed)
+			local w, h = 40 + seed, 52 - seed
+			local world: any = {
+				w = w,
+				h = h,
+				floors = { "stone", "deep-water", "shallow-water", "slag" },
+				floor = {},
+				wall = {},
+				wallBlock = "stone-wall",
+				spawns = {},
+				builds = {},
+			}
+			-- Half of the world is open, so that some of its clusters are alike.
+			for i = 1, w * h do
+				local open = (i - 1) // w < h // 2
+				world.floor[i] = if open or rand:nextFloat() < 0.8 then 0 else rand:randomInt(1, 3)
+				world.wall[i] = if not open and rand:nextFloat() < 0.25 then 1 else 0
+			end
+			local path = load(world)
+			for round = 1, 90 do
+				-- Something is built or broken, by two of the three teams.
+				local kind = rand:randomInt(0, 4)
+				Vars.world:tile(rand:randomInt(0, w - 1), rand:randomInt(0, h - 1)):setBlock(
+					Vars.content:block(({ "air", "copper-wall", "thorium-wall", "stone-wall", "door" })[kind + 1]),
+					if kind == 0 or kind == 3 then Team.derelict else Team.get(rand:randomInt(1, 2))
+				)
+				local team, costId = rand:randomInt(1, 3), rand:randomInt(0, 3)
+				local cost = ControlPathfinder.costTypes:get(costId)
+				local cx, cy = rand:randomInt(0, path.cwidth - 1), rand:randomInt(0, path.cheight - 1)
+				local minX, minY = cx * 12, cy * 12
+				local box = { minX, minY, math.min(minX + 11, w - 1), math.min(minY + 11, h - 1) }
+				local at = `world {seed}, round {round}, team {team}, cost {costId}, cluster {cx}, {cy}`
+
+				-- As a change on the edge of the cluster has it made again, or one inside, which finds no portals.
+				local cluster = path:getCluster(team, costId, cx, cy)
+				if cluster == nil or round % 2 == 0 then
+					cluster = path:updateCluster(team, costId, cx, cy)
+					for dir, step in { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } } do
+						local ox, oy = cx + step[1], cy + step[2]
+						if ox < 0 or oy < 0 or ox >= path.cwidth or oy >= path.cheight then
+							continue
+						end
+						local function free(x: number, y: number): boolean
+							if x >= w or y >= h then
+								return false
+							end
+							local amount = cost(team, buffer.readi32(Vars.pathfinder.tiles, (x + y * w) * 4))
+							return amount ~= -1 and amount < 7000
+						end
+						local want, start = {}, nil :: number?
+						for k = 0, 12 do
+							local x = if step[1] == 0 then minX + k else minX + (if step[1] > 0 then 11 else 0)
+							local y = if step[2] == 0 then minY + k else minY + (if step[2] > 0 then 11 else 0)
+							if k < 12 and free(x, y) and free(x + step[1], y + step[2]) then
+								start = start or k
+							elseif start ~= nil then
+								table.insert(want, Point2.pack(k - 1, start))
+								start = nil
+							end
+						end
+						assert.equal(cluster.portals[dir]:toArray(), want, `{at}, side {dir}`)
+					end
+				else
+					path:updateInnerEdges(team, costId, cx, cy, cluster)
+				end
+				edges += sameEdges(cluster, cost, team, box, at)
+
+				-- The closest node to a tile, asked again after a neighbor has found the portals between them anew.
+				local x, y = rand:randomInt(box[1], box[3]), rand:randomInt(box[2], box[4])
+				for again = 1, 2 do
+					local best, least = 2147483647, math.huge
+					for _, portal in portalsIn(cluster, minX, minY) do
+						local amount = upstreamInner(cost, box, x + y * w, portal.x + portal.y * w, portal.rect, team)
+						if amount ~= -1 and amount < least then
+							best, least = path:makeNodeIndex(cx, cy, portal.dir, portal.index), amount
+						end
+					end
+					assert.equal(path:findClosestNode(team, costId, x, y), best, `{at}, closest to {x}, {y}, {again}`)
+					none += if least == math.huge then 1 else 0
+					far += if least > 70 and least < math.huge then 1 else 0
+					if cx > 0 then
+						path:updateCluster(team, costId, cx - 1, cy)
+					end
+				end
+			end
+		end
+		assert.truthy(edges > 4000 and none > 3 and far > 50, `{edges} edges, {none} with no node, {far} through walls`)
 	end,
 
 	["a search breaks ties as upstream does, over clusters where many ways cost the same"] = function()

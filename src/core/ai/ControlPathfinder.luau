@@ -274,6 +274,9 @@ local NODE_SLOTS = 4 * NODE_PORTALS
 -- slot less than HEAP_SLOTS, so one weight is more than another if its number is at least HEAP_SLOTS more.
 local HEAP_SLOTS = 1048576
 local HEAP_UNIT = HEAP_SLOTS * 4
+-- innerAstar's has tiles of the grid, and weights that are whole numbers: weight * INNER_UNIT + tile.
+local INNER_TILES = 256
+local INNER_UNIT = INNER_TILES * 2
 -- No way costs as much as this. Up to it these numbers are exact, and past it all weights would count as one.
 local MOST_WEIGHT = 1073741824
 -- Up to here multiples of a half are floats, and their sums needn't be rounded.
@@ -289,6 +292,8 @@ end
 -- cluster needs no check. Two rows more on either side, for a search that starts on the edge round it.
 local GRID_WIDTH = clusterSize + 2
 local GRID_FIRST = GRID_WIDTH * 2 + 1
+-- Bytes of a row of it.
+local GRID_ROW = GRID_WIDTH * 4
 local GRID_SIZE = GRID_WIDTH * (clusterSize + 4)
 local CLUSTER_TILES = clusterSize * clusterSize
 -- Bytes of a row of a cluster's weights.
@@ -491,9 +496,8 @@ type Fields = {
 	floodStart: number,
 	floodOf: Known?,
 	floodQueue: { number },
-	-- innerAstar's frontier, a heap: the tiles, and their weights.
+	-- innerAstar's frontier, a heap of f64 (INNER_UNIT).
 	innerQueue: buffer,
-	innerWeights: buffer,
 	-- clusterAstar's, by slot: the cost of the way to a node, more than any way's if none was found, the slot it came from, and 1 if
 	-- its edges were followed at that cost.
 	nodeCosts: buffer,
@@ -1015,8 +1019,7 @@ function ControlPathfinder.new(): ControlPathfinder
 			floodOf = nil,
 			floodQueue = {},
 			portalBytes = buffer.create(4 * (1 + 2 * NODE_PORTALS)),
-			innerQueue = buffer.create(256 * 4),
-			innerWeights = buffer.create(256 * 4),
+			innerQueue = buffer.create(256 * 8),
 			nodeCosts = buffer.create(slots * 4),
 			nodeFrom = buffer.create(slots * 4),
 			nodeDone = buffer.create(slots),
@@ -1474,23 +1477,45 @@ local function floodCost(
 			local cost = readf32(costs, tile)
 			-- No tile costs less than 1.
 			local near = cost + 1
-			for side = 1, 4 do
-				local next_ = tile
-					+ (
-						if side == 1
-							then 4
-							elseif side == 2 then GRID_WIDTH * 4
-							elseif side == 3 then -4
-							else -GRID_WIDTH * 4
-					)
-				local old = readf32(costs, next_)
-				if old > near then
-					local add = readf32(grid, next_)
-					if add >= 0 and old > cost + add then
-						writef32(costs, next_, cost + add)
-						last += 1
-						queue[last] = next_
-					end
+			local next_: number, old: number
+			next_ = tile + 4
+			old = readf32(costs, next_)
+			if old > near then
+				local add = readf32(grid, next_)
+				if add >= 0 and old > cost + add then
+					writef32(costs, next_, cost + add)
+					last += 1
+					queue[last] = next_
+				end
+			end
+			next_ = tile + GRID_ROW
+			old = readf32(costs, next_)
+			if old > near then
+				local add = readf32(grid, next_)
+				if add >= 0 and old > cost + add then
+					writef32(costs, next_, cost + add)
+					last += 1
+					queue[last] = next_
+				end
+			end
+			next_ = tile - 4
+			old = readf32(costs, next_)
+			if old > near then
+				local add = readf32(grid, next_)
+				if add >= 0 and old > cost + add then
+					writef32(costs, next_, cost + add)
+					last += 1
+					queue[last] = next_
+				end
+			end
+			next_ = tile - GRID_ROW
+			old = readf32(costs, next_)
+			if old > near then
+				local add = readf32(grid, next_)
+				if add >= 0 and old > cost + add then
+					writef32(costs, next_, cost + add)
+					last += 1
+					queue[last] = next_
 				end
 			end
 		end
@@ -1686,45 +1711,41 @@ function ControlPathfinder.innerAstar(
 	goalY2 -= minY
 
 	local grid, costs = self.innerTiles, self.innerCosts
-	local queue: buffer, weights: buffer = self.innerQueue, self.innerWeights
-	local capacity = buffer.len(queue) // 4
+	-- By offsets, as clusterAstar's.
+	local queue: buffer = self.innerQueue
+	local capacity = buffer.len(queue)
 
 	buffer.fill(costs, 0, NO_COST_BYTE)
 
 	local first = GRID_FIRST + startX + startY * GRID_WIDTH
 	writef32(costs, first * 4, 0)
-	writei32(queue, 0, first)
-	writef32(weights, 0, 0)
-	local size = 1
+	writef64(queue, 0, first)
+	local size = 8
 
 	while size > 0 do
 		-- frontier.poll()
-		local current = readi32(queue, 0)
-		size -= 1
+		local current = readf64(queue, 0) % INNER_TILES
+		size -= 8
 		if size ~= 0 then
-			local x, weight = readi32(queue, size * 4), readf32(weights, size * 4)
-			local k = 0
-			local half = size // 2 -- loop while a non-leaf
-			while k < half do
-				local child = k * 2 + 1 -- assume left child is least
-				local childWeight = readf32(weights, child * 4)
-				local right = child + 1
-				if right < size then
-					local rightWeight = readf32(weights, right * 4)
-					if childWeight > rightWeight then
-						child = right
-						childWeight = rightWeight
+			local x = readf64(queue, size)
+			local k, child = 0, 8 -- assume left child is least
+			while child < size do
+				local childKey = readf64(queue, child)
+				if child + 8 < size then
+					local right = readf64(queue, child + 8)
+					if childKey - right >= INNER_TILES then
+						child += 8
+						childKey = right
 					end
 				end
-				if weight <= childWeight then
+				if x - childKey < INNER_TILES then
 					break
 				end
-				writei32(queue, k * 4, readi32(queue, child * 4))
-				writef32(weights, k * 4, childWeight)
+				writef64(queue, k, childKey)
 				k = child
+				child = k * 2 + 8
 			end
-			writei32(queue, k * 4, x)
-			writef32(weights, k * 4, weight)
+			writef64(queue, k, x)
 		end
 
 		local cx, cy = current % GRID_WIDTH - 1, current // GRID_WIDTH - 2
@@ -1745,38 +1766,42 @@ function ControlPathfinder.innerAstar(
 				continue
 			end
 
-			writef32(scratch, 0, currentCost + add)
-			local newCost = readf32(scratch, 0)
+			local newCost = currentCost + add
+			if newCost > EXACT then
+				writef32(scratch, 0, newCost)
+				newCost = readf32(scratch, 0)
+			end
 
 			if newCost < readf32(costs, next_ * 4) then
 				writef32(costs, next_ * 4, newCost)
 				-- distance heuristic: manhattan
-				writef32(scratch, 0, newCost + (math.abs(cx + stepX - goalX) + math.abs(cy + stepY - goalY)))
-				local weight = readf32(scratch, 0)
+				local weight = newCost + (math.abs(cx + stepX - goalX) + math.abs(cy + stepY - goalY))
+				if weight > EXACT then
+					writef32(scratch, 0, weight)
+					weight = readf32(scratch, 0)
+				end
 
 				-- frontier.add()
 				if size >= capacity then
-					local moreQueue, moreWeights = buffer.create(capacity * 8), buffer.create(capacity * 8)
-					buffer.copy(moreQueue, 0, queue)
-					buffer.copy(moreWeights, 0, weights)
-					queue, weights = moreQueue, moreWeights
-					self.innerQueue, self.innerWeights = queue, weights
 					capacity *= 2
+					local more = buffer.create(capacity)
+					buffer.copy(more, 0, queue)
+					queue = more
+					self.innerQueue = queue
 				end
+				local x = weight * INNER_UNIT + next_
 				local k = size
-				size += 1
+				size += 8
 				while k > 0 do
-					local parent = (k - 1) // 2
-					local parentWeight = readf32(weights, parent * 4)
-					if weight >= parentWeight then
+					local parent = (k - 8) // 16 * 8
+					local parentKey = readf64(queue, parent)
+					if parentKey - x < INNER_TILES then
 						break
 					end
-					writei32(queue, k * 4, readi32(queue, parent * 4))
-					writef32(weights, k * 4, parentWeight)
+					writef64(queue, k, parentKey)
 					k = parent
 				end
-				writei32(queue, k * 4, next_)
-				writef32(weights, k * 4, weight)
+				writef64(queue, k, x)
 			end
 		end
 	end
@@ -1812,7 +1837,7 @@ end
 -- uses A* to find the closest node index to specified coordinates
 -- this node is used in cluster A*
 -- Returns the greatest int if no node is found.
-local function findClosestNode(
+function ControlPathfinder.findClosestNode(
 	self: ControlPathfinder,
 	team: number,
 	pathCost: number,
@@ -2437,8 +2462,8 @@ local function initializePathRequest(
 
 	local goalPos = goalX + goalY * Pathfinder.wwidth
 
-	local node = findClosestNode(self, team, costId, unitX, unitY)
-	local dest = findClosestNode(self, team, costId, goalX, goalY)
+	local node = self:findClosestNode(team, costId, unitX, unitY)
+	local dest = self:findClosestNode(team, costId, goalX, goalY)
 
 	if dest == INT_MAX then
 		request.notFound = true
