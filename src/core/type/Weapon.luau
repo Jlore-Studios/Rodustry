@@ -404,8 +404,12 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 	local bullet = self.bullet
 	local can = unit:canShoot()
 	local lastReload = mount.reload
-	mount.reload = Num.max(f32(mount.reload - f32(Time.delta * unit.reloadMultiplier)), 0)
-	mount.recoil = Mathf.approachDelta(mount.recoil, 0, f32(unit.reloadMultiplier / self.recoilTime))
+	-- Most weapons are at rest, with all of these at 0, where they stay: so what is 0 isn't worked out.
+	local reload = f32(lastReload - f32(Time.delta * unit.reloadMultiplier))
+	mount.reload = if reload > 0 then reload else Num.max(reload, 0)
+	if mount.recoil ~= 0 then
+		mount.recoil = Mathf.approachDelta(mount.recoil, 0, f32(unit.reloadMultiplier / self.recoilTime))
+	end
 	if self.recoils > 0 then
 		if mount.recoils == nil then
 			mount.recoils = table.create(self.recoils, 0)
@@ -414,7 +418,10 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			mount.recoils[i] = Mathf.approachDelta(mount.recoils[i], 0, f32(unit.reloadMultiplier / self.recoilTime))
 		end
 	end
-	mount.smoothReload = Mathf.lerpDelta(mount.smoothReload, f32(mount.reload / self.reload), self.smoothReloadSpeed)
+	if mount.smoothReload ~= 0 or mount.reload ~= 0 or self.reload == 0 then
+		mount.smoothReload =
+			Mathf.lerpDelta(mount.smoothReload, f32(mount.reload / self.reload), self.smoothReloadSpeed)
+	end
 	mount.charge = if mount.charging and self.shoot.firstShotDelay > 0
 		then Mathf.approachDelta(mount.charge, 1, f32(1 / self.shoot.firstShotDelay))
 		else 0
@@ -424,16 +431,22 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			or mount.charging
 		then 1
 		else 0
-	if self.linearWarmup then
+	if mount.warmup == warmupTarget then
+		-- It stays.
+	elseif self.linearWarmup then
 		mount.warmup = Mathf.approachDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
 	else
 		mount.warmup = Mathf.lerpDelta(mount.warmup, warmupTarget, self.shootWarmupSpeed)
 	end
 
-	local mountX, mountY = mountPos(self, unit)
+	-- worked out below for what asks for it, which a weapon at rest doesn't
+	local mountX, mountY = 0, 0
+	local placed = false
 
 	-- find a new target
 	if not self.controllable and self.autoTarget then
+		mountX, mountY = mountPos(self, unit)
+		placed = true
 		mount.retarget = f32(mount.retarget - Time.delta)
 		if mount.retarget <= 0 then
 			mount.target =
@@ -474,6 +487,10 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 
 	-- rotate if applicable
 	if self.rotate and (mount.rotate or mount.shoot) and can then
+		if not placed then
+			mountX, mountY = mountPos(self, unit)
+			placed = true
+		end
 		mount.targetRotation = f32(Angles.angle(mountX, mountY, mount.aimX, mount.aimY) - unit.rotation)
 		mount.rotation = Angles.moveToward(mount.rotation, mount.targetRotation, f32(self.rotateSpeed * Time.delta))
 		if self.rotationLimit < 360 then
@@ -499,6 +516,9 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		and mount.sound == nil
 	then
 		return
+	end
+	if not placed then
+		mountX, mountY = mountPos(self, unit)
 	end
 
 	local weaponRotation = weaponRotationOf(self, unit, mount)
