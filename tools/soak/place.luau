@@ -96,8 +96,14 @@ local function skip(self: any, server: any)
 	self:did("nextRound")
 end
 
+-- Whether the campaign's sector is lost: whatever comes next begins it anew, or where the campaign begins.
+local function lost(server: any): boolean
+	local status = server:campaignStatus()
+	return status ~= nil and status.lost
+end
+
 local function again(self: any, server: any)
-	if self.overAt ~= nil then
+	if self.overAt ~= nil or lost(server) then
 		return
 	end
 	local save, before = nil, self.look()
@@ -184,11 +190,11 @@ function place.restart(self: any)
 		self:step(true)
 	end
 	-- Nobody is there, so it stands still.
-	local before = self.look()
+	local before, over = self.look(), lost(self.server.started)
 	self.server.close()
 	self:collect(self.server.problems)
 	self:serve(loader.new(self.options.as or "native"), self.server.stores)
-	if self.options.mode == "campaign" then
+	if self.options.mode == "campaign" and not over then
 		same(self, "On the next server", before, self.look())
 	end
 	self:did("restart")
