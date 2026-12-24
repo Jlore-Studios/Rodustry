@@ -26,7 +26,7 @@ export type Hosted = {
 	look: number,
 	start: (options: any) -> any,
 	-- A machine whose client has entered, and is in the world.
-	enter: (name: string) -> place.Machine,
+	enter: (name: string, id: number?) -> place.Machine,
 	-- So many Heartbeats of a sixtieth of a second.
 	beat: (count: number) -> (),
 	-- One who leaves the place.
@@ -103,8 +103,8 @@ function hosted.setup(body: (it: Hosted) -> ())
 		it.server = it.Server.start(options)
 		return it.server
 	end
-	function it.enter(name: string): place.Machine
-		local machine = it.place.machine(name)
+	function it.enter(name: string, id: number?): place.Machine
+		local machine = it.place.machine(name, nil, id)
 		machine.link:enter({})
 		machine.link:send({ type = "connectConfirm" })
 		return machine
