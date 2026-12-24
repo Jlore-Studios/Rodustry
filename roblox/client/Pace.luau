@@ -37,6 +37,9 @@ local FIRST, MOST = 3, 12
 -- After how many seconds more are tried, the first time and at most: each time that it fails, twice as many. A try costs little: the
 -- game's frames are as long as they were, and what Roblox does between the slices longer.
 local SOON, LATE = 0.5, 4
+-- Or at once, as soon as the game's frames cost so much less than when there were too many, as after a world has loaded or a fight is
+-- over: a slow second must not mean slow ones after it.
+local CHEAPER = 0.8
 
 export type Pace = typeof(setmetatable(
 	{} :: {
@@ -65,6 +68,9 @@ export type Pace = typeof(setmetatable(
 		spent: number,
 		cost: number,
 		costBefore: number,
+		-- What they cost on average of late, and did as it last took one less.
+		typical: number,
+		dear: number,
 		-- In how many of Roblox's frames it has to end, when one more is tried, and how long after the last time.
 		most: number,
 		tries: number,
@@ -91,6 +97,8 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		spent = 0,
 		cost = 0,
 		costBefore = 0,
+		typical = 0,
+		dear = 0,
 		most = FIRST,
 		tries = 0,
 		waits = SOON,
@@ -120,10 +128,15 @@ local function learn(self: Pace, seconds: number)
 	self.apart += (math.min(seconds, Pace.LIMIT * 2) - self.apart) / MEAN
 	if self.apart > Pace.LIMIT and self.slices > 1 then
 		self.apart = Pace.LIMIT / 2
+		self.dear = self.typical
 		self.most = math.max(1, math.min(self.most, self.slices) - 1)
 		self.waits = if self.time < self.tries + self.waits then math.min(self.waits * 2, LATE) else SOON
 		self.tries = self.time + self.waits
-	elseif self.time >= self.tries and self.most < MOST and self.slices >= self.most then
+	elseif
+		(self.time >= self.tries or self.typical < self.dear * CHEAPER)
+		and self.most < MOST
+		and self.slices >= self.most
+	then
 		-- Two may miss the screen's next picture each time where three don't.
 		self.most = math.max(self.most + 1, FIRST)
 		self.tries = self.time + self.waits
@@ -133,6 +146,7 @@ end
 -- What it has learned is of another world.
 function Pace.forget(self: Pace)
 	self.most, self.apart, self.tries, self.waits = FIRST, 0, self.time + SOON, SOON
+	self.dear = 0
 end
 
 function Pace.step(self: Pace, seconds: number)
@@ -192,6 +206,7 @@ function Pace.slice(self: Pace)
 			return
 		end
 		self.costBefore, self.cost = self.cost, self.spent
+		self.typical += (self.spent - self.typical) / MEAN
 	end
 end
 

@@ -173,6 +173,13 @@ end
 
 local player = players.setup()
 local world = player.world
+-- The client's own clock is the player's computer's too: it has work wait for another frame by it.
+local SPEED = tonumber(process.env.SPEED) or 1
+world.os = setmetatable({
+	clock = function(): number
+		return os.clock() / SPEED
+	end,
+}, { __index = os }) :: any
 world.services.Players.LocalPlayer.DisplayName = me
 world.services.Players.LocalPlayer.UserId = tonumber(ask("/hello", ""))
 
@@ -450,7 +457,7 @@ local answers: { [number]: any } = {}
 
 -- A frame that waits (Breaks) is several of Roblox's.
 -- With FPS=real, what each took on the player's computer, in seconds.
-local SPEED, ROBLOX = tonumber(process.env.SPEED) or 1, (tonumber(process.env.ROBLOX) or 8) / 1000
+local ROBLOX = (tonumber(process.env.ROBLOX) or 8) / 1000
 local lengths: { number }? = nil
 type Time = { took: number, ended: string }
 local times: { Time } = {}
@@ -1321,7 +1328,7 @@ return table.concat(all, " ")
 -- What a player's computer has of it, for so many ticks of the server.
 local function measureReal(name: string, count: number)
 	local budget = tonumber(process.env.PACE)
-	pace(if budget ~= nil then budget * SPEED else nil)
+	pace(budget)
 	-- It has to find its pace.
 	local took: { number } = {}
 	lengths = took

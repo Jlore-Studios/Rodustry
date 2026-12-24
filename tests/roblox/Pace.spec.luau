@@ -179,6 +179,28 @@ local tests: { [string]: () -> () } = {
 		end
 	end,
 
+	["as soon as the game's frames cost less it takes more of Roblox's again, however often that failed before"] = function()
+		local it = played()
+		local at = 0
+		local function screen()
+			it.step((math.ceil((at + 0.008) * 60 - 1e-6)) / 60)
+			at = it.frames[#it.frames]
+		end
+		-- The first seconds in a large base.
+		it.run = pieces(it, 100, 0.0005)
+		for _ = 1, 400 do
+			screen()
+		end
+		assert.truthy(at > 0.02, tostring(at))
+		it.run = pieces(it, 60, 0.0003)
+		local slow = 0
+		for _ = 1, 120 do
+			screen()
+			slow += if at > 0.0085 then 1 else 0
+		end
+		assert.truthy(slow <= 12, tostring(slow))
+	end,
+
 	["if there is time for three of Roblox's and no more, it takes three"] = function()
 		local it = played()
 		-- 30 ms of work: 6 a frame would be five.
