@@ -101,6 +101,7 @@ function host.new(): World
 	world.services = {
 		SoundService = roblox.Instance.new("SoundService"),
 		Lighting = roblox.Instance.new("Lighting"),
+		GuiService = host.preferring(nil, {}),
 		ReplicatedStorage = {
 			WaitForChild = function(_self: any, name: string): any
 				if world.replicated[name] ~= nil then
@@ -200,6 +201,32 @@ function host.new(): World
 		return loaded[path]
 	end
 	return world
+end
+
+-- Gives a GuiService's stand-in the size of texts that the player has chosen, "Medium" if nil. Setting its PreferredTextSize tells
+-- those who listen.
+function host.preferring(name: string?, service: any): any
+	local changed = host.signal()
+	local preferred = { Name = name or "Medium" }
+	function service.GetPropertyChangedSignal(_self: any, property: string): any
+		if property ~= "PreferredTextSize" then
+			error(`the test's GuiService doesn't tell of {property}`)
+		end
+		return changed
+	end
+	return setmetatable(service, {
+		__index = function(_self: any, field: string): any
+			return if field == "PreferredTextSize" then preferred else nil
+		end,
+		__newindex = function(self: any, field: string, value: any)
+			if field ~= "PreferredTextSize" then
+				rawset(self, field, value)
+				return
+			end
+			preferred = value
+			changed:fire()
+		end,
+	})
 end
 
 -- Gives an Instance's stand-in its children, which node's become.

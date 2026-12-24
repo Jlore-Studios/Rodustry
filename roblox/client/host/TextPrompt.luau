@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local Core = require(arc:WaitForChild("Core")) :: any
+local TextSize = require("../TextSize")
 
 local TextPrompt = {}
 TextPrompt.__index = TextPrompt
@@ -86,7 +87,7 @@ end
 local function write(object: any, text: string)
 	object.Text = text
 	object.Font = Enum.Font.BuilderSansMedium
-	object.TextSize = 20
+	object.TextSize = TextSize.of(20)
 	object.TextColor3 = WHITE
 	object.TextWrapped = true
 end

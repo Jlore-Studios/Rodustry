@@ -34,6 +34,7 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
+local TextSize = require("@self/TextSize")
 local Toasts = require("@self/Toasts")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
@@ -146,6 +147,7 @@ if most ~= nil then
 	Schematics.room = room
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
+TextSize.follow(playerGui, workspace)
 Interface.prepare()
 BlockRenderer.joins = true
 DrawList.sees = Reach.sees

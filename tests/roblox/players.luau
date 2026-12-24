@@ -129,7 +129,7 @@ function players.setup(): Player
 	end
 	player.uis = uis
 	world.services.UserInputService = uis
-	world.services.GuiService = {
+	world.services.GuiService = host.preferring(nil, {
 		TouchControlsEnabled = true,
 		MenuOpened = host.signal(),
 		-- As Roblox's docs have it: a rectangle of the screen, from the corner of the part that nothing covers.
@@ -144,7 +144,8 @@ function players.setup(): Player
 			end
 			return roblox.Rect.new(0, 0, right - bars[3], bottom - bars[4])
 		end,
-	}
+	})
+
 	world.services.AssetService = {}
 	-- Whether Roblox lets this player invite others, the options that its window for it was opened with, and the server's part.
 	player.invites, player.prompted = false, {}
