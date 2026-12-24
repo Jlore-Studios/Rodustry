@@ -86,6 +86,11 @@ export type Player = {
 	most: any,
 	more: ((adds: number) -> any)?,
 	packs: { [string]: any },
+	-- Whether Roblox lets them invite, what its window was opened with, what the server was asked for it and what it answers.
+	invites: boolean,
+	prompted: { { LaunchData: string? } },
+	inviteAsked: { string },
+	launchData: string?,
 	-- Why they were sent out of the place, if they were.
 	kicked: string?,
 }
@@ -135,6 +140,24 @@ function players.setup(): Player
 		end,
 	}
 	world.services.AssetService = {}
+	-- Whether Roblox lets this player invite others, the options that its window for it was opened with, and the server's part.
+	player.invites, player.prompted = false, {}
+	world.services.SocialService = {
+		CanSendGameInviteAsync = function(_self: any, _player: any): boolean
+			return player.invites
+		end,
+		PromptGameInvite = function(_self: any, _player: any, options: any)
+			table.insert(player.prompted, if options ~= nil then { LaunchData = options.LaunchData } else {})
+		end,
+		GameInvitePromptClosed = host.signal(),
+	}
+	player.inviteAsked = {}
+	world.replicated.RodustryInvite = {
+		InvokeServer = function(_self: any, what: string): any
+			table.insert(player.inviteAsked, what)
+			return if what == "open" then player.launchData else nil
+		end,
+	}
 	world.services.LocalizationService = { RobloxLocaleId = "en-us" }
 	-- The server's answers, player.files, and what was asked for.
 	player.files, player.asked = {}, {}

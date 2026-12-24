@@ -93,6 +93,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(self.ask("say", ana.player.UserId, "Well done."), true)
 			assert.equal(ana.events, { { "said", "Well done." } } :: any)
 			assert.equal(self.ask("say", 999, "Who?"), false)
+			assert.equal(self.ask("tell", ana.player.UserId, "Go on."), true)
+			assert.equal(ana.events[2], { "told", "Go on." })
+			assert.equal(self.ask("tell", 999, "Who?"), false)
 			assert.equal(self.ask("letOut", bo.player.UserId, "Your turn is over."), true)
 			assert.equal(self.ask("letOut", 999, "Who?"), false)
 			assert.equal(names(self), { "ana" })
@@ -129,7 +132,10 @@ return keep({ Core, Vars, FileSystem.current }, {
 			function self.answers.isAdmin(userId: number): boolean
 				return userId == ana
 			end
-			self.ask("start", { playlist = ROUNDS, leaves = true, questions = { "mayEnter", "isAdmin" } })
+			function self.answers.launchData(userId: number, friend: number?): any
+				return `{userId} {tostring(friend)}`
+			end
+			self.ask("start", { playlist = ROUNDS, leaves = true, questions = { "mayEnter", "isAdmin", "launchData" } })
 			assert.equal(it.place.said.leaves, true)
 			-- The next one's id: the test counts them.
 			ana = it.place.machine("who").player.UserId + 1
@@ -138,6 +144,11 @@ return keep({ Core, Vars, FileSystem.current }, {
 			it.beat(1)
 			local infos = self.ask("players")
 			assert.equal({ #infos, infos[1].name, infos[1].admin }, { 1, "ana", true } :: any)
+			local invite = it.place.functions.RodustryInvite.OnServerInvoke
+			assert.equal(invite(machine.player, "open"), `{ana} nil`)
+			invite(machine.player, "closed")
+			it.beat(1)
+			assert.equal(heard(self, "event", "inviteClosed")[1].player, tostring(ana))
 			machine.link:send({ type = "quit" })
 			assert.equal(heard(self, "left"), { ana })
 			-- One that fails is a warning, and nobody waits for it.

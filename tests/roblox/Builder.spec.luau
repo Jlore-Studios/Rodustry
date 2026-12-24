@@ -384,7 +384,7 @@ tests["by messages too, and what would be a question isn't passed over"] = funct
 				end
 			end
 		end
-		for _, name in { "mayEnter", "isAdmin", "mostSchematics", "rounds" } do
+		for _, name in { "mayEnter", "isAdmin", "mostSchematics", "launchData", "rounds" } do
 			refuses(`"{name}" isn't data: name it in questions`, start({ playlist = {}, [name] = true }))
 		end
 		refuses(`"schematics" isn't data: name its four in questions`, start({ playlist = {}, schematics = true }))

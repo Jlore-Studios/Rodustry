@@ -31,6 +31,7 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
+local Toasts = require("@self/Toasts")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
 
@@ -166,6 +167,11 @@ end, {
 	said = function(text: string)
 		app:post(function()
 			Notices.said(text)
+		end)
+	end,
+	told = function(text: string)
+		app:post(function()
+			Toasts.show(text)
 		end)
 	end,
 	mostSchematics = function(now: number | false | nil)

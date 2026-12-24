@@ -15,6 +15,7 @@ local GestureDetector = require("../../src/core/arc/input/GestureDetector") :: a
 local DrawList = require("../../src/view/DrawList") :: any
 local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
+local MapObjectives = require("../../src/core/game/MapObjectives") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local players = require("./players")
@@ -257,7 +258,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		BlockRenderer.joins = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs = nil
-		DrawList.sees, Schematics.room = nil, nil
+		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads

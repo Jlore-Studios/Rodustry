@@ -25,6 +25,7 @@ local Campaign = require("@self/Campaign")
 local CampaignStore = require("@self/CampaignStore")
 local Files = require("@self/Files")
 local Game = require("@self/Game")
+local Invites = require("@self/Invites")
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Packs = require("@self/Packs")
@@ -87,6 +88,10 @@ export type Options = {
 	source: string?,
 	-- The colors that a player's name can have, by the ids that setAppearance takes (src/net/NameStyles).
 	nameStyles: { [string]: { colors: { string }, moves: number? } }?,
+	-- What a friend whom a player invites from the game brings along, a text of 200 letters at most (Player:GetJoinData().LaunchData):
+	-- nothing, if nil. Asked as the player presses the button for it, and may yield for a second or two. friend is the user id of whom
+	-- the invite is for, or nil if the player has yet to choose.
+	launchData: ((player: Player, friend: number?) -> string?)?,
 	-- Hears a player who has left the world and is done here, for the place to send them elsewhere. Their screen waits for it.
 	-- Those who leave see the main menu, if nil.
 	onLeave: ((player: Player) -> ())?,
@@ -112,6 +117,7 @@ local OPTIONS: { [string]: string } = {
 	paused = "table",
 	source = "string",
 	nameStyles = "table",
+	launchData = "function",
 	onLeave = "function",
 	onEvent = "function",
 }
@@ -165,8 +171,8 @@ Server.MENU = table.freeze({
 	"settings",
 	"quit",
 })
--- On a phone "database" is in the place of "load".
-Server.PAUSED = table.freeze({ "settings", "save", "load", "database", "host", "quit" })
+-- On a phone "database" is in the place of "load", and "invite" is in that of "host" for who can invite.
+Server.PAUSED = table.freeze({ "settings", "save", "load", "database", "host", "invite", "quit" })
 
 local function checkEntries(name: string, entries: { string }?, all: { string })
 	if entries == nil then
@@ -479,6 +485,19 @@ local function start(options: Options): Server
 		end,
 	})
 	kept:serve()
+	Invites.new({
+		launchData = options.launchData,
+		closed = function(player: Player)
+			playing:tell({
+				type = "inviteClosed",
+				tick = if playing.world:isClosed() then nil else playing.world:status().tick,
+				player = tostring(player.UserId),
+			})
+		end,
+		clock = os.clock,
+		wait = task.wait,
+		spawn = task.spawn,
+	}):serve()
 
 	local runner = Runner.new(function(ticks: number)
 		playing:tick(ticks)
@@ -648,19 +667,29 @@ end
 -- How many bytes a text of say's may have: many screens full, and well within what one message to a client takes.
 local MOST_SAID = 10000
 
+local function checkText(what: string, player: Player, text: string)
+	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
+		error(`Rodustry: {what} takes a Player`, 3)
+	elseif type(text) ~= "string" or utf8.len(text) == nil then
+		error(`Rodustry: {what} takes a text, in UTF-8`, 3)
+	elseif not string.find(text, "%S") then
+		error(`Rodustry: {what} has nothing to say: the text is empty`, 3)
+	elseif #text > MOST_SAID then
+		error(`Rodustry: a text to {what} has {MOST_SAID} bytes at most, not {#text}`, 3)
+	end
+end
+
 -- Shows a player a text over their game, which stays until they press OK. Who isn't in the world yet sees it once they are.
 -- Returns whether they are still in the place. This never yields.
 function Running.say(self: Server, player: Player, text: string): boolean
-	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
-		error("Rodustry: say takes a Player", 2)
-	elseif type(text) ~= "string" or utf8.len(text) == nil then
-		error("Rodustry: say takes a text, in UTF-8", 2)
-	elseif not string.find(text, "%S") then
-		error("Rodustry: say has nothing to say: the text is empty", 2)
-	elseif #text > MOST_SAID then
-		error(`Rodustry: a text to say has {MOST_SAID} bytes at most, not {#text}`, 2)
-	end
+	checkText("say", player, text)
 	return self.game:say(player, text)
+end
+
+-- Shows a player a line that goes away by itself after some seconds, under the same rules. Returns the same.
+function Running.tell(self: Server, player: Player, text: string): boolean
+	checkText("tell", player, text)
+	return self.game:say(player, text, true)
 end
 
 -- Ends the round now. The next one is what `rounds` says, or this world, given as `rounds` gives it. Those who play go

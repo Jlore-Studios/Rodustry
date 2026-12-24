@@ -11,6 +11,8 @@ local FileSystem = require("../../src/core/java/FileSystem") :: any
 local fs = require("@lune/fs")
 local OwnedCampaign = require("../../src/core/net/OwnedCampaign")
 local OwnerCampaign = require("../../src/view/OwnerCampaign")
+local roblox: any = require("@lune/roblox")
+local screens = require("./screens")
 local serving = require("./serving")
 local Vars = require("../../src/core/Vars") :: any
 
@@ -67,12 +69,29 @@ function owning.serve(play: (
 	return out
 end
 
+-- straight: Ana is at a phone or a computer with a window of this size, and goes into the world by herself, as with
+-- Server.start's `straight`.
+export type Straight = { phone: boolean, width: number, height: number }
+
 -- Runs a test with Ana's client, on its way into the campaign. during(name) shows it what the server fired then.
-function owning.client(all: Moments, test: (shown: clients.Shown, during: (name: string) -> ()) -> ())
-	clients.playing(false, function(shown: clients.Shown)
+function owning.client(
+	all: Moments,
+	test: (shown: clients.Shown, during: (name: string) -> ()) -> (),
+	straight: Straight?
+)
+	clients.playing(straight ~= nil and straight.phone, function(shown: clients.Shown)
+		if straight ~= nil then
+			shown.player.camera.ViewportSize = roblox.Vector2.new(straight.width, straight.height)
+			shown.player.bars = { 0, 58, 0, 0 }
+		end
 		shown.load()
-		shown.frame(30)
-		Vars.ui.join:connect("roblox", Vars.port)
+		if straight == nil then
+			shown.frame(30)
+			Vars.ui.join:connect("roblox", Vars.port)
+		else
+			-- The next screen's frames, and that this is all it takes.
+			shown.frame(10)
+		end
 		shown.frame(5)
 		local function during(name: string)
 			serving.show(shown.player, shown.frame, all[name])
@@ -92,6 +111,10 @@ function owning.client(all: Moments, test: (shown: clients.Shown, during: (name:
 		local files = table.clone(player.files)
 		files["bundles/bundle.properties"] = fs.readFile(ASSETS .. "bundles/bundle.properties")
 		player.files = files
+		if straight ~= nil then
+			player.said = { straight = true, leaves = false }
+			screens.letters(player)
+		end
 	end)()
 end
 
