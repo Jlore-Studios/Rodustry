@@ -145,6 +145,9 @@ function place.new(): Place
 			said = function(text: any)
 				table.insert(machine.events, { "said", text })
 			end,
+			told = function(text: any)
+				table.insert(machine.events, { "told", text })
+			end,
 			mostSchematics = function(most: any)
 				table.insert(machine.events, { "mostSchematics", most })
 			end,

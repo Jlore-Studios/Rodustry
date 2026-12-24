@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/PlayerListFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf), and have others in the list than those who play (plays, others) and a button for invites (invites).
 
 local BaseDialog = require("../dialogs/BaseDialog")
 local Call = require("../../gen/Call")
@@ -46,6 +46,17 @@ PlayerListFragment.nameOf = nil :: ((user: any) -> (() -> string)?)?
 -- And a title in markup, or nil for none.
 PlayerListFragment.titleOf = nil :: ((user: any) -> string?)?
 
+-- And what a button for inviting friends does, or nil while there is none. It is a client's, in the place of the two that only a
+-- server can press.
+PlayerListFragment.invites = nil :: (() -> (() -> ())?)?
+
+-- And whether somebody belongs in the list, who may only watch.
+PlayerListFragment.plays = nil :: ((user: any) -> boolean)?
+
+-- What a host has in the list after the players, that has this text in it (none is ""): adds its rows, as high as theirs, and
+-- returns whether there are any.
+PlayerListFragment.others = nil :: ((content: any, search: string, height: number) -> boolean)?
+
 -- Draws a title behind a name, if the name has one line and there is room left in it. The rest of the list lies as without it.
 local function drawBehind(name: any, text: string)
 	local title: any = Label.new(text, Styles.outlineLabel)
@@ -68,6 +79,9 @@ function PlayerListFragment.new(): PlayerListFragment
 		visible = false,
 		timer = Interval.new(),
 		search = nil,
+		-- The table of the buttons at the bottom, and what the one for inviting does.
+		menu = nil,
+		invite = nil,
 		players = Seq.new(),
 	}, PlayerListFragment)
 end
@@ -97,7 +111,10 @@ function PlayerListFragment.build(self: PlayerListFragment, parent: any)
 
 		cont:table(Tex.buttonTrans, function(pane: any)
 			pane:label(function(): string
-				local size = Groups.player:size()
+				local size, plays = Groups.player:size(), PlayerListFragment.plays
+				if plays ~= nil then
+					size = Groups.player:count(plays)
+				end
 				return Core.bundle:format(if size == 1 then "players.single" else "players", { size })
 			end)
 			pane:row()
@@ -121,18 +138,8 @@ function PlayerListFragment.build(self: PlayerListFragment, parent: any)
 				menu:defaults():growX():height(50):fillY()
 				menu.name = "menu"
 
-				local function client(_b: any): boolean
-					return Vars.net:client()
-				end
-				menu:button("@server.bans", function()
-					Vars.ui.bans:show()
-				end):disabledBoolf(client)
-				menu:button("@server.admins", function()
-					Vars.ui.admins:show()
-				end):disabledBoolf(client)
-				menu:button("@close", function()
-					self:toggle()
-				end)
+				self.menu = menu
+				self:rebuildMenu()
 			end)
 				:margin(0)
 				:pad(10)
@@ -144,6 +151,32 @@ function PlayerListFragment.build(self: PlayerListFragment, parent: any)
 	end)
 
 	self:rebuild()
+end
+
+function PlayerListFragment.rebuildMenu(self: PlayerListFragment)
+	local menu, invites = self.menu, PlayerListFragment.invites
+	local invite = if invites ~= nil and Vars.net:client() then invites() else nil
+	if self.invite == invite and menu:getChildren().size > 0 then
+		return
+	end
+	self.invite = invite
+	menu:clearChildren()
+	if invite ~= nil then
+		menu:button("@invitefriends", invite):name("invite")
+	else
+		local function client(_b: any): boolean
+			return Vars.net:client()
+		end
+		menu:button("@server.bans", function()
+			Vars.ui.bans:show()
+		end):disabledBoolf(client)
+		menu:button("@server.admins", function()
+			Vars.ui.admins:show()
+		end):disabledBoolf(client)
+	end
+	menu:button("@close", function()
+		self:toggle()
+	end)
 end
 
 -- What can be done to a player.
@@ -266,6 +299,9 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 
 	players:clear()
 	Groups.player:copy(players)
+	if PlayerListFragment.plays ~= nil then
+		players:retainAll(PlayerListFragment.plays)
+	end
 
 	players:sort(Structs.comps(
 		Structs.comparing(function(p: any): any
@@ -318,8 +354,10 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 
 		iconTable:tapped(function()
 			if not user:dead() and clickable then
-				Vars.control.input:spectate(user.unit)
-				Vars.ui:showInfoFade(bundle:format("viewplayer", { user.name }), 1)
+				-- Ours: false if they can't, for one who only watches (view/Watching).
+				if Vars.control.input:spectate(user.unit) ~= false then
+					Vars.ui:showInfoFade(bundle:format("viewplayer", { user.name }), 1)
+				end
 			end
 		end)
 
@@ -391,6 +429,11 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 		content:row()
 	end
 
+	local others = PlayerListFragment.others
+	if others ~= nil then
+		found = others(content, JavaString.toLowerCase(search:getText()), h) or found
+	end
+
 	if not found then
 		content:add(bundle:format("players.notfound", {})):padBottom(6):width(350):maxHeight(h + 14)
 	end
@@ -401,6 +444,7 @@ end
 function PlayerListFragment.toggle(self: PlayerListFragment)
 	self.visible = not self.visible
 	if self.visible then
+		self:rebuildMenu()
 		self:rebuild()
 	else
 		Core.scene:setKeyboardFocus(nil)

@@ -1,0 +1,105 @@
+-- For tools/play with MODE=towerDefense: how long it takes to open each of what a player opens in a fight, in ms: the call itself, which
+-- makes the elements, and the longest and the middle one of the 12 frames after it, with the server's tick.
+server([[
+local TowerMaps = module("modes/TowerMaps")
+local rules, state = Vars.state.rules, Vars.state
+rules.waveTimer, rules.canGameOver = false, false
+rules.teams:get(rules.waveTeam).unitHealthMultiplier = 10000
+Call.setRules(rules)
+local path = TowerMaps[1].path
+-- A place on the path, so far along it, in tiles, and which way it goes there.
+local function along(far)
+	for i = 2, #path do
+		local a, b = path[i - 1], path[i]
+		local long = math.abs(b[1] - a[1]) + math.abs(b[2] - a[2])
+		if far <= long then
+			return a[1] + (b[1] - a[1]) * far / long, a[2] + (b[2] - a[2]) * far / long
+		end
+		far -= long
+	end
+	return nil
+end
+local TURRETS = { "lancer", "scatter", "duo", "arc", "ripple", "hail", "wave", "cyclone", "salvo" }
+local put, armed = 0, {}
+for _, y in { 41, 49, 37, 53 } do
+	for x = 32, 64, 4 do
+		if put < 36 then
+			put += 1
+			local block = Vars.content:block(TURRETS[(put - 1) % #TURRETS + 1])
+			Vars.world:tile(x, y):setNet(block, Team.sharded, 0)
+			local build = Vars.world:build(x, y)
+			if put % 3 == 0 then
+				table.insert(armed, build)
+			end
+		end
+	end
+end
+-- One in three shoots, and never runs out.
+local ticks = 0
+module("arc/Events").run(module("game/EventType").Trigger.update, function()
+	ticks += 1
+	if ticks % 20 == 1 then
+		for _, build in armed do
+			local item = Vars.content:item("graphite")
+			local room = build:acceptStack(item, 20, nil)
+			if room > 0 then
+				build:handleStack(item, room, nil)
+			end
+		end
+	end
+end)
+local KINDS = { "dagger", "nova", "mace", "dagger", "atrax", "dagger", "fortress", "nova" }
+for i = 0, 119 do
+	local far = 80 + i * 0.7
+	local x, y = along(far)
+	local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(rules.waveTeam, (x + i % 3 - 1) * 8, (y + i % 5 / 2 - 1) * 8)
+	unit.health = unit.maxHealth
+	-- The mode has it walk the path from there.
+	module("arc/Events").fire(module("game/EventType").UnitSpawnEvent.new(unit))
+	unit.controller.along, unit.controller.mark = far * 8, far * 8
+end
+]])
+look(48, 43)
+scroll(-1)
+pass(30)
+-- A client hears of the ammo every six seconds, or now.
+server("Vars.netServer:writeBlockSnapshots()")
+pass(60)
+play(20)
+
+move(400, 200)
+play(30)
+-- opens: does something once, twice over, and prints what it took.
+local function opens(name, run, close)
+	for round = 1, 2 do
+		local t = {}
+		local began = os.clock()
+		run()
+		local ran = (os.clock() - began) * 1000
+		for i = 1, 12 do
+			local a = os.clock()
+			play(1)
+			t[i] = (os.clock() - a) * 1000
+		end
+		local first = {}
+		for i = 1, 6 do first[i] = string.format("%.1f", t[i]) end
+		table.sort(t)
+		print(string.format("OPEN %-28s round %d  itself %.1f  middle %.1f  longest %.1f  %.1f   first: %s", name, round, ran, t[6], t[12], t[11], table.concat(first, " ")))
+		close()
+		play(20)
+	end
+end
+opens("nothing", function() end, function() end)
+opens("point at a turret", function() move(at(40, 41)) end, function() move(400, 200) end)
+opens("pick a block", function() pick("ripple") end, function() pick(nil) end)
+for _, name in { "database", "research", "settings", "paused", "schematics", "planet" } do
+	opens(name, function() Vars.ui[name]:show() end, function() Vars.ui[name]:hide() end)
+end
+for _, category in { "turret", "production", "distribution", "crafting", "units", "effect" } do
+	opens("category " .. category, function()
+		Vars.ui.hudfrag.blockfrag.currentCategory = module("type/Category")[category]
+		Vars.ui.hudfrag.blockfrag:rebuild()
+	end, function() end)
+end
+opens("list of players", function() Vars.ui.listfrag:toggle() end, function() Vars.ui.listfrag:toggle() end)
+opens("chat", function() Vars.ui.chatfrag:toggle() end, function() Vars.ui.chatfrag:toggle() end)

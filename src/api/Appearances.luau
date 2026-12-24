@@ -3,6 +3,7 @@
 -- The appearances that a world's host has given its units, buildings and players (docs/API.md, "Appearance"). The game never
 -- reads them: they are in no save and not in the world's hash. They only go to the players' clients.
 local Appearance = require("../net/Appearance")
+local Connections = require("./Connections")
 local Groups: any = require("../core/gen/Groups")
 local Vars: any = require("../core/Vars")
 
@@ -91,7 +92,7 @@ local function tellAll(self: Appearances, told: { Appearance.Told })
 	local texts = Appearance.write(told)
 	for _, con in self.connections:getConnections() do
 		-- Those who still load are told everything once they are in.
-		if con.sent ~= nil and con.player ~= nil and con.player:isAdded() then
+		if con.sent ~= nil and Connections.isIn(con) then
 			send(con, texts)
 		end
 	end

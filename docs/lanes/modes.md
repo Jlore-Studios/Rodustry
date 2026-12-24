@@ -58,42 +58,44 @@ Leave these as they are:
 - Who comes late to Hex PvP gets a free hex, and in the end stands before everyone who fell earlier. It follows from the
   plan's order of the places.
 - Hand mining gives about 360 copper a minute, far more than a row of drills. The speed is upstream's.
-- In some 80 rounds, up to 8 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
+- In more than 100 rounds, up to 16 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
   `Look` found nothing but the faults above: every round that was played to its end ended rightly, the places followed from
-  the hexes, and the next round had everyone who was there. Sixteen players were played for 20 minutes.
+  the hexes, and the next round had everyone who was there.
 
 ## Hex PvP in numbers
 
-**These rounds are to be played again.** They were played while a first core was tried out as safe for five minutes, which the mode
-doesn't have (see "Decided"). Without that a player can be out much earlier: with eight players (`seed=23`), a sniper's hails
-had one out after 46 seconds.
-
-No connection was lost in them. "Good" makes daggers and maces with a better economy, "sniper" puts hails at its own edge,
-"turtle" never attacks:
+Rounds as the mode is, played to their end with no connection lost (`lune run tools/rounds styles=... seed=...`). "Good" makes
+daggers and maces with a better economy, "fair" daggers from one factory, "sniper" puts hails at its own edge, "turtle" never
+attacks:
 
 | Players | `seed` | Ended | Left at the end |
 |---|---|---|---|
-| good, sniper | 31 | 6:18 | good, 13 hexes |
-| good, sniper | 21 | 9:49 | good, 28 |
-| good, turtle | 41 | 9:51 | good, 8 |
-| good, fair | 81 | 10:03 | good, 30 |
-| good, good | 42 | 22:01 | one of them, 22 |
-| good, dagger | 82 | 24:02 | dagger, 27 |
+| good, sniper | 31 | 6:13 | good, 13 hexes |
+| good, sniper | 21 | 9:46 | good, 28 |
+| good, fair | 81 | 10:05 | good, 30 |
+| good, good | 42 | 14:30 | one of them, 20 |
+| good, turtle | 41 | 14:41 | good, 8 |
+| good, dagger | 82 | 41:20 | dagger, 37 |
 | sniper, turtle | 83 | 45:00, the timer | 2 hexes to 1 |
-| good, sniper, turtle, horizon | 85 | 27:55 | good, 28 |
-| good, dagger, fair, mace | 84 | 36:47 | fair, all 37 |
-| good, dagger, fair, mace, sniper, turtle, horizon, new | 86 | stopped at 20:00 | 7 players, one with 18 |
-| 16 of many styles | 24 | stopped at 20:00 | 7 players, one with 21 |
+| good, sniper, turtle, horizon | 85 | 15:55 | good, 28 |
+| good, dagger, fair, mace | 84 | 29:01 | good, 37 |
+| good, dagger, fair, mace, sniper, turtle, horizon, new | 86 | 25:25 | fair, 35 |
+| good, sniper, dagger, new, horizon, mace, turtle, fair | 23 | 32:55 | good, 36 |
+| good, sniper, dagger, new, horizon, mace, turtle, fair, new, idle, crawler, nova, atrax, flare, fair, good | 24 | 45:00, the timer | fair, 30, a good and a turtle 1 each |
 
-- **How long rounds take**: two players 6 to 24 minutes, four 28 and 37. Only two who make no units ran into the timer.
-- **The first two minutes** can decide it for one player, whose neighbour puts three hails at the edge at once, and that is meant so.
-  In six of these rounds one player led after five minutes: four of them won, two lost (`seed=82`, `seed=84`).
+- **How long rounds take**: ten of twelve ended before the timer, with one player left: two players mostly within 15 minutes, four
+  and eight within 16 to 33. The timer ended the round of two who make no units, and that of 16.
+- **The first minutes** put some out: 7 of the 32 players in the rounds of 8 and 16 were gone before five minutes, the first after
+  45 seconds. In the rounds of 2 and 4 nobody was. That is meant so (see "Decided").
+- **They don't decide who wins.** In ten rounds one player led after five minutes: six of them won. In ten one led after ten
+  minutes: seven won.
 - **Free hexes are what one grows by.** The first six daggers are there after three to four minutes, and from then on a player
-  without a rival near takes a hex every 15 seconds (`seed=21`: 8 hexes after 5 minutes, 19 after 8, 28 after 10), since nothing
+  without a rival near takes a hex every 15 seconds (`seed=21`: 7 hexes after 5 minutes, 20 after 8, 28 after 10), since nothing
   defends them.
-- A big lead was lost twice: from 24 hexes to none (`seed=82`), and from 21 to 3, and then won again (`seed=85`). Don't read much
-  into it. These bots feed their factory by hand and build in new hexes first, so with many hexes they make no more units.
-  A person would send for them.
+- **The hex with the factory counts for more than many others.** With `seed=82` a player with 19 hexes lost that one after ten
+  minutes, made no unit from then on, and was out half an hour later. The bots are bad at beginning anew, though.
+- **A turtle can be taken**, but not by units that come one by one: ten duos and six hails shoot each as it comes. In the round of
+  16 the last two hexes stood for 15 minutes against 30, whose player had one factory for daggers all that time.
 - **The start has enough to build with**: drills on five ores, a press, two smelters, a factory and its power stand after two
   minutes. Then coal is short: a press and two smelters want more than the first hex gives, and the smelters stand still with
   their sand (`seed=41`).
@@ -211,5 +213,5 @@ Not changed, since how the modes play is the owner's to decide, or since they re
 
 - The bots never get past wave 28, and most carry their ammo by hand. That a team can hold wave 30 and 50 is known from `hold`
   only.
-- Rounds of 8 and 16 were played for 20 minutes as the mode is now, not to their end. One of 8 with lost connections ended at 21:00.
-- In Hex PvP the bots should send for units before they build in the next hex, and build a new factory when they lose the first.
+- In Hex PvP the bots don't build more factories as they grow, and don't manage a new one after they lose the first.
+- Each line of the tables is one round. How much is chance isn't known.

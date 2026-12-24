@@ -162,6 +162,10 @@ function Pace.step(self: Pace, seconds: number)
 		self.hung = true
 	end
 	if not self.sliced then
+		if thread ~= nil and Breaks.waits(thread) then
+			-- It began when frames had slices: the rest of it is one.
+			Breaks.resume(thread, math.huge)
+		end
 		if self.thread == nil then
 			self.thread = coroutine.running()
 			Breaks.whole()

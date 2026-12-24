@@ -40,6 +40,16 @@ local function ensureCapacity(self: ByteArrayOutputStream, minCapacity: number)
 	end
 end
 
+-- Not Java's: makes room for `size` bytes more and returns where in buf they are to be written.
+function ByteArrayOutputStream.room(self: ByteArrayOutputStream, size: number): number
+	local at = self.count
+	if at + size > buffer.len(self.buf) then
+		ensureCapacity(self, at + size)
+	end
+	self.count = at + size
+	return at
+end
+
 -- write(b) of a number writes its low 8 bits; of a buffer, all of it; write(b, off, len) writes b[off, off + len).
 function ByteArrayOutputStream.write(self: ByteArrayOutputStream, b: number | buffer, off: number?, len: number?)
 	if type(b) == "number" then

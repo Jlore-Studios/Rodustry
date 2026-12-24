@@ -278,6 +278,33 @@ local tests: { [string]: () -> () } = {
 		assert.equal(thread == coroutine.running(), false)
 	end,
 
+	["a frame that is under way as slices are turned off is finished, and the next one is whole"] = function()
+		local it = played()
+		local done = 0
+		it.run = function()
+			pieces(it, 10, 0.002)()
+			done += 1
+		end
+		it.step()
+		assert.equal({ #it.runs, done }, { 1, 0 })
+		it.Pace.BUDGET = math.huge
+		it.step()
+		assert.equal({ #it.runs, done }, { 2, 2 })
+		for _ = 1, 5 do
+			it.step()
+		end
+		assert.equal({ #it.runs, done }, { 7, 7 })
+		-- No time is lost by it, and slices can be turned on again.
+		assert.near(sum(it.runs), 7 * FRAME, 1e-9)
+		it.Pace.BUDGET = 0.006
+		it.step()
+		assert.equal({ #it.runs, done }, { 8, 7 })
+		for _ = 1, 20 do
+			it.step()
+		end
+		assert.truthy(done >= 11, tostring(done))
+	end,
+
 	["after a fault that nobody caught the next frame begins, in slices and whole"] = function()
 		for _, budget in { 0.006, math.huge } do
 			local it = played()

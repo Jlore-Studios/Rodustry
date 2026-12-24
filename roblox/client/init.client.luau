@@ -32,8 +32,10 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
+local Toasts = require("@self/Toasts")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
+local WatchPad = require("@self/WatchPad")
 
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -173,6 +175,11 @@ end, {
 			Notices.said(text)
 		end)
 	end,
+	told = function(text: string)
+		app:post(function()
+			Toasts.show(text)
+		end)
+	end,
 	mostSchematics = function(now: number | false | nil)
 		if room ~= nil then
 			room:set(now)
@@ -194,6 +201,7 @@ PlayerListFragment.titleOf = function(user: any): string?
 	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
 end
 ChatNames.show(TextChatService, styles)
+WatchPad.listen()
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
 	stage:recover()

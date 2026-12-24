@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/InverseKinematics.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two solve methods are one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two solve methods are one, and solveAt() is solve() without vectors.
 
 -- Where a leg's joint goes, given its two segments' lengths and where it ends.
 --
@@ -32,12 +32,27 @@ local InverseKinematics = {}
 -- lengthA and lengthB
 -- Returns whether IK succeeded (this can fail if target is too far, for example).
 function InverseKinematics.solve(lengthA: number, lengthB: number, target: any, side: any, result: any): boolean
-	local x, y = target.x, target.y
+	local solved: boolean
+	result.x, result.y, solved = InverseKinematics.solveAt(lengthA, lengthB, target.x, target.y, side)
+	return solved
+end
+
+-- The cosine and the sine of a degree and of minus one, by which the attractor of a side is turned. The sines' table isn't even.
+local ONE = f32(Mathf.degreesToRadians)
+local COS, SIN, BACK_COS, BACK_SIN = Mathf.cos(ONE), Mathf.sin(ONE), Mathf.cos(-ONE), Mathf.sin(-ONE)
+
+-- solve() of a target at (x, y): where the joint is, and whether it succeeded.
+function InverseKinematics.solveAt(
+	lengthA: number,
+	lengthB: number,
+	x: number,
+	y: number,
+	side: any
+): (number, number, boolean)
 	local atX, atY
 	if type(side) == "boolean" then
 		-- at1.set(target).rotate(side ? 1 : -1).setLength(lengthA + lengthB).add(target.x / 2, target.y / 2)
-		local radians = f32((if side then 1 else -1) * Mathf.degreesToRadians)
-		local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+		local cos, sin = if side then COS else BACK_COS, if side then SIN else BACK_SIN
 		atX, atY = f32(f32(x * cos) - f32(y * sin)), f32(f32(x * sin) + f32(y * cos))
 		local long = f32(lengthA + lengthB)
 		local len2, old = f32(long * long), f32(f32(atX * atX) + f32(atY * atY))
@@ -72,10 +87,9 @@ function InverseKinematics.solve(lengthA: number, lengthB: number, target: any, 
 	local dist = Num.max(0, Num.min(lengthA, f32(f32(len + ratio) / 2)))
 	local high = Mathf.sqrt(f32(f32(lengthA * lengthA) - f32(dist * dist)))
 	-- result.set(mat1[0].dot(src), mat1[1].dot(src))
-	result.x = f32(f32(axisX * dist) + f32(upX * high))
-	result.y = f32(f32(axisY * dist) + f32(upY * high))
-
-	return dist > 0 and dist < lengthA
+	return f32(f32(axisX * dist) + f32(upX * high)),
+		f32(f32(axisY * dist) + f32(upY * high)),
+		dist > 0 and dist < lengthA
 end
 
 return InverseKinematics
