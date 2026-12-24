@@ -27,6 +27,7 @@
 -- step gives another table or its level changes. What isn't on the screen of it is made too: the camera moves. But one
 -- whose step names no place in the world (spot), as the menu's background, is cut to what is seen, and stays.
 local Backend = require("./Backend")
+local Casts = require("./Casts")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
 local Shields = require("./Shields")
@@ -303,6 +304,8 @@ type Shot = {
 	slots: { Slot },
 	pools: { Pool },
 	group: Backend.Sprite?,
+	-- How many of a group's labels were told what they show, if its picture has a family.
+	labels: number,
 	-- Of each of those, where it is from the picture's place, its turn and its level in the picture, from 0, four numbers, as the
 	-- picture was drawn.
 	places: { number },
@@ -325,6 +328,11 @@ export type SpriteFrame = typeof(setmetatable(
 		-- The pictures that are shown, by what the list has, and in the order they came. The one that is filled now.
 		shots: { [any]: Shot },
 		shotOrder: { Shot },
+		-- Which of them show pictures that several things have, and what those things are that found none in this frame: the cast, and the
+		-- place, the turn, the level and the owner of each, five numbers.
+		casts: Casts.Casts,
+		wanting: { Casts.Cast },
+		wanted: { number },
 		into: Shot?,
 		-- What went back to the pools and is to be hidden.
 		leaving: { Backend.Sprite },
@@ -445,6 +453,9 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		innerLevels = Levels.new(given.cell, given.shift),
 		shots = {},
 		shotOrder = {},
+		casts = Casts.new(),
+		wanting = {},
+		wanted = {},
 		into = nil :: Shot?,
 		leaving = {},
 		pools = {},
@@ -1722,9 +1733,23 @@ local function dropShots(self: SpriteFrame, all: boolean?)
 	local count = #order
 	for n = count, 1, -1 do
 		local shot = order[n]
-		if all or shot.seen ~= self.frame then
+		local shared = shot.picture.family ~= nil
+		if shared and not all and shot.seen ~= self.frame and self.frame - shot.seen < Casts.KEEP then
+			-- It waits out of sight.
+			if shot.owner ~= 0 then
+				shot.owner, shot.level = 0, 0
+				for _, slot in shot.slots do
+					slot.shown = false
+					table.insert(self.leaving, slot.sprite)
+				end
+			end
+		elseif all or shot.seen ~= self.frame then
 			emptyShot(self, shot)
-			self.shots[shot.picture] = nil
+			if shared then
+				self.casts:drop(shot)
+			else
+				self.shots[shot.picture] = nil
+			end
 			order[n] = order[count]
 			order[count] = nil :: any
 			count -= 1
@@ -2070,6 +2095,31 @@ local function dot(
 	return true
 end
 
+-- How many frames what was read of a picture that several things have is good for.
+local READ = 60
+
+local function newShot(picture: any): Shot
+	return {
+		picture = picture,
+		version = -1,
+		tone = -1,
+		seen = 0,
+		owner = 0,
+		items = {},
+		count = 0,
+		slots = {},
+		pools = {},
+		group = nil,
+		labels = 0,
+		places = {},
+		tall = 0,
+		x = 0,
+		y = 0,
+		turn = 0,
+		level = 0,
+	}
+end
+
 type Run = (
 	self: SpriteFrame,
 	list: any,
@@ -2080,6 +2130,19 @@ type Run = (
 	pixels: number
 ) -> ()
 local run: Run
+
+-- Has the labels of a group from one to another show nothing. One that was never told what it shows is told that first.
+local function clear(self: SpriteFrame, shot: Shot, from: number, to: number)
+	local backend: any = self.backend
+	for n = from, to do
+		if n > shot.labels then
+			local label = self.casts:of(shot.picture).family.labels[n]
+			backend:setInGroup(shot.group, n, label.look, 0, 0, 0, 1, 1, label.flipX, label.flipY)
+			shot.labels = n
+		end
+		backend:colorInGroup(shot.group, n, 0xffffff, 0)
+	end
+end
 
 -- Has a picture's items be one in the backend: a box around them all, whose middle moves. False if one of them can't be in one.
 local function groupShot(self: SpriteFrame, shot: Shot): boolean
@@ -2101,15 +2164,39 @@ local function groupShot(self: SpriteFrame, shot: Shot): boolean
 		left, right = math.min(left, item.x - halfX), math.max(right, item.x + halfX)
 		bottom, top = math.min(bottom, item.y - halfY), math.max(top, item.y + halfY)
 	end
+	local family: Casts.Family? = nil
+	if shot.picture.family ~= nil then
+		family = self.casts:of(shot.picture).family
+	end
+	if family ~= nil then
+		left, bottom = math.min(left, family.left), math.min(bottom, family.bottom)
+		right, top = math.max(right, family.right), math.max(top, family.top)
+		family.left, family.bottom, family.right, family.top = left, bottom, right, top
+	end
 	if shot.group == nil then
 		emptyShot(self, shot)
 		shot.group = backend:createGroup()
-		shot.slots[1] = slotOf(shot.group)
+		shot.slots[1], shot.labels = slotOf(shot.group), 0
 	end
 	local group, x, y = shot.group, (left + right) / 2, (bottom + top) / 2
-	backend:sizeGroup(group, right - left, top - bottom, shot.count)
-	for n = 1, shot.count do
-		local item = shot.items[n]
+	local label = 0
+	if family ~= nil then
+		-- First, since one may be new.
+		for n = 1, shot.count do
+			local item = shot.items[n]
+			label = Casts.label(family, label, item.pool.look, item.flipX, item.flipY)
+		end
+	end
+	backend:sizeGroup(group, right - left, top - bottom, if family ~= nil then #family.labels else shot.count)
+	label = 0
+	for i = 1, shot.count do
+		local item, n = shot.items[i], i
+		if family ~= nil then
+			n = Casts.label(family, label, item.pool.look, item.flipX, item.flipY)
+			clear(self, shot, label + 1, n - 1)
+			label = n
+			shot.labels = math.max(shot.labels, n)
+		end
 		backend:setInGroup(
 			group,
 			n,
@@ -2124,14 +2211,17 @@ local function groupShot(self: SpriteFrame, shot: Shot): boolean
 		)
 		backend:colorInGroup(group, n, item.color, item.alpha)
 	end
+	if family ~= nil then
+		clear(self, shot, label + 1, #family.labels)
+	end
 	local places = shot.places
 	places[1], places[2], places[3], places[4] = x, y, 0, 0
 	shot.tall = 1
 	return true
 end
 
--- Has a picture's sprites show what it has now.
-local function fillShot(self: SpriteFrame, shot: Shot)
+-- Notes what is in a picture: a shot's items, and how many levels they take one by one.
+local function readShot(self: SpriteFrame, shot: Shot)
 	local picture = shot.picture
 	local past = self.past
 	self.into, self.levels, self.past = shot, self.innerLevels, 0
@@ -2139,8 +2229,46 @@ local function fillShot(self: SpriteFrame, shot: Shot)
 	shot.count = 0
 	run(self, picture, -math.huge, -math.huge, math.huge, math.huge, 1)
 	self.into, self.levels, self.past = nil, self.outerLevels, past
-	shot.version, shot.tone = picture.version, picture.tone
-	shot.tall, shot.level = self.innerLevels.top, 0
+	shot.version, shot.tone, shot.tall = picture.version, picture.tone, self.innerLevels.top
+end
+
+-- The same for a picture that several things have, once for all. It is read again now and then, since a white image may have come since
+-- (Whites): then it has another version, and those that show it are filled again.
+local function readCast(self: SpriteFrame, cast: Casts.Cast): Shot
+	local read: Shot = cast.read
+	if read ~= nil and self.frame - cast.readAt < READ then
+		return read
+	end
+	local first = read == nil
+	if first then
+		read = newShot(cast.picture)
+		cast.read = read
+	end
+	cast.readAt = self.frame
+	local count, version, pools = read.count, read.version, read.pools
+	readShot(self, read)
+	local same = read.count == count
+	for n = 1, read.count do
+		local pool = read.items[n].pool
+		same, pools[n] = same and pools[n] == pool, pool
+	end
+	read.version = if first then 1 elseif same then version else version + 1
+	if self.backend.createGroup ~= nil and read.count > 1 then
+		read.tall = 1
+	end
+	return read
+end
+
+-- Has a picture's sprites show what it has now.
+local function fillShot(self: SpriteFrame, shot: Shot)
+	if shot.picture.family == nil then
+		readShot(self, shot)
+	else
+		local read = readCast(self, self.casts:of(shot.picture))
+		shot.items, shot.count, shot.version = read.items, read.count, read.version
+		shot.tall = read.tall
+	end
+	shot.level = 0
 	if groupShot(self, shot) then
 		return
 	elseif shot.group ~= nil then
@@ -2211,6 +2339,51 @@ local function toneShot(self: SpriteFrame, shot: Shot): boolean
 	return true
 end
 
+-- Has a shot at x, y, turned by turn, on that level and those above it, if it isn't there yet. halfX and halfY: of the box around it there.
+local function placeShot(
+	self: SpriteFrame,
+	shot: Shot,
+	x: number,
+	y: number,
+	turn: number,
+	level: number,
+	halfX: number,
+	halfY: number
+)
+	local dx, dy, turned, still = shot.x - x, shot.y - y, math.abs(shot.turn - turn), self.still
+	if
+		shot.level == level
+		and dx <= still
+		and dx >= -still
+		and dy <= still
+		and dy >= -still
+		and (turned <= STILL_TURN or turned * (halfX + halfY) * 2 <= self.stillTurn)
+	then
+		return
+	end
+	local by, cos, sin = turn - shot.picture.turn, 1, 0
+	if by ~= 0 then
+		local angle = math.rad(by)
+		cos, sin = math.cos(angle), math.sin(angle)
+	end
+	shot.x, shot.y, shot.turn, shot.level = x, y, turn, level
+	local places, moves = shot.places, self.moves
+	local moved, placements = self.moved, self.placements
+	local from, to = 0, moves * 4
+	for n, slot in shot.slots do
+		local offX, offY = places[from + 1], places[from + 2]
+		local atX, atY = x + cos * offX - sin * offY, y + sin * offX + cos * offY
+		local rotation, high = (places[from + 3] + by) % 360, level + places[from + 4]
+		from += 4
+		slot.shown = true
+		slot.x, slot.y, slot.level, slot.rotation = atX, atY, high, rotation
+		moved[moves + n] = slot.sprite
+		placements[to + 1], placements[to + 2], placements[to + 3], placements[to + 4] = atX, atY, high, rotation
+		to += 4
+	end
+	self.moves = moves + #shot.slots
+end
+
 -- Shows a picture with its place at x, y, turned by turn, if it is in a box.
 local function showShot(
 	self: SpriteFrame,
@@ -2243,26 +2416,32 @@ local function showShot(
 	then
 		return
 	end
+	if picture.family ~= nil then
+		local cast = self.casts:of(picture)
+		local read = readCast(self, cast)
+		if read.count == 0 then
+			return
+		end
+		local level = self.levels:put(middleX, middleY, halfX, halfY, read.tall)
+		local shot: Shot = self.casts:take(cast)
+		if shot == nil then
+			-- Once all have asked it gets one that nobody has (settle).
+			local wanted, n = self.wanted, #self.wanting
+			self.wanting[n + 1] = cast
+			n *= 5
+			wanted[n + 1], wanted[n + 2], wanted[n + 3], wanted[n + 4], wanted[n + 5] = x, y, turn, level, self.owner
+			return
+		end
+		shot.seen, shot.owner = self.frame, self.owner
+		if shot.version ~= read.version then
+			fillShot(self, shot)
+		end
+		placeShot(self, shot, x, y, turn, level, halfX, halfY)
+		return
+	end
 	local shot: Shot = self.shots[picture]
 	if shot == nil then
-		shot = {
-			picture = picture,
-			version = -1,
-			tone = -1,
-			seen = 0,
-			owner = 0,
-			items = {},
-			count = 0,
-			slots = {},
-			pools = {},
-			group = nil,
-			places = {},
-			tall = 0,
-			x = 0,
-			y = 0,
-			turn = 0,
-			level = 0,
-		}
+		shot = newShot(picture)
 		self.shots[picture] = shot
 		table.insert(self.shotOrder, shot)
 	end
@@ -2274,33 +2453,25 @@ local function showShot(
 		return
 	end
 	local level = self.levels:put(middleX, middleY, halfX, halfY, shot.tall)
-	local dx, dy, turned, still = shot.x - x, shot.y - y, math.abs(shot.turn - turn), self.still
-	if
-		shot.level == level
-		and dx <= still
-		and dx >= -still
-		and dy <= still
-		and dy >= -still
-		and (turned <= STILL_TURN or turned * (halfX + halfY) * 2 <= self.stillTurn)
-	then
-		return
+	placeShot(self, shot, x, y, turn, level, halfX, halfY)
+end
+
+-- Has whoever found no shot that shows its picture show it by one that nobody has, or by a new one.
+local function settle(self: SpriteFrame)
+	local wanting, wanted, casts = self.wanting, self.wanted, self.casts
+	for n, cast in wanting do
+		local shot: Shot = casts:free(cast)
+		if shot == nil then
+			shot = newShot(cast.picture)
+			table.insert(self.shotOrder, shot)
+			casts:add(cast, shot)
+		end
+		local at = n * 5 - 5
+		shot.picture, shot.seen, shot.owner = cast.picture, self.frame, wanted[at + 5]
+		fillShot(self, shot)
+		placeShot(self, shot, wanted[at + 1], wanted[at + 2], wanted[at + 3], wanted[at + 4], 0, 0)
 	end
-	shot.x, shot.y, shot.turn, shot.level = x, y, turn, level
-	local places, moves = shot.places, self.moves
-	local moved, placements = self.moved, self.placements
-	local from, to = 0, moves * 4
-	for n, slot in shot.slots do
-		local offX, offY = places[from + 1], places[from + 2]
-		local atX, atY = x + cos * offX - sin * offY, y + sin * offX + cos * offY
-		local rotation, high = (places[from + 3] + by) % 360, level + places[from + 4]
-		from += 4
-		slot.shown = true
-		slot.x, slot.y, slot.level, slot.rotation = atX, atY, high, rotation
-		moved[moves + n] = slot.sprite
-		placements[to + 1], placements[to + 2], placements[to + 3], placements[to + 4] = atX, atY, high, rotation
-		to += 4
-	end
-	self.moves = moves + #shot.slots
+	table.clear(wanting)
 end
 
 -- Shows a list's commands: those in the box, and all steps.
@@ -2653,6 +2824,8 @@ function SpriteFrame.draw(
 	local box = self.box
 	box[1], box[2], box[3], box[4] = left, bottom, right, top
 	levels:clear(base)
+	self.casts:begin(self.frame)
+	table.clear(self.wanting)
 	self.moves = 0
 	self.owner, self.ownedCount = 0, 0
 	for _, pool in self.order do
@@ -2662,6 +2835,7 @@ function SpriteFrame.draw(
 	local beside = self.beside
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
 
+	settle(self)
 	-- What the last frame showed and this one doesn't.
 	dropShots(self)
 	local backend, gone = self.backend, false
@@ -3043,6 +3217,7 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	end
 	table.clear(self.shots)
 	table.clear(self.shotOrder)
+	self.casts = Casts.new()
 	table.clear(self.leaving)
 	table.clear(self.pools)
 	table.clear(self.order)
