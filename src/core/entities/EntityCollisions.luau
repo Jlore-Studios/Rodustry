@@ -85,10 +85,13 @@ local function mark(): boolean
 	table.clear(marks)
 	for _, data in vars().state.teams.present.items do
 		local tree, units = data.unitTree, data.units
-		if tree == nil or tree.totalObjects == 0 then
-			continue
-		elseif tree.totalObjects > units.size then
-			return false
+		-- A client's may wait to be asked, and will have these.
+		if not data.treeWaits then
+			if tree == nil or tree.totalObjects == 0 then
+				continue
+			elseif tree.totalObjects > units.size then
+				return false
+			end
 		end
 		local team = data.team.id
 		for _, unit in units.items do

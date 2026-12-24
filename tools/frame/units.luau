@@ -51,13 +51,11 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 	local busyworld = own("tests/roblox/busyworld")
 	local Groups, Time, Vars = own("src/core/gen/Groups"), own("src/core/arc/util/Time"), own("src/core/Vars")
 	local EntityIO, FarUnits = own("src/core/entities/EntityIO"), own("src/view/FarUnits")
-	local Physics = own("src/core/async/PhysicsProcess")
 	local Turrets = own("src/view/Turrets")
 	local crux = own("src/core/game/Team").crux
 	busyworld.new(0, 911, 416)
 	own("src/api").settleClasses()
 	busyworld.look(620, 330, 3)
-	local physics = Physics.new()
 	local units: { any } = {}
 	for i = 1, COUNT do
 		local x, y = 500 + i % 40 * 5 + i // 41 * 40, 120 + i * 3
@@ -65,8 +63,13 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 		unit:updateLastPosition()
 		unit.health = 1e6
 		units[i] = unit
-		physics:add(unit)
 	end
+	-- And one of the player's, over whom they walk.
+	local mine = Vars.content:unit("alpha"):spawn(own("src/core/game/Team").sharded, 480, 200)
+	function mine.isLocal(): boolean
+		return true
+	end
+	function mine.update() end
 	function Vars.net.client(): boolean
 		return true
 	end
@@ -111,7 +114,7 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 			Groups.unit:updatePhysics()
 		end,
 		async = function()
-			physics:begin()
+			Vars.unitPhysics:begin()
 		end,
 		teams = function()
 			if frames % 2 == 0 then
@@ -143,6 +146,7 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 			Time.delta = options.length
 			Time.update()
 			Vars.state.updateId += 1
+			Vars.state.tick += options.length
 			for i, unit in units do
 				if (frames * options.length + i) % SNAPSHOT < options.length then
 					tell(unit, i)

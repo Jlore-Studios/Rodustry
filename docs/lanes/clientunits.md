@@ -62,11 +62,25 @@ the means of three runs.
      aren't straightened look their angle up once. Half the time (100 to 50 µs a unit), and the same to the bit: UnitLooks holds it to Java's.
      A `lerp` is `from * (1 - by) + target * by`, as Arc's; the shorter way to write it is another number.
 
+2. `lane/clientunits-02-teams`: the teams' statistics and the physics of a client.
+
+   | ms a frame | before | after |
+   |---|---|---|
+   | Turns.updateTeamStats | 0.92 | 0.18 |
+   | AsyncCore.begin | 0.38 | 0.18 |
+
+   - `Teams.updateTeamStats` on a client counts when a unit came, went or changed its team, and else every 10 ticks (a boss, a payload, the first
+     building of a team). It knows by a sum over the units' ids and teams, and by the teams' own numbers. A team's tree of units is filled once
+     somebody asks (`TeamData.treeWaits`), with where they are then. In the fight a mending unit or a bullet asks for one of them, mostly in the
+     units' part, so some 0.2 ms of what is saved comes back there.
+   - `PhysicsProcess.begin` does nothing on a client while nobody of its layer is within reach of its own unit, and once in 60 it does all the
+     same, to let go of who is gone. The own unit is where it was, to the bit.
+   - After counting, `Teams` holds no team's data in its module any more, on a server neither: it led to every building of a world that was left.
+
 ## Next
 
 In order of what each costs in the fight:
 
-1. `Turns.updateTeamStats`, 0.9 ms: clears and counts all 256 teams, and fills their trees whether or not anyone asks.
-2. `AsyncCore.begin`, 0.4 ms: moves every unit's body for the one that is the player's.
-3. Bullets and effects in heavier fights (`tools/frame/units --shoot 1`), and trails.
-4. `NetClient.entitySnapshot`, 0.6 ms: reading units (`readSync`). The wire is network's.
+1. Bullets and effects in heavier fights (`tools/frame/units --shoot 1`), and trails. In Studio 2.7 ms of `Logic.updateEntities` in sector 27's most crowded
+   place are neither units, buildings nor graphs, with 45 bullets and as many effects.
+2. `NetClient.entitySnapshot`, 0.6 ms: reading units (`readSync`). The wire is network's.
