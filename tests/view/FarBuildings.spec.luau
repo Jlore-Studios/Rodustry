@@ -21,6 +21,9 @@ type Game = {
 	core: { [string]: number },
 	mended: number,
 	power: number,
+	-- What the tanks of the pump and of the extractor got between the ticks 300 and 1200.
+	water: number,
+	drawn: number,
 }
 
 local FAR, NEAR = -4000, 160
@@ -48,28 +51,39 @@ local function play(
 	end
 	-- a drill and a crafter at the core, a generator, a mender, and water that flows
 	place("mechanical-drill", 22, 20)
-	place("silicon-smelter", 20, 23)
+	place("silicon-smelter", 20, 22)
 	place("item-source", 22, 23)
-	place("item-source", 18, 23)
+	place("item-source", 19, 23)
 	place("power-source", 20, 26)
 	place("combustion-generator", 26, 27)
 	place("mender", 14, 17)
-	place("liquid-source", 30, 30)
-	place("liquid-router", 31, 30)
-	place("liquid-tank", 33, 30)
+	place("power-source", 14, 14)
+	place("rotary-pump", 30, 30)
+	place("power-source", 30, 34)
+	place("liquid-router", 32, 30)
+	place("bridge-conduit", 33, 30)
+	place("bridge-conduit", 36, 30)
+	place("liquid-tank", 38, 30)
+	-- and out of the ground
+	place("water-extractor", 38, 40)
+	place("liquid-tank", 41, 40)
+	place("power-source", 38, 43)
 	local world = Api.createWorld({
 		map = {
 			width = 50,
 			height = 50,
 			blocks = blocks,
-			ground = { { x = 22, y = 20, x2 = 23, y2 = 21, floor = "stone", overlay = "ore-lead" } },
+			ground = {
+				{ x = 22, y = 20, x2 = 23, y2 = 21, floor = "stone", overlay = "ore-lead" },
+				{ x = 30, y = 30, x2 = 31, y2 = 31, floor = "deep-water" },
+			},
 		} :: any,
 		mode = "survival",
 		seed = 3,
 	})
 	local net = Vars.net
 	local clientOf, camera, was, internal = rawget(net, "client"), Core.camera, Time.delta, Time.getInternalTime()
-	local out: Game = { seen = {}, core = {}, mended = 0, power = 0 }
+	local out: Game = { seen = {}, core = {}, mended = 0, power = 0, water = 0, drawn = 0 }
 	local ok, why = pcall(function()
 		local function at(a: number, b: number): any
 			local build = Vars.world:build(a, b)
@@ -79,9 +93,12 @@ local function play(
 		local content = Vars.content
 		at(5, 20):configured(nil, content:item("copper"))
 		at(22, 23):configured(nil, content:item("coal"))
-		at(18, 23):configured(nil, content:item("sand"))
-		at(30, 30):configured(nil, content:liquid("water"))
-		at(20, 26):configured(nil, at(20, 23):pos())
+		at(19, 23):configured(nil, content:item("sand"))
+		at(30, 34):configured(nil, at(30, 30):pos())
+		at(38, 43):configured(nil, at(38, 40):pos())
+		at(33, 30):configured(nil, at(36, 30):pos())
+		at(20, 26):configured(nil, at(20, 22):pos())
+		at(14, 14):configured(nil, at(14, 17):pos())
 		at(26, 27).items:add(content:item("coal"), 1)
 		local core = at(20, 20)
 		core.items:clear()
@@ -129,16 +146,19 @@ local function play(
 			hurt.health = hurt.maxHealth / 2
 			hurt:damage(1)
 			Time.update()
+			Vars.state.updateId += 1
 			Groups.powerGraph:update()
 			Turrets.update(false)
 			assert.equal(Time.delta, delta)
+			if tick == 300 or tick == 1200 then
+				local sign = if tick == 300 then -1 else 1
+				out.water += sign * at(38, 30).liquids:currentAmount()
+				out.drawn += sign * at(41, 40).liquids:currentAmount()
+			end
 		end
-		out.power = at(20, 23).power.status
+		out.power = at(20, 22).power.status
 		for _, build in Groups.build do
 			Idle.settled(build)
-		end
-		for _, build in Groups.build do
-			print(build.block.name, build.tile.x, build.items and build.items:total(), build.next and build.next.block.name, build.efficiency, build.enabled)
 		end
 	end)
 	net.client, Time.delta, Core.camera = clientOf, was, camera
@@ -163,9 +183,12 @@ end
 
 -- The span that each kind has.
 local SPANS = {
-	["titanium-conveyor"] = FarBuildings.ITEMS,
-	router = FarBuildings.ITEMS,
+	["titanium-conveyor"] = 1,
+	router = 1,
 	["liquid-router"] = FarBuildings.LIQUIDS,
+	["bridge-conduit"] = FarBuildings.LIQUIDS,
+	["rotary-pump"] = FarBuildings.LIQUIDS,
+	["water-extractor"] = FarBuildings.WORK,
 	["mechanical-drill"] = FarBuildings.WORK,
 	["silicon-smelter"] = FarBuildings.WORK,
 	["combustion-generator"] = FarBuildings.WORK,
@@ -197,12 +220,15 @@ return keep({ Core, Vars, Time }, {
 				local got = far.core[item] or 0
 				assert.truthy(math.abs(got - amount) <= math.max(2, amount * 0.03), `{item}: {got} for {amount}`)
 			end
-			if not resting then
-				print(near.core, far.core, near.mended, far.mended)
-			end
 			assert.truthy(near.mended >= 8, `{near.mended}`)
 			assert.truthy(math.abs(near.mended - far.mended) <= 1, `mended {far.mended} for {near.mended}`)
 			assert.near(far.power, near.power, 1e-6)
+			assert.truthy(
+				near.water > 800 and near.drawn > 80,
+				`{near.water} of the pump, {near.drawn} of the extractor`
+			)
+			assert.near(far.water / near.water, 1, 0.02, "what the pump gives")
+			assert.near(far.drawn / near.drawn, 1, 0.02, "what the extractor gives")
 		end
 	end,
 

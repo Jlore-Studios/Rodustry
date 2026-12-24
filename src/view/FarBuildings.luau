@@ -7,13 +7,13 @@
 -- One that is far has its update once in some ticks, with Time.delta that of all the frames since its last, as upstream has it
 -- with fewer frames a second. One that comes near has it at once, and MARGIN before it is seen. Each kind waits only as long as
 -- it loses nothing by it:
---   ITEMS    what passes on one item in an update, as conveyors, routers and unloaders do. As long as the longest frame
---            (Vars.maxDeltaClient), or a line that leads out of the view would back up into it.
---   LIQUIDS  what passes on a part of what it holds.
+--   LIQUIDS  what passes on a part of what it holds: a router, a bridge or a pump. The part is larger than what a pump gives in
+--            that time. Conduits hold less, and don't wait.
 --   WORK     what goes by the time that passed: crafters, drills, extractors, generators, menders. A crafter crafts
 --            once in an update at most, so a fast one waits for a part of its craftTime.
 --
--- Always updated: every other kind (cores, processors, reactors, units' factories and what is being built among them), what has
+-- Always updated: what passes items on (conveyors, routers, bridges, unloaders), one in an update: with 4 ticks in each a full
+-- titanium conveyor passes a quarter fewer, and a line that leads out of the view would back up into it. Every other kind (cores, processors, reactors, units' factories and what is being built among them), what has
 -- an updateTile of its own, one whose rest ended by its own clock (Idle.luau: that is when a mender mends), and all buildings
 -- of a server or of a world of one's own.
 local Core = require("../core/arc/Core") :: any
@@ -23,7 +23,6 @@ local Time = require("../core/arc/util/Time") :: any
 local FarBuildings = {}
 
 -- In ticks.
-FarBuildings.ITEMS = 4
 FarBuildings.LIQUIDS = 8
 FarBuildings.WORK = 12
 -- How far outside the view a building is still near, in world units.
@@ -38,16 +37,11 @@ local function kinds(): { [any]: number }
 	local function of(path: string, class: string): any
 		return (require :: any)("../core/world/blocks/" .. path)[class].updateTile
 	end
-	local ITEMS, LIQUIDS, WORK = FarBuildings.ITEMS, FarBuildings.LIQUIDS, FarBuildings.WORK
+	local LIQUIDS, WORK = FarBuildings.LIQUIDS, FarBuildings.WORK
 	local made: { [any]: number } = {
-		[of("distribution/Conveyor", "ConveyorBuild")] = ITEMS,
-		[of("distribution/Junction", "JunctionBuild")] = ITEMS,
-		[of("distribution/Router", "RouterBuild")] = ITEMS,
-		[of("distribution/ItemBridge", "ItemBridgeBuild")] = ITEMS,
-		[of("storage/Unloader", "UnloaderBuild")] = ITEMS,
-		[of("liquid/Conduit", "ConduitBuild")] = ITEMS,
 		[of("liquid/LiquidRouter", "LiquidRouterBuild")] = LIQUIDS,
 		[of("production/Pump", "PumpBuild")] = LIQUIDS,
+		[of("distribution/ItemBridge", "ItemBridgeBuild")] = LIQUIDS,
 		[of("production/SolidPump", "SolidPumpBuild")] = WORK,
 		[of("production/GenericCrafter", "GenericCrafterBuild")] = WORK,
 		[of("production/Drill", "DrillBuild")] = WORK,
@@ -64,12 +58,12 @@ local spans: { [any]: number } = {}
 local function spanOf(build: any): number
 	local span = kinds()[build.updateTile] or 0
 	local block = build.block
-	if span > FarBuildings.LIQUIDS and block.craftTime ~= nil then
+	if block.hasItems and span == FarBuildings.LIQUIDS then
+		-- a bridge for items
+		span = 0
+	elseif block.craftTime ~= nil then
 		-- an overdrive dome has it craft two and a half times as fast
 		span = math.min(span, block.craftTime / 3)
-	elseif span == FarBuildings.ITEMS and block.hasLiquids and not block.hasItems and block.range ~= nil then
-		-- a bridge for liquids is an ItemBridge
-		span = FarBuildings.LIQUIDS
 	end
 	return span
 end
