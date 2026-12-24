@@ -10,6 +10,7 @@
 --   MOVED=6    and in µs for each part that is moved. 0 unless it is given: Studio showed no gain of fewer (docs/lanes/pace.md, slice 2).
 local process = require("@lune/process") :: any
 
+local clock = require("./clock")
 local meter = require("./meter")
 
 local device = {}
@@ -26,19 +27,14 @@ local yards: { number } = {}
 -- from one minute to the next.
 device.speed = tonumber(process.env.SPEED) or 1
 
--- What time it is on the player's computer, which goes on evenly as that changes.
-local from, at = os.clock(), 0
+-- What time it is on the player's computer, which goes on evenly as that changes, and stands while clock.luau does.
+local from, at = clock.now(), 0
 function device.clock(): number
-	return at + (os.clock() - from) / device.speed
-end
-
--- So many seconds of this machine weren't the player's computer's.
-function device.stood(seconds: number)
-	from += seconds
+	return at + (clock.now() - from) / device.speed
 end
 
 local function set(speed: number)
-	at, from = device.clock(), os.clock()
+	at, from = device.clock(), clock.now()
 	device.speed = speed
 end
 

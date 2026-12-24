@@ -1,0 +1,52 @@
+-- For tools/frame/spikes.sh, with MODE=towerDefense: a base of 900 blocks of 30 kinds that is built in the view, 6 blocks a tick, and torn
+-- down as fast. It is what a schematic of a few players does, or a world that others build.
+server([[
+kept.kinds = {}
+for _, name in { "conveyor", "titanium-conveyor", "junction", "router", "bridge-conveyor", "sorter", "mechanical-drill",
+	"pneumatic-drill", "graphite-press", "silicon-smelter", "kiln", "combustion-generator", "power-node", "battery", "solar-panel",
+	"conduit", "liquid-router", "mechanical-pump", "duo", "hail", "scatter", "lancer", "arc", "wave", "mender", "copper-wall",
+	"titanium-wall-large", "container", "door", "unloader" } do
+	table.insert(kept.kinds, Vars.content:block(name))
+end
+kept.places = {}
+for y = 14, 72, 2 do
+	for x = 20, 78, 2 do
+		table.insert(kept.places, { x, y })
+	end
+end
+]])
+look(48, 43, 0.75)
+play(60)
+local STEP = [[
+local ConstructBlock = module("world/blocks/ConstructBlock")
+for i = %d, %d do
+	local place = kept.places[i]
+	local tile = if place ~= nil then Vars.world:tile(place[1], place[2]) else nil
+	if tile == nil then
+		continue
+	elseif %s then
+		local block = kept.kinds[(i * 7) %% #kept.kinds + 1]
+		if module("world/Build").validPlace(block, Team.sharded, place[1], place[2], i %% 4, false) then
+			ConstructBlock.constructed(tile, block, nil, i %% 4, Team.sharded, nil)
+		end
+	elseif tile.build ~= nil and not module("world/blocks/storage/CoreBlock").CoreBuild.instanceOf(tile.build) then
+		ConstructBlock.deconstructFinish(tile, tile:block(), nil)
+	end
+end
+]]
+spikes("a base is built", function()
+	for i = 1, 900, 6 do
+		server(string.format(STEP, i, i + 5, "true"))
+		play(1)
+	end
+	play(30)
+end)
+print("buildings", Groups.build:size())
+spikes("and torn down", function()
+	for i = 1, 900, 6 do
+		server(string.format(STEP, i, i + 5, "false"))
+		play(1)
+	end
+	play(30)
+end)
+print("buildings", Groups.build:size())
