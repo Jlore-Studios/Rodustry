@@ -82,7 +82,38 @@ At 400 units, 241 in view, one picture has 11,774 commands: effects 6,542, units
 - **What is left out today** is only small dust, smoke and casings, while frames are late (`Detail`): one of two, then three of four. No unit, bullet, hit or bar is ever left out.
 - **A player doesn't see what happens.** The effects cover the units. One can tell that there is a fight, not who stands where.
 
+## Throngs: few effects of a kind at one place
+
+`src/view/Throngs`. An effect isn't made while others of its kind are at its place, a square of 12 world units. How many may be there goes by how many effects there are at once: all up to 250 (a usual fight has 150 to
+330), three up to 450, two up to 700, then one. Only for the small ones that come by the dozen (`KINDS`): what units' states give off, dust, casings, shots, trails, hits and small blasts. Whatever tells of something
+that happens once is always made. It asks through `Effect.spares`, after `Detail`, on a client only.
+
+400 units, ten tiles a unit, 143 in view (`tools/crowds client --units 400 --room 10 --zoom 2 --ticks 40`), in turns, three runs each, on `main` at `af532cda0`:
+
+| | before | after | |
+|---|---|---|---|
+| commands of the world, a frame | 5053 | 3767 | 25 in 100 fewer |
+| parts moved, a frame | 4598 | 3854 | 16 fewer |
+| the mean, ms | 80.1 76.6 77.8 | 60.8 65.6 67.2 | 17 less |
+| the middle frame, ms | 34.9 33.8 34.5 | 29.4 31.2 33.5 | 9 less |
+| 95 in 100 within, ms | 93.5 83.2 87.6 | 69.3 70.9 80.0 | 17 less |
+| the longest, ms | 126.9 90.7 90.4 | 82.6 85.6 101.8 | too scattered to tell |
+
+`fight.txt` (121 units) takes as long as before: 0.99 by the middle one of the ratios, and Roblox is told as much. In Studio (#555) every sprite less counts: with half of them a fight has 46.7 frames a second instead of 40.9.
+
+**With the lane sparks**, whose `Bursts` make an effect one sprite (`lane/sparks-01-measure` at `2be1055c2`, joined for a trial), the same scene has 2971 commands without `Throngs` and 2517 with it, 15 in 100 fewer, and a
+mean of 73.9 76.4 95.0 ms without and 66.4 71.9 68.5 with it: about 10 in 100 less by the middle runs. So the two add up, but `Throngs` gains less then.
+
+- **What a player could notice**: in the thick of hundreds there are fewer flames, casings and flashes, and the units under them can be seen. A unit that burns among others that burn may have no flame of its own. Two
+  teams' hits of one kind at one place show the color of the first.
+- What is kept is only until when a place is taken, as numbers. An entry of an earlier world, whose time was later, counts as free.
+
+## Tried and left out
+
+- **Simpler units in a crowd.** Without soft shadows and the outlines of weapons together, the 400 units' picture has 3455 commands instead of 3767, 8 in 100, and the frame is as long as far as one run can tell (a middle one of 39.7
+  ms against 38 to 40). The outlines are what tells one unit from the next in a crowd. What a unit draws is kept by `Pictures` already.
+- **A server's tick**: nothing that grows faster than the crowd is large enough to mend, and what each unit costs has its own lanes.
+
 ## Next
 
-1. Where hundreds fight, few effects of a kind at one place: `lane/crowds-02-throngs`.
-2. Then, if the numbers of this scene carry it, a simpler picture of units that are small on the screen.
+Nothing that this lane has found is left to do before someone looks at 400 units in Studio. The numbers to change then are `STEPS` and `SIDE` in `Throngs`.
