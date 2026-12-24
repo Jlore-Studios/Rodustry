@@ -63,6 +63,13 @@ one snapshot, 800 bytes each, are gathered into one source (`Provider.gather`), 
 **Digits.** Within a snapshot for clients who all have deltas, `EntityIO.short` rounds where a unit is and aims to 1/16 of a world unit, its angles to 1/64 of a
 degree, and its speed to 1/128. Only `writeSync` does, never the entity itself or a save. As soon as a client without deltas is served, all get upstream's numbers.
 
+**The world on joining.** `Connection.sendWorld` has `NetworkIO.writeWorld` write it as ever, and `src/net/WorldPack` makes half as many bytes of it as zlib does. The
+client's `Api.packetReader` makes upstream's stream of that again, to the byte, so `NetworkIO` reads what it always did, and a save has nothing to do with it.
+- The floors, the ores and the blocks are three grids, which `src/net/GridCoder` codes as image formats do: each tile by what is around it, a building as one square.
+- What the buildings write of themselves is put together by block and length, and goes column by column. A link (a bridge's, a node's) goes as how far off its other end is.
+- The names of all content, by which a client tells the server's ids, take 4 KB. A client says in `enter` what stands for its own (`WorldPack.id`), and isn't sent them if they are the same.
+- A world that isn't as `writeMap` writes it goes as upstream sends it, and so it does to a client without deltas.
+
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
 
 ## Done
@@ -108,8 +115,25 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
    Beside `api/Clients.spec`, `NetClient.spec`'s first script failed, on main too: a client's `Time.runTask` waited in the shared `Timer` for the next spec.
    `tests/globals.luau` clears it before each spec now.
 
+5. `lane/network-06-joining`: the world on joining, as above.
+
+   | | base | Hex PvP, 8 | fight | sector 27 |
+   |---|---|---|---|---|
+   | bytes | 8,313 to 4,351 | 43,158 to 20,714 | 73,384 to 35,389 | 376,527 to 220,075 |
+   | the server: ms to deflate | 6 | 47, 63, 47 | 70, 70, 70 | 427, 300, 301 |
+   | instead: ms to pack | 9 | 32, 54, 34 | 57, 56, 58 | 368, 232, 239 |
+   | the client: ms to inflate | 5 | 13, 23, 13 | 22, 21, 22 | 189, 115, 110 |
+   | instead: ms to unpack | 7 | 26, 46, 29 | 45, 45, 46 | 310, 186, 192 |
+
+   At 50 KB a second, sector 27 is there 3 seconds sooner. Interpreted, as a client runs what isn't native, unpacking takes some 90 ms more than inflating did in Hex PvP and
+   140 in the fight, of the 740 and 1,560 that all of the loading takes. It rests between its parts, so a loading screen goes on.
+   **What is left** of sector 27's 220 KB: 77 are the times at which items came into bridges and junctions that are jammed. They are long past, and what is past could be sent as one
+   number, if only there. The rules are 1.5 KB, as JSON.
+   **Tried and dropped:** links up to 100 tiles far as distances: in a small world too much looks like one. Columns for the entities as for the buildings: they are few, and of many kinds.
+   Mutation check: 36 faults, 20 of which the specs missed at first. Some of those only make a packet longer. Four were in checks that never made a difference: they are gone. The rest are caught now.
+
 ## Next
 
-1. The world on joining: its bytes, and the time that writing it takes the server.
+1. The time that writing the world takes the server: 540 ms in sector 27, in which the game stands still for all, besides the 240 of packing it.
 2. From entering a place to the first tile.
 3. A bad connection: 200 ms, 5 % lost, bursts.
