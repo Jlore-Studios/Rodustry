@@ -1,0 +1,123 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
+--
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40]
+--
+-- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
+-- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
+-- `settle` updates each update is timed, once here and once there, and who comes first alternates. A machine's moods last longer than an
+-- update, so both have the same: the middle one of the ratios is within some 1% from run to run, where two runs of tools/bases are
+-- 10% apart. Everything is interpreted, as in Studio.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local landing = require("./landing")
+local loader = require("../../bench/loader")
+local stats = require("../../bench/stats")
+
+local folder: string? = nil
+local options: { [string]: number } = { length = 4, settle = 70, pairs = 40 }
+do
+	local i = 1
+	while i <= #process.args do
+		local name = string.match(process.args[i], "^%-%-(%l+)$")
+		if name == nil then
+			folder = process.args[i]
+		else
+			i += 1
+			assert(options[name], `no option --{name}`)
+			options[name] = assert(tonumber(process.args[i]), `--{name} takes a number`)
+		end
+		i += 1
+	end
+end
+if folder == nil or not fs.isDir(`{folder}/src/core`) then
+	print("pair takes the folder of another checkout, inside of this one")
+	process.exit(2)
+end
+
+type Side = { name: string, world: any, times: { number }, resting: () -> { [string]: number } }
+local pulse: () -> number = loader.new("none")("bench/pulse")
+
+local function land(name: string, at: string, play: (Side) -> ())
+	local load = loader.new("none")
+	local function own(path: string): any
+		return load(at .. path)
+	end
+	local host = own("tests/hostcampaign")
+	host.closing(function()
+		landing.open(own("src/core/ui/dialogs/PlanetDialog"))
+		local world = host.create({ campaign = { sector = landing.sector("serpulo-27") } })
+		own("src/api").settleClasses()
+		local Groups = own("src/core/gen/Groups")
+		-- How many rest, by kind.
+		local function resting(): { [string]: number }
+			local idle, by = Groups.build.idle, {}
+			for place, build in Groups.build.array.items do
+				if idle ~= nil and idle.untils[place] > idle.clock then
+					by[build.block.name] = (by[build.block.name] or 0) + 1
+				end
+			end
+			return by
+		end
+		play({ name = name, world = world, times = {}, resting = resting })
+	end)()
+end
+
+local length = options.length
+
+local function step(side: Side, timed: boolean)
+	local began = os.clock()
+	side.world:step(length, length)
+	if timed then
+		table.insert(side.times, (os.clock() - began) * 1000)
+	end
+end
+
+land("before", `{folder}/`, function(before)
+	land("now", "", function(now)
+		for _ = 1, options.settle do
+			step(before, false)
+			step(now, false)
+		end
+		local pulses = {}
+		for i = 1, options.pairs do
+			step(if i % 2 == 0 then before else now, true)
+			step(if i % 2 == 0 then now else before, true)
+			table.insert(pulses, pulse())
+		end
+		local ratios = {}
+		for i, took in now.times do
+			table.insert(ratios, took / before.times[i])
+		end
+		for _, side in { before, now } do
+			print(
+				string.format(
+					"%-6s the middle update %.1f ms, %.1f pulses, all %.0f ms: %s",
+					side.name,
+					stats.percentile(side.times, 0.5),
+					stats.percentile(side.times, 0.5) / stats.percentile(pulses, 0.5),
+					stats.mean(side.times) * #side.times,
+					side.world:hash()
+				)
+			)
+		end
+		print(string.format("now takes %.3f of the time", stats.percentile(ratios, 0.5)))
+		local was, is, kinds = before.resting(), now.resting(), {}
+		for _, by in { was, is } do
+			for kind in by do
+				if (was[kind] or 0) ~= (is[kind] or 0) and table.find(kinds, kind) == nil then
+					table.insert(kinds, kind)
+				end
+			end
+		end
+		table.sort(kinds)
+		for _, kind in kinds do
+			print(`  {kind}: {was[kind] or 0} rested, now {is[kind] or 0}`)
+		end
+		if before.world:hash() ~= now.world:hash() then
+			print("ANOTHER WORLD")
+			process.exit(1)
+		end
+	end)
+end)

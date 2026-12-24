@@ -260,6 +260,19 @@ function ItemTurretBuild.acceptItem(self: any, _source: any, item: any): boolean
 	local bulletType = self.block.ammoTypes:get(item)
 	return bulletType ~= nil and f32(self.totalAmmo + bulletType.ammoMultiplier) <= self.block.maxAmmo
 end
+-- acceptItem's ammoTypes, by the item's slot: the block's itemFilter if that says the same, as it does unless a patch took the ammo
+-- out of what it consumes.
+function ItemTurretBuild.itemsTaken(self: any): { boolean }
+	local block = self.block
+	local filter = block.itemFilter
+	local taken, same = {}, true
+	for _, item in Vars.content:items() do
+		local slot = item.id + 1
+		taken[slot] = block.ammoTypes:containsKey(item)
+		same = same and taken[slot] == filter[slot]
+	end
+	return if same then filter else taken
+end
 -- useAmmo tells of it.
 Idle.accepting(ItemTurretBuild, function(self: any, _source: any, who: any): boolean
 	Idle.follow(self, who)

@@ -9,6 +9,7 @@
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local DirectionalItemBuffer = require("../../DirectionalItemBuffer")
 local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
@@ -58,6 +59,8 @@ OverflowGate.buildClass = OverflowGateBuild
 
 local ASK = { 2, 3, 1 }
 
+local takesItem = BuildingComp.takesItem
+
 -- relativeToEdge(source.tile), which is asked for once for each item that an unloader has. The gate itself keeps the last answer
 -- (askedOf and what follows): in a table by gate the source, which leads back to the gate, would hold it for ever.
 local function facing(self: any, source: any): number
@@ -70,21 +73,46 @@ local function facing(self: any, source: any): number
 	return side
 end
 
+-- Those beside it, by direction, as BuildingComp keeps a building's neighbors: the building of its own team there, or false, and what
+-- itemsWanted says of it.
+local function sidesOf(self: any): { any }
+	local sides: { any } = {}
+	for turn = 0, 3 do
+		local other = self:nearby(turn)
+		local filter, most = false :: any, false
+		if other == nil or not self.proximity:contains(other) then
+			other = false
+		else
+			filter, most = BuildingComp.itemsWanted(other)
+			if filter == nil then
+				-- it takes nothing, ever
+				other, filter = false, false
+			end
+		end
+		sides[turn * 3 + 1], sides[turn * 3 + 2], sides[turn * 3 + 3] = other, filter, most
+	end
+	return BuildingComp.keepNear(self, "sides", sides)
+end
+
 function OverflowGateBuild.acceptItem(self: any, source: any, item: any): boolean
 	-- What getTileTarget leads to always takes the item, and is its team's. It finds nobody if neither ahead nor a side does.
 	local from = facing(self, source)
 	if from == -1 then
 		return false
 	end
-	local instant, team = source.block.instantTransfer, self.team
+	local near = self.near
+	local sides: { any } = near and near.sides or sidesOf(self)
+	local slot = item.id + 1
+	local instant = source.block.instantTransfer
 	for turn = 1, 3 do
 		-- ahead is (from + 2) % 4, and most often what takes it
-		local to = self:nearby((from + ASK[turn]) % 4)
+		local at = (from + ASK[turn]) % 4 * 3 + 1
+		local to, filter = sides[at], sides[at + 1]
 		if
-			to ~= nil
-			and to.team == team
+			to
+			and not (filter and not filter[slot])
 			and not (instant and to.block.instantTransfer)
-			and to:acceptItem(self, item)
+			and takesItem(self, to, filter, sides[at + 2], item, slot)
 		then
 			return true
 		end

@@ -42,11 +42,18 @@ LiquidRouterBuild.__index = LiquidRouterBuild
 LiquidRouter.LiquidRouterBuild = LiquidRouterBuild
 LiquidRouter.buildClass = LiquidRouterBuild
 
+-- The id of the router that gave something away in the last update of one.
+local flowed = -1
+
 function LiquidRouterBuild.updateTile(self: any)
-	self:dumpLiquid(self.liquids:current())
+	flowed = if self:dumpLiquid(self.liquids.currentField) then self.id else -1
 end
 
-function LiquidRouterBuild.idleFor(self: any): number
+function LiquidRouterBuild.idleFor(self: any, updated: boolean?): number
+	if updated and flowed == self.id then
+		-- it isn't level yet
+		return 0
+	end
 	return if self.enabled and Idle.still(self, self.liquids:current(), 2) then Idle.steady(self) else 0
 end
 

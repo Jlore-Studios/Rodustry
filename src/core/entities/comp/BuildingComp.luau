@@ -121,6 +121,8 @@ export type Fields = {
 	wasDamaged: boolean,
 	indexerBuildIndex: number,
 	indexerBuildTypeIndex: number,
+	-- What is kept of its neighbors, for dump and dumpLiquid, or false (Near).
+	near: any,
 }
 
 BuildingComp.fields = {
@@ -155,6 +157,7 @@ BuildingComp.fields = {
 	wasDamaged = false,
 	indexerBuildIndex = 0,
 	indexerBuildTypeIndex = 0,
+	near = false,
 } :: Fields
 
 -- The buildings a proximity change touches, in the order the edges reach them (the header says why it is ordered).
@@ -245,6 +248,34 @@ local function isBuilding(x: any): boolean
 	return blockClass("../Building").instanceOf(x)
 end
 
+-- Its neighbors are others than before, or aren't what they were: forgets what is kept of them.
+local function proximityChanged(entity: any)
+	if entity.near then
+		entity.near = false
+	end
+end
+BuildingComp.proximityChanged = proximityChanged
+
+-- Whether any building kept something since the last forgetKept.
+local anyKept = false
+
+-- The blocks are others than before (DataPatcher, once for all that it changed), and what buildings keep of their neighbors goes by
+-- what those take. Groups.build has only the buildings that update, and gates, which keep something too, don't.
+function BuildingComp.forgetKept()
+	if not anyKept then
+		return
+	end
+	anyKept = false
+	for _, team in Team.all do
+		local data = vars().state.teams:getOrNull(team)
+		if data ~= nil then
+			for _, build in data.buildings.items do
+				build:proximityChanged()
+			end
+		end
+	end
+end
+
 -- Sets up all the necessary variables, but does not add this entity anywhere.
 function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 	entity.block = block
@@ -282,6 +313,7 @@ function BuildingComp.init(entity: any, tile: any, team: Team.Team, shouldAdd: b
 		end
 	end
 	entity.proximity:clear()
+	proximityChanged(entity)
 	entity.rotation = rotation
 	entity.tile = tile
 
@@ -1102,55 +1134,213 @@ function BuildingComp.handleLiquid(entity: any, _source: any, liquid: any, amoun
 	entity.liquids:add(liquid, amount)
 end
 
+-- What a building keeps of its neighbors, in its field `near`, until one comes or goes: most of them can never take what it has.
+-- proximityChanged forgets it, and so does a patch (forgetKept). What else decides is asked for each time: how much
+-- both hold, and acceptItem and acceptLiquid where a class has its own.
+--
+-- By a liquid's slot, those that dumpLiquid may give it, by "takers", those that dump may give any item, and by a name of its own what
+-- a class keeps besides (OverflowGate, Unloader). Each list is one
+-- array, since every table more that an update reads has to come from memory: the size of proximity, and then for each of them
+-- its place in proximity, from 0 and ascending, the building, and
+--   of drains: its liquids, or false if getLiquidDestination says where they go; its capacity; and whether it takes all of
+--   this liquid without being asked, as Building's acceptLiquid does for a block that consumes it;
+--   of takers: what itemsWanted says of it.
+type Near = { [any]: { any } }
+local DRAIN, TAKER = 5, 4
+
+-- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot
+-- (ItemTurret).
+BuildingComp.itemsTaken = false
+
+-- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
+-- nil if it takes nothing, ever. Second how much it holds at most if that is all that acceptItem goes by, true if getMaximumAccepted
+-- says how much, or false if acceptItem has to be asked.
+function BuildingComp.itemsWanted(other: any): (any, any)
+	local plain = other.acceptItem == BuildingComp.acceptItem
+	if not plain and not other.itemsTaken then
+		return false, false
+	end
+	local block = other.block
+	local filter = if plain then block.itemFilter else other:itemsTaken()
+	if table.find(filter, true) == nil then
+		return nil, false
+	elseif not plain then
+		return filter, false
+	end
+	return filter, if other.getMaximumAccepted == BuildingComp.getMaximumAccepted then block.itemCapacity else true
+end
+
+-- other:acceptItem(entity, item), by what itemsWanted said of it.
+local function takesItem(entity: any, other: any, filter: any, most: any, item: any, slot: number): boolean
+	if filter and not filter[slot] then
+		return false
+	elseif not most then
+		return other:acceptItem(entity, item)
+	end
+	return other.items.items[slot] < (if most == true then other:getMaximumAccepted(item) else most)
+end
+BuildingComp.takesItem = takesItem
+
+-- Marks a class whose canDump and canDumpLiquid go by neither what is given nor anything that changes without
+-- proximityChanged (ItemBridge). They are asked once, for what is kept.
+BuildingComp.keepsDump = false
+
+local function keepNear(entity: any, key: any, list: { any }): { any }
+	local near: Near = entity.near
+	if not near then
+		near = {}
+		entity.near = near
+		anyKept = true
+	end
+	near[key] = list
+	return list
+end
+BuildingComp.keepNear = keepNear
+
+local function drainsOf(entity: any, liquid: any): { any }
+	local proximity, keeps = entity.proximity, entity.keepsDump
+	local drains: { any } = { proximity.size }
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		local block, module = other.block, other.liquids
+		local plain = other.acceptLiquid == BuildingComp.acceptLiquid
+		if other.getLiquidDestination ~= BuildingComp.getLiquidDestination then
+			module = false
+		elseif
+			module == nil
+			or not block.hasLiquids
+			or (plain and not block:consumesLiquid(liquid))
+			or (keeps and not entity:canDumpLiquid(other, liquid))
+		then
+			continue
+		end
+		table.insert(drains, i - 1)
+		table.insert(drains, other)
+		table.insert(drains, module)
+		table.insert(drains, block.liquidCapacity)
+		table.insert(drains, plain)
+	end
+	return keepNear(entity, liquid.id + 1, drains)
+end
+
+local function takersOf(entity: any): { any }
+	local proximity, keeps = entity.proximity, entity.keepsDump
+	local takers: { any } = { proximity.size }
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		local filter, most = BuildingComp.itemsWanted(other)
+		if filter == nil then
+			continue
+		end
+		if keeps and not entity:canDump(other, nil) then
+			continue
+		end
+		table.insert(takers, i - 1)
+		table.insert(takers, other)
+		table.insert(takers, filter)
+		table.insert(takers, most)
+	end
+	return keepNear(entity, "takers", takers)
+end
+
 --TODO entire liquid system is awful
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
 -- direction.
-function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, outputDir: number?)
-	local scl = if scaling == nil then 2 else scaling
-	local dir = if outputDir == nil then -1 else outputDir
-	local dump = entity.cdump
-	local proximity, capacity = entity.proximity, entity.block.liquidCapacity
+-- Not in upstream: returns whether any went anywhere, which it will again (idleFor).
+function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, outputDir: number?): boolean
 	local liquids, slot = entity.liquids, liquid.id + 1
-
-	if liquids.liquids[slot] <= f32(0.0001) then
-		return
-	end
-	local destination = BuildingComp.getLiquidDestination
-	local canDump = entity.canDumpLiquid
-	if canDump == BuildingComp.canDumpLiquid then
-		canDump = nil
+	local held = liquids.liquids[slot]
+	if held <= f32(0.0001) then
+		return false
 	end
 
-	if not vars().net:client() and vars().state:isCampaign() and entity.team == rules().defaultTeam then
+	local Vars = varsModule or vars()
+	local r = Vars.state.rules
+	if r.sector ~= nil and not liquid.unlocked and entity.team == r.defaultTeam and not Vars.net:client() then
 		liquid:unlock()
 	end
 
-	local i = 0
-	while i < proximity.size do
-		-- incrementDump
-		entity.cdump = (entity.cdump + 1) % proximity.size
+	local near = entity.near
+	local drains: { any } = near and near[slot] or drainsOf(entity, liquid)
+	local size, count = drains[1], #drains
+	if size == 0 then
+		return false
+	end
+	-- Upstream moves cdump on by one for each neighbor (incrementDump), which brings it back to where it was.
+	local first = entity.cdump
+	if first >= size then
+		first %= size
+		entity.cdump = first
+	end
+	if count == 1 then
+		return false
+	end
+	-- They are asked from there on, all the way round.
+	local at = 2
+	while drains[at] < first do
+		at += DRAIN
+		if at > count then
+			at = 2
+			break
+		end
+	end
 
-		local other = proximity.items[(i + dump) % proximity.size + 1]
-		i += 1
-		if dir ~= -1 and (dir + entity.rotation) % 4 ~= entity:relativeTo(other) then
+	local flows = false
+	local capacity = entity.block.liquidCapacity
+	local fract = f32(held / capacity)
+	for _ = 2, count, DRAIN do
+		local other, module, most, takes = drains[at + 1], drains[at + 2], drains[at + 3], drains[at + 4]
+		at += DRAIN
+		if at > count then
+			at = 2
+		end
+		if module and fract <= f32(module.liquids[slot] / most) then
+			-- what most of them come to
 			continue
 		end
-
-		if other.getLiquidDestination ~= destination then
+		if outputDir ~= nil and outputDir ~= -1 and (outputDir + entity.rotation) % 4 ~= entity:relativeTo(other) then
+			continue
+		end
+		local leads = not module
+		if leads then
 			other = other:getLiquidDestination(entity, liquid)
+			module = if other ~= nil then other.liquids else nil
+			if module == nil or not other.block.hasLiquids then
+				continue
+			end
+			most, takes = other.block.liquidCapacity, false
 		end
 
-		-- most neighbors have none, and few of the rest hold less: the questions that sort out most come first
-		local there = if other ~= nil then other.liquids else nil
-		if there ~= nil and other.block.hasLiquids then
-			local ofract = f32(there.liquids[slot] / other.block.liquidCapacity)
-			local fract = f32(liquids.liquids[slot] / capacity)
-
-			if ofract < fract and (canDump == nil or canDump(entity, other, liquid)) then
-				entity:transferLiquid(other, f32(f32(f32(fract - ofract) * capacity) / scl), liquid)
+		local there = module.liquids[slot]
+		local ofract = f32(there / most)
+		if ofract < fract then
+			local canDump = entity.canDumpLiquid
+			if
+				canDump ~= BuildingComp.canDumpLiquid
+				and (leads or not entity.keepsDump)
+				and not canDump(entity, other, liquid)
+			then
+				continue
+			end
+			-- transferLiquid
+			local flow = f32(most - there)
+			local amount = f32(f32(f32(fract - ofract) * capacity) / (scaling or 2))
+			if amount < flow then
+				flow = amount
+			end
+			if takes or other:acceptLiquid(entity, liquid) then
+				if other.handleLiquid == BuildingComp.handleLiquid then
+					module:add(liquid, flow)
+				else
+					other:handleLiquid(entity, liquid, flow)
+				end
+				liquids:remove(liquid, flow)
+				fract = f32(liquids.liquids[slot] / capacity)
+				flows = true
 			end
 		end
 	end
+	return flows
 end
 
 function BuildingComp.canDumpLiquid(_entity: any, _to: any, _liquid: any): boolean
@@ -1301,69 +1491,109 @@ function BuildingComp.produced(entity: any, item: any, amount: number?)
 end
 
 -- Dumps any item with an accumulator. May dump multiple times per frame. Use with care.
-function BuildingComp.dumpAccumulate(entity: any, item: any?): boolean
-	local res = false
-	entity.dumpAccum = f32(entity.dumpAccum + entity:delta())
-	while entity.dumpAccum >= 1 do
-		res = entity:dump(item) or res
-		entity.dumpAccum = f32(entity.dumpAccum - 1)
+-- Not in upstream: the second result is whether it ended because nobody takes anything (waitsForTakers).
+function BuildingComp.dumpAccumulate(entity: any, item: any?): (boolean, boolean)
+	local res, refused = false, false
+	local accum = f32(entity.dumpAccum + f32(Time.delta * entity.timeScale))
+	if accum >= 1 then
+		-- Once nobody takes anything, nobody does until something changes: the rest of the dumps would ask in vain.
+		repeat
+			if not refused then
+				entity.dumpAccum = accum
+				refused = not entity:dump(item)
+				res = res or not refused
+			end
+			accum = f32(accum - 1)
+		until accum < 1
 	end
-	return res
+	entity.dumpAccum = accum
+	return res, refused
 end
+
+-- For idleFor, right after a dump that nobody took anything of: what Idle.blocked says, without asking them all again. Whoever could
+-- take something has the building woken when that may change. False if one can't be waited for.
+function BuildingComp.waitsForTakers(entity: any): boolean
+	if entity.items.totalField == 0 then
+		return true
+	end
+	local near = entity.near
+	local takers: { any } = near and near.takers or takersOf(entity)
+	for at = 2, #takers, TAKER do
+		if not Idle.watchAccept(takers[at + 1], entity, entity) then
+			return false
+		end
+	end
+	return true
+end
+
+-- The slots of the items that a dump has to give, while it asks around.
+local holding: { number } = {}
 
 -- Try dumping a specific item near the building, or, with nil, any item.
 function BuildingComp.dump(entity: any, todump: any?): boolean
-	local items, proximity = entity.items, entity.proximity
+	local items, size = entity.items, entity.proximity.size
 	if
 		not entity.block.hasItems
-		or items:total() == 0
-		or proximity.size == 0
-		or (todump ~= nil and not items:has(todump))
+		or items.totalField == 0
+		or size == 0
+		or (todump ~= nil and items.items[todump.id + 1] <= 0)
 	then
 		return false
 	end
+	-- Upstream moves cdump on by one for each neighbor it asked (incrementDump): once around brings it back to where it was.
+	local first = entity.cdump
+	if first >= size then
+		first %= size
+		entity.cdump = first
+	end
 
-	local dump = entity.cdump
-	local allItems = vars().content:items()
-	local itemSize = allItems.size
-	local itemArray = allItems.items
-	local counts = items.items
+	local near = entity.near
+	local takers: { any } = near and near.takers or takersOf(entity)
+	local count = #takers
+	if count == 1 then
+		return false
+	end
 
-	local i = 0
-	if todump == nil then
-		while i < proximity.size do
-			local other = proximity.items[(i + dump) % proximity.size + 1]
-
-			for ii = 1, itemSize do
-				if counts[ii] <= 0 then
-					continue
-				end
-				local item = itemArray[ii]
-
-				if other:acceptItem(entity, item) and entity:canDump(other, item) then
-					other:handleItem(entity, item)
-					items:remove(item, 1)
-					entity:incrementDump(proximity.size)
-					return true
-				end
-			end
-
-			entity:incrementDump(proximity.size)
-			i += 1
-		end
+	local held = 0
+	if todump ~= nil then
+		held = 1
+		holding[1] = todump.id + 1
 	else
-		while i < proximity.size do
-			local other = proximity:get((i + dump) % proximity.size)
+		for slot, amount in items.items do
+			if amount > 0 then
+				held += 1
+				holding[held] = slot
+			end
+		end
+	end
+	local all = (varsModule or vars()).content:items().items
+	local canDump = entity.canDump
+	local asks = canDump ~= BuildingComp.canDump and not entity.keepsDump
 
-			if other:acceptItem(entity, todump) and entity:canDump(other, todump) then
-				other:handleItem(entity, todump)
-				items:remove(todump, 1)
-				entity:incrementDump(proximity.size)
+	local at = 2
+	while takers[at] < first do
+		at += TAKER
+		if at > count then
+			at = 2
+			break
+		end
+	end
+	for _ = 2, count, TAKER do
+		local place, other, filter, most = takers[at], takers[at + 1], takers[at + 2], takers[at + 3]
+		at += TAKER
+		if at > count then
+			at = 2
+		end
+		for j = 1, held do
+			local slot = holding[j]
+			local item = all[slot]
+			if takesItem(entity, other, filter, most, item, slot) and (not asks or canDump(entity, other, item)) then
+				entity.cdump = place
+				other:handleItem(entity, item)
+				items:remove(item, 1)
+				entity:incrementDump(entity.proximity.size)
 				return true
 			end
-
-			entity:incrementDump(proximity.size)
-			i += 1
 		end
 	end
 
@@ -2118,9 +2348,11 @@ function BuildingComp.removeFromProximity(entity: any)
 	for _, other in tmpTiles.items do
 		Idle.changed(other)
 		other.proximity:remove(entity, true)
+		proximityChanged(other)
 		other:onProximityUpdate()
 	end
 	entity.proximity:clear()
+	proximityChanged(entity)
 end
 
 -- What updateProximity does once it knows the neighbors.
@@ -2160,6 +2392,7 @@ end
 function BuildingComp.updateProximity(entity: any)
 	local proximity = entity.proximity
 	proximity:clear()
+	proximityChanged(entity)
 
 	local tile, team = entity.tile, entity.team
 	local tiles = world().tiles
@@ -2174,6 +2407,7 @@ function BuildingComp.updateProximity(entity: any)
 		last = other
 		if table.find(proximity.items, other) == nil then
 			other.proximity:addUnique(entity)
+			proximityChanged(other)
 			proximity:add(other)
 		end
 	end
