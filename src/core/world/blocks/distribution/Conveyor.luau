@@ -54,7 +54,7 @@ Conveyor.capacity = 3
 
 local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
-local MOVING, FREE, STILL = BeltRest.MOVING, BeltRest.FREE, BeltRest.STILL
+local MOVING, FREE = BeltRest.MOVING, BeltRest.FREE
 -- An item on a conveyor that isn't beyond this never touches the next one's.
 local CLEAR = f32(1 - itemSpace)
 -- What updateTile adds to clogHeat a tick, and how close the last item is when a belt is clogged, on a turn.
