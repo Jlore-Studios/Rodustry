@@ -188,6 +188,17 @@ local function paint(
 	end
 end
 
+-- Makes a cell a mask: it is white, and as clear as it was dark. So what was painted black takes away from what is white under it.
+local function unmask(pixels: buffer, wide: number, x: number, y: number, side: number)
+	for row = y, y + side - 1 do
+		for at = (row * wide + x) * 4, (row * wide + x + side - 1) * 4, 4 do
+			local pixel = readu32(pixels, at)
+			local alpha = floor(bit32.rshift(pixel, 24) * bit32.band(pixel, 0xff) / 255 + 0.5)
+			writeu32(pixels, at, bit32.bor(0xffffff, bit32.lshift(alpha, 24)))
+		end
+	end
+end
+
 -- A name for the pixels of a region.
 local function keyOf(region: Region): string
 	return `{region.texture.name}\0{region.u}\0{region.v}\0{region.u2}\0{region.v2}`
@@ -206,8 +217,16 @@ local function layout(side: number, cells: number): (number?, number)
 end
 
 -- Paints cells into an image. `ready` is told the sheet once it can be shown. What that needs is taken from ALL at once: how much that is, or nil
--- if there is no sheet of that, since a cell would go further than `furthest`, or it would be too large.
-function Sheets.bake(self: Sheets, cells: { { Piece } }, furthest: number, name: string, ready: (Sheet) -> ()): number?
+-- if there is no sheet of that, since a cell would go further than `furthest`, or it would be too large. `masks` are those that are masks
+-- (unmask), by their numbers.
+function Sheets.bake(
+	self: Sheets,
+	cells: { { Piece } },
+	furthest: number,
+	name: string,
+	ready: (Sheet) -> (),
+	masks: { [number]: boolean }?
+): number?
 	local reach = 0
 	for _, pieces in cells do
 		for _, piece in pieces do
@@ -273,6 +292,9 @@ function Sheets.bake(self: Sheets, cells: { { Piece } }, furthest: number, name:
 					known[keyOf(pieces[i].region)]
 				)
 				Threads.rest()
+			end
+			if masks ~= nil and masks[n] then
+				unmask(pixels, wide, x, y, side)
 			end
 			regions[n] = {
 				texture = texture,
