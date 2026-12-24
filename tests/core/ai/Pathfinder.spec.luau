@@ -235,8 +235,8 @@ return pathworlds.tests({
 					-- A target keeps 0 for a search until a neighbor reaches it, so these have to agree as well.
 					for i = 0, pathfinder.tileCount - 1 do
 						assert.equal(
-							buffer.readi16(made.searches, i * 2),
-							buffer.readi16(searched.searches, i * 2),
+							buffer.readf64(made.reached, i * 8),
+							buffer.readf64(searched.reached, i * 8),
 							`{label}: search {i}`
 						)
 					end
@@ -605,6 +605,115 @@ return pathworlds.tests({
 		end
 		run()
 		assert.equal({ field.frontier.size, field.hasComplete } :: { any }, { 0, false } :: { any })
+	end,
+
+	-- As above, but with what tiles cost upstream: the loop passes over what those costs say it needn't look at.
+	["with each cost type a pass takes upstream's own steps, and a tile may change in the middle of a search"] = function()
+		local size, STEPS = 48, 300
+		local impassable = Pathfinder.impassable
+		local pathfinder = load({
+			w = size,
+			h = size,
+			floors = { "stone" },
+			floor = table.create(size * size, 0),
+			wall = table.create(size * size, 0),
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		})
+		local tiles, rand = pathfinder.tiles, Rand.new(11)
+		-- What a tile holds: mostly nothing, or a wall of the team's, of another's or of nobody's, deep, near something, hurting.
+		local function change(pos: number)
+			local tile = 0
+			if rand:chance(0.35) then
+				tile = (Pathfinder.PathTile.get :: any)(
+					rand:randomInt(0, 80),
+					rand:randomInt(0, 2),
+					rand:chance(0.4),
+					rand:chance(0.3),
+					rand:chance(0.1),
+					rand:chance(0.3),
+					rand:chance(0.3),
+					rand:chance(0.5),
+					rand:chance(0.3),
+					rand:chance(0.05),
+					rand:chance(0.1),
+					rand:chance(0.02),
+					rand:chance(0.1),
+					rand:chance(0.1)
+				)
+			end
+			buffer.writei32(tiles, pos * 4, tile)
+		end
+
+		local again = 0
+		for costType = 0, Pathfinder.costTypes.size - 1 do
+			for pos = 0, size * size - 1 do
+				change(pos)
+			end
+			local cost = Pathfinder.costTypes:get(costType)
+			local field = pathfinder:getField(Team.get(1), costType, Pathfinder.fieldCore)
+			withSteps(STEPS, function()
+				pathfinder:run()
+			end)
+
+			local weights, searches = {}, {}
+			for i = 0, size * size - 1 do
+				weights[i], searches[i] = impassable, 0
+			end
+			local frontier, search = IntQueue.new(), field.search
+			local function pass()
+				for _ = 1, STEPS do
+					if frontier.size == 0 then
+						return
+					end
+					local tile = frontier:removeLast()
+					local x, y = tile % size, tile // size
+					for _, d in { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } } do
+						local dx, dy = x + d[1], y + d[2]
+						if dx < 0 or dy < 0 or dx >= size or dy >= size then
+							continue
+						end
+						local pos = dx + dy * size
+						local other = cost(1, buffer.readi32(tiles, pos * 4))
+						if other ~= impassable and (weights[pos] > weights[tile] + other or searches[pos] < search) then
+							again += if searches[pos] == search then 1 else 0
+							frontier:addFirst(pos)
+							weights[pos], searches[pos] = weights[tile] + other, search
+						end
+					end
+				end
+			end
+
+			for round = 1, 3 do
+				field.targets:clear()
+				search += 1
+				for _ = 1, 2 do
+					local pos = rand:randomInt(0, size * size - 1)
+					field.targets:add(pos)
+					weights[pos], searches[pos] = 0, search
+					frontier:addFirst(pos)
+				end
+				field.dirty = true
+				repeat
+					withSteps(STEPS, function()
+						pathfinder:run()
+					end)
+					pass()
+					local at = `cost type {costType}, round {round}`
+					assert.equal(field.frontier:toString(), frontier:toString(), at)
+					for i = 0, size * size - 1 do
+						if buffer.readi32(field.weights, i * 4) ~= weights[i] then
+							error(`{at}: tile {i}`)
+						end
+					end
+					for _ = 1, 20 do
+						change(rand:randomInt(0, size * size - 1))
+					end
+				until frontier.size == 0
+			end
+		end
+		assert.truthy(again > 1000, `{again} tiles were reached again at a lower cost`)
 	end,
 
 	["a changed tile refreshes the fields 100 ms after the last refresh"] = function()

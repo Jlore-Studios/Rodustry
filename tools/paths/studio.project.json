@@ -1,0 +1,35 @@
+{
+	"name": "RodustryPaths",
+	"globIgnorePaths": ["**/*.md"],
+	"tree": {
+		"$className": "DataModel",
+		"ServerScriptService": {
+			"Paths": {
+				"$className": "Folder",
+				"Turns": { "$path": "studio.server.luau" },
+				"now": {
+					"$className": "Folder",
+					"src": { "$path": "../../src" },
+					"bench": {
+						"$className": "Folder",
+						"base": { "$path": "../../bench/base.luau" },
+						"Canvas": { "$path": "../../bench/Canvas.luau" },
+						"players": { "$path": "../../bench/players.luau" },
+						"scenarios": { "$path": "../../bench/scenarios" }
+					}
+				},
+				"before": {
+					"$className": "Folder",
+					"src": { "$path": "../../build/before/src" },
+					"bench": {
+						"$className": "Folder",
+						"base": { "$path": "../../build/before/bench/base.luau" },
+						"Canvas": { "$path": "../../build/before/bench/Canvas.luau" },
+						"players": { "$path": "../../build/before/bench/players.luau" },
+						"scenarios": { "$path": "../../build/before/bench/scenarios" }
+					}
+				}
+			}
+		}
+	}
+}
