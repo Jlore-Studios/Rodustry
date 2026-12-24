@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown. A text's tooltip is made when it is first shown.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -160,7 +160,7 @@ function UI.loadSync(self: UI)
 	local tooltips = (Tooltip :: any).Tooltips.getInstance()
 	tooltips.animations = false
 	tooltips.textProvider = function(text: string): any
-		return Tooltip.new(function(t: any)
+		return (Tooltip :: any).later(function(t: any)
 			t:background(Styles.black8):margin(4):add(text)
 		end)
 	end

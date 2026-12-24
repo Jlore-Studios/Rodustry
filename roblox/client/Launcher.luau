@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
+local Invites = require("./Invites")
 local MenuKey = require("./MenuKey")
 local Notices = require("./Notices")
 local Place = require("./Place")
@@ -56,6 +57,7 @@ local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Logic = require(coreCore:WaitForChild("Logic")) :: any
 local MapEditor = require(core:WaitForChild("editor"):WaitForChild("MapEditor")) :: any
 local Map = require(core:WaitForChild("maps"):WaitForChild("Map")) :: any
+local MapObjectives = require(game_:WaitForChild("MapObjectives")) :: any
 local MapPreviewLoader = require(core:WaitForChild("maps"):WaitForChild("MapPreviewLoader")) :: any
 local Mods = require(core:WaitForChild("mod"):WaitForChild("Mods")) :: any
 local Net = require(core:WaitForChild("net"):WaitForChild("Net")) :: any
@@ -69,6 +71,7 @@ local PerfCounter = require(coreCore:WaitForChild("PerfCounter")) :: any
 local PixmapPacker = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("PixmapPacker")) :: any
 local Renderer = require(coreCore:WaitForChild("Renderer")) :: any
 local Schematics = require(game_:WaitForChild("Schematics")) :: any
+local Signs = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view"):WaitForChild("Signs")) :: any
 local Sound = require(arc:WaitForChild("audio"):WaitForChild("Sound")) :: any
 local SoundLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):WaitForChild("SoundLoader")) :: any
 local Sounds = require(core:WaitForChild("gen"):WaitForChild("Sounds")) :: any
@@ -344,6 +347,8 @@ local function start(self: Launcher)
 	Notices.keepCode(Vars.ui.logic)
 	MenuKey.add()
 	WayOut.add()
+	Invites.add(self.place.said.paused)
+	MapObjectives.drawText = Signs.draw
 	self.place:prepare()
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())

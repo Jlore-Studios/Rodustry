@@ -58,6 +58,8 @@ end
 -- background: may be nil. cons fills the table.
 function Table.construct(self: any, background: any, cons: ((any) -> ())?)
 	WidgetGroup.construct(self)
+	local class = getmetatable(self)
+	setmetatable(self, nil)
 	self.cells = Seq.new(true, 4)
 	self.marginTopField = unset
 	self.marginLeftField = unset
@@ -84,6 +86,7 @@ function Table.construct(self: any, background: any, cons: ((any) -> ())?)
 	self.expandWidth = nil
 	self.expandHeight = nil
 	self.clip = false
+	setmetatable(self, class)
 
 	self.cellDefaults = self:obtainCell()
 

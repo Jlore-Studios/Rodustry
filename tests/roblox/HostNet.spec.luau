@@ -39,6 +39,8 @@ local Writes = require("../../src/core/arc/util/io/Writes") :: any
 
 -- Whether the server says that it is making a world.
 local making = false
+-- Whether it has yet to say if the player may enter.
+local held = false
 
 type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any, say: (data: buffer) -> () }
 
@@ -95,6 +97,9 @@ local function setup(body: (it: Setup) -> ())
 			end,
 			making = function(_self: any): boolean
 				return making
+			end,
+			held = function(_self: any): boolean
+				return held
 			end,
 		})
 		body({
@@ -745,11 +750,17 @@ return keep({ Core, EntityIO, Time, Vars }, {
 				making = false
 				it.client:update()
 				assert.equal(resets, 1)
-				it.client:disconnectClient()
-				making = true
+				-- So does one that is held back, by the place or by an advertisement.
+				held = true
 				it.client:update()
-				making = false
-				assert.equal(resets, 1)
+				held = false
+				it.client:update()
+				assert.equal(resets, 2)
+				it.client:disconnectClient()
+				making, held = true, true
+				it.client:update()
+				making, held = false, false
+				assert.equal(resets, 2)
 			end)
 		end)
 	end,
