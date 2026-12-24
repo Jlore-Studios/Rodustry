@@ -5,7 +5,11 @@
 -- the screen doesn't move what stands still on the other.
 --
 -- Whether two sprites touch is asked of a grid: each covers the cells its bounds do. A large one covers blocks of cells
--- instead, of which it takes fewer, so what is in a block counts as touching it.
+-- instead, of which it takes fewer, so what comes after it anywhere in such a block counts as touching it.
+--
+-- A frame is given the box that it shows (within()), and has the cells of that in an array. What lies beyond it counts to
+-- the cells at its edge. Nothing is emptied for the next frame: a cell has its level with `under` added, which is as many as
+-- all frames before had, so whatever they left is below the first level of this one.
 --
 -- What covers everything (over(): a map's shadow, a chunk of the floor or of kept blocks) goes above all that came
 -- before it, and all that comes after goes above that. So as not to move it, and all that is on it, each time something
@@ -18,8 +22,11 @@ local CELL = 8
 -- A sprite over more cells than the first takes blocks, of so many cells a side. One over more than the second is over
 -- everything.
 local FEW_CELLS, BLOCK, MOST_CELLS = 64, 8, 1024
--- Cells are keyed by x and y in one number. This is more cells than any map has across.
+-- Blocks are keyed by x and y in one number, and so are the cells of a frame without a box. This is more than any map has
+-- across.
 local ACROSS = 65536
+-- The cells of a box that are kept at most: of a larger one, as if it had none.
+local MOST_KEPT = 262144
 -- How many levels to leave free under what had to move up, and how many may be free before it comes down.
 local ROOM, MOST_ROOM = 8, 32
 
@@ -27,10 +34,19 @@ export type Levels = typeof(setmetatable(
 	{} :: {
 		cell: number,
 		shift: number,
-		-- The highest level of the small sprites in each cell and in each block, and of the large ones in each block.
+		-- The highest level of the small sprites in each cell, and of the large ones in each block, with `under` added.
 		cells: { [number]: number },
-		small: { [number]: number },
 		large: { [number]: number },
+		under: number,
+		-- The first and the last cell of the box each way, how many cells one row is from the next, and the key of cell 0, 0.
+		-- known: how many cells the array has, or 0 without a box.
+		left: number,
+		bottom: number,
+		right: number,
+		up: number,
+		across: number,
+		first: number,
+		known: number,
 		-- Whether there is one in this frame.
 		larges: boolean,
 		-- What everything is above, and the highest level so far.
@@ -50,8 +66,15 @@ function Levels.new(cell: number?, shift: number?): Levels
 		cell = cell or CELL,
 		shift = shift or 0,
 		cells = {},
-		small = {},
 		large = {},
+		under = 0,
+		left = -math.huge,
+		bottom = -math.huge,
+		right = math.huge,
+		up = math.huge,
+		across = ACROSS,
+		first = 0,
+		known = 0,
 		larges = false,
 		base = 0,
 		top = 0,
@@ -60,12 +83,39 @@ function Levels.new(cell: number?, shift: number?): Levels
 	}, Levels)
 end
 
+-- What the frames from now on show, in the units of the sprites. Before clear().
+function Levels.within(self: Levels, left: number, bottom: number, right: number, top: number)
+	local cell, shift = self.cell, self.shift
+	left, right = (left + shift) // cell, (right + shift) // cell
+	bottom, top = (bottom + shift) // cell, (top + shift) // cell
+	local across = right - left + 1
+	local count = across * (top - bottom + 1)
+	-- Not so for a box without an end, or none at all.
+	if count > 0 and count <= MOST_KEPT then
+		if self.known < count then
+			self.cells, self.known = table.create(count, 0), count
+		end
+		self.left, self.bottom, self.right, self.up = left, bottom, right, top
+		self.across, self.first = across, 1 - left - bottom * across
+	else
+		if self.known > 0 then
+			self.cells, self.known = {}, 0
+		end
+		self.left, self.bottom, self.right, self.up = -math.huge, -math.huge, math.huge, math.huge
+		self.across, self.first = ACROSS, 0
+	end
+end
+
 -- Starts a frame. Its levels are above base, or from 1.
 function Levels.clear(self: Levels, base: number?)
-	table.clear(self.cells)
-	table.clear(self.small)
-	table.clear(self.large)
-	self.larges = false
+	self.under += self.top
+	if self.known == 0 then
+		table.clear(self.cells)
+	end
+	if self.larges then
+		table.clear(self.large)
+		self.larges = false
+	end
 	self.base = base or 0
 	self.top = self.base
 	self.covers = 0
@@ -126,91 +176,94 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 		return self:over(rise)
 	end
 
-	local small, large = self.small, self.large
-	local blockLeft, blockBottom, blockRight, blockUp = left // BLOCK, bottom // BLOCK, right // BLOCK, up // BLOCK
-	local level = self.base
+	local under = self.under
+	local level = self.base + under
+	local large = self.large
 	if self.larges then
-		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
+		local blockLeft, blockRight = left // BLOCK, right // BLOCK
+		for cy = bottom // BLOCK * ACROSS, up // BLOCK * ACROSS, ACROSS do
 			for key = cy + blockLeft, cy + blockRight do
-				local under = large[key]
-				if under ~= nil and under > level then
-					level = under
+				local there = large[key]
+				if there ~= nil and there > level then
+					level = there
 				end
 			end
 		end
 	end
+
+	local first, last, low, high = left, right, bottom, up
+	if left < self.left or right > self.right or bottom < self.bottom or up > self.up then
+		if first < self.left then
+			first = self.left
+		elseif first > self.right then
+			first = self.right
+		end
+		if last > self.right then
+			last = self.right
+		elseif last < self.left then
+			last = self.left
+		end
+		if low < self.bottom then
+			low = self.bottom
+		elseif low > self.up then
+			low = self.up
+		end
+		if high > self.up then
+			high = self.up
+		elseif high < self.bottom then
+			high = self.bottom
+		end
+	end
+	local cells, across = self.cells, self.across
+	local from = self.first + low * across + first
+	local wide, rows = last - first, (high - low) * across
 	if count > FEW_CELLS then
-		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
-			for key = cy + blockLeft, cy + blockRight do
-				local under = small[key]
-				if under ~= nil and under > level then
-					level = under
+		for start = from, from + rows, across do
+			for key = start, start + wide do
+				local there = cells[key]
+				if there ~= nil and there > level then
+					level = there
 				end
 			end
 		end
 		level += rise
 		self.larges = true
-		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
+		local blockLeft, blockRight = left // BLOCK, right // BLOCK
+		for cy = bottom // BLOCK * ACROSS, up // BLOCK * ACROSS, ACROSS do
 			for key = cy + blockLeft, cy + blockRight do
 				large[key] = level
 			end
 		end
+	elseif count == 1 then
+		local there = cells[from]
+		if there ~= nil and there > level then
+			level = there
+		end
+		level += rise
+		cells[from] = level
+	elseif wide < 2 and rows <= across then
+		-- Most others: an item on a belt lies on two cells, or four. A cell may be here twice.
+		local to = from + wide
+		local over, overTo = from + rows, to + rows
+		level = math.max(level, cells[from] or 0, cells[to] or 0, cells[over] or 0, cells[overTo] or 0) + rise
+		cells[from], cells[to], cells[over], cells[overTo] = level, level, level, level
 	else
-		local cells = self.cells
-		local from, to = bottom * ACROSS + left, bottom * ACROSS + right
-		if count == 1 then
-			local under = cells[from]
-			if under ~= nil and under > level then
-				level = under
-			end
-			level += rise
-			cells[from] = level
-		elseif right - left < 2 and up - bottom < 2 then
-			-- Most others: an item on a belt lies on two cells, or four. A cell may be here twice.
-			local rows = (up - bottom) * ACROSS
-			local over, overTo = from + rows, to + rows
-			level = math.max(
-				level,
-				cells[from] or level,
-				cells[to] or level,
-				cells[over] or level,
-				cells[overTo] or level
-			) + rise
-			cells[from], cells[to], cells[over], cells[overTo] = level, level, level, level
-		else
-			local rows = (up - bottom) * ACROSS
-			for row = 0, rows, ACROSS do
-				for key = from + row, to + row do
-					local under = cells[key]
-					if under ~= nil and under > level then
-						level = under
-					end
-				end
-			end
-			level += rise
-			for row = 0, rows, ACROSS do
-				for key = from + row, to + row do
-					cells[key] = level
+		for start = from, from + rows, across do
+			for key = start, start + wide do
+				local there = cells[key]
+				if there ~= nil and there > level then
+					level = there
 				end
 			end
 		end
-		if blockLeft == blockRight and blockBottom == blockUp then
-			local key = blockBottom * ACROSS + blockLeft
-			local highest = small[key]
-			if highest == nil or highest < level then
-				small[key] = level
-			end
-		else
-			for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
-				for key = cy + blockLeft, cy + blockRight do
-					local highest = small[key]
-					if highest == nil or highest < level then
-						small[key] = level
-					end
-				end
+		level += rise
+		for start = from, from + rows, across do
+			for key = start, start + wide do
+				cells[key] = level
 			end
 		end
 	end
+	level -= under
 	if level > self.top then
 		self.top = level
 	end
