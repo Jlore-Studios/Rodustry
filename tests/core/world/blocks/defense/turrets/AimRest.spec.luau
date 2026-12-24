@@ -43,10 +43,23 @@ local function at(x: number, y: number): any
 	return build
 end
 
+local function arm(one: Placed)
+	local turret, item = at(one[2] :: number, one[3] :: number), Vars.content:item(one[4])
+	for _ = 1, 40 do
+		if turret:acceptItem(turret, item) then
+			turret:handleItem(turret, item)
+		end
+	end
+end
+
 local function open(turrets: { Placed }): any
 	local blocks: { any } = { { block = "core-shard", x = 5, y = 50, team = "sharded" } }
 	for _, one in turrets do
 		table.insert(blocks, { block = one[1], x = one[2], y = one[3], team = "sharded" })
+	end
+	-- Idle asks one of those that rest in each tick, in turn (tidy): with few others no turret would rest for long.
+	for i = 0, 59 do
+		table.insert(blocks, { block = "mender", x = 15 + i, y = 55, team = "sharded" })
 	end
 	table.insert(blocks, { block = "power-source", x = 32, y = 16, team = "sharded" })
 	local world =
@@ -58,11 +71,7 @@ local function open(turrets: { Placed }): any
 		if one[1] == "mender" then
 			continue
 		elseif one[4] ~= nil then
-			for _ = 1, 40 do
-				if turret:acceptItem(turret, Vars.content:item(one[4])) then
-					turret:handleItem(turret, Vars.content:item(one[4]))
-				end
-			end
+			arm(one)
 		else
 			at(32, 16):configured(nil, turret:pos())
 		end
@@ -87,7 +96,7 @@ local function state(build: any): string
 end
 
 -- What happens to the units and the turrets, by the update before which it does. `units` are those that were spawned, in order.
-local HAPPENS: { [number]: (units: { any }, world: any) -> () } = {
+local HAPPENS: { [number]: (units: any) -> () } = {
 	[1] = function(units)
 		table.insert(units, enemy("dagger", 28, 32, 1e6))
 		table.insert(units, enemy("mace", 40, 34, 1e6))
@@ -169,7 +178,7 @@ local HAPPENS: { [number]: (units: { any }, world: any) -> () } = {
 	end,
 }
 -- And in the midst of an update, by a building that comes after some of the turrets and before others, as a processor or a shot does it.
-local DURING: { [number]: (units: { any }) -> () } = {
+local DURING: { [number]: (units: any) -> () } = {
 	[100] = function(units)
 		units[1]:setProp(LAccess.x, 27)
 	end,
@@ -192,7 +201,28 @@ local DURING: { [number]: (units: { any }) -> () } = {
 		at(36, 20).tile:remove()
 	end,
 }
-local UPDATES = 600
+-- Those in the air fall for a while once they are dead, and the others are gone at once.
+for i = 0, 4 do
+	local when, air = 550 + i * 30, i % 2 == 0
+	HAPPENS[when] = function(units)
+		for _, one in TURRETS do
+			if one[4] ~= nil and Vars.world:build(one[2], one[3]) ~= nil then
+				arm(one)
+			end
+		end
+		local unit = enemy(if air then "horizon" else "mace", 38, 25, 1e6)
+		unit:apply(Vars.content:statusEffect("unmoving"), 1e9)
+		units.near = unit
+	end
+	DURING[when + 27] = function(units)
+		if air then
+			units.near:kill()
+		else
+			units.near:remove()
+		end
+	end
+end
+local UPDATES = 700
 
 type Way = {
 	resting: boolean,
@@ -233,7 +263,7 @@ local function play(way: Way): ({ string }, { [string]: number }, any)
 			now = tick
 			local happens = HAPPENS[tick]
 			if happens ~= nil then
-				happens(units, world)
+				happens(units)
 			end
 			local length = way.length(tick)
 			world:step(length, length)
@@ -286,6 +316,46 @@ for name, length in LENGTHS do
 			error(`{wrong.count} times: {wrong.first}`)
 		end
 		assert.truthy((checked.checked.ripple or 0) > 50, `ripple was checked {checked.checked.ripple or 0} times`)
+	end
+end
+
+-- A unit is led around a turret that turns slowly, or as it does, now more slowly than that and now faster.
+local function circle(resting: boolean, one: Placed, turns: number?): { string }
+	Idle.on = resting
+	local world = open({ one })
+	local block = Vars.content:block(one[1])
+	local lines, was = {}, block.rotateSpeed
+	local ok, err = pcall(function()
+		local turret = at(one[2] :: number, one[3] :: number)
+		turret.block.rotateSpeed = turns or was
+		local unit = enemy("dagger", 40, 34, 1e6)
+		local angle, speed = 90, math.rad(turret.block.rotateSpeed)
+		for tick = 1, 900 do
+			-- at once, and little by little
+			angle += speed * (if turns == nil
+				then if tick % 90 < 30 then 1.2 + tick // 300 * 0.7 else 0.1 + tick // 300 * 0.1
+				else 0.8 + 0.7 * math.sin(tick / 60))
+			unit:set(turret.x + 45 * math.cos(angle), turret.y + 45 * math.sin(angle))
+			world:step(1)
+			if tick % 7 == 0 then
+				table.insert(lines, `{tick}: {state(turret)}`)
+			end
+		end
+	end)
+	block.rotateSpeed = was
+	world:close()
+	assert.truthy(ok, err)
+	return lines
+end
+
+for _, one in { { "hail", 40, 20, "graphite" }, { "ripple", 40, 20, "graphite" }, { "lancer", 40, 20 } } :: { Placed } do
+	tests[`a {one[1]} turns after what goes around it as if it never rested`] = function()
+		for _, turns in { false, 1 } :: { any } do
+			local rested = circle(true, one, turns or nil)
+			for i, line in circle(false, one, turns or nil) do
+				assert.equal(rested[i], line)
+			end
+		end
 	end
 end
 
