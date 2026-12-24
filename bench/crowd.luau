@@ -9,6 +9,7 @@
 --   TEAMS=2      2 is a late wave: a third of the units and all turrets are sharded's, the rest comes at them. More than 2 is a round of PvP:
 --                each has a camp with its part of all, and its units go for the next camp
 --   WARM=120     ticks before any is measured: with more, those who come have all come, and stand close
+--   KINDS=       kinds of units, with commas between them, in place of a wave's usual mix
 --   ROOM=70      tiles of ground for each unit. The same for all sizes, the crowd is larger and no denser; less makes it denser
 --
 -- Nobody dies, or the fight would be over before it is measured.
@@ -59,6 +60,12 @@ local KINDS = {
 	"fortress",
 	"dagger",
 }
+do
+	local kinds = process.env.KINDS
+	if kinds ~= nil and kinds ~= "" then
+		KINDS = string.split(kinds, ",")
+	end
+end
 -- From one turret to the next, in tiles.
 local APART = 5
 
