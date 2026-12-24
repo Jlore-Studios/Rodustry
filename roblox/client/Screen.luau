@@ -47,6 +47,8 @@ local STANDS = 1 / 30
 local SETTLES = 1
 -- How long the small map stands, in seconds, while the camera does and while it moves.
 local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
+-- How long the list of blocks stands, in seconds, while it tells what the pointer is on in the world: its bars fill and empty in each frame.
+local TELLS = 1 / 15
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
 
@@ -198,9 +200,11 @@ local function point(self: any)
 			elseif tile:displayable() then -1 - tile:floorID() - tile:overlayID() * 65536
 			else 0
 	end
+	local list = Vars.ui.hudfrag.blockfrag.toggler
+	self.panes:slow(list, if Core.scene:hasMouse() then STANDS else TELLS)
 	if pointed ~= self.pointed then
 		self.pointed = pointed
-		self.panes:hurry(Vars.ui.hudfrag.blockfrag.toggler, 0)
+		self.panes:hurry(list, 0)
 	end
 end
 

@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
+local Behind = require("./Behind")
 local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
@@ -145,12 +146,12 @@ local function edged(renderer: any): boolean
 		or Groups.weather:size() > 0
 end
 
--- Whether this frame can go without drawing the world: the last one drew it, and the camera, which is where this one has
--- it, sees nothing that wasn't drawn then.
+-- Whether this frame can go without drawing the world: the last one drew it, or a dialog is over it (Behind), and the camera, which
+-- is where this one has it, sees nothing that wasn't drawn then.
 local function canRest(self: Stage, renderer: any): boolean
 	local view, list, camera, last = self.view, self.list, Core.camera, self.last
 	return Stage.RESTS
-		and not self.rests
+		and (not self.rests or self.ticks < Behind.waits())
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -245,7 +246,8 @@ function Stage.game(self: Stage)
 		end
 	end
 	if self.rests then
-		Turns.draws = true
+		-- What waits for the world to be drawn has its turns too while that waits for longer.
+		Turns.draws = not Turns.draws
 		view:glide()
 		self.rig:look(self.x, self.y, Core.camera.height)
 		return
