@@ -128,14 +128,14 @@ function EntityGroup.updatePhysics(self: EntityGroup)
 end
 
 -- update() of a group in which some rest: the same loop, but for those.
-local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, boolean?) -> boolean)?)
+local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, boolean?) -> (boolean, number?))?)
 	local state = vars().state
 	if state ~= nil and Idle.cheating(idle, state.teams:getActive(), state.rules) then
 		Idle.wakeAll()
 	end
 	Idle.begin(idle)
 	local array, untils, clock, pass = self.array, idle.untils, idle.clock, idle.pass
-	local check, draws = Idle.check, idle.draws
+	local check, draws, holds = Idle.check, idle.draws, idle.holds
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
 	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
@@ -153,6 +153,10 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 		end
 		self.indexField = place - 1
 		if filter ~= nil then
+			if (holds[place] or 0) > clock and untils[place] <= 0 then
+				self.indexField += 1
+				continue
+			end
 			Time.delta = delta
 		end
 		local item = array.items[place]
@@ -179,7 +183,9 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 		end
 		idle.at = place
 		if filter ~= nil then
-			if not filter(item, roused) then
+			local has, wait = filter(item, roused)
+			if not has then
+				holds[place] = if wait then clock + wait else nil :: any
 				self.indexField += 1
 				continue
 			end
@@ -205,8 +211,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 	idle.at = nil
 end
 
--- update() and update(filter).
-function EntityGroup.update(self: EntityGroup, filter: ((any, boolean?) -> boolean)?)
+-- update() and update(filter). A filter that says no may say as well for how many ticks it will (Idle.release).
+function EntityGroup.update(self: EntityGroup, filter: ((any, boolean?) -> (boolean, number?))?)
 	local idle = self.idle
 	if idle ~= nil then
 		if Idle.on then
@@ -449,7 +455,8 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 		local array = self.array
 		Idle.wakeAt(idle, array.items[place], place)
 		Idle.wakeAt(idle, array.items[array.size], array.size)
-		idle.forever[array.size] = nil :: any
+		idle.forever[array.size], idle.holds[array.size] = nil :: any, nil :: any
+		idle.holds[place] = nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =
 			nil, nil, nil, nil
 	end

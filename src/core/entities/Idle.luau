@@ -61,6 +61,8 @@ export type Idle = {
 	draws: { number | false },
 	-- While it rests: whether idleFor said FOREVER, which holds at any time scale. Then a boost is no reason to ask again.
 	forever: { boolean },
+	-- While it doesn't rest: the clock's time until which a filter of the group needn't be asked for it, or nil.
+	holds: { number },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
@@ -92,6 +94,7 @@ function Idle.new(): Idle
 		boosts = {},
 		draws = {},
 		forever = {},
+		holds = {},
 		graphs = {},
 		consumers = {},
 		pass = 0,
@@ -419,6 +422,14 @@ function Idle.rouse(build: any)
 		if module and module.watch then
 			Idle.stir(module)
 		end
+	end
+end
+
+-- Has the next filter be asked for all again that are awake.
+function Idle.release()
+	local group = builds()
+	if group ~= nil and group.idle ~= nil then
+		table.clear(group.idle.holds)
 	end
 end
 
