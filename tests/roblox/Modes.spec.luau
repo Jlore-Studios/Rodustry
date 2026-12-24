@@ -371,6 +371,54 @@ return {
 		end)
 	end,
 
+	["Tower Defense: on a phone the command is about the building tapped last"] = function()
+		setup(function(it)
+			play(it, { mode = "towerDefense" })
+			local ana, bo = it.enter("ana"), it.machine("bo")
+			bo.link:enter({ mobile = true })
+			confirm(bo)
+			it.tick(60)
+			local core = Team.sharded:core().tile
+			local tile = Vars.world:tile(core.x + 6, core.y)
+			tile:setNet(Vars.content:block("router"), Team.sharded, 0)
+			Events.fire(EventType.BlockBuildBeginEvent.new(tile, Team.sharded, playerOf(ana).unit, false))
+			local function ask(machine: place.Machine): { string }
+				told(machine)
+				machine.link:send({ type = "sendChatMessage", message = "/break" })
+				it.tick(1)
+				return told(machine, "sendMessage")
+			end
+			local function tap(machine: place.Machine, x: number, y: number)
+				machine.link:send({ type = "tileTap", tile = { x = x, y = y } })
+				it.tick(1)
+				-- Then their finger, which is what the pointer is, goes to the chat's button.
+				local player = playerOf(machine)
+				player.mouseX, player.mouseY = tile.x * 8 - 56, tile.y * 8 - 16
+			end
+
+			assert.equal(ask(bo), { "[scarlet]Tap the building first." })
+			tap(bo, tile.x + 3, tile.y + 3)
+			assert.equal(ask(bo), { "[scarlet]No building is there." })
+			tap(bo, tile.x, tile.y)
+			-- What others tap is theirs, and a mouse still points.
+			tap(ana, tile.x + 3, tile.y + 3)
+			assert.equal(ask(ana), { "[scarlet]No building is there." })
+			playerOf(ana).mouseX, playerOf(ana).mouseY = tile.x * 8, tile.y * 8
+			assert.equal(ask(ana), { "[scarlet]You may take it down without a vote." })
+			assert.equal(ask(bo), {
+				`[accent]bo[] wants to take down the building at {tile.x}, {tile.y}, which another player built. `
+					.. "It takes 2 votes: [accent]/break y[] or [accent]/break n[].",
+			})
+
+			-- The next world knows nothing of it.
+			play(it, { mode = "towerDefense" })
+			bo.link:enter({ mobile = true })
+			confirm(bo)
+			it.tick(60)
+			assert.equal(ask(bo), { "[scarlet]Tap the building first." })
+		end)
+	end,
+
 	["Tower Defense: nobody calls votes again and again"] = function()
 		setup(function(it)
 			play(it, { mode = "towerDefense" })
