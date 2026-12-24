@@ -2,6 +2,8 @@
 # Rodustry: original file (GPL-3.0).
 # What a change saves a client's frame: sh tools/frame/pair.sh <another checkout> <script>, as pair.luau says. The environment is that of
 # tools/play/run.sh with FRAME=1 (FPS, MODE, WINDOW, MENU), and SWAP=1 has this checkout begin. A script plays alone: no friends.
+# STOPPED=before or =now has that one's collector stand as it is measured (tools/garbage/still.luau): with the same code in both, what
+# is between them is the collector's.
 set -eu
 folder=${1%/}
 script=$2

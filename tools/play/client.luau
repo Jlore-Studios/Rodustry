@@ -494,6 +494,7 @@ local function timed()
 	end
 	meter.frame(os.clock() - began)
 	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
+	meter.begin()
 	began = os.clock()
 end
 function player.world.task.wait()
@@ -503,6 +504,7 @@ end
 local apart, behind = 1, 0
 local function step(seconds: number)
 	local first = if lengths ~= nil then #lengths else 0
+	meter.begin()
 	began = os.clock()
 	rendered.fire(seconds)
 	timed()
@@ -1477,6 +1479,9 @@ local environment: any = {
 	Icon = Icon,
 	Vec2 = Vec2,
 	player = player,
+	-- For a script that moves the engine's own way: what a player's hand does, as tests/roblox/players has it.
+	events = players.event,
+	env = process.env,
 	print = print,
 	play = play,
 	pass = pass,

@@ -333,6 +333,18 @@ function acts.new(seed: number): Player
 	end
 
 	local function command(): boolean
+		if part(4) == 0 then
+			-- Where the units of a factory go, and what they do.
+			local at = near()
+			if at ~= nil and at:isCommandable() and at.team == Vars.player.team then
+				Call.commandBuilding(
+					Vars.player,
+					{ at:pos() },
+					Vec2.new(at.x + part(400) - 200, at.y + part(400) - 200)
+				)
+				return true
+			end
+		end
 		local ids = mates()
 		if #ids == 0 then
 			return false
@@ -433,6 +445,12 @@ function acts.new(seed: number): Player
 			Call.requestDropPayload(Vars.player, unit.x, unit.y)
 			return true
 		end
+		local mate = Groups.unit:getByID(one(mates()) or -1)
+		if part(2) == 0 and mate ~= nil and unit:canPickup(mate) then
+			goalX, goalY = mate.x, mate.y
+			Call.requestUnitPayload(Vars.player, mate)
+			return true
+		end
 		local at = near()
 		if at ~= nil and unit:canPickup(at) then
 			goalX, goalY = at.x, at.y
@@ -462,9 +480,27 @@ function acts.new(seed: number): Player
 		return true
 	end
 
+	local function someone(): string
+		local names = {}
+		for _, player in Groups.player do
+			table.insert(names, player.name)
+		end
+		return if part(4) == 0 then "nobody" else tostring(one(names))
+	end
+
 	local function write(): boolean
-		local lines =
-			{ "/help", "/sync", "/vote y", "/vote n", "/votekick", `{one(WORDS)}`, "/break", "/break y", "/break n" }
+		local lines = {
+			"/help",
+			"/sync",
+			"/vote y",
+			"/vote n",
+			"/votekick",
+			`/votekick {someone()} dull`,
+			`{one(WORDS)}`,
+			"/break",
+			"/break y",
+			"/break n",
+		}
 		Call.sendChatMessage(one(lines))
 		return true
 	end

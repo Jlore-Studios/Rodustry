@@ -49,8 +49,10 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    What is left is the fight. Of its paced frame, 22 ms, the script has 8.5 and Roblox's own render thread 13, of which 7.7 are there
    without any world. The interface costs nothing. **How many parts move isn't what costs**: legs drawn as labels of one part (#550, left
    out) took 30 in 100 of them away, and in turns within one run the fight had 30.3 frames against 29.9. Neither the kinds of changes nor
-   the number of images matter either (#502). So what is open is how many draw calls there are (some 570) and what the script does to show a
-   picture (`WorldView.show`, a third of it).
+   the number of images matter either (#502). **Nor do draw calls or what lies over what** (#555, a trial in Studio, left out): with one image
+   for every sprite there are 95 calls for 595, and 42.0 frames for 40.9; with sprites a quarter as large 41.9. With every second sprite
+   gone 46.7, and with none at all 52.1: then a frame still takes 19.2 of 24.5 ms. So what is open is our own script (`WorldView.show` is a
+   third of it) and how many sprites there are. That the parts of what glides take turns (#554, left out) gave nothing.
    **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
    `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
    `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,
@@ -63,6 +65,8 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    place's option (#536), which nobody has heard yet. Two real clients on one server were tried in Studio on 2026-12-24: watching, playing again,
    values under a name and a line to one player work. A gamepad alone plays the game since #540, tried with a stand-in for one only.
    For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
+   And what the soak found (#539): a guest could end a campaign's game with `/votekick`, what was unlocked was lost as a rule changed, and a
+   titan without hydrogen never shot again. Belts that come into view have on them what the server has (#549).
 3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
 4. What a game built on this port finds wrong in it is fixed here, with a test.
 
