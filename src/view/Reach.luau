@@ -6,7 +6,7 @@
 --
 -- of(type) is how far from the unit's place its sprites reach at most: its body, its weapons as far back as they recoil, its
 -- walk's sway, its shadow. A legged unit's feet stand where they stand, so a box around them is looked at. A unit that draws
--- something else (a beam, a shield, a trail, an effect of a status, parts that move) is always seen.
+-- something else (a beam, a shield, a trail, a status that draws, parts that move) is always seen.
 --
 -- In a world that has light, a unit's shines further than its sprites reach. One of which no sprite can be in view gives its light
 -- all the same, just where and when it would as it draws itself.
@@ -14,6 +14,7 @@ local Ability = require("../core/entities/abilities/Ability") :: any
 local Core = require("../core/arc/Core") :: any
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
 local Rect = require("../core/arc/math/geom/Rect") :: any
+local StatusEffect = require("../core/type/StatusEffect") :: any
 local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
 local Vec2 = require("../core/arc/math/geom/Vec2") :: any
@@ -109,6 +110,18 @@ function Reach.of(kind: any): number?
 	return lookUp(kind).reach
 end
 
+-- Whether one of a unit's statuses draws something. None of the game's does, and rain has every unit wet.
+local function marked(unit: any): boolean
+	if unit.statuses.size > 0 then
+		for _, entry in unit.statuses do
+			if entry.effect.draw ~= StatusEffect.draw then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- The box that a unit's sprites are in, or nil: its left, bottom, right and top.
 function Reach.box(unit: any): (number?, number, number, number)
 	local kind = unit.type
@@ -120,7 +133,7 @@ function Reach.box(unit: any): (number?, number, number, number)
 		or unit.dead
 		or unit.shieldAlpha > 0
 		or unit.itemTime > 0.01
-		or unit.statuses.size > 0
+		or marked(unit)
 		or (unit.payloads ~= nil and unit.payloads.size > 0)
 		or unit:isPlayer()
 		or unit:isLocal()

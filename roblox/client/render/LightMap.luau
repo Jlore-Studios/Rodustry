@@ -104,6 +104,36 @@ local function add(light: buffer, at: number, r: number, g: number, b: number, a
 	end
 end
 
+-- A round glow, as nearly all are. In a fight at night this is most of what light costs, so each row goes only as far as the circle
+-- does there, and what doesn't change along it is worked out before it.
+local function round(self: LightMap, x: number, y: number, radius: number, color: number)
+	local r, g, b, a = parts(color)
+	local cell, columns, light = self.cell, self.columns, self.light
+	local low, high = span(y - radius, y + radius, self.y, cell, self.rows)
+	local wide, fine = radius * radius, FINE / (radius * radius)
+	local left = self.x + 0.5 * cell - x
+	for row = low, high do
+		local dy = self.y + (row + 0.5) * cell - y
+		local up = dy * dy
+		local reach = math.sqrt(math.max(wide - up, 0))
+		local first, last = span(x - reach, x + reach, self.x, cell, columns)
+		local at = (row * columns + first) * STRIDE
+		for column = first, last do
+			local dx = left + column * cell
+			-- At the very edge it is GLOW's last, 0.
+			local own = a * readf32(GLOW, (dx * dx + up) * fine // 1 * 4)
+			local rest = 1 - own
+			writef32(light, at, r * own + readf32(light, at) * rest)
+			writef32(light, at + 4, g * own + readf32(light, at + 4) * rest)
+			writef32(light, at + 8, b * own + readf32(light, at + 8) * rest)
+			if own > readf32(light, at + 12) then
+				writef32(light, at + 12, own)
+			end
+			at += STRIDE
+		end
+	end
+end
+
 -- A glow around x, y that fades to nothing at the edges of a box of width by height, turned by rotation degrees.
 function LightMap.glow(
 	self: LightMap,
@@ -114,16 +144,17 @@ function LightMap.glow(
 	rotation: number,
 	color: number
 )
-	local r, g, b, a = parts(color)
 	local halfX, halfY = math.abs(width) / 2, math.abs(height) / 2
-	if halfX == 0 or halfY == 0 or a == 0 then
+	if halfX == 0 or halfY == 0 or bit32.rshift(color, 24) == 0 then
+		return
+	elseif halfX == halfY then
+		-- Turned, it is the same.
+		round(self, x, y, halfX, color)
 		return
 	end
+	local r, g, b, a = parts(color)
 	local cos, sin, reachX, reachY = 1, 0, halfX, halfY
-	if halfX == halfY then
-		-- Round: turned, it is the same.
-		rotation = 0
-	elseif rotation ~= 0 then
+	if rotation ~= 0 then
 		cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
 		reachX = math.sqrt((cos * halfX) ^ 2 + (sin * halfY) ^ 2)
 		reachY = math.sqrt((sin * halfX) ^ 2 + (cos * halfY) ^ 2)

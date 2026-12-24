@@ -53,6 +53,22 @@ return {
 		assert.equal(map.cell, 32)
 	end,
 
+	["reaches beside the box as far as the camera may go, with cells as large as without"] = function()
+		local map = LightMap.new()
+		for _, box in { { 0, 0, 480, 270 }, { -35.5, 12.25, 444.5, 282.25 }, { 0, 0, 1000, 560 } } do
+			map:start(box[1], box[2], box[3], box[4])
+			local cell = map.cell
+			for _, beside in { 3, 40, 130 } do
+				map:start(box[1], box[2], box[3], box[4], beside)
+				map:write(0, 0, 0, 0.5)
+				assert.equal(map.cell, cell)
+				assert.truthy(map.x + cell / 2 <= box[1] - beside and map.y + cell / 2 <= box[2] - beside)
+				assert.truthy(map.x + (map.columns - 0.5) * cell >= box[3] + beside)
+				assert.truthy(map.y + (map.rows - 0.5) * cell >= box[4] + beside)
+			end
+		end
+	end,
+
 	["is the ambient color where there is no light"] = function()
 		local map = LightMap.new()
 		map:start(0, 0, 200, 100)
