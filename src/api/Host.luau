@@ -38,6 +38,7 @@ local OrderedMap = require("../core/arc/struct/OrderedMap")
 local PathClock = require("../core/ai/PathClock")
 local Pools = require("../core/arc/util/pooling/Pools")
 local PowerNode = require("../core/world/blocks/power/PowerNode")
+local RegenProjector = require("../core/world/blocks/defense/RegenProjector")
 local Scl = require("../core/arc/scene/ui/layout/Scl")
 local ServerLauncher = require("./ServerLauncher")
 local Team: any = require("../core/game/Team")
@@ -257,6 +258,8 @@ function Host.reset(self: Host, seed: number)
 	GlobalVars.rand:setSeed(seed)
 	Lightning.lastSeed = 0
 	PowerNode.maxRange = self.maxRange
+	-- What the last game's regen projectors had still to heal, by where it stood.
+	RegenProjector.mendMap:clear()
 end
 
 -- One frame of the game: a tick, or as many at once as it is told, as upstream's server takes when it is late
