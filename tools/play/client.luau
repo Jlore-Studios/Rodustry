@@ -80,7 +80,8 @@
 -- ROBLOX=8 ms for Roblox itself, up to the screen's next picture, of which there are 60 a second. MOVED=2.3 has each part moved in it cost
 -- Roblox so many µs more, and VSYNC=0 has it wait for no picture, as Studio does: at most 60 a second, but 45 as well. SPEED=2 says that the computer is so
 -- many times as fast as this one. PACE=6 is what the game's frame may take of each, on that computer; without it, it runs whole. It
--- prints how many frames there were, how much they differ, and how evenly what moves went (tools/frame/evenness.luau).
+-- prints how many frames there were, how much they differ, and how evenly what moves went (tools/frame/evenness.luau). SLOW=3 in place of
+-- SPEED is a phone three times as slow as the laptop of docs/lanes/phones.md (tools/frame/device.luau).
 --
 -- The first player is Ana. Others come with `local bo = friend("Bo")`, which waits for their client to load. Each is a
 -- client of its own, in a process of its own, that plays on by itself, a frame for each tick:
@@ -108,6 +109,7 @@ local Icon = require("../../src/core/gen/Icon") :: any
 local Images = require("./images")
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
+local device = require("../frame/device")
 local evenness = require("../frame/evenness")
 local meter = require("../frame/meter")
 local Pictures = require("../../roblox/client/Pictures") :: any
@@ -119,6 +121,7 @@ local Collapser = require("../../src/core/arc/scene/ui/layout/Collapser") :: any
 local Obj = require("../../src/core/java/Obj") :: any
 local ScrollPane = require("../../src/core/arc/scene/ui/ScrollPane") :: any
 local TextField = require("../../src/core/arc/scene/ui/TextField") :: any
+local Time = require("../../src/core/arc/util/Time") :: any
 local Touchable = require("../../src/core/arc/scene/event/Touchable") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
@@ -180,12 +183,7 @@ end
 local player = players.setup()
 local world = player.world
 -- The client's own clock is the player's computer's too: it has work wait for another frame by it.
-local SPEED = tonumber(process.env.SPEED) or 1
-world.os = setmetatable({
-	clock = function(): number
-		return os.clock() / SPEED
-	end,
-}, { __index = os }) :: any
+world.os = setmetatable({ clock = device.clock }, { __index = os }) :: any
 world.services.Players.LocalPlayer.DisplayName = me
 world.services.Players.LocalPlayer.UserId = tonumber(ask("/hello", ""))
 
@@ -325,9 +323,10 @@ end
 -- When the frame began that is timed (timed).
 local began = 0
 -- One of upload's, a page or a picture, read. Decoding it is Roblox's own work, but takes as long as ten frames here: so it is done
--- once (Sources reads a page again whenever another was read in between), and the frame's clock stands meanwhile.
--- No frame of the game's goes by within it.
-local decoded: { [number]: any }, decoding = {}, false
+-- once (Sources reads a page again whenever another was read in between), and the frame's clock stands meanwhile, and the player's too.
+-- No frame goes by in it (Breaks.rest, below).
+local decoded: { [number]: any } = {}
+local decoding = false
 function service.CreateEditableImageAsync(self: any, content: any): any
 	local number = tonumber(string.match(content.Uri, "%d+$")) :: number
 	local pixmap = decoded[number]
@@ -338,6 +337,7 @@ function service.CreateEditableImageAsync(self: any, content: any): any
 		decoding = false
 		decoded[number] = pixmap
 		began += os.clock() - since
+		device.stood(os.clock() - since)
 	end
 	local size = roblox.Vector2.new(pixmap.width, pixmap.height)
 	local image = self:CreateEditableImage({ Size = size })
@@ -489,8 +489,7 @@ local answers: { [number]: any } = {}
 
 -- A frame that waits (Breaks) is several of Roblox's.
 -- With FPS=real, what each took on the player's computer, in seconds.
-local ROBLOX = (tonumber(process.env.ROBLOX) or 8) / 1000
-local MOVED, VSYNC = (tonumber(process.env.MOVED) or 0) / 1e6, process.env.VSYNC ~= "0"
+local VSYNC = process.env.VSYNC ~= "0"
 -- How many were moved in the frames that showed a new picture and in the others, and how many of each there were.
 local redrawn, glided = { 0, 0 }, { 0, 0 }
 local function partsMoved(): number
@@ -503,14 +502,42 @@ local function timed()
 	local took = math.round((os.clock() - began) * 1000)
 	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
 	if lengths ~= nil then
-		table.insert(lengths, (os.clock() - began) / SPEED)
+		table.insert(lengths, (os.clock() - began) / device.speed)
 	end
 	meter.frame(os.clock() - began)
 	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
 	meter.begin()
 	began = os.clock()
 end
+-- What runs beside the game's frames (Breaks.beside, a thread of its own) goes on in the next of Roblox's. Without FPS=real it is all
+-- done in the frame that asks for it, so that pictures don't go by the machine's speed.
+local besides: { thread } = {}
+local function goOn(thread: thread)
+	local ok, fault = coroutine.resume(thread)
+	if not ok then
+		error(debug.traceback(thread, tostring(fault)), 0)
+	elseif coroutine.status(thread) == "dead" then
+		table.remove(besides, table.find(besides, thread) :: number)
+	end
+end
+if process.env.FPS == "real" then
+	local spawnNow = player.world.task.spawn
+	function player.world.task.spawn(run: any, ...: any): any
+		if lengths == nil or debug.info(2, "n") ~= "beside" then
+			return spawnNow(run, ...)
+		end
+		local thread = coroutine.create(run)
+		table.insert(besides, thread)
+		goOn(thread)
+		return thread
+	end
+end
 function player.world.task.wait()
+	local thread = coroutine.running()
+	if table.find(besides, thread) ~= nil then
+		coroutine.yield()
+		return
+	end
 	timed()
 end
 -- How many of the server's ticks go by from one frame to the next: 1, but in measure().
@@ -520,12 +547,15 @@ local function step(seconds: number)
 	local moved = partsMoved()
 	meter.begin()
 	began = os.clock()
+	for _, thread in table.clone(besides) do
+		goOn(thread)
+	end
 	rendered.fire(seconds)
 	timed()
 	if lengths ~= nil then
 		local took = 0
 		for i = first + 1, #lengths do
-			took += lengths[i] + ROBLOX
+			took += lengths[i] + device.ROBLOX
 		end
 		moved = math.max(partsMoved() - moved, 0)
 		local kind = if stage.shown ~= nil
@@ -535,10 +565,14 @@ local function step(seconds: number)
 			else glided
 		kind[1] += moved
 		kind[2] += 1
-		took += moved * MOVED
+		took += moved * device.MOVED
 		apart = math.max(1, if VSYNC then math.ceil(took * 60 - 0.05) else took * 60)
+		device.look()
 		local view = stage.view
 		local pace_, glides = stage.pace, stage.glides
+		if pace_ ~= nil and pace_.began ~= nil then
+			device.frame(pace_.time, took, pace_.began, pace_.thread == nil)
+		end
 		evenness.frame(
 			seconds,
 			view.sprites,
@@ -1442,14 +1476,15 @@ return table.concat(all, " ")
 local function measureReal(name: string, count: number)
 	local budget = tonumber(process.env.PACE)
 	pace(budget)
-	-- It has to find its pace.
+	-- It has to find its pace, and its step (roblox/client/Slow): SETTLE is for how many ticks.
 	local took: { number } = {}
 	lengths = took
-	play(30)
+	play(tonumber(process.env.SETTLE) or 30)
 	table.clear(took)
 	redrawn, glided = { 0, 0 }, { 0, 0 }
 	local first = Core.graphics:getFrameId()
 	evenness.begin()
+	device.begin(stage.pace.time, Time.time)
 	meter.measure(name, count, function()
 		for _ = 1, count // 10 do
 			play(10)
@@ -1461,6 +1496,7 @@ local function measureReal(name: string, count: number)
 		end
 	end)
 	local games = Core.graphics:getFrameId() - first
+	local now, clock = stage.pace.time, Time.time
 	lengths, apart, behind = nil, 1, 0
 	local sum, off = 0, 0
 	for _, seconds in took do
@@ -1494,6 +1530,7 @@ local function measureReal(name: string, count: number)
 			off / math.max(1, #took - 1) * 1000
 		)
 	)
+	device.finish(now, clock)
 	evenness.finish(Vars.renderer.camerascale)
 end
 
