@@ -23,6 +23,7 @@ Playing with fingers: the world, the HUD and the hands. The lane `screens` has t
 - Slice 2, `lane/touch-03-finger-distances`: a finger that keeps still is where it is, not over the button touched before;
   and a tap turns into a drag after 10 points in place of 20.
 - Slice 3, `lane/touch-04-hands`: `/break` of Tower Defense is about the building that a phone's player tapped last.
+- Slice 4, `lane/touch-05-rebuild`: the prompt for a text is no wider than the screen, and shows all of a longer message.
 
 ## Decisions
 
@@ -33,6 +34,7 @@ Playing with fingers: the world, the HUD and the hands. The lane `screens` has t
 
 - A finger that is taken away (the window loses the focus, Roblox's menu opens) is lifted where it was, as upstream's
   iOS does with a cancelled one. Android forgets it without a word, and its game keeps shooting until the next touch.
+- The prompt shows a message of several lines without its title: there is no room for both above a small phone's keyboard.
 - One prompt for a text at a time. A second one cancels the first, whose asker hears so. Android would put one on the other.
 
 ## Looked at and right
@@ -70,7 +72,11 @@ Played on 667x375 unless it says otherwise.
   `input.down` can stay true, without effect. As upstream.
 - `MobileInput` line by line against `MobileInput.java`, every branch on `mobile`, and `InputHandler`'s taps, selections and
   commands.
+- Rebuilding what was destroyed, by the copy button, the wrench and a drag, and a factory's rally point: on 844x390.
+- A finger that shoots while another opens the chat, and lifts before the prompt closes or after it.
+- The HUD on 390x844 (held upright, which upstream allows too) and on 568x320, where the blocks are 24 points wide. Erekir's
+  first minute on 667x375.
 
 ## Next
 
-- Rebuilding (the wrench), a factory's rally point, 844x390, Erekir, and a finger that is down as a prompt opens.
+- Nothing is left that is known. What only a real phone shows is in the pull requests, under "To try in Studio".
