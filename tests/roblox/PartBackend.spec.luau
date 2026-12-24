@@ -485,6 +485,56 @@ return {
 		assert.equal({ backend.waiting, #backend.folder:GetChildren(), #backend.parts }, { 0, 0, 0 })
 	end,
 
+	["images' parts that are to be ready are made a few in a frame, and look as new ones do"] = function()
+		local backend, _, assets = setup()
+		assets:add({ ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 } })
+		local function there(): number
+			return #backend.folder:GetChildren()
+		end
+		backend:finish()
+		assert.equal(there(), 0, "nobody asked for any")
+		backend.ready = 20
+		backend:finish()
+		assert.equal({ there(), backend.waiting }, { 8, 8 })
+		-- What the picture needed counts: such a frame is long enough. Those that wait are taken first.
+		local shown = {}
+		for i = 1, 13 do
+			shown[i] = backend:create(look("image", "ray"))
+		end
+		assert.equal({ there(), backend.waiting }, { 13, 0 })
+		backend:finish()
+		assert.equal({ there(), backend.waiting }, { 13 + 3, 3 })
+		for _ = 1, 9 do
+			backend:finish()
+		end
+		assert.equal({ there(), backend.waiting }, { 13 + 20, 20 }, "no more than that")
+		-- One that waited shows nothing of its own.
+		local new = shown[13]
+		local again = backend:create(look("image", "ray"))
+		assert.equal(there(), 33)
+		for _, name in { "Texture", "Color3", "Transparency", "UVScale", "UVOffset", "Face" } do
+			local ok, value = pcall(function()
+				return new.decal[name]
+			end)
+			local same, other = pcall(function()
+				return again.decal[name]
+			end)
+			assert.equal({ same, tostring(other) }, { ok, tostring(value) }, name)
+		end
+		assert.near(again.part.CFrame.Y, -10000, 1e-3, "nor is it seen before it is moved")
+		-- Those that are done with go by and by, down to as many as are to be ready.
+		for _, sprite in shown do
+			backend:spare(sprite)
+		end
+		for _ = 1, 30 do
+			backend:finish()
+		end
+		assert.equal({ backend.waiting, there() }, { 20, 21 })
+		backend:spare(again)
+		backend:clear()
+		assert.equal({ backend.waiting, there() }, { 0, 0 })
+	end,
+
 	["the camera looks down with north up and sees the view's height"] = function()
 		local world = host.new()
 		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }
