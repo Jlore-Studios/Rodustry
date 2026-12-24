@@ -527,13 +527,15 @@ local function decideOwn(self: Kept, player: Player, shelf: Shelf, own: Schemati
 			end
 		end
 		local asked = false
+		local full: number? = nil
 		for _, one in written do
 			local new = if own.files[one.name] == nil then 1 else 0
 			if own.held and not asked and not KeptFiles.fits(shelf.most, shelf.schematics, new) then
 				asked = askNow(self, player, shelf)
 			end
 			if type(shelf.most) == "number" and not KeptFiles.fits(shelf.most, shelf.schematics, new) then
-				refuse(one.name, nil, shelf.most)
+				full = shelf.most
+				refuse(one.name, nil, full)
 				continue
 			end
 			local ok, words = store:write(player, own, one.name, one.bytes :: buffer)
@@ -543,8 +545,8 @@ local function decideOwn(self: Kept, player: Player, shelf: Shelf, own: Schemati
 				refuse(one.name, words)
 			end
 		end
-		if most ~= nil and asked and self.options.full ~= nil then
-			self.options.full(player, shelf.schematics, most)
+		if full ~= nil and self.options.full ~= nil then
+			self.options.full(player, shelf.schematics, full)
 		end
 		-- One that has changed again meanwhile is decided on anew.
 		local again: { [string]: boolean } = {}

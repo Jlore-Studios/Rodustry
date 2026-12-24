@@ -78,7 +78,9 @@ end
 
 -- What the server would have heard, by the names of the files, and forgets it.
 local function heard(shown: Shown): number
-	shown.frame(60 * 12)
+	-- Out of the window: whatever changed is handed out.
+	shown.player.uis.WindowFocusReleased:fire()
+	shown.frame(2)
 	local count = #shown.player.changes
 	table.clear(shown.player.changes)
 	return count
@@ -158,6 +160,29 @@ end)
 
 tests["who has none for a fault of the place's reads that"] = playing({}, false, function(shown)
 	assert.truthy(shown.reads("Yourschematicscouldn'tbeloaded"))
+end)
+
+-- The server keeps no file whose name is longer than 200 bytes, and a player hasn't seen a file's name.
+tests["one of any name is kept, by a name of its file that can be"] = playing({}, true, function(shown)
+	heard(shown)
+	local KeptFiles = require("../../roblox/shared/KeptFiles")
+	local long = string.rep("\u{5899}", 330)
+	for _, name in { long, long, string.rep("a", 1000), "\u{1F600}" .. string.rep("\u{1F600}b", 200), "\u{1F600}" } do
+		Vars.schematics:add(schematic(name))
+	end
+	local count = 0
+	for _, file in Vars.schematicDirectory:list() do
+		count += 1
+		assert.truthy(KeptFiles.isName(`schematics/{file:name()}`), file:name())
+	end
+	assert.equal(count, 5)
+	assert.truthy(heard(shown) > 0)
+	Vars.schematics:load()
+	local names = {}
+	for _, s in Vars.schematics:all() do
+		names[s:name()] = (names[s:name()] or 0) + 1
+	end
+	assert.equal(names[long], 2)
 end)
 
 return keep({ Core, Vars, FileSystem }, tests)

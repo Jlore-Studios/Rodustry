@@ -512,9 +512,21 @@ function Schematics.getMaxLaunchSize(_self: Schematics, block: any): number
 	return block.size + Vars.maxLoadoutSchematicPad * 2
 end
 
+-- The port's own: a file's name has so many bytes at most, whatever the schematic's own name is, which stands in the file. No system
+-- takes a name of any length, and neither does the server that keeps the players' files (roblox/shared/KeptFiles).
+local MOST_FILE_NAME = 150
+
 function Schematics.findFile(_self: Schematics, schematicName: string): any
 	if schematicName == "" then
 		schematicName = "empty"
+	end
+	if #schematicName > MOST_FILE_NAME then
+		-- Between two letters: a byte from 0x80 to 0xBF goes on with one.
+		local cut = MOST_FILE_NAME
+		while cut > 0 and bit32.band(string.byte(schematicName, cut + 1), 0xC0) == 0x80 do
+			cut -= 1
+		end
+		schematicName = string.sub(schematicName, 1, cut)
 	end
 	local result: any = nil
 	local index = 0

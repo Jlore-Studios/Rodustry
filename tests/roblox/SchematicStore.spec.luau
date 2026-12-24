@@ -11,6 +11,7 @@ local hosted = require("./hosted")
 local keep = require("../keep")
 local Rodustry = require("../../src/api") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Zlib = require("../../src/core/java/Zlib")
 
 type Hosted = hosted.Hosted
 
@@ -194,6 +195,35 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a schematic with another name is a rename, however its tags stand in it"] = function()
+		hosted.setup(function(it)
+			-- One by one tile and no block at all, with these tags in this order.
+			local function text(tags: { string }): string
+				local parts = { string.pack(">hhB", 1, 1, #tags / 2) }
+				for _, one in tags do
+					table.insert(parts, string.pack(">s2", one))
+				end
+				table.insert(parts, string.pack(">Bi4", 0, 0))
+				local body = Zlib.deflate(buffer.fromstring(table.concat(parts)))
+				return Base64Coder.encode(buffer.fromstring(`msch\1{buffer.tostring(body)}`))
+			end
+			local place = shop()
+			it.start({ rounds = hosted.options, schematics = place.functions })
+			local machine = it.enter("ana")
+			local ana = filesOf(it, machine)
+			local first = text({ "name", "One", "description", "A wall.", "author", "bo" })
+			place.shelves[machine.player.UserId] = { { id = "one", text = first } }
+			ana.get()
+			-- The game writes tags of its own into one that has none, and in an order of its own.
+			ana.change({
+				"one",
+				text({ "labels", "[]", "author", "bo", "description", "A wall.", "name", "Two" }),
+			})
+			ana.change({ "one", text({ "author", "bo", "description", "A wall.", "name", "Two", "labels", '["x"]' }) })
+			assert.equal(place.asked, { "list ana", "rename ana one Two", "save ana one Two" })
+		end)
+	end,
+
 	["it is there in the next round, for who is in no world, and on the next visit, in this server or another"] = function()
 		local place = shop()
 		local id = 0
@@ -219,7 +249,25 @@ return keep({ Core, Vars }, {
 			assert.truthy(it.server:letOut(machine.player, "Out."))
 			ana.change({ "d", textOf("D") })
 			assert.equal(place.has(machine.player), "A2 B C D")
+			place.says.save = function(): ...any
+				return false, "No."
+			end
+			ana.back()
+			machine.link:leave()
+			ana.change({ "x", textOf("X") })
+			assert.equal(#ana.back(), 1)
+			local waiting: thread? = nil
+			place.says.save = function(): ...any
+				waiting = coroutine.running()
+				return coroutine.yield()
+			end
+			ana.change({ "x", textOf("X") })
 			it.leave(machine)
+			sure(coroutine.resume(waiting :: thread, false, "No."))
+			it.beat(10)
+			-- Nothing is for them any more.
+			assert.equal(ana.back(), {})
+			place.says.save = nil :: any
 			-- What comes late is for nobody.
 			ana.change({ "e", textOf("E") })
 			assert.equal(place.has(machine.player), "A2 B C D")
@@ -310,6 +358,15 @@ return keep({ Core, Vars }, {
 			assert.equal(ana.back(), { { files = both, most = 1 } } :: { any })
 			it.beat(1)
 			assert.equal(full, { "1 of 1" })
+			-- The event also comes where the first that is refused is refused by the place.
+			place.says.rename = function(): ...any
+				return false, "No."
+			end
+			ana.change({ "a", textOf("A2") }, { "b", textOf("B") })
+			assert.equal(ana.back()[1].why, "No.")
+			it.beat(1)
+			assert.equal(full, { "1 of 1", "1 of 1" })
+			place.says.rename = nil :: any
 			-- One takes another's place, whatever comes first.
 			ana.change({ "b", textOf("B") }, { "a" })
 			assert.equal(place.has(machine.player), "B")
@@ -549,8 +606,7 @@ return keep({ Core, Vars }, {
 			ana.change({ "a", textOf("A") })
 			assert.equal(place.asked, {})
 			ana.get()
-			local zlib = require("../../src/core/java/Zlib")
-			local huge = zlib.deflate(buffer.create(3000000))
+			local huge = Zlib.deflate(buffer.create(3000000))
 			local bomb = buffer.create(5 + buffer.len(huge))
 			buffer.writestring(bomb, 0, "msch\1")
 			buffer.copy(bomb, 5, huge)
