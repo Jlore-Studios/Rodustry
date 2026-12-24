@@ -359,8 +359,8 @@ return keep({ Core, Vars, Draw }, {
 								all, r, g, b = all + pa / 4, r + pr * pa / 4, g + pg * pa / 4, b + pb * pa / 4
 							end
 							local at = ((top + down) * image.width + left + across) * 4
-							local function apart(n: number, want: number): number
-								return math.abs(buffer.readu8(image.pixels, at + n) - want)
+							local function apart(byte: number, want: number): number
+								return math.abs(buffer.readu8(image.pixels, at + byte) - want)
 							end
 							points += 1
 							if
