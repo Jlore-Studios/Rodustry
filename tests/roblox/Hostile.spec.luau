@@ -48,7 +48,7 @@ local function placeIntent(rand: Rand.Rand): any
 	end
 	local how = rand:randomInt(9)
 	if how == 0 then
-		return { type = "enter", session = odd(), color = odd(), mobile = odd() }
+		return { type = "enter", session = odd(), color = odd(), mobile = odd(), names = odd() }
 	elseif how == 1 then
 		return { type = "connectConfirm" }
 	elseif how == 2 then

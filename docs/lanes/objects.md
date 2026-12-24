@@ -1,0 +1,78 @@
+# Lane: objects
+
+See [LANES.md](../LANES.md). What Roblox itself has to do for our picture: the parts, guis and images that stand in the world, and what a frame changes of them. [speed.md](speed.md) and
+[fights.md](fights.md) are about our own script's time.
+
+## The target
+
+3 ms of Roblox's for the standing world and for what a frame changes, in the fight of `tools/play/fight.txt`. In Studio on 2026-12-24 the standing world took 5.1 ms (2,057 parts, 1,342 of them
+near, 1,464 GuiObjects on SurfaceGuis), and what a frame changes some 4 more.
+
+## The probes
+
+No session here has Roblox Studio, so questions go to `tools/probe`, which somebody runs in an empty place:
+
+```sh
+. tools/env.sh && mkdir -p build && rojo build tools/probe/default.project.json -o build/Probe.rbxl
+```
+
+Open `build/Probe.rbxl`, set the viewport to 911 by 416, and press Play. All probes run by themselves, some 10 minutes, and print a table each, which also stays in an attribute of `ReplicatedStorage.Probe`, by the
+probe's name. `Done` is set there at the end. For some of them only, set `workspace`'s attribute `Probes` before that, such as `Looks Standing`.
+
+| Probe | What it asks | Takes |
+|---|---|---|
+| `Looks` | How each way to show a sprite looks. It stays for 20 seconds for a picture | 25 s |
+| `Order` | Whether what lies a level higher is drawn over it, SurfaceGuis beside Decals. It stays for 20 seconds too | 25 s |
+| `Standing` | 1,000 sprites that stand, each way, with 1 image and with 50 | 110 s |
+| `Moving` | 1,000 sprites of which 100 or all move in each frame | 125 s |
+| `Parked` | 1,000 sprites that nobody sees: far down, beside the view, off, clear, out of the world | 85 s |
+| `Properties` | What Roblox does about each property we set, for 200 of 1,000 sprites in each frame | 130 s |
+| `Flags` | Shadows, queries, materials, clear parts, and pictures that lie over each other | 65 s |
+| `Counts` | 500 and 2,000 that stand | 85 s |
+
+`more` is the answer: what a frame takes over an empty scene's, in ms. An empty loop of 18 ms stands for our script, and what a probe's own step takes counts toward it, so `more` is Roblox's. `step` is what our script would
+pay for it. The modules are also written so that they can be pasted into any place as they are, in the folders they have here.
+
+## What they said
+
+In Studio on 2026-12-24, viewport 911 by 416. ms more a frame than an empty scene, whose frame took 26.9 to 27.8. **Noise is about 0.6 ms**, so what is within that of 0 can't be told from nothing, and nor can two such ways from
+each other. The columns `cpu` and `gpu` say nothing in Studio (0.01 and 0.00).
+
+| 1,000 sprites | stand, 1 image | calls | stand, 50 images | calls | 100 move | all move | step, all move |
+|---|---|---|---|---|---|---|---|
+| ImageLabel on a SurfaceGui each | 3.71 | 1,002 | 3.30 | 1,002 | 2.10 | 2.46 | 2.72 |
+| Decal with `UVScale` | -0.24 | 7 | 0.78 | 840 | -0.59 | 0.07 | 2.39 |
+| Texture with a large tile | -0.49 | 3 | 0.54 | 858 | -0.21 | -0.67 | 2.32 |
+| MeshPart with texture | -0.53 | 796 | -0.38 | 971 | -0.54 | -0.07 | 2.27 |
+| MeshPart with a Decal | 0.06 | | 1.20 | | -0.23 | 0.45 | |
+| one mesh an image | -0.59 | 5 | failed | | 1.03 | 0.81 | 0.35 |
+| labels of one SurfaceGui | 0.26 | 4 | 1.50 | 1,002 | 0.52 | 2.03 | 1.31 |
+| labels of a ScreenGui | -0.19 | | -0.44 | | 0.18 | -0.04 | 0.62 |
+| plain part | 0.51 | | | | 0.47 | 0.20 | 2.20 |
+| plain part, half clear | 0.39 | | | | | | |
+| cylinder | | | | | 0.80 | 0.80 | |
+
+- One mesh for each of 50 images failed for the memory of what can be edited. The probe now makes them one after the other, and nobody has run that yet.
+- **How they look** (`Looks`): a Decal with `UVScale` and `UVOffset` is as the SurfaceGui in all six, mirrored (a scale below 0), tinted and half clear too. A Texture is the same but isn't mirrored by `UVScale`. A MeshPart's
+  texture can't be tinted, and at Transparency 0 its clear corners are black. A Decal on a MeshPart shows the whole page many times over. One mesh with colors at its corners is right in all six.
+- So a sprite is a Decal wherever one can show it, and its SurfaceGui, some 3.5 ms for 1,000 standing ones, is what can go. Making the script's 2.4 ms for moving 1,000 parts less would take one mesh (0.35), which
+  costs Roblox about 1 ms more than a Decal does.
+- Fewer images mean fewer calls: 7 with one, 840 with fifty.
+
+`Order`, `Parked`, `Properties`, `Flags` and `Counts` are still to come.
+
+## What the parts of the fight are
+
+By `tools/play/fight.txt` on 2026-12-24, in a picture with 1,183 parts near the view:
+
+- **1,087 are an ImageLabel on a SurfaceGui of its own**, since the sprites are uploaded on pages and a label shows a part of an image. 16 are Decals, 80 have one plain color.
+- **148 of the 1,183 are still there, unchanged, in a picture some frames later.** The rest are units, which walk, and effects. So what a sprite is made of counts for most here, and baking what stands for little.
+- 192 are `circle` (smoke, dust), 60 `particle`, 57 images made as the game runs (white shapes over what was hit). A weapon and its outline are two sprites at the same place: some 150 in all.
+- 26 different images.
+
+## Next
+
+1. `PartBackend`: a Decal with `UVScale` in place of the SurfaceGui, for all but characters and scenes (`lane/objects-02-decals`).
+2. What `Order` shows: Roblox draws many Decals in one call, and nobody has seen yet whether it keeps to their heights in it.
+3. Fewer images on the screen: pages by what is drawn together (`tools/upload/lib.luau`).
+4. What `Parked`, `Properties` and `Flags` say.

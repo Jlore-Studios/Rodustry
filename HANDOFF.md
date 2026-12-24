@@ -1,15 +1,15 @@
 # Handoff
 
-Where the port stands on 2026-12-23. Every session reads this first. The coordinator keeps it current; a lane writes in
+Where the port stands on 2026-12-24. Every session reads this first. The coordinator keeps it current; a lane writes in
 `docs/lanes/` ([docs/LANES.md](docs/LANES.md)).
 
-**Part 1 is complete** by docs/PLAN.md's list, and released: `v0.1.0`, on 6707487. The tag had been on 50a1b53, an unfinished
-commit, and was moved on 2026-12-23 at a person's word. What shows that it is complete:
+**Part 1 is complete** by docs/PLAN.md's list, and released. The latest release is `v0.1.2`, on 55915577 (2026-12-24). `v0.1.1` came the
+day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 is complete:
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
-- CI passes: 5,000 tests, upstream's own among them, the content parity with nothing pending, and 180 parity scenarios, with
-  one or more for each block class and each AI type. The worlds' hashes and the scenarios are the same on every run.
+- CI passes: upstream's own tests, the port's specs, the content parity with nothing pending, and some 290 parity scenarios, with
+  one or more for each block class, each AI type and each unit type's weapons. The worlds' hashes and the scenarios are the same on every run.
 - The demo place builds, and `docs/API.md` has nothing "To come".
 - What still says "not yet ported" in `src/` was read through on 2026-12-23. It guards corners of Java's library that nothing
   here uses (zip64 archives, some of a pattern's classes), or a class that isn't ported, of which there is none left. All 156
@@ -18,7 +18,7 @@ commit, and was moved on 2026-12-23 at a person's word. What shows that it is co
 ## Done
 
 - **Every upstream file in scope is settled**: 1,264 of 1,264 (`PORT_STATUS.md`), since #322.
-- M0 to M14: the port, held to Java by vectors (`data/upstream/vectors/`), the content dump, upstream's own tests and 180
+- M0 to M14: the port, held to Java by vectors (`data/upstream/vectors/`), the content dump, upstream's own tests and some 290
   parity scenarios, with at least one for each block class and each AI type (`tests/Parity.spec.luau`).
 - M15, the public API: worlds, rounds of Hex PvP and Tower Defense, intents, snapshots with deltas, maps, saves, content
   packs and schematics (`docs/API.md`).
@@ -31,12 +31,20 @@ commit, and was moved on 2026-12-23 at a person's word. What shows that it is co
 
 ## Next
 
-1. Several real players at once and a real phone are still to be tried, and nobody has watched the demo place on a screen.
-   Two and three players were played with `tools/play`, in every mode; PvP with one in Studio only waits for another.
-2. A place of one's own on this port (lane `host`): entry points under `roblox/` that another place's scripts can start, and
-   hooks into the server. Today they start only as the demo place.
-3. A campaign that a server hosts for several players (lane `campaign`). Today it runs on a player's own machine.
-4. What a game built on this port finds wrong in it is fixed here, with a test.
+1. **60 frames a second for a player**, the owner's goal. In Roblox Studio on a good laptop, viewport 911x416, on 2026-12-24 with
+   what v0.1.2 has:
+
+   | | frames a second | a frame, ms | our script, ms | 90 in 100 within |
+   |---|---|---|---|---|
+   | a small quiet world | 60 | 16.6 | 2.3 | 3.7 |
+   | a fight of 121 units and 36 turrets, 55 units in view | 27.8 | 35.9 | 18.5 | 25.8 |
+   | Serpulo 27 at the core | 25.6 | 39.2 | 29.0 | 40.7 |
+
+   Of the fight's frame 8.2 ms are Studio's own with nothing on the screen, and 5.1 more are the standing world's parts. Six lanes work on
+   it: `pace` (a game's frame in slices over several of Roblox's), `retained` (what is drawn is kept), `objects` (fewer Instances), `hud`
+   (the interface), `horizon` (a client's buildings that nobody sees) and `clientunits` (a client's units and bullets).
+2. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
+3. What a game built on this port finds wrong in it is fixed here, with a test.
 
 ## Required checks
 
@@ -45,6 +53,8 @@ commit, and was moved on 2026-12-23 at a person's word. What shows that it is co
 
 ## For the person
 
+- Tower Defense: may the path end at the core's edge, so that three of the core's sides are free to build at (`TowerConfig.coreSides`,
+  off; `docs/lanes/modes.md` has rounds played with it)? In Hex PvP it is decided: a player's first core is open to attack from the start.
 - Sounds and music: 15 of Mindustry's 16 tracks and one of its 205 sounds may be used by what is written down, 3 may never, and
   the terms of 202 files are unknown, so they stay out ([LICENSES.md](LICENSES.md), `data/sounds/terms.json`). Say whether you
   accept that, and ask Anuke about the rest, or use Rodustry's own (`tools/sounds/made`), which nobody has listened to yet.
