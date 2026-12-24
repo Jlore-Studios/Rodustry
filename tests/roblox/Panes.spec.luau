@@ -61,6 +61,23 @@ local function differs(a: { string }, b: { string }): { string }
 	return out
 end
 
+-- How many layers are on the screen that show no pane of the scene. Nothing takes such a one off, kept or not.
+local function strays(player: players.Player): number
+	local shows: { [any]: boolean } = {}
+	for _, pane in Core.scene.panes.panes do
+		if pane.view ~= nil and pane.seen then
+			shows[pane.view.backend.gui] = true
+		end
+	end
+	local count = 0
+	for _, object in (player.parent :: any):FindFirstChild("Rodustry"):GetChildren() do
+		if object.Name == "Layer" and object.Visible and not shows[object] then
+			count += 1
+		end
+	end
+	return count
+end
+
 local function compare(shown: clients.Shown, label: string)
 	-- No line of the chat goes between the two.
 	local chat = Vars.ui.chatfrag
@@ -71,6 +88,7 @@ local function compare(shown: clients.Shown, label: string)
 	shown.frame(30)
 	local kept = picture(shown.player)
 	assert.truthy(#kept > 0, label)
+	assert.equal(strays(shown.player), 0, `layers of no pane: {label}`)
 	Panes.KEEPS = false
 	-- A field's cursor comes and goes.
 	local without: { string }
@@ -83,6 +101,7 @@ local function compare(shown: clients.Shown, label: string)
 	end
 	Panes.KEEPS = true
 	assert.equal(without, {}, label)
+	assert.equal(strays(shown.player), 0, `layers of no pane, with nothing kept: {label}`)
 end
 
 local function key(shown: clients.Shown, name: string)
@@ -148,6 +167,7 @@ return keep({ Core, FileSystem, Panes, Time, UI, Vars }, {
 			Core.scene:act()
 			shown.frame(30)
 			assert.equal(differs(picture(shown.player), menu), {}, "a menu made anew")
+			compare(shown, "a menu made anew")
 			Vars.control.input.block = Vars.content:block("conveyor")
 			compare(shown, "a block to build")
 			Vars.control.input.block = nil
