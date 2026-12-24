@@ -63,6 +63,9 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    Two trials by turns in the same crowd say what is left (#591, #592): a unit's body as one sprite 31.3 frames for 26.8, insects without legs
    33.6, both 37.0. Moving a part costs the render thread nothing, while a hundred sprites a frame that change their part of an image or their
    color cost about 1 ms. On a late client the world is drawn less often (#594): 26.7 frames for 20.6.
+   **With the nineteenth batch**, where eight or more of a type are in the picture, an insect's legs and a unit's body are one sprite each
+   (#599, #602): in turns within one run on a warm laptop 33.5 frames for 22.1, 350 draw calls for 1,029, and 42.1 with the steps for a late
+   client. #600, which has a sprite change its part of an image less often, gained nothing in Studio and stayed out.
    **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
    #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
    30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
