@@ -788,6 +788,24 @@ local tests = {
 		frame()
 		assert.equal(log[#log], "c5")
 
+		-- Someone waits for it, or nobody does and the player plays: it has another share than its own.
+		Breaks.give(-1)
+		Threads.beside(work("e", 2))
+		frame()
+		assert.equal(log[#log], "e1")
+		Breaks.give(10)
+		Breaks.SHARE = -1
+		Threads.beside(work("f", 3))
+		frame()
+		assert.equal(log[#log], "f3")
+		Breaks.give(nil)
+		Threads.beside(work("g", 3))
+		frame()
+		assert.equal(log[#log], "g1")
+		frame()
+		frame()
+		frame()
+
 		-- Without a host it is done at once.
 		Threads.setRest(nil)
 		Threads.setBeside(nil)
