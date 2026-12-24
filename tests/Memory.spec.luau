@@ -195,16 +195,16 @@ return keep({ Core, Vars }, {
 		assert.truthy(bytes / 900 < 110, `{bytes / 900} bytes a record`)
 	end,
 
-	["a node of a tree takes sixteen fields, a leaf eight, a list and nothing else"] = function()
+	["a node of a tree takes sixteen fields, a leaf four, a list and nothing else"] = function()
 		local bounds = Rect.new(0, 0, 8, 8)
 		heap.collect()
 		local before, made = gcinfo(), table.create(8000)
 		for i = 1, 8000 do
 			made[i] = QuadTree.new(bounds)
 		end
-		-- 304 and the list's 224, and a place in this list. Room for fields that aren't there yet counts too, which a tally can't see.
+		-- 176 and the list's 224, and a place in this list. Room for fields that aren't there yet counts too, which a tally can't see.
 		local bytes = (gcinfo() - before) * 1024 / #made
-		assert.truthy(bytes < 600, `{bytes} bytes a leaf`)
+		assert.truthy(bytes < 460, `{bytes} bytes a leaf`)
 
 		-- Nor does one grow when it has children.
 		local tree = QuadTree.new(Rect.new(0, 0, 800, 800))
@@ -222,7 +222,7 @@ return keep({ Core, Vars }, {
 		while leaf.botLeft ~= nil do
 			leaf = leaf.botLeft
 		end
-		assert.equal(Tally.table(leaf), 48 + 8 * 32)
+		assert.equal(Tally.table(leaf), FOUR)
 	end,
 
 	["a building that doesn't update takes half the room of one that does"] = function()

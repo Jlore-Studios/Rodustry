@@ -128,10 +128,10 @@ local function quadtree(size: (any) -> number, offset: boolean): any
 		return setmetatable(QuadTree.new(bounds) :: any, class)
 	end
 
-	function class.hitbox(self: any, tile: any)
+	function class.hitbox(_self: any, tile: any)
 		local width = size(tile)
 		local off = if offset then tile:block().offset else 0
-		self.tmp:setCentered(tile:worldx() + off, tile:worldy() + off, width, width)
+		QuadTree.tmp:setCentered(tile:worldx() + off, tile:worldy() + off, width, width)
 	end
 
 	function class.newChild(_self: any, rect: Rect.Rect): any
