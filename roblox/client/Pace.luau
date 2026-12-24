@@ -114,11 +114,12 @@ end
 
 -- How many seconds the game's frame has in this one of Roblox's.
 function Pace.budget(self: Pace): number
-	local left = self.may - self.slices
-	if left <= 1 then
+	if self.most <= 1 or self.time - self.began >= Pace.LIMIT then
 		return math.huge
 	end
-	return math.max(Pace.BUDGET, (self.will - self.spent) / left)
+	-- One that costs more than the last of its kind did goes on with slices as long as those. All of the rest in one would be the longest
+	-- frame of them all, and it is most often the one with a new picture.
+	return math.max(Pace.BUDGET, self.will / self.may, (self.will - self.spent) / math.max(1, self.may - self.slices))
 end
 
 -- What a frame that begins may take: of two and a half, the one that costs more has three and the other two.
