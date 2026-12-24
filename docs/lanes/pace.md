@@ -211,7 +211,7 @@ The last two rows show no gain in frames a second that can be told from chance. 
 **In Studio** (#575, the fight with 121 units, 911x416, a quiet laptop): in 24 turns within one run 47.1 frames a second with a limit of 0.065 and 46.6 with 0.06, 95 in 100
 within 26.1 and 26.5 ms, 99 within 28.8 and 29.6. No difference: `apart` is 0.019 to 0.022 there and never comes near the limit, `most` is 5, and `typical` 0.0036 to 0.0059. So the change is for slower clients only, and only the model says that it helps them.
 
-### Roblox's render thread: open
+### Roblox's render thread: it isn't what moves
 
 That frame has 7.1 ms of script and 12.8 of Roblox's render thread (`RenderCPUFrameTime`), with 1,137 primitives and 625 calls. What is known of the 12.8:
 
@@ -221,8 +221,26 @@ That frame has 7.1 ms of script and 12.8 of Roblox's render thread (`RenderCPUFr
 - What it isn't, by [objects.md](objects.md) and [sheets.md](sheets.md): draw calls (0.6 ms at most for 500), overlap, shadows and materials, kinds of changes. Nor is it images written as the game runs, which the
   replay of a fight left out: `CHANGES=1` counts none in the fight here.
 
-One guess fits all of it: Roblox works by the frame in which anything moves, on groups of parts, and not by the part. Nobody has tested that. `tools/frame/render.luau` does, in Studio, in a minute: all glides, half of it in turns, all of it
-in every second frame, and nothing. If "every second frame" has a clearly shorter render thread than "half of them", the guess holds, and gliding in every second frame on a client that is short of time is the next slice, with the camera in each as now. If neither differs from "all", there is nothing to gain in how parts move.
+It could have been that Roblox works by the frame in which anything moves, and not by the part. `tools/frame/render.luau` asked that in Studio (#586), in a crowd of 400 units, 911x416, seven turns of 2 s each:
+
+| what glides between two pictures | frames a second | ms a frame | render thread, ms |
+|---|---|---|---|
+| all | 25.9 | 38.6 | 18.16 |
+| half of them, in turns | 28.1 | 35.6 | 17.91 |
+| all, in every second frame | 29.0 | 34.5 | 17.59 |
+| nothing | 31.3 | 31.9 | 17.03 |
+
+**So that was wrong.** All gliding is 1.1 ms of the render thread, and what makes the rest of it isn't known. But gliding is 6.7 ms of a frame there, and some 5.5 of them are on the script's side: ours, and what Roblox does at once with parts that got a new place.
+
+### What gliding costs on the script's side
+
+Of those 5.5 ms little is ours to save, so nothing was changed:
+
+- **Tried and left out: each sprite keeps the turned part of its CFrame, and a glide only adds the place.** It is 236 ns a part for some 390, with native functions in place of Roblox's (`CFrame.new`, `+`), so what Roblox's own take isn't in it. Some 700 parts glide a frame in
+  the model's crowd: 0.1 ms here, and perhaps 0.2 on that laptop, of 38.6. A slice should bring 3 in 100.
+- So most of it has to be `BulkMoveTo` and what comes of it, some µs for each part. That goes by how many parts are moved.
+- Every second frame would give a tenth more frames in the crowd, but others' units would move 14 times a second there, and 20 is the least that is allowed. Half of them in turns is the same for each unit, and was left out before (#554).
+- **What would help is fewer parts for a unit**, as the lanes `retained` and `crowds` make them. Not tried: a unit's parts welded to one that is moved. Each new picture would have to set the welds, and nobody has measured what that costs.
 
 ## Other lanes' files
 
@@ -234,7 +252,7 @@ between two writes that belong together. A long piece without one is what limits
 
 ## Next
 
-1. `tools/frame/render.luau` in Studio (above). Nothing else here is known to be worth a slice.
+1. Nothing here is known to be worth a slice. Fewer parts for a unit would make gliding cheaper, and is other lanes' (above).
 2. Less work in a picture, which helps a slow client (slice 4): the lanes that draw and show have that.
 3. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. Taking them out of it gains nothing on a slow client in `tools/frame/pace`, where a budget of 5 ms was as good as 6.
 4. Worlds with something behind them (`edged`): the picture behind would have to glide too, at its own speed.
