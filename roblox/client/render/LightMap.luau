@@ -6,6 +6,7 @@
 -- screen, so nothing flickers as the camera moves. The lights are soft, so a picture that is stretched shows them well.
 --
 --   map:start(left, bottom, right, top)       the box to cover, in world units
+--                                             (and beside: how far outside it to go on)
 --   map:glow(...), map:line(...), map:quad(...)
 --   map:write(r, g, b, a)                     the picture under an ambient color, each from 0 to 1, into map.pixels
 --
@@ -56,15 +57,17 @@ function LightMap.new(): LightMap
 	}, LightMap)
 end
 
-function LightMap.start(self: LightMap, left: number, bottom: number, right: number, top: number)
+function LightMap.start(self: LightMap, left: number, bottom: number, right: number, top: number, beside: number?)
 	local width, height = right - left, top - bottom
+	local more = (beside or 0) * 2
 	local cell = CELL
 	while (width / cell) * (height / cell) > MOST_CELLS do
 		cell *= 2
 	end
+	-- What is beside the box doesn't make the cells larger: the light would change its look as the camera sets off.
 	-- A cell more on each side, for the stretching, and one for where the box starts within a cell.
-	local columns = math.ceil((width / cell + 3) / STEP) * STEP
-	local rows = math.ceil((height / cell + 3) / STEP) * STEP
+	local columns = math.ceil(((width + more) / cell + 3) / STEP) * STEP
+	local rows = math.ceil(((height + more) / cell + 3) / STEP) * STEP
 	self.cell = cell
 	self.x = ((left + right - columns * cell) / 2 // cell) * cell
 	self.y = ((bottom + top - rows * cell) / 2 // cell) * cell
