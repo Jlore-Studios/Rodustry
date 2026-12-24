@@ -8,7 +8,7 @@
 -- moved part and new and destroyed object of its frames, but no more than FRAMES. Modules hold the bytes as base64, since a
 -- string of a script's has to be text. What the bytes are is said at each writer below, and Replay.luau reads them.
 --
--- It writes build/replay/scenes.json too: all that stood in the world in some of those frames, of which tools/calls counts what Roblox has to draw.
+-- It writes build/replay/scenes.json too: all that stood in the world in some of those frames, of which tools/draws counts what Roblox has to draw.
 --
 -- The stand-ins (standins.luau) tell it. Text boxes and buttons aren't among those, and are left out.
 local fs = require("@lune/fs") :: any
@@ -333,6 +333,18 @@ local function image(properties: { [string]: any }): string
 		else tostring(name or "")
 end
 
+-- Which part of an image shows: its left, top, width and height, in shares of it for a Decal and in pixels for a label. Mirrored is the same.
+local function cell(properties: { [string]: any }): { number }
+	local from = properties.UVOffset or properties.ImageRectOffset or { X = 0, Y = 0 }
+	local size_ = properties.UVScale or properties.ImageRectSize or { X = 1, Y = 1 }
+	return {
+		from.X + math.min(0, size_.X),
+		from.Y + math.min(0, size_.Y),
+		math.abs(size_.X),
+		math.abs(size_.Y),
+	}
+end
+
 local function scene()
 	local on: { [any]: { any } } = {}
 	for which, of in known do
@@ -368,10 +380,12 @@ local function scene()
 		for _, child in on[which] or {} do
 			local its_ = known[child]
 			if its_.class == "Decal" or its_.class == "Texture" then
-				table.insert(
-					row.decals,
-					{ order = its_.order, image = image(its_.properties), clear = its_.properties.Transparency or 0 }
-				)
+				table.insert(row.decals, {
+					order = its_.order,
+					image = image(its_.properties),
+					clear = its_.properties.Transparency or 0,
+					cell = cell(its_.properties),
+				})
 			elseif its_.class == "SurfaceGui" and its_.properties.Enabled ~= false then
 				local labels = {}
 				for _, label in on[child] or {} do
@@ -380,6 +394,7 @@ local function scene()
 						table.insert(labels, {
 							order = of_.properties.ZIndex or 1,
 							image = image(of_.properties),
+							cell = cell(of_.properties),
 							clear = if of_.class == "ImageLabel" then of_.properties.ImageTransparency or 0 else 0,
 						})
 					end
@@ -481,6 +496,11 @@ end
 function recorder.begin()
 	if recorder.path == nil or ops ~= nil or frames > 0 then
 		return
+	end
+	-- One that doesn't get to its end leaves none, and not the last one's.
+	local scenesPath = `{recorder.path}/scenes.json`
+	if fs.isFile(scenesPath) then
+		fs.removeFile(scenesPath)
 	end
 	local look = camera.CurrentCamera
 	view = { look.CFrame.X, look.CFrame.Y, look.CFrame.Z, look.FieldOfView }
