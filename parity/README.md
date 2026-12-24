@@ -116,6 +116,9 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   `{"unitOf": [5, 5]}` (what they control of a turret), and by their place in `units`, `{"placed": 0}` and `{"ids": [0, 1]}`.
 - A unit whose team has no core goes over its cap and dies on the first tick: give its team a core.
 - `step` (optional, 1): how many ticks each update is, up to upstream's `maxDeltaServer`, 4: what its server does when it is late.
+  A list is one for each update, over and over: `[1, 1, 3]`.
+- `clock` (optional, 0): `Time.time` as the game starts, in ticks. It is a 32-bit float, which skips every other tick from
+  16777216 on, 78 hours, and what waits for it gets coarser.
   `ticks`, `sample` and an action's `tick` still count updates.
 - `ticks`: how many updates to run. `sample`: a digest every this many, and one at tick 0, after `logic.play()`.
 - `metrics`: what each digest holds.
@@ -189,7 +192,8 @@ arithmetic shows (`src/core/java/Num.luau`), and the tolerances absorb the rest.
 What nobody thought of, `tools/parity/fuzz.luau` finds: it makes scenarios up. Each packs blocks of one kind side by side,
 next to what they need, half of it or none, turned and set at random. As they work, some are switched off, hit, burnt,
 turned, set again, replaced, taken away or go over to another team, builders build among them, a player carries them off
-and takes things from them, and the game may be saved and loaded in the middle. It then compares every plain field of
+and takes things from them, and the game may be saved and loaded in the middle, begin with a clock that has run for days, or have ticks of changing
+length. The theme `each` leaves nothing to chance: it goes through every block by everything that can happen to it. It then compares every plain field of
 every building, and what each building and each unit writes to a save. The same theme and seed always make the same world.
 
 ```sh
