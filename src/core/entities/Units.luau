@@ -31,6 +31,7 @@ local Groups = require("../gen/Groups")
 local Num = require("../java/Num")
 local Rect = require("../arc/math/geom/Rect")
 local Sized = require("./Sized")
+local Squares = require("./Squares")
 local Team = require("../game/Team")
 local UnitSorts = require("./UnitSorts")
 
@@ -52,9 +53,12 @@ local FLOAT_MAX = 3.4028234663852886e38
 -- The components of what has none.
 local NOTHING: { [string]: boolean } = table.freeze({}) :: any
 
+local unitSquares = Squares.units
 local hitrect = Rect.new()
 local result: any = nil
 local cdist, cpriority = 0, 0
+-- Whether a search met one that was as good as the best so far: which of them is found goes by the order.
+local even = false
 local intResult = 0
 local buildResult: any = nil
 
@@ -283,12 +287,15 @@ function Units.findAllyTile(team: any, x: number, y: number, range: number, pred
 	return indexer():findTile(team, x, y, range, pred)
 end
 
--- Returns the nearest enemy tile in a range.
-function Units.findEnemyTile(team: any, x: number, y: number, range: number, pred: Boolf): any?
+-- Returns the nearest enemy tile in a range. For a keeper see BlockIndexer.findEnemyTile.
+function Units.findEnemyTile(team: any, x: number, y: number, range: number, pred: Boolf, keeper: any?): any?
 	if team == Team.derelict then
 		return nil
 	end
 
+	if keeper ~= nil then
+		return indexer():findEnemyTile(team, x, y, range, pred, nil, nil, keeper)
+	end
 	return indexer():findEnemyTile(team, x, y, range, pred)
 end
 
@@ -356,7 +363,8 @@ function Units.bestTarget(
 	range: number,
 	unitPred: Boolf,
 	tilePred: Boolf,
-	sort: Sortf
+	sort: Sortf,
+	keeper: any?
 ): any?
 	if team == Team.derelict then
 		return nil
@@ -366,7 +374,29 @@ function Units.bestTarget(
 	if unit ~= nil then
 		return unit
 	end
-	return Units.findEnemyTile(team, x, y, range, tilePred)
+	return Units.findEnemyTile(team, x, y, range, tilePred, keeper)
+end
+
+-- nearbyEnemies, but in any order, and one may come twice: where teams' trees wait to be filled (Teams.MANY), few looks need one.
+-- Returns whether it was the right order.
+local function eachEnemy(team: any, x: number, y: number, size: number, cons: Cons): boolean
+	local teams = vars().state.teams
+	local right, top = f32(x + size), f32(y + size)
+	local others, look = Squares.anyUnit(teams.number, team, x, y, right, top)
+	if look == 0 then
+		Units.nearbyEnemies(team, x, y, size, size, cons)
+		return true
+	elseif others then
+		local seen = unitSquares.seen
+		for _, other in teams.present.items do
+			if other.team ~= team and (seen[other.team.id] or 0) >= look and other.units.size > 0 then
+				if not other:listed(x, y, right, top, cons) then
+					other:tree():intersect(x, y, size, size, cons)
+				end
+			end
+		end
+	end
+	return false
 end
 
 -- Returns the closest enemy of this team. Filter by predicate.
@@ -380,19 +410,29 @@ function Units.closestEnemy(team: any, x: number, y: number, range: number, pred
 	cpriority = -99999
 
 	local size, range2 = f32(range * 2), f32(range * range)
-	Units.nearbyEnemies(team, f32(x - range), f32(y - range), size, size, function(e: any)
-		if e.dead or not predicate(e) or e.team == Team.derelict or not e:targetable(team) or e:inFogTo(team) then
-			return
-		end
-
-		local dst2 = f32(e:dst2(x, y) - f32(e.hitSize * e.hitSize))
+	local function consider(e: any)
+		-- Upstream asks this last. None of the questions changes anything, and most units aren't nearer than one that was found.
+		local dx, dy = f32(e.x - x), f32(e.y - y)
+		local dst2 = f32(f32(f32(dx * dx) + f32(dy * dy)) - f32(e.hitSize * e.hitSize))
 		local priority = e.type.targetPriority
-		if dst2 < range2 and (result == nil or dst2 < cdist or priority > cpriority) and priority >= cpriority then
+		if
+			dst2 < range2
+			and (result == nil or dst2 < cdist or priority > cpriority)
+			and priority >= cpriority
+			and not (e.dead or not predicate(e) or e.team == Team.derelict or not e:targetable(team) or e:inFogTo(team))
+		then
 			result = e
 			cdist = dst2
 			cpriority = priority
+		elseif dst2 == cdist and priority == cpriority and e ~= result then
+			even = true
 		end
-	end)
+	end
+	even = false
+	if not eachEnemy(team, f32(x - range), f32(y - range), size, consider) and even then
+		result, cdist, cpriority = nil, 0, -99999
+		Units.nearbyEnemies(team, f32(x - range), f32(y - range), size, size, consider)
+	end
 
 	return result
 end
@@ -407,16 +447,22 @@ function Units.bestEnemy(team: any, x: number, y: number, range: number, predica
 	cdist = 0
 	cpriority = -99999
 
-	local size = f32(range * 2)
-	Units.nearbyEnemies(team, f32(x - range), f32(y - range), size, size, function(e: any)
-		if
-			e.dead
-			or not predicate(e)
-			or e.team == Team.derelict
-			or not e:within(x, y, f32(range + f32(e.hitSize / 2)))
-			or not e:targetable(team)
-			or e:inFogTo(team)
-		then
+	local size, plain = f32(range * 2), sort == UnitSorts.closest
+	local function consider(e: any)
+		-- Upstream asks this with the rest of it. How far a unit is comes first, as in closestEnemy.
+		local dx, dy = f32(x - e.x), f32(y - e.y)
+		local dst2 = f32(f32(dx * dx) + f32(dy * dy))
+		local reach = f32(range + f32(e.hitSize / 2))
+		if not (dst2 < f32(reach * reach)) then
+			return
+		elseif plain and result ~= nil then
+			local rank = e.type.targetPriority
+			if rank < cpriority or (rank == cpriority and dst2 >= cdist) then
+				even = even or (dst2 == cdist and rank == cpriority and e ~= result)
+				return
+			end
+		end
+		if e.dead or not predicate(e) or e.team == Team.derelict or not e:targetable(team) or e:inFogTo(team) then
 			return
 		end
 
@@ -426,8 +472,16 @@ function Units.bestEnemy(team: any, x: number, y: number, range: number, predica
 			result = e
 			cdist = cost
 			cpriority = priority
+		elseif not (cost > cdist) and priority == cpriority and e ~= result then
+			-- as good, or neither better nor worse, if it is no number
+			even = true
 		end
-	end)
+	end
+	even = false
+	if not eachEnemy(team, f32(x - range), f32(y - range), size, consider) and even then
+		result, cdist, cpriority = nil, 0, -99999
+		Units.nearbyEnemies(team, f32(x - range), f32(y - range), size, size, consider)
+	end
 
 	return result
 end
@@ -555,11 +609,17 @@ function Units.nearbyEnemies(team: any, a: any, b: any, c: number?, d: any?, e: 
 		return
 	end
 
-	local data = vars().state.teams.present
+	local teams = vars().state.teams
+	local others, look = Squares.anyUnit(teams.number, team, a, b, a + (c :: number), b + d)
+	if not others then
+		return
+	end
+	local data, seen = teams.present, unitSquares.seen
 	local i = 0
 	while i < data.size do
 		local other = data.items[i + 1]
-		if other.team ~= team then
+		-- only the trees of those that may have a unit there
+		if other.team ~= team and (seen[other.team.id] or 0) >= look then
 			-- nearby(other.team, a, b, c, d, e)
 			local tree = other.unitTree or other:tree()
 			if tree.totalObjects > 0 then

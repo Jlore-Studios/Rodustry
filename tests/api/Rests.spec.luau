@@ -134,7 +134,8 @@ return keep({ Core, Vars }, {
 				seed = 3,
 			})
 		end)
-		made("Hex PvP", 5e6, function(): any
+		-- 2.9 million since the grid keeps which middles can be nearest (#564).
+		made("Hex PvP", 2e6, function(): any
 			return api.createWorld({ mode = "hexPvp", seed = 1 })
 		end)
 		made("Tower Defense", 2e5, function(): any

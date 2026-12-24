@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/InverseKinematics.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the two solve methods are one, and solveAt() is solve() without vectors.
 
@@ -49,7 +50,8 @@ function InverseKinematics.solveAt(
 	y: number,
 	side: any
 ): (number, number, boolean)
-	local atX, atY
+	-- with their type, or native code takes them for vectors, which f32 makes, and leaves for the interpreter here at each call
+	local atX: number, atY: number
 	if type(side) == "boolean" then
 		-- at1.set(target).rotate(side ? 1 : -1).setLength(lengthA + lengthB).add(target.x / 2, target.y / 2)
 		local cos, sin = if side then COS else BACK_COS, if side then SIN else BACK_SIN

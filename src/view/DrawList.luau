@@ -157,6 +157,10 @@ function DrawList.new(room: number?): DrawList
 	self.board = nil :: any
 	-- One that shows pictures gives it what keeps them (Pictures.new). Without it, every unit draws itself.
 	self.pictures = nil :: any
+	-- One that shows sheets gives it what has effects as one sprite each (Bursts.new).
+	self.bursts = nil :: any
+	-- The same for the lasers of power nodes (Lasers.new).
+	self.lasers = nil :: any
 	return self
 end
 
@@ -473,6 +477,16 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 		self.owner = 0
 		return false
 	end
+	if
+		self.bursts ~= nil
+		and entity.effect ~= nil
+		and self.sort
+		and not self.flushing
+		and self.bursts:again(self, entity)
+	then
+		self.owner = 0
+		return false
+	end
 	return true
 end
 
@@ -533,7 +547,7 @@ function DrawList.abandon(self: DrawList)
 	-- What was being drawn in its order is half done, and flush() would never begin again.
 	self.flushing = false
 	self.board = nil
-	self.pictures = nil
+	self.pictures, self.lasers = nil, nil
 	self:begin()
 	self.sort = false
 end

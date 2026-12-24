@@ -634,6 +634,36 @@ local tests = {
 				)
 				assert.equal(margins, { 10, 10, 10 })
 				frames(1)
+				-- In the dark and in rain too: what they draw reaches as far. A sky doesn't, so it is drawn in each.
+				local rules = Vars.state.rules
+				local Weather: any = require("../../src/core/type/Weather")
+				local function moving(): string
+					frames(if stage.rests then 1 else 2)
+					-- The first is further than was drawn.
+					x += 5
+					assert.equal(frames(1), "1")
+					table.clear(margins)
+					return frames(6, function()
+						x += 5
+					end)
+				end
+				rules.lighting = true
+				rules.ambientLight.a = 0.5
+				rules.weather:add(Weather.WeatherEntry.new(Vars.content:weather("rain")))
+				assert.equal(moving(), "010101")
+				assert.equal(margins, { 10, 10, 10 })
+				assert.equal(stage.bound, false)
+				rules.lighting = false
+				rules.weather:clear()
+				rules.planetBackground = {}
+				local kept = renderer.drawBackground
+				renderer.drawBackground = function() end
+				local skied = moving()
+				renderer.drawBackground = kept
+				rules.planetBackground = nil
+				assert.equal(skied, "111111")
+				assert.equal(margins, { 0, 0, 0, 0, 0, 0 })
+				frames(1)
 				x += 30
 				assert.equal(frames(1), "1")
 				frames(2)

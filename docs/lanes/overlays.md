@@ -30,5 +30,38 @@ A frame, in this container, before and after in turns, three runs of each:
 | The hand moves a tile in every sixth frame | 15.2, 14.7, 15.7 | 8.9, 8.4, 9.0 | 27.6, 28.2, 28.5 | 14.3, 13.5, 14.7 | 0.59, 0.57, 0.56 |
 | A line that is dragged, one run | 6.1 | 5.6 | 13.8 | 14.6 | 0.87 |
 
+That is a scene with little else in it. In Studio, in the fight of 121 units with 189 plans in the queue and 86 of them in view, the script takes 13.8 ms a frame for 15.3 (35.2 frames a second for 33.7). With the plans in the
+hand no difference could be told from chance. So what this container says of a part of a frame says little of a player's gain: ask Studio before counting it.
+
 What is left there: a plan's color pulses (`Block.drawPlan`'s mix color), so each is told to Roblox in every picture; a node's and a bridge's links look for their other end in every picture; a line that gets a tile longer is planned anew,
 which is most of its long frames (`Placement.calculateBridges`).
+
+## Power lasers
+
+In sector 27 a client has over 100 lasers in view at the crowded spot, and leaving them all out took a fourth off its frame. Upstream works out each in every frame. `src/view/Lasers.luau` keeps a node's lasers as a picture (Pictures' way for
+units), with its lights, and holds a *stamp* of numbers to what is there in each picture, so a link that comes or goes shows at once. What changed was their color, which pulses: each node looks at it in every other picture, and tells its sprites
+once it is 6 of 255 off.
+
+`Pictures.gather`, `loose` and the quads in `SpriteFrame`'s `toneShot` are from #525 (retained), whose `Stands` keeps nothing under light. Sector 27 has light.
+
+A frame at the core and at the crowded spot, in this container, before and after in turns:
+
+| Before, ms | After, ms | 95 in 100 within, before | after | Takes of the time |
+|---|---|---|---|---|
+| 12.3, 10.4, 9.8 | 10.6, 9.2, 8.6 | 27.7, 25.4, 21.2 | 24.4, 20.8, 18.9 | 0.86, 0.89, 0.88 |
+
+`Decal.Color3` is told 16 to 18 times a frame instead of 37. The crowded spot alone takes 0.91 (one run). What is left of a laser is mostly its light (`LightRenderer.line`, `LightMap.line`), which is the light lane's.
+
+## Measured and left out
+
+Shares are of a profiled frame, so they are rough.
+
+| What | What it takes | Where |
+|---|---|---|
+| What points at enemies off the screen, and lasers, in the fight | nothing that shows: a frame with them takes 0.98 of one without, one run | the fight |
+| Item bridges (`ItemBridgeBuild.draw`) | 0.51 ms of 20.5, 2.5 in 100 | the crowded spot |
+| `OverlayRenderer.drawTop`, all of it | 0.48 ms of 20.5; 0.50 of 22.8 | the crowded spot; the fight |
+| Menders | 0.10 ms of 20.5 | the crowded spot |
+| Tractor beams | 0.08 ms of 20.5 | the crowded spot |
+| Drills | 0.03 ms of 20.5 | the crowded spot |
+| The minimap's units | 0.19 ms of 22.8 | the fight |

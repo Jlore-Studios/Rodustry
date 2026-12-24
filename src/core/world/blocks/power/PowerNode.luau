@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerNode.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: statics are module fields, and drawLaser's two forms one.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: statics are module fields, and drawLaser's two forms one, and a client keeps a node's lasers (view/Lasers).
 
 -- Joins power graphs with laser links, up to maxNodes of them inside laserRange: placed
 -- nodes link themselves, and a tap links or unlinks by hand.
@@ -698,6 +698,12 @@ function PowerNodeBuild.draw(self: any)
 		return
 	end
 
+	-- A client that shows pictures keeps them (view/Lasers).
+	local lasers = Core.batch.lasers
+	if lasers ~= nil and lasers:again(Core.batch, self) then
+		return
+	end
+
 	local block = self.block
 	Draw.z(block.powerLayer)
 	block:setupColor(self.power.graph:getSatisfaction())
@@ -716,6 +722,9 @@ function PowerNodeBuild.draw(self: any)
 		block:drawLaser(self.x, self.y, link.x, link.y, block.size, link.block.size)
 	end
 
+	if lasers ~= nil then
+		lasers:take(Core.batch)
+	end
 	Draw.reset()
 end
 

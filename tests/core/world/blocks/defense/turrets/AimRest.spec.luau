@@ -8,7 +8,9 @@ local Groups: any = require("../../../../../../src/core/gen/Groups")
 local Idle: any = require("../../../../../../src/core/entities/Idle")
 local LAccess: any = require("../../../../../../src/core/logic/LAccess")
 local Marks: any = require("../../../../../../src/core/entities/Marks")
+local Squares: any = require("../../../../../../src/core/entities/Squares")
 local Team: any = require("../../../../../../src/core/game/Team")
+local Teams: any = require("../../../../../../src/core/game/Teams")
 local Time = require("../../../../../../src/core/arc/util/Time")
 local Vars: any = require("../../../../../../src/core/Vars")
 local assert = require("../../../../../assert")
@@ -317,6 +319,32 @@ for name, length in LENGTHS do
 		end
 		assert.truthy((checked.checked.ripple or 0) > 50, `ripple was checked {checked.checked.ripple or 0} times`)
 	end
+end
+
+-- With many teams a server notes where units are (src/core/entities/Squares), and turrets look there. Whoever moves one tells of it.
+tests["a fight is the same with rests and units found by squares as with neither"] = function()
+	local many = Teams.MANY
+	local ok, err = pcall(function()
+		Teams.MANY = math.huge
+		local plain = play({ resting = false, every = 23, length = LENGTHS["of any length"] })
+		Teams.MANY = 0
+		local noted = 0
+		local rested, some = play({
+			resting = true,
+			every = 23,
+			length = function(update)
+				noted += if Squares.owned() == Vars.state.teams.number then 1 else 0
+				return LENGTHS["of any length"](update)
+			end,
+		})
+		assert.truthy(noted > UPDATES * 0.9, `units were noted in {noted} updates`)
+		assert.truthy(some.ripple > 0, "turrets were updated")
+		for tick = 23, UPDATES, 23 do
+			assert.equal(rested[tick], plain[tick], `after {tick} updates`)
+		end
+	end)
+	Teams.MANY = many
+	assert.truthy(ok, err)
 end
 
 -- How a unit is led around a turret: by how many radians in each tick, where the turret can turn by `turn`. With `turns` it can only by so
