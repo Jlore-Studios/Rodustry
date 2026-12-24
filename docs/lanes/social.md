@@ -93,6 +93,11 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
   Roblox adds and gives it the size that comes out right. For players who chose nothing that is one comparison for a letter that moves.
 - The game doesn't take the setting for its own size: its layout goes by UI Scaling, which players have in the game's settings.
 
+## 9. Roblox's own menu
+
+- `roblox/client/OwnMenu.luau`: **Reset Character** (`ResetButtonCallback`) gives a new unit from the core, as V does, since there is no character to reset. With
+  **Reduce Motion** the view doesn't shake, whatever the game's own setting says.
+
 ## Left
 
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of

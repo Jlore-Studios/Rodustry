@@ -624,6 +624,7 @@ the folder `rodustry` of yours (a git submodule, say):
   account or the group that owns the place, since Roblox plays them nowhere else, and see there how many files it is: an account may
   upload only so many in a month.
 - The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
+  Reset Character in Roblox's menu gives players a new unit from their core, so leave `ResetButtonCallback` to the game too.
 
 ### A whole script
 
