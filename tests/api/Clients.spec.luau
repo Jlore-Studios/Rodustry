@@ -426,17 +426,18 @@ return keep({ Core, Vars }, {
 			local dagger = Vars.content:unit("dagger")
 			local unit = dagger:create(Team.sharded)
 			local function set()
-				unit.x, unit.y, unit.rotation, unit.baseRotation = 200.03, 150.03, 359.995, 12.34567
-				unit.vel:set(-0.0039, 1.2345678)
+				unit.x, unit.y, unit.rotation, unit.baseRotation = 200.03, 150.03, 359.995, 12.36
+				unit.vel:set(-0.0039, 1.2421)
 				unit.aimX, unit.aimY, unit.health = -0.01, 77.77, 99.12345
 				unit.mounts[1].aimX, unit.mounts[1].aimY, unit.mounts[1].shoot = 300.3, 100.1, true
+				unit.mounts[1].rotate = true
 			end
 			set()
 			local function values(of: any): { any }
 				local mount = of.mounts[1]
 				return {
 					{ of.x, of.y, of.rotation, of.baseRotation, of.vel.x, of.vel.y, of.aimX, of.aimY, of.health },
-					{ mount.aimX, mount.aimY, mount.shoot, of.mounts[2].shoot },
+					{ mount.aimX, mount.aimY, mount.shoot, mount.rotate, of.mounts[2].shoot },
 				} :: { any }
 			end
 			local before = values(unit)
@@ -444,7 +445,8 @@ return keep({ Core, Vars }, {
 			local server = Vars.netServer
 			local function written(): (string, any)
 				server.syncStream:reset()
-				server:writeEntity(unit, server.dataStream)
+				-- As it does within a snapshot.
+			Vars.net.provider:gather(server.writeEntity, server, unit, server.dataStream)
 				local bytes = server.syncStream:toByteArray()
 				server.syncStream:reset()
 				local read = dagger:create(Team.crux)
@@ -467,8 +469,8 @@ return keep({ Core, Vars }, {
 			assert.equal(
 				values(read),
 				{
-					{ 200, 150, 360, 12.34375, 0, 1.234375, 0, 77.75, Num.f32(99.12345) },
-					{ 300.3125, 100.125, true, false },
+					{ 200, 150, 360, 12.359375, 0, 1.2421875, 0, 77.75, Num.f32(99.12345) },
+					{ 300.3125, 100.125, true, true, false },
 				} :: { any }
 			)
 			-- 0 as 0 and not as -0, which is another byte.

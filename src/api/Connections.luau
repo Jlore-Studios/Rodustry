@@ -200,10 +200,7 @@ function Provider.watch(self: Provider, server: any)
 		else
 			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
 		end
-		-- Only for those who have deltas are rounded numbers any shorter. The others get upstream's bytes.
-		EntityIO.short = self:allDeltas()
 		writeEntity(other, entity, dataStream)
-		EntityIO.short = false
 	end
 end
 
@@ -304,7 +301,10 @@ end
 -- Runs write, in which the server writes one snapshot of entities for the same players.
 function Provider.gather(self: Provider, write: (...any) -> (), ...: any)
 	self.gathering, self.lastSource, self.to = true, nil, {}
+	-- Only for those who have deltas are rounded numbers any shorter. The others get upstream's bytes.
+	EntityIO.short = self:allDeltas()
 	write(...)
+	EntityIO.short = false
 	self.gathering = false
 	for _, con in self.to do
 		con:sendChanges(self.lastSource)
