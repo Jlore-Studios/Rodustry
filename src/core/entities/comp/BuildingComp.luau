@@ -268,6 +268,10 @@ local anyKept = false
 -- The blocks are others than before (DataPatcher, once for all that it changed), and what buildings keep of their neighbors goes by
 -- what those take. Groups.build has only the buildings that update, and gates, which keep something too, don't.
 function BuildingComp.forgetKept()
+	local indexer = vars().indexer
+	if indexer ~= nil then
+		indexer.squares:expire()
+	end
 	if not anyKept then
 		return
 	end
@@ -609,6 +613,7 @@ function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditi
 	if config == nil then
 		config = entity:config()
 	end
+	Idle.settled(entity)
 	data.plans:addFirst(BlockPlan.new(tile.x, tile.y, Num.int16(entity.rotation), toAdd, config))
 end
 

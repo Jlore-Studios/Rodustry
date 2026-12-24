@@ -30,6 +30,7 @@ local FastDeflaterOutputStream = require("../arc/util/io/FastDeflaterOutputStrea
 local GameState = require("./GameState")
 local GlobalVars = require("../logic/GlobalVars") :: any
 local Groups = require("../gen/Groups") :: any
+local Idle = require("../entities/Idle")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
 local JavaString = require("../java/JavaString")
@@ -871,6 +872,9 @@ local function allowsPlan(player: any, con: any, plan: any): boolean
 	local tile = Vars.world:tile(plan.x, plan.y)
 	if tile == nil or (not plan.breaking and plan.block == nil) then
 		return false
+	end
+	if tile.build ~= nil then
+		Idle.settled(tile.build)
 	end
 	-- auto-skip done requests
 	if plan.breaking and tile:block() == Blocks.air then

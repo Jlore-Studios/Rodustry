@@ -6,6 +6,7 @@
 --
 --   local files = Files.new()
 --   HostFiles.new(kept, files.resource, files.has)
+--   files.ahead(paths)     asks for them all at once, without a wait: whoever reads one later has it, or waits for what is left of its way
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Breaks = require("./Breaks")
@@ -21,24 +22,50 @@ export type Files = {
 	has: (path: string) -> boolean,
 	-- All of the files of one of GameFiles.FOLDERS, by path.
 	folder: (folder: string) -> { [string]: buffer },
+	ahead: (paths: { string }) -> (),
 }
+
+-- One that is on its way, or came and wasn't read yet.
+type Ask = { done: boolean, ok: boolean, answer: any, waiting: { thread } }
 
 function Files.new(): Files
 	local remote = ReplicatedStorage:WaitForChild(GameFiles.REMOTE) :: RemoteFunction
 	local known: { [string]: buffer } = {}
 	local asked: { [string]: boolean } = {}
+	local asks: { [string]: Ask } = {}
+	local function begin(path: string): Ask
+		local one: Ask = { done = false, ok = false, answer = nil, waiting = {} }
+		asks[path] = one
+		task.spawn(function()
+			one.ok, one.answer = pcall(remote.InvokeServer, remote, path)
+			one.done = true
+			for _, thread in one.waiting do
+				task.spawn(thread)
+			end
+		end)
+		return one
+	end
 	-- The server's answer, or nil, now and for good. One that doesn't come is asked for again the next time.
 	local function ask(path: string): any
 		if asked[path] then
 			return nil
 		end
-		local ok, answer = pcall(remote.InvokeServer, remote, path)
-		if not ok then
-			warn(`Rodustry: couldn't get {path}: {answer}`)
+		local one = asks[path] or begin(path)
+		while not one.done do
+			table.insert(one.waiting, coroutine.running())
+			coroutine.yield()
+		end
+		if asks[path] ~= one then
+			-- Somebody else who waited for it had it first, and has put it where the others look.
+			return nil
+		end
+		asks[path] = nil
+		if not one.ok then
+			warn(`Rodustry: couldn't get {path}: {one.answer}`)
 			return nil
 		end
 		asked[path] = true
-		return answer
+		return one.answer
 	end
 	local function resource(path: string): buffer?
 		if known[path] ~= nil or not GameFiles.forClients(path) then
@@ -54,11 +81,21 @@ function Files.new(): Files
 				return known[path]
 			end
 		end
-		known[path] = ask(path)
+		local bytes = ask(path)
+		if bytes ~= nil then
+			known[path] = bytes
+		end
 		return known[path]
 	end
 	local there: { [string]: boolean } = {}
 	return {
+		ahead = function(paths: { string })
+			for _, path in paths do
+				if not asked[path] and asks[path] == nil then
+					begin(path)
+				end
+			end
+		end,
 		folder = function(folder: string): { [string]: buffer }
 			return ask(folder) or {}
 		end,

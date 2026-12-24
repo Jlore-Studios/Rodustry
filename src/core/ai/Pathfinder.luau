@@ -12,8 +12,11 @@
 --   Upstream's pass can stop at its time limit just as a frontier empties, and then the field's weights are never
 --   copied over as complete until the next change. Its odds depend on the clock there, but here the same map would
 --   always hit it, so a pass checks the limit only while there is something left to do.
--- - int[] tiles, weights and completeWeights are buffers of i32, 4 bytes a tile from tile 0, and short[] searches a
---   buffer of i16. tileCount and Flowfield.length are the arrays' lengths.
+-- - int[] tiles, weights and completeWeights are buffers of i32, 4 bytes a tile from tile 0. tileCount and
+--   Flowfield.length are the arrays' lengths.
+-- - short[] searches is `reached`, a buffer of f64: a tile's weight less SEARCH for each search until the one that gave it. So
+--   what an earlier search left is more than any weight of this one, and one comparison answers both of upstream's
+--   questions: whether this search has been at a tile, and whether it came there at a higher cost.
 -- - PathTile, the class upstream generates from PathTileStruct, is Pathfinder.PathTile: a tile's fields packed in an
 --   int, the first in the lowest bits.
 -- - cache is a table by team id, then cost type, then field type, made as it fills; clearCache empties it.
@@ -39,12 +42,14 @@ local Team = require("../game/Team")
 local Threads = require("../arc/util/Threads")
 
 local readi32, writei32 = buffer.readi32, buffer.writei32
-local readi16, writei16 = buffer.readi16, buffer.writei16
+local readf64, writef64 = buffer.readf64, buffer.writef64
 local band, bor, bnot, lshift, extract = bit32.band, bit32.bor, bit32.bnot, bit32.lshift, bit32.extract
 local idiv, int32 = Num.idiv, Num.int32
 
 local neverRefresh = 2147483647
 local SHORT_MAX = 32767
+-- More than any weight, for Flowfield.reached.
+local SEARCH = 4294967296
 -- Minimum interval between flowfield refreshes in milliseconds.
 local refreshIntervalMs = 100
 
@@ -272,6 +277,12 @@ Pathfinder.costTypes = Seq.with(
 	end
 )
 
+-- What a tile costs at the least, by the function that says so: 1 for each of upstream's. Of another nothing is known.
+local leastCosts: { [PathCost]: number } = {}
+for _, cost: PathCost in Pathfinder.costTypes do
+	leastCosts[cost] = 1
+end
+
 local costGroundType: PathCost = Pathfinder.costTypes:get(Pathfinder.costGround)
 local costNavalType: PathCost = Pathfinder.costTypes:get(Pathfinder.costNaval)
 
@@ -295,8 +306,8 @@ export type Flowfield = {
 	dirty: boolean,
 	-- costs of getting to a specific tile
 	weights: buffer,
-	-- search IDs of each position - the highest, most recent search is prioritized and overwritten
-	searches: buffer,
+	-- the weight of each position and the search that gave it - the most recent search is prioritized and overwritten
+	reached: buffer,
 	-- the last "complete" weights of this tilemap.
 	completeWeights: buffer,
 	-- How many tiles the arrays hold; 0 until setup.
@@ -324,7 +335,7 @@ function Flowfield.construct(self: any, resolution: number?)
 	self.hasComplete = false
 	self.dirty = false
 	self.weights = nil
-	self.searches = nil
+	self.reached = nil
 	self.completeWeights = nil
 	self.length = 0
 	self.resolution = if resolution == nil then 1 else resolution
@@ -342,7 +353,7 @@ function Flowfield.setup(self: any)
 
 	self.length = length
 	self.weights = buffer.create(length * 4)
-	self.searches = buffer.create(length * 2)
+	self.reached = buffer.create(length * 8)
 	self.completeWeights = buffer.create(length * 4)
 	self.frontier:ensureCapacity(length // 4)
 	self.initialized = true
@@ -542,7 +553,7 @@ local function updateTargets(path: Flowfield)
 
 	-- search overflow; reset everything.
 	if path.search >= SHORT_MAX then
-		buffer.fill(path.searches, 0, 0)
+		buffer.fill(path.reached, 0, 0)
 		path.search = 1
 	end
 
@@ -555,7 +566,7 @@ local function updateTargets(path: Flowfield)
 		end
 
 		writei32(path.weights, pos * 4, 0)
-		writei16(path.searches, pos * 2, path.search)
+		writef64(path.reached, pos * 8, -path.search * SEARCH)
 		path.frontier:addFirst(pos)
 	end
 end
@@ -574,22 +585,28 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 	local values, size, head, tail = frontier.values, frontier.size, frontier.head, frontier.tail
 	local capacity = #values
 
-	local steps = 0
-	local w, h = path.width, path.height
-	local tiles, weights, searches = self.tiles, path.weights, path.searches
-	local cost, team, search = path.cost, path.team.id, path.search
-	-- A cost depends on nothing but the team and what the tile holds, and a map's tiles hold few different things.
+	-- After how many more tiles to stop, or else to rest.
+	local left = if stepsToRun < 0 then REST else stepsToRun
+	local w = path.width
+	local count = w * path.height
+	local tiles, weights, reached = self.tiles, path.weights, path.reached
+	local cost, team, base = path.cost, path.team.id, path.search * SEARCH
+	-- A cost depends on nothing but the team and what the tile holds, and a map's tiles hold few different things. The
+	-- last one asked for is mostly the next one too. What is impassable costs more than anything.
 	local costs: { [number]: number } = {}
+	local lastOther: number?, lastCost: number = nil, math.huge
+	local least = leastCosts[cost] or 0
 
 	while size > 0 do
 		-- Upstream checks its clock every 200 tiles, after them.
-		if stepsToRun >= 0 and steps >= stepsToRun then
-			break
-		end
-		steps += 1
-		if stepsToRun < 0 and steps % REST == 0 then
+		if left == 0 then
+			if stepsToRun >= 0 then
+				break
+			end
+			left = REST
 			Threads.rest()
 		end
+		left -= 1
 
 		tail = (if tail == 0 then capacity else tail) - 1
 		local tile = values[tail + 1]
@@ -598,59 +615,138 @@ local function updateFrontier(self: Pathfinder, path: Flowfield, stepsToRun: num
 		local tileCost = readi32(weights, tile * 4)
 
 		-- pathfinding overflowed for some reason, time to bail. the next block update will handle this, hopefully
-		if size >= w * h then
+		if size >= count then
 			frontier:clear()
 			return
 		end
 
 		if tileCost ~= impassable then
-			local x, y = tile % w, tile // w
-			for i = 0, 3 do
-				-- Geometry.d4's order: right, up, left, down.
-				local newPos: number
-				if i == 0 then
-					if x + 1 >= w then
-						continue
-					end
-					newPos = tile + 1
-				elseif i == 1 then
-					if y + 1 >= h then
-						continue
-					end
-					newPos = tile + w
-				elseif i == 2 then
-					if x == 0 then
-						continue
-					end
-					newPos = tile - 1
-				else
-					if y == 0 then
-						continue
-					end
-					newPos = tile - w
-				end
-
+			local x = tile % w
+			-- As `reached` has it. One that was reached for no more than this and the least that a tile costs isn't asked what
+			-- it costs: that is most of them, the one this was reached from first of all.
+			local from = tileCost - base
+			local near = from + least
+			-- Geometry.d4's order: right, up, left, down. It is written out four times, as a loop takes a sixth longer where
+			-- this is interpreted, and a search of a large map takes hundreds of thousands of tiles.
+			local newPos: number, old: number
+			newPos = tile + 1
+			old = if x + 1 < w then readf64(reached, newPos * 8) else -math.huge
+			if old > near then
 				local other = readi32(tiles, newPos * 4)
-				local otherCost = costs[other]
-				if otherCost == nil then
-					otherCost = cost(team, other)
-					costs[other] = otherCost
-				end
-				if otherCost ~= impassable then
-					local newCost = tileCost + otherCost
-					if readi32(weights, newPos * 4) > newCost or readi16(searches, newPos * 2) < search then
-						if size == capacity then
-							frontier.size, frontier.head, frontier.tail = size, head, tail
-							frontier:resize(capacity * 2)
-							values, head, tail = frontier.values, frontier.head, frontier.tail
-							capacity = #values
+				if other ~= lastOther then
+					local known = costs[other]
+					if known == nil then
+						known = cost(team, other)
+						if known == impassable then
+							known = math.huge
 						end
-						head = (if head == 0 then capacity else head) - 1
-						values[head + 1] = newPos
-						size += 1
-						writei32(weights, newPos * 4, newCost)
-						writei16(searches, newPos * 2, search)
+						costs[other] = known
 					end
+					lastOther, lastCost = other, known
+				end
+				local new = from + lastCost
+				if old > new then
+					if size == capacity then
+						frontier.size, frontier.head, frontier.tail = size, head, tail
+						frontier:resize(capacity * 2)
+						values, head, tail = frontier.values, frontier.head, frontier.tail
+						capacity = #values
+					end
+					head = (if head == 0 then capacity else head) - 1
+					values[head + 1] = newPos
+					size += 1
+					writef64(reached, newPos * 8, new)
+					writei32(weights, newPos * 4, tileCost + lastCost)
+				end
+			end
+			newPos = tile + w
+			old = if newPos < count then readf64(reached, newPos * 8) else -math.huge
+			if old > near then
+				local other = readi32(tiles, newPos * 4)
+				if other ~= lastOther then
+					local known = costs[other]
+					if known == nil then
+						known = cost(team, other)
+						if known == impassable then
+							known = math.huge
+						end
+						costs[other] = known
+					end
+					lastOther, lastCost = other, known
+				end
+				local new = from + lastCost
+				if old > new then
+					if size == capacity then
+						frontier.size, frontier.head, frontier.tail = size, head, tail
+						frontier:resize(capacity * 2)
+						values, head, tail = frontier.values, frontier.head, frontier.tail
+						capacity = #values
+					end
+					head = (if head == 0 then capacity else head) - 1
+					values[head + 1] = newPos
+					size += 1
+					writef64(reached, newPos * 8, new)
+					writei32(weights, newPos * 4, tileCost + lastCost)
+				end
+			end
+			newPos = tile - 1
+			old = if x > 0 then readf64(reached, newPos * 8) else -math.huge
+			if old > near then
+				local other = readi32(tiles, newPos * 4)
+				if other ~= lastOther then
+					local known = costs[other]
+					if known == nil then
+						known = cost(team, other)
+						if known == impassable then
+							known = math.huge
+						end
+						costs[other] = known
+					end
+					lastOther, lastCost = other, known
+				end
+				local new = from + lastCost
+				if old > new then
+					if size == capacity then
+						frontier.size, frontier.head, frontier.tail = size, head, tail
+						frontier:resize(capacity * 2)
+						values, head, tail = frontier.values, frontier.head, frontier.tail
+						capacity = #values
+					end
+					head = (if head == 0 then capacity else head) - 1
+					values[head + 1] = newPos
+					size += 1
+					writef64(reached, newPos * 8, new)
+					writei32(weights, newPos * 4, tileCost + lastCost)
+				end
+			end
+			newPos = tile - w
+			old = if newPos >= 0 then readf64(reached, newPos * 8) else -math.huge
+			if old > near then
+				local other = readi32(tiles, newPos * 4)
+				if other ~= lastOther then
+					local known = costs[other]
+					if known == nil then
+						known = cost(team, other)
+						if known == impassable then
+							known = math.huge
+						end
+						costs[other] = known
+					end
+					lastOther, lastCost = other, known
+				end
+				local new = from + lastCost
+				if old > new then
+					if size == capacity then
+						frontier.size, frontier.head, frontier.tail = size, head, tail
+						frontier:resize(capacity * 2)
+						values, head, tail = frontier.values, frontier.head, frontier.tail
+						capacity = #values
+					end
+					head = (if head == 0 then capacity else head) - 1
+					values[head + 1] = newPos
+					size += 1
+					writef64(reached, newPos * 8, new)
+					writei32(weights, newPos * 4, tileCost + lastCost)
 				end
 			end
 		end
@@ -697,8 +793,8 @@ local function finishSearch(self: Pathfinder, path: Flowfield)
 	local frontier = path.frontier
 	updateFrontier(self, path, frontier.size)
 
-	local tiles, weights, searches = self.tiles, path.weights, path.searches
-	local cost, team, search = path.cost, path.team.id, path.search
+	local tiles, weights, reached = self.tiles, path.weights, path.reached
+	local cost, team, base = path.cost, path.team.id, path.search * SEARCH
 	local w = path.width
 	local count = w * path.height
 	local costs: { [number]: number } = {}
@@ -755,8 +851,8 @@ local function finishSearch(self: Pathfinder, path: Flowfield)
 					continue
 				end
 
-				local reached = readi16(searches, newPos * 2) >= search
-				if reached and readi32(weights, newPos * 4) <= weight then
+				local old = readf64(reached, newPos * 8) + base
+				if old <= weight then
 					continue
 				end
 				local other = readi32(tiles, newPos * 4)
@@ -767,9 +863,9 @@ local function finishSearch(self: Pathfinder, path: Flowfield)
 				end
 				if otherCost ~= impassable then
 					local newCost = weight + otherCost
-					if not reached or readi32(weights, newPos * 4) > newCost then
+					if old > newCost then
 						writei32(weights, newPos * 4, newCost)
-						writei16(searches, newPos * 2, search)
+						writef64(reached, newPos * 8, newCost - base)
 						add(newPos, newCost)
 					end
 				end

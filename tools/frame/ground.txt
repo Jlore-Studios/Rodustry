@@ -1,0 +1,55 @@
+-- For tools/play with FRAME=1: the first level of the campaign as a new player has it some minutes in: a small base of drills, belts and
+-- duos, and two waves on their way. docs/lanes/phones.md.
+-- SLOW=3 PACE=6 FPS=real FRAME=1 MENU=1 MODE=campaign SECTOR=groundZero PHONE=800x360 sh tools/play/run.sh tools/frame/ground.txt
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+print(server([[
+local rules = Vars.state.rules
+rules.waveTimer, rules.canGameOver = false, false
+Call.setRules(rules)
+local core = rules.defaultTeam:core()
+local cx, cy = core.tile.x, core.tile.y
+local put = {}
+local function place(name, x, y, turn)
+	local tile = Vars.world:tile(x, y)
+	local block = Vars.content:block(name)
+	if tile == nil or not module("world/Build").validPlace(block, rules.defaultTeam, x, y, turn) then
+		return
+	end
+	tile:setNet(block, rules.defaultTeam, turn)
+	put[name] = (put[name] or 0) + 1
+end
+for i = 3, 14 do
+	place("conveyor", cx - i, cy, 0)
+	place("conveyor", cx + i, cy, 2)
+	place("conveyor", cx, cy + i, 3)
+end
+for i = 4, 14, 2 do
+	for _, side in { 1, -2 } do
+		place("mechanical-drill", cx - i, cy + side, 0)
+		place("mechanical-drill", cx + i, cy + side, 0)
+	end
+end
+for i = -10, 10, 4 do
+	place("duo", cx + i, cy + 6, 0)
+	place("duo", cx + i, cy - 6, 0)
+end
+for _, build in Groups.build do
+	if build.block.name == "duo" then
+		build:handleStack(Vars.content:item("copper"), 14, nil)
+	end
+end
+for i = 0, 15 do
+	local unit = Vars.content:unit(if i % 3 == 0 then "flare" else "dagger"):spawn(rules.waveTeam, (cx - 18 + i * 2.5) * 8, (cy + 9 + i % 3) * 8)
+	unit.health = 1e6
+	unit.maxHealth = 1e6
+end
+return `core {cx} {cy}, conveyors {put.conveyor} drills {put["mechanical-drill"]} duos {put.duo}`
+]]))
+pass(90)
+play(20)
+photo("start")
+print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "scale", Vars.renderer.camerascale)
+measure("the first level", 120)

@@ -186,10 +186,17 @@ function EntityProcess.resolve(components: { any }, method: string): { any }
 end
 
 -- One function that runs them all in order. Only void methods are ever chained.
-local function chain(functions: { (...any) -> ...any }): (...any) -> ...any
+local function chain(functions: { (...any) -> ...any }, method: string): (...any) -> ...any
 	local count = #functions
 	if count == 1 then
 		return functions[1]
+	elseif method == "update" then
+		-- it has no arguments, and a unit's twenty run in every tick
+		return function(self: any)
+			for i = 1, count do
+				functions[i](self)
+			end
+		end
 	elseif count == 2 then
 		local a, b = functions[1], functions[2]
 		return function(...: any)
@@ -345,7 +352,7 @@ function EntityProcess.define(def: EntityDef): any
 		if last == nil then
 			error(`EntityProcess: {def.name}: {method} is abstract and must be implemented in some component`)
 		end
-		class[method] = if #functions == 0 then last else chain(functions)
+		class[method] = if #functions == 0 then last else chain(functions, method)
 	end
 
 	table.sort(synced, function(a, b)

@@ -19,6 +19,8 @@
 --     PlanetGenerator's empty default (no planet generator overrides it), and updateBaseCoverage computes each sector's threat.
 --   - drawArc, drawArcLine and the rest draw as upstream's do, on batches whose flushes are steps of the draw list
 --     (arc/graphics/Mesh). getSector(ray, radius?) and getSector(tile) are one method.
+--   - later isn't upstream's, and a host's to set: a planet with sectors has its meshes made when it is first seen (loadMeshes),
+--     and not as the content loads.
 --   - reloadMeshAsync's task is Threads.beside's: a planet takes seconds, and a campaign's every save makes one.
 local Angles = require("../arc/math/Angles")
 local Attributes = require("../world/blocks/Attributes")
@@ -55,6 +57,8 @@ local f32 = Num.f32
 
 local Planet = setmetatable({}, UnlockableContent)
 Planet.__index = Planet
+
+Planet.later = false
 
 export type Planet = any
 
@@ -576,6 +580,12 @@ function Planet.reloadMesh(self: Planet)
 		return
 	end
 
+	-- One that nobody has seen is made as it is when somebody does, or once more if it is being made.
+	if self.unmade then
+		self.outdated = true
+		return
+	end
+
 	if self.mesh ~= nil then
 		self.mesh:dispose()
 	end
@@ -584,6 +594,11 @@ end
 
 function Planet.reloadMeshAsync(self: Planet)
 	if (require :: any)("../Vars").headless then
+		return
+	end
+
+	if self.unmade then
+		self.outdated = true
 		return
 	end
 
@@ -603,12 +618,42 @@ function Planet.load(self: Planet)
 	UnlockableContent.load(self)
 
 	if not (require :: any)("../Vars").headless then
-		self.mesh = self.meshLoader()
-		self.cloudMesh = self.cloudMeshLoader()
-		if self.grid ~= nil then
-			self.gridMesh = self.gridMeshLoader()
+		-- An asteroid's mesh is a small one, and says what color its icon has.
+		self.unmade = Planet.later and self.grid ~= nil
+		if not self.unmade then
+			self.mesh = self.meshLoader()
+			self.cloudMesh = self.cloudMeshLoader()
+			if self.grid ~= nil then
+				self.gridMesh = self.gridMeshLoader()
+			end
 		end
 	end
+end
+
+-- Not upstream's: with Planet.later, has a planet's meshes made if they aren't yet. What draws one calls it, and a host may before,
+-- beside its frames.
+function Planet.loadMeshes(self: Planet)
+	if not self.unmade then
+		return
+	end
+	-- Whoever comes first while this rests has made them.
+	self.outdated = false
+	local mesh, cloudMesh, gridMesh = self.meshLoader(), self.cloudMeshLoader(), self.gridMeshLoader()
+	-- The grid that they share.
+	PlanetGrid.release()
+	if self.unmade then
+		self.unmade = false
+		self.mesh, self.cloudMesh, self.gridMesh = mesh, cloudMesh, gridMesh
+		if self.outdated then
+			self:reloadMeshAsync()
+		end
+		return
+	end
+	mesh:dispose()
+	if cloudMesh ~= nil then
+		cloudMesh:dispose()
+	end
+	gridMesh:dispose()
 end
 
 function Planet.init(self: Planet)
@@ -713,6 +758,7 @@ function Planet.isVisible(self: Planet): boolean
 end
 
 function Planet.draw(self: Planet, params: any, projection: any, transform: any)
+	self:loadMeshes()
 	self.mesh:render(params, projection, transform)
 end
 
@@ -735,6 +781,7 @@ function Planet.drawAtmosphere(self: Planet, atmosphere: any, cam: any)
 end
 
 function Planet.drawClouds(self: Planet, params: any, projection: any, transform: any)
+	self:loadMeshes()
 	if self.cloudMesh ~= nil then
 		self.cloudMesh:render(params, projection, transform)
 	end
@@ -816,6 +863,7 @@ function Planet.renderSectors(self: Planet, batch: any, cam: any, params: any)
 
 	-- render sector grid
 	local scaledOutlineRad = f32(outlineRad() * self.radius)
+	self:loadMeshes()
 	local mesh = self.gridMesh
 	local shader = Shaders.planetGrid
 	local tile = self:intersect(cam:getMouseRay(), scaledOutlineRad)

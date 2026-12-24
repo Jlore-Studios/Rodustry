@@ -102,5 +102,83 @@
 		"units": 0.000,
 		"speed": 3.462,
 		"hash": "2eaa5c2b-116919"
+	},
+	"tower60": {
+		"mean": 5.302,
+		"p95": 7.150,
+		"worst": 12.419,
+		"over": 0.000,
+		"opening": 10.100,
+		"memory": 183.302,
+		"start": 1.823,
+		"buildings": 966.000,
+		"units": 25.000,
+		"speed": 2.583,
+		"hash": "165612b7-1ecf6"
+	},
+	"tower20": {
+		"mean": 1.651,
+		"p95": 2.547,
+		"worst": 5.359,
+		"over": 0.000,
+		"opening": 5.105,
+		"memory": 166.924,
+		"start": 1.638,
+		"buildings": 456.000,
+		"units": 12.000,
+		"speed": 2.423,
+		"hash": "65496e43-1967b"
+	},
+	"tower40": {
+		"mean": 5.844,
+		"p95": 7.953,
+		"worst": 12.621,
+		"over": 0.000,
+		"opening": 9.701,
+		"memory": 185.364,
+		"start": 1.780,
+		"buildings": 736.000,
+		"units": 43.000,
+		"speed": 2.450,
+		"hash": "8c0fd643-1d0dd"
+	},
+	"hex5": {
+		"mean": 8.587,
+		"p95": 11.752,
+		"worst": 14.394,
+		"over": 0.000,
+		"opening": 53.046,
+		"memory": 240.956,
+		"start": 4.180,
+		"buildings": 3590.000,
+		"units": 63.000,
+		"speed": 2.830,
+		"hash": "d5d624d0-18fb7c"
+	},
+	"hex15": {
+		"mean": 9.060,
+		"p95": 12.095,
+		"worst": 18.235,
+		"over": 0.004,
+		"opening": 56.778,
+		"memory": 265.967,
+		"start": 4.036,
+		"buildings": 3497.000,
+		"units": 63.000,
+		"speed": 2.783,
+		"hash": "dd502bd0-1936bb"
+	},
+	"hex30": {
+		"mean": 7.317,
+		"p95": 10.230,
+		"worst": 14.311,
+		"over": 0.000,
+		"opening": 56.554,
+		"memory": 247.864,
+		"start": 4.495,
+		"buildings": 3660.000,
+		"units": 45.000,
+		"speed": 2.715,
+		"hash": "e378f61f-195f5c"
 	}
 }

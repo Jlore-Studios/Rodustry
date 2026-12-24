@@ -634,6 +634,36 @@ local tests = {
 				)
 				assert.equal(margins, { 10, 10, 10 })
 				frames(1)
+				-- In the dark and in rain too: what they draw reaches as far. A sky doesn't, so it is drawn in each.
+				local rules = Vars.state.rules
+				local Weather: any = require("../../src/core/type/Weather")
+				local function moving(): string
+					frames(if stage.rests then 1 else 2)
+					-- The first is further than was drawn.
+					x += 5
+					assert.equal(frames(1), "1")
+					table.clear(margins)
+					return frames(6, function()
+						x += 5
+					end)
+				end
+				rules.lighting = true
+				rules.ambientLight.a = 0.5
+				rules.weather:add(Weather.WeatherEntry.new(Vars.content:weather("rain")))
+				assert.equal(moving(), "010101")
+				assert.equal(margins, { 10, 10, 10 })
+				assert.equal(stage.bound, false)
+				rules.lighting = false
+				rules.weather:clear()
+				rules.planetBackground = {}
+				local kept = renderer.drawBackground
+				renderer.drawBackground = function() end
+				local skied = moving()
+				renderer.drawBackground = kept
+				rules.planetBackground = nil
+				assert.equal(skied, "111111")
+				assert.equal(margins, { 0, 0, 0, 0, 0, 0 })
+				frames(1)
 				x += 30
 				assert.equal(frames(1), "1")
 				frames(2)
@@ -669,6 +699,139 @@ local tests = {
 			end)
 			class.draw = draw
 			renderer.update, Time.delta, Core.input, Core.graphics = nil, delta, input, graphics
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
+	["a slow client's world waits for more of the game's frames, and what glides goes on in each"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen, input = Core.atlas, Core.camera, Core.input
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			local Slow, Turns = shown.host.load("roblox/client/Slow"), shown.host.load("roblox/client/Turns")
+			Core.atlas, Core.camera = atlas, seen
+			local pressed = 0
+			-- Nothing in hand.
+			local none = { size = 0 }
+			local hand: any = { block = nil, commandRect = false, selectPlans = none, linePlans = none }
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = pressed }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			local renderer, delta, control = Vars.renderer, Time.delta, Vars.control
+			local class = getmetatable(renderer)
+			local draw = class.draw
+			local drawn: { number }, right = {}, true
+			local x, goes = 240, 0
+			local unit: any = nil
+			for _, other in Groups.unit do
+				unit = other
+			end
+			local ok, why = pcall(function()
+				Vars.control = { input = hand, sound = control.sound }
+				setmetatable(hand, {
+					__index = function(_: any, key: string): any
+						return if key == "block" or key == "mode" then nil else control.input[key]
+					end,
+				})
+				class.draw = function(self: any)
+					table.insert(drawn, Time.delta)
+					draw(self)
+				end
+				renderer.update = function()
+					busyworld.look(x, 200, 4)
+					renderer:draw()
+				end
+				local function frames(count: number): string
+					local out = ""
+					for _ = 1, count do
+						x += goes
+						local before, awaited = #drawn, Turns.draws
+						Time.delta = 4
+						stage:game()
+						assert.equal(stage.rests, #drawn == before)
+						-- The camera is where it is now, whether the world is drawn or not.
+						assert.near((Space.toWorld(camera.CFrame.X, camera.CFrame.Z)), x, 1e-2)
+						-- What has its update as the world is drawn, as bullets, has it in that frame.
+						right = right and (stage.rests or awaited)
+						out ..= if stage.rests then "0" else "1"
+					end
+					return out
+				end
+				for _ = 1, 200 do
+					frames(1)
+				end
+				if stage.rests then
+					frames(1)
+				end
+				right = true
+				assert.equal(frames(4), "0101")
+				local function untilDrawn()
+					for _ = 1, 4 do
+						if frames(1) == "1" then
+							return
+						end
+					end
+					error("it waits for too long")
+				end
+				local function late(seconds: number)
+					for _ = 1, seconds * 20 do
+						Slow.frame(1 / 20, 0.6)
+					end
+				end
+				late(1.2)
+				table.clear(drawn)
+				assert.equal(frames(9), "001001001")
+				-- It hears of all the ticks that went by.
+				assert.equal(drawn, { 12, 12, 12 })
+				late(1.2)
+				assert.equal(frames(8), "00010001")
+				assert.truthy(right, "an update for the picture came after it")
+
+				-- A camera that goes along sees what was drawn beyond the view for it.
+				goes = 2
+				untilDrawn()
+				assert.equal(frames(8), "00010001")
+				goes = 0
+
+				-- A unit goes on in each of them, with all that it drew.
+				unit:set(240, 200)
+				untilDrawn()
+				local sprites = stage.view.sprites
+				local own, places = {}, {}
+				for n, slot in sprites.ownedSlots do
+					if sprites.entities[sprites.ownedBy[n]] == unit then
+						table.insert(own, slot)
+						table.insert(places, slot.x)
+					end
+				end
+				assert.truthy(#own > 2)
+				for i = 1, 3 do
+					unit.x += 2
+					assert.equal(frames(1), "0")
+					for n, slot in own do
+						assert.near(slot.x, places[n] + 2 * i, 1e-4)
+					end
+				end
+
+				-- What is pressed is drawn at once, and what is in hand as often as ever.
+				assert.equal(frames(3), "100")
+				pressed = 1
+				assert.equal(frames(1), "1")
+				pressed = 0
+				assert.equal(frames(4), "0001")
+				hand.block = {}
+				assert.equal(frames(4), "0101")
+				hand.block = nil
+				assert.equal(frames(4), "0001")
+			end)
+			Slow.reset()
+			class.draw = draw
+			renderer.update, Time.delta, Core.input, Vars.control = nil, delta, input, control
 			if not ok then
 				error(why, 0)
 			end

@@ -35,6 +35,7 @@
 --
 -- `Idle.check` is for the tests: with it, nothing is passed over. Each update that would have been is done, and check is
 -- told what it was before and after, and what catchUp makes of it.
+local Marks = require("./Marks")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
@@ -98,6 +99,8 @@ export type Idle = {
 	flow: any,
 	-- BeltFlow.step, once there is one.
 	step: (idle: any, slot: number) -> boolean,
+	-- The units that turrets follow (Marks.luau).
+	marked: { any },
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
@@ -142,6 +145,7 @@ function Idle.new(): Idle
 		flows = {},
 		flow = nil,
 		step = nil :: any,
+		marked = {},
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
@@ -333,7 +337,7 @@ function Idle.wake(build: any)
 end
 
 local wake = Idle.wake
-Zones.wake = wake
+Zones.wake, Marks.wake = wake, wake
 
 -- Lists that nobody uses now.
 local spare: { { any } } = {}
@@ -394,9 +398,20 @@ function Idle.tell(build: any)
 	end
 end
 
+-- While a world is made (World.endMapLoad). None of its buildings had an update yet, so none rests, and nobody follows or watches one: there
+-- is nobody to wake, and each building is told of dozens of times.
+local making = false
+
+function Idle.making(is: boolean)
+	making = is
+end
+
 -- The building itself is about to change, not just what it holds: its team, its place, its config, whether it is enabled. Wakes it,
 -- and all whose updates may depend on it.
 function Idle.changed(build: any)
+	if making then
+		return
+	end
 	wake(build)
 	if build.wakeLinked ~= nil then
 		build:wakeLinked()
@@ -1159,8 +1174,10 @@ function Idle.begin(idle: Idle)
 	if Time.delta > idle.longest then
 		lengthens(idle)
 	end
+	Marks.look(idle.marked, Time.delta)
 	tidy(idle)
 	idle.pass += 1
+	Marks.note(idle.marked, idle.pass, Time.delta)
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
 	idle.deltas[slot], idle.times[slot] = Time.delta, Time.time

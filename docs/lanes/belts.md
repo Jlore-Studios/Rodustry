@@ -10,7 +10,7 @@ done before, whose lane has ended, and [bases.md](bases.md) is about buildings t
 ```sh
 sh tools/before.sh origin/main                       # the code before, into build/before. Copy bench/ there if it has no `works`
 lune run bench/pair build/before works               # interpreted, as in Studio
-lune run bench/pair build/before works --native 1    # as a server of Roblox runs it. Those are what players play on
+lune run bench/pair build/before works --as server   # as a server of Roblox runs it. Those are what players play on
 lune run bench/pair build/before works --swap 1      # the other side made first: that alone is up to 6 in 100
 ```
 
@@ -41,20 +41,26 @@ its own touched. The sums, their order and their rounding are `ConveyorBuild.upd
 - The net under a forgotten wake (`tidy`) looks whether it is still what it was as it came, and has it leave if not.
 - `run` is a short step for those whose items touch, which are more than half of the steps.
 
-`lune run bench/pair build/before works`, by the middle one of the ratios:
+`lune run bench/pair build/before works`, by the middle one of the ratios, against main of 24 December (`ee0b80ff1`):
 
-| | as it is | `--swap 1` |
+| | as it is | `--swap 1`, before that merge |
 |---|---|---|
-| Interpreted | 0.795, 0.809, 0.782 | 0.818, 0.788 |
-| Native | 0.805, 0.770, 0.807 | 0.747, 0.715 |
+| Interpreted | 0.780, 0.794, 0.805 | 0.818, 0.788 |
+| Native | 0.797, 0.787, 0.749 | 0.747, 0.715 |
 
-The long ticks go with it: 95 in 100 were within 30.4 ms and are within 24.2 (interpreted), 16.8 and 13.1 (native), and 99 in 100 within 32.9 and 26.8, 21.1 and 18.2.
+The long ticks go with it, in ms by the middle run: 95 in 100 were within 24.2 and are within 18.9 (interpreted), 17.0 and 13.7 (native), and 99 in 100 within 29.3 and 22.4, 19.1 and 16.6.
 
 `BeltRest.spec.luau` plays random worlds with and without all of it. `BeltFlow.spec.luau` does things to lines of every kind and compares what is answered, what is saved and
 the worlds, and has a test for each thing that is kept: the next one's slot, whose it is, its boost, the waiting ones, the count for an unloader. Each of these was
 broken once to see one of the two specs fail.
 
+The replays of Java's own worlds (`BridgesReplay`, `MixedReplay`, `StorageReplay`) go through it too: they are played on a server's side, and ask each belt for its fields.
+
 ### Traps
+
+- What is put away of a building must not be named with `Field` at the end. That is the port's name for a field of Java's, and the replays look for it first.
+- Specs that play a client in a headless process set `Vars.net.client`: `enter` asks that as well as `Vars.headless`.
+- Nothing that is set when the module loads may be a field of `Idle`: `tests/keep.luau` puts those back as they were before. The step is a field of the group's rests.
 
 - A conveyor's `ids`, `xs` and `ys` behind its last item stay as they were, as upstream's arrays do. Somebody reads `ids[1]` of an empty one.
 - `minitem` isn't changed by an item that comes in, only by the next update. So two can come in within a tick.

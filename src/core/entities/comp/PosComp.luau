@@ -7,6 +7,7 @@
 -- (a table with getX) from two numbers as it runs. Position's default methods are copied, as CLAUDE.md rule 3 says.
 local EntityComp = require("./EntityComp")
 local Position = require("../../arc/math/geom/Position")
+local Squares = require("../Squares")
 local lazy = require("../../java/lazy")
 
 local vars = lazy(function(): any
@@ -23,6 +24,8 @@ end)
 local function f32(x: number): number
 	return vector.create(x, 0, 0).x
 end
+
+local moved = Squares.moved
 
 -- Vars.tilesize, which Vars defines as this constant.
 local tilesize = 8
@@ -50,6 +53,8 @@ PosComp.angleTo = Position.angleTo
 PosComp.dst2 = Position.dst2
 PosComp.dst = Position.dst
 PosComp.within = Position.within
+-- For Position: getX() and getY() are the fields x and y.
+PosComp.hasPlace = true
 
 -- Vars, World and the air block, on first use: they load the game state and the content.
 local function world(): any
@@ -75,6 +80,7 @@ function PosComp.set(entity: any, x: any, y: number?)
 	if y ~= nil then
 		entity.x = x
 		entity.y = y
+		moved(entity)
 	else
 		entity:set(x:getX(), x:getY())
 	end

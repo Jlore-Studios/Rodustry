@@ -16,6 +16,7 @@
 --   of 7,292 tiles, takes some 25 MB, and nothing asks for it again. Those that something else holds stay in it.
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Threads = require("../../arc/util/Threads")
 local Vec3 = require("../../arc/math/geom/Vec3")
 
 local f32 = Num.f32
@@ -184,16 +185,19 @@ function PlanetGrid.new(size: number): PlanetGrid
 	local tiles, corners, edges = tileCount(size), cornerCount(size), edgeCount(size)
 	self.tiles = table.create(tiles)
 	for i = 0, tiles - 1 do
+		Threads.rest()
 		self.tiles[i + 1] = Ptile.new(i, if i < 12 then 5 else 6)
 	end
 
 	self.corners = table.create(corners)
 	for i = 0, corners - 1 do
+		Threads.rest()
 		self.corners[i + 1] = Corner.new(i)
 	end
 
 	self.edges = table.create(edges)
 	for i = 0, edges - 1 do
+		Threads.rest()
 		self.edges[i + 1] = Edge.new(i)
 	end
 	return self
@@ -279,6 +283,7 @@ function PlanetGrid.subdividedGrid(prev: any): PlanetGrid
 
 	-- old tiles
 	for i = 0, prevTiles - 1 do
+		Threads.rest()
 		grid.tiles[i + 1].v = prev.tiles[i + 1].v
 		for k = 0, grid.tiles[i + 1].edgeCount - 1 do
 			grid.tiles[i + 1].tiles[k + 1] = grid.tiles[prev.tiles[i + 1].corners[k + 1].id + prevTiles + 1]
@@ -286,6 +291,7 @@ function PlanetGrid.subdividedGrid(prev: any): PlanetGrid
 	end
 	-- old corners become tiles
 	for i = 0, prevCorners - 1 do
+		Threads.rest()
 		grid.tiles[i + prevTiles + 1].v = prev.corners[i + 1].v
 		for k = 0, 2 do
 			grid.tiles[i + prevTiles + 1].tiles[2 * k + 1] =
@@ -296,6 +302,7 @@ function PlanetGrid.subdividedGrid(prev: any): PlanetGrid
 	-- new corners
 	local nextCorner = 0
 	for _, n in prev.tiles do
+		Threads.rest()
 		local t = grid.tiles[n.id + 1]
 		for k = 0, t.edgeCount - 1 do
 			addCorner(nextCorner, grid, t.id, t.tiles[(k + t.edgeCount - 1) % t.edgeCount + 1].id, t.tiles[k + 1].id)
@@ -304,6 +311,7 @@ function PlanetGrid.subdividedGrid(prev: any): PlanetGrid
 	end
 	-- connect corners
 	for _, c in grid.corners do
+		Threads.rest()
 		for k = 0, 2 do
 			c.corners[k + 1] = c.tiles[k + 1].corners[(pos(c.tiles[k + 1], c) + 1) % c.tiles[k + 1].edgeCount + 1]
 		end
@@ -311,6 +319,7 @@ function PlanetGrid.subdividedGrid(prev: any): PlanetGrid
 	-- new edges
 	local nextEdge = 0
 	for _, t in grid.tiles do
+		Threads.rest()
 		for k = 0, t.edgeCount - 1 do
 			if t.edges[k + 1] == nil then
 				addEdge(nextEdge, grid, t.id, t.tiles[k + 1].id)
