@@ -434,6 +434,37 @@ return {
 		assert.equal(roblox.data.player_7, { version = 2, more = 1 })
 	end,
 
+	["a request that fails as the files are loaded is tried again, but not where none can go well"] = function()
+		for _, one in
+			{
+				{ problem = "503: not now", fails = 2, there = true, waits = 2 },
+				{ problem = "503: not now", fails = 3, there = false, waits = 2 },
+				{
+					problem = "403: Cannot write to DataStore from studio if API access is not enabled.",
+					fails = 1,
+					there = false,
+					waits = 0,
+				},
+			}
+		do
+			local roblox = setup()
+			local server = roblox.server("one")
+			roblox.data.player_7 = { version = 1, files = { a = "AQID" } }
+			local left = one.fails
+			roblox.before = function()
+				if left > 0 then
+					left -= 1
+					error(one.problem, 0)
+				end
+			end
+			local files, saving = server.client(ANA).get()
+			local what = `{one.fails} times "{one.problem}"`
+			assert.equal(text(files), if one.there then { a = "\1\2\3" } else {}, what)
+			assert.equal(saving, one.there, what)
+			assert.equal(#roblox.waited, one.waits, what)
+		end
+	end,
+
 	["the last save is tried again, for a while"] = function()
 		for failures, saved in { [0] = true, [3] = true, [4] = false } do
 			local roblox = setup()
