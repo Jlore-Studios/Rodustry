@@ -82,9 +82,11 @@ local function play(resting: boolean, delta: number, short: number): Seen
 		place("silicon-smelter", x, 30)
 		place("power-source", x, 34)
 		place("unloader", x, 40)
-		-- these two live on what a battery holds, which shows what they took in each pass
+		-- this and a bridge, whose rest only a wake ends, live on what a battery holds, which shows what they took in each pass
 		place("silicon-smelter", x, 54)
 		place("battery-large", x + 3, 54)
+		place("phase-conveyor", x + 3, 56)
+		place("phase-conveyor", x + 3, 60)
 		place("bridge-conveyor", x, 46)
 		place("bridge-conveyor", x + 3, 46)
 	end
@@ -119,6 +121,7 @@ local function play(resting: boolean, delta: number, short: number): Seen
 			fed.items:add(content:item("coal"), 20)
 			fed.items:add(content:item("sand"), 30)
 			Vars.world:build(i * 9 + 3, 54).power.status = 1
+			Vars.world:build(i * 9 + 3, 56):configured(nil, Vars.world:build(i * 9 + 3, 60):pos())
 			at("bridge-conveyor", i):configured(nil, Vars.world:build(i * 9 + 3, 46):pos())
 			at("bridge-conveyor", i).items:add(content:item("copper"), 3)
 		end
@@ -134,9 +137,9 @@ local function play(resting: boolean, delta: number, short: number): Seen
 						out.rested[kind] = (out.rested[kind] or 0) + 1
 					end
 					if kind == "silicon-smelter" then
-						Vars.world
-							:build(i * 9, 54)
-							:applyBoost(if round == 2 then 1.5 else 2.5, case.passes * delta - short)
+						for _, fed in { Vars.world:build(i * 9, 54), Vars.world:build(i * 9 + 3, 56) } do
+							fed:applyBoost(if round == 2 then 1.5 else 2.5, case.passes * delta - short)
+						end
 					end
 					build:applyBoost(if round == 2 then 1.5 else 2.5, case.passes * delta - short)
 					local update = build.updateTile
@@ -203,6 +206,40 @@ for delta, short in { [1] = 0, [3] = 1, [4] = 0 } do
 			local rests = rested.rested[kind] or 0
 			assert.truthy(rests > #CASES * 3 / 2, `{kind}: {rests} of {#CASES * 3} rested when they were boosted`)
 		end
+	end
+end
+
+-- No more than Idle.KEPT passes' deltas are kept, and a rest that only a wake ends may be longer.
+tests["a rest may be longer than what is kept of the passes"] = function()
+	local function long(resting: boolean): { string }
+		Idle.on = resting
+		local blocks: { any } = { { block = "core-shard", x = 30, y = 30, team = "sharded" } }
+		for x = 5, 20, 5 do
+			table.insert(blocks, { block = "unloader", x = x, y = 5, team = "sharded" })
+		end
+		local world =
+			Api.createWorld({ map = { width = 40, height = 40, blocks = blocks }, mode = "survival", seed = 5 })
+		local out = {}
+		local ok, err = pcall(function()
+			-- the deltas that would be lost aren't like those that would be taken for them
+			for pass = 1, Idle.KEPT + 600 do
+				local delta = if pass % 7 < 3 and pass < 1500 then 2 else 1
+				world:step(delta, delta)
+			end
+			for x = 5, 20, 5 do
+				local build = Vars.world:build(x, 5)
+				assert.equal(Idle.rests(build), resting)
+				Idle.settled(build)
+				table.insert(out, numbers(build))
+			end
+		end)
+		world:close()
+		assert.truthy(ok, err)
+		return out
+	end
+	local plain, rested = long(false), long(true)
+	for i, line in plain do
+		assert.equal(rested[i], line)
 	end
 end
 

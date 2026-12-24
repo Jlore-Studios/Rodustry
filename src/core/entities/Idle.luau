@@ -43,8 +43,14 @@ local Idle = {}
 
 -- A building is asked whether it can rest once in so many ticks: asking costs, too.
 local EVERY = 8
--- The most ticks one rests, and the most passes, whose deltas and times are kept.
-local LONGEST, KEPT = 600, 2048
+-- What idleFor says for a building that only a wake can end the rest of.
+local FOREVER = 1e9
+-- Of so many passes the deltas and times are kept. One that rests is settled at least once in half as many (tidy).
+local KEPT = 2048
+-- After so many ticks at the latest one that rests is asked again, whatever it said (tidy).
+local NET = 1200
+-- A time that has come, and is none of the marks in `untils`.
+local SOON = 1e-9
 -- Less isn't worth it.
 local LEAST = 4
 
@@ -57,6 +63,8 @@ export type Idle = {
 	boosts: { number },
 	-- While it rests: what each update would ask Mathf.chanceDelta, or false if it takes nothing from the random source.
 	draws: { number | false },
+	-- While it rests: whether idleFor said FOREVER, which holds at any time scale. Then a boost is no reason to ask again.
+	forever: { boolean },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
@@ -71,8 +79,8 @@ export type Idle = {
 	uneven: number,
 	-- While a pass runs, the place it is at. Nil between passes.
 	at: number?,
-	-- The last pass before which all have woken.
-	fresh: number,
+	-- The place that tidy has come to.
+	tidied: number,
 	-- The teams that cheat, as the last pass had them.
 	cheats: string,
 }
@@ -87,6 +95,7 @@ function Idle.new(): Idle
 		since = {},
 		boosts = {},
 		draws = {},
+		forever = {},
 		graphs = {},
 		consumers = {},
 		pass = 0,
@@ -96,13 +105,13 @@ function Idle.new(): Idle
 		sums = table.create(KEPT, 0),
 		uneven = 0,
 		at = nil,
-		fresh = 0,
+		tidied = 0,
 		cheats = "",
 	}
 end
 
 -- These load EntityGroup, which loads this, so they are asked for when they are first needed.
-local groups: any, consume: any, ofLiquid: any, vars: any = nil, nil, nil, nil
+local groups: any, consume: any, ofLiquid: any = nil, nil, nil
 local function builds(): any
 	if groups == nil then
 		groups = (require :: any)("../gen/Groups")
@@ -132,12 +141,6 @@ local function comp(): any
 		plain = (require :: any)("./comp/BuildingComp")
 	end
 	return plain
-end
-local function content(): any
-	if vars == nil then
-		vars = (require :: any)("../Vars")
-	end
-	return vars.content
 end
 
 --#region waking
@@ -204,6 +207,14 @@ local function forget(idle: Idle, place: number)
 	if graph then
 		idle.graphs[place] = false
 		graph:forget(idle.consumers[place])
+	end
+end
+
+-- It rests on at another time scale.
+local function rescale(idle: Idle, place: number, scale: number)
+	local graph = idle.graphs[place]
+	if graph then
+		graph:rescale(idle.consumers[place], scale)
 	end
 end
 
@@ -357,7 +368,7 @@ end
 
 -- A building is about to have a greater time scale (BuildingComp.applyBoost). One that rests, rests on, but what it does by itself goes
 -- faster: at its next turn it is asked again how long that lasts.
-function Idle.faster(build: any)
+function Idle.faster(build: any, scale: number)
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
 	local place = (build.index__build or -1) + 1
@@ -370,10 +381,12 @@ function Idle.faster(build: any)
 	local till = idle.untils[place]
 	if till > 0 then
 		settle(idle, build, place)
-		-- long over, and yet it rests until then
-		idle.untils[place] = 1e-9
+		if not idle.forever[place] or build.power ~= nil then
+			-- long over, and yet it rests until then
+			idle.untils[place] = 1e-9
+		end
 		untouched[build] = nil
-		forget(idle, place)
+		rescale(idle, place, scale)
 	elseif till == -1 then
 		idle.untils[place] = -2
 	end
@@ -489,7 +502,7 @@ function Idle.steady(build: any, dry: boolean?): number
 	if build.power ~= nil then
 		Idle.watch(build.power, build)
 	end
-	return LONGEST
+	return FOREVER
 end
 
 -- What each class that has an acceptItem of its own has to say of it (accepting).
@@ -539,36 +552,6 @@ end
 
 -- One that takes no item, whatever happens.
 function Idle.never(): boolean
-	return true
-end
-
--- Whether dump() finds nobody to take an item, and won't until something changes that it now watches. Or dump(item), if there is one.
-function Idle.blocked(build: any, only: any?): boolean
-	local counts = build.items.items
-	local first, last = 1, #counts
-	if only ~= nil then
-		first, last = only.id + 1, only.id + 1
-		if counts[first] == 0 then
-			return true
-		end
-	end
-	for _, other in build.proximity.items do
-		local refused = false
-		for i = first, last do
-			if counts[i] > 0 then
-				local item = content():item(i - 1)
-				if build:canDump(other, item) then
-					if other:acceptItem(build, item) then
-						return false
-					end
-					refused = true
-				end
-			end
-		end
-		if refused and not Idle.watchAccept(other, build, build) then
-			return false
-		end
-	end
 	return true
 end
 
@@ -628,35 +611,50 @@ end
 
 -- Whether dumpLiquid(liquid, scaling) gives nobody anything, and won't until something changes that it now watches.
 function Idle.still(build: any, liquid: any, scaling: number): boolean
-	local held = build.liquids:get(liquid)
+	local slot = liquid.id + 1
+	local held = build.liquids.liquids[slot]
 	if held <= f32(0.0001) then
 		return true
 	end
+	local Comp = comp()
+	local near = build.near
+	-- those that can ever take it, as dumpLiquid has them
+	local drains: { any } = near and near[slot] or Comp.drainsOf(build, liquid)
+	local canDump = build.canDumpLiquid
+	local asks = canDump ~= Comp.canDumpLiquid
 	local capacity = build.block.liquidCapacity
 	local fract = f32(held / capacity)
-	for _, other in build.proximity.items do
-		if other.getLiquidDestination ~= comp().getLiquidDestination then
+	for at = 2, #drains, Comp.DRAIN do
+		local other, module, most = drains[at + 1], drains[at + 2], drains[at + 3]
+		local leads = not module
+		if leads then
 			other = through(build, build, other, liquid)
 			if other == nil then
 				return false
 			end
-		end
-		if other.block.hasLiquids and other.liquids ~= nil and build:canDumpLiquid(other, liquid) then
-			local there, most = other.liquids:get(liquid), other.block.liquidCapacity
-			local ofract = f32(there / most)
-			if
-				ofract >= fract
-				or nothing(
-					build,
-					other,
-					liquid,
-					math.min(f32(most - there), f32(f32(f32(fract - ofract) * capacity) / scaling))
-				)
-			then
-				Idle.watch(other.liquids, build)
-			elseif not refuses(build, other, liquid) then
-				return false
+			module = other.liquids
+			if module == nil or not other.block.hasLiquids then
+				continue
 			end
+			most = other.block.liquidCapacity
+		end
+		if asks and (leads or not build.keepsDump) and not canDump(build, other, liquid) then
+			continue
+		end
+		local there = module.liquids[slot]
+		local ofract = f32(there / most)
+		if
+			ofract >= fract
+			or nothing(
+				build,
+				other,
+				liquid,
+				math.min(f32(most - there), f32(f32(f32(fract - ofract) * capacity) / scaling))
+			)
+		then
+			Idle.watch(module, build)
+		elseif not refuses(build, other, liquid) then
+			return false
 		end
 	end
 	return true
@@ -783,12 +781,35 @@ local function ends(build: any, now: number): number
 	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
 end
 
+-- Settles a few of those that rest, by turns, so that nobody owes a pass whose delta isn't kept any more.
+-- And has them asked again. This is the net under a wake that somebody forgot: who writes to what a building goes by, and tells
+-- nobody, would have it stand still for ever. So it does for NET ticks at most. A right rest is as long as it was, since each
+-- says the same again. Not with a check, which is to find such a wake.
+local function tidy(idle: Idle)
+	local items = builds().array.items
+	local untils = idle.untils
+	local size = #untils
+	local place = idle.tidied
+	for _ = 1, math.min(size, math.ceil(size * math.max(2 / KEPT, Time.delta / NET))) do
+		place = place % size + 1
+		if (untils[place] or 0) > 0 then
+			settle(idle, items[place], place)
+			if Idle.check == nil then
+				-- its rest is over by the time of its turn in this pass, where Idle.more asks it
+				idle.forever[place], untils[place] = false, SOON
+			end
+		end
+	end
+	idle.tidied = place
+end
+
 -- Before a pass over the group: what holds for all in it.
 function Idle.begin(idle: Idle)
 	idle.at = nil
 	builds()
 	-- Whoever this wakes owes nothing of the pass to come.
 	Zones.look(groups)
+	tidy(idle)
 	idle.pass += 1
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
@@ -797,13 +818,6 @@ function Idle.begin(idle: Idle)
 	idle.sums[slot] = idle.sums[(idle.pass - 1) % KEPT + 1] + (if whole then Time.delta else 0)
 	if not whole then
 		idle.uneven = idle.pass
-	end
-	if idle.pass - idle.fresh >= KEPT - 1 then
-		-- So many passes in so little time that a delta that is still owed would be lost.
-		idle.pass -= 1
-		Idle.wakeAll()
-		idle.pass += 1
-		idle.fresh = idle.pass
 	end
 end
 
@@ -851,23 +865,27 @@ end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
 function Idle.more(idle: Idle, build: any, place: number): boolean
-	local ticks, draw = build:idleFor()
-	ticks -= Time.delta
-	if ticks < LEAST then
-		return false
+	local ticks, draw = FOREVER, idle.draws[place] or nil
+	if not idle.forever[place] then
+		ticks, draw = build:idleFor()
+		idle.forever[place] = ticks >= FOREVER
+		ticks -= Time.delta
+		if ticks < LEAST then
+			return false
+		end
 	end
 	if draw ~= nil and Idle.drawn(draw) then
 		return false
 	end
 	idle.draws[place] = draw or false
-	idle.untils[place] = idle.clock + math.min(ticks, LONGEST)
+	idle.untils[place] = idle.clock + ticks
 	if build.timeScale ~= 1 then
 		local now = idle.clock - Time.delta
 		if build.timeScaleDuration - Time.delta <= 0.5 then
 			-- It ends in this pass, or nearly.
 			idle.at = place
 			settle(idle, build, place)
-			forget(idle, place)
+			rescale(idle, place, build.timeScale)
 			now = idle.clock
 		end
 		idle.untils[place] = math.min(idle.untils[place], ends(build, now))
@@ -886,9 +904,9 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if ticks < LEAST then
 		untils[place] = 0
 	elseif untils[place] == -1 then
-		untils[place] = math.min(idle.clock + math.min(ticks, LONGEST), ends(build, idle.clock))
+		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
-		idle.draws[place] = draw or false
+		idle.draws[place], idle.forever[place] = draw or false, ticks >= FOREVER
 	else
 		untils[place] = -1
 	end
@@ -928,7 +946,7 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 end
 
 Idle.EVERY = EVERY
-Idle.KEPT = KEPT
+Idle.KEPT, Idle.NET = KEPT, NET
 
 --#endregion
 
