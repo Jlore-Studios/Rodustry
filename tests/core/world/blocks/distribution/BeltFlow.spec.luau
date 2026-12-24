@@ -332,7 +332,7 @@ local tests: { [string]: () -> () } = {
 		for _, rests in { false, true } do
 			Idle.on = rests
 			local world = open(blocks)
-			local item, lines = Vars.content:item("lead"), {}
+			local item, seen = Vars.content:item("lead"), {}
 			for tick = 1, 600 do
 				for i, y in { 5, 10 } do
 					local belt, next = Vars.world:build(9, y), Vars.world:build(10, y)
@@ -347,12 +347,12 @@ local tests: { [string]: () -> () } = {
 						count += if rests then 1 else 0
 					end
 					-- without having it leave
-					table.insert(lines, bits(if BeltFlow.within(belt) then BeltFlow.last(belt) else belt.minitem))
+					table.insert(seen, bits(if BeltFlow.within(belt) then BeltFlow.last(belt) else belt.minitem))
 				end
 				world:step()
-				table.insert(lines, world:hash())
+				table.insert(seen, world:hash())
 			end
-			told[rests] = lines
+			told[rests] = seen
 			world:close()
 		end
 		assert.truthy(count > 10, `{count} times`)
