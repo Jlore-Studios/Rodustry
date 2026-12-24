@@ -58,11 +58,17 @@ local function packetReader(): PacketReader
 	local entities = EntityDeltas.reader()
 	return table.freeze({
 		read = function(_self: PacketReader, data: buffer): any
-			if buffer.len(data) == 0 or buffer.readu8(data, 0) ~= EntityDeltas.PACKET then
+			if not EntityDeltas.is(data) then
 				return PacketCodec.read(data, true)
 			end
 			local bytes, amount = entities:read(data)
-			return if bytes == nil then nil else { call = "entitySnapshot", amount = amount, data = bytes }
+			if bytes == nil then
+				return nil
+			elseif buffer.readu8(data, 0) == EntityDeltas.STATE then
+				return PacketCodec.read(bytes, true)
+			end
+			local call = if buffer.readu8(data, 0) == EntityDeltas.BLOCKS then "blockSnapshot" else "entitySnapshot"
+			return { call = call, amount = amount, data = bytes }
 		end,
 		received = function(_self: PacketReader): any
 			local ranges = entities:received()

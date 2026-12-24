@@ -148,6 +148,12 @@ function Batch.newList(_self: Batch): any
 	return abstract("newList")
 end
 
+-- The port's: of a list that newList gave, once all is drawn that is to be in it: the list to keep in its place, which stays
+-- as it is and may take less memory.
+function Batch.seal(self: Batch): any
+	return self
+end
+
 -- The port's: whose what comes next is, until it is another's: an entity's, with x and y, or nil. A host can then show it
 -- where the entity has gone since, without drawing it again (src/view/DrawList). Returns false if the entity needn't draw,
 -- since nothing of it can be seen.

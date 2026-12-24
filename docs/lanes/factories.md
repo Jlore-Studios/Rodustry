@@ -50,3 +50,45 @@ A client's frame, with 60 a second: 31 ms, the middle one 26.5. By Studio's 113 
 | `Screen.frame` | 2.7 |
 
 So the conveyors' update is the most of both.
+
+## Conveyors that are passed over
+
+`src/core/world/blocks/distribution/BeltRest.luau`, whose header says how it works. Of 2,385 updates of a conveyor in a tick of that base 1,260 moved each item by a
+whole step and did nothing else, 475 changed nothing, 307 were of empty ones, and 167 passed an item on. All but some 500 are passed over now, and made up for
+when somebody asks, by the same sums in the same order: every float is upstream's to the bit.
+
+What is left:
+
+| updates a tick | why |
+|---|---|
+| 170 | An item reaches the end. |
+| 180 | Two items of a conveyor are exactly itemSpace apart, as in a line that has backed up and moves again. How far each goes hangs on how the one in front was rounded, and so on to the end of the line. Making up for that costs as much as the updates. |
+| 60 | The same between the last item of a conveyor and the first of the one behind it. |
+| 50 | One tick more and an item is at the end. |
+| 40 | Items held up in other ways. |
+
+How it fits in with `Idle.luau`:
+
+- A conveyor isn't asked `idleFor`. It knows at the end of its update how long it can rest, and says so: `Idle.turn` and `Idle.rest`.
+- One that waits rests until a wake, at any time scale, so a boost has none of them updated (`idle.forever`). The net under forgotten
+  wakes (`tidy`) updates each that rests once in some 1,000 ticks: 3 or 4 conveyors a tick in `factory`.
+- A building that relies on another whose turn is after its own sees that one a tick behind. If a tick is longer than the one before, that shows. So it says how
+  long a tick it bears (`trusts`), and `Idle.begin` wakes it before a longer one. A server's ticks are all as long as each other.
+- `EntityGroup.wakeMoved` calls `wakeLinked` of the building that is moved to another place, since it may lose its turn by that.
+- One that stands still can be waited for (`Idle.accepting`). So drills that a full line blocks rest, too.
+
+`tests/core/world/blocks/distribution/BeltRest.spec.luau` plays worlds of random belts with and without rest and compares every field. Put a mistake into any of
+the rules and it fails; try that after a change there.
+
+`side` and `giver` of a conveyor keep from where the last neighbor gave it something, until `onProximityUpdate`.
+
+| | before | after |
+|---|---|---|
+| A server's tick in `factory` | 1 | 0.73 (0.72, 0.74, and 0.79, 0.66 with the other side made first), against main with #406 |
+| The same in `serpulo` | 1 | 0.93 (0.93, 0.93) |
+| A client's frame | 31.1 ms, the middle one 26.5 | 25.8 ms, the middle one 21.3 |
+
+## What is left to do
+
+- The other kinds: ducts, routers and plastanium conveyors have all their updates.
+- Drawing: `Stage.game` and `Screen.frame` are some 8 ms of a frame here.
