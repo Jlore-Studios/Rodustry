@@ -115,12 +115,12 @@ were, and what was done:
 
 The faster flight's 99 in 100 and the way back's are one to three frames each: tick by tick the middle of the three runs is 22.3 to 22.1 and 16.1 to 16.5, and what is longer on the way back is the tick in which Lune's collector ran.
 
-**The price**: keeping each sprite's level takes 0.05 to 0.1 ms a frame in the fight, where 367 parts really move and nothing else gains. Its whole frames took 10.5 ms with this and 10.6 without, with the runs in the other order than the table's; in turns, whichever ran second was mostly the slower one.
+**The price**: keeping each sprite's level takes 0.05 to 0.1 ms a frame in the fight, where 367 parts really move and nothing else gains. Its whole frames took 10.0 ms both before and after, in four pairs on a quiet machine whose order alternated. Nine pairs before those, some of them beside other work, had it 0.4 to 0.7 ms slower, and there the run that came second was mostly the slower one.
 
 **Still in a full frame** (Studio's worst: 171 new parts, 906 moved, 20 ms of script): a chunk is cached and drawn only once a tile of it is in view, two or three in one
 frame, and then what is seen takes all of the 30. `lane/spikes-04-ahead` caches and draws them before that.
 
-**An order in turns isn't neutral**: the run that comes second was mostly the slower one, by 0.6 ms in the fight. Time a part by itself where it matters.
+**An order in turns isn't neutral**: the run that comes second was mostly the slower one, by 0.6 ms in the fight. Alternate it, leave the machine alone, and time a part by itself where it matters.
 
 Tried, and left out:
 
