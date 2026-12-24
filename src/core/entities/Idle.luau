@@ -175,9 +175,21 @@ local function settle(idle: Idle, build: any, place: number)
 	end
 end
 
+-- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
+local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+Idle.untouched = untouched
+-- While Idle.quiet runs.
+local hushed = false
+
 -- It doesn't rest any more, and its power graph asks it again.
 local function stand(idle: Idle, place: number, soon: boolean?)
 	idle.untils[place] = if soon then -2 else 0
+	if next(untouched) ~= nil then
+		local build = builds().array.items[place]
+		if build ~= nil then
+			untouched[build] = nil
+		end
+	end
 	local graph = idle.graphs[place]
 	if graph then
 		idle.graphs[place] = false
@@ -188,6 +200,9 @@ Idle.stand = stand
 
 -- Has it updated again from its next turn on, which is in this pass if that hasn't come to it yet.
 function Idle.wake(build: any)
+	if hushed then
+		return
+	end
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
 	if idle == nil then
@@ -246,6 +261,9 @@ end
 
 -- Something about it is about to change that its items don't show, and that those that follow it go by.
 function Idle.tell(build: any)
+	if hushed then
+		return
+	end
 	local list = followers[build]
 	if list ~= nil then
 		followers[build] = nil
@@ -312,6 +330,34 @@ function Idle.nudge(build: any)
 	end
 end
 
+-- Whether a building rests, or never has an update.
+function Idle.rests(build: any): boolean
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	return place <= 0 or (idle ~= nil and group.array.items[place] == build and idle.untils[place] > idle.clock)
+end
+
+-- Runs what wakes nobody, for IdleSync.
+function Idle.quiet(run: () -> ())
+	hushed = true
+	local ok, err = (pcall :: any)(run)
+	hushed = false
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- What run would have done: wakes a building, and all that wait for something of it.
+function Idle.rouse(build: any)
+	Idle.changed(build)
+	for _, module in { build.liquids or false, build.power or false } :: { any } do
+		if module and module.watch then
+			Idle.stir(module)
+		end
+	end
+end
+
 -- All of them: something changed that any may depend on.
 function Idle.wakeAll()
 	local group = builds()
@@ -350,6 +396,9 @@ function Idle.watchKinds(items: any, build: any)
 end
 
 function Idle.stirKinds(items: any)
+	if hushed then
+		return
+	end
 	local list = items.watchKinds
 	items.watchKinds = false
 	wakeList(list)
@@ -357,6 +406,9 @@ end
 
 -- A module that somebody watches is about to change.
 function Idle.stir(module: any)
+	if hushed then
+		return
+	end
 	local list = module.watch
 	module.watch = false
 	wakeList(list)
@@ -682,6 +734,19 @@ function Idle.keep(build: any, graph: any, consumer: number): boolean
 	end
 	idle.graphs[place], idle.consumers[place] = graph, consumer
 	return true
+end
+
+-- How long the boost of one that may rest still lasts, as its server has it (IdleSync.luau). It rests no longer than that.
+function Idle.boostLeft(build: any, left: number)
+	Idle.boosted(build)
+	build.timeScaleDuration = left
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle ~= nil and place > 0 and idle.untils[place] > 0 and (left > 0 or build.timeScale ~= 1) then
+		-- as Idle.steady has it; one whose time is up is asked again
+		idle.untils[place] = math.min(idle.untils[place], idle.clock + math.max(left - 0.5, 0.001))
+	end
 end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.

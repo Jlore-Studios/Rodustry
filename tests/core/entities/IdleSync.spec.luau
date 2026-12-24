@@ -1,0 +1,225 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- A server's block snapshots and a client's buildings that rest (src/core/entities/IdleSync.luau): bytes that say nothing new
+-- wake nobody, whatever else they say is read, and what waits for the building hears of it.
+local Api = require("../../../src/api")
+local ByteArrayOutputStream: any = require("../../../src/core/java/ByteArrayOutputStream")
+local DataInputStream: any = require("../../../src/core/java/DataInputStream")
+local DataOutputStream: any = require("../../../src/core/java/DataOutputStream")
+local Idle: any = require("../../../src/core/entities/Idle")
+local IdleSync = require("../../../src/core/entities/IdleSync")
+local Reads: any = require("../../../src/core/arc/util/io/Reads")
+local ReusableByteInStream: any = require("../../../src/core/arc/util/io/ReusableByteInStream")
+local Time = require("../../../src/core/arc/util/Time")
+local Vars: any = require("../../../src/core/Vars")
+local Writes: any = require("../../../src/core/arc/util/io/Writes")
+local assert = require("../../assert")
+local keep = require("../../keep")
+
+-- What a server sends of a building as it is now.
+local function sent(build: any): buffer
+	local stream = ByteArrayOutputStream.new()
+	build:writeSync(Writes.new(DataOutputStream.new(stream)))
+	return stream:toByteArray()
+end
+
+-- Has a building read a snapshot in which it stands between others. Whether it was read, and not passed over.
+local function get(build: any, bytes: buffer): boolean
+	local size = buffer.len(bytes)
+	local data = buffer.create(size + 11)
+	buffer.fill(data, 0, 7)
+	buffer.copy(data, 5, bytes)
+	local input = ReusableByteInStream.new()
+	input:setBytes(data)
+	input:skip(5)
+	local read, readSync = false, build.readSync
+	build.readSync = function(...: any)
+		read = true
+		readSync(...)
+	end
+	IdleSync.read(build, Reads.new(DataInputStream.new(input)), build:version(), input, data)
+	build.readSync = nil
+	assert.equal(input:position(), 5 + size)
+	return read
+end
+
+-- A container, a turret, and an unloader that waits for both. And a mender with little power.
+local function base(run: (step: (ticks: number) -> (), at: (x: number, y: number) -> any) -> ())
+	keep({ Idle, Time, Vars }, {
+		run = function()
+			Idle.on = true
+			local world = Api.createWorld({
+				map = {
+					width = 40,
+					height = 40,
+					blocks = {
+						{ block = "core-shard", x = 30, y = 30, team = "sharded" },
+						{ block = "container", x = 5, y = 5, team = "sharded" },
+						{ block = "unloader", x = 7, y = 5, team = "sharded" },
+						{ block = "duo", x = 8, y = 5, team = "sharded" },
+						{ block = "mender", x = 15, y = 15, team = "sharded" },
+						{ block = "solar-panel", x = 15, y = 18, team = "sharded" },
+						{ block = "power-node", x = 13, y = 17, team = "sharded" },
+					},
+				} :: any,
+				mode = "survival",
+				seed = 1,
+			})
+			local ok, err = pcall(run, function(ticks: number)
+				world:step(ticks)
+			end, function(x: number, y: number): any
+				return Vars.world:build(x, y)
+			end)
+			world:close()
+			assert.truthy(ok, err)
+		end,
+	}).run()
+end
+
+return {
+	["bytes that say nothing new wake nobody, and are passed over from then on"] = function()
+		base(function(step, at)
+			local container, unloader, duo = at(5, 5), at(7, 5), at(8, 5)
+			container.items:add(Vars.content:item("graphite"), 40)
+			step(400)
+			for _, build in { container, duo } do
+				local bytes = sent(build)
+				assert.truthy(Idle.rests(duo) and Idle.rests(unloader))
+				assert.truthy(get(build, bytes), "the first is read")
+				assert.truthy(Idle.rests(duo) and Idle.rests(unloader), "and wakes nobody")
+				-- nobody would tell of the container, which has no updates
+				assert.equal(get(build, bytes), build == container)
+				step(60)
+				assert.equal(get(build, bytes), build == container)
+				assert.truthy(Idle.rests(duo) and Idle.rests(unloader))
+			end
+		end)
+	end,
+
+	["other bytes are read, and wake it and what waits for it"] = function()
+		base(function(step, at)
+			local container, unloader, duo = at(5, 5), at(7, 5), at(8, 5)
+			local graphite = Vars.content:item("graphite")
+			container.items:add(graphite, 40)
+			step(400)
+			local bytes, total = sent(container), container.items:total()
+			for _ = 1, 3 do
+				get(container, bytes)
+				step(60)
+			end
+			-- the server's lost some
+			container.items:remove(graphite, 5)
+			local fewer = sent(container)
+			container.items:add(graphite, 5)
+			step(60)
+			assert.truthy(Idle.rests(unloader))
+			assert.truthy(get(container, fewer))
+			assert.equal(container.items:total(), total - 5)
+			assert.equal(Idle.rests(unloader), false)
+			step(200)
+			local full = sent(duo)
+			for _ = 1, 3 do
+				get(duo, full)
+				step(60)
+			end
+			assert.equal(get(duo, full), false)
+			-- one that shot since, for which it is awake, and rests again, reads the same bytes
+			local ammo = duo.totalAmmo
+			Idle.wake(duo)
+			duo:useAmmo()
+			container.items:clear()
+			step(200)
+			assert.truthy(Idle.rests(duo) and duo.totalAmmo < ammo)
+			assert.truthy(get(duo, full))
+			assert.equal(duo.totalAmmo, ammo)
+		end)
+	end,
+
+	["how long its boost lasts is taken over, and wakes it only when that is over"] = function()
+		base(function(step, at)
+			local container, duo = at(5, 5), at(8, 5)
+			container.items:add(Vars.content:item("graphite"), 40)
+			step(400)
+			duo:applyBoost(1.5, 200)
+			step(20)
+			assert.truthy(Idle.rests(duo))
+			-- the server's is boosted anew all the time
+			Idle.settled(duo)
+			local left = duo.timeScaleDuration
+			duo.timeScaleDuration = 150
+			local first = sent(duo)
+			duo.timeScaleDuration = 90
+			local second = sent(duo)
+			duo.timeScaleDuration = left
+			assert.truthy(get(duo, first), "the first is read")
+			assert.equal(duo.timeScaleDuration, 150)
+			assert.truthy(Idle.rests(duo))
+			step(10)
+			assert.equal(get(duo, second), false)
+			assert.equal(duo.timeScaleDuration, 90)
+			assert.truthy(Idle.rests(duo))
+			step(80)
+			assert.equal(duo.timeScale, 1.5)
+			step(12)
+			assert.equal(duo.timeScale, 1)
+			-- one whose time is up on the server is boosted no more
+			duo:applyBoost(1.5, 200)
+			step(20)
+			assert.truthy(Idle.rests(duo))
+			duo.timeScaleDuration = 0
+			local over = sent(duo)
+			duo.timeScaleDuration = 100
+			get(duo, over)
+			step(2)
+			assert.equal(duo.timeScale, 1)
+		end)
+	end,
+
+	["the same bytes are read again by one that changed since"] = function()
+		base(function(step, at)
+			local container, unloader = at(5, 5), at(7, 5)
+			local graphite = Vars.content:item("graphite")
+			container.items:add(graphite, 40)
+			step(400)
+			local bytes, total = sent(container), container.items:total()
+			for _ = 1, 3 do
+				get(container, bytes)
+				step(60)
+			end
+			assert.truthy(Idle.rests(unloader))
+			-- it changed here and not on the server, and rests again
+			container.items:add(graphite, 7)
+			step(200)
+			assert.truthy(Idle.rests(unloader))
+			assert.truthy(get(container, bytes))
+			assert.equal(container.items:total(), total)
+			assert.equal(Idle.rests(unloader), false, "what waits for it hears that it was put right")
+		end)
+	end,
+
+	["one that rests keeps its efficiency, of which a snapshot has a byte"] = function()
+		base(function(step, at)
+			-- a third of the power that it needs
+			local mender, node = at(15, 15), at(13, 17)
+			node:configured(nil, mender:pos())
+			node:configured(nil, at(15, 18):pos())
+			step(900)
+			local kept = 0
+			for _ = 1, 8 do
+				local bytes, efficiency = sent(mender), mender.efficiency
+				assert.truthy(efficiency > 0.3 and efficiency < 0.4, `{efficiency}`)
+				get(mender, bytes)
+				step(20)
+				if Idle.rests(mender) then
+					get(mender, bytes)
+					if Idle.rests(mender) then
+						kept += 1
+						assert.equal(mender.efficiency, efficiency)
+					end
+				end
+				step(20)
+			end
+			assert.truthy(kept > 3, `{kept}`)
+		end)
+	end,
+}

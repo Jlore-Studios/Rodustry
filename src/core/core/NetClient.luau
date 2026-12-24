@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/NetClient.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an asset stream comes whole, with no thread to read it.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: an asset stream comes whole, with no thread to read it; a block snapshot wakes only what it changes.
 
 -- A client's side of a game on a server: it joins, takes the world and what the server says of it, and tells the server
 -- what its player does. A host makes one on a client, once Vars.net and Vars.player are there, puts it in Vars.netClient
@@ -32,6 +32,7 @@ local EventType = require("../game/EventType")
 local GameState = require("./GameState")
 local GlobalVars = require("../logic/GlobalVars")
 local Groups = require("../gen/Groups")
+local IdleSync = require("../entities/IdleSync")
 local InflaterInputStream = require("../java/InflaterInputStream")
 local IntSet = require("../arc/struct/IntSet")
 local ItemModule = require("../world/modules/ItemModule")
@@ -697,7 +698,8 @@ function NetClient.blockSnapshot(amount: number, data: buffer)
 				)
 				break
 			end
-			tile.build:readSync(netClient.dataStreamReads, tile.build:version())
+			-- build.readSync(), but for one that rests and has it all
+			IdleSync.read(tile.build, netClient.dataStreamReads, tile.build:version(), netClient.byteStream, data)
 		end
 	end, function(e)
 		Log.errThrowable(e)
