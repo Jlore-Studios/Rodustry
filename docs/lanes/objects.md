@@ -104,6 +104,8 @@ above it (row 6). Characters still have one, so a character can show over a plai
   seen, and the parked ones are Decals too. The pictures of `tools/play/fight.txt` are the same to the byte. The script takes 0.982, 0.990 and 0.967 of the time in three runs of `tools/frame/pair.sh`, so it is no slower.
   Nothing leaned on the fault of row 6. `Levels` puts a sprite above all it touches that was drawn before it, so a plain part is only above a picture that it is to cover. In 21 pictures of `tools/play` (the fight, `units.txt`, and one with selections, plans, ranges and buildings pointed at) no picture shares its height with a
   plain part that it touches, and those one level under a plain part are under lines, beams and lights that upstream draws after them. A battery's light (`DrawPower`) and a mender's pulse (`MendProjector`) are among these: SurfaceGuis could hide them. No character was in the world in those pictures.
+  **In Studio**, the fight with 121 units at zoom 3, viewport 911 by 416, 12 s each and in turns: 33.3 ms a frame with Decals (90 in 100 within 43.3, script 18.8), 40.3 without (52.3, 22.2), 34.1 with them again (44.5, 18.9). So 6 to 7 ms less, 3.5 of them outside of our script. 1,323 SurfaceGuis before and
+  none now. The computer was slower than on the morning of the first numbers, so only the difference counts. At zoom 1.5, 3 and 6 it looked right.
   A page's size has to be known for it: 1024, or a pack's `pageWidth` and `pageHeight`.
 
 ## What the parts of the fight are
@@ -117,7 +119,7 @@ By `tools/play/fight.txt` on 2026-12-24, in a picture with 1,183 parts near the 
 
 ## Next
 
-1. The fight in Studio again. The rest of the 9 ms that isn't gone then says what is next.
+1. What is left outside of our script is some 14.5 ms, of which Studio with nothing on the screen takes about 8. The 2,000 parts and their moves (1,342 near: which of them could be one part, or none), and the plain and half clear ones (2,000 half clear ones cost 2 ms).
 2. Fewer images on the screen, if draw calls still count: 1,000 Decals of one image are 7 calls, and of 50 are 840. Pages by what is drawn together (`tools/upload/lib.luau`).
 
 Not worth it, by the numbers: cylinders for discs, `Parent` in place of moving away, other flags or materials, baking against overdraw.
