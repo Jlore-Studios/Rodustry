@@ -341,6 +341,105 @@ return {
 		end
 	end,
 
+	["later: the meshes are made when the planet is first seen, once, and again if it changed meanwhile"] = function()
+		Vars.init()
+		local headless, app, executor, later = Vars.headless, Core.app, Core.executor, Planet.later
+		local made, dropped, drawn = {}, {}, {} :: { any }
+		local during: (() -> ())? = nil
+		local function maker(kind: string): () -> any
+			return function()
+				table.insert(made, kind)
+				local id = #made
+				local run = during
+				during = nil
+				if run ~= nil then
+					run()
+				end
+				return {
+					id = id,
+					render = function()
+						table.insert(drawn, id)
+					end,
+					dispose = function()
+						table.insert(dropped, id)
+					end,
+				}
+			end
+		end
+		local function planet(grid: any): any
+			table.clear(made)
+			table.clear(dropped)
+			table.clear(drawn)
+			Vars.init()
+			local p = Planet.new("sun", nil, 4)
+			p.grid = grid
+			p.meshLoader, p.cloudMeshLoader, p.gridMeshLoader = maker("mesh"), maker("clouds"), maker("grid")
+			return p
+		end
+		local ok, message = pcall(function()
+			Vars.headless = false
+			Core.executor = {
+				submit = function(_: any, run: () -> any)
+					run()
+				end,
+			} :: any
+			Core.app = {
+				post = function(_: any, run: () -> ())
+					run()
+				end,
+			} :: any
+			-- Upstream's, without the switch.
+			local p = planet({})
+			p:load()
+			assert.equal(made, { "mesh", "clouds", "grid" })
+
+			Planet.later = true
+			-- One without sectors is made at once all the same.
+			p = planet(nil)
+			p:load()
+			assert.equal(made, { "mesh", "clouds" })
+
+			p = planet({})
+			p:load()
+			p:reloadMesh()
+			p:reloadMeshAsync()
+			assert.equal(#made, 0, "nobody has looked")
+			p:draw()
+			p:drawClouds()
+			p:draw()
+			assert.equal(made, { "mesh", "clouds", "grid" })
+			assert.equal(drawn, { 1, 2, 1 })
+			p:reloadMesh()
+			assert.equal({ #made, p.mesh.id }, { 4, 4 }, "it is there: a change makes it anew")
+
+			-- A sector is taken while the mesh is half made.
+			p = planet({})
+			p:load()
+			during = function()
+				p:reloadMeshAsync()
+			end
+			p:loadMeshes()
+			assert.equal(made, { "mesh", "clouds", "grid", "mesh" })
+			assert.equal({ p.mesh.id, dropped[1] }, { 4, 1 })
+
+			-- Somebody looks while it is made beside the menu: the picture they saw stays.
+			p = planet({})
+			p:load()
+			during = function()
+				p:draw()
+			end
+			p:loadMeshes()
+			assert.equal(#made, 6)
+			assert.equal(drawn, { 2 })
+			assert.equal(p.mesh.id, 2)
+			assert.equal(dropped, { 1, 5, 6 })
+		end)
+		Vars.headless, Core.app, Core.executor, Planet.later = headless, app, executor, later
+		if not ok then
+			error(message, 0)
+		end
+	end,
+
 	["getData reads the planet's file once, and marks its attack sectors"] = function()
 		local tree = (Vars :: any).tree
 		local asked: { string } = {}

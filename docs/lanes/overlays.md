@@ -52,6 +52,9 @@ A frame at the core and at the crowded spot, in this container, before and after
 
 `Decal.Color3` is told 16 to 18 times a frame instead of 37. The crowded spot alone takes 0.91 (one run). What is left of a laser is mostly its light (`LightRenderer.line`, `LightMap.line`), which is the light lane's.
 
+**In Studio** (the coordinator's run, sector 27 at tile 520, 54, zoomed out, 911x416, 24 turns within one run): 42.9 frames a second with lasers kept and 35.8 with each drawn anew, 9.3 ms of script for 12.5, and 95 in 100 frames within 43 ms for 58.
+The pictures look the same. Here Studio gained more than this container, and with the plans less.
+
 ## Measured and left out
 
 Shares are of a profiled frame, so they are rough.
@@ -65,3 +68,28 @@ Shares are of a profiled frame, so they are rough.
 | Tractor beams | 0.08 ms of 20.5 | the crowded spot |
 | Drills | 0.03 ms of 20.5 | the crowded spot |
 | The minimap's units | 0.19 ms of 22.8 | the fight |
+| A turret in the hand (its two circles of dashes) | 0.58 and 0.70 ms of 26 and 29 | the fight |
+| A turret under the mouse | no more than chance: 19.3 and 19.4 ms a frame, 20.5 and 21.3 without | the fight |
+
+Names over units weren't measured with many players: these scenes have one.
+
+`run.sh` with a picture's name plays the client compiled to native code and ignores `FRAME=1`. Leave the name out to measure.
+
+## The minimap when a tile changes: left as it is
+
+`MinimapRenderer.update` draws its whole picture into its texture when any tile has changed, at most every second tick. In sector 27 that is 600 by 600 pixels: about 2 ms of script and 1.4 MB of garbage in a frame that has a change, and then Roblox
+gets all the pixels again (`Images.find`). A tile changed in every sixth frame, over 60 frames: 10.0 ms a frame for 9.0, one run. By function it is about 0.3 ms a frame.
+
+**In Studio it doesn't stutter** (the coordinator's run): in the fight, the server placed and removed a wall eight times a second, 324 changes in turns of 3.5 seconds with rest.
+
+| | Frames a second | 95 in 100 within, ms | 99 in 100 within | The longest |
+|---|---|---|---|---|
+| Building | 46.2 | 27.0 | 29.9 | 35.1 |
+| At rest | 44.7 | 28.1 | 32.1 | 38.5 |
+
+The fight's map is far smaller than sector 27's 600 by 600 tiles, which wasn't tried. If somebody reports a stutter as things are built on a large map, look here first: keep one image in the texture and write only the rows that changed, in
+`Texture`, `MinimapRenderer` and `Images`.
+
+## Where the lane stands
+
+Done on 2026-12-24, with two pull requests of the three it could bring: #562 (plans) and #570 (lasers). Nothing else that was measured reaches 3 in 100 of its scene.

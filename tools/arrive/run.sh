@@ -1,0 +1,25 @@
+#!/bin/sh
+# Rodustry: original file (GPL-3.0).
+# How long a player waits until they can play, step by step, on their computer (docs/lanes/arrive.md):
+#
+#   MODE=hexPvp sh tools/arrive/run.sh
+#   MODE=campaign SECTOR=serpulo-27 sh tools/arrive/run.sh
+#
+# MODE, MAPS and SECTOR are tools/play/run.sh's, client.luau says what else there is. It needs what tools/play needs.
+set -eu
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+port=$((20000 + $$ % 12000))
+lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
+server=$!
+trap 'kill "$server" 2>/dev/null || true; rm -r "$work"' EXIT
+until grep -qx ready "$work/server.txt"; do
+	if ! kill -0 "$server" 2>/dev/null; then
+		cat "$work/server.txt" >&2
+		exit 1
+	fi
+	sleep 0.2
+done
+[ -n "${STRAIGHT:-}" ] || export MENU=1
+export WINDOW="${WINDOW:-911x416}"
+lune run tools/arrive/client "$port" "${1:-tools/arrive/join.txt}"

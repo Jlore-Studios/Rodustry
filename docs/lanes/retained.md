@@ -218,9 +218,52 @@ Both together against `main` (af532cde), in turns. The mean of the script's time
 | the whole script, the fight | 0.959, 0.968, 0.970 (0.983, 0.970, 0.962) | 26.4, 25.5, 25.5 and 24.4, 24.0, 24.6 ms |
 | the whole script, 400 units | 0.946, 0.992, 0.980 (0.972, 0.983, 0.958) | 62.9, 59.5, 60.6 and 56.8, 58.9, 61.0 ms |
 
+## Roblox's render thread
+
+With 400 units on 2026-12-24 in Studio (911 by 416, all of the above in it) `WorldView.show` took 3.6 ms, `glide` 2.2, `Groups.draw` 4.5 and the script 16.6 in all. The render thread took 18 ms (`RenderCPUFrameTime`), against 12.8 with 121 units and 7.7 without a world.
+
+The trial [#592](https://github.com/Jlore-Studios/Rodustry/pull/592) (branch `lane/retained-06-trials`, not to be merged) holds the picture, so that Roblox is told nothing while the game goes on, and takes away one kind of thing at a time. A second table lets the game run and leaves one kind of change untold. Render thread in ms, frames a second in brackets:
+
+| what stands | | what is told | |
+|---|---|---|---|
+| held | 15.5 (25.4) | the game as it is | 19.2 (23.9) |
+| held, no waiting parts | 15.9 (25.4) | held | 14.4 (26.5) |
+| held, 3,000 more wait | 15.6 (25.9) | no moves | 14.7 (32.7) |
+| held, no Decals or plain parts | 13.0 (27.5) | no sizes, no parts of images | 23.2 (21.3) |
+| held, their parts without the Decals | 13.3 (27.7) | no colors | 17.9 (25.0) |
+| held, no bodies | 13.7 (26.2) | nothing on bodies' labels | 16.0 (27.5) |
+| held, no floor | 15.0 (25.9) | | |
+| held, no world | 9.6 (32.3) | | |
+| held, no interface | 14.8 (26.4) | | |
+| held, no effect on the screen | 16.0 (25.2) | | |
+
+- The same way took 15.5 and 14.4, so less than about 1 ms says nothing.
+- **Parts that wait out of sight cost nothing while the picture stands.** That matters since they are most of them: of 4,231 parts 3,018 waited 10,000 studs down, nearly all in `SpriteFrame`'s pools, which keep a place for 600 pictures after a unit was first drawn in single parts. So the pools stay as they are.
+- **All that stands is 6 ms**, 2.4 of them Decals and 1.8 bodies. The clear parts under the Decals cost nothing.
+- **Telling is about 5 ms.** The row without sizes can't be used: wrong ones covered the screen (11.1 ms of the graphics card's). In the row without moves, sprites that are new never come into sight, so it is too good.
+
+What a picture of that scene (`show`) and a frame between two (`glide`) tell, counted in `tools/crowds/wave.txt` without Studio, 212 units in view:
+
+| | `show` | `glide` |
+|---|---|---|
+| parts that move | 938, 204 of them bodies | 730, 193 of them bodies |
+| of these by less than a third of a pixel | about 100, most of them turned too | 25 |
+| calls of `BulkMoveTo` | 6.8 | 1 |
+| `Size` | 224: 104 of them atrax' legs, whose length changes, 63 cells of sheets, 44 circles | |
+| `UVOffset` and `UVScale` | 222, all of them cells of sheets | |
+| colors of Decals and parts | 45 | |
+| bodies of which a label changes | 10 | |
+
+- A body's labels are left alone while it turns: its part turns.
+- What changes on labels is hits' flashes. A flash puts a white image **between** the labels, so all behind it take another image, place and size, and take them back as it ends. White images with labels of their own would spare that.
+- `BulkMoveTo` is called once for what moves, and once for each pool that hides something.
+- 85 sprites a picture get another owner. Places in a pool go by the order of drawing, so one effect that ends moves all behind it.
+
+None of these three is changed yet. Whether it pays is what the trial's third table (`run prices`) asks: what so many changes cost while the rest stands. If 50 moving parts cost as much as 1,000, Roblox charges for any change and not for how many. That would explain why 30 in 100 fewer moving parts gained nothing (#550).
+
 ## Next
 
-Nothing else in `show` that is known to save more than a few in 100. Nothing is drawn in vain: of 867 sprites in the fight, 3 are smaller than a pixel one way, 2 out of the view and none clear. It costs what it does since a picture has a thousand sprites that really change, at some 3 us each. So what makes it shorter is **fewer sprites, or fewer pictures**:
+The three above, by what `run prices` says. Nothing else in `show` that is known to save more than a few in 100. Nothing is drawn in vain: of 867 sprites in the fight, 3 are smaller than a pixel one way, 2 out of the view and none clear. It costs what it does since a picture has a thousand sprites that really change, at some 3 us each. So what makes it shorter is **fewer sprites, or fewer pictures**:
 
 - **Effects** are 250 of the 867 (lane sparks).
 - **How often the world is drawn** (lane pace).
