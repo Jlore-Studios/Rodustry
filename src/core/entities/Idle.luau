@@ -71,6 +71,13 @@ export type Idle = {
 	holds: { number },
 	-- Of one that a filter has wait, the clock's time up to which it had its updates, or -1.
 	froms: { number },
+	-- On a client in a server's game (src/view/Horizon.luau): the places of those that are live, in order, and by place whether it is one. All
+	-- others stand still: they have no update, aren't asked, and their time doesn't pass. Nil where all are live.
+	only: { number }?,
+	live: { [number]: boolean }?,
+	-- Whether one came or went since that was last decided, and what else Horizon knows of the world.
+	grown: boolean,
+	known: any,
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
@@ -107,6 +114,10 @@ function Idle.new(): Idle
 		forever = {},
 		holds = {},
 		froms = {},
+		only = nil,
+		live = nil,
+		grown = true,
+		known = nil,
 		graphs = {},
 		consumers = {},
 		pass = 0,
@@ -188,6 +199,12 @@ local function settle(idle: Idle, build: any, place: number)
 		return
 	end
 	idle.since[place] = to
+	local live = idle.live
+	if live ~= nil and not live[place] then
+		-- its time stands still
+		idle.boosts[place] = to
+		return
+	end
 	local catchUp = build.catchUp
 	if build.timeScale ~= 1 then
 		-- Its boost may have ended on the way. The pass in which it did has the plain scale already (BuildingComp.update).
@@ -437,10 +454,105 @@ end
 function Idle.release()
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
-	if idle ~= nil then
-		for place = 1, #idle.holds do
+	if idle == nil then
+		return
+	end
+	local only = idle.only
+	if only ~= nil then
+		for _, place in only do
 			idle.holds[place] = 0
 		end
+		return
+	end
+	for place = 1, #idle.holds do
+		idle.holds[place] = 0
+	end
+end
+
+-- Whether it stands still, on a client that has only some live.
+function Idle.stands(build: any): boolean
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local live = if idle ~= nil then idle.live else nil
+	local place = (build.index__build or -1) + 1
+	return live ~= nil and place > 0 and not live[place]
+end
+
+-- Has those in these places be live, which are in order, and all others stand still, or with nil all be live. One that comes live is awake, and is
+-- owed nothing.
+function Idle.limit(idle: Idle, places: { number }?)
+	local items, untils = builds().array.items, idle.untils
+	local was = idle.live
+	if places == nil then
+		if was ~= nil then
+			for place = 1, #untils do
+				if not was[place] then
+					Idle.wakeAt(idle, items[place], place)
+					idle.holds[place], idle.froms[place] = 0, -1
+				end
+			end
+			idle.only, idle.live = nil, nil
+		end
+		return
+	end
+	local live: { [number]: boolean } = {}
+	for _, place in places do
+		live[place] = true
+		if was ~= nil and not was[place] then
+			-- before it is live, so that no time is made up for
+			Idle.wakeAt(idle, items[place], place)
+			idle.holds[place], idle.froms[place] = 0, -1
+		end
+	end
+	local before = idle.only or places
+	for _, place in before do
+		if not live[place] and untils[place] > 0 then
+			settle(idle, items[place], place)
+		end
+	end
+	if was == nil then
+		for place = 1, #untils do
+			if not live[place] and untils[place] > 0 then
+				settle(idle, items[place], place)
+			end
+		end
+	end
+	idle.only, idle.live, idle.grown = places, live, false
+end
+
+-- One has come, in the last place.
+function Idle.came(idle: Idle, place: number)
+	idle.grown = true
+	local only, live = idle.only, idle.live
+	if only ~= nil and live ~= nil then
+		live[place] = true
+		table.insert(only, place)
+	end
+end
+
+-- The one in this place has left, and the last one has taken it.
+function Idle.gone(idle: Idle, place: number, last: number)
+	idle.grown = true
+	local only, live = idle.only, idle.live
+	if only == nil or live == nil then
+		return
+	end
+	local had, has = live[place], live[last]
+	live[place], live[last] = has, nil
+	if has then
+		-- it is the greatest place there is
+		only[#only] = nil
+	end
+	if place == last then
+		return
+	elseif had and not has then
+		table.remove(only, assert(table.find(only, place)))
+	elseif has and not had then
+		local at = #only + 1
+		while at > 1 and only[at - 1] > place do
+			at -= 1
+		end
+		table.insert(only, at, place)
 	end
 end
 
@@ -792,7 +904,9 @@ function Idle.boosted(build: any)
 	elseif idle.untils[place] > 0 then
 		local at = idle.at
 		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
-		if to > idle.boosts[place] then
+		if idle.live ~= nil and not idle.live[place] then
+			idle.boosts[place] = to
+		elseif to > idle.boosts[place] then
 			local before, left = idle.boosts[place], build.timeScaleDuration
 			countBoost(idle, build, place, to)
 			if build.timeScale ~= 1 and build.timeScaleDuration <= 0 then
@@ -820,8 +934,9 @@ end
 -- `trusts`, and is woken before a longer one.
 local function lengthens(idle: Idle)
 	local delta, longest = Time.delta, math.huge
-	local array, untils = builds().array, idle.untils
-	for place = 1, array.size do
+	local array, untils, only = builds().array, idle.untils, idle.only
+	for i = 1, if only ~= nil then #only else array.size do
+		local place = if only ~= nil then only[i] else i
 		if untils[place] > 0 then
 			local build = array.items[place]
 			local trusts = build.trusts
@@ -877,10 +992,12 @@ end
 local function tidy(idle: Idle)
 	local items = builds().array.items
 	local untils = idle.untils
-	local size = #untils
-	local place = idle.tidied
+	local only = idle.only
+	local size = if only ~= nil then #only else #untils
+	local at = idle.tidied
 	for _ = 1, math.min(size, math.ceil(size * math.max(2 / KEPT, Time.delta / NET))) do
-		place = place % size + 1
+		at = at % size + 1
+		local place = if only ~= nil then only[at] else at
 		if (untils[place] or 0) > 0 then
 			settle(idle, items[place], place)
 			if Idle.check == nil then
@@ -889,7 +1006,7 @@ local function tidy(idle: Idle)
 			end
 		end
 	end
-	idle.tidied = place
+	idle.tidied = at
 end
 
 -- Before a pass over the group: what holds for all in it.
