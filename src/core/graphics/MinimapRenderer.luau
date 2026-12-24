@@ -51,7 +51,7 @@ local tilesize = Vars.tilesize
 
 local baseSize, updateInterval = 16, 2
 -- How many tiles a frame makes with `later`, in whole rows, and after how many rows the picture is shown again: that copies all of it.
-local TILES, SHOWS = 1000, 64
+local TILES, SHOWS = 600, 64
 
 local MinimapRenderer = {}
 MinimapRenderer.__index = MinimapRenderer

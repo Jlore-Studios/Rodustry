@@ -21,8 +21,8 @@
 --   - recacheTile(x, y) and recacheTile(tile) are one method.
 --   - underwaterBlend.apply() and its kin are the host's: a draw's blending says it.
 --   - dynamic is a host's to set, where upstream has a constant. With it, a world has only those chunks that somebody saw: reload
---     draws what the camera sees, and from then on cacheAhead has one chunk a frame, of those in view or just outside. What the
---     map editor asks for (drawFloor and reload with arguments) is there at once, as upstream's.
+--     draws what the camera sees, and from then on cacheAhead has one chunk a frame of those in view, or a part of one just
+--     outside. What the map editor asks for (drawFloor and reload with arguments) is there at once, as upstream's.
 local Batch = require("../arc/graphics/g2d/Batch")
 local Blending = require("../arc/graphics/Blending")
 local CacheLayer = require("./CacheLayer")
@@ -58,8 +58,8 @@ local tilesize = 8
 local chunksize = 30 -- todo 32?
 local chunkunits = chunksize * tilesize
 local pad = tilesize / 2
--- How many chunks around the view are there before they are seen.
-local AHEAD = 1
+-- How many chunks around the view are there before they are seen, and how many columns of a layer's tiles a frame draws for them.
+local AHEAD, COLUMNS = 1, 6
 
 local FloorRenderer = {}
 FloorRenderer.__index = FloorRenderer
@@ -175,6 +175,8 @@ type Fields = {
 	drawnLayerSet: IntSet.IntSet,
 	drawnLayers: IntSeq.IntSeq,
 	used: { [any]: boolean },
+	-- The chunk around the view that cacheAhead is at.
+	ahead: { x: number, y: number, draws: thread }?,
 	underwaterDraw: Seq.Seq,
 }
 
@@ -193,6 +195,7 @@ function FloorRenderer.new(): FloorRenderer
 			drawnLayerSet = IntSet.new(),
 			drawnLayers = IntSeq.new(),
 			used = {},
+			ahead = nil,
 			underwaterDraw = Seq.new(),
 		} :: Fields,
 		FloorRenderer
@@ -247,14 +250,15 @@ local function inBounds(x: number, y: number, cache: any): boolean
 	return x >= 0 and y >= 0 and x < #cache and y < #cache[1]
 end
 
--- A chunk's layer, drawn into a list of its own. With `waits`, in several of the screen's frames if one has no room for it.
+-- A chunk's layer, drawn into a list of its own. waits: what it calls before each column of tiles, if it may take more than one of
+-- the screen's frames.
 local function cacheChunkLayer(
 	self: FloorRenderer,
 	cx: number,
 	cy: number,
 	layer: any,
 	ignoreWalls: boolean,
-	waits: boolean
+	waits: (() -> ())?
 ): any
 	local world = Vars().world
 	local current = Core.batch
@@ -269,12 +273,14 @@ local function cacheChunkLayer(
 		Core.batch = self.batch
 
 		for tilex = cx * chunksize, (cx + 1) * chunksize - 1 do
-			if waits then
-				-- Whoever draws meanwhile has the frame's own batch.
+			if waits ~= nil then
+				-- Whoever draws meanwhile has the frame's own batch, and may draw another chunk with this one's.
 				local grow = FloorRenderer.growSprites
 				Core.batch, FloorRenderer.growSprites = current, false
-				Threads.slice()
+				waits()
+				current = Core.batch
 				Core.batch, FloorRenderer.growSprites = self.batch, grow
+				self.batch.list = list
 			end
 			for tiley = cy * chunksize, (cy + 1) * chunksize - 1 do
 				local tile = world:tile(tilex, tiley)
@@ -330,7 +336,7 @@ local function cacheChunkLayer(
 	)
 end
 
-local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWalls: boolean, waits: boolean?)
+local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWalls: boolean, waits: (() -> ())?)
 	local world, used = Vars().world, self.used
 	table.clear(used)
 
@@ -350,25 +356,29 @@ local function cacheChunk(self: FloorRenderer, cx: number, cy: number, ignoreWal
 		end
 	end
 
-	local meshes = (self.cache :: any)[cx + 1][cy + 1]
+	-- Upstream goes through the set of used layers in no order that lasts; each layer's list is its own. Another chunk may be drawn
+	-- before this one is whole, so it is in its place only then.
+	local drawn: { any } = {}
+	for i, layer in CacheLayer.all do
+		drawn[i] = used[layer] or false
+	end
+	for i, layer in CacheLayer.all do
+		if drawn[i] then
+			drawn[i] = cacheChunkLayer(self, cx, cy, layer, ignoreWalls, waits)
+		end
+	end
 
-	for i in CacheLayer.all do
+	local meshes = (self.cache :: any)[cx + 1][cy + 1]
+	for i, mesh in drawn do
 		if meshes[i] then
 			meshes[i]:dispose()
 		end
-		meshes[i] = false
-	end
-
-	-- Upstream goes through the set of used layers in no order that lasts; each layer's list is its own.
-	for i, layer in CacheLayer.all do
-		if used[layer] then
-			meshes[i] = cacheChunkLayer(self, cx, cy, layer, ignoreWalls, waits == true)
-		end
+		meshes[i] = mesh
 	end
 end
 
--- Not upstream's: with dynamic, draws a chunk that isn't there yet into its lists, once a frame. The nearest to the camera's
--- middle comes first, and those in view before those around it.
+-- Not upstream's: with dynamic, has the chunk that is needed next and isn't there yet. The nearest to the camera's middle comes
+-- first. One in view is there after the call, and one of those around it after some calls, so once a frame.
 function FloorRenderer.cacheAhead(self: FloorRenderer)
 	local cache = self.cache
 	if not FloorRenderer.dynamic or cache == nil or Lod.disable then
@@ -391,11 +401,43 @@ function FloorRenderer.cacheAhead(self: FloorRenderer)
 			end
 		end
 	end
-	if cx >= 0 then
-		-- One that a frame gave up halfway stays marked.
-		self.dirty[cx + 1][cy + 1] = true
-		cacheChunk(self, cx, cy, false, true)
+	if cx < 0 then
+		self.ahead = nil
+		return
+	elseif nearest < 1e6 then
 		self.dirty[cx + 1][cy + 1] = false
+		cacheChunk(self, cx, cy, false, Threads.slice)
+		return
+	end
+
+	-- One that was begun is finished, if nobody made it meanwhile and it is still near.
+	local ahead = self.ahead
+	if
+		ahead == nil
+		or #cache[ahead.x + 1][ahead.y + 1] > 0
+		or ahead.x < minx - AHEAD
+		or ahead.x > maxx + AHEAD
+		or ahead.y < miny - AHEAD
+		or ahead.y > maxy + AHEAD
+	then
+		-- Who changes a tile of it from here on marks it, and it is drawn anew when it is seen.
+		self.dirty[cx + 1][cy + 1] = false
+		ahead = { x = cx, y = cy, draws = coroutine.create(cacheChunk) }
+		self.ahead = ahead
+	end
+	local left = COLUMNS
+	local ok, why = coroutine.resume(ahead.draws, self, ahead.x, ahead.y, false, function()
+		left -= 1
+		if left < 0 then
+			coroutine.yield()
+			left = COLUMNS - 1
+		end
+	end)
+	if not ok then
+		self.ahead = nil
+		error(why, 0)
+	elseif coroutine.status(ahead.draws) == "dead" then
+		self.ahead = nil
 	end
 end
 
@@ -537,6 +579,7 @@ function FloorRenderer.reload(self: FloorRenderer, ignoreWalls: boolean?)
 		end
 	end
 
+	self.ahead = nil
 	local dynamic = FloorRenderer.dynamic and ignoreWalls == nil
 	local world = Vars().world
 	local chunksx, chunksy = Mathf.ceil(world:width() / chunksize), Mathf.ceil(world:height() / chunksize)

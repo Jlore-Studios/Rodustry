@@ -140,6 +140,22 @@ local function frame(ahead: any, whole: any)
 	whole:drawFloor()
 end
 
+-- Frames until there is all that is near, and how many it took. No frame leaves anything of what it drew behind.
+local function settle(ahead: any, whole: any, each: (() -> ())?): number
+	local batch, frames = Core.batch, 0
+	repeat
+		local before = there(ahead)
+		frame(ahead, whole)
+		frames += 1
+		assert.truthy(there(ahead) - before <= 1, "one a frame")
+		assert.equal(Core.batch == batch and FloorRenderer.growSprites == false, true)
+		if each ~= nil then
+			each()
+		end
+	until ahead.ahead == nil and there(ahead) == before
+	return frames
+end
+
 -- Those that are there are the whole one's.
 local function same(ahead: any, whole: any, where: string)
 	for x = 0, CHUNKS - 1 do
@@ -155,18 +171,15 @@ local function same(ahead: any, whole: any, where: string)
 end
 
 return keep({ Core, Vars, FloorRenderer, Lod }, {
-	["what the camera sees is there as the world is, then a chunk a frame around it, and no other"] = function()
+	["what the camera sees is there as the world is, then bit by bit what is around it, and no other"] = function()
 		scene(function(ahead, whole)
 			assert.equal(there(whole), CHUNKS * CHUNKS)
 			-- One and a half chunks wide and one high, in the middle of a chunk.
 			local seen = there(ahead)
 			assert.truthy(seen >= 3 and seen <= 9, tostring(seen))
 			same(ahead, whole, "loaded")
-			for _ = 1, 40 do
-				local before = there(ahead)
-				frame(ahead, whole)
-				assert.truthy(there(ahead) - before <= 1, "one a frame")
-			end
+			-- Those around it have no hurry.
+			assert.truthy(settle(ahead, whole) > 100)
 			local around = there(ahead)
 			assert.truthy(around > seen and around <= 25, tostring(around))
 			same(ahead, whole, "around")
@@ -177,9 +190,7 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 			frame(ahead, whole)
 			assert.equal(contents(ahead, 1, 1) ~= nil, true)
 			assert.equal(there(ahead), around + 1)
-			for _ = 1, 40 do
-				frame(ahead, whole)
-			end
+			settle(ahead, whole)
 			assert.equal(contents(ahead, 0, 0) ~= nil, true)
 			assert.equal(contents(ahead, 8, 8), nil)
 			same(ahead, whole, "elsewhere")
@@ -198,9 +209,7 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 			local text = contents(ahead, 4, 4) :: string
 			assert.truthy(string.find(text, "ice", 1, true) ~= nil)
 			look(1.5, 1.5)
-			for _ = 1, 40 do
-				frame(ahead, whole)
-			end
+			settle(ahead, whole)
 			same(ahead, whole, "looked at")
 			assert.truthy(string.find(contents(ahead, 0, 0) :: string, "ice", 1, true) ~= nil)
 			world:tile(20, 20):setFloor(find("stone"):asFloor())
@@ -213,6 +222,53 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 		end)
 	end,
 
+	["a change while a chunk is drawn, and one that comes into view before it is whole"] = function()
+		scene(function(ahead, whole)
+			local world = Vars.world
+			local begun: any
+			for _ = 1, 100 do
+				frame(ahead, whole)
+				begun = ahead.ahead
+				if begun ~= nil then
+					break
+				end
+			end
+			local x, y = begun.x, begun.y
+			-- In each frame until it is whole, so that the last change comes after its column was drawn.
+			local frames = 0
+			while ahead.ahead == begun do
+				assert.equal(contents(ahead, x, y), nil, "no part of one shows")
+				frames += 1
+				world:tile(x * 30, y * 30 + 15):setBlock(find("air"))
+				world:tile(x * 30, y * 30 + 15):setFloor(find(if frames % 2 == 0 then "ice" else "dirt"):asFloor())
+				frame(ahead, whole)
+			end
+			assert.truthy(frames > 4, tostring(frames))
+			settle(ahead, whole)
+			look(x + 0.5, y + 0.5)
+			frame(ahead, whole)
+			assert.equal(contents(ahead, x, y) == contents(whole, x, y), true, "changed meanwhile")
+
+			-- The view goes to one that is half drawn, and to one far off, whose neighbors come after it.
+			for _ = 1, 100 do
+				if ahead.ahead ~= nil then
+					break
+				end
+				frame(ahead, whole)
+			end
+			begun = ahead.ahead
+			look(begun.x + 0.5, begun.y + 0.5)
+			for _ = 1, 9 do
+				frame(ahead, whole)
+			end
+			assert.equal(contents(ahead, begun.x, begun.y) ~= nil, true)
+			look(8.5, 0.5)
+			settle(ahead, whole)
+			assert.equal(contents(ahead, 8, 0) ~= nil, true)
+			same(ahead, whole, "elsewhere")
+		end)
+	end,
+
 	["who draws while a chunk waits has the frame's own list"] = function()
 		scene(function(ahead, whole)
 			local batch, waits = Core.batch, 0
@@ -222,9 +278,7 @@ return keep({ Core, Vars, FloorRenderer, Lod }, {
 				assert.equal(FloorRenderer.growSprites, false)
 			end)
 			look(7.5, 7.5)
-			for _ = 1, 40 do
-				frame(ahead, whole)
-			end
+			settle(ahead, whole)
 			Threads.setSlice(nil)
 			assert.truthy(waits > 30)
 			assert.equal(Core.batch == batch, true)
