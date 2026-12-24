@@ -39,6 +39,7 @@ local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
 local Throwable = require("../core/java/Throwable")
+local Core: any = require("../core/arc/Core")
 local Vars: any = require("../core/Vars")
 local Version: any = require("../core/core/Version")
 local Writes = require("../core/arc/util/io/Writes")
@@ -783,6 +784,10 @@ end
 local function enter(): Host.Host
 	if idle ~= nil and not idle:isStale() then
 		idle:enter()
+		-- The files may have come since the game was launched: a place's server looks at its maps before.
+		if Vars.bases.parts.size == 0 and Core.files:internal("basepartnames"):exists() then
+			Vars.bases:load()
+		end
 		return idle
 	end
 	local host = Host.launch()

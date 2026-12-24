@@ -51,6 +51,8 @@ local KEPT = 2048
 local NET = 1200
 -- A time that has come, and is none of the marks in `untils`.
 local SOON = 1e-9
+-- After so many passes without a longer tick, ticks are taken to be even (Idle.spare).
+local EVEN = 600
 -- Less isn't worth it.
 local LEAST = 4
 
@@ -79,6 +81,9 @@ export type Idle = {
 	uneven: number,
 	-- While a pass runs, the place it is at. Nil between passes.
 	at: number?,
+	-- The longest tick that all bear which rely on even ones, and the last pass before which one was longer (lengthens).
+	longest: number,
+	lengthened: number,
 	-- The place that tidy has come to.
 	tidied: number,
 	-- The teams that cheat, as the last pass had them.
@@ -105,6 +110,8 @@ function Idle.new(): Idle
 		sums = table.create(KEPT, 0),
 		uneven = 0,
 		at = nil,
+		longest = math.huge,
+		lengthened = -EVEN,
 		tidied = 0,
 		cheats = "",
 	}
@@ -781,6 +788,61 @@ local function ends(build: any, now: number): number
 	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
 end
 
+-- One that rests may go by what another does in the same tick, whose turn comes after its own: it sees that one a tick behind. That
+-- comes to the same if the ticks are as long as each other. Such a building has the longest tick it can bear in the field
+-- `trusts`, and is woken before a longer one.
+local function lengthens(idle: Idle)
+	local delta, longest = Time.delta, math.huge
+	local array, untils = builds().array, idle.untils
+	for place = 1, array.size do
+		if untils[place] > 0 then
+			local build = array.items[place]
+			local trusts = build.trusts
+			if trusts then
+				if trusts < delta then
+					Idle.wakeAt(idle, build, place)
+				else
+					longest = math.min(longest, trusts)
+				end
+			end
+		end
+	end
+	idle.longest, idle.lengthened = longest, idle.pass
+end
+
+-- How much longer than this tick one has to bear to rely on it. Where ticks differ, as a client's do, those that bear next to
+-- nothing would only be woken again.
+function Idle.spare(): number
+	local idle = builds().idle
+	return if idle.pass - idle.lengthened < EVEN then 0.1 else 0.001
+end
+
+-- Whether this is the building whose turn it is, in a pass that passes over those that rest. Then it can say at the end of its update that
+-- it rests from now on (Idle.rest). For one that knows it by itself, and need not be asked (idleFor).
+function Idle.turn(build: any): boolean
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	if idle == nil then
+		return false
+	end
+	local at = idle.at
+	-- not if one before it left in its update: then it has another turn (EntityGroup.update)
+	return at ~= nil and group.indexField == at - 1 and group.array.items[at] == build
+end
+
+-- Has the one whose turn it is rest for so many ticks, or with math.huge until something wakes it, at whatever time scale. It has a
+-- catchUp, and has checked that it can.
+function Idle.rest(build: any, ticks: number)
+	local idle = builds().idle
+	local place = idle.at
+	idle.untils[place] = idle.clock + math.min(ticks, FOREVER)
+	idle.since[place], idle.boosts[place] = idle.pass, idle.pass
+	idle.draws[place], idle.forever[place] = false, ticks >= FOREVER
+	if build.trusts then
+		idle.longest = math.min(idle.longest, build.trusts)
+	end
+end
+
 -- Settles a few of those that rest, by turns, so that nobody owes a pass whose delta isn't kept any more.
 -- And has them asked again. This is the net under a wake that somebody forgot: who writes to what a building goes by, and tells
 -- nobody, would have it stand still for ever. So it does for NET ticks at most. A right rest is as long as it was, since each
@@ -809,6 +871,9 @@ function Idle.begin(idle: Idle)
 	builds()
 	-- Whoever this wakes owes nothing of the pass to come.
 	Zones.look(groups)
+	if Time.delta > idle.longest then
+		lengthens(idle)
+	end
 	tidy(idle)
 	idle.pass += 1
 	idle.clock += Time.delta
@@ -867,6 +932,10 @@ end
 function Idle.more(idle: Idle, build: any, place: number): boolean
 	local ticks, draw = FOREVER, idle.draws[place] or nil
 	if not idle.forever[place] then
+		if build.idleFor == nil then
+			-- it says by itself when it rests again (Idle.rest)
+			return false
+		end
 		ticks, draw = build:idleFor()
 		idle.forever[place] = ticks >= FOREVER
 		ticks -= Time.delta

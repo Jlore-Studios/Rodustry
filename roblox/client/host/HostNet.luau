@@ -226,7 +226,7 @@ function HostNet.receive(self: HostNet, data: buffer)
 	end
 	post(self, function()
 		local ok, thrown: any = xpcall(function()
-			local delta = buffer.len(data) > 0 and buffer.readu8(data, 0) == EntityDeltas.PACKET
+			local delta = EntityDeltas.is(data)
 			local packet = if delta and buffer.len(data) < DELTA_HEAD then nil else self.reader:read(data)
 			if packet == nil then
 				if delta and buffer.len(data) >= DELTA_HEAD then
@@ -244,7 +244,7 @@ function HostNet.receive(self: HostNet, data: buffer)
 			Vars.net:showError(Throwable.of(thrown))
 		end
 	end)
-	if buffer.len(data) > 0 and buffer.readu8(data, 0) == EntityDeltas.PACKET then
+	if EntityDeltas.is(data) then
 		confirm(self)
 	end
 end

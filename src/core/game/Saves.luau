@@ -438,7 +438,7 @@ local function loadPreviewFile(self: SaveSlot): Fi.Fi
 end
 
 local function savePreview(self: SaveSlot)
-	-- A server that hosts a campaign has saves, which upstream's doesn't, and no minimap to draw.
+	-- Upstream's server keeps no slots. Ours does, a campaign's, and has no minimap to take a picture of.
 	if Vars.headless then
 		return
 	end
