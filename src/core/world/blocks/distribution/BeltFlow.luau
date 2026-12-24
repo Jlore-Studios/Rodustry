@@ -536,7 +536,7 @@ local classes: { [any]: any } = {}
 local leave: (build: any) -> ()
 
 -- An ItemModule whose conveyor is here. `owner` is that one.
-local Hidden: any = {}
+local Hidden: any = setmetatable({}, ItemModule)
 Hidden.__index = function(module: any, key: any): any
 	if key == "items" or key == "totalField" then
 		leave(rawget(module, "owner"))
