@@ -18,7 +18,12 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
 4. **Longer, and what is saved.** `fuzz <theme> <seed> <count> 8` makes worlds that last eight times as long. Each world
    also compares what every building and every unit writes to a save, byte for byte but for the floats: that holds what
    the probes can't show, such as a turret's ammo, a payload's insides or a unit's plans.
-5. **A difference** is made small by taking blocks and actions out for as long as it differs. Look at `rand` and `lastId`
+5. **Every block by everything.** The theme `each` goes, in one fixed order and 60 to a world, through every block there is and
+   each of the 20 things that can happen to it (`HAPPENS` in fuzz.luau). Themes that pick at random hit conveyors most of the
+   time, and hardly ever a block that is rare or large. `fuzz each 1 77` is one whole round, and the next 77 seeds go through the
+   same pairs with other neighbors, rules, steps and clocks. A new kind of event belongs in that list. This found what
+   thousands of random worlds hadn't.
+6. **A difference** is made small by taking blocks and actions out for as long as it differs. Look at `rand` and `lastId`
    first: a number too many or an entity too many comes long before what it changes.
 
 ## Faults found and fixed
@@ -30,6 +35,9 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
 | The sum of a module's items went past an `int`. A core that its team's rule `fillItems` fills has a sum below zero in Java | `ItemModule` | `core-filled`, `ItemModule.spec` |
 | A game depended on the one before it in the same server: what regen projectors had yet to mend healed what stood at the same place in the new game, and a blast hit buildings in another order once a large one had been. Java does that too, but `Host.reset` promises the same game for the same seed | `Host.reset`, `Damage.damages` | `Parity.spec`, "a game starts afresh" |
 | What an assembler holds was saved in an order that came from what the server had run before, so the same game could have another `World:hash()` on another server. Java's order is as arbitrary | `PayloadSeq.write` | `PayloadSeq.spec`, `rare-assemblers` |
+| A crafter that rested while something slowed it down (an EMP) went on resting past the update in which it should have been done, when the slowdown ended: it finished up to four updates late | `Idle.more` | `slowed-crafters` |
+| On a server that had been up for days, a mender or a force projector that rested took its next silicon or phase fabric a tick late: it reckoned with half a tick for the rounding of the clock, which is off by more than that by then | `MendProjector.idleFor`, `ForceProjector.idleFor` | `late-projectors` |
+| The sum of a module's items went past an `int` the other way, below the least: whoever takes a block apart gives a core that `fillItems` fills less than nothing | `ItemModule.add`, `remove` | `full-core-refund`, `ItemModule.spec` |
 
 ## Looked at and found right
 
@@ -54,6 +62,14 @@ with Java in every field and in what is saved:
   banned; factories that are told where to send and what to have their units do; deconstructors that are full or spill;
   payload routers that sort and that a processor turns; cores that go over to a team that has some; landing pads that take
   turns.
+- Every block with a building, sandbox ones and walls included, by each of these, four to five times over (the last two twice): switched off and on,
+  half its power, hurt, nearly dead, killed, slowed, sped up, replaced, gone and put back, turned, set, set to nothing, gone over to another
+  team, on fire in oil, built, built halfway by a builder that dies, taken apart, taken apart halfway, all that feeds it gone for a
+  while, all that it gives to gone for a while (`each`).
+- Ticks that are not as long as each other (1 to 4, in any order), and a clock that has run for hours or days, where a 32-bit
+  float no longer holds each tick: 79 worlds of every theme began past that. Each timer that a resting building reckons with goes
+  through `Idle.left`.
+- Blocks at the very edge of the map, between walls and over patches of other floor, and two saves in one game.
 - The rules that change blocks: `derelictRepair`, `reactorExplosions`, `coreIncinerates`, `fog`, `coreCapture`, cheating teams,
   the multipliers of a team, and so on (`RULES` in fuzz.luau).
 

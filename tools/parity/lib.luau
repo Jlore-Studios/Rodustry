@@ -58,7 +58,8 @@ export type Scenario = {
 	ticks: number,
 	sample: number,
 	-- how many ticks each update is, 1 if nil
-	step: number?,
+	step: (number | { number })?,
+	clock: number?,
 	metrics: { string },
 	probe: digest.Probes?,
 	tolerances: { [string]: Tolerance }?,
@@ -83,6 +84,7 @@ local KEYS = {
 	actions = true,
 	ticks = true,
 	step = true,
+	clock = true,
 	sample = true,
 	metrics = true,
 	probe = true,
@@ -183,9 +185,11 @@ function lib.validate(name: string, scenario: Scenario)
 	if scenario.ticks <= 0 or scenario.sample <= 0 then
 		error(`{name}: ticks and sample must be positive`, 0)
 	end
-	local step = scenario.step or 1
-	if type(step) ~= "number" or step % 1 ~= 0 or step < 1 or step > Vars.maxDeltaServer then
-		error(`{name}: a step is 1 to {Vars.maxDeltaServer} ticks`, 0)
+	local steps: any = scenario.step or 1
+	for _, step in if type(steps) == "table" then steps else { steps } do
+		if type(step) ~= "number" or step % 1 ~= 0 or step < 1 or step > Vars.maxDeltaServer then
+			error(`{name}: a step is 1 to {Vars.maxDeltaServer} ticks`, 0)
+		end
 	end
 	for key in scenario :: any do
 		if not KEYS[key] then
@@ -1172,7 +1176,10 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local current = game.logic
 	game:reset(scenario.seed or 1)
 	-- Java's provider says so from here on.
-	Time.delta = scenario.step or 1
+	local given: any = scenario.step or 1
+	local steps: { number } = if type(given) == "table" then given else { given }
+	Time.delta = steps[1]
+	Time.setInternalTime(scenario.clock or 0)
 	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass, and a pass's searches are
 	-- all done before the game goes on.
 	PathClock.maxSteps, PathClock.maxSearch = -1, -1
@@ -1256,7 +1263,7 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 				snapshot(player, held[i])
 			end
 		end
-		game:frame(scenario.step)
+		game:frame(steps[(tick - 1) % #steps + 1])
 		if tick % scenario.sample == 0 then
 			table.insert(samples, sample(tick))
 		end
