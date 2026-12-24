@@ -715,7 +715,7 @@ error is a warning in the server's log:
   round is what the last one was.
 - The next round's world, or a campaign's next sector, is made the same way, a tenth of a second at a time, and the game stands
   still until it is there: nothing ticks, who comes or goes waits, and the players see that a world loads. The functions below
-  yield until then.
+  yield until then, but for `server:say`.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
@@ -733,6 +733,7 @@ error is a warning in the server's log:
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
+| `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
 
@@ -761,6 +762,18 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - With `straight` and no `onLeave`, who leaves is in the main menu. Leave them a way on there: `"join"` at least.
 - The game's credits are in `"about"` ("Whose work it is", below). If players never see that entry, with `straight` or because `menu` leaves
   it out, it is in the menu in the server's world, whatever `paused` says.
+
+#### What a player is told
+
+`server:say(player, "Your clan has won the week.")` is for one player and has to be read: it waits for their OK.
+
+- In a world it is there at once. For who still loads one, is in the main menu or has only just come to the place it waits until they are in a
+  world. Ten can wait for a player, and of more the oldest are dropped. Who leaves the place never sees what still waited.
+- It never yields, so it may be called as a player comes to the place, and from `onEvent`.
+- A text that is empty, longer than 10,000 bytes or not UTF-8 is an error. A long one can be scrolled.
+- Mindustry's markup works in it: `[accent]gold[]`, `[#ff8800]orange[]`, and `[[` for a `[` that is one.
+- **Roblox's text filter is yours to use** if a player wrote the text or a part of it, the name of a clan for example: the server shows it as
+  you give it.
 
 #### How many schematics a player keeps
 
@@ -892,7 +905,7 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"say"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
@@ -901,7 +914,9 @@ ask("start", {
   `playlist`. It is only asked what `questions` has.
 - **A round of a playlist**, `{ playlist = { mode = "survival", seed = 3 }, round = 2 }`, can be the answer to `"round"`, and what `"nextRound"`
   takes: the first, if it doesn't say which.
-- **`Told.Event`** says `"event"` and an event, and `"left"` and a user id.
+- **`Told.Event`** says `"event"` and an event, and `"left"` and a user id. You may hear it late, though always in its order: where
+  `Workspace.SignalBehavior` is `Deferred`, as in a new place, Roblox calls your function some time after the event. So news of the old
+  world can still come after `"nextRound"` has returned. The event `"world"` is where the new one's begin.
 - **A message is data**: texts, numbers, booleans, buffers, and tables of them, either a list or by names. A player is their user id. One
   with a function in it is refused. Roblox copies whatever goes over, so neither side holds anything of the other's.
 
