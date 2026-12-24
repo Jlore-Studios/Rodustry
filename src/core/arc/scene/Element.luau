@@ -67,7 +67,11 @@ local function raise(message: string): never
 	error(`IllegalArgumentException: {message}`, 0)
 end
 
+-- A constructor's own fields are none of the methods, and there are some 70 of them in a table: so while they are set, there is no
+-- __newindex to ask. The same in Table.
 function Element.construct(self: any)
+	local class = getmetatable(self)
+	setmetatable(self, nil)
 	self.color = Color.new(1, 1, 1, 1)
 	self.originX = 0
 	self.originY = 0
@@ -102,6 +106,7 @@ function Element.construct(self: any)
 	self.needsLayoutField = true
 	self.layoutEnabled = true
 	self.updateField = nil
+	setmetatable(self, class)
 end
 
 function Element.new(): Element
