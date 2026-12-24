@@ -10,6 +10,7 @@ local function setup(count: number): (any, any, any)
 	local world = host.new()
 	local service = pixels.service()
 	world.services.AssetService = service
+	service.world = world
 	local create = service.CreateEditableImageAsync
 	service.CreateEditableImageAsync = function(self: any, content: any): any
 		local image = create(self, content)
@@ -67,6 +68,35 @@ return {
 		whites:retry()
 		whites:get("s1", 0, 0, 1, 1)
 		assert.truthy(whites:get("s1", 0, 0, 1, 1) ~= nil)
+	end,
+
+	["many that are asked for at once are made one a frame, and all of them"] = function()
+		local whites, service = setup(5)
+		local frames: { thread } = {}
+		service.world.task.wait = function()
+			table.insert(frames, coroutine.running())
+			coroutine.yield()
+		end
+		local function made(): number
+			local count = 0
+			for n = 1, 5 do
+				if whites:get(`s{n}`, 0, 0, 1, 1) ~= nil then
+					count += 1
+				end
+			end
+			return count
+		end
+		assert.equal(made(), 1)
+		for n = 2, 5 do
+			assert.equal(#frames, 1)
+			coroutine.resume(table.remove(frames) :: thread)
+			assert.equal(made(), n)
+		end
+		assert.equal(service.count(), 5)
+		-- What is asked for later is made at once again.
+		coroutine.resume(table.remove(frames) :: thread)
+		assert.truthy(whites:get("s1", 0, 0, 0.5, 1) ~= nil)
+		assert.equal(#frames, 1)
 	end,
 
 	["there are at most 8 MB of them"] = function()

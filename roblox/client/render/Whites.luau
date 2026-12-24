@@ -6,7 +6,8 @@
 --
 --   whites:get(name, u, v, u2, v2)     the image, or nil: it isn't here yet, or can't be had
 --
--- Each is made when it is first asked for, one after another, and stays. They count toward the 80 MB that a client has for
+-- Each is made when it is first asked for, one after another, and stays. No two are made in one frame: a volley that hits for the first
+-- time hits many kinds of units, and each of a kind's parts takes as long as a piece of the game's frame. They count toward the 80 MB that a client has for
 -- what it can edit, so there are at most LIMIT pixels of them. The sprites after those only have the tint.
 local Sources = require("./Sources")
 
@@ -45,8 +46,15 @@ function Whites.new(sources: Sources.Sources): Whites
 	}, Whites)
 end
 
-local function white(pixel: number): number
-	return bit32.bor(pixel, 0xffffff)
+-- Makes each pixel white, and leaves it as clear as it is.
+local function whiten(image: EditableImage)
+	local size = image.Size
+	local pixels = image:ReadPixelsBuffer(Vector2.zero, size)
+	for at = 0, buffer.len(pixels) - 4, 4 do
+		buffer.writeu16(pixels, at, 0xffff)
+		buffer.writeu8(pixels, at + 2, 0xff)
+	end
+	image:WritePixelsBuffer(Vector2.zero, size, pixels)
 end
 
 local function work(self: Whites)
@@ -58,8 +66,10 @@ local function work(self: Whites)
 		local image = self.sources:fresh(kept.name, kept.u, kept.v, kept.u2, kept.v2)
 		if image ~= nil then
 			self.pixels += image.Size.X * image.Size.Y
-			Sources.repaint(image, white)
+			whiten(image)
 			kept.image = image
+			-- Whoever asks in this frame waits for the next one.
+			task.wait()
 		end
 	end
 	self.busy = false
