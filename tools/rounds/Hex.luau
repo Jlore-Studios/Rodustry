@@ -436,6 +436,12 @@ local function develop(self: Hex, ground: Ground.Ground, seen: Seen): boolean
 		end
 	end
 	generators += panels
+	if generators > 0 and may(self, "wires", now) then
+		self.tried.wires = now + 10 * 60
+		if put("wires", ground:unwired()) then
+			return true
+		end
+	end
 	if generators > 0 then
 		local unloads = has(home, "titanium") >= 25 and has(home, "silicon") >= 30
 		local slot = self.slots[1]

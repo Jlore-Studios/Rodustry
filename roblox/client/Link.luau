@@ -38,9 +38,9 @@ export type Link = typeof(setmetatable(
 	Link
 ))
 
--- What a client says of itself as it enters: whether it is a phone, and its player's color ("rrggbb"). The server knows
--- the name and the language from Roblox.
-export type Enter = { mobile: boolean?, color: string? }
+-- What a client says of itself as it enters: whether it is a phone, its player's color ("rrggbb"), and which names of content it
+-- has (the API's packetReader). The server knows the name and the language from Roblox.
+export type Enter = { mobile: boolean?, color: string?, names: string? }
 
 -- onPacket hears each packet of the world. handlers holds a function for each event.
 function Link.new(onPacket: (packet: buffer) -> (), handlers: { [string]: (data: any) -> () }): Link
@@ -106,7 +106,7 @@ end
 function Link.enter(self: Link, as: Enter)
 	self.session += 1
 	self.reader = Frames.Reader.new()
-	self:send({ type = "enter", session = self.session, mobile = as.mobile, color = as.color })
+	self:send({ type = "enter", session = self.session, mobile = as.mobile, color = as.color, names = as.names })
 end
 
 function Link.leave(self: Link)

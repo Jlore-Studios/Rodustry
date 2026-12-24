@@ -643,7 +643,9 @@ function PayloadDriverBuild.read(self: PayloadDriverBuild, read: any, revision: 
 	PayloadBlockBuild.read(self, read, revision)
 	self.link = read:i()
 	self.turretRotation = read:f()
-	self.state = PayloadDriverState.all[read:b() + 1]
+	local state = read:b()
+	self.state = PayloadDriverState.all[state + 1]
+		or error(`ArrayIndexOutOfBoundsException: Index {state} out of bounds for length {#PayloadDriverState.all}`, 0)
 
 	if revision >= 1 then
 		self.reloadCounter = read:f()
