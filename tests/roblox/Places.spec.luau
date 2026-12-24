@@ -22,7 +22,7 @@ local text = fs.readFile("docs/API.md")
 text = string.sub(
 	text,
 	string.find(text, "\n## Places\n", 1, true) :: number,
-	string.find(text, "\n## To come\n", 1, true)
+	string.find(text, "\n## The API by itself\n", 1, true)
 )
 
 -- What stands under a heading, up to the next one of its level or a higher one.

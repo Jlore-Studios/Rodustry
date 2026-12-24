@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- docs/API.md, all before "Places": who builds a host on the API alone reads that. So what is there it names, what it names is
+-- docs/API.md, from "The API by itself" on: who builds a host on the API alone reads that. So what is there it names, what it names is
 -- there, and each of its scripts runs as it stands and does what the page says.
 
 local assert = require("../assert")
@@ -14,8 +14,8 @@ local luau = require("@lune/luau")
 local Core = require("../../src/core/arc/Core") :: any
 local Vars = require("../../src/core/Vars") :: any
 
-local page = fs.readFile("docs/API.md")
-page = string.sub(page, 1, string.find(page, "\n## Places\n", 1, true))
+local all = fs.readFile("docs/API.md")
+local page = string.sub(all, string.find(all, "\n## The API by itself\n", 1, true) :: number)
 
 -- What stands under a heading, up to the next one.
 local function under(heading: string): string
@@ -313,6 +313,31 @@ return keep({ Core, Vars }, {
 		end
 		assert.equal(fields, sorted(taken))
 	end),
+
+	["each link goes to a heading of the page, and none says where on it that is"] = function()
+		local slugs: { [string]: any } = {}
+		local code = false
+		for _, line in string.split(all, "\n") do
+			code = code ~= (string.match(line, "^%s*```") ~= nil)
+			local heading = if code then nil else string.match(line, "^#+ (.+)$")
+			if heading ~= nil then
+				-- As GitHub makes them.
+				local slug = string.gsub(string.gsub(string.lower(heading), "[^%w%- ]", ""), " ", "-")
+				assert.equal(slugs[slug], nil, slug)
+				slugs[slug] = true
+			end
+		end
+		local count = 0
+		for text, slug in string.gmatch(all, "%[([^%]\n]+)%]%(#([^)]+)%)") do
+			count += 1
+			assert.truthy(slugs[slug], `{text}: {slug}`)
+		end
+		assert.truthy(count >= 60, `{count}`)
+		-- Sections move.
+		for _, way in { "above", "below" } do
+			assert.equal(string.match(all, `[%w%-]", {way}`), nil)
+		end
+	end,
 
 	["the first script makes a world and closes it"] = closing(function()
 		local said = {}
