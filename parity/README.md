@@ -68,7 +68,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
   `type` (or `"default"`, upstream's own list, or `{"difficulty", "seed", "attack", "airOnly", "naval"}`, what
-  `Waves.generate` makes), `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
+  `Waves.generate` makes), `weather` a list of `WeatherEntry` fields with the `weather`'s name, `loadout` items by name,
+  `bannedBlocks` and `bannedUnits` lists of names, and `blockLimits` how many of each block a team may have.
 - `sector` (optional): the game is a campaign's. `planet` and `id`, or `preset`, name the sector, `difficulty` is the planet's, `rules`
   are fields of its `CampaignRules` and `info` of the sector's `SectorInfo`. Every sector's info, the planet's stats, what is unlocked and
   the universe start afresh, and the planet sets its rules over the scenario's.
@@ -95,10 +96,12 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
     after the rest. Upstream works out a formation on another thread. Here it is there at once, on both sides.
   - `player` is someone who joins `team`, without a connection, or, with `"player": 0`, the first who did. `unit` is the
     unit they take; without one they get their core's, as in the game. `plans` go to that unit, `boosting` is a key,
-    `leave` ends it. `hold` is what their game sends every fourth update from then on, by `NetServer.clientSnapshot`: `to`,
-    where they steer, `aim`, where they point, `mine`, a tile, and what they hold down, `shoot`, `boost` and, unless
-    false, `build`.
-- What else someone who plays does: `aim` says where the `player` (its place, from 0) points, `x` and `y`, and whether they
+    `leave` ends it. Their unit goes back to where its client said last that it is: `"snap": true` in a `unit` action
+    says that with the `x` and `y` that it sets. `hold` is what their game sends every fourth update from then on, by
+    `NetServer.clientSnapshot`: `to`, where they steer, `aim`, where they point, `mine`, a tile, and what they hold down,
+    `shoot`, `boost` and, unless false, `build`.
+- What else someone who plays does: `tap` is a tap on the building at `x`,`y`, or, with `on`, one on that other building
+  while this one is chosen, which links the two. `aim` says where the `player` (its place, from 0) points, `x` and `y`, and whether they
   `shoot`. `call` is what their game asks the server for: the `name` of a static method of `InputHandler`, and its `args`:
   `{"do": "call", "name": "rotateBlock", "args": [{"player": 0}, {"build": [5, 5]}, true]}`. One that throws in Java must
   throw here: the metric `refused` holds them to it.
@@ -106,6 +109,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   (`setprop`: `what`, one of its settable properties, a content, and its `value`).
 - A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
   `unit`, `command`, `status`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
+  `{"rates": {"copper": 12}}` (a float for each item: `importRateCache` of a sector's `info`, what comes in each second),
   `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
   config takes it (link it with a `pos` for each block). For a `call` also `{"tile": [5, 5]}`, `{"vec": [5.5, 5]}`,
   `{"stance": "holdfire"}`, `{"positions": [[5, 5]]}` (packed), `{"player": 0}`, `{"playerUnit": 0}` (whom they control),
@@ -142,6 +146,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `probe`: what the records add, by block name, unit type name, or `bullet`, `fire`, `puddle`. Each is a path of
   upstream's fields, private ones too, and of methods without parameters: `progress`, `warmup()`,
   `power.graph.getSatisfaction()`. `senses` is all that a processor's `sensor` can read of the building.
+  `saved` is what a building or a unit writes to a save: its floats, and in hexadecimal the bytes between them.
 - `seed` (optional, 1): `Mathf.rand`'s.
 - `tolerances` (optional): overrides of `tolerances.json`.
 
@@ -159,12 +164,14 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
 - A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
   from 0, and the entity pools empty.
 - What upstream keeps from one game to the next in statics is empty: what regen projectors had yet to mend, by position,
-  and the size of the map that a blast goes through, which its order depends on.
+  how far the furthest power node of any game reached, by which a new block looks for nodes to link to, and the size of the
+  map that a blast goes through, which its order depends on.
 - Units on exactly the same spot part in a random direction, from a `Rand` of each physics layer, which Java doesn't seed.
   Here its seed is the layer's number, as the port's is.
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
   hash, so in upstream the order of a building's `proximity` is arbitrary, and with it who gets its items first. Here
   they are in the order they were added, that of `Edges.getEdges`. The port must do the same: an `OrderedSet` there.
+- What an assembler holds, a map that iterates by identity hash too, is saved by the contents' types and ids.
 
 `sh tools/parity/steady.sh` runs the scenarios again in reverse order and with other identity hashes. The digests must not
 change. Run it after adding scenarios.
@@ -183,7 +190,7 @@ What nobody thought of, `tools/parity/fuzz.luau` finds: it makes scenarios up. E
 next to what they need, half of it or none, turned and set at random. As they work, some are switched off, hit, burnt,
 turned, set again, replaced, taken away or go over to another team, builders build among them, a player carries them off
 and takes things from them, and the game may be saved and loaded in the middle. It then compares every plain field of
-every building. The same theme and seed always make the same world.
+every building, and what each building and each unit writes to a save. The same theme and seed always make the same world.
 
 ```sh
 lune run tools/parity/fuzz all 1 2                                  # two worlds of each theme, into build/fuzz

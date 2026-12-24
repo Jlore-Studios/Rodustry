@@ -1,13 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/type/PayloadSeq.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the total field is totalField beside total(); the add, remove and contains overloads are one method each.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the total field is totalField beside total(); the add, remove and contains overloads are one method each; write goes by content, not by hash.
 
 -- A count of payload contents (blocks and unit types) a building holds, plus the total. The payload consumers
 -- read and take from it, and saves write it.
 --
 -- The translation:
--- - The private fields payloads (an ObjectIntMap, which iterates in Java's order, as write needs) and total keep
---   their names but for total, which is totalField beside the total() method (CLAUDE.md, rule 3). Counts are
+-- - The private fields payloads (an ObjectIntMap) and total keep their names but for total, which is totalField
+--   beside the total() method (CLAUDE.md, rule 3). Counts are
 --   plain numbers, as ItemModule keeps its; the map's own values wrap to int, as Java's do.
 -- - add(block) and add(block, amount) are one method; a nil block adds nothing, as Java's null guard does, and
 --   every remove routes through it, so the removes are nil-safe the same way. remove(block), remove(block,
@@ -16,6 +16,9 @@
 -- - write negates the size (the new format, as upstream's comment says) and read takes both formats: a count
 --   that isn't negative is the old block-only one. A content type's ordinal indexes ContentType.all from 0, so
 --   the Luau array takes it + 1. An unknown id reads back nil and add skips it, as Java's does.
+-- - write goes through the map in Java, by the identity hashes of the contents, which are arbitrary. Here it goes by
+--   their types and ids: a world's hash has what its buildings save (World.hash), and the same game must have the same
+--   one on every server, whatever ran there before.
 local ContentType = require("../ctype/ContentType")
 local ObjectIntMap = require("../arc/struct/ObjectIntMap")
 local PayloadStack = require("./PayloadStack")
@@ -109,10 +112,17 @@ function PayloadSeq.write(self: PayloadSeq, write: any)
 	--IMPORTANT NOTICE: size is negated here because I changed the format of this class at some point
 	--negated = new format
 	write:s(-self.payloads.size)
+	local entries = {}
 	for _, entry in self.payloads do
-		write:b(entry.key:getContentType().ordinal)
-		write:s(entry.key.id)
-		write:i(entry.value)
+		table.insert(entries, { kind = entry.key:getContentType().ordinal, id = entry.key.id, count = entry.value })
+	end
+	table.sort(entries, function(a, b): boolean
+		return if a.kind ~= b.kind then a.kind < b.kind else a.id < b.id
+	end)
+	for _, entry in entries do
+		write:b(entry.kind)
+		write:s(entry.id)
+		write:i(entry.count)
 	end
 end
 
