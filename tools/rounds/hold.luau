@@ -14,7 +14,7 @@
 -- waves                     ends after so many cleared
 -- config, rules             changes to the mode's numbers and to the round's rules: coreDamage:5,firstWave:600
 --
--- It prints what the turrets cost, how many enemies of each wave got through, and when the core fell.
+-- It prints what the turrets cost, what they were given to shoot, how many enemies of each wave got through, and when the core fell.
 local process = require("@lune/process")
 local Api = require("../../src/api") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -88,7 +88,7 @@ local function place(block: any): any?
 						or taken[tile:pos()]
 						or tile:solid()
 						or tile.build ~= nil
-						or mode.path:covers(x + dx, y + dy, mode.config.pathReach)
+						or mode:onPath(x + dx, y + dy)
 					then
 						fits = false
 						break
@@ -164,6 +164,8 @@ end
 
 local water = Vars.content:liquid("water")
 local reached: { [number]: number } = {}
+local shot: { [string]: number } = {}
+local power = 0
 local ticks = 0
 local over = false
 while not over do
@@ -181,6 +183,7 @@ while not over do
 						break
 					end
 					build:handleItem(build, turret.ammo)
+					shot[turret.ammo.name] = (shot[turret.ammo.name] or 0) + 1
 				end
 			end
 		end
@@ -190,6 +193,9 @@ while not over do
 	end
 	world:step(LENGTH, LENGTH)
 	ticks += LENGTH
+	if source ~= nil then
+		power += source.power.graph:getLastPowerNeeded() * LENGTH
+	end
 	for _, event in world:events() do
 		if event.type == "coreReached" then
 			local wave = state.wave - 1
@@ -205,6 +211,13 @@ while not over do
 		over = true
 		print(`holds after {mode.cleared} waves, the core at {math.round(mode:core().health)}`)
 	end
+end
+for item, amount in shot do
+	print(`given to shoot: {amount} {item}, {math.round(amount / ticks * 3600)} a minute`)
+end
+if power > 0 then
+	-- As the game shows it, a second. A solar panel gives 7, a combustion generator 60.
+	print(`power taken: {math.round(power / ticks * 60 / LENGTH)} a second on average`)
 end
 local through = {}
 for wave, count in reached do

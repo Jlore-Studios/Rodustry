@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/EffectsDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(Cons) is showCons.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(Cons) is showCons; the list's columns are counted by what the scene's margins leave.
 
 -- The effects that the effect instruction can make, each played in a cell of its own, to look at or to pick one.
 --
@@ -28,6 +28,7 @@ local Lines = require("../../arc/graphics/g2d/Lines")
 local LogicFx = require("../../logic/LogicFx")
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
+local Room = require("../Room")
 local Scl = require("../../arc/scene/ui/layout/Scl")
 local Seq = require("../../arc/struct/Seq")
 local Styles = require("../Styles")
@@ -270,7 +271,7 @@ end
 
 function EffectsDialog.setup(self: EffectsDialog)
 	local size = 280
-	local cols = Num.toInt(math.max(1, f32(Core.graphics:getWidth() / Scl.scl(size + 12))))
+	local cols = Num.toInt(math.max(1, f32(Room.width() / Scl.scl(size + 12))))
 
 	self.cont:clearChildren()
 	self.cont
