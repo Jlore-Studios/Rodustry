@@ -86,7 +86,7 @@ return keep({ Core, Vars }, {
 
 	["it stays right over more places than are kept"] = function()
 		crowd(1000, function()
-			for round = 1, 3 do
+			for _ = 1, 3 do
 				for i = 0, 5999 do
 					assert.equal(Throngs.spares(Fx.burning, i % 100 * 12, i // 100 * 12), false)
 				end
