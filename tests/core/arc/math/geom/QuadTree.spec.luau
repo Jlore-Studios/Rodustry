@@ -7,6 +7,7 @@
 local assert = require("../../../../assert")
 local quadtrees = require("../../../../quadtrees")
 local f32 = require("../../../../../src/core/java/Num").f32
+local HitboxComp = require("../../../../../src/core/entities/comp/HitboxComp")
 local QuadTree = require("../../../../../src/core/arc/math/geom/QuadTree")
 local Rand = require("../../../../../src/core/arc/math/Rand")
 local Rect = require("../../../../../src/core/arc/math/geom/Rect")
@@ -225,6 +226,82 @@ return {
 			found += #want
 		end
 		assert.none(wrong, "queries that differ")
+		assert.truthy(found > 1000)
+	end,
+
+	["units and bullets are where their hitbox says, though the tree works it out"] = function()
+		local rand = Rand.new(34)
+		local wrong, found = {}, 0
+		for round = 1, 40 do
+			local bounds = Rect.new(f32(rand:random(50) / 3), f32(rand:random(50) / 7), f32(1000 / 3), f32(2000 / 7))
+			-- a subclass's hitbox goes before an object's own
+			local new = if round % 3 == 0 then Shifted.new else QuadTree.new
+			local tree, plain = new(bounds), new(bounds)
+			local list, same = Seq.new(), Seq.new()
+			local midX, midY = f32(bounds.x + f32(bounds.width / 2)), f32(bounds.y + f32(bounds.height / 2))
+			for i = 1, 80 do
+				local size = f32(rand:random(1, 60) / 3)
+				local x, y = f32(rand:random(340)), f32(rand:random(300))
+				if i % 5 == 0 then
+					-- one that ends or begins on a midline
+					x, y = f32(midX + size / 2 * (i % 2 * 2 - 1)), f32(midY - size / 2)
+				end
+				local object: any = { id = i, x = x, y = y, w = size, h = size, hitSize = size }
+				-- the same, but nothing about it says so
+				local other: any = { id = i, x = x, y = y, w = size, h = size }
+				function other.hitbox(_self: any, out: Rect.Rect)
+					HitboxComp.hitbox(object, out)
+				end
+				if i % 7 == 0 then
+					-- as large, but with a hitbox of its own
+					object.hitbox = function(self: any, out: Rect.Rect)
+						out:set(self.x, self.y, 3, 4)
+					end
+					other.hitbox = object.hitbox
+				else
+					object.hitbox = HitboxComp.hitbox
+				end
+				list:add(object)
+				same:add(other)
+				if round % 2 == 0 then
+					tree:insert(object)
+					plain:insert(other)
+				end
+			end
+			if round % 2 == 1 then
+				tree:fill(list)
+				plain:fill(same)
+				plainFill(plain, same)
+			end
+			if shape(tree) ~= shape(plain) then
+				table.insert(wrong, `round {round}: the tree`)
+			end
+			for i = 1, 60 do
+				local x, y = f32(rand:random(340)), f32(rand:random(300))
+				local w, h = f32(rand:random(60)), f32(rand:random(60))
+				if i % 3 == 0 then
+					local near = list:get(rand:randomInt(79))
+					x = f32(f32(near.x - f32(near.hitSize / 2)) + near.hitSize)
+				end
+				local want, got, seq = {}, {}, Seq.new()
+				plainIntersect(plain, x, y, w, h, function(object: any)
+					table.insert(want, object.id)
+				end)
+				tree:intersect(x, y, w, h, function(object: any)
+					table.insert(got, object.id)
+				end)
+				tree:intersect(x, y, w, h, seq)
+				local equal = #want == #got and #want == seq.size
+				for k, id in want do
+					equal = equal and got[k] == id and seq:get(k - 1).id == id
+				end
+				if not equal then
+					table.insert(wrong, `round {round}, query {i}`)
+				end
+				found += #want
+			end
+		end
+		assert.none(wrong, "what differs")
 		assert.truthy(found > 1000)
 	end,
 

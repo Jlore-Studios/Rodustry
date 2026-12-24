@@ -12,6 +12,7 @@ local DamageComp = require("./DamageComp")
 local Draw = require("../../arc/graphics/g2d/Draw")
 local DrawComp = require("./DrawComp")
 local Drawf = require("../../graphics/Drawf")
+local EntityCollisions: any = require("../EntityCollisions")
 local EntityProcess = require("../EntityProcess")
 local Geometry = require("../../arc/math/geom/Geometry")
 local Groups = require("../../gen/Groups")
@@ -169,11 +170,16 @@ function BulletComp.getCollisions(entity: any, consumer: (any) -> ())
 		local other = data.items[i + 1]
 		if other.team ~= team then
 			-- tree() makes the tree on its first call
-			consumer(other.unitTree or other:tree())
+			local tree = other.unitTree or other:tree()
+			-- one with no units gives nobody
+			if tree.totalObjects > 0 then
+				consumer(tree)
+			end
 		end
 		i += 1
 	end
 end
+EntityCollisions.asksTeams = BulletComp.getCollisions
 
 --bullets always considered local
 function BulletComp.isLocal(_entity: any): boolean

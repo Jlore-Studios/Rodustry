@@ -198,6 +198,57 @@ return keep({ Idle, Vars }, {
 		end
 	),
 
+	-- An update asks updateConsumption nothing for one without consumers that stands as the last one left it.
+	["one without consumers is as updateConsumption would leave it"] = within(
+		{ { "router", 10, 10 }, { "mechanical-pump", 14, 10 } },
+		function()
+			local router, pump = at(10, 10), at(14, 10)
+			local fields = { "efficiency", "optionalEfficiency", "potentialEfficiency", "shouldConsumePower" }
+			local function stands(build: any, efficiency: number, potential: number, why: string)
+				build:update()
+				local got = {}
+				for i, field in fields do
+					got[i] = build[field]
+				end
+				assert.equal(got, { efficiency, efficiency, potential, true } :: { any }, why)
+			end
+			stands(router, 1, 1, "at first")
+			-- as one that a save or a snapshot left otherwise
+			for _, field in fields do
+				router[field] = if field == "shouldConsumePower" then false else 0.5
+				stands(router, 1, 1, field)
+			end
+			router.enabled = false
+			stands(router, 0, 0, "disabled")
+			router.enabled = true
+			stands(router, 1, 1, "enabled again")
+
+			-- a class that says itself whether it runs
+			stands(pump, 0, 1, "a pump on land")
+			pump.liquidDrop = Vars.content:liquid("water")
+			stands(pump, 1, 1, "an empty pump")
+			pump.liquids:add(pump.liquidDrop, pump.block.liquidCapacity)
+			stands(pump, 0, 1, "a full one")
+
+			-- and one that scales
+			local class, block = getmetatable(router) :: any, router.block
+			local own = rawget(class, "efficiencyScale")
+			local scale = 1
+			class.efficiencyScale = function(): number
+				return scale
+			end
+			block.consumePlan = nil
+			local ok, err = pcall(function()
+				stands(router, 1, 1, "whole")
+				scale = 0.5
+				stands(router, 0.5, 1, "half")
+			end)
+			class.efficiencyScale = own
+			block.consumePlan = nil
+			assert.truthy(ok, err)
+		end
+	),
+
 	["a consumer that a patch changes in place takes what it says"] = within(
 		{ { "cryofluid-mixer", 10, 10 }, { "power-source", 14, 10 } },
 		function()
