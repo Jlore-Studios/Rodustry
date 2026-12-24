@@ -62,6 +62,11 @@ function clients.scenery(player: players.Player, moved: (count: number) -> ()): 
 	rig.new = function(camera: any, _parent: any): any
 		return take(camera, folder)
 	end
+	local speakers = world.load("roblox/client/audio/Speakers")
+	local speak = speakers.new
+	speakers.new = function(): any
+		return speak(folder)
+	end
 	return folder
 end
 
@@ -153,7 +158,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			ready(player)
 		end
 		clients.scenery(player, function() end)
-		local heard = sounds.use(player.world, { [clients.CLICK] = 0.5 })
+		local heard = sounds.use(player.world, player.lengths or { [clients.CLICK] = 0.5 })
 		local links = Links.links
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
