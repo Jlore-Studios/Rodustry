@@ -1479,6 +1479,9 @@ local environment: any = {
 	Icon = Icon,
 	Vec2 = Vec2,
 	player = player,
+	-- For a script that moves the engine's own way: what a player's hand does, as tests/roblox/players has it.
+	events = players.event,
+	env = process.env,
 	print = print,
 	play = play,
 	pass = pass,
