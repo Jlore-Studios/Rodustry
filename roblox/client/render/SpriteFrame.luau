@@ -116,7 +116,7 @@ export type Options = {
 
 -- Whites.luau's side of this.
 export type Whites = {
-	get: (self: any, name: string, u: number, v: number, u2: number, v2: number) -> any?,
+	get: (self: any, name: string, u: number, v: number, u2: number, v2: number) -> (any?, { number }?),
 }
 
 -- Discs.luau's side of this.
@@ -205,6 +205,8 @@ type Shown = {
 	-- Of a grown one, the image and the part of it that is asked for: a quad shows no more.
 	image: string?,
 	at: { number }?,
+	-- Its darkest and lightest red, green and blue, once its white image is there and if they are near each other (Whites).
+	range: { number }?,
 	-- Another whose key is the same.
 	next: Shown?,
 }
@@ -425,6 +427,9 @@ local AROUND = 0.01
 local LEAST_SIDES, SOLID = 8, 0.99
 -- A mix color this faint, of 255, is only a tint: it isn't worth a sprite.
 local FAINT = 26
+-- Nor is one that no pixel of the sprite is further from, however strong: a mech's leg, that is drawn in two grays, turns toward
+-- the lighter of them with each step. By the color alone, so that it isn't there in one frame and gone in the next.
+local NEAR = 28
 -- A quad that isn't turned is a rectangle if its sides are longer than this, as Shapes.box has it.
 local UPRIGHT = 1e-4
 -- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
@@ -998,6 +1003,34 @@ local function tint(list: any, color: number, mix: number): (number, number)
 end
 
 -- What a sprite shows whose texture is a plain one, which is kept by its coordinates, or nil.
+-- Whether all of a sprite is near a mix color as it is, in its own color. range: its darkest and lightest.
+local function isNear(range: { number }, color: number, mix: number): boolean
+	for n = 0, 2 do
+		local own, to = bit32.extract(color, n * 8, 8) / 255, bit32.extract(mix, n * 8, 8)
+		if to - range[n + 1] * own > NEAR or range[n + 4] * own - to > NEAR then
+			return false
+		end
+	end
+	return true
+end
+
+-- The white image that a sprite needs to be turned toward a mix color, or nil: it isn't there yet, or the color is faint. And
+-- whether it needs none, since it is near that color as it is.
+local function whiteOf(whites: Whites, texture: any, shown: Shown, color: number, mix: number): (any?, boolean)
+	local range = shown.range
+	if range ~= nil and isNear(range, color, mix) then
+		return nil, true
+	elseif bit32.rshift(mix, 24) <= FAINT then
+		return nil, false
+	end
+	local white, found = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
+	if range == nil and found ~= nil then
+		shown.range = found
+		return white, isNear(found, color, mix)
+	end
+	return white, false
+end
+
 local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Quick?
 	if texture.name == "framebuffer" or repeated(texture, u, v, u2, v2) then
 		return nil
@@ -2467,10 +2500,13 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 				end
 				-- One that flashes, as below.
 				local mix = readu32(data, at + 8)
-				local white = nil
-				if mixed > FAINT and quick.image and whites ~= nil then
-					local of = quick.shown
-					white = whites:get(nameOf(texture), of.u, of.v, of.u2, of.v2)
+				local white, near = nil, false
+				if quick.image and whites ~= nil then
+					white, near = whiteOf(whites, texture, quick.shown, color, mix)
+				end
+				if near then
+					show(self, quick.pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
+					continue
 				end
 				if white == nil then
 					color = tint(list, packed, mix)
@@ -2594,10 +2630,12 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			then
 				continue
 			end
-			if whites ~= nil and pool.look.kind == "image" and bit32.rshift(list:mixColor(i), 24) > FAINT then
-				local white = whites:get(nameOf(texture), shown.u, shown.v, shown.u2, shown.v2)
-				if white ~= nil then
-					local mix = list:mixColor(i)
+			if whites ~= nil and pool.look.kind == "image" and bit32.rshift(list:mixColor(i), 24) > 0 then
+				local mix = list:mixColor(i)
+				local white, near = whiteOf(whites, texture, shown, list:color(i), mix)
+				if near then
+					color = tint(list, list:color(i), 0)
+				elseif white ~= nil then
 					local mixed, own = bit32.rshift(mix, 24), tint(list, list:color(i), 0)
 					if mixed < MIXED then
 						self:image(shown, texture, x, y, width, height, rotation, flipX, flipY, own, alpha)
