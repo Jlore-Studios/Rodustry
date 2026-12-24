@@ -32,25 +32,29 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
 ## Next
 
 1. **60 frames a second for a player**, the owner's goal. In Roblox Studio on a good laptop, viewport 911x416, on 2026-12-24. The first
-   column of numbers is v0.1.2, the second main as it is now, the third the same with #517 (`pace`), which isn't merged yet:
+   column of numbers is v0.1.2, the second the ninth batch (#530), the third the tenth, with paced frames (#517) and kept units (#510):
 
-   | frames a second | v0.1.2 | now | with #517 |
+   | frames a second | v0.1.2 | #530 | now |
    |---|---|---|---|
    | a small quiet world | 60 | 60 | 60 |
-   | a fight of 121 units and 36 turrets, 55 units in view | 27.8 | 32 | 35 to 41 |
-   | Serpulo 27 at the core | 25.6 | 57 to 58 | 57 to 59 |
-   | Serpulo 27 at its most crowded spot, tile 520, 54 | 10 | 40 to 43 | 53 to 57 |
+   | the fight's world at its core, the fight out of view | | | 60 |
+   | a fight of 121 units and 36 turrets, 55 units in view | 27.8 | 32 | 41 to 48 |
+   | Serpulo 27 at the core | 25.6 | 57 to 58 | 60 |
+   | Serpulo 27 at its most crowded spot, tile 520, 54 | 10 | 40 to 43 | 58 to 59 |
 
-   The laptop's speed drifts by the hour, up to twice as slow. So only what was measured in turns within one run can be compared: the
-   last two columns were. What made the difference: sprites as Decals (#495), what nobody sees stands still on a client (#503), units cost
-   half (#500, #516), the interface in panes, each drawn when it is due (#501).
-   Of a paced frame of the fight, 23 ms, the script has 9.5 to 11 and Roblox's own render thread 12.9 after it, 4.6 of that because some
-   1,700 parts moved. So fewer moving parts are worth as much as less script: that is `retained` (#510). Six lanes work on all of it:
-   `pace`, `retained`, `objects`, `hud`, `horizon` and `clientunits`.
+   The laptop's speed drifts by the hour, up to twice as slow. So only what was measured in turns within one run can be compared: in the
+   same runs, whole frames in place of paced ones had 33 in the fight, 54 to 60 at Serpulo 27's core and 47 at its crowded spot. What made
+   the difference: sprites as Decals (#495), what nobody sees stands still on a client (#503), units cost half (#500, #516), the interface
+   in panes, each drawn when it is due (#501), and a game's frame in slices beside the screen's (#517).
+   What is left is the fight. Of its paced frame, 22 ms, the script has 8.5 and Roblox's own render thread 13, of which 7.7 are there
+   without any world. The interface costs nothing. With nothing gliding between the pictures it would be 54 frames: moving some 1,300 parts
+   in each frame takes 1.3 ms of script and up to 3 of the render thread. So `pace` looks at what has to glide when, and `retained` at
+   which parts still move by themselves. `objects` has found that neither the kinds of changes nor the number of images matter (#502).
 2. **Friends around the game**, what a place on Roblox wants. A place can let players in who only watch, has an Invite button, friends
    first in the list of players with their pictures, says a line to a player (`server:tell`), and has a screen for the seconds between
-   Roblox's loading screen and the game's (`docs/API.md`). Two players who really watch each other are still to be tried in Studio. Next
-   are `social`'s events of what players build (#523) and that nobody plays under an advertisement (#526).
+   Roblox's loading screen and the game's (`docs/API.md`). Two players who really watch each other are still to be tried in Studio. New
+   are values under a player's name (#529), the game's texts with Roblox's larger Text Size (#534), Reset Character and Reduce Motion (#535), and voice as a
+   place's option (#536), which nobody has heard yet.
    For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
 3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
 4. What a game built on this port finds wrong in it is fixed here, with a test.

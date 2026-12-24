@@ -99,6 +99,14 @@ Events have a `type` and the `tick` they came in:
 - `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked.
 - `watches`: `player`, who only watches, now follows `watches`, or nobody if that is `nil`. `before` is whom they followed ("Watching").
   `joined` and `left` have `watcher = true` for them.
+- `blocksBuilt`: what a `player` of `team` has finished, `blocks`, how many by a block's name: `{ conveyor = 40, duo = 2 }`. It comes a second
+  after the first of them at most, and once a second for one player, however much they build. A core that was made larger is in it, and a
+  derelict block that was repaired. What units build by themselves isn't. Whoever takes a block down and builds it again is told of twice,
+  so for a goal that counts blocks, count kinds or what stands.
+- `unitBuilt`: a factory, a reconstructor or an assembler made a unit in a team that somebody plays in. `unit` is its id, `unitType` its type's
+  name, `block` what made it and `team` whose it is. `player` is who built that block or set what it makes, whoever did so last, and
+  nil if nobody did since the world began or they are gone. It also comes when a player gets a unit of another type from their core,
+  `block`, for the first time, as after `core-foundation`: it is `player`'s. The one they come into the world with isn't told.
 - `chat`: what `player` wrote, as they wrote it. `text` isn't filtered: filter it before anyone sees it.
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
@@ -252,9 +260,11 @@ and is invaded. Loading takes seconds on a large map. `tick` goes on from sector
 
 `world:campaign()` is `nil` in any other world. Here it is:
 
-- `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `attacked`, `wave`,
+- `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `everCaptured`, `attacked`, `wave`,
   `winWave?`, `items`, what its core has, `destination?`, where its launch pads send to (`planet`, `id`, `name`), and
   `exports`, what they send each second.
+  `captured` is how it stands now: an invasion ends it until it is beaten. `everCaptured` stays true then, and in a saved campaign, until the sector
+  is given up.
 - `lost`: the core fell. The world stays as it is, with everyone in it, until the owner goes elsewhere or lands there again.
 - `sectors`: the same of each sector that was played.
 - `researched`: the content that is unlocked and has a place in the tech tree. `paid`: the amounts by item of what isn't yet.
@@ -694,6 +704,7 @@ the folder `rodustry` of yours (a git submodule, say):
   Services" is on. The server's log says that files weren't loaded. Studio has the same data stores as your published game then,
   so do that in a place for tests.
 - The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
+  Reset Character in Roblox's menu gives players a new unit from their core, so leave `ResetButtonCallback` to the game too.
 
 ### A whole script
 
@@ -811,6 +822,8 @@ to leave.
 | `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ("Name styles", below). |
+| `robloxList` | `true` for Roblox's own list of players, with its tabs Friends and Global, in place of the game's ("The list of players", below). |
+| `voice` | Who hears a player who talks: `"everyone"` in the place, or `"team"` for those who play for the same one. Nobody, if nil ("Voice", below). |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ("Invites", below). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
@@ -841,6 +854,8 @@ error is a warning in the server's log:
   and may try again. If `isAdmin` fails, they are no admin.
 - `mayEnter` returns `true` or `false`, on each way through it. For anything else, nothing too, the player is kept out, and the log
   says that it was no answer. So it does of a reason that can't be shown.
+- Nobody enters under an advertisement. While a player's `Presence` is `Loading`, they are neither asked about nor in the world: no wave
+  begins for them, and no round waits for them. They enter when it is `Connected`, and their loading screen stays until then.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
   does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
   they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
@@ -856,6 +871,7 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` or a user id. They keep it from world to world until they leave the place, and may have it before they enter. |
+| `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ("The list of players", below). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ("Who watches", below). Returns `true`, or `false` and why. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
@@ -876,7 +892,7 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 | `straight` | `true`: a player whose game has loaded goes into the world at once and doesn't see the main menu. |
 | `onLeave(player)` | Hears a player who is done here, so that you send them elsewhere (`TeleportAsync`, say). They are out of the world by then, and see "Leaving..." instead of the main menu. |
 | `menu` | The entries of the main menu, a list of names: `"campaign"`, `"join"`, `"custom"`, `"load"`, `"schematics"`, `"database"`, `"about"`, `"editor"`, `"mods"`, `"settings"`, `"quit"`. The game's order counts, not the list's. All, if nil. |
-| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"quit"`. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ("Invites", below). All, if nil. |
+| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"players"`, `"quit"`. `"players"` is only there with `robloxList`, at a computer. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ("Invites", below). All, if nil. |
 
 - `onLeave` hears who chose Quit, in the world or in the main menu, and who was let out (`letOut`, a kick, `mayEnter`, `stop`) once they
   have read why. It hears nobody who only leaves the place: that is Roblox's `PlayerRemoving`. Nor does it hear who leaves a game
@@ -1037,6 +1053,36 @@ that asks somebody to be a friend. It opens only when the player presses it.
 
 The server puts the name by which its world has a player in the attribute `RodustryName` of the `Player` while they are in the world. It is their
 display name, or `@` and their user name while another there is shown by the same one.
+
+`server:setStats` puts values of yours under a player's name there:
+
+```lua
+server:setStats(player, { { name = "Wins", value = 12 }, { name = "Rank", value = "Gold" } })
+```
+
+- It takes four at most, in the order in which they are shown. A name has 1 to 16 letters, and a value is a number or as short a text: what
+  can't be in a title can't be in these. Anything else is an error. nil or `{}` takes them away.
+- Each call gives all of them. They stay until the player leaves the place, in the world or not, and calling it never yields.
+- They are values in the folder `leaderstats` of the `Player`, as Roblox has them, so Roblox's own list and your other scripts read them there. A place
+  that makes `leaderstats` itself needs no `setStats`: the game's list shows the first four that are in it, by `IsPrimary` and `Priority`.
+- The list of players is no place for texts that players write, unless you filter them first.
+
+With **`robloxList = true`** players have Roblox's own list in place of the game's, for its tabs Friends and Global, which show an ordered data
+store that you register in Creator Hub.
+
+- At a computer Roblox draws it at the top right, over the minimap. So it isn't there from the start: Tab opens it, and closes it again. The
+  game's own list is in the menu, as Player List, since only that one has the votes to kick somebody, an admin's tools, and Invite Friends.
+- On a phone it is in Roblox's menu at the top left, and the game's button for players still opens the game's list.
+
+#### Voice
+
+Roblox lets players be heard from their characters, and the game has none: without this option nobody hears anybody. With `voice` those who
+may talk do so equally loud wherever they are, `"everyone"` in the place or a `"team"` among itself.
+
+- In Studio, enable the experience's Voice Chat (Experience Settings, Communication), and in `VoiceChatService` set `UseAudioApi` to Enabled and
+  `EnableDefaultVoice` to false. The server warns if these two aren't so. A place for more than 100 players has no voice.
+- Who may talk at all, and with whom, is Roblox's to say, by age and settings. Players mute themselves and others with Roblox's own buttons.
+- Who joins or changes teams is heard by the right ones within a second. With `"team"` those who aren't in the world hear nobody, and nobody hears them.
 
 #### How many schematics a player keeps
 
@@ -1242,7 +1288,7 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"watch"`, `"say"`, `"tell"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"watch"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
@@ -1347,7 +1393,7 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the twelve functions above.
+  menus' entries. Of what `start` returns, the thirteen functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1358,7 +1404,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
 server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
-`RodustryNameStyle`, `RodustryTitle` and `RodustryName`.
+`RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`. `leaderstats` under it is there if you call `setStats`.
 
 ## To come
 

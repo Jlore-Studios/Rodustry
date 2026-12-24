@@ -196,7 +196,8 @@ local function drag(now: On)
 	local dx, dy = x - now.atX, y - now.atY
 	now.atX, now.atY = x, y
 	if input:justTouched() and not now.pressed then
-		now.pressed = not Core.scene:hasMouse() and not Core.scene:hasDialog()
+		-- Where it is, and not what the scene had under the pointer in its last frame: a finger was nowhere then.
+		now.pressed = not Core.scene:hasMouse(x, y) and not Core.scene:hasDialog()
 		now.moved = 0
 		-- How far it came to get here is no drag.
 	elseif not now.pressed then

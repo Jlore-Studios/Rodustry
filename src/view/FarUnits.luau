@@ -19,6 +19,7 @@ local Groups = require("../core/gen/Groups") :: any
 local Mathf = require("../core/arc/math/Mathf")
 local Rect = require("../core/arc/math/geom/Rect") :: any
 local Sounds = require("../core/gen/Sounds") :: any
+local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
 local UnitSteps = require("./UnitSteps")
 local Vars = require("../core/Vars") :: any
@@ -173,6 +174,8 @@ function FarUnits.update(waits: boolean?)
 	local sound = if Vars.control ~= nil then Vars.control.sound else nil
 	UnitSteps.begin()
 	units:update(function(unit: any): boolean
+		-- No unit is half updated here.
+		Threads.slice()
 		Time.delta = delta
 		-- Each at its own time, so that every frame has as many.
 		local due = (before + unit.id) // SPAN ~= (clock + unit.id) // SPAN

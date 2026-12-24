@@ -10,6 +10,7 @@
 local Administration = require("../core/net/Administration")
 local Appearance = require("../net/Appearance")
 local Appearances = require("./Appearances")
+local Built = require("./Built")
 local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream")
 local ContentType = require("../core/ctype/ContentType")
 local Campaign = require("./Campaign")
@@ -108,6 +109,10 @@ export type Event =
 	| { type: "watches", tick: number, player: string, watches: string?, before: string? }
 	| { type: "chat", tick: number, player: string, text: string }
 	| { type: "roundOver", tick: number, wave: number, winner: string, placements: { { string } } }
+	-- what a player finished in a second, how many of each block
+	| { type: "blocksBuilt", tick: number, player: string, team: string, blocks: { [string]: number } }
+	-- a factory made a unit, or a better core gave its player one. player: whose factory it is, if they still play
+	| { type: "unitBuilt", tick: number, unit: number, unitType: string, block: string, team: string, player: string? }
 	| Rounds.Event
 	| Campaign.Event
 
@@ -188,6 +193,7 @@ export type World = typeof(setmetatable({} :: {}, World))
 type Game = {
 	host: Host.Host,
 	pending: { Event },
+	built: Built.Built,
 	-- the teams that had a core when the world started or since, in the order they were seen
 	seen: { any },
 	-- Upstream counts updates, and the API's ticks are sixtieths of a second. How many there had been after the update
@@ -522,6 +528,11 @@ local function placements(world: Game, winner: any): { { string } }
 end
 
 local function listen(world: Game)
+	world.built = Built.listen(function(): number
+		return now(world)
+	end, function(event: any)
+		push(world, event)
+	end)
 	Events.on(EventType.PlayerConnectionConfirmed, function(e: any)
 		world.appearances:greet(e.player.con)
 		world.watchers:greet(e.player.con)
@@ -537,6 +548,7 @@ local function listen(world: Game)
 	end)
 	Events.on(EventType.PlayerLeave, function(e: any)
 		local con = e.player.con
+		world.built:flush()
 		push(world, { type = "left", tick = now(world), player = con.uuid, reason = con.refusal })
 	end)
 	Events.on(EventType.PlayerChatEvent, function(e: any)
@@ -886,6 +898,8 @@ local function make(begin: (world: Game) -> ()): World
 		host = host,
 		appearances = Appearances.new(host.connections),
 		pending = {},
+		-- listen has it, before anything can be built.
+		built = nil :: any,
 		seen = {},
 		out = {},
 		over = false,
@@ -969,6 +983,7 @@ function World.step(self: World, ticks: number?, length: number?)
 		running.length = math.min(left, most)
 		left -= running.length
 		running.host:frame(running.length)
+		running.built:update()
 		if running.campaign ~= nil then
 			Campaign.update(running.campaign, running.host.connections:owners())
 			Campaign.tell(running.campaign, running.host.connections:getConnections())

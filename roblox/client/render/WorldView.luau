@@ -287,9 +287,9 @@ function WorldView.show(self: WorldView, list: any, width: number, margin: numbe
 	return seen
 end
 
--- For a frame without a list: what entities drew in the last one goes where they went since.
-function WorldView.glide(self: WorldView)
-	self.sprites:glide()
+-- For a frame without a list: what entities drew in the last one goes where they went since, or to where xs and ys have them.
+function WorldView.glide(self: WorldView, xs: { number }?, ys: { number }?)
+	self.sprites:glide(xs, ys)
 end
 
 -- Shows nothing until the next frame: a menu is up. What a list of it draws into buffers is drawn all the same: the

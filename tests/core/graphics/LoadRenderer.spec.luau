@@ -14,6 +14,7 @@ local frames = require("../../frames")
 local fs = require("@lune/fs")
 local gamefonts = require("../../gamefonts")
 local Gl = require("../../../src/core/arc/graphics/Gl")
+local GlyphLayout: any = require("../../../src/core/arc/graphics/g2d/GlyphLayout")
 local json = require("../../../tools/json")
 local keep = require("../../keep")
 local LoadRenderer = require("../../../src/core/graphics/LoadRenderer")
@@ -22,6 +23,7 @@ local MockGraphics = require("../../../src/core/arc/mock/MockGraphics")
 local Music = require("../../../src/core/arc/audio/Music")
 local OS: any = require("../../../src/core/arc/util/OS")
 local Pixmap = require("../../../src/core/arc/graphics/Pixmap")
+local Pools: any = require("../../../src/core/arc/util/pooling/Pools")
 local Scl = require("../../../src/core/arc/scene/ui/layout/Scl")
 local Shaders = require("../../../src/core/graphics/Shaders")
 local Sound = require("../../../src/core/arc/audio/Sound")
@@ -235,6 +237,30 @@ return keep({ Core, Vars, OS, Version }, {
 			loader:dispose()
 			assert.truthy(loader.mesh.disposed)
 		end
+	end),
+
+	["what it took to write all assets' names goes with it"] = kept(function()
+		local case = nil
+		for _, one in vectors.cases do
+			if case == nil or #one.text > #case.text then
+				case = one
+			end
+		end
+		local list = setup(case)
+		local loader = LoadRenderer.new()
+		list:begin()
+		loader:draw()
+		list:finish()
+		local font = Core.assets:get("tech")
+		local cache = font:getCache()
+		local color, runs = cache:getColor():toString(), Pools.get(GlyphLayout.GlyphRun, GlyphLayout.GlyphRun.new)
+		assert.truthy(#cache.pageVertices[1] > 24 and runs:getFree() > 0, "there is some")
+		loader:dispose()
+		assert.equal({ #cache.pageVertices, runs:getFree() }, { 0, 0 })
+		-- And the font writes on, in the color it had.
+		assert.equal(cache:getColor():toString(), color)
+		font:draw("ab", 10, 10)
+		assert.truthy(cache.idx[1] > 0 and #cache.pageVertices[1] == cache.idx[1])
 	end),
 
 	["the glow is BloomFilter's, and its size the screen's"] = kept(function()

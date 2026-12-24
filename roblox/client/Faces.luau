@@ -9,6 +9,8 @@
 -- Upstream's sizes are in ems. A Roblox TextSize is a line's height, so a face says how many ems its line is.
 local TextService = game:GetService("TextService")
 
+local TextSize = require("./TextSize")
+
 local Faces = {}
 
 -- The size letters are measured at, the largest TextSize there is, and how many of one are measured together.
@@ -77,7 +79,7 @@ function Faces.text(font: Enum.Font, icons: { [number]: string }?): any
 	local shape = LETTERS
 	local ems: { [number]: number } = {}
 	-- Bars around the letters, so that a space counts like any other.
-	local bars = widthOf("||", font)
+	local bars, measured = widthOf("||", font), TextSize.shown(MEASURED)
 	return {
 		font = font,
 		line = shape.line,
@@ -94,8 +96,10 @@ function Faces.text(font: Enum.Font, icons: { [number]: string }?): any
 			local em = ems[code]
 			if em == nil then
 				local letter = if code == 0 then LACKING else utf8.char(code)
-				local width = widthOf(`|{string.rep(letter, REPEATED)}|`, font) - bars
-				em = width / REPEATED / MEASURED * shape.line
+				-- The player may have chosen another size of texts since the bars.
+				local now = TextSize.shown(MEASURED)
+				local width = widthOf(`|{string.rep(letter, REPEATED)}|`, font) - bars * (now / measured)
+				em = width / REPEATED / now * shape.line
 				ems[code] = em
 			end
 			return em * size

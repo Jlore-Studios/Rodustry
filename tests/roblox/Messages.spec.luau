@@ -8,6 +8,7 @@ local Base64Coder = require("../../src/core/arc/util/serialization/Base64Coder")
 local campaigns = require("./campaigns")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
+local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
 local messaging = require("./messaging")
@@ -96,6 +97,10 @@ return keep({ Core, Vars, FileSystem.current }, {
 			assert.equal(self.ask("tell", ana.player.UserId, "Go on."), true)
 			assert.equal(ana.events[2], { "told", "Go on." })
 			assert.equal(self.ask("tell", 999, "Who?"), false)
+			host.makesValues(it.place.server)
+			assert.equal(self.ask("setStats", ana.player.UserId, { { name = "Wins", value = 3 } }), true)
+			assert.equal(ana.player:FindFirstChild("leaderstats"):FindFirstChild("Wins").Value, 3)
+			assert.equal(self.ask("setStats", 999, {}), false)
 			assert.equal(self.ask("letOut", bo.player.UserId, "Your turn is over."), true)
 			assert.equal(self.ask("letOut", 999, "Who?"), false)
 			assert.equal(names(self), { "ana" })
