@@ -63,6 +63,22 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    Two trials by turns in the same crowd say what is left (#591, #592): a unit's body as one sprite 31.3 frames for 26.8, insects without legs
    33.6, both 37.0. Moving a part costs the render thread nothing, while a hundred sprites a frame that change their part of an image or their
    color cost about 1 ms. On a late client the world is drawn less often (#594): 26.7 frames for 20.6.
+   **With the nineteenth batch**, where eight or more of a type are in the picture, an insect's legs and a unit's body are one sprite each
+   (#599, #602): in turns within one run on a warm laptop 33.5 frames for 22.1, 350 draw calls for 1,029, and 42.1 with the steps for a late
+   client. #600, which has a sprite change its part of an image less often, gained nothing in Studio and stayed out.
+   In the usual fight of 121 units they are 53.1 frames for 50.7 (script 6.1 ms, render thread 11.6). Sector 27 holds 60 at its core and at its
+   most crowded spot, 95 in 100 of its frames within 20.5 ms. What is left for 60 is that fight: some 2 ms.
+   **Its server under attack** (a hundred units that shoot at its most crowded place, server and client on one laptop) has 53 to 58 ticks a
+   second with the twentieth batch (#565, #597), 44 to 48 before (one run after, two before). The longest update of 20 s takes 99 to 114 ms for 130 to 156.
+   **A flight over sector 27** at 24 tiles a second (#611): our script takes 7.3 ms at most in 95 of 100 frames where it was 9.0, and 9.5 in 99 for
+   11.8. The frames themselves stay at 57 a second, 29 ms in the slowest hundredth: the script isn't what makes those long.
+   **What the longest frames of a flight are** (#615's trial in Studio, one run, nine switches in turns): not the floor, which costs as much
+   painted as left out. It is what stands on it: 53.5 frames a second and 31.7 ms in 99 of 100 as it is, 58.5 and 23.8 without the sprites. In the
+   longest frames 500 to 2,300 parts move at once, and the two longest (58 and 51 ms) made over 300 new ones.
+   **A long fight in sector 27** (#612, 600 units in six waves, five minutes, the camera going round): the client's memory comes back to
+   373 to 386 MB each time that Roblox collects, also after the fight. One run with the fix, none without it.
+   **Fixed on the way:** eight snapshots failed to be read in #615's run (`IdleSync`, a building whose boost had ended on the server but not yet on
+   the client). `IdleSync.spec` has it. It wasn't seen again in the five minutes above, which may not have met the same case.
    **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
    #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
    30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.

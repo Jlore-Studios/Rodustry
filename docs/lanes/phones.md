@@ -13,6 +13,8 @@ The lane owns `roblox/client/Slow`, `roblox/client/Detail`, `src/view/Reach` and
 - So there is one kind of step, `roblox/client/Slow`: the world is drawn in every third of the game's frames, then in every fourth, where it
   is every other one as ever. All that glides goes on in every frame. It is taken and given back by itself. The crowd at 3 times slower went from
   8.7 to 12.0 frames a second and from 0.34 to 0.58 of the real time, the fight at 6 times slower from 13.3 to 17.5 and from 0.63 to 0.79.
+- **Studio agrees**: a laptop in a crowd of 400 units has 26.7 frames a second with the steps and 20.6 without. A step is taken only if the picture's own
+  cost says that it saves something, and the second only by a client that is far too late with the first.
 - All else that was tried gains less than 3 in 100 of its scene, or nothing that could be measured, and was left out. The table is below.
 
 ## A slow phone in Lune
@@ -68,6 +70,36 @@ doing nothing.
   crowd on that laptop, where it takes none: this model is too hard on that scene.
 - Before the train had `Pace.LIMIT` at 65 ms the same steps gained more: the fight at 3 went from 22.2 to 33.8, the first level at 6 from 19.7 to 30.3,
   the core at 6 from 15.5 to 26.5.
+- **These are with #594 as it was.** Since then the second step is for the latest only, and a step has to save something (below). Runs of that, on `train/1224-t` and
+  not in turns with ones without: the fight at 6 had 20.3 and 18.2 frames a second, for 15.7 and 15.3 without on `train/1224-s`. The first level at 6 had 27.7 and 27.3, at
+  step 1: some 4 fewer than with both steps, and its picture is drawn in every third frame and not every fourth. The crowd at 3 had 10.0 and 9.7, for 10.3 and
+  9.3 without: there it is the clock that gains, 0.49 and 0.44 for 0.44 and 0.40.
+
+## In Studio
+
+The coordinator's, 2026-12-24, with #594 as it was then: 400 units, 911 by 416, a warm laptop, 24 turns within one run.
+
+| | frames a second | script, ms | render thread, ms | 95 in 100 within, ms |
+|---|---|---|---|---|
+| with the steps | 26.7 | 16.2 | 19.3 | 54.7 |
+| `STEPS = { 0, 0 }` | 20.6 | 25.7 | 20.7 | 69.7 |
+
+It went to step 2 in its first forty frames and stayed: two changes in 2,900 frames. A fight of 121 units has about 50 frames and takes no step.
+
+**Does it help when half of a frame is the render thread? Yes, by the script.** The render thread had 1.4 ms less, the script 9.5. So what a step gains goes
+by what the script's part of the picture is, whatever Roblox has beside it. That is what the rule asks for (below).
+
+**Would the first step do there?** It has most of it. `tools/crowds/wave.txt` with `WINDOW=911x416 VSYNC=0 SLOW=1.4 ROBLOX=18` comes near to those numbers. Held
+at a step, three runs each, the middle one:
+
+| the world is drawn | frames a second | script, ms | 99 in 100 within, ms |
+|---|---|---|---|
+| as ever | 24.0 (23.2, 24.0, 27.7) | 23.6 | 56 |
+| every 9 ticks | 28.3 (28.2, 28.3, 28.7) | 17.4 | 54 |
+| every 13 | 29.2 (28.8, 29.2, 29.5) | 16.4 | 47 |
+
+So the second is now taken below 20 frames a second only, and given back above 25. In that scene the client settles at step 1, with 28.2, 29.5, 30.2 and 28.7 frames.
+Studio hasn't tried that yet.
 
 ## The steps (`roblox/client/Slow`)
 
@@ -79,10 +111,25 @@ Gained: held at that step, against step 0, three runs each before `Pace.LIMIT` c
 | 1 | every 9 ticks: in every third | effects, turning turrets and walking legs change 5 to 6 times a second. What appears, as a bullet or a unit, is seen up to 70 ms later | the fight at 3: 19.5 to 25.8 frames a second. The first level at 6: 25.3 to 28.0 |
 | 2 | every 13 ticks: in every fourth | the same 4 times a second, up to 130 ms later | the fight at 3: 19.5 to 28.5. The first level at 6: 25.3 to 30.3 |
 
-- **When**: every second it looks at the frames of Roblox's in that time. Fewer than 28 a second, of which the game has at least 35 in 100 of the
-  time (`Pace.typical / Pace.apart`): one step more. The game's part is asked for because drawing less helps nobody whose time goes elsewhere.
-- **Back**: more than 45 a second, or a game that has under 25 in 100, for 3 s: one step less. The gap between 28 and 45 is wider than what the
-  steps gain, so a step doesn't undo its own reason. The second condition is for a screen that shows no more than 30 frames.
+- **When**: every second it looks at Roblox's frames in that time. Fewer than 28 a second is late, and with the first step fewer than 20. The game has to have at
+  least 35 in 100 of the time (`Pace.typical / Pace.apart`), and all steps together have to save at least 4.
+- **What a step saves** is known without trying it: a frame of the game's that draws the world costs so much more than one that doesn't. Every second one draws
+  it, and with both steps every fourth. So they save a quarter of that difference, for each frame of the game's (`Slow.saves`). By the time from one to the next:
+
+  | scene, how slow | a frame that draws, ms | one that doesn't | saved, in 100 of the time |
+  |---|---|---|---|
+  | the fight, 3 and 6 | 36, 70 | 22, 47 | 8, 9 |
+  | the first level, 6 | 56 | 26 | 15 |
+  | sector 27, at the core, 6 | 46 | 27 | 10 |
+  | **400 units, and a player who looks away from them**, 3 | 105 | 100 | **1.5** |
+
+  The last one is late and has the game to blame, but not for the picture. #594 as it was would have taken both steps there, for nothing. Frames a second before and
+  after a step don't show it: they differ by 15 in 100 from one run to the next, and the fight goes on meanwhile.
+- One frame often costs twice as much as the next. So the costs are means of 32 frames, and say nothing before there were 16 of each kind. With means of 8, chance alone
+  gave that last client a step 26 times in ten minutes, by a simulation with its costs. With 32 it is about once
+  in forty minutes, and in two runs of 22 seconds it took none.
+- **Back**: more than 45 a second (more than 25 for the second step), a game that has under 25 in 100 of the time, or a picture that saves under 1.5, for 3 s: one step less.
+  A screen that shows no more than 30 frames is what the second of these is for.
 - **No flicker**: if a client is late again within 20 s after a step was taken back, the next try comes after twice the time, up to a minute.
   `Slow.spec` has the worst case, a client with 25 frames without a step and 50 with one, for ten minutes.
 - **Never**: while the player has a block, plans or an area in hand (`handles`), the world is drawn as often as ever. A press is drawn at once,
@@ -124,5 +171,6 @@ In turns within one run, each against the same scene without it, script of a who
   units and as many turrets) is most of it there. Lanes targets, clientunits and bullets2 have that.
 - Studio with a real phone, or its emulator with a slow processor, would say what Roblox itself takes there. The steps ask only for what the client
   measures by itself, so they need no change for it.
-- In Studio: a device in the emulator, and `require` of the client's `Slow` can't be reached from the command bar. So play the same fight twice, once with
-  `Slow.STEPS = { 0, 0 }` in `roblox/client/Slow.luau`, and compare the frames a second and how it looks.
+- In a scene near 15 of the game's frames a second a step gives frames, and the game's clock may lose a little for it: from 0.92 to 0.82 in the middle of three runs
+  with 400 units (`tools/crowds/client.txt`), but 0.91 both times in `wave.txt`. The frame that draws is as long as before, and `Pace` goes by the average of five. Not settled.
+- In Studio, if someone looks again: the crowd of 400 units should settle at step 1, with nearly the frames that it had at step 2.

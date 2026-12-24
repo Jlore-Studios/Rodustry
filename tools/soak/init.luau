@@ -22,6 +22,8 @@
 -- zoo       1: units of any kind come, with any status, for the players and against them
 -- plots     how many buildings of any kind the server puts down near each player's core every ten seconds; 0 for none
 -- watch     1: every update that a resting building is spared is held to what is made up for it, all the time (tools/bases)
+-- fresh     from how many teams on a server looks for targets by its lists and squares, while whatever it keeps or finds on a short way is
+--           asked anew, on each side (fresh.luau); 0 for not
 -- loss      of a hundred unreliable events, how many are lost
 -- delay     ticks that everything is on its way
 -- fill      what the cores are filled up to of each item, so that there is something to build with; 0 for nothing
@@ -53,6 +55,7 @@ local given: { [string]: string } = {
 	zoo = "0",
 	plots = "0",
 	watch = "0",
+	fresh = "0",
 	loss = "0",
 	delay = "0",
 	sector = "",
@@ -86,6 +89,7 @@ local soak = Soak.new({
 	zoo = number("zoo") == 1,
 	plots = number("plots"),
 	watch = number("watch") == 1,
+	fresh = number("fresh"),
 	loss = number("loss"),
 	delay = number("delay"),
 	fill = number("fill"),
@@ -171,5 +175,13 @@ for what, count in soak.spared do
 end
 table.sort(lines)
 soak:print()
+if number("fresh") > 0 then
+	local asked = {}
+	for what, count in soak.asked do
+		table.insert(asked, `{what} {count}`)
+	end
+	table.sort(asked)
+	print("asked anew: " .. table.concat(asked, ", "))
+end
 print("spared: " .. table.concat(lines, ", "))
 print(`{math.round(os.clock() - began)} s`)

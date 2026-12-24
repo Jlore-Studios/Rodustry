@@ -102,12 +102,19 @@ function JunctionBuild.updateTile(self: any)
 	end
 end
 
--- One rests that is empty, or whose first items nobody takes (Idle.luau).
-function JunctionBuild.idleFor(self: any): number
-	local buffer = self.buffer
+-- One rests that is empty, or whose first items aren't due yet, or nobody takes them (Idle.luau).
+function JunctionBuild.idleFor(self: any): (number, number?, boolean?)
+	local buffer, most = self.buffer, math.huge
 	for i = 0, 3 do
 		if buffer.indexes[i + 1] > 0 then
-			local item, dest = buffer:first(i), self:nearby(i)
+			local item, inTime = buffer:first(i)
+			-- as Idle.left has it: the clock is rounded, and so is the sum
+			local left = inTime + self.block.speed / self.timeScale - Time.time - (0.01 + Time.time * 2 ^ -22)
+			if Time.time >= inTime and left > 0 then
+				most = math.min(most, left)
+				continue
+			end
+			local dest = self:nearby(i)
 			if
 				item ~= nil
 				and dest ~= nil
@@ -118,7 +125,7 @@ function JunctionBuild.idleFor(self: any): number
 			end
 		end
 	end
-	return Idle.steady(self)
+	return math.min(Idle.steady(self), most), nil, true
 end
 
 function JunctionBuild.handleItem(self: any, source: any, item: any)

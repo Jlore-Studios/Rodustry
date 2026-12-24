@@ -222,12 +222,8 @@ function SolidPumpBuild.sense(self: any, sensor: any): any
 end
 
 function SolidPumpBuild.idleFor(self: any): number
-	if
-		not self.enabled
-		or self.warmupField > f32(0.01)
-		or self.efficiency > 0
-		or not Idle.still(self, self.block.result, 2)
-	then
+	-- What it cools down by goes by itself, and nothing else goes by that without efficiency.
+	if not self.enabled or self.efficiency > 0 or not Idle.still(self, self.block.result, 2) then
 		return 0
 	end
 	return Idle.steady(self)

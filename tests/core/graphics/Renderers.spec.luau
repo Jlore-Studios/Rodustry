@@ -43,6 +43,8 @@ local loaded: { [any]: boolean } = {}
 local atlas: any = nil
 -- The filters of the shadows' and the darkness's textures, after each world is loaded.
 local filters: { string } = {}
+-- How often the drawing of blocks could wait.
+local waits = 0
 
 local function find(name: string): any
 	local block = Vars.content:block(name)
@@ -374,7 +376,22 @@ local function run(blocks: any, world: any, worldName: string): { string }
 			floor:drawLayer(CacheLayer.walls, frame.late)
 			blocks:drawDarkness()
 			blocks:drawShadows()
-			blocks:drawBlocks()
+			-- A host may let its screen's next frame go by wherever nothing is half drawn (Threads.slice).
+			local drawing = coroutine.create(function()
+				blocks:drawBlocks()
+			end)
+			Threads.setSlice(function()
+				waits += 1
+				assert.equal(Draw.getColorPacked(), Color.whiteFloatBits, "a color at a place to wait")
+				coroutine.yield()
+			end)
+			repeat
+				local went, why = coroutine.resume(drawing)
+				if not went then
+					error(debug.traceback(drawing, tostring(why)), 0)
+				end
+			until coroutine.status(drawing) == "dead"
+			Threads.setSlice(nil)
 			list:call({ name = "lights" })
 			drawn.lights()
 			check(`{worldName}, frame {number}`, frame.drawn, frame.lists)
@@ -437,6 +454,7 @@ local function run(blocks: any, world: any, worldName: string): { string }
 	end
 	return failures
 end
+
 -- What no frame shows, on the last world.
 local function unseen(blocks: any)
 	drawn.setupRenderer()
@@ -536,6 +554,7 @@ return keep({ Core, Vars, Time, Mathf }, {
 		Lod.l2 = true
 		assert.equal(ok, true, tostring(err))
 		assert.equal(filters, vectors.filters)
+		assert.truthy(waits > 50, `blocks could wait {waits} times`)
 		assert.equal(#failures, 0, `{#failures} differ:\n{table.concat(failures, "\n", 1, math.min(#failures, 12))}`)
 	end,
 })

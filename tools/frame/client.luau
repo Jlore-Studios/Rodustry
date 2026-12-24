@@ -11,20 +11,23 @@
 --
 -- FOLDER=build/before/ plays the client of another checkout, inside of this one (tools/before.sh), on this one's server.
 --
--- measure(name, frames) in a script prints what they took: meter.luau says how, by BY=stage, kind, function or memory.
+-- measure(name, frames) in a script prints what they took: meter.luau says how, by BY=stage, kind, function or memory. With SPIKES=1,
+-- spikes(name, run) prints what the longest frames did (spikes.luau).
 local process = require("@lune/process") :: any
 
 local checkout = require("./checkout")
+local clock = require("./clock")
 local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
 local side = require("./side")
 local recorder = require("./recorder")
+local spikes = require("./spikes")
 local standins = require("./standins")
 
 local FOLDER = process.env.FOLDER or ""
 local KIND = (process.env.KIND or "none") :: loader.Kind
 
-local profiler = Profiler.new(if process.env.BY == "memory" then "memory" else "time")
+local profiler = Profiler.new(if process.env.BY == "memory" then "memory" else "time", clock.now)
 local stages: { [string]: boolean }? = nil
 
 local client = side(
@@ -41,10 +44,18 @@ meter.profiler, meter.told, meter.census = profiler, standins.told, standins.cen
 if recorder.path ~= nil then
 	meter.recorder = recorder
 end
-if not (meter.byFunction or meter.memory) then
+if spikes.on then
+	spikes.told = standins.told
+	if spikes.byFunction then
+		spikes.profiler = profiler
+	end
+elseif not (meter.byFunction or meter.memory) then
 	stages = {}
 	for _, name in meter.STAGES do
 		(stages :: any)[name] = true
 	end
+end
+if spikes.on and not spikes.byFunction then
+	stages = {}
 end
 client.start()

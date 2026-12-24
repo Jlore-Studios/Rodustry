@@ -14,6 +14,7 @@ local fs = require("@lune/fs") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 
+local clock = require("./clock")
 local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
 local side = require("./side")
@@ -24,25 +25,22 @@ local folder, port, script = table.unpack(process.args :: { string })
 -- Bytes a second (docs/lanes/network.md).
 local LINE = 50000
 
-local profiler = if process.env.BY == "function" then Profiler.new("time") else nil
+local profiler = if process.env.BY == "function" then Profiler.new("time", clock.now) else nil
 
-local apart, last, compiled = 0, 0, 0
+local last = 0
 local asks: { { path: string, size: number } } = {}
 
 -- Runs something with the clock stopped.
 local function aside(run: (...any) -> ...any): (...any) -> ...any
 	return function(...: any): ...any
-		local began, before = os.clock(), loader.compiling
-		local out = table.pack(run(...))
-		apart += os.clock() - began - (loader.compiling - before)
-		return table.unpack(out, 1, out.n)
+		return clock.outside(run, ...)
 	end
 end
 
 local function mark(name: string?)
-	local now = os.clock()
+	local now = clock.now()
 	if name ~= nil then
-		local took = now - last - apart - (loader.compiling - compiled)
+		local took = now - last
 		local size = 0
 		for _, ask in asks do
 			size += ask.size
@@ -67,7 +65,7 @@ local function mark(name: string?)
 		profiler:start()
 	end
 	table.clear(asks)
-	last, apart, compiled = now, 0, loader.compiling
+	last = clock.now()
 end
 
 local function sizeOf(answer: any): number
