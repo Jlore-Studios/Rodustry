@@ -194,13 +194,13 @@ function MendBuild.idleFor(self: any): number
 	then
 		return 0
 	end
-	local most = Idle.steady(self)
+	local most = Idle.steady(self, false, true)
 	local rate = math.max(self.heat, heat) * self.timeScale
 	if rate > 0 then
 		most = math.min(most, (block.reload - self.charge) / rate - 0.5)
 	end
 	if boost > 0 then
-		most = math.min(most, block.useTime / self.timeScale - self.timerField:getTime(block.timerUse) - 0.5)
+		most = math.min(most, Idle.left(self, block.timerUse, block.useTime / self.timeScale) - 0.5)
 	end
 	return most
 end

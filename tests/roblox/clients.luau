@@ -15,6 +15,7 @@ local GestureDetector = require("../../src/core/arc/input/GestureDetector") :: a
 local DrawList = require("../../src/view/DrawList") :: any
 local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
+local MapObjectives = require("../../src/core/game/MapObjectives") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local players = require("./players")
@@ -126,6 +127,24 @@ ok = OK
 -- What the place's owner uploaded: a sound for a button.
 clients.CLICK = "rbxassetid://1"
 
+-- The objects of the interface's sprites that are seen, and that no other sprite's is in.
+function clients.interface(player: players.Player): { any }
+	local out: { any } = {}
+	local function gather(parent: any)
+		for _, object in parent:GetChildren() do
+			if not object.Visible then
+				continue
+			elseif object.Name == "Layer" then
+				gather(object)
+			else
+				table.insert(out, object)
+			end
+		end
+	end
+	gather((player.parent :: any):FindFirstChild("Rodustry"))
+	return out
+end
+
 export type Shown = {
 	-- The sounds that play (sounds.luau).
 	heard: any,
@@ -197,8 +216,8 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			end
 			local function letters(): { { x: number, y: number, text: string } }
 				local out = {}
-				for _, object in player.parent:FindFirstChild("Rodustry"):GetChildren() do
-					if object.Visible and object.ClassName == "TextLabel" then
+				for _, object in clients.interface(player) do
+					if object.ClassName == "TextLabel" then
 						local at = object.Position
 						table.insert(out, { x = at.X.Offset, y = at.Y.Offset, text = object.Text })
 					end
@@ -227,11 +246,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 				return find(text) ~= nil
 			end
 			function shown.objects(): number
-				local count = 0
-				for _, object in player.parent:FindFirstChild("Rodustry"):GetChildren() do
-					count += if object.Visible then 1 else 0
-				end
-				return count
+				return #clients.interface(player)
 			end
 			function shown.click(text: string)
 				local at = find(text)
@@ -257,7 +272,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		BlockRenderer.joins = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs = nil
-		DrawList.sees, Schematics.room = nil, nil
+		DrawList.sees, Schematics.room, MapObjectives.drawText = nil, nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads

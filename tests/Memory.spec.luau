@@ -83,7 +83,7 @@ return keep({ Core, Vars }, {
 		local world = open(40)
 		local tiles = Vars.world.tiles
 		assert.equal(Tally.table(tiles:get(20, 5)), FOUR)
-		assert.equal(Tally.table(tiles:get(5, 5)), EIGHT, "one with a building")
+		assert.equal(Tally.table(tiles:get(5, 5)), FOUR, "one with a building")
 		tiles:get(20, 5):setOverlay(Blocks.oreCopper)
 		assert.equal(Tally.table(tiles:get(20, 5)), EIGHT, "one with an ore")
 		world:close()
@@ -117,6 +117,45 @@ return keep({ Core, Vars }, {
 		tiles:get(14, 16):setBlock(Blocks.air)
 		Vars.world:addDarkness(tiles)
 		assert.equal({ deep.data, next_.data, tiles:get(14, 17).data }, { 1, 0, 0 })
+		world:close()
+	end,
+
+	["nor has one under a building, whose ground is its own again when it changes"] = function()
+		local world = open(40)
+		local tiles = Vars.world.tiles
+		local wall, core, last = tiles:get(5, 5), tiles:get(30, 30), tiles:get(31, 31)
+		assert.truthy(last.build == core.build and core.build ~= nil)
+		for _, tile in { wall, core, last } do
+			assert.equal(Tally.table(tile), FOUR)
+			assert.truthy(getmetatable(tile) == Tile, "it is a Tile like any other")
+			assert.truthy(tile:floor() == Blocks.stone and tile:overlay() == Blocks.air)
+		end
+		-- One that is built on the way, and with an ore under it.
+		local tile, other = tiles:get(10, 10), tiles:get(12, 10)
+		tile:setBlock(Blocks.copperWall, Vars.state.rules.defaultTeam)
+		assert.equal(Tally.table(tile), FOUR)
+		other:setOverlay(Blocks.oreCopper)
+		other:setBlock(Blocks.copperWall, Vars.state.rules.defaultTeam)
+		assert.truthy(other:overlay() == Blocks.oreCopper and other:floor() == Blocks.stone)
+		-- __index is what a tile's class has it look in: one for all with the same ground.
+		assert.truthy(rawequal(tile.__index, wall.__index) and rawequal(tile.__index, last.__index))
+		assert.truthy(not rawequal(tile.__index, other.__index), "one with an ore has another")
+		assert.equal(tile:toString(), tostring(tile))
+
+		tile:setFloor(Blocks.sand)
+		assert.truthy(tile:floor() == Blocks.sand and wall:floor() == Blocks.stone, "another has its own")
+		other:setOverlay(Blocks.air)
+		assert.truthy(other:overlay() == Blocks.air and other:drop() == nil)
+		tile:setBlock(Blocks.air)
+		other:setBlock(Blocks.air)
+		assert.truthy(tile.build == nil and tile:floor() == Blocks.sand and tile:block() == Blocks.air)
+		tile:setBlock(Blocks.copperWall, Vars.state.rules.defaultTeam)
+		assert.truthy(tile:floor() == Blocks.sand and tile.build ~= nil)
+
+		-- Nor does it take a wall's darkness for its class, having one.
+		Tile.shade(other, 3)
+		assert.equal({ other.data, wall.data }, { 3, 0 })
+		assert.truthy(other:floor() == Blocks.stone)
 		world:close()
 	end,
 
@@ -195,16 +234,42 @@ return keep({ Core, Vars }, {
 		assert.truthy(bytes / 900 < 110, `{bytes / 900} bytes a record`)
 	end,
 
-	["a node of a tree takes sixteen fields, a leaf eight, a list and nothing else"] = function()
+	["a map's floor takes 12 bytes for each of its sprites, and one record for all that look the same"] = function()
+		local list = drawn.setup()
+		local stamps, into, kept = list:newStamps(), list:newList(), {}
+		local region = Core.atlas:find("plain")
+		Core.batch = into
+		for chunk = 1, 10 do
+			Draw.reset()
+			for i = 1, 900 do
+				Draw.rect(region, i, chunk, 8, if i % 2 == 0 then 8 else 9)
+			end
+			kept[chunk] = into:pack(stamps)
+		end
+		Core.batch = list
+		local tally = Tally.new()
+		tally:pass(list, region.texture, kept[1].order)
+		local bytes = 0
+		for chunk, one in kept do
+			-- To read one doesn't make it larger.
+			assert.equal({ one:rect(7) }, { 8, chunk, 8, 8, 0 })
+			bytes += tally:of(one)
+		end
+		assert.equal(stamps.count, 2)
+		-- Stamps begin with room for 256.
+		assert.truthy(bytes / 9000 < 17, `{bytes / 9000} bytes a sprite`)
+	end,
+
+	["a node of a tree takes sixteen fields, a leaf four, a list and nothing else"] = function()
 		local bounds = Rect.new(0, 0, 8, 8)
 		heap.collect()
 		local before, made = gcinfo(), table.create(8000)
 		for i = 1, 8000 do
 			made[i] = QuadTree.new(bounds)
 		end
-		-- 304 and the list's 224, and a place in this list. Room for fields that aren't there yet counts too, which a tally can't see.
+		-- 176 and the list's 224, and a place in this list. Room for fields that aren't there yet counts too, which a tally can't see.
 		local bytes = (gcinfo() - before) * 1024 / #made
-		assert.truthy(bytes < 600, `{bytes} bytes a leaf`)
+		assert.truthy(bytes < 460, `{bytes} bytes a leaf`)
 
 		-- Nor does one grow when it has children.
 		local tree = QuadTree.new(Rect.new(0, 0, 800, 800))
@@ -222,7 +287,7 @@ return keep({ Core, Vars }, {
 		while leaf.botLeft ~= nil do
 			leaf = leaf.botLeft
 		end
-		assert.equal(Tally.table(leaf), 48 + 8 * 32)
+		assert.equal(Tally.table(leaf), FOUR)
 	end,
 
 	["a building that doesn't update takes half the room of one that does"] = function()

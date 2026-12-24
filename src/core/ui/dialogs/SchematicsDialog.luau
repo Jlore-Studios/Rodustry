@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SchematicsDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: SchematicInfoDialog.show(schem) is showSchematic, checkTags takes a schematic or nothing, and SchematicImage's scaling is scalingField; a host can limit how many schematics the player keeps (Schematics.whenRoom).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: SchematicInfoDialog.show(schem) is showSchematic, checkTags takes a schematic or nothing, and SchematicImage's scaling is scalingField; a host can limit how many schematics the player keeps (Schematics.whenRoom); the cards' columns and the tags' rows are counted by what the scene's margins leave.
 
 -- The player's schematics: their pictures, their tags, what is searched for, and what goes in and out as a file or as
 -- text. SchematicImage is a schematic's picture, and SchematicInfoDialog says what one needs.
@@ -26,6 +26,7 @@ local Num = require("../../java/Num")
 local Obj = require("../../java/Obj")
 local ObjectSet = require("../../arc/struct/ObjectSet")
 local Pal = require("../../graphics/Pal")
+local Room = require("../Room")
 local Scaling = require("../../arc/util/Scaling")
 local Schematics = require("../../game/Schematics")
 local Scl = require("../../arc/scene/ui/layout/Scl")
@@ -517,7 +518,7 @@ function SchematicsDialog.setup(self: SchematicsDialog)
 		end)
 
 		self.rebuildPane = function()
-			local cols = math.max(Num.toInt(f32(Core.graphics:getWidth() / Scl.scl(230))), 1)
+			local cols = math.max(Num.toInt(f32(Room.width() / Scl.scl(230))), 1)
 
 			t:clear()
 			local i = 0
@@ -1069,7 +1070,7 @@ function SchematicsDialog.showAllTags(self: SchematicsDialog)
 					next:pack()
 					local w = f32(next:getWidth() + Scl.scl(9))
 
-					if f32(f32(w * 2) + sum) >= f32(Core.graphics:getWidth() * f32(0.9)) then
+					if f32(f32(w * 2) + sum) >= f32(Room.width() * f32(0.9)) then
 						p:add(current):row()
 						current = Table.new()
 						current:left()
@@ -1142,10 +1143,7 @@ local function showAddTag(self: any, schem: any, t: any, name: boolean)
 				next:pack()
 				local w = f32(next:getPrefWidth() + Scl.scl(6))
 
-				if
-					f32(w + sum)
-					>= f32(Core.graphics:getWidth() * (if Core.graphics:isPortrait() then 1 else f32(0.8)))
-				then
+				if f32(w + sum) >= f32(Room.width() * (if Core.graphics:isPortrait() then 1 else f32(0.8))) then
 					p:add(current):row()
 					current = Table.new()
 					current:left()

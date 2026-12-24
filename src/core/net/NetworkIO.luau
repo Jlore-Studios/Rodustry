@@ -48,7 +48,9 @@ local function using(stream: any, body: () -> ())
 	end
 end
 
-function NetworkIO.writeWorld(player: any, os: any)
+-- mark isn't upstream's: a host that sends the map in another form (src/net/WorldPack) hears when the content's names, just
+-- before it, begin, when it does and when it ends.
+function NetworkIO.writeWorld(player: any, os: any, mark: (() -> ())?)
 	local stream = DataOutputStream.new(os)
 	using(stream, function()
 		local state = Vars.state
@@ -82,8 +84,17 @@ function NetworkIO.writeWorld(player: any, os: any)
 		stream:writeInt(player.id)
 		player:write(Writes.new(stream))
 
+		if mark ~= nil then
+			mark()
+		end
 		writer:writeContentHeader(stream)
+		if mark ~= nil then
+			mark()
+		end
 		writer:writeMap(stream)
+		if mark ~= nil then
+			mark()
+		end
 		-- these three calls mimic what writeEntities has, except with a custom filter, which is a bit fragile
 		writer:writeEntityMapping(stream)
 		writer:writeTeamBlocks(stream)

@@ -16,7 +16,8 @@ lune run tools/wire base                        # bytes a second to a client by 
 lune run tools/wire sector --as native          # the same with everything native: less time, where only the bytes count
 lune run tools/wire fight --entities 1          # what the entity snapshots are of
 lune run tools/wire hex --delay 12 --loss 5     # 200 ms each way, and 5 % of the unreliable events lost
-lune run tools/wire hex --from build/before     # another checkout's (tools/bases/pair says how to make one)
+lune run tools/wire hex --from build/before     # another checkout's (sh tools/before.sh makes one)
+lune run tools/wire/pair build/before sector    # what writing the world on joining takes, here and there in turn, to the same bytes
 ```
 
 The worlds are `tools/wire/worlds.luau`'s: `base` (2 players, one base, 22 units), `sector` (sector 27 of Serpulo, 14,833 buildings that are
@@ -63,6 +64,19 @@ one snapshot, 800 bytes each, are gathered into one source (`Provider.gather`), 
 **Digits.** Within a snapshot for clients who all have deltas, `EntityIO.short` rounds where a unit is and aims to 1/16 of a world unit, its angles to 1/64 of a
 degree, and its speed to 1/128. Only `writeSync` does, never the entity itself or a save. As soon as a client without deltas is served, all get upstream's numbers.
 
+**The world on joining.** `Connection.sendWorld` has `NetworkIO.writeWorld` write it as ever, and `src/net/WorldPack` makes half as many bytes of it as zlib does. The
+client's `Api.packetReader` makes upstream's stream of that again, to the byte, so `NetworkIO` reads what it always did, and a save has nothing to do with it.
+- The floors, the ores and the blocks are three grids, which `src/net/GridCoder` codes as image formats do: each tile by what is around it, a building as one square.
+- What the buildings write of themselves is put together by block and length, and goes column by column. A link (a bridge's, a node's) goes as how far off its other end is.
+- The names of all content, by which a client tells the server's ids, take 4 KB. A client says in `enter` what stands for its own (`WorldPack.id`), and isn't sent them if they are the same.
+- A world that isn't as `writeMap` writes it goes as upstream sends it, and so it does to a client without deltas.
+
+**Writing it** stops the game for everybody. What makes it bearable:
+- A number goes straight into the buffer of a `ByteArrayOutputStream` (`DataOutputStream`'s `take`, `ByteArrayOutputStream.room`), and `SaveVersion.writeMap` has
+  every building write into one such stream of its own, a chunk's length being filled in once it is known. This is for saves too, whose bytes stay as they are.
+- `WorldPack.pack` keeps the three grids that it coded last, and what became of them (`Kept`, one for each `Provider`). The next player's often are the same: all three as a
+  round begins, and the ground at any time. Each is compared cell by cell, with its width and how large its blocks are, so nothing has to say that the world changed.
+
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
 
 ## Done
@@ -108,8 +122,37 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
    Beside `api/Clients.spec`, `NetClient.spec`'s first script failed, on main too: a client's `Time.runTask` waited in the shared `Timer` for the next spec.
    `tests/globals.luau` clears it before each spec now.
 
+5. `lane/network-06-joining`: the world on joining, as above.
+
+   | | base | Hex PvP, 8 | fight | sector 27 |
+   |---|---|---|---|---|
+   | bytes | 8,313 to 4,481 | 43,158 to 20,989 | 73,384 to 35,762 | 376,527 to 220,384 |
+   | the server: ms to deflate | 6 | 47, 63, 47 | 70, 70, 70 | 427, 300, 301 |
+   | instead: ms to pack | 9 | 32, 54, 34 | 57, 56, 58 | 368, 232, 239 |
+   | the client: ms to inflate | 5 | 13, 23, 13 | 22, 21, 22 | 189, 115, 110 |
+   | instead: ms to unpack | 7 | 26, 46, 29 | 45, 45, 46 | 310, 186, 192 |
+
+   At 50 KB a second, sector 27 is there 3 seconds sooner. Interpreted, as a client runs what isn't native, unpacking takes some 90 ms more than inflating did in Hex PvP and
+   140 in the fight, of the 740 and 1,560 that all of the loading takes. It rests between its parts, so a loading screen goes on.
+   **What is left** of sector 27's 220 KB: 77 are the times at which items came into bridges and junctions that are jammed. They are long past, and what is past could be sent as one
+   number, if only there. The rules are 1.5 KB, as JSON.
+   **Tried and dropped:** links up to 100 tiles far as distances: in a small world too much looks like one. Columns for the entities as for the buildings: they are few, and of many kinds.
+   Mutation check: 36 faults, 20 of which the specs missed at first. Some of those only make a packet longer. Four were in checks that never made a difference: they are gone. The rest are caught now.
+
+6. `lane/network-08-writing` (begun as `-07-`): the server writes the world in less time, as above. `tools/wire/pair`, the medians of three runs, ms:
+
+   | | base | Hex PvP, 8 | fight | sector 27 |
+   |---|---|---|---|---|
+   | to write it | 20 to 18 | 66 to 54 | 144 to 122 | 632 to 468 |
+   | to pack it for whoever comes first | 6 to 7 | 34 to 36 | 71 to 71 | 284 to 304 |
+   | to pack it for the next | 6 to 5 | 35 to 18 | 69 to 39 | 277 to 225 |
+
+   The bytes and the hashes are the same in all of them. In a small world the map isn't what takes the time. Packing for the first takes some 5 % more in the larger worlds, in most of the runs.
+   Mutation check: 42 faults, 12 of which the specs missed at first. Eight are caught now. Four are left. Three write to the buffer that `writeMap` had before it made room: it always has room there, as it
+   begins with twice a piece. The fourth leaves out the comparison of how many kinds a grid has, which follows from its cells unless two blocks lie over each other.
+
 ## Next
 
-1. The world on joining: its bytes, and the time that writing it takes the server.
+1. The rest of what writing the world takes. In a small one much of it is the rules, as JSON.
 2. From entering a place to the first tile.
 3. A bad connection: 200 ms, 5 % lost, bursts.

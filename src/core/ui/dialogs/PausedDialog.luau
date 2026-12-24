@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out and add the way to the credits, and the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out and add the way to the credits and a button for invites, and the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The menu of a game that's paused.
 --
@@ -9,6 +9,9 @@
 --
 -- credits is a host's too: whether the About dialog is an entry in such a world. Upstream has it in the main menu only,
 -- which players may never see there.
+--
+-- invites is a host's as well: a function that returns what the button for inviting friends does, or nil while there is none.
+-- In a server's world it is in the place of the one for hosting, which is no use there, as upstream has it on Steam.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core") :: any
@@ -29,12 +32,17 @@ PausedDialog.__newindex = (BaseDialog :: any).__newindex
 
 export type PausedDialog = any
 
--- The names of upstream's entries that a server's world has. On a phone "database" is where "load" is on a computer.
-PausedDialog.ENTRIES = table.freeze({ "settings", "save", "load", "database", "host", "quit" })
+-- The names of the entries that a server's world has, upstream's and "invite". On a phone "database" is where "load" is on a computer.
+PausedDialog.ENTRIES = table.freeze({ "settings", "save", "load", "database", "host", "invite", "quit" })
 
 -- Whether the menu has one of them.
 local function has(self: any, entry: string): boolean
 	return self.entries == nil or not Vars.net:client() or self.entries[entry] == true
+end
+
+-- What the button for inviting does in a server's world, or nil.
+local function inviting(self: any): (() -> ())?
+	return if self.invites ~= nil and Vars.net:client() and has(self, "invite") then self.invites() else nil
 end
 
 -- Required here, since what sends a call may need the interface.
@@ -52,6 +60,7 @@ function PausedDialog.new(): PausedDialog
 	self.shouldPause = true
 	self.entries = nil
 	self.credits = false
+	self.invites = nil
 
 	self:clearChildren()
 	self:add(self.titleTable):growX():row()
@@ -193,7 +202,10 @@ local function rebuildDesktop(self: any, hide: () -> ())
 
 	cont:row()
 
-	if has(self, "host") then
+	local invites = inviting(self)
+	if invites ~= nil then
+		cont:button("@invitefriends", Icon.host, invites):colspan(2):width(dw * 2 + 10):name("invite")
+	elseif has(self, "host") then
 		--the button runs out of space when the editor button is added, so use the mobile text
 		cont:button(if state:isEditor() then "@hostserver.mobile" else "@hostserver", Icon.host, function()
 			if net:server() and steam then
@@ -283,7 +295,12 @@ local function rebuildMobile(self: any, hide: () -> ())
 		cont:row()
 	end
 
-	if has(self, "host") then
+	local invites = inviting(self)
+	if invites ~= nil then
+		cont:buttonRow("@invitefriends", Icon.host, invites):name("invite"):update(function(s: any)
+			s:getLabelCell():growX():wrap()
+		end)
+	elseif has(self, "host") then
 		cont:buttonRow("@hostserver.mobile", Icon.host, showLater(ui.host)):disabledBoolf(function(): boolean
 			return net:active() or not net:canHost()
 		end)

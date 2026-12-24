@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/Element.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a field with a method's name has the suffix Field.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a field with a method's name has the suffix Field, and the scene is told of actions.
 
 -- A node of the scene graph: a position, a size, a rotation and a scale, listeners for its events and actions that change
 -- it over time. It draws nothing itself: a subclass's draw() does.
@@ -67,7 +67,11 @@ local function raise(message: string): never
 	error(`IllegalArgumentException: {message}`, 0)
 end
 
+-- A constructor's own fields are none of the methods, and there are some 70 of them in a table: so while they are set, there is no
+-- __newindex to ask. The same in Table.
 function Element.construct(self: any)
+	local class = getmetatable(self)
+	setmetatable(self, nil)
 	self.color = Color.new(1, 1, 1, 1)
 	self.originX = 0
 	self.originY = 0
@@ -102,6 +106,7 @@ function Element.construct(self: any)
 	self.needsLayoutField = true
 	self.layoutEnabled = true
 	self.updateField = nil
+	setmetatable(self, class)
 end
 
 function Element.new(): Element
@@ -122,8 +127,11 @@ end
 function Element.act(self: Element, delta: number)
 	local actions = self.actionsField
 	if actions.size > 0 then
-		if self.stage ~= nil and self.stage:getActionsRequestRendering() then
-			Core.graphics:requestRendering()
+		if self.stage ~= nil then
+			self.stage.acted = true
+			if self.stage:getActionsRequestRendering() then
+				Core.graphics:requestRendering()
+			end
 		end
 		local i = 0
 		while i < actions.size do
@@ -369,8 +377,13 @@ function Element.addAction(self: Element, action: any)
 	action:setActor(self)
 	self.actionsField:add(action)
 
-	if self.stage ~= nil and self.stage:getActionsRequestRendering() then
-		Core.graphics:requestRendering()
+	if self.stage ~= nil then
+		if self.stage.panes ~= nil then
+			self.stage.panes:stir(self)
+		end
+		if self.stage:getActionsRequestRendering() then
+			Core.graphics:requestRendering()
+		end
 	end
 end
 

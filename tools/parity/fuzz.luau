@@ -91,6 +91,8 @@ export type Theme = {
 	carries: boolean?,
 	-- how fast units build
 	speed: number?,
+	-- each block there is and each thing that can happen to it, so many of them to a world: PAIRS
+	each: number?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -571,6 +573,43 @@ do
 		fed = 0.5,
 		core = "core-shard",
 	}
+	-- `each` from seed 1 on: `lune run tools/parity/fuzz each 1 80` goes through all of it.
+	THEMES.each = {
+		main = {},
+		around = words("conveyor conduit container battery duct reinforced-conduit router"),
+		fed = 1,
+		each = 60,
+		speed = 4,
+		core = "core-nucleus",
+	}
+end
+
+-- What the theme `each` goes through, always in the same order: every block with a building, by what happens to it.
+local PAIRS: { { string } } = {}
+do
+	local HAPPENS = words(
+		"off half hurt kill slow fast replaced again turn set clear team burn built stopped taken left health cut choked"
+	)
+	local all = {}
+	for name in fields do
+		if blocks[name] and not string.find(blocks[name].buildVisibility["$static"], "hidden") then
+			table.insert(all, name)
+		end
+	end
+	table.sort(all)
+	for _, what in HAPPENS do
+		for _, name in all do
+			local block = blocks[name]
+			if (what ~= "turn" or block.rotate) and (what ~= "set" and what ~= "clear" or block.configurable) then
+				table.insert(PAIRS, { name, what })
+			end
+		end
+	end
+	math.randomseed(1)
+	for i = #PAIRS, 2, -1 do
+		local j = math.random(i)
+		PAIRS[i], PAIRS[j] = PAIRS[j], PAIRS[i]
+	end
 end
 
 --#endregion
@@ -924,11 +963,16 @@ local function make(themeName: string, seed: number, times: number): Object
 			or theme.assembles
 		then 34
 		elseif theme.lots then 40
+		elseif theme.each then 116
 		elseif themeName == "units" or themeName == "pads" then 36
 		else 28
 	local tiles: { Object }, list: { Object } = {}, {}
 	local used: { [number]: Object } = {}
 	local lots: { Object } = {}
+	-- What happens to which, and what is to be built where nothing stands yet.
+	local happens: { { record: Object, what: string, near: { Object }? } } = {}
+	-- Now and then the blocks go up to the very edge of the map.
+	local edge = if chance(0.3) then 0 else 1
 	-- Whether there is less power than is wanted.
 	local scarce = chance(0.4)
 
@@ -939,7 +983,7 @@ local function make(themeName: string, seed: number, times: number): Object
 	end
 	local function free(name: string, x: number, y: number): boolean
 		local s = blocks[name].size
-		if x < 1 or y < 1 or x + s > size - 1 or y + s > size - 1 then
+		if x < edge or y < edge or x + s > size - edge or y + s > size - edge then
 			return false
 		end
 		for dy = 0, s - 1 do
@@ -1134,7 +1178,7 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 	end
 
-	if theme.core and (theme.built or theme.lots or chance(0.9)) then
+	if theme.core and (theme.built or theme.lots or theme.each or chance(0.9)) then
 		local s = blocks[theme.core].size
 		put(theme.core, size - s - 2, size - s - 2)
 	end
@@ -1276,6 +1320,55 @@ local function make(themeName: string, seed: number, times: number): Object
 		if advanced then
 			surround("basic-assembler-module", x, y + 5)
 		end
+	elseif theme.each then
+		local x, y, tall = 2, 2, 0
+		for i = (seed - 1) * theme.each + 1, seed * theme.each do
+			local pair = PAIRS[(i - 1) % #PAIRS + 1]
+			local name, what = pair[1], pair[2]
+			local s = blocks[name].size
+			-- an assembler works on the ground before it, and a beam drill on the wall
+			local wide = s + 5 + (blocks[name].areaSize or 0)
+			if x + wide > size - 8 then
+				x, y, tall = 2, y + tall, 0
+			end
+			if y + wide > size - 2 then
+				break
+			end
+			tall = math.max(tall, wide)
+			local bx, by = x + 1, y + 1 + (blocks[name].areaSize or 0) // 2
+			local rotation = if blocks[name].areaSize then 0 else math.random(0, 3)
+			x += wide
+			scarce = what == "half"
+			ground(name, bx, by, rotation)
+			local ox, oy = origin(name, bx, by)
+			if what == "built" or what == "stopped" then
+				local plan: Object = { block = name, x = ox, y = oy, config = config(name) }
+				if blocks[name].rotate then
+					plan.rotation = rotation
+				end
+				table.insert(happens, { record = plan, what = what })
+				-- where it is to stand stays free
+				local around = {}
+				for dy = 0, s - 1 do
+					for dx = 0, s - 1 do
+						local at = (by + dy) * size + bx + dx
+						if used[at] == nil then
+							used[at] = around
+						end
+					end
+				end
+				surround(name, bx, by, plan.config)
+			else
+				local record = put(name, bx, by, rotation)
+				if record then
+					stock(record)
+					local before = #list
+					surround(name, bx, by, record.config)
+					local near = table.move(list, before + 1, #list, 1, {})
+					table.insert(happens, { record = record, what = what, near = near })
+				end
+			end
+		end
 	elseif theme.lots then
 		for y = 2, size - 8, 7 do
 			for x = 2, size - 8, 7 do
@@ -1298,8 +1391,8 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 	elseif grid then
 		local flow = math.random(0, 3)
-		for y = 2, size - grid - 2, grid do
-			for x = 2, size - grid - 2, grid do
+		for y = 2 * edge, size - grid - 2 * edge, grid do
+			for x = 2 * edge, size - grid - 2 * edge, grid do
 				local name = pick(theme.main)
 				if chance(0.3) then
 					-- a patch of small ones
@@ -1321,9 +1414,9 @@ local function make(themeName: string, seed: number, times: number): Object
 			end
 		end
 	else
-		local y = 2
+		local y = 2 * edge
 		while y < size - 3 do
-			local x = 2 + math.random(0, 2)
+			local x = 2 * edge + math.random(0, 2)
 			local tall = 1
 			while x < size - 3 do
 				local name = pick(theme.main)
@@ -1379,6 +1472,22 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 	end
 
+	if chance(0.25) then
+		-- What lies about between them, and other ground under some.
+		for _ = 1, math.random(4, 40) do
+			local x, y = math.random(0, size - 1), math.random(0, size - 1)
+			if not used[y * size + x] then
+				used[y * size + x] = {}
+				table.insert(tiles, { x = x, y = y, block = pick(WALLS) })
+			end
+		end
+		for _ = 1, math.random(5) do
+			local x, y, s = math.random(0, size - 6), math.random(0, size - 6), math.random(2, 5)
+			-- the first, so that what a block works on stays
+			table.insert(tiles, 1, { x = x, y = y, x2 = x + s, y2 = y + s, floor = pick(FLOORS) })
+		end
+	end
+
 	local ticks = (theme.ticks or 300) * times
 	local scenario: Object = {
 		about = `Made up: {themeName}, seed {seed}.`,
@@ -1394,6 +1503,16 @@ local function make(themeName: string, seed: number, times: number): Object
 		scenario.step = theme.step
 	elseif chance(0.2) then
 		scenario.step = math.random(2, 4)
+	elseif chance(0.25) then
+		-- a server that is late now and then
+		scenario.step = {}
+		for i = 1, math.random(3, 9) do
+			scenario.step[i] = if chance(0.6) then 1 else math.random(2, 4)
+		end
+	end
+	if chance(0.2) then
+		-- a server that has been up for hours, or for days, where a float can't tell one tick from the next
+		scenario.clock = pick({ 1048576, 5000001, 16777066, 20000001, 33554300, 90000001 })
 	end
 	if themeName == "logic" then
 		scenario.rules.allowEditWorldProcessors = true
@@ -1408,15 +1527,15 @@ local function make(themeName: string, seed: number, times: number): Object
 		scenario.sector = table.clone(scenario.sector)
 		scenario.sector.info = { importRateCache = { rates = rates } }
 	end
-	if theme.built or theme.lots then
+	if theme.built or theme.lots or theme.each then
 		scenario.cores = { { team = "sharded", items = {} } }
 		for _, item in ITEMS do
-			scenario.cores[1].items[item] = if theme.lots and chance(0.95)
+			scenario.cores[1].items[item] = if theme.each or theme.lots and chance(0.95)
 				then 4000
 				elseif chance(0.8) then math.random(200, 4000)
 				else math.random(0, 40)
 		end
-		scenario.rules.buildSpeedMultiplier = if theme.lots then theme.speed or 20 else pick({ 1, 3, 10 })
+		scenario.rules.buildSpeedMultiplier = if theme.lots or theme.each then theme.speed or 20 else pick({ 1, 3, 10 })
 	end
 	for rule, values in RULES do
 		if chance(0.12) then
@@ -1430,7 +1549,7 @@ local function make(themeName: string, seed: number, times: number): Object
 		scenario.rules.limitWidth, scenario.rules.limitHeight = math.random(9, size - 9), math.random(9, size - 9)
 		scenario.rules.disableOutsideArea = chance(0.7)
 	end
-	if theme.lots then
+	if theme.lots or theme.each then
 		-- where the blocks of every planet can be built
 		scenario.rules.planet = { planet = "sun" }
 	end
@@ -1484,13 +1603,85 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 		table.insert(actions, action)
 	end
+	if theme.each then
+		-- what would keep a block from being built
+		for _, rule in words("limitMapArea env editor bannedBlocks blockLimits unitCap unitWhitelist") do
+			scenario.rules[rule] = nil
+		end
+	end
+	local workers: { Object } = {}
+	for _, one in happens do
+		local record, what = one.record, one.what
+		local block = blocks[record.block]
+		local at = math.random(60, ticks // 2)
+		if what == "off" then
+			act("control", record, { tick = at, what = "enabled", p1 = 0 })
+			act("control", record, { tick = at + math.random(30, 120), what = "enabled", p1 = 1 })
+		elseif what == "hurt" then
+			act("damage", record, { tick = at, amount = math.ceil(block.health * 0.7) })
+		elseif what == "health" then
+			act("prop", record, { tick = at, what = "health", value = math.ceil(block.health * 0.1) })
+		elseif what == "kill" then
+			act("kill", record, { tick = at })
+		elseif what == "slow" or what == "fast" then
+			local scale = if what == "slow" then 0.4 else 2.5
+			act("build", record, { tick = at, set = { timeScale = scale, timeScaleDuration = 80 } })
+		elseif what == "replaced" or what == "again" then
+			local same = replaces(block)
+			local name = if what == "replaced" and #same > 0 then pick(same) else record.block
+			if what == "again" then
+				act("remove", record, { tick = at })
+			end
+			act("place", record, {
+				tick = at + if what == "again" then math.random(0, 40) else 0,
+				ifThere = what ~= "again",
+				block = name,
+				rotation = if blocks[name].rotate then math.random(0, 3) else nil,
+				config = config(name),
+			})
+			gone[record] = true
+		elseif what == "turn" then
+			act("rotate", record, { tick = at, rotation = (record.rotation + math.random(3)) % 4 })
+		elseif what == "set" or what == "clear" then
+			act("config", record, { tick = at, config = if what == "set" then config(record.block) or NULL else NULL })
+		elseif what == "cut" or what == "choked" then
+			-- All that feeds it goes for a while, or all that it may give to.
+			local back = at + math.random(20, 150)
+			for _, other in one.near :: { Object } do
+				if (string.find(other.block, "%-source$") ~= nil) == (what == "cut") and not gone[other] then
+					act("remove", other, { tick = at })
+					act("place", other, {
+						tick = math.min(back + math.random(0, 9), ticks - 1),
+						block = other.block,
+						rotation = other.rotation,
+						config = other.config,
+					})
+					gone[other] = true
+				end
+			end
+		elseif what == "team" then
+			act("prop", record, { tick = at, what = "team", value = { team = "crux" } })
+			if chance(0.7) then
+				act("prop", record, { tick = at + 50, what = "team", value = { team = "sharded" } })
+			end
+		elseif what == "burn" then
+			act("puddle", record, { tick = at, liquid = "oil", amount = 60 })
+			act("fire", record, { tick = at + 2 })
+		elseif what == "built" or what == "stopped" or what == "taken" or what == "left" then
+			local plan = if what == "built" or what == "stopped"
+				then record
+				else { x = record.x, y = record.y, breaking = true }
+			-- a block that is half done has none of its own fields
+			gone[record] = true
+			table.insert(workers, { plan = plan, stops = if what == "stopped" or what == "left" then at else nil })
+		end
+	end
 	for _ = 1, math.random(5, 25) do
 		local record = pick(list)
-		-- one thing to each: a block that has been replaced has no use for the next
+		-- a block that has been replaced has no use for the next thing
 		if gone[record] then
 			continue
 		end
-		gone[record] = true
 		local block = blocks[record.block]
 		local what = math.random(15)
 		if what == 11 then
@@ -1527,6 +1718,7 @@ local function make(themeName: string, seed: number, times: number): Object
 			)
 		elseif what == 7 then
 			-- another of the same size in its place
+			gone[record] = true
 			local same = {}
 			for _, name in join(theme.main, theme.around, theme.line or {}) do
 				if blocks[name].size == block.size then
@@ -1551,7 +1743,8 @@ local function make(themeName: string, seed: number, times: number): Object
 				other = pick(list)
 			end
 			act("tap", record, { on = { build = { other.x, other.y } } })
-		elseif what == 15 then
+		elseif what == 15 and not theme.each then
+			-- (one that a builder is building again asks Java for the player at the screen)
 			local door = record
 			for _ = 1, 30 do
 				if string.find(door.block, "^door") then
@@ -1570,7 +1763,9 @@ local function make(themeName: string, seed: number, times: number): Object
 	end
 	-- What comes to only a few kinds.
 	for _, record in list do
-		if record.block == "landing-pad" and scenario.sector and chance(0.7) then
+		if gone[record] then
+			continue
+		elseif record.block == "landing-pad" and scenario.sector and chance(0.7) then
 			-- a player can choose only what is unlocked
 			local coming = {}
 			for name in scenario.sector.info.importRateCache.rates do
@@ -1600,6 +1795,9 @@ local function make(themeName: string, seed: number, times: number): Object
 	local reload = if chance(0.35) and scenario.sector == nil then math.random(60, ticks - 60) else nil
 	if reload then
 		table.insert(actions, { tick = reload, ["do"] = "reload" })
+		if chance(0.3) and reload < ticks - 10 then
+			table.insert(actions, { tick = math.random(reload + 1, ticks - 5), ["do"] = "reload" })
+		end
 	end
 	inOrder(actions)
 
@@ -1617,6 +1815,20 @@ local function make(themeName: string, seed: number, times: number): Object
 			})
 		end
 	end
+	for i, worker in workers do
+		table.insert(units, {
+			type = pick(words("poly mega poly")),
+			team = "sharded",
+			x = worker.plan.x,
+			y = worker.plan.y + 3,
+			plans = { worker.plan },
+		})
+		if worker.stops and (reload == nil or worker.stops < reload) then
+			-- which leaves it half done
+			table.insert(actions, { tick = worker.stops, ["do"] = "killUnit", unit = i - 1 })
+		end
+	end
+	inOrder(actions)
 	for _, unit in units do
 		if theme.lots and unit.team == "sharded" then
 			unit.plans = {}
@@ -1910,7 +2122,7 @@ local function show(v: any): string
 	return "{" .. table.concat(parts, ", ") .. "}"
 end
 
-local ORDER = words("about map sector rules seed blocks cores units actions step ticks sample metrics probe")
+local ORDER = words("about map sector rules seed blocks cores units actions step clock ticks sample metrics probe")
 local function write(path: string, scenario: Object)
 	local lines = {}
 	for _, key in ORDER do

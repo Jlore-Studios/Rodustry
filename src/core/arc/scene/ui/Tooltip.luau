@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/Tooltip.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the three constructors are one, and the field show is showField.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the three constructors are one, the field show is showField, and later() makes the container when it is first asked for.
 
 -- A listener that shows a tooltip element when another element is hovered over with the mouse.
 -- @author Nathan Sweet
@@ -19,7 +19,36 @@ local f32 = Num.f32
 local A_TWENTIETH, A_TENTH, A_FIFTH, SHORT = f32(0.05), f32(0.1), f32(0.2), f32(0.15)
 
 local Tooltip: any = setmetatable({}, InputListener)
-Tooltip.__index = Tooltip
+
+-- Makes the container and fills it.
+local function make(self: any): any
+	local container = Table.new()
+	-- Before contents, which may ask for it.
+	rawset(self, "container", container)
+	function container.act(own: any, delta: number)
+		Table.act(own, delta)
+		local targetActor = self.targetActor
+		if targetActor ~= nil and targetActor:getScene() == nil then
+			own:remove()
+		end
+	end
+	local contents = self.contents
+	self.contents = nil
+	contents(container)
+	--make scale/alpha small for fade in
+	container.color.a = A_FIFTH
+	container:setScale(A_TWENTIETH)
+	container.touchableField = Touchable.disabled
+	return container
+end
+
+-- One that Tooltip.later made has contents until something first reads its container.
+function Tooltip.__index(self: any, key: any): any
+	if key == "container" and rawget(self, "contents") ~= nil then
+		return make(self)
+	end
+	return Tooltip[key]
+end
 
 export type Tooltip = any
 
@@ -31,9 +60,8 @@ export type Tooltips = any
 
 local tmp = Vec2.new()
 
--- contents fills the container. by: the Tooltips that manage it, their instance if it's left out, or what to run each time
--- it's shown.
-function Tooltip.construct(self: any, contents: (any) -> (), by: any)
+-- All but the container.
+local function setUp(self: any, contents: (any) -> (), by: any)
 	local show = if type(by) == "function" then by else nil
 	self.manager = if by == nil or show ~= nil then Tooltips.getInstance() else by
 	self.allowMobile = false
@@ -42,25 +70,27 @@ function Tooltip.construct(self: any, contents: (any) -> (), by: any)
 	self.targetActor = nil
 	self.showField = show
 
-	local container = Table.new()
-	self.container = container
-	function container.act(own: any, delta: number)
-		Table.act(own, delta)
-		local targetActor = self.targetActor
-		if targetActor ~= nil and targetActor:getScene() == nil then
-			own:remove()
-		end
-	end
-	contents(container)
-	--make scale/alpha small for fade in
-	container.color.a = A_FIFTH
-	container:setScale(A_TWENTIETH)
-	container.touchableField = Touchable.disabled
+	self.contents = contents
+end
+
+-- contents fills the container. by: the Tooltips that manage it, their instance if it's left out, or what to run each time
+-- it's shown.
+function Tooltip.construct(self: any, contents: (any) -> (), by: any)
+	setUp(self, contents, by)
+	make(self)
 end
 
 function Tooltip.new(contents: (any) -> (), by: any): Tooltip
 	local self = setmetatable({}, Tooltip)
 	Tooltip.construct(self, contents, by)
+	return self
+end
+
+-- Tooltip.new, but contents is only called once something asks for the container, as when it is shown. A dialog with hundreds of
+-- icons has one for each, and next to none are ever seen. It is for contents that do nothing but fill the container.
+function Tooltip.later(contents: (any) -> (), by: any): Tooltip
+	local self = setmetatable({}, Tooltip)
+	setUp(self, contents, by)
 	return self
 end
 

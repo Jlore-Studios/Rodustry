@@ -117,6 +117,42 @@ return keep({ Core, Vars }, {
 		assert.equal(sorted(given), sorted(demo))
 	end,
 
+	["the project sets for the place what the demo's does"] = function()
+		local given = (json.decode(code(under("### Your project"), "json")) :: any).tree
+		local demo = (json.decode(fs.readFile("demo.project.json")) :: any).tree
+		for name, child in demo do
+			-- FilteringEnabled is always on.
+			if type(child) == "table" and child["$properties"] ~= nil and name ~= "Workspace" then
+				assert.equal(given[name] and given[name]["$properties"], child["$properties"], name)
+			end
+		end
+	end,
+
+	["the commands are in the order in which each has what it needs"] = function()
+		local commands = string.match(under("### Your project"), "\n  ```sh\n(.-)\n  ```") :: string
+		local at = 0
+		for _, command in
+			{
+				"install-tools.sh",
+				"tools/env.sh",
+				"fetch-upstream.sh",
+				"tools/sprites/run.sh",
+				-- The maps' pictures are made of the blocks' colors.
+				"lune run tools/files",
+				"lune run tools/upload user",
+				"lune run tools/sounds/made",
+				"lune run tools/sounds user",
+			}
+		do
+			local next_ = string.find(commands, command, at + 1, true)
+			assert.truthy(next_ ~= nil, command)
+			at = next_ :: number
+		end
+		for path in string.gmatch(commands, "tools/[%w/%-%.]+") do
+			assert.truthy(fs.isFile(path) or fs.isFile(`{path}/init.luau`), path)
+		end
+	end,
+
 	["every option is there, and none besides"] = function()
 		local Server = serverModule()
 		local options = rows(under("### The server"))

@@ -26,6 +26,7 @@ local QUESTIONS = {
 	"deleteSchematic",
 	"isAdmin",
 	"isOwner",
+	"launchData",
 	"listSchematics",
 	"mayEnter",
 	"mostSchematics",
@@ -113,6 +114,7 @@ local NOT_DATA: { [string]: string } = {
 	mayEnter = "name it in questions",
 	isAdmin = "name it in questions, or give admins",
 	mostSchematics = "name it in questions",
+	launchData = "name it in questions",
 	schematics = "name its four in questions",
 	packs = "they are in ServerStorage.RodustryPacks",
 	onLeave = "it is leaves, and Told says who",
@@ -178,6 +180,7 @@ local function start(said: any)
 	end
 	options.mayEnter = if answers.mayEnter then asks("mayEnter") else nil
 	options.mostSchematics = if answers.mostSchematics then asks("mostSchematics") else nil
+	options.launchData = if answers.launchData then asks("launchData") else nil
 	local schematics: { [string]: any } = {}
 	for name, what in SCHEMATICS do
 		schematics[name] = if answers[what] then asks(what) else nil
@@ -247,9 +250,20 @@ local ANSWERS: { [string]: (...any) -> ...any } = {
 		local at, player = running(), playerOf(id)
 		return player ~= nil and at:letOut(player, reason)
 	end,
+	watch = function(id: unknown, how: any): (boolean, string?)
+		local at, player = running(), playerOf(id)
+		if player == nil then
+			return false, "they left"
+		end
+		return at:watch(player, how)
+	end,
 	say = function(id: unknown, text: string): boolean
 		local at, player = running(), playerOf(id)
 		return player ~= nil and at:say(player, text)
+	end,
+	tell = function(id: unknown, text: string): boolean
+		local at, player = running(), playerOf(id)
+		return player ~= nil and at:tell(player, text)
 	end,
 	setAppearance = function(target: any, look: any): (boolean, string?)
 		local at = running()

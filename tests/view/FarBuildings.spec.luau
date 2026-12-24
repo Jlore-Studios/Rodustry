@@ -7,6 +7,7 @@ local Camera: any = require("../../src/core/arc/graphics/Camera")
 local Core: any = require("../../src/core/arc/Core")
 local FarBuildings = require("../../src/view/FarBuildings")
 local Groups: any = require("../../src/core/gen/Groups")
+local Horizon = require("../../src/view/Horizon")
 local Idle: any = require("../../src/core/entities/Idle")
 local Time: any = require("../../src/core/arc/util/Time")
 local Turrets = require("../../src/view/Turrets")
@@ -200,15 +201,29 @@ local function play(
 	return out
 end
 
+-- With `turns` all are live, those far away too, as one is that is in one piece with the view: then it is this module that says when each
+-- has its update. Without it most of what is far stands still (Horizon.spec).
+local turns = false
 local function played(resting: boolean, ...: any): Game
 	local arguments, out = table.pack(...), nil :: any
-	keep({ Core, Vars, Idle }, {
+	keep({ Core, Vars, Idle, Horizon }, {
 		play = function()
-			Idle.on = resting
+			Idle.on, Horizon.on = resting, not turns
 			out = (play :: any)(table.unpack(arguments, 1, arguments.n))
 		end,
 	}).play()
 	return out
+end
+
+local function inTurns(test: () -> ()): () -> ()
+	return function()
+		turns = true
+		local ok, why = pcall(test)
+		turns = false
+		if not ok then
+			error(why, 0)
+		end
+	end
 end
 
 -- The span that each kind has.
@@ -233,7 +248,7 @@ local SPANS = {
 local PASSING = { ["liquid-router"] = true, ["bridge-conduit"] = true, ["rotary-pump"] = true }
 
 return keep({ Core, Vars, Time }, {
-	["far ones take turns and miss no time"] = function()
+	["far ones take turns and miss no time"] = inTurns(function()
 		for _, delta in { 1, 3, 4 } do
 			local far = played(false, 1200, delta, FAR, true)
 			for name, span in SPANS do
@@ -250,9 +265,9 @@ return keep({ Core, Vars, Time }, {
 				assert.truthy(seen.updates - least >= -1, `{name}: {seen.updates}, at least {least} at {delta}`)
 			end
 		end
-	end,
+	end),
 
-	["they make and pass on what they did"] = function()
+	["they make and pass on what they did"] = inTurns(function()
 		for _, resting in { false, true } do
 			local near, far = played(resting, 2400, 2, NEAR, true), played(resting, 2400, 2, FAR, true)
 			assert.truthy(near.core.copper > 300, `{near.core.copper} copper`)
@@ -276,9 +291,9 @@ return keep({ Core, Vars, Time }, {
 				assert.near(far.voided[i] / amount, 1, 0.02, `items by way {i}`)
 			end
 		end
-	end,
+	end),
 
-	["one that comes into view has its update at once, with all it was owed"] = function()
+	["one that comes into view has its update at once, with all it was owed"] = inTurns(function()
 		local checked = 0
 		local game = played(false, 101, 1, FAR, true, function(tick: number, seen: { [string]: Seen })
 			if tick == 101 then
@@ -293,7 +308,7 @@ return keep({ Core, Vars, Time }, {
 		for name in SPANS do
 			assert.equal(game.seen[name].ticks, 101, name)
 		end
-	end,
+	end),
 
 	["one that waits isn't asked again before its turn, and none in view ever waits"] = function()
 		for _, step in { 0, 9, 33, 60 } do
@@ -305,6 +320,8 @@ return keep({ Core, Vars, Time }, {
 				return has, pause, after
 			end
 			local counts: { [string]: number } = {}
+			-- Whether each rested as the last frame ended.
+			local rested: { [string]: boolean } = {}
 			local shown = 0
 			-- The view comes by from the left, so many units in each frame of 2 ticks.
 			local ok, why = pcall(played, true, 400, 2, -1000, true, function(tick: number, seen: { [string]: Seen })
@@ -315,10 +332,12 @@ return keep({ Core, Vars, Time }, {
 						and math.abs(build.y - camera.position.y) <= 100
 					if tick > 2 and inside and not Idle.rests(build) then
 						shown += 1
-						-- it may have come to rest and woken since
-						late += if one.updates == counts[name] then 1 else 0
+						-- One that rested as the frame began may have been woken after its place in it, and has its
+						-- update in the next: by then it is one that didn't rest.
+						late += if one.updates == counts[name] and not rested[name] then 1 else 0
 					end
 					counts[name] = one.updates
+					rested[name] = Idle.rests(build)
 				end
 				camera.position.x += step
 			end)

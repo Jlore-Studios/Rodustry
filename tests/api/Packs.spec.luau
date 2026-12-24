@@ -21,6 +21,9 @@ local PackSprites = require("../../src/view/PackSprites")
 local Packs = require("../../src/api/Packs")
 local Player = require("../../src/core/entities/Player") :: any
 local Reads = require("../../src/core/arc/util/io/Reads") :: any
+local SaveVersion = require("../../src/core/io/SaveVersion") :: any
+local Seq = require("../../src/core/arc/struct/Seq") :: any
+local SoundAsset = require("../../src/core/mod/data/SoundAsset")
 local Sprites = require("../../src/view/Sprites")
 local TypeIO = require("../../src/core/io/TypeIO") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -514,6 +517,43 @@ return keep({ Core, Vars }, {
 			assert.equal(logged, 0, "it is told once")
 			assert.equal(Log.level, Log.LogLevel.warn)
 			assert.equal(Items.copper.cost, 5)
+		end
+	),
+
+	["a sound that nobody has and a sprite of nothing are warned of, though a server shows and plays none"] = closing(
+		function()
+			local text = '{"name": "bad", "patches": [{"block.duo.shootSound": "SOUND"}, {"block.wave.shootSound": ["none", "shootDuo"]}],'
+				.. '"content": [{"type": "item", "name": "tin", "data": {}}],'
+				.. '"sprites": {"nit": {"image": "a", "width": 1, "height": 1}, "tin": {"image": "a", "width": 1, "height": 1}}}'
+			local lost = "the sprite nit: nothing in the packs has this name, so it is never shown"
+			local function warned(sound: string): any
+				return (string.gsub(text, "SOUND", sound))
+			end
+			local world = create(using({ warned("bang") }))
+			assert.equal(world:packs()[1].warnings, { "patch 1: Sound not found: bang", lost })
+
+			-- One that the map's file brings is there, by the name that upstream gives it.
+			local sound = SoundAsset.new()
+			sound:setPath("big bang.ogg")
+			sound:updateData(buffer.create(4))
+			for name, warnings in
+				{ ["dp-big_bang"] = { lost }, ["big bang"] = { "patch 1: Sound not found: big bang", lost } } :: { [string]: { string } }
+			do
+				Vars.state.data:unload()
+				local level = Log.level
+				Log.level = Log.LogLevel.none
+				local ok, loaded: any = pcall(Packs.load, { warned(name) }, nil, function()
+					SaveVersion.loadAssets(Seq.with(sound))
+				end)
+				Log.level = level
+				assert.truthy(ok, tostring(loaded))
+				assert.equal(loaded[1].warnings, warnings)
+			end
+			-- Upstream's own reader says nothing of it, as before.
+			Vars.state.data:unload()
+			local patch = require("../../src/core/mod/data/PatchAsset").new('{"block.duo.shootSound": "bang"}')
+			SaveVersion.loadAssets(Seq.with(patch))
+			assert.equal((patch :: any).warnings.size, 0)
 		end
 	),
 

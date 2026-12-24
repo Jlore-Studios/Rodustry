@@ -30,6 +30,7 @@ local Rand = require("../../src/core/arc/math/Rand") :: any
 local Seq = require("../../src/core/arc/struct/Seq") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
+local WorldPack = require("../../src/net/WorldPack")
 local Version = require("../../src/core/core/Version") :: any
 
 local Crowd = {}
@@ -254,11 +255,12 @@ local function timed(self: Crowd, on: any, name: string, as: string)
 	end)
 end
 
--- What changed is a snapshot too (src/net/EntityDeltas).
+-- What changed is a snapshot too (src/net/EntityDeltas), and a world that is packed one too (src/net/WorldPack).
 local names: { [number]: string } = {
 	[EntityDeltas.PACKET] = "entitySnapshot",
 	[EntityDeltas.BLOCKS] = "blockSnapshot",
 	[EntityDeltas.STATE] = "stateSnapshot",
+	[WorldPack.PACKET] = "WorldStream",
 }
 
 local function nameOf(data: buffer): string

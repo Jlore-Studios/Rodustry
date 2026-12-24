@@ -108,7 +108,13 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.globalAlpha = Math.max(0, 1 - part.clear);
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
-          let picture = tinted(images[part.image], part.from, part.part, part.color);
+          let [from, cell] = [part.from, part.part];
+          if (part.uv) {
+            const { width: wide, height: tall } = images[part.image];
+            const [u, v, across, down] = part.uv;
+            [from, cell] = [[u * wide, v * tall], [across * wide, down * tall]];
+          }
+          let picture = tinted(images[part.image], from, cell, part.color);
           if (part.tile) {
             const [tile, offset] = [part.tile, part.offset].map(studs => studs.map(size => size * scale));
             picture = tiled(picture, width, height, tile, offset);
@@ -185,7 +191,7 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     keys.textContent = 'keyboard';
     keys.style.cssText = `position:absolute;left:0;bottom:0;width:${WIDTH}px;height:${HEIGHT * 0.55}px;background:rgba(150,150,165,0.8);` +
       `z-index:2147483646;display:flex;align-items:center;justify-content:center;font:20px ${FONT}`;
-    document.body.append(keys);
+    if (shown.keyboard) document.body.append(keys);
   }
 
   // What a phone and Roblox put over it: the notch at either side, and the buttons of the top bar.

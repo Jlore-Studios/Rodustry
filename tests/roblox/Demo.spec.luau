@@ -14,7 +14,6 @@ local Host = require("../../src/api/Host")
 local keep = require("../keep")
 local NetworkIO = require("../../src/core/net/NetworkIO") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
-local PacketCodec = require("../../src/net/PacketCodec") :: any
 local clients = require("./clients")
 local host = require("./host")
 local place = require("./place")
@@ -94,7 +93,7 @@ local tests = {
 			)
 			ana.link:enter({})
 			ana.link:send({ type = "connectConfirm" })
-			assert.equal(PacketCodec.read(ana.packets[1], true).kind.name, "WorldStream")
+			assert.equal((ana.read(ana.packets[1]) :: any).kind.name, "WorldStream")
 			heartbeat.fire(3 / 60)
 			-- Late by 3 ticks, which are one update.
 			assert.near(Vars.state.tick, 3, 1e-3)
@@ -278,7 +277,7 @@ local tests = {
 		})
 		-- There is no way to Discord.
 		local banners = 0
-		for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
+		for _, object in clients.interface(shown.player) do
 			if object.Visible and object.ClassName == "ImageLabel" then
 				-- Lune has no value for an image that wasn't set.
 				local ok, image = pcall(function()
