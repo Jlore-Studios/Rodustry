@@ -555,6 +555,77 @@ local tests = {
 		end)
 	end,
 
+	["a phone's prompt shows all of what it asks and of what is typed"] = function()
+		local player = setup()
+		run(player, function(app)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			-- Asks, and returns the field, its panel and the texts there, each of which has room for all its lines.
+			local function ask(title: string, message: string): (any, any, { any })
+				local input = Input.TextInput.new()
+				input.title, input.message, input.maxLength, input.allowEmpty = title, message, 150, false
+				Core.input:getTextInput(input)
+				app:frame(1 / 60)
+				local panel
+				for _, child in player.parent:GetChildren() do
+					panel = if child.Name == "RodustryPrompt" then child:GetChildren()[1] else panel
+				end
+				local texts = {}
+				for _, part in panel:GetDescendants() do
+					if part.ClassName == "TextLabel" then
+						local room = Vector2.new(part.Size.X.Offset, 1e5)
+						local TextService = player.world.services.TextService
+						local lines = TextService:GetTextSize(part.Text, part.TextSize, part.Font, room).Y
+						assert.truthy(part.Size.Y.Offset >= lines, part.Text)
+						table.insert(texts, part)
+					end
+				end
+				return player.boxes[#player.boxes], panel, texts
+			end
+			local function bottom(part: any): number
+				return part.Position.Y.Offset + part.Size.Y.Offset
+			end
+
+			-- Roblox moves a text along with the cursor only if it isn't wrapped, and leaves out wrapped lines that have no
+			-- room.
+			local box, panel, texts = ask("Rename", "New name:")
+			assert.equal(box.TextWrapped, false)
+			assert.equal(box.ClipsDescendants, true)
+			assert.equal(#texts, 2)
+			assert.truthy(bottom(texts[2]) <= box.Position.Y.Offset)
+			assert.equal(box.focused, true)
+			assert.truthy(panel.Size.Y.Offset <= 112)
+
+			-- Two lines under a title: the keyboard leaves no room for the field below them.
+			box, panel, texts =
+				ask("Vote-Kick Reason", 'Are you sure you want to vote-kick "Bo"?\nIf yes, please enter the reason:')
+			assert.equal(#texts, 2)
+			assert.truthy(bottom(box) <= 60)
+			assert.equal(box.focused, false)
+			local pane = texts[1].Parent
+			assert.truthy(pane.Position.Y.Offset >= bottom(box))
+			assert.equal(pane.Size.Y.Offset, pane.CanvasSize.Y.Offset)
+			-- As much as a server likes to write scrolls.
+			box, panel, texts = ask("Shop", string.rep("a word ", 300))
+			pane = texts[1].Parent
+			assert.truthy(pane.CanvasSize.Y.Offset > pane.Size.Y.Offset)
+			assert.truthy(bottom(texts[2]) <= pane.CanvasSize.Y.Offset)
+			assert.truthy(panel.Size.Y.Offset <= 240)
+
+			-- OK looks as if it would do something only when it does, and no more can be written than is taken.
+			local ok = player.buttons[#player.buttons]
+			assert.truthy(ok.TextTransparency > 0)
+			box.Text = "  "
+			assert.truthy(ok.TextTransparency > 0)
+			box.Text = string.rep("b", 160)
+			assert.equal(ok.TextTransparency, 0)
+			assert.equal(box.Text, string.rep("b", 150))
+		end)
+	end,
+
 	["the application runs its listeners as upstream's desktop does"] = function()
 		local player = setup()
 		run(player, function(app)

@@ -162,10 +162,17 @@ function players.setup(): Player
 			return if text ~= nil then buffer.fromstring(text) else nil
 		end,
 	}
-	-- Every character is half as wide as it is high.
+	-- Every character is half as wide as it is high. A line that is wider than the frame goes on in the next one.
 	world.services.TextService = {
-		GetTextSize = function(_self: any, text: string, size: number): any
-			return Vector2.new((utf8.len(text) :: number) * size / 2, size)
+		GetTextSize = function(_self: any, text: string, size: number, _font: any, frame: any?): any
+			local width, lines = 0, 0
+			for _, line in string.split(text, "\n") do
+				local wide = (utf8.len(line) :: number) * size / 2
+				local most = if frame ~= nil and frame.X > 0 then frame.X else math.huge
+				lines += math.max(1, math.ceil(wide / most))
+				width = math.max(width, math.min(wide, most))
+			end
+			return Vector2.new(width, lines * size)
 		end,
 	}
 	world.services.Players = {

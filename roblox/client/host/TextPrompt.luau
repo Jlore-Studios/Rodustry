@@ -4,8 +4,10 @@
 -- be typed into there, with the keyboard over more than half of the screen. input is arc's Input.TextInput.
 --
 -- It is at the top, and low: of a small phone held sideways, some 110 pixels are free between Roblox's top bar and the
--- keyboard, and the buttons must be among them.
+-- keyboard, and the buttons must be among them. So a text of more than two lines, as a server's can be, is under the
+-- field, and the keyboard stays away until the player touches the field: it would lie over the text.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local Core = require(arc:WaitForChild("Core")) :: any
@@ -23,6 +25,10 @@ local LINE = 40
 local LABEL = 24
 local BUTTON = 90
 local PAD = 8
+local TEXT = 20
+local FONT = Enum.Font.BuilderSansMedium
+-- The most of a long text that is shown at once. The rest scrolls.
+local TALL = 160
 local BACK = Color3.fromRGB(37, 37, 48)
 local FIELD = Color3.fromRGB(20, 20, 26)
 local WHITE = Color3.new(1, 1, 1)
@@ -67,10 +73,9 @@ end
 
 local function write(object: any, text: string)
 	object.Text = text
-	object.Font = Enum.Font.BuilderSansMedium
-	object.TextSize = 20
+	object.Font = FONT
+	object.TextSize = TEXT
 	object.TextColor3 = WHITE
-	object.TextWrapped = true
 end
 
 function TextPrompt.ask(self: TextPrompt, input: any)
@@ -86,15 +91,33 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 
 	local panel = Instance.new("Frame")
 	panel.BackgroundColor3 = BACK
-	local y = PAD
+	-- Of a text that is wrapped, Roblox leaves out the lines that its label has no room for.
+	local wide = WIDTH - 2 * PAD
+	local texts: { { text: string, height: number } } = {}
+	local tall = 0
 	for _, text in { input.title, input.message } do
 		if text ~= nil and text ~= "" then
+			local lines = TextService:GetTextSize(text, TEXT, FONT, Vector2.new(wide, 1e5)).Y
+			local height = math.max(LABEL, math.ceil(lines) + LABEL - TEXT)
+			table.insert(texts, { text = text, height = height })
+			tall += height
+		end
+	end
+	local function tell(parent: Instance, x: number, y: number)
+		for _, one in texts do
 			local label = Instance.new("TextLabel")
 			label.BackgroundTransparency = 1
-			write(label, text)
-			place(label, panel, PAD, y, WIDTH - 2 * PAD, LABEL)
-			y += LABEL
+			label.TextWrapped = true
+			write(label, one.text)
+			place(label, parent, x, y, wide, one.height)
+			y += one.height
 		end
+	end
+	local long = tall > 2 * LABEL
+	local y = PAD
+	if not long then
+		tell(panel, PAD, y)
+		y += tall
 	end
 
 	-- The field and its answers are side by side.
@@ -102,6 +125,9 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 	local box = Instance.new("TextBox")
 	box.BackgroundColor3 = FIELD
 	box.ClearTextOnFocus = false
+	-- Unwrapped, a text that is too long for the field moves along with the cursor.
+	box.TextWrapped = false
+	box.ClipsDescendants = true
 	box.MultiLine = input.multiline
 	box.TextXAlignment = Enum.TextXAlignment.Left
 	write(box, input.text)
@@ -115,6 +141,15 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 	place(cancel, panel, field + 2 * PAD, y, BUTTON, LINE)
 	place(ok, panel, field + 3 * PAD + BUTTON, y, BUTTON, LINE)
 	y += height + PAD
+	if long then
+		local pane = Instance.new("ScrollingFrame")
+		pane.BackgroundTransparency = 1
+		pane.ScrollBarThickness = PAD
+		pane.CanvasSize = UDim2.fromOffset(wide, tall)
+		place(pane, panel, PAD, y, wide + PAD, math.min(tall, TALL))
+		tell(pane, 0, 0)
+		y += math.min(tall, TALL) + PAD
+	end
 
 	place(panel, gui, 0, 0, WIDTH, y)
 	panel.AnchorPoint = Vector2.new(0.5, 0)
@@ -127,6 +162,16 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 			Core.app:post(run)
 		end
 	end
+	-- What isn't taken can't be written, and OK is only there for what is, as in Android's.
+	local function check()
+		local text = allowed(input, box.Text)
+		if text ~= box.Text then
+			box.Text = text
+		end
+		ok.TextTransparency = if input.allowEmpty or string.find(text, "%S") ~= nil then 0 else 0.6
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(check)
+	check()
 	local function accept()
 		local text = allowed(input, box.Text)
 		if input.allowEmpty or string.find(text, "%S") ~= nil then
@@ -149,7 +194,9 @@ function TextPrompt.ask(self: TextPrompt, input: any)
 		end
 	end)
 	gui.Parent = self.parent
-	box:CaptureFocus()
+	if not long then
+		box:CaptureFocus()
+	end
 end
 
 return TextPrompt
