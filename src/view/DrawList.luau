@@ -428,6 +428,35 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 	return true
 end
 
+-- Has a finished list's entities elsewhere than where they drew, by their numbers from 1: all that they own goes along.
+function DrawList.shift(self: DrawList, xs: { number }, ys: { number })
+	local owners, fromX, fromY, data = self.owners, self.entityX, self.entityY, self.data
+	for r = 0, self.records - 1 do
+		local owner = owners[r + 1]
+		if owner == 0 then
+			continue
+		end
+		local dx, dy = xs[owner] - fromX[owner], ys[owner] - fromY[owner]
+		if dx == 0 and dy == 0 then
+			continue
+		end
+		local at = r * STRIDE
+		local kind = readu8(data, at)
+		if kind == SPRITE then
+			writef32(data, at + 16, readf32(data, at + 16) + dx)
+			writef32(data, at + 20, readf32(data, at + 20) + dy)
+		elseif kind == QUAD then
+			for corner = at + 12, at + 72, 20 do
+				writef32(data, corner, readf32(data, corner) + dx)
+				writef32(data, corner + 4, readf32(data, corner + 4) + dy)
+			end
+		end
+	end
+	for n = 1, self.owned do
+		fromX[n], fromY[n] = xs[n], ys[n]
+	end
+end
+
 function DrawList.drawRunnable(self: DrawList, request: () -> ())
 	if self.sort and not self.flushing then
 		local who, owner = DrawList.who, self.owner
