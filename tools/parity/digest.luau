@@ -191,6 +191,10 @@ local function step(value: any, part: string): any
 	if field == nil then
 		field = value[part]
 	end
+	if part == "unit" and type(value.ownUnit) == "function" then
+		-- A turret's is made when it is first asked for, which leaves no trace in the world (TurretBuild.ownUnit).
+		return value:ownUnit()
+	end
 	-- A method alone means the field that shares its name is nil.
 	return if type(field) == "function" then nil else field
 end
