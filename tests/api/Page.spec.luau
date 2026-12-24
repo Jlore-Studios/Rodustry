@@ -281,7 +281,7 @@ return keep({ Core, Vars }, {
 				end
 			end
 		end
-		assert.equal(count, 30)
+		assert.equal(count, 31)
 		-- It is no call of upstream's, and says itself what it has.
 		local _, has = world:apply("2", { type = "watch" })
 		assert.equal(has, "watch has one of step, player and everything")

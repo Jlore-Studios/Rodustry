@@ -8,6 +8,7 @@ local DataInputStream: any = require("../../../src/core/java/DataInputStream")
 local DataOutputStream: any = require("../../../src/core/java/DataOutputStream")
 local Idle: any = require("../../../src/core/entities/Idle")
 local IdleSync = require("../../../src/core/entities/IdleSync")
+local Num = require("../../../src/core/java/Num")
 local Reads: any = require("../../../src/core/arc/util/io/Reads")
 local ReusableByteInStream: any = require("../../../src/core/arc/util/io/ReusableByteInStream")
 local Time = require("../../../src/core/arc/util/Time")
@@ -43,7 +44,9 @@ local function get(build: any, bytes: buffer): boolean
 	return read
 end
 
--- A container, a turret, and an unloader that waits for both. And a mender with little power.
+local f32 = Num.f32
+
+-- A container, a turret, and an unloader that waits for both. And a mender with little power, and a mixer beside a tank.
 local function base(run: (step: (ticks: number) -> (), at: (x: number, y: number) -> any) -> ())
 	keep({ Idle, Time, Vars }, {
 		run = function()
@@ -60,6 +63,8 @@ local function base(run: (step: (ticks: number) -> (), at: (x: number, y: number
 						{ block = "mender", x = 15, y = 15, team = "sharded" },
 						{ block = "solar-panel", x = 15, y = 18, team = "sharded" },
 						{ block = "power-node", x = 13, y = 17, team = "sharded" },
+						{ block = "cryofluid-mixer", x = 10, y = 25, team = "sharded" },
+						{ block = "liquid-tank", x = 13, y = 25, team = "sharded" },
 					},
 				} :: any,
 				mode = "survival",
@@ -253,6 +258,36 @@ return {
 				step(20)
 			end
 			assert.truthy(kept > 3, `{kept}`)
+		end)
+	end,
+
+	["a mixer pours again after a snapshot that says nothing new, since its current liquid isn't in it"] = function()
+		base(function(step, at)
+			local mixer, tank = at(10, 25), at(13, 25)
+			local water, cryofluid = Vars.content:liquid("water"), Vars.content:liquid("cryofluid")
+			local most, room = tank.block.liquidCapacity, mixer.block.liquidCapacity
+			-- Just so much less full than the mixer that what is poured is lost in both numbers.
+			local held, there = f32(35.999), 0
+			repeat
+				held = f32(held - f32(0.00001))
+				there = f32(f32(held / room) * most - f32(0.0001))
+				local flow = f32(f32(f32(f32(held / room) - f32(there / most)) * room) / 2)
+			until flow > 0 and f32(held - flow) == held and f32(there + flow) == there
+			tank.liquids:set(cryofluid, there)
+			mixer.liquids:set(cryofluid, held)
+			mixer.liquids:set(water, room)
+			step(400)
+			assert.truthy(Idle.rests(mixer))
+			assert.equal(mixer.liquids:get(cryofluid), held, "nothing shows what is poured")
+			assert.equal(mixer.liquids:current().name, "cryofluid")
+			for _ = 1, 3 do
+				get(mixer, sent(mixer))
+				-- as in Java, until it has had an update
+				step(1)
+				assert.equal(mixer.liquids:current().name, "cryofluid")
+				step(60)
+				assert.truthy(Idle.rests(mixer))
+			end
 		end)
 	end,
 }

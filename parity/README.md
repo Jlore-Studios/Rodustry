@@ -102,7 +102,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
     `shoot`, `boost` and, unless false, `build`.
 - What else someone who plays does: `tap` is a tap on the building at `x`,`y`, or, with `on`, one on that other building
   while this one is chosen, which links the two. `aim` says where the `player` (its place, from 0) points, `x` and `y`, and whether they
-  `shoot`. `call` is what their game asks the server for: the `name` of a static method of `InputHandler`, and its `args`:
+  `shoot`. `call` is what their game asks the server for: the `name` of a static method of `InputHandler` (or of
+  `LExecutor`, as a world processor's `setMapArea`), and its `args`:
   `{"do": "call", "name": "rotateBlock", "args": [{"player": 0}, {"build": [5, 5]}, true]}`. One that throws in Java must
   throw here: the metric `refused` holds them to it.
 - What a processor does, without one: `control` (`what`, one of `LAccess`' controls, and `p1` to `p4`) and `prop`
