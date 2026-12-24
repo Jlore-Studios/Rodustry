@@ -17,6 +17,7 @@ local Core = require("../../../src/core/arc/Core") :: any
 local Events = require("../../../src/core/arc/Events")
 local FileSystem = require("../../../src/core/java/FileSystem") :: any
 local Http = require("../../../src/core/arc/util/Http") :: any
+local ImageButton = require("../../../src/core/arc/scene/ui/ImageButton") :: any
 local InputHandler = require("../../../src/core/input/InputHandler") :: any
 local InputMultiplexer = require("../../../src/core/arc/input/InputMultiplexer") :: any
 local KeyboardDevice = require("../../../src/core/arc/input/KeyboardDevice")
@@ -27,6 +28,7 @@ local Player = require("../../../src/core/entities/Player") :: any
 local Schematics = require("../../../src/core/game/Schematics") :: any
 local Seq = require("../../../src/core/arc/struct/Seq")
 local Settings = require("../../../src/core/arc/Settings")
+local Table = require("../../../src/core/arc/scene/ui/layout/Table") :: any
 local Team = require("../../../src/core/game/Team") :: any
 local Tiles = require("../../../src/core/world/Tiles")
 local Time = require("../../../src/core/arc/util/Time")
@@ -73,6 +75,55 @@ end
 
 local function zero(): number
 	return 0
+end
+
+-- What an element is, and all in it.
+local function described(e: any, out: { string }): { string }
+	local region = if e.getDrawable ~= nil and e:getDrawable() ~= nil then e:getDrawable().region else nil
+	table.insert(
+		out,
+		`{(Class.of(e) :: any):getName()} {e.name} {e.x} {e.y} {e.width} {e.height} {if region then region.name else ""}`
+	)
+	if e.children ~= nil then
+		for _, child in e.children do
+			described(child, out)
+		end
+	end
+	return out
+end
+
+local function buttons(of: any): number
+	local count = 0
+	of:forEach(function(e: any)
+		count += if Obj.instanceOf(e, ImageButton) then 1 else 0
+	end)
+	return count
+end
+
+-- What has hundreds of buttons that few ever see isn't made before someone does, and then it is what it would have been.
+local function waiting(ui: any)
+	assert.equal(ui.controls.bindsTable.children.size, 0, "the controls' rows")
+	assert.equal(ui.paused.processors.iconSelect == nil, true, "the icons")
+	assert.equal(ui.editor.infoDialog.processors.iconSelect == nil, true, "the icons")
+	assert.equal(buttons(Core.scene:find("waves/editor")) < 30, true, "the editor's blocks")
+
+	local hud = ui.hudfrag
+	assert.equal(hud.blocksWait, true)
+	local function list(waits: boolean): (any, number)
+		hud.blocksWait = waits
+		local at: any = Table.new()
+		hud:addBlockSelection(at)
+		local made = buttons(at)
+		at:act(0)
+		at:setSize(300, 400)
+		at:validate()
+		return at, made
+	end
+	local early, all = list(false)
+	local late, none = list(true)
+	assert.equal(none, 0)
+	assert.equal(all > 100, true, `{all} blocks`)
+	assert.equal(described(late, {}), described(early, {}))
 end
 
 local vectors: any = nil
@@ -305,6 +356,7 @@ local function play(case: string, mobile: boolean)
 		keepBatch(function()
 			Vars.ui:init()
 		end)
+		waiting(Vars.ui)
 		-- the editor's blocks are in the HUD's own vectors
 		Core.scene:find("waves/editor"):getChildren():each(function(e: any)
 			if e.clearChildren ~= nil and e.name == "editor" then

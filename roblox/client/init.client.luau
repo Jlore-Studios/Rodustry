@@ -11,6 +11,7 @@ local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
 local Assets = require("@self/render/Assets")
+local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
 local HostApplication = require("@self/host/HostApplication")
@@ -24,6 +25,7 @@ local Notices = require("@self/Notices")
 local Packs = require("@self/Packs")
 local Place = require("@self/Place")
 local Printed = require("@self/Printed")
+local Returned = require("@self/Returned")
 local Room = require("@self/Room")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
@@ -38,11 +40,16 @@ local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockR
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
+local NameStyles =
+	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("NameStyles")) :: any
+local PlayerListFragment =
+	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 
@@ -96,7 +103,7 @@ local files = Files.new()
 local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
 local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
 Notices.heard = sounds:credits()
-local kept, saving, keepsNone, most = Kept.get()
+local kept, saving, keepsNone, most, listed = Kept.get()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 for name, bytes in files.folder("previews/") do
 	own:put(name, bytes)
@@ -104,10 +111,15 @@ end
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
-if saving then
+-- A place can keep the schematics alone.
+if saving or listed ~= nil then
 	app.keep = Kept.keep
-elseif not keepsNone then
+end
+if not saving and not keepsNone then
 	Notices.notSaving()
+end
+if listed == false then
+	Notices.noSchematics()
 end
 -- Without a limit of the place's there is none in the game's screens.
 local room: Room.Room? = nil
@@ -137,6 +149,7 @@ Detail.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
+Logic.updateGraphs = PowerGraphs.update
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string
@@ -150,13 +163,32 @@ end, {
 	textRefused = Notices.refused,
 	textWaits = Notices.waits,
 	notKept = Notices.notKept,
+	said = function(text: string)
+		app:post(function()
+			Notices.said(text)
+		end)
+	end,
 	mostSchematics = function(now: number | false | nil)
 		if room ~= nil then
 			room:set(now)
 		end
 	end,
+	schematicsBack = function(back: any)
+		app:post(function()
+			Returned.schematics(own, back)
+		end)
+	end,
 })
 provider = HostNet.new(link :: any)
+local styles = NameStyles.read(link:said().nameStyles or "")
+stage.nameStyles = styles
+PlayerListFragment.nameOf = function(user: any): (() -> string)?
+	return if stage.appearances ~= nil then stage.appearances:named(user) else nil
+end
+PlayerListFragment.titleOf = function(user: any): string?
+	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
+end
+ChatNames.show(TextChatService, styles)
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
 	stage:recover()

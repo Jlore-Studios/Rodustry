@@ -83,7 +83,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ("Schematics", below). |
-| `setAppearance(target, look)`, `appearance(target)` | The skin and the name style that clients show something with ("Appearance", below). |
+| `setAppearance(target, look)`, `appearance(target)` | The skin and the name style that clients show something with, and a player's title ("Appearance", below). |
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
@@ -225,7 +225,8 @@ kept = world:saveCampaign()
 | `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
 | `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
 | `sectorIcon` | `sector` (one that was played), `icon?`: what upstream's planet map shows it by, one of upstream's icons (`"star"`) or some content that is unlocked (`{ block = "duo" }`); none if nil. |
-| `lookAtMap` | None. The client of the owner is told what the sector that is played makes, sends and takes in now, and how long it was played: without it they have that as of its last save. Rodustry's own client asks it as they open the planets' map. |
+| `lookAtMap` | None. The client of the owner is told what the sector that is played makes, sends and takes in now, and how long it was played: without it they have that as of its last save. Rodustry's own client asks it as they open the planets' map. The sectors that the map points out as new then are new no longer, on their next visit either. |
+| `skipWave` | None. The next wave comes at once. Refused where upstream has no button for it: while there are enemies, or if the sector has no waves that a player can call. |
 | `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
 
 An owner with a client is sent, beside upstream's packets, what the campaign holds, once they are in and then as it
@@ -385,14 +386,15 @@ turns that off.
 
 ## Appearance
 
-A host can give any unit, building or player a skin and a name style. Both are ids that mean something only to the renderer.
+A host can give any unit, building or player a skin and a name style, and a player a title. The first two are ids that mean something only
+to the renderer. A title is a short word that is shown behind the player's name ("Titles", below, says what it can be).
 The game carries them to the players' clients and never reads them: they change no rule, and aren't in `hash()` or `save()`.
 
-`world:setAppearance(target, { skin?, nameStyle? })` returns `true`, or `false` and why if the target isn't there.
+`world:setAppearance(target, { skin?, nameStyle?, title? })` returns `true`, or `false` and why if the target isn't there.
 `world:appearance(target)` is what it was given, or `nil`.
 
 - A `target` is one of `{ unit = id }`, `{ building = { x, y } }` (any tile it is on) and `{ player = id }` (the host's id).
-- An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes both.
+- An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes all of it.
 - It goes with what it is of: when a unit dies, a building is gone or replaced by another block, or a player leaves. A player
   keeps theirs from round to round. For a unit that spawns or a building that is built later, set it then.
 - A client is told all of it once it has loaded the world, and after that each change, also of what its fog hides: of a unit
@@ -413,7 +415,8 @@ What `roblox/client` makes of them:
 - A skin is a set of images that stand in for sprites. The image of the sprite `dagger` in the skin `gold` is the asset
   `dagger@gold`, as large as the sprite's own, in any table given to `stage.assets:add`. A sprite that the skin has no image
   for shows as it is, and so does an id that nobody knows.
-- A name style is the color of the letters: `stage.assets:addNames({ royal = Color3.fromRGB(255, 128, 0) })`.
+- A name style is one of those that the server's option `nameStyles` has ("Name styles", below). A client of your own can also give an id
+  one color itself: `stage.assets:addNames({ royal = Color3.fromRGB(255, 128, 0) })`.
 
 ## Intents
 
@@ -627,6 +630,7 @@ local function start(save)
 		store = Server.dataStore(),
 		straight = true,
 		paused = { "settings", "database", "quit" },
+		nameStyles = { gold = { colors = { "ffd700", "fff3a0" } } },
 		onLeave = function(player)
 			TeleportService:TeleportAsync(LOBBY, { player })
 		end,
@@ -694,8 +698,10 @@ to leave.
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
 | `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
-| `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store`. ("How many schematics a player keeps", below.) |
+| `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store` or with `schematics`. ("How many schematics a player keeps", below.) |
+| `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
+| `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ("Name styles", below). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
 | `source` | Where the source code of what this place runs is, for the credits that its players read, `"on GitHub, Me/MyRodustry, release 3"`: `"on GitHub, Jlore-Studios/Rodustry"` if nil. See "Whose work it is", below. |
@@ -720,7 +726,7 @@ error is a warning in the server's log:
   round is what the last one was.
 - The next round's world, or a campaign's next sector, is made the same way, a tenth of a second at a time, and the game stands
   still until it is there: nothing ticks, who comes or goes waits, and the players see that a world loads. The functions below
-  yield until then.
+  yield until then, but for `server:say`.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
@@ -738,6 +744,7 @@ error is a warning in the server's log:
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
+| `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
 
@@ -767,6 +774,70 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - The game's credits are in `"about"` ("Whose work it is", below). If players never see that entry, with `straight` or because `menu` leaves
   it out, it is in the menu in the server's world, whatever `paused` says.
 
+#### Name styles
+
+`nameStyles` says at the start which there are, and `server:setAppearance` which player has which:
+
+```lua
+nameStyles = {
+	gold = { colors = { "ffd700" } },
+	sunset = { colors = { "ff8800", "ff69b4", "c9a0ff" } },
+	wave = { colors = { "00ffff", "ffffff" }, moves = 4 },
+},
+```
+
+```lua
+Players.PlayerAdded:Connect(function(player)
+	server:setAppearance({ player = player }, { nameStyle = "wave" })
+end)
+```
+
+- `colors` are one to eight, each a text of six digits, red, green and blue. One is the color of the whole name. Several go along it, the
+  first at the first letter and the last at the last.
+- `moves` is in how many seconds the colors go once around along the name, 2 to 60. Without it they stand still.
+- A name has its style over the player's unit, in the list of players (Tab), where the game's chat says who comes, goes or calls a vote, and in
+  Roblox's chat window. In both chats a moving one stands still. A player doesn't see their own name over their unit, as in Mindustry.
+- A player keeps it through every round, also as they only watch, and until they leave the place. It is set anew on the next visit.
+  Give it as they come to the place, as above, and the line that says they are here has it too. Many may have the same.
+- **What can't be is an error at the start:** a color too dark to read on every floor, and the error names the nearest that isn't; and a style
+  whose colors are all like that of one of Mindustry's teams, or the one that admins write in. An admin's name keeps its sign beside it,
+  in the color that they chose. With `nameStyles`, `setAppearance` errors for an id that it doesn't have.
+- Everyone else's name is as the game has it, and costs nothing.
+- Roblox's chat window asks one function for all its names, `TextChatService.OnIncomingMessage`, and with `nameStyles` the client sets it.
+  Of two scripts that set it only the later one counts, so leave it alone, or leave `nameStyles` out of the chat by setting it later. A
+  script that shows the names itself finds the id of a player's style in the attribute `RodustryNameStyle` of the `Player`, on every client.
+
+#### Titles
+
+A title is a short word behind a player's name, such as a rank or what they have bought. It needs no option:
+
+```lua
+server:setAppearance({ player = player }, { nameStyle = "wave", title = "Champion" })
+```
+
+- It is one text of 1 to 16 letters, in light gray in every place, whatever style the name has. Brackets are only brackets: `"[VIP]"` shows as
+  that. Line breaks and other letters that can't be seen, the game's icons, and a space before or behind it are an error.
+- **`setAppearance` gives all of a player's looks at once.** To give a title to somebody who has a skin or a name style, name those again.
+- It is where the name style is: over the unit, in the list of players and in both chats. Over the unit it is left out where it would go
+  over the edge of the view or over another player's name, and in the list where the name leaves no room in its line. A chat
+  has always room.
+- It stays as long as the name style does: through every round, and until the player leaves the place.
+- If players write their titles themselves, filter each with Roblox's TextService before you give it: this doesn't.
+- The client sets `TextChatService.OnIncomingMessage` as the first player gets a title, if it hasn't for name styles. The title is
+  in the attribute `RodustryTitle` of the `Player`.
+
+#### What a player is told
+
+`server:say(player, "Your clan has won the week.")` is for one player and has to be read: it waits for their OK.
+
+- In a world it is there at once. For who still loads one, is in the main menu or has only just come to the place it waits until they are in a
+  world. Ten can wait for a player, and of more the oldest are dropped. Who leaves the place never sees what still waited.
+- It never yields, so it may be called as a player comes to the place, and from `onEvent`.
+- A text that is empty, longer than 10,000 bytes or not UTF-8 is an error. A long one can be scrolled.
+- Mindustry's markup works in it: `[accent]gold[]`, `[#ff8800]orange[]`, and `[[` for a `[` that is one.
+- **Roblox's text filter is yours to use** if a player wrote the text or a part of it, the name of a clan for example: the server shows it as
+  you give it.
+
 #### How many schematics a player keeps
 
 `mostSchematics` gives some players more room than others:
@@ -786,6 +857,57 @@ end,
   Their schematics screen shows how many they have, `7/10`. Without a limit it shows nothing.
 - The server decides, whatever a client says. What a map, a server's rules or a core brings along is no file of the player's
   and doesn't count.
+
+#### Schematics in a store of your own
+
+With `schematics` the game's schematics screen shows what you have, one collection for each player, and you hear of each change
+before it counts:
+
+```lua
+schematics = {
+	list = function(player)
+		return { { id = "a1", text = "bXNjaAF4n..." } }
+	end,
+	save = function(player, id, name, text)
+		if not mayHave(player, name) then
+			return false, "This name is taken."
+		end
+		keep(player, id, name, text)
+		return true
+	end,
+	rename = function(player, id, name, text)
+		keep(player, id, name, text)
+		return true
+	end,
+	delete = function(player, id)
+		forget(player, id)
+		return true
+	end,
+},
+```
+
+- `list(player)` returns all of theirs, a list of `{ id, text }`, and an empty one if they have none. It is asked once in a visit,
+  as their game loads, so what you change in your store yourself they see on their next visit.
+- `text` is what Mindustry's players copy and paste, with the name in it: `Rodustry.readSchematic` reads it ("Schematics", above).
+  Keep it as it is. `id` is how you know it again: 1 to 64 letters, digits, `-` and `_`, no two alike for one player.
+- `save` is for a new one, with an id that the server made up, and for one of yours that is another now, with your id. `rename` is
+  for one where nothing but the name is another. Its `text` has the new name in it. Without a `rename`, `save` hears of those too.
+- Each of the three returns `true` once it is done, or `false` and why, a text of 300 letters at most. The player reads that, and
+  what they have is again what it was: a new one is gone, a changed one has its old name and blocks, a deleted one is back. Several
+  that you refuse at once are one message, with the first reason.
+- They may yield. A player's changes come one after the other, each some seconds after the player made it, and also as they leave:
+  `player` may have left the place by the time you hear of the last ones, so go by its `UserId`.
+- A function that fails, returns anything else or has no answer in 30 seconds has refused, in the game's own words, and the server's
+  log has a warning. If it was `list`, the player reads that their schematics couldn't be loaded, and can't save or
+  change any on this visit: none of what you have is lost for it.
+- What `list` has that is no schematic is left out, with a warning. A player's machine gets the first 1,000, 4 megabytes together.
+- `mostSchematics` counts here too, and says no before you are asked. A player who changes too much in too short a time, and what
+  is no schematic, don't get to you either.
+- Names, descriptions and labels are what a player typed. No text filter has seen them, for the
+  game shows a player's schematics to nobody else. Filter them if you do.
+- Settings and saves are `store`'s still, and nobody's if there is none. The schematics that it has from before are neither shown nor
+  touched. To take them over, `store:load(userId)` has them: each file whose name begins with `schematics/` is one, and its bytes in
+  Base64 are its `text`.
 
 #### What a place hears
 
@@ -893,6 +1015,7 @@ ask("start", {
 	name = "My place",
 	store = true,
 	straight = true,
+	nameStyles = { gold = { colors = { "ffd700", "fff3a0" } } },
 	leaves = true,
 	questions = { "mayEnter" },
 })
@@ -900,16 +1023,20 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"say"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
 - **`Question.OnInvoke`** is yours to set, before you start: `"mayEnter"`, `"isAdmin"`, `"mostSchematics"` and `"isOwner"` (a campaign's), each with a
   user id, answered as the function of that name does, and `"round"`, with a round's number, answered as `rounds` does, in place of a
-  `playlist`. It is only asked what `questions` has.
+  `playlist`. `"listSchematics"`, `"saveSchematic"`, `"renameSchematic"` and `"deleteSchematic"` are the four functions of `schematics`
+  ("Schematics in a store of your own", above): a user id, then what those take. Whoever answers one of them answers them all, but for
+  `"renameSchematic"`, which may be missing. It is only asked what `questions` has.
 - **A round of a playlist**, `{ playlist = { mode = "survival", seed = 3 }, round = 2 }`, can be the answer to `"round"`, and what `"nextRound"`
   takes: the first, if it doesn't say which.
-- **`Told.Event`** says `"event"` and an event, and `"left"` and a user id.
+- **`Told.Event`** says `"event"` and an event, and `"left"` and a user id. You may hear it late, though always in its order: where
+  `Workspace.SignalBehavior` is `Deferred`, as in a new place, Roblox calls your function some time after the event. So news of the old
+  world can still come after `"nextRound"` has returned. The event `"world"` is where the new one's begin.
 - **A message is data**: texts, numbers, booleans, buffers, and tables of them, either a list or by names. A player is their user id. One
   with a function in it is refused. Roblox copies whatever goes over, so neither side holds anything of the other's.
 
@@ -994,7 +1121,7 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the nine functions above.
+  menus' entries. Of what `start` returns, the ten functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1004,7 +1131,8 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept` and `RodustryKeep`, which the
-server makes there, and in a player's PlayerGui `Rodustry` and `RodustryPacks`.
+server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
+`RodustryNameStyle` and `RodustryTitle`.
 
 ## To come
 

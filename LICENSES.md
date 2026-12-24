@@ -70,7 +70,7 @@ Unknown is a no until someone finds out. The repository holds none of the files.
 | `shoot/shootLaser`, `shoot/shootSegment` | By Jesus Lastra, "Shooting_Sounds_008" (the credits' jalastram, of freesound.org) | Unknown |
 | `shoot/shootRipple`, `loops/loopMalign` | By Iwan Gabovitch, called qubodup. The second is mixed from two sounds that it calls CC0. No license for either | Unknown |
 | `block/drillImpact` | By Joseph Krebs, "018 Falling Rocks" | Unknown |
-| The other 162 | Nothing of an author. One, `ui/uiFavorite`, came with pull request 11538, by ItsKirby69 | Unknown |
+| The other 163 | Nothing of an author. One, `ui/uiFavorite`, came with pull request 11538, by ItsKirby69 | Unknown |
 
 The credits (`core/assets/contributors`) also name newlocknew, dsmolenaers and Headphaze of freesound.org, and Michel Baradari,
 Michael Klier and Lee Barkovich of opengameart.org, but not which files are theirs. Both sites license each file by itself.

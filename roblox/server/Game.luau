@@ -9,6 +9,7 @@
 --   game_:about()                     what the server says of itself, which every client in the place gets
 --   game_:next(options, name)         ends the round and begins the next, or this world
 --   game_:letOut(player, reason)      out of the world, and told why
+--   game_:say(player, text)           a text over their game until they press OK, once they are in the world
 --   game_:close(reason)               everyone, and the world is gone
 --
 -- A player of the place is in the world once their client asks to "enter", and until it asks to "leave", the world lets
@@ -41,8 +42,11 @@ local Units = require(core:WaitForChild("entities"):WaitForChild("Units")) :: an
 local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
+local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
+local Remotes = require(shared:WaitForChild("Remotes")) :: any
 local Texts = require("./Texts")
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
+local Title = require(rodustry:WaitForChild("net"):WaitForChild("Title")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Game = {}
@@ -82,6 +86,8 @@ Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
 -- What a player is told whom the place's mayEnter doesn't let in, if it gives no reason, and if it fails.
 Game.NOT_NOW = "You can't enter this world now."
 Game.UNSURE = "The server couldn't find out whether you may enter. Try again later."
+-- How many texts of the place's wait for one player who isn't in the world. Of more, the first are dropped.
+Game.MOST_WAITING = 10
 
 type Seat = {
 	player: Player,
@@ -142,6 +148,8 @@ export type Options = {
 	-- isn't done, nothing else gets to the game: no tick comes through, and what the players send waits. Without it a world is
 	-- made in one go.
 	rest: ((waits: () -> ()) -> () -> ())?,
+	-- The name styles that the place has (src/net/NameStyles), if it says which.
+	nameStyles: any,
 	-- Hears the world's events (docs/API.md), and "world" as each one begins.
 	onEvent: ((event: any) -> ())?,
 }
@@ -176,6 +184,8 @@ export type Game = typeof(setmetatable(
 		telling: boolean,
 		-- What the place has given players to look like, by their id, for as long as they are in the place.
 		looks: { [string]: any },
+		-- What the place has to say to players who aren't in the world yet, by their id.
+		saying: { [string]: { player: Player, texts: { string } } },
 		-- Ticks this round has run, and those left once it is over.
 		age: number,
 		left: number?,
@@ -224,6 +234,7 @@ function Game.new(options: Options): Game
 		heard = {},
 		telling = false,
 		looks = {},
+		saying = {},
 		age = 0,
 		left = nil :: number?,
 		failures = 0,
@@ -649,13 +660,25 @@ local function newGameIn(ticks: number): string
 	return `New game begins in {math.ceil(ticks / 60)} seconds.`
 end
 
+-- A player's name for the chat, in the style and with the title that the place gave them. The chat shows a line as it came, so
+-- none moves.
+local function shown(self: Game, id: string, name: string): string
+	local look, styles = self.looks[id], self.options.nameStyles
+	local style = if look ~= nil and styles ~= nil and look.nameStyle ~= nil then styles[look.nameStyle] else nil
+	local text = if style ~= nil then NameStyles.markup(name, style) else name
+	return if look ~= nil and look.title ~= nil then `{text} {Title.markup(look.title)}` else text
+end
+
 -- Tells everyone who comes and who goes, as upstream's server does. The API doesn't, and it would once for each round.
 local function connected(self: Game, seat: Seat)
 	for _, player in self.world:players() do
 		if player.id == seat.id then
 			if seat.name == nil then
 				seat.name = player.name
-				tellAll(self, { call = "sendMessage", message = `[accent]{player.name}[accent] has connected.` })
+				tellAll(self, {
+					call = "sendMessage",
+					message = `[accent]{shown(self, seat.id, player.name)}[accent] has connected.`,
+				})
 			end
 			local x, y = Modes.view(self.world, seat.id)
 			if x ~= nil then
@@ -673,7 +696,10 @@ local function disconnected(self: Game, seat: Seat)
 	local name = seat.name
 	if name ~= nil then
 		seat.name = nil
-		tellAll(self, { call = "sendMessage", message = `[accent]{name}[accent] has disconnected.` })
+		tellAll(
+			self,
+			{ call = "sendMessage", message = `[accent]{shown(self, seat.id, name)}[accent] has disconnected.` }
+		)
 	end
 end
 
@@ -690,7 +716,9 @@ local function announce(self: Game, event: any)
 		return
 	end
 	local players = self.world:players()
-	local text = Modes.chat(event, players)
+	local text = Modes.chat(event, players, function(id: string, name: string): string
+		return shown(self, id, name)
+	end)
 	if text ~= nil then
 		tellAll(self, { call = "sendMessage", message = text })
 	end
@@ -1103,6 +1131,7 @@ function Game.remove(self: Game, player: Player)
 		table.remove(self.seats, table.find(self.seats, seat))
 	end
 	self.looks[tostring(player.UserId)] = nil
+	self.saying[tostring(player.UserId)] = nil
 	self.options.texts:forget(player)
 	-- Their enters stay counted: they could come back at once.
 	deliver(self)
@@ -1122,6 +1151,42 @@ function Game.letOut(self: Game, player: Player, reason: string): boolean
 		turnAway(self, seat, reason)
 	end
 	deliver(self)
+	return true
+end
+
+-- Tells those in the world what waited for them. One whose game still loads it isn't in yet.
+local function sayWaiting(self: Game)
+	if next(self.saying) == nil or self.world:isClosed() then
+		return
+	end
+	for _, info in self.world:players() do
+		local one = self.saying[info.id]
+		if one ~= nil then
+			self.saying[info.id] = nil
+			for _, text in one.texts do
+				-- Not in the world's packets: a notice in those closes as the next world comes (roblox/client/host/HostNet).
+				self.options.link:event(one.player, "said", text)
+			end
+		end
+	end
+end
+
+-- Shows a player a text that stays until they press OK, now or once they are in the world, this one or a later one. Returns
+-- whether they are in the place. This never yields.
+function Game.say(self: Game, player: Player, text: string): boolean
+	if self.closed or player.Parent == nil then
+		return false
+	end
+	local id = tostring(player.UserId)
+	local one = self.saying[id] or { player = player, texts = {} }
+	self.saying[id] = one
+	table.insert(one.texts, text)
+	if #one.texts > Game.MOST_WAITING then
+		table.remove(one.texts, 1)
+	end
+	if not busy(self) then
+		sayWaiting(self)
+	end
 	return true
 end
 
@@ -1214,12 +1279,18 @@ function Game.setAppearance(self: Game, target: any, look: any): (boolean, strin
 		return ok, why
 	end
 	-- One who has left the place would have theirs kept for good.
-	local here = type(player) ~= "string" and player.Parent ~= nil
+	local there: Player? = if type(player) ~= "string" and player.Parent ~= nil then player else nil
 	for _, seat in self.seats do
-		here = here or seat.id == id
+		if seat.id == id then
+			there = seat.player
+		end
 	end
-	if here then
+	local here = there ~= nil
+	if there ~= nil then
 		self.looks[id] = if next(look) == nil then nil else table.clone(look)
+		-- For the chat window, which knows players and no world, and for whatever of the place's shows names.
+		there:SetAttribute(Remotes.NAME_STYLE, look.nameStyle)
+		there:SetAttribute(Remotes.TITLE, look.title)
 	end
 	return ok or here, if here then nil else why
 end
@@ -1265,6 +1336,7 @@ local function update(self: Game, ticks: number)
 		pace(most)
 	end
 	hear(self)
+	sayWaiting(self)
 end
 
 local function advance(self: Game, due: number)
