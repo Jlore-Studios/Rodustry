@@ -953,7 +953,7 @@ local function quit(self: Game, player: Player)
 end
 
 -- Tells a player's client what a building holds.
-local function look(self: Game, seat: Seat, place: any)
+local function tellOf(self: Game, seat: Seat, place: any)
 	if self.looked:take(seat.player.UserId, 1, self.options.clock()) then
 		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = place })
 	end
@@ -1002,11 +1002,11 @@ function Game.take(self: Game, player: Player, data: buffer)
 	then
 		if intent.type == "tileConfig" then
 			-- Their client shows it as done.
-			look(self, seat, intent.build)
+			tellOf(self, seat, intent.build)
 		end
 		return
 	elseif intent.type == "requestBlockSnapshot" then
-		look(self, seat, intent.pos)
+		tellOf(self, seat, intent.pos)
 		return
 	elseif intent.type == "breakVote" then
 		callVote(self, seat.id, intent)
@@ -1066,7 +1066,7 @@ function Game.refuse(self: Game, player: Player, why: Texts.Refusal, intent: any
 	local told: any = if waited then { why = why, build = intent.build } else why
 	self.options.link:event(player, "textRefused", told)
 	if intent.type == "tileConfig" then
-		look(self, seat, intent.build)
+		tellOf(self, seat, intent.build)
 	elseif intent.type == "renameSector" then
 		-- Without a name the world refuses it, and tells them what the sector is called.
 		self.world:apply(seat.id, { type = "renameSector", sector = intent.sector })
