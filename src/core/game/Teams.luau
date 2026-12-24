@@ -304,6 +304,9 @@ local function noteUnit(data: any, unit: any)
 	data.xs[at], data.ys[at], data.sizes[at] = unit.x, unit.y, unit.hitSize
 end
 
+-- The edges of the trees as the units were noted. Java leaves out who is beyond them.
+local edges = Rect.new()
+
 -- trees: whether the units go into their teams' trees.
 local function count(self: Teams, trees: boolean)
 	-- Whether they wait there until somebody asks. Few teams' trees are all asked for.
@@ -362,6 +365,7 @@ local function count(self: Teams, trees: boolean)
 	local plain, strange = QuadTree.sized.hitbox, false
 	if late then
 		Squares.begin(self.number)
+		vars().world:getQuadBounds(edges)
 	elseif trees then
 		Squares.drop()
 	end
@@ -739,7 +743,7 @@ end
 -- Hands out what tree():intersect gives for the rectangle with these edges, in no order: from the list of units, for which no tree has to be
 -- filled. False if only the tree can tell. Then some were handed out already.
 -- A unit is in a node that its box fitted in when it was noted. If that box overlaps the rectangle, so does the node, and the unit is found if
--- its box overlaps it now. If only the one of now does, the tree may miss the unit, as Java's does.
+-- its box overlaps it now. If only the one of now does, the tree may miss the unit, as Java's does. It has nobody who was beyond the edges.
 function TeamData.listed(self: TeamData, x: number, y: number, right: number, top: number, out: any): boolean
 	local units = self.units
 	if units.size > Teams.LISTED then
@@ -758,7 +762,10 @@ function TeamData.listed(self: TeamData, x: number, y: number, right: number, to
 				size = sizes[i]
 				half = f32(size / 2)
 				left, bottom = f32(xs[i] - half), f32(ys[i] - half)
-				if not (left < right and f32(left + size) > x and bottom < top and f32(bottom + size) > y) then
+				if
+					not (left < right and f32(left + size) > x and bottom < top and f32(bottom + size) > y)
+					or not edges:overlaps(left, bottom, size, size)
+				then
 					return false
 				elseif isCons then
 					out(unit)

@@ -272,6 +272,11 @@ function Squares.moved(entity: any)
 	end
 end
 
+-- Whose units are noted: the number of a Teams, or 0.
+function Squares.owned(): number
+	return owner
+end
+
 -- Units came into a tree without being noted.
 function Squares.forget()
 	owner = 0
