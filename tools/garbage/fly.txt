@@ -1,0 +1,15 @@
+-- For tools/play: a player flies over the largest base, so that much of it comes into view for the first time.
+-- BY=memory FRAME=1 FPS=60 MENU=1 MODE=campaign SECTOR=serpulo-27 WINDOW=911x416 sh tools/play/run.sh tools/garbage/fly.txt
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+-- What loading left to do is done.
+pass(240)
+measure("at the core", 120)
+local x, y = Vars.player.x / 8, Vars.player.y / 8
+local far = 0
+measure("flying", 120, function()
+	far += 1
+	look(x + far, y)
+end)
