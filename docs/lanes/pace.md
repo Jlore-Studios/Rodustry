@@ -47,7 +47,7 @@ A frame that waits there, or for an answer of the server's, goes on by itself, a
 - The game's frame is given the real time since its last one began. Its clock can't pass more than 4 ticks in one
   (`Vars.maxDeltaClient`). What a late frame has over that is the next one's, so that nothing runs slower.
 - **No client falls behind for ever.** Each of the game's frames has to end within `most` of Roblox's: the budget grows to what the last
-  two cost, shared out, and the last slice has no end. `most` is 3 at first. If the game's frames then are more than `Pace.LIMIT`, 60 ms,
+  two cost, shared out, and the last slice has no end. `most` is 3 at first. If the game's frames then are more than `Pace.LIMIT`, 65 ms,
   apart on average, it is one less, until each is whole, as before this lane. After 0.5 to 4 seconds it tries at least three again.
 - That is learned by trying and not worked out from the lengths of the frames. The first version did work it out, and stayed at
   whole frames for good: a whole frame makes Roblox's long, and long ones left no time for slices. The second one tried again only after a
@@ -88,8 +88,9 @@ there (`Stage.through`): a click means what was under it. What the event itself 
   in `between` is told the same way and doesn't end the frame.
 - **`Pace.BUDGET` changed while a frame is under way**: that frame is finished, and the next one goes by the new one.
 - **A window without focus**: Roblox runs no or few frames then. One that is longer than 0.13 seconds is given to the game whole.
-- **Light, weather and a background** (`edged` in Stage) are drawn for just the view, so there the camera moves only when the world is drawn.
-  Units still glide. This is what looks least even, and is for a later slice (Next, 5).
+- **Light and weather**: the light lane has them reach as far as the camera's margin (`lane/light-01-pictures`), so that the camera goes on over them.
+- **What lies behind a world** (`edged` in Stage: a texture, a planet, a callback) goes with the camera, or slower than the world. So there the
+  camera still moves only when the world is drawn.
 - **A world of one's own, the editor and the menu** have the places between modules and drawn entities, and none in their updates.
 - **A place's scripts** that call the client's functions can now run between two slices. Between two units or two buildings, all of them
   are whole, but some have this frame's update and some not yet. `docs/API.md` says to hand packets over between two frames. `Core.app:post`
@@ -153,6 +154,60 @@ Three runs of each in turn, against the train that this slice was joined to (`tr
 
 `sh tools/frame/pair.sh` has a clock that stands, so there every frame is whole: it says what the change costs a client without slices.
 
+### Slice 2: fewer parts moved between two pictures. Tried, and left out (#554)
+
+With the tenth batch in Studio the fight had 41 to 44 frames a second, and 54 with `WorldView.glide` doing nothing. So on a slow client half of what
+glides had its parts moved in one frame and the other half in the next, never more than 2 pixels from its place (`lane/pace-02-glide`).
+
+- In the model here, which then counted 6 µs for each part moved: 48.6 frames a second became 50.9, 400 parts moved in a frame that glides became
+  238, and units were 0.82 px off an even way on average instead of 0.39.
+- **In Studio it gained nothing** that can be told from chance: in turns of 2.5 s, 12 rounds, 28.1 frames a second without it, 26.1 with it, and 26.2
+  with 3 pixels. A shorter run before had 32.1, 33.1 and 36.9.
+
+So the number of parts that are moved isn't what costs, and nor are draw calls (#550, #555). `MOVED` of `tools/play/client` stays 0. What costs is our
+own script: with nothing drawn at all a frame still took 19.2 of 24.5 ms. By part, in Studio on a slowed machine, ms a frame of 23.5:
+
+| Stage | in it WorldView.show | Renderer (Groups.draw) | glide | Logic | in it updateEntities (units, buildings) | Screen | UI |
+|---|---|---|---|---|---|---|---|
+| 17.9 | 8.5 | 5.7 (4.2) | 2.0 | 4.9 | 4.5 (2.5, 1.35) | 2.4 | 1.3 |
+
+### Slice 3: the camera over light and weather. The light lane's
+
+It was made here too, without knowing of theirs, and dropped for theirs, which passes the spec of it. What it gave, in the fight in the dark with fog
+and rain, flying over it: the camera is 0.35 px off an even way on average, where it was 9 to 11.
+
+### Slice 4: the frame with a new picture
+
+It is the long one, since showing the world is one piece. Could that be spread, or happen less often? `lune run tools/frame/pace` answers such a question in two
+seconds: it gives `Pace` a made-up game that costs the same each time, on clients of eight speeds. Runs of the real client vary by a tenth and more. Its costs are
+guesses after the fight's (its head), so it says what is better than what, and not how many frames a player has.
+
+Frames a second on a screen with 60 pictures a second and 8 ms of Roblox's own, with a limit of 67 ms:
+
+| speed | 1 | 0.7 | 0.55 | 0.45 |
+|---|---|---|---|---|
+| as it is | 60 | 33 | 32 | 21 |
+| showing the world has places to wait inside | 60 | 33 | 32 | 21 |
+| showing it costs half | 60 | 41 | 33 | 25 |
+| drawing it costs half | 60 | 45 | 32 | 26 |
+| a picture in every third frame of the game's, not every second | 60 | 40 | 32 | 24 |
+
+- **So spreading it gains no frames. Only less work does.** (Without a screen's rate it made the longest frames at speed 0.7 shorter, 13 ms for 17.) The third one is less work too, but such a client has 9 pictures a second already, and would have 6.
+- Tried and left out: a picture in every frame of the game's, with fewer of those (26 frames a second for 47, on a slow client with a limit of 80 ms); a last slice that has an end as well; half slices below
+  three. A limit above 4 ticks, 67 ms, has the game's clock fall behind for good.
+- **What stays:** `Pace.LIMIT` is 65 ms, where it was 60, and the average is of 5 frames, where it was of 4. A slow client gave up slices that its clock had time for.
+
+`tools/frame/pace`, frames a second on such a screen: 26 became 33 at speed 0.7, 24 became 29 at 0.55. The fight in the model of the client, before and now in turns, all at `PACE=6 FPS=real`:
+
+| | frames a second, before | now | 99 in 100 frames of script within, ms, before | now |
+|---|---|---|---|---|
+| `SPEED=0.9 ROBLOX=8` | 58, 42, 38, 40 | 59, 59, 57, 39 | 11, 23, 26, 25 | 10, 10, 11, 24 |
+| `SPEED=0.7 ROBLOX=8` | 31, 28, 29, 32 | 32, 32, 32, 35 | 36, 49, 50, 35 | 34, 41, 48, 23 |
+| `SPEED=0.7 ROBLOX=5 VSYNC=0` | 57, 59, 59 | 59, 59, 60 | 23, 19, 20 | 18, 19, 15 |
+| `SPEED=0.45 ROBLOX=5 VSYNC=0` | 38, 43, 44 | 38, 38, 51 | 46, 35, 34 | 44, 44, 26 |
+
+The last two rows show no gain in frames a second that can be told from chance. A slow client has some 17 of the game's frames a second for 19, and shows others 5 to 23 ms later on average.
+
 ## Other lanes' files
 
 `src/view/DrawList` (`shift`), `SpriteFrame.glide` and `WorldView.glide` (places can be given, and steps too small to see add up), `Screen.frame`,
@@ -163,9 +218,6 @@ between two writes that belong together. A long piece without one is what limits
 
 ## Next
 
-2. **Fewer parts moved between two of the game's frames**: it costs Roblox as much as our script. What lies outside the view needn't glide, and of
-   what does, not every part in each frame.
-3. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
-   and does it all at once would let `SpriteFrame.show` wait inside. The interface has 2 to 4 ms of the same.
+3. **Less work in a picture**, which is the only thing that helps a slow client (slice 4): the lanes that draw and show have that.
 4. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. They should be a part of it.
-5. Worlds with light, weather or a background: draw for a view that is a little larger, so that the camera can glide.
+5. Worlds with something behind them (`edged`): the picture behind would have to glide too, at its own speed.

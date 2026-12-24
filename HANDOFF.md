@@ -53,6 +53,11 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    for every sprite there are 95 calls for 595, and 42.0 frames for 40.9; with sprites a quarter as large 41.9. With every second sprite
    gone 46.7, and with none at all 52.1: then a frame still takes 19.2 of 24.5 ms. So what is open is our own script (`WorldView.show` is a
    third of it) and how many sprites there are. That the parts of what glides take turns (#554, left out) gave nothing.
+   **The fourteenth batch**, each part in turns within one run in Studio: an effect as one sprite and not 5 to 30 (#568) gives the fight 50.1
+   frames for 46.4, and its slowest hundredth take 30 ms for 39. Kept lasers (#570) give Serpulo 27 at tile 520, 54, zoomed out, 42.9 for
+   35.8. A fight at night (#571) costs what one by day does, 44.0 and 43.5, where it was 37.6 and 48.5. **A crowd is far off**: with 400 units,
+   277 in view, there are 14 frames a second and 42 ms of script: `WorldView.show` 16.5, `Groups.draw` 9, the entities' update 8.5, `glide`
+   5.7. Effects make no difference there. What helps is less for each unit in view.
    **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
    `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
    `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,

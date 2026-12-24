@@ -64,9 +64,20 @@ give, which is also what `lune run` does with the port, and `--as none` what no 
 
 Those that take most of a server's tick, and no others: native code is about 20 times the size of a module's bytecode, and
 Roblox stops compiling at a limit on memory that it doesn't publish. (`debug.dumpcodesize()` on a server says how much is in use.)
-All of the modules of `src` would be 69 MB or more. The 131 that say it are about 11 MB, take 97% of the scenarios' time, and
-get nearly all that native code everywhere would give.
+All of the modules of `src` would be 69 MB or more. The 136 that say it are about 13.3 MB, and native code everywhere would give
+next to nothing more. To compile them takes a server a second.
 
-A module joins them when `lune run bench profile` has it among the hottest and `compare` shows a gain. The small helpers
+A module joins them when `sh bench/native-falls.sh <name> 200 time` has it high in the interpreter's part, and it takes clearly less for each 100
+of all the others with the directive than without (`native-falls.luau` says how to ask). What counts numbers in loops takes half or less.
+What mostly calls methods and reads fields takes as long as before, however hot it is, and isn't worth its memory. The small helpers
 that everything calls matter most: `java/Num` alone, at 38 KB, gave a tenth or more. The profiler can't see them, since their
 tables are frozen. `sh bench/native-size.sh` prints what a module costs.
+
+### Whether it really runs natively
+
+`sh bench/native-falls.sh <name>` counts, by Luau's own counters, where native code gives a call up to the interpreter. There should be next to
+no such exits. Those that were found had one cause: a local without a type that is set in two branches, in a function where `f32` is
+inlined. Native code takes it for the vector that `f32` makes. `local x: number` puts it right.
+
+`lune run bench/pair <folder> <name> --as server` compares two checkouts as a Roblox server compiles them. With native code one run of it can be off by 6 in 100 with
+the same code on both sides, however many ticks it has, so take several, or `compare`.

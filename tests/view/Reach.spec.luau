@@ -136,10 +136,80 @@ return keep({ Core, Vars, DrawList, Draw }, {
 				assert.equal(at(9000, 280), true, field)
 				dagger[field] = was
 			end
-			dagger:apply(Vars.content:statusEffects():first() or Vars.content:statusEffects():get(1), 100)
-			assert.equal(at(9000, 280), dagger.statuses.size > 0)
+			-- A status that draws nothing, as all of the game's, doesn't have it seen: rain makes every unit wet. One that does, has.
+			local wet = Vars.content:statusEffect("wet")
+			dagger:apply(wet, 100)
+			assert.equal(dagger.statuses.size, 1)
+			assert.equal(at(9000, 280), false)
+			wet.draw = function() end
+			local drawn = at(9000, 280)
+			wet.draw = nil
+			assert.equal(drawn, true)
 			assert.equal(busy.list:own({ x = 9000, y = 0 }), true)
 		end)
+		busy.close()
+		if not ok then
+			error(why, 0)
+		end
+	end,
+
+	["in the dark a unit out of view gives the light that it gives as it draws itself"] = function()
+		local busy = busyworld.new(0, 900, 400)
+		local rules, lights = Vars.state.rules, Vars.renderer.lights
+		local time = Time.time
+		local ok, why = pcall(function()
+			busyworld.look(360, 280, 2)
+			Draw.sclField = 1 / 4
+			rules.lighting = true
+			local given: { any } = {}
+			function lights.add(_self: any, x: any, y: any, radius: any, color: any, opacity: any)
+				table.insert(given, { x, y, radius, color:rgba8888(), opacity })
+			end
+			local rand: any = Rand.new(3)
+			local out, swayed = 0, 0
+			for _, kind in Vars.content:units() do
+				if kind.internal then
+					continue
+				end
+				local unit = kind:spawn(Team.sharded, 1400, 280)
+				for _ = 1, 10 do
+					pose(unit, rand)
+					local x, y = unit.x, unit.y
+					table.clear(given)
+					if Reach.sees(unit) then
+						assert.equal(given, {}, "one that is drawn gives its own")
+						continue
+					end
+					local kept = table.clone(given)
+					assert.equal({ unit.x, unit.y }, { x, y }, kind.name)
+					table.clear(given)
+					busy.list:begin()
+					unit:draw()
+					busy.list:finish()
+					assert.equal(kept, given, kind.name)
+					out += #kept
+					swayed += if #kept > 0 and kept[1][1] ~= x then 1 else 0
+				end
+				unit:remove()
+			end
+			assert.truthy(out > 100, `{out} lights`)
+			assert.truthy(swayed > 10, `{swayed} of a mech that sways`)
+			-- What the player doesn't see gives none.
+			local dagger = Vars.content:unit("dagger"):spawn(Team.crux, 1400, 280)
+			for _, fog in { false, true } do
+				table.clear(given)
+				function dagger.inFogTo(): boolean
+					return fog
+				end
+				assert.equal(Reach.sees(dagger), false)
+				assert.equal(#given, if fog then 0 else 1)
+			end
+			rules.lighting = false
+			table.clear(given)
+			assert.equal(Reach.sees(dagger), false)
+			assert.equal(given, {})
+		end)
+		lights.add, rules.lighting, Time.time = nil, false, time
 		busy.close()
 		if not ok then
 			error(why, 0)

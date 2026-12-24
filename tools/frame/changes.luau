@@ -131,8 +131,9 @@ local function together(whole: Whole, now: buffer, was: buffer): boolean
 		and near(whole.y + sin * dx + cos * dy, y, STILL * 2)
 end
 
--- A list that was shown.
-function changes.see(list: any)
+-- A list that was shown, and the frame that showed it. That one has taken the list's entities, which has those of the picture before
+-- since (SpriteFrame's take).
+function changes.see(frame: any, list: any)
 	pictures += 1
 	local things: { [string]: Whole } = {}
 	local here: { [string]: Seen } = {}
@@ -141,7 +142,7 @@ function changes.see(list: any)
 		local r = list.order[i + 1]
 		local kind = list:kind(i)
 		local owner = list.owners[r + 1]
-		local entity = if owner ~= nil and owner ~= 0 then list.entities[owner] else nil
+		local entity = if owner ~= nil and owner ~= 0 then frame.entities[owner] else nil
 		local layer = list:layer(i)
 		local name = if entity ~= nil then nameOf(entity) else string.format("layer %g", math.floor(layer * 100) / 100)
 		local how
@@ -165,7 +166,7 @@ function changes.see(list: any)
 			buffer.copy(data, 0, list.data, r * STRIDE, STRIDE)
 			local x, y = 0, 0
 			if entity ~= nil then
-				x, y = list.entityX[owner], list.entityY[owner]
+				x, y = frame.entityX[owner], frame.entityY[owner]
 			end
 			here[key] = { data = data, x = x, y = y }
 			local was = last[key]

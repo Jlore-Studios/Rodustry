@@ -77,7 +77,8 @@
 --   join()                    into the server's world, from the menu
 --
 -- FPS=real has each frame of Roblox's in measure() last as long as it would on a player's computer: the client's own time, and
--- ROBLOX=8 ms for Roblox itself, up to the screen's next picture, of which there are 60 a second. SPEED=2 says that the computer is so
+-- ROBLOX=8 ms for Roblox itself, up to the screen's next picture, of which there are 60 a second. MOVED=2.3 has each part moved in it cost
+-- Roblox so many µs more, and VSYNC=0 has it wait for no picture, as Studio does: at most 60 a second, but 45 as well. SPEED=2 says that the computer is so
 -- many times as fast as this one. PACE=6 is what the game's frame may take of each, on that computer; without it, it runs whole. It
 -- prints how many frames there were, how much they differ, and how evenly what moves went (tools/frame/evenness.luau).
 --
@@ -325,13 +326,16 @@ end
 local began = 0
 -- One of upload's, a page or a picture, read. Decoding it is Roblox's own work, but takes as long as ten frames here: so it is done
 -- once (Sources reads a page again whenever another was read in between), and the frame's clock stands meanwhile.
-local decoded: { [number]: any } = {}
+-- No frame of the game's goes by within it.
+local decoded: { [number]: any }, decoding = {}, false
 function service.CreateEditableImageAsync(self: any, content: any): any
 	local number = tonumber(string.match(content.Uri, "%d+$")) :: number
 	local pixmap = decoded[number]
 	if pixmap == nil then
 		local since = os.clock()
+		decoding = true
 		pixmap = PixmapIO.readPNG(buffer.fromstring(images[number].png))
+		decoding = false
 		decoded[number] = pixmap
 		began += os.clock() - since
 	end
@@ -429,6 +433,9 @@ end
 local Breaks = world.load("roblox/client/Breaks")
 local rest = Breaks.rest
 function Breaks.rest()
+	if decoding then
+		return
+	end
 	-- Where a thread can't wait, no frame goes by.
 	if least == nil or not coroutine.isyieldable() then
 		rest()
@@ -483,6 +490,12 @@ local answers: { [number]: any } = {}
 -- A frame that waits (Breaks) is several of Roblox's.
 -- With FPS=real, what each took on the player's computer, in seconds.
 local ROBLOX = (tonumber(process.env.ROBLOX) or 8) / 1000
+local MOVED, VSYNC = (tonumber(process.env.MOVED) or 0) / 1e6, process.env.VSYNC ~= "0"
+-- How many were moved in the frames that showed a new picture and in the others, and how many of each there were.
+local redrawn, glided = { 0, 0 }, { 0, 0 }
+local function partsMoved(): number
+	return if meter.told ~= nil then meter.told["parts moved"] or 0 else 0
+end
 local lengths: { number }? = nil
 type Time = { took: number, ended: string }
 local times: { Time } = {}
@@ -504,6 +517,7 @@ end
 local apart, behind = 1, 0
 local function step(seconds: number)
 	local first = if lengths ~= nil then #lengths else 0
+	local moved = partsMoved()
 	meter.begin()
 	began = os.clock()
 	rendered.fire(seconds)
@@ -513,7 +527,16 @@ local function step(seconds: number)
 		for i = first + 1, #lengths do
 			took += lengths[i] + ROBLOX
 		end
-		apart = math.max(1, math.ceil(took * 60 - 0.05))
+		moved = math.max(partsMoved() - moved, 0)
+		local kind = if stage.shown ~= nil
+				and stage.pace ~= nil
+				and stage.shown == stage.pace.time
+			then redrawn
+			else glided
+		kind[1] += moved
+		kind[2] += 1
+		took += moved * MOVED
+		apart = math.max(1, if VSYNC then math.ceil(took * 60 - 0.05) else took * 60)
 		local view = stage.view
 		local pace_, glides = stage.pace, stage.glides
 		evenness.frame(
@@ -568,8 +591,9 @@ local function play(count: number)
 			continue
 		end
 		since, came = os.clock(), "a frame"
-		step(behind / 60)
-		behind = 0
+		-- A part of a tick is the next frame's.
+		behind -= apart
+		step(apart / 60)
 		if least ~= nil then
 			could("its end")
 		end
@@ -1423,6 +1447,7 @@ local function measureReal(name: string, count: number)
 	lengths = took
 	play(30)
 	table.clear(took)
+	redrawn, glided = { 0, 0 }, { 0, 0 }
 	local first = Core.graphics:getFrameId()
 	evenness.begin()
 	meter.measure(name, count, function()
@@ -1436,7 +1461,7 @@ local function measureReal(name: string, count: number)
 		end
 	end)
 	local games = Core.graphics:getFrameId() - first
-	lengths, apart = nil, 1
+	lengths, apart, behind = nil, 1, 0
 	local sum, off = 0, 0
 	for _, seconds in took do
 		sum += seconds
@@ -1450,9 +1475,12 @@ local function measureReal(name: string, count: number)
 	end
 	print(
 		string.format(
-			"  on the player's computer: %.1f frames a second, %.1f of the game's",
+			"  on the player's computer: %.1f frames a second, %.1f of the game's; %.0f parts moved in one with a new picture, %.0f in the others, %.0f on average",
 			#took / count * 60,
-			games / count * 60
+			games / count * 60,
+			redrawn[1] / math.max(redrawn[2], 1),
+			glided[1] / math.max(glided[2], 1),
+			(redrawn[1] + glided[1]) / math.max(redrawn[2] + glided[2], 1)
 		)
 	)
 	print(

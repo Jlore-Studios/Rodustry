@@ -51,6 +51,7 @@ local Rules = require("../../game/Rules")
 local Senseable = require("../../logic/Senseable")
 local ShieldComp = require("./ShieldComp")
 local Sounds = require("../../gen/Sounds")
+local Squares = require("../Squares")
 local StatusComp = require("./StatusComp")
 local StatusEffect = require("../../type/StatusEffect")
 local SyncComp = require("./SyncComp")
@@ -719,12 +720,14 @@ function UnitComp.setProp(entity: any, prop: any, value: number)
 	elseif prop == LAccess.x then
 		Marks.lost(entity)
 		entity.x = worldClass().unconv(f32(value))
+		Squares.moved(entity)
 		if not entity:isLocal() then
 			entity:snapInterpolation()
 		end
 	elseif prop == LAccess.y then
 		Marks.lost(entity)
 		entity.y = worldClass().unconv(f32(value))
+		Squares.moved(entity)
 		if not entity:isLocal() then
 			entity:snapInterpolation()
 		end
@@ -908,6 +911,7 @@ function UnitComp.setType(entity: any, type: any)
 	entity.drag = type.drag
 	entity.armor = type.armor
 	entity.hitSize = type.hitSize
+	Squares.moved(entity)
 
 	if #entity.mounts ~= type.weapons.size then
 		entity:setupWeapons(type)
@@ -1086,6 +1090,7 @@ local function updateBounds(entity: any, Vars: any)
 		entity.x = Mathf.clamp(entity.x, left, right - tilesize)
 		entity.y = Mathf.clamp(entity.y, bot, top - tilesize)
 	end
+	Squares.moved(entity)
 
 	--kill when out of bounds
 	local finalWorldBounds = Vars.finalWorldBounds
