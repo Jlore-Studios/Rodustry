@@ -36,7 +36,8 @@ if folder == nil or not fs.isDir(`{folder}/src/core`) then
 	process.exit(2)
 end
 
-type Side = { name: string, world: any, times: { number } }
+type Side = { name: string, world: any, times: { number }, resting: () -> { [string]: number } }
+local pulse: () -> number = loader.new("none")("bench/pulse")
 
 local function land(name: string, at: string, play: (Side) -> ())
 	local load = loader.new("none")
@@ -48,7 +49,18 @@ local function land(name: string, at: string, play: (Side) -> ())
 		landing.open(own("src/core/ui/dialogs/PlanetDialog"))
 		local world = host.create({ campaign = { sector = landing.sector("serpulo-27") } })
 		own("src/api").settleClasses()
-		play({ name = name, world = world, times = {} })
+		local Groups = own("src/core/gen/Groups")
+		-- How many rest, by kind.
+		local function resting(): { [string]: number }
+			local idle, by = Groups.build.idle, {}
+			for place, build in Groups.build.array.items do
+				if idle ~= nil and idle.untils[place] > idle.clock then
+					by[build.block.name] = (by[build.block.name] or 0) + 1
+				end
+			end
+			return by
+		end
+		play({ name = name, world = world, times = {}, resting = resting })
 	end)()
 end
 
@@ -68,9 +80,11 @@ land("before", `{folder}/`, function(before)
 			step(before, false)
 			step(now, false)
 		end
+		local pulses = {}
 		for i = 1, options.pairs do
 			step(if i % 2 == 0 then before else now, true)
 			step(if i % 2 == 0 then now else before, true)
+			table.insert(pulses, pulse())
 		end
 		local ratios = {}
 		for i, took in now.times do
@@ -79,15 +93,28 @@ land("before", `{folder}/`, function(before)
 		for _, side in { before, now } do
 			print(
 				string.format(
-					"%-6s the middle update %.1f ms, all %.0f ms: %s",
+					"%-6s the middle update %.1f ms, %.1f pulses, all %.0f ms: %s",
 					side.name,
 					stats.percentile(side.times, 0.5),
+					stats.percentile(side.times, 0.5) / stats.percentile(pulses, 0.5),
 					stats.mean(side.times) * #side.times,
 					side.world:hash()
 				)
 			)
 		end
 		print(string.format("now takes %.3f of the time", stats.percentile(ratios, 0.5)))
+		local was, is, kinds = before.resting(), now.resting(), {}
+		for _, by in { was, is } do
+			for kind in by do
+				if (was[kind] or 0) ~= (is[kind] or 0) and table.find(kinds, kind) == nil then
+					table.insert(kinds, kind)
+				end
+			end
+		end
+		table.sort(kinds)
+		for _, kind in kinds do
+			print(`  {kind}: {was[kind] or 0} rested, now {is[kind] or 0}`)
+		end
 		if before.world:hash() ~= now.world:hash() then
 			print("ANOTHER WORLD")
 			process.exit(1)
