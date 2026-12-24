@@ -379,32 +379,34 @@ function ConduitBuild.updateTile(self: any)
 	end
 end
 
--- It rests while nothing flows on. What shows of its liquid still evens out.
+-- It rests while nothing flows on. What shows of its liquid still evens out. An empty one soon sleeps by upstream's own rule.
 function ConduitBuild.idleFor(self: any): number
 	local block, liquids = self.block, self.liquids
-	if getmetatable(self).updateTile ~= ConduitBuild.updateTile or not self.enabled then
+	if
+		getmetatable(self).updateTile ~= ConduitBuild.updateTile
+		or not self.enabled
+		or liquids:currentAmount() <= f32(0.0001)
+	then
 		return 0
-	elseif liquids:currentAmount() > f32(0.0001) then
-		local next = self.tile:nearby(self.rotation)
-		if next ~= nil then
-			if next.build == nil then
-				if block.leaks then
-					return 0
-				end
-			elseif not Idle.stays(self, next.build, liquids:current()) then
+	end
+	local next = self.tile:nearby(self.rotation)
+	if next ~= nil then
+		if next.build == nil then
+			if block.leaks then
 				return 0
 			end
+		elseif not Idle.stays(self, next.build, liquids:current()) then
+			return 0
 		end
 	end
 	return Idle.steady(self)
 end
 
 function ConduitBuild.catchUp(self: any, idle: any, from: number, to: number)
-	local block, amount = self.block, self.liquids:currentAmount()
-	self.smoothLiquid = Idle.lerps(idle, self.smoothLiquid, f32(amount / block.liquidCapacity), f32(0.05), from, to)
-	if amount > f32(0.0001) then
-		Idle.timer(idle, self, block.timerFlow, 1, from, to)
-	end
+	local block = self.block
+	local full = f32(self.liquids:currentAmount() / block.liquidCapacity)
+	self.smoothLiquid = Idle.lerps(idle, self.smoothLiquid, full, f32(0.05), from, to)
+	Idle.timer(idle, self, block.timerFlow, 1, from, to)
 end
 
 function ConduitBuild.next(self: any): any?

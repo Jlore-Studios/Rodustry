@@ -73,8 +73,9 @@ export type Idle = {
 	at: number?,
 	-- The last pass before which all have woken.
 	fresh: number,
-	-- The teams that cheat, as the last pass had them.
+	-- The teams that cheat, as the last pass had them, and the rules.
 	cheats: string,
+	rules: any,
 }
 
 -- Turned off, every building is updated in every tick.
@@ -98,6 +99,7 @@ function Idle.new(): Idle
 		at = nil,
 		fresh = 0,
 		cheats = "",
+		rules = nil,
 	}
 end
 
@@ -541,12 +543,19 @@ function Idle.never(): boolean
 	return true
 end
 
--- Whether dump() finds nobody to take an item, and won't until something changes that it now watches.
-function Idle.blocked(build: any): boolean
+-- Whether dump() finds nobody to take an item, and won't until something changes that it now watches. Or dump(item), if there is one.
+function Idle.blocked(build: any, only: any?): boolean
 	local counts = build.items.items
+	local first, last = 1, #counts
+	if only ~= nil then
+		first, last = only.id + 1, only.id + 1
+		if counts[first] == 0 then
+			return true
+		end
+	end
 	for _, other in build.proximity.items do
 		local refused = false
-		for i = 1, #counts do
+		for i = first, last do
 			if counts[i] > 0 then
 				local item = content():item(i - 1)
 				if build:canDump(other, item) then
@@ -895,6 +904,9 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 	if rules.allowCoreUnloaders then
 		cheats ..= "unload "
 	end
+	if rules.bannedUnits.size > 0 or rules.unitWhitelist then
+		cheats ..= `{rules.bannedUnits.size} banned {rules.unitWhitelist} `
+	end
 	for _, data in active do
 		local own = data.team:rules()
 		if own.cheat then
@@ -907,6 +919,10 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 		end
 	end
 	local changed = cheats ~= idle.cheats
+	if rules ~= idle.rules then
+		-- units may be banned now
+		changed, idle.rules = true, rules
+	end
 	idle.cheats = cheats
 	return changed
 end
