@@ -96,6 +96,12 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   - `player` is someone who joins `team`, without a connection, or, with `"player": 0`, the first who did. `unit` is the
     unit they take; without one they get their core's, as in the game. `plans` go to that unit, `boosting` is a key,
     `leave` ends it.
+    The rest goes through the server's own methods. `control` is a unit's place or a `{"build"}`, a turret or a core, and
+    `respawn` leaves it. `take` (`x`, `y`, `item`, `amount`) and `give` (`x`, `y`) move items out of and into a building,
+    and `dropItem` throws them away. `pickUp` (a unit's place or a `{"build"}`) and `putDown` (a place) carry. `turn` (`x`,
+    `y`, `direction`), `configure` (`x`, `y`, `config`) and `send` (`x`, `y`, `to`) are for buildings.
+    `hold` is what their game sends every fourth update from then on, by `NetServer.clientSnapshot`: `to`, where they
+    steer, `aim`, where they point, `mine`, a tile, and what they hold down, `shoot`, `boost` and, unless false, `build`.
 - What else someone who plays does: `aim` says where the `player` (its place, from 0) points, `x` and `y`, and whether they
   `shoot`. `call` is what their game asks the server for: the `name` of a static method of `InputHandler`, and its `args`:
   `{"do": "call", "name": "rotateBlock", "args": [{"player": 0}, {"build": [5, 5]}, true]}`. One that throws in Java must
@@ -131,7 +137,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   - `builds`: every building, by position: team, rotation, health, efficiency, items, liquids, power status.
   - `unitList` and `bulletList`: each unit's and each bullet's place and state, in their group's order. A unit's `ai` is
     the class that drives it, and the one its command gave it: `CommandAI/MinerAI`. `statuses`, in the same order: each
-    unit's effects and how long each lasts.
+    unit's effects and how long each lasts. `players`: each one's place, unit, turret and whether they shoot.
   - `lastId`: how many entities were ever made. One made that Java doesn't make, or the other way round, shows here at
     once, and later in whatever goes by an entity's id.
   - `refused`: the calls of players that threw.

@@ -134,6 +134,84 @@ local function play(resting: boolean, watching: boolean): ({ string }, any, { [s
 	return lines, checked, updates
 end
 
+-- Somebody hovers near these, out of their range, and now and then comes in: each time as many ticks after they last looked as they can be.
+local NEAR = { "duo", "hail", "lancer", "wave" }
+
+local function hover(resting: boolean, watching: boolean, length: number): ({ string }, any, number)
+	Idle.on = resting
+	local blocks: { any } = {
+		{ block = "core-shard", x = 60, y = 8, team = "sharded" },
+		{ block = "power-source", x = 20, y = 17, team = "sharded" },
+	}
+	for i, name in NEAR do
+		table.insert(blocks, { block = name, x = 10 + i * 4, y = 12, team = "sharded" })
+	end
+	local world = Api.createWorld({ map = { width = 120, height = 90, blocks = blocks }, mode = "sandbox", seed = 3 })
+	local checked = if watching then check(load) else nil
+	local lines, updates = {}, 0
+	local ok, err = pcall(function()
+		local turrets = {}
+		for i in NEAR do
+			local build = Vars.world:build(10 + i * 4, 12)
+			local update = build.updateTile
+			build.updateTile = function(self: any)
+				updates += 1
+				update(self)
+			end
+			turrets[i] = build
+		end
+		local duo, hail, lancer, wave = turrets[1], turrets[2], turrets[3], turrets[4]
+		Vars.world:build(20, 17):configured(nil, lancer:pos())
+		duo:handleItem(nil, item("copper"))
+		hail:handleItem(nil, item("graphite"))
+		wave:handleLiquid(nil, Vars.content:liquid("water"), 10)
+		-- None has a weapon, and none dies: it is the turrets that this is about.
+		local come: any = Vars.content:unit("dagger"):spawn(Team.crux, 20 * 8, 70 * 8)
+		for tick = 1, if length == 1 and not watching then 1150 else 620 do
+			local phase = tick % 53
+			come.health = come.maxHealth
+			-- 53 and 20 have no factor in common
+			come:set(20 * 8, if phase < 7 and tick > 200 then 18 * 8 else (if tick < 60 then 70 else 50) * 8)
+			come.vel:setZero()
+			if tick == 300 then
+				duo:applyBoost(2, 70)
+			elseif tick == 400 then
+				duo:handleItem(nil, item("graphite"))
+			elseif tick == 450 then
+				duo:control(LAccess.shoot, 14, 40, 1, 0)
+			elseif tick == 700 then
+				hail:control(LAccess.enabled, 0, 0, 0, 0)
+			elseif tick == 730 then
+				hail:control(LAccess.enabled, 1, 0, 0, 0)
+			elseif tick == 800 then
+				lancer.power:setStatus(0.5)
+			elseif tick == 900 then
+				wave:handleLiquid(nil, Vars.content:liquid("water"), 5)
+			end
+			if tick > 960 and tick <= 1040 then
+				world:step(tick % 3 + 1, tick % 3 + 1)
+			else
+				world:step(length, length)
+			end
+			local line = {}
+			for i, build in turrets do
+				Idle.settled(build)
+				table.insert(line, `{NEAR[i]} {told(build)}`)
+			end
+			if tick % 10 == 0 then
+				table.insert(line, world:hash())
+			end
+			lines[tick] = table.concat(line, "\n")
+		end
+	end)
+	if checked ~= nil then
+		checked:stop()
+	end
+	world:close()
+	assert.truthy(ok, err)
+	return lines, checked, updates
+end
+
 return keep({ Idle, Time, Vars }, {
 	["turrets are the same in every tick whether they rest or not"] = function()
 		local plain, _, all = play(false, false)
@@ -154,5 +232,59 @@ return keep({ Idle, Time, Vars }, {
 		for _, name in TURRETS do
 			assert.truthy((checked.checked[name] or 0) > 200, `{name} was checked {checked.checked[name] or 0} times`)
 		end
+	end,
+
+	["a turret with somebody near looks when its timer comes round, and rests until then"] = function()
+		for _, length in { 1, 3 } do
+			local plain, _, all = hover(false, false, length)
+			local rested, _, some = hover(true, false, length)
+			local seen = 0
+			for tick, line in plain do
+				assert.equal(rested[tick], line, `after {tick} ticks of {length}`)
+				seen += if string.find(line, " %d+%.?%d*,", 1) ~= nil then 1 else 0
+			end
+			assert.truthy(seen > 40, `one has a target in {seen} ticks only`)
+			assert.truthy(some < all * 0.8, `{some} updates of {all}`)
+		end
+	end,
+
+	["and that rest too is what its updates would have been"] = function()
+		local _, checked = hover(true, true, 1)
+		for _, wrong in checked.wrong do
+			error(`{wrong.count} times: {wrong.first}`)
+		end
+		for _, name in NEAR do
+			assert.truthy((checked.checked[name] or 0) > 200, `{name} was checked {checked.checked[name] or 0} times`)
+		end
+	end,
+
+	["no timer comes round before its time is up, however long a client has played"] = function()
+		local f32 = function(x: number): number
+			return vector.create(x, 0, 0).x
+		end
+		for _, start in { 0, 1000.3, 216000.7, 5184000.5, 15000001 } do
+			for _, delta in { 1, 3, 0.25, 0.4, 0.99, 1.01, 1.7 } do
+				local raw = start
+				local now = f32(raw)
+				local build = { timerField = { times = { now } } }
+				local passes = 0
+				Time.delta, Time.time = f32(delta), now
+				local left = Idle.left(build, 0, 20)
+				assert.truthy(left <= 20, `{left} of 20`)
+				while f32(now - build.timerField.times[1]) < 20 and passes < 200 do
+					raw += Time.delta
+					now = f32(raw)
+					passes += 1
+				end
+				assert.truthy(
+					passes == 200 or passes * Time.delta >= left,
+					`from {start} by {delta}: round after {passes * Time.delta}, and said {left}`
+				)
+			end
+		end
+		Time.time, Time.delta = 5, 1
+		assert.equal(Idle.left({ timerField = { times = { 9 } } }, 0, 20), 0, "a clock that went back")
+		Time.time = 14
+		assert.equal(math.ceil(Idle.left({ timerField = { times = { 9 } } }, 0, 20)), 15)
 	end,
 })

@@ -9,6 +9,7 @@
 --   game_:about()                     what the server says of itself, which every client in the place gets
 --   game_:next(options, name)         ends the round and begins the next, or this world
 --   game_:letOut(player, reason)      out of the world, and told why
+--   game_:say(player, text)           a text over their game until they press OK, once they are in the world
 --   game_:close(reason)               everyone, and the world is gone
 --
 -- A player of the place is in the world once their client asks to "enter", and until it asks to "leave", the world lets
@@ -82,6 +83,8 @@ Game.SNAPSHOT_BYTES, Game.LONGEST_INTERVAL = 40000, 1000
 -- What a player is told whom the place's mayEnter doesn't let in, if it gives no reason, and if it fails.
 Game.NOT_NOW = "You can't enter this world now."
 Game.UNSURE = "The server couldn't find out whether you may enter. Try again later."
+-- How many texts of the place's wait for one player who isn't in the world. Of more, the first are dropped.
+Game.MOST_WAITING = 10
 
 type Seat = {
 	player: Player,
@@ -176,6 +179,8 @@ export type Game = typeof(setmetatable(
 		telling: boolean,
 		-- What the place has given players to look like, by their id, for as long as they are in the place.
 		looks: { [string]: any },
+		-- What the place has to say to players who aren't in the world yet, by their id.
+		saying: { [string]: { player: Player, texts: { string } } },
 		-- Ticks this round has run, and those left once it is over.
 		age: number,
 		left: number?,
@@ -224,6 +229,7 @@ function Game.new(options: Options): Game
 		heard = {},
 		telling = false,
 		looks = {},
+		saying = {},
 		age = 0,
 		left = nil :: number?,
 		failures = 0,
@@ -1103,6 +1109,7 @@ function Game.remove(self: Game, player: Player)
 		table.remove(self.seats, table.find(self.seats, seat))
 	end
 	self.looks[tostring(player.UserId)] = nil
+	self.saying[tostring(player.UserId)] = nil
 	self.options.texts:forget(player)
 	-- Their enters stay counted: they could come back at once.
 	deliver(self)
@@ -1122,6 +1129,42 @@ function Game.letOut(self: Game, player: Player, reason: string): boolean
 		turnAway(self, seat, reason)
 	end
 	deliver(self)
+	return true
+end
+
+-- Tells those in the world what waited for them. One whose game still loads it isn't in yet.
+local function sayWaiting(self: Game)
+	if next(self.saying) == nil or self.world:isClosed() then
+		return
+	end
+	for _, info in self.world:players() do
+		local one = self.saying[info.id]
+		if one ~= nil then
+			self.saying[info.id] = nil
+			for _, text in one.texts do
+				-- Not in the world's packets: a notice in those closes as the next world comes (roblox/client/host/HostNet).
+				self.options.link:event(one.player, "said", text)
+			end
+		end
+	end
+end
+
+-- Shows a player a text that stays until they press OK, now or once they are in the world, this one or a later one. Returns
+-- whether they are in the place. This never yields.
+function Game.say(self: Game, player: Player, text: string): boolean
+	if self.closed or player.Parent == nil then
+		return false
+	end
+	local id = tostring(player.UserId)
+	local one = self.saying[id] or { player = player, texts = {} }
+	self.saying[id] = one
+	table.insert(one.texts, text)
+	if #one.texts > Game.MOST_WAITING then
+		table.remove(one.texts, 1)
+	end
+	if not busy(self) then
+		sayWaiting(self)
+	end
 	return true
 end
 
@@ -1265,6 +1308,7 @@ local function update(self: Game, ticks: number)
 		pace(most)
 	end
 	hear(self)
+	sayWaiting(self)
 end
 
 local function advance(self: Game, due: number)

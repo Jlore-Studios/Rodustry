@@ -219,6 +219,7 @@ function UI.init(self: UI)
 	self.menufrag = (require :: any)("../ui/fragments/MenuFragment").new()
 	Threads.rest()
 	self.hudfrag = (require :: any)("../ui/fragments/HudFragment").new()
+	self.hudfrag.blocksWait = true
 	Threads.rest()
 	self.hints = (require :: any)("../ui/fragments/HintsFragment").new()
 	self.chatfrag = (require :: any)("../ui/fragments/ChatFragment").new()

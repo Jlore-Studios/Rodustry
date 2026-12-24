@@ -47,7 +47,9 @@ function BlockUnitComp.setTile(entity: any, tile: any)
 	entity.maxHealth = tile.block.health
 	entity.health = tile.health
 	entity.hitSize = f32(tile.block.size * 8 * f32(0.7))
-	entity:set(tile)
+	if entity.x ~= tile.x or entity.y ~= tile.y then
+		entity:set(tile)
+	end
 end
 
 function BlockUnitComp.add(entity: any)
