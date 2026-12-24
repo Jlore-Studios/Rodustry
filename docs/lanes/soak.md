@@ -57,6 +57,12 @@ What isn't in it: how the screen looks, the sounds, and how Roblox itself carrie
 6. A sign that the server doesn't take is put back on its writer's client by one block snapshot, which could be lost. Then the
    writer saw it for good, and nobody else did. `tests/roblox/Edits.spec.luau`.
 
+`lane/soak-04-crowds`:
+
+7. A crafter with two liquids that rests on a client, as a full cryofluid mixer, took on the wrong one for its current liquid with each block
+   snapshot, and kept it: water, where the server and Java have cryofluid. The bytes don't say which it is, so the snapshot counted as nothing new.
+   `tests/core/entities/IdleSync.spec.luau`.
+
 ## Looked at and found right
 
 Ours does here what Java's game does, so leave it:
@@ -100,6 +106,12 @@ Ours does here what Java's game does, so leave it:
 - **All that a campaign's owner can ask for**, right and wrong, while guests play and as servers follow each other: none failed but by being
   refused. Ten of the eleven intents also went through; `redirectExports` never did here, since no other base sent anything out ([sectors.md](sectors.md)
   has that against Java).
+- **The ruins of a generated sector** can have a laser more on the clients. Their nodes are configured while the sector is made, which the clients are
+  sent, and they do it once more in the finished world, where there is something to join (`Schematics.place`, `Net.setClientLoaded`).
+- **An enemy's core** in `extractionOutpost` has 99,999 graphite on the server and 31,000 on a client: the map's world processors set it on each side.
+- `rotation` of a sorter, an overflow gate and an underflow gate differs, and is up to 15: they keep in it to which side the next item goes.
+- **Each of the campaign's 46 sectors with a map**, a minute with a player in it: nothing else differs. The largest are `planetaryTerminal` (9,270 buildings that
+  update) and `littoralShipyard` (6,200).
 
 ## Decisions
 
