@@ -160,7 +160,50 @@ So here the script took 1 to 2% more, in Studio 0.35 ms: a label that changes co
 
 One and the same list drawn both ways in one client: 552 to 941 of 576,000 pixels differ, at most 35 of them by more than a shade.
 
+## What `WorldView.show` is made of
+
+Counted 2026-12-24 in the fight, by showing 40 lists of it again and again in one client, with the game's own `PartBackend` on stand-ins for Roblox's objects. One picture has some 1,100 commands and shows 867 sprites and 118 groups.
+
+- **It is flat.** No kind of command has more than a fifth of it: units' sprites, effects' and buildings' take 3 to 4 us each, a quad 5, one that flashes 8, a body's picture 4.4.
+- By what is done, before this slice: without a backend, 31 in 100 are `Levels` and 20 are the end of `show`, where a sprite is compared with what it was. The rest reads the commands. The backend adds 1 ms to 2.5.
+- **What the backend is told is real.** Of 803 parts moved in a picture, 11 changed their height only and 22 by less than a tenth of a unit. Of 345 sizes, 306 differ by over 8 times what is sent at all. 144 are colored.
+- Sprites of an image are handed out in turn, so when one goes, those after it take over each other's sizes and colors. That is some 60 sizes and 40 colors of a picture: too few to be worth a search for each its own (an estimate, not tried).
+- **The long pictures** here (9 to 20 ms) are those in which `Whites` makes the image of a sprite that flashes for the first time. The stand-ins do that at once, inside of `show`. Roblox makes it later, and outside.
+
+Tried, and left out:
+
+| | the time of `show` |
+|---|---|
+| what only cut and repeated sprites need, behind one question | 0.994 |
+| not asking a list for shaders and images that it has none of | 0.969, but 0.99 of the least |
+| cells of 12 or 16 units in place of 8 | 0.97, 0.99 |
+| no cells at all: each sprite above the one before | 0.83, but 82 parts more move, and the highest level is 1,109 and not 221 |
+
+## `Levels` without its second table
+
+- A frame's cells are an array over what it shows (`within`), and not a table by number. What reaches out of it counts to the cells at its edge, so it is still in order with all that it touches.
+- Nothing is emptied from frame to frame. Levels are kept with `under` added, which only grows: what an earlier frame left is below the first level of this one.
+- The highest level of small sprites in each block of cells is gone. Every small sprite kept it up to date, and only large ones asked. A large one now asks the cells that it covers.
+
+`KeptFrames.spec` has one that goes on for 120 frames, with a view that moves and changes its size, beside a new one for each frame, and what reaches out of the view.
+
+Before and after, in turns, on a computer without Studio:
+
+| | time, the middle one of the ratios | 95 in 100 within, before and after |
+|---|---|---|
+| `show` alone, 40 lists again and again | 0.878 | |
+| the whole script, the fight, six runs | 0.979, 0.950, 0.994, 0.997, 0.970, 0.973 | 29.7, 27.9, 26.6, 27.7, 27.1, 27.7 and 27.8, 25.9, 26.4, 27.6, 26.7, 27.3 ms |
+| full conveyors, one run | 0.980 | 21.0 and 20.3 ms |
+| a large base (serpulo-27), four runs | 1.121, 1.044, 0.965, 0.989 | 20.9, 20.2, 19.4, 20.8 and 20.0, 21.2, 20.1, 20.1 ms |
+
+So some 2 to 3 in 100 of the script in the fight. In the base there is nothing to tell from chance: a picture of it has some 150 sprites, and 2 large ones.
+
+Of 45,251 sprites in 40 lists of the fight, 45,220 have the same place and height as before, and 26 are higher, which reach over the edge of the view. 5 are up to 0.02 units off: `show` leaves out what is less than an eighth of a pixel until something else about the sprite changes, and here their heights did.
+
 ## Next
 
-1. **`WorldView.show`**, 5 to 6 ms of the script's 15 in Studio, where `Groups.draw` has 3.8.
-2. **Buildings**: tried in #525, and saves little.
+Nothing in `show` that is known to save more than a few in 100. It costs what it does since a picture has a thousand sprites that really change, at some 3 us each. So what makes it shorter is **fewer sprites, or fewer pictures**:
+
+- **Effects** are 250 of the 867 (lane sparks).
+- **How often the world is drawn** (lane pace).
+- **Legs as one part**: tried in #550, and no use. **Buildings**: tried in #525, and saves little.

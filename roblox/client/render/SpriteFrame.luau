@@ -2650,8 +2650,9 @@ function SpriteFrame.draw(
 	self.masked, self.before = false, nil
 	local port = self.viewport
 	port[1], port[2], port[3], port[4] = left, bottom, right - left, top - bottom
-	local box = self.box
+	local box, beside = self.box, self.beside
 	box[1], box[2], box[3], box[4] = left, bottom, right, top
+	levels:within(left - beside, bottom - beside, right + beside, top + beside)
 	levels:clear(base)
 	self.moves = 0
 	self.owner, self.ownedCount = 0, 0
@@ -2659,7 +2660,6 @@ function SpriteFrame.draw(
 		pool.last = pool.used
 		pool.used = 0
 	end
-	local beside = self.beside
 	run(self, list, left - beside, bottom - beside, right + beside, top + beside, pixels)
 
 	-- What the last frame showed and this one doesn't.
