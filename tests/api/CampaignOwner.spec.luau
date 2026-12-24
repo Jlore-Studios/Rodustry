@@ -72,6 +72,30 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal({ again.sector.name, again.rules.serpulo.difficulty }, { "Home", "hard" })
 	end),
 
+	["the rules that everyone is sent anew have what was unlocked since they came"] = hostcampaign.closing(function()
+		local world = hostcampaign.create()
+		world:join({ id = "a", name = "Ana", owner = true, client = true })
+		world:apply("a", { type = "connectConfirm" })
+		world:step(2)
+		hostcampaign.stock({ copper = 4000, lead = 4000 })
+		assert.equal({ world:apply("a", { type = "research", content = "conveyor" }) }, { true })
+		world:step(1)
+		world:packets("a")
+		assert.equal({ world:apply("a", { type = "campaignRules", planet = "serpulo", fog = true }) }, { true })
+		world:step(1)
+		local sent = 0
+		for _, one in world:packets("a") do
+			local packet = Api.readPacket(one.data)
+			if packet.call == "setRules" then
+				packet:handled()
+				sent += 1
+				assert.equal(packet.rules.fog, true)
+				assert.equal(packet.rules.researched:contains(Vars.content:block("conveyor")), true)
+			end
+		end
+		assert.equal(sent, 1)
+	end),
+
 	["the owner's client is told of the campaign as it changes, and nobody else's"] = hostcampaign.closing(function()
 		local world = hostcampaign.create()
 		world:join({ id = "a", name = "Ana", owner = true, client = true })
