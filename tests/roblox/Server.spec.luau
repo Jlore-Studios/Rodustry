@@ -566,6 +566,70 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["the place gives players values with names, which Roblox's list and others read too"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			local player = ana.player
+			host.makesValues(it.place.server)
+			local function stats(): { any }
+				local out, folder = {}, player:FindFirstChild("leaderstats")
+				for _, value in if folder == nil then {} else folder:GetChildren() do
+					table.insert(out, { value.ClassName, value.Name, value.Value })
+				end
+				return out
+			end
+			local given =
+				{ { name = "Wins", value = 12 }, { name = "Rank", value = "Gold" }, { name = "K/D", value = 1.5 } }
+			assert.equal(it.server:setStats(player, given), true)
+			local shown = {
+				{ "IntValue", "Wins", 12 },
+				{ "StringValue", "Rank", "Gold" },
+				{ "NumberValue", "K/D", 1.5 },
+			}
+			assert.equal(stats(), shown)
+			-- Other numbers go into the same values.
+			local wins = player:FindFirstChild("leaderstats"):FindFirstChild("Wins")
+			given[1].value, shown[1][3] = 13, 13
+			it.server:setStats(player, given)
+			assert.equal(stats(), shown)
+			assert.equal(wins.Value, 13)
+			-- What the place put there itself stays.
+			local own = host.child("IntValue")
+			own.Name, own.Value, own.Parent = "Own", 1, player:FindFirstChild("leaderstats")
+			it.server:setStats(player, { { name = "Wins", value = 2 ^ 60 } })
+			assert.equal(stats(), { { "IntValue", "Own", 1 }, { "NumberValue", "Wins", 2 ^ 60 } } :: { any })
+			it.server:setStats(player, nil)
+			assert.equal(stats(), { { "IntValue", "Own", 1 } } :: { any })
+			own:Destroy()
+			it.server:setStats(player, given)
+			it.server:setStats(player, {})
+			assert.equal(player:FindFirstChild("leaderstats"), nil)
+
+			local one = { name = "Wins", value = 1 }
+			for why, wrong in
+				{
+					["a list of { name, value }"] = 5,
+					['has no "Wins"'] = { Wins = 5 },
+					["4 at most"] = { one, one, one, one, one },
+					["there are two stats named Wins"] = { one, one },
+					["a stat's name is a text of 1 to 16 letters"] = { { name = "", value = 1 } },
+					["Wins is no number"] = { { name = "Wins", value = 0 / 0 } },
+					["Rank, if it is no number, is a text of 1 to 16 letters"] = { { name = "Rank", value = true } },
+				} :: { [string]: any }
+			do
+				assert.errors(function()
+					it.server:setStats(player, wrong)
+				end, why)
+			end
+			assert.errors(function()
+				it.server:setStats(5, { one })
+			end, "setStats takes a Player")
+			it.leave(ana)
+			assert.equal(it.server:setStats(player, { one }), false)
+		end)
+	end,
+
 	["the place gives a player's invite its text, and hears that the window was closed"] = function()
 		setup(function(it)
 			local answer: (player: any, friend: number?) -> any = function()

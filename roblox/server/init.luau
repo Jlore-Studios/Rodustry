@@ -34,6 +34,7 @@ local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles
 local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
 local SchematicStore = require("@self/SchematicStore")
+local Stats = require("@self/Stats")
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
@@ -89,6 +90,8 @@ export type Options = {
 	source: string?,
 	-- The colors that a player's name can have, by the ids that setAppearance takes (src/net/NameStyles).
 	nameStyles: { [string]: { colors: { string }, moves: number? } }?,
+	-- Whether players have Roblox's own list of who plays, with its tabs for friends and the whole world, in place of the game's.
+	robloxList: boolean?,
 	-- What a friend whom a player invites from the game brings along, a text of 200 letters at most (Player:GetJoinData().LaunchData):
 	-- nothing, if nil. Asked as the player presses the button for it, and may yield for a second or two. friend is the user id of whom
 	-- the invite is for, or nil if the player has yet to choose.
@@ -118,6 +121,7 @@ local OPTIONS: { [string]: string } = {
 	paused = "table",
 	source = "string",
 	nameStyles = "table",
+	robloxList = "boolean",
 	launchData = "function",
 	onLeave = "function",
 	onEvent = "function",
@@ -173,7 +177,7 @@ Server.MENU = table.freeze({
 	"quit",
 })
 -- On a phone "database" is in the place of "load", and "invite" is in that of "host" for who can invite.
-Server.PAUSED = table.freeze({ "settings", "save", "load", "database", "host", "invite", "quit" })
+Server.PAUSED = table.freeze({ "settings", "save", "load", "database", "host", "invite", "players", "quit" })
 
 local function checkEntries(name: string, entries: { string }?, all: { string })
 	if entries == nil then
@@ -414,6 +418,7 @@ local function start(options: Options): Server
 			paused = options.paused,
 			source = options.source,
 			nameStyles = if styles ~= nil then NameStyles.write(styles) else nil,
+			robloxList = options.robloxList,
 		}
 	)
 	local playing = Game.new({
@@ -663,6 +668,22 @@ local function checkReason(what: string, reason: any)
 	if wrong ~= nil then
 		error(`Rodustry: {what} takes the reason as a text: {wrong}`, 3)
 	end
+end
+
+-- Gives a player up to four short values with names, { { name = "Wins", value = 12 } }, in place of those they had: in the list of
+-- players under their name, and as `leaderstats` on the Player. nil or none takes them away. Returns whether they are still in
+-- the place. This never yields.
+function Running.setStats(_self: Server, player: Player, stats: { Stats.Stat }?): boolean
+	checkPlayer("setStats", player)
+	local ok, why: any = pcall(Stats.check :: any, stats)
+	if not ok then
+		error(`Rodustry: setStats: {why}`, 2)
+	end
+	if player.Parent == nil then
+		return false
+	end
+	Stats.set(player, stats)
+	return true
 end
 
 -- Lets a player out of the world, whose game shows them the reason. They stay in the place, and may enter again if

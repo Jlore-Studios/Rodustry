@@ -43,8 +43,14 @@ function visiting.middle(element: any): (number, number)
 	return at.x, Core.graphics:getHeight() - at.y
 end
 
--- A client in a server's world, with upstream's texts. can: whether Roblox lets the player invite. paused: the place's.
-function visiting.playing(phone: boolean, can: boolean, test: (shown: Shown) -> (), paused: { string }?): () -> ()
+-- A client in a server's world, with upstream's texts. can: whether Roblox lets the player invite. paused, robloxList: the place's.
+function visiting.playing(
+	phone: boolean,
+	can: boolean,
+	test: (shown: Shown) -> (),
+	paused: { string }?,
+	robloxList: boolean?
+): () -> ()
 	return function()
 		local by = world()
 		clients.playing(phone, function(shown: Shown)
@@ -64,7 +70,7 @@ function visiting.playing(phone: boolean, can: boolean, test: (shown: Shown) -> 
 			local files = table.clone(player.files)
 			files["bundles/bundle.properties"] = fs.readFile(BUNDLE)
 			player.files, player.invites = files, can
-			player.said = { straight = false, leaves = false, paused = paused }
+			player.said = { straight = false, leaves = false, paused = paused, robloxList = robloxList }
 			screens.letters(player)
 		end)()
 	end

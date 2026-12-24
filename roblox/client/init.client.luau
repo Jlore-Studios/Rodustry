@@ -16,6 +16,7 @@ local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
 local Friends = require("@self/Friends")
+local PlayerStats = require("@self/PlayerStats")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
 local HostNet = require("@self/host/HostNet")
@@ -202,6 +203,7 @@ local friends = Friends.new(stage.assets)
 PlayerListFragment.knownOf = function(user: any): any
 	return friends:known(user)
 end
+PlayerListFragment.statsOf = PlayerStats.ofUser
 ChatNames.show(TextChatService, styles)
 WatchPad.listen()
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
