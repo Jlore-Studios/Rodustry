@@ -8,8 +8,9 @@
 --
 -- Always updated: a turret that a player controls, one with an updateTile of its own (a beam, which must follow it), and one
 -- that reloads so fast that a long frame would swallow shots. A turret fires once in an update at most and keeps the rest of
--- its reload, so it fires as often as before while an update is shorter than a reload. So are all other buildings (a conveyor
--- passes one item an update), and all turrets of a server or of a world of one's own.
+-- its reload, so it fires as often as before while an update is shorter than a reload. So are all turrets of a server or of a
+-- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say.
+local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Turret = require("../core/world/blocks/defense/turrets/Turret") :: any
@@ -46,7 +47,8 @@ function Turrets.update(waits: boolean?)
 	local rests = waits == true and not rested
 	rested = rests
 	local delta = Time.delta
-	builds:update(function(build: any): boolean
+	FarBuildings.begin(delta)
+	builds:update(function(build: any, roused: boolean?): boolean
 		local block = build.block
 		local may = waiting[block]
 		if may == nil then
@@ -54,8 +56,7 @@ function Turrets.update(waits: boolean?)
 			waiting[block] = may
 		end
 		if not may then
-			Time.delta = delta
-			return true
+			return FarBuildings.turn(build, roused)
 		end
 		if rests and not build.unitField:isPlayer() then
 			owes[build] = delta

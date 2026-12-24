@@ -153,6 +153,17 @@ The first landing pad of a world that keeps the shared timers (`LandingPad.keepe
 `tests/core/entities/Zones.spec.luau` has the turrets' world, `IdleLiquids.spec.luau` the waterworks, `PowerGraphRest.spec.luau` the graph and
 `IdleWorks.spec.luau` the generators, drills and projectors. Take a wake away, and they fail.
 
+### On a client
+
+**What a server's block snapshots wake.** Every six seconds a server sends all its turrets, crafters, generators and storage: here 4,241 records at once.
+To read one wakes it and all that wait for it, and in one frame half of what rested was awake. `src/core/entities/IdleSync.luau` reads one that rests in quiet, compares what it
+would save before and after, and wakes them only if that differs. How long a boost still lasts differs in nearly every record of a base with overdrive
+domes, and is taken over without a wake.
+
+**What is far outside the view** has an update every 8 or 12 ticks with the time that passed, `src/view/FarBuildings.luau`, but only the kinds whose update does as
+much with 8 ticks as eight updates do. What passes on one item an update (conveyors, routers, junctions, bridge conveyors) and conduits never wait: with 4 ticks a turn conveyors passed a
+quarter fewer items. Neither does anything on a server or in a world of one's own.
+
 A building is asked whether it can rest once in 8 ticks, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
 (`Idle.nudge`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
 
@@ -166,13 +177,16 @@ A building is asked whether it can rest once in 8 ticks, and rests if it could t
    runs, and 66 to 67 without it.
 5. `lane/bases-05-flow`: generators, drills, projectors and landing pads rest, and overflow gates, unloaders and `dumpLiquid` ask less. The same tick: 44 to 45
    pulses in four runs and 50 in a fifth, from 49 to 54. With updates of 4 ticks 67 to 68, from 84.
+6. `lane/bases-06-client`: far buildings take turns, a block snapshot wakes only what it changes, and a client's classes are settled as a server's are. A client's frame, 180 frames from the 150th on, in
+   turns with main: 295 and 309 yardsticks, now 229 and 211.
 
 A base comes to rest slowly, as its liquids level out: 5,400 of its buildings are updated after 150 ticks, 4,800 after 375 and 4,300 after 900, and a
 tick takes 0.68 of what it does after 150.
 
 ## Next
 
-1. Most of what is awake now does something, so each update has to cost less. By kind: unloaders, bridge conduits, extractors, bridge conveyors.
-2. More kinds that rest: cryofluid mixers. Conduits, liquid junctions and overflow gates, as neighbors that can be waited for.
-3. On a client, buildings far outside the view, as `src/view/FarUnits.luau` has it for units.
-4. A base of a player's own, with full conveyors: `lune run bench serpulo`.
+What an update costs of those that are awake is the lane `costs`' now: `src/core/world/blocks` and the building's own components. This one keeps `Idle`, `Zones`,
+`EntityGroup`, `src/view/FarBuildings.luau` and the kinds that rest.
+
+1. More kinds that rest: cryofluid mixers, RTG and differential generators, liquid containers. Conduits and liquid junctions, as neighbors that can be waited for.
+2. A base of a player's own, with full conveyors: `lune run bench serpulo`.

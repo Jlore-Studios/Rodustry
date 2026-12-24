@@ -128,7 +128,7 @@ function EntityGroup.updatePhysics(self: EntityGroup)
 end
 
 -- update() of a group in which some rest: the same loop, but for those.
-local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) -> boolean)?)
+local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, boolean?) -> boolean)?)
 	local state = vars().state
 	if state ~= nil and Idle.cheating(idle, state.teams:getActive(), state.rules) then
 		Idle.wakeAll()
@@ -156,7 +156,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) ->
 			Time.delta = delta
 		end
 		local item = array.items[place]
-		local till = untils[place]
+		local till, roused = untils[place], false
 		if till > 0 then
 			idle.at = place - 1
 			if check == nil and till > clock and not Idle.drawn(draws[place] :: number) then
@@ -175,11 +175,16 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) ->
 				continue
 			end
 			Idle.stand(idle, place, true)
+			roused = true
 		end
 		idle.at = place
-		if filter ~= nil and not filter(item) then
-			self.indexField += 1
-			continue
+		if filter ~= nil then
+			if not filter(item, roused) then
+				self.indexField += 1
+				continue
+			end
+			-- one that has fewer updates with more time in each is asked as often
+			every = math.max(1, math.round(Idle.EVERY / Time.delta))
 		end
 		item:update()
 		-- none, if it was the last and removed itself
@@ -201,7 +206,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) ->
 end
 
 -- update() and update(filter).
-function EntityGroup.update(self: EntityGroup, filter: ((any) -> boolean)?)
+function EntityGroup.update(self: EntityGroup, filter: ((any, boolean?) -> boolean)?)
 	local idle = self.idle
 	if idle ~= nil then
 		if Idle.on then
