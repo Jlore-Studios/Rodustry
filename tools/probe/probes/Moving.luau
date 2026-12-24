@@ -17,6 +17,7 @@ return function(options: Meter.Options?): { rows: { Meter.Row }, text: string }
 				{ "MeshPart", Ways.mesh },
 				{ "MeshPart with Decal", Ways.meshDecal },
 				{ "plain part", Ways.plain },
+				{ "cylinder", Ways.disc },
 			} :: { { any } }
 		do
 			table.insert(ways, Scenes.moving(way[1], way[2], 1000, 1, moved))

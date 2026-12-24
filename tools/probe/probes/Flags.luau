@@ -70,6 +70,7 @@ return function(options: Meter.Options?): { rows: { Meter.Row }, text: string }
 				end
 			end,
 		},
+		Scenes.standing("cylinders, seen as discs", Ways.disc, COUNT, 1),
 		layers(4, Ways.whole),
 		layers(16, Ways.whole),
 	}, options)

@@ -18,6 +18,8 @@ export type Page = { content: Content, size: number }
 export type Sprite = {
 	part: BasePart,
 	turn: number,
+	-- What it is turned by before that, if its top face isn't what is seen.
+	tilt: CFrame?,
 	decal: Decal?,
 	label: ImageLabel?,
 	gui: SurfaceGui?,
@@ -91,7 +93,16 @@ end
 function Ways.plain(_page: Page, cell: number, size: number): Sprite
 	local part = Ways.part(size)
 	part.Color = Color3.fromHSV(cell * 0.13 % 1, 0.7, 0.9)
-	return { part = part, turn = 0, decal = nil, label = nil, gui = nil }
+	return { part = part, turn = 0, tilt = nil, decal = nil, label = nil, gui = nil }
+end
+
+-- A disc of one color, which needs no picture: a cylinder, whose axis is its X.
+function Ways.disc(_page: Page, cell: number, size: number): Sprite
+	local part = Ways.part(size) :: Part
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(0.001, size, size)
+	part.Color = Color3.fromHSV(cell * 0.13 % 1, 0.7, 0.9)
+	return { part = part, turn = 0, tilt = CFrame.Angles(0, 0, math.pi / 2), decal = nil, label = nil, gui = nil }
 end
 
 -- The same, half clear.
@@ -157,13 +168,16 @@ function Ways.decal(page: Page, cell: number, size: number, mirrored: boolean?):
 	return withDecal(Ways.clear(page, cell, size), decal, page)
 end
 
--- A Texture whose tile is the whole page, so large that the part shows a cell of it.
-function Ways.texture(page: Page, cell: number, size: number): Sprite
+-- A Texture whose tile is the whole page, so large that the part shows a cell of it. Mirrored by UVScale, which a Texture has too.
+function Ways.texture(page: Page, cell: number, size: number, mirrored: boolean?): Sprite
 	local texture = Instance.new("Texture")
 	local u, v, wide = coordinates(cell)
 	local tile = size / wide
 	texture.StudsPerTileU, texture.StudsPerTileV = tile, tile
 	texture.OffsetStudsU, texture.OffsetStudsV = u * tile, v * tile
+	if mirrored then
+		texture.UVScale, texture.UVOffset = Vector2.new(-1, 1), Vector2.new(2 * u + wide, 0)
+	end
 	return withDecal(Ways.clear(page, cell, size), texture, page)
 end
 
@@ -248,7 +262,7 @@ function Ways.mesh(page: Page, cell: number, size: number, mirrored: boolean?): 
 	part.Size = Vector3.new(size, 0.001, size)
 	part.TextureContent = page.content
 	part.Transparency = 0.02
-	return { part = part, turn = 0, decal = nil, label = nil, gui = nil }
+	return { part = part, turn = 0, tilt = nil, decal = nil, label = nil, gui = nil }
 end
 
 -- The same with all of its color.
@@ -263,7 +277,7 @@ function Ways.meshDecal(page: Page, cell: number, size: number, mirrored: boolea
 	local part = squareOf(cell, mirrored)
 	part.Size = Vector3.new(size, 0.001, size)
 	part.Transparency = 1
-	local sprite: Sprite = { part = part, turn = 0, decal = nil, label = nil, gui = nil }
+	local sprite: Sprite = { part = part, turn = 0, tilt = nil, decal = nil, label = nil, gui = nil }
 	withDecal(sprite, Instance.new("Decal"), page)
 	sprite.turn = 0
 	return sprite

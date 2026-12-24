@@ -23,7 +23,7 @@ probe's name. `Done` is set there at the end. For some of them only, set `worksp
 |---|---|---|
 | `Looks` | How each way to show a sprite looks. It stays for 20 seconds for a picture | 25 s |
 | `Standing` | 1,000 sprites that stand, each way, with 1 image and with 50 | 110 s |
-| `Moving` | 1,000 sprites of which 100 or all move in each frame | 110 s |
+| `Moving` | 1,000 sprites of which 100 or all move in each frame | 125 s |
 | `Parked` | 1,000 sprites that nobody sees: far down, beside the view, off, clear, out of the world | 85 s |
 | `Properties` | What Roblox does about each property we set, for 200 of 1,000 sprites in each frame | 130 s |
 | `Flags` | Shadows, queries, materials, clear parts, and pictures that lie over each other | 65 s |

@@ -16,7 +16,8 @@ export type Make = (page: Ways.Page, cell: number, size: number) -> Ways.Sprite
 Scenes.AWAY = CFrame.new(0, -10000, 0)
 
 local function frameOf(sprite: Ways.Sprite, x: number, y: number, z: number, turned: number): CFrame
-	return CFrame.new(x, y, z) * CFrame.Angles(0, sprite.turn + turned, 0)
+	local frame = CFrame.new(x, y, z) * CFrame.Angles(0, sprite.turn + turned, 0)
+	return if sprite.tilt ~= nil then frame * sprite.tilt else frame
 end
 
 -- count sprites in a folder, where they belong.
