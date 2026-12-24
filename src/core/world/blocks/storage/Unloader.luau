@@ -32,10 +32,7 @@ local StorageBlock = require("./StorageBlock")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
--- Num.f32, here so that the compiler puts it in place of each call.
-local function f32(x: number): number
-	return vector.create(x, 0, 0).x
-end
+local f32 = Num.f32
 
 local takesItem = BuildingComp.takesItem
 
@@ -235,57 +232,61 @@ function UnloaderBuild.isPossibleItem(self: any, item: any): boolean
 	return providers > 0 and receivers > 0 and (providers > 1 or receivers > 1 or provider ~= receiver)
 end
 
--- What isPossibleItem says of an item, without the stats, and so with no more questions than that takes.
-local function canTrade(self: any, trades: { any }, item: any): boolean
-	local slot = item.id + 1
-	local first = trades[1] * GIVER + 2
-	local provider: any, more = nil, false
-	for at = 2, first - 1, GIVER do
-		local other = trades[at + 1]
-		if other.items.items[slot] > 0 and (not trades[at + 2] or other:canUnload()) then
-			if provider ~= nil then
-				more = true
-				break
-			end
-			provider = trades[at]
-		end
-	end
-	if provider == nil then
-		return false
-	end
-	for at = first, #trades, RECEIVER do
-		if
-			(more or trades[at] ~= provider)
-			and takesItem(self, trades[at + 1], trades[at + 2], trades[at + 3], item, slot)
-		then
-			return true
-		end
-	end
-	return false
-end
+-- While nextItem looks: for each that can give something now, how much it holds by slot, and its ContainerStat.
+local stocks: { { number } }, givers: { any } = {}, {}
 
--- The item to move next, or nil, and the last that upstream's search asks isPossibleItem of.
+-- The item to move next, or nil, and the last that upstream's search asks isPossibleItem of. Goes by what isPossibleItem would say,
+-- without the stats, and so with no more questions than that takes.
 local function nextItem(self: any): (any, any)
-	local trades = tradesOf(self)
-	-- whether anybody gives, and anybody takes
-	local any = trades[1] > 0 and #trades > trades[1] * GIVER + 1
-
-	if self.sortItem ~= nil then
-		return if any and canTrade(self, trades, self.sortItem) then self.sortItem else nil, self.sortItem
-	end
+	local trades, sortItem = tradesOf(self), self.sortItem
+	local first, last = trades[1] * GIVER + 2, #trades
 	--selects the next item for nulloaders
 	--inspired of nextIndex() but for all "proximity" (possibleBlocks) at once, and also way more powerful
 	local allItems = Unloader.allItems
 	local l, rotations = #allItems, self.rotations
-	if any then
-		for i = 0, l - 1 do
-			local possibleItem = allItems[(rotations + i + 1) % l + 1]
-			if canTrade(self, trades, possibleItem) then
-				return possibleItem, possibleItem
+	local giving = 0
+	-- whether anybody takes
+	if last >= first then
+		for at = 2, first - 1, GIVER do
+			local other = trades[at + 1]
+			if not trades[at + 2] or other:canUnload() then
+				giving += 1
+				stocks[giving], givers[giving] = other.items.items, trades[at]
 			end
 		end
 	end
-	return nil, allItems[rotations % l + 1]
+	if giving > 0 then
+		local from, to = 1, l
+		if sortItem ~= nil then
+			from, to = 0, 0
+		end
+		for i = from, to do
+			local slot = if i == 0 then sortItem.id + 1 else (rotations + i) % l + 1
+			local provider: any, more = nil, false
+			for giver = 1, giving do
+				if stocks[giver][slot] > 0 then
+					if provider ~= nil then
+						more = true
+						break
+					end
+					provider = givers[giver]
+				end
+			end
+			if provider == nil then
+				continue
+			end
+			local item = if i == 0 then sortItem else allItems[slot]
+			for at = first, last, RECEIVER do
+				if
+					(more or trades[at] ~= provider)
+					and takesItem(self, trades[at + 1], trades[at + 2], trades[at + 3], item, slot)
+				then
+					return item, item
+				end
+			end
+		end
+	end
+	return nil, if sortItem ~= nil then sortItem else allItems[rotations % l + 1]
 end
 
 function UnloaderBuild.onProximityUpdate(self: any)
@@ -352,7 +353,15 @@ function UnloaderBuild.updateTile(self: any)
 			pb.lastUsed = (pb.lastUsed + 1) % Integer.MAX_VALUE --increment the priority if not used
 		end
 
-		possibleBlocks:sort(comparator)
+		-- possibleBlocks.sort(comparator): the few there are, each put in its place among those before it
+		for i = 2, possibleBlocks.size do
+			local pb, at = pbi[i], i
+			while at > 1 and comparator(pbi[at - 1], pb) > 0 do
+				pbi[at] = pbi[at - 1]
+				at -= 1
+			end
+			pbi[at] = pb
+		end
 		self:unloadAccumulate(item)
 	else
 		self.unloadTimer = Num.min(self.unloadTimer, speed)

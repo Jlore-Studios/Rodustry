@@ -10,13 +10,9 @@ local ConsumeLiquidBase = require("./ConsumeLiquidBase")
 local Num = require("../../java/Num")
 local ReqImage = require("../../ui/ReqImage") :: any
 local Stat = require("../meta/Stat")
-local Time = require("../../arc/util/Time")
 local Vars = require("../../Vars")
 
--- Num.f32, here so that the compiler puts it in place of each call.
-local function f32(x: number): number
-	return vector.create(x, 0, 0).x
-end
+local f32 = Num.f32
 
 local LEAST_EDELTA = f32(0.00000001)
 
@@ -60,8 +56,7 @@ function ConsumeLiquid.updateBuilding(self: ConsumeLiquid, build: any)
 end
 
 function ConsumeLiquid.efficiency(self: ConsumeLiquid, build: any): number
-	-- edelta(), which nobody has another of
-	local ed = f32(f32(build.efficiency * f32(Time.delta * build.timeScale)) * build:efficiencyScale())
+	local ed = f32(build:edelta() * build:efficiencyScale())
 	if ed <= LEAST_EDELTA then
 		return 0
 	end
