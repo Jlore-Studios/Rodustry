@@ -38,21 +38,21 @@ function Lights.new(every: number): Lights
 	}, Lights)
 end
 
--- Starts a frame that sees a box of the world. False if the lights stay as they were.
-function Lights.begin(self: Lights, left: number, bottom: number, right: number, top: number): boolean
+-- Starts a frame that sees a box of the world, and may be shown so far beside it. False if the lights stay as they were.
+function Lights.begin(self: Lights, left: number, bottom: number, right: number, top: number, beside: number): boolean
 	local map = self.map
 	self.passed += 1
 	if
 		self.passed < self.every
-		and left >= map.x
-		and bottom >= map.y
-		and right <= map.x + map.columns * map.cell
-		and top <= map.y + map.rows * map.cell
+		and left - beside >= map.x
+		and bottom - beside >= map.y
+		and right + beside <= map.x + map.columns * map.cell
+		and top + beside <= map.y + map.rows * map.cell
 	then
 		return false
 	end
 	self.passed, self.ends = 0, 0
-	map:start(left, bottom, right, top)
+	map:start(left, bottom, right, top, beside)
 	return true
 end
 

@@ -1,0 +1,8 @@
+-- For tools/play: fight.txt at night, as a campaign's planet has it (Universe): the rules' light is on, at an hour at which
+-- three quarters of the light are gone. docs/lanes/light.md holds it against fight.txt.
+server([[
+local rules = Vars.state.rules
+rules.lighting = true
+rules.ambientLight.a = 0.75
+]])
+include("tools/play/fight.txt")

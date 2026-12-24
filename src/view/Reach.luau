@@ -7,12 +7,16 @@
 -- of(type) is how far from the unit's place its sprites reach at most: its body, its weapons as far back as they recoil, its
 -- walk's sway, its shadow. A legged unit's feet stand where they stand, so a box around them is looked at. A unit that draws
 -- something else (a beam, a shield, a trail, an effect of a status, parts that move) is always seen.
+--
+-- In a world that has light, a unit's shines further than its sprites reach. One of which no sprite can be in view gives its light
+-- all the same, just where and when it would as it draws itself.
 local Ability = require("../core/entities/abilities/Ability") :: any
 local Core = require("../core/arc/Core") :: any
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
 local Rect = require("../core/arc/math/geom/Rect") :: any
 local UnitType = require("../core/type/UnitType") :: any
 local Vars = require("../core/Vars") :: any
+local Vec2 = require("../core/arc/math/geom/Vec2") :: any
 local Weapon = require("../core/type/Weapon") :: any
 
 local Reach = {}
@@ -24,6 +28,7 @@ type Known = { atlas: any, scale: number, reach: number?, legs: number }
 
 local known: { [any]: Known } = setmetatable({}, { __mode = "k" }) :: any
 local view = Rect.new()
+local sway = Vec2.new()
 
 -- Half the diagonal of a region as it is drawn.
 local function half(region: any): number
@@ -147,9 +152,23 @@ function Reach.box(unit: any): (number?, number, number, number)
 	return left, bottom, right, top
 end
 
+-- What UnitType.draw does about the light of a unit that isn't drawn.
+local function light(unit: any)
+	if unit:inFogTo(Vars.player.team) then
+		return
+	end
+	local kind, x, y = unit.type, unit.x, unit.y
+	if unit.components.MechComp then
+		kind:sway(unit, sway)
+		unit:trns(sway.x, sway.y)
+	end
+	kind:drawLight(unit)
+	unit.x, unit.y = x, y
+end
+
 -- DrawList.sees: whether an entity is to be drawn, of those that EntityGroup.draw found.
 function Reach.sees(entity: any): boolean
-	if entity.mounts == nil or Vars.state.rules.lighting then
+	if entity.mounts == nil then
 		return true
 	end
 	-- Most are well inside, which needs no more.
@@ -159,8 +178,16 @@ function Reach.sees(entity: any): boolean
 		return true
 	end
 	local left, bottom, right, top = Reach.box(entity)
-	return left == nil
+	if
+		left == nil
 		or not (right < view.x or top < view.y or left > view.x + view.width or bottom > view.y + view.height)
+	then
+		return true
+	end
+	if Vars.state.rules.lighting then
+		light(entity)
+	end
+	return false
 end
 
 return Reach

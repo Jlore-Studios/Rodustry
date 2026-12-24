@@ -152,7 +152,7 @@ export type Images = {
 -- Lights.luau's side of this.
 export type Lights = {
 	-- Starts on what a box of the world has. False if it stays as it was.
-	begin: (self: any, left: number, bottom: number, right: number, top: number) -> boolean,
+	begin: (self: any, left: number, bottom: number, right: number, top: number, beside: number) -> boolean,
 	draw: (self: any, list: any, index: number) -> (),
 	finish: (self: any, ambient: any) -> (),
 	-- The image of the dark with the lights in it, and where it goes: its middle, its width and its height.
@@ -1386,7 +1386,9 @@ local function step(
 			self.boards:see(source, self.levels:over())
 		end
 	elseif source.name == "lightEnd" then
-		ambient(self, source.ambient, left, bottom, right, top)
+		-- As far as the sprites go beside what is seen, where the camera may go before the next frame.
+		local beside = self.beside
+		ambient(self, source.ambient, left - beside, bottom - beside, right + beside, top + beside)
 	elseif self.onStep ~= nil then
 		self.onStep(list, i)
 	end
@@ -1467,7 +1469,9 @@ local function target(self: SpriteFrame, list: any, i: number, pixels: number): 
 	elseif name == "lightBegin" then
 		table.insert(self.modes, self.mode)
 		local lights, box = self.options.lights, self.box
-		local lit = self.mode == "screen" and lights ~= nil and lights:begin(box[1], box[2], box[3], box[4])
+		local lit = self.mode == "screen"
+			and lights ~= nil
+			and lights:begin(box[1], box[2], box[3], box[4], self.beside)
 		self.mode = if lit then "light" else "skip"
 	elseif name == "lightEnd" then
 		if self.mode == "light" then

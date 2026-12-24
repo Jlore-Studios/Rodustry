@@ -5,7 +5,7 @@
 -- which color. It does what upstream's light buffer and light.frag do, at a pixel to a cell of the world, not of the
 -- screen, so nothing flickers as the camera moves. The lights are soft, so a picture that is stretched shows them well.
 --
---   map:start(left, bottom, right, top)       the box to cover, in world units
+--   map:start(left, bottom, right, top, beside)   the box that is seen, in world units, and how far around it to cover too
 --   map:glow(...), map:line(...), map:quad(...)
 --   map:write(r, g, b, a)                     the picture under an ambient color, each from 0 to 1, into map.pixels
 --
@@ -56,12 +56,15 @@ function LightMap.new(): LightMap
 	}, LightMap)
 end
 
-function LightMap.start(self: LightMap, left: number, bottom: number, right: number, top: number)
+function LightMap.start(self: LightMap, left: number, bottom: number, right: number, top: number, beside: number?)
 	local width, height = right - left, top - bottom
 	local cell = CELL
 	while (width / cell) * (height / cell) > MOST_CELLS do
 		cell *= 2
 	end
+	-- What lies beside it doesn't make the cells larger: the lights would look otherwise whenever the camera begins to move.
+	width += (beside or 0) * 2
+	height += (beside or 0) * 2
 	-- A cell more on each side, for the stretching, and one for where the box starts within a cell.
 	local columns = math.ceil((width / cell + 3) / STEP) * STEP
 	local rows = math.ceil((height / cell + 3) / STEP) * STEP

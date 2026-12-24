@@ -134,7 +134,8 @@ function NoiseEffect.drawNoise(
 		f32(f32(Tmp.r1.y + Tmp.r1.height) * scale)
 	)
 	Tmp.tr1:scroll(f32(-windx * scroll), f32(-windy * scroll))
-	Draw.rect(Tmp.tr1, Core.camera.position.x, Core.camera.position.y, Core.camera.width, -Core.camera.height)
+	-- As large as the bounds are, which reach further than the camera sees as it moves (Camera.margin).
+	Draw.rect(Tmp.tr1, Core.camera.position.x, Core.camera.position.y, Tmp.r1.width, -Tmp.r1.height)
 end
 
 return NoiseEffect
