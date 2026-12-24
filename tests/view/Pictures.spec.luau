@@ -453,13 +453,84 @@ return keep({ Core, Vars, DrawList, Draw }, {
 				one.list.pictures = Pictures.new()
 			end
 			assert.truthy(kept())
-			Vars.state.rules.lighting = true
-			local function pictured(): boolean
-				frame(rigs.kept[1], { unit })
-				return unit.pictured ~= nil
+		end)
+	end,
+
+	["in the dark a kept unit gives the light that it gives as it draws itself"] = function()
+		world(function(rigs)
+			local rand: any = Rand.new(9)
+			-- What each way of drawing gave: frame()'s first is the one that keeps nothing.
+			local lights: any = Vars.renderer.lights
+			local given: { { any } } = {}
+			local begin = {}
+			for _, one in { rigs.plain, rigs.kept[1], rigs.kept[2] } do
+				local list = one.list
+				begin[list] = list.begin
+				function list.begin(self: any)
+					table.insert(given, {})
+					begin[list](self)
+				end
 			end
-			assert.equal(pictured(), false)
+			function lights.add(_self: any, x: any, y: any, radius: any, color: any, opacity: any)
+				assert.equal(type(radius), "number")
+				table.insert(given[#given], { x, y, radius, color:rgba8888(), opacity })
+			end
+			local ok, why = pcall(function()
+				local pictured, lit = 0, 0
+				Vars.state.rules.lighting = true
+				for _, kind in Vars.content:units() do
+					if kind.internal then
+						continue
+					end
+					local units = { kind:spawn(Team.sharded, X, Y), kind:spawn(Team.crux, X + 5, Y + 3) }
+					local radius = kind.lightRadius
+					for turn = 1, 20 do
+						for _, unit in units do
+							change(unit, rand)
+						end
+						-- What gives its light by a value that was kept would be behind here.
+						kind.lightRadius = radius + turn % 3
+						table.clear(given)
+						local differs = drawAll(rigs, units)
+						if differs ~= nil then
+							error(`{kind.name}, frame {turn}: {differs}`)
+						end
+						assert.equal(#given, 3)
+						for n = 2, 3 do
+							assert.equal(#given[n], #given[1], kind.name)
+							for i, light in given[1] do
+								for part, value in light do
+									assert.near(
+										given[n][i][part],
+										value,
+										1e-3,
+										`{kind.name}, frame {turn}, light {i}, {part}`
+									)
+								end
+							end
+						end
+						lit += #given[1]
+						for _, unit in units do
+							pictured += if unit.pictured ~= nil and unit.pictured.body ~= nil then 1 else 0
+						end
+					end
+					kind.lightRadius = radius
+					for _, unit in units do
+						unit:remove()
+					end
+				end
+				assert.truthy(lit > 1000, `{lit} lights`)
+				assert.truthy(pictured > 500, `kept {pictured} times`)
+			end)
+			lights.add = nil
+			for list, was in begin do
+				(list :: any).begin = nil
+				assert.equal((list :: any).begin, was)
+			end
 			Vars.state.rules.lighting = false
+			if not ok then
+				error(why, 0)
+			end
 		end)
 	end,
 

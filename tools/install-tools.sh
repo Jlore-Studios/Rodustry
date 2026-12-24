@@ -64,4 +64,14 @@ if [ ! -f "$defs.$lsp" ]; then
 		"https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$lsp/scripts/globalTypes.d.luau"
 	rm -f "$defs".* && touch "$defs.$lsp"
 fi
+
+# selene lints roblox/ with Roblox's API list, which it fetches itself. It trusts only its own certificates, so in a cloud
+# session, behind a proxy, it can't. There it starts from a copy of that list, on the branch selene-roblox-std (its README
+# says how it was made). CI has no such proxy, and lints with the newest.
+list="${XDG_CACHE_HOME:-$HOME/.cache}/selene/roblox.yml"
+if [ -z "${CI:-}" ] && [ ! -f "$list" ]; then
+	mkdir -p "$(dirname "$list")"
+	curl -fsSL --retry 4 --retry-delay 2 -o "$list" \
+		"https://raw.githubusercontent.com/Jlore-Studios/Rodustry/selene-roblox-std/roblox.yml" || rm -f "$list"
+fi
 echo "install-tools: done ($BIN)"

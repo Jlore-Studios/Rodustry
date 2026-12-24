@@ -10,6 +10,7 @@
 -- lastUpdated and updateSpacing are longs in Java. They hold milliseconds, which a double counts exactly for far
 -- longer than a game runs, so each is one number.
 local EntityComp = require("./EntityComp")
+local Squares = require("../Squares")
 local lazy = require("../../java/lazy")
 
 local vars = lazy(function(): any
@@ -70,6 +71,7 @@ function SyncComp.update(entity: any)
 	-- - this is a server and the entity is a remote player
 	if (net():client() and not entity:isLocal()) or entity:isRemote() then
 		entity:interpolate()
+		Squares.moved(entity)
 	end
 end
 

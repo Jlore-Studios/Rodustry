@@ -17,10 +17,11 @@
 --   its engines, which pulse                 drawn each time, between what is under them and what is over them on their layer
 --   its shadow, if it flies or has legs      drawn each time: it is one sprite, whose color goes by the floor
 --   a mech's step                            what is under its body, with its soft shadow, is a cell of its type's sheet (Strides), if there is one
+--   its light, in a world that has light     asked for each time (UnitType.drawLight): it is no sprite, but one of LightRenderer's circles
 --   where its weapons point and how far they are drawn back, heat, elevation, drowning, team, type, sprites    all is drawn again
 --
 -- A unit that has more to show than that draws itself as ever, and nothing of it is kept: a player's, one with a shield, items, a payload,
--- one that builds or mines, one that is pointed at, that has a trail, that has parts that move, any under light, and
+-- one that builds or mines, one that is pointed at, that has a trail, that has parts that move, and
 -- any whose type or weapons draw by code of their own (kindOf, odd).
 --
 -- tests/view/Pictures.spec.luau draws every unit of the content both ways. Whatever a unit's drawing comes to read has to be in one of
@@ -59,6 +60,8 @@ export type Picture = {
 	-- colors of sprites.
 	version: number,
 	tone: number,
+	-- Whether its sprites are better off as sprites of their own than as a group. Nil is false.
+	loose: boolean?,
 	-- Where the unit was as it was drawn, and how it was turned, in degrees. Its sprites turn with it around that place.
 	x: number,
 	y: number,
@@ -143,6 +146,7 @@ local DRAWS = {
 	"applyOutlineColor",
 	"drawEngines",
 	"drawLegs",
+	"drawLight",
 	"drawMech",
 	"drawOutline",
 	"drawShadow",
@@ -305,7 +309,6 @@ local function odd(unit: any): boolean
 		or unit:isPlayer()
 		or unit:isLocal()
 		or unit:activelyBuilding()
-		or Vars.state.rules.lighting
 		or (overlays ~= nil and overlays.unitFade > 0.001 and overlays.lastSelect == unit)
 	then
 		return true
@@ -791,9 +794,18 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 		end
 	end
 	putBody(kept, list, unit, z, but)
+	if Vars.state.rules.lighting then
+		-- From where the body is, as UnitType.draw has it.
+		unit.x, unit.y = x + kept.swayX, y + kept.swayY
+		kind:drawLight(unit)
+		unit.x, unit.y = x, y
+	end
 	Draw.z(z)
 	Draw.reset()
 	return true
 end
+
+-- For Lasers.
+Pictures.gather = gather
 
 return Pictures
