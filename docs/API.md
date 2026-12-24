@@ -95,6 +95,8 @@ Events have a `type` and the `tick` they came in:
 - `teamOut`: `team` lost its last core.
 - `joined`: `player` (the host's id) is in, on `team`.
 - `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked.
+- `watches`: `player`, who only watches, now follows `watches`, or nobody if that is `nil`. `before` is whom they followed ("Watching").
+  `joined` and `left` have `watcher = true` for them.
 - `chat`: what `player` wrote, as they wrote it. `text` isn't filtered: filter it before anyone sees it.
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
@@ -377,7 +379,7 @@ This repository's server sends the players of its world those sprites, and its c
 
 `world:join({ id, name, team?, color?, admin?, mobile?, locale?, client?, owner? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
-unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
+unless `team` does. A player on `"derelict"`, or whom no team can take, has no part in the game but counts as a player: see "Watching" for one who doesn't. The reasons are upstream's `KickReason`s
 (`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say. So is who is an
 admin, each time: whoever joins without `admin` is none, even if they were one on their last visit.
 
@@ -386,6 +388,49 @@ are, `nil` while they have none.
 
 A `"pvp"` world waits, `paused`, until two teams have players, as upstream's server does. The rule `pvpAutoPause = false`
 turns that off.
+
+## Watching
+
+Somebody can watch a world without taking part in it. `world:join({ id, name, watches = {...}, color?, mobile?, locale?, client?, deltas? })`
+lets them in, and `watches` says what they may see:
+
+| Field | |
+|---|---|
+| `player?` | The id of whom they follow, for as long as that player is there: also after they lose, and in the next round. If they aren't there yet, they are followed once they are. |
+| `everything?` | They may see everything, and follow nobody. They do so at once if no `player` is given. |
+| `canStep?` | They may step to other players themselves (the intent `watch`). |
+| `canPlay?` | Their client offers them to play. It is told so and no more: whoever wants to play leaves, and joins as a player. |
+
+With none of these, `watches = {}`, they follow whoever plays.
+
+- **They aren't in the game.** No unit, no core, no team, and no part in anything that counts players: waves, votes, the pause of a
+  `"pvp"` world, a mode's teams, places and end. `players()` hasn't got them. A world that is watched has the same `hash()` as one
+  that isn't. They are no admin and no campaign's owner.
+- **What they ask is refused**, whatever it is, with `"one who watches has no part in the game"`. Taken are `connectConfirm`,
+  `packetsReceived`, of a `clientSnapshot` where they look (`viewX` to `viewHeight`), `requestBlockSnapshot`, and:
+  `{ type = "watch" }` with one of `step` (1 or -1: the next player or the one before, with everything before the first for who
+  may see it), `player` (by the id their entity has in the game) and `everything = true`.
+- **They are sent what the team of the player they follow is sent, and no more**: its fog, its plans, its chat and its pings. In a
+  world with fog, upstream's server sends each client every building and which ground each team has discovered, and hides units; so
+  does this one, to players and to who watches. Who sees everything has the world as if it had no fog. While there is fog, another
+  team's view is another world to send: it comes 3 seconds after the last one at the earliest, and until then they have what they had.
+- **Whom they may step to**: with fog the players of the team they watch, without it anyone, and anyone if they may see everything.
+- **Once the one they follow is gone**, who may step goes on to the next of the same team, and who may see everything does. For
+  the others, and when nobody is left, it is yours to say: the event `watches` tells you, and `world:watch` or `world:leave` answers.
+
+`world:watch(id, watches)` says anew what one of them may see. It returns `true`, or `false` and why. A player who is to watch
+leaves and joins again, and so does one who watches and is to play.
+
+`world:watchers()` lists `{ id, name, watches?, team?, everything, canStep, canPlay }` in the order they joined: `watches` is the id
+of whom they follow now, and `team` whose view they have, `nil` if they see everything.
+
+The events `joined` and `left` have `watcher = true` for them, and in `watches` whom they follow. `joined`'s `team` is
+`"derelict"`. No player is told that they came or went.
+
+A client is told who watches: `src/net/WatchNews` reads it, from text packets of upstream's `clientPacketReliable` with the type
+`rodustry-watch`. Everyone who is in gets the list, a second after the last at the earliest: the names, and whom each
+follows, as the id that player's entity has. Who watches is also told whom they follow and what they may do. Their own
+`Vars.player` has the team they watch and no unit.
 
 ## Appearance
 
@@ -454,6 +499,7 @@ of a turret or another block that a player can control: a tile of the block), an
 | `deletePlans` | `positions` (tiles) |
 | `connectConfirm` | The player's client has loaded the world (`client = true`). |
 | `packetsReceived` | `ranges`: what a client with `deltas` got, as `packetReader():received()` makes it. Taken while they load, too. |
+| `watch` | One of `step`, `player` and `everything`: only from who watches ("Watching") |
 | `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
 | `menuChoose` | `menuId`, `option` |
 | `menuBuilderChoose` | `menuId`, `results`: what they chose in a menu that the server built (`MenuBuilder`). `results` is `{ token?, result?, values? }`: the menu's `token` as two halves, `{ hi, lo }`, the button's `result` (left out: they closed it), and `values`, a list of `{ id, value }` with a text, a number, true or false |
