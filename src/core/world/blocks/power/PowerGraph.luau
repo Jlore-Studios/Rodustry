@@ -51,8 +51,7 @@ local function plainRequest(): any
 	return consumePowerModule.requestedPower
 end
 
--- new() is PowerGraph(), new(either) is PowerGraph(boolean noEntity), which never reads it: a graph that
--- PayloadComp makes with false has no entity either.
+-- new() is PowerGraph(), new(noEntity) is PowerGraph(noEntity), which has none whatever it is given (PayloadComp's false).
 function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local self = setmetatable({}, PowerGraph)
 	--do not modify any of these unless you know what you're doing!
