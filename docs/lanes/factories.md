@@ -88,6 +88,21 @@ the rules and it fails; try that after a change there.
 | The same in `serpulo` | 1 | 0.95 (0.95, 0.95, 0.93) |
 | A client's frame | 31.1 ms, the middle one 26.5 | 25.8 ms, the middle one 21.3 |
 
+## Ducts and routers that are passed over
+
+A duct, a duct router, an overflow duct and a router rest as the other buildings do (docs/lanes/bases.md) while they are empty, or hold an item that nobody takes. What the
+first three share is in `DuctRest.luau`. Upstream adds to the progress of an empty one and then sets it to 0; ours only sets it. `DuctRest.spec.luau` plays random worlds with
+and without rest. `lune run bench/pair build/before ducts`, two pairs each with this checkout first and second:
+
+| | before | after |
+|---|---|---|
+| `ducts` | 1 | 0.88, 0.90, 0.87, 0.74 |
+| `factory`, with 176 ducts and 100 routers | 1 | 1.01, 0.95, 0.96, 0.96 |
+
+Tried and dropped: **a duct whose item is on its way passes over the three updates that only move it on** (`Idle.rest`, as conveyors do). Two thirds of the updates
+were gone, and a tick took 1.04 and 1.01 of the time: to rest, wake and make up costs what three updates of 1.8 µs do. A conveyor has more to gain, since its update is dearer and
+its items take longer.
+
 ## Drawing belts
 
 A window of 1920x1080 on `factory` shows 860 conveyors with 1,650 items. The world is drawn in every other frame, and had some 3,500 sprites then. Each cost
@@ -119,6 +134,21 @@ formula, float by float.
 
 A frame of 1920x1080 takes 11 to 12 pulses with that, and some 8.5 are wanted. One of 911x416 takes 7.5: there the target is reached.
 
+### What else a frame is made of
+
+At 1920x1080, with the thing left out in a copy (see below). Nothing large is left in one place:
+
+| Left out | A frame is shorter by |
+|---|---|
+| All buildings' updates | 21 to 24 % (the conveyors' alone 3 to 6 %) |
+| Belts and the items on them | 26 % |
+| Power lasers | 9 %. Keeping each link's geometry from frame to frame got 1.5 to 2 %, and was dropped: the rest is showing them, and their color pulses |
+| The other sprites' parts | 9 %. Not checking the turn of those that stand upright would get some 1 % |
+| The interface | 8 to 15 %. It is drawn in the frames in which the world isn't (`Turns.luau`). Half as often while nobody touches it would get some 5 %, which is for the lane `speed` to choose |
+| The scan over resting buildings, settling belts to draw them | nothing measurable |
+
+The same update takes about a third longer on a client than on a server: after a frame has been drawn, the buildings are no longer in the processor's cache.
+
 ### The items: tried, and not worth it
 
 **Without any items a frame is 17 to 20 % shorter, and without any belts and items 26 %.** That is all there is to gain, and most of it can't be had: each item has to be
@@ -144,6 +174,6 @@ to draw what belts carry, which every later change would have had to keep equal 
 
 ## What is left to do
 
-- The other kinds: ducts, routers and plastanium conveyors have all their updates.
+- Plastanium conveyors, duct bridges and separators have all their updates. In `factory` they are 0.2 of 4.6 ms, so it isn't worth much.
 - The liquids' animation has 50 pictures, and `SpriteFrame` makes a part for each sprite and picture: 100 liquid sources come to 5,000 parts. A board
   could have one part for each instead, if changing a part's picture turns out to be cheap in Studio.
