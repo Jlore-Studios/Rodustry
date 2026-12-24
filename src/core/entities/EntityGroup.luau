@@ -234,7 +234,13 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 		end
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
-		if Idle.on and mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
+		if
+			Idle.on
+			and mark ~= nil
+			and mark <= 0
+			and (mark < 0 or (pass + place) % every < passes)
+			and array.items[place] == item
+		then
 			if self.indexField == place - 1 then
 				Idle.ask(idle, item, place)
 			else

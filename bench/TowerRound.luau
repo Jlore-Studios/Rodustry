@@ -7,10 +7,12 @@
 local Api = require("../src/api")
 local base = require("./base")
 local Canvas = require("./Canvas")
+local Groups: any = require("../src/core/gen/Groups")
 local Host = require("../src/api/Host")
 local players = require("./players")
 local Rand = require("../src/core/arc/math/Rand")
 local TowerDefense = require("../src/core/modes/TowerDefense")
+local Time = require("../src/core/arc/util/Time")
 local Vars: any = require("../src/core/Vars")
 
 local TowerRound = {}
@@ -109,6 +111,13 @@ function TowerRound.scenario(wave: number, turrets: Turrets): any
 				:setNet(Vars.content:block(placed.block), Vars.state.rules.defaultTeam, placed.rotation)
 		end
 		canvas:finish()
+		-- Each was built at a time of its own, so they don't all look for a target in the same tick.
+		for _, building in Groups.build do
+			local block = building.block
+			if block.timerTarget ~= nil then
+				building.timerField.times[block.timerTarget + 1] = Time.time - rand:randomInt(19)
+			end
+		end
 	end
 
 	-- The waves come, each is put where its units are by now, and what the turrets have got of it is taken out.

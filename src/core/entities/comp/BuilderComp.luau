@@ -17,6 +17,7 @@ local Drawf = require("../../graphics/Drawf")
 local EventType = require("../../game/EventType")
 local Events = require("../../arc/Events")
 local Fill = require("../../arc/graphics/g2d/Fill")
+local Idle = require("../Idle")
 local Layer = require("../../graphics/Layer")
 local Lines = require("../../arc/graphics/g2d/Lines")
 local Mathf = require("../../arc/math/Mathf")
@@ -127,6 +128,9 @@ function BuilderComp.validatePlans(entity: any)
 			local tile = world:tile(plan.x, plan.y)
 			local block = plan.block
 			local build = if tile ~= nil then tile.build else nil
+			if build ~= nil and block ~= nil and block.rotate then
+				Idle.settled(build)
+			end
 			local isSameDerelict = build ~= nil
 				and tile:block() == block
 				and build:tileX() == plan.x

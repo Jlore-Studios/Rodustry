@@ -39,6 +39,7 @@ local Idle = require("../Idle")
 local Item = require("../../type/Item")
 local ItemsComp = require("./ItemsComp")
 local LAccess = require("../../logic/LAccess")
+local Marks = require("../Marks")
 local Mathf = require("../../arc/math/Mathf")
 local MinerComp = require("./MinerComp")
 local Num = require("../../java/Num")
@@ -697,6 +698,7 @@ local function changeTeam(entity: any, team: any)
 	if isPlayer(entity.controller) then
 		entity.controller:setTeam(team)
 	end
+	Marks.lost(entity)
 	entity.team = team
 end
 
@@ -709,11 +711,13 @@ function UnitComp.setProp(entity: any, prop: any, value: number)
 	elseif prop == LAccess.shield then
 		entity.shield = Num.max(f32(value), 0)
 	elseif prop == LAccess.x then
+		Marks.lost(entity)
 		entity.x = worldClass().unconv(f32(value))
 		if not entity:isLocal() then
 			entity:snapInterpolation()
 		end
 	elseif prop == LAccess.y then
+		Marks.lost(entity)
 		entity.y = worldClass().unconv(f32(value))
 		if not entity:isLocal() then
 			entity:snapInterpolation()
@@ -978,6 +982,7 @@ function UnitComp.add(entity: any)
 end
 
 function UnitComp.remove(entity: any)
+	Marks.lost(entity)
 	local type, trail = entity.type, entity.trail
 	entity.team:data():updateCount(type, -1)
 	entity.controller:removed(entity)
@@ -1427,6 +1432,7 @@ function UnitComp.getPlayer(entity: any): any?
 end
 
 function UnitComp.killed(entity: any)
+	Marks.lost(entity)
 	entity.wasPlayer = entity:isLocal()
 	entity.health = Num.min(entity.health, 0)
 	entity.dead = true

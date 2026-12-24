@@ -28,6 +28,9 @@ local OUTSIDE = {
 	tail = true,
 	trusts = true,
 	followers = true,
+	-- what a turret keeps of its rest (AimRest.luau)
+	follows = true,
+	onto = true,
 }
 
 -- Whether a building's table is its own, and not another building, a kind of item or a class.

@@ -19,6 +19,7 @@
 --     numbers (unitId), and ownUnit makes the rest, 2.7 KB, when the turret first has a target or somebody asks for
 --     its unit: most turrets of a large base never do. unitField is nil until then, and nobody controls such a turret.
 --     unit.controller() instanceof Player is unit:isPlayer().
+local AimRest = require("./AimRest")
 local BaseTurret = require("./BaseTurret")
 local Angles = require("../../../../arc/math/Angles")
 local Bar = require("../../../../ui/Bar")
@@ -36,6 +37,7 @@ local Events = require("../../../../arc/Events")
 local Fx = require("../../../../content/Fx")
 local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
+local Marks = require("../../../../entities/Marks")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
 local Pal = require("../../../../graphics/Pal")
@@ -386,6 +388,10 @@ function TurretBuild.construct(self: any, block: any)
 	self.barrelCounter = 0
 	self.logicShooting = false
 	self.target = nil
+	-- the unit that it follows, or false (Marks.luau)
+	self.follows = false
+	-- whether it was turned all the way after it, as it began to rest (AimRest.luau)
+	self.onto = false
 	self.targetPos = Vec2.new()
 	self.unitField = nil
 	self.unitId = reserveUnit()
@@ -406,6 +412,7 @@ function TurretBuild.construct(self: any, block: any)
 end
 
 function TurretBuild.remove(self: any)
+	Marks.leave(self)
 	ReloadTurretBuild.remove(self)
 	if self.soundLoop ~= nil then
 		self.soundLoop:stop()
@@ -791,6 +798,7 @@ function TurretBuild.updateTile(self: any)
 			self.wasShooting = true
 			self:updateShooting()
 		end
+		AimRest.after(self, TurretBuild)
 	end
 end
 
@@ -859,6 +867,10 @@ function TurretBuild.coolOnly(self: any): boolean
 end
 
 function TurretBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.target ~= nil then
+		AimRest.catchUp(self, idle, from, to)
+		return
+	end
 	local block = self.block
 	if self.shootWarmup ~= 0 then
 		self.shootWarmup = Idle.lerps(idle, self.shootWarmup, 0, f32(block.shootWarmupSpeed), from, to)
