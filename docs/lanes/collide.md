@@ -47,7 +47,7 @@ lune run tests/run BodyGrid PhysicsProcess EntityCollisions
    | `serpulo`, two runs | 0.931, 0.960 |
    | `hex`, one run | 0.959 |
 
-   26 parts of the new code were broken one at a time (an order, an edge, a count, a rounding). 25 made a spec fail. The other one, `endX` in `pass`, guards against a
+   27 parts of the new code were broken one at a time (an order, an edge, a count, a rounding). 26 made a spec fail. The other one, `endX` in `pass`, guards against a
    rounding by one unit in the last place, which no test here comes upon.
 
 ## What was found out
