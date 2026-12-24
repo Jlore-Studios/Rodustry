@@ -93,21 +93,21 @@ end
 -- An owner opens the planets' map, which upstream's host sees with what the sector that is played makes and takes in now. Its
 -- setting has that as of the last save. Has the next update tell them, and how long it was played.
 function OwnerNews.look(self: OwnerNews, con: any)
-	local sector, settings = Vars.state:getSector(), Core.settings
+	local sector, store = Vars.state:getSector(), Core.settings
 	local told = self.told[con]
 	if sector == nil or told == nil then
 		return
 	end
 	-- As its saveInfo writes it, but the campaign keeps what it had.
 	local key = CampaignContent.infoKey(sector)
-	local before, modified = settings.values:get(key), settings.modifiedField
+	local before, modified = store.values:get(key), store.modifiedField
 	if before == nil then
 		return
 	end
 	sector:saveInfo()
-	self.looked = { key = key, setting = before, value = settings.values:get(key) }
-	settings.values:put(key, before)
-	settings.modifiedField = modified
+	self.looked = { key = key, setting = before, value = store.values:get(key) }
+	store.values:put(key, before)
+	store.modifiedField = modified
 	told.saves = ""
 	self.left = 0
 end

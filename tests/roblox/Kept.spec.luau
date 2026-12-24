@@ -664,8 +664,8 @@ return {
 		local shelf = server.kept.shelves[ANA]
 		assert.equal(buffer.len(shelf.files["saves/a.msav"]), 620)
 		local size = 0
-		for name, bytes in shelf.files do
-			size += server.world.load("roblox/server/Store").sizeOf(name, bytes)
+		for name, file in shelf.files do
+			size += server.world.load("roblox/server/Store").sizeOf(name, file)
 		end
 		assert.equal({ shelf.size, shelf.count }, { size, 5 })
 		-- Without any of them there is no more to be had, and nothing is lost for it.
