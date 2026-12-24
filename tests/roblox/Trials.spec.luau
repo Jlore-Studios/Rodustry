@@ -26,7 +26,6 @@ return keep({ Core, Vars }, {
 	["a switch takes away what it says, and that is back after it"] = function()
 		local world = host.new()
 		world.services.AssetService = meshes.service(world.contents)
-		world.services.RunService = {}
 		world.workspace.BulkMoveTo = function() end
 		local gui, off = roblox.Instance.new("ScreenGui"), roblox.Instance.new("ScreenGui")
 		off.Enabled = false
@@ -128,7 +127,6 @@ return keep({ Core, Vars }, {
 	end,
 	["a lap goes round a square, and ends where it began"] = function()
 		local world = host.new()
-		world.services.RunService = {}
 		local trials = world.load("roblox/client/render/Trials")
 		local x, y = trials.at(0)
 		local far = 0

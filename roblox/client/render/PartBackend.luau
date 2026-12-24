@@ -369,6 +369,18 @@ function PartBackend.setColor(
 	end
 end
 
+local function bulk(parts: { BasePart }, frames: { CFrame })
+	Trials.count("parts moved", #parts)
+	if Trials.way == "sprites" then
+		-- They are out of the world, where Roblox may not take this.
+		pcall(function()
+			workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+		end)
+		return
+	end
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
 -- Moves the first count of `parts` to `frames`.
 local function send(self: PartBackend, count: number)
 	local parts, frames = self.parts, self.frames
@@ -376,8 +388,7 @@ local function send(self: PartBackend, count: number)
 		parts[i], frames[i] = nil, nil
 	end
 	self.count = count
-	Trials.count("parts moved", count)
-	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	bulk(parts, frames)
 end
 
 -- For BoardParts, which keeps what `move` makes anew each time: where a sprite that isn't a triangle goes, and sending parts there.
@@ -396,7 +407,7 @@ function PartBackend.frameOf(
 end
 
 function PartBackend.send(_self: PartBackend, parts: { BasePart }, frames: { CFrame })
-	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	bulk(parts, frames)
 end
 
 -- Seen from above with north up, turning counterclockwise is turning around +Y. Each frame is one call with the numbers of

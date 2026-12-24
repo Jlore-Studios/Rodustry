@@ -15,8 +15,6 @@
 --   "interface"    no ScreenGuis
 --
 -- The picture is wrong with most of them, and right again after them.
-local RunService = game:GetService("RunService")
-
 local Trials = {}
 
 Trials.ATTRIBUTE = "RodustryTrial"
@@ -316,12 +314,13 @@ end
 local function run(): string
 	local rows: { [string]: Row } = {}
 	fromX, fromY = eye.position.x, eye.position.y
+	local runs: any = game:GetService("RunService")
 	local signals = {
-		(RunService :: any).PreAnimation:Connect(function()
+		runs.PreAnimation:Connect(function()
 			animates = os.clock()
 			beats = animates
 		end),
-		RunService.Heartbeat:Connect(function()
+		runs.Heartbeat:Connect(function()
 			beats = os.clock()
 		end),
 	}
