@@ -23,7 +23,7 @@ local function f32(x: number): number
 	return vector.create(x, 0, 0).x
 end
 
-local abs = math.abs
+local abs, fmod = math.abs, math.fmod
 local radDeg = Mathf.radDeg
 
 local Angles = {}
@@ -135,13 +135,24 @@ function Angles.clampRange(angle: number, dest: number, range: number): number
 end
 
 function Angles.moveToward(angle: number, to: number, speed: number): number
-	if abs(angleDist(angle, to)) < speed then
-		return to
-	end
-	angle = Mathf.mod(angle, 360)
-	to = Mathf.mod(to, 360)
+	local goal = to
+	-- Mathf.mod(angle, 360) and Mathf.mod(to, 360), which angleDist asks for too: a unit turns two or three times a tick
+	angle = fmod(f32(fmod(angle, 360) + 360), 360)
+	to = fmod(f32(fmod(to, 360) + 360), 360)
 
-	local forward = abs(f32(angle - to))
+	-- angleDist
+	local ab, ba = f32(angle - to), f32(to - angle)
+	local forward = abs(ab)
+	if ab < 0 then
+		ab = f32(ab + 360)
+	end
+	if ba < 0 then
+		ba = f32(ba + 360)
+	end
+	if (if ab <= ba then ab else ba) < speed then
+		return goal
+	end
+
 	if (angle > to) == (f32(360 - forward) > forward) then
 		angle = f32(angle - speed)
 	else

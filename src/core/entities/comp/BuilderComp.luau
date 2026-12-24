@@ -192,6 +192,11 @@ function BuilderComp.updateBuildLogic(entity: any)
 	end
 	entity.buildCounter = Num.min(counter, 10)
 
+	-- most builders have nothing to build, and nothing below is without a plan
+	if plans.size == 0 then
+		return
+	end
+
 	local instant = rules.instantBuild and rules.infiniteResources
 
 	--random attempt to fix a freeze that only occurs on Android

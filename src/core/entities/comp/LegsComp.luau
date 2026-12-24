@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: derived from Mindustry core/src/mindustry/entities/comp/LegsComp.java at v160.8 (GPL-3.0, Anuke and contributors).
 -- Translated to Luau by Jlore Studios, 2026-12-23. Changes: resetLegs' two are one method, and update() has Luau's vectors for places.
 
@@ -248,6 +249,11 @@ function LegsComp.update(entity: any)
 	local offsetNow = vector.create(moveOffset.x, moveOffset.y, 0)
 	-- legAngle and legOffset of legs that aren't straightened
 	local plain, step, legBaseOffset = type.legStraightness <= 0, f32(360 / count), type.legBaseOffset
+	-- Only a client draws, and nothing else asks where a joint is: no foot goes by it. A dedicated server leaves them where they were.
+	local jointed = not (Vars.headless and Vars.netServer ~= nil)
+	-- Whether a foot stands on something deep counts only where the body is over deep floor, too. A foot that comes down with a blow can
+	-- take away what stands there, so that kind asks at the end again.
+	local mayDrown = type.legSplashDamage > 0 or entity:floorOn():isDeep()
 
 	for i = 0, count - 1 do
 		local base: vector, toward: vector
@@ -264,7 +270,6 @@ function LegsComp.update(entity: any)
 		local l = legs[i + 1]
 
 		--TODO is limiting twice necessary?
-		local joint = hold(vector.create(l.joint.x, l.joint.y, 0), base, f32(minLength / 2), f32(maxLength / 2))
 		local foot = hold(vector.create(l.base.x, l.base.y, 0), base, minLength, maxLength)
 		-- what follows looks at it
 		l.base.x, l.base.y = foot.x, foot.y
@@ -286,16 +291,18 @@ function LegsComp.update(entity: any)
 		l.moving = move
 		l.stage = if moving then math.fmod(stageF, 1) else Mathf.lerpDelta(l.stage, 0, f32(0.1))
 
-		local tile = Vars.world:tileWorld(l.base.x, l.base.y)
-
-		if tile ~= nil and tile:isDeep() then
-			deeps += 1
-			entity.lastDeepFloor = tile:floor()
+		if mayDrown then
+			local under = Vars.world:tileWorld(foot.x, foot.y)
+			if under ~= nil and under:isDeep() then
+				deeps += 1
+				entity.lastDeepFloor = under:floor()
+			end
 		end
 
 		if l.group ~= group then
 			--create effect when transitioning to a group it can't move in
 			if not move and (moving or not type.legContinuousMove) and i % div == l.group then
+				local tile = Vars.world:tileWorld(foot.x, foot.y)
 				if not Vars.headless and Vars.player ~= nil and not entity:inFogTo(Vars.player.team) then
 					local floor = if tile == nil then blocks().air:asFloor() else tile:floor()
 					local floorColor = if tile == nil then Color.clear else tile:getFloorColor()
@@ -333,10 +340,22 @@ function LegsComp.update(entity: any)
 			l.group = group
 		end
 
-		--join destination
-		local target = foot - base
-		local jointX, jointY = InverseKinematics.solveAt(segment, segment, target.x, target.y, side)
-		local jointDest = vector.create(jointX, jointY, 0) + base
+		if jointed then
+			local joint = hold(vector.create(l.joint.x, l.joint.y, 0), base, f32(minLength / 2), f32(maxLength / 2))
+			--join destination
+			local target = foot - base
+			local jointX, jointY = InverseKinematics.solveAt(segment, segment, target.x, target.y, side)
+			local jointDest = vector.create(jointX, jointY, 0) + base
+
+			if move then
+				joint = lerpDelta(joint, jointDest, f32(math.fmod(stageF, 1) / 2))
+			end
+			joint = lerpDelta(joint, jointDest, f32(moveSpeed / 4))
+
+			--limit again after updating
+			joint = hold(joint, base, f32(minLength / 2), f32(maxLength / 2))
+			l.joint.x, l.joint.y = joint.x, joint.y
+		end
 
 		if move then
 			local moveFract = math.fmod(stageF, 1)
@@ -344,15 +363,9 @@ function LegsComp.update(entity: any)
 			local legDest = toward * f32(legLength * type.legLengthScl) + base + offsetNow
 
 			foot = lerpDelta(foot, legDest, moveFract)
-			joint = lerpDelta(joint, jointDest, f32(moveFract / 2))
 		end
 
-		joint = lerpDelta(joint, jointDest, f32(moveSpeed / 4))
-
-		--limit again after updating
-		joint = hold(joint, base, f32(minLength / 2), f32(maxLength / 2))
 		foot = hold(foot, base, minLength, maxLength)
-		l.joint.x, l.joint.y = joint.x, joint.y
 		l.base.x, l.base.y = foot.x, foot.y
 	end
 

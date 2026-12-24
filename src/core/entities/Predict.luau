@@ -105,15 +105,25 @@ function Predict.intercept(a: any, b: any, c: any, d: any, e: any, f: any, g: nu
 	end
 
 	local ddx, ddy = 0, 0
+	local srcx, srcy, dstx, dsty
+	-- what has a hitbox is an entity, whose getX() and getY() are fields
 	if hasHitbox(dst) then
+		dstx, dsty = dst.x, dst.y
 		ddx = f32(ddx + dst.deltaX)
 		ddy = f32(ddy + dst.deltaY)
+	else
+		dstx, dsty = dst:getX(), dst:getY()
 	end
-	if useSrcVelocity and hasHitbox(src) then
-		ddx = f32(ddx - src.deltaX)
-		ddy = f32(ddy - src.deltaY)
+	if hasHitbox(src) then
+		srcx, srcy = src.x, src.y
+		if useSrcVelocity then
+			ddx = f32(ddx - src.deltaX)
+			ddy = f32(ddy - src.deltaY)
+		end
+	else
+		srcx, srcy = src:getX(), src:getY()
 	end
-	return solve(src:getX(), src:getY(), f32(dst:getX() + offsetx), f32(dst:getY() + offsety), ddx, ddy, v)
+	return solve(srcx, srcy, f32(dstx + offsetx), f32(dsty + offsety), ddx, ddy, v)
 end
 
 function Predict.interceptHitbox(src: any, dst: any, v: number): Vec2.Vec2

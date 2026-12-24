@@ -75,6 +75,12 @@ What isn't in it: how the screen looks, the sounds, and how Roblox itself carrie
    end of the vote failed in the middle of a tick, half a minute after each try, which ended the round. One guest who wrote `/votekick` every few
    seconds had `roblox/server` stand still for good a little over a minute after they joined. `tests/api/CampaignVotes.spec.luau`.
 
+`lane/soak-05-fog`:
+
+11. In fog, a client's map stayed dark where units of its team had flown out of its view, and it let nobody build there, until they joined again. What is
+   uncovered isn't sent: each side draws it along the units' way, and of units far from the view a client had one place a second (`EntityDeltas.FAR`) and
+   a straight line between. After four minutes on `groundZero` 353 of 16,366 tiles were missing. `tests/api/Clients.spec.luau`.
+
 ## Looked at and found right
 
 Ours does here what Java's game does, so leave it:
@@ -100,6 +106,10 @@ Ours does here what Java's game does, so leave it:
   it on each side that loads the world, and the client got the product.
 - What fog hides isn't on a client (`isSyncHidden`). An enemy that shoots in the fog is shown while it does, but one far from the client's view only
   within a second, and there it stands still for as long: such units are sent once a second (`EntityDeltas.FAR`, [API.md](../API.md)).
+- With lasting fog (`staticFog`) a client still lacks some ten to fifty tiles that the server's units have uncovered, at the edges: a snapshot is a place every
+  twelve ticks and not every tick, in Java as well. For the same reason it can refuse a block that is begun where a unit has only just come: the finished one comes.
+- **A campaign's server for an hour**, on Serpulo, and on Erekir with a new server every 20 minutes, three players each and 42 and 22 rounds: memory, a tick's time
+  and the ids are what the sector of the moment needs. Its owner did all they can ask for meanwhile.
 - A miner has an item more on one side: `MinerComp` digs on both, and a snapshot puts it right.
 - The derelict team's rules are in one side's `rules.teams` and not in the other's: they are made as somebody asks for them.
 - `planetaryTerminal` has 9,300 buildings, and a tick takes 10 ms without native code.
@@ -141,4 +151,4 @@ Ours does here what Java's game does, so leave it:
 - Memory is measured after a collection, for all the sides together.
 - What is still changing on the server during the last two seconds of a pause isn't compared. What differs counts only if it still
   does at a second look.
-- A place that a client refuses is let pass only if a unit stood there (`validPlaceIgnoreUnits`). Any other is a problem.
+- A place that a client refuses is let pass only if a unit stood there (`validPlaceIgnoreUnits`), or if the client hasn't uncovered it yet. Any other is a problem.

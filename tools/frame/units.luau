@@ -3,11 +3,12 @@
 -- What the units, bullets and effects of a fight cost a client in a server's game, by part, interpreted: this checkout and another one, in
 -- one process, frame by frame in turn. Half a minute.
 --
---   lune run tools/frame/units [build/before] [--shoot 1] [--frames 240] [--length 2] [--swap 1] [--rows 40]
+--   lune run tools/frame/units [build/before] [--shoot 1] [--frames 240] [--length 2] [--swap 1] [--rows 40] [--count 400]
 --
 -- 120 units like those of tools/play/fight.txt walk by a base, 55 of them in view, and are told where they are every 12 ticks, as a server
--- tells them. With `--shoot 1` they shoot, and so does the base. `length` is a frame's, in ticks: 2 are 30 frames a second. Without another
--- checkout, `--rows` prints what each function takes. A client's whole frame is tools/frame/pair.sh's to compare.
+-- tells them. More than 120 are those of tools/play/throng.txt, seven in ten of them in view. With `--shoot 1` they shoot, and so does
+-- the base. `length` is a frame's, in ticks: 2 are 30 frames a second. Without another checkout, `--rows` prints what each function
+-- takes. A client's whole frame is tools/frame/pair.sh's to compare.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local Profiler = require("../../bench/Profiler")
@@ -15,7 +16,7 @@ local loader = require("../../bench/loader")
 local stats = require("../../bench/stats")
 
 local folder: string? = nil
-local options: { [string]: number } = { shoot = 0, frames = 240, length = 2, swap = 0, rows = 0 }
+local options: { [string]: number } = { shoot = 0, frames = 240, length = 2, swap = 0, rows = 0, count = 120 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -33,9 +34,24 @@ end
 
 local KINDS = { "dagger", "nova", "mace", "dagger", "atrax", "dagger", "fortress", "nova" }
 local PARTS = { "physics", "async", "teams", "units", "effects", "bullets" }
-local COUNT, SNAPSHOT = 120, 12
+local COUNT, SNAPSHOT = options.count, 12
+if COUNT > 120 then
+	-- stylua: ignore
+	KINDS = {
+		"mace", "nova", "mace", "atrax", "mace", "dagger", "nova", "mace", "fortress", "mace", "nova", "dagger", "mace", "atrax", "mace", "nova",
+		"fortress",
+	}
+end
 
 type Side = { name: string, times: { [string]: { number } }, frame: (timed: boolean) -> (), seen: () -> string }
+
+-- Where the ith walks up from. All stay on the map, which is 720 wide: a unit off it takes the long way (UnitSteps' live).
+local function placeOf(i: number): (number, number)
+	if COUNT > 120 then
+		return 340 + i % 40 * 9, 30 + i // 40 * (400 / COUNT) * 26
+	end
+	return 500 + i % 40 * 5 + i // 41 * 40, 120 + i * 3
+end
 
 local pulse: () -> number = loader.new("none")("bench/pulse")
 
@@ -57,10 +73,10 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 	local crux = own("src/core/game/Team").crux
 	busyworld.new(0, 911, 416)
 	own("src/api").settleClasses()
-	busyworld.look(620, 330, 3)
+	busyworld.look(if COUNT > 120 then 500 else 620, if COUNT > 120 then 250 else 330, if COUNT > 120 then 1.8 else 3)
 	local units: { any } = {}
 	for i = 1, COUNT do
-		local x, y = 500 + i % 40 * 5 + i // 41 * 40, 120 + i * 3
+		local x, y = placeOf(i)
 		local unit = Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(crux, x, y)
 		unit:updateLastPosition()
 		unit.health = 1e6
@@ -82,8 +98,8 @@ local function side(name: string, at: string, profiler: Profiler.Profiler?): Sid
 
 	-- A server's word: they walk up and down.
 	local function tell(unit: any, i: number)
-		local y = 120 + i * 3 + math.abs((frames * options.length * 0.4 + i) % 200 - 100)
-		local x = 500 + i % 40 * 5 + i // 41 * 40
+		local x, y = placeOf(i)
+		y += math.abs((frames * options.length * 0.4 + i) % 200 - 100)
 		local before = { unit.x, unit.y, unit.rotation }
 		local went = if y > unit.y then 90 else 270
 		unit.x, unit.y, unit.rotation = x, y, if shoots then 180 else went

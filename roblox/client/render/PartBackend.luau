@@ -262,7 +262,9 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			local texture = if repeating(look, asset) then Instance.new("Texture") else nil
 			local decal: Decal = texture or Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
-			if look.object ~= nil then
+			if look.cells then
+				decal.TextureContent = look.object.content
+			elseif look.object ~= nil then
 				decal.TextureContent = Content.fromObject(look.object)
 			else
 				decal.Texture = asset.image
@@ -299,6 +301,12 @@ local function tile(sprite: PartSprite)
 end
 
 function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, v: number, u2: number, v2: number)
+	if sprite.form == DECAL then
+		-- A cell of a sheet, which is an image of its own.
+		local decal = sprite.decal :: Decal
+		decal.UVOffset, decal.UVScale = Vector2.new(u, v), Vector2.new(u2 - u, v2 - v)
+		return
+	end
 	local shows = sprite.shows
 	shows[1], shows[2], shows[3], shows[4] = u, v, u2, v2
 	tile(sprite)
