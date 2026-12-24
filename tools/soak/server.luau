@@ -220,6 +220,9 @@ function server.start(options: Options): any
 			table.insert(problems, `the server warns: {warned}`)
 		end
 		table.clear(world.warnings)
+		-- What the place notes for the specs would be all that grows here.
+		table.clear(it.loose)
+		table.clear(it.asked)
 		self.deliver()
 	end
 

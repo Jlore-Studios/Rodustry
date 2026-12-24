@@ -53,6 +53,8 @@ local function rulesOf(json: string): { [string]: string }
 	json = string.gsub(json, "0:{protectCores:false,checkPlacement:false},?", "")
 	json = string.gsub(json, "%d+:{},?", "")
 	json = string.gsub(json, ",}", "}")
+	-- Whoever loads a sector slows its enemy's builders down once more, also a client that got the slow ones: Logic.java.
+	json = string.gsub(json, ",buildSpeedMultiplier:[%d%.E%-]+", "")
 	-- Only the server counts these down.
 	json = string.gsub(json, ",cooldown:[%d%.]+", "")
 	-- What has no weather is taken out by the server as it goes on.

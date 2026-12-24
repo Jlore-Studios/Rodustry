@@ -488,10 +488,19 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			differ(self, seat, "building", `{build.block} is only the client's`, at(pos))
 		end
 	end
+	local viewer: any = nil
+	for _, one in self.server.Groups.player do
+		if one.name == seat.name then
+			viewer = one.team
+		end
+	end
 	for id, unit in server.units do
 		local other = client.units[id]
 		if other == nil then
-			if not unit.dead and before.units[id] ~= nil then
+			-- What fog hides from a player their client isn't told of.
+			local entity = self.server.Groups.unit:getByID(id)
+			local hidden = entity ~= nil and viewer ~= nil and entity:isSyncHidden(viewer)
+			if not unit.dead and before.units[id] ~= nil and not hidden then
 				differ(self, seat, "unit", `{unit.type} missing`, `{id}`)
 			end
 			continue
