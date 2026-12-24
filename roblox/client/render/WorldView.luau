@@ -28,6 +28,7 @@ local Lights = require("./Lights")
 local PartBackend = require("./PartBackend")
 local Sources = require("./Sources")
 local SpriteFrame = require("./SpriteFrame")
+local Trials = require("./Trials")
 local Whites = require("./Whites")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
@@ -72,6 +73,9 @@ export type WorldView = typeof(setmetatable(
 		assets: Assets.Assets,
 		-- The count of asset packs that the sprites were made with.
 		version: number,
+		-- The folders of the floor, and whether a trial holds the picture (Trials).
+		grounds: { any },
+		held: boolean,
 		backend: any,
 		images: Images.Images,
 		sources: Sources.Sources,
@@ -187,6 +191,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		images = pictures,
 		assets = assets,
 		version = assets.version,
+		held = false,
 		backend = PartBackend.new(assets, parent),
 		sources = sources,
 		hidden = false,
@@ -198,7 +203,9 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		strides = Strides.new(Cells.reader(sources), Cells.make),
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
-	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
+	local walls = FloorBaker.new(assets, parent, sources, ground.canvases)
+	self.grounds = { ground.folder, walls.folder }
+	self.floors = Floors.new(ground :: any, walls :: any, {
 		walls = CacheLayer.walls,
 		size = function(): (number, number)
 			return Vars.world:width(), Vars.world:height()
@@ -270,6 +277,15 @@ end
 -- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera. margin is how
 -- far outside that sprites are shown too.
 function WorldView.show(self: WorldView, list: any, width: number, margin: number?): Box?
+	local held, anew = Trials.apply(self.backend.folder, self.grounds)
+	self.held = held
+	if anew then
+		self.sprites:destroy()
+		self.backend:clear()
+	end
+	if held then
+		return seenBy(list)
+	end
 	if self.version ~= self.assets.version then
 		-- What was made without an image may have one now.
 		self.version = self.assets.version
@@ -302,6 +318,9 @@ end
 
 -- For a frame without a list: what entities drew in the last one goes where they went since, or to where xs and ys have them.
 function WorldView.glide(self: WorldView, xs: { number }?, ys: { number }?)
+	if self.held then
+		return
+	end
 	self.sprites:glide(xs, ys)
 end
 

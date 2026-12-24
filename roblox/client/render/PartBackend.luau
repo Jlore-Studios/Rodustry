@@ -20,6 +20,7 @@ local Groups = require("./Groups")
 local Letters = require("./Letters")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local TopFace = require("./TopFace")
+local Trials = require("./Trials")
 
 local PartBackend = {}
 PartBackend.__index = PartBackend
@@ -301,6 +302,9 @@ local function tile(sprite: PartSprite)
 end
 
 function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, v: number, u2: number, v2: number)
+	if Trials.on.sizes then
+		return
+	end
 	if sprite.form == DECAL then
 		-- A cell of a sheet, which is an image of its own.
 		local decal = sprite.decal :: Decal
@@ -313,6 +317,9 @@ function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, 
 end
 
 function PartBackend.setSize(_self: PartBackend, sprite: PartSprite, width: number, height: number)
+	if Trials.on.sizes then
+		return
+	end
 	local x, z = width * STUDS, height * STUDS
 	x = if x < SMALLEST then SMALLEST else x
 	z = if z < SMALLEST then SMALLEST else z
@@ -348,6 +355,9 @@ function PartBackend.setColor(
 	blue: number,
 	alpha: number
 )
+	if Trials.on.colors then
+		return
+	end
 	local color, form = Color3.new(red, green, blue), sprite.form
 	if form == DECAL or form == TEXTURE then
 		local decal = sprite.decal :: Decal
@@ -374,6 +384,9 @@ local function send(self: PartBackend, count: number)
 		parts[i], frames[i] = nil, nil
 	end
 	self.count = count
+	if Trials.on.moves then
+		return
+	end
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
@@ -393,6 +406,9 @@ function PartBackend.frameOf(
 end
 
 function PartBackend.send(_self: PartBackend, parts: { BasePart }, frames: { CFrame })
+	if Trials.on.moves then
+		return
+	end
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
@@ -428,6 +444,9 @@ function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements
 end
 
 function PartBackend.hide(_self: PartBackend, sprite: PartSprite)
+	if Trials.on.moves then
+		return
+	end
 	sprite.part.CFrame = AWAY
 end
 
@@ -479,14 +498,23 @@ function PartBackend.createGroup(self: PartBackend): Groups.Group
 end
 
 function PartBackend.sizeGroup(self: PartBackend, group: Groups.Group, width: number, height: number, count: number)
+	if Trials.on.labels then
+		return
+	end
 	self.groups:size(group, width, height, count)
 end
 
 function PartBackend.setInGroup(self: PartBackend, group: Groups.Group, ...: any)
+	if Trials.on.labels then
+		return
+	end
 	(self.groups :: any):set(group, ...)
 end
 
 function PartBackend.colorInGroup(self: PartBackend, group: Groups.Group, n: number, color: number, alpha: number)
+	if Trials.on.labels then
+		return
+	end
 	self.groups:color(group, n, color, alpha)
 end
 
