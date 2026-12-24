@@ -38,6 +38,8 @@ Logic.__index = Logic
 
 -- The port's: what updates the units in place of Groups.unit:update(). A client sets it (src/view/FarUnits).
 Logic.updateUnits = nil :: (() -> ())?
+-- And the buildings, in place of Groups.build:update() (src/view/Turrets).
+Logic.updateBuildings = nil :: (() -> ())?
 -- And what runs in place of the teams' own updateTeamStats (roblox/client/Turns).
 Logic.updateTeamStats = nil :: ((teams: any) -> ())?
 
@@ -642,7 +644,11 @@ function Logic.updateEntities(_self: Logic)
 
 	PerfCounter.buildingUpdate:begin()
 	if not editor then
-		Groups.build:update()
+		if Logic.updateBuildings ~= nil then
+			Logic.updateBuildings()
+		else
+			Groups.build:update()
+		end
 	end
 	PerfCounter.buildingUpdate:end_()
 

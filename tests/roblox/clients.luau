@@ -251,7 +251,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setRest(nil)
 		Threads.setBeside(nil)
 		BlockRenderer.joins = false
-		Logic.updateUnits, Logic.updateTeamStats, Effect.spares = nil, nil, nil
+		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		DrawList.sees = nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
