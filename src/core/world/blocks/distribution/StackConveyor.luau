@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/StackConveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: they rest.
 
 -- A conveyor for stacks: a loading dock gathers a full stack, the line moves it in
 -- steps, and an unloading dock (or, outputRouter off, a router end) hands it out.
@@ -19,6 +19,7 @@ local Conveyor = require("./Conveyor")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Fx = require("../../../content/Fx")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Interp = require("../../../arc/math/Interp")
 local Layer = require("../../../graphics/Layer")
@@ -243,6 +244,7 @@ function StackConveyorBuild.drawCached(self: any)
 end
 
 function StackConveyorBuild.draw(self: any)
+	Idle.settled(self)
 	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
 	Draw.z(Layer.block - 0.1)
 
@@ -401,7 +403,12 @@ function StackConveyorBuild.updateTile(self: any)
 
 	--reel in crater
 	if self.cooldown > 0 then
+		local hot = self.cooldown > f32(block.recharge - 1)
 		self.cooldown = Mathf.clamp(f32(self.cooldown - f32(f32(block.speed * eff) * self:delta())), 0, block.recharge)
+		if hot and self.cooldown <= f32(block.recharge - 1) then
+			-- it takes items from now on
+			Idle.tell(self)
+		end
 	end
 
 	--indicates empty state
@@ -451,6 +458,7 @@ function StackConveyorBuild.updateTile(self: any)
 		if self.state ~= stateLoad or items:total() >= self:getMaximumAccepted(self.lastItem) then
 			local e = self:front()
 			if Building.instanceOf(e, StackConveyorBuild) and e.team == self.team and e.link == -1 then
+				Idle.wake(e)
 				e.items:add(items)
 				e.lastItem = self.lastItem
 				e.link = self.tile:pos()
@@ -460,8 +468,66 @@ function StackConveyorBuild.updateTile(self: any)
 
 				self.cooldown = block.recharge
 				e.cooldown = 1
+				Idle.tell(self)
 			end
 		end
+	end
+end
+
+-- One rests while its stack is on its way, or there is none, or nobody takes it (Idle.luau). Whoever waits for it to be without one follows
+-- it, and is told where its link goes.
+function StackConveyorBuild.idleFor(self: any): (number, number?, boolean?)
+	local items = self.items
+	if getmetatable(self).updateTile ~= StackConveyorBuild.updateTile or not self.enabled then
+		return 0
+	end
+	local block, cooldown = self.block, self.cooldown
+	if cooldown > 0 then
+		local speed = block.speed * (self.efficiency + block.baseEfficiency) * self.timeScale
+		-- until it takes items again, or has the stack
+		local hot = cooldown - (block.recharge - 1)
+		local left = if self.state == stateLoad and hot > 0 then hot elseif self.link == -1 then math.huge else cooldown
+		return if speed > 0 then math.min(Idle.steady(self), left / speed - 0.01) else 0, nil, true
+	elseif self.link == -1 then
+		return Idle.steady(self), nil, true
+	elseif self.lastItem == nil or not items:has(self.lastItem) then
+		return 0
+	end
+	local ahead = self:front()
+	if self.state == stateUnload then
+		if self.block.outputRouter then
+			return if self:dumpBlocked(self.lastItem) then Idle.steady(self) else 0, nil, true
+		elseif ahead ~= nil then
+			if ahead.team ~= self.team then
+				Idle.follow(ahead, self)
+			elseif ahead:acceptItem(self, self.lastItem) or not Idle.watchAccept(ahead, self, self) then
+				return 0
+			end
+		end
+	elseif self.state ~= stateLoad or items:total() >= self:getMaximumAccepted(self.lastItem) then
+		if ahead ~= nil then
+			if Building.instanceOf(ahead, StackConveyorBuild) and ahead.team == self.team and ahead.link == -1 then
+				return 0
+			end
+			Idle.follow(ahead, self)
+		end
+	end
+	return Idle.steady(self), nil, true
+end
+
+-- The stack comes nearer.
+function StackConveyorBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local cooldown = self.cooldown
+	if cooldown > 0 then
+		local block, deltas, kept, scale = self.block, idle.deltas, Idle.KEPT, self.timeScale
+		local pace = f32(block.speed * f32(self.efficiency + block.baseEfficiency))
+		for pass = from + 1, to do
+			cooldown = Mathf.clamp(f32(cooldown - f32(pace * f32(deltas[pass % kept + 1] * scale))), 0, block.recharge)
+			if cooldown == 0 then
+				break
+			end
+		end
+		self.cooldown = cooldown
 	end
 end
 
@@ -480,13 +546,16 @@ function StackConveyorBuild.shouldAmbientSound(_self: any): boolean
 end
 
 function StackConveyorBuild.poofIn(self: any)
+	Idle.wake(self)
 	self.link = self.tile:pos()
 	self.block.loadEffect:at(self)
 end
 
 function StackConveyorBuild.poofOut(self: any)
 	self.block.unloadEffect:at(self)
+	Idle.wake(self)
 	self.link = -1
+	Idle.tell(self)
 end
 
 function StackConveyorBuild.acceptStack(self: any, item: any, amount: number, source: any): number
@@ -535,6 +604,7 @@ function StackConveyorBuild.acceptItem(self: any, source: any, item: any): boole
 	if self == source then
 		return items:total() < self.block.itemCapacity and (not items:any() or items:has(item)) --player threw items
 	end
+	-- a rest of a loading dock ends before this does (idleFor)
 	if self.cooldown > f32(self.block.recharge - 1) then
 		return false --still cooling down
 	end
@@ -546,7 +616,15 @@ function StackConveyorBuild.acceptItem(self: any, source: any, item: any): boole
 	)
 end
 
+-- It takes nothing if it isn't a loading dock, nor while it cools down, is full or holds another item.
+Idle.accepting(StackConveyorBuild, function(self: any, _source: any, who: any): boolean
+	Idle.watch(self.items, who)
+	Idle.follow(self, who)
+	return true
+end)
+
 function StackConveyorBuild.write(self: any, write: any)
+	Idle.settled(self)
 	Building.write(self, write)
 
 	write:i(self.link)

@@ -397,6 +397,7 @@ function Renderer.update(self: Renderer)
 		graphics:clear(Color.black)
 	else
 		self.minimap:update()
+		Threads.slice()
 
 		if self.shakeTime > 0 then
 			local intensity = f32(f32(self.shakeIntensity * f32(kept:getInt("screenshake", 4) / 4)) * 0.75)
@@ -497,7 +498,9 @@ function Renderer.draw(self: Renderer)
 	Draw.proj(camera)
 
 	self.blocks:checkChanges()
+	Threads.slice()
 	self.blocks:processBlocks()
+	Threads.slice()
 
 	Draw.sort(true)
 

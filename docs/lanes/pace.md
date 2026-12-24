@@ -33,7 +33,9 @@ piece, and so does the interface. Neither has a place to wait inside.
 | `FarUnits.update`, `Turrets.update` | before each unit and each building, in a server's game. `EntityGroup.update` allows entities to come and go there anyway |
 | `DrawList.sees`, which the entry script sets | before each entity that draws |
 | `Renderer.draw` | before the blocks draw, and before the list is sorted |
-| `Stage.game` | before the list is finished, and before it is shown |
+| `BlockRenderer.drawBlocks` | before each 16th block and each 16th light (lane `spikes`) |
+| `Stage.game` | before the list is finished, as its lights are worked out (`WorldView.ready`, lane `spikes`), and before it is shown |
+| `TaskQueue.run` | before each function that was posted, so between two packets (lane `spikes`) |
 | `UI.update`, `Screen.frame` | between act and draw, before the list is finished, and before it is shown |
 
 `Breaks.slice("the world")` names a piece that is long. What it took of late is remembered, and it waits for the next slice if this one
