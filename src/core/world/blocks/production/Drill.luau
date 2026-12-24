@@ -510,7 +510,7 @@ function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boo
 	-- its neighbors are asked last, since that takes longest
 	local items = self.items
 	local works = item ~= nil and items:total() < block.itemCapacity and self.dominantItems > 0 and self.efficiency > 0
-	local left, chance = math.huge, nil :: number?
+	local left, chance, sure = math.huge, nil :: number?, false
 	if works then
 		local speed = drillSpeed(self)
 		if self.warmupField ~= speed then
@@ -523,14 +523,16 @@ function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?, boo
 		if left <= 0 then
 			return 0
 		end
+		-- Its efficiency is still the same if it had room before as well, or it would have had none. But the speed that it shows is of the
+		-- warmup before its last update.
+		sure = self.lastDrillSpeed == f32(f32(f32(speed * self.dominantItems) * speed) / block:getDrillTime(item))
 	elseif item ~= nil and self.lastDrillSpeed ~= 0 then
 		return 0
 	end
 	if not (if updated and refused == self.id then self:waitsForTakers() else self:dumpBlocked()) then
 		return 0
 	end
-	-- its efficiency is still the same if it had room before as well, or it would have had none
-	return math.min(Idle.steady(self), left), chance, works
+	return math.min(Idle.steady(self), left), chance, sure
 end
 
 function DrillBuild.catchUp(self: any, idle: any, from: number, to: number)

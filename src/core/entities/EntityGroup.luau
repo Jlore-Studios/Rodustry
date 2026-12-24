@@ -534,7 +534,7 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 			-- its turn is elsewhere now
 			last:wakeLinked()
 		end
-		idle.forever[array.size] = nil :: any
+		idle.forever[array.size], idle.sure[array.size] = nil :: any, nil :: any
 		idle.holds[place], idle.froms[place] = idle.holds[array.size], idle.froms[array.size]
 		idle.holds[array.size], idle.froms[array.size] = nil :: any, nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =

@@ -62,7 +62,7 @@ local LEAST = 4
 -- Most have a tick to go, or have just taken an item. After that it says twice that it can, as one that was woken: its fields may be
 -- from before what that update did.
 local AGAIN = 4
--- What one that rested has in `untils` once it is woken: it is asked as soon, but has to say it twice, unless it is sure.
+-- What one that rested, and was sure of it, has in `untils` once it is woken: it is asked as soon. If it isn't sure then, it has to say it twice.
 local WOKEN = -3
 
 export type Idle = {
@@ -76,6 +76,8 @@ export type Idle = {
 	draws: { number | false },
 	-- While it rests: whether idleFor said FOREVER, which holds at any time scale. Then a boost is no reason to ask again.
 	forever: { boolean },
+	-- While it rests: whether idleFor was sure.
+	sure: { boolean },
 	-- The clock's time until which one that is awake isn't asked for by a filter, or 0. A client's far buildings wait so.
 	holds: { number },
 	-- Of one that a filter has wait, the clock's time up to which it had its updates, or -1.
@@ -127,6 +129,7 @@ function Idle.new(): Idle
 		boosts = {},
 		draws = {},
 		forever = {},
+		sure = {},
 		holds = {},
 		froms = {},
 		only = nil,
@@ -282,7 +285,7 @@ end
 
 -- It doesn't rest any more, and its power graph asks it again.
 local function stand(idle: Idle, place: number, soon: boolean?)
-	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 then WOKEN else 0
+	idle.untils[place] = if soon then -2 elseif idle.untils[place] > 0 and idle.sure[place] then WOKEN else 0
 	if next(untouched) ~= nil then
 		local build = builds().array.items[place]
 		if build ~= nil then
@@ -1113,7 +1116,7 @@ function Idle.rest(build: any, ticks: number)
 	local place = idle.at
 	idle.untils[place] = idle.clock + math.min(ticks, FOREVER)
 	idle.since[place], idle.boosts[place] = idle.pass, idle.pass
-	idle.draws[place], idle.forever[place] = false, ticks >= FOREVER
+	idle.draws[place], idle.forever[place], idle.sure[place] = false, ticks >= FOREVER, false
 	if build.trusts then
 		idle.longest = math.min(idle.longest, build.trusts)
 	end
@@ -1265,7 +1268,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	elseif untils[place] == -1 or untils[place] == -2 or sure then
 		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
-		idle.draws[place], idle.forever[place] = draw or false, ticks >= FOREVER
+		idle.draws[place], idle.forever[place], idle.sure[place] = draw or false, ticks >= FOREVER, sure or false
 	else
 		untils[place] = -1
 	end

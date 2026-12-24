@@ -28,6 +28,11 @@ local OUTSIDE = {
 	tail = true,
 	trusts = true,
 	followers = true,
+	-- and where its items are while it works, which holds those of all others (BeltFlow.luau)
+	flow = true,
+	flowSlot = true,
+	flowAway = true,
+	openers = true,
 }
 
 -- Whether a building's table is its own, and not another building, a kind of item or a class.
