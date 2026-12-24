@@ -200,9 +200,27 @@ So some 2 to 3 in 100 of the script in the fight. In the base there is nothing t
 
 Of 45,251 sprites in 40 lists of the fight, 45,220 have the same place and height as before, and 26 are higher, which reach over the edge of the view. 5 are up to 0.02 units off: `show` leaves out what is less than an eighth of a pixel until something else about the sprite changes, and here their heights did.
 
+## A leg's shade
+
+A mech's leg turns toward `mechLegColor` as it steps, and that took a second sprite: the leg's white image over it, tinted. 45 of 867 sprites in the fight, and 146 of some 3,150 with 400 units, on the dearest way through `run`. But a leg is drawn in two grays, and `mechLegColor` is the lighter one. The shade only makes the darker one lighter, by 24 of 255 at the most.
+
+So `SpriteFrame` leaves out a second sprite when every pixel of the first is within 28 of 255 of the mix color (`NEAR`). `Whites` says between which colors a sprite is, as it makes its white image. It goes by the sprite's color and the mix color alone and not by how strong the mix is, or it would come and go with each step. In upstream's sprites this
+holds for the legs of all mechs, and for the feet and joints of some units with long legs. A hit still flashes white, and in dark water a leg has its shade as before.
+
+One list drawn both ways in one client: 868 to 1,295 of 379,000 pixels differ, 27 at most by more than 16 of 255. A few single pixels at sprites' edges differ by up to 54.
+
+Both together against `main` (af532cde), in turns. The mean of the script's time, and in brackets the middle one of the ratios:
+
+| | time | 95 in 100 within, before and after |
+|---|---|---|
+| `show` alone, the fight, 120 units | 0.761 (0.861 by the least) | |
+| `show` alone, 400 units, no more than 12 lists | 0.814: 21.9 ms a picture and not 26.9 | |
+| the whole script, the fight | 0.959, 0.968, 0.970 (0.983, 0.970, 0.962) | 26.4, 25.5, 25.5 and 24.4, 24.0, 24.6 ms |
+| the whole script, 400 units | 0.946, 0.992, 0.980 (0.972, 0.983, 0.958) | 62.9, 59.5, 60.6 and 56.8, 58.9, 61.0 ms |
+
 ## Next
 
-Nothing in `show` that is known to save more than a few in 100. It costs what it does since a picture has a thousand sprites that really change, at some 3 us each. So what makes it shorter is **fewer sprites, or fewer pictures**:
+Nothing else in `show` that is known to save more than a few in 100. Nothing is drawn in vain: of 867 sprites in the fight, 3 are smaller than a pixel one way, 2 out of the view and none clear. It costs what it does since a picture has a thousand sprites that really change, at some 3 us each. So what makes it shorter is **fewer sprites, or fewer pictures**:
 
 - **Effects** are 250 of the 867 (lane sparks).
 - **How often the world is drawn** (lane pace).
