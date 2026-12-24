@@ -300,8 +300,8 @@ for _, mobile in { false, true } do
 				if child.title ~= nil and tostring(child.title:getText()) == "GNU General Public License" then
 					local pane = child.cont:getChildren():first()
 					assert.truthy(pane:getHeight() > 100 and pane.widget:getHeight() > pane:getHeight() * 3)
-					local text = pane.widget:getChildren():first()
-					assert.truthy(text.x + text:getWidth() <= pane.areaWidth, "clear of the bar")
+					local first = pane.widget:getChildren():first()
+					assert.truthy(first.x + first:getWidth() <= pane.areaWidth, "clear of the bar")
 					for _, paragraph in pane.widget:getChildren() do
 						table.insert(all, tostring(paragraph:getText()))
 					end
