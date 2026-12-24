@@ -1,19 +1,34 @@
 # Rodustry's public API
 
-`src/api` is the only module of the port that code outside this repository may require. The tables that it hands out are frozen.
-A Roblox place that has this repository's server and client needs only [Places](#places).
+Rodustry is Mindustry, a game of factories and defense, written again in Luau for Roblox. This page is for who builds something on it:
 
-It is built in milestone M15 ([PLAN.md](PLAN.md)), slice by slice. Below is what it has today, then what is to come.
+- **A Roblox place with the game in it**: [Places](#places). Rodustry brings the whole server and client, and you write one script. That part is all
+  you need. Begin with [Your project](#your-project) and [A whole script](#a-whole-script), and look up the rest as you need it.
+- **A server or a client of your own**, or the game with neither: [The API by itself](#the-api-by-itself), a module that knows nothing of Roblox.
+
+What some words mean here:
+
+| Word | |
+|---|---|
+| upstream | Mindustry itself, in the version that Rodustry was made from |
+| tick | A 60th of a second in the game |
+| content | What the game is made of: blocks, units, items and so on. Each has Mindustry's name for it, such as `"core-shard"` |
+| world | One map with a game on it. A server has one at a time |
+| round | In a place: a world from its beginning until it is won, lost or ended. Then the next round begins, in a new world |
+| core | A team's main building. It holds the team's items, and who loses the last one has lost |
+| sector | One of the maps of a campaign, on a planet: Serpulo or Erekir |
+| save | A world in a buffer, to go on with later |
+| host | The code that runs a world: Rodustry's server in a place, or yours |
+| intent | What a player wants to do, as data |
 
 ## Places
 
-`roblox/` is a whole server and client for a Roblox place, on top of all the above. A place of your own starts the server from its
-own script, and needs none of the demo's. This part is all you need for that.
+The folder `roblox` is a whole server and client for a Roblox place. Your own script starts the server, and needs nothing of the demo place's.
 
 ### Your project
 
-Three folders of this repository go into your place's server, one into its players' scripts and one into ReplicatedFirst. With Rojo, and this repository in
-the folder `rodustry` of yours (a git submodule, say):
+You need [Rojo](https://rojo.space), and this repository in the folder `rodustry` of your project (a git submodule, say), at one of its releases.
+Your project has two files of your own beside it, `server.server.luau` with [your script](#a-whole-script) and `default.project.json`:
 
 ```json
 {
@@ -48,17 +63,12 @@ the folder `rodustry` of yours (a git submodule, say):
 }
 ```
 
-- `Rodustry`, `RodustryShared`, `RodustryFiles`, `RodustryImages` and `RodustrySounds` are found by these names, there. `RodustryServer` is a
-  ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
-- `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
-  nothing differs in it: what a place says of it are options of the server ([How players come and go](#how-players-come-and-go)).
-- `RodustryFirst` is a LocalScript for the seconds between Roblox's own loading screen and the game's. Who comes from another place of
-  your experience sees on what that place showed as it sent them, if it gave the teleport a screen (`TeleportService:SetTeleportGui`), and
-  who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
-  that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
-  a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
-- A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
-  see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
+Then:
+
+1. Make `rodustry/build`, by the commands that follow.
+2. `rojo build -o MyPlace.rbxl` makes the place, to open in Studio. Or `rojo serve`, and connect Studio's Rojo plugin to it.
+3. Allow the game to make images ("Before you publish it", in this list), and publish.
+
 - `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
 
   ```sh
@@ -74,6 +84,17 @@ the folder `rodustry` of yours (a git submodule, say):
 
   In this order: `tools/files` makes the pictures of Mindustry's maps too, for which it needs the images. If it says that there is no
   `block_colors.png`, each player's game makes the pictures itself, and stands still for some twenty seconds as it starts.
+- `Rodustry`, `RodustryShared`, `RodustryFiles`, `RodustryImages` and `RodustrySounds` are found by these names, there. `RodustryServer` is a
+  ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
+- `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
+  nothing differs in it: what a place says of it are options of the server ([How players come and go](#how-players-come-and-go)).
+- `RodustryFirst` is a LocalScript for the seconds between Roblox's own loading screen and the game's. Who comes from another place of
+  your experience sees on what that place showed as it sent them, if it gave the teleport a screen (`TeleportService:SetTeleportGui`), and
+  who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
+  that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
+  a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
+- A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
+  see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
 - **Upload under the user or the group that owns the place.** Roblox lets the game read no others' images, and plays no others' sounds.
   The key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. `tools/upload` writes `build/RodustryImages.luau`, and
   `tools/sounds` `build/RodustrySounds.luau`. Build the place after them.
@@ -210,7 +231,7 @@ the same world another day:
 -- In the lobby, on the server
 local TeleportService = game:GetService("TeleportService")
 
-local GAME = 2345678 -- the place with the script above
+local GAME = 2345678 -- the place with the other script
 
 -- code: what this returned for their world the last time, or nil for a new one.
 local function send(players, code)
@@ -237,8 +258,8 @@ to leave.
 
 | Option | What it is |
 |---|---|
-| `rounds(round)` | What each round plays, `round` counting from 1: the options of its world, and the name of its map if that has none of its own (one that a player wrote goes through the text filter first). Each round is a world of its own, so go by `round`: with the same options and `seed` it is the same again. The options are `createWorld`'s ([Options](#options)), or `{ save = data, seed?, planets? }` to go on with a save (`planets` only says what `packs` may show then). |
-| `save` | A save, as `server:save()` gives it, to go on with as the first round. `status()` and the events call that round 1 again. With `rounds`, that is asked from round 2 on. Without, each round begins from the save. One of the two has to be there, or `campaign`. |
+| `rounds(round)` | What each round plays, `round` counting from 1: the options of its world, and the name of its map if that has none of its own (one that a player wrote goes through the text filter first). Each round is a world of its own, so let the answer depend on `round`: the same options with the same `seed` are the same world again. The options are `createWorld`'s ([Options](#options)), or `{ save = data, seed?, planets? }` to go on with a save (`planets` only says what `packs` may show then). |
+| `save` | A save, as `server:save()` gives it, to go on with as the first round. `status()` and the events call that round 1 again. If there is `rounds` too, it says what is played from round 2 on. If not, each round begins from the save. One of the two has to be there, or `campaign`. |
 | `campaign` | A campaign that the server plays, in place of `rounds` and `save` ([A campaign's server](#a-campaigns-server)). |
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
@@ -273,11 +294,11 @@ What is there to fill them in with:
 **Your functions** may yield, and may fail. Each call has a thread of its own, so nothing waits for one but what it is about, and an
 error is a warning in the server's log:
 
-- While `rounds` has no answer, the round that is over stays on. If it fails, or what it returns can't be a world, the next
-  round is what the last one was.
+- While `rounds` has no answer, the round that is over stays on. If it fails, or what it returns can't be a world, the last
+  round is played again.
 - The next round's world, or a campaign's next sector, is made the same way, a tenth of a second at a time, and the game stands
-  still until it is there: nothing ticks, who comes or goes waits, and the players see that a world loads. The functions below
-  yield until then, but for `server:say` and `server:tell`.
+  still until it is there: nothing ticks, who comes or goes waits, and the players see that a world loads. What you call of the
+  server yields until then, but for `say`, `tell`, `setStats`, `save` and `saveCampaign`.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
 - `mayEnter` returns `true` or `false`, on each way through it. For anything else, nothing too, the player is kept out, and the log
@@ -297,18 +318,18 @@ map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Any
 | `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ([Who watches](#who-watches)). |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ([The campaign](#the-campaign)). Nil if none is played. |
-| `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
-| `server:setAppearance(target, look)` | As the world's ([Appearance](#appearance)), and `{ player = player }` takes a `Player` or a user id. They keep it from world to world until they leave the place, and may have it before they enter. |
+| `server:saveCampaign()` | The whole campaign as it is now, a buffer, or nil if there is none to give. It is for who keeps the campaign without a `store` ([A campaign's server](#a-campaigns-server)). |
+| `server:setAppearance(target, look)` | As the world's ([Appearance](#appearance)), and `{ player = player }` takes a `Player` or a user id, as a number or a text. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ([The list of players](#the-list-of-players)). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ([Who watches](#who-watches)). Returns `true`, or `false` and why. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ([What a player is told](#what-a-player-is-told)). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ([What a player is told](#what-a-player-is-told)). Returns the same. |
-| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
+| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or, with `options`, the world that they say: they are what `rounds` returns, and `name` is the map's. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
 
 The players' files are also saved as a player leaves and, whatever your script does, as Roblox closes the server. The world isn't.
-To keep it, save it in time, as the script above does.
+To keep it, save it in time, as [the script](#a-whole-script) does.
 
 #### What a place hears
 
@@ -392,7 +413,7 @@ follow.
   **If you count the players by this list, leave out those with `watcher`.**
 - The events `joined` and `left` have `watcher = true` for them, and `watches`. `watches` is an event of its own too, when one
   goes on to another player. Nobody reads in the chat that they come or go, but the players' clients are told who watches whom.
-- `letOut`, `say` and `stop` are for them as for players.
+- `letOut`, `say`, `tell`, `setStats` and `stop` are for them as for players.
 - **When the player they watch leaves the world**, they are let out, with a text that says so, and you hear `left`. One with
   `canStep` goes on to the next of the same team first, and one with `watch = true` to whoever plays. One with `everything`
   stays. A player who has lost, or who loads the world again, hasn't left: they are still watched, and so they are in the next
@@ -403,17 +424,20 @@ follow.
 
 #### What a player is told
 
-`server:say(player, "Your clan has won the week.")` is for one player and has to be read: it waits for their OK.
+| | `server:say(player, "Your clan has won the week.")` | `server:tell(player, "Clan points: +5")` |
+|---|---|---|
+| For | What has to be read | What needn't be |
+| Where | Over the game, until they press OK. A long text can be scrolled | A line at the top of the screen, in the middle, beside the game's own boxes. It takes no click |
+| How long | Until they press OK, also into the next round | 5 to 12 seconds, by its length |
+| How much | 10,000 bytes | 160 letters are shown, and "..." for the rest |
+| How many | Ten wait at most, and of more the oldest are dropped | Three under each other, and the oldest goes first |
+| Not in a world yet, or in the main menu | It waits until they are in one. Who leaves the place before never sees it | It isn't seen in the main menu, nor while the player has hidden the interface |
 
-- In a world it is there at once. For who still loads one, is in the main menu or has only just come to the place it waits until they are in a
-  world. Ten can wait for a player, and of more the oldest are dropped. Who leaves the place never sees what still waited.
-- It never yields, so it may be called as a player comes to the place, and from `onEvent`.
-- A text that is empty, longer than 10,000 bytes or not UTF-8 is an error. A long one can be scrolled.
-- Mindustry's markup works in it: `[accent]gold[]`, `[#ff8800]orange[]`, and `[[` for a `[` that is one.
-- `server:tell(player, "Clan points: +5")` is for what needn't be read: a line at the top of the screen, in the middle, that goes away by
-  itself after 5 to 12 seconds, by its length. It needs no OK and takes no click, and lies beside the game's own boxes there. Up to three
-  are under each other, and the oldest goes first. It takes the same texts, but a line shows 160 letters at most, and "..." for the
-  rest. It isn't seen while the player has hidden the interface or is in the main menu.
+For both:
+
+- They never yield, so call them as a player comes to the place, or from `onEvent`.
+- A text that is empty, longer than 10,000 bytes or not UTF-8 is an error.
+- Mindustry's markup works: `[accent]gold[]`, `[#ff8800]orange[]`, and `[[` for a `[` that is one.
 - **Roblox's text filter is yours to use** if a player wrote the text or a part of it, the name of a clan for example: the server shows it as
   you give it.
 
@@ -446,14 +470,14 @@ end
 - A name has its style over the player's unit, in the list of players (Tab), where the game's chat says who comes, goes or calls a vote, and in
   Roblox's chat window. In both chats a moving one stands still. A player doesn't see their own name over their unit, as in Mindustry.
 - A player keeps it through every round, also as they only watch, and until they leave the place. It is set anew on the next visit.
-  Give it as they come to the place, as above, and the line that says they are here has it too. Many may have the same.
+  Give it as they come to the place, as this script does, and the line that says they are here has it too. Many may have the same.
 - **What can't be is an error at the start:** a color too dark to read on every floor, and the error names the nearest that isn't; and a style
   whose colors are all like that of one of Mindustry's teams, or the one that admins write in. An admin's name keeps its sign beside it,
   in the color that they chose. With `nameStyles`, `setAppearance` errors for an id that it doesn't have.
 - Everyone else's name is as the game has it, and costs nothing.
-- Roblox's chat window asks one function for all its names, `TextChatService.OnIncomingMessage`, and with `nameStyles` the client sets it.
-  Of two scripts that set it only the later one counts, so leave it alone, or leave `nameStyles` out of the chat by setting it later. A
-  script that shows the names itself finds the id of a player's style in the attribute `RodustryNameStyle` of the `Player`, on every client.
+- Roblox's chat window asks one function for all its names, `TextChatService.OnIncomingMessage`. The client sets it if there are `nameStyles`, or once a player gets a title.
+  Of two scripts that set it only the later one counts, so leave it alone, or keep both out of the chat by setting it later. A
+  script that shows the names itself finds them on every client, in the attributes `RodustryNameStyle` (the style's id) and `RodustryTitle` of the `Player`.
 
 #### Titles
 
@@ -469,10 +493,7 @@ server:setAppearance({ player = player }, { nameStyle = "wave", title = "Champio
 - It is where the name style is: over the unit, in the list of players and in both chats. Over the unit it is left out where it would go
   over the edge of the view or over another player's name, and in the list where the name leaves no room in its line. A chat
   has always room.
-- It stays as long as the name style does: through every round, and until the player leaves the place.
 - If players write their titles themselves, filter each with Roblox's TextService before you give it: this doesn't.
-- The client sets `TextChatService.OnIncomingMessage` as the first player gets a title, if it hasn't for name styles. The title is
-  in the attribute `RodustryTitle` of the `Player`.
 
 #### The list of players
 
@@ -627,11 +648,14 @@ schematics = {
 
 #### Packs of a place
 
-One is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
+A pack brings images and Instances for what the game has already. It is `{ name, planets?, sprites?, instances? }`: `sprites` is by the names of the game's sprites,
 `{ image, width, height, left?, top?, pageWidth?, pageHeight? }` each, and `instances` a list. A player's client gets those whose content their world has.
 `left` and `top` are for a sprite on a page of many. Such a page is taken to be 1024 by 1024 pixels, as `tools/upload` makes them: if yours has other sides, say
 so in `pageWidth` and `pageHeight`, or its sprites show the wrong part of it.
-As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
+**A skin** is images too: the sprite `dagger@gold` is what `dagger` looks like for whoever has the skin `gold` by `setAppearance`. It is as large as
+the sprite's own image, and what a skin has no image for shows as it is.
+
+As a ModuleScript in a folder, a pack returns the table, its Name is the pack's and its children are the `instances`.
 
 These packs show the content of the game. New content is a content pack ([Packs](#packs)), an option of a round's world, and brings
 its sprites itself. The game's sounds are in neither: `tools/sounds` puts them into the module `RodustrySounds` ([Your project](#your-project)).
@@ -647,7 +671,7 @@ its sprites itself. The game's sounds are in neither: `tools/sounds` puts them i
 
 #### How much a server does for its players
 
-The server is tried with 30 simulated players (`tools/place`), not yet with as many real ones. These limits are there so that
+The server was tried with 30 simulated players (`tools/place`), not yet with as many real ones. These limits are there so that
 no player costs the others the game, and none can be set:
 
 - In that trial, two minutes of survival, each player was sent some 12 KB a second. If the snapshots grow, they come less often.
@@ -695,10 +719,7 @@ local server = Server.start({
 
 - **It can begin at once.** With `straight = true` ([How players come and go](#how-players-come-and-go)) no option more is needed: a campaign that has
   nothing yet begins in the first sector of the first of its `planets`, and its owner is there as soon as their game has loaded, in the
-  core, with Mindustry's own tutorial. No menu, no list of planets, no question for a difficulty. What they see, from the first frame
-  on: the loading screen; the sector, the core and their unit; at the top left what to do (Obtain: 0/15 Copper); a text at the
-  copper ore that says how; and after some seconds the first of the game's hints, how to move, which can be skipped. On a phone the texts
-  say what a finger does, and there is no hint for the keys.
+  core, with Mindustry's own tutorial. No menu, no list of planets, no question for a difficulty.
 - **It needs the game's own files** in the place, `ServerStorage.RodustryFiles` (`tools/files`): the sectors' maps and the enemies'
   base parts.
 - **The whole campaign is one round.** Going to another sector ends none: whoever is there comes along, and `onEvent` hears
@@ -720,14 +741,17 @@ local server = Server.start({
   left.
 - **A campaign that you give `nextRound`**, `{ campaign = { state = theirs }, planets = { "serpulo" } }`, is the server's own from the
   moment that the old world is gone, with its `planets` and `seed`: in `saveCampaign()`, after a fault of the game, and in the
-  store from its next save on. Until the server has saved it for the first time, up to two minutes later, `saveCampaign()` gives
-  while a world is being made the `state` that you gave, or nil for a new campaign. So a server can start with an empty campaign
-  and get its host's as they come, and what you keep for them is never the empty one. If the given one can't be made,
-  `nextRound` returns `false`, and the server plays its last world, and its own campaign, as before.
+  store from its next save on. So a server can start with an empty campaign and get its host's as they come. If the given one can't be
+  made, `nextRound` returns `false`, and the server plays its last world, and its own campaign, as before.
 - **If you keep the campaign yourself**, without `store`, call `saveCampaign()` every few minutes, as the owner leaves, and as the
-  server closes, and keep what isn't nil. While a launch loads it is the campaign from before the launch, at once. Only as Roblox
-  closes the server does `saveCampaign()` wait for the sector, 15 seconds at most, so that the launch isn't lost. If you connect
-  `BindToClose` before `Server.start`, call `server:status()` first, as here: it waits in any case.
+  server closes, and keep what isn't nil: it is what `state` takes.
+  - While a world is being made, as in a launch, it gives at once the last whole campaign that the server has kept, up to two minutes
+    old, or nil if there is none.
+  - It is never another campaign than the one given last. Until the server has saved that for the first time, up to two minutes after
+    `nextRound`, it gives while a world is being made the `state` that you gave, or nil for a new campaign.
+  - It is nil if no campaign is played, and when its world has failed.
+  - Only as Roblox closes the server does it wait for the sector that is being made, 15 seconds at most, so that a launch isn't lost. If you
+    connect `BindToClose` before `Server.start`, call `server:status()` first, as here, which waits in any case:
 
   ```lua
   game:BindToClose(function()
@@ -844,16 +868,16 @@ is a lawyer, but this much the license plainly asks:
   its music and sounds are. Name them on your place's page too.
 
 What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
-close they are to it, which the next part is about.
+close they are to it: [By messages](#by-messages) is about that.
 
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the thirteen functions above.
+  menus' entries. Of what `start` returns, the thirteen functions of [The server](#the-server).
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ([The module](#the-module)), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
-- In `ServerStorage.RodustryMessages`, if `roblox/messages` is in the place: `Ask`, `Question` and `Told`, with the messages above.
+- In `ServerStorage.RodustryMessages`, if `roblox/messages` is in the place: `Ask`, `Question` and `Told`, with the messages of [By messages](#by-messages).
 
 Everything else under `roblox` and `src` is Rodustry's own and changes without notice: the other modules in `RodustryServer`, all of
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
@@ -863,6 +887,10 @@ server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `Rod
 `RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`. `leaderstats` under it is there if you call `setStats`.
 
 ## The API by itself
+
+`src/api` is the game without Roblox: a server or client of your own, a bot or a test makes a world, lets it run and gives it what players want to
+do. A place with Rodustry's server needs none of it. Of the port's modules it is the only one that other code may require by itself, and the
+tables that it hands out are frozen.
 
 ```lua
 local Rodustry = require("path/to/src/api")
@@ -1011,9 +1039,10 @@ end
 
 ## Players
 
-`world:join({ id, name, team?, color?, admin?, mobile?, locale?, client?, owner? })` returns `true`, or `false` and why. `id` is the host's
+`world:join({ id, name, team?, color?, admin?, mobile?, locale?, client?, deltas?, names?, owner? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
-unless `team` does. A player on `"derelict"`, or whom no team can take, has no part in the game but counts as a player: see [Watching](#watching) for one who doesn't. The reasons are upstream's `KickReason`s
+unless `team` does. A player on `"derelict"`, or whom no team can take, has no part in the game but still counts as a player. To let somebody look on who doesn't count, see [Watching](#watching).
+`client`, `deltas` and `names` are for a player with a client ([Clients](#clients-what-the-server-sends-as-bytes)), and `owner` is for [The campaign](#the-campaign). The reasons are upstream's `KickReason`s
 (`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say. So is who is an
 admin, each time: whoever joins without `admin` is none, even if they were one on their last visit.
 
@@ -1157,7 +1186,7 @@ On the server:
   packed (`src/net/WorldPack.luau`), in some half of the bytes.
 - `world:join({ ..., deltas = true, names = names })`: `names` is what the client's `packetReader().names` is. If that says that the client
   has the content that the server has, by the same names, the world comes without those, which are 4 KB. Anything else is no harm.
-- What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
+- What a player's client asks for comes as [intents](#intents): `roblox/client/host/Outbox` makes them of the client's calls.
 
 On the client:
 
@@ -1186,7 +1215,7 @@ What to count on:
 ## Appearance
 
 A host can give any unit, building or player a skin and a name style, and a player a title. The first two are ids that mean something only
-to the renderer. A title is a short word that is shown behind the player's name ([Titles](#titles), says what it can be).
+to the renderer. A title is a short word that is shown behind the player's name ([Titles](#titles) says what it can be).
 The game carries them to the players' clients and never reads them: they change no rule, and aren't in `hash()` or `save()`.
 
 `world:setAppearance(target, { skin?, nameStyle?, title? })` returns `true`, or `false` and why if the target isn't there.
@@ -1472,14 +1501,8 @@ time, and after `sectorCaptured`, `sectorLost`, `sectorStarted` and `researched`
 that was played last, unless `sector` says otherwise. As with `save()`, a world made of it goes on from the same place but
 isn't the same to the bit.
 
-**What it weighs.** Hardly more than its sectors' maps, however much is built there. 10 of Serpulo's sectors with 1,500 buildings
-in each are 0.33 MB, and 0.43 MB as the Base64 text that a data store takes, a tenth of the 4 MB that one key holds. 26 sectors
-are 1.2 MB, and 1.6 MB as text. The 1,500 buildings are some 3 to 7 KB of a sector's 30, for the whole save is compressed.
-`saveCampaign()` takes a moment in which nothing else runs, longer for a large map and a little longer with each sector kept: with
-10 sectors 0.1 to 0.2 seconds on maps up to 432 tiles wide, and with 26 half a second or more on the largest, 512 to 600 wide. So
-save every few minutes, not every few seconds. This was measured with Lune (`lune run tools/weight`), its modules compiled as a
-Roblox server does it, and not on a Roblox server, where a busy one takes longer.
-
-## To come
-
-Nothing now.
+**What it weighs.** Hardly more than its sectors' maps, however much is built there: with 1,500 buildings in each, 10 of Serpulo's sectors
+are 0.43 MB as the Base64 text that a data store takes, and 26 are 1.6 MB, of the 4 MB that one key holds.
+`saveCampaign()` takes a moment in which nothing else runs: 0.1 to 0.2 seconds with 10 sectors, and half a second or more with 26 on the
+largest maps. So save every few minutes, not every few seconds. This was measured with Lune (`lune run tools/weight`): a busy Roblox server takes
+longer.

@@ -204,7 +204,7 @@ return keep({ Core, Vars }, {
 				documented[string.match(name, "^server:(%w+)$") :: string] = true
 			end
 			assert.equal(sorted(documented), sorted(own))
-			local count = string.match(under("### Which names are yours to use"), "the (%w+) functions above")
+			local count = string.match(under("### Which names are yours to use"), "the (%w+) functions of")
 			assert.equal(
 				({ ten = 10, eleven = 11, twelve = 12, thirteen = 13, fourteen = 14 } :: any)[count],
 				#sorted(own)
