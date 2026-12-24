@@ -57,7 +57,6 @@ local Team = require("../../game/Team")
 local TeamComp = require("./TeamComp")
 local Time = require("../../arc/util/Time")
 local Tmp = require("../../arc/util/Tmp")
-local Vec2 = require("../../arc/math/geom/Vec2")
 local WeaponsComp = require("./WeaponsComp")
 local lazy = require("../../java/lazy")
 
@@ -101,7 +100,6 @@ local ctrlProcessor, ctrlPlayer, ctrlCommand = 1, 2, 3
 -- Vars.tilesize
 local tilesize = 8
 
-local tmp1, tmp2 = Vec2.new(), Vec2.new()
 local warpDst = 8
 
 local UnitComp = {}
@@ -289,9 +287,17 @@ end
 
 function UnitComp.moveAt(entity: any, vector: any, acceleration: number?)
 	local accel = if acceleration == nil then entity.type.accel else acceleration
-	local t = tmp1:set(vector) --target vector
-	tmp2:set(t):sub(entity.vel):limit(f32(f32(accel * vector:len()) * Time.delta)) --delta vector
-	entity.vel:add(tmp2)
+	-- t.set(vector); tmp2.set(t).sub(vel).limit(accel * vector.len() * Time.delta); vel.add(tmp2), in numbers: every unit that goes somewhere
+	-- asks this once a tick
+	local vel, tx, ty = entity.vel, vector.x, vector.y
+	local dx, dy = f32(tx - vel.x), f32(ty - vel.y)
+	local limit = f32(f32(accel * f32(math.sqrt(f32(f32(tx * tx) + f32(ty * ty))))) * Time.delta)
+	local limit2, len2 = f32(limit * limit), f32(f32(dx * dx) + f32(dy * dy))
+	if len2 > limit2 then
+		local scale = f32(math.sqrt(f32(limit2 / len2)))
+		dx, dy = f32(dx * scale), f32(dy * scale)
+	end
+	vel.x, vel.y = f32(vel.x + dx), f32(vel.y + dy)
 end
 
 function UnitComp.floorSpeedMultiplier(entity: any): number

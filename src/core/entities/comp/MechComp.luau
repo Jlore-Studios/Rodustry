@@ -106,10 +106,6 @@ end
 function MechComp.drownFloor(entity: any): any
 	--large mechs can only drown when all the nearby floors are deep
 	if entity.hitSize >= 12 and entity:canDrown() then
-		-- nor where the one below isn't, which saves asking for the eight
-		if not entity:floorOn():isDeep() then
-			return nil
-		end
 		local world = vars().world
 		for _, p in Geometry.d8Field do
 			local f = world:floorWorld(f32(entity.x + p.x * tilesize), f32(entity.y + p.y * tilesize))

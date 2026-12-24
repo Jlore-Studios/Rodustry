@@ -5,7 +5,6 @@
 
 -- An entity's position. set(float, float) and set(Position), and trns' two, are one method each, telling a Position
 -- (a table with getX) from two numbers as it runs. Position's default methods are copied, as CLAUDE.md rule 3 says.
-local Angles = require("../../arc/math/Angles")
 local EntityComp = require("./EntityComp")
 local Position = require("../../arc/math/geom/Position")
 local lazy = require("../../java/lazy")
@@ -47,27 +46,12 @@ PosComp.component = {
 	syncLocal = { x = true, y = true },
 }
 
+PosComp.angleTo = Position.angleTo
 PosComp.dst2 = Position.dst2
 PosComp.dst = Position.dst
-
--- Position's two that are asked most, of an entity whose own place is known without getX() and getY(). A unit that fights asks ten times
--- a tick.
-function PosComp.angleTo(entity: any, a: any, b: number?): number
-	if b == nil then
-		return Angles.angle(entity.x, entity.y, a:getX(), a:getY())
-	end
-	return Angles.angle(entity.x, entity.y, a, b)
-end
-
-function PosComp.within(entity: any, a: any, b: number, c: number?): boolean
-	local x, y, range = a, b, c
-	if c == nil then
-		x, y, range = a:getX(), a:getY(), b
-	end
-	local xd = f32(x - entity.x)
-	local yd = f32(y - entity.y)
-	return f32(f32(xd * xd) + f32(yd * yd)) < f32((range :: number) * (range :: number))
-end
+PosComp.within = Position.within
+-- For Position: getX() and getY() are the fields x and y.
+PosComp.hasPlace = true
 
 -- Vars, World and the air block, on first use: they load the game state and the content.
 local function world(): any
