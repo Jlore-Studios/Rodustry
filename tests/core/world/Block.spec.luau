@@ -1010,6 +1010,16 @@ return {
 				assert.equal(painted.teamRegions[Team.crux.id + 1].name, `{painted.name}-team-crux`)
 				assert.equal(painted.teamRegions[Team.sharded.id + 1].name, `{painted.name}-team`)
 			end)
+			-- With other images it is another list.
+			local before = plain.teamRegions
+			drawn.withAtlas({}, function()
+				plain:load()
+				assert.truthy(
+					not rawequal(before[1], plain.teamRegion),
+					"the atlas has a region of its own for what it hasn't"
+				)
+				assert.truthy(rawequal(plain.teamRegions[1], plain.teamRegion))
+			end)
 		end)
 	end,
 
