@@ -549,9 +549,13 @@ function Units.nearbyEnemies(team: any, a: any, b: any, c: number?, d: any?, e: 
 	local data = vars().state.teams.present
 	local i = 0
 	while i < data.size do
-		local other = data.items[i + 1].team
-		if other ~= team then
-			Units.nearby(other, a, b, c, d, e)
+		local other = data.items[i + 1]
+		if other.team ~= team then
+			-- nearby(other.team, a, b, c, d, e)
+			local tree = other.unitTree or other:tree()
+			if tree.totalObjects > 0 then
+				tree:intersect(a, b, c, d, e)
+			end
 		end
 		i += 1
 	end

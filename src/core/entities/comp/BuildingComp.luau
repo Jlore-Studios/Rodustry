@@ -2522,7 +2522,8 @@ function BuildingComp.efficiencyScale(_entity: any): number
 end
 
 -- What updateConsumption goes by of a block's consumers, which the block keeps (Block.consumePlan) until they are others: init,
--- reinitializeConsumers and afterPatch forget it. One flat list: whether the class scales its efficiency; where the optional consumers and those that are updated begin; and
+-- reinitializeConsumers and afterPatch forget it. One flat list: whether the class scales its efficiency; whether it has no consumers and
+-- nothing of its own to say about that, so that nothing changes while it is enabled (update); where the optional consumers and those that are updated begin; and
 -- for each consumer what it is, itself, and
 --   LIQUID, a ConsumeLiquid: its liquid's slot, and the amount;
 --   ITEMS, a ConsumeItems: the slot and the amount of each item, in turn;
@@ -2534,7 +2535,12 @@ local function planOf(block: any, class: any): { any }
 	-- the base's multiplies by 1
 	local scales = class.updateEfficiencyMultiplier ~= BuildingComp.updateEfficiencyMultiplier
 		or class.efficiencyScale ~= BuildingComp.efficiencyScale
-	local plan: { any } = { scales, 0, 0 }
+	local plain = not scales
+		and not block.hasConsumers
+		and class.updateConsumption == BuildingComp.updateConsumption
+		and class.shouldConsume == BuildingComp.shouldConsume
+		and class.productionValid == BuildingComp.productionValid
+	local plan: { any } = { scales, plain, 0, 0 }
 	local function put(cons: any)
 		local kind, a: any, b: any = ASK, false, false
 		if cons.efficiency == ConsumePower.efficiency then
@@ -2562,11 +2568,11 @@ local function planOf(block: any, class: any): { any }
 	for _, cons in block.nonOptionalConsumers do
 		put(cons)
 	end
-	plan[2] = #plan + 1
+	plan[3] = #plan + 1
 	for _, cons in block.optionalConsumers do
 		put(cons)
 	end
-	plan[3] = #plan + 1
+	plan[4] = #plan + 1
 	for _, cons in block.updateConsumers do
 		-- most have nothing to do then
 		if cons.updateBuilding ~= Consume.updateBuilding then
@@ -2599,19 +2605,6 @@ function BuildingComp.updateConsumption(entity: any)
 	end
 	-- everything is valid when cheating
 	if cheats or not block.hasConsumers then
-		-- what most of these are, and stay
-		if
-			not scales
-			and entity.efficiency == 1
-			and class.shouldConsume == BuildingComp.shouldConsume
-			and class.productionValid == BuildingComp.productionValid
-			and entity.enabled
-			and entity.optionalEfficiency == 1
-			and entity.potentialEfficiency == 1
-			and entity.shouldConsumePower
-		then
-			return
-		end
 		local potential = if entity.enabled and class.productionValid(entity) then 1 else 0
 		entity.potentialEfficiency = potential
 		local optional = if class.shouldConsume(entity) then potential else 0
@@ -2640,8 +2633,8 @@ function BuildingComp.updateConsumption(entity: any)
 	local delta = 0
 
 	-- first pass: get the minimum efficiency of any consumer, and the same for optionals
-	local optionals, updates = plan[2], plan[3]
-	for at = 4, updates - 1, CONSUMER do
+	local optionals, updates = plan[3], plan[4]
+	for at = 5, updates - 1, CONSUMER do
 		local kind, result = plan[at], 1
 		if kind == POWER then
 			result = entity.power.status
@@ -3072,9 +3065,22 @@ function BuildingComp.update(entity: any)
 		entity.timeScale = 1
 	end
 
-	entity:updateConsumption()
+	-- One without consumers that is as the last update left it stays so, and updateConsumption isn't asked: that is most of them.
+	local block = entity.block
+	local plan = block.consumePlan
+	if
+		not plan
+		or not plan[2]
+		or entity.efficiency ~= 1
+		or not entity.enabled
+		or entity.optionalEfficiency ~= 1
+		or entity.potentialEfficiency ~= 1
+		or not entity.shouldConsumePower
+	then
+		entity:updateConsumption()
+	end
 
-	if entity.enabled or not entity.block.noUpdateDisabled then
+	if entity.enabled or not block.noUpdateDisabled then
 		entity:updateTile()
 	end
 end

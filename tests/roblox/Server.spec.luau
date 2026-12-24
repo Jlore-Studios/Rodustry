@@ -1079,6 +1079,28 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["one who is no admin any more has no admin tools on their next visit"] = function()
+		setup(function(it)
+			local admins = { ana = true }
+			it.start({
+				rounds = options,
+				isAdmin = function(player: any): boolean
+					return admins[player.Name] == true
+				end,
+			})
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			assert.equal(it.server:players()[1].admin, true)
+			assert.equal(it.server:players()[2].admin, false)
+			it.leave(ana)
+			it.leave(bo)
+			admins = { bo = true }
+			it.enter("ana")
+			it.enter("bo")
+			assert.equal(it.server:players()[1].admin, false)
+			assert.equal(it.server:players()[2].admin, true)
+		end)
+	end,
+
 	["it says how often its snapshots come, also when that changes"] = function()
 		setup(function(it)
 			it.start({ rounds = options })

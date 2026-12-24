@@ -1,0 +1,16 @@
+-- For tools/play with MODE=factory: a player who looks at the halls of a large base, whose belts are full. tools/factories/client.sh
+-- runs it.
+-- Until the belts are as full as they get
+pass(200)
+look(100, 95, 0.6)
+play(10)
+photo("a")
+play(20)
+photo("b")
+local items, seen = 0, Vars.renderer.blocks.tileview
+for i = 1, seen.size do
+	local build = seen.items[i].build
+	items += if build ~= nil and build.len ~= nil then build.len else 0
+end
+print("buildings updated", Groups.build:size(), "scale", Vars.renderer.camerascale, "in view", seen.size, "items on belts in view", items)
+measure("the base", 60)
