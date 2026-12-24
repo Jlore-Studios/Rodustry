@@ -104,7 +104,9 @@ if least < most * 0.9 or least == 0 then
 	process.exit(1)
 elseif least ~= most then
 	-- A script goes on by the ticks, and work beside the frames can move those a little. The last ones have no other then.
-	print(`{#before.times} frames before and {#now.times} now: the means are of all, and the ratios of the first {least}`)
+	print(
+		`{#before.times} frames before and {#now.times} now: the means are of all, and the ratios of the first {least}`
+	)
 end
 local middle = stats.percentile(pulses, 0.5)
 for _, one in { before, now } do

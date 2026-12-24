@@ -508,7 +508,35 @@ local function timed()
 	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
 	began = os.clock()
 end
+-- What runs beside the game's frames (Breaks.beside, a thread of its own) goes on in the next of Roblox's. Without FPS=real it is all
+-- done in the frame that asks for it, so that pictures don't go by the machine's speed.
+local besides: { thread } = {}
+local function goOn(thread: thread)
+	local ok, fault = coroutine.resume(thread)
+	if not ok then
+		error(debug.traceback(thread, tostring(fault)), 0)
+	elseif coroutine.status(thread) == "dead" then
+		table.remove(besides, table.find(besides, thread) :: number)
+	end
+end
+if process.env.FPS == "real" then
+	local spawnNow = player.world.task.spawn
+	function player.world.task.spawn(run: any, ...: any): any
+		if lengths == nil or debug.info(2, "n") ~= "beside" then
+			return spawnNow(run, ...)
+		end
+		local thread = coroutine.create(run)
+		table.insert(besides, thread)
+		goOn(thread)
+		return thread
+	end
+end
 function player.world.task.wait()
+	local thread = coroutine.running()
+	if table.find(besides, thread) ~= nil then
+		coroutine.yield()
+		return
+	end
 	timed()
 end
 -- How many of the server's ticks go by from one frame to the next: 1, but in measure().
@@ -517,6 +545,9 @@ local function step(seconds: number)
 	local first = if lengths ~= nil then #lengths else 0
 	local moved = partsMoved()
 	began = os.clock()
+	for _, thread in table.clone(besides) do
+		goOn(thread)
+	end
 	rendered.fire(seconds)
 	timed()
 	if lengths ~= nil then
