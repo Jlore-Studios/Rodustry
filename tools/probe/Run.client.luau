@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local folder = ReplicatedStorage:WaitForChild("Probe")
 local probes = folder:WaitForChild("probes")
-local wanted = workspace:GetAttribute("Probes") or "Looks Standing Moving Parked Properties Flags Counts"
+local wanted = workspace:GetAttribute("Probes") or "Looks Order Standing Moving Parked Properties Flags Counts"
 task.wait(3)
 for name in string.gmatch(wanted :: string, "%a+") do
 	folder:SetAttribute("Now", name)
@@ -18,7 +18,7 @@ for name in string.gmatch(wanted :: string, "%a+") do
 	if not ok then
 		warn(name, result)
 	end
-	if name == "Looks" then
+	if name == "Looks" or name == "Order" then
 		-- Somebody takes a picture of it.
 		task.wait(20)
 		local looks = workspace:FindFirstChild("ProbeLooks")

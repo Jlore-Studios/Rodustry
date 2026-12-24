@@ -77,22 +77,24 @@ function Scenes.merged(count: number, pages: number, moved: number, fixed: boole
 		make = function(folder)
 			local all = Ways.pages(pages)
 			local meshes: { EditableMesh }, corners: { { number } } = {}, {}
-			for n = 1, pages do
-				meshes[n], corners[n] = AssetService:CreateEditableMesh(), {}
-			end
-			for n = 1, count do
-				local x, y, z = Ways.at(n, count, Meter.HIGH)
-				local at = n % pages + 1
-				for _, corner in Ways.square(meshes[at], x, y, z, Meter.TILE, n * 37 % Ways.PICTURES) do
-					if n <= moved then
-						table.insert(corners[at], corner)
+			-- One after the other: 50 that can be edited at once are more than a client has room for.
+			for at = 1, pages do
+				local mesh = AssetService:CreateEditableMesh()
+				meshes[at], corners[at] = mesh, {}
+				for n = 1, count do
+					if n % pages + 1 ~= at then
+						continue
+					end
+					local x, y, z = Ways.at(n, count, Meter.HIGH)
+					for _, corner in Ways.square(mesh, x, y, z, Meter.TILE, n * 37 % Ways.PICTURES) do
+						if n <= moved then
+							table.insert(corners[at], corner)
+						end
 					end
 				end
-			end
-			for n, mesh in meshes do
 				local middle = mesh:GetCenter()
 				local part = Ways.meshPart(mesh, fixed)
-				part.TextureContent = all[n].content
+				part.TextureContent = all[at].content
 				part.Transparency = 0.02
 				part.CFrame = CFrame.new(middle)
 				part.Parent = folder
