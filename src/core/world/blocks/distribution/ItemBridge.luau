@@ -14,6 +14,7 @@ local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
@@ -691,18 +692,47 @@ function ItemBridgeBuild.draw(self: any)
 	Draw.reset()
 end
 
+-- checkAccept(source, Vars.world:tile(self.link)), which a building beside it asks in nearly each of its updates. The answers are
+-- kept with what BuildingComp keeps of the neighbors, until some bridge changes: ItemBridge.changes at the time, and then
+-- for each source the building, where it stood and the answer.
+local function accepts(self: any, source: any): boolean
+	local near = self.near
+	local known: { any } = near and near.accepts
+	if not known or known[1] ~= ItemBridge.changes then
+		known = BuildingComp.keepNear(self, "accepts", { ItemBridge.changes })
+	end
+	local tile = source.tile
+	for at = 2, #known, 3 do
+		if known[at] == source and known[at + 1] == tile then
+			return known[at + 2]
+		end
+	end
+	local answer = self:checkAccept(source, Vars.world:tile(self.link))
+	if tile ~= nil then
+		table.insert(known, source)
+		table.insert(known, tile)
+		table.insert(known, answer)
+	end
+	return answer
+end
+
 function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 	local block = self.block
 	return block.hasItems
 		and self.team == source.team
 		and self.items:total() < block.itemCapacity
-		and self:checkAccept(source, Vars.world:tile(self.link))
+		and accepts(self, source)
 		and (not block.noAcceptDisabled or self.enabled)
 end
 
 -- Whether it leads somewhere, or nowhere: one whose other end is still to be built is told by nobody when it is.
 local function isSettled(self: any): boolean
-	return self.link == -1 or self.block:linkValid(self.tile, Vars.world:tile(self.link))
+	if self.link == -1 then
+		return true
+	elseif self.linksAt == ItemBridge.changes then
+		return self.linkBuild ~= false
+	end
+	return self.block:linkValid(self.tile, Vars.world:tile(self.link))
 end
 
 Idle.accepting(ItemBridgeBuild, function(self: any, source: any, who: any, depth: number): boolean
@@ -718,8 +748,8 @@ function ItemBridgeBuild.acceptLiquid(self: any, source: any, liquid: any): bool
 	return block.hasLiquids
 		and self.team == source.team
 		and (not block.noAcceptDisabled or self.enabled)
-		and (liquids:current() == liquid or liquids:get(liquids:current()) < f32(0.2))
-		and self:checkAccept(source, Vars.world:tile(self.link))
+		and (liquids.currentField == liquid or liquids:get(liquids.currentField) < f32(0.2))
+		and accepts(self, source)
 end
 
 Idle.acceptingLiquid(ItemBridgeBuild.acceptLiquid, isSettled)

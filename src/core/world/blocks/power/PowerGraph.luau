@@ -24,11 +24,9 @@ local Seq = require("../../../arc/struct/Seq")
 local Time = require("../../../arc/util/Time")
 local WindowedMean = require("../../../arc/math/WindowedMean")
 
--- Num.f32, in this module so that the compiler inlines it: a tick rounds here thousands of times.
-local scratch = buffer.create(4)
+-- Num.f32, here so that the compiler puts it in place of each call.
 local function f32(x: number): number
-	buffer.writef32(scratch, 0, x)
-	return buffer.readf32(scratch, 0)
+	return vector.create(x, 0, 0).x
 end
 
 local PowerGraph = {}
@@ -68,6 +66,10 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	self.scales = {}
 	self.turn = 0
 	self.given = {}
+	-- By a consumer's place: its power module, or false.
+	self.powers = {}
+	-- How many places those lists have: from the first on, so that they are arrays.
+	self.places = 0
 	self.batteries = Seq.new(false, 16)
 	self.all = Seq.new(false, 16)
 	self.powerBalance = WindowedMean.new(60)
@@ -180,10 +182,30 @@ end
 
 -- The consumers have other places now.
 local function forgetAll(self: PowerGraph)
-	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
+	self.needs, self.asks, self.scales, self.given, self.powers = {}, {}, {}, {}, {}
+	self.places = 0
+end
+
+-- By a consumer's place, for those that don't rest: whether getPowerNeeded just found it to be one without a buffer that should
+-- have power. distributePower goes by it in the same update, and so needs to look at few of them again.
+local wants: { boolean } = {}
+local wantsOf: any = nil
+
+-- The lists that go by place get those of the consumers that were added.
+local function makePlaces(self: PowerGraph, size: number)
+	for i = self.places + 1, size do
+		self.needs[i], self.asks[i], self.scales[i], self.given[i], self.powers[i] = false, false, 1, false, false
+	end
+	self.places = size
+	for i = #wants + 1, size do
+		wants[i] = false
+	end
 end
 
 function PowerGraph.getPowerNeeded(self: PowerGraph): number
+	if self.places < self.consumers.size then
+		makePlaces(self, self.consumers.size)
+	end
 	local powerNeeded = 0
 	local items = self.consumers.items
 	-- One that rests needs what it did when it was last asked.
@@ -201,7 +223,7 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 	-- whether one rests is asked of an eighth of them in a tick
 	local turn = self.turn + 1
 	self.turn = turn
-	local needs = self.needs
+	local needs, plain = self.needs, plainRequest()
 	for i = 1, self.consumers.size do
 		local known = needs[i]
 		if known then
@@ -220,10 +242,20 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 		end
 		local consumePower = consumer.block.consPower
 		if consumer.shouldConsumePower then
-			local requested = consumePower:requestedPower(consumer)
-			if requested ~= 0 then
-				powerNeeded = f32(powerNeeded + f32(requested * consumer:delta()))
+			local requested
+			if consumePower.requestedPower == plain and not consumePower.buffered then
+				requested = if consumer:shouldConsume() then consumePower.usage else 0
+				wants[i] = true
+			else
+				requested = consumePower:requestedPower(consumer)
+				wants[i] = not consumePower.buffered
 			end
+			if requested ~= 0 then
+				-- consumer:delta()
+				powerNeeded = f32(powerNeeded + f32(requested * f32(Time.delta * consumer.timeScale)))
+			end
+		else
+			wants[i] = false
 		end
 	end
 	return powerNeeded
@@ -322,10 +354,23 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 		elseif Mathf.zero(needed) then 1
 		else Num.min(1, f32(produced / needed))
 	local items = self.consumers.items
-	local given = self.given
+	local given, needs, powers = self.given, self.needs, self.powers
+	local fresh = wantsOf == self
 	for i = 1, self.consumers.size do
 		-- It rests, and has what it would get.
 		if given[i] == coverage then
+			continue
+		end
+		if fresh and not needs[i] and wants[i] then
+			local power = powers[i]
+			if not power then
+				power = items[i].power
+				powers[i] = power
+			end
+			if power.status ~= coverage then
+				given[i] = false
+				power:setStatus(coverage)
+			end
 			continue
 		end
 		local consumer = items[i]
@@ -351,7 +396,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 			if power.status ~= status then
 				given[i] = false
 				power:setStatus(status)
-			elseif consumer.shouldConsumePower and self.needs[i] then
+			elseif consumer.shouldConsumePower and needs[i] then
 				given[i] = status
 			end
 		end
@@ -374,6 +419,7 @@ function PowerGraph.update(self: PowerGraph)
 	end
 
 	local powerNeeded = self:getPowerNeeded()
+	wantsOf = self
 	local powerProduced = self:getPowerProduced()
 
 	self.lastPowerNeeded = powerNeeded
@@ -404,6 +450,7 @@ function PowerGraph.update(self: PowerGraph)
 
 		self:distributePower(powerNeeded, powerProduced, charged)
 	end
+	wantsOf = nil
 end
 
 function PowerGraph.addGraph(self: PowerGraph, graph: PowerGraph)
