@@ -113,13 +113,12 @@ local function settle(idle: Idle, build: any, place: number)
 		return
 	end
 	idle.since[place] = to
-	if build.timeScaleDuration > 0 then
-		local left, deltas = build.timeScaleDuration, idle.deltas
-		for pass = from + 1, to do
-			left = f32(left - deltas[pass % KEPT + 1])
-		end
-		build.timeScaleDuration = left
+	-- BuildingComp.update counts this down whatever it is.
+	local left, deltas = build.timeScaleDuration, idle.deltas
+	for pass = from + 1, to do
+		left = f32(left - deltas[pass % KEPT + 1])
 	end
+	build.timeScaleDuration = left
 	local catchUp = build.catchUp
 	if catchUp ~= nil then
 		catchUp(build, idle, from, to)
@@ -133,7 +132,7 @@ function Idle.wake(build: any)
 	if idle == nil then
 		return
 	end
-	local place = build.index__build + 1
+	local place = (build.index__build or -1) + 1
 	if place <= 0 then
 		-- Not one that is updated.
 		return
@@ -213,7 +212,7 @@ function Idle.settled(build: any)
 	if idle == nil then
 		return
 	end
-	local place = build.index__build + 1
+	local place = (build.index__build or -1) + 1
 	if place <= 0 then
 		return
 	elseif group.array.items[place] ~= build then

@@ -8,6 +8,7 @@
 --
 -- The private any flag is updateTile's scratch.
 local Block = require("../../Block")
+local BlockIndexer = require("../../../ai/BlockIndexer")
 local BlockFlag = require("../../meta/BlockFlag")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
@@ -165,7 +166,7 @@ function MendBuild.updateTile(self: any)
 
 		block.any = false
 
-		Vars.indexer:eachDamaged(self, realRange, function(other: any)
+		Vars.indexer:eachBlock(self, realRange, BlockIndexer.mendable, function(other: any)
 			local percent = f32(block.healPercent + f32(self.phaseHeat * block.phaseBoost))
 			other:heal(f32(f32(f32(other.maxHealth * percent) / 100) * self.efficiency))
 			other:recentlyHealed();

@@ -366,8 +366,9 @@ function BuildingComp.readBase(entity: any, read: any)
 	entity.team = Team.get(read:b())
 
 	entity.rotation = Integer.band(rot, 0x7F)
-	if vars().indexer ~= nil then
-		vars().indexer:notifyHurt(entity)
+	local indexer = vars().indexer
+	if indexer ~= nil and indexer.notifyHurt ~= nil then
+		indexer:notifyHurt(entity)
 	end
 
 	local moduleBits = entity:moduleBitmask()
@@ -2608,13 +2609,8 @@ end
 -- @Final: a block's building overrides updateTile.
 function BuildingComp.update(entity: any)
 	--TODO refactor to separate loop?
-	-- Upstream counts on below zero, which nothing reads. So one that rests (Idle.luau) has nothing to count.
-	local duration = entity.timeScaleDuration
-	if duration > 0 then
-		duration = f32(duration - Time.delta)
-		entity.timeScaleDuration = duration
-	end
-	if duration <= 0 and entity.timeScale ~= 1 then
+	entity.timeScaleDuration = f32(entity.timeScaleDuration - Time.delta)
+	if entity.timeScaleDuration <= 0 then
 		entity.timeScale = 1
 	end
 

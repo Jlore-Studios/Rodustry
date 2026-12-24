@@ -24,6 +24,7 @@ local EventType = require("../src/core/game/EventType")
 local Fires = require("../src/core/entities/Fires")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
+local Idle = require("../src/core/entities/Idle")
 local HeatBlock = require("../src/core/world/blocks/heat/HeatBlock")
 local HeatConsumer = require("../src/core/world/blocks/heat/HeatConsumer")
 local ImpactReactor = require("../src/core/world/blocks/power/ImpactReactor")
@@ -555,6 +556,7 @@ function ops.tap(o, _, where)
 end
 
 function ops.enabled(o)
+	Idle.changed(buildAt(o.x, o.y))
 	buildAt(o.x, o.y).enabled = o.value
 end
 

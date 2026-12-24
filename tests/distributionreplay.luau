@@ -28,6 +28,7 @@ local Fx = require("../src/core/content/Fx")
 local Fire: any = require("../src/core/entities/Fire")
 local GameState = require("../src/core/core/GameState")
 local Groups = require("../src/core/gen/Groups")
+local Idle = require("../src/core/entities/Idle")
 local LAccess = require("../src/core/logic/LAccess")
 local Logic = require("../src/core/core/Logic")
 local MassDriver = require("../src/core/world/blocks/distribution/MassDriver")
@@ -284,6 +285,8 @@ end
 local function everyBuilding(): { any }
 	local builds: { any } = {}
 	for _, b in Groups.build :: any do
+		-- One that rests holds what Java's does once it is settled.
+		Idle.settled(b)
 		table.insert(builds, b)
 	end
 	for _, b in centers() do
@@ -464,6 +467,7 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 	elseif kind == "config" then
 		buildAt(op.x, op.y):configured(nil, configValue(op.value))
 	elseif kind == "enabled" then
+		Idle.changed(buildAt(op.x, op.y))
 		buildAt(op.x, op.y).enabled = op.value
 	elseif kind == "control" then
 		buildAt(op.x, op.y):control((LAccess :: any)[op.type], op.p1, 0, 0, 0)

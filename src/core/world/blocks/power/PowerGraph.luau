@@ -265,12 +265,13 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 			end
 		else
 			--valid consumers get power as usual, invalid consumers get an estimate, if they were to activate
-			local status = if consumer.shouldConsumePower
-				then coverage
-				else Num.min(1, f32(produced / f32(needed + f32(cons.usage * consumer:delta()))))
-			--just in case
-			if status ~= status then
-				status = 0
+			local status = coverage
+			if not consumer.shouldConsumePower then
+				status = Num.min(1, f32(produced / f32(needed + f32(cons.usage * consumer:delta()))))
+				--just in case
+				if status ~= status then
+					status = 0
+				end
 			end
 			local power = consumer.power
 			if power.status ~= status then

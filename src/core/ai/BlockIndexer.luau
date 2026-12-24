@@ -15,7 +15,7 @@
 -- - Teamc's team() is a read of the team field, as in every entity (docs/ENTITY_COMPONENTS.md).
 -- - Java's arrays by item, team, block or flag are Luau arrays, from 1. ores and wallOres hold an item's quadrants in one
 --   table, at qx * quadHeight + qy, in place of an array by qx of arrays by qy.
--- - eachDamaged isn't upstream's: a mend projector's eachBlock.
+-- - eachBlock with mendable, a mend projector's own predicate, asks first whether any damaged building is in range.
 -- - Each team's tree of buildings has its reach: the edges of all that was put in it. findTile and allBuildings, which
 --   ask every team, pass over a tree that they are out of reach of. Upstream walks it, and finds nothing. (bench/)
 local BlockFlag = require("../world/meta/BlockFlag")
@@ -53,7 +53,7 @@ BlockIndexer.__index = BlockIndexer
 -- An item's quadrants, each a list of tile positions.
 type Quadrants = { [number]: IntSeq.IntSeq? }
 
--- A team's buildings that are damaged, as eachDamaged has them: no particular order, and each one's place in the list.
+-- A team's buildings that are damaged, as eachMendable has them: no particular order, and each one's place in the list.
 type Hurt = { list: { any }, at: { [any]: number }, asked: number }
 
 type Fields = {
@@ -315,7 +315,7 @@ local function forget(hurt: Hurt, build: any)
 	end
 end
 
--- Whoever takes health from a building tells of it here, or by healthChanged, which does: eachDamaged finds no others.
+-- Whoever takes health from a building tells of it here, or by healthChanged, which does: eachBlock finds mend projectors no others.
 function BlockIndexer.notifyHurt(self: BlockIndexer, build: any)
 	if not build:damaged() then
 		return
@@ -490,6 +490,74 @@ local function drain(self: BlockIndexer, cons: (any) -> ()): boolean
 	return size > 0
 end
 
+-- More than this isn't worth asking one after another.
+local MANY = 100
+
+-- Whether any of a team's damaged buildings is in range, or there are too many to tell. Forgets those that have healed.
+local function anyHurt(hurt: Hurt, wx: number, wy: number, range: number): boolean
+	local list = hurt.list
+	if #list > MANY then
+		-- Some of them may have healed. A few at a time get asked, here and in each search.
+		for _ = 1, 8 do
+			hurt.asked = hurt.asked % #list + 1
+			local build = list[hurt.asked]
+			if not build:damaged() then
+				forget(hurt, build)
+			end
+		end
+		return true
+	end
+	for i = #list, 1, -1 do
+		local build = list[i]
+		if not build:damaged() then
+			forget(hurt, build)
+		elseif build:within(wx, wy, f32(range + f32(build:hitSize() / 2))) then
+			return true
+		end
+	end
+	return false
+end
+
+-- What a mend projector heals.
+function BlockIndexer.mendable(build: any): boolean
+	return build:damaged() and not build:isHealSuppressed()
+end
+
+-- eachBlock(from, range, BlockIndexer.mendable, cons). Few
+-- are, and mostly none in reach: then it is done. Else health is what it asks for first, and the tree fills a list, which it
+-- does faster than it calls.
+local function eachMendable(self: BlockIndexer, from: any, range: number, cons: (any) -> ()): boolean
+	local breturnArray = self.breturnArray
+	breturnArray:clear()
+
+	local wx: number, wy: number, buildings = from:getX(), from:getY(), from.team:data().buildingTree
+	if buildings == nil then
+		return false
+	end
+	local hurt = self.hurt[from.team.id + 1]
+	if hurt == nil or not anyHurt(hurt, wx, wy, range) then
+		return false
+	end
+	local size = f32(range * 2)
+	buildings:intersect(f32(wx - range), f32(wy - range), size, size, breturnArray)
+	local items, count = breturnArray.items, 0
+	for i = 1, breturnArray.size do
+		local build = items[i]
+		items[i] = nil
+		if
+			build.health < build.maxHealth
+			and build:within(wx, wy, f32(range + f32(build:hitSize() / 2)))
+			and BlockIndexer.mendable(build)
+			and not build.block.privileged
+		then
+			count += 1
+			items[count] = build
+		end
+	end
+	breturnArray.size = count
+	return drain(self, cons)
+end
+
 -- eachBlock(team, wx, wy, range, pred, cons), where a nil team is any team; eachBlock(teamc, range, pred, cons); and
 -- eachBlock(team, rect, pred, cons), which does not work with null teams.
 function BlockIndexer.eachBlock(self: BlockIndexer, a: any, b: any, c: any, d: any, e: any?, f: any?): boolean
@@ -498,6 +566,9 @@ function BlockIndexer.eachBlock(self: BlockIndexer, a: any, b: any, c: any, d: a
 	if type(c) ~= "number" then
 		local pred: (any) -> boolean, cons: (any) -> () = c, d
 		if type(b) == "number" then
+			if pred == BlockIndexer.mendable then
+				return eachMendable(self, a, b, cons)
+			end
 			return self:eachBlock(a.team, a:getX(), a:getY(), b, pred, cons)
 		end
 
@@ -549,70 +620,6 @@ function BlockIndexer.eachBlock(self: BlockIndexer, a: any, b: any, c: any, d: a
 			breturnArray:add(build)
 		end
 	end)
-	return drain(self, cons)
-end
-
--- More than this isn't worth asking one after another.
-local MANY = 100
-
--- Whether any of a team's damaged buildings is in range, or there are too many to tell. Forgets those that have healed.
-local function anyHurt(hurt: Hurt, wx: number, wy: number, range: number): boolean
-	local list = hurt.list
-	if #list > MANY then
-		-- Some of them may have healed. A few at a time get asked, here and in each search.
-		for _ = 1, 8 do
-			hurt.asked = hurt.asked % #list + 1
-			local build = list[hurt.asked]
-			if not build:damaged() then
-				forget(hurt, build)
-			end
-		end
-		return true
-	end
-	for i = #list, 1, -1 do
-		local build = list[i]
-		if not build:damaged() then
-			forget(hurt, build)
-		elseif build:within(wx, wy, f32(range + f32(build:hitSize() / 2))) then
-			return true
-		end
-	end
-	return false
-end
-
--- eachBlock(from, range, pred, cons) for those that are damaged and can be healed, as MendProjector's pred has it. Few
--- are, and mostly none in reach: then it is done. Else health is what it asks for first, and the tree fills a list, which it
--- does faster than it calls.
-function BlockIndexer.eachDamaged(self: BlockIndexer, from: any, range: number, cons: (any) -> ()): boolean
-	local breturnArray = self.breturnArray
-	breturnArray:clear()
-
-	local wx: number, wy: number, buildings = from:getX(), from:getY(), from.team:data().buildingTree
-	if buildings == nil then
-		return false
-	end
-	local hurt = self.hurt[from.team.id + 1]
-	if hurt == nil or not anyHurt(hurt, wx, wy, range) then
-		return false
-	end
-	local size = f32(range * 2)
-	buildings:intersect(f32(wx - range), f32(wy - range), size, size, breturnArray)
-	local items, count = breturnArray.items, 0
-	for i = 1, breturnArray.size do
-		local build = items[i]
-		items[i] = nil
-		if
-			build.health < build.maxHealth
-			and build:within(wx, wy, f32(range + f32(build:hitSize() / 2)))
-			and build:damaged()
-			and not build:isHealSuppressed()
-			and not build.block.privileged
-		then
-			count += 1
-			items[count] = build
-		end
-	end
-	breturnArray.size = count
 	return drain(self, cons)
 end
 
