@@ -173,6 +173,7 @@ local teamChangeEvent = EventType.BuildTeamChangeEvent.new()
 local bulletDamageEvent = EventType.BuildDamageEvent.new()
 
 local TIME_TO_SLEEP = 60 * 1
+BuildingComp.timeToSleep = TIME_TO_SLEEP
 BuildingComp.recentDamageTime = 60 * 5
 BuildingComp.sleepingEntities = 0
 
