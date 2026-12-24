@@ -14,12 +14,14 @@
 --     Boolf one is intersectBoolf, as QuadTree's is.
 --   - Every loop runs on the group's own indexField, as Java's does, so removing an entity mid-loop moves it back and a
 --     loop inside another on the same group moves the outer one.
+--   - A tree is filled when it is asked, with what updatePhysics would have filled it with (LateTree.luau).
 --   - Groups.build passes over the buildings that rest (Idle.luau), whose update would change nothing.
 local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
 local Idle = require("./Idle")
 local IntMap = require("../arc/struct/IntMap")
 local IntSet = require("../arc/struct/IntSet")
+local LateTree = require("./LateTree")
 local Num = require("../java/Num")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Rect = require("../arc/math/geom/Rect")
@@ -41,6 +43,7 @@ type Fields = {
 	indexer: EntityIndexer.EntityIndexer?,
 	map: IntMap.IntMap?,
 	treeField: QuadTree.QuadTree?,
+	late: LateTree.LateTree,
 	clearing: boolean,
 	indexField: number,
 	viewport: Rect.Rect,
@@ -83,6 +86,7 @@ function EntityGroup.new(spatial: boolean, mapping: boolean, indexer: EntityInde
 			indexer = indexer,
 			map = if mapping then IntMap.new() else nil,
 			treeField = if spatial then QuadTree.new(Rect.new(0, 0, 0, 0)) else nil,
+			late = LateTree.new(),
 			clearing = false,
 			indexField = 0,
 			viewport = Rect.new(),
@@ -388,7 +392,20 @@ function EntityGroup.tree(self: EntityGroup): QuadTree.QuadTree
 	if tree == nil then
 		error("This group does not support quadtrees! Enable quadtrees when creating it.", 2)
 	end
+	if self.late.waits then
+		LateTree.fill(self.late, tree)
+	end
 	return tree
+end
+
+-- tree().fill(rawSeq()), by the next that asks for the tree.
+function EntityGroup.fillTree(self: EntityGroup)
+	local tree = self.treeField
+	if tree == nil then
+		self:tree()
+	else
+		LateTree.note(self.late, tree, self.array)
+	end
 end
 
 function EntityGroup.rawSeq(self: EntityGroup): Seq.Seq
@@ -399,6 +416,7 @@ end
 function EntityGroup.resize(self: EntityGroup, x: number, y: number, w: number, h: number)
 	if self.treeField ~= nil then
 		self.treeField = QuadTree.new(Rect.new(x, y, w, h))
+		self.late = LateTree.new()
 	end
 end
 

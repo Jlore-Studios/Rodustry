@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/Dialog.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one, and some fields are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one, some fields are renamed, and closesOnBack is new.
 
 -- A table that can be dragged and act as a modal window. The top padding is used as the window's title height.
 --
@@ -566,8 +566,10 @@ end
 -- No default implementation; should be implemented by subclasses.
 function Dialog.addCloseButton(_self: Dialog) end
 
--- Adds a listener for back/escape keys to hide this dialog, and to run the callback, if there is one.
+-- Adds a listener for back/escape keys to hide this dialog, and to run the callback, if there is one. closesOnBack says so
+-- to a host whose player has neither key.
 function Dialog.closeOnBack(self: Dialog, callback: (() -> ())?)
+	self.closesOnBack = true
 	self:keyDown(function(key: any)
 		if key == KeyCode.escape or key == KeyCode.back then
 			Core.app:post(function()
