@@ -319,6 +319,18 @@ return keep({ Core, Time, Panes }, {
 		assert.near(counts.ticks, whole * 60, 1e-4)
 		assert.near(counts.drawTicks, whole * 60, 1e-4)
 		assert.truthy(counts.acts < 60)
+		-- But none while it is hidden.
+		element.visibleField = false
+		stage.frame()
+		counts.seconds, counts.ticks, counts.drawTicks = 0, 0, 0
+		for _ = 1, 50 do
+			stage.frame()
+		end
+		element.visibleField = true
+		stage.frame(0.01)
+		assert.near(counts.seconds, 0.01, 1e-9)
+		assert.near(counts.ticks, 0.6, 1e-9)
+		assert.near(counts.drawTicks, 0.6, 1e-9)
 		-- What the frame's own time is stays.
 		assert.equal(Core.graphics.deltaTime, 0.01)
 	end),

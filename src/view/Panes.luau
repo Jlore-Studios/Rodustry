@@ -112,7 +112,9 @@ export type Panes = typeof(setmetatable(
 		written: Pane?,
 		clock: number,
 		ticks: number,
+		-- How long this frame is, in seconds and in ticks.
 		seconds: number,
+		passed: number,
 		-- The one that is acted now.
 		acting: Pane?,
 		-- How many of those that only had to wait have this frame.
@@ -136,6 +138,7 @@ function Panes.new(): Panes
 		clock = 0,
 		ticks = 0,
 		seconds = 0,
+		passed = 0,
 		acting = nil :: Pane?,
 		most = MOST,
 	}, Panes)
@@ -197,7 +200,7 @@ function Panes.next(self: Panes, seconds: number, ticks: number)
 	self.acting = nil
 	self.clock += seconds
 	self.ticks += ticks
-	self.seconds = seconds
+	self.seconds, self.passed = seconds, ticks
 	table.clear(self.changed)
 	table.clear(self.gone)
 end
@@ -584,7 +587,12 @@ end
 
 local function drawPane(self: Panes, pane: Pane, camera: any)
 	local graphics = Core.graphics :: any
-	graphics.deltaTime, Time.delta = self.clock - pane.drawn, self.ticks - pane.drawnTicks
+	if pane.seen then
+		graphics.deltaTime, Time.delta = self.clock - pane.drawn, self.ticks - pane.drawnTicks
+	else
+		-- While it is hidden no time goes by for it.
+		graphics.deltaTime, Time.delta = self.seconds, self.passed
+	end
 	pane.drawn, pane.drawnTicks = self.clock, self.ticks
 	pane.owed, pane.now = false, false
 	local element, list = pane.element, pane.spare
