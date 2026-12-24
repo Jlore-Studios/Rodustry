@@ -157,6 +157,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 				{ self.ask("setAppearance", { player = 999 }, { nameStyle = "gold" }) },
 				{ false, "they left" } :: any
 			)
+			assert.equal(self.ask("say", ana.player.UserId, "Well done."), true)
+			assert.equal(ana.events, { { "said", "Well done." } } :: any)
+			assert.equal(self.ask("say", 999, "Who?"), false)
 			assert.equal(self.ask("letOut", bo.player.UserId, "Your turn is over."), true)
 			assert.equal(self.ask("letOut", 999, "Who?"), false)
 			assert.equal(names(self), { "ana" })
@@ -352,6 +355,7 @@ return keep({ Core, Vars, FileSystem.current }, {
 			end
 			refused("hasn't been started", "status")
 			refused("hasn't been started", "letOut", 5, "Who?")
+			refused("hasn't been started", "say", 5, "Who?")
 			refused(`no "dance"`, "dance")
 			refused(`no "nil"`, nil)
 			refused("takes a table of options", "start")
@@ -361,8 +365,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 			self.ask("start", { playlist = ROUNDS })
 			refused("started before", "start", { playlist = ROUNDS })
 			refused("a user id", "letOut", "ana", "Who?")
+			refused("the text is empty", "say", tostring(self.enter("bo").player.UserId), "")
 			refused("the reason as a text", "letOut", self.enter("ana").player.UserId, nil)
-			assert.equal(names(self), { "ana" })
+			assert.equal(names(self), { "bo", "ana" })
 			assert.equal(it.warnings, {})
 		end)
 	end,

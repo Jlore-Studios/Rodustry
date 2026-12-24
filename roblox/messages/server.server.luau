@@ -200,6 +200,10 @@ local ANSWERS: { [string]: (...any) -> ...any } = {
 		local at, player = running(), playerOf(id)
 		return player ~= nil and at:letOut(player, reason)
 	end,
+	say = function(id: unknown, text: string): boolean
+		local at, player = running(), playerOf(id)
+		return player ~= nil and at:say(player, text)
+	end,
 	setAppearance = function(target: any, look: any): (boolean, string?)
 		local at = running()
 		if type(target) == "table" and target.player ~= nil then
