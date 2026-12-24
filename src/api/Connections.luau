@@ -295,7 +295,7 @@ function Provider.gather(self: Provider, write: (...any) -> (), ...: any)
 	for _, con in self.to do
 		con:sendChanges(self.lastSource)
 	end
-	self.apart, self.lastSource, self.to = nil, nil, {}
+	self.to = {}
 end
 
 function Provider.encode(self: Provider, packet: any): buffer

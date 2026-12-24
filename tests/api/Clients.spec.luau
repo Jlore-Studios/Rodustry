@@ -5,6 +5,7 @@
 
 local Api = require("../../src/api")
 local BlockFlag = require("../../src/core/world/meta/BlockFlag") :: any
+local Call: any = require("../../src/core/gen/Call")
 local Core: any = require("../../src/core/arc/Core")
 local EntityDeltas = require("../../src/net/EntityDeltas")
 local Events = require("../../src/core/arc/Events")
@@ -331,13 +332,17 @@ return keep({ Core, Vars }, {
 
 	["who has deltas gets a unit that is far from the view once a second, and the own one and those near with each snapshot"] = closing(
 		function()
-			local world = create()
+			local world = create({ unitCap = 50 })
 			for _, id in { "a", "b" } do
 				world:join({ id = id, name = id, client = true, deltas = id == "a" })
 				world:apply(id, { type = "connectConfirm" })
 			end
 			local dagger = Vars.content:unit("dagger")
 			local near, far = dagger:spawn(Team.sharded, 30, 150), dagger:spawn(Team.sharded, 460, 340)
+			-- Enough more of them that upstream writes the snapshot as several packets, which come as one.
+			for i = 1, 16 do
+				dagger:spawn(Team.sharded, 40 + i, 150)
+			end
 			-- Not near the first view, but what it shoots at could be.
 			local shooter = dagger:spawn(Team.sharded, 350, 150)
 			local reader = Api.packetReader()
@@ -395,6 +400,15 @@ return keep({ Core, Vars }, {
 			assert.equal(follow(40, 150), { near = 15, far = 3, shooter = 15, own = 15, plain = 15 })
 			-- Where a player looks counts, not where the unit is.
 			assert.equal(follow(460, 340), { near = 3, far = 15, shooter = 15, own = 15, plain = 15 })
+			-- One that the server is made to write besides goes out as well.
+			world:packets("a")
+			local server = Vars.netServer
+			server.syncStream:reset()
+			server:writeEntity(far, server.dataStream)
+			Call.entitySnapshot(Vars.net.provider:find("a"), 1, server.syncStream:toByteArray())
+			local sent = world:packets("a")
+			assert.equal(#sent, 1)
+			assert.equal(reader:read(sent[1].data).amount, 1)
 		end
 	),
 

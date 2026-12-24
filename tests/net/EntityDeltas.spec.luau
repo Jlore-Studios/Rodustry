@@ -549,7 +549,9 @@ return {
 		local function sourceOf(sync: number): (EntityDeltas.Source, { [number]: string })
 			local entities: { Entity }, flat, texts_ = {}, {}, {}
 			for id = 1, 8 do
-				local one = { id = id, class = 1, bytes = random(Rand.new(sync * 100 + id), 20) }
+				-- Little changes, so that each is written against what the client is taken to have.
+				local one = { id = id, class = 1, bytes = random(Rand.new(id), 20) }
+				buffer.writeu8(one.bytes, 7, sync)
 				entities[id], texts_[id] = one, buffer.tostring(one.bytes)
 				table.move(places[id], 1, 3, #flat + 1, flat)
 			end
@@ -600,13 +602,12 @@ return {
 			assert.truthy(table.find(go(writer, reader, sync, moved), 3) ~= nil)
 		end
 		-- A client that hasn't said what it sees gets all, and so does one whose numbers are none.
-		for sync = 30, 34 do
-			assert.equal(go(writer, reader, sync, { viewX = 0, viewY = 0, viewWidth = 0, viewHeight = 0 }), all)
-			assert.equal(
-				go(writer, reader, sync + 5, { viewX = NAN, viewY = NAN, viewWidth = 400, viewHeight = 200 }),
-				all
-			)
-			assert.equal(go(writer, reader, sync + 10, nil), all)
+		for sync = 30, 44 do
+			local unsaid: any = ({
+				{ viewX = 0, viewY = 0, viewWidth = 0, viewHeight = 0 },
+				{ viewX = NAN, viewY = NAN, viewWidth = 400, viewHeight = 200 },
+			})[sync % 3]
+			assert.equal(go(writer, reader, sync, unsaid), all)
 		end
 	end,
 
