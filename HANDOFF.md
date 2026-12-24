@@ -8,7 +8,7 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
-- CI passes: upstream's own tests, the port's specs, the content parity with nothing pending, and some 290 parity scenarios, with
+- CI passes: upstream's own tests, the port's specs, the content parity with nothing pending, and some 300 parity scenarios, with
   one or more for each block class, each AI type and each unit type's weapons. The worlds' hashes and the scenarios are the same on every run.
 - The demo place builds, and `docs/API.md` has nothing "To come".
 - What still says "not yet ported" in `src/` was read through on 2026-12-23. It guards corners of Java's library that nothing
@@ -43,8 +43,12 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    Of the fight's frame 8.2 ms are Studio's own with nothing on the screen, and 5.1 more are the standing world's parts. Six lanes work on
    it: `pace` (a game's frame in slices over several of Roblox's), `retained` (what is drawn is kept), `objects` (fewer Instances), `hud`
    (the interface), `horizon` (a client's buildings that nobody sees) and `clientunits` (a client's units and bullets).
-2. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
-3. What a game built on this port finds wrong in it is fixed here, with a test.
+   The first step, sprites as Decals (#495), took the same fight from 24.8 to 29.3 and 30.0 frames a second, measured in turns on a slower
+   hour of the same laptop: 6 ms a frame.
+2. **Friends around the game**, what a place on Roblox wants: `watch` (somebody watches a player without taking part) and `social` (an
+   Invite button, friends in the list of players, the first level's texts on a small screen).
+3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
+4. What a game built on this port finds wrong in it is fixed here, with a test.
 
 ## Required checks
 

@@ -20,8 +20,8 @@
 -- - Nor is sized.hitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
 --   intersect, fill and insert work out that box themselves for objects that have this very method, and ask all others.
 -- - A node has sixteen fields: with one more, a Luau table takes twice the room, and a large map's trees have some 50,000 nodes.
---   So all trees have one tmp, which a hitbox is read from as soon as it is there. A leaf, as most are, has six, in half the room:
---   the children and their edges come with makeChildren.
+--   So all trees have one tmp, the class's, which a hitbox is read from as soon as it is there. A leaf, as most are, has four, in a
+--   third of the room: the children and their edges come with makeChildren.
 local Rect = require("./Rect")
 local Seq = require("../../struct/Seq")
 
@@ -76,11 +76,12 @@ type Fields = {
 }
 export type QuadTree = typeof(setmetatable({} :: Fields, QuadTree))
 
+-- What hitbox fills, for all trees: a field of the class.
 local TMP = Rect.new()
+QuadTree.tmp = TMP
 
 function QuadTree.new(bounds: Rect.Rect): QuadTree
-	local leaf = { tmp = TMP, bounds = bounds, objects = Seq.new(false), leaf = true, totalObjects = 0, tileSize = nil }
-	return setmetatable(leaf :: any, QuadTree)
+	return setmetatable({ bounds = bounds, objects = Seq.new(false), leaf = true, totalObjects = 0 } :: any, QuadTree)
 end
 
 -- The four children, made on the first split or fill.
@@ -117,7 +118,7 @@ function QuadTree.split(self: QuadTree)
 	while i < objects.size do
 		local obj = items[i + 1]
 		self:hitbox(obj)
-		local child = self:getFittingChild(self.tmp)
+		local child = self:getFittingChild(TMP)
 		if child ~= nil then
 			child:insert(obj)
 			objects.size -= 1
@@ -155,7 +156,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 		x, y, height = f32(obj.x - half), f32(obj.y - half), width
 	else
 		self:hitbox(obj)
-		local tmp = self.tmp
+		local tmp = TMP
 		x, y, width, height = tmp.x, tmp.y, tmp.width, tmp.height
 	end
 	local right, top = f32(x + width), f32(y + height)
@@ -253,7 +254,7 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 
 	local items = list.items
 	local size = list.size
-	local tmp = self.tmp
+	local tmp = TMP
 	local hitbox = self.hitbox
 	local plain, box = hitbox == QuadTree.hitbox, sized.hitbox
 	local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
@@ -316,7 +317,7 @@ function QuadTree.remove(self: QuadTree, obj: QuadTreeObject): boolean
 	else
 		-- Remove from relevant child
 		self:hitbox(obj)
-		local child = self:getFittingChild(self.tmp)
+		local child = self:getFittingChild(TMP)
 
 		if child ~= nil then
 			result = child:remove(obj)
@@ -467,7 +468,7 @@ local function walk(
 		return
 	end
 
-	local tmp = self.tmp
+	local tmp = TMP
 	local hitbox = self.hitbox
 	local plain, box = hitbox == QuadTree.hitbox, sized.hitbox
 
@@ -552,7 +553,7 @@ function QuadTree.intersectBoolf(
 	while i < objects.size do
 		local item = objects.items[i + 1]
 		self:hitbox(item)
-		if self.tmp:overlaps(x, y, width, height) and out(item) then
+		if TMP:overlaps(x, y, width, height) and out(item) then
 			return true
 		end
 		i += 1
@@ -605,7 +606,7 @@ function QuadTree.find(
 	while i < objects.size do
 		local item = objects.items[i + 1]
 		self:hitbox(item)
-		if self.tmp:overlaps(x, y, width, height) and out(item) then
+		if TMP:overlaps(x, y, width, height) and out(item) then
 			return item
 		end
 		i += 1
@@ -638,7 +639,7 @@ function QuadTree.any(self: QuadTree, x: number, y: number, width: number, heigh
 	while i < objects.size do
 		local item = objects.items[i + 1]
 		self:hitbox(item)
-		if self.tmp:overlaps(x, y, width, height) then
+		if TMP:overlaps(x, y, width, height) then
 			return true
 		end
 		i += 1
@@ -663,8 +664,8 @@ function QuadTree.newChild(_self: QuadTree, rect: Rect.Rect): QuadTree
 	return QuadTree.new(rect)
 end
 
-function QuadTree.hitbox(self: QuadTree, t: QuadTreeObject)
-	t:hitbox(self.tmp)
+function QuadTree.hitbox(_self: QuadTree, t: QuadTreeObject)
+	t:hitbox(TMP)
 end
 
 return QuadTree

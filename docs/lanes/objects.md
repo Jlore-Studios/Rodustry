@@ -59,7 +59,54 @@ each other. The columns `cpu` and `gpu` say nothing in Studio (0.01 and 0.00).
   costs Roblox about 1 ms more than a Decal does.
 - Fewer images mean fewer calls: 7 with one, 840 with fifty.
 
-`Order`, `Parked`, `Properties`, `Flags` and `Counts` are still to come.
+More or fewer of them, standing:
+
+| | 500 | 1,000 | 2,000 |
+|---|---|---|---|
+| ImageLabel on a SurfaceGui each | 0.43 | 3.71 | 5.98 |
+| Decal with `UVScale` | -0.92 | -0.24 | 1.23 |
+| Texture | -1.76 | -0.49 | 1.52 |
+| MeshPart | -0.48 | -0.53 | 1.02 |
+| plain part | 0.87 | 0.51 | 0.53 |
+| one mesh, not editable | -0.68 | -0.59 (editable) | -0.33 |
+| labels of one SurfaceGui | -0.41 | 0.26 | 1.12 |
+
+**Parked**, 1,000 that nobody sees:
+
+- SurfaceGuis 10,000 studs down cost 3.52, with 1,004 draw calls: as much as those that are seen. Beside the view they cost 0.62 (3 calls), with `Enabled` false 0.55, out of the world -0.67. With clear labels in the view, 2.12.
+- Decals 10,000 studs down cost 0.21 (3 calls), plain parts -0.95. Clear parts in the view 0.63.
+- 100 of 1,000 that come and go in each frame: SurfaceGuis 2.82 by `BulkMoveTo` (step 0.44) and 2.63 by `Parent` (2.25). Decals 0.50 (0.45) and 0.78 (1.48). MeshParts -0.58 (0.40) and -0.40 (1.03). So moving away is right: `Parent` costs the script three times as
+  much and saves Roblox nothing.
+
+**Properties**, one of them set on 200 of 1,000 in each frame:
+
+| | nothing | CFrame | Size | color | transparency | part of the image |
+|---|---|---|---|---|---|---|
+| SurfaceGui | 3.65 | 3.17 | 2.74 | 3.61 | 2.54 | 2.54 |
+| Decal | -0.56 | 1.16 | frame 27.92 | frame 28.14 | frame 28.82 | not settled |
+| MeshPart | | -2 to 0 | 0.26 | 0.50 | 3.09 | |
+| plain part | | | 1.37 | 0.36 | 1.47 | |
+
+The Decal's rows with a whole frame are beside an empty one of about 28, so within the noise of nothing. `UVOffset` had a frame of 38.71 (90 in 100 within 54), but the empty scene after it took 36.90: something else kept the computer busy, and it has to be run again. No property of a
+SurfaceGui's costs more than the gui does by standing there.
+
+**Flags**, 2,000 plain parts: as the game's -0.30, with `CastShadow` 0.57, with `CanQuery` and the like 0.28, Plastic -0.24, Neon 0.78, half clear 2.02, clear 0.94, `GlobalShadows` off 1.23, cylinders for discs 2.51. Decals as large as the view, one over the other: 4 of them 0.31, 16 of them 0.60.
+So the flags are right as they are, a cylinder is no cheaper disc than a Decal, and filling the screen many times costs next to nothing.
+
+**Order**: Decals keep to their heights at 0.03 studs a level, in all eight rows: one image or two, half clear, small on large, SurfaceGuis between them, twelve to a stack, and after `BulkMoveTo` from the wrong way around. SurfaceGuis don't: with them a picture was drawn over a plain part one level
+above it (row 6). Characters still have one, so a character can show over a plain part that is one level higher.
+
+`UVOffset` has to be run again.
+
+## What was done
+
+- **A sprite is a Decal** (`lane/objects-02-decals`): `PartBackend` shows a page's cell, a part of an image and a mirrored one by `UVScale` and `UVOffset`. Only characters, icons among them and scenes have a SurfaceGui still. In the fight that is 1,087 SurfaceGuis and as many ImageLabels less of what is
+  seen, and the parked ones are Decals too. The pictures of `tools/play/fight.txt` are the same to the byte. The script takes 0.982, 0.990 and 0.967 of the time in three runs of `tools/frame/pair.sh`, so it is no slower.
+  Nothing leaned on the fault of row 6. `Levels` puts a sprite above all it touches that was drawn before it, so a plain part is only above a picture that it is to cover. In 21 pictures of `tools/play` (the fight, `units.txt`, and one with selections, plans, ranges and buildings pointed at) no picture shares its height with a
+  plain part that it touches, and those one level under a plain part are under lines, beams and lights that upstream draws after them. A battery's light (`DrawPower`) and a mender's pulse (`MendProjector`) are among these: SurfaceGuis could hide them. No character was in the world in those pictures.
+  **In Studio**, the fight with 121 units at zoom 3, viewport 911 by 416, 12 s each and in turns: 33.3 ms a frame with Decals (90 in 100 within 43.3, script 18.8), 40.3 without (52.3, 22.2), 34.1 with them again (44.5, 18.9). So 6 to 7 ms less, 3.5 of them outside of our script. 1,323 SurfaceGuis before and
+  none now. The computer was slower than on the morning of the first numbers, so only the difference counts. At zoom 1.5, 3 and 6 it looked right.
+  A page's size has to be known for it: 1024, or a pack's `pageWidth` and `pageHeight`.
 
 ## What the parts of the fight are
 
@@ -72,7 +119,7 @@ By `tools/play/fight.txt` on 2026-12-24, in a picture with 1,183 parts near the 
 
 ## Next
 
-1. `PartBackend`: a Decal with `UVScale` in place of the SurfaceGui, for all but characters and scenes (`lane/objects-02-decals`).
-2. What `Order` shows: Roblox draws many Decals in one call, and nobody has seen yet whether it keeps to their heights in it.
-3. Fewer images on the screen: pages by what is drawn together (`tools/upload/lib.luau`).
-4. What `Parked`, `Properties` and `Flags` say.
+1. What is left outside of our script is some 14.5 ms, of which Studio with nothing on the screen takes about 8. The 2,000 parts and their moves (1,342 near: which of them could be one part, or none), and the plain and half clear ones (2,000 half clear ones cost 2 ms).
+2. Fewer images on the screen, if draw calls still count: 1,000 Decals of one image are 7 calls, and of 50 are 840. Pages by what is drawn together (`tools/upload/lib.luau`).
+
+Not worth it, by the numbers: cylinders for discs, `Parent` in place of moving away, other flags or materials, baking against overdraw.
