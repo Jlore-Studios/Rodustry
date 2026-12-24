@@ -12,7 +12,7 @@
 --
 -- When one is due:
 --   - One whose last drawing differed from the one before has every frame of the interface's, 30 a second at most (SHORT). One that
---     showed the same again waits longer each time, up to LONG: so a number that changes once in a while is that late at most.
+--     showed the same again waits longer each time, up to LONG in a game: so a number that changes once in a while is that late at most.
 --   - Those that wait take turns, a few of them in a frame, so that no frame has all of them.
 --   - At once: one that is new or was laid out anew (whoever adds something to it does that), that has an action, that the pointer
 --     moves over or a finger holds, that is written in or just was, and one with a step in it that a host works on for more than a frame (a
@@ -46,6 +46,7 @@ Panes.KEEPS = true
 
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
 local SHORT, LONG = 1 / 30, 1 / 5
+Panes.SHORT, Panes.LONG = SHORT, LONG
 -- How much sooner one may have its turn, since frames don't come as asked.
 local EARLY = 1 / 100
 -- How much longer one waits each time that it showed the same.
@@ -104,6 +105,8 @@ export type Panes = typeof(setmetatable(
 		held: { [any]: Holder },
 		changed: { Pane },
 		gone: { Pane },
+		-- How long one waits at most, in seconds: LONG in a game. Elsewhere there is time for more.
+		longest: number,
 		-- What the host says of this frame: a key, a button or a finger went down or up, and something moves under the pointer.
 		pressed: boolean,
 		lively: boolean,
@@ -131,6 +134,7 @@ function Panes.new(): Panes
 		held = {},
 		changed = {},
 		gone = {},
+		longest = LONG,
 		pressed = false,
 		lively = false,
 		over = nil :: Pane?,
@@ -616,7 +620,7 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 	if not pane.restless and bytes == pane.bytes and same(list, pane.list) then
 		pane.wait = if pane.dialog
 			then SHORT
-			else math.max(pane.least, math.min(LONG, math.max(SHORT, pane.wait) * GROWS))
+			else math.max(pane.least, math.min(self.longest, math.max(SHORT, pane.wait) * GROWS))
 		return
 	end
 	pane.wait = if pane.dialog then 0 else pane.least

@@ -244,7 +244,9 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 		scene.panes = panes
 		panes.pressed, panes.lively = Turns.pressed(), moved
 		panes:next(graphics.deltaTime, Time.delta)
-		if Vars.state:isGame() then
+		local playing = Vars.state:isGame()
+		panes.longest = if playing then Panes.LONG else Panes.SHORT
+		if playing then
 			follow(self)
 			point(self)
 		end

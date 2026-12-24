@@ -79,6 +79,9 @@ export type ScreenBackend = typeof(setmetatable(
 		gui: ScreenGui | Frame,
 		-- The backend that a layer is of.
 		whole: any,
+		-- Whether a layer is seen, and which it is.
+		seen: boolean,
+		order: number,
 		-- The image of a right triangle, once one is asked for: nil if Roblox makes none.
 		triangle: Content?,
 		triangleMade: boolean,
@@ -102,6 +105,8 @@ function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: numbe
 		assets = assets,
 		gui = gui :: ScreenGui | Frame,
 		whole = nil :: any,
+		seen = true,
+		order = 0,
 		triangle = nil :: Content?,
 		triangleMade = false,
 		changed = {},
@@ -122,6 +127,8 @@ function ScreenBackend.layer(self: ScreenBackend): ScreenBackend
 		assets = self.assets,
 		gui = frame :: ScreenGui | Frame,
 		whole = self :: any,
+		seen = false,
+		order = 0,
 		triangle = nil :: Content?,
 		triangleMade = false,
 		changed = {},
@@ -131,8 +138,14 @@ end
 -- Whether a layer is seen, and which of them it is, from the back.
 function ScreenBackend.stack(self: ScreenBackend, visible: boolean, order: number)
 	local frame = self.gui :: Frame
-	frame.Visible = visible
-	frame.ZIndex = FRONT + order
+	if self.seen ~= visible then
+		self.seen = visible
+		frame.Visible = visible
+	end
+	if self.order ~= order then
+		self.order = order
+		frame.ZIndex = FRONT + order
+	end
 end
 
 -- Of a layer whose sprites are destroyed.

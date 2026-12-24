@@ -1,13 +1,13 @@
 -- For tools/play: what each fragment and dialog of the interface costs by itself, to act, to draw and to show, with nothing kept.
 -- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/interface.txt` prints it in ms for one time each, the
--- middle one of 40 (docs/lanes/hud.md). The world is a small one, so the minimap has few units.
+-- middle one of 24 (docs/lanes/hud.md). The world is a small one, so the minimap has few units.
 local DrawList = load("src/view/DrawList")
 local Draw, Time = module("arc/graphics/g2d/Draw"), module("arc/util/Time")
 local SpriteFrame, ScreenBackend =
 	load("roblox/client/render/SpriteFrame"), load("roblox/client/render/ScreenBackend")
 local find = load("src/view/HostFonts").find
 local scene = Core.scene
-local TIMES = 40
+local TIMES = 24
 
 local function count(element)
 	local n = 1
@@ -71,7 +71,7 @@ local function all(heading)
 	local function each(group)
 		for i, element in table.clone(group.children.items) do
 			if element.visibleField and element ~= Vars.ui.hudGroup then
-				local a, b, c = one(tostring(element.name or element:toString()):sub(1, 22), element)
+				local a, b, c = one(string.split(tostring(element.name or element:toString()), "\n")[1]:sub(1, 22), element)
 				act, draw, show = act + a, draw + b, show + c
 			end
 		end
@@ -97,20 +97,20 @@ move(400, 20)
 pick("ripple")
 all("a block to build")
 pick(nil)
-keyDown("Tab")
+Vars.ui.listfrag:toggle()
 all("the list of players")
-keyUp("Tab")
-key("Return")
-all("chat")
-key("Escape")
-for _, name in { "research", "planet", "database", "settings", "schematics" } do
+Vars.ui.listfrag:toggle()
+for _, name in { "research", "planet", "database", "settings", "schematics", "paused" } do
 	local dialog = Vars.ui[name]
-	local ok, fault = pcall(dialog.show, dialog)
-	if not ok then
-		print(name, fault)
+	dialog:show()
+	play(40)
+	print(`the dialog {name}`)
+	-- The planet's has another one come first.
+	for _, element in table.clone(scene.root.children.items) do
+		if element.cont ~= nil and element.visibleField then
+			one(name, element)
+			element:hide()
+		end
 	end
-	play(60)
-	all(`the dialog {name}`)
-	dialog:hide()
-	play(60)
+	play(20)
 end

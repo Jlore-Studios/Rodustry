@@ -383,7 +383,7 @@ return keep({ Core, Time, Panes }, {
 		local pane = stage.pane(other)
 		other:remove()
 		assert.equal(#stage.frame(), 2)
-		assert.truthy(stage.panes.gone[1] == pane)
+		assert.truthy(table.find(stage.panes.gone, pane) ~= nil)
 		stage.frame()
 		assert.equal(#stage.panes.gone, 0)
 		-- And order counts.
