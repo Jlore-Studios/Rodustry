@@ -56,6 +56,8 @@ local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics"))
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local Asks = require(view:WaitForChild("Asks")) :: any
+local Horizon = require(view:WaitForChild("Horizon")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local Throngs = require(view:WaitForChild("Throngs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
@@ -166,6 +168,9 @@ Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
+Horizon.ask = function(places: { number })
+	Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
+end
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

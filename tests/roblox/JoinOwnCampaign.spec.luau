@@ -247,6 +247,8 @@ tests["a campaign's owner has upstream's screens for it, and their own campaign 
 		during("rules")
 		assert.equal({ serpulo.campaignRules.fog, serpulo.campaignRules.difficulty.name }, { true, "hard" } :: { any })
 		assert.equal(Vars.state.rules.fog, true)
+		-- All the rules came anew, and what may be built goes by them: it is still among it.
+		assert.equal(content:block("conveyor"):unlockedNowHost(), true)
 
 		-- The planets.
 		during("captured")

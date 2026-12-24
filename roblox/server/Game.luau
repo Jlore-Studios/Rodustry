@@ -70,6 +70,9 @@ Game.LOOKS, Game.LOOKS_PER_SECOND = 10, 2
 -- How many players who come at once are sent the world in one tick. Writing it takes some 20 ms for each, and the players of a
 -- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
 Game.ENTERS_AT_ONCE = 5
+-- Of how many belts and pipes that come to their view the server tells one player what they hold: a burst, and as many again each second. A
+-- client asks for 256 at once and 320 a second at most (src/view/Asks), and each is some 40 bytes.
+Game.SHOWS, Game.SHOWS_PER_SECOND = 640, 320
 -- How often the place hears that a player wants to leave, the same way.
 Game.QUITS, Game.QUITS_PER_SECOND = 2, 0.1
 -- How many of Tower Defense's votes a player may call: a burst, and how many more each second. Everyone is told of each in
@@ -234,6 +237,7 @@ export type Game = typeof(setmetatable(
 		-- And how much they do, in bytes.
 		acts: any,
 		looked: any,
+		shows: any,
 		votes: any,
 		-- The tile that each player tapped last in this world, by id.
 		taps: { [string]: any },
@@ -278,6 +282,7 @@ function Game.new(options: Options): Game
 		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
 		looked = RateLimit.new(Game.LOOKS, Game.LOOKS_PER_SECOND),
+		shows = RateLimit.new(Game.SHOWS, Game.SHOWS_PER_SECOND),
 		votes = RateLimit.new(Game.VOTES, Game.VOTES_PER_SECOND),
 		taps = {},
 		entered = 0,
@@ -1245,6 +1250,13 @@ function Game.take(self: Game, player: Player, data: buffer)
 	if intent.type == "packetsReceived" then
 		-- What the filter has of theirs doesn't matter to it.
 		self.world:apply(seat.id, intent)
+		return
+	elseif intent.type == "showBuildings" then
+		-- It is only for them, and changes nothing.
+		local count = if type(intent.places) == "table" then #intent.places else 0
+		if count > 0 and self.shows:take(player.UserId, count, self.options.clock()) then
+			self.world:apply(seat.id, intent)
+		end
 		return
 	elseif
 		-- These come many times a second whatever the player does, and the world sends on what it makes of them in its own time.

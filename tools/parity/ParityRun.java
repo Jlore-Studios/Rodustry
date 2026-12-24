@@ -918,7 +918,10 @@ public class ParityRun{
     /** One of InputHandler's static methods, by its name: what a player asks for, or what the server does with it. */
     static void call(Jval a) throws Exception{
         String name = a.getString("name");
-        for(Method method : InputHandler.class.getDeclaredMethods()){
+        Seq<Method> methods = Seq.with(InputHandler.class.getDeclaredMethods());
+        // what world processors call: setMapArea
+        methods.addAll(mindustry.logic.LExecutor.class.getDeclaredMethods());
+        for(Method method : methods){
             if(!method.getName().equals(name) || !Modifier.isStatic(method.getModifiers())) continue;
             Class<?>[] types = method.getParameterTypes();
             Object[] args = new Object[types.length];

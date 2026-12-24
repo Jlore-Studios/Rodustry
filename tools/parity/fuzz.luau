@@ -97,6 +97,8 @@ export type Theme = {
 	twice: boolean?,
 	-- not what happens to a block, but what it is beside, given and set to: CASES
 	cases: boolean?,
+	-- rules that change while the game runs
+	ruled: boolean?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -590,6 +592,10 @@ do
 	THEMES.twice.twice = true
 	THEMES.cases = table.clone(THEMES.each)
 	THEMES.cases.cases = true
+	THEMES.ruled = table.clone(THEMES.each)
+	THEMES.ruled.ruled = true
+	THEMES.ruledmix = table.clone(THEMES.mix)
+	THEMES.ruledmix.ruled = true
 end
 
 -- What can happen to a block, or to a site where one is built, and leaves it there.
@@ -2157,6 +2163,57 @@ local function make(themeName: string, seed: number, times: number): Object
 	if chance(0.1) and not theme.carries then
 		-- all at once: drones, those of a dummy, and who carries something
 		table.insert(actions, { tick = math.random(20, ticks - 10), ["do"] = "killUnits", team = "sharded" })
+	end
+	if theme.ruled then
+		-- What world processors, objectives and the owner of a place change.
+		local rulesThere = {}
+		for rule in RULES do
+			if not table.find({ "planet", "weather", "editor", "env" }, rule) then
+				table.insert(rulesThere, rule)
+			end
+		end
+		table.sort(rulesThere)
+		for _ = 1, math.random(5, 14) do
+			local rules: Object = {}
+			if chance(0.3) then
+				local own: Object = {}
+				local rule = pick(
+					words(
+						"cheat infiniteResources unitBuildSpeedMultiplier unitCostMultiplier unitHealthMultiplier unitDamageMultiplier blockHealthMultiplier blockDamageMultiplier buildSpeedMultiplier unitMineSpeedMultiplier unitFactoryActivationDelay"
+					)
+				)
+				if rule == "cheat" or rule == "infiniteResources" then
+					own[rule] = chance(0.6)
+				elseif rule == "unitFactoryActivationDelay" then
+					own[rule] = math.random(0, ticks)
+				else
+					own[rule] = pick({ 0.01, 0.5, 1, 2, 3 })
+				end
+				rules.teams = { [pick({ "sharded", "sharded", "sharded", "crux" })] = own }
+			else
+				local rule = pick(rulesThere)
+				local value = pick(RULES[rule])
+				if type(value) == "boolean" then
+					value = chance(0.5)
+				elseif rule == "unitFactoryActivationDelay" then
+					value = math.random(0, ticks)
+				end
+				rules[rule] = value
+			end
+			table.insert(actions, { tick = math.random(5, ticks - 5), ["do"] = "rules", rules = rules })
+		end
+		if chance(0.4) then
+			for _ = 1, math.random(3) do
+				local x, y = math.random(0, size // 3), math.random(0, size // 3)
+				local w, h = math.random(size // 3, size - x), math.random(size // 3, size - y)
+				table.insert(actions, {
+					tick = math.random(5, ticks - 5),
+					["do"] = "call",
+					name = "setMapArea",
+					args = if chance(0.2) then { 0, 0, size, size } else { x, y, w, h },
+				})
+			end
+		end
 	end
 	-- A save loaded this way is no longer a campaign's.
 	local reload = if chance(0.35) and scenario.sector == nil then math.random(60, ticks - 60) else nil
