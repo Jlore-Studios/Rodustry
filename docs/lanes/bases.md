@@ -86,6 +86,9 @@ To have another kind rest:
    `catchUp`, field by field, to the bit. It prints how many updates it checked by kind, and what was wrong.
 4. Add its world to `tests/core/entities/Idle.spec.luau`, and hold the hashes of `tools/bases`.
 
+A filter of `Groups.build:update` is asked only for those that are awake. On a client in a server's game that is `src/view/Turrets.luau`, by which turrets
+wait for every other frame.
+
 What rests: mend projectors while they charge, junctions, and bridges and phase conveyors, empty or blocked. Most of this base's
 bridges aren't empty but full: they lead to turrets that have all the ammo they hold. So a bridge rests while nobody takes its items, and a turret that shoots
 wakes it (`Idle.tell`).
@@ -117,7 +120,8 @@ Tried and dropped: asking a building that was woken from a long rest right after
 2. `lane/bases-02-rest`: buildings that rest. A tick of the server, of the last 20 of 100: 114 pulses in one run, now 79 to 96 in four.
 3. `lane/bases-03-turrets`: turrets and unloaders rest. The same tick: 68 to 73 pulses in three runs.
 4. `lane/bases-04-liquids`: what holds liquids rests, a power graph keeps what those that rest need, and `dump`, `dumpLiquid` and
-   `updateConsumption` ask what sorts out most first. The same tick: @@.
+   `updateConsumption` ask what sorts out most first. The same tick: 53 to 56 pulses in three
+   runs, and 66 to 67 without it.
 
 A base comes to rest slowly, as its liquids level out: 5,400 of its buildings are updated after 150 ticks, 4,800 after 375 and 4,300 after 900, and a
 tick takes 0.68 of what it does after 150.
