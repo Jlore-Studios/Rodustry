@@ -5,14 +5,14 @@ does each do what Java's does? A fault counts once it has been made to happen. W
 
 ## Done
 
-1. `lane/unitcheck-01-audit`: three faults, 40 scenarios, and the parity check with no building at rest.
+1. `lane/unitcheck-01-audit`: three faults, 39 scenarios, and the parity check with no building at rest.
    - In a campaign, an order to two units or more was answered "the game failed to do this", and they kept no formation.
      `Campaign.new` put a stand-in in `Core.executor` that ran nothing, so that saves drew no picture. A headless game's
      saves draw none by themselves now (`Saves.luau`). Spec: `tests/api/CampaignHost.spec.luau`.
    - A scathe's missile kept turning to where its launcher aimed after the launcher was destroyed. Java's `dead()` asks
      the turret. Scenario: `turret-scathe-lost`.
-   - A unit that carried a block with power took an extra entity id, which shifted the ids of all that came after.
-     Scenario: `payload-carried-power`.
+   - A unit that carried a block with power took an extra entity id, which shifted the ids of all that came after. The lane
+     blockcheck found it too, and the change is the same as its. Scenario: `orders-payload`.
    - The harness gives orders (`order`), has players (`player`), sets and runs waves (`wave`), kills units
      (`killUnits`), reads statuses (`statuses`) and takes `spawns` (`parity/README.md`).
    - `lune run tools/parity check awake` is the check with `Idle.on = false`. `tests/ParityAwake.spec.luau` runs it, but
@@ -21,7 +21,7 @@ does each do what Java's does? A fault counts once it has been made to happen. W
 ## How it was looked for
 
 Scenarios were made at random, some 1,400 of them, run in Java, and compared, a part of them also with
-`Idle.on = false`. JaCoCo, on Java, said which lines no scenario reached. The 40 that were committed are the ones that
+`Idle.on = false`. JaCoCo, on Java, said which lines no scenario reached. The 39 that were committed are the ones that
 reached the most lines the others didn't, besides those written by hand. The scripts aren't in the repository.
 
 - A scenario that throws in Java leaves things behind that change the scenarios after it in the same run. Run one that

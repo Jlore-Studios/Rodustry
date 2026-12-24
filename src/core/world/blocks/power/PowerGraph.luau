@@ -51,8 +51,7 @@ local function plainRequest(): any
 	return consumePowerModule.requestedPower
 end
 
--- new() is PowerGraph(), new(either) is PowerGraph(boolean noEntity), which never reads it: a graph that
--- PayloadComp makes with false has no entity either.
+-- new() is PowerGraph(), new(noEntity) is PowerGraph(noEntity), which has none whatever it is given (PayloadComp's false).
 function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local self = setmetatable({}, PowerGraph)
 	--do not modify any of these unless you know what you're doing!
@@ -185,6 +184,15 @@ function PowerGraph.forget(self: PowerGraph, consumer: number)
 	self.needs[consumer], self.asks[consumer], self.given[consumer] = false, false, false
 	-- it may be between the two
 	wants[consumer] = false
+end
+
+-- One that rests on has another time scale now, by which it needs more or less. What it asks for and what it was given stay.
+function PowerGraph.rescale(self: PowerGraph, consumer: number, scale: number)
+	local ask = self.asks[consumer]
+	if ask then
+		self.scales[consumer] = scale
+		self.needs[consumer] = f32(ask * f32(self.needsDelta * scale))
+	end
 end
 
 -- The consumers have other places now.
