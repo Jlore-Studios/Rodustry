@@ -914,7 +914,9 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		for i, v in a.args do
 			args[i] = value(v)
 		end
-		local method = InputHandler[a.name] or error(`InputHandler has no {a.name}`, 0)
+		local method = InputHandler[a.name]
+			or (require("../../src/core/logic/LExecutor") :: any)[a.name]
+			or error(`InputHandler has no {a.name}`, 0)
 		-- A server logs what a player's packet does wrong, and goes on.
 		if not pcall(method, table.unpack(args, 1, #a.args)) then
 			table.insert(digest.refused, a.name)

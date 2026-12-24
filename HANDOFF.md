@@ -47,14 +47,21 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    the difference: sprites as Decals (#495), what nobody sees stands still on a client (#503), units cost half (#500, #516), the interface
    in panes, each drawn when it is due (#501), and a game's frame in slices beside the screen's (#517).
    What is left is the fight. Of its paced frame, 22 ms, the script has 8.5 and Roblox's own render thread 13, of which 7.7 are there
-   without any world. The interface costs nothing. With nothing gliding between the pictures it would be 54 frames: moving some 1,300 parts
-   in each frame takes 1.3 ms of script and up to 3 of the render thread. So `pace` looks at what has to glide when, and `retained` at
-   which parts still move by themselves. `objects` has found that neither the kinds of changes nor the number of images matter (#502).
+   without any world. The interface costs nothing. **How many parts move isn't what costs**: legs drawn as labels of one part (#550, left
+   out) took 30 in 100 of them away, and in turns within one run the fight had 30.3 frames against 29.9. Neither the kinds of changes nor
+   the number of images matter either (#502). So what is open is how many draw calls there are (some 570) and what the script does to show a
+   picture (`WorldView.show`, a third of it).
+   **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
+   `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
+   `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,
+   logic), `bullets2`, `native`. Both: `targets`, `collide`, `unitcost`, `garbage`, `crowds` (300 to 800 units). Each brings three
+   pull requests at most, of 3 in 100 of its scene or more, and writes down what it tried without one.
 2. **Friends around the game**, what a place on Roblox wants. A place can let players in who only watch, has an Invite button, friends
    first in the list of players with their pictures, says a line to a player (`server:tell`), and has a screen for the seconds between
-   Roblox's loading screen and the game's (`docs/API.md`). Two players who really watch each other are still to be tried in Studio. New
+   Roblox's loading screen and the game's (`docs/API.md`). New
    are values under a player's name (#529), the game's texts with Roblox's larger Text Size (#534), Reset Character and Reduce Motion (#535), and voice as a
-   place's option (#536), which nobody has heard yet.
+   place's option (#536), which nobody has heard yet. Two real clients on one server were tried in Studio on 2026-12-24: watching, playing again,
+   values under a name and a line to one player work. A gamepad alone plays the game since #540, tried with a stand-in for one only.
    For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
 3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
 4. What a game built on this port finds wrong in it is fixed here, with a test.
