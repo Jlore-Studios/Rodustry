@@ -88,6 +88,9 @@ local function cloud(files: { [string]: string }): any
 			self.saved = serde.encode("json", known)
 			self.saves += 1
 		end,
+		loops = function(name: string): boolean
+			return name == "door"
+		end,
 		convert = function(): string?
 			return if self.convert then wav(441, 3000, true) else nil
 		end,
@@ -107,7 +110,7 @@ local function files(): { [string]: string }
 		[ASSETS .. "sounds/block/click.ogg"] = "another's",
 		[ASSETS .. "sounds/block/coreLand.ogg"] = "another's",
 		[MADE .. "click.wav"] = wav(4410, 5000, true),
-		[MADE .. "door.wav"] = wav(8820, 7000),
+		[MADE .. "door.wav"] = wav(8820, 7),
 		[MADE .. "shootDuo.wav"] = wav(2205, 9000, true),
 		[MADE .. "blockExplodeExplosive.wav"] = wav(4410, 5000, true),
 	}
@@ -154,13 +157,13 @@ tests["the effects go many into a file, a folder of theirs each, and a track by 
 	assert.equal(buffer.readi16(samples, first * 2), 5000)
 	assert.equal(buffer.readi16(samples, first * 2 + 14), 5007)
 	assert.equal(buffer.readi16(samples, (first + 4410) * 2), 0)
-	-- One that doesn't fade out goes round: around it is itself.
+	-- Around one that goes round is itself, however quiet it is there.
 	first = math.round(door.from :: number * lib.RATE)
-	assert.equal(buffer.readi16(samples, first * 2 - 2), 7009)
-	assert.equal(buffer.readi16(samples, first * 2 - 4), 7008)
-	assert.equal(buffer.readi16(samples, first * 2), 7000)
-	assert.equal(buffer.readi16(samples, (first + 8820) * 2), 7000)
-	assert.equal(buffer.readi16(samples, (first + 8820) * 2 + 2), 7001)
+	assert.equal(buffer.readi16(samples, first * 2 - 2), 16)
+	assert.equal(buffer.readi16(samples, first * 2 - 4), 15)
+	assert.equal(buffer.readi16(samples, first * 2), 7)
+	assert.equal(buffer.readi16(samples, (first + 8820) * 2), 7)
+	assert.equal(buffer.readi16(samples, (first + 8820) * 2 + 2), 8)
 
 	assert.equal(out[4].bytes, SONG, "a track is upstream's file, as it is")
 	assert.equal(out[4].parts, { { name = "music/menu", seconds = 60, by = "Anuke, GPL-3.0" } })

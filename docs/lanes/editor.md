@@ -25,7 +25,36 @@ that loads it.
 3. A filter was asked about every tile, also those that it promises to leave (`GenerateFilter.leaves`), and each tile that came
    out as it went in was written again. Passed over, the default filters take a seventh of the time. The maps are the same.
 
+`lane/editor-02-files`:
+
+4. A large map held the client as it was made, resized, saved and drawn again: at 800x800 (the most that a player can ask for)
+   1.3 seconds in one go for a resize and 1.1 for a save, on a desktop. Each rests now, once a row or for every 32 runs
+   of tiles. Only the editor's save does (`SaveOptions.rests`): a server writes its world within a tick for whoever joins, and
+   a rest there would have the players told that a world is being made (`tests/roblox/Start.spec.luau` found that).
+5. An operation that can be undone took 32 bytes a tile where Java takes 8, so one fill of an 800x800 map kept 21 MB and the 30
+   that are kept some 630. They are in a buffer now: 5 MB each, as Java's.
+
+`lane/editor-03-served`:
+
+6. The editor's dialogs take any number of units for a group of the waves, as Java's do, and a server that got such a map stood
+   still: 10,000 units took one step of 19 seconds, and a million all its memory. So did waves without any time between them.
+   `api/Files.checkWaves` refuses a map whose waves bring more than 3000 units within a minute. All of Mindustry's own 114
+   maps start.
+7. A file whose generation filter goes around more often than the editor's sliders let it (a billion octaves) held a server for
+   good. `api/Files` refuses it.
+
 ## Looked at and found right
+
+- 18 runs of random presses, typing and drags in the editor's dialogs, each saved and opened again: the same tiles, size and
+  locales, and no fault in a frame. The rules come back as Java reads them (`effect:none`, and no empty teams' rules).
+- A map after a playtest, and after Edit In-Game and back, is the one it was. Memory doesn't grow over such trips.
+- Names of maps with slashes, dots, quotes, colors or `con` in them are saved under Java's names. Sizes out of range never reach
+  the resize, as in Java.
+- One rule at a time at 0, -1, a billion or 1e30, or turned over, and odd map areas: a server plays them all but those of 6. A map
+  without cores is refused, and so is one whose teams build their own bases where the game's base parts aren't there.
+- As in Java: Load from Clipboard in the filters' dialog, with the waves' text in the clipboard, stops the game (its preview gets
+  things that are no filters). This is from reading Java's `Json`, not from a run of it.
+- `Astar`, and so the enemies' path filter, rests.
 
 - What the filters make: the same tiles, previews and random numbers before and after slice 1, over six mixed maps and every
   filter.
@@ -33,6 +62,8 @@ that loads it.
 
 ## Next
 
-To prove or to rule out: what undo keeps of large fills; sizes that `MapResizeDialog`'s OK takes; the steps that don't rest in
-`MapEditor.createTiles`, `MapEditor.resize`, `EditorRenderer.recache` and `MapIO`'s picture of the tiles; the undo of
-copper walls (20 seconds at 500x500); long names of maps and what is kept of large ones.
+To prove or to rule out: a map's name of 48 emoji or more makes a kept file's name longer than the 200 bytes that
+`KeptFiles.isName` allows, and it may be lost without a word; undo of copper walls (20 seconds at 500x500, with rests); a resize
+with large buildings and links; objectives whose parents go in a circle, and world processors, on a server; weather; locales;
+banned blocks; Import and Export; a phone's screens; the pictures of many kept maps, which are made again at each visit. Units
+that nobody kills pile up over many waves: nothing bounds those, as in Java.

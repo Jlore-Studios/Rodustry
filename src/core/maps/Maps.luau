@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/maps/Maps.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a MapProvider is a function, and a host may have no platform or mods.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a MapProvider is a function, and a host may have no platform or mods, and may rest as a map is saved (Threads.rest).
 
 -- The list of maps: upstream's own, a player's custom ones, the workshop's and mods'.
 --
@@ -25,6 +25,7 @@ local SpawnGroup = require("../game/SpawnGroup")
 local StringMap = require("../arc/struct/StringMap")
 local Strings = require("../arc/util/Strings")
 local Structs = require("../arc/util/Structs")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Vars = require("../Vars") :: any
 
@@ -443,6 +444,7 @@ function Maps.saveMap(self: Maps, baseTags: any, embedAssets: boolean?): any
 			map.spawns = 0
 
 			for x = 0, map.width - 1 do
+				Threads.rest()
 				for y = 0, map.height - 1 do
 					local tile = world:rawTile(x, y)
 

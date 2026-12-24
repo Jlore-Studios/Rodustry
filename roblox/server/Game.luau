@@ -208,6 +208,8 @@ export type Game = typeof(setmetatable(
 		acts: any,
 		looked: any,
 		votes: any,
+		-- The tile that each player tapped last in this world, by id.
+		taps: { [string]: any },
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -249,6 +251,7 @@ function Game.new(options: Options): Game
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
 		looked = RateLimit.new(Game.LOOKS, Game.LOOKS_PER_SECOND),
 		votes = RateLimit.new(Game.VOTES, Game.VOTES_PER_SECOND),
+		taps = {},
 		entered = 0,
 		enteredAt = -math.huge,
 		dated = options.clock(),
@@ -603,9 +606,10 @@ local function open(self: Game, given: Given, world: any)
 	self.allowed = if round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	-- Upstream's message of the day.
 	Config.motd:set(Modes.goal(self.world) or "off")
+	self.taps = {}
 	Modes.serve(self.world, function(id: string, intent: any): (boolean, string?)
 		return callVote(self, id, intent)
-	end)
+	end, self.taps)
 	-- So that /help doesn't offer what isn't taken.
 	for command in Texts.CHAT do
 		Vars.netServer.clientCommands:removeCommand(command)
@@ -1088,6 +1092,8 @@ function Game.take(self: Game, player: Player, data: buffer)
 				end
 				-- Their campaign goes on in another sector. Before anyone writes there.
 				hear(self)
+			elseif taken and clean.type == "tileTap" then
+				self.taps[seat.id] = clean.tile
 			elseif taken and waited and syncedAt(seat) ~= synced then
 				-- The world hears of it but for its writer, whose client has lost it with the world it had then.
 				self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })

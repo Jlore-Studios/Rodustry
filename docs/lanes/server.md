@@ -200,8 +200,9 @@ Not fixed here, for whoever has it:
 - **Rodustry's own modes get a new world for each round too,** not the API's `startRound`. That one sends the world to
   everybody in one tick: with 30 players and 50 ms each, a stop of 1.5 seconds more. The players come into a round in the
   order that their clients have loaded it.
-- **A vote is a command,** `/break`, on the building under the player's cursor, then `/break y` and `/break n`. No screen of
-  upstream's has a place for it, and the text filter knows that such a command says nothing in the player's words.
+- **A vote is a command,** `/break`, on the building under the player's cursor (on a phone, the one tapped last), then
+  `/break y` and `/break n`. No screen of upstream's has a place for it, and the text filter knows that such a command says
+  nothing in the player's words.
 - **Plans are sent when they change,** and not twice a second as upstream does: a client's 300 nearest at most, and the
   server's to a team again after 5 seconds, for whoever has just come.
 - **What there is to do** is upstream's message of the day, which each world sends to whoever enters it. The chat has no

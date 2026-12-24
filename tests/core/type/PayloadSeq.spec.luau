@@ -5,8 +5,10 @@
 
 local assert = require("../../assert")
 local Blocks = require("../../../src/core/content/Blocks")
+local ContentType = require("../../../src/core/ctype/ContentType")
 local DataInputStream = require("../../../src/core/java/DataInputStream")
 local DataOutputStream = require("../../../src/core/java/DataOutputStream")
+local Obj = require("../../../src/core/java/Obj")
 local PayloadSeq = require("../../../src/core/type/PayloadSeq")
 local PayloadStack = require("../../../src/core/type/PayloadStack")
 local Reads = require("../../../src/core/arc/util/io/Reads")
@@ -174,5 +176,45 @@ return {
 		end)())))
 		assert.equal(multi:get(wall), 0)
 		assert.equal(multi:total(), 7)
+	end,
+
+	["what it saves is the same whatever the process hashed before"] = function()
+		build()
+		local held = {
+			Vars.content:block("carbide-wall-large"),
+			Vars.content:unit("locus"),
+			Vars.content:block("tungsten-wall-large"),
+			Vars.content:unit("stell"),
+		}
+		local blockType, unitType = ContentType.block.ordinal, ContentType.unit.ordinal
+		local walls = { held[1].id, held[3].id }
+		local units = { held[2].id, held[4].id }
+		table.sort(walls)
+		table.sort(units)
+		assert.truthy(blockType < unitType)
+		local expected = be2(-4)
+		for _, id in walls do
+			expected ..= string.char(blockType) .. be2(id) .. be4(1)
+		end
+		for _, id in units do
+			expected ..= string.char(unitType) .. be2(id) .. be4(1)
+		end
+
+		-- Each server has its own history, by which a content got its identity hash, and a map its order.
+		local identities, last = Obj.identityState()
+		local saved = {}
+		for turn = 1, 4 do
+			Obj.resetIdentities()
+			for i = 0, 3 do
+				Obj.identityHashCode(held[(turn + i) % 4 + 1])
+			end
+			local seq = PayloadSeq.new()
+			for _, content in held do
+				seq:add(content)
+			end
+			saved[turn] = buffer.tostring(written(seq))
+		end
+		Obj.restoreIdentities(identities, last)
+		assert.equal(saved, { expected, expected, expected, expected })
 	end,
 }
