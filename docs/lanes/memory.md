@@ -1,0 +1,59 @@
+# Lane: memory
+
+See [LANES.md](../LANES.md). How much memory a client and a server need, who holds it and for how long. Phones with 3 or 4 GB have to
+run this, and Roblox closes a game there somewhere above 1 GB, with its own engine, images and sounds in that. In Studio a client in
+the largest sector had 67,000 Instances on 2026-12-23.
+
+## Measuring
+
+```sh
+. tools/env.sh
+lune run tools/memory                    # the modules, the content, an empty world by its size. 10 s
+lune run tools/memory serpulo-27 [2]     # a server in a sector: how much, and where all of it is, by lines of 2 MB or more. 15 s
+sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A minute; needs what tools/play needs
+```
+
+- `heap.luau` has the collector go over everything, for which Lune has no call. It makes small pieces of garbage until a weak table
+  has lost what was in it. The collector does one step for each piece, whatever its size, so with large ones the garbage outruns it.
+- `tally.luau` counts a value by the sizes of Luau's own structures: a table is 48 bytes, 16 for each place of its array and 32 for each
+  of its fields' nodes, whose number is a power of two. **So the ninth field of a table costs 256 bytes, and the seventeenth 512.**
+  `Tally.tree` counts each thing where the shortest way to it leads. What functions hold isn't seen: some 200 MB of a client.
+- A local of a script keeps what was in it, also in a register that is out of use. Make a world in a function, and measure outside of it.
+- The Instances are counted among the light stand-ins (`CENSUS=1`), which take some 1 KB each of the client's figure.
+- **What may not grow has a limit in `tests/Memory.spec.luau`.** It counts with the tally, so it says the same in every process.
+
+## The figures
+
+MB in use, by slice:
+
+| | before | 1 |
+|---|---|---|
+| a server's modules and content | 79 | 79 |
+| an empty world, bytes a tile | 610 | 217 |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 |
+| a client there, at its core | 778 | 669 |
+
+## Slices
+
+1. `lane/memory-01-tiles`: the tools, and tiles. A tile had ten fields and so room for sixteen, 560 bytes, and there are 360,000 in the
+   largest sector. Now `data`, `floorData`, `overlayData`, `extraData`, `changing` and an overlay of air are the class's own until a tile
+   has others: 176 bytes, or 304 with a building, an ore or a dark wall's shade. Lists of puddles and fires have no room for every tile.
+   An update of sector 27 takes 1.006 and 0.993 of the time (`tools/bases/pair`, either side first), the bench's `tower` 0.95 and `hex`
+   1.01, which is their noise. Making an empty map takes 0.85.
+
+## Next, the largest first
+
+Of a client in sector 27, 669 MB at its core and 749 after a flight over the base:
+
+1. **Instances.** After that flight there are 31,000, of which 25,800 are hidden: parts of chunks and pools that were seen once and
+   wait for 600 frames, which a slow client takes a minute for. A sprite from a page is three: a part, a SurfaceGui and an ImageLabel.
+2. **The floor's draw lists**, 61 MB: `FloorRenderer` draws every chunk of the map as it loads, and keeps all of them.
+3. **Buildings**, some 110 MB: `timerField`, `proximity` and an ItemModule's lists for each, 4 KB for a turret's `unitField`.
+4. **Trees**, some 50 MB: `blockTree`, `blockLightTree`, `blockCachedTree` and the indexer's.
+5. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
+6. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
+
+## Looked at and right
+
+- A closed world of `src/api` stays in memory until the next is made. That one drops it before it makes its own (`Logic.reset`), so there
+  are never two.
