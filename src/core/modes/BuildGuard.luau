@@ -157,8 +157,12 @@ local function mayPlace(self: BuildGuard, uuid: string, tile: any, block: any): 
 	return mine
 end
 
--- Drops what the players but the one of this unit still have in line and may not do any more.
-local function dropPlans(self: BuildGuard, beginner: any?)
+-- Drops what the players but the one of this unit still have in line and may not do any more, now that this site is there.
+-- Only a plan that lies on some of it can be one, and there may be thousands in line: those are asked about, and no other.
+local function dropPlans(self: BuildGuard, site: any, beginner: any?)
+	local size, o = site.block.size, site.block.sizeOffset
+	local left, bottom = site.tile.x + o, site.tile.y + o
+	local right, top = left + size, bottom + size
 	for _, player in ((require :: any)("../gen/Groups")).player do
 		local unit = player.unit
 		if unit == nil or unit == beginner or unit.plans == nil then
@@ -167,6 +171,15 @@ local function dropPlans(self: BuildGuard, beginner: any?)
 		local uuid, plans = player:uuid(), unit.plans
 		for i = plans.size - 1, 0, -1 do
 			local plan = plans:get(i)
+			local x, y, wide = plan.x, plan.y, 1
+			if not plan.breaking then
+				local block = plan.block
+				wide = block.size
+				x, y = x + block.sizeOffset, y + block.sizeOffset
+			end
+			if x >= right or y >= top or x + wide <= left or y + wide <= bottom then
+				continue
+			end
 			local tile = plan:tile()
 			if tile == nil then
 				continue
@@ -199,8 +212,8 @@ function BuildGuard.began(self: BuildGuard, e: any)
 		self.builders[pos] = player:uuid()
 	end
 
-	if not e.breaking then
-		dropPlans(self, e.unit)
+	if not e.breaking and e.tile.build ~= nil then
+		dropPlans(self, e.tile.build, e.unit)
 	end
 
 	if player ~= nil then
