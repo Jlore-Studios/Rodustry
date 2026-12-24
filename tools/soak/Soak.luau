@@ -740,7 +740,7 @@ function Soak.travel(self: Soak)
 			table.insert(presets, { planet = sector.planet.name, id = sector.id })
 		end
 	end
-	local planet = Vars.state:getPlanet()
+	local planet, rounds = Vars.state:getPlanet(), self.rounds
 	for i = 1, 25 do
 		-- The last is where a campaign begins, which is free if all is lost.
 		local to = if i < 25
@@ -750,7 +750,7 @@ function Soak.travel(self: Soak)
 		for _ = 1, 20 do
 			self:step(true)
 		end
-		if Vars.state:getSector() ~= from and self.server.Groups.build:size() < 4000 then
+		if self.rounds ~= rounds and self.server.Groups.build:size() < 4000 then
 			return
 		end
 	end
