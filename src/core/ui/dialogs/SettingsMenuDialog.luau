@@ -258,6 +258,7 @@ end
 local function pref(self: any, setting: any, name: string, def: any)
 	self.list:add(setting)
 	Core.settings:defaults({ name, def })
+	-- The dialog makes the page once all of them are in it.
 	if self.filling then
 		return
 	end
@@ -303,6 +304,9 @@ function SettingsTable.rebuild(self: any)
 
 	for _, setting in self.list do
 		setting:add(self)
+		if self.filling then
+			Threads.rest()
+		end
 	end
 
 	self:button(Core.bundle:get("settings.reset", "Reset to Defaults"), function()
@@ -699,9 +703,8 @@ function SettingsMenuDialog.construct(self: any)
 	end
 	self:addSettings()
 	for _, page in pages do
-		page.filling = nil
 		page:rebuild()
-		Threads.rest()
+		page.filling = nil
 	end
 end
 
