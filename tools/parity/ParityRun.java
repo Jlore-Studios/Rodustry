@@ -115,6 +115,8 @@ public class ParityRun{
     static long frame = 60L * 60 * 60 * 1000;
     /** How many ticks each frame of the scenario is: upstream's server takes up to maxDeltaServer at once. */
     static int step = 1;
+    /** The scenario's: its one step, or those of its updates, over and over. */
+    static int[] steps = {1};
     /** What the clock's next reading gives instead, once; see betweenFrames(). -1 for none. */
     static volatile long nextNanos = -1;
     /** The thread that nextNanos is for. Tasks on Vars.mainExecutor read the clock too, and may still be running. */
@@ -352,8 +354,11 @@ public class ParityRun{
         int sample = scenario.getInt("sample", 0);
         boolean travels = map == null && scenario.get("sector") != null;
         if(map == null && !travels || ticks <= 0 || sample <= 0) throw new IllegalArgumentException(name + ": needs map or sector, ticks and sample");
-        step = scenario.getInt("step", 1);
-        if(step < 1 || step > maxDeltaServer) throw new IllegalArgumentException(name + ": a step of " + step);
+        Jval length = scenario.get("step");
+        steps = length != null && length.isArray() ? new int[length.asArray().size] : new int[]{scenario.getInt("step", 1)};
+        if(length != null && length.isArray()) for(int i = 0; i < steps.length; i++) steps[i] = length.asArray().get(i).asInt();
+        for(int one : steps) if(one < 1 || one > maxDeltaServer) throw new IllegalArgumentException(name + ": a step of " + one);
+        step = steps[0];
         List<String> metrics = new ArrayList<>();
         for(Jval m : scenario.get("metrics").asArray()){
             if(!METRICS.containsKey(m.asString())) throw new IllegalArgumentException(name + ": unknown metric " + m.asString());
@@ -370,7 +375,7 @@ public class ParityRun{
         // Each scenario starts at game time 0, whatever ran before it in this JVM, and an hour of clock after it, so no
         // interval upstream measures in real time carries over. The hour starts on a whole minute, since where a player's
         // unit is between two snapshots goes by milliseconds, which three frames in a row round each their own way.
-        Time.setInternalTime(0);
+        Time.setInternalTime(scenario.getInt("clock", 0));
         Time.setDeltaProvider(() -> step);
         frame = (frame / (60 * 60) + 1 + 60) * 60 * 60;
         field(EntityGroup.class, "lastId").setInt(null, 0);
@@ -452,6 +457,7 @@ public class ParityRun{
             if(trace != null) trace.append("tick ").append(tick).append('\n');
             for(Jval action : actions.getOrDefault(tick, List.of())) act(action);
             for(int i = 0; i < players.size(); i++) if(tick % 4 == 0 && held.get(i) != null) snapshot(players.get(i), held.get(i));
+            step = steps[(tick - 1) % steps.length];
             step();
             if(tick % sample == 0){
                 out.append(",\n");

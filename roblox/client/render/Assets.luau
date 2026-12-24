@@ -18,7 +18,13 @@ export type Asset = {
 	-- sprite the game shows, so the corner itself can be under another sprite, or outside the page.
 	left: number?,
 	top: number?,
+	-- The page's own size in pixels, if it isn't PAGE a side.
+	pageWidth: number?,
+	pageHeight: number?,
 }
+
+-- How many pixels a page has to a side, as tools/upload makes them.
+Assets.PAGE = 1024
 
 export type Assets = typeof(setmetatable(
 	{} :: {
