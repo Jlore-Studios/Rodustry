@@ -7,6 +7,7 @@
 local Administration = require("../core/net/Administration") :: any
 local BlockFlag = require("../core/world/meta/BlockFlag") :: any
 local Core = require("../core/arc/Core")
+local EntityIO = require("../core/entities/EntityIO")
 local EntityProcess: any = require("../core/entities/EntityProcess")
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
@@ -199,7 +200,10 @@ function Provider.watch(self: Provider, server: any)
 		else
 			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
 		end
+		-- Only for those who have deltas are rounded numbers any shorter. The others get upstream's bytes.
+		EntityIO.short = self:allDeltas()
 		writeEntity(other, entity, dataStream)
+		EntityIO.short = false
 	end
 end
 
@@ -263,6 +267,16 @@ function Provider.state(self: Provider, packet: any): EntityDeltas.Source
 		self.lastState, self.stateSource = packet, EntityDeltas.state(self.syncs, PacketCodec.write(packet, true))
 	end
 	return self.stateSource :: any
+end
+
+-- Whether each client that is served has deltas.
+function Provider.allDeltas(self: Provider): boolean
+	for _, con in self.connections do
+		if con.sent ~= nil and con.deltas == nil then
+			return false
+		end
+	end
+	return true
 end
 
 -- An entity snapshot that has just been written, for one who has deltas: taken apart once for all who get it. Upstream's packets of
