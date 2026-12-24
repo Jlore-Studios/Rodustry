@@ -138,7 +138,7 @@ In turns, three runs each, every sheet made before:
 | the time of our script, by the middle one of the ratios | 1 | 0.96 0.92 0.93 | 7 less |
 | 95 in 100 within, ms | 26.8 27.7 28.3 | 25.6 25.2 25.9 | 7 less |
 
-In Studio, no legs at all had 25 in 100 more frames (below).
+In `fight.txt`, one run: 205 parts moved a frame, was 323, and 0.93 of the time. In Studio, no legs at all had 25 in 100 more frames (below); the sheets haven't been tried there yet.
 
 - **What a player could notice**: a mech's legs don't flash white when it is hit, only its body does. Its step has 32 places. Around the player there is one mark where many lay on each other.
 - **Of insects, where there are many**: their feet turn with them and glide a little where they turn, are pushed or stand still, instead of staying where they are. A lifted foot has no shadow of its own, and legs don't flash when they are hit. When the eighth comes into view, the others' legs jump to another place of
