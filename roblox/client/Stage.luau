@@ -254,7 +254,11 @@ local function draw(self: Stage, renderer: any)
 		self.list.board = Board.new()
 	end
 	self.list.pictures = self.list.pictures or Pictures.new()
-	self.list.pictures.strides = if self.view ~= nil then self.view.strides else nil
+	local strides = if self.view ~= nil then self.view.strides else nil
+	if strides ~= nil then
+		strides:begin()
+	end
+	self.list.pictures.strides = strides
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.lasers = self.list.lasers or Lasers.new()
 	-- What changes as it is drawn changes by what went by since it was.

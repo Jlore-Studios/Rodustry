@@ -4,7 +4,9 @@
 -- there, pixel by pixel, that a mech gets the right one, turned as it is, and that it draws itself where a sheet doesn't have its look.
 local Core: any = require("../../src/core/arc/Core")
 local Draw: any = require("../../src/core/arc/graphics/g2d/Draw")
+local LegsComp: any = require("../../src/core/entities/comp/LegsComp")
 local Pictures: any = require("../../src/view/Pictures")
+local Sheets: any = require("../../src/view/Sheets")
 local Strides: any = require("../../src/view/Strides")
 local Team: any = require("../../src/core/game/Team")
 local Threads: any = require("../../src/core/arc/util/Threads")
@@ -65,7 +67,7 @@ local function world(run: (rig: Rig) -> ())
 		Draw.sclField = 1 / 4
 		Vars.state.rules.lighting = false
 		Draw.reset()
-		rig.strides = Strides.new(function(region: any, ready: (any) -> ())
+		rig.strides = Strides.new(Sheets.new(function(region: any, ready: (any) -> ())
 			local name = region.texture.name
 			rig.read[name] = (rig.read[name] or 0) + 1
 			if not rig.readable then
@@ -90,7 +92,7 @@ local function world(run: (rig: Rig) -> ())
 			image.width, image.height, image.pixels = width, height, pixels
 			image.count += 1
 			ready({ Size = { X = width, Y = height } })
-		end)
+		end))
 		rig.list.pictures = Pictures.new()
 		rig.list.pictures.strides = rig.strides
 		run(rig)
@@ -103,21 +105,28 @@ local function world(run: (rig: Rig) -> ())
 	end
 end
 
--- Draws a unit as Renderer.drawEntity does.
-local function draw(rig: Rig, unit: any)
+-- Draws units in one picture, as Renderer.drawEntity does.
+local function drawAll(rig: Rig, units: { any })
 	local list, was = rig.list, Core.batch
+	rig.strides:begin()
 	Core.batch = list
 	list:begin()
 	list:setSort(true)
-	if list:own(unit) then
-		unit:draw()
-		list:own(nil)
+	for _, unit in units do
+		if list:own(unit) then
+			unit:draw()
+			list:own(nil)
+		end
 	end
 	Draw.reset()
 	Draw.flush()
 	list:setSort(false)
 	list:finish()
 	Core.batch = was
+end
+
+local function draw(rig: Rig, unit: any)
+	drawAll(rig, { unit })
 end
 
 -- Draws it until its type has a sheet. Whether it got one.
@@ -172,19 +181,23 @@ end
 local function pointOf(list: any, x: number, y: number): (number, number, number, number)
 	local r, g, b, a = 0, 0, 0, 0
 	for i = 0, list.count - 1 do
-		local atX, atY, width, height, rotation = list:rect(i)
-		local angle = math.rad(rotation)
-		local dx, dy = x - atX, y - atY
-		local across = (math.cos(angle) * dx + math.sin(angle) * dy) / width + 0.5
-		local down = 0.5 - (math.cos(angle) * dy - math.sin(angle) * dx) / height
+		-- Of a sprite and of a quad, which are both rectangles, turned.
+		local bottomX, bottomY = list:corner(i, 0)
+		local leftX, topY, color, u, v = list:corner(i, 1)
+		local rightX, rightY = list:corner(i, 2)
+		local _, _, _, u2, v2 = list:corner(i, 3)
+		local function along(toX: number, toY: number): number
+			local far = (toX - leftX) ^ 2 + (toY - topY) ^ 2
+			return ((x - leftX) * (toX - leftX) + (y - topY) * (toY - topY)) / far
+		end
+		local across, down = along(rightX, rightY), along(bottomX, bottomY)
 		if across < 0 or across >= 1 or down < 0 or down >= 1 then
 			continue
 		end
-		local u, v, u2, v2 = list:uv(i)
 		local wide, high = sizeOf({ texture = list:source(i), u = u, v = v, u2 = u2, v2 = v2 })
 		local sr, sg, sb, sa =
 			pixelAt(list:source(i).name, math.floor(across * wide), math.floor(down * high), wide, high)
-		local cr, cg, cb, ca = list.components(list:color(i))
+		local cr, cg, cb, ca = list.components(color)
 		local mr, mg, mb, ma = list.components(list:mixColor(i))
 		local mixed, alpha = math.min(1, ma / 254), sa / 255 * math.min(1, ca / 254)
 		sr = sr * cr / 255 * (1 - mixed) + mr * mixed
@@ -214,7 +227,7 @@ return keep({ Core, Vars, Draw }, {
 					continue
 				end
 				table.insert(with, kind.name)
-				local image, side = rig.image, rig.strides.sheets[kind].reach * 8
+				local image, side = rig.image, rig.strides.kinds[kind].sheet.reach * 8
 				local inRow = image.width // side
 				assert.truthy(
 					image.width <= 1024 and image.height <= 1024,
@@ -273,6 +286,105 @@ return keep({ Core, Vars, Draw }, {
 		end)
 	end,
 
+	["an insect's sheet has what upstream draws of one that walks straight on, all the way around"] = function()
+		world(function(rig)
+			local with, without = {}, {}
+			for _, kind in Vars.content:units() do
+				if not kind:create(Team.sharded).components.LegsComp or kind.internal then
+					continue
+				end
+				local units = {}
+				for i = 1, Strides.MANY do
+					units[i] = kind:spawn(Team.sharded, X + i, Y)
+				end
+				local before = rig.image.count
+				for _ = 1, 40 do
+					drawAll(rig, units)
+				end
+				for i = 2, #units do
+					units[i]:remove()
+				end
+				local unit = units[1]
+				if rig.image.count == before then
+					table.insert(without, kind.name)
+					unit:remove()
+					continue
+				end
+				table.insert(with, kind.name)
+				local image, its = rig.image, rig.strides.kinds[kind]
+				local side = image.width * (its.sheet.regions[1].u2 - its.sheet.regions[1].u)
+				local inRow, sharp = math.round(image.width / side), side / 2 / its.sheet.reach
+				side = math.round(side)
+				assert.truthy(image.width <= 1024 and image.height <= 1024, `{image.width} by {image.height}`)
+				-- One of the world's walks as straight and as fast, in parts of a cell.
+				local PARTS = 4
+				local far = its.period / Strides.STEPS / PARTS
+				unit.baseRotation, unit.rotation = 90, 90
+				unit.hitTime = 0
+				local delta, worst, off, points = Time.delta, "", 0, 0
+				unit.totalLength = 0
+				for n = 1, 6 * Strides.STEPS * PARTS do
+					unit.y += far
+					unit.deltaX, unit.deltaY = 0, far
+					unit.vel:set(0, kind.speed)
+					Time.delta = far / kind.speed
+					LegsComp.update(unit)
+					Time.delta = delta
+					unit.disarmed = true
+					local step = math.floor(unit.totalLength % its.period / its.period * Strides.STEPS)
+					if n <= 5 * Strides.STEPS * PARTS or n % PARTS ~= PARTS / 2 or step % 5 ~= 0 then
+						continue
+					end
+					for _, leg in unit.legs do
+						-- The shadow of a lifted foot isn't there.
+						leg.moving = false
+					end
+					local list, was = rig.list, Core.batch
+					Core.batch = list
+					list:begin()
+					kind:drawLegs(unit)
+					kind:drawUnitSoftShadow(unit.x, unit.y, 90, 1)
+					list:finish()
+					Core.batch = was
+					local left, top = step % inRow * side, step // inRow * side
+					for down = 2, side - 3, 3 do
+						for across = 2, side - 3, 3 do
+							local all, r, g, b = 0, 0, 0, 0
+							for part = 0, 3 do
+								local pr, pg, pb, pa = pointOf(
+									list,
+									unit.x + (across + 0.25 + part % 2 / 2 - side / 2) / sharp,
+									unit.y + (side / 2 - down - 0.25 - part // 2 / 2) / sharp
+								)
+								all, r, g, b = all + pa / 4, r + pr * pa / 4, g + pg * pa / 4, b + pb * pa / 4
+							end
+							local at = ((top + down) * image.width + left + across) * 4
+							local function apart(byte: number, want: number): number
+								return math.abs(buffer.readu8(image.pixels, at + byte) - want)
+							end
+							points += 1
+							if
+								apart(3, all) > 40
+								or all > 100
+									and math.max(apart(0, r / all), apart(1, g / all), apart(2, b / all)) > 40
+							then
+								off += 1
+								worst = `step {step} at {across}, {down}`
+							end
+						end
+					end
+				end
+				if off > points * 0.03 then
+					error(`{kind.name}: {off} of {points} points. {worst}`, 0)
+				end
+				unit:remove()
+			end
+			assert.equal(with, { "corvus", "atrax", "spiroct", "merui" })
+			-- The first two and collaris are too large, and of the others more is drawn than what is kept (Pictures).
+			assert.equal(without, { "arkyid", "toxopid", "cleroi", "anthicus", "tecta", "collaris" })
+		end)
+	end,
+
 	["a mech is one sprite under its body, for its step and turned as it is, and its shadow isn't there twice"] = function()
 		world(function(rig)
 			local kind = Vars.content:unit("dagger")
@@ -303,6 +415,77 @@ return keep({ Core, Vars, Draw }, {
 				assert.near(list:layer(cells[1]), kind:bodyLayer(unit) - 0.02, 1e-4)
 			end
 			assert.equal(rig.image.count, 1)
+		end)
+	end,
+
+	["many insects of a type have the sheet's legs, and few their own"] = function()
+		world(function(rig)
+			local kind = Vars.content:unit("atrax")
+			local units: { any } = {}
+			local function have(count: number)
+				while #units > count do
+					table.remove(units):remove()
+				end
+				while #units < count do
+					table.insert(units, (kind:spawn(Team.sharded, X + #units * 9, Y)))
+				end
+			end
+			-- How many cells there are, feet, and soft shadows, once it has settled.
+			local function shows(count: number): (number, number, number)
+				have(count)
+				-- A new one draws itself at first, and is counted from then on.
+				for _ = 1, 5 do
+					drawAll(rig, units)
+				end
+				local counts, cells = shown(rig)
+				return #cells,
+					counts[kind.footRegion.texture.name] or 0,
+					counts[kind.softShadowRegion.texture.name] or 0
+			end
+			local many, few = Strides.MANY, Strides.FEW
+			assert.truthy(few < many)
+			have(many)
+			for _ = 1, 40 do
+				drawAll(rig, units)
+			end
+			assert.equal(rig.image.count, 1)
+			assert.equal({ shows(many) }, { many, 0, 0 })
+			assert.equal({ shows(few) }, { few, 0, 0 }, "those that have it keep it for a while")
+			local cells, feet = shows(few - 1)
+			assert.equal(cells, 0)
+			assert.truthy(feet >= (few - 1) * kind.legCount)
+			assert.equal(shows(many - 1), 0, "and don't get it again at once")
+			assert.equal(shows(many), many)
+			-- It is for how far each has walked, and turned as it is.
+			for i, unit in units do
+				unit.totalLength = (i + 0.5) / Strides.STEPS * 15.75 + 15.75 * i
+				unit.baseRotation = i * 30
+				unit.drownTime = 0
+			end
+			drawAll(rig, units)
+			local list = rig.list
+			local _, at = shown(rig)
+			for i, unit in units do
+				local x, y, _, _, rotation = list:rect(at[i])
+				local u, v = list:uv(at[i])
+				assert.near(x, unit.x, 1e-3)
+				assert.near(y, unit.y, 1e-3)
+				assert.near((rotation + 90) % 360, unit.baseRotation, 1e-3)
+				local regions = rig.strides.kinds[kind].sheet.regions
+				assert.equal({ u, v }, { regions[i + 1].u, regions[i + 1].v })
+			end
+			-- One that drowns shows it with its legs.
+			units[1].drownTime = 0.3
+			drawAll(rig, units)
+			_, at = shown(rig)
+			assert.equal(#at, many - 1)
+			-- After a time without any in the picture they are few.
+			units[1].drownTime = 0
+			drawAll(rig, {})
+			drawAll(rig, {})
+			drawAll(rig, units)
+			_, at = shown(rig)
+			assert.equal(#at, 0)
 		end)
 	end,
 
@@ -424,7 +607,7 @@ return keep({ Core, Vars, Draw }, {
 				kind[field] = was
 				assert.equal(#cells, 0, field)
 				assert.truthy(
-					rig.strides.pixels <= rig.image.width * rig.image.height,
+					rig.strides.sheets.pixels <= rig.image.width * rig.image.height,
 					"what a sheet had isn't given back"
 				)
 				assert.truthy(again, field)
