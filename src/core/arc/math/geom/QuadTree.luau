@@ -55,6 +55,15 @@ type Fields = {
 	topRight: QuadTree?,
 	leaf: boolean,
 	totalObjects: number,
+	-- The children's edges, once they are made (makeChildren).
+	nearLeft: number,
+	nearRight: number,
+	farLeft: number,
+	farRight: number,
+	nearBottom: number,
+	nearTop: number,
+	farBottom: number,
+	farTop: number,
 	-- For a tree of buildings, whose hitbox is their block's size times this around them: what a tile measures.
 	tileSize: number?,
 	-- scratch partitioning lists reused across fill() calls to avoid allocating every rebuild
@@ -77,6 +86,14 @@ function QuadTree.new(bounds: Rect.Rect): QuadTree
 			topRight = nil,
 			leaf = true,
 			totalObjects = 0,
+			nearLeft = 0,
+			nearRight = 0,
+			farLeft = 0,
+			farRight = 0,
+			nearBottom = 0,
+			nearTop = 0,
+			farBottom = 0,
+			farTop = 0,
 			tileSize = nil,
 			fillBL = nil,
 			fillBR = nil,
@@ -96,6 +113,13 @@ local function makeChildren(self: QuadTree)
 	self.botRight = self:newChild(Rect.new(f32(bounds.x + subW), bounds.y, subW, subH))
 	self.topLeft = self:newChild(Rect.new(bounds.x, f32(bounds.y + subH), subW, subH))
 	self.topRight = self:newChild(Rect.new(f32(bounds.x + subW), f32(bounds.y + subH), subW, subH))
+
+	-- What Rect.overlaps asks of the four, which share their edges and keep them.
+	local near, far = (self.botLeft :: QuadTree).bounds, (self.topRight :: QuadTree).bounds
+	self.nearLeft, self.nearRight = near.x, f32(near.x + near.width)
+	self.farLeft, self.farRight = far.x, f32(far.x + far.width)
+	self.nearBottom, self.nearTop = near.y, f32(near.y + near.height)
+	self.farBottom, self.farTop = far.y, f32(far.y + far.height)
 end
 
 function QuadTree.split(self: QuadTree)
@@ -382,26 +406,35 @@ local function walk(
 	tileSize: number?
 )
 	if not self.leaf then
-		local topLeft, topRight, botLeft, botRight = children(self)
-		-- Rect.overlaps for each child. The four share their edges (makeChildren), so each edge is compared once.
-		local near, far = botLeft.bounds, topRight.bounds
-		local width, height = near.width, near.height
-		local inLeft = near.x < right and f32(near.x + width) > x
-		local inRight = far.x < right and f32(far.x + width) > x
-		if far.y < top and f32(far.y + height) > y then
-			if inLeft and topLeft.totalObjects > 0 then
-				walk(topLeft, x, y, right, top, out, isCons, tileSize)
+		-- Rect.overlaps for each child, in the order that every query visits them.
+		local inLeft = self.nearLeft < right and self.nearRight > x
+		local inRight = self.farLeft < right and self.farRight > x
+		if self.farBottom < top and self.farTop > y then
+			if inLeft then
+				local child = self.topLeft :: QuadTree
+				if child.totalObjects > 0 then
+					walk(child, x, y, right, top, out, isCons, tileSize)
+				end
 			end
-			if inRight and topRight.totalObjects > 0 then
-				walk(topRight, x, y, right, top, out, isCons, tileSize)
+			if inRight then
+				local child = self.topRight :: QuadTree
+				if child.totalObjects > 0 then
+					walk(child, x, y, right, top, out, isCons, tileSize)
+				end
 			end
 		end
-		if near.y < top and f32(near.y + height) > y then
-			if inLeft and botLeft.totalObjects > 0 then
-				walk(botLeft, x, y, right, top, out, isCons, tileSize)
+		if self.nearBottom < top and self.nearTop > y then
+			if inLeft then
+				local child = self.botLeft :: QuadTree
+				if child.totalObjects > 0 then
+					walk(child, x, y, right, top, out, isCons, tileSize)
+				end
 			end
-			if inRight and botRight.totalObjects > 0 then
-				walk(botRight, x, y, right, top, out, isCons, tileSize)
+			if inRight then
+				local child = self.botRight :: QuadTree
+				if child.totalObjects > 0 then
+					walk(child, x, y, right, top, out, isCons, tileSize)
+				end
 			end
 		end
 	end
@@ -470,22 +503,21 @@ local function walk(
 	end
 end
 
-local function query(self: QuadTree, x: number, y: number, right: number, top: number, out: any)
-	local isCons = type(out) == "function"
-	walk(self, x, y, right, top, out, isCons, if isCons then nil else self.tileSize)
-end
-
 -- intersect(x, y, width, height, out) and intersect(rect, out): with out a Cons (a function), processes objects that
 -- may intersect the given rectangle; this will never result in false positives. With out a Seq, fills it with any
 -- objects that may intersect the given rectangle.
 function QuadTree.intersect(self: QuadTree, a: any, b: any, c: number?, d: number?, e: any)
-	if type(a) ~= "number" then
-		local rect = a :: Rect.Rect
-		local x, y = rect.x, rect.y
-		query(self, x, y, f32(x + rect.width), f32(y + rect.height), b)
+	if self.totalObjects == 0 then
 		return
 	end
-	query(self, a, b, f32(a + (c :: number)), f32(b + (d :: number)), e)
+	local x, y, width, height, out = a, b, c, d, e
+	if type(a) ~= "number" then
+		out = b
+		x, y, width, height = a.x, a.y, a.width, a.height
+	end
+	local isCons = type(out) == "function"
+	local tileSize = if isCons then nil else self.tileSize
+	walk(self, x, y, f32(x + (width :: number)), f32(y + (height :: number)), out, isCons, tileSize)
 end
 
 -- Processes objects that may intersect the given rectangle. Returning true will break out of the function.
