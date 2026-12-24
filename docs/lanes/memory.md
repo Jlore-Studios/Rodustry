@@ -115,6 +115,11 @@ MB in use, by slice:
    which takes 0.1 ms for a chunk, when it is baked. A list with more than plain sprites is sealed as before. 24 MB less for a client: 28.1 are 4.3 now.
    Drawing the floor as a map loads takes as long as before, 4.25 s here: packing takes longer than sealing, but one list serves to draw all chunks into.
 
+12. `lane/memory-12-turrets`: a turret's unit, 2.7 KB in nine tables, for each of 3,314 turrets. Java makes it with the turret, but only a player who takes
+   it over, logic that asks for it and the turret's own aim touch it. Now a turret takes the unit's id and its three random numbers when it is built, so
+   that all that comes after is as in Java, and `ownUnit` makes the rest with the first target or the first who asks. 8.3 MB less, for a server
+   and for a client. Making one takes 12 µs. A `BuildTurret` still makes its own at once, since that builds with it all the time.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:

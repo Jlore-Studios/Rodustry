@@ -67,7 +67,7 @@ local function told(unit: any): { any }
 end
 
 -- What the unit of a duo says when it is asked for at a tick: made then, or at the start. A dagger comes near and is shot at from tick
--- 12 on, the duo is hurt and changes hands.
+-- 12 on, and the duo is hurt and moved.
 local function at(asked: number, early: boolean): ({ any }, { number }, string)
 	local says, from, hash
 	with(function(duo, world)
@@ -83,9 +83,10 @@ local function at(asked: number, early: boolean): ({ any }, { number }, string)
 				duo.x += 3
 			end
 			world:step()
-			if tick == 9 then
-				duo.team = Team.sharded
-			end
+		end
+		if asked == 10 then
+			-- as on a client, which a server tells where it points, between two updates
+			duo.rotationField = 33
 		end
 		says, from, hash = told(duo:unit()), source(), world:hash()
 	end)
@@ -109,7 +110,7 @@ return keep({ Vars }, {
 	end,
 
 	["a turret's unit that comes late is the one that was there all along"] = function()
-		for _, tick in { 1, 7, 10, MADE, MADE + 9, MADE + 30, MADE + 60 } do
+		for _, tick in { 0, 1, 7, 10, MADE, MADE + 9, MADE + 30, MADE + 60 } do
 			local late, source1, hash1 = at(tick, false)
 			local early, source2, hash2 = at(tick, true)
 			assert.equal(late, early, `at tick {tick}`)

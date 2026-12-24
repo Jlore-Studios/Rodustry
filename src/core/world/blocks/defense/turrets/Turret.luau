@@ -385,6 +385,8 @@ function TurretBuild.construct(self: any, block: any)
 	self.targetPos = Vec2.new()
 	self.unitField = nil
 	self.unitId = reserveUnit()
+	-- where the last update would have turned it
+	self.unitRotation = 0
 	self.wasShooting = false
 	self.isShootingField = false
 	self.queuedBullets = 0
@@ -547,7 +549,7 @@ function TurretBuild.ownUnit(self: any): any
 		EntityGroup.lastId = lastId
 		unit.id = self.unitId
 		unit:setTile(self)
-		unit.rotation = self.rotationField
+		unit.rotation = self.unitRotation
 		unit:setTeam(self.team)
 		self.unitField = unit
 	end
@@ -678,6 +680,8 @@ function TurretBuild.updateTile(self: any)
 		if unit.team ~= self.team then
 			unit:setTeam(self.team)
 		end
+	else
+		self.unitRotation = self.rotationField
 	end
 	self.recoilOffset:trns(self.rotationField, f32(-Mathf.pow(self.curRecoil, block.recoilPow) * block.recoil))
 
