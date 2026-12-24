@@ -655,7 +655,7 @@ leave = function(build: any)
 		idle.untils[place] = 0
 	else
 		-- as Idle.rest has it
-		idle.owns[place], idle.paces[place] = idle.untils[place], 0
+		idle.owns[place], idle.paces[place], idle.sure[place] = idle.untils[place], 0, false
 		build.belt = state - EMPTY + BeltRest.EMPTY
 		build.trusts = flow.trusts[slot] > 0 and flow.trusts[slot]
 		idle.forever[place] = idle.untils[place] > idle.clock + FOREVER / 2

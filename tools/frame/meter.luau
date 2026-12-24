@@ -15,6 +15,8 @@ local kinds = require("../bases/kinds")
 local Profiler = require("../../bench/Profiler")
 local still = require("../garbage/still")
 
+local clock = require("./clock")
+
 local meter = {}
 
 -- What a frame is made of, by the names that the profiler gives functions, in the order they are printed.
@@ -135,12 +137,12 @@ function meter.watch(image: any, size: any)
 	if told == nil then
 		return
 	end
-	for _, name in { "WritePixelsBuffer", "DrawRectangle", "DrawImageTransformed", "DrawTriangle" } do
+	for _, name in { "WritePixelsBuffer", "ReadPixelsBuffer", "DrawRectangle", "DrawImageTransformed", "DrawTriangle" } do
 		local write = image[name]
 		local key = `EditableImage:{name}, {size.X} by {size.Y}`
 		image[name] = function(...): any
 			told[key] = (told[key] or 0) + 1
-			return write(...)
+			return clock.outside(write, ...)
 		end
 	end
 end

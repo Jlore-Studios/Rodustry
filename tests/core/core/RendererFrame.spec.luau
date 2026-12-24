@@ -26,6 +26,7 @@ local Shaders: any = require("../../../src/core/graphics/Shaders")
 local Sprites = require("../../../src/view/Sprites")
 local Texture: any = require("../../../src/core/arc/graphics/Texture")
 local TextureRegion: any = require("../../../src/core/arc/graphics/g2d/TextureRegion")
+local Threads = require("../../../src/core/arc/util/Threads")
 local Tiles: any = require("../../../src/core/world/Tiles")
 local Vars: any = require("../../../src/core/Vars")
 local drawn = require("../../drawn")
@@ -550,7 +551,23 @@ return keep({ Core, Vars, Events, Log, Shaders }, {
 				if renderer.pixelate then
 					renderer.pixelator:drawPixelate()
 				else
-					renderer:draw()
+					-- A host may let its screen's next frame go by wherever nothing is half done (Threads.slice): it is the same frame.
+					local drawing, waits = coroutine.create(function()
+						renderer:draw()
+					end), 0
+					Threads.setSlice(function()
+						waits += 1
+						coroutine.yield()
+					end)
+					repeat
+						local went, fault = coroutine.resume(drawing)
+						if not went then
+							Threads.setSlice(nil)
+							error(debug.traceback(drawing, tostring(fault)), 0)
+						end
+					until coroutine.status(drawing) == "dead"
+					Threads.setSlice(nil)
+					assert.truthy(waits >= 4, `it could wait {waits} times`)
 				end
 				-- Nothing of the frame is left over: this is drawn at once.
 				mark(31)

@@ -347,16 +347,16 @@ function DuctBuild.updateTile(self: any)
 end
 
 -- One rests that is empty, or whose item nobody takes (Idle.luau).
-function DuctBuild.idleFor(self: any): number
+function DuctBuild.idleFor(self: any): (number, number?, boolean?)
 	if
 		DuctRest.may(self, DuctBuild.updateTile)
 		and (
-			self.current == nil
+			(self.current == nil and self.progressField == 0 and self.items.totalField == 0)
 			or (self.current ~= nil and self.next == nil)
 			or (DuctRest.tried(self) and DuctRest.refused(self, self.next))
 		)
 	then
-		return Idle.steady(self)
+		return Idle.steady(self), nil, true
 	end
 	return 0
 end
