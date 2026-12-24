@@ -9,6 +9,7 @@ local Events = require("../../src/core/arc/Events") :: any
 local EventType = require("../../src/core/game/EventType") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
+local NameStyles = require("../../src/net/NameStyles")
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
 local Team = require("../../src/core/game/Team") :: any
@@ -357,8 +358,64 @@ return {
 				`The vote failed: the building at {other.x}, {other.y} stays its builder's.`,
 			})
 			local Modes = it.place.server.load("roblox/server/Modes")
+			local styled = Modes.chat(
+				{ type = "breakVote", player = "5", x = 1, y = 2, needed = 3 },
+				{ { id = "5", name = "Ana" } },
+				function(id: string, name: string): string
+					return `<{id} {name}>`
+				end
+			)
+			assert.truthy(string.find(styled, "[accent]<5 Ana>[] wants", 1, true), styled)
 			local text = Modes.chat({ type = "breakVote", player = "gone", x = 1, y = 2, needed = 3 }, {})
 			assert.equal(string.sub(text, 1, 28), "[accent]someone who left[] w")
+		end)
+	end,
+
+	["Tower Defense: on a phone the command is about the building tapped last"] = function()
+		setup(function(it)
+			play(it, { mode = "towerDefense" })
+			local ana, bo = it.enter("ana"), it.machine("bo")
+			bo.link:enter({ mobile = true })
+			confirm(bo)
+			it.tick(60)
+			local core = Team.sharded:core().tile
+			local tile = Vars.world:tile(core.x + 6, core.y)
+			tile:setNet(Vars.content:block("router"), Team.sharded, 0)
+			Events.fire(EventType.BlockBuildBeginEvent.new(tile, Team.sharded, playerOf(ana).unit, false))
+			local function ask(machine: place.Machine): { string }
+				told(machine)
+				machine.link:send({ type = "sendChatMessage", message = "/break" })
+				it.tick(1)
+				return told(machine, "sendMessage")
+			end
+			local function tap(machine: place.Machine, x: number, y: number)
+				machine.link:send({ type = "tileTap", tile = { x = x, y = y } })
+				it.tick(1)
+				-- Then their finger, which is what the pointer is, goes to the chat's button.
+				local player = playerOf(machine)
+				player.mouseX, player.mouseY = tile.x * 8 - 56, tile.y * 8 - 16
+			end
+
+			assert.equal(ask(bo), { "[scarlet]Tap the building first." })
+			tap(bo, tile.x + 3, tile.y + 3)
+			assert.equal(ask(bo), { "[scarlet]No building is there." })
+			tap(bo, tile.x, tile.y)
+			-- What others tap is theirs, and a mouse still points.
+			tap(ana, tile.x + 3, tile.y + 3)
+			assert.equal(ask(ana), { "[scarlet]No building is there." })
+			playerOf(ana).mouseX, playerOf(ana).mouseY = tile.x * 8, tile.y * 8
+			assert.equal(ask(ana), { "[scarlet]You may take it down without a vote." })
+			assert.equal(ask(bo), {
+				`[accent]bo[] wants to take down the building at {tile.x}, {tile.y}, which another player built. `
+					.. "It takes 2 votes: [accent]/break y[] or [accent]/break n[].",
+			})
+
+			-- The next world knows nothing of it.
+			play(it, { mode = "towerDefense" })
+			bo.link:enter({ mobile = true })
+			confirm(bo)
+			it.tick(60)
+			assert.equal(ask(bo), { "[scarlet]Tap the building first." })
 		end)
 	end,
 
@@ -390,11 +447,15 @@ return {
 			bo.link:send({ type = "sendChatMessage", message = "/break" })
 			it.tick(1)
 			assert.equal(told(bo, "sendMessage"), { "[scarlet]You have called enough votes for now." })
-			-- Another player's are their own, and there are more after a while.
+			-- Another player's are their own, and there are more after a while. Who calls it has their name's style.
 			it.place.now += 61
+			it.game.options.nameStyles = NameStyles.check({ gold = { colors = { "ffd700" } } })
+			it.game:setAppearance({ player = bo.player }, { nameStyle = "gold" })
 			bo.link:send({ type = "sendChatMessage", message = "/break" })
 			it.tick(1)
-			assert.equal(#told(ana, "sendMessage"), 1)
+			local calls = told(ana, "sendMessage")
+			assert.equal(#calls, 1)
+			assert.equal(string.sub(calls[1], 1, 36), "[accent][#ffd700]bo[][] wants to tak")
 		end)
 	end,
 

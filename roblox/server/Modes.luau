@@ -14,7 +14,8 @@ local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Modes = {}
 
--- The command: "/break" calls a vote on the building under the player's cursor, "/break y" and "/break n" are votes.
+-- The command: "/break" calls a vote on the building under the player's cursor, or on a phone on the one they tapped last.
+-- "/break y" and "/break n" are votes.
 Modes.COMMAND = "break"
 -- How many places the end of a Hex PvP round lists, and for how many seconds a player sees what befell them.
 Modes.PLACES, Modes.TOAST_SECONDS = 10, 5
@@ -32,7 +33,7 @@ local GOALS: { [string]: string } = {
 		.. "If your last core falls, or you leave, you are out until the next round.",
 	towerDefense = "[accent]Tower Defense.[] The enemies follow the path to the core. Build turrets beside it, since "
 		.. "nothing can stand on it, and hold off as many waves as you can.\n"
-		.. "Only who built something takes it down: point at it and write [accent]/break[] to ask the others.",
+		.. "Only who built something takes it down: point at it, or tap it, and write [accent]/break[] to ask the others.",
 	survival = "[accent]Survival.[] Mine, build and defend the core. Each wave of enemies is stronger than the last.",
 	attack = "[accent]Attack.[] You are all one team. Destroy the enemy's cores, and keep your own.",
 	pvp = "[accent]PvP.[] Destroy the other teams' cores, and keep your own.",
@@ -86,10 +87,13 @@ function Modes.goal(world: any): string?
 	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
 end
 
--- What an event tells everyone in the chat, or nil.
-function Modes.chat(event: any, players: { any }): string?
+-- What an event tells everyone in the chat, or nil. shown gives a player's name as the chat has it, by their id.
+function Modes.chat(event: any, players: { any }, shown: ((id: string, name: string) -> string)?): string?
 	if event.type == "breakVote" then
 		local who = nameOf(players, event.player)
+		if shown ~= nil then
+			who = shown(event.player, who)
+		end
 		return `[accent]{who}[] wants to take down the building at {event.x}, {event.y}, which another player built. `
 			.. `It takes {event.needed} votes: [accent]/{Modes.COMMAND} y[] or [accent]/{Modes.COMMAND} n[].`
 	elseif event.type == "breakVoteOver" then
@@ -200,8 +204,9 @@ function Modes.view(world: any, id: string): (number?, number?)
 	return x * Vars.tilesize, y * Vars.tilesize
 end
 
--- Puts the command on a new world's server, if its mode has votes. call calls one, as world:apply does.
-function Modes.serve(world: any, call: (id: string, intent: any) -> (boolean, string?))
+-- Puts the command on a new world's server, if its mode has votes. call calls one, as world:apply does. taps has the tile
+-- that each player tapped last, by their id.
+function Modes.serve(world: any, call: (id: string, intent: any) -> (boolean, string?), taps: { [string]: any })
 	local round = world:status().round
 	if round == nil or round.mode ~= "towerDefense" then
 		return
@@ -209,15 +214,23 @@ function Modes.serve(world: any, call: (id: string, intent: any) -> (boolean, st
 	Vars.netServer.clientCommands:register(
 		Modes.COMMAND,
 		"[y/n]",
-		"Vote to let anyone take down the building under your cursor.",
+		"Vote to let anyone take down the building you point at or tapped.",
 		function(args: { string }, player: any)
 			local answer = if args[1] == nil then nil else string.lower(args[1])
 			local ok, why
 			if answer == nil then
 				local tilesize = Vars.tilesize
 				-- Tile's middles are whole numbers of tiles (World.toTile).
-				local x, y = math.round(player.mouseX / tilesize), math.round(player.mouseY / tilesize)
-				ok, why = call(player:uuid(), { type = "breakVote", tile = { x = x, y = y } })
+				local tile = { x = math.round(player.mouseX / tilesize), y = math.round(player.mouseY / tilesize) }
+				if player.con.mobile then
+					-- Their pointer is where their finger was last: on the chat's button.
+					tile = taps[player:uuid()]
+					if tile == nil then
+						player:sendMessage("[scarlet]Tap the building first.")
+						return
+					end
+				end
+				ok, why = call(player:uuid(), { type = "breakVote", tile = tile })
 			elseif answer == "y" or answer == "n" then
 				ok, why = world:apply(player:uuid(), { type = "castBreakVote", yes = answer == "y" })
 			else

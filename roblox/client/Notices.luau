@@ -24,11 +24,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
+local Align = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Align")) :: any
 local BaseDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("BaseDialog")) :: any
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
+local Dialog = require(core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("Dialog")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local License = require("./License")
+local Pal = require(core:WaitForChild("graphics"):WaitForChild("Pal")) :: any
 local Scl = require(
 	core:WaitForChild("arc"):WaitForChild("scene"):WaitForChild("ui"):WaitForChild("layout"):WaitForChild("Scl")
 ) :: any
@@ -133,6 +136,27 @@ function Notices.refused(refusal: string | { why: string, build: { x: number, y:
 	Vars.ui:showInfoToast(text, Notices.SECONDS)
 end
 
+-- What the place says to this player (Server's `say`). It looks as what upstream's server says does (Call.infoMessage), but one
+-- that is longer than the screen is high can be scrolled, for its button has to be on the screen.
+function Notices.said(text: string)
+	local dialog: any = Dialog.new("")
+	local cont = dialog.cont
+	cont:image():width(400):pad(2):height(4):color(Pal.accent)
+	cont:row()
+	cont:paneCons(function(inner: any)
+		-- A text whose first letter is an "@" is no name of one of the game's.
+		inner:add((string.gsub(text, "^@", " @"))):width(400):wrap():get():setAlignment(Align.center, Align.center)
+	end)
+	dialog.buttons
+		:button("@ok", function()
+			dialog:hide()
+		end)
+		:size(110, 50)
+		:pad(4)
+	dialog:closeOnBack()
+	dialog:show()
+end
+
 -- On the loading screen, once the player has left the world of a place that sends them on (Place).
 Notices.LEAVING = "Leaving..."
 
@@ -165,6 +189,24 @@ function Notices.notKept(name: (string | { name: string, most: number })?)
 				`There is no room to keep {name} for your next visit. Delete something you don't need.`
 			)
 		end
+	end)
+end
+
+-- What the place that has the player's schematics itself wouldn't change is as it was. why: its words. most: there is no room for more.
+function Notices.back(why: string?, most: number?, count: number)
+	if most ~= nil then
+		Notices.full(count, most)
+	elseif why ~= nil then
+		-- They are the place's, so a "[" is a letter, and "@ok" is no name of a text.
+		Vars.ui:showInfo((string.gsub(string.gsub(why, "%[", "[["), "^@", " @")))
+	end
+end
+
+function Notices.noSchematics()
+	whenLoaded(function()
+		Vars.ui:showErrorMessage(
+			"Your schematics couldn't be loaded, so none can be saved or changed now. They may be back on your next visit."
+		)
 	end)
 end
 
@@ -214,6 +256,8 @@ local ABOUT = "Rodustry is an unofficial port of Mindustry to Roblox, by Jlore S
 	.. "Rodustry has Mindustry's code, translated to Luau and changed, and its art, maps and texts, and parts of Arc (Anuken/Arc), "
 	.. "which are under the Apache License 2.0. It is free software under the GNU General Public License, version 3, and comes "
 	.. "with no warranty. You may copy, change and share it under that license.\n\nIts complete source code: "
+-- Whose the sounds and the music are (SoundPack.credits), or nil if the place has none.
+Notices.heard = nil :: string?
 Notices.SOURCE = "on GitHub, Jlore-Studios/Rodustry"
 
 -- Roblox's Community Standards ("Directing Users Off-Platform") allow no game to show another site's address, and the license has
@@ -257,7 +301,7 @@ function Notices.about(dialog: any, source: string?)
 		setup(self)
 		self.cont:clear()
 		self.cont
-			:add(`{ABOUT}{source or Notices.SOURCE}.`)
+			:add(`{ABOUT}{source or Notices.SOURCE}.` .. (if Notices.heard ~= nil then `\n\n{Notices.heard}` else ""))
 			:width(math.min(600, Core.graphics:getWidth() / Scl.scl() - 40))
 			:wrap()
 		self.buttons:button("License", Notices.license):size(200, 64)

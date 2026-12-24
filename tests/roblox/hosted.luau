@@ -26,7 +26,7 @@ export type Hosted = {
 	look: number,
 	start: (options: any) -> any,
 	-- A machine whose client has entered, and is in the world.
-	enter: (name: string) -> place.Machine,
+	enter: (name: string, id: number?) -> place.Machine,
 	-- So many Heartbeats of a sixtieth of a second.
 	beat: (count: number) -> (),
 	-- One who leaves the place.
@@ -69,6 +69,15 @@ function hosted.setup(body: (it: Hosted) -> ())
 			}
 		end,
 	}
+	-- Another id each time, in the form of Roblox's.
+	local ids = 0
+	world.services.HttpService = {
+		GenerateGUID = function(_self: any, braces: boolean): string
+			ids += 1
+			local id = string.format("04AEBFEA-87FC-480F-A98B-%012X", ids)
+			return if braces == false then id else `\{{id}\}`
+		end,
+	}
 	-- How long each look at the clock takes, for work that rests by it.
 	it.look = 0
 	local function clock(): number
@@ -94,8 +103,8 @@ function hosted.setup(body: (it: Hosted) -> ())
 		it.server = it.Server.start(options)
 		return it.server
 	end
-	function it.enter(name: string): place.Machine
-		local machine = it.place.machine(name)
+	function it.enter(name: string, id: number?): place.Machine
+		local machine = it.place.machine(name, nil, id)
 		machine.link:enter({})
 		machine.link:send({ type = "connectConfirm" })
 		return machine

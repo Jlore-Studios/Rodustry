@@ -11,6 +11,7 @@ local Control = require("../../src/core/core/Control") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
 local Effect = require("../../src/core/entities/Effect") :: any
+local GestureDetector = require("../../src/core/arc/input/GestureDetector") :: any
 local DrawList = require("../../src/view/DrawList") :: any
 local Links = require("../../src/core/ui/Links") :: any
 local Log = require("../../src/core/arc/util/Log") :: any
@@ -61,6 +62,11 @@ function clients.scenery(player: players.Player, moved: (count: number) -> ()): 
 	local take = rig.new
 	rig.new = function(camera: any, _parent: any): any
 		return take(camera, folder)
+	end
+	local speakers = world.load("roblox/client/audio/Speakers")
+	local speak = speakers.new
+	speakers.new = function(): any
+		return speak(folder)
 	end
 	return folder
 end
@@ -126,8 +132,8 @@ export type Shown = {
 	player: players.Player,
 	hidden: { [string]: boolean },
 	logged: { string },
-	-- Runs frames. One that fails is an error, but where the test has set fails.
-	frame: (count: number) -> (),
+	-- Runs frames, a 60th of a second long if nothing is said. One that fails is an error, but where the test has set fails.
+	frame: (count: number, seconds: number?) -> (),
 	fails: boolean?,
 	-- Runs frames until the game is loaded.
 	load: () -> (),
@@ -144,6 +150,8 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		local player = players.setup()
 		player.files = FILES
 		player.world.replicated.RodustryImages = { value = "icon-font/play 13 89 50 @40 60\ndiscord-banner 14 89 50\n" }
+		-- As tools/sounds writes it.
+		player.world.replicated.RodustrySounds = { value = "sounds/ui/uiButton 1 0 0.5\n" }
 		if phone then
 			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 		end
@@ -151,12 +159,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			ready(player)
 		end
 		clients.scenery(player, function() end)
-		local heard = sounds.use(player.world, { [clients.CLICK] = 0.5 })
-		local SoundPack = player.world.load("roblox/client/audio/SoundPack")
-		local pack = SoundPack.new
-		SoundPack.new = function(): any
-			return pack({ ["sounds/ui/uiButton"] = { sound = clients.CLICK, seconds = 0.5 } })
-		end
+		local heard = sounds.use(player.world, player.lengths or { [clients.CLICK] = 0.5 })
 		local links = Links.links
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes
@@ -172,10 +175,10 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		local ok, thrown = xpcall(function()
 			local rendered
 			rendered, shown.hidden = clients.entry(player)
-			function shown.frame(count: number)
+			function shown.frame(count: number, seconds: number?)
 				for _ = 1, count do
 					local warned = #player.world.warnings
-					rendered.fire(1 / 60)
+					rendered.fire(seconds or 1 / 60)
 					for i = warned + 1, #player.world.warnings do
 						local text = player.world.warnings[i]
 						if not shown.fails and string.find(text, "a frame failed", 1, true) ~= nil then
@@ -253,6 +256,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setBeside(nil)
 		BlockRenderer.joins = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
+		Logic.updateGraphs = nil
 		DrawList.sees, Schematics.room = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
@@ -260,6 +264,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Draw.sclField = scale
 		-- how large a phone's interface is
 		Scl.setProduct(product)
+		GestureDetector.tapScale = 1
 		if not ok then
 			error(thrown, 0)
 		end

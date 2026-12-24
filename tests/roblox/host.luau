@@ -76,7 +76,8 @@ function host.new(): World
 	local world: any = {}
 	world.warnings = {}
 	world.workspace = {}
-	world.contents = {}
+	-- As long as there is the image: what a client holds is measured with this too.
+	world.contents = setmetatable({}, { __mode = "k" }) :: any
 	world.makers = {}
 	world.modules = {}
 	world.game = {
@@ -184,7 +185,7 @@ function host.new(): World
 				end,
 			},
 		}
-		for _, name in { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vector3" } do
+		for _, name in { "CFrame", "Color3", "Enum", "Instance", "NumberRange", "UDim2", "Vector2", "Vector3" } do
 			environment[name] = roblox[name]
 		end
 		environment.Instance = {
@@ -201,18 +202,30 @@ function host.new(): World
 	return world
 end
 
+-- Gives an Instance's stand-in its attributes.
+function host.attributed(instance: any): any
+	local attributes: { [string]: any } = {}
+	function instance.GetAttribute(_self: any, name: string): any
+		return attributes[name]
+	end
+	local changed: { [string]: any } = {}
+	function instance.SetAttribute(_self: any, name: string, value: any)
+		local before = attributes[name]
+		attributes[name] = value
+		if changed[name] ~= nil and before ~= value then
+			changed[name]:fire()
+		end
+	end
+	function instance.GetAttributeChangedSignal(_self: any, name: string): any
+		changed[name] = changed[name] or host.signal()
+		return changed[name]
+	end
+	return instance
+end
+
 -- What the server says of itself, a StringValue with an attribute.
 function host.about(): any
-	local attributes: { [string]: any } = {}
-	return {
-		Value = "",
-		GetAttribute = function(_self: any, name: string): any
-			return attributes[name]
-		end,
-		SetAttribute = function(_self: any, name: string, value: any)
-			attributes[name] = value
-		end,
-	}
+	return host.attributed({ Value = "" })
 end
 
 return host

@@ -7,12 +7,17 @@
 -- id), a building as "block@x,y", a tile as "x,y", a unit by its type's name, a point or a position as its two
 -- numbers, any collection or Java array as a list, null as digest.NULL, and any other object as {class = ...}, which
 -- only says there is one.
+local EntityGroup = require("../../src/core/entities/EntityGroup")
+local EntityProcess = require("../../src/core/entities/EntityProcess")
 local Idle = require("../../src/core/entities/Idle")
 local ItemStack = require("../../src/core/type/ItemStack")
+local JavaArray = require("../../src/core/java/JavaArray")
+local LAccess: any = require("../../src/core/logic/LAccess")
 local Long = require("../../src/core/java/Long")
 local Mathf = require("../../src/core/arc/math/Mathf")
 local Num = require("../../src/core/java/Num")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
+local Senseable = require("../../src/core/logic/Senseable")
 local Team = require("../../src/core/game/Team")
 local Tile = require("../../src/core/world/Tile")
 local Time = require("../../src/core/arc/util/Time")
@@ -73,7 +78,8 @@ function plain(v: any): any
 		return v
 	end
 	local class = getmetatable(v)
-	if class == nil then
+	-- One tagged with its type is an array still (JavaArray).
+	if class == nil or JavaArray.kind(v) ~= nil then
 		if table.isfrozen(v) and type(v.name) == "string" and type(v.ordinal) == "number" then
 			return v.name
 		end
@@ -189,8 +195,117 @@ local function step(value: any, part: string): any
 	return if type(field) == "function" then nil else field
 end
 
+-- All that a processor's sensor reads of it, by name, but for its id. What it can't sense, or none of, is left out.
+local function senses(target: any): { [string]: any }
+	local out = {}
+	for _, what in LAccess.senseable do
+		if what == LAccess.id then
+			continue
+		end
+		local object = target:senseObject(what)
+		if object == Senseable.noSensed then
+			local number = target:sense(what)
+			if number == number then
+				out[what.name] = plain(number)
+			end
+		elseif object ~= nil then
+			out[what.name] = plain(object)
+		end
+	end
+	local function ask(content: any)
+		local number = target:senseContent(content)
+		if number ~= 0 and number == number then
+			out[content.name] = plain(number)
+		end
+	end
+	for _, item in Vars.content:items() do
+		ask(item)
+	end
+	for _, liquid in Vars.content:liquids() do
+		ask(liquid)
+	end
+	-- Of the blocks and the units only what it holds: there are hundreds.
+	local held = target:senseObject(LAccess.payloadType)
+	if held ~= nil and held ~= Senseable.noSensed then
+		ask(held)
+	end
+	return out
+end
+
+-- What a building or a unit writes to a save: its floats as they are, and the bytes of all that is between them in hexadecimal.
+local function saved(target: any): { any }
+	local out: { any }, bytes: { string } = {}, {}
+	local function flush()
+		if #bytes > 0 then
+			table.insert(out, table.concat(bytes))
+			table.clear(bytes)
+		end
+	end
+	local function bits(value: number, count: number)
+		for i = count - 1, 0, -1 do
+			table.insert(bytes, string.format("%02x", bit32.extract(bit32.band(value, 0xFFFFFFFF), i * 8, 8)))
+		end
+	end
+	local output = {}
+	function output.write(_: any, b: number | buffer, offset: number?, length: number?)
+		if type(b) == "number" then
+			bits(b, 1)
+			return
+		end
+		local from = offset or 0
+		for i = from, from + (length or buffer.len(b)) - 1 do
+			bits(buffer.readu8(b, i), 1)
+		end
+	end
+	function output.writeByte(_: any, v: number)
+		bits(v, 1)
+	end
+	function output.writeBoolean(_: any, v: boolean)
+		bits(if v then 1 else 0, 1)
+	end
+	function output.writeShort(_: any, v: number)
+		bits(v, 2)
+	end
+	function output.writeChar(_: any, v: number)
+		bits(v, 2)
+	end
+	function output.writeInt(_: any, v: number)
+		bits(v, 4)
+	end
+	function output.writeLong(_: any, hi: number, lo: number)
+		bits(hi, 4)
+		bits(lo, 4)
+	end
+	function output.writeFloat(_: any, v: number)
+		flush()
+		table.insert(out, plain(v))
+	end
+	output.writeDouble = output.writeFloat
+	function output.writeUTF(_: any, text: string)
+		bits(#text, 2)
+		for i = 1, #text do
+			bits(string.byte(text, i), 1)
+		end
+	end
+	local writes = require("../../src/core/arc/util/io/Writes").new(output)
+	if target.writeAll ~= nil then
+		target:writeAll(writes)
+	else
+		target:write(writes)
+	end
+	flush()
+	return out
+end
+
 local function probe(record: { [string]: any }, probes: Probes, key: string, target: any)
 	for _, path in probes[key] or {} do
+		if path == "senses" then
+			record[path] = senses(target)
+			continue
+		elseif path == "saved" then
+			record[path] = saved(target)
+			continue
+		end
 		local value = target
 		for _, part in string.split(path, ".") do
 			if value == nil then
@@ -246,6 +361,11 @@ end
 
 -- Each game over of the scenario: the winning team and the update it came in. The harness fills it.
 digest.overs = {} :: { string }
+-- Who joined, which the player fills too.
+digest.players = {} :: { any }
+
+-- The calls so far that threw, by name. The harness fills it too.
+digest.refused = {} :: { string }
 
 local function counts(map: any, of: any?): { [string]: number }
 	local out = {}
@@ -263,6 +383,12 @@ type Metric = (probes: Probes) -> any
 digest.METRICS = {
 	wave = function()
 		return Vars.state.wave
+	end,
+	lastId = function()
+		return EntityGroup.lastId
+	end,
+	refused = function()
+		return table.clone(digest.refused)
 	end,
 	wavetime = function()
 		return Vars.state.wavetime
@@ -434,6 +560,25 @@ digest.METRICS = {
 			end
 			table.insert(out, effects)
 		end)
+		return out
+	end,
+	players = function()
+		local out = {}
+		for _, player in digest.players do
+			local r: any = { x = plain(player.x), y = plain(player.y), dead = player:dead() }
+			local unit = player.unit
+			if unit ~= nil then
+				r.unit = unit.type.name
+				r.rotation = plain(unit.rotation)
+				r.shooting = unit.isShooting
+				r.docked = if unit.dockedType == nil then plain(nil) else unit.dockedType.name
+				r.core = unit.spawnedByCore
+				if EntityProcess.is(unit, "BlockUnitComp") then
+					r.turret = at(unit.tile.tile)
+				end
+			end
+			table.insert(out, r)
+		end
 		return out
 	end,
 	fires = function(probes)

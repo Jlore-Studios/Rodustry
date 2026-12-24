@@ -270,6 +270,26 @@ return modegames.games({
 		assert.equal(unit.plans.size, 0)
 	end,
 
+	["over the limit is what may be done later, and nothing else"] = function(logic)
+		local rate = { count = 1, ticks = 100 }
+		local s, p = scene(logic, { "Ann", "Bob" }, { placeRate = rate, breakRate = rate })
+		local guard = s.mode.guard
+		local function waits(who: any, x: number, block: any): boolean
+			local plan = if block == nil then BuildPlan.new(x, 15) else BuildPlan.new(x, 15, 0, block)
+			return guard:waits(who:uuid(), Vars.world:tile(x, 15), plan)
+		end
+		s.place(p[1], Blocks.duo, 10, 15)
+		s.place(p[1], Blocks.duo, 11, 15)
+		s.place(p[2], Blocks.duo, 12, 15)
+		assert.equal(waits(p[1], 20, Blocks.duo), true)
+		assert.equal(waits(p[1], 12, Blocks.hail), false, "what is another's never becomes theirs")
+		assert.equal(waits(p[1], 10), false, "taking down is another count")
+		s.takeDown(p[1], 10, 15)
+		assert.equal({ waits(p[1], 11), waits(p[1], 12) }, { true, false })
+		frames(logic, 100)
+		assert.equal({ waits(p[1], 20, Blocks.duo), waits(p[1], 11) }, { false, false })
+	end,
+
 	["a limit of one is over in time too, and takes the first in the queue"] = function(logic)
 		local s, p = scene(logic, { "Ann" }, { placeRate = { count = 1, ticks = 100 } })
 		local unit = UnitTypes.poly:spawn(team, 14 * 8, 14 * 8)

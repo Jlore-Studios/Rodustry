@@ -198,8 +198,8 @@ See [LANES.md](../LANES.md).
   - Upstream's may not be shipped (LICENSES.md), so the pack is empty and the game silent. Whoever owns the place uploads
     sounds and names them in `init.client.luau`. A sound's file, as the game loads it, is a reference: the asset and its
     length.
-  - The limits (`maxConcurrent`, groups, priorities, `minConcurrentInterrupt`) are as `AudioSource.java` words them. The
-    native code that decides them isn't in the fetched trees.
+  - The limits (`maxConcurrent`, groups, priorities, `minConcurrentInterrupt`) are as Arc's own library has them,
+    which was run to see (docs/lanes/sounds.md).
   - The lowpass that muffles a paused game is an equalizer's three bands. An echo is an echo. The other filters aren't heard:
     only a mod would use them.
 - **The bill,** by `lune run tools/frame 60`: 60 units a side fighting before a base of some 300 buildings, at 1920 by

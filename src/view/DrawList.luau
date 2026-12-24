@@ -45,6 +45,7 @@
 --     "gl"           what OpenGL does from here on: a viewport, and for meshes depth, blending and a texture
 --                    (src/core/arc/graphics/Gl).
 --     "bloomBegin", "bloomPause", "bloomEnd"  the scene between them glows (src/core/arc/graphics/g2d/Bloom).
+--     "board"        what stands in its place and turns from picture to picture (Board.luau), if the list has a board.
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
 -- a host reads every frame's list, and calls begin() for the next as soon as it has read one.
@@ -59,14 +60,15 @@
 -- Everything a draw needs is in one buffer, so drawing a sprite makes no table. The list keeps its memory between
 -- frames. One that is drawn once and kept (newList) is sealed after: a list with no more memory than it needs.
 local Batch = require("../core/arc/graphics/g2d/Batch")
+local Blending = require("../core/arc/graphics/Blending")
+local Color = require("../core/arc/graphics/Color")
 local Mat = require("../core/arc/math/Mat")
 local Mathf = require("../core/arc/math/Mathf")
 local Num = require("../core/java/Num")
 
-local f32 = Num.f32
 local readf32, writef32 = buffer.readf32, buffer.writef32
-local readu32 = buffer.readu32
-local readu8, writeu8 = buffer.readu8, buffer.writeu8
+local readu32, readi32 = buffer.readu32, buffer.readi32
+local readu8, writeu8, writeu16 = buffer.readu8, buffer.writeu8, buffer.writeu16
 
 local DrawList = setmetatable({}, Batch)
 DrawList.__index = DrawList
@@ -87,12 +89,22 @@ DrawList.sees = nil :: ((entity: any) -> boolean)?
 DrawList.who = nil :: { skin: string?, nameStyle: string? }?
 
 local SPRITE, QUAD = 1, 2
+local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 
--- A record's bytes: kind (u8) at 0, the layer (f32) at 4, the mix color (u32) at 8, then
+-- A record's bytes: kind (u8) at 0, at 1 whether it is a sprite that isn't turned or flipped and has no mix color, look or pixels of its
+-- own (u8, 1 if it is sure to be so), the layer (f32) at 4, the mix color (u32) at 8, then
 --   for a sprite, its color (u32) at 12 and x, y, originX, originY, width, height, rotation, u, v, u2, v2 (f32) from 16;
 --   for a quad, x, y, color, u, v for each corner, 20 bytes each, from 12.
 -- roblox/client/render/SpriteFrame reads them too, and has STRIDE again.
 local STRIDE = 92
+
+local bits = buffer.create(4)
+-- What a layer sorts by: Float.floatToRawIntBits(z + 16f).
+local function keyOf(z: number): number
+	writef32(bits, 0, z)
+	writef32(bits, 0, readf32(bits, 0) + 16)
+	return readi32(bits, 0)
+end
 
 function DrawList.new(): DrawList
 	local self: any = setmetatable({}, DrawList)
@@ -130,6 +142,10 @@ function DrawList.new(): DrawList
 	self.requestZ = {} :: { number }
 	self.requestBlending = {} :: { any }
 	self.numRequests = 0
+	-- Reused by each flush.
+	self.keys = {} :: { number }
+	-- A renderer that shows a board's step gives the list one (Board.new). Without it, what stands is drawn as any sprite.
+	self.board = nil :: any
 	return self
 end
 
@@ -145,11 +161,17 @@ function DrawList.begin(self: DrawList)
 		self.looked = false
 		table.clear(self.looks)
 	end
+	if self.board ~= nil then
+		self.board:next()
+	end
 end
 
 -- Ends a frame: what still waits is drawn.
 function DrawList.finish(self: DrawList)
 	self:flush()
+	if self.board ~= nil then
+		self.board:sweep()
+	end
 end
 
 -- The number of a new record of the given kind, from 0.
@@ -164,7 +186,7 @@ local function record(self: DrawList, kind: number, source: any): number
 		data = grown
 	end
 	self.records = r + 1
-	writeu8(data, at, kind)
+	writeu16(data, at, kind)
 	writef32(data, at + 4, self.zField)
 	self.sources[r + 1] = source
 	self.blendings[r + 1] = self.blending
@@ -226,7 +248,7 @@ function DrawList.z(self: DrawList, z: number)
 		return
 	end
 	self.zField = z
-	self.intZ = Num.floatToRawIntBits(f32(f32(z) + 16))
+	self.intZ = keyOf(z)
 end
 
 function DrawList.discard(_self: DrawList)
@@ -267,6 +289,104 @@ function DrawList.draw(
 	else
 		emit(self, r)
 	end
+end
+
+-- What z(z) and draw(region, x, y, 0, 0, width, height, 0) do together, for the many small ones that have a layer each. z is a float.
+function DrawList.drawAt(self: DrawList, region: any, x: number, y: number, width: number, height: number, z: number)
+	if z ~= self.zField then
+		self.zField = z
+		self.intZ = keyOf(z)
+	end
+	local texture = region.texture
+	local r = record(self, SPRITE, texture)
+	self.images[r + 1] = texture ~= nil and texture.image or false
+	local data, at = self.data, r * STRIDE
+	writef32(data, at + 8, self.mixColorPacked)
+	writef32(data, at + 12, self.colorPacked)
+	writef32(data, at + 16, x)
+	writef32(data, at + 20, y)
+	writef32(data, at + 24, 0)
+	writef32(data, at + 28, 0)
+	writef32(data, at + 32, width)
+	writef32(data, at + 36, height)
+	writef32(data, at + 40, 0)
+	writef32(data, at + 44, region.u)
+	writef32(data, at + 48, region.v)
+	writef32(data, at + 52, region.u2)
+	writef32(data, at + 56, region.v2)
+	if width > 0 and height > 0 and self.mixColorPacked == CLEAR and DrawList.who == nil and not self.images[r + 1] then
+		writeu8(data, at + 1, 1)
+	end
+	if self.sort and not self.flushing then
+		local n = self.numRequests + 1
+		self.numRequests = n
+		self.requests[n] = r
+		self.requestZ[n] = self.intZ
+		self.requestBlending[n] = self.blending
+	else
+		emit(self, r)
+	end
+end
+
+-- Has something that stands in its place show the picture `frame` (from 0) of regions, as all of its kind do now, x and y its middle.
+-- owner's field `standing` is the board's. False if it has to be drawn as a sprite: there is no board, or it doesn't look as the
+-- picture does, is on another layer than the others or out of step with its kind, or a flush has drawn the others, as it is over those.
+function DrawList.stand(
+	self: DrawList,
+	owner: any,
+	regions: { any },
+	kind: number,
+	frame: number,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number
+): boolean
+	local board = self.board
+	if
+		board == nil
+		or not self.sort
+		or self.flushing
+		or self.colorPacked ~= WHITE
+		or self.mixColorPacked ~= CLEAR
+		or self.blending ~= Blending.normal
+		or self.customShader ~= nil
+		or self.owner ~= 0
+		or DrawList.who ~= nil
+	then
+		return false
+	end
+	local turn = board.turn
+	if board.stepped ~= turn then
+		board.stepped, board.z = turn, self.zField
+		submit(self, record(self, DrawList.CALL, board.step))
+	elseif board.z ~= self.zField or board.drawn == turn then
+		return false
+	end
+	local member = owner.standing
+	if member ~= nil and member.board == board then
+		local group = member.group
+		if
+			group ~= nil
+			and group.regions == regions
+			and group.kind == kind
+			and member.x == x
+			and member.y == y
+			and member.width == width
+			and member.height == height
+			and member.rotation == rotation
+		then
+			if group.turn ~= turn then
+				group.turn, group.frame = turn, frame
+			elseif group.frame ~= frame then
+				return false
+			end
+			member.turn = turn
+			return true
+		end
+	end
+	return board:join(owner, regions, kind, frame, x, y, width, height, rotation)
 end
 
 -- Quads of 24 numbers, 6 a corner, or one of 20: 5 a corner, with no mix color, as the floor's batch takes them.
@@ -325,15 +445,15 @@ function DrawList.drawRunnable(self: DrawList, request: () -> ())
 	end
 end
 
--- Reused by each flush: the requests on each layer, by its key, and the keys.
-local layers: { [number]: { number } } = {}
-local keys: { number } = {}
+-- More requests than wait for any flush. A layer's key times this and a request's number make one number that sorts by the layer,
+-- then in the order of the draws, as upstream's stable sort does. It is whole: a key has 32 bits, and a double holds 53.
+local MANY = 2 ^ 21
 
 -- The port's: after a frame that failed as it drew, forgets what waited and stops sorting, wherever the fault was.
 function DrawList.abandon(self: DrawList)
 	-- What was being drawn in its order is half done, and flush() would never begin again.
-	table.clear(layers)
 	self.flushing = false
+	self.board = nil
 	self:begin()
 	self.sort = false
 end
@@ -343,23 +463,29 @@ function DrawList.flush(self: DrawList)
 		return
 	end
 	self.flushing = true
+	if self.board ~= nil and self.board.stepped == self.board.turn then
+		self.board.drawn = self.board.turn
+	end
 	local num = self.numRequests
 	local requests, requestZ, requestBlending = self.requests, self.requestZ, self.requestBlending
 
-	table.clear(keys)
+	-- Items on belts have a layer each, so there may be as many layers as draws.
+	local keys = self.keys
+	local sorted, last = true, -math.huge
 	for i = 1, num do
-		local z = requestZ[i]
-		local layer = layers[z]
-		if layer == nil then
-			layer = {}
-			layers[z] = layer
+		local place = requestZ[i] * MANY + i
+		keys[i] = place
+		if place < last then
+			sorted = false
 		end
-		if #layer == 0 then
-			table.insert(keys, z)
-		end
-		table.insert(layer, i)
+		last = place
 	end
-	table.sort(keys)
+	for i = #keys, num + 1, -1 do
+		keys[i] = nil
+	end
+	if not sorted then
+		table.sort(keys)
+	end
 
 	local preColor, preMixColor = self.colorPacked, self.mixColorPacked
 	local preBlending = self.blending
@@ -367,15 +493,14 @@ function DrawList.flush(self: DrawList)
 	local preWho, preOwner = DrawList.who, self.owner
 	DrawList.who, self.owner = nil, 0
 
-	for _, z in keys do
-		for _, i in layers[z] do
+	for _, place in keys do
+		local i = place % MANY
+		local request = requests[i]
+		if type(request) == "function" then
 			self.blending = requestBlending[i]
-			local request = requests[i]
-			if type(request) == "function" then
-				request()
-			else
-				emit(self, request)
-			end
+			request()
+		else
+			emit(self, request)
 		end
 	end
 
@@ -384,9 +509,6 @@ function DrawList.flush(self: DrawList)
 	self.blending = preBlending
 	DrawList.who, self.owner = preWho, preOwner
 
-	for _, z in keys do
-		table.clear(layers[z])
-	end
 	table.clear(requests)
 	self.numRequests = 0
 	self.flushing = false

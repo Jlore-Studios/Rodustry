@@ -212,6 +212,75 @@ local tests = {
 		end)
 	end,
 
+	["a finger that Roblox takes away without a word is let go of"] = function()
+		for _, taken in
+			{
+				-- A call, or another app in front.
+				function(player: Player)
+					player.uis.WindowFocusReleased:fire()
+					player.uis.WindowFocused:fire()
+				end,
+				function(player: Player)
+					player.world.services.GuiService.MenuOpened:fire()
+				end,
+			}
+		do
+			local player = setup()
+			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+			run(player, function(app, _, said)
+				local a, b, c = event("Touch", nil, 20, 30), event("Touch", nil, 40, 50), event("Touch", nil, 7, 8)
+				player.uis.InputBegan:fire(a, false)
+				player.uis.InputBegan:fire(b, false)
+				app:frame(1 / 60)
+				said({
+					"touchDown 20 60 0 mouseLeft",
+					"touchDragged 20 60 0",
+					"touchDown 40 40 1 mouseLeft",
+					"touchDragged 40 40 1",
+				})
+				taken(player)
+				app:frame(1 / 60)
+				said({ "touchUp 20 60 0 mouseLeft", "touchUp 40 40 1 mouseLeft" })
+				assert.equal(Core.input:isTouched(), false)
+				-- The next finger is the first again, and what Roblox still says of the others is about nothing.
+				player.uis.InputBegan:fire(c, false)
+				a.Position = roblox.Vector3.new(45, 48, 0)
+				player.uis.InputChanged:fire(a, false)
+				player.uis.InputEnded:fire(a, false)
+				app:frame(1 / 60)
+				said({ "touchDown 7 82 0 mouseLeft", "touchDragged 7 82 0" })
+			end)
+		end
+	end,
+
+	["while a prompt asks for a text, a touch beside it isn't the game's"] = function()
+		local player = setup()
+		player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+		run(player, function(app, _, said)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			local input = Input.TextInput.new()
+			input.accepted = function() end
+			Core.input:getTextInput(input)
+			local a, b = event("Touch", nil, 20, 30), event("Touch", nil, 40, 50)
+			player.uis.InputBegan:fire(a, false)
+			app:frame(1 / 60)
+			player.uis.InputChanged:fire(a, false)
+			player.uis.InputBegan:fire(event("MouseButton1"), false)
+			app:frame(1 / 60)
+			said({})
+			assert.equal(Core.input:isShowingTextInput(), true)
+			player.buttons[2].Activated:fire()
+			player.uis.InputEnded:fire(a, false)
+			player.uis.InputBegan:fire(b, false)
+			app:frame(1 / 60)
+			said({ "touchDown 40 40 0 mouseLeft", "touchDragged 40 40 0" })
+		end)
+	end,
+
 	["a player with fingers is on a phone, whatever else their device says that it has"] = function()
 		local kinds = roblox.Enum.PreferredInput
 		-- What Roblox takes the player to use, and whether the device has a touch screen, a mouse and a keyboard.
@@ -252,7 +321,12 @@ local tests = {
 			})
 			app:frame(1 / 60)
 			-- The top bar's 10 are above what Roblox counts from.
-			said({ "touchDown 20 60 0 mouseLeft", "touchDown 40 40 1 mouseLeft" })
+			said({
+				"touchDown 20 60 0 mouseLeft",
+				"touchDragged 20 60 0",
+				"touchDown 40 40 1 mouseLeft",
+				"touchDragged 40 40 1",
+			})
 			assert.equal(just, true)
 			assert.equal(Core.input:getTouches(), 2)
 			assert.equal(Core.input:mouseX(1), 40)
@@ -279,6 +353,7 @@ local tests = {
 			said({
 				"touchUp 20 60 0 mouseLeft",
 				"touchDown 7 82 0 mouseLeft",
+				"touchDragged 7 82 0",
 				"touchDragged 46 42 1",
 				"touchUp 46 42 1 mouseLeft",
 			})
@@ -435,6 +510,49 @@ local tests = {
 		end)
 	end,
 
+	["a prompt is on the screen as a whole, whatever its width, and shows all it asks"] = function()
+		local player = setup()
+		run(player, function(app)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			-- Held upright, an old small phone, and a tablet.
+			for i, width in { 390, 568, 1024 } do
+				player.camera.ViewportSize = Vector2.new(width, 700)
+				app:frame(1 / 60)
+				app:frame(1 / 60)
+				local input = Input.TextInput.new()
+				input.title, input.message = "Vote-Kick Reason", "Are you sure?\nIf yes, please enter the reason:"
+				input.accepted, input.canceled = function() end, function() end
+				Core.input:getTextInput(input)
+				local panel = player.parent:FindFirstChild("RodustryPrompt"):GetChildren()[1]
+				local limit = panel:FindFirstChildOfClass("UISizeConstraint")
+				local wide = panel.Size.X.Offset + panel.Size.X.Scale * width
+				if limit ~= nil then
+					wide = math.min(wide, limit.MaxSize.X)
+				end
+				assert.equal(wide, math.min(width, 600))
+				-- The field, what cancels it and what sends it are beside each other.
+				local right = 0
+				for _, part in { player.boxes[i + 1], player.buttons[2 * i - 1], player.buttons[2 * i] } do
+					local x = part.Position.X.Scale * wide + part.Position.X.Offset
+					local size = part.Size.X.Scale * wide + part.Size.X.Offset
+					assert.truthy(x >= right + 8 and size >= 90, `{x}, {size}`)
+					right = x + size
+					assert.truthy(part.Position.Y.Offset + part.Size.Y.Offset <= 110)
+				end
+				assert.truthy(right <= wide - 8)
+				-- A line of 20 points for each of the message's.
+				local label = panel:FindFirstChildOfClass("TextLabel")
+				assert.equal(label.Text, input.message)
+				assert.truthy(label.Size.Y.Offset >= 2 * 20)
+				player.buttons[2 * i].Activated:fire()
+			end
+		end)
+	end,
+
 	["a prompt for a number takes digits, and one that needs an answer isn't given none"] = function()
 		local player = setup()
 		run(player, function(app)
@@ -461,9 +579,17 @@ local tests = {
 			box.FocusLost:fire(true)
 			app:frame(1 / 60)
 			assert.equal(got, "123")
-			-- Another question takes the place of one that wasn't answered.
+			-- Another question takes the place of one that wasn't answered, which hears that it won't be.
+			local canceled = 0
+			input.canceled = function()
+				canceled += 1
+			end
 			Core.input:getTextInput(input)
+			app:frame(1 / 60)
+			assert.equal(canceled, 0)
 			Core.input:getTextInput(input)
+			app:frame(1 / 60)
+			assert.equal(canceled, 1)
 			local guis = 0
 			for _, child in player.parent:GetChildren() do
 				guis += if child.Name == "RodustryPrompt" then 1 else 0
@@ -541,7 +667,7 @@ local tests = {
 			-- A finger's place is from below the top bar and beside the notch.
 			player.uis.InputBegan:fire(event("Touch", nil, 0, 0), false)
 			app:frame(1 / 60)
-			said({ "touchDown 59 334 0 mouseLeft" })
+			said({ "touchDown 59 334 0 mouseLeft", "touchDragged 59 334 0" })
 			-- Turned over, with one edge now narrower: the same size, and other margins.
 			player.edges = { 118, 0, 0, 21 }
 			app:frame(1 / 60)

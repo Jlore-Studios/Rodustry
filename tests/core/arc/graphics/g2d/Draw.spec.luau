@@ -15,6 +15,7 @@ local FloatSeq = require("../../../../../src/core/arc/struct/FloatSeq")
 local json = require("../../../../../tools/json")
 local Lines = require("../../../../../src/core/arc/graphics/g2d/Lines")
 local Mat = require("../../../../../src/core/arc/math/Mat")
+local Mathf = require("../../../../../src/core/arc/math/Mathf")
 local Num = require("../../../../../src/core/java/Num")
 local Polygon = require("../../../../../src/core/arc/math/geom/Polygon")
 local Texture = require("../../../../../src/core/arc/graphics/Texture")
@@ -56,7 +57,9 @@ return keep({ Core }, {
 					.. "Draw.shader Draw.sort Draw.zTransform Draw.getColorPacked Draw.getMixColorPacked Draw.getBlend "
 					.. "Draw.fbo Draw.draw Draw.drawRange Draw.vert Draw.flush Draw.discard Draw.proj Draw.trans Draw.wrap "
 					.. "Draw.rectv Fill.polyBegin Fill.polyPoint Fill.polyEnd Lines.linePoint Lines.beginLine "
-					.. "Lines.endLine Lines.setCirclePrecision",
+					.. "Lines.endLine Lines.setCirclePrecision "
+					-- the port's own: DrawList.spec and BoardParts.spec have them
+					.. "Draw.rectAt Draw.stand",
 				" "
 			)
 		do
@@ -163,6 +166,45 @@ return keep({ Core }, {
 		assert.errors(function()
 			Fill.quad(1, 2, 3)
 		end, "no overload")
+	end,
+
+	["a circle has the corners of its own sides, whichever were drawn before it"] = function()
+		local list = drawn.setup()
+		Draw.reset()
+		Lines.stroke(2)
+		local f32 = Num.f32
+		-- Each is drawn after others, and again. More than 100 sides aren't kept.
+		for _, sides in { 11, 3, 12, 11, 101, 64, 12, 3, 100, 101, 11 } do
+			for _, radius in { 5, 40 } do
+				list:begin()
+				Lines.poly(7, 9, sides, radius)
+				list:finish()
+				assert.equal(list.count, sides)
+				-- upstream's loop
+				local space = f32(360 / sides)
+				local hstep = 1 / Mathf.cosDeg(f32(space / 2))
+				for i = 0, sides - 1 do
+					local a = f32(space * i)
+					local b = f32(a + space)
+					for n, corner in
+						{ { radius - hstep, a }, { radius - hstep, b }, { radius + hstep, b }, { radius + hstep, a } }
+					do
+						local x, y = list:corner(i, n - 1)
+						assert.equal(
+							x,
+							f32(7 + corner[1] * Mathf.cosDeg(corner[2])),
+							`{sides} sides, side {i}, corner {n}`
+						)
+						assert.equal(
+							y,
+							f32(9 + corner[1] * Mathf.sinDeg(corner[2])),
+							`{sides} sides, side {i}, corner {n}`
+						)
+					end
+				end
+			end
+		end
+		Lines.stroke(1)
 	end,
 
 	["Fill.quad takes a texture's coordinates at each corner"] = function()

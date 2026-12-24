@@ -85,10 +85,65 @@ the rules and it fails; try that after a change there.
 | | before | after |
 |---|---|---|
 | A server's tick in `factory` | 1 | 0.73 (0.72, 0.74, and 0.79, 0.66 with the other side made first), against main with #406 |
-| The same in `serpulo` | 1 | 0.93 (0.93, 0.93) |
+| The same in `serpulo` | 1 | 0.95 (0.95, 0.95, 0.93) |
 | A client's frame | 31.1 ms, the middle one 26.5 | 25.8 ms, the middle one 21.3 |
+
+## Drawing belts
+
+A window of 1920x1080 on `factory` shows 860 conveyors with 1,650 items. The world is drawn in every other frame, and had some 3,500 sprites then. Each cost
+5 to 7 us on its way from `Draw.rect` over the draw list, its sorting, `SpriteFrame` and `Levels` to `PartBackend`.
+
+- **A belt is told once** (`src/view/Board.luau`, `roblox/client/render/BoardParts.luau`). It never moves, it only turns through four pictures, and all belts of a
+  kind turn together. `Draw.stand` puts it on the draw list's board. The client has a part for each belt and picture, with all parts of a picture in one array and
+  their places in another. The next picture is then two calls of `BulkMoveTo`, whatever the number of belts. As many parts as before: each picture had a pool of them.
+  - A belt that is clogged, turned off or boosted is in a group of its own kind (`kind`). One that has another color or a look, or is out of step, is drawn as a sprite.
+  - All that stands is on one level, so it may not overlap. What is drawn later is over it.
+  - One that is drawn after a flush in the middle of a frame is a sprite, too: it is over what was drawn before the flush. The game has no such flush so far.
+  - The board is there only while `Stage` draws the world itself: not with `pixelate`, in a menu or in other lists.
+- **An item's layer and sprite go in one call** (`Draw.rectAt`, `DrawList.drawAt`), its place is summed in vectors, and an upright sprite has a short way
+  through `SpriteFrame.draw`.
+- `DrawList.flush` sorts one array of numbers. It made a table for each layer, and kept it for ever: each place of an item is a layer of its own.
+- Parts that go away do so in one `BulkMoveTo` (`hideAll`), not by a property each.
+
+| | before | after |
+|---|---|---|
+| A client's frame, 1920x1080 | 1 | 0.90 (0.87 to 0.94 in 8 pairs) |
+| The same, 911x416 | 1 | 0.97 (0.93, 0.97, 0.98) |
+| `Part.CFrame` set one by one, a frame | 366 | 23 |
+| Parts moved in bulk, a frame | 1,279 | 1,617 |
+
+Pairs are made with `tools/frame/pair.sh` of the lane `fights`. Some end at once, since the ports it takes can be in use: run those again. Pictures of four moments are the same to the byte.
+
+`BoardParts.spec.luau` shows the same random scenes with a board and without one and compares the parts. `BeltDraw.spec.luau` holds `ConveyorBuild.draw` to Java's
+formula, float by float.
+
+A frame of 1920x1080 takes 11 to 12 pulses with that, and some 8.5 are wanted. One of 911x416 takes 7.5: there the target is reached.
+
+### The items: tried, and not worth it
+
+**Without any items a frame is 17 to 20 % shorter, and without any belts and items 26 %.** That is all there is to gain, and most of it can't be had: each item has to be
+found its place, its level and its part. An item can't be put on a level by itself, since which of two that touch is in front goes by where they are, and in a
+full line each lies over the one before.
+
+#465 took the items past the draw list: each belt handed over a table for each of its items, a board sorted them as numbers, and a loop of their own put them on their
+levels and moved only those that went anywhere. The pictures were the same. **It took 0.96 of the time** (0.91 to 1.00 in 7 pairs at 1920x1080, 0.96 at 911x416) for a second way
+to draw what belts carry, which every later change would have had to keep equal to the first. So it was closed. What made it so little:
+
+- 1,000 of 1,650 items in view move between two frames that are drawn. Another 100 stand still, but change their level.
+- The cached buildings have layer 29.91, in the middle of the items' layers, so there is always something to put between them.
+
+### How to find what is worth it
+
+- **Leave a thing out in a copy of the code** (`tools/before.sh`) and compare the two in a pair: that is the most that can be gained. The profiler charges each call, so
+  code of many small calls looks dearer than it is. It said 6 ms for the items, and taking its way out saved 1. It said 1.5 ms for settling the belts before
+  they are drawn (`BeltRest.settle` in `ConveyorBuild.draw`), and leaving that out saves nothing that can be measured.
+- **A frame that fails is only a warning.** `Stage` goes on, and a pair of such clients looks like any other. Play a script with `FRAME=1 sh tools/play/run.sh` first
+  and look for `warned:`.
+- A part may stay an eighth of a pixel off its place (`STILL` in `WorldView.luau`), so a picture can differ from one before a change in single pixels. With 0
+  for it on both sides it must not.
 
 ## What is left to do
 
 - The other kinds: ducts, routers and plastanium conveyors have all their updates.
-- Drawing: `Stage.game` and `Screen.frame` are some 8 ms of a frame here.
+- The liquids' animation has 50 pictures, and `SpriteFrame` makes a part for each sprite and picture: 100 liquid sources come to 5,000 parts. A board
+  could have one part for each instead, if changing a part's picture turns out to be cheap in Studio.

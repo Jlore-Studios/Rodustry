@@ -112,6 +112,7 @@ function place.new(): Place
 		ids += 1
 		local player: any = { UserId = id or ids, Name = name, DisplayName = shown or name, LocaleId = "en-us" }
 		player.Parent = server.services.Players
+		host.attributed(player)
 		local world = host.new()
 		local ends: { [string]: any } = {}
 		local remotes: any = { About = self.remotes.About }
@@ -141,8 +142,14 @@ function place.new(): Place
 			notKept = function(file: any)
 				table.insert(machine.events, { "notKept", file })
 			end,
+			said = function(text: any)
+				table.insert(machine.events, { "said", text })
+			end,
 			mostSchematics = function(most: any)
 				table.insert(machine.events, { "mostSchematics", most })
+			end,
+			schematicsBack = function(back: any)
+				table.insert(machine.events, { "schematicsBack", back })
 			end,
 		})
 		local reader = Api.packetReader()

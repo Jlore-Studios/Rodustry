@@ -53,6 +53,7 @@
 --   look(x, y, zoom)          the camera over a tile, 1 being the usual zoom; without a tile, back to the player
 --   hud(on)                   the interface over the world, or not
 --   texts()                   every text on the screen, a line each
+--   warnings()                what the client has warned of so far, each frame that failed too
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
@@ -281,10 +282,20 @@ function service.CreateEditableImage(self: any, options: any): any
 	end
 	return image
 end
--- One of upload's, a page or a picture, read.
+-- When the frame began that is timed (timed).
+local began = 0
+-- One of upload's, a page or a picture, read. Decoding it is Roblox's own work, but takes as long as ten frames here: so it is done
+-- once (Sources reads a page again whenever another was read in between), and the frame's clock stands meanwhile.
+local decoded: { [number]: any } = {}
 function service.CreateEditableImageAsync(self: any, content: any): any
-	local png = images[tonumber(string.match(content.Uri, "%d+$")) :: number].png
-	local pixmap = PixmapIO.readPNG(buffer.fromstring(png))
+	local number = tonumber(string.match(content.Uri, "%d+$")) :: number
+	local pixmap = decoded[number]
+	if pixmap == nil then
+		local since = os.clock()
+		pixmap = PixmapIO.readPNG(buffer.fromstring(images[number].png))
+		decoded[number] = pixmap
+		began += os.clock() - since
+	end
 	local size = roblox.Vector2.new(pixmap.width, pixmap.height)
 	local image = self:CreateEditableImage({ Size = size })
 	image:WritePixelsBuffer(roblox.Vector2.zero, size, pixmap.pixels)
@@ -296,6 +307,10 @@ local contents: { [string]: any } = {}
 local makeContent = service.CreateDataModelContentAsync
 function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
 	local result, fixed = makeContent(self, content)
+	if PICTURE == nil then
+		-- Nobody will see it, and all that were ever made would be in what a client is measured to hold.
+		return result, fixed
+	end
 	for image, of in world.contents do
 		if of == content and fixed ~= nil then
 			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
@@ -406,7 +421,6 @@ local answers: { [number]: any } = {}
 -- A frame that waits (Breaks) is several of Roblox's.
 type Time = { took: number, ended: string }
 local times: { Time } = {}
-local began = 0
 local function timed()
 	local took = math.round((os.clock() - began) * 1000)
 	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
@@ -983,6 +997,12 @@ local function screen(object: any): any
 	local of: any = { class = object.ClassName, children = {} }
 	if object:IsA("GuiObject") then
 		local position, size = object.Position, object.Size
+		-- The prompt's panel is as wide as what nothing covers, up to a limit.
+		local limit = object:FindFirstChildOfClass("UISizeConstraint")
+		if limit ~= nil then
+			local width = math.min(limit.MaxSize.X, WIDTH - EDGES[1] - EDGES[3])
+			size = roblox.UDim2.new(0, width, size.Y.Scale, size.Y.Offset)
+		end
 		local anchor = object.AnchorPoint
 		of.position = {
 			position.X.Scale,
@@ -1293,6 +1313,9 @@ local environment: any = {
 	end,
 	load = world.load,
 	texts = texts,
+	warnings = function(): { string }
+		return world.warnings
+	end,
 	module = module,
 	look = look,
 	hud = hud,

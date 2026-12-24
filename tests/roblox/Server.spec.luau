@@ -446,6 +446,120 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a player is told something, once they are in the world"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local Game = it.place.server.load("roblox/server/Game")
+			local function said(machine: any): string
+				local texts = {}
+				for i, event in machine.events do
+					assert.equal(event[1], "said")
+					texts[i] = event[2]
+				end
+				table.clear(machine.events)
+				return table.concat(texts, "|")
+			end
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(1)
+			assert.equal(it.server:say(ana.player, "Hello."), true)
+			assert.equal({ said(ana), said(bo) }, { "Hello.", "" })
+			assert.equal(names(it), { "ana", "bo" })
+
+			-- One who has just come to the place, and then loads the world.
+			local cy = it.place.machine("cy")
+			assert.equal(it.server:say(cy.player, "Welcome."), true)
+			it.beat(5)
+			cy.link:enter({})
+			it.beat(5)
+			assert.equal(it.server:say(cy.player, "Twice."), true)
+			assert.equal(said(cy), "")
+			cy.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(said(cy), "Welcome.|Twice.")
+			it.beat(60)
+			assert.equal(said(cy), "")
+
+			-- Who hadn't got it in the old round gets it in the new one, and who still loads that waits.
+			it.server:letOut(bo.player, "Out.")
+			it.server:say(bo.player, "Back?")
+			it.server:nextRound()
+			it.server:say(ana.player, "Next.")
+			it.beat(5)
+			assert.equal({ said(ana), said(bo) }, { "", "" })
+			ana.link:send({ type = "connectConfirm" })
+			bo.link:enter({})
+			it.beat(5)
+			bo.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal({ said(ana), said(bo) }, { "Next.", "Back?" })
+
+			-- Only so many wait, and none for who left.
+			local dee = it.place.machine("dee")
+			for i = 1, Game.MOST_WAITING + 2 do
+				it.server:say(dee.player, `{i}`)
+			end
+			dee.link:enter({})
+			dee.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(said(dee), "3|4|5|6|7|8|9|10|11|12")
+			it.server:letOut(dee.player, "Out.")
+			it.server:say(dee.player, "Late.")
+			it.leave(dee)
+			assert.equal(it.server:say(dee.player, "Later."), false)
+			assert.equal(next((it.server.game :: any).saying), nil)
+
+			for _, case in
+				{
+					{ ana.player, "", "the text is empty" },
+					{ ana.player, " \n", "the text is empty" },
+					{ ana.player, "\255", "takes a text, in UTF-8" },
+					{ ana.player, 5, "takes a text, in UTF-8" },
+					{ ana.player, string.rep("a", 10001), "10000 bytes at most, not 10001" },
+					{ ana.player.UserId, "Hello.", "takes a Player" },
+				} :: { { any } }
+			do
+				assert.errors(function()
+					it.server:say(case[1], case[2])
+				end, case[3])
+			end
+			assert.equal(it.server:say(ana.player, string.rep("a", 10000)), true)
+			assert.equal(#said(ana), 10000)
+			it.server:stop()
+			assert.equal(it.server:say(ana.player, "Hello."), false)
+		end)
+	end,
+
+	["one who is told something while a world is made hears it in that"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			it.beat(1)
+			it.look = 0.05
+			local over = false
+			coroutine.wrap(function()
+				it.server:nextRound()
+				over = true
+			end)()
+			assert.equal(over, false)
+			-- It doesn't wait for the world.
+			assert.equal(it.server:say(ana.player, "Soon."), true)
+			assert.equal({ over, #ana.events } :: { any }, { false, 0 } :: { any })
+			for _ = 1, 2000 do
+				if over then
+					break
+				end
+				it.beat(1)
+			end
+			assert.equal(over, true)
+			it.look = 0
+			it.beat(5)
+			assert.equal(#ana.events, 0)
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(ana.events, { { "said", "Soon." } })
+		end)
+	end,
+
 	["the clients hear how the place has them come and go"] = function()
 		setup(function(it)
 			it.start({ rounds = noting({}) })
@@ -753,6 +867,107 @@ return keep({ Core, Vars }, {
 				it.server:setAppearance({ player = bo.player }, { skin = "no spaces" })
 			end, "skin is an id")
 			assert.equal(it.server.game.looks, {})
+		end)
+	end,
+
+	["a name's style is the place's, wherever the name is"] = function()
+		setup(function(it)
+			local Remotes = it.place.server.load("roblox/shared/Remotes")
+			local fire = { colors = { "ff0000", "ffff00" } }
+			local wave = { colors = { "00ffff", "ffff00" }, moves = 4 }
+			it.start({ rounds = noting({}), nameStyles = { fire = fire, wave = wave } })
+			assert.equal(it.place.said.nameStyles, "fire - ff0000,ffff00\nwave 4 00ffff,ffff00")
+			local ana, bo = it.place.machine("ana", "Al"), it.enter("bo")
+			local function chat(machine: any): { string }
+				local out = {}
+				for i, packet in told(machine, "sendMessage") do
+					out[i] = packet.message
+				end
+				return out
+			end
+			it.beat(1)
+			told(bo, "")
+			-- As they come to the place. The chat window of Roblox's goes by the player, in the main menu too.
+			assert.equal(it.server:setAppearance({ player = ana.player }, { nameStyle = "fire" }), true)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), "fire")
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(1)
+			assert.equal(chat(bo), { "[accent][#ff0000]A[][#ffff00]l[][accent] has connected." })
+			-- Their name itself is what it was, for commands and for the place.
+			assert.equal(names(it), { "bo", "Al" })
+			it.server:nextRound()
+			assert.equal(it.server.game.looks[tostring(ana.player.UserId)], { nameStyle = "fire" })
+			ana.link:send({ type = "connectConfirm" })
+			bo.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			told(bo, "")
+			-- By their id too. One that moves stands still in the chat.
+			local id = tostring(ana.player.UserId)
+			assert.equal(it.server:setAppearance({ player = id }, { nameStyle = "wave" }), true)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), "wave")
+			told(bo, "")
+			it.leave(ana)
+			it.beat(1)
+			assert.equal(chat(bo), { "[accent][#00ffff]A[][#ffff00]l[][accent] has disconnected." })
+			-- On their next visit they have none, until the place gives them one.
+			assert.equal(it.server.game.looks, {})
+			ana = it.enter("Al")
+			it.beat(1)
+			assert.equal(chat(bo), { "[accent]Al[accent] has connected." })
+			it.server:setAppearance({ player = ana.player }, { nameStyle = "wave" })
+			it.server:setAppearance({ player = ana.player }, {})
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), nil)
+
+			-- A title too, with a style and without.
+			it.server:setAppearance({ player = ana.player }, { nameStyle = "fire", title = "[VIP]" })
+			assert.equal(ana.player:GetAttribute(Remotes.TITLE), "[VIP]")
+			it.server:nextRound()
+			ana.link:send({ type = "connectConfirm" })
+			bo.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			told(bo, "")
+			ana.link:leave()
+			it.beat(1)
+			local styled = "[#ff0000]A[][#ffff00]l[]"
+			assert.equal(chat(bo), { `[accent]{styled} [#bfbfbf][[VIP][][accent] has disconnected.` })
+			it.server:setAppearance({ player = ana.player }, { title = "New" })
+			it.place.now += 30
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(1)
+			assert.equal(chat(bo), { "[accent]Al [#bfbfbf]New[][accent] has connected." })
+			assert.equal(it.server.game.world:appearance({ player = tostring(ana.player.UserId) }), { title = "New" })
+			assert.errors(function()
+				it.server:setAppearance({ player = ana.player }, { title = "New\nline" })
+			end, "title has a letter that it can't have: U+000A")
+			-- What was wrong has changed nothing.
+			assert.equal(ana.player:GetAttribute(Remotes.TITLE), "New")
+			it.server:setAppearance({ player = ana.player }, {})
+			assert.equal(ana.player:GetAttribute(Remotes.TITLE), nil)
+
+			-- One that there isn't is told of.
+			assert.errors(function()
+				it.server:setAppearance({ player = ana.player }, { nameStyle = "gold" })
+			end, `the option "nameStyles" has no "gold"`)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), nil)
+			assert.equal(it.warnings, {})
+		end)
+		setup(function(it)
+			for _, case in
+				{
+					{ "fire", `the option "nameStyles" is a table, not a string` },
+					{ { fire = { colors = { "0000ff" } } }, "too dark to read on every floor" },
+				} :: { { any } }
+			do
+				local ok, why = pcall(it.Server.start, { rounds = noting({}), nameStyles = case[1] })
+				assert.equal(ok, false)
+				assert.truthy(string.find(why :: any, case[2], 1, true), why :: any)
+			end
+			-- And nothing had begun.
+			assert.equal(it.place.said, nil)
+			it.start({ rounds = noting({}) })
+			assert.equal(it.place.said.nameStyles, nil)
 		end)
 	end,
 

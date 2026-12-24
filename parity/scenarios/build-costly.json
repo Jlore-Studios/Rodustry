@@ -1,0 +1,69 @@
+{
+  "about": "Builders and healers where blocks cost double and only the units of an empty list are allowed.",
+  "seed": 300,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 30, "x2": 30, "y": 29, "y2": 33, "block": "stone-wall"},
+    {"x": 17, "x2": 17, "y": 29, "y2": 37, "block": "stone-wall"},
+    {"x": 21, "x2": 28, "y": 8, "y2": 8, "block": "stone-wall"},
+    {"x": 30, "x2": 33, "y": 34, "y2": 34, "block": "stone-wall"},
+    {"x": 42, "x2": 45, "y": 37, "y2": 39, "overlay": "ore-coal"},
+    {"x": 18, "x2": 21, "y": 18, "y2": 20, "overlay": "ore-titanium"},
+    {"x": 32, "x2": 35, "y": 6, "y2": 8, "overlay": "ore-lead"},
+    {"x": 21, "x2": 24, "y": 6, "y2": 8, "overlay": "ore-titanium"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "fire": true, "unitCapVariable": true, "unitCap": 24, "unitWhitelist": true, "derelictRepair": false, "buildCostMultiplier": 2},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "titanium-wall-large", "x": 19, "y": 20, "rotation": 2, "health": 29},
+    {"block": "copper-wall", "x": 22, "y": 16, "rotation": 3, "health": 31},
+    {"block": "container", "x": 4, "y": 40, "rotation": 1},
+    {"block": "copper-wall", "x": 17, "y": 6, "rotation": 2},
+    {"block": "shock-mine", "x": 10, "y": 29, "rotation": 1, "health": 70},
+    {"block": "unloader", "x": 13, "y": 32, "rotation": 3, "health": 86},
+    {"block": "battery", "x": 7, "y": 8, "rotation": 0, "health": 71},
+    {"block": "breach", "x": 22, "y": 6, "rotation": 2, "ammo": {"tungsten": 7}},
+    {"block": "titanium-wall-large", "x": 19, "y": 7, "rotation": 2, "health": 60},
+    {"block": "copper-wall-large", "x": 19, "y": 13, "rotation": 2, "health": 75},
+    {"block": "titanium-wall-large", "x": 18, "y": 34, "rotation": 3, "health": 52},
+    {"block": "container", "x": 39, "y": 31, "rotation": 0, "team": "crux"},
+    {"block": "surge-wall-large", "x": 35, "y": 10, "rotation": 0, "health": 39, "team": "crux"},
+    {"block": "ripple", "x": 51, "y": 28, "rotation": 3, "ammo": {"pyratite": 9}, "team": "crux"},
+    {"block": "titanium-wall-large", "x": 50, "y": 39, "rotation": 3, "health": 117, "team": "crux"},
+    {"block": "titanium-wall-large", "x": 50, "y": 12, "rotation": 1, "health": 198, "team": "crux"},
+    {"block": "titanium-wall-large", "x": 44, "y": 22, "rotation": 1, "health": 114, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}, {"team": "crux", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}],
+  "units": [
+    {"type": "alpha", "x": 26.8, "y": 10.2, "rotation": 340, "shield": 101, "stance": ["patrol"], "moveTo": [29.2, 35.5], "plans": [{"x": 36, "y": 30, "rotation": 3, "block": "conveyor"}]},
+    {"type": "mono", "x": 34.8, "y": 21.9, "rotation": 346, "team": "crux", "command": "mine", "stance": ["boost", "patrol"], "moveTo": [21.9, 14.1]},
+    {"type": "quad", "x": 14.3, "y": 35.2, "rotation": 53, "shield": 79, "status": {"slow": 329}, "ai": "RepairAI", "plans": [{"x": 14, "y": 4, "rotation": 3, "block": "conveyor"}], "payload": [{"block": "copper-wall-large"}]},
+    {"type": "mono", "x": 39.4, "y": 19.8, "rotation": 213, "team": "crux", "shield": 36, "ai": "MinerAI"},
+    {"type": "beta", "x": 23.7, "y": 20.9, "rotation": 58, "status": {"slow": 84, "muddy": 79}, "ai": "MinerAI"},
+    {"type": "flare", "x": 42.6, "y": 13.1, "rotation": 8, "team": "crux", "stance": ["pursuetarget"], "moveTo": [36.3, 10.6]},
+    {"type": "nova", "x": 27.7, "y": 8.8, "rotation": 131, "shield": 263, "ai": "BoostAI", "plans": [{"x": 39, "y": 35, "rotation": 3, "block": "mender"}]},
+    {"type": "emanate", "x": 36.2, "y": 15.1, "rotation": 181, "team": "crux", "shield": 286, "ai": "DefenderAI", "plans": [{"x": 31, "y": 27, "rotation": 3, "block": "conveyor"}]},
+    {"type": "pulsar", "x": 26.7, "y": 5.8, "rotation": 322, "status": {"muddy": 29, "melting": 51}, "moveTo": [15.8, 23.5]},
+    {"type": "mega", "x": 38.2, "y": 39.7, "rotation": 306, "team": "crux", "shield": 124, "ai": "RepairAI", "payload": [{"unit": "dagger"}]}
+  ],
+  "actions": [
+    {"tick": 90, "do": "bullet", "bullet": 42, "team": "crux", "x": 30, "y": 12, "rotation": 287},
+    {"tick": 114, "do": "bullet", "bullet": 137, "team": "crux", "x": 15, "y": 28, "rotation": 7},
+    {"tick": 116, "do": "bullet", "bullet": 33, "team": "crux", "x": 25, "y": 8, "rotation": 268},
+    {"tick": 124, "do": "order", "units": [5], "team": "crux", "moveTo": [41.7, 35.1], "queue": true}
+  ],
+  "ticks": 300,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "puddles", "plans"],
+  "probe": {
+    "emanate": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "quad": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "nova": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "beta": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "pulsar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "alpha": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mono": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

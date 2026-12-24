@@ -1,0 +1,30 @@
+{
+  "about": "Scathes with each of their ammunitions, whose missiles arrive, burst and leave splinters, among walls and units.",
+  "seed": 3,
+  "map": {"width": 100, "height": 64, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 4, "y": 4},
+    {"block": "core-shard", "x": 95, "y": 4, "team": "crux"},
+    {"block": "scathe", "x": 8, "y": 14, "ammo": {"carbide": 20}, "set": {"reloadCounter": 560}},
+    {"block": "liquid-source", "x": 8, "y": 11, "config": {"liquid": "nitrogen"}},
+    {"block": "thorium-wall-large", "x": 64, "y": 14, "x2": 68, "y2": 18, "team": "crux"},
+    {"block": "scathe", "x": 8, "y": 30, "ammo": {"phase-fabric": 20}, "set": {"reloadCounter": 560}},
+    {"block": "liquid-source", "x": 8, "y": 27, "config": {"liquid": "nitrogen"}},
+    {"block": "thorium-wall-large", "x": 64, "y": 30, "x2": 68, "y2": 34, "team": "crux"},
+    {"block": "scathe", "x": 8, "y": 46, "ammo": {"surge-alloy": 20}, "set": {"reloadCounter": 560}},
+    {"block": "liquid-source", "x": 8, "y": 43, "config": {"liquid": "nitrogen"}},
+    {"block": "thorium-wall-large", "x": 64, "y": 46, "x2": 68, "y2": 50, "team": "crux"}
+  ],
+  "units": [
+    {"type": "fortress", "x": 60, "y": 20, "team": "crux"},
+    {"type": "scepter", "x": 70, "y": 15, "team": "crux"},
+    {"type": "fortress", "x": 60, "y": 36, "team": "crux"},
+    {"type": "scepter", "x": 70, "y": 31, "team": "crux"},
+    {"type": "fortress", "x": 60, "y": 52, "team": "crux"},
+    {"type": "scepter", "x": 70, "y": 47, "team": "crux"}
+  ],
+  "ticks": 420,
+  "sample": 6,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "fires"]
+}

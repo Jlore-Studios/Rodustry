@@ -262,6 +262,19 @@ function BuildGuard.allow(self: BuildGuard, action: any): boolean
 	return true
 end
 
+-- Whether a plan that allow refuses is only over the limit, and may begin later. A client keeps such a one in line, so that
+-- of a long line of conveyors nothing is lost.
+function BuildGuard.waits(self: BuildGuard, uuid: string, tile: any, plan: any): boolean
+	local times, rate, may = self.placed, self.config.placeRate, nil
+	if plan.breaking then
+		times, rate = self.broken, self.config.breakRate
+		may = tile.build == nil or self:mayBreak(uuid, tile.build)
+	else
+		may = mayPlace(self, uuid, tile, plan.block)
+	end
+	return may and not hasRoom(timesOf(times, uuid), rate, self.now)
+end
+
 -- How many votes pass one now: more than half of who is here.
 function BuildGuard.needed(self: BuildGuard): number
 	return #self.present // 2 + 1

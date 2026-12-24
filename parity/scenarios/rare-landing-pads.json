@@ -1,0 +1,38 @@
+{
+  "about": "Landing pads of a sector that share what comes in, by turns, one of them short of water, one switched off, one that goes, and some that are set to another item as they wait.",
+  "map": {"width": 36, "height": 28, "floor": "stone"},
+  "sector": {"planet": "serpulo", "id": 100, "info": {"importRateCache": {"rates": {"titanium": 60, "copper": 25}}}},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "landing-pad", "x": 8, "y": 8, "config": {"item": "titanium"}},
+    {"block": "liquid-source", "x": 7, "y": 11, "config": {"liquid": "water"}},
+    {"block": "landing-pad", "x": 8, "y": 14, "config": {"item": "titanium"}},
+    {"block": "liquid-source", "x": 7, "y": 17, "config": {"liquid": "water"}},
+    {"block": "landing-pad", "x": 8, "y": 20, "config": {"item": "titanium"}},
+    {"block": "liquid-source", "x": 7, "y": 23, "config": {"liquid": "water"}},
+    {"block": "landing-pad", "x": 16, "y": 8, "config": {"item": "copper"}},
+    {"block": "liquid-source", "x": 15, "y": 11, "config": {"liquid": "water"}},
+    {"block": "landing-pad", "x": 16, "y": 14, "config": {"item": "copper"}},
+    {"block": "liquid-source", "x": 15, "y": 17, "config": {"liquid": "water"}},
+    {"block": "landing-pad", "x": 16, "y": 20},
+    {"block": "liquid-source", "x": 15, "y": 23, "config": {"liquid": "water"}},
+    {"block": "unloader", "x": 11, "y": 14},
+    {"block": "vault", "x": 13, "y": 14},
+    {"block": "core-foundation", "x": 26, "y": 14}
+  ],
+  "actions": [
+    {"tick": 1, "do": "build", "x": 8, "y": 8, "set": {"config": {"item": "titanium"}}},
+    {"tick": 1, "do": "build", "x": 8, "y": 14, "set": {"config": {"item": "titanium"}}},
+    {"tick": 1, "do": "build", "x": 8, "y": 20, "set": {"config": {"item": "titanium"}}},
+    {"tick": 300, "do": "config", "x": 8, "y": 20, "config": {"item": "copper"}},
+    {"tick": 400, "do": "build", "x": 16, "y": 20, "set": {"config": {"item": "titanium"}}},
+    {"tick": 500, "do": "control", "x": 8, "y": 8, "what": "enabled", "p1": 0},
+    {"tick": 620, "do": "control", "x": 8, "y": 8, "what": "enabled", "p1": 1},
+    {"tick": 700, "do": "remove", "x": 8, "y": 8},
+    {"tick": 800, "do": "config", "x": 8, "y": 14, "config": null}
+  ],
+  "ticks": 2400,
+  "sample": 100,
+  "metrics": ["builds", "unitList", "lastId", "rand", "cores"],
+  "probe": {"landing-pad": ["config", "priority", "cooldown", "arrivingTimer", "arriving", "liquidRemoved", "saved"]}
+}

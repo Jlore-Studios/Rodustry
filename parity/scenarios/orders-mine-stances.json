@@ -1,0 +1,52 @@
+{
+  "about": "Miners whose stances, the items they may mine and mining what is short, change every half second or so.",
+  "seed": 439,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 18, "x2": 20, "y": 24, "y2": 26, "overlay": "ore-copper"},
+    {"x": 16, "x2": 18, "y": 29, "y2": 31, "overlay": "ore-lead"},
+    {"x": 16, "x2": 18, "y": 35, "y2": 37, "overlay": "ore-titanium"},
+    {"x": 18, "x2": 20, "y": 19, "y2": 21, "overlay": "ore-coal"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "unitMineSpeedMultiplier": 6},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "mono", "x": 24, "y": 21, "command": "mine", "stance": ["item-lead"]},
+    {"type": "poly", "x": 18, "y": 36, "command": "mine", "stance": ["item-copper"]},
+    {"type": "mega", "x": 9, "y": 9, "command": "mine", "stance": ["item-copper"]},
+    {"type": "mono", "x": 16, "y": 34, "command": "mine", "stance": ["item-titanium"]},
+    {"type": "poly", "x": 19, "y": 14, "command": "mine", "stance": ["item-titanium"]}
+  ],
+  "actions": [
+    {"tick": 5, "do": "order", "units": [3, 0, 2], "stance": ["item-titanium"], "off": true},
+    {"tick": 35, "do": "order", "units": [0, 4, 2], "stance": ["item-lead"]},
+    {"tick": 65, "do": "order", "units": [0, 1, 3], "stance": ["item-lead"], "off": true},
+    {"tick": 95, "do": "order", "units": [1], "stance": ["mineauto"], "off": true},
+    {"tick": 125, "do": "order", "units": [1, 4, 2, 0], "stance": ["item-coal"], "off": true},
+    {"tick": 155, "do": "order", "units": [3, 0], "stance": ["item-copper"], "off": true},
+    {"tick": 185, "do": "order", "units": [0, 2, 4, 3, 1], "stance": ["mineauto"]},
+    {"tick": 215, "do": "order", "units": [0, 2, 4, 3], "stance": ["item-copper"], "off": true},
+    {"tick": 245, "do": "order", "units": [4], "stance": ["item-titanium"]},
+    {"tick": 275, "do": "order", "units": [2, 1, 3], "stance": ["item-copper"]},
+    {"tick": 305, "do": "order", "units": [4, 3, 1], "stance": ["item-coal"], "off": true},
+    {"tick": 335, "do": "order", "units": [4, 1, 2, 3], "stance": ["item-titanium"], "off": true},
+    {"tick": 365, "do": "order", "units": [3, 0, 4], "stance": ["item-coal"]},
+    {"tick": 395, "do": "order", "units": [1, 3], "stance": ["mineauto"], "off": true},
+    {"tick": 425, "do": "order", "units": [0, 3], "stance": ["item-coal"]},
+    {"tick": 455, "do": "order", "units": [2], "stance": ["item-copper"]},
+    {"tick": 485, "do": "order", "units": [1, 3, 2, 0, 4], "stance": ["item-titanium"]},
+    {"tick": 515, "do": "order", "units": [3, 2, 1], "stance": ["item-copper"], "off": true},
+    {"tick": 545, "do": "order", "units": [4, 0, 3, 2, 1], "stance": ["item-lead"]}
+  ],
+  "ticks": 600,
+  "sample": 20,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "mono": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

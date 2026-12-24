@@ -1,0 +1,45 @@
+{
+  "about": "Cores that go over to a team that has some already, with the storage beside them and what is in it: shot, by a processor, and after a load.",
+  "map": {"width": 42, "height": 36, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false, "coreCapture": true},
+  "blocks": [
+    {"block": "core-shard", "x": 8, "y": 8},
+    {"block": "container", "x": 11, "y": 8},
+    {"block": "container", "x": 5, "y": 8},
+    {"block": "unloader", "x": 13, "y": 8, "config": {"item": "copper"}},
+    {"block": "titanium-conveyor", "x": 14, "y": 8, "rotation": 0, "x2": 18},
+    {"block": "item-source", "x": 11, "y": 10, "config": {"item": "lead"}},
+    {"block": "core-foundation", "x": 26, "y": 8},
+    {"block": "vault", "x": 30, "y": 8},
+    {"block": "unloader", "x": 32, "y": 8, "config": {"item": "titanium"}},
+    {"block": "titanium-conveyor", "x": 33, "y": 8, "rotation": 0, "x2": 36},
+    {"block": "core-shard", "x": 8, "y": 26, "team": "crux"},
+    {"block": "container", "x": 11, "y": 26, "team": "crux"},
+    {"block": "unloader", "x": 13, "y": 26, "team": "crux", "config": {"item": "copper"}},
+    {"block": "titanium-conveyor", "x": 14, "y": 26, "rotation": 0, "x2": 18, "team": "crux"},
+    {"block": "core-shard", "x": 26, "y": 26, "team": "crux"},
+    {"block": "container", "x": 29, "y": 26, "team": "crux"},
+    {"block": "item-source", "x": 31, "y": 26, "team": "crux", "config": {"item": "sand"}},
+    {"block": "container", "x": 18, "y": 18},
+    {"block": "sorter", "x": 13, "y": 9, "config": {"item": "lead"}}
+  ],
+  "cores": [
+    {"team": "sharded", "items": {"copper": 7000, "lead": 3999, "titanium": 2500, "scrap": 11}},
+    {"team": "crux", "items": {"copper": 3900, "sand": 300, "thorium": 77}}
+  ],
+  "actions": [
+    {"tick": 60, "do": "areaDamage", "x": 26, "y": 26, "radius": 2, "amount": 60000, "team": "sharded"},
+    {"tick": 120, "do": "prop", "x": 8, "y": 8, "what": "team", "value": {"team": "crux"}},
+    {"tick": 180, "do": "reload"},
+    {"tick": 240, "do": "areaDamage", "x": 8, "y": 8, "radius": 2, "amount": 60000, "team": "sharded"},
+    {"tick": 300, "do": "prop", "x": 26, "y": 8, "what": "team", "value": {"team": "green"}},
+    {"tick": 360, "do": "remove", "x": 30, "y": 8},
+    {"tick": 370, "do": "place", "block": "vault", "x": 30, "y": 8, "team": "green"},
+    {"tick": 420, "do": "prop", "x": 26, "y": 8, "what": "team", "value": {"team": "crux"}},
+    {"tick": 480, "do": "areaDamage", "x": 8, "y": 26, "radius": 2, "amount": 60000, "team": "blue"}
+  ],
+  "ticks": 600,
+  "sample": 30,
+  "metrics": ["builds", "unitList", "lastId", "rand", "cores"],
+  "probe": {"core-shard": ["storageCapacity", "proximity.size", "lastDamage", "iframes", "saved"], "core-foundation": ["storageCapacity", "saved"], "container": ["linkedCore", "saved"], "vault": ["linkedCore", "saved"], "unloader": ["saved"]}
+}

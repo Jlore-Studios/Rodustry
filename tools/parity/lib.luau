@@ -17,11 +17,16 @@ local Gamemode: any = require("../../src/core/game/Gamemode")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
 local Idle = require("../../src/core/entities/Idle")
+local InputHandler: any = require("../../src/core/input/InputHandler")
+local LAccess: any = require("../../src/core/logic/LAccess")
 local Num = require("../../src/core/java/Num")
+local Player: any = require("../../src/core/entities/Player")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
 local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
+local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
+local Vec2 = require("../../src/core/arc/math/geom/Vec2")
 local digest = require("./digest")
 
 local lib = {}
@@ -112,9 +117,14 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	damage = allow("x y amount"),
 	kill = allow("x y"),
 	rotate = allow("x y rotation"),
+	control = allow("x y what p1 p2 p3 p4"),
+	prop = allow("x y what value"),
+	tap = allow("x y on"),
+	aim = allow("player x y shoot"),
+	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
-	unit = allow("unit " .. ORDERS),
-	player = allow("player team unit boosting plans leave"),
+	unit = allow("unit snap " .. ORDERS),
+	player = allow("player team unit boosting plans leave hold"),
 	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
 	killUnit = allow("unit"),
@@ -214,7 +224,7 @@ function lib.validate(name: string, scenario: Scenario)
 			error(`{name}: no action "{action["do"]}"`, 0)
 		end
 		local rest = table.clone(action)
-		rest.tick, rest["do"] = nil, nil
+		rest.tick, rest["do"], rest.ifThere = nil, nil, nil
 		check(`a "{action["do"]}" action`, rest, allowed)
 	end
 	for _, metric in scenario.metrics do
@@ -273,6 +283,13 @@ local function number(v: number): number
 	return if v % 1 == 0 then v else Num.f32(v)
 end
 
+-- The scenario's units, in the order it made them, which "unit" in an action counts from 0.
+local placed: { any } = {}
+-- The players of the scenario's actions, in the order they joined.
+local players: { any } = {}
+-- What each of them holds down and points at, which their game would send. By place in `players`.
+local held: { [number]: Object } = {}
+
 -- ParityRun.value(): a config or a field's value.
 local VALUES: { [string]: (any) -> any } = {
 	item = item,
@@ -304,6 +321,47 @@ local VALUES: { [string]: (any) -> any } = {
 	build = function(v)
 		return tileAt(v[1], v[2]).build
 	end,
+	tile = function(v)
+		return tileAt(v[1], v[2])
+	end,
+	vec = function(v)
+		return Vec2.new(v[1] * Vars.tilesize, v[2] * Vars.tilesize)
+	end,
+	placed = function(v)
+		return placed[v + 1]
+	end,
+	player = function(v)
+		return players[v + 1]
+	end,
+	-- Whom a player who takes a turret over controls.
+	unitOf = function(v)
+		local build = tileAt(v[1], v[2]).build
+		return if build ~= nil
+				and type(build.canControl) == "function"
+				and build:canControl()
+			then build:unit()
+			else nil
+	end,
+	playerUnit = function(v)
+		return players[v + 1].unit
+	end,
+	stance = function(v)
+		return named(ContentType.unitStance, "unit stance", v)
+	end,
+	ids = function(v)
+		local ids = {}
+		for i, index in v do
+			ids[i] = placed[index + 1].id
+		end
+		return ids
+	end,
+	positions = function(v)
+		local packed = {}
+		for i, p in v do
+			packed[i] = Point2.pack(p[1], p[2])
+		end
+		return packed
+	end,
 	point = function(v)
 		return Point2.new(v[1], v[2])
 	end,
@@ -320,6 +378,14 @@ local VALUES: { [string]: (any) -> any } = {
 			buffer.writei8(bytes, i - 1, byte)
 		end
 		return bytes
+	end,
+	-- A number for each item: SectorInfo's importRateCache.
+	rates = function(v)
+		local rates = table.create(Vars.content:items().size, 0)
+		for name, rate in v do
+			rates[Vars.content:item(name).id + 1] = Num.f32(number(rate))
+		end
+		return rates
 	end,
 	points = function(v)
 		local points = {}
@@ -355,7 +421,7 @@ local function setFields(target: any, what: string, values: Object?, skip: strin
 			continue
 		end
 		-- The port's name for a field that shares its own with a method, or that hides its parent's.
-		if target[key .. "Field"] ~= nil then
+		if target[key .. "Field"] ~= nil or type(target[key]) == "function" then
 			key ..= "Field"
 		end
 		-- An object's field may be null, which Luau can't tell from one the port lacks. A plain one never is.
@@ -418,6 +484,18 @@ local function setRules(rules: any, values: Object?)
 			for name, amount in v do
 				rules.loadout:add(ItemStack.new(item(name), amount))
 			end
+		elseif key == "bannedBlocks" then
+			for _, name in v do
+				rules.bannedBlocks:add(blockOf(name))
+			end
+		elseif key == "bannedUnits" then
+			for _, name in v do
+				rules.bannedUnits:add(named(ContentType.unit, "unit type", name))
+			end
+		elseif key == "blockLimits" then
+			for name, limit in v do
+				rules.blockLimits:put(blockOf(name), limit)
+			end
 		else
 			setFields(rules, "rule", { [key] = v })
 		end
@@ -426,11 +504,6 @@ end
 
 --#endregion
 --#region the world
-
--- The scenario's units, in the order it made them, which "unit" in an action counts from 0.
-local placed: { any } = {}
--- Who joined, by the "player" action.
-local players: { any } = {}
 
 -- Calls `place` for each origin of a placement: "x" and "y", or every step from there to "x2" and "y2".
 local function eachPlace(p: Object, place: (number, number) -> ())
@@ -614,7 +687,6 @@ local function order(unit: any, u: Object)
 			ai:setStance(named(ContentType.unitStance, "unit stance", name))
 		end
 		if u.moveTo then
-			local Vec2 = require("../../src/core/arc/math/geom/Vec2")
 			ai:commandPosition(Vec2.new(world(u.moveTo[1]), world(u.moveTo[2])))
 		end
 		if u.attack then
@@ -623,6 +695,10 @@ local function order(unit: any, u: Object)
 		end
 	end
 	setFields(unit, "unit field", u.set)
+	-- Where a player's unit is told to be, it goes back from, unless that is the last its client said.
+	if u.snap then
+		unit:snapInterpolation()
+	end
 end
 
 local function spawnUnit(u: Object)
@@ -642,9 +718,7 @@ end
 
 -- ParityRun.orderUnits(): what a player tells several units at once, by InputHandler's remote methods.
 local function orderUnits(a: Object)
-	local InputHandler = (require :: any)("../../src/core/input/InputHandler")
-	local Vec2 = require("../../src/core/arc/math/geom/Vec2")
-	local player = (require :: any)("../../src/core/entities/Player").create()
+	local player = Player.create()
 	player:setTeam(teamOf(a.team))
 	local ids = {}
 	for i, index in a.units do
@@ -672,7 +746,8 @@ end
 local function playerAction(a: Object)
 	local player = players[(a.player or 0) + 1]
 	if a.player == nil then
-		player = (require :: any)("../../src/core/entities/Player").create()
+		player = Player.create()
+		player.name = `player{#players}`
 		player:setTeam(teamOf(a.team))
 		player:add()
 		table.insert(players, player)
@@ -684,9 +759,77 @@ local function playerAction(a: Object)
 		player.boosting = a.boosting
 	end
 	addPlans(player.unit, a.plans or {})
+	if a.hold then
+		held[table.find(players, player) :: number] = a.hold
+	end
 	if a.leave then
+		held[table.find(players, player) :: number] = nil
 		player:remove()
 	end
+end
+
+-- ParityRun.snapshot(): what the player's game sends every four frames, by NetServer's own method for it.
+local function snapshot(player: any, h: Object)
+	local NetServer = (require :: any)("../../src/core/core/NetServer")
+	local EntityProcess = require("../../src/core/entities/EntityProcess")
+	local Queue = require("../../src/core/arc/struct/Queue")
+	if player.con == nil then
+		local NetConnection = (require :: any)("../../src/core/net/NetConnection")
+		player.con = setmetatable({}, NetConnection)
+		NetConnection.construct(player.con, "nobody")
+		player.con.send = function() end
+		player.con.close = function() end
+	end
+	local dead = player:dead()
+	local unit = if dead then nil else player.unit
+	local x, y = if dead then player.x else unit.x, if dead then player.y else unit.y
+	local way, vel = Vec2.new(), Vec2.new()
+	if not dead and h.to then
+		way:set(world(h.to[1]), world(h.to[2])):sub(x, y)
+		vel:set(way):limit(unit:speed())
+		way:limit(Num.f32(unit:speed() * 4))
+	end
+	local aim = if h.aim then Vec2.new(world(h.aim[1]), world(h.aim[2])) else Vec2.new(x, y)
+	local rotation = if dead
+		then 0
+		elseif h.aim then unit:angleTo(aim)
+		elseif vel:isZero() then unit.rotation
+		else vel:angle()
+	local isMech = unit ~= nil and EntityProcess.is(unit, "MechComp")
+	local baseRotation = if not isMech then 0 elseif vel:isZero() then unit.baseRotation else vel:angle()
+	local plans = nil
+	if unit ~= nil and player:isBuilder() then
+		plans = Queue.new()
+		for _, plan in unit.plans do
+			plans:addLast(plan)
+		end
+	end
+	NetServer.clientSnapshot(
+		player,
+		player.con.lastReceivedClientSnapshot + 1,
+		if dead then -1 else unit.id,
+		dead,
+		Num.f32(x + way.x),
+		Num.f32(y + way.y),
+		aim.x,
+		aim.y,
+		rotation,
+		baseRotation,
+		vel.x,
+		vel.y,
+		if h.mine then tileAt(h.mine[1], h.mine[2]) else nil,
+		h.boost == true,
+		h.shoot == true,
+		false,
+		h.build ~= false,
+		nil,
+		0,
+		plans,
+		0,
+		0,
+		0,
+		0
+	)
 end
 
 -- One of a scenario's "actions", by its "do", before its tick's update. ParityRun.act().
@@ -721,6 +864,55 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		local build = buildAt(a)
 		build.rotation = a.rotation or 0
 		build:updateProximity()
+	end,
+	-- As a processor does.
+	control = function(a)
+		local build, access = buildAt(a), LAccess[a.what]
+		local p2, p3, p4 = number(a.p2 or 0), number(a.p3 or 0), number(a.p4 or 0)
+		if type(a.p1) == "number" then
+			build:control(access, number(a.p1), p2, p3, p4)
+		else
+			build:controlObject(access, value(a.p1), p2, p3, p4)
+		end
+	end,
+	prop = function(a)
+		if type(a.value) == "number" then
+			buildAt(a):setProp(LAccess[a.what], number(a.value))
+		else
+			buildAt(a):setPropObject(LAccess[a.what], value(a.value))
+		end
+	end,
+	-- One who has joined, without a connection: the core gives them their unit.
+	-- With what stands there chosen, a player taps another building, or the one itself.
+	tap = function(a)
+		if a.on == nil then
+			buildAt(a):tapped()
+			return
+		end
+		local on = value(a.on)
+		if on ~= nil then
+			buildAt(a):onConfigureBuildTapped(on)
+		end
+	end,
+	aim = function(a)
+		local player = players[a.player + 1]
+		player.shooting = a.shoot == true
+		if not player:dead() then
+			player.unit:aim(number(a.x * Vars.tilesize), number(a.y * Vars.tilesize))
+			player.unit.isShooting = player.shooting
+		end
+	end,
+	-- One of InputHandler's static methods, by its name: what a player asks for, or what the server does with it.
+	call = function(a)
+		local args = {}
+		for i, v in a.args do
+			args[i] = value(v)
+		end
+		local method = InputHandler[a.name] or error(`InputHandler has no {a.name}`, 0)
+		-- A server logs what a player's packet does wrong, and goes on.
+		if not pcall(method, table.unpack(args, 1, #a.args)) then
+			table.insert(digest.refused, a.name)
+		end
 	end,
 	spawn = spawnUnit,
 	unit = function(a)
@@ -823,6 +1015,17 @@ end
 -- The saves of the campaign, which a server has none of.
 local saves: any = nil
 
+-- ParityRun.lockAll(): what an earlier scenario unlocked is locked again.
+local function lockAll()
+	for _, kind in ContentType.all do
+		for _, content in Vars.content:getBy(kind) do
+			if content.clearUnlock ~= nil then
+				content:clearUnlock()
+			end
+		end
+	end
+end
+
 -- ParityRun.beginJourney(). What it puts in Core goes with the host.
 local function beginJourney()
 	local AssetManager = (require :: any)("../../src/core/arc/assets/AssetManager")
@@ -836,13 +1039,7 @@ local function beginJourney()
 			sector.save = nil
 		end
 	end
-	for _, kind in ContentType.all do
-		for _, content in Vars.content:getBy(kind) do
-			if content.clearUnlock ~= nil then
-				content:clearUnlock()
-			end
-		end
-	end
+	lockAll()
 	Vars.universe:clearLoadoutInfo()
 end
 
@@ -954,6 +1151,7 @@ local function setSector(rules: any, values: Object)
 	local SectorInfo = require("../../src/core/game/SectorInfo")
 	local sector = sectorOf(values)
 	local planet = sector.planet
+	lockAll()
 	for _, other in planet.sectors do
 		other.info = SectorInfo.new()
 	end
@@ -973,12 +1171,17 @@ end
 local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local current = game.logic
 	game:reset(scenario.seed or 1)
+	-- Java's provider says so from here on.
+	Time.delta = scenario.step or 1
 	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass, and a pass's searches are
 	-- all done before the game goes on.
 	PathClock.maxSteps, PathClock.maxSearch = -1, -1
 	table.clear(placed)
 	table.clear(players)
+	table.clear(held)
+	digest.players = players
 	table.clear(digest.overs)
+	table.clear(digest.refused)
 	saves = nil
 
 	local rules = Rules.new()
@@ -1043,7 +1246,15 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 			if act == nil then
 				error(`unknown action "{a["do"]}"`, 0)
 			end
-			act(a)
+			-- A made-up world's: what it was for may be gone by now.
+			if not a.ifThere or tileAt(a.x, a.y).build ~= nil then
+				act(a)
+			end
+		end
+		for i, player in players do
+			if tick % 4 == 0 and held[i] then
+				snapshot(player, held[i])
+			end
 		end
 		game:frame(scenario.step)
 		if tick % scenario.sample == 0 then

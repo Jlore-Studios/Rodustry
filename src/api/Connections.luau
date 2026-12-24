@@ -7,6 +7,7 @@
 local Administration = require("../core/net/Administration") :: any
 local BlockFlag = require("../core/world/meta/BlockFlag") :: any
 local Core = require("../core/arc/Core")
+local EntityIO = require("../core/entities/EntityIO")
 local EntityProcess: any = require("../core/entities/EntityProcess")
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
@@ -71,7 +72,9 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 			table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = true }))
 		end
 	else
-		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = reliable }))
+		-- What this player asked for (Intents) is sent once, and nothing else would tell their client. So it arrives.
+		local certain = reliable or packet.call == self.asked
+		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = certain }))
 	end
 end
 
@@ -265,6 +268,16 @@ function Provider.state(self: Provider, packet: any): EntityDeltas.Source
 	return self.stateSource :: any
 end
 
+-- Whether each client that is served has deltas.
+function Provider.allDeltas(self: Provider): boolean
+	for _, con in self.connections do
+		if con.sent ~= nil and con.deltas == nil then
+			return false
+		end
+	end
+	return true
+end
+
 -- An entity snapshot that has just been written, for one who has deltas: taken apart once for all who get it. Upstream's packets of
 -- one snapshot, of 800 bytes each, make one source, which goes out when the last of them has been written (gather).
 function Provider.entities(self: Provider, con: Connection, packet: any)
@@ -290,7 +303,10 @@ end
 -- Runs write, in which the server writes one snapshot of entities for the same players.
 function Provider.gather(self: Provider, write: (...any) -> (), ...: any)
 	self.gathering, self.lastSource, self.to = true, nil, {}
+	-- Only for those who have deltas are rounded numbers any shorter. The others get upstream's bytes.
+	EntityIO.short = self:allDeltas()
 	write(...)
+	EntityIO.short = false
 	self.gathering = false
 	for _, con in self.to do
 		con:sendChanges(self.lastSource)

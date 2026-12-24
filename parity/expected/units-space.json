@@ -1,0 +1,297 @@
+{"scenario": "units-space", "samples": [
+{"tick": 0, "rand": "0782e08a742fbeae,0e10b6b9d1ae2e73", "unitList": [
+  {"type": "quell", "team": "sharded", "x": 208.0, "y": 232.0, "rotation": 0.0, "health": 6000.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "crawler", "team": "crux", "x": 192.0, "y": 288.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 304.0, "y": 96.0, "rotation": 0.0, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "elude", "team": "crux", "x": 240.0, "y": 272.0, "rotation": 0.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "horizon", "team": "sharded", "x": 288.0, "y": 192.0, "rotation": 0.0, "health": 340.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 208.0, "y": 176.0, "rotation": 0.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "crawler", "team": "sharded", "x": 128.0, "y": 56.0, "rotation": 0.0, "health": 150.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "elude", "team": "crux", "x": 208.0, "y": 296.0, "rotation": 0.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "evoke", "team": "sharded", "x": 344.0, "y": 104.0, "rotation": 0.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "controller().target": null, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 12, "rand": "92254a711ee60a40,8e8e53c097f600c8", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 24, "rand": "92254a711ee60a40,8e8e53c097f600c8", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 36, "rand": "92254a711ee60a40,8e8e53c097f600c8", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 48, "rand": "92254a711ee60a40,8e8e53c097f600c8", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 60, "rand": "92254a711ee60a40,8e8e53c097f600c8", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 72, "rand": "92254a711ee60a40,8e8e53c097f600c8", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 84, "rand": "92254a711ee60a40,8e8e53c097f600c8", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 96, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 108, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 120, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 132, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 144, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 156, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 168, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 180, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 192, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 204, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 216, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 228, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 240, "rand": "24243fc2163ee5de,4ae1a06938a76c68", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 252, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 264, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 276, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 288, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 300, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 312, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 324, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 336, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 348, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 360, "rand": "8fcee25ce9a9ef67,f1b32e9eef599266", "unitList": [
+  {"type": "dummy", "team": "crux", "x": 276.0, "y": 244.0, "rotation": 90.0, "health": 200.0, "shield": 0.0, "elevation": 0.0, "ai": "NoAI"}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "35,9", "block": "phase-wall", "team": "crux", "rotation": 0, "health": 25.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "34,30", "block": "target-dummy", "team": "crux", "rotation": 1, "health": 23.0, "efficiency": 0.0},
+  {"at": "43,32", "block": "door", "team": "crux", "rotation": 0, "health": 11.0, "efficiency": 0.0},
+  {"at": "28,34", "block": "unloader", "team": "crux", "rotation": 2, "health": 57.0, "efficiency": 0.0, "items": {}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1}
+]}
