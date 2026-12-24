@@ -603,12 +603,12 @@ local function step(seconds: number)
 		kind[1] += moved
 		kind[2] += 1
 		took += moved * device.MOVED
-		local script = 0
+		local ours = 0
 		for i = first + 1, #lengths do
-			script += lengths[i]
+			ours += lengths[i]
 		end
 		apart = math.max(1, if VSYNC then math.ceil(took * 60 - 0.05) else took * 60)
-		budgets.frame(script, apart / 60)
+		budgets.frame(ours, apart / 60)
 		device.look()
 		local view = stage.view
 		local pace_, glides = stage.pace, stage.glides
