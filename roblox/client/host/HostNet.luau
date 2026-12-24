@@ -153,7 +153,7 @@ function HostNet.sendClient(self: HostNet, object: any, _reliable: boolean)
 	elseif getmetatable(object) == Packets.ConnectPacket then
 		-- The server has the name and the language from Roblox. An rgba int's three first bytes are its color.
 		local rgb = bit32.rshift(bit32.band(object.color, 0xffffffff), 8)
-		self.link:enter({ mobile = object.mobile, color = string.format("%06x", rgb) })
+		self.link:enter({ mobile = object.mobile, color = string.format("%06x", rgb), names = self.reader.names })
 	elseif object.call == "ping" then
 		-- Roblox knows how long the way there and back takes. The game's own ping would wait for the next frame too.
 		Vars.netClient.pingField = math.round(Players.LocalPlayer:GetNetworkPing() * 1000)

@@ -516,7 +516,10 @@ On the server:
   since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
   sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's
   `clientSnapshot` names (`viewX`, `viewY`, `viewWidth`, `viewHeight`) comes once a second; without a view, all come each time. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
-  has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole.
+  has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole. The world comes
+  packed (`src/net/WorldPack.luau`), in some half of the bytes.
+- `world:join({ ..., deltas = true, names = names })`: `names` is what the client's `packetReader().names` is. If that says that the client
+  has the content that the server has, by the same names, the world comes without those, which are 4 KB. Anything else is no harm.
 - What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
 
 On the client:
@@ -536,7 +539,7 @@ On the client:
 What to count on:
 
 - A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but for a delta, whose first
-  byte is 253, 254 or 255 (`src/net/EntityDeltas.luau`).
+  byte is 253, 254 or 255 (`src/net/EntityDeltas.luau`), and for a packed world, whose first byte is 252.
 - A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.
