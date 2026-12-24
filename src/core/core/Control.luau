@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/Control.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the package-private playSector has a name of its own; the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the package-private playSector has a name of its own; the campaign can be the player's own on a server (OwnedCampaign); a host can rest (Threads.rest) as a sector loads and as what stood in a lost one is put back.
 
 -- Control module.
 -- Handles all input, saving and keybinds.
@@ -597,6 +597,7 @@ local function repopulate(previousPlans: { any }, previousBuildings: { any }, pr
 	-- all the derelicts from the new save have to be removed.
 	for _, generatedDerelict in Team.derelict:data().buildings:toArray() do
 		generatedDerelict.tile:remove()
+		Threads.rest()
 	end
 
 	-- retain old derelicts from the previous save.
@@ -607,6 +608,7 @@ local function repopulate(previousPlans: { any }, previousBuildings: { any }, pr
 				return build
 			end)
 		end
+		Threads.rest()
 	end
 
 	-- all the derelict power graphs are invalid
@@ -628,12 +630,14 @@ local function repopulate(previousPlans: { any }, previousBuildings: { any }, pr
 			build:changeTeam(Team.derelict)
 			build:dropped()
 		end
+		Threads.rest()
 	end
 
 	for _, build in previousBuildings do
 		if build:isValid() then
 			build:updateProximity()
 		end
+		Threads.rest()
 	end
 
 	-- carry over all previous plans that don't already have the corresponding block at their position

@@ -290,6 +290,11 @@ local function hear(news: CampaignNews.News)
 		unlocked = unlocked or content.unlocked
 	end
 	refresh(unlocked, looked, paid)
+	-- What Universe says to upstream's host.
+	for _, place in news.invaded or {} :: { CampaignNews.Place } do
+		local planet = Vars.content:getByName(ContentType.planet, place.planet)
+		Events.fire(EventType.SectorInvasionEvent.new(planet.sectors:get(place.id)))
+	end
 end
 
 --#endregion
