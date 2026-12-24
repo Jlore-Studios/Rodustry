@@ -71,9 +71,9 @@ What isn't in it: how the screen looks, the sounds, and how Roblox itself carrie
 9. In a campaign on a server, everyone lost what had been unlocked since their world was sent, once the rules were sent anew: the owner changed a
    campaign rule, a sector was invaded, or an attack began. The blocks left the build menu, and landing pads refused items. `rules.researched` was put
    together only as a world is sent. Java's guests lose it as well, but its owner is the host and doesn't. `tests/api/CampaignOwner.spec.luau`.
-10. In a campaign on a server, whatever the server said to everyone failed: its stand-in for the screens (`Vars.ui`) had no chat. So nobody could be voted out,
-   and half a minute after each try the end of the vote failed in the middle of a tick, which ended the round, and at the third time the server stood still for good.
-   Any guest could do that. `tests/api/CampaignVotes.spec.luau`. The soak met it once players voted.
+10. In a campaign on a server nobody could be voted out: its stand-in for the screens (`Vars.ui`) had no chat, and each message of a vote failed there. The
+   end of the vote failed in the middle of a tick, half a minute after each try, which ended the round. One guest who wrote `/votekick` every few
+   seconds had `roblox/server` stand still for good a little over a minute after they joined. `tests/api/CampaignVotes.spec.luau`.
 
 ## Looked at and found right
 
