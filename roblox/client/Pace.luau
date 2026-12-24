@@ -25,13 +25,13 @@ Pace.__index = Pace
 
 -- How many seconds of each of Roblox's frames the game's may take. math.huge: each of its frames runs whole, as it is asked for.
 Pace.BUDGET = 0.006
--- How far apart the game's frames may be on average, in seconds.
-Pace.LIMIT = 0.06
+-- How far apart the game's frames may be on average, in seconds: nearly as much as its clock can pass in one (LONGEST).
+Pace.LIMIT = 0.065
 -- What the game's clock can pass in one: Vars.maxDeltaClient ticks. What one is late over that is the next one's, so that nothing runs
 -- slower for it, up to as much again. After more, or if every frame is whole, it gets all of it at once, and its clock loses the rest.
 Pace.LONGEST = 4 / 60
--- Of how many of the game's frames the average is.
-local MEAN = 4
+-- Of how many of the game's frames the average is: with four, a single long one had a slow client give up slices that it had time for.
+local MEAN = 8
 -- How many of Roblox's frames one of the game's may take at the start, and at most: a screen can have 240 a second.
 local FIRST, MOST = 3, 12
 -- After how many seconds more are tried, the first time and at most: each time that it fails, twice as many. A try costs little: the
@@ -56,10 +56,6 @@ export type Pace = typeof(setmetatable(
 		-- What time it is for the game in it.
 		clock: number,
 		slices: number,
-		slicesBefore: number,
-		-- In how many it has to end, and what it will cost if it is as the last one of its kind.
-		may: number,
-		will: number,
 		-- Whether they have slices now.
 		sliced: boolean,
 		-- How far apart they are of late.
@@ -94,9 +90,6 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		began = 0,
 		clock = 0,
 		slices = 0,
-		slicesBefore = 0,
-		may = FIRST,
-		will = 0,
 		sliced = false,
 		apart = 0,
 		hung = false,
@@ -114,20 +107,11 @@ end
 
 -- How many seconds the game's frame has in this one of Roblox's.
 function Pace.budget(self: Pace): number
-	if self.most <= 1 or self.time - self.began >= Pace.LIMIT then
+	local left = self.most - self.slices
+	if left <= 1 then
 		return math.huge
 	end
-	-- One that costs more than the last of its kind did goes on with slices as long as those. All of the rest in one would be the longest
-	-- frame of them all, and it is most often the one with a new picture.
-	return math.max(Pace.BUDGET, self.will / self.may, (self.will - self.spent) / math.max(1, self.may - self.slices))
-end
-
--- What a frame that begins may take: of two and a half, the one that costs more has three and the other two.
-local function allow(self: Pace)
-	-- The one before the last was of its kind.
-	local will, other = self.costBefore, self.cost
-	self.may = if will > other then math.ceil(self.most) else math.floor(self.most)
-	self.will = will
+	return math.max(Pace.BUDGET, (math.max(self.cost, self.costBefore) - self.spent) / left)
 end
 
 -- A frame of the game's begins, so many seconds after the last one did, which took `slices` of Roblox's.
@@ -142,21 +126,19 @@ local function learn(self: Pace, seconds: number)
 	end
 	self.excused = false
 	self.apart += (math.min(seconds, Pace.LIMIT * 2) - self.apart) / MEAN
-	if self.apart > Pace.LIMIT and self.most > 1 and math.max(self.slices, self.slicesBefore) > 1 then
+	if self.apart > Pace.LIMIT and self.slices > 1 then
 		self.apart = Pace.LIMIT / 2
 		self.dear = self.typical
-		local most = math.min(self.most, math.max(self.slices, self.slicesBefore))
-		-- One less of three, two and a half, two or one and a half is a large part of them.
-		self.most = math.max(1, most - (if most <= FIRST then 0.5 else 1))
+		self.most = math.max(1, math.min(self.most, self.slices) - 1)
 		self.waits = if self.time < self.tries + self.waits then math.min(self.waits * 2, LATE) else SOON
 		self.tries = self.time + self.waits
 	elseif
 		(self.time >= self.tries or self.typical < self.dear * CHEAPER)
 		and self.most < MOST
-		and self.slices >= self.may
+		and self.slices >= self.most
 	then
 		-- Two may miss the screen's next picture each time where three don't.
-		self.most = math.max(math.floor(self.most) + 1, FIRST)
+		self.most = math.max(self.most + 1, FIRST)
 		self.tries = self.time + self.waits
 	end
 end
@@ -205,8 +187,7 @@ function Pace.slice(self: Pace)
 				return
 			end
 			learn(self, self.time - self.began)
-			allow(self)
-			self.slicesBefore, self.slices, self.spent = self.slices, 0, 0
+			self.slices, self.spent = 0, 0
 			self.thread = coroutine.create(function()
 				self:frame()
 			end)
