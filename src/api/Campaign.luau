@@ -503,6 +503,9 @@ end
 -- What core/Control listens to on the host's machine.
 local function listen(self: Campaign)
 	Events.on(EventType.UnlockEvent, function(e: any)
+		-- The clients are told of it (Logic.researched), and lose it again with the next rules that all are sent if it isn't in them. A host
+		-- upstream has it nevertheless, but here the owner is a client as well.
+		Vars.state.rules.researched:add(e.content)
 		self.hooks.push({ type = "unlocked", tick = self.hooks.now(), content = e.content.name })
 		checkAutoUnlocks(self)
 	end)

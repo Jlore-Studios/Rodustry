@@ -68,6 +68,9 @@ What isn't in it: how the screen looks, the sounds, and how Roblox itself carrie
 8. A titan with a shot loaded and no hydrogen, as after a load, rested and never heard of the hydrogen that came: it stood still with an enemy in its
    range, and the enemy's `RtsAI` took it for harmless. A turret that doesn't reload didn't watch its liquids if one of them cools it, but a titan
    shoots with the other. `tests/core/world/blocks/defense/turrets/TitanRest.spec.luau`. The soak met it in `stronghold`.
+9. In a campaign on a server, everyone lost what had been unlocked since their world was sent, once the rules were sent anew: the owner changed a
+   campaign rule, a sector was invaded, or an attack began. The blocks left the build menu, and landing pads refused items. `rules.researched` was put
+   together only as a world is sent. Java's guests lose it as well, but its owner is the host and doesn't. `tests/api/CampaignOwner.spec.luau`.
 
 ## Looked at and found right
 
@@ -81,7 +84,7 @@ Ours does here what Java's game does, so leave it:
   taken down since it was written. The next one is right.
 - With packets lost, a conveyor can be turned another way on one client: `rotateBlock` is unreliable.
 - `power.status` differs between the sides for seconds: each works out its own graphs.
-- In a campaign `rules.researched` is put together as the world is sent, and is old on the server at any other time.
+- `rules.researched` of a campaign's server has what is unlocked while it plays as well (fault 9), and what has no place in the tech tree among it.
 - Conveyors, conduits and storage aren't in `Groups.build` while they sleep or if they never update: count buildings by the tiles.
 - A program differs while it waits for its minute: the writer has it at once, the others when it is through.
 - A sector that is loaded takes its last entity's id from its map (`checkNextId`), so ids jump there, to 346,560 in
