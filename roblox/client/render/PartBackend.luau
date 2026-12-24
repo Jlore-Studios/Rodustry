@@ -20,6 +20,7 @@ local Groups = require("./Groups")
 local Letters = require("./Letters")
 local Space = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("Space")) :: any
 local TopFace = require("./TopFace")
+local Trials = require("./Trials")
 
 local PartBackend = {}
 PartBackend.__index = PartBackend
@@ -97,7 +98,7 @@ local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
 	part.CastShadow = false
 	part.Material = Enum.Material.SmoothPlastic
 	part.CFrame = AWAY
-	part.Parent = self.folder
+	part.Parent = if Trials.there() then self.folder else nil
 	return part
 end
 
@@ -162,7 +163,8 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		surface = surface,
 		size = function(part: BasePart, width: number, height: number)
 			-- As setSize has it for what has a gui.
-			part.Size = Vector3.new(math.max(SMALLEST, height * STUDS), THICKNESS, math.max(SMALLEST, width * STUDS))
+			local scale = STUDS * Trials.scale()
+			part.Size = Vector3.new(math.max(SMALLEST, height * scale), THICKNESS, math.max(SMALLEST, width * scale))
 		end,
 		form = GUI,
 		away = AWAY,
@@ -215,7 +217,7 @@ local function another(self: PartBackend, look: Backend.Look): PartSprite?
 		return sprite
 	end
 	if before == nil or before.image ~= asset.image then
-		(sprite.decal :: Decal).Texture = asset.image
+		(sprite.decal :: Decal).Texture = Trials.texture(asset.image) or asset.image
 	end
 	place(sprite)
 	return sprite
@@ -262,7 +264,10 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			local texture = if repeating(look, asset) then Instance.new("Texture") else nil
 			local decal: Decal = texture or Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
-			if look.cells then
+			local same = Trials.texture(asset.image)
+			if same ~= nil then
+				decal.Texture = same
+			elseif look.cells then
 				decal.TextureContent = look.object.content
 			elseif look.object ~= nil then
 				decal.TextureContent = Content.fromObject(look.object)
@@ -313,7 +318,7 @@ function PartBackend.setPart(_self: PartBackend, sprite: PartSprite, u: number, 
 end
 
 function PartBackend.setSize(_self: PartBackend, sprite: PartSprite, width: number, height: number)
-	local x, z = width * STUDS, height * STUDS
+	local x, z = width * STUDS * Trials.scale(), height * STUDS * Trials.scale()
 	x = if x < SMALLEST then SMALLEST else x
 	z = if z < SMALLEST then SMALLEST else z
 	local form = sprite.form

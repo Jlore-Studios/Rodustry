@@ -27,6 +27,7 @@
 -- tests/view/Pictures.spec.luau draws every unit of the content both ways. Whatever a unit's drawing comes to read has to be in one of
 -- those lists, or that spec fails.
 local Ability = require("../core/entities/abilities/Ability") :: any
+local Color = require("../core/arc/graphics/Color") :: any
 local Core = require("../core/arc/Core") :: any
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
 local DrawList = require("./DrawList") :: any
@@ -44,6 +45,8 @@ local readf32, writef32, readu8 = buffer.readf32, buffer.writef32, buffer.readu8
 
 local Pictures = {}
 Pictures.__index = Pictures
+-- NOT TO BE MERGED: the switches "one" and "legs" (roblox/client/render/Trials).
+Pictures.trial = {} :: { [string]: boolean }
 
 -- A picture as a list: DrawList's fields that are read. And besides:
 export type Picture = {
@@ -607,6 +610,14 @@ end
 local function putBody(kept: Kept, list: any, unit: any, z: number, but: number)
 	local x, y = unit.x, unit.y
 	local atX, atY = x + kept.swayX, y + kept.swayY
+	if Pictures.trial.one and kept.mix ~= nil then
+		local region = unit.type.region
+		local wide, high = region.width * Draw.sclField, region.height * Draw.sclField
+		list:z(z)
+		list.colorPacked, list.mixColorPacked = Color.whiteFloatBits, kept.mix
+		list:draw(region, atX - wide / 2, atY - high / 2, wide / 2, high / 2, wide, high, unit.rotation - 90)
+		return
+	end
 	for n, picture in kept.body :: { Slice } do
 		if n == but then
 			continue
@@ -781,7 +792,11 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 			but = kept.shade
 		end
 	end
-	if but == 0 and lower ~= nil then
+	if Pictures.trial.legs and unit.legs ~= nil then
+		-- Its base alone.
+		Draw.z(underOf(z))
+		Draw.rect(kind.baseRegion, x, y, unit.baseRotation - 90)
+	elseif but == 0 and lower ~= nil then
 		local turn = underTurn(unit)
 		for _, picture in lower do
 			list:again(picture, x, y, turn)
