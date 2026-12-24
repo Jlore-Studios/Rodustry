@@ -269,6 +269,8 @@ end
 -- The images made as the game runs hold their pixels, and those of what is drawn into them.
 local service = pixels.service()
 world.services.AssetService = service
+-- Without pictures nobody looks at the pixels of an image that is gone, and tools/memory would count them.
+service.frees = out == nil
 local makeImage = service.CreateEditableImage
 function service.CreateEditableImage(self: any, options: any): any
 	local image = makeImage(self, options)

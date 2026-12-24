@@ -16,6 +16,7 @@ local Obj = require("../java/Obj")
 local ObjectMap = require("../arc/struct/ObjectMap")
 local ObjectSet = require("../arc/struct/ObjectSet")
 local Seq = require("../arc/struct/Seq")
+local PlanetGrid = require("../graphics/g3d/PlanetGrid")
 local SaveFileReader = require("../io/SaveFileReader")
 local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
@@ -175,6 +176,8 @@ end
 function ContentLoader.load(self: ContentLoader)
 	self:initialize("loadIcon")
 	self:initialize("load")
+	-- The planets' meshes are made.
+	PlanetGrid.release()
 end
 
 -- Calls the method of the given name on every piece of content, once per name: upstream keys this by the method
