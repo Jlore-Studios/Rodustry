@@ -654,6 +654,8 @@ leave = function(build: any)
 	if state == MOVING then
 		idle.untils[place] = 0
 	else
+		-- as Idle.rest has it
+		idle.owns[place], idle.paces[place], idle.sure[place] = idle.untils[place], 0, false
 		build.belt = state - EMPTY + BeltRest.EMPTY
 		build.trusts = flow.trusts[slot] > 0 and flow.trusts[slot]
 		idle.forever[place] = idle.untils[place] > idle.clock + FOREVER / 2
@@ -953,6 +955,8 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 		and flow.opens[slot] == 0
 		and flow.ends[slot] == math.huge
 		and xs == ZERO
+		-- one given from the side in the same tick as one from behind is before that in the list, and not on the way
+		and minitem == ys.x
 	return true
 end
 

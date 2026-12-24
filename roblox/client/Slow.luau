@@ -3,13 +3,14 @@
 -- How often a slow client draws its world. Drawing it is half of what a frame costs, and it is drawn in every other of the game's
 -- frames (Turns). A phone that is late has it drawn less often still, by steps, and as often as ever once there is time again. The
 -- camera and what goes glide on in each frame meanwhile (Stage.between), so they are smoother for it. What else changes in the
--- world, as an effect or a turret that turns, does so when it is drawn: four times a second at the least.
+-- world, as an effect or a turret that turns, does so when it is drawn: some four times a second.
 --
 -- Whoever handles something in the world, as plans of blocks, has it drawn as often as ever (waits).
 --
--- A step is taken after frames were late for a while, and taken back only once they come so fast, or the game has so small a part of
--- them, that there is room for what the step spares. If that was wrong, the next try comes after twice the time: so nothing goes back
--- and forth.
+-- A step is taken after frames were late for a while, and only if it saves something: what a frame of the game's that draws the world
+-- costs over one that doesn't says how much (cost). Who looks away from a large fight is late as well, but not for the picture. It is
+-- taken back once frames come so fast, or the game has so small a part of them, that there is room for what it spares, or once it spares
+-- nothing. If that was wrong, the next try comes after twice the time: so nothing goes back and forth.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -24,11 +25,17 @@ Slow.STEPS = { 9, 13 }
 
 -- How long frames are looked at before anything is decided, in seconds, and the longest that one counts for: one that loads isn't late.
 local LOOKED, LONGEST = 1, 0.25
--- Fewer frames a second than that are late, if the game has at least that part of their time: where Roblox has most of it, or the
--- screen has no more, drawing less helps nobody.
-local LATE, MUCH = 28, 0.35
--- More frames than that, or a smaller part, leave room.
-local FINE, LITTLE = 45, 0.25
+-- Fewer frames a second than that are late, by the step that it takes then, if the game has at least that part of their time: where Roblox
+-- has most of it, or the screen has no more, drawing less helps nobody. The first step has most of what both gain, so only a client that is
+-- far too late with it takes the second.
+local LATE, MUCH = { 28, 20 }, 0.35
+-- More frames than that leave room, by the step that is taken back then, or a smaller part.
+local FINE, LITTLE = { 45, 25 }, 0.25
+-- The least that all steps together have to save, as a part of the time, for one to be taken, and for one to stay.
+local GAINS, STILL = 0.04, 0.015
+-- Of how many of the game's frames of a kind the mean cost is, and with how many it says something. One often costs twice as much as the
+-- next: with a mean of 8, chance alone gave a step now and then.
+local MEAN, LEAST = 32, 16
 -- For how long there has to be room before a step is taken back, at first and at most, in seconds, and how soon after that a late
 -- client shows that it was wrong.
 local SOON, SELDOM, WRONG = 3, 60, 20
@@ -39,13 +46,37 @@ local seconds, frames, room = 0, 0, 0
 local patience = SOON
 -- How long ago a step was taken back.
 local since = math.huge
+-- What one of the game's frames costs of late in seconds, if it draws the world and if it doesn't.
+local drew, rested = 0, 0
+-- How many of each there were.
+local drawings, rests = 0, 0
 
 function Slow.reset()
 	step, seconds, frames, room, patience, since = 0, 0, 0, 0, SOON, math.huge
+	drew, rested, drawings, rests = 0, 0, 0, 0
 end
 
--- A frame of the screen's took so long. part: how much of the time the game has of late.
-function Slow.frame(took: number, part: number)
+-- A frame of the game's is over, which drew the world or didn't, and cost so many seconds.
+function Slow.cost(draws: boolean, cost: number)
+	if draws then
+		drawings += 1
+		drew += (cost - drew) / math.min(drawings, MEAN)
+	else
+		rests += 1
+		rested += (cost - rested) / math.min(rests, MEAN)
+	end
+end
+
+-- What all steps together save, of a frame of the game's in seconds: as ever every second one draws the world, and with them every fourth.
+function Slow.saves(): number
+	if drawings < LEAST or rests < LEAST then
+		return 0
+	end
+	return (drew - rested) * (1 / 2 - 1 / (#Slow.STEPS + 2))
+end
+
+-- A frame of the screen's took so long. typical: what a frame of the game's costs of late, and apart: how far apart they are (Pace).
+function Slow.frame(took: number, typical: number, apart: number)
 	seconds += math.min(took, LONGEST)
 	frames += 1
 	if seconds < LOOKED then
@@ -54,7 +85,10 @@ function Slow.frame(took: number, part: number)
 	local rate, looked = frames / seconds, seconds
 	seconds, frames = 0, 0
 	since += looked
-	if rate < LATE and part >= MUCH then
+	-- Pace doesn't count more than so much for one.
+	local part, saves = typical / apart, Slow.saves() / math.max(apart, typical)
+	local late = LATE[math.min(step + 1, #LATE)]
+	if rate < late and part >= MUCH and saves >= (if step == 0 then GAINS else STILL) then
 		room = 0
 		if step < #Slow.STEPS then
 			if step == 0 or since < WRONG then
@@ -63,7 +97,7 @@ function Slow.frame(took: number, part: number)
 			since = math.huge
 			step += 1
 		end
-	elseif step > 0 and (rate > FINE or part < LITTLE) then
+	elseif step > 0 and (rate > FINE[step] or part < LITTLE or saves < STILL) then
 		room += looked
 		if room >= patience then
 			step -= 1

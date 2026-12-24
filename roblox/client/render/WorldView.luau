@@ -39,6 +39,8 @@ local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
+local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
+local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
 local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
 local WorldView = {}
@@ -89,8 +91,9 @@ export type WorldView = typeof(setmetatable(
 		whites: Whites.Whites,
 		-- For the draw list, which has effects by it (DrawList.bursts).
 		bursts: any,
-		-- For what keeps units' pictures, which has mechs' legs by it (Pictures.strides).
+		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
 		strides: any,
+		bodies: any,
 	},
 	WorldView
 ))
@@ -183,6 +186,7 @@ end
 function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?, images: Images.Images?): WorldView
 	local pictures = images or WorldView.pictures(assets)
 	local sources = pictures.sources :: Sources.Sources
+	local sheets = Sheets.new(Cells.reader(sources), Cells.make)
 	local self: any = {
 		images = pictures,
 		assets = assets,
@@ -195,7 +199,8 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		edges = {},
 		whites = Whites.new(sources),
 		bursts = Bursts.new(Cells.make),
-		strides = Strides.new(Cells.reader(sources), Cells.make),
+		strides = Strides.new(sheets),
+		bodies = Bodies.new(sheets),
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
@@ -265,6 +270,16 @@ local function seenBy(list: any): Box?
 	-- Mat.setOrtho's: 2 / width, 2 / height, and the middle in those.
 	local width, height = 2 / val[1], 2 / val[5]
 	return { x = -val[7] * width / 2, y = -val[8] * height / 2, width = width, height = height }
+end
+
+-- Works out what show will need of a finished list, as far as that can be done before anything of it is shown: its lights. margin
+-- is show's, and wait is called wherever it can wait.
+function WorldView.ready(self: WorldView, list: any, margin: number?, wait: (() -> ())?)
+	local seen = seenBy(list)
+	if seen ~= nil then
+		local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
+		self.sprites:light(list, left, bottom, left + seen.width, bottom + seen.height, margin or 0, wait)
+	end
 end
 
 -- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera. margin is how

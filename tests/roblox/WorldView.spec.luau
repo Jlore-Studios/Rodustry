@@ -75,6 +75,9 @@ local function setup(images: boolean, rules: { [string]: any }?): Shown
 	function self.frame(x: number, y: number, scale: number?): any
 		busyworld.frame(self.busy, x, y, scale or 4)
 		self.moved = 0
+		if self.wait ~= nil then
+			self.view:ready(self.busy.list, nil, self.wait)
+		end
 		local seen = self.view:show(self.busy.list, WIDTH)
 		self.busy.list:begin()
 		return seen
@@ -460,6 +463,65 @@ local tests = {
 		end)
 	end,
 
+	["lights that are worked out before the world is shown are the same, and show with it"] = function()
+		with(false, nil, function(shown)
+			Vars.state.rules.lighting = true
+			Vars.state.rules.ambientLight = Color.valueOf("000000cc")
+			local lights = shown.busy.renderer.lights
+			local draw, red = lights.draw, 0
+			lights.draw = function(self: any)
+				for i = 0, 39 do
+					self:add(
+						100 + i * 7,
+						150 + i % 5 * 20,
+						60,
+						Color.valueOf(if i < red then "ff0000" else "00ff00"),
+						1
+					)
+				end
+				self:line(300, 160, 340, 160, 20, Color.valueOf("0000ff"), 1)
+				draw(self)
+			end
+			-- What is shown after a frame that has all of it at once, or that waits.
+			local waits = 0
+			local function picture(waiting: boolean): string
+				-- From somewhere else, so that they are drawn whatever the frame before did.
+				shown.wait = nil
+				shown.frame(500, 200)
+				local image = shown.view.lights:shown()
+				local writes = image.writes
+				if waiting then
+					shown.wait = function()
+						waits += 1
+						-- These lights belong to the frame that isn't shown yet.
+						assert.equal(image.writes, writes)
+					end
+				end
+				shown.frame(240, 200)
+				local own, x, y = shown.view.lights:shown()
+				assert.equal(own, image)
+				assert.equal(image.writes, writes + 1)
+				assert.equal(#shown.showing(image), 1)
+				local out = { `{x} {y}` }
+				for py = 0, image.Size.Y - 1, 3 do
+					for px = 0, image.Size.X - 1, 3 do
+						table.insert(out, table.concat({ pixels.at(image, px, py) }, " "))
+					end
+				end
+				return table.concat(out, ",")
+			end
+			local last = ""
+			for round = 1, 3 do
+				red = round * 10
+				local whole = picture(false)
+				assert.truthy(whole ~= last)
+				assert.truthy(picture(true) == whole, `round {round}`)
+				last = whole
+			end
+			assert.truthy(waits >= 9, tostring(waits))
+		end)
+	end,
+
 	["without an image for the lights, the dark is a rectangle"] = function()
 		with(false, nil, function(shown)
 			Vars.state.rules.lighting = true
@@ -778,9 +840,13 @@ local tests = {
 					end
 					error("it waits for too long")
 				end
+				for _ = 1, 300 do
+					Slow.cost(true, 0.04)
+					Slow.cost(false, 0.02)
+				end
 				local function late(seconds: number)
 					for _ = 1, seconds * 20 do
-						Slow.frame(1 / 20, 0.6)
+						Slow.frame(1 / 15, 0.036, 0.06)
 					end
 				end
 				late(1.2)
@@ -828,6 +894,24 @@ local tests = {
 				assert.equal(frames(4), "0101")
 				hand.block = nil
 				assert.equal(frames(4), "0001")
+
+				-- It hears once what each of the game's frames cost, and whether that drew the world.
+				local heard: { any } = {}
+				local cost = Slow.cost
+				Slow.cost = function(draws: boolean, seconds: number)
+					table.insert(heard, draws)
+					table.insert(heard, seconds)
+				end
+				local pace =
+					{ clock = 0, time = 0, seconds = 0, sliced = true, cost = 0.03, typical = 0.03, apart = 0.06 }
+				stage.pace = pace
+				stage:between(0.01, 1)
+				stage:between(0.01, 1.01)
+				frames(1)
+				pace.cost = 0.02
+				stage:between(0.01, 1.02)
+				Slow.cost = cost
+				assert.equal(heard, { true, 0.03, false, 0.02 })
 			end)
 			Slow.reset()
 			class.draw = draw

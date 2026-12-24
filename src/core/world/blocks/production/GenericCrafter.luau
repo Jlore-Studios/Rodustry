@@ -310,7 +310,7 @@ end
 
 -- It rests while it stands still, and between two crafts, as long as nobody takes what it has made (Idle.luau). One that makes or takes
 -- a liquid does so in each update.
-function GenericCrafterBuild.idleFor(self: any): (number, number?)
+function GenericCrafterBuild.idleFor(self: any): (number, number?, boolean?)
 	local class, block = getmetatable(self), self.block
 	local runs = self.efficiency > 0
 	if
@@ -350,7 +350,9 @@ function GenericCrafterBuild.idleFor(self: any): (number, number?)
 	end
 	local rate = self.efficiency * self.timeScale / block.craftTime
 	return math.min(most, (1 - self.progressField) / rate - 0.5),
-		if self.wasVisible then block.updateEffectChance else nil
+		if self.wasVisible then block.updateEffectChance else nil,
+		-- it hasn't just made something, which may have left it without what it needs: that shows in its efficiency only in the next update
+		self.progressField > 2 * rate * Time.delta
 end
 
 function GenericCrafterBuild.catchUp(self: any, idle: any, from: number, to: number)

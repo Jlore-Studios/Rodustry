@@ -17,7 +17,8 @@
 --   its engines, which pulse                 drawn each time, between what is under them and what is over them on their layer
 --   its shadow, if it flies or has legs      drawn each time: it is one sprite, whose color goes by the floor
 --   its light, in a world that has light     asked for each time (UnitType.drawLight): it is no sprite, but one of LightRenderer's circles
---   a mech's step                            what is under its body, with its soft shadow, is a cell of its type's sheet (Strides), if there is one
+--   a mech's step, an insect's in a crowd    what is under its body, with its soft shadow, is a cell of its type's sheet (Strides), if there is one
+--   any of these, in a crowd                 its body is a cell of a sheet of its type and team (Bodies), if there is one
 --   where its weapons point and how far they are drawn back, heat, elevation, drowning, team, type, sprites    all is drawn again
 --
 -- A unit that has more to show than that draws itself as ever, and nothing of it is kept: a player's, one with a shield, items, a payload,
@@ -112,7 +113,7 @@ type Kept = {
 	heal: number,
 	floor: any,
 	legs: { number },
-	-- Which of its body is its soft shadow and nothing else, or 0: a mech's sheet has that already.
+	-- Which of its body is its soft shadow and nothing else, or 0: the sheet of its type's legs has that already.
 	shade: number,
 	-- How far a mech's body is from its place.
 	swayX: number,
@@ -129,8 +130,10 @@ export type Pictures = typeof(setmetatable(
 		-- The unit that draws itself now to be kept, for take, and how many requests the list had before.
 		unit: any,
 		requests: number,
-		-- What has mechs' legs as one sprite (Strides.new), if a host gave it.
+		-- What has mechs' and insects' legs as one sprite (Strides.new), if a host gave it.
 		strides: any,
+		-- What has the bodies of a crowd as one sprite each (Bodies.new), if a host gave it.
+		bodies: any,
 	},
 	Pictures
 ))
@@ -167,7 +170,7 @@ local sway = Vec2.new()
 
 function Pictures.new(): Pictures
 	return setmetatable(
-		{ atlas = nil, scale = 0, kinds = {}, epoch = 0, unit = nil, requests = 0, strides = nil } :: any,
+		{ atlas = nil, scale = 0, kinds = {}, epoch = 0, unit = nil, requests = 0, strides = nil, bodies = nil } :: any,
 		Pictures
 	)
 end
@@ -657,7 +660,8 @@ function Pictures.take(self: Pictures, list: any)
 		table.move(upper, 1, #upper, #body + 1, body :: any)
 	end
 	kept.body = body
-	kept.shade = if unit.components.MechComp then shadeOf(kind, body) else 0
+	local components = unit.components
+	kept.shade = if components.MechComp or components.LegsComp then shadeOf(kind, body) else 0
 	if from <= list.numRequests then
 		list:rewind(from - 1, list.requests[from])
 	end
@@ -705,6 +709,39 @@ local function recolor(pictures: { Slice }, cells: { [any]: boolean }, color: nu
 	end
 end
 
+-- Draws a unit whose body is a cell of its sheet (Bodies), as UnitType.draw does.
+local function drawCell(self: Pictures, list: any, unit: any, sheet: any)
+	local kind = unit.type
+	local z = kind:bodyLayer(unit)
+	if unit:isFlying() or kind.shadowElevation > 0 then
+		Draw.z(shadowOf(z))
+		kind:drawShadow(unit)
+	end
+	local x, y = unit.x, unit.y
+	if unit.components.MechComp then
+		kind:sway(unit, sway)
+		x, y = x + sway.x, y + sway.y
+	end
+	list:z(f32(z - F_002))
+	if self.strides == nil or not self.strides:again(list, unit) then
+		drawUnder(kind, unit, z)
+		if kind.drawSoftShadow then
+			Draw.z(Num.min(f32(z - F_001), Layer.bullet - 1))
+			kind:drawUnitSoftShadow(x, y, unit.rotation, 1)
+		end
+	end
+	Draw.z(z)
+	self.bodies:draw(list, unit, sheet, x, y)
+	if Vars.state.rules.lighting then
+		local atX, atY = unit.x, unit.y
+		unit.x, unit.y = x, y
+		kind:drawLight(unit)
+		unit.x, unit.y = atX, atY
+	end
+	Draw.z(z)
+	Draw.reset()
+end
+
 -- DrawList.own, before a unit draws itself: whether the list has all of it already. If not, take() has to come after it.
 function Pictures.again(self: Pictures, list: any, unit: any): boolean
 	self.unit = nil
@@ -726,6 +763,15 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 		-- What color it flashes in is what was drawn last (applyColor).
 		unit.pictured = nil
 		return false
+	end
+	if self.bodies ~= nil and not runs(kind, unit) then
+		local sheet = self.bodies:of(unit, known.cells)
+		if sheet ~= nil then
+			-- What was kept of it isn't looked after meanwhile.
+			unit.pictured = nil
+			drawCell(self, list, unit, sheet)
+			return true
+		end
 	end
 	local kept: Kept = unit.pictured
 	if kept == nil or kept.by ~= self or not sameBody(self, kept, unit) then

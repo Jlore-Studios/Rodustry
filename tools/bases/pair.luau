@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
 --
---   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1]
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1] [--fight 100]
 --
 -- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
 -- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
@@ -13,14 +13,18 @@
 --
 -- With `--client 1` the updates that are timed are a client's, whose view is at its core: of the buildings (src/view/Turrets.luau) and
 -- of the power graphs. It hears nothing of a server, and each side goes its own way, so the hashes may differ.
+--
+-- With `--fight 100` so many units fight in it (scene.luau) from the end of `settle` on, and the first second of that isn't timed. The long
+-- updates are printed too: turrets that were placed together look for a target in the same one.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local landing = require("./landing")
 local loader = require("../../bench/loader")
+local scene = require("./scene")
 local stats = require("../../bench/stats")
 
 local folder: string? = nil
-local options: { [string]: number } = { length = 4, settle = 70, pairs = 40, swap = 0, client = 0 }
+local options: { [string]: number } = { length = 4, settle = 70, pairs = 40, swap = 0, client = 0, fight = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -46,6 +50,7 @@ type Side = {
 	times: { number },
 	resting: () -> { [string]: number },
 	frame: () -> (),
+	fight: () -> (),
 	landed: boolean,
 }
 local pulse: () -> number = loader.new("none")("bench/pulse")
@@ -99,7 +104,17 @@ local function land(name: string, at: string, play: (Side) -> ())
 			end
 			Turrets.update(not drawn)
 		end
-		play({ name = name, world = world, times = {}, resting = resting, frame = frame, landed = false })
+		play({
+			name = name,
+			world = world,
+			times = {},
+			resting = resting,
+			frame = frame,
+			fight = function()
+				scene(own, options.fight)
+			end,
+			landed = false,
+		})
 		Core.camera, net.client = camera, nil
 	end)()
 end
@@ -140,6 +155,14 @@ both(function(before, now)
 		step(before, false)
 		step(now, false)
 	end
+	if options.fight > 0 then
+		before.fight()
+		now.fight()
+		for _ = 1, 60 // length do
+			step(before, false)
+			step(now, false)
+		end
+	end
 	if client then
 		-- until most have come to rest
 		before.landed, now.landed = true, true
@@ -171,6 +194,23 @@ both(function(before, now)
 		)
 	end
 	print(string.format("now takes %.3f of the time", stats.percentile(ratios, 0.5)))
+	if options.fight > 0 then
+		local function of(measure: ({ number }) -> number): number
+			return measure(now.times) / measure(before.times)
+		end
+		print(
+			string.format(
+				"%.3f of the mean, %.3f of the tick that 95 in 100 are within, %.3f of the longest",
+				of(stats.mean),
+				of(function(times)
+					return stats.percentile(times, 0.95)
+				end),
+				of(function(times)
+					return stats.percentile(times, 1)
+				end)
+			)
+		)
+	end
 	local was, is, kinds = before.resting(), now.resting(), {}
 	for _, by in { was, is } do
 		for kind in by do

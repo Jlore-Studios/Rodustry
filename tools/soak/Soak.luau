@@ -10,6 +10,7 @@
 --   soak.problems        what went wrong, by its text: how often, and the first time
 --   soak:close()
 local Check = require("../bases/check")
+local Fresh = require("./fresh")
 local loader = require("../../bench/loader")
 local asking = require("./owner")
 local place = require("./place")
@@ -47,6 +48,8 @@ export type Options = {
 	-- Whether every update that a resting building is spared is held to what is made up for it, all the time and not only
 	-- while the players pause (rests). It takes longer.
 	watch: boolean?,
+	-- From how many teams on the server's looks go by lists and squares, while each short way is held to the long one (fresh.luau); 0 for not.
+	fresh: number?,
 	-- Every how many ticks a campaign's owner asks for something besides (owner.luau); 0 for never.
 	owner: number?,
 	-- Every how many ticks somebody leaves, or comes back.
@@ -137,6 +140,26 @@ function Soak.watch(self: Soak, whose: string, load: (string) -> any)
 		self:watched(whose)
 		self.checks[whose] = Check(load)
 	end
+	if (self.options.fresh or 0) > 0 then
+		self:refreshed(whose)
+		self.fresh[whose] = Fresh(load, self.options.fresh)
+	end
+end
+
+-- What fresh.luau found on that side.
+function Soak.refreshed(self: Soak, whose: string)
+	local fresh = self.fresh[whose]
+	if fresh == nil then
+		return
+	end
+	fresh:stop()
+	self.fresh[whose] = nil
+	for name, wrong in fresh.wrong do
+		self:problem(`{name} is otherwise on {whose} if it is asked anew, {wrong.count} times: {wrong.first}`)
+	end
+	for name, count in fresh.checked do
+		self.asked[name] = (self.asked[name] or 0) + count
+	end
 end
 
 -- What was found of that side.
@@ -184,6 +207,11 @@ function Soak.new(options: Options): Soak
 		-- The checks of what rests, by whose it is, and how many updates were held, by block.
 		checks = {},
 		spared = {},
+		-- The same of fresh.luau, by what was asked.
+		fresh = {},
+		-- What enemies were given beside turrets last.
+		provoked = {},
+		asked = {},
 	}, Soak)
 	self.rand = Rand.new(seed)
 	self:serve(load(1), nil)
@@ -447,6 +475,44 @@ local function plot(self: Soak)
 	end
 end
 
+local CHEAP = { "copper-wall", "duo", "router", "battery", "conveyor" }
+
+-- With `fresh`: beside some turrets a building of an enemy comes, and is gone again after some seconds, near and far, so that what
+-- turrets keep has to end. Any place that is free does.
+local function provoke(self: Soak)
+	local Blocks = self.load("src/core/content/Blocks")
+	local Vars = self.server.Vars
+	for _, tile in self.provoked do
+		-- Another round may have begun.
+		if tile.build ~= nil and tile.build.tile == tile and Vars.world:tile(tile.x, tile.y) == tile then
+			tile:setNet(Blocks.air)
+		end
+	end
+	table.clear(self.provoked)
+	local turrets, active = {}, Vars.state.teams.active.items
+	for _, build in self.server.Groups.build do
+		if build.findTarget ~= nil and build.block.range ~= nil then
+			table.insert(turrets, build)
+		end
+	end
+	if #turrets == 0 or Vars.state.teams.active.size < 2 then
+		return
+	end
+	for _ = 1, 8 do
+		local turret = turrets[1 + self:part(#turrets)]
+		local team = active[1 + self:part(Vars.state.teams.active.size)].team
+		local reach = math.floor(turret.block.range / 8) + 2
+		local tile = Vars.world:tile(
+			turret.tile.x + self:part(2 * reach + 1) - reach,
+			turret.tile.y + self:part(2 * reach + 1) - reach
+		)
+		if tile ~= nil and team ~= turret.team and tile.build == nil and tile:block() == Blocks.air then
+			tile:setNet(Vars.content:block(CHEAP[1 + self:part(#CHEAP)]), team, 0)
+			table.insert(self.provoked, tile)
+		end
+	end
+end
+
 -- A player changes one of their files, or throws it away.
 local function keep(self: Soak)
 	for _, seat in self.seats do
@@ -500,6 +566,11 @@ function Soak.step(self: Soak, quiet: boolean?)
 	self.clientsTook += os.clock() - before
 	self.ticks += length
 	self.updates += 1
+	if self.updates % 8 == 0 then
+		for _, fresh in self.fresh do
+			fresh:squares()
+		end
+	end
 	hear(self)
 	if self.overAt ~= nil and self.ticks - self.overAt > PATIENCE then
 		self:problem("a round is over, and none begins")
@@ -541,6 +612,9 @@ function Soak.run(self: Soak, ticks: number)
 	local asks, asked = self.options.owner or 0, self.ticks
 	while self.ticks < till do
 		self:step()
+		if (self.options.fresh or 0) > 0 and self.updates % 60 == 0 then
+			provoke(self)
+		end
 		if asks > 0 and self.options.mode == "campaign" and self.ticks - asked >= asks then
 			asked = self.ticks
 			local what = asking.act(self)
@@ -1003,6 +1077,9 @@ end
 function Soak.close(self: Soak)
 	for whose in table.clone(self.checks) do
 		self:watched(whose)
+	end
+	for whose in table.clone(self.fresh) do
+		self:refreshed(whose)
 	end
 	for _, seat in self.seats do
 		if seat.back == nil then
