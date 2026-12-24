@@ -98,7 +98,8 @@ Ours does here what Java's game does, so leave it:
 - `EntityDeltas` counts its packets and snapshots to 65,535 and begins again, after some hours: both sides reckon with it.
 - A client that loads a campaign's sector has a slower enemy than the server by `buildSpeedMultiplier`: `Logic.java` multiplies
   it on each side that loads the world, and the client got the product.
-- What fog hides isn't on a client (`isSyncHidden`).
+- What fog hides isn't on a client (`isSyncHidden`). An enemy that shoots in the fog is shown while it does, but one far from the client's view only
+  within a second, and there it stands still for as long: such units are sent once a second (`EntityDeltas.FAR`, [API.md](../API.md)).
 - A miner has an item more on one side: `MinerComp` digs on both, and a snapshot puts it right.
 - The derelict team's rules are in one side's `rules.teams` and not in the other's: they are made as somebody asks for them.
 - `planetaryTerminal` has 9,300 buildings, and a tick takes 10 ms without native code.

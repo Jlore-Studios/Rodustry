@@ -689,10 +689,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 	end
 	for id, unit in server.units do
 		local other = client.units[id]
+		-- What fog hides from a player their client isn't told of, and of one that shows itself by shooting there, far from what they see,
+		-- it is told within a second only (src/net/EntityDeltas.luau).
+		local entity = self.server.Groups.unit:getByID(id)
+		local hidden = entity ~= nil and viewer ~= nil and entity:inFogTo(viewer)
 		if other == nil then
-			-- What fog hides from a player their client isn't told of.
-			local entity = self.server.Groups.unit:getByID(id)
-			local hidden = entity ~= nil and viewer ~= nil and entity:isSyncHidden(viewer)
 			if not unit.dead and before.units[id] ~= nil and not hidden then
 				differ(self, seat, "unit", `{unit.type} missing`, `{id}`)
 			end
@@ -719,7 +720,7 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 		-- One that moves is where it was a moment ago.
 		local earlier = before.units[id] or unit
 		local moved = math.abs(unit.x - earlier.x) + math.abs(unit.y - earlier.y)
-		if math.abs(unit.x - other.x) + math.abs(unit.y - other.y) > 60 + moved then
+		if not hidden and math.abs(unit.x - other.x) + math.abs(unit.y - other.y) > 60 + moved then
 			differ(
 				self,
 				seat,
