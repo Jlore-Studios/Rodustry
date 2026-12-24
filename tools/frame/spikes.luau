@@ -1,0 +1,316 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What a client's longest frames did, for tools/play/client's spikes(name, run): SPIKES=1 FRAME=1 sh tools/play/run.sh <script>. The
+-- scenes are in tools/frame/spikes/, and sh tools/frame/spikes.sh plays them (docs/lanes/spikes.md).
+--
+-- A frame of the game's can wait for Roblox's next one at some places (Breaks.slice and Breaks.rest), and what lies between two of them is a
+-- piece. With slices (Pace) none of Roblox's frames is longer than its share and one piece. So a long piece is what a player feels, and
+-- this cuts each frame into its pieces, whether it runs in slices or whole, and prints
+--
+--   frames    what the game took from one of the server's ticks to the next: mean, 99 in 100 within, the longest
+--   pieces    the longest of each frame, the same way, and how many are over so many ms
+--   the longest ones, with the places in the code where each began and ended, and what Roblox was told in its frame more than usual
+--
+-- SPIKES=function puts a clock around every function too, and says of each of the longest which of them took the time, and how much
+-- of it went into functions that had not been called before. Its times are longer, so SPIKES=1 says how long something takes.
+--
+-- What isn't ours stands still (clock.luau): compiling a module, decoding a page of sprites and writing into an image. How many of
+-- those a frame had is said, as Roblox has work with them.
+--
+-- SAVE=<file> writes the frames and the pieces down for spikes/report.luau, which holds runs against each other.
+local fs = require("@lune/fs")
+local process = require("@lune/process") :: any
+local serde = require("@lune/serde") :: any
+
+local clock = require("./clock")
+local stats = require("../../bench/stats")
+
+local spikes = {}
+
+spikes.on = process.env.SPIKES ~= nil
+spikes.byFunction = process.env.SPIKES == "function"
+-- The profiler with SPIKES=function, and what Roblox was told: tools/frame/client sets them.
+spikes.profiler = nil :: any
+spikes.told = nil :: { [string]: number }?
+
+-- How many of the longest to print, the milliseconds from which on a piece is worth a look, and how many functions of each.
+local ROWS = tonumber(process.env.ROWS) or 8
+local LEAST = (tonumber(process.env.LEAST) or 4) / 1000
+local FUNCTIONS = 8
+
+type Used = { name: string, own: number, total: number, calls: number }
+type Piece = {
+	tick: number,
+	took: number,
+	from: string,
+	to: string,
+	used: { Used }?,
+	fresh: number?,
+	freshCount: number?,
+	told: { [string]: number }?,
+	made: number?,
+}
+
+local listening = false
+local title = ""
+local tick = 0
+local frames: { [number]: number } = {}
+local longest: { [number]: number } = {}
+local pieces: { Piece } = {}
+-- The piece that runs: its number, when it began and where.
+local epoch, began, from = 0, 0, ""
+local touched: { any } = {}
+-- What Roblox had been told, and the heap, as this one of its frames began, and what it is told in one on average.
+local before: { [string]: number } = {}
+local heap = 0
+local firstOfFrame = 1
+local sum: { [string]: number } = {}
+
+local function open(place: string)
+	epoch += 1
+	table.clear(touched)
+	from = place
+end
+
+-- Each call that is over (bench/Profiler).
+local function heard(row: any, started: number, took: number, own: number)
+	if row.epoch ~= epoch then
+		row.epoch = epoch
+		row.pieceOwn, row.pieceTotal, row.pieceCalls = 0, 0, 0
+		row.new = row.ever == nil
+		row.ever = true
+		table.insert(touched, row)
+	end
+	row.pieceOwn += own
+	row.pieceCalls += 1
+	if row.depth == 0 and started >= began then
+		row.pieceTotal += took
+	end
+end
+
+local function close(place: string, at: number)
+	local took = at - began
+	if not listening then
+		return
+	end
+	frames[tick] = (frames[tick] or 0) + took
+	longest[tick] = math.max(longest[tick] or 0, took)
+	if took < LEAST then
+		return
+	end
+	local piece: Piece = { tick = tick, took = took, from = from, to = place }
+	if spikes.byFunction then
+		local used: { Used } = {}
+		local fresh, count = 0, 0
+		for _, row in touched do
+			if row.new then
+				fresh += row.pieceOwn
+				count += 1
+			end
+			if row.pieceOwn > took * 0.03 or row.pieceTotal > took * 0.12 then
+				table.insert(used, {
+					name = row.name,
+					own = row.pieceOwn,
+					total = row.pieceTotal,
+					calls = row.pieceCalls,
+				})
+			end
+		end
+		piece.used, piece.fresh, piece.freshCount = used, fresh, count
+	end
+	table.insert(pieces, piece)
+end
+
+-- A place where the frame could wait.
+function spikes.cut(place: string)
+	if spikes.on then
+		local at = clock.now()
+		clock.outside(function()
+			close(place, at)
+			open(place)
+		end)
+		began = clock.now()
+	end
+end
+
+-- One of Roblox's frames begins, in so many of the server's ticks.
+function spikes.start(at: number)
+	if not spikes.on then
+		return
+	end
+	clock.outside(function()
+		tick = at
+		firstOfFrame = #pieces + 1
+		if spikes.told ~= nil then
+			before = table.clone(spikes.told)
+		end
+		heap = collectgarbage("count")
+		open("the frame's beginning")
+	end)
+	began = clock.now()
+end
+
+-- And is over.
+function spikes.stop()
+	if not spikes.on then
+		return
+	end
+	local at = clock.now()
+	clock.outside(function()
+		close("the frame's end", at)
+		if not listening then
+			return
+		end
+		local made = collectgarbage("count") - heap
+		local more: { [string]: number } = {}
+		if spikes.told ~= nil then
+			for name, count in spikes.told do
+				local now = count - (before[name] or 0)
+				if now > 0 then
+					more[name] = now
+					sum[name] = (sum[name] or 0) + now
+				end
+			end
+		end
+		for i = firstOfFrame, #pieces do
+			pieces[i].told, pieces[i].made = more, made
+		end
+		firstOfFrame = #pieces + 1
+	end)
+end
+
+function spikes.begin(name: string)
+	title = name
+	table.clear(frames)
+	table.clear(longest)
+	table.clear(pieces)
+	table.clear(sum)
+	listening = true
+	if spikes.profiler ~= nil then
+		spikes.profiler.heard = heard
+	end
+end
+
+local function line(name: string, values: { number })
+	local over = {}
+	for _, limit in { 4, 8, 16 } do
+		local count = 0
+		for _, value in values do
+			if value * 1000 > limit then
+				count += 1
+			end
+		end
+		table.insert(over, `{count} over {limit}`)
+	end
+	print(
+		string.format(
+			"  %-7s %6.2f ms on average, 95 in 100 within %6.2f, 99 within %6.2f, the longest %6.2f; %s",
+			name,
+			stats.mean(values) * 1000,
+			stats.percentile(values, 0.95) * 1000,
+			stats.percentile(values, 0.99) * 1000,
+			stats.percentile(values, 1) * 1000,
+			table.concat(over, ", ")
+		)
+	)
+end
+
+-- What it did, by function: those that hold most of it, from the outermost in, and those whose own time is the longest.
+local function printUsed(piece: Piece)
+	local used = piece.used :: { Used }
+	table.sort(used, function(a: Used, b: Used): boolean
+		return if a.total ~= b.total then a.total > b.total else a.name < b.name
+	end)
+	local chain = {}
+	for _, one in used do
+		if one.total > piece.took * 0.12 and #chain < FUNCTIONS * 2 then
+			table.insert(chain, string.format("%s %.1f", one.name, one.total * 1000))
+		end
+	end
+	print(`      in {table.concat(chain, ", ")}`)
+	table.sort(used, function(a: Used, b: Used): boolean
+		return if a.own ~= b.own then a.own > b.own else a.name < b.name
+	end)
+	local own = {}
+	for i = 1, math.min(FUNCTIONS, #used) do
+		local one = used[i]
+		if one.own > piece.took * 0.03 then
+			table.insert(own, string.format("%s %.1f (%d)", one.name, one.own * 1000, one.calls))
+		end
+	end
+	print(`      by {table.concat(own, ", ")}`)
+	if (piece.freshCount :: number) > 3 then
+		print(
+			string.format(
+				"      %d functions for the first time, %.1f ms of their own",
+				piece.freshCount :: number,
+				(piece.fresh :: number) * 1000
+			)
+		)
+	end
+end
+
+function spikes.finish()
+	listening = false
+	local whole, most = {}, {}
+	for at, took in frames do
+		table.insert(whole, took)
+		table.insert(most, longest[at])
+	end
+	print(`{title}: {#whole} frames`)
+	line("frames", whole)
+	line("pieces", most)
+	table.sort(pieces, function(a: Piece, b: Piece): boolean
+		return if a.took ~= b.took then a.took > b.took else a.tick < b.tick
+	end)
+	for i = 1, math.min(ROWS, #pieces) do
+		local piece = pieces[i]
+		print(
+			string.format(
+				"  %6.2f ms at %d, from %s to %s, %+.0f KB",
+				piece.took * 1000,
+				piece.tick,
+				piece.from,
+				piece.to,
+				piece.made or 0
+			)
+		)
+		if piece.used ~= nil then
+			printUsed(piece)
+		end
+		local more = {}
+		for name, count in piece.told or {} do
+			local usual = (sum[name] - count) / math.max(1, #whole - 1)
+			if
+				count > usual * 3 + 2
+				and (string.find(name, "^new ") ~= nil or string.find(name, "Image:", 1, true) ~= nil or count > 60)
+			then
+				table.insert(more, `{name} {count}`)
+			end
+		end
+		if #more > 0 then
+			table.sort(more)
+			print(`      Roblox was told: {table.concat(more, ", ")}`)
+		end
+	end
+	local save = process.env.SAVE
+	if save ~= nil then
+		local rows = {}
+		for at, took in frames do
+			table.insert(rows, { tick = at, took = took, longest = longest[at] })
+		end
+		table.sort(rows, function(a, b)
+			return a.tick < b.tick
+		end)
+		local kept = {}
+		for i = 1, #pieces do
+			local piece = pieces[i]
+			table.insert(kept, { tick = piece.tick, took = piece.took, from = piece.from, to = piece.to })
+		end
+		local all = if fs.isFile(save) then serde.decode("json", fs.readFile(save)) else {}
+		table.insert(all, { name = title, frames = rows, pieces = kept })
+		fs.writeFile(save, serde.encode("json", all))
+	end
+end
+
+return spikes

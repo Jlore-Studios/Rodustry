@@ -6,7 +6,9 @@ local process = require("@lune/process") :: any
 
 local loader = require("../../bench/loader")
 local images = require("../play/images")
+local clock = require("./clock")
 local recorder = require("./recorder")
+local spikes = require("./spikes")
 local standins = require("./standins")
 
 export type Side = {
@@ -30,6 +32,10 @@ return function(
 ): Side
 	-- What was compiled is no part of the game (tools/memory/client.sh).
 	loader.keeps = false
+	loader.outside = clock.outside
+	-- One clock for all.
+	local shared: { [string]: any } = given or {}
+	shared["../frame/clock"], shared["./clock"], shared["../frame/spikes"] = clock, clock, spikes
 	local loadAt = loader.new(kind, function(file: string, module: any)
 		local own = string.sub(file, #folder + 1)
 		if string.sub(own, 1, 4) == "src/" then
@@ -38,7 +44,7 @@ return function(
 			-- Packing the sprites isn't what is measured, and takes half a minute without native code.
 			module.get = images.get
 		end
-	end, given)
+	end, shared)
 	local function load(path: string): any
 		return loadAt(folder .. path)
 	end
@@ -57,10 +63,12 @@ return function(
 		for _, name in LIGHT do
 			environment[name] = (standins :: any)[name]
 		end
-		-- What the specs' own objects stand in for, a TextBox and its kind, stays theirs.
+		-- What the specs' own objects stand in for, a TextBox and its kind and what has an event, stays theirs.
 		environment.Instance = {
 			new = function(class: string): any
-				return if class == "TextBox" or class == "TextButton"
+				return if class == "TextBox"
+						or class == "TextButton"
+						or class == "BindableEvent"
 					then own.new(class)
 					else standins.Instance.new(class)
 			end,

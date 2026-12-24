@@ -60,17 +60,25 @@ local compiled: { [string]: { source: string, bytecode: string } } = {}
 -- Who measures memory sets this to false: they are some 30 MB, which the game doesn't have.
 loader.keeps = true
 
+-- Who measures the time says what to do about what Roblox does before a game starts: reading and compiling a module (tools/frame/clock).
+loader.outside = function(run: (...any) -> ...any, ...: any): ...any
+	return run(...)
+end
+
 -- Runs a module's source as Roblox does, with these names in front of its own, and returns what it does.
 function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
 	local source = `{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`
 	local known = compiled[file]
 	if known == nil or known.source ~= source then
-		known = { source = source, bytecode = luau.compile(source, { optimizationLevel = 2, debugLevel = 1 }) }
+		known = {
+			source = source,
+			bytecode = loader.outside(luau.compile, source, { optimizationLevel = 2, debugLevel = 1 }),
+		}
 		if loader.keeps then
 			compiled[file] = known
 		end
 	end
-	local chunk: any = luau.load(known.bytecode, { debugName = file, codegenEnabled = native })
+	local chunk: any = loader.outside(luau.load, known.bytecode, { debugName = file, codegenEnabled = native })
 	return chunk(table.unpack(values, 1, #names))
 end
 
@@ -85,7 +93,7 @@ function loader.new(
 	local loading: { [string]: boolean } = {}
 
 	local function load(path: string): any
-		local file, folder = resolve(path)
+		local file, folder = loader.outside(resolve, path)
 		local before = loaded[file]
 		if before ~= nil then
 			return before.value
@@ -94,7 +102,7 @@ function loader.new(
 		end
 		loading[file] = true
 
-		local text = fs.readFile(file)
+		local text = loader.outside(fs.readFile, file)
 		if watch ~= nil and string.find(file, "/java/", 1, true) == nil then
 			-- A frozen class can't be given clocks. src/core/java's functions are too small for one.
 			text = string.gsub(text, "\nreturn table%.freeze%((%a[%w_]*)%)", "\nreturn %1")
@@ -124,7 +132,7 @@ function loader.new(
 
 		local value = loader.run(file, text, native, { "require" }, { requireFrom })
 		if watch ~= nil then
-			watch(file, value)
+			loader.outside(watch, file, value)
 		end
 		loading[file] = nil
 		loaded[file] = { value = value }
