@@ -1,0 +1,37 @@
+# The social lane
+
+What a player meets of Roblox around the game, and of others in it: how they come in, invites, the list of players, their
+stats, and what of Roblox's own features the client uses or gets in the way of.
+
+## Working here
+
+- Branches `lane/social-NN-name`, a pull request each, from `main`. What is new is an option of the server's or of the
+  messages (`docs/API.md`), off unless a place asks for it, or something that any place wants.
+- `src/core` stays upstream's. New code goes into `roblox/`, `src/api` and `src/view`.
+- Read the current page of an engine's class before using it: `https://create.roblox.com/docs/reference/engine/classes/Player.md`
+  is one as plain text.
+- To see somebody's first minute in a campaign of a server's:
+  `MODE=campaign OWNERS=Ana STRAIGHT=1 WINDOW=911x416 sh tools/play/run.sh script.txt out.png`, with `PHONE=small` for a phone and
+  `LOCALE=es-es` for a language.
+
+## 1. A campaign's server that begins at once
+
+- No option was needed. With `straight` an owner whose campaign has nothing yet is in Ground Zero as their game has loaded
+  (seen in Studio by the coordinator, and held by `tests/roblox/Beginning.spec.luau` on a small window and a phone).
+- The texts of the objectives' markers were one line in the world, half of it under the list of blocks. `src/view/Signs.luau` breaks
+  them into lines and moves them beside the interface, the shortest way, while their marker is on the screen.
+  `MapObjectives.drawText` is its hook. `Beginning.spec` has every such text of Ground Zero and Frozen Forest in all of upstream's
+  languages, at six places of three screens.
+  - A text that finds no room gets shorter or longer lines, and then letters a fifth smaller, but no smaller than that.
+  - Two texts at once go beside each other. A line of the chat can lie on one until it fades.
+  - Beyond the edge of the screen a text goes back to its own place, over 15% of the screen's width.
+  - Markers of a map's processors are upstream's: they can be anything.
+  - It costs 0.06 ms a frame for each text (Lune), of the 0.4 that drawing it takes, and nothing without an objective.
+- A phone has no button for the tech tree: it is in the menu. `gz.research` and `onset.research` said "Open the tech tree"
+  there, and now begin with upstream's own `hint.research.mobile`, which no game showed.
+- The map of the planets asked an owner whose only sector was lost for a planet to begin on. The server's place chose them.
+
+## Left
+
+- Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of
+  that.

@@ -1097,6 +1097,12 @@ local server = Server.start({
 | `state`, `sector` | For a campaign that the store doesn't have yet: a `state` to go on with, a new campaign if nil, and the sector to begin on. |
 | `seed` | As `createWorld`'s. |
 
+- **It can begin at once.** With `straight = true` ("How players come and go", above) no option more is needed: a campaign that has
+  nothing yet begins in the first sector of the first of its `planets`, and its owner is there as soon as their game has loaded, in the
+  core, with Mindustry's own tutorial. No menu, no list of planets, no question for a difficulty. What they see, from the first frame
+  on: the loading screen; the sector, the core and their unit; at the top left what to do (Obtain: 0/15 Copper); a text at the
+  copper ore that says how; and after some seconds the first of the game's hints, how to move, which can be skipped. On a phone the texts
+  say what a finger does, and there is no hint for the keys.
 - **It needs the game's own files** in the place, `ServerStorage.RodustryFiles` (`tools/files`): the sectors' maps and the enemies'
   base parts.
 - **The whole campaign is one round.** Going to another sector ends none: whoever is there comes along, and `onEvent` hears
