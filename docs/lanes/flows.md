@@ -45,10 +45,15 @@ while there is any in it, and the items are watched.
 | the flows base | 0.905, 0.903, 0.922 | 12.2 | 45.7 to 45.7, 65.0 to 59.9, 57.3 to 55.9 |
 | serpulo | 0.975 | 12.8 | 49.8 to 43.0 |
 | sector 27 | 0.987, 0.988, 0.996 | 17.2 | |
+| sector 27 under attack, four ticks at a time | 1.013, one run | 26.2 | |
+
+Measured on 2a8c07f1, before main was merged once more. One run of hex15 had a longer 99 in 100 (39.5 ms after 32.9), the other two didn't. The run under attack is
+within what such a run varies by, and shows no gain.
 
 Sector 27 gains the least: some 1,200 of its consumers don't rest, and have to be asked. What asking one costs is what is left there, 1.7 µs interpreted.
 
-`tests/core/world/blocks/power/PowerSums.spec.luau` holds all of that to a world where nothing rests, tick by tick. Each thing that is kept was broken once, 14 of them, to see it fail.
+`tests/core/world/blocks/power/PowerSums.spec.luau` holds all of that to a world where nothing rests, tick by tick. The code was broken in 16 places, one at a
+time: 14 made it fail, and the other two change nothing that a game can show.
 
 ### Traps
 
