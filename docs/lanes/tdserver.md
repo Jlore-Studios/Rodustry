@@ -82,6 +82,14 @@ The third runs of `tower40` and `tower60` had a slower machine: 13.2 to 12.7 ms,
 
 `tests/core/modes/PathAI.spec.luau` has 13 kinds of units walk a path in both ways, pushed, slowed, set back and put elsewhere: they are the same in every tick.
 
+### With the other lanes' work of that day (`train/1224-q`)
+
+Both slices together, against the train without them, two runs each, all hashes equal: `tower60` 0.853 and 0.848 (11.4 to 9.8 ms, 99 in 100 within 15.8 to 13.6), `tower40` 0.870 and 0.868
+(12.2 to 10.6, 15.8 to 15.4), `tower20` 0.843 and 0.809 (4.5 to 3.9, 7.6 to 6.6).
+
+`Squares.luau` wants to be told when somebody moves a unit (`Squares.moved`). It notes all units anew in each tick, so what matters is a jump in the midst of one. A rest moves nobody. On the road
+only a unit that is stuck jumps, by `unit:set`, which tells: `PathAI.spec` has that, and fails if x and y are written there instead. `AimRest.spec` plays its fight with units found by squares too.
+
 ## Where a tick goes now
 
 Everything interpreted, ms a tick, by `Logic.update`'s parts, with slice 1 and without slice 2 (which takes 0.3 to 0.4 ms off the units):
