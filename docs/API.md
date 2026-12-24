@@ -160,7 +160,8 @@ a map's name in `"towerDefense"` (the next one if nil). Everyone who is there pl
 without a result. A player with a client is sent the new world, isn't in `players()` meanwhile, and is back when their
 client says `connectConfirm` again. `tick` starts over with each round.
 
-- The mode gives out the teams, so `join` takes no `team`. In `"hexPvp"` a player for whom no hex is free watches.
+- The mode gives out the teams, so `join` takes no `team`. In `"hexPvp"` a player for whom no hex is free watches,
+  and nothing harms the core that a player begins with for five minutes (`newcomerTicks`).
 - `status().round` is `{ mode, number, running, elapsed }`, with `left` (ticks) in `"hexPvp"`, and `map` and `cleared` (waves)
   in `"towerDefense"`.
 - `world:hexes()` lists every hex as `{ x, y, team }`: its middle tile and who holds it. Hex 0 of an event is the first.
@@ -177,7 +178,9 @@ Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundO
 - `breakVote`, `breakVoteOver`: a vote for the building at `x`, `y`, called by `player`: `needed` votes pass it, and it `passed`
   or not.
 
-In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
+In `"towerDefense"` a player begins only so many builds in a while (`placeRate`, `breakRate`). Plans over that are
+passed over for now, so send them again, as clients do. Only the player who began a block takes it down, unless a vote opens it
+to all: the intents `breakVote`
 and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
 (`logicUnitControl`), and what explodes does no damage (`reactorExplosions`, `damageExplosions`). `rules` can turn those
 three rules on again. How often a player may call a vote is the host's to say.
