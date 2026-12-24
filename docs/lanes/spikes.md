@@ -88,9 +88,39 @@ were, and what was done:
    what asks for them, so that one more cover doesn't shift the ones after it. And a sprite keeps the level it had in its place if that is at most 8 too high.
 3. **A fluid's next image had parts of its own.** All tanks and conduits in view change theirs in one frame, 13 times a second: 60 parts were shown or made, and 60 hidden.
    This made more new parts than the camera did. Now the same parts show the next image (`SpriteFrame`'s follow, `Backend.setLook`).
-4. 96 parts for images wait ready, made at most 8 a frame (`PartBackend.ready`).
+4. 96 parts for images wait ready, made at most 20 a frame (`PartBackend.ready`). The first frame of a world makes all of its chunks at once: nobody plays yet.
 
-NUMBERS
+**Studio** (sector 27, 911x416, some 100 enemies on the map, four laps each in turns in one run, by the coordinator):
+
+| | as main shows it | with this |
+|---|---|---|
+| frames, 95 in 100 within | 24.0 ms | 23.2 |
+| frames, 99 in 100 within | 29.1 ms | 26.5 |
+| the longest | 45.1 ms | 42.9 |
+| our script, 95 / 99 in 100 within | 8.1 / 12.6 ms | 7.6 / 10.1 |
+| new parts in the 2 in 100 longest frames | 96.7 | 27.5 |
+| parts moved in those | 623 | 315 |
+| frames a second | 54.3 | 54.5 |
+
+**Here**, three runs of each in turns, the middle one, against main at ec2b24323. The parts are the same in every run:
+
+| | new parts, 99 in 100 within | the most | parts moved, 99 in 100 within | the most | a frame's script, mean | 99 in 100 within |
+|---|---|---|---|---|---|---|
+| a lap over the base | 89 to 30 | 182 to 63 | 438 to 305 | 963 to 517 | 8.41 to 7.98 ms | 21.2 to 20.0 |
+| another lap | 44 to 6 | 64 to 10 | 438 to 292 | 961 to 562 | 7.78 to 7.04 | 16.9 to 15.8 |
+| the faster flight | 108 to 56 | 222 to 99 | 653 to 432 | 1139 to 607 | 10.75 to 10.31 | 22.0 to 23.1 |
+| and back | 15 to 20 | 119 to 20 | 580 to 377 | 696 to 398 | 8.28 to 8.27 | 16.1 to 18.3 |
+| three waves that begin | 9 | 11 | 114 | 141 | 4.30 to 4.45 | 14.4 to 14.6 |
+| the fight | 31 | 35 | 367 | 381 | see below | |
+
+The faster flight's 99 in 100 and the way back's are one to three frames each: tick by tick the middle of the three runs is 22.3 to 22.1 and 16.1 to 16.5, and what is longer on the way back is the tick in which Lune's collector ran.
+
+**The price**: keeping each sprite's level takes 0.05 to 0.1 ms a frame in the fight, where 367 parts really move and nothing else gains. Its whole frames took 10.5 ms with this and 10.6 without, with the runs in the other order than the table's; in turns, whichever ran second was mostly the slower one.
+
+**Still in a full frame** (Studio's worst: 171 new parts, 906 moved, 20 ms of script): a chunk is cached and drawn only once a tile of it is in view, two or three in one
+frame, and then what is seen takes all of the 30. `lane/spikes-04-ahead` caches and draws them before that.
+
+**An order in turns isn't neutral**: the run that comes second was mostly the slower one, by 0.6 ms in the fight. Time a part by itself where it matters.
 
 Tried, and left out:
 
