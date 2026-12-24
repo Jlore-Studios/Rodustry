@@ -10,6 +10,8 @@
 --   frames    what the game took from one of the server's ticks to the next: mean, 99 in 100 within, the longest
 --   pieces    the longest of each frame, the same way, and how many are over so many ms
 --   by place  between which two places in the code the long ones lie: how many there were, on average, and the longest
+--   parts     how many parts were moved and made in one of Roblox's frames, and by what of the world's picture: Roblox takes its time
+--             over those after our script, and a frame with many is long
 --   whole     with SPIKES=function: what the longest frames of the game did, of however many pieces they are
 --   the longest ones, with the places in the code where each began and ended, and what Roblox was told in its frame more than usual
 --
@@ -74,6 +76,12 @@ local before: { [string]: number } = {}
 local heap = 0
 local firstOfFrame = 1
 local sum: { [string]: number } = {}
+-- What is told of parts, by name, in each of Roblox's frames in which there was any, and how many frames there were.
+local parts: { [string]: { number } } = {}
+local stops = 0
+-- The frames that moved the most, and what was told of parts in them.
+local fullest: { { tick: number, moved: number, told: { [string]: number } } } = {}
+local FULLEST = 5
 
 local function open(place: string)
 	epoch += 1
@@ -209,20 +217,54 @@ function spikes.stop()
 		end
 		local made = collectgarbage("count") - heap
 		local more: { [string]: number } = {}
+		stops += 1
 		if spikes.told ~= nil then
 			for name, count in spikes.told do
 				local now = count - (before[name] or 0)
 				if now > 0 then
 					more[name] = now
 					sum[name] = (sum[name] or 0) + now
+					if string.find(name, "^parts moved") ~= nil or string.find(name, "^new Part") ~= nil then
+						local all = parts[name] or {}
+						parts[name] = all
+						table.insert(all, now)
+					end
 				end
 			end
 		end
+		table.insert(fullest, { tick = tick, moved = more["parts moved"] or 0, told = more })
+		table.sort(fullest, function(a, b): boolean
+			return if a.moved ~= b.moved then a.moved > b.moved else a.tick < b.tick
+		end)
+		fullest[FULLEST + 1] = nil
 		for i = firstOfFrame, #pieces do
 			pieces[i].told, pieces[i].made = more, made
 		end
 		firstOfFrame = #pieces + 1
 	end)
+end
+
+-- Says of what a module's functions tell Roblox of parts that it was them: `what` is by the function's name.
+function spikes.watch(module: any, what: { [string]: string })
+	local told = spikes.told
+	if not spikes.on or told == nil then
+		return
+	end
+	for name, cause in what do
+		local own = module[name]
+		module[name] = function(...: any): ...any
+			local moved, made = told["parts moved"] or 0, told["new Part"] or 0
+			local results = table.pack(own(...))
+			moved, made = (told["parts moved"] or 0) - moved, (told["new Part"] or 0) - made
+			if moved > 0 then
+				told[`parts moved by {cause}`] = (told[`parts moved by {cause}`] or 0) + moved
+			end
+			if made > 0 then
+				told[`new Part by {cause}`] = (told[`new Part by {cause}`] or 0) + made
+			end
+			return table.unpack(results, 1, results.n)
+		end
+	end
 end
 
 function spikes.begin(name: string)
@@ -232,6 +274,9 @@ function spikes.begin(name: string)
 	table.clear(pieces)
 	table.clear(places)
 	table.clear(sum)
+	table.clear(parts)
+	table.clear(fullest)
+	stops = 0
 	table.clear(wholes)
 	table.clear(inFrame)
 	listening = true
@@ -309,6 +354,37 @@ function spikes.finish()
 	print(`{title}: {#whole} frames`)
 	line("frames", whole)
 	line("pieces", most)
+	local names = {}
+	for name in parts do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	for _, name in names do
+		local all = parts[name]
+		for _ = #all + 1, stops do
+			table.insert(all, 0)
+		end
+		print(
+			string.format(
+				"  parts   %-34s %6.1f a frame, 95 in 100 within %4d, 99 within %4d, the most %4d",
+				name,
+				stats.mean(all),
+				stats.percentile(all, 0.95),
+				stats.percentile(all, 0.99),
+				stats.percentile(all, 1)
+			)
+		)
+	end
+	for _, one in fullest do
+		local all = {}
+		for name, count in one.told do
+			if name ~= "parts moved" and parts[name] ~= nil then
+				table.insert(all, `{name} {count}`)
+			end
+		end
+		table.sort(all)
+		print(`    {one.moved} parts moved at {one.tick}: {table.concat(all, ", ")}`)
+	end
 	local long = {}
 	for _, one in places do
 		table.sort(one.took)

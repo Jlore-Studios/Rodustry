@@ -10,7 +10,8 @@
 --
 -- Making a sprite's Instances is what costs most. So those that are done with wait for the next ones that are made of the
 -- same: a camera that flies over a base takes the parts of what left the screen for
--- what comes into it. No more than SPARES wait, and fewer with each frame that needs none.
+-- what comes into it. No more than SPARES wait, and fewer with each frame that needs none. But where `ready` says so, that many
+-- images' parts always wait, a few made in each frame: a row of blocks that comes into view needs 60 at once.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
@@ -45,6 +46,8 @@ local SCENE = 1024
 local MISSING = Color3.new(1, 0, 1)
 -- How many sprites that are done with may wait to be others.
 local SPARES = 1024
+-- How many are made in a frame for those that are ready, less those that it made for what it shows.
+local MAKES = 8
 
 type PartSprite = {
 	look: Backend.Look,
@@ -76,6 +79,9 @@ export type PartBackend = typeof(setmetatable(
 		-- Those that wait to be others, by form, and how many.
 		spares: { { PartSprite } },
 		waiting: number,
+		ready: number,
+		-- How many parts were made since the last frame.
+		fresh: number,
 		groups: Groups.Groups,
 	},
 	PartBackend
@@ -86,6 +92,7 @@ local PLAIN, WEDGE, DECAL, TEXTURE, GUI = 1, 2, 3, 4, 5
 -- Up to this one, a sprite can be another of its form.
 local ALIKE = DECAL
 -- TopFace's turns, around +Y.
+local BLANK: Backend.Look = table.freeze({ kind = "image", u = 0, v = 0, u2 = 1, v2 = 1 }) :: any
 local IMAGE_TURN, GUI_TURN = TopFace.IMAGE_TURN, TopFace.GUI_TURN
 
 local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
@@ -98,6 +105,7 @@ local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
 	part.Material = Enum.Material.SmoothPlastic
 	part.CFrame = AWAY
 	part.Parent = self.folder
+	self.fresh += 1
 	return part
 end
 
@@ -154,6 +162,8 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		count = 0,
 		spares = { {}, {}, {} },
 		waiting = 0,
+		ready = 0,
+		fresh = 0,
 	}, PartBackend)
 	self.groups = Groups.new(assets, {
 		part = function(): BasePart
@@ -459,13 +469,42 @@ function PartBackend.spare(self: PartBackend, sprite: PartSprite)
 	table.insert(self.spares[sprite.form], sprite)
 end
 
--- After each frame, one of each form that waits goes.
+-- A part for an image that nobody has asked for yet.
+local function blank(self: PartBackend): PartSprite
+	local part, decal = newPart(self, "Part"), Instance.new("Decal")
+	part.Transparency = 1
+	decal.Face = Enum.NormalId.Top
+	decal.Parent = part
+	return {
+		look = BLANK,
+		part = part,
+		decal = decal,
+		texture = nil,
+		shows = { 0, 0, 1, 1 },
+		label = nil,
+		asset = nil,
+		letter = nil,
+		gui = nil,
+		flipX = false,
+		flipY = false,
+		form = DECAL,
+		turn = IMAGE_TURN,
+	}
+end
+
+-- After each frame, one of each form that waits goes, or some come, if there are to be more.
 function PartBackend.finish(self: PartBackend)
+	local fresh, decals = self.fresh, self.spares[DECAL]
+	for _ = 1, math.min(self.ready - #decals, MAKES - fresh) do
+		table.insert(decals, blank(self))
+		self.waiting += 1
+	end
+	self.fresh = 0
 	if self.waiting == 0 then
 		return
 	end
-	for _, spares in self.spares do
-		local sprite = table.remove(spares)
+	for form, spares in self.spares do
+		local sprite = if form == DECAL and #spares <= self.ready then nil else table.remove(spares)
 		if sprite ~= nil then
 			self.waiting -= 1
 			sprite.part:Destroy()

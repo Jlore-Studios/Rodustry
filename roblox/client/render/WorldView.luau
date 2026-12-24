@@ -65,6 +65,11 @@ local SHIELD_EDGE = 2
 local STILL = 1 / 8
 -- How many sprites of blocks' chunks that left the screen may wait there for the camera to come back.
 local WAITING = 1024
+-- How many sprites of the blocks that aren't seen yet are put in their places in a frame: in Studio, on 2026-12-24, the longest frames of a flight over
+-- a base were those that made 300 parts and moved 2,000.
+local AHEAD = 30
+-- How many parts wait for what comes into view (PartBackend.ready).
+local READY = 96
 
 -- The box a frame sees, in world units.
 export type Box = { x: number, y: number, width: number, height: number }
@@ -202,6 +207,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		strides = Strides.new(sheets),
 		bodies = Bodies.new(sheets),
 	}
+	self.backend.ready = READY
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {
 		walls = CacheLayer.walls,
@@ -238,6 +244,7 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		rest = Breaks.rest,
 		still = STILL,
 		waiting = WAITING,
+		ahead = AHEAD,
 	})
 	return setmetatable(self, WorldView) :: any
 end

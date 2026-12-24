@@ -30,6 +30,7 @@ local Backend = require("./Backend")
 local Levels = require("./Levels")
 local Shapes = require("./Shapes")
 local Shields = require("./Shields")
+local Standing = require("./Standing")
 
 local SpriteFrame = {}
 SpriteFrame.__index = SpriteFrame
@@ -112,6 +113,9 @@ export type Options = {
 	-- How many sprites the kept lists that left the screen may have together, or as many as those on it, if that is more:
 	-- past that, those that left first go. Without it, only time takes them (keep).
 	waiting: number?,
+	-- Has the kept lists that stand somewhere in the world (their spot's name) be put there by and by (Standing): all that is seen at once, and
+	-- in each frame at most so many of the sprites that aren't yet. Without it they come and go as a whole.
+	ahead: number?,
 }
 
 -- Whites.luau's side of this.
@@ -249,6 +253,8 @@ type Printed = {
 -- A list that is kept: the step it was last shown for, and where.
 type Kept = {
 	frame: any,
+	-- What has its sprites, if it is put there by and by.
+	standing: Standing.Standing?,
 	step: any,
 	base: number,
 	top: number,
@@ -391,6 +397,12 @@ export type SpriteFrame = typeof(setmetatable(
 		-- The lists that are kept, by their spot or their step, and in the order they came.
 		kept: { [any]: Kept },
 		keptOrder: { any },
+		-- What a kept list's own frame has its sprites said to, in place of showing them.
+		standing: Standing.Standing?,
+		-- Those of lists that are let go of, which give their sprites back by and by, and how many more there may be in this frame of what
+		-- isn't seen.
+		going: { Standing.Standing },
+		ahead: number,
 		-- The layer of the kept lists that came one after another last, and their level.
 		runLayer: any,
 		runLevel: number,
@@ -448,7 +460,7 @@ local BORDER, DASHED = 3.5 / 4, 0.75
 
 function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFrame
 	local given: Options = options or {}
-	local levels = Levels.new(given.cell, given.shift)
+	local levels = Levels.new(given.cell, given.shift, given.ahead ~= nil)
 	local self: SpriteFrame = setmetatable({
 		boards = nil :: Boards?,
 		backend = backend,
@@ -498,6 +510,9 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		projection = nil :: { number }?,
 		kept = {},
 		keptOrder = {},
+		standing = nil :: Standing.Standing?,
+		going = {},
+		ahead = 0,
 		runLayer = nil :: any,
 		runLevel = 0,
 		frame = 0,
@@ -881,6 +896,25 @@ local function show(
 		item.flipX, item.flipY, item.color, item.alpha = flipX, flipY, color, alpha
 		return
 	end
+	local standing = self.standing
+	if standing ~= nil then
+		local look = pool.look
+		standing:say(
+			look,
+			x,
+			y,
+			level,
+			rotation,
+			width,
+			height,
+			flipX,
+			flipY,
+			color,
+			alpha,
+			if look.repeats or look.cells then self.part else nil
+		)
+		return
+	end
 	local used = pool.used + 1
 	pool.used = used
 	local slot = pool.slots[used]
@@ -1177,6 +1211,22 @@ end
 
 local PLAIN = table.freeze({ 1, 0, 0, 0, 1, 0, 0, 0, 1 }) :: { number }
 
+-- Lets go of the kept list that is n in the order.
+local function forget(self: SpriteFrame, n: number)
+	local key = table.remove(self.keptOrder, n)
+	local kept = self.kept[key]
+	kept.frame:destroy(true)
+	if kept.standing ~= nil then
+		table.insert(self.going, kept.standing)
+	end
+	self.kept[key] = nil
+end
+
+-- How many sprites a kept list has.
+local function madeOf(kept: Kept): number
+	return if kept.standing ~= nil then kept.standing.made else kept.frame.made
+end
+
 -- Shows a baked image on a level, over what it takes the place of, if that is still there.
 local function baked(
 	self: SpriteFrame,
@@ -1201,7 +1251,7 @@ local function keep(self: SpriteFrame, given: any)
 	local levels = self.levels
 	-- Those of one layer that follow each other lie side by side, on one level.
 	if self.runLayer == nil or self.runLayer ~= given.layer then
-		self.runLevel = levels:over()
+		self.runLevel = levels:over(nil, given.layer)
 		self.runLayer = given.layer or given
 	end
 	local base = self.runLevel
@@ -1234,6 +1284,12 @@ local function keep(self: SpriteFrame, given: any)
 
 	local key = given.spot or given
 	local kept = self.kept[key]
+	local ahead = self.options.ahead
+	local stands = ahead ~= nil and type(given.spot) == "string" and transform == nil and not self.scissored
+	if kept ~= nil and stands ~= (kept.standing ~= nil) then
+		forget(self, table.find(self.keptOrder, key) :: number)
+		kept = nil :: any
+	end
 	if kept == nil then
 		kept = {
 			frame = SpriteFrame.new(self.backend, {
@@ -1245,6 +1301,7 @@ local function keep(self: SpriteFrame, given: any)
 				skinned = self.options.skinned,
 				nameColor = self.options.nameColor,
 			}),
+			standing = if stands then Standing.new(self.backend) else nil,
 			step = nil,
 			base = 0,
 			top = 0,
@@ -1255,6 +1312,33 @@ local function keep(self: SpriteFrame, given: any)
 		table.insert(self.keptOrder, key)
 	end
 	kept.seen = self.frame
+	local standing = kept.standing
+	if standing ~= nil then
+		local seen, beside = self.box, self.beside
+		local x, y = (seen[1] + seen[3]) / 2, (seen[2] + seen[4]) / 2
+		if kept.step ~= given then
+			kept.step = given
+			standing:lay(base, x, y, function(): number
+				kept.frame.standing = standing
+				return kept.frame:showKept(given.list, 0, nil, nil, nil)
+			end)
+		else
+			standing:rise(base, x, y)
+		end
+		kept.hidden = false
+		levels:reach(base + standing.tall)
+		self.moves, self.ahead = standing:fill(
+			seen[1] - beside,
+			seen[2] - beside,
+			seen[3] + beside,
+			seen[4] + beside,
+			self.ahead,
+			self.moved,
+			self.placements,
+			self.moves
+		)
+		return
+	end
 	local box = if given.spot == nil then self.box else nil
 	local clip = if self.scissored then self.clip else nil
 	if
@@ -1445,7 +1529,7 @@ local function step(
 	elseif source.name == "board" then
 		if self.boards ~= nil then
 			self.runLayer = nil
-			self.boards:see(source, self.levels:over())
+			self.boards:see(source, self.levels:over(nil, source))
 		end
 	elseif source.name == "lightEnd" then
 		ambient(self, source.ambient, left, bottom, right, top)
@@ -1626,11 +1710,10 @@ local function take(self: SpriteFrame, list: any)
 	end
 end
 
--- Lets go of the kept list that is n in the order.
-local function forget(self: SpriteFrame, n: number)
-	local key = table.remove(self.keptOrder, n)
-	self.kept[key].frame:destroy(true)
-	self.kept[key] = nil
+-- A frame doesn't have a kept list that stands somewhere: what is seen of it goes.
+local function leave(self: SpriteFrame, standing: Standing.Standing)
+	local box, beside = self.box, self.beside
+	standing:leave(box[1] - beside, box[2] - beside, box[3] + beside, box[4] + beside)
 end
 
 -- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in the list's units. pixels is
@@ -1648,6 +1731,7 @@ function SpriteFrame.show(
 )
 	self.frame += 1
 	self.beside = beside or 0
+	self.ahead = self.options.ahead or 0
 	local still = self.options.still
 	if still ~= nil then
 		-- A corner is half the width and the height from the middle at most.
@@ -1664,7 +1748,10 @@ function SpriteFrame.show(
 	local first: number? = nil
 	for n = #order, 1, -1 do
 		local kept = self.kept[order[n]]
-		if kept.seen ~= self.frame and not kept.hidden then
+		if kept.seen ~= self.frame and kept.standing ~= nil then
+			kept.hidden = true
+			leave(self, kept.standing)
+		elseif kept.seen ~= self.frame and not kept.hidden then
 			kept.hidden = true
 			kept.frame:hide()
 		end
@@ -1672,12 +1759,12 @@ function SpriteFrame.show(
 			forget(self, n)
 			first = if first ~= nil then first - 1 else nil
 		elseif kept.hidden then
-			waiting += kept.frame.made
-			if kept.frame.made > 0 and (first == nil or kept.seen < self.kept[order[first]].seen) then
+			waiting += madeOf(kept)
+			if madeOf(kept) > 0 and (first == nil or kept.seen < self.kept[order[first]].seen) then
 				first = n
 			end
 		else
-			here += kept.frame.made
+			here += madeOf(kept)
 		end
 	end
 	if self.boards ~= nil then
@@ -1687,6 +1774,14 @@ function SpriteFrame.show(
 	if first ~= nil and most ~= nil and waiting > math.max(most, here) then
 		-- One a frame is as fast as they leave.
 		forget(self, first)
+	end
+	if #self.going > 0 then
+		for _, standing in self.going do
+			leave(self, standing)
+		end
+		if self.going[1]:release(self.options.ahead or math.huge) then
+			table.remove(self.going, 1)
+		end
 	end
 	local finish = self.backend.finish
 	if finish ~= nil then
@@ -2522,8 +2617,8 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			then
 				if self.runLayer ~= nil then
 					-- As below.
+					levels:over(nil, self.runLayer, true)
 					self.runLayer = nil
-					levels:over()
 				end
 				local packed = readu32(data, at + 12)
 				local alpha = bit32.rshift(packed, 24) * (255 / 254) / 255 * self.fade
@@ -2654,8 +2749,8 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 		if kind == PICTURE then
 			if plain and self.fade == 1 then
 				if self.runLayer ~= nil then
+					levels:over(nil, self.runLayer, true)
 					self.runLayer = nil
-					levels:over()
 				end
 				local x, y, turn = readf32(data, at + 16), readf32(data, at + 20), readf32(data, at + 40)
 				showShot(self, sources[r + 1], x, y, turn, left, bottom, right, top)
@@ -2688,8 +2783,8 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 		end
 		if (kind == SPRITE or kind == QUAD) and self.runLayer ~= nil then
 			-- Whatever comes after kept lists is over them, and the next ones over it.
+			levels:over(nil, self.runLayer, true)
 			self.runLayer = nil
-			levels:over()
 		end
 		if kind == SPRITE then
 			local x, y, width, height, rotation = list:rect(i)
@@ -3225,7 +3320,14 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	self.rects = nil
 	for _, kept in self.kept do
 		kept.frame:destroy()
+		if kept.standing ~= nil then
+			kept.standing:destroy()
+		end
 	end
+	for _, standing in self.going do
+		standing:destroy()
+	end
+	table.clear(self.going)
 	table.clear(self.kept)
 	table.clear(self.keptOrder)
 end

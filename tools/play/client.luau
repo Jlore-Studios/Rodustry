@@ -477,6 +477,13 @@ if slice ~= nil and spikes.on then
 		slice(name)
 	end
 end
+spikes.watch(world.load("roblox/client/render/SpriteFrame"), {
+	showKept = "a chunk of blocks that is shown",
+	hide = "a chunk of blocks that is hidden",
+	glide = "what glides",
+	show = "all of a picture",
+})
+spikes.watch(world.load("roblox/client/render/BoardParts"), { see = "belts", finish = "belts that leave" })
 -- What runs beside the game's frames has a few ms of each of Roblox's, and here all of it at once: that is no long piece of a frame.
 local aside = false
 if spikes.on and Breaks.beside ~= nil then
