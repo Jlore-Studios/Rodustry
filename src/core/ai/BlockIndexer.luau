@@ -105,8 +105,8 @@ function TurretQuadtree.new(bounds: Rect.Rect): any
 	return setmetatable(QuadTree.new(bounds) :: any, TurretQuadtree)
 end
 
-function TurretQuadtree.hitbox(self: any, build: any)
-	self.tmp:setCentered(build.x, build.y, f32(build:range() * 2))
+function TurretQuadtree.hitbox(_self: any, build: any)
+	QuadTree.tmp:setCentered(build.x, build.y, f32(build:range() * 2))
 end
 
 function TurretQuadtree.newChild(_self: any, bounds: Rect.Rect): any

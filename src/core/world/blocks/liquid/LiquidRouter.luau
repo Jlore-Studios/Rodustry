@@ -46,7 +46,11 @@ LiquidRouter.buildClass = LiquidRouterBuild
 local flowed = -1
 
 function LiquidRouterBuild.updateTile(self: any)
-	flowed = if self:dumpLiquid(self.liquids.currentField) then self.id else -1
+	local module = self.liquids
+	local liquids, slot = module.liquids, module.currentField.id + 1
+	local held = liquids[slot]
+	-- What flows can be less than a float shows: then it is as level as it ever gets.
+	flowed = if self:dumpLiquid(module.currentField) and liquids[slot] ~= held then self.id else -1
 end
 
 function LiquidRouterBuild.idleFor(self: any, updated: boolean?): number

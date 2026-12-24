@@ -357,8 +357,15 @@ local tests = {
 			Draw.rect(region(noise(nil, "clampToEdge"), 0.25, 0, 0.5, 1), 50, 0, 10, 10)
 		end)
 		assert.equal(#all(made.folder, "Texture"), 0)
-		assert.equal(#all(made.folder, "Decal"), 1)
-		assert.equal(#all(made.folder, "ImageLabel"), 1)
+		assert.equal(#all(made.folder, "ImageLabel"), 0)
+		-- From where each shows its image, and how much of it: all of the one, and the second quarter of the other.
+		local shown = {}
+		for _, decal in all(made.folder, "Decal") do
+			local offset, scale = decal.UVOffset, decal.UVScale
+			table.insert(shown, `{offset.X} {offset.Y} {scale.X} {scale.Y}`)
+		end
+		table.sort(shown)
+		assert.equal(shown, { "0 0 1 1", "0.25 0 0.25 1" })
 	end,
 
 	["one that repeats mirrored repeats plainly"] = function()

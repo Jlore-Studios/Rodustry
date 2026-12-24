@@ -238,7 +238,7 @@ function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
 	then
 		return 0
 	end
-	local most = Idle.steady(self)
+	local most = Idle.steady(self, false, true)
 	if not valid then
 		return most
 	end
