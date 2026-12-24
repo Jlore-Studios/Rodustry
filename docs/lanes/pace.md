@@ -174,7 +174,19 @@ of a frame, 1.3 of them our script and the rest Roblox's.
 `VSYNC=0` has the model wait for no picture, as Studio does, and `MOVED=6` counts so many µs for each part moved: with `ROBLOX=11`, gliding costs
 what it did in Studio. `sh tools/before.sh`, then `FPS=real SPEED=1.9 PACE=6 VSYNC=0 ROBLOX=11 MOVED=6` and `tools/frame/even.txt` as above.
 
-NUMBERS2
+Three runs of each in turn against `train/1224-m`:
+
+| | fight, before | now | flying over it, before | now |
+|---|---|---|---|---|
+| frames a second | 48.2, 48.7, 49.0 | 51.2, 51.0, 50.5 | 52.0, 52.0, 52.0 | 52.5, 52.5, 52.5 |
+| parts moved in a frame that glides | 401, 400, 398 | 232, 240, 241 | 260, 256, 250 | 220, 211, 220 |
+| in one with a new picture | 844, 850, 841 | 827, 834, 824 | 411, 384, 396 | 395, 402, 386 |
+| script, ms a frame | 6.7, 6.5, 6.3 | 6.2, 6.1, 6.5 | 6.5, 6.4, 6.4 | 6.4, 6.5, 6.5 |
+| units off an even way, px on average | 0.38, 0.40, 0.38 | 0.86, 0.79, 0.80 | 0.34, 0.43, 0.31 | 0.85, 0.98, 0.91 |
+| 99 in 100 within, px | 1.6, 1.6, 1.7 | 2.7, 2.2, 2.2 | 1.3, 1.4, 1.0 | 2.2, 2.9, 3.2 |
+
+So it saves two fifths of the parts and some 2 frames a second, and what glides is less even for it: a little under a pixel off, twice as much as
+before. Whether that shows is for an eye in Studio.
 
 ## Other lanes' files
 
