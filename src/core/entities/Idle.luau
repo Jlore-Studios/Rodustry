@@ -1127,11 +1127,11 @@ local function tidy(idle: Idle)
 		at = at % size + 1
 		local place = if only ~= nil then only[at] else at
 		if (untils[place] or 0) > 0 then
-			settle(idle, items[place], place)
-			if idle.flow ~= nil and items[place].flow then
-				-- it may be back after its update
-				items[place].flowAway = 0
+			if idle.flows[place] then
+				flow.tidy(items[place])
+				continue
 			end
+			settle(idle, items[place], place)
 			if Idle.check == nil then
 				-- its rest is over by the time of its turn in this pass, where Idle.more asks it
 				idle.forever[place], untils[place] = false, SOON

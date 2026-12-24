@@ -253,7 +253,11 @@ function BeltRest.wakeTail(self: any)
 	local tail = self.tail
 	if tail then
 		self.tail = false
-		Idle.wake(tail)
+		if flow.within(tail) then
+			flow.rouse(tail)
+		else
+			Idle.wake(tail)
+		end
 	end
 end
 

@@ -691,8 +691,13 @@ end
 
 -- Has one leave at the beginning of its turn, so that it has an update of its own in that.
 local function quit(flow: Flow, slot: number)
+	local build = flow.builds[slot]
 	flow.idle.at = flow.places[slot] - 1
-	leave(flow.builds[slot])
+	leave(build)
+	if build.len == 0 then
+		-- if it falls asleep it stays that
+		build.belt = BeltRest.EMPTY
+	end
 end
 
 -- An update of the one in this place, in its turn. False if it needs one of its own, as an ordinary conveyor.
@@ -890,6 +895,28 @@ function BeltFlow.settled(build: any)
 	age(flow, slot, upTo(flow.idle, flow.places[slot]))
 end
 
+-- For the net under a wake that somebody forgot (Idle's tidy): has one take its next step, or leave if it isn't what it was as it came.
+function BeltFlow.tidy(build: any)
+	local flow: Flow, slot = build.flow, build.flowSlot
+	local pace, block, next = flow.paces[slot], build.block, build.nextc
+	if
+		build.enabled
+		and build.efficiency == 1
+		and block.speed == pace.base
+		and not block.hasConsumers
+		and build.team == flow.teams[slot]
+		and build.rotation % 4 == flow.turns[slot]
+		and build.aligned == flow.aligned[slot]
+		and (if next == nil then flow.nexts[slot] == -1 else flow.nexts[slot] == 0 or next.flowSlot == flow.nexts[slot])
+	then
+		age(flow, slot, upTo(flow.idle, flow.places[slot]))
+		rouse(flow, slot)
+	else
+		leave(build)
+		build.flowAway = 0
+	end
+end
+
 -- One is about to have a greater time scale, and is settled.
 function BeltFlow.faster(build: any, faster: number)
 	local flow: Flow, slot = build.flow, build.flowSlot
@@ -1014,8 +1041,10 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 		flow = newFlow(idle)
 		idle.flow = flow
 	end
-	if build.tail then
+	local tail = build.tail
+	if tail and not (tail.flow == flow and BeltFlow.within(tail)) then
 		BeltRest.wakeTail(build)
+		tail = false
 	end
 	local slot, place = slotOf(flow, build), (idle.at or 0) :: number
 	local next = build.nextc
@@ -1025,7 +1054,7 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 	scale(flow, slot)
 	flow.clogs[slot] = if build.blendbits == 1 then CLOG_SPACE_TURN else SPACE
 	flow.nexts[slot] = if next == nil then -1 elseif next.flow == flow then next.flowSlot else 0
-	flow.tails[slot], flow.waits[slot], flow.opens[slot] = 0, ZERO, 0
+	flow.tails[slot], flow.waits[slot], flow.opens[slot] = if tail then tail.flowSlot else 0, ZERO, 0
 	flow.counted[slot] = carries == COUNTED
 	hide(flow, slot, build)
 	idle.since[place], idle.boosts[place], idle.flows[place] = idle.pass, idle.pass, slot
