@@ -66,7 +66,7 @@ input.selectPlans:clear()
 -- a line of belts that a mouse drags a tile farther in every sixth frame, with the button held
 pick("conveyor")
 play(10)
-move(at(left + 2, bottom - 1))
+move(at(left + 2, bottom + 5))
 down()
 play(5)
 local length = 20
@@ -74,7 +74,7 @@ measure("a line that is dragged", 60, function()
 	i += 1
 	if i % 6 == 0 then
 		length += 1
-		move(at(left + length, bottom - 1))
+		move(at(left + length, bottom + 5))
 	end
 end)
 print("line", input.linePlans.size)
