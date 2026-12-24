@@ -44,7 +44,7 @@ local STANDS = 1 / 30
 -- How long after it was held or scrolled a list may still slide.
 local SETTLES = 1
 -- How long the small map stands, in seconds, while the camera does and while it moves.
-local MAP_STANDS, MAP_MOVES = 1 / 10, 1 / 20
+local MAP_STANDS, MAP_MOVES = 1 / 7, 1 / 15
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
 
@@ -64,6 +64,8 @@ export type Screen = typeof(setmetatable(
 		-- The screen's size in the last frame, in pixels.
 		width: number,
 		height: number,
+		-- What the pointer was on in the world: a building's id, or, below 0, what the ground there is, if it has something to take.
+		pointed: number,
 		-- Where the camera was.
 		cameraX: number,
 		cameraY: number,
@@ -123,6 +125,7 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		spares = {},
 		width = 0,
 		height = 0,
+		pointed = 0,
 		cameraX = 0,
 		cameraY = 0,
 		backend = backend,
@@ -175,8 +178,25 @@ local function lively(self: any, seconds: number): boolean
 	return (moved and over) or self.settles > 0
 end
 
+-- What the pointer is on is told above the blocks to build.
+local function point(self: any)
+	local input = Core.input
+	local tile = Vars.world:tileWorld(input:mouseWorldX(), input:mouseWorldY())
+	local pointed = 0
+	if tile ~= nil then
+		pointed = if tile.build ~= nil
+			then tile.build.id
+			elseif tile:displayable() then -1 - tile:floorID() - tile:overlayID() * 65536
+			else 0
+	end
+	if pointed ~= self.pointed then
+		self.pointed = pointed
+		self.panes:hurry(Vars.ui.hudfrag.blockfrag.toggler, 0)
+	end
+end
+
 -- What stands at a place in the world, as a building's options, moves on the screen with the camera, and so does the part of the map
--- that the small one shows. Without that, the units on it move by less than a pixel in a tenth of a second.
+-- that the small one shows. Without that, the units on it move by less than a pixel in that time.
 local function follow(self: any)
 	local at, input = Core.camera.position, Vars.control.input
 	local still = at.x == self.cameraX and at.y == self.cameraY
@@ -224,7 +244,10 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 		scene.panes = panes
 		panes.pressed, panes.lively = Turns.pressed(), moved
 		panes:next(graphics.deltaTime, Time.delta)
-		follow(self)
+		if Vars.state:isGame() then
+			follow(self)
+			point(self)
+		end
 	end
 	self:frame(draw)
 	graphics.deltaTime, Time.delta = seconds, ticks

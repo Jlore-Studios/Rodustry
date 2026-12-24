@@ -45,9 +45,11 @@ Panes.__index = Panes
 Panes.KEEPS = true
 
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
-local SHORT, LONG = 1 / 30, 1 / 10
+local SHORT, LONG = 1 / 30, 1 / 5
+-- How much sooner one may have its turn, since frames don't come as asked.
+local EARLY = 1 / 100
 -- How much longer one waits each time that it showed the same.
-local GROWS = 1.5
+local GROWS = 2
 -- How many of those that only had to wait have a frame, at least.
 local MOST = 2
 
@@ -379,7 +381,7 @@ function Panes.act(self: Panes, root: any, delta: number)
 	collect(self, root)
 	local scene, graphics = root.stage, Core.graphics :: any
 	local seconds, ticks = graphics.deltaTime, Time.delta
-	local clock, tickClock, late = self.clock, self.ticks, self.seconds / 2
+	local clock, tickClock, late = self.clock, self.ticks, math.min(self.seconds / 2, EARLY)
 	local every = not Panes.KEEPS
 
 	for _, holder in self.holders do

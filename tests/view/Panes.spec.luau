@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The interface in panes (src/view/Panes): it shows what upstream's scene draws, a tenth of a second late at most and at once where
+-- The interface in panes (src/view/Panes): it shows what upstream's scene draws, a fifth of a second late at most and at once where
 -- something asks for it. Scenes of simple elements are played beside the same scene drawn as a whole in each frame.
 local Actions: any = require("../../src/core/arc/scene/actions/Actions")
 local Blending: any = require("../../src/core/arc/graphics/Blending")
@@ -182,7 +182,7 @@ return keep({ Core, Time, Panes }, {
 		assert.truthy(stage.pane(group.children:get(0)).element == group)
 	end),
 
-	["what changes shows a tenth of a second later at most, and never as it wasn't"] = staged(function(stage)
+	["what changes shows a fifth of a second later at most, and never as it wasn't"] = staged(function(stage)
 		local random = 77
 		local function draws(n: number): number
 			random = (random * 1103515245 + 12345) % 2147483648
@@ -232,7 +232,7 @@ return keep({ Core, Time, Panes }, {
 			local shown, whole = stage.frame(), stage.whole()
 			table.insert(past, whole)
 			-- As long as it takes for all to have their turn.
-			if #past > 9 then
+			if #past > 15 then
 				table.remove(past, 1)
 			end
 			for _, line in shown do
@@ -242,7 +242,7 @@ return keep({ Core, Time, Panes }, {
 				end
 				assert.truthy(was, `frame {frame}: {line}`)
 			end
-			if frame % 200 > 150 then
+			if frame % 200 > 156 then
 				-- All that changed is seen by now.
 				assert.equal(shown, whole, `frame {frame}`)
 			end
@@ -261,7 +261,7 @@ return keep({ Core, Time, Panes }, {
 		for _ = 1, 60 do
 			stage.frame()
 		end
-		assert.equal(a.draws, 10)
+		assert.equal(a.draws, 5)
 		assert.equal(b.draws, 30)
 		assert.equal(b.acts, 30)
 		-- One whose changes nobody can tell apart.
@@ -298,7 +298,7 @@ return keep({ Core, Time, Panes }, {
 		end
 		assert.equal(most, 2)
 		for _, one in counts do
-			assert.truthy(one.draws >= 9)
+			assert.truthy(one.draws >= 5)
 		end
 	end),
 
@@ -445,7 +445,7 @@ return keep({ Core, Time, Panes }, {
 			stage.frame()
 		end
 		-- A dialog that shows the same has half of them.
-		assert.equal({ a.draws, b.draws, c.draws }, { 10, 10, 30 })
+		assert.equal({ a.draws, b.draws, c.draws }, { 5, 5, 30 })
 		stage.scene:addTouchFocus({ handle = function() end }, held, held, 0, nil)
 		stage.scene.keyboardFocus = field
 		dialog:update(function()
@@ -638,8 +638,8 @@ return keep({ Core, Time, Panes }, {
 		for _ = 1, 60 do
 			stage.frame()
 		end
-		assert.equal({ a.acts, b.acts }, { 20, 10 })
-		assert.near(a.seconds, b.seconds, 0.11)
+		assert.equal({ a.acts, b.acts }, { 10, 5 })
+		assert.near(a.seconds, b.seconds, 0.21)
 	end),
 
 	["without keeping, each has every frame"] = staged(function(stage)
