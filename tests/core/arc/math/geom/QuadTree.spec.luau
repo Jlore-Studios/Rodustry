@@ -421,6 +421,16 @@ return {
 				if round == 100 then
 					still:clear()
 					plain:clear()
+					still:intersect(-100, -100, 900, 900, function()
+						error("a tree that was cleared has something")
+					end)
+					still:insert(items[1])
+					local found = 0
+					still:intersect(-100, -100, 900, 900, function(item: any)
+						assert.truthy(rawequal(item, items[1]))
+						found += 1
+					end)
+					assert.equal(found, still.totalObjects)
 				end
 				still:fill(list)
 				plain:fill(list)

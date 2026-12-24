@@ -234,7 +234,6 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 		self:clear()
 	end
 	self.totalObjects = list.size
-	changed(self)
 
 	local bounds = self.bounds
 	if
