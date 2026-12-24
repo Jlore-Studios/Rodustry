@@ -228,6 +228,10 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			froms[place] = -1
 		end
 		item:update()
+		if only ~= nil and array.items[place] ~= item then
+			-- It has left, and whoever has its place now is still to come, as in update().
+			turn -= 1
+		end
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
 		if Idle.on and mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
@@ -492,7 +496,7 @@ function EntityGroup.add(self: EntityGroup, type_: any)
 	if idle ~= nil then
 		idle.untils[self.array.size], idle.since[self.array.size], idle.holds[self.array.size] = 0, 0, 0
 		idle.froms[self.array.size] = -1
-		Idle.came(idle, self.array.size)
+		Idle.came(idle, type_, self.array.size)
 	end
 
 	if self.map ~= nil then

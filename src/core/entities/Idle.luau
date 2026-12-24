@@ -75,7 +75,8 @@ export type Idle = {
 	-- others stand still: they have no update, aren't asked, and their time doesn't pass. Nil where all are live.
 	only: { number }?,
 	live: { [number]: boolean }?,
-	-- Whether one came or went since that was last decided, and what else Horizon knows of the world.
+	-- Who came since that was last looked at, whether one left, and what else Horizon knows of the world.
+	news: { any },
 	grown: boolean,
 	known: any,
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
@@ -116,7 +117,8 @@ function Idle.new(): Idle
 		froms = {},
 		only = nil,
 		live = nil,
-		grown = true,
+		news = {},
+		grown = false,
 		known = nil,
 		graphs = {},
 		consumers = {},
@@ -478,59 +480,84 @@ function Idle.stands(build: any): boolean
 	return live ~= nil and place > 0 and not live[place]
 end
 
--- Has those in these places be live, which are in order, and all others stand still, or with nil all be live. One that comes live is awake, and is
--- owed nothing.
-function Idle.limit(idle: Idle, places: { number }?)
-	local items, untils = builds().array.items, idle.untils
-	local was = idle.live
-	if places == nil then
-		if was ~= nil then
-			for place = 1, #untils do
-				if not was[place] then
-					Idle.wakeAt(idle, items[place], place)
-					idle.holds[place], idle.froms[place] = 0, -1
-				end
-			end
-			idle.only, idle.live = nil, nil
-		end
+-- Has only those be live that are raised from now on, or with false all again.
+function Idle.limit(idle: Idle, some: boolean)
+	local live = idle.live
+	if some == (live ~= nil) then
 		return
 	end
-	local live: { [number]: boolean } = {}
-	for _, place in places do
-		live[place] = true
-		if was ~= nil and not was[place] then
-			-- before it is live, so that no time is made up for
+	local items = builds().array.items
+	if live == nil then
+		for place = 1, #idle.untils do
+			if idle.untils[place] > 0 then
+				settle(idle, items[place], place)
+			end
+		end
+		idle.only, idle.live = {}, {}
+		return
+	end
+	for place = 1, #idle.untils do
+		if not live[place] then
 			Idle.wakeAt(idle, items[place], place)
 			idle.holds[place], idle.froms[place] = 0, -1
 		end
 	end
-	local before = idle.only or places
-	for _, place in before do
-		if not live[place] and untils[place] > 0 then
-			settle(idle, items[place], place)
-		end
-	end
-	if was == nil then
-		for place = 1, #untils do
-			if not live[place] and untils[place] > 0 then
-				settle(idle, items[place], place)
-			end
-		end
-	end
-	idle.only, idle.live, idle.grown = places, live, false
+	idle.only, idle.live = nil, nil
 end
 
--- One has come, in the last place.
-function Idle.came(idle: Idle, place: number)
-	idle.grown = true
+-- Where a place is among those that are live, or would be.
+local function among(only: { number }, place: number): number
+	local low, high = 1, #only + 1
+	while low < high do
+		local middle = (low + high) // 2
+		if only[middle] < place then
+			low = middle + 1
+		else
+			high = middle
+		end
+	end
+	return low
+end
+
+-- Has one be live. It is awake, and is owed nothing.
+function Idle.raise(idle: Idle, build: any)
+	local only, live = idle.only, idle.live
+	local place = (build.index__build or -1) + 1
+	if only == nil or live == nil or place <= 0 or live[place] or builds().array.items[place] ~= build then
+		return
+	end
+	-- before it is live, so that no time is made up for
+	Idle.wakeAt(idle, build, place)
+	idle.holds[place], idle.froms[place] = 0, -1
+	live[place] = true
+	table.insert(only, among(only, place), place)
+end
+
+-- Has one stand still, as it would be after the last pass.
+function Idle.lower(idle: Idle, build: any)
+	local only, live = idle.only, idle.live
+	local place = (build.index__build or -1) + 1
+	if only == nil or live == nil or not live[place] or builds().array.items[place] ~= build then
+		return
+	end
+	if idle.untils[place] > 0 then
+		settle(idle, build, place)
+	end
+	live[place] = nil :: any
+	table.remove(only, among(only, place))
+end
+
+-- One has come, in the last place. It is live until somebody says otherwise.
+function Idle.came(idle: Idle, build: any, place: number)
 	local only, live = idle.only, idle.live
 	if only ~= nil and live ~= nil then
 		live[place] = true
 		table.insert(only, place)
+		table.insert(idle.news, build)
 	end
 end
 
--- The one in this place has left, and the last one has taken it.
+-- The one in this place is about to leave, and the last one to take it.
 function Idle.gone(idle: Idle, place: number, last: number)
 	idle.grown = true
 	local only, live = idle.only, idle.live
@@ -546,13 +573,9 @@ function Idle.gone(idle: Idle, place: number, last: number)
 	if place == last then
 		return
 	elseif had and not has then
-		table.remove(only, assert(table.find(only, place)))
+		table.remove(only, among(only, place))
 	elseif has and not had then
-		local at = #only + 1
-		while at > 1 and only[at - 1] > place do
-			at -= 1
-		end
-		table.insert(only, at, place)
+		table.insert(only, among(only, place), place)
 	end
 end
 

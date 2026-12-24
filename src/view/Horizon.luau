@@ -13,14 +13,15 @@
 --   - those that reach into the view from outside: projectors, menders, mass drivers, and turrets, which are heard as well (EARSHOT);
 --   - cores, world processors, and a processor that has a link to one that is live, with what it is linked to.
 --
--- One that comes live goes on from where it stood, and is owed no time. It is decided anew when the view has moved by half of
--- MARGIN, soon after a building has come or gone, and once in NET ticks, for whatever else leads elsewhere now, as a bridge.
+-- One that comes live goes on from where it stood, and is owed no time.
+--
+-- What is near goes by squares of SIDE tiles, and is live in the frame in which its square comes within MARGIN. All the rest is found by a
+-- walk that takes STEPS steps in each frame, however large the base is, and begins again when the view has moved or a building has come or gone,
+-- and every NET ticks for whatever else leads elsewhere now, as a bridge. Until it has come round, the last one's answer holds.
 local BlockGroup = require("../core/world/meta/BlockGroup") :: any
 local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
 local Idle = require("../core/entities/Idle") :: any
-local Rect = require("../core/arc/math/geom/Rect") :: any
-local Seq = require("../core/arc/struct/Seq") :: any
 local Vars = require("../core/Vars") :: any
 
 local Horizon = {}
@@ -31,39 +32,52 @@ Horizon.on = true
 Horizon.MOST = 1500
 -- How far from the view a turret is still heard, in world units: a shot there has a tenth of its volume.
 Horizon.EARSHOT = 400
--- After so many ticks it is decided anew, at the latest, and at the earliest if a building has come or gone.
-Horizon.NET, Horizon.SOON = 60, 10
--- How far those that reach into the view may stand from it: more than any projector or mender reaches. Mass drivers are looked at one by one.
-local REACH = 320
+-- After so many ticks a new walk begins, at the latest.
+Horizon.NET = 60
+-- How many buildings a walk looks at in a frame.
+Horizon.STEPS = 60
 
 local TILES = 8
+-- A square's side, in world units.
+local SIDE = 8 * TILES
+-- How many squares away one may stand that reaches into the view: no turret or driver reaches 640 units.
+local REACH = 10
+-- A square's number is its row times this and its column, from OFF on, for what is outside of the world.
+local ROW, OFF = 4096, 1024
 
--- By block: how far one reaches, in world units, from its middle.
-local reaches: { [any]: number } = {}
-local function reachOf(block: any): number
-	local reach = reaches[block]
+local SIDES = { { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }
+
+-- By block: how far one that isn't a carrier reaches, in world units from its middle, or false if no further than it is seen.
+local reaches: { [any]: number | false } = {}
+local function reachOf(block: any): number | false
+	local reach: (number | false)? = reaches[block]
 	if reach == nil then
-		reach = block.clipSize / 2
+		reach = false
 		local range = block.range
-		if type(range) == "number" then
+		if block.attacks and type(range) == "number" then
+			reach = math.max(range, Horizon.EARSHOT)
+		elseif
+			block.group == BlockGroup.projectors or (type(range) == "number" and block.group ~= BlockGroup.power)
+		then
+			local far = range or block.radius or block.repairRadius or 0
 			-- some have it in tiles
-			range = if range < 40 then range * TILES else range + (block.phaseRangeBoost or 0)
-			reach = math.max(reach, range + block.size * TILES / 2)
+			far = if far < 40 then far * TILES else far + (block.phaseRangeBoost or block.phaseRadiusBoost or 0)
+			reach = math.max(block.clipSize / 2, far + block.size * TILES / 2)
 		end
-		reaches[block] = reach
+		reaches[block] = reach :: number | false
 	end
-	return reach
+	return reach :: number | false
 end
 
--- By block: whether one hands on items, liquids or payloads, and holds them only for that.
+-- By block: whether one hands on items, liquids or payloads, and holds them only for that. Sorters, gates and liquid junctions do, which have no
+-- update.
 local carriers: { [any]: boolean } = {}
 local function carries(block: any): boolean
 	local does = carriers[block]
 	if does == nil then
 		local group = block.group
 		local StorageBlock = (require :: any)("../core/world/blocks/storage/StorageBlock")
-		does = block.update
-			and (group == BlockGroup.transportation or group == BlockGroup.liquids or group == BlockGroup.payloads)
+		does = (group == BlockGroup.transportation or group == BlockGroup.liquids or group == BlockGroup.payloads)
 			and not StorageBlock.instanceOf(block)
 			and block.outputItems == nil
 		carriers[block] = does
@@ -71,7 +85,7 @@ local function carries(block: any): boolean
 	return does
 end
 
--- By block: whether one is asked for wherever it stands (see `special`).
+-- By block: whether one is looked at wherever it stands.
 local specials: { [any]: boolean } = {}
 local function isSpecial(block: any): boolean
 	local is = specials[block]
@@ -79,33 +93,29 @@ local function isSpecial(block: any): boolean
 		local function of(path: string): boolean
 			return (require :: any)(`../core/world/blocks/{path}`).instanceOf(block)
 		end
-		is = of("storage/CoreBlock")
-			or of("logic/LogicBlock")
-			or of("distribution/MassDriver")
-			or of("payloads/PayloadMassDriver")
+		is = of("storage/CoreBlock") or of("logic/LogicBlock")
 		specials[block] = is
 	end
 	return is
 end
 
+type Square = { builds: { any }, reach: { any } }
 -- What this knows of a world goes with it, as a field of its Idle: a local of the module would hold its buildings.
 type Known = {
-	-- The cores, processors and mass drivers, and whether that is still all of them.
+	-- All that are updated, by the square that their middle is in, and those of them that reach further than they are seen.
+	squares: { [number]: Square },
+	-- The cores and the processors.
 	special: { any },
-	size: number,
-	-- When it was last decided, by the clock.
+	-- The squares that are near: the first and the last column and row.
+	near: { number },
+	-- Those that are live by the last walk, and what the one that runs has found.
+	outer: { [any]: boolean },
+	found: { [any]: boolean },
+	walk: (() -> boolean)?,
+	-- When the last one began, by the clock, and whether the view has moved since.
 	at: number,
+	moved: boolean,
 }
-
-local function findSpecial(known: Known)
-	local special = known.special
-	table.clear(special)
-	for _, build in Groups.build do
-		if isSpecial(build.block) then
-			table.insert(special, build)
-		end
-	end
-end
 
 -- Whether anything goes from one of these neighbors to the other. Of two that lead somewhere, only one that leads to the other.
 local function joined(a: any, b: any): boolean
@@ -116,54 +126,144 @@ local function joined(a: any, b: any): boolean
 	return true
 end
 
--- The places of those that are live, in order.
-function Horizon.live(known: Known): { number }
+local function column(x: number): number
+	return x // SIDE + OFF
+end
+
+-- Whether it stands where it stood. A carrier that is empty for a second sleeps: it leaves the group until something comes, but a
+-- belt goes on behind it. So it does behind a gate, which is never in the group.
+local function stands(build: any): boolean
+	return (build.index__build or -1) >= 0 or ((build.sleeping or not build.block.update) and build.tile.build == build)
+end
+
+-- Files one that has come.
+local function file(known: Known, build: any)
+	local number = column(build.y) * ROW + column(build.x)
+	local square = known.squares[number]
+	if square == nil then
+		square = { builds = {}, reach = {} }
+		known.squares[number] = square
+	end
+	if table.find(square.builds, build) ~= nil then
+		-- it only slept
+		return
+	end
+	table.insert(square.builds, build)
+	if reachOf(build.block) and not carries(build.block) then
+		table.insert(square.reach, build)
+	end
+	if isSpecial(build.block) then
+		table.insert(known.special, build)
+	end
+end
+
+-- Without those that have left.
+local function sift(list: { any })
+	for i = #list, 1, -1 do
+		if not stands(list[i]) then
+			list[i] = list[#list]
+			list[#list] = nil
+		end
+	end
+end
+
+local function isNear(near: { number }, build: any): boolean
+	local x, y = column(build.x), column(build.y)
+	return x >= near[1] and x <= near[2] and y >= near[3] and y <= near[4]
+end
+
+-- What is near the view is live at once, and what no longer is stands still, unless the last walk has found it.
+local function follow(idle: any, known: Known)
 	local left, right, bottom, top = FarBuildings.bounds()
-	local within: { [any]: boolean } = {}
+	local was, squares = known.near, known.squares
+	local now = { column(left), column(right), column(bottom), column(top) }
+	if was[1] == now[1] and was[2] == now[2] and was[3] == now[3] and was[4] == now[4] then
+		return
+	end
+	known.near = now
+	-- what the walk under way has found counts as well
+	local outer, found = known.outer, known.found
+	for y = was[3], was[4] do
+		for x = was[1], was[2] do
+			if x < now[1] or x > now[2] or y < now[3] or y > now[4] then
+				local square = squares[y * ROW + x]
+				if square ~= nil then
+					for _, build in square.builds do
+						if not outer[build] and not found[build] then
+							Idle.lower(idle, build)
+						end
+					end
+				end
+			end
+		end
+	end
+	for y = now[3], now[4] do
+		for x = now[1], now[2] do
+			if x < was[1] or x > was[2] or y < was[3] or y > was[4] then
+				local square = squares[y * ROW + x]
+				if square ~= nil then
+					sift(square.builds)
+					for _, build in square.builds do
+						Idle.raise(idle, build)
+					end
+				end
+			end
+		end
+	end
+end
+
+-- Finds all that is live and not near, STEPS of them between two yields.
+local function walk(idle: any, known: Known)
+	local found, squares, world = known.found, known.squares, Vars.world
+	local near = known.near
+	local steps = 0
+	local function step()
+		steps += 1
+		if steps >= Horizon.STEPS then
+			steps = 0
+			coroutine.yield(false)
+		end
+	end
 	local queue: { any } = {}
+	local seen: { [any]: boolean } = {}
 	local function take(build: any)
-		if not within[build] then
-			within[build] = true
-			if (build.index__build or -1) >= 0 then
-				table.insert(queue, build)
+		if not seen[build] and stands(build) then
+			seen[build] = true
+			table.insert(queue, build)
+			if not isNear(near, build) then
+				found[build] = true
+				Idle.raise(idle, build)
 			end
 		end
 	end
 
-	local around, turrets = Seq.new(), Seq.new()
-	local rect = Rect.new()
-	local far = FarBuildings.far
-	for _, data in Vars.state.teams.present do
-		if data.buildingTree ~= nil then
-			rect:set(left - REACH, bottom - REACH, right - left + 2 * REACH, top - bottom + 2 * REACH)
-			data.buildingTree:intersect(rect, around)
-		end
-		if data.turretTree ~= nil then
-			local ear = Horizon.EARSHOT
-			rect:set(left - ear, bottom - ear, right - left + 2 * ear, top - bottom + 2 * ear)
-			data.turretTree:intersect(rect, turrets)
-		end
-	end
-	for _, build in around do
-		if not far(build, build.block.size * TILES / 2) then
-			take(build)
+	-- In one piece with what is near: only carriers lead any further.
+	for y = near[3], near[4] do
+		for x = near[1], near[2] do
+			local square = squares[y * ROW + x]
+			if square ~= nil then
+				for i = 1, #square.builds do
+					local build = square.builds[i]
+					if build ~= nil and carries(build.block) then
+						take(build)
+						step()
+					end
+				end
+			end
 		end
 	end
-	local near = #queue
-
-	-- One piece after another, and of each the nearest first.
-	local at, most = 1, near + Horizon.MOST
-	local world = Vars.world
+	local at, most = 1, #queue + Horizon.MOST
 	while at <= #queue and #queue < most do
 		local build = queue[at]
 		at += 1
-		if not carries(build.block) then
+		step()
+		if not carries(build.block) or not stands(build) then
 			continue
 		end
 		local proximity = build.proximity
 		for i = 1, proximity.size do
 			local other = proximity.items[i]
-			if not within[other] and joined(build, other) then
+			if other ~= nil and not seen[other] and joined(build, other) then
 				take(other)
 			end
 		end
@@ -174,51 +274,80 @@ function Horizon.live(known: Known): { number }
 				take(other)
 			end
 		end
-		local incoming = build.incoming
-		if incoming ~= nil and incoming.get ~= nil then
-			for i = 0, incoming.size - 1 do
-				local other = world:build(incoming:get(i))
+		-- A bridge learns who leads to it in the update of that one, which may stand still. So it is looked for, along each side.
+		local plain = build.incoming ~= nil and build.incoming.get ~= nil
+		if plain or build.occupied ~= nil then
+			if not plain then
+				local other = build:findLink()
 				if other ~= nil then
 					take(other)
+				end
+			end
+			local tile, position = build.tile, build:pos()
+			for _, side in SIDES do
+				step()
+				for distance = 1, build.block.range do
+					local other = world:build(tile.x + side[1] * distance, tile.y + side[2] * distance)
+					if
+						other ~= nil
+						and not seen[other]
+						and (
+							if plain
+								then other.link == position and other.incoming ~= nil
+								else other.occupied ~= nil and other:findLink() == build
+						)
+					then
+						take(other)
+					end
 				end
 			end
 		end
 	end
 
-	for _, build in around do
-		if not within[build] and not far(build, reachOf(build.block)) then
-			take(build)
+	-- What reaches into the view. Nothing does from further than REACH squares.
+	local far = FarBuildings.far
+	for y = near[3] - REACH, near[4] + REACH do
+		for x = near[1] - REACH, near[2] + REACH do
+			local square = squares[y * ROW + x]
+			if square ~= nil and #square.reach > 0 then
+				sift(square.reach)
+				for i = 1, #square.reach do
+					local build = square.reach[i]
+					if build ~= nil and not seen[build] and not far(build, reachOf(build.block) :: number) then
+						take(build)
+					end
+					step()
+				end
+			end
 		end
 	end
-	for _, turret in turrets do
-		take(turret)
-	end
+
+	sift(known.special)
 	local waiting: { any } = {}
 	for _, build in known.special do
-		local block = build.block
-		if build.links ~= nil and build.executor ~= nil and not block.privileged then
+		if build.executor ~= nil and not build.block.privileged then
 			table.insert(waiting, build)
-		elseif block.range == nil or block.privileged or not far(build, reachOf(block)) then
+		else
 			take(build)
 		end
 	end
-	-- A processor that writes to a memory cell which another one reads may have a display at the other end.
+	-- One that writes to a memory cell which another one reads may have a display at the other end.
 	local more = true
 	while more do
 		more = false
 		for i = #waiting, 1, -1 do
+			step()
 			local build = waiting[i]
 			local links = build.executor.links
-			local lives = within[build]
+			local lives = seen[build] or isNear(near, build)
 			for _, other in links do
-				lives = lives or (other and within[other])
+				lives = lives or (other and (seen[other] or isNear(near, other)))
 			end
 			if lives then
 				take(build)
 				for _, other in links do
 					if other then
 						take(other)
-						within[other] = true
 					end
 				end
 				table.remove(waiting, i)
@@ -226,46 +355,79 @@ function Horizon.live(known: Known): { number }
 			end
 		end
 	end
-
-	local places = table.create(#queue)
-	for i, build in queue do
-		places[i] = build.index__build + 1
-	end
-	table.sort(places)
-	return places
+	coroutine.yield(true)
 end
 
--- Before a pass over the buildings of a client. moved says whether the view is elsewhere (FarBuildings.begin).
+-- Before a pass over the buildings of a client.
 function Horizon.begin(moved: boolean)
 	local idle = Groups.build.idle
 	if idle == nil then
 		return
 	elseif not Horizon.on then
-		Idle.limit(idle, nil)
+		Horizon.none()
 		return
 	end
 	local known: Known = idle.known
 	if known == nil then
-		known = { special = {}, size = -1, at = -math.huge }
+		known = {
+			squares = {},
+			special = {},
+			near = { 0, -1, 0, -1 },
+			outer = {},
+			found = {},
+			walk = nil,
+			at = -math.huge,
+			moved = true,
+		}
 		idle.known = known
+		for _, build in Groups.build do
+			file(known, build)
+		end
+		Idle.limit(idle, true)
 	end
-	local since = idle.clock - known.at
-	if not moved and since < (if idle.grown then Horizon.SOON else Horizon.NET) then
-		return
+	known.moved = known.moved or moved
+	local news = idle.news
+	if #news > 0 then
+		for _, build in news do
+			if (build.index__build or -1) >= 0 then
+				file(known, build)
+				-- live until a walk says otherwise
+				known.outer[build] = true
+			end
+		end
+		table.clear(news)
+		idle.grown = true
 	end
-	if idle.grown or known.size ~= Groups.build:size() then
-		findSpecial(known)
-		known.size = Groups.build:size()
+	follow(idle, known)
+
+	if known.walk == nil then
+		if not (known.moved or idle.grown or idle.clock - known.at >= Horizon.NET) then
+			return
+		end
+		known.at, known.moved, idle.grown, known.found = idle.clock, false, false, {}
+		known.walk = coroutine.wrap(function()
+			walk(idle, known)
+			return true
+		end)
 	end
-	known.at = idle.clock
-	Idle.limit(idle, Horizon.live(known))
+	if (known.walk :: () -> boolean)() then
+		local found, near = known.found, known.near
+		for build in known.outer do
+			if not found[build] and not isNear(near, build) then
+				Idle.lower(idle, build)
+			end
+		end
+		known.outer, known.found, known.walk = found, {}, nil
+	end
 end
 
 -- In a world of one's own, and on a server, all are live.
 function Horizon.none()
 	local idle = Groups.build.idle
 	if idle ~= nil and idle.live ~= nil then
-		Idle.limit(idle, nil)
+		Idle.limit(idle, false)
+		idle.known = nil
+		table.clear(idle.news)
 	end
 end
 
