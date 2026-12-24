@@ -57,6 +57,7 @@ local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
+local Throngs = require(view:WaitForChild("Throngs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 
@@ -158,7 +159,9 @@ DrawList.sees = function(entity: any): boolean
 	return Reach.sees(entity)
 end
 Detail.reset()
-Effect.spares = Detail.spares
+Effect.spares = function(effect: any, x: number, y: number): boolean
+	return Detail.spares(effect) or Throngs.spares(effect, x, y)
+end
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
