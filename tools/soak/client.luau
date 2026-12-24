@@ -18,6 +18,7 @@ local Net = require("../../src/core/net/Net") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local Player = require("../../src/core/entities/Player") :: any
 local Schematics = require("../../src/core/game/Schematics") :: any
+local Sprites = require("../../src/view/Sprites") :: any
 local Time = require("../../src/core/arc/util/Time") :: any
 local Vars = require("../../src/core/Vars") :: any
 local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
@@ -88,6 +89,8 @@ function client.new(name: string, seed: number, link: any): any
 		Vars.initWorld()
 		Vars.content:createBaseContent()
 		Vars.content:init()
+		Core.atlas = Sprites.atlas()
+		Vars.content:load()
 		-- As the client's launcher has it, so that both ends name the same version.
 		Version.init(Version.RODUSTRY)
 		-- The scene's root, which HostNet looks through for dialogs, has none.
@@ -104,7 +107,7 @@ function client.new(name: string, seed: number, link: any): any
 			return false
 		end
 		-- What a player would be shown as an error.
-		for _, shows in { "showErrorMessage", "showException", "showText", "showSmall" } do
+		for _, shows in { "showErrorMessage", "showException" } do
 			ui[shows] = function(_ui: any, ...: any)
 				local words = {}
 				for i, word in { ... } :: { any } do

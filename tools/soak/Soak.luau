@@ -158,7 +158,9 @@ end
 
 function Soak.come(self: Soak, seat: Seat)
 	seat.back = nil
-	seat.machine = self.server.machine(seat.name, seat.id)
+	if seat.machine == nil then
+		seat.machine = self.server.machine(seat.name, seat.id)
+	end
 	seat.waits = self.ticks
 	seat.client.enter()
 end
@@ -330,7 +332,8 @@ local function differ(self: Soak, seat: Seat, what: string, key: string, text: s
 	all.by[key].count += 1
 end
 
-local function hold(self: Soak, seat: Seat, server: any, client: any)
+-- before: what the server had a moment earlier. What is still on the move there can't be the same here.
+local function hold(self: Soak, seat: Seat, server: any, client: any, before: any)
 	local function at(pos: number): string
 		return `{bit32.arshift(pos, 16)}, {bit32.band(pos, 0xffff)}`
 	end
@@ -348,7 +351,10 @@ local function hold(self: Soak, seat: Seat, server: any, client: any)
 		end
 	end
 	for pos, build in server.builds do
-		local other = client.builds[pos]
+		local other, earlier = client.builds[pos], before.builds[pos]
+		if earlier == nil or earlier.block ~= build.block then
+			continue
+		end
 		if other == nil then
 			differ(self, seat, "building", `{build.block} missing`, at(pos))
 			continue
@@ -357,7 +363,7 @@ local function hold(self: Soak, seat: Seat, server: any, client: any)
 			continue
 		end
 		for _, field in { "rotation", "config", "enabled", "links", "graph" } do
-			if build[field] ~= other[field] then
+			if build[field] ~= other[field] and build[field] == earlier[field] then
 				differ(
 					self,
 					seat,
@@ -367,7 +373,7 @@ local function hold(self: Soak, seat: Seat, server: any, client: any)
 				)
 			end
 		end
-		if math.abs(build.health - other.health) > 1 then
+		if build.health == earlier.health and math.abs(build.health - other.health) > 1 then
 			differ(self, seat, "building's health", build.block, `{at(pos)}: {build.health}, client {other.health}`)
 		end
 		if build.power ~= nil and math.abs(build.power - other.power) > 0.2 then
@@ -389,14 +395,14 @@ local function hold(self: Soak, seat: Seat, server: any, client: any)
 		end
 	end
 	for pos, build in client.builds do
-		if server.builds[pos] == nil then
+		if server.builds[pos] == nil and before.builds[pos] == nil then
 			differ(self, seat, "building", `{build.block} is only the client's`, at(pos))
 		end
 	end
 	for id, unit in server.units do
 		local other = client.units[id]
 		if other == nil then
-			if not unit.dead then
+			if not unit.dead and before.units[id] ~= nil then
 				differ(self, seat, "unit", `{unit.type} missing`, `{id}`)
 			end
 			continue
@@ -426,7 +432,7 @@ local function hold(self: Soak, seat: Seat, server: any, client: any)
 		end
 	end
 	for id, unit in client.units do
-		if server.units[id] == nil then
+		if server.units[id] == nil and before.units[id] == nil then
 			differ(self, seat, "unit", `{unit.type} is only the client's`, `{id}{if unit.dead then ", dead" else ""}`)
 		end
 	end
@@ -508,6 +514,10 @@ function Soak.hold(self: Soak, settle: number?): boolean
 	while self.ticks < till do
 		self:step(true)
 	end
+	local before = self.look()
+	for _ = 1, 30 do
+		self:step(true)
+	end
 	local held = 0
 	self.differences = self.differences or {}
 	if self.rounds == round and self.overAt == nil then
@@ -515,7 +525,7 @@ function Soak.hold(self: Soak, settle: number?): boolean
 		for _, seat in self.seats do
 			if seat.client.playing() then
 				held += 1
-				hold(self, seat, server, seat.look())
+				hold(self, seat, server, seat.look(), before)
 			end
 		end
 	end

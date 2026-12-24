@@ -4,6 +4,7 @@
 local EntityProcess = require("../../src/core/entities/EntityProcess") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local JsonIO = require("../../src/core/io/JsonIO") :: any
+local LogicBlock = require("../../src/core/world/blocks/logic/LogicBlock") :: any
 local Obj = require("../../src/core/java/Obj") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
@@ -42,9 +43,9 @@ local function text(value: any): string
 end
 
 -- A set has its values in the order of their hashes, which are others on each machine. And a group whose effect is none says so
--- once it was read, and before that it has none to say.
+-- once it was read, and before that it has none to say. The mission is what each player is told of their own.
 local function rulesOf(json: string): string
-	json = string.gsub(json, ",effect:none", "")
+	json = string.gsub(string.gsub(json, ",effect:none", ""), `,mission:"[^"]*"`, "")
 	return (
 		string.gsub(json, "values:%[([^%[%]{}]*)%]", function(values: string): string
 			local all = string.split(values, ",")
@@ -52,6 +53,15 @@ local function rulesOf(json: string): string
 			return `values:[{table.concat(all, ",")}]`
 		end)
 	)
+end
+
+-- A processor's code, and what it is linked with.
+local function program(build: any): string
+	local parts = {}
+	for _, link in build.links do
+		table.insert(parts, `{link.name} {link.x} {link.y} {link.valid}`)
+	end
+	return `{build.code} [{table.concat(parts, ", ")}]`
 end
 
 return function(): Look
@@ -97,7 +107,7 @@ return function(): Look
 			rotation = build.rotation,
 			health = build.health,
 			enabled = build.enabled,
-			config = text(build:config()),
+			config = if LogicBlock.instanceOf(build.block) then program(build) else text(build:config()),
 			items = items,
 			synced = build.block.sync,
 			links = if build.power ~= nil and build.power.links ~= nil then build.power.links.size else nil,
