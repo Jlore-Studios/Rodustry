@@ -1,7 +1,8 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, and what a
+-- consumer that rests needs and has is kept.
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
@@ -163,7 +164,8 @@ end
 -- What a consumer takes in a tick, or false if that may change without a change of the consumer.
 local function steadyNeed(consumer: any): number | false
 	local consumePower = consumer.block.consPower
-	if consumePower.buffered or consumePower.requestedPower ~= plainRequest() then
+	-- without a watch on its power, nobody would say that its status was written
+	if not consumer.power.watch or consumePower.buffered or consumePower.requestedPower ~= plainRequest() then
 		return false
 	end
 	return if consumer.shouldConsumePower then f32(consumePower:requestedPower(consumer) * consumer:delta()) else 0
@@ -334,6 +336,7 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 			end
 			local power = consumer.power
 			if power.status ~= status then
+				given[i] = false
 				power:setStatus(status)
 			elseif consumer.shouldConsumePower and self.needs[i] then
 				given[i] = status
@@ -344,6 +347,9 @@ end
 
 function PowerGraph.update(self: PowerGraph)
 	if self.consumers.size > 0 and self.consumers.items[1]:cheating() then
+		if next(self.given) ~= nil then
+			forgetAll(self)
+		end
 		--when cheating, just set status to 1
 		for _, tile in self.consumers do
 			tile.power:setStatus(1)
