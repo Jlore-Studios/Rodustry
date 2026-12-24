@@ -349,7 +349,8 @@ name what is in them, and gone once it is closed. They are part of the world: ev
 
 `world:packs()` lists the packs that are in the world, in the order given: `{ name, planets?, content, sprites, warnings }`.
 `content` is a list of `{ type, name }` and `sprites` is by name, `{ image, width, height }`, both with the names of the game
-(`dp-tin`). `warnings` are texts of what upstream goes on after, such as a field that isn't there.
+(`dp-tin`). `warnings` are texts of what upstream goes on after, such as a field or a sound that isn't there, and of a sprite whose name
+nothing in the packs has. `Server.start` ("Places", below) takes no world whose packs have any.
 
 `Rodustry.readPack(text)` gives the same but for the warnings, with `patches` (how many) and `bytes`, and needs no world. It
 reads the pack's form, not what its `data` and patches say. Only a world finds that out.
@@ -765,7 +766,7 @@ error is a warning in the server's log:
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
-| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
+| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
 
 The players' files are also saved as a player leaves and, whatever your script does, as Roblox closes the server. The world isn't.
@@ -965,7 +966,16 @@ so in `pageWidth` and `pageHeight`, or its sprites show the wrong part of it.
 As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
 
 These packs show the content of the game. New content is a content pack ("Packs", above), an option of a round's world, and brings
-its sprites itself.
+its sprites itself. The game's sounds are in neither: `tools/sounds` puts them into the module `RodustrySounds` ("Your project", above).
+
+**A pack that can't be is an error as the server starts**, which names the pack and what of it, for a player's machine would only show nothing:
+
+- In the option `packs`: a field that isn't one, two packs of one name, a planet that isn't `"serpulo"` or `"erekir"`, a sprite that the game doesn't have (a
+  skin's is the game's name and `@gold`), an `image` that is no asset of Roblox's (`"rbxassetid://123"`), a side that is no whole number from 1, a sprite
+  that is outside of its page, and an Instance that isn't Archivable. `Server.packsIn` says which ModuleScript can't be read.
+- In a content pack: all that is an error of `createWorld`, what the world has `warnings` of, and an `image` that is no asset. In a later round
+  that round isn't played but the last one again. The server's log says why, and so does `server:nextRound`.
+- Whether there is such an image, and whether your game may show it, only Roblox knows, on a player's machine.
 
 #### How much a server does for its players
 

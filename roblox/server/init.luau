@@ -72,7 +72,7 @@ export type Options = {
 	mostSchematics: ((player: Player) -> number?)?,
 	-- Where the players' schematics are, if the place has them itself: with the other files, if nil.
 	schematics: SchematicStore.Functions?,
-	-- Images, sounds and Instances that show the content (server/Packs). A world's own content is an option of its round.
+	-- Images and Instances that show the content (server/Packs). A world's own content is an option of its round.
 	packs: { Packs.Pack }?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
 	straight: boolean?,
@@ -205,6 +205,9 @@ local function check(options: Options)
 	if options.nameStyles ~= nil then
 		NameStyles.check(options.nameStyles)
 	end
+	if options.packs ~= nil then
+		Packs.check(options.packs)
+	end
 	checkEntries("menu", options.menu, Server.MENU)
 	checkEntries("paused", options.paused, Server.PAUSED)
 end
@@ -232,6 +235,7 @@ end
 
 -- The packs in a folder of ModuleScripts (server/Packs), as `packs`.
 function Server.packsIn(folder: Instance?): { Packs.Pack }
+	Packs.checkFolder(folder)
 	return Packs.read(folder)
 end
 

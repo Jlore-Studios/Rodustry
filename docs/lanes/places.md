@@ -43,6 +43,16 @@ most of that, and this one adds to it.
    - The page: what each round has to say of itself, `joined` in each round, the hexes that nobody has, a script for name styles that
      missed who was there before it, and all the commands that make the game's files and images.
    The page's scripts are run by `Places.spec` word for word, and its two Rojo projects were built by hand.
+6. `lane/places-06-packs`: a pack that can't be is refused as the server starts, by its name and what of it.
+   - Before, nothing of the option `packs` was looked at: 32 kinds of wrong ones started, and a player's machine showed nothing for them, or got no
+     pack at all. `roblox/server/Packs` has `check` (the option), `checkFolder` (`Server.packsIn`) and `checkWorld` (a round's content packs, from
+     `Game.make`).
+   - What upstream only warns of in a content pack was in `world:packs()` and nowhere that a place sees. It is an error of the server's now.
+   - `src/api/Packs` warns of two things more: a sprite whose name nothing in the packs has, and a sound that nobody has. The second is upstream's own
+     warning, which only a client gives: `ContentParser.bringsAudio` has a server give it, while `Packs.load` runs and never else.
+   - A pack's `sounds` went to the client, and nothing there ever read them. They are refused, with where the game's sounds are.
+   - `server:nextRound()` said `true` for a round of `rounds`' that couldn't be, and of one given to it only that the log says why.
+   - Tests: `tests/roblox/WrongPacks.spec`, `tests/api/Packs.spec`.
 
 ## Decisions
 
@@ -64,6 +74,10 @@ most of that, and this one adds to it.
 - Ids are the place's to choose for what it lists, and the server's (GUIDs) for new ones: then `save` can be tried twice by a place without
   making two.
 - `mostSchematics` stays the one way to say how many there can be, with and without `schematics`.
+- `Server.start` refuses what `createWorld` only warns of. The API's own caller can read `warnings`; the owner of a place has nothing that shows them.
+- A sprite's name that the game doesn't have is an error, though a client of the place's own could draw it: a misspelled name looks like that too.
+  Names of files (`clouds.png`, `cursor/hand`) and of a world's content (`dp-tin`) aren't looked at.
+- `Packs.read` still takes a script's fields and leaves out the others, as its spec says. `checkFolder` looks at them before.
 
 ## Looked at and found right
 
@@ -73,6 +87,8 @@ most of that, and this one adds to it.
 - Bytes that are no schematic, ones that inflate to megabytes, too many changes, ids that would be paths.
 - By the page, for each mode, both ways: rounds one after the other, `left`, `nextRound` with and without a save, `letOut`, `say`, looks, who only watches, `stop`.
   A save of a game that is already over shows its end for 12 seconds, and then the next round comes.
+- In a content pack: a color of any letters is some color, and a block without a `type` is a plain one, as in upstream (`Color.valueOf`). A wrong
+  type of a value, an unknown item or class, JSON that isn't, and a sprite with `left` were refused with the pack and the part already.
 
 ## Next
 
