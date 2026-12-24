@@ -308,4 +308,22 @@ return {
 		m:take()
 		assert.equal(m:total(), 2147483647)
 	end,
+
+	-- Who takes a block apart gives such a core the room it has for each item, and that is less than nothing.
+	["the total wraps when less than nothing is added or removed"] = function()
+		loadBase()
+		local half = 1073741823
+		local m: any = ItemModule.new()
+		for _, item in { Items.copper, Items.lead, Items.graphite } do
+			m:set(item, half)
+		end
+		m:add(Items.lead, -half)
+		assert.equal(m:total(), 2147483646)
+		m:add(Items.coal, -5)
+		m:add(Items.sand, 6)
+		assert.equal(m:total(), 2147483647)
+		m:remove(Items.coal, 10)
+		assert.equal(m:get(Items.coal), 0)
+		assert.equal(m:total(), -2147483644)
+	end,
 }
