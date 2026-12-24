@@ -499,7 +499,8 @@ On the server:
   after they were kicked, whose reason is among the last. What isn't taken piles up.
 - `world:join({ ..., client = true, deltas = true })`: snapshots, nearly all of the traffic, are only what has changed
   since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
-  sends in one tick every six seconds come bit by bit over those six. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
+  sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's
+  `clientSnapshot` names (`viewX`, `viewY`, `viewWidth`, `viewHeight`) comes once a second; without a view, all come each time. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
   has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole.
 - What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
 

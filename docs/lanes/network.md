@@ -55,6 +55,11 @@ begins. Each is what it is when it is written. A client who has just joined know
 with each snapshot (`MOST_WHOLE`), so in sector 27 it takes some 25 seconds until all have been sent once: the world it was sent has them already. A client without deltas gets what
 upstream sends.
 
+**Units.** One that is further from the client's view than its range and twenty tiles (`EntityDeltas.isFar`) goes with every fifth
+snapshot, a fifth of them with each. It goes at once if the client doesn't know it, or when the view comes near. The player's own always goes. The client's
+interpolation takes the time between two snapshots of a unit as it comes, so a far one glides on, a second late. Upstream's packets of
+one snapshot, 800 bytes each, are gathered into one source (`Provider.gather`), so that they fill the packets that go out.
+
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
 
 ## Done
@@ -73,9 +78,21 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
    there, from 0.33, 0.36 and 0.41 ms a tick to 0.46, 0.45 and 0.42: the changes have to be worked out. In Hex PvP the mean is the same.
    Mutation check: 16 faults, 6 of which the specs missed at first. One was a check that could never fail, and is gone. One is left: the order of the rows, which only makes the packets longer.
 
+3. `lane/network-03-entities`: the units, as above. Before and after, from the second slice's code:
+
+   | | base | sector 27, `--settle 24` | fight | Hex PvP, 8 |
+   |---|---|---|---|---|
+   | all | 1,970 to 1,890 | 10,100 to 6,770 | 30,900 to 11,800 | 8,510 to 5,360 |
+   | the most in one second | 2,550 to 2,470 | 10,500 to 7,250 | 39,900 to 17,000 | 14,200 to 9,370 |
+   | entity snapshots | 1,690 to 1,610 | 4,940 to 1,660 | 27,600 to 8,540 | 6,620 to 3,480 |
+
+   `NetServer.sync`'s mean, three pairs: fight 1.08, 1.12, 1.12 ms before and 0.89, 1.14, 0.92 after; Hex PvP 0.46, 0.46, 0.45 and 0.40, 0.46, 0.40.
+   Mutation check: 16 faults, 5 of which the specs missed at first. One made no difference and its line is gone. All are caught now.
+
 ## Next
 
-1. Entities: numbers with fewer digits, and what is far from the player less often.
+1. Entities: numbers with fewer digits, and a shorter form. In the fight, before the third slice, 12.5 of 27 KB were not the entities' bytes but which of them
+   changed (9 bytes an entity). Of the rest, `vel` is 4.6, `x` and `y` 6, `rotation` 2.3, `mounts` 2.2 and `baseRotation` 1.4.
 2. The world on joining: its bytes, and the time that writing it takes the server.
 3. From entering a place to the first tile.
 4. A bad connection: 200 ms, 5 % lost, bursts.
