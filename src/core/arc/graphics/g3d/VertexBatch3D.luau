@@ -21,6 +21,10 @@ VertexBatch3D.__index = VertexBatch3D
 
 export type VertexBatch3D = any
 
+-- Room for how many vertices a batch starts with: Java's has all of it at once, but the planets' has 20,000, and their
+-- dialog takes some 1,000 of it.
+local FIRST = 256
+
 local function buildVertexAttributes(hasNormals: boolean, hasColor: boolean, numTexCoords: number): { any }
 	local attribs: { any } = { VertexAttribute.position3 }
 	if hasNormals then
@@ -62,6 +66,7 @@ function VertexBatch3D.new(
 		offset += 1
 	end
 
+	local room = math.min(maxVertices, FIRST)
 	return setmetatable({
 		maxVertices = maxVertices,
 		mesh = mesh,
@@ -71,7 +76,9 @@ function VertexBatch3D.new(
 		colorOffset = colorOffset,
 		texCoordOffset = offset,
 		projField = Mat3D.new(),
-		vertices = table.create(maxVertices * vertexSize, 0),
+		vertices = table.create(room * vertexSize, 0),
+		-- A vertex from here on needs more room (grow).
+		grows = if room < maxVertices then (room - 1) * vertexSize else maxVertices * vertexSize,
 		vertexIdx = 0,
 		numSetTexCoords = 0,
 		numVertices = 0,
@@ -148,11 +155,26 @@ function VertexBatch3D.quad(self: VertexBatch3D, v1: any, v2: any, v3: any, v4: 
 	self:tri(v1, v3, v4, color)
 end
 
+-- Room for twice as many vertices. There is always some for the one that comes next, whose color and normal are set before it.
+local function grow(self: VertexBatch3D)
+	local vertices, size, most = self.vertices, self.vertexSize, self.maxVertices
+	local had = #vertices // size
+	if had >= most then
+		-- Java's array is out of bounds a vertex after the last.
+		local idx = self.vertexIdx
+		error(`ArrayIndexOutOfBoundsException: Index {idx} out of bounds for length {idx}`, 3)
+	end
+	local room = math.min(had * 2, most)
+	for i = had * size + 1, room * size do
+		vertices[i] = 0
+	end
+	self.grows = if room < most then (room - 1) * size else most * size
+end
+
 function VertexBatch3D.vertex(self: VertexBatch3D, a: any, b: any?, c: number?, d: number?)
 	local vertices, idx = self.vertices, self.vertexIdx
-	-- Java's array is out of bounds a vertex after the last.
-	if idx >= self.maxVertices * self.vertexSize then
-		error(`ArrayIndexOutOfBoundsException: Index {idx} out of bounds for length {idx}`, 2)
+	if idx >= self.grows then
+		grow(self)
 	end
 	if type(a) == "number" then
 		vertices[idx + 1], vertices[idx + 2], vertices[idx + 3] = a, b :: number, c :: number

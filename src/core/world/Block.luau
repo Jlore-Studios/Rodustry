@@ -1908,6 +1908,26 @@ function Block.checkContentArrayCapacity(self: Block, items: number, liquids: nu
 	end
 end
 
+-- The teamRegions of the last block that has no region for teams, which most blocks have not: 256 times the same one.
+local noTeams: { any }? = nil
+
+local function teamRegionsOf(self: Block): { any }
+	local region = self.teamRegion
+	if not region:found() then
+		if noTeams == nil or noTeams[1] ~= region then
+			noTeams = table.freeze(table.create(#Team.all, region))
+		end
+		return noTeams :: { any }
+	end
+	local regions = table.create(#Team.all)
+	for _, team in Team.all do
+		regions[team.id + 1] = if team.hasPalette
+			then Core.atlas:find(`{self.name}-team-{team.name}`, region)
+			else region
+	end
+	return regions
+end
+
 function Block.load(self: Block)
 	UnlockableContent.load(self)
 
@@ -1916,12 +1936,7 @@ function Block.load(self: Block)
 	ContentRegions.loadRegions(self)
 
 	-- load specific team regions
-	self.teamRegions = table.create(#Team.all)
-	for _, team in Team.all do
-		self.teamRegions[team.id + 1] = if self.teamRegion:found() and team.hasPalette
-			then Core.atlas:find(`{self.name}-team-{team.name}`, self.teamRegion)
-			else self.teamRegion
-	end
+	self.teamRegions = teamRegionsOf(self)
 
 	if self.variants ~= 0 then
 		self.variantRegions = table.create(self.variants)
@@ -1989,12 +2004,7 @@ function Block.createIcons(self: Block, packer: any)
 			end
 		end
 
-		self.teamRegions = table.create(#Team.all)
-		for _, team in Team.all do
-			self.teamRegions[team.id + 1] = if self.teamRegion:found() and team.hasPalette
-				then Core.atlas:find(`{self.name}-team-{team.name}`, self.teamRegion)
-				else self.teamRegion
-		end
+		self.teamRegions = teamRegionsOf(self)
 	end
 
 	local last: any = nil
