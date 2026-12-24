@@ -182,19 +182,6 @@ local function music(resolver: (name: string) -> any): any
 	return loader
 end
 
--- The pictures of the maps, for the menu's lists. Upstream loads them before anything is up. Here Control loads one a frame.
-local function previews()
-	Vars.maps:loadPreviews()
-	local function after()
-		if Core.assets:isFinished() then
-			makePreviews()
-		else
-			Core.app:post(after)
-		end
-	end
-	Core.app:post(after)
-end
-
 -- The parts of the enemy's bases are for a game or a map of the player's own, which most never make: two hundred files, read when the
 -- first of them is asked for.
 local function lateBases(bases: any): any
@@ -245,6 +232,19 @@ local function makePreviews()
 		maps.previewList = waiting
 		Core.app:post(makePreviews)
 	end)
+end
+
+-- The pictures of the maps, for the menu's lists. Upstream loads them before anything is up. Here Control loads one a frame.
+local function previews()
+	Vars.maps:loadPreviews()
+	local function after()
+		if Core.assets:isFinished() then
+			makePreviews()
+		else
+			Core.app:post(after)
+		end
+	end
+	Core.app:post(after)
 end
 
 function Launcher.init(self: Launcher)
