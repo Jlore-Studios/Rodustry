@@ -32,6 +32,29 @@ environment goes with the environment. **Nothing here holds a world**: its tiles
 after each frame, and only a weak reference says whether the next frame is in the same world. Else whoever leaves one would have all of it in memory
 until units are updated in the next. Each of these has a test that fails without it.
 
+## What a client's bullets and effects are
+
+The server says what is hit and hurt. A client makes its own bullets from the shots it is told of, and they only have to look right and end
+where they hit. `src/view/Shots.luau` updates them as the world is drawn, in every other frame:
+
+| | In a frame that draws the world | In the other |
+|---|---|---|
+| a bullet in view | its update, for both frames, along the whole way of both | goes on by its speed and drag, as in upstream's `update` |
+| one far from the view | the same once in 12 ticks | the same |
+| one that weaves, turns, circles, speeds up, sticks, has a mover or goes on through walls | upstream's | upstream's |
+| an effect, a fire, a puddle | its update, for both | nothing (a fire is heard) |
+
+`tests/view/Shots.spec.luau` shoots every kind of bullet of the content at units, walls and nothing, and holds it to upstream's in every
+frame (what it hits first, and when it ends) and to upstream's with half the frames (its place, age and turn after each pair).
+
+What to know before a change:
+
+- A bullet that may end in the next frame doesn't wait: it could hit someone in this one, and upstream removes it before it asks.
+- `EntityCollisions.collideEntityGroup` loses all but the first unit on a long way: `checkCollide` writes over the box that the others are
+  held to. That is upstream's, and stays on the server. `Shots` passes `long`, which keeps the box.
+- A bullet that flies at exactly 0, 90, 180 or 270 degrees misses what it doesn't overlap at the end of a frame, in upstream too: a speed of
+  0 on one axis gives an infinite time of entry. Don't aim a test along an axis.
+
 ## Measuring
 
 ```sh
@@ -77,10 +100,21 @@ the means of three runs.
      same, to let go of who is gone. The own unit is where it was, to the bit.
    - After counting, `Teams` holds no team's data in its module any more, on a server neither: it led to every building of a world that was left.
 
+3. `lane/clientunits-03-bullets`: bullets, effects, fires and puddles.
+
+   | ms a frame, all shoot (`tools/frame/units --shoot 1`) | before | after |
+   |---|---|---|
+   | bullets, 201 of them | 1.53 | 0.93 |
+   | effects | 0.20 | 0.12 |
+
+   - `Shots`, as above.
+   - On the server too, and the same to the bit: a bullet's look at the tiles on its way, `updateLastPosition` of a group and the question whether
+     anyone is near a bullet do without their calls.
+
 ## Next
 
 In order of what each costs in the fight:
 
-1. Bullets and effects in heavier fights (`tools/frame/units --shoot 1`), and trails. In Studio 2.7 ms of `Logic.updateEntities` in sector 27's most crowded
-   place are neither units, buildings nor graphs, with 45 bullets and as many effects.
+1. `Weapon.update` of what shoots: 1.6 ms for 120 weapons with `--shoot 1`. Most of it is where the shot would come from and at what angle, asked in every
+   update, and needed only as it shoots.
 2. `NetClient.entitySnapshot`, 0.6 ms: reading units (`readSync`). The wire is network's.
