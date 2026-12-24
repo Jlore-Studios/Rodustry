@@ -54,6 +54,9 @@ power, a liquid or items. `init`, `reinitializeConsumers` and `afterPatch` forge
 **What a graph knows of a consumer** (`needs`, `asks`, `scales` and `given` of `PowerGraph`): what one that rests asks for and has. It is kept from the first tick of a rest, since most rests are short, and `Idle` has the graph forget it
 when the rest ends.
 
+**`still`** (`PowerGraph`): nothing makes or holds power in it, and every consumer rests. An update then only adds the same balance once more. 165 of the 218 graphs in `tower` are so, most of them one mender. A consumer that stops resting (`forget`), another time
+scale (`rescale`), another place (`forgetAll`), a building that joins (`add`), energy that somebody moves and a tick of another length end it. `PowerGraphRest.spec` has each. 0.97 of the time before in `tower` (`lane/costs-06-power`).
+
 **`silent`** (`Sound`): whether its file is empty. A client gives each sound that the place doesn't have an empty file, so it has a handle and is never heard. `SoundControl` asks nothing for those. `load` sets it.
 
 **The squares of `EntityCollisions`** (numbers, good for one pass over the bullets): where the units of each team's tree are, so that a bullet with no enemy near asks no tree. A hit may move units, so it has them made anew,
