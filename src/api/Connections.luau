@@ -8,6 +8,7 @@ local Administration = require("../core/net/Administration") :: any
 local BlockFlag = require("../core/world/meta/BlockFlag") :: any
 local ByteArrayOutputStream = require("../core/java/ByteArrayOutputStream") :: any
 local Core = require("../core/arc/Core")
+local DataOutputStream = require("../core/java/DataOutputStream") :: any
 local EntityIO = require("../core/entities/EntityIO")
 local EntityProcess: any = require("../core/entities/EntityProcess")
 local Net = require("../core/net/Net")
@@ -21,6 +22,7 @@ local Seq = require("../core/arc/struct/Seq")
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
 local WorldPack = require("../net/WorldPack")
+local Writes: any = require("../core/arc/util/io/Writes")
 local Zlib = require("../core/java/Zlib")
 
 local Connection: { [string]: any } = setmetatable({}, { __index = NetConnection }) :: any
@@ -105,14 +107,51 @@ function Connection.sendStream(self: Connection, kind: any, bytes: buffer)
 	end
 end
 
+-- What NetworkIO.writeWorld writes of the player it is for: their id, and what they are. It comes just before the content's names.
+local function writePlayer(player: any): buffer
+	local out = ByteArrayOutputStream.new()
+	local stream = DataOutputStream.new(out)
+	stream:writeInt(player.id)
+	player:write(Writes.new(stream))
+	return out:toByteArray()
+end
+
+-- The world as NetworkIO.writeWorld writes it for a player, and its marks. Where many are sent one world (Provider.together), it is
+-- written for the first of them, and the others get it with themselves in the first one's place.
+local function worldFor(self: Connection): (buffer, { number })
+	local provider = self.provider
+	-- With fog, the units are those that the player's team sees.
+	local sharing = provider.sharing and not Vars.state.rules.fog
+	local first = if sharing then provider.shared else nil
+	if first == nil then
+		local out = ByteArrayOutputStream.new()
+		local marks: { number } = {}
+		NetworkIO.writeWorld(self.player, out, function()
+			table.insert(marks, out:size())
+		end)
+		local raw = out:toByteArray()
+		if sharing then
+			provider.shared = { raw = raw, marks = marks, from = marks[1] - buffer.len(writePlayer(self.player)) }
+		end
+		return raw, marks
+	end
+	local own = writePlayer(self.player)
+	local from, to = first.from, first.marks[1]
+	local more = from + buffer.len(own) - to
+	local raw = buffer.create(buffer.len(first.raw) + more)
+	buffer.copy(raw, 0, first.raw, 0, from)
+	buffer.copy(raw, from, own)
+	buffer.copy(raw, to + more, first.raw, to)
+	local marks = {}
+	for i, mark in first.marks do
+		marks[i] = mark + more
+	end
+	return raw, marks
+end
+
 -- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again.
 function Connection.sendWorld(self: Connection)
-	local out = ByteArrayOutputStream.new()
-	local marks: { number } = {}
-	NetworkIO.writeWorld(self.player, out, function()
-		table.insert(marks, out:size())
-	end)
-	local raw = out:toByteArray()
+	local raw, marks = worldFor(self)
 	local packed = WorldPack.pack(raw, marks, function(id: number): number
 		return Vars.content:block(id).size
 	end, self.names, self.provider.grids)
@@ -208,6 +247,9 @@ function Connections.provider(): Provider
 		whole = false,
 		-- the grids of the world that was sent last (WorldPack.pack)
 		grids = {} :: WorldPack.Kept,
+		-- whether everyone is being sent one world (together), and that world, once the first of them has been
+		sharing = false,
+		shared = nil :: { raw: buffer, marks: { number }, from: number }?,
 		-- the connections of those who watch and have loaded their world (Watchers)
 		watchers = {} :: { Connection },
 	}, Provider)
@@ -259,7 +301,11 @@ function Provider.watch(self: Provider, server: any)
 		table.insert(self.starts, at)
 		local places, count = self.places, #self.starts * 3
 		if EntityProcess.is(entity, "UnitComp") then
-			places[count - 2], places[count - 1], places[count] = entity.x, entity.y, entity.type.maxRange
+			-- What a unit uncovers on its way stays so, and each client of its team works it out by itself: it needs the whole way.
+			local rules = Vars.state.rules
+			local uncovers = rules.fog and rules.staticFog and entity.type.fogRadius > 0 and not entity.team:isOnlyAI()
+			places[count - 2], places[count - 1] = entity.x, entity.y
+			places[count] = if uncovers then math.huge else entity.type.maxRange
 		else
 			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
 		end
@@ -356,6 +402,17 @@ function Provider.unveiled(_self: Provider, write: () -> ())
 	rules.fog = false
 	local ok, err = (pcall :: any)(write)
 	rules.fog = fog
+	if not ok then
+		error(err, 0)
+	end
+end
+
+-- Runs what makes another world and sends it to everyone who is here. The world stands still from the first of them to the last, so
+-- it is written once: a round of 16 began with 16 times the same.
+function Provider.together(self: Provider, run: () -> ())
+	self.sharing, self.shared = true, nil
+	local ok, err = (pcall :: any)(run)
+	self.sharing, self.shared = false, nil
 	if not ok then
 		error(err, 0)
 	end
