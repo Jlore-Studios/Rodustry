@@ -27,5 +27,5 @@
   "ticks": 420,
   "sample": 30,
   "metrics": ["builds", "unitList", "bulletList", "refused", "lastId", "rand"],
-  "probe": {"mega": ["payloads.size"], "power-node": ["power.graph.getID()"]}
+  "probe": {"mega": ["payloads.size"]}
 }

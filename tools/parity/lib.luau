@@ -822,6 +822,17 @@ end
 -- The saves of the campaign, which a server has none of.
 local saves: any = nil
 
+-- ParityRun.lockAll(): what an earlier scenario unlocked is locked again.
+local function lockAll()
+	for _, kind in ContentType.all do
+		for _, content in Vars.content:getBy(kind) do
+			if content.clearUnlock ~= nil then
+				content:clearUnlock()
+			end
+		end
+	end
+end
+
 -- ParityRun.beginJourney(). What it puts in Core goes with the host.
 local function beginJourney()
 	local AssetManager = (require :: any)("../../src/core/arc/assets/AssetManager")
@@ -837,13 +848,7 @@ local function beginJourney()
 			sector.save = nil
 		end
 	end
-	for _, kind in ContentType.all do
-		for _, content in Vars.content:getBy(kind) do
-			if content.clearUnlock ~= nil then
-				content:clearUnlock()
-			end
-		end
-	end
+	lockAll()
 	Vars.universe:clearLoadoutInfo()
 end
 
@@ -955,6 +960,7 @@ local function setSector(rules: any, values: Object)
 	local SectorInfo = require("../../src/core/game/SectorInfo")
 	local sector = sectorOf(values)
 	local planet = sector.planet
+	lockAll()
 	for _, other in planet.sectors do
 		other.info = SectorInfo.new()
 	end

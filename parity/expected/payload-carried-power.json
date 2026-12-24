@@ -3,7 +3,7 @@
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 0.0, "items": {"copper": 100}},
   {"at": "9,9", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "12,10", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
-  {"at": "10,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 0},
+  {"at": "10,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0}], "unitList": [
@@ -35,7 +35,7 @@
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
   {"at": "9,9", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -43,7 +43,7 @@
 {"tick": 150, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -51,7 +51,7 @@
 {"tick": 180, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -60,7 +60,7 @@
 {"tick": 210, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -71,7 +71,7 @@
 {"tick": 240, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -82,7 +82,7 @@
 {"tick": 270, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -93,7 +93,7 @@
 {"tick": 300, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 80.0, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -104,7 +104,7 @@
 {"tick": 330, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 53.839996, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -115,7 +115,7 @@
 {"tick": 360, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 26.719994, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -126,7 +126,7 @@
 {"tick": 390, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 26.719994, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [
@@ -139,7 +139,7 @@
 {"tick": 420, "builds": [
   {"at": "4,4", "block": "core-foundation", "team": "sharded", "rotation": 0, "health": 3500.0, "efficiency": 1.0, "items": {"copper": 100}},
   {"at": "12,8", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 1.7142856E-4},
-  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0, "power.graph.getID()": 13},
+  {"at": "8,12", "block": "power-node", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.0},
   {"at": "14,12", "block": "mender", "team": "sharded", "rotation": 0, "health": 13.639994, "efficiency": 0.0, "items": {}, "power": 0.0},
   {"at": "7,15", "block": "battery", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "power": 0.6000687},
   {"at": "13,15", "block": "solar-panel", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "power": 0.0}], "unitList": [

@@ -874,6 +874,7 @@ public class ParityRun{
     static void setSector(Rules rules, Jval values) throws Exception{
         Sector sector = sector(values);
         Planet planet = sector.planet;
+        lockAll();
         for(Sector other : planet.sectors) other.info = new SectorInfo();
         field(Planet.class, "campaignStats").set(planet, new CampaignStats());
         planet.campaignRules = new CampaignRules();
@@ -914,10 +915,15 @@ public class ParityRun{
         for(Planet planet : content.planets()){
             for(Sector sector : planet.sectors) sector.save = null;
         }
+        lockAll();
+        universe.clearLoadoutInfo();
+    }
+
+    /** Takes back what an earlier scenario unlocked: of a block that is taken down, a campaign gives back what is unlocked. */
+    static void lockAll(){
         for(ContentType type : ContentType.all){
             for(Content c : content.getBy(type)) if(c instanceof UnlockableContent u) u.clearUnlock();
         }
-        universe.clearLoadoutInfo();
     }
 
     /**

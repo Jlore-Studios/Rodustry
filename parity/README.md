@@ -69,7 +69,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
   `type`, `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
 - `sector` (optional): the game is a campaign's. `planet` and `id`, or `preset`, name the sector, `difficulty` is the planet's, `rules`
-  are fields of its `CampaignRules` and `info` of the sector's `SectorInfo`. Every sector's info, the planet's stats and
+  are fields of its `CampaignRules` and `info` of the sector's `SectorInfo`. Every sector's info, the planet's stats, what is unlocked and
   the universe start afresh, and the planet sets its rules over the scenario's.
 - A `sector` without a `map` is a campaign from the first landing, which goes from sector to sector: nothing is unlocked or
   saved, and the sector is landed on as `Control.playSector` does it, on its own map. A preset's needs `upstream/`.
