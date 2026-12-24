@@ -39,7 +39,7 @@ end
 
 return function(load: (path: string) -> any): any
 	local builds = load("src/core/gen/Groups").build
-	local self = { updates = {}, same = {}, little = {} } :: any
+	local self = { updates = {}, same = {}, little = {}, says = {} } :: any
 	local depth = 0
 	-- Plays a tick with every class's update held to what it changed.
 	function self.watch(_: any, play: () -> ())
@@ -71,6 +71,11 @@ return function(load: (path: string) -> any): any
 					self.updates[name] = (self.updates[name] or 0) + 1
 					if #changed == 0 then
 						self.same[name] = (self.same[name] or 0) + 1
+						-- whether it could rest, and only wasn't asked yet
+						local ticks = if at.idleFor ~= nil then at:idleFor(true) else -1
+						local says = if ticks < 0 then "never rests" elseif ticks < 4 then "says no" else "could rest"
+						local key = `{name} {says}`
+						self.says[key] = (self.says[key] or 0) + 1
 					elseif #changed <= 3 then
 						table.sort(changed)
 						local key = `{name}: {table.concat(changed, " ")}`

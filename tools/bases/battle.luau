@@ -4,10 +4,12 @@
 -- (docs/lanes/bigfights.md).
 --
 --   lune run tools/bases/battle [--by seconds|kind|wakes|nothing|function|stages] [--settle 240] [--seconds 4] [--units 100]
---     [--mortal 0] [--length 1] [--sector serpulo-27] [--rows 30]
+--     [--mortal 0] [--length 1] [--late 0] [--sector serpulo-27] [--rows 30]
 --
 -- The scene is that of tools/bases/fight.txt: `units` of them at the most crowded place, two of five the player's, among turrets that shoot
 -- at them. None dies and nothing is destroyed, unless --mortal is 1. The world is the same in every run, and its hash is printed.
+--
+-- With --late 1 every third update is two ticks long, as a server's are that has 45 a second.
 --
 -- seconds: ms a tick in each second, the long ones too, and how many rest. It has no clock but the one around a tick, and interprets everything.
 -- The others say where to look: kind has a clock around each update; wakes counts who woke whom, by the function that did; nothing compares each
@@ -27,6 +29,7 @@ local options: { [string]: string } = {
 	units = "100",
 	mortal = "0",
 	length = "1",
+	late = "0",
 	sector = "serpulo-27",
 	rows = "30",
 }
@@ -73,6 +76,19 @@ local STAGES: { [string]: boolean } = {
 	["PhysicsProcess.process"] = true,
 	["Zones.look"] = true,
 	["Turret.findTarget"] = true,
+	["BulletComp.update"] = true,
+	["BuildingComp.update"] = true,
+	["UnitComp.update"] = true,
+	["AsyncCore.begin"] = true,
+	["AsyncCore.end_"] = true,
+	["Pathfinder.run"] = true,
+	["ControlPathfinder.run"] = true,
+	["EntityGroup.updatePhysics"] = true,
+	["Idle.begin"] = true,
+	["Idle.ask"] = true,
+	["Idle.more"] = true,
+	["Idle.settle"] = true,
+	["Idle.cheating"] = true,
 }
 local profiler = Profiler.new()
 -- What only counts may as well be native.
@@ -127,8 +143,14 @@ host.closing(function()
 		return rest
 	end
 
+	local late, updates: number = number("late") ~= 0, 0
+	local function step()
+		updates += 1
+		local ticks = if late and updates % 3 == 0 then length + 1 else length
+		world:step(ticks, ticks)
+	end
 	for _ = 1, number("settle") // length do
-		world:step(length, length)
+		step()
 	end
 
 	local a_second = 60 // length
@@ -140,7 +162,7 @@ host.closing(function()
 				each(tick)
 			end
 			local began = os.clock()
-			world:step(length, length)
+			step()
 			table.insert(took, (os.clock() - began) * 1000)
 			table.insert(pulses, pulse())
 		end
@@ -176,14 +198,18 @@ host.closing(function()
 		if by == "kind" then
 			kinds.print(
 				kinds.measure(builds, function()
-					world:step(ticks * length, length)
+					for _ = 1, ticks do
+						step()
+					end
 				end),
 				ticks,
 				rows
 			)
 		elseif by == "function" or by == "stages" then
 			profiler:start()
-			world:step(ticks * length, length)
+			for _ = 1, ticks do
+				step()
+			end
 			profiler:stop()
 			for _, order in if by == "stages" then { "total" } else { "own", "total" } do
 				print(string.format("  by %s: %6s %9s %9s", order, "own ms", "total ms", "calls"))
@@ -231,8 +257,27 @@ host.closing(function()
 				local key = `{name} by {cause}`
 				both[key] = (both[key] or 0) + 1
 			end
-			world:step(ticks * length, length)
+			-- Those whose rest is over, by why, and whether they go on: an answer that is the same again is work for nothing.
+			local again, more = {}, Idle.more
+			Idle.more = function(idle: any, build: any, place: number): boolean
+				local till, forever = idle.untils[place], idle.forever[place]
+				local left = build.timeScaleDuration - load("src/core/arc/util/Time").delta
+				local why = if till < 1
+					then "it is asked anew (tidy, a greater boost)"
+					elseif build.timeScale ~= 1 and left > 1 then "its boost would have ended, and was renewed"
+					elseif build.timeScale ~= 1 and left > -1 then "its boost ends"
+					else "its own time is up"
+				local on = more(idle, build, place)
+				local key = `{why}{if forever then ", for ever" else ""}: {if on then "rests on" else "awake"}`
+				again[key] = (again[key] or 0) + 1
+				return on
+			end
+			for _ = 1, ticks do
+				step()
+			end
+			Idle.more = more
 			Idle.woken = nil
+			show("rests that were over", again, ticks)
 			show("woken, by kind", woken, ticks)
 			show("woken, by who did it", causes, ticks)
 			show("both", both, ticks)
@@ -241,15 +286,14 @@ host.closing(function()
 			local nothing = require("./nothing")(load)
 			for tick = 1, ticks do
 				if tick % 19 == 0 then
-					nothing:watch(function()
-						world:step(length, length)
-					end)
+					nothing:watch(step)
 				else
-					world:step(length, length)
+					step()
 				end
 			end
 			show("updates", nothing.updates, ticks // 19)
 			show("of these, that changed nothing", nothing.same, ticks // 19)
+			show("and what those say", nothing.says, ticks // 19)
 			show("that changed only this", nothing.little, ticks // 19)
 		end
 	end
