@@ -46,6 +46,7 @@
 --                    (src/core/arc/graphics/Gl).
 --     "bloomBegin", "bloomPause", "bloomEnd"  the scene between them glows (src/core/arc/graphics/g2d/Bloom).
 --     "board"        what stands in its place and turns from picture to picture (Board.luau), if the list has a board.
+--     "carried"      the items on that, each on its own layer (Board.luau): those of them that nothing else is between.
 --
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
 -- a host reads every frame's list, and calls begin() for the next as soon as it has read one.
@@ -328,9 +329,21 @@ function DrawList.drawAt(self: DrawList, region: any, x: number, y: number, widt
 	end
 end
 
+-- Whether what is drawn now looks as its picture does, and can wait on a board.
+local function plainly(self: DrawList): boolean
+	return self.sort
+		and not self.flushing
+		and self.colorPacked == WHITE
+		and self.mixColorPacked == CLEAR
+		and self.blending == Blending.normal
+		and self.customShader == nil
+		and self.owner == 0
+		and DrawList.who == nil
+end
+
 -- Has something that stands in its place show the picture `frame` (from 0) of regions, as all of its kind do now, x and y its middle.
 -- owner's field `standing` is the board's. False if it has to be drawn as a sprite: there is no board, or it doesn't look as the
--- picture does, is on another layer than the others, or out of step with its kind.
+-- picture does, is on another layer than the others or out of step with its kind, or a flush has drawn the others.
 function DrawList.stand(
 	self: DrawList,
 	owner: any,
@@ -344,24 +357,14 @@ function DrawList.stand(
 	rotation: number
 ): boolean
 	local board = self.board
-	if
-		board == nil
-		or not self.sort
-		or self.flushing
-		or self.colorPacked ~= WHITE
-		or self.mixColorPacked ~= CLEAR
-		or self.blending ~= Blending.normal
-		or self.customShader ~= nil
-		or self.owner ~= 0
-		or DrawList.who ~= nil
-	then
+	if board == nil or not plainly(self) then
 		return false
 	end
 	local turn = board.turn
 	if board.stepped ~= turn then
 		board.stepped, board.z = turn, self.zField
 		submit(self, record(self, DrawList.CALL, board.step))
-	elseif board.z ~= self.zField then
+	elseif board.z ~= self.zField or board.drawn == turn then
 		return false
 	end
 	local member = owner.standing
@@ -387,6 +390,67 @@ function DrawList.stand(
 		end
 	end
 	return board:join(owner, regions, kind, frame, x, y, width, height, rotation)
+end
+
+-- What something carries (Board.Load): sprites of size by size around their places. False if they have to be drawn as sprites.
+function DrawList.carry(self: DrawList, load: any, size: number): boolean
+	local board = self.board
+	return board ~= nil and not board.told and plainly(self) and board:carry(load, size, self.numRequests)
+end
+
+-- Before a flush: draws what is carried as sprites, if it can't be told in steps: there were some before in this frame, or it isn't on
+-- layers that a board can sort.
+local function unload(self: DrawList)
+	local board = self.board
+	local all, size = board.load, board.load.size
+	local z, intZ, color, mix, blending = self.zField, self.intZ, self.colorPacked, self.mixColorPacked, self.blending
+	local shader, owner, who = self.customShader, self.owner, DrawList.who
+	self.colorPacked, self.mixColorPacked, self.blending = WHITE, CLEAR, Blending.normal
+	self.customShader, self.owner, DrawList.who = nil, 0, nil
+	for n = 1, all.count do
+		local item = all.items[n]
+		self:drawAt(item.region, item.at.x - size / 2, item.at.y - size / 2, size, size, item.at.z)
+	end
+	board:drop()
+	self.zField, self.intZ, self.colorPacked, self.mixColorPacked, self.blending = z, intZ, color, mix, blending
+	self.customShader, self.owner, DrawList.who = shader, owner, who
+end
+
+-- More requests than wait for any flush. A layer's key times this and a request's number make one number that sorts by the layer,
+-- then in the order of the draws, as upstream's stable sort does. It is whole: a key has 31 bits, and a double holds 53, so there is one
+-- to spare, for a half.
+local MANY = 2 ^ 21
+
+-- In a flush of `num` requests: the steps for what is carried, by their keys, which it adds to `keys`. There is one for all of it, and
+-- one more for each request on a layer between, which divides them as if each item were a request of its own.
+local function steps(self: DrawList, keys: { number }, num: number, first: number, last: number): { [number]: any }
+	local board, requestZ = self.board, self.requestZ
+	local found: { [number]: any } = {}
+	local between = {}
+	for i = 1, num do
+		local z = requestZ[i]
+		if z >= first and z <= last then
+			table.insert(between, z * MANY + i)
+		end
+	end
+	table.sort(between)
+	local from = 1
+	for _, key in between do
+		-- Its key is a half less than the request's that it is under, so between that one and any other.
+		local to = board:before(key // MANY - first, key % MANY)
+		if to >= from then
+			found[key - 0.5] = board:part(from, to)
+			table.insert(keys, key - 0.5)
+			from = to + 1
+		end
+	end
+	if from <= board.load.count then
+		local key = last * MANY + num + 0.5
+		found[key] = board:part(from, board.load.count)
+		table.insert(keys, key)
+	end
+	board.told = true
+	return found
 end
 
 -- Quads of 24 numbers, 6 a corner, or one of 20: 5 a corner, with no mix color, as the floor's batch takes them.
@@ -445,10 +509,6 @@ function DrawList.drawRunnable(self: DrawList, request: () -> ())
 	end
 end
 
--- More requests than wait for any flush. A layer's key times this and a request's number make one number that sorts by the layer,
--- then in the order of the draws, as upstream's stable sort does. It is whole: a key has 32 bits, and a double holds 53.
-local MANY = 2 ^ 21
-
 -- The port's: after a frame that failed as it drew, forgets what waited and stops sorting, wherever the fault was.
 function DrawList.abandon(self: DrawList)
 	-- What was being drawn in its order is half done, and flush() would never begin again.
@@ -459,10 +519,25 @@ function DrawList.abandon(self: DrawList)
 end
 
 function DrawList.flush(self: DrawList)
-	if self.flushing or self.numRequests == 0 then
+	if self.flushing then
+		return
+	end
+	local board = self.board
+	-- What the first and the last item on belts sort by, if any wait.
+	local first: number?, final: number? = nil, nil
+	if board ~= nil and board.number > 0 and not board.told then
+		first, final = board:sorted()
+		if first == nil then
+			unload(self)
+		end
+	end
+	if self.numRequests == 0 and first == nil then
 		return
 	end
 	self.flushing = true
+	if board ~= nil and board.stepped == board.turn then
+		board.drawn = board.turn
+	end
 	local num = self.numRequests
 	local requests, requestZ, requestBlending = self.requests, self.requestZ, self.requestBlending
 
@@ -480,6 +555,10 @@ function DrawList.flush(self: DrawList)
 	for i = #keys, num + 1, -1 do
 		keys[i] = nil
 	end
+	local carried: { [number]: any }? = nil
+	if first ~= nil and final ~= nil then
+		carried, sorted = steps(self, keys, num, first, final), false
+	end
 	if not sorted then
 		table.sort(keys)
 	end
@@ -493,7 +572,11 @@ function DrawList.flush(self: DrawList)
 	for _, place in keys do
 		local i = place % MANY
 		local request = requests[i]
-		if type(request) == "function" then
+		if request == nil then
+			-- One of the steps, whose key is no request's.
+			self.blending = Blending.normal
+			emit(self, record(self, DrawList.CALL, (carried :: any)[place]))
+		elseif type(request) == "function" then
 			self.blending = requestBlending[i]
 			request()
 		else

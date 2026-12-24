@@ -22,6 +22,8 @@ local FEW_CELLS, BLOCK, MOST_CELLS = 64, 8, 1024
 local ACROSS = 65536
 -- How many levels to leave free under what had to move up, and how many may be free before it comes down.
 local ROOM, MOST_ROOM = 8, 32
+-- For CarriedParts, which does what put does.
+Levels.BLOCK, Levels.ACROSS = BLOCK, ACROSS
 
 export type Levels = typeof(setmetatable(
 	{} :: {
@@ -86,6 +88,13 @@ function Levels.over(self: Levels): number
 	self.top = level
 	self.base = level
 	return level
+end
+
+-- The highest level that CarriedParts gave.
+function Levels.reached(self: Levels, level: number)
+	if level > self.top then
+		self.top = level
+	end
 end
 
 -- Everything to come is over a level, which something kept reaches.

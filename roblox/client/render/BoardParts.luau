@@ -3,22 +3,15 @@
 -- Shows what stands in its place and only turns from picture to picture (src/view/Board.luau). Each member of a group has a part for
 -- each picture, made when that is first shown. All parts of a picture are in one array, and beside it is where they go. So a
 -- group that turns to its next picture is two calls, however many are in it: the old picture's parts go away, the new one's come.
+-- What is carried over it is CarriedParts'.
 local Backend = require("./Backend")
+local CarriedParts = require("./CarriedParts")
+local Pieces = require("./Pieces")
 
 local BoardParts = {}
 BoardParts.__index = BoardParts
 
--- A part, and what it was told.
-type Piece = {
-	sprite: Backend.Sprite,
-	look: Backend.Look,
-	width: number,
-	height: number,
-	flipX: boolean,
-	flipY: boolean,
-	-- Whether it is among those that come in this turn.
-	comes: boolean,
-}
+type Piece = Pieces.Piece
 
 -- A picture of a group: by member's place, its piece, its part and where that goes.
 type Picture = { pieces: { Piece }, parts: { any }, frames: { any } }
@@ -52,9 +45,8 @@ export type BoardParts = typeof(setmetatable(
 		shown: { [any]: Shown },
 		-- The groups shown, in the order they came.
 		order: { any },
-		-- Pieces that nobody has, by their looks: those of late, and older ones, which go when they turn old again.
-		spare: { [Backend.Look]: { Piece } },
-		old: { [Backend.Look]: { Piece } },
+		pieces: Pieces.Pieces,
+		carried: CarriedParts.CarriedParts,
 		turn: number,
 		-- What goes away before anything comes, in this turn.
 		gone: { any },
@@ -66,17 +58,15 @@ export type BoardParts = typeof(setmetatable(
 	BoardParts
 ))
 
--- So many frames a piece is kept that nobody has, or up to twice as many.
-local KEEP = 600
-
 function BoardParts.new(backend: any, resolve: Resolve): BoardParts
+	local pieces = Pieces.new(backend)
 	return setmetatable({
 		backend = backend,
 		resolve = resolve,
 		shown = {},
 		order = {},
-		spare = {},
-		old = {},
+		pieces = pieces,
+		carried = CarriedParts.new(backend, pieces, resolve :: any),
 		turn = 0,
 		gone = {},
 		goneTo = {},
@@ -84,18 +74,6 @@ function BoardParts.new(backend: any, resolve: Resolve): BoardParts
 		comeParts = {},
 		comeTo = {},
 	}, BoardParts)
-end
-
-local function take(self: BoardParts, look: Backend.Look): Piece
-	for _, pieces in { self.spare[look] or {}, self.old[look] or {} } do
-		local piece = table.remove(pieces)
-		if piece ~= nil then
-			return piece
-		end
-	end
-	local sprite = self.backend:create(look)
-	self.backend:setColor(sprite, 1, 1, 1, 1)
-	return { sprite = sprite, look = look, width = -1, height = -1, flipX = false, flipY = false, comes = false }
 end
 
 -- Nobody has it any more. It goes away if it was on the screen.
@@ -111,31 +89,18 @@ local function release(self: BoardParts, piece: Piece, visible: boolean)
 		table.insert(self.gone, piece.sprite.part)
 		table.insert(self.goneTo, self.backend.AWAY)
 	end
-	local pieces = self.spare[piece.look]
-	if pieces == nil then
-		pieces = {}
-		self.spare[piece.look] = pieces
-	end
-	table.insert(pieces, piece)
+	self.pieces:give(piece)
 end
 
 -- Adds a member at the end of a picture.
 local function add(self: BoardParts, picture: Picture, region: any, level: number, member: any): Piece
 	local look, x, y, width, height, rotation, flipX, flipY =
 		self.resolve(region, member.x, member.y, member.width, member.height, member.rotation)
-	local backend, piece = self.backend, take(self, look)
+	local piece = self.pieces:take(look, width, height, flipX, flipY)
 	local sprite = piece.sprite
-	if piece.width ~= width or piece.height ~= height then
-		piece.width, piece.height = width, height
-		backend:setSize(sprite, width, height)
-	end
-	if piece.flipX ~= flipX or piece.flipY ~= flipY then
-		piece.flipX, piece.flipY = flipX, flipY
-		backend:setFlip(sprite, flipX, flipY)
-	end
 	table.insert(picture.pieces, piece)
 	table.insert(picture.parts, sprite.part)
-	table.insert(picture.frames, backend:frameOf(sprite, x, y, level, rotation))
+	table.insert(picture.frames, self.backend:frameOf(sprite, x, y, level, rotation))
 	return piece
 end
 
@@ -250,6 +215,11 @@ function BoardParts.see(self: BoardParts, step: any, level: number)
 	end
 end
 
+-- Shows what is carried, over all that is where it is.
+function BoardParts.carry(self: BoardParts, step: any, levels: any, still: number)
+	self.carried:see(step, levels, still)
+end
+
 -- The frame has been told: what no step had goes.
 function BoardParts.finish(self: BoardParts)
 	local order = self.order
@@ -262,15 +232,9 @@ function BoardParts.finish(self: BoardParts)
 		end
 	end
 	flush(self)
+	self.carried:finish()
 	self.turn += 1
-	if self.turn % KEEP == 0 then
-		for _, pieces in self.old do
-			for _, piece in pieces do
-				self.backend:destroy(piece.sprite)
-			end
-		end
-		self.old, self.spare = self.spare, {}
-	end
+	self.pieces:finish()
 end
 
 function BoardParts.destroy(self: BoardParts)
@@ -280,14 +244,8 @@ function BoardParts.destroy(self: BoardParts)
 	table.clear(self.shown)
 	table.clear(self.order)
 	flush(self)
-	for _, all in { self.spare, self.old } do
-		for _, pieces in all do
-			for _, piece in pieces do
-				self.backend:destroy(piece.sprite)
-			end
-		end
-		table.clear(all)
-	end
+	self.carried:destroy()
+	self.pieces:destroy()
 end
 
 return BoardParts

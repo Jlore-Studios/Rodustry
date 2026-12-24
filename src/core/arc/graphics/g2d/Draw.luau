@@ -369,6 +369,22 @@ function Draw.rect(region: any, x: any, y: any, a: number?, b: number?, c: numbe
 	Core.batch:draw(region, x - w / 2, y - h / 2, originX, originY, w, h, rotation)
 end
 
+-- The port's: rectAt for each thing that something carries, w and h `size`: load has them (src/view/Board.luau's Load), and it is the
+-- same one each time.
+function Draw.carry(load: any, size: number)
+	local count, items = load.count, load.items
+	local batch = Core.batch
+	if zTransformer == nil and batch.carry ~= nil and count > 0 and batch:carry(load, size) then
+		Draw.z(items[count].at.z)
+		return
+	end
+	for i = 1, count do
+		local item = items[i]
+		local at = item.at
+		Draw.rectAt(at.z, item.region, at.x, at.y, size, size)
+	end
+end
+
 -- The port's: rect(regions[frame + 1], x, y, w, h, rotation), of one that stands there and turns from picture to picture with all others
 -- that have these regions and are of this kind. A batch that has them told once is DrawList.
 function Draw.stand(

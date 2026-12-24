@@ -179,6 +179,7 @@ export type Sheets = {
 -- BoardParts.luau's side of this.
 export type Boards = {
 	see: (self: any, step: any, level: number) -> (),
+	carry: (self: any, step: any, levels: Levels.Levels, still: number) -> (),
 	finish: (self: any) -> (),
 	destroy: (self: any) -> (),
 }
@@ -1258,6 +1259,14 @@ local function step(
 		if self.boards ~= nil then
 			self.runLayer = nil
 			self.boards:see(source, self.levels:over())
+		end
+	elseif source.name == "carried" then
+		if self.boards ~= nil then
+			if self.runLayer ~= nil then
+				self.runLayer = nil
+				self.levels:over()
+			end
+			self.boards:carry(source, self.levels, self.still)
 		end
 	elseif source.name == "lightEnd" then
 		ambient(self, source.ambient, left, bottom, right, top)

@@ -269,6 +269,8 @@ function ConveyorBuild.construct(self: any, block: any)
 	self.tail = false
 	self.trusts = false
 	self.followers = false
+	-- Its items as they were last drawn (src/view/Board.luau's Load).
+	self.carries = nil
 	-- Who was last asked about or gave an item, and from which side (sideOf).
 	self.giver = nil
 	self.side = NEVER
@@ -347,8 +349,15 @@ function ConveyorBuild.draw(self: any)
 	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
 	local way = ways[rotation] or wayOf(rotation)
 	local along, back, sideways = way.along, way.back, way.sideways
-	local ids, xs, ys, itemSize = self.ids, self.xs, self.ys, Vars.itemSize
+	local ids, xs, ys = self.ids, self.xs, self.ys
 	local middle, whole = vector.create(x, y, 0), vector.create(wwidth, wheight, 1)
+	local load = self.carries
+	if load == nil then
+		load = { count = 0, items = {}, turn = 0, first = 0, after = 0 }
+		self.carries = load
+	end
+	local items = load.items
+	load.count = len
 
 	for i = 1, len do
 		-- A vector's sums are Java's of floats, each part rounded.
@@ -356,15 +365,15 @@ function ConveyorBuild.draw(self: any)
 		local part = place / whole
 
 		--keep draw position deterministic.
-		Draw.rectAt(
-			f32(layer + f32(f32(part.x + part.y) * scaling)),
-			ids[i].fullIcon,
-			place.x,
-			place.y,
-			itemSize,
-			itemSize
-		)
+		local at = vector.create(place.x, place.y, layer + f32(f32(part.x + part.y) * scaling))
+		local item = items[i]
+		if item == nil then
+			items[i] = { region = ids[i].fullIcon, at = at }
+		else
+			item.region, item.at = ids[i].fullIcon, at
+		end
 	end
+	Draw.carry(load, Vars.itemSize)
 end
 
 function ConveyorBuild.payloadDraw(self: any)
