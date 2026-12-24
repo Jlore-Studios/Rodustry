@@ -466,8 +466,9 @@ end
 --#region for idleFor and catchUp
 
 -- What idleFor begins with: watches the building's own modules. How long the rest of it holds if they don't change, or 0 if its consumers take
--- something in each update. The class vouches for shouldConsume, productionValid and the rest of its own.
-function Idle.steady(build: any): number
+-- something in each update. The class vouches for shouldConsume, productionValid and the rest of its own, and with `dry` for its
+-- liquids: that no update goes by them.
+function Idle.steady(build: any, dry: boolean?): number
 	if build.efficiency > 0 then
 		for _, cons in build.block.updateConsumers do
 			if takes(cons, build) then
@@ -481,7 +482,7 @@ function Idle.steady(build: any): number
 	if build.items ~= nil then
 		Idle.watch(build.items, build)
 	end
-	if build.liquids ~= nil then
+	if build.liquids ~= nil and not dry then
 		Idle.watch(build.liquids, build)
 	end
 	if build.power ~= nil then

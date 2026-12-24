@@ -171,6 +171,11 @@ function LiquidTurretBuild.findTarget(self: any)
 	TurretBuild.findTarget(self)
 end
 
+-- It shoots with it.
+function LiquidTurretBuild.coolOnly(_self: any): boolean
+	return false
+end
+
 function LiquidTurretBuild.idleFor(self: any): number
 	if self.block.extinguish and self.liquids:current():canExtinguish() then
 		if Vars.world.tiles.burning > 0 then

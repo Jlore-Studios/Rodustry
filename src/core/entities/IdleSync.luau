@@ -20,7 +20,8 @@ local IdleSync = {}
 
 -- The bytes that a server sent last of a building that they changed nothing in: up to its timeScaleDuration, and from there on.
 -- One that isn't boosted has none of it in its bytes, and so no tail.
-type Known = { head: string, tail: string? }
+-- And what liquid it had, since not all are told of that (Idle.steady).
+type Known = { head: string, tail: string?, liquid: any, amount: number }
 local last: { [any]: Known } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Stands in for timeScaleDuration, and shows where in the bytes it is.
@@ -44,7 +45,13 @@ local function saved(build: any): string
 end
 
 -- How long the bytes from `at` on are, if they are what is known.
-local function same(known: Known, bytes: buffer, at: number): number?
+local function same(build: any, known: Known, bytes: buffer, at: number): number?
+	if
+		build.liquids ~= nil
+		and (build.liquids:current() ~= known.liquid or build.liquids:currentAmount() ~= known.amount)
+	then
+		return nil
+	end
 	local head, tail = known.head, known.tail
 	local size = #head + (if tail ~= nil then 4 + #tail else 0)
 	if at + size > buffer.len(bytes) or buffer.readstring(bytes, at, #head) ~= head then
@@ -62,7 +69,7 @@ function IdleSync.read(build: any, read: any, revision: number, input: any, byte
 	Idle.boosted(build)
 	local known = last[build]
 	if known ~= nil and Idle.untouched[build] then
-		local size = same(known, bytes, at)
+		local size = same(build, known, bytes, at)
 		if size ~= nil then
 			if known.tail ~= nil then
 				Idle.boostLeft(build, (string.unpack(">f", buffer.readstring(bytes, at + #known.head, 4))))
@@ -92,15 +99,13 @@ function IdleSync.read(build: any, read: any, revision: number, input: any, byte
 	Idle.boostLeft(build, build.timeScaleDuration)
 	-- Nobody tells of one that never has an update, as a container: it is read each time.
 	if build.block.update then
-		local size, mark = input:position() - at, string.find(before, MARKED, 1, true)
-		if mark == nil then
-			last[build] = { head = buffer.readstring(bytes, at, size) }
-		else
-			last[build] = {
-				head = buffer.readstring(bytes, at, mark - 1),
-				tail = buffer.readstring(bytes, at + mark + 3, size - mark - 3),
-			}
-		end
+		local size, mark, liquids = input:position() - at, string.find(before, MARKED, 1, true), build.liquids
+		last[build] = {
+			head = buffer.readstring(bytes, at, if mark == nil then size else mark - 1),
+			tail = if mark == nil then nil else buffer.readstring(bytes, at + mark + 3, size - mark - 3),
+			liquid = if liquids ~= nil then liquids:current() else nil,
+			amount = if liquids ~= nil then liquids:currentAmount() else 0,
+		}
 		Idle.untouched[build] = true
 	end
 end
