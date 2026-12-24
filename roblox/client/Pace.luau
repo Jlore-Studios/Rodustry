@@ -25,13 +25,13 @@ Pace.__index = Pace
 
 -- How many seconds of each of Roblox's frames the game's may take. math.huge: each of its frames runs whole, as it is asked for.
 Pace.BUDGET = 0.006
--- How far apart the game's frames may be on average, in seconds.
-Pace.LIMIT = 0.06
+-- How far apart the game's frames may be on average, in seconds: nearly as much as its clock can pass in one (LONGEST).
+Pace.LIMIT = 0.065
 -- What the game's clock can pass in one: Vars.maxDeltaClient ticks. What one is late over that is the next one's, so that nothing runs
 -- slower for it, up to as much again. After more, or if every frame is whole, it gets all of it at once, and its clock loses the rest.
 Pace.LONGEST = 4 / 60
 -- Of how many of the game's frames the average is.
-local MEAN = 4
+local MEAN = 5
 -- How many of Roblox's frames one of the game's may take at the start, and at most: a screen can have 240 a second.
 local FIRST, MOST = 3, 12
 -- After how many seconds more are tried, the first time and at most: each time that it fails, twice as many. A try costs little: the
