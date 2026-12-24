@@ -174,4 +174,42 @@ return keep({ Core, FileSystem, Time, UI, Vars }, {
 			last:set(state.camPos)
 		end
 	end),
+
+	["what moves in steps has each of them in its frame"] = ingame(function(shown: clients.Shown)
+		local state = Vars.state
+		shown.frame(60)
+		-- The text that a mode or a map's processor shows, in steps of so many frames. The first finds it asleep.
+		for _, long in { 8, 20, 45 } do
+			local late = 0
+			for step = 1, 5 do
+				local text = `{long}steps{step}x`
+				Vars.ui.hudfrag:setHudText(text)
+				for frame = 1, long do
+					shown.frame(1)
+					if frame >= 2 and step > 1 and not shown.reads(text) then
+						late += 1
+					end
+				end
+			end
+			assert.equal(late, 0, `steps of {long}`)
+		end
+		-- The clock to the next wave.
+		Core.bundle:getProperties():put("wave.waiting", "Wave in {0}")
+		state.rules.waves, state.rules.waveTimer, state.rules.mission = true, true, nil
+		local late, seconds, last = 0, 0, -1
+		local clock = 20 * 60
+		for _ = 1, 200 do
+			clock -= 1
+			state.wavetime = clock
+			shown.frame(1)
+			local now = math.floor(state.wavetime / 60)
+			if now ~= last then
+				seconds, last = seconds + 1, now
+			elseif seconds > 2 and not shown.reads(`Wavein{now}`) then
+				late += 1
+			end
+		end
+		assert.truthy(seconds >= 4, tostring(seconds))
+		assert.equal(late, 0, "the wave's clock")
+	end),
 })
