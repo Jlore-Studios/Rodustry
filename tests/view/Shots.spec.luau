@@ -2,6 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- A client's bullets, effects, fires and puddles, updated as the world is drawn (src/view/Shots). Each kind of bullet flies, turns, hits and
 -- ends as upstream's own update has it with half the frames, and none flies on through what it hit.
+local BulletType: any = require("../../src/core/entities/bullet/BulletType")
 local ChildComp: any = require("../../src/core/entities/comp/ChildComp")
 local Blocks: any = require("../../src/core/content/Blocks")
 local Core: any = require("../../src/core/arc/Core")
@@ -322,6 +323,66 @@ return {
 		assert.truthy(same > 400 and exact > 40 and hits > 100, `{same}, {exact}, {hits}`)
 	end,
 
+	["one whose way comes from small steps has all its frames"] = function()
+		local ways: { [string]: (kind: any, bullet: any, units: { any }) -> () } = {
+			accel = function(kind)
+				kind.accel = 0.1
+			end,
+			rotates = function(kind)
+				kind.rotateSpeed = 3
+			end,
+			circles = function(kind, bullet, units)
+				kind.circleShooter, kind.circleShooterRadius = true, 30
+				bullet.owner = units[1]
+			end,
+			mover = function(_, bullet)
+				bullet.mover = function(self: any)
+					self:moveRelative(0, math.sin(self.time) * 3)
+				end
+			end,
+			sticks = function(kind)
+				kind.sticky, kind.stickyExtraLifetime = true, 60
+			end,
+		}
+		for name, how in ways do
+			local function play(update: (waits: boolean) -> ()): { { number } }
+				local out = {}
+				client(function(units: { any })
+					local kind = BulletType.new(4, 1)
+					kind.lifetime = 50
+					local target = units[1]
+					local bullet = kind:create(nil, Team.sharded, target.x - 40, target.y - 5, 3)
+					how(kind, bullet, units)
+					for frame = 1, 30 do
+						Time.delta = deltaOf(frame)
+						Time.update()
+						-- What it sticks to walks.
+						if frame > 10 then
+							target.x += 1
+						end
+						Groups.updatePooling()
+						Groups.bullet:updatePhysics()
+						Groups.unit:updatePhysics()
+						update(frame % 2 == 0)
+						out[frame] = { bullet.x, bullet.y, bullet.time, bullet.vel:angle(), bullet.vel:len() }
+					end
+					assert.equal(bullet.stickyTarget ~= nil, name == "sticks", name)
+				end)
+				return out
+			end
+			local got, want = play(Shots.updateBullets), play(upstream)
+			if name == "sticks" then
+				-- It meets its target on the way of two frames, and then goes with it in each.
+				for frame = 11, 30 do
+					assert.near(got[frame][1], want[frame][1], 0.01, `{frame}: x`)
+					assert.near(got[frame][2], want[frame][2], 0.01, `{frame}: y`)
+				end
+			else
+				assert.equal(got, want, name)
+			end
+		end
+	end,
+
 	["a bullet that is far from the view has its update once in a while, and ends where it does"] = function()
 		local away = {
 			update = function(waits: boolean)
@@ -515,6 +576,7 @@ return {
 				local other = Fire.create()
 				other.lifetime = 100
 				other.update = function()
+					assert.equal(Time.delta, if half then 3 else 1.5)
 					others += 1
 				end
 				other:add()

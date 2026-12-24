@@ -1,18 +1,24 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- A client's bullets and effects, updated when it can be seen: Logic.updateEffects and Logic.updateBullets on a client that is in a server's
--- game. The server decides what a bullet hits and what that does. What the client's own bullets do is for the eye and the ear.
+-- A client's bullets and effects, updated when it can be seen: Logic.updateBullets, updateEffects and updateAll on a client that is
+-- in a server's game. The server decides what a bullet hits and what that does. What the client's own bullets do is for the eye
+-- and the ear.
 --
--- The world is drawn in every other frame, and what moves glides in the frames between. So in such a frame a bullet goes on as in every
--- frame, by the same sums, and has nothing else: its age, its trail, its turns and what it hits come in the next frame, with Time.delta that of both and
--- the whole way since its last update to look along. That is what upstream does with fewer frames a second. A bullet's end isn't put off: it has
--- its last frames as in upstream. One that is far from the view has its update once in SPAN ticks, or as it comes near.
+-- The world is drawn in every other frame, and what moves glides in the frames between. So in such a frame a bullet goes on as in
+-- every frame, by the same sums, and has nothing else: its age, its trail, what it seeks and what it hits come in the next one, with
+-- a Time.delta that is that of both and the whole way since its last update to look along. That is what upstream does with fewer
+-- frames a second. A bullet's end isn't put off: it has its last frames as in upstream. One that is far from the view has its update
+-- once in SPAN ticks, or as it comes near.
 --
--- Always updated: one that was made just now, one that sticks to something or has a mover, one that speeds up, weaves, turns or circles, since
--- its way comes from many small steps, one that goes on through walls, which set it back to where they are, and all bullets of a server or of a world of one's own.
+-- Always updated, as upstream does it:
 --
--- An effect has nothing but its age, and its place if it goes with something. So it ages when the world is drawn, for both frames. Fires
--- and puddles do the same.
+--   - one that was made just now, sticks to something or has a mover;
+--   - one that speeds up, weaves, turns or circles, since its way comes from many small steps;
+--   - one that goes on through walls, which set it back to where they are;
+--   - all bullets of a server, or of a world of one's own.
+--
+-- An effect has nothing but its age, and its place if it goes with something. So it ages when the world is drawn, for both frames.
+-- Fires and puddles do the same.
 local ChildComp = require("../core/entities/comp/ChildComp") :: any
 local Core = require("../core/arc/Core") :: any
 local Fire = require("../core/entities/Fire") :: any
@@ -54,8 +60,8 @@ local hitting = {
 	end,
 }
 
--- Logic.updateBullets: Groups.bullet:update() and collide(). waits: whether this frame doesn't draw the world. No bullet in view waits
--- twice in a row.
+-- Logic.updateBullets: Groups.bullet:update() and collide(). waits: whether this frame doesn't draw the world. No bullet in view
+-- waits twice in a row.
 function Shots.updateBullets(waits: boolean?)
 	local bullets = Groups.bullet
 	if not Vars.net:client() then
@@ -75,9 +81,8 @@ function Shots.updateBullets(waits: boolean?)
 	bullets:update(function(bullet: any): boolean
 		Time.delta = delta
 		local kind = bullet.type
-		-- A bullet from the pool may still owe what its last life did.
-		local owes = if bullet.justSpawned then 0 else bullet.owes or 0
 		if
+			-- From the pool it may still owe what its last life did.
 			bullet.justSpawned
 			or bullet.mover ~= nil
 			or bullet.stickyTarget ~= nil
@@ -92,6 +97,7 @@ function Shots.updateBullets(waits: boolean?)
 			return true
 		end
 
+		local owes = bullet.owes or 0
 		local x, y, vel = bullet.x, bullet.y, bullet.vel
 		if owes == 0 then
 			bullet.fromX, bullet.fromY = x, y
@@ -132,8 +138,8 @@ function Shots.updateBullets(waits: boolean?)
 	table.clear(updated)
 end
 
--- What waits in every other frame, all at once: how long the last frame was, for those that waited in it. Each of them has its own id as
--- `waited`, so one that is new since then, also from the pool, isn't one of them.
+-- What waits in every other frame, all at once: how long the last frame was, for those that waited in it. Each of them has its own
+-- id as `waited`, so one that is new since then, also from the pool, isn't one of them.
 type Lap = { waited: boolean, delta: number }
 
 local laps: { [string]: Lap } = {
@@ -177,9 +183,9 @@ function Shots.updateEffects(waits: boolean?)
 		if effect.parent ~= nil then
 			ChildComp.update(effect)
 		end
-		local time = f32(effect.time + all)
-		if time < effect.lifetime then
-			effect.time = time
+		local age = f32(effect.time + all)
+		if age < effect.lifetime then
+			effect.time = age
 		else
 			effect.time = effect.lifetime
 			effect:remove()

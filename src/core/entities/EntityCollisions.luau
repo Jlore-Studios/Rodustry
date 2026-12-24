@@ -452,8 +452,8 @@ function EntityCollisions.collide(
 end
 
 -- collide(EntityGroup).
--- With `long`, for a client's bullets that made the way of several ticks at once (src/view/Shots), each meets all that are in its box. Without it,
--- as upstream has it, checkCollide leaves the box of the first one it asked, and only what overlaps that is asked after it.
+-- With `long`, for a client's bullets that made the way of several ticks at once (src/view/Shots), each meets all that are in its box.
+-- Without it, as upstream has it, checkCollide leaves the box of the first one it asked, and only what overlaps that is asked after it.
 function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any, long: boolean?)
 	-- one that begins within another leaves that one's marks to be made anew
 	marked, turns, whole = false, 3, long == true
