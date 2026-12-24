@@ -28,8 +28,10 @@ local Game = require("@self/Game")
 local Kept = require("@self/Kept")
 local Link = require("@self/Link")
 local Packs = require("@self/Packs")
+local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local Playlist = require("@self/Playlist")
 local Runner = require("@self/Runner")
+local SchematicStore = require("@self/SchematicStore")
 local Store = require("@self/Store")
 local TextFilter = require("@self/TextFilter")
 local Texts = require("@self/Texts")
@@ -66,8 +68,10 @@ export type Options = {
 	-- Where the players' files (settings, saves, schematics) are between visits: nowhere, if nil.
 	store: Store.Interface?,
 	-- How many schematics a player may keep, a whole number: as many as there is room for, if nil. Asked as their files are
-	-- loaded, and again whenever they want more than the last answer. Only with a store.
+	-- loaded, and again whenever they want more than the last answer. Only with a store, or the next one.
 	mostSchematics: ((player: Player) -> number?)?,
+	-- Where the players' schematics are, if the place has them itself: with the other files, if nil.
+	schematics: SchematicStore.Functions?,
 	-- Images, sounds and Instances that show the content (server/Packs). A world's own content is an option of its round.
 	packs: { Packs.Pack }?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
@@ -78,6 +82,8 @@ export type Options = {
 	-- Where the source code of what this place runs is, a text for its credits: this repository, if nil. A place that changed
 	-- Rodustry names where its own is.
 	source: string?,
+	-- The colors that a player's name can have, by the ids that setAppearance takes (src/net/NameStyles).
+	nameStyles: { [string]: { colors: { string }, moves: number? } }?,
 	-- Hears a player who has left the world and is done here, for the place to send them elsewhere. Their screen waits for it.
 	-- Those who leave see the main menu, if nil.
 	onLeave: ((player: Player) -> ())?,
@@ -95,11 +101,13 @@ local OPTIONS: { [string]: string } = {
 	mayEnter = "function",
 	store = "table",
 	mostSchematics = "function",
+	schematics = "table",
 	packs = "table",
 	straight = "boolean",
 	menu = "table",
 	paused = "table",
 	source = "string",
+	nameStyles = "table",
 	onLeave = "function",
 	onEvent = "function",
 }
@@ -186,6 +194,12 @@ local function check(options: Options)
 	end
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
+	end
+	if options.schematics ~= nil then
+		SchematicStore.check(options.schematics)
+	end
+	if options.nameStyles ~= nil then
+		NameStyles.check(options.nameStyles)
 	end
 	checkEntries("menu", options.menu, Server.MENU)
 	checkEntries("paused", options.paused, Server.PAUSED)
@@ -349,6 +363,7 @@ local function start(options: Options): Server
 	texts:serve()
 	-- The players who have left the place. What of theirs is still on its way is for nobody, and would seat them for good.
 	local gone: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+	local styles = if options.nameStyles ~= nil then NameStyles.check(options.nameStyles) else nil
 	local link = Link.new(
 		function(player: Player, intent: buffer)
 			if current ~= nil and not gone[player] then
@@ -362,6 +377,7 @@ local function start(options: Options): Server
 			menu = options.menu,
 			paused = options.paused,
 			source = options.source,
+			nameStyles = if styles ~= nil then NameStyles.write(styles) else nil,
 		}
 	)
 	local playing = Game.new({
@@ -378,6 +394,7 @@ local function start(options: Options): Server
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
 		onLeave = options.onLeave,
+		nameStyles = styles,
 		isOwner = if options.campaign ~= nil then options.campaign.isOwner else nil,
 		campaign = campaign,
 		onEvent = if campaign == nil
@@ -424,6 +441,18 @@ local function start(options: Options): Server
 				count = count,
 				most = most,
 			})
+		end,
+		schematics = if options.schematics == nil
+			then nil
+			else SchematicStore.new(options.schematics, {
+				clock = os.clock,
+				wait = task.wait,
+				newId = function(): string
+					return game:GetService("HttpService"):GenerateGUID(false)
+				end,
+			}),
+		back = function(player: Player, files: { any }, why: string?, most: number?)
+			link:event(player, "schematicsBack", { files = files, why = why, most = most })
 		end,
 	})
 	kept:serve()
@@ -558,6 +587,10 @@ function Running.setAppearance(self: Server, target: any, look: any): (boolean, 
 	if not there(self) then
 		return false, "the server has stopped"
 	end
+	local styles, style = self.game.options.nameStyles, if type(look) == "table" then look.nameStyle else nil
+	if styles ~= nil and style ~= nil and styles[style] == nil then
+		error(`Rodustry: the option "nameStyles" has no "{tostring(style)}"`, 2)
+	end
 	return self.game:setAppearance(target, look)
 end
 
@@ -568,6 +601,24 @@ function Running.letOut(self: Server, player: Player, reason: string): boolean
 		error("Rodustry: letOut takes the reason as a text", 2)
 	end
 	return self.game:letOut(player, reason)
+end
+
+-- How many bytes a text of say's may have: many screens full, and well within what one message to a client takes.
+local MOST_SAID = 10000
+
+-- Shows a player a text over their game, which stays until they press OK. Who isn't in the world yet sees it once they are.
+-- Returns whether they are still in the place. This never yields.
+function Running.say(self: Server, player: Player, text: string): boolean
+	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
+		error("Rodustry: say takes a Player", 2)
+	elseif type(text) ~= "string" or utf8.len(text) == nil then
+		error("Rodustry: say takes a text, in UTF-8", 2)
+	elseif not string.find(text, "%S") then
+		error("Rodustry: say has nothing to say: the text is empty", 2)
+	elseif #text > MOST_SAID then
+		error(`Rodustry: a text to say has {MOST_SAID} bytes at most, not {#text}`, 2)
+	end
+	return self.game:say(player, text)
 end
 
 -- Ends the round now. The next one is what `rounds` says, or this world, given as `rounds` gives it. Those who play go

@@ -970,6 +970,20 @@ end
 
 --#endregion
 
+local SKIP = { type = true }
+
+-- Upstream's host has a button for this, which is there when HudFragment.canSkipWave says so.
+local function skipWave(_self: Campaign, intent: any)
+	Plain.table_("skipWave", intent, SKIP)
+	local state = Vars.state
+	if not (state.rules.waves and state.rules.waveSending) then
+		refuse("no waves can be called here")
+	elseif state.enemies ~= 0 or Vars.spawner:isSpawning() then
+		refuse("there are still enemies")
+	end
+	Vars.logic:skipWave()
+end
+
 local RESEARCH = { type = true, content = true }
 local PLAY = { type = true, sector = true, loadout = true, items = true }
 local PAD = { type = true, build = true, sector = true }
@@ -1008,6 +1022,7 @@ local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
 			self.news:look(con)
 		end
 	end,
+	skipWave = skipWave,
 	campaignRules = setCampaignRules,
 	research = function(self: Campaign, intent: any)
 		local name = Plain.text("content", Plain.table_("research", intent, RESEARCH).content)

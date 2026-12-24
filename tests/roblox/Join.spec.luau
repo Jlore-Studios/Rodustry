@@ -18,6 +18,7 @@ local serving = require("./serving")
 local Team = require("../../src/core/game/Team") :: any
 local UI = require("../../src/core/core/UI") :: any
 local Vars = require("../../src/core/Vars") :: any
+local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local WorldPack = require("../../src/net/WorldPack")
 
 type Fired = serving.Fired
@@ -237,6 +238,32 @@ tests["what the server had to say of one world isn't over the next one"] = funct
 		notice("begun")
 		shown.frame(60)
 		assert.truthy(shown.reads("begun"))
+
+		shown.click("OK")
+		shown.frame(60)
+
+		-- What the place says to a player (Server's `say`) stays until they press OK, over the next world too.
+		local Dialog = require("../../src/core/arc/scene/ui/Dialog") :: any
+		shown.player.remotes.Events:fire("said", "@ok")
+		shown.frame(30)
+		assert.truthy(shown.reads("@ok"))
+		fire(by[1])
+		shown.frame(60)
+		assert.equal(Vars.state:isGame(), true)
+		assert.truthy(shown.reads("@ok"))
+		shown.click("OK")
+		shown.frame(60)
+		assert.equal(shown.reads("@ok"), false)
+		-- One that is longer than the screen is high still has its button on the screen.
+		shown.player.remotes.Events:fire("said", string.rep("many words ", 900))
+		shown.frame(30)
+		local dialog = Core.scene:getDialog()
+		assert.equal(getmetatable(dialog), Dialog)
+		local at = dialog.buttons:localToStageCoordinates(Vec2.new(0, 0))
+		assert.truthy(at.y >= 0 and at.y + dialog.buttons:getHeight() < Core.scene:getHeight() / 2, `{at.y}`)
+		shown.click("OK")
+		shown.frame(60)
+		assert.truthy(Core.scene:getDialog() ~= dialog)
 	end)()
 end
 

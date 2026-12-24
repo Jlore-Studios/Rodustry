@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/HudFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field shown is shownField, and upstream's debug table, which nothing turns on, is left out.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the field shown is shownField, upstream's debug table, which nothing turns on, is left out, and the owner of a campaign on a server asks it for the next wave (OwnedCampaign).
 
 -- What is on the screen in a game: the waves and what they wait for, the player's health and status effects, the core's
 -- items, the minimap, the editor's teams and blocks, the messages that pass by, and the other fragments.
@@ -42,6 +42,7 @@ local Obj = require("../../java/Obj")
 local ObjectSet = require("../../arc/struct/ObjectSet")
 local OS = require("../../arc/util/OS")
 local OverlayFloor = require("../../world/blocks/environment/OverlayFloor")
+local OwnedCampaign = require("../../net/OwnedCampaign")
 local Packets = require("../../net/Packets") :: any
 local Pal = require("../../graphics/Pal")
 local PlacementFragment = require("./PlacementFragment")
@@ -112,11 +113,15 @@ function HudFragment.new(): HudFragment
 	return self
 end
 
+-- The editor's list of blocks waits for the first frame that shows it, and is there before that one is drawn. Only an editor's
+-- world shows it, and it is some 420 buttons, 15 MB. UI.init sets it; Java builds the list with the rest.
+HudFragment.blocksWait = false
+
 function HudFragment.addBlockSelection(self: HudFragment, cont: any)
 	local blockSelection = Table.new()
 	local pane: any = ScrollPane.new(blockSelection, Styles.smallPane)
 	pane:setFadeScrollBars(false)
-	local last = Vars.state.rules.planet
+	local built, last = not self.blocksWait, Vars.state.rules.planet
 	pane:update(function()
 		if pane:hasScroll() then
 			local result = Core.scene:getHoverElement()
@@ -125,8 +130,8 @@ function HudFragment.addBlockSelection(self: HudFragment, cont: any)
 			end
 		end
 
-		if Vars.state.rules.planet ~= last then
-			last = Vars.state.rules.planet
+		if not built or Vars.state.rules.planet ~= last then
+			built, last = true, Vars.state.rules.planet
 			self:rebuildBlockSelection(blockSelection, "")
 		end
 	end)
@@ -174,7 +179,9 @@ function HudFragment.addBlockSelection(self: HudFragment, cont: any)
 		:row()
 	cont:add(pane):expandY():top():left()
 
-	self:rebuildBlockSelection(blockSelection, "")
+	if built then
+		self:rebuildBlockSelection(blockSelection, "")
+	end
 end
 
 local function loadFavorites()
@@ -337,7 +344,9 @@ function HudFragment.rebuildBlockSelection(self: HudFragment, blockSelection: an
 end
 
 local function skipWave()
-	if Vars.net:client() and Vars.player.admin then
+	if OwnedCampaign.ask ~= nil then
+		OwnedCampaign.ask({ type = "skipWave" })
+	elseif Vars.net:client() and Vars.player.admin then
 		Call.adminRequest(Vars.player, Packets.AdminAction.wave, nil)
 	else
 		Vars.logic:skipWave()
@@ -1631,7 +1640,7 @@ function HudFragment.canSkipWave(_self: HudFragment): boolean
 	local state, net = Vars.state, Vars.net
 	return state.rules.waves
 		and state.rules.waveSending
-		and ((net:server() or Vars.player.admin) or not Vars.net:active())
+		and ((net:server() or Vars.player.admin or OwnedCampaign.ask ~= nil) or not Vars.net:active())
 		and state.enemies == 0
 		and not Vars.spawner:isSpawning()
 end

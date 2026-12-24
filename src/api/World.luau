@@ -38,6 +38,7 @@ local SchematicText = require("./SchematicText")
 local Seq = require("../core/arc/struct/Seq")
 local Team = require("../core/game/Team")
 local Time = require("../core/arc/util/Time")
+local Title = require("../net/Title")
 local Throwable = require("../core/java/Throwable")
 local Core: any = require("../core/arc/Core")
 local Vars: any = require("../core/Vars")
@@ -426,8 +427,11 @@ end
 -- The names of the teams that have a core, by id.
 local function teamsWithCores(): { any }
 	local out = {}
-	for _, team in Team.all do
-		if (team :: any):core() ~= nil then
+	-- Team.core of each, which would make the data of those that have none
+	local map = Vars.state.teams.map
+	for i, team in Team.all do
+		local data = map[i]
+		if data ~= nil and data.cores.size > 0 then
 			table.insert(out, team)
 		end
 	end
@@ -1008,7 +1012,8 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	return true
 end
 
-local LOOK, TARGET = { skin = true, nameStyle = true }, { unit = true, building = true, player = true }
+local LOOK = { skin = true, nameStyle = true, title = true }
+local TARGET = { unit = true, building = true, player = true }
 local SPOT = { x = true, y = true }
 
 local function targetOf(target: Target): Target
@@ -1029,7 +1034,7 @@ local function targetOf(target: Target): Target
 	return target
 end
 
--- Gives a unit, a building or a player the skin and the name style that clients show it with, or none. Returns whether it
+-- Gives a unit, a building or a player the skin and the name style that clients show it with, and a player a title, or none. Returns whether it
 -- is there, or why not. The game never reads them.
 function World.setAppearance(self: World, target: Target, look: Look): (boolean, string?)
 	local running = open(self)
@@ -1040,7 +1045,14 @@ function World.setAppearance(self: World, target: Target, look: Look): (boolean,
 			fail(`{field} is an id: 1 to 64 letters, digits, "_", "-", ".", ":" and "/"`)
 		end
 	end
-	return running.appearances:set(targetOf(target), look)
+	targetOf(target)
+	if look.title ~= nil then
+		local wrong = if target.player == nil then "only a player has a title" else Title.wrong(look.title)
+		if wrong ~= nil then
+			fail(wrong)
+		end
+	end
+	return running.appearances:set(target, look)
 end
 
 -- What it was given, or nil.

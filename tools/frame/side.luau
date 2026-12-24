@@ -27,6 +27,8 @@ return function(
 	tell: (name: string, count: number) -> (),
 	still: boolean?
 ): Side
+	-- What was compiled is no part of the game (tools/memory/client.sh).
+	loader.keeps = false
 	local loadAt = loader.new(kind, function(file: string, module: any)
 		local own = string.sub(file, #folder + 1)
 		if string.sub(own, 1, 4) == "src/" then
