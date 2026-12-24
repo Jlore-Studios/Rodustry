@@ -395,6 +395,26 @@ return keep({ Core, Time, Panes }, {
 		assert.equal(stage.frame(), stage.whole())
 	end),
 
+	["one that goes between two frames is on the screen until the host has taken it off"] = staged(function(stage)
+		local root = stage.scene.root
+		local element, other = block(0, 0), block(100, 0)
+		root:addChild(element)
+		root:addChild(other)
+		stage.frame()
+		local pane = stage.pane(element)
+		pane.view = "a layer"
+		-- As when something was unlocked (ResearchDialog).
+		element:remove()
+		stage.scene:act()
+		for _ = 1, 2 do
+			assert.equal(#stage.frame(), 1)
+			assert.truthy(#stage.panes.gone == 1 and stage.panes.gone[1] == pane)
+		end
+		pane.view = nil
+		stage.frame()
+		assert.equal(#stage.panes.gone, 0)
+	end),
+
 	["an action is acted in every frame, from the next on"] = staged(function(stage)
 		local element = block(0, 0)
 		stage.scene.root:addChild(element)
