@@ -226,6 +226,7 @@ kept = world:saveCampaign()
 | `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
 | `sectorIcon` | `sector` (one that was played), `icon?`: what upstream's planet map shows it by, one of upstream's icons (`"star"`) or some content that is unlocked (`{ block = "duo" }`); none if nil. |
 | `lookAtMap` | None. The client of the owner is told what the sector that is played makes, sends and takes in now, and how long it was played: without it they have that as of its last save. Rodustry's own client asks it as they open the planets' map. The sectors that the map points out as new then are new no longer, on their next visit either. |
+| `skipWave` | None. The next wave comes at once. Refused where upstream has no button for it: while there are enemies, or if the sector has no waves that a player can call. |
 | `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
 
 An owner with a client is sent, beside upstream's packets, what the campaign holds, once they are in and then as it

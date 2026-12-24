@@ -272,6 +272,37 @@ return keep({ Core, Vars, FileSystem }, {
 		end
 	),
 
+	["the owner has the next wave come at once, when upstream's host could"] = hostcampaign.closing(function()
+		local world = hostcampaign.create()
+		world:join({ id = "a", name = "Ann", owner = true })
+		world:join({ id = "b", name = "Bo" })
+		world:step(5)
+		local state, skip = Vars.state, { type = "skipWave" }
+		local function refused(id: string, why: string)
+			local wave = state.wave
+			local ok, said = world:apply(id, skip)
+			assert.equal({ ok, state.wave }, { false, wave })
+			assert.truthy(string.find(tostring(said), why, 1, true), tostring(said))
+		end
+		assert.equal({ state.wave, state.enemies }, { 1, 0 })
+		refused("b", "owner")
+		-- The map of Ground Zero lets nobody call a wave until its first objectives are met.
+		refused("a", "waves")
+		state.rules.waveSending = true
+		assert.equal({ world:apply("a", skip) }, { true })
+		assert.equal(state.wave, 2)
+		world:step(300)
+		assert.truthy(state.enemies > 0, "no enemies came")
+		refused("a", "enemies")
+		for _, unit in state.rules.waveTeam:data().units:copy() do
+			unit:kill()
+		end
+		world:step(5)
+		assert.equal(state.enemies, 0)
+		assert.equal({ world:apply("a", skip) }, { true })
+		assert.equal(state.wave, 3)
+	end),
+
 	["the client of the owner who is refused something is told why"] = hostcampaign.closing(function()
 		local world = hostcampaign.create()
 		world:join({ id = "a", name = "Ana", client = true, owner = true })
