@@ -428,6 +428,28 @@ return keep({ Core, Vars, Time, Fonts, Icon, MinimapRenderer }, {
 			MinimapRenderer.later = false
 			map:updateAll()
 
+			-- Far outside of the map's limits it is black, which is one color for each kind too: hardly any tile is asked by itself.
+			rules.limitMapArea = true
+			rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight = 2, 3, 5, 6
+			local getDarkness, asked = world.getDarkness, 0
+			world.getDarkness = function(...: any): number
+				asked += 1
+				return getDarkness(...)
+			end
+			map:updateAll()
+			world.getDarkness = nil
+			local limited = pixels()
+			assert.equal(limited ~= some, true)
+			assert.truthy(asked < world:width() * world:height() / 4, `{asked} tiles asked`)
+			for _, at in world.tiles do
+				map:updatePixel(at)
+			end
+			Time.delta = 2.5
+			map:update()
+			assert.equal(pixels() == limited, true, "as each tile's own color")
+			rules.limitMapArea = false
+			map:updateAll()
+
 			-- What changes while a world is made, or in the menu, is nothing to paint.
 			local tile = Vars.world:tile(20, 20)
 			map:update(tile)
