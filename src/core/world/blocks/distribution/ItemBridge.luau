@@ -49,7 +49,8 @@ ItemBridge.__index = ItemBridge
 export type ItemBridge = any
 
 -- Counts the changes of any bridge: where it stands, its team, its link (wakeLinked, which Idle.changed calls before each). A
--- bridge that found its links in order needs to look again only when this has moved on (ItemBridgeBuild.checkLinks).
+-- bridge that found its links in order needs to look again only when this has moved on (ItemBridgeBuild.checkLinks). So does what
+-- else they go by: what is read of a bridge, and a patch of its block, which may change the range.
 ItemBridge.changes = 0
 
 ItemBridge.currentFindX = 0
@@ -283,6 +284,11 @@ function ItemBridge.init(self: ItemBridge)
 	self:updateClipRadius(f32((self.range + f32(0.5)) * Vars.tilesize))
 end
 
+function ItemBridge.afterPatch(self: ItemBridge)
+	Block.afterPatch(self)
+	ItemBridge.changes += 1
+end
+
 function ItemBridge.handlePlacementLine(self: ItemBridge, plans: any)
 	for i = 0, plans.size - 2 do
 		local cur = plans:get(i)
@@ -317,9 +323,8 @@ function ItemBridgeBuild.construct(self: any, block: any)
 	self.moved = false
 	self.hadValidLink = false
 	self.transportCounter = 0
-	-- ItemBridge.changes and the link when checkLinks last looked, and what it found: the building this leads to, or false.
+	-- ItemBridge.changes when checkLinks last looked, and what it found: the building this leads to, or false.
 	self.linksAt = -1
-	self.linksOf = -1
 	self.linkBuild = false
 end
 
@@ -455,7 +460,7 @@ end
 local function checkLinks(self: any): any
 	local before, count = self.linkBuild, self.incoming.size
 	local again = self.linksAt == -1
-	self.linksAt, self.linksOf = ItemBridge.changes, self.link
+	self.linksAt = ItemBridge.changes
 
 	self:checkIncoming()
 
@@ -497,7 +502,7 @@ function ItemBridgeBuild.updateTile(self: any)
 	end
 
 	local other = self.linkBuild
-	if self.linksAt ~= ItemBridge.changes or self.linksOf ~= self.link then
+	if self.linksAt ~= ItemBridge.changes then
 		other = checkLinks(self)
 	end
 	self.hadValidLink = other ~= false
@@ -802,6 +807,9 @@ function ItemBridgeBuild.read(self: any, read: any, revision: number)
 	for _ = 1, links do
 		self.incoming:add(read:i())
 	end
+	-- its links are others now, for itself and for those at their other ends
+	self.linksAt = -1
+	ItemBridge.changes += 1
 
 	if revision >= 1 then
 		self.moved = read:bool()

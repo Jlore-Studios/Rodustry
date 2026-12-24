@@ -1061,9 +1061,12 @@ function Block.afterPatch(self: Block)
 		end
 	end
 
-	-- what buildings keep of their neighbors goes by what those take
-	for _, build in (require :: any)("../gen/Groups").build do
-		build:proximityChanged()
+	-- What buildings keep of their neighbors goes by what those take. Groups.build has only those that update, and gates don't.
+	for _, team in (require :: any)("../game/Team").all do
+		local data = Vars.state.teams:getOrNull(team)
+		for _, build in if data == nil then {} else data.buildings.items do
+			build:proximityChanged()
+		end
 	end
 end
 

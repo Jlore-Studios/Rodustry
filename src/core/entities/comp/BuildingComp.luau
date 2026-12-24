@@ -1135,7 +1135,7 @@ BuildingComp.itemsTaken = false
 -- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
 -- nil if it takes nothing, ever. Second how much it holds at most if that is all that acceptItem goes by, true if getMaximumAccepted
 -- says how much, or false if acceptItem has to be asked.
-local function itemsWanted(other: any): (any, any)
+function BuildingComp.itemsWanted(other: any): (any, any)
 	local plain = other.acceptItem == BuildingComp.acceptItem
 	if not plain and not other.itemsTaken then
 		return false, false
@@ -1149,7 +1149,6 @@ local function itemsWanted(other: any): (any, any)
 	end
 	return filter, if other.getMaximumAccepted == BuildingComp.getMaximumAccepted then block.itemCapacity else true
 end
-BuildingComp.itemsWanted = itemsWanted
 
 -- other:acceptItem(entity, item), by what itemsWanted said of it.
 local function takesItem(entity: any, other: any, filter: any, most: any, item: any, slot: number): boolean
@@ -1208,7 +1207,7 @@ local function takersOf(entity: any): { any }
 	local takers: { any } = { proximity.size }
 	for i = 1, proximity.size do
 		local other = proximity.items[i]
-		local filter, most = itemsWanted(other)
+		local filter, most = BuildingComp.itemsWanted(other)
 		if filter == nil then
 			continue
 		end
