@@ -172,7 +172,7 @@ function OverlayRenderer.drawTop(self: OverlayRenderer)
 
 		if Core.settings:getBool("indicators") and not state.rules.fog then
 			Groups.unit:each(function(unit: any)
-				if not unit:isLocal() and unit.team ~= player.team and not onScreen(unit.x, unit.y) then
+				if unit.team ~= player.team and not onScreen(unit.x, unit.y) and not unit:isLocal() then
 					Tmp.v1:set(unit.x, unit.y):sub(player):setLength(indicatorLength)
 
 					Lines.stroke(1, unit.team.color)

@@ -15,6 +15,7 @@ local heap = require("@self/heap")
 local loader = require("../bench/loader")
 local Tally = require("@self/tally")
 
+loader.keeps = false
 local load = loader.new("none")
 local last = heap.size()
 

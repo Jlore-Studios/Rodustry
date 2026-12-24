@@ -24,6 +24,7 @@ local Notices = require("@self/Notices")
 local Packs = require("@self/Packs")
 local Place = require("@self/Place")
 local Printed = require("@self/Printed")
+local Returned = require("@self/Returned")
 local Room = require("@self/Room")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
@@ -95,7 +96,7 @@ getPacks()
 local files = Files.new()
 -- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
 local sounds = SoundPack.new()
-local kept, saving, keepsNone, most = Kept.get()
+local kept, saving, keepsNone, most, listed = Kept.get()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 for name, bytes in files.folder("previews/") do
 	own:put(name, bytes)
@@ -103,10 +104,15 @@ end
 local app = HostApplication.new(playerGui, stage.assets, own)
 -- What is drawn into buffers is there to read, as for a schematic's preview.
 app.graphics.images = stage.images
-if saving then
+-- A place can keep the schematics alone.
+if saving or listed ~= nil then
 	app.keep = Kept.keep
-elseif not keepsNone then
+end
+if not saving and not keepsNone then
 	Notices.notSaving()
+end
+if listed == false then
+	Notices.noSchematics()
 end
 -- Without a limit of the place's there is none in the game's screens.
 local room: Room.Room? = nil
@@ -150,10 +156,20 @@ end, {
 	textRefused = Notices.refused,
 	textWaits = Notices.waits,
 	notKept = Notices.notKept,
+	said = function(text: string)
+		app:post(function()
+			Notices.said(text)
+		end)
+	end,
 	mostSchematics = function(now: number | false | nil)
 		if room ~= nil then
 			room:set(now)
 		end
+	end,
+	schematicsBack = function(back: any)
+		app:post(function()
+			Returned.schematics(own, back)
+		end)
 	end,
 })
 provider = HostNet.new(link :: any)

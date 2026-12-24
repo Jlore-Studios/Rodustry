@@ -245,8 +245,10 @@ local function isBuildPayload(payload: any): boolean
 	return buildPayload().instanceOf(payload)
 end
 
+-- EntityProcess.is(controller, "PlayerComp"), in place: each unit is asked several times a tick
 local function isPlayer(controller: any): boolean
-	return EntityProcess.is(controller, "PlayerComp")
+	local components = if type(controller) == "table" then controller.components else nil
+	return type(components) == "table" and components.PlayerComp == true
 end
 
 function UnitComp.checkTarget(entity: any, targetAir: boolean, targetGround: boolean): boolean
@@ -1263,8 +1265,8 @@ function UnitComp.update(entity: any)
 		end
 	end
 
-	--kill entities on tiles that are solid to them
-	if tile ~= nil and not entity:canPassOn() then
+	--kill entities on tiles that are solid to them. A client's only boost
+	if tile ~= nil and (type.canBoost or not net:client()) and not entity:canPassOn() then
 		--boost if possible
 		if type.canBoost then
 			entity.elevation = 1

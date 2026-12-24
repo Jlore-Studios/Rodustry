@@ -80,7 +80,8 @@ local function sidesOf(self: any): { any }
 	for turn = 0, 3 do
 		local other = self:nearby(turn)
 		local filter, most = false :: any, false
-		if other == nil or not self.proximity:contains(other) then
+		-- one that went over to another team since is in proximity still
+		if other == nil or other.team ~= self.team or not self.proximity:contains(other) then
 			other = false
 		else
 			filter, most = BuildingComp.itemsWanted(other)

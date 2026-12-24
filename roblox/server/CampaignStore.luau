@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local Base64Coder = require(arc:WaitForChild("util"):WaitForChild("serialization"):WaitForChild("Base64Coder")) :: any
+local Store = require("./Store")
 
 local CampaignStore = {}
 CampaignStore.__index = CampaignStore
@@ -50,7 +51,7 @@ CampaignStore.PART = 4000000
 CampaignStore.TRIES, CampaignStore.WAIT = 6, 2
 -- The seconds after which a server that wasn't heard of holds nothing any more. Longer than twice Campaign.EVERY.
 CampaignStore.HELD = 300
--- How often one part is read before it can't be.
+-- How often one part is read before it can't be, and how often Roblox may fail to answer whether a campaign is free.
 CampaignStore.READS = 3
 
 export type CampaignStore = typeof(setmetatable(
@@ -179,12 +180,19 @@ local function hold(self: CampaignStore): Saved?
 end
 
 function CampaignStore.load(self: CampaignStore): buffer?
+	local fails = 0
 	for try = 1, CampaignStore.TRIES do
 		if try > 1 then
 			self.wait(CampaignStore.WAIT)
 		end
-		local saved = hold(self)
-		if saved == nil then
+		local answered, saved: any = pcall(hold, self)
+		if not answered then
+			fails += 1
+			if fails == CampaignStore.READS or try == CampaignStore.TRIES or not Store.mayPass(tostring(saved)) then
+				error(saved, 0)
+			end
+			continue
+		elseif saved == nil then
 			continue
 		end
 		local state = saved.state

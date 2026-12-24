@@ -3,8 +3,8 @@
 -- Translated to Luau by Jlore Studios, 2026-12-12. Changes: ContentData fills the data; getTransform and the draws are on the draw list; visible() is isVisible.
 --
 -- A planet: serpulo, erekir. ContentData builds the base game's from the dump
--- (src/core/content/data/planet.luau); init gives the dump's nested sectors their Sector class and the planet
--- its PlanetGrid (ensureSectors, below), as UnitType.init gives its weapons theirs.
+-- (src/core/content/data/planet.luau) and has ensureSectors, below, give its nested sectors their Sector class and the
+-- planet its PlanetGrid. init does so for any other.
 --
 -- The translation:
 --   - Planet(name, parent, radius) and Planet(name, parent, radius, sectorSize) are new(name, parent?, radius?,
@@ -95,7 +95,7 @@ end
 
 -- Gives a dumped planet its grid and its sectors their Sector class, in place, as UnitType's asClass gives its
 -- weapons theirs: ContentData fills sectors as plain tables (its tile and grid are $asset markers), and
--- SectorPreset.init, which runs first in content init order, has already resolved its sector and shieldSectors
+-- SectorPreset.resolveSectors, which may run first, has already resolved its sector and shieldSectors
 -- to these very tables, so identity must survive. A sector born from the sectorSize constructor is already a
 -- Sector and passes through untouched.
 local function ensureSectors(self: Planet)
@@ -147,6 +147,7 @@ local function ensureSectors(self: Planet)
 		end
 	end
 end
+Planet.ensureSectors = ensureSectors
 
 -- Planet(name, parent, radius) and Planet(name, parent, radius, sectorSize). With only a name, for ContentData,
 -- the radius is 0 and there is no grid; a sector size needs the planet grid and errors.

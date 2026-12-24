@@ -40,6 +40,8 @@ type Saved = {
 Store.NAME = "RodustryFiles"
 -- How often a server looks whether another has let go, and how many seconds apart.
 Store.TRIES, Store.WAIT = 6, 2
+-- How often Roblox may fail to answer before the files can't be loaded. A request fails now and then.
+Store.FAILS = 3
 
 export type Store = typeof(setmetatable(
 	{} :: {
@@ -99,22 +101,36 @@ local function check(saved: Saved?): Saved
 	return found
 end
 
+-- Whether what failed with this may go well the next time: not in a place that was never published, nor in Studio without
+-- access to the data stores.
+function Store.mayPass(problem: string): boolean
+	return string.find(problem, "publish", 1, true) == nil and string.find(problem, "[Ss]tudio") == nil
+end
+
 function Store.load(self: Store, userId: number): Files
+	local fails = 0
 	for try = 1, Store.TRIES do
 		local problem: string? = nil
-		local saved: Saved? = self.data:UpdateAsync(keyOf(userId), function(old: Saved?): (Saved?, { number }?)
-			problem = nil
-			local ok, found: any = pcall(check, old)
-			if not ok then
-				problem = found
-				return nil
-			elseif found.holder ~= nil and found.holder ~= self.server and try < Store.TRIES then
-				-- Unchanged, and tried again.
-				return nil
-			end
-			return { version = 1, holder = self.server, files = found.files }, ownersOf(userId)
+		local answered, saved: any = pcall(function(): Saved?
+			return self.data:UpdateAsync(keyOf(userId), function(old: Saved?): (Saved?, { number }?)
+				problem = nil
+				local ok, found: any = pcall(check, old)
+				if not ok then
+					problem = found
+					return nil
+				elseif found.holder ~= nil and found.holder ~= self.server and try < Store.TRIES then
+					-- Unchanged, and tried again.
+					return nil
+				end
+				return { version = 1, holder = self.server, files = found.files }, ownersOf(userId)
+			end)
 		end)
-		if problem ~= nil then
+		if not answered then
+			fails += 1
+			if fails == Store.FAILS or try == Store.TRIES or not Store.mayPass(tostring(saved)) then
+				error(saved, 0)
+			end
+		elseif problem ~= nil then
 			error(problem, 0)
 		elseif saved ~= nil and saved.holder == self.server then
 			local files: Files = {}

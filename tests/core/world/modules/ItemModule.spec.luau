@@ -281,4 +281,31 @@ return {
 		assert.equal(cleared:total(), 0)
 		assert.equal(cleared:isEmpty(), true)
 	end,
+
+	-- A core that its team's rules keep full (fillItems) holds half of an int's range of each item, so its total
+	-- goes round: parity's made-up worlds hold it to Java's.
+	["the total wraps as an int does"] = function()
+		loadBase()
+		local half = 1073741823
+		local m: any = ItemModule.new()
+		for _, item in { Items.copper, Items.lead, Items.graphite } do
+			m:set(item, half)
+		end
+		assert.equal(m:total(), -1073741827)
+		assert.equal(m:any(), false)
+		assert.equal((roundTrip(m) :: any):total(), -1073741827)
+
+		m:add(Items.titanium, half)
+		assert.equal(m:total(), -4)
+		m:remove(Items.titanium, half)
+		assert.equal(m:total(), -1073741827)
+		m:add(Items.titanium, half)
+		m:add(Items.scrap, half)
+		m:add(Items.coal, half)
+		assert.equal(m:total(), 2147483642)
+		m:add(Items.sand, 6)
+		assert.equal(m:total(), -2147483648)
+		m:take()
+		assert.equal(m:total(), 2147483647)
+	end,
 }

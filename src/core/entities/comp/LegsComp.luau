@@ -36,9 +36,26 @@ local constructBlock = lazy(function(): any
 	return (require :: any)("../../world/blocks/ConstructBlock")
 end)
 
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local straightVec = Vec2.new()
+
+-- vec.sub(x, y).clampLength(min, max).add(x, y), in numbers: each leg's joint and foot are held twice an update.
+local function hold(vec: any, x: number, y: number, min: number, max: number)
+	local dx, dy = f32(vec.x - x), f32(vec.y - y)
+	local len2, min2, max2 = f32(f32(dx * dx) + f32(dy * dy)), f32(min * min), f32(max * max)
+	local scale = 1
+	if len2 >= max2 then
+		scale = if len2 > max2 then f32(math.sqrt(f32(max2 / len2))) else 1
+	elseif len2 <= min2 and len2 ~= 0 then
+		scale = f32(math.sqrt(f32(min2 / len2)))
+	end
+	vec.x = f32(f32(dx * scale) + x)
+	vec.y = f32(f32(dy * scale) + y)
+end
 
 local LegsComp = {}
 
@@ -224,9 +241,12 @@ function LegsComp.update(entity: any)
 		local baseOffset = entity:legOffset(Tmp.v5, i):add(entity.x, entity.y)
 		local l = legs[i + 1]
 
+		local baseX, baseY = baseOffset.x, baseOffset.y
+		local joint, foot = l.joint, l.base
+
 		--TODO is limiting twice necessary?
-		l.joint:sub(baseOffset):clampLength(f32(minLength / 2), f32(maxLength / 2)):add(baseOffset)
-		l.base:sub(baseOffset):clampLength(minLength, maxLength):add(baseOffset)
+		hold(joint, baseX, baseY, f32(minLength / 2), f32(maxLength / 2))
+		hold(foot, baseX, baseY, minLength, maxLength)
 
 		local stageF = f32(f32(entity.totalLength + f32(i * type.legPairOffset)) / entity.moveSpace)
 		local stage = Num.toInt(stageF)
@@ -292,27 +312,31 @@ function LegsComp.update(entity: any)
 			l.group = group
 		end
 
-		--leg destination
-		local legDest = Tmp.v1:trns(dstRot, f32(legLength * type.legLengthScl)):add(baseOffset):add(moveOffset)
 		--join destination
-		local jointDest = Tmp.v2
+		local jointDest, target = Tmp.v2, Tmp.v6
 		local segment = f32(legLength / 2)
-		InverseKinematics.solve(segment, segment, Tmp.v6:set(l.base):sub(baseOffset), side, jointDest)
-		jointDest:add(baseOffset)
-		Tmp.v6:set(baseOffset):lerp(l.base, 0.5)
+		target.x, target.y = f32(foot.x - baseX), f32(foot.y - baseY)
+		InverseKinematics.solve(segment, segment, target, side, jointDest)
+		local jointX, jointY = f32(jointDest.x + baseX), f32(jointDest.y + baseY)
 
 		if move then
 			local moveFract = math.fmod(stageF, 1)
+			--leg destination
+			local legDest = Tmp.v1:trns(dstRot, f32(legLength * type.legLengthScl))
 
-			l.base:lerpDelta(legDest, moveFract)
-			l.joint:lerpDelta(jointDest, f32(moveFract / 2))
+			foot:lerpDelta(
+				f32(f32(legDest.x + baseX) + moveOffset.x),
+				f32(f32(legDest.y + baseY) + moveOffset.y),
+				moveFract
+			)
+			joint:lerpDelta(jointX, jointY, f32(moveFract / 2))
 		end
 
-		l.joint:lerpDelta(jointDest, f32(moveSpeed / 4))
+		joint:lerpDelta(jointX, jointY, f32(moveSpeed / 4))
 
 		--limit again after updating
-		l.joint:sub(baseOffset):clampLength(f32(minLength / 2), f32(maxLength / 2)):add(baseOffset)
-		l.base:sub(baseOffset):clampLength(minLength, maxLength):add(baseOffset)
+		hold(joint, baseX, baseY, f32(minLength / 2), f32(maxLength / 2))
+		hold(foot, baseX, baseY, minLength, maxLength)
 	end
 
 	--when at least 1 leg is touching land, it can't drown

@@ -872,6 +872,65 @@ return tests({
 		assert.truthy(found > 1000 and lost > 100 and outside > 100, `{found} found, {lost} not, {outside} outside`)
 	end,
 
+	["what a search inside a cluster answered is kept only for the same costs"] = function()
+		local rand = Rand.new(11)
+		local w, h = 40, 31
+		local world: any = {
+			w = w,
+			h = h,
+			floors = { "stone", "shallow-water", "slag" },
+			floor = {},
+			wall = {},
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		}
+		for i = 1, w * h do
+			world.floor[i] = if rand:nextFloat() < 0.7 then 0 else rand:randomInt(1, 2)
+			world.wall[i] = if rand:nextFloat() < 0.1 then 1 else 0
+		end
+		local path = load(world)
+		local searched, search = 0, path.innerAstar
+		path.innerAstar = function(...): number
+			searched += 1
+			return search(...)
+		end
+		local cost = ControlPathfinder.costTypes:get(0)
+		local asked, most = 0, 0
+		for round = 1, 1000 do
+			-- A tile of the cluster changes, for good or until the next round, and so do its costs for the two teams.
+			local minX, minY = rand:randomInt(0, path.cwidth - 1) * 12, rand:randomInt(0, path.cheight - 1) * 12
+			local maxX, maxY = math.min(minX + 11, w - 1), math.min(minY + 11, h - 1)
+			local block = if rand:nextFloat() < 0.6 then "copper-wall" else "air"
+			local team = if rand:nextFloat() < 0.5 then Team.crux else Team.sharded
+			Vars.world
+				:tile(rand:randomInt(minX, maxX), rand:randomInt(minY, maxY))
+				:setBlock(Vars.content:block(block), if block == "air" then Team.derelict else team)
+			for side = 1, 2 do
+				path:loadCluster(side, cost, minX, minY, maxX, maxY)
+				for _ = 1, 3 do
+					-- Few places, so that the same are asked for again.
+					local x, y = minX + rand:randomInt(-1, 2), minY + rand:randomInt(-1, 2)
+					local from, to = rand:randomInt(0, 2), rand:randomInt(3, maxY - minY)
+					local goal = maxX + (minY + (from + to) // 2) * w
+					local first = x + y * w
+					local got = path:innerCost(minX, minY, first, goal, maxX, minY + from, maxX, minY + to)
+					local want = search(path, minX, minY, first, goal, maxX, minY + from, maxX, minY + to)
+					assert.equal(got, want, `round {round}, team {side}, from {x}, {y}`)
+					asked += 1
+				end
+			end
+			most = math.max(most, path.knownCount)
+		end
+		assert.truthy(searched < asked, `{searched} searches for {asked}`)
+		assert.equal(most, 512, "no more clusters are kept")
+		local count = 0
+		for _ in path.known do
+			count += 1
+		end
+		assert.equal(count, path.knownCount)
+	end,
+
 	["a search breaks ties as upstream does, over clusters where many ways cost the same"] = function()
 		local world: any = {
 			w = 96,

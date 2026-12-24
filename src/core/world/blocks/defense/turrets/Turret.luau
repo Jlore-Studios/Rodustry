@@ -540,12 +540,13 @@ function TurretBuild.isActive(self: any): boolean
 	return (self.target ~= nil or self.wasShooting) and self.enabled and self.activationTimer <= 0
 end
 
-function TurretBuild.targetPosition(self: any, pos: any)
-	if not self:hasAmmo() or pos == nil then
+-- `ammo` is what peekAmmo says, from one who has just asked it and hasAmmo.
+function TurretBuild.targetPosition(self: any, pos: any, ammo: any?)
+	if pos == nil or (ammo == nil and not self:hasAmmo()) then
 		return
 	end
 	local block = self.block
-	local bullet = self:peekAmmo()
+	local bullet = if ammo ~= nil then ammo else self:peekAmmo()
 
 	local offset = Tmp.v1:setZero()
 
@@ -579,7 +580,9 @@ end
 
 function TurretBuild.updateTile(self: any)
 	local block, unit = self.block, self.unitField
-	if not self:validateTarget() then
+	-- Upstream asks again further down. Until then only logic can let go of it, or the ammo of one that heals change.
+	local valid, validates = self:validateTarget(), self.logicControlTime > 0 or block.targetHealing
+	if not valid then
 		self.target = nil
 	end
 	-- whether a player controls it, which nothing here changes
@@ -635,7 +638,9 @@ function TurretBuild.updateTile(self: any)
 
 	unit:setTile(self)
 	unit.rotation = self.rotationField
-	unit:setTeam(self.team)
+	if unit.team ~= self.team then
+		unit:setTeam(self.team)
+	end
 	self.recoilOffset:trns(self.rotationField, f32(-Mathf.pow(self.curRecoil, block.recoilPow) * block.recoil))
 
 	if self.logicControlTime > 0 then
@@ -651,7 +656,8 @@ function TurretBuild.updateTile(self: any)
 		self.rotation = Mathf.modInt(Mathf.round(f32(self.rotationField / 90)), 4)
 	end
 
-	self:handleReload()
+	-- What hasAmmo and peekAmmo say, if that is known already. Upstream asks each time.
+	local loaded: boolean?, ammo: any = self:handleReload()
 
 	if Vars.state.rules.fog then
 		local newRange = if self:hasAmmo() then self:peekAmmo().rangeChange else 0
@@ -666,7 +672,10 @@ function TurretBuild.updateTile(self: any)
 		return
 	end
 
-	if self:hasAmmo() then
+	if loaded == nil then
+		loaded = self:hasAmmo()
+	end
+	if loaded then
 		if self.reloadCounter ~= self.reloadCounter then
 			self.reloadCounter = 0
 		end
@@ -675,19 +684,26 @@ function TurretBuild.updateTile(self: any)
 			self:timer(block.timerTarget, if self.target ~= nil then block.newTargetInterval else block.targetInterval)
 		then
 			self:findTarget()
+			validates = true
 		end
 
-		if self:validateTarget() then
+		if validates then
+			valid = self:validateTarget()
+		end
+		if valid then
 			local canShoot
 
-			if self:controlled() then --player behavior
+			if player then --player behavior
 				self.targetPos:set(unit.aimX, unit.aimY)
 				canShoot = unit.isShooting
-			elseif self:logicControlled() then --logic behavior
+			elseif self.logicControlTime > 0 then --logic behavior
 				canShoot = self.logicShooting
 			else --default AI behavior
 				local target = self.target
-				self:targetPosition(target)
+				if ammo == nil then
+					ammo = self:peekAmmo()
+				end
+				self:targetPosition(target, ammo)
 
 				if self.rotationField ~= self.rotationField then
 					self.rotationField = 0
@@ -696,7 +712,7 @@ function TurretBuild.updateTile(self: any)
 				canShoot = self:within(target, f32(self:range() + size))
 			end
 
-			if not self:controlled() then
+			if not player then
 				unit.aimX = self.targetPos.x
 				unit.aimY = self.targetPos.y
 			end
@@ -763,6 +779,7 @@ function TurretBuild.idleFor(self: any): number
 			end
 		end
 	end
+	local looks = math.huge
 	if self:hasAmmo() then
 		local range = math.max(self:range(), self:trackingRange())
 		if
@@ -773,10 +790,14 @@ function TurretBuild.idleFor(self: any): number
 				and not Zones.quiet(self, Zones.BUILDING, range, Vars.state.rules.coreCapture)
 			)
 		then
-			return 0
+			-- Somebody is near. It looks for a target when its timer comes round, and until then it does nothing.
+			looks = Idle.left(self, block.timerTarget, block.targetInterval)
+			if looks <= 0 then
+				return 0
+			end
 		end
 	end
-	return Idle.steady(self, not self:shouldConsume() and self:coolOnly())
+	return math.min(looks, Idle.steady(self, not self:shouldConsume() and self:coolOnly()))
 end
 
 -- Whether its liquid is there to cool it, and no more: then it means nothing to one that doesn't reload.
@@ -807,7 +828,8 @@ function TurretBuild.canConsume(self: any): boolean
 	if self.block.heatRequirement > 0 and self.heatReq <= 0 then
 		return false
 	end
-	return ReloadTurretBuild.canConsume(self)
+	-- ReloadTurretBuild's
+	return self.potentialEfficiency > 0
 end
 
 function TurretBuild.validateTarget(self: any): boolean
@@ -844,9 +866,7 @@ function TurretBuild.findEnemy(self: any, range: number): any
 				and (e:isGrounded() or block.targetAir)
 				and (not e:isGrounded() or block.targetGround)
 				and (missiles or not has(e, "TimedKillComp"))
-		end, function(b: any): boolean
-			return buildings and block.buildingFilter(b)
-		end, sort)
+		end, if buildings then block.buildingFilter else UnitSorts.noBuilding, sort)
 	end
 end
 
@@ -937,18 +957,28 @@ function TurretBuild.charging(self: any): boolean
 	return self.queuedBullets > 0 and self.block.shoot.firstShotDelay > 0
 end
 
-function TurretBuild.handleReload(self: any)
+-- What updateReload returns, if it was asked and what the turret was cooled with doesn't change it.
+function TurretBuild.handleReload(self: any): (boolean?, any)
 	--turret always reloads regardless of whether it's targeting something
 	if (self.block.reloadWhileCharging or not self:charging()) and self.reloadCounter < self.block.reload then
 		--update the two reload related methods
-		self:updateReload()
-		self:updateCooling()
+		local loaded, ammo = self:updateReload()
+		-- One of another class may not say whether it used any: then it is asked again.
+		if self:updateCooling() == false then
+			return loaded, ammo
+		end
 	end
+	return nil, nil
 end
 
-function TurretBuild.updateReload(self: any)
-	self.reloadCounter =
-		f32(self.reloadCounter + f32(f32(self:delta() * self:ammoReloadMultiplier()) * self:baseReloadSpeed()))
+-- Returns what hasAmmo said, and then the ammo.
+function TurretBuild.updateReload(self: any): (boolean?, any)
+	local loaded = self:hasAmmo()
+	local ammo = if loaded then self:peekAmmo() else nil
+	-- ammoReloadMultiplier()
+	local multiplier = if loaded then ammo.reloadMultiplier else 1
+	self.reloadCounter = f32(self.reloadCounter + f32(f32(self:delta() * multiplier) * self:baseReloadSpeed()))
+	return loaded, ammo
 end
 
 function TurretBuild.ammoReloadMultiplier(self: any): number

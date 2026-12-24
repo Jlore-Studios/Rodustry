@@ -181,6 +181,19 @@ return {
 		assert.equal(keys(it), { "campaign_ana", "campaign_ana/6/1" })
 	end,
 
+	["a request that fails as a campaign is loaded is tried again"] = function()
+		local it = setup()
+		local one = it.open("one")
+		one:load()
+		one:save(bytes("state"), true)
+		it.failing.Update = it.Store.READS - 1
+		assert.equal(text(one:load()), "state")
+		assert.equal(it.data.campaign_ana.holder, "one")
+		one:save(nil, true)
+		it.failing.Update = it.Store.READS
+		assert.equal({ pcall(one.load, one) }, { false, "Update failed" } :: { any })
+	end,
+
 	["what can't be read is an error, and never written over"] = function()
 		local it = setup()
 		local one = it.open("one")
