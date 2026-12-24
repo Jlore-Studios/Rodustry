@@ -168,7 +168,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) ->
 				self.indexField += 1
 				continue
 			end
-			Idle.stand(idle, place)
+			Idle.stand(idle, place, true)
 		end
 		idle.at = place
 		if filter ~= nil and not filter(item) then
@@ -176,7 +176,9 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any) ->
 			continue
 		end
 		item:update()
-		if (untils[place] == -1 or (pass + place) % every == 0) and array.items[place] == item then
+		-- none, if it was the last and removed itself
+		local mark = untils[place]
+		if mark ~= nil and (mark < 0 or (pass + place) % every == 0) and array.items[place] == item then
 			if self.indexField == place - 1 then
 				Idle.ask(idle, item, place)
 			else

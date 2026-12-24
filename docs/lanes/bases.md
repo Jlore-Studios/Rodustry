@@ -13,6 +13,22 @@ interprets everything and runs server and client on one PC, on 2026-12-23:
 | a server's tick | 113, of which 110 `Groups.build:update()` | 16 |
 | a client's frame | 441, of which 431 `Groups.build:update()` | 8 |
 
+### In Studio since
+
+A server with no native code, one running world, `Idle.on` switched back and forth, 14,833 buildings and 41 units, main with #394 and #395 (before
+#395 had a filter's buildings rest):
+
+| ms a tick | with resting | without |
+|---|---|---|
+| six phases of 5 s in turns | 323 | 427 |
+| 30 s to settle, then 10 s | 357 and 299 | 416 and 395 |
+
+6,600 to 6,900 of the 14,833 rested. Awake: 889 bridge conduits, 870 mend projectors, 715 liquid routers, 685 unloaders, 580 bridge conveyors, 562 water
+extractors, 368 force projectors, 259 phase conduits, 236 RTG generators, 229 liquid containers, 195 impulse pumps and 185 landing pads.
+
+**A server that slow passes 4 ticks in an update** (`Vars.maxDeltaServer`), and that keeps more awake: what charges for 200 ticks does so in 50 updates, not
+200, so whatever it is awake for in between weighs four times as much. `--length 4` measures that. It has the same kinds awake as Studio, and is the one to go by.
+
 ## Measuring
 
 ```sh
@@ -21,6 +37,7 @@ lune run tools/bases                        # a server's ticks, interpreted, by 
 lune run tools/bases --by function          # where its time goes by function
 lune run tools/bases --ticks 100            # the same once the base has come to rest: see "the last 20 of them"
 lune run tools/bases --stir --as native --ticks 200 --timed 0   # things happen to the base; the world's hash every 10 ticks
+lune run tools/bases --ticks 100 --length 4  # with 4 ticks in each update, as in Studio, where a tick takes longer than it should
 lune run tools/bases --check --ticks 100    # holds each update that is passed over to what is made up for it
 sh tools/bases/client.sh                    # a client's frames, the whole client of the demo place. Under 2 minutes
 BY=kind sh tools/bases/client.sh            # by kind of building. FPS=60: 15 frames a second without it
@@ -112,7 +129,8 @@ A `PowerGraph` keeps what each consumer needs while it rests, and the status it 
 `tests/core/entities/Zones.spec.luau` has the turrets' world, `IdleLiquids.spec.luau` the waterworks and `PowerGraphRest.spec.luau` the graph. Take a
 wake away, and they fail.
 
-Tried and dropped: asking a building that was woken from a long rest right after its next update, not within 8. 0.6% fewer updates.
+A building is asked whether it can rest in one of 8 updates, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
+(`Idle.nudge`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
 
 ## Done
 

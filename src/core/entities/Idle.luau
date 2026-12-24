@@ -47,7 +47,7 @@ local LEAST = 4
 
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
-	-- when it was last asked, and the last pass it had.
+	-- when it was last asked, or -2 if it is asked after its next update. And the last pass it had.
 	untils: { number },
 	since: { number },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
@@ -140,8 +140,8 @@ local function settle(idle: Idle, build: any, place: number)
 end
 
 -- It doesn't rest any more, and its power graph asks it again.
-local function stand(idle: Idle, place: number)
-	idle.untils[place] = 0
+local function stand(idle: Idle, place: number, soon: boolean?)
+	idle.untils[place] = if soon then -2 else 0
 	local graph = idle.graphs[place]
 	if graph then
 		idle.graphs[place] = false
@@ -261,6 +261,18 @@ function Idle.wakeAt(idle: Idle, build: any, place: number)
 			settle(idle, build, place)
 		end
 		stand(idle, place)
+	end
+end
+
+-- The same for one that will rest again right after its next updates: they are asked for, not waited for. Not for what is woken in
+-- most ticks, since to ask can cost as much as an update.
+function Idle.nudge(build: any)
+	wake(build)
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	local place = (build.index__build or -1) + 1
+	if idle ~= nil and group.array.items[place] == build and idle.untils[place] == 0 then
+		idle.untils[place] = -2
 	end
 end
 
@@ -621,7 +633,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	local untils = idle.untils
 	if ticks < LEAST then
 		untils[place] = 0
-	elseif untils[place] < 0 then
+	elseif untils[place] == -1 then
 		untils[place] = idle.clock + math.min(ticks, LONGEST)
 		idle.since[place] = idle.pass
 	else
