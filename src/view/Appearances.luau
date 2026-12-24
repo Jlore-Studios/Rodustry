@@ -8,20 +8,27 @@
 --   appearances:update()          before each frame's Vars.renderer:update()
 --   appearances:of(entity)        the look of a unit, a building or a player, or nil
 --   appearances:named(player)     what gives their name in their style, or nil if they have none
+--   appearances:titled(player)    their title as markup, or nil
 --
 -- styles, listen's second, are the name styles that the server has said there are (src/net/NameStyles). A name in one of them is
 -- drawn in its colors here, and a renderer needn't know of it.
 --
 -- The ported drawing code knows nothing of it. An entity that has a look gets draw functions of its own, in front of its
 -- class's, that say in DrawList.who whose the drawing is. One without costs nothing.
+local Align: any = require("../core/arc/util/Align")
 local Appearance = require("../net/Appearance")
+local Core: any = require("../core/arc/Core")
+local Draw: any = require("../core/arc/graphics/g2d/Draw")
 local DrawList = require("./DrawList")
 local Events = require("../core/arc/Events")
 local EventType = require("../core/game/EventType")
+local Fill: any = require("../core/arc/graphics/g2d/Fill")
 local Fonts: any = require("../core/ui/Fonts")
+local GlyphLayout: any = require("../core/arc/graphics/g2d/GlyphLayout")
 local Groups: any = require("../core/gen/Groups")
 local NameStyles = require("../net/NameStyles")
 local Time: any = require("../core/arc/util/Time")
+local Title = require("../net/Title")
 local Vars: any = require("../core/Vars")
 
 local Appearances = {}
@@ -79,8 +86,53 @@ for _, method in { "draw", "drawCached" } do
 	end
 end
 
+-- What a title is measured with. Nothing of it is read later.
+local measured: any = nil
+
+local function sizeOf(font: any, text: string): (number, number)
+	measured = measured or GlyphLayout.new()
+	measured:setText(font, text)
+	return measured.width, measured.height
+end
+
+-- How far behind a name its backing goes, and the sign of an admin (PlayerComp.drawName).
+local BACKING, SIGN = 1, 4.5
+
+-- Draws a player's title behind their name, whose middle is at x and whose top is at y, on a backing as the name's. Where it
+-- would go over the edge of the view or over another player's name, there is none.
+local function drawTitle(self: any, font: any, title: string, x: number, y: number, nameWidth: number)
+	local text = Title.markup(title)
+	local width, height = sizeOf(font, text)
+	local left = x + nameWidth / 2 + (if self.admin then SIGN else BACKING) + 2 * BACKING
+	local right = left + width + BACKING
+	local camera = Core.camera
+	if right > camera.position.x + camera.width / 2 then
+		return
+	end
+	local ours, viewer = self.unit, Vars.player
+	for _, other in Groups.player do
+		local unit = other.unit
+		if other == self or unit == nil or other.name == nil or other:isLocal() then
+			continue
+		elseif math.abs(unit.y - ours.y) > height + 3 or unit:inFogTo(viewer.team) then
+			continue
+		end
+		local half = sizeOf(font, other.name) / 2
+		if
+			unit.x - half - BACKING < right
+			and unit.x + half + (if other.admin then SIGN else BACKING) > left - BACKING
+		then
+			return
+		end
+	end
+	Draw.color(0, 0, 0, 0.3)
+	Fill.rect(left + width / 2, y - height / 2, width + 2 * BACKING, height + 3)
+	Draw.color()
+	font:draw(text, left, y, 0, Align.left, false)
+end
+
 -- What draws a player: their name, and in the same function what they said last, which isn't in the name's style. The name is
--- the first text it draws, but on their own screen, where it isn't drawn.
+-- the first text it draws, but on their own screen, where it isn't drawn. Their title comes with it.
 local PLAYERS_OWN: Draws = {
 	drawName = function(self: any)
 		local font, drawName = Fonts.outline, getmetatable(self).drawName
@@ -88,15 +140,17 @@ local PLAYERS_OWN: Draws = {
 			drawName(self)
 			return
 		end
-		function font.draw(own: any, name: string, ...: any): any
+		function font.draw(own: any, name: string, x: number, y: number, ...: any): any
 			own.draw = nil
-			local text = named(self)
-			if text ~= nil then
-				return own:draw(text, ...)
+			local text, look = named(self), lookOf[self]
+			if text == nil then
+				DrawList.who = look
 			end
-			DrawList.who = lookOf[self]
-			local layout = own:draw(name, ...)
+			local layout = own:draw(text or name, x, y, ...)
 			DrawList.who = nil
+			if look ~= nil and look.title ~= nil then
+				drawTitle(self, own, look.title, x, y, layout.width)
+			end
 			return layout
 		end
 		local ok, why = pcall(drawName, self)
@@ -187,7 +241,7 @@ function Appearances.update(self: Appearances)
 			now[unit] = { skin = mine.skin, nameStyle = its.nameStyle }
 		end
 		if its.nameStyle ~= nil and mine.nameStyle == nil then
-			now[player] = { skin = mine.skin, nameStyle = its.nameStyle }
+			now[player] = { skin = mine.skin, nameStyle = its.nameStyle, title = mine.title }
 		end
 	end
 
@@ -200,7 +254,12 @@ function Appearances.update(self: Appearances)
 	end
 	for entity, look in now do
 		local before = lookOf[entity]
-		if before == nil or before.skin ~= look.skin or before.nameStyle ~= look.nameStyle then
+		if
+			before == nil
+			or before.skin ~= look.skin
+			or before.nameStyle ~= look.nameStyle
+			or before.title ~= look.title
+		then
 			dress(entity, look)
 			self.dressed[entity] = true
 			drawAnew(entity)
@@ -220,6 +279,12 @@ function Appearances.named(_self: Appearances, player: any): (() -> string)?
 	return function(): string
 		return named(player) or player.name
 	end
+end
+
+-- A player's title in the markup of the game's fonts, or nil.
+function Appearances.titled(_self: Appearances, player: any): string?
+	local look = lookOf[player]
+	return if look ~= nil and look.title ~= nil then Title.markup(look.title) else nil
 end
 
 return table.freeze(Appearances)

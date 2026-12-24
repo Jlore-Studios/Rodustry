@@ -167,6 +167,9 @@ return keep({ Core, Vars, FileSystem.current }, {
 			local styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { nameStyle = "silver" })
 			assert.equal(styled, false)
 			assert.truthy(string.find(wrong, `"nameStyles" has no "silver"`, 1, true), wrong)
+			styled, wrong = self.try("setAppearance", { player = ana.player.UserId }, { title = "" })
+			assert.equal(styled, false)
+			assert.truthy(string.find(wrong, "title is a text of 1 to 16 letters", 1, true), wrong)
 			-- By a number, or by a text as the events have it.
 			assert.equal(self.ask("setAppearance", { player = ana.player.UserId }, { nameStyle = "gold" }), true)
 			assert.equal(self.ask("setAppearance", { player = infos[2].id }, { nameStyle = "gold" }), true)

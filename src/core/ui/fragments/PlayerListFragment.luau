@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/PlayerListFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf).
 
 local BaseDialog = require("../dialogs/BaseDialog")
 local Call = require("../../gen/Call")
@@ -20,6 +20,7 @@ local Num = require("../../java/Num")
 local Packets = require("../../net/Packets")
 local Pal = require("../../graphics/Pal")
 local Scaling = require("../../arc/util/Scaling")
+local Label = require("../../arc/scene/ui/Label") :: any
 local Scl = require("../../arc/scene/ui/layout/Scl")
 local Seq = require("../../arc/struct/Seq")
 local Strings = require("../../arc/util/Strings")
@@ -41,6 +42,24 @@ export type PlayerListFragment = any
 -- The port's own: a host can give a player's name in markup of its own, as a function that is asked in each frame, or nil for
 -- one that is shown as upstream has it.
 PlayerListFragment.nameOf = nil :: ((user: any) -> (() -> string)?)?
+
+-- And a title in markup, or nil for none.
+PlayerListFragment.titleOf = nil :: ((user: any) -> string?)?
+
+-- Draws a title behind a name, if the name has one line and there is room left in it. The rest of the list lies as without it.
+local function drawBehind(name: any, text: string)
+	local title: any = Label.new(text, Styles.outlineLabel)
+	function name.draw(this: any)
+		Label.draw(this)
+		local at = this:getGlyphLayout().width + Scl.scl(8)
+		local width = title:getPrefWidth()
+		if at + width <= this.width and this:getPrefHeight() <= title:getPrefHeight() then
+			title:setBounds(this.x + at, this.y, width, this.height)
+			title.parentAlpha = this.parentAlpha
+			title:draw()
+		end
+	end
+end
 
 function PlayerListFragment.new(): PlayerListFragment
 	return setmetatable({
@@ -311,6 +330,11 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 			then button:label(named)
 			else button:add(`[#{string.upper(user.color:toString())}]{user.name}`)
 		cell:style(Styles.outlineLabel):growX():wrap(true):pad(10)
+		local titleOf = PlayerListFragment.titleOf
+		local title = if titleOf ~= nil then titleOf(user) else nil
+		if title ~= nil then
+			drawBehind(cell:get(), title)
+		end
 
 		button:background(Tex.underline)
 

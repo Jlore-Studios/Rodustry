@@ -26,6 +26,12 @@ most of that, and this one adds to it.
    - Over the unit, `src/view/Appearances` hands the markup to the font. In the list, `PlayerListFragment.nameOf` is the port's own
      hook, which `Stage`'s appearances answer. In the game's chat, the server writes the markup. In Roblox's, `roblox/client/ChatNames`
      goes by the attribute `RodustryNameStyle` of the `Player`.
+4. `lane/places-04-titles`: titles.
+   - `src/net/Title` says what one can be and writes it. It is the third field of a look, behind a third tab in the packet's line, which is
+     left out without one, so that the lines of the others are as they were.
+   - It is behind the name, never in front: the name then stands where it stands for everybody. Over the unit `src/view/Appearances`
+     draws it with the name, in the list `PlayerListFragment.titleOf` gives it. Both decide as they draw whether there is room, so nothing
+     else on the screen lies otherwise for it.
 
 ## Decisions
 
@@ -34,6 +40,8 @@ most of that, and this one adds to it.
   as light, which is never darker than both.
 - A style is refused for a team's color (or `Pal.adminChat`) only if all its colors are near it. The numbered teams of Hex PvP have
   colors all around the wheel, and can't all be kept clear of. A name over a unit was the player's own color before, never the team's.
+- A title has one color, a light gray that no team has, and can't have the game's icons: one of them is an admin's sign.
+- The client takes `TextChatService.OnIncomingMessage` only with the first name style or title, for a place may have a function of its own there.
 - With `nameStyles`, an id that isn't there is an error of `setAppearance`. Without, any id goes, as before: a client of the place's
   own may know it (`Assets.addNames`).
 - In both chats a style that moves stands still: they show a line as it came.
@@ -52,5 +60,4 @@ most of that, and this one adds to it.
 
 ## Next
 
-1. Titles: a word beside the name, given with `setAppearance`, in the same places as the styles, left out where there is no room.
-2. A small place of one's own in tests, by docs/API.md word for word, for each mode, by functions and by messages. Fix what the page has wrong.
+1. A small place of one's own in tests, by docs/API.md word for word, for each mode, by functions and by messages. Fix what the page has wrong.

@@ -181,6 +181,9 @@ stage.nameStyles = styles
 PlayerListFragment.nameOf = function(user: any): (() -> string)?
 	return if stage.appearances ~= nil then stage.appearances:named(user) else nil
 end
+PlayerListFragment.titleOf = function(user: any): string?
+	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
+end
 ChatNames.show(TextChatService, styles)
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()

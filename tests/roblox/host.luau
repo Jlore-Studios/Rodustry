@@ -207,8 +207,17 @@ function host.attributed(instance: any): any
 	function instance.GetAttribute(_self: any, name: string): any
 		return attributes[name]
 	end
+	local changed: { [string]: any } = {}
 	function instance.SetAttribute(_self: any, name: string, value: any)
+		local before = attributes[name]
 		attributes[name] = value
+		if changed[name] ~= nil and before ~= value then
+			changed[name]:fire()
+		end
+	end
+	function instance.GetAttributeChangedSignal(_self: any, name: string): any
+		changed[name] = changed[name] or host.signal()
+		return changed[name]
 	end
 	return instance
 end

@@ -9,6 +9,7 @@ local DrawList = require("../../src/view/DrawList")
 local EventType = require("../../src/core/game/EventType")
 local Events = require("../../src/core/arc/Events")
 local Fonts: any = require("../../src/core/ui/Fonts")
+local Icon: any = require("../../src/core/gen/Icon")
 local Layer = require("../../src/core/graphics/Layer")
 local NameStyles = require("../../src/net/NameStyles")
 local Team: any = require("../../src/core/game/Team")
@@ -27,6 +28,9 @@ type Scene = {
 	letters: () -> { [string]: number },
 	-- And the colors of the letters, in their order.
 	colors: () -> { string },
+	-- And where each begins and ends, after colors().
+	lefts: { number },
+	rights: { number },
 }
 
 local function with(fn: (scene: Scene) -> (), styles: any?)
@@ -59,7 +63,10 @@ local function with(fn: (scene: Scene) -> (), styles: any?)
 			gather(busy.list, each)
 			assert.equal(DrawList.who, nil)
 		end
+		local lefts: { number }, rights: { number } = {}, {}
 		fn({
+			lefts = lefts,
+			rights = rights,
 			appearances = appearances,
 			say = handler,
 			frame = function()
@@ -75,9 +82,13 @@ local function with(fn: (scene: Scene) -> (), styles: any?)
 			end,
 			colors = function()
 				local out: { string } = {}
+				table.clear(lefts)
+				table.clear(rights)
 				draw(function(list, i)
 					if list:layer(i) >= Layer.playerName and list:source(i) == Fonts.outline:getRegion().texture then
-						local _, _, color = list:corner(i, 0)
+						local x, _, color = list:corner(i, 0)
+						table.insert(lefts, x)
+						table.insert(rights, (list:corner(i, 2)))
 						table.insert(
 							out,
 							string.format(
@@ -246,5 +257,87 @@ return keep({ Core, Vars, Fonts }, {
 			assert.equal(scene.colors(), {})
 			assert.equal((scene.appearances:named(player) :: any)(), NameStyles.markup("Ana", styles.wave, before / 60))
 		end, styles)
+	end,
+
+	["a title is behind the name, where there is room"] = function()
+		with(function(scene)
+			local Player: any = require("../../src/core/entities/Player")
+			local function enter(name: string, x: number): any
+				local player = Player.create()
+				player.name, player.color = name, Color.new(0, 1, 0, 1)
+				player:setTeam(Team.sharded)
+				player:add()
+				local unit = Vars.content:unit("dagger"):spawn(Team.sharded, x, 30 * 8)
+				player:setUnit(unit)
+				player:set(unit.x, unit.y)
+				return player
+			end
+			local function move(player: any, x: number, y: number?)
+				player.unit:set(x, y or 30 * 8)
+				player:set(x, y or 30 * 8)
+			end
+			local G, T = "00ff00", "bfbfbf"
+			local ana = enter("Ana", 52 * 8)
+			assert.equal(scene.colors(), { G, G, G })
+			local plain = table.clone(scene.lefts)
+			assert.equal(scene.appearances:titled(ana), nil)
+			scene.say(`P {ana.id}\t\t\tVIP`)
+			assert.equal(scene.colors(), { G, G, G, T, T, T })
+			assert.equal(scene.appearances:titled(ana), "[#bfbfbf]VIP[]")
+			-- The name is where it was, and an admin's sign is between the two.
+			assert.equal({ table.unpack(scene.lefts, 1, 3) }, plain)
+			local from = scene.lefts[4]
+			local gap = from - scene.rights[3]
+			assert.truthy(gap > 0 and gap < 5, `{gap}`)
+			-- How far it goes to the right of the unit.
+			local need = scene.rights[6] - 52 * 8
+			local sign = Icon.adminSmall
+			Icon.adminSmall = {
+				getRegion = function(): any
+					return Core.atlas:white()
+				end,
+			}
+			ana.admin = true
+			scene.colors()
+			Icon.adminSmall, ana.admin = sign, false
+			assert.near(scene.lefts[4], from + 3.5, 1e-3)
+			-- Another one, whose brackets are no color.
+			scene.say(`P {ana.id}\t\t\t[red]`)
+			assert.equal(scene.colors(), { G, G, G, T, T, T, T, T })
+
+			-- The view goes to 56 * 8 + 160.
+			scene.say(`P {ana.id}\t\t\tVIP`)
+			move(ana, 56 * 8 + 160 - need - 3)
+			assert.equal(#scene.colors(), 6)
+			assert.truthy(scene.rights[6] > 56 * 8 + 160 - 4)
+			move(ana, 56 * 8 + 160 - need + 1)
+			assert.equal(#scene.colors(), 3)
+
+			-- Another name in its place, below it, and to the left.
+			move(ana, 52 * 8)
+			local bo = enter("Bo", 52 * 8 + need)
+			scene.say(`P {bo.id}\t\t\tX`)
+			local function shown(): string
+				return table.concat(scene.colors(), " ")
+			end
+			local boAlone, both = `{G} {G} {T}`, `{G} {G} {G} {T} {T} {T}`
+			local seen = shown()
+			assert.truthy(seen == `{G} {G} {G} {boAlone}` or seen == `{boAlone} {G} {G} {G}`, seen)
+			-- One in the fog, whose name isn't drawn either, isn't told of by it.
+			bo.unit.inFogTo = function(): boolean
+				return true
+			end
+			assert.equal(scene.colors(), { G, G, G, T, T, T })
+			bo.unit.inFogTo = nil
+			move(bo, 52 * 8 + need, 30 * 8 + 12)
+			seen = shown()
+			assert.truthy(seen == `{both} {boAlone}` or seen == `{boAlone} {both}`, seen)
+			move(bo, 52 * 8 - 40)
+			seen = shown()
+			assert.truthy(seen == `{both} {boAlone}` or seen == `{boAlone} {both}`, seen)
+			scene.say(`P {ana.id}\t\t\nP {bo.id}\t\t`)
+			assert.equal(#scene.colors(), 5)
+			assert.equal(rawget(ana, "drawName"), nil)
+		end)
 	end,
 })
