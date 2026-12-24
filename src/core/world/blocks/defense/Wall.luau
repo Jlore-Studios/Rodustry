@@ -117,11 +117,9 @@ WallBuild.__index = WallBuild
 Wall.WallBuild = WallBuild
 Wall.buildClass = WallBuild
 
-function WallBuild.construct(self: any, block: any)
-	Building.construct(self, block)
-	self.autotileBits = 0
-	self.hit = 0
-end
+-- Its own once they are another (Building.construct).
+WallBuild.autotileBits = 0
+WallBuild.hit = 0
 
 -- The neighbour a whole block away in the eight directions, from 1: Geometry.d8 scaled by the block's size.
 local function neighbour(self: any, i: number): any
@@ -130,8 +128,7 @@ local function neighbour(self: any, i: number): any
 end
 
 function WallBuild.updateAutotileBits(self: any)
-	local prev = self.autotileBits
-	self.autotileBits = 0
+	local prev, bits = self.autotileBits, 0
 	for i = 1, 8 do
 		local other = neighbour(self, i)
 		if
@@ -140,10 +137,11 @@ function WallBuild.updateAutotileBits(self: any)
 			and other.build.block == self.block
 			and other.build.team == self.team
 		then
-			self.autotileBits = bit32.bor(self.autotileBits, bit32.lshift(1, i - 1))
+			bits = bit32.bor(bits, bit32.lshift(1, i - 1))
 		end
 	end
-	if prev ~= self.autotileBits then
+	if prev ~= bits then
+		self.autotileBits = bits
 		self:recache()
 	end
 end

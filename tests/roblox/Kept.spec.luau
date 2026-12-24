@@ -434,6 +434,37 @@ return {
 		assert.equal(roblox.data.player_7, { version = 2, more = 1 })
 	end,
 
+	["a request that fails as the files are loaded is tried again, but not where none can go well"] = function()
+		for _, one in
+			{
+				{ problem = "503: not now", fails = 2, there = true, waits = 2 },
+				{ problem = "503: not now", fails = 3, there = false, waits = 2 },
+				{
+					problem = "403: Cannot write to DataStore from studio if API access is not enabled.",
+					fails = 1,
+					there = false,
+					waits = 0,
+				},
+			}
+		do
+			local roblox = setup()
+			local server = roblox.server("one")
+			roblox.data.player_7 = { version = 1, files = { a = "AQID" } }
+			local left = one.fails
+			roblox.before = function()
+				if left > 0 then
+					left -= 1
+					error(one.problem, 0)
+				end
+			end
+			local files, saving = server.client(ANA).get()
+			local what = `{one.fails} times "{one.problem}"`
+			assert.equal(text(files), if one.there then { a = "\1\2\3" } else {}, what)
+			assert.equal(saving, one.there, what)
+			assert.equal(#roblox.waited, one.waits, what)
+		end
+	end,
+
 	["the last save is tried again, for a while"] = function()
 		for failures, saved in { [0] = true, [3] = true, [4] = false } do
 			local roblox = setup()
@@ -614,6 +645,64 @@ return {
 		-- One that is there can still change.
 		many.keep({ { name = "file 1", bytes = buffer.create(2) } })
 		assert.equal(#server.refused, 7)
+	end,
+
+	["the copies of saves go before a save is refused"] = function()
+		local roblox = setup()
+		local server = roblox.server("one")
+		local client = server.client(ANA)
+		client.get()
+		local function save(name: string, size: number)
+			-- As upstream writes one: what was there becomes its copy.
+			local before = server.kept.shelves[ANA].files[`saves/{name}.msav`]
+			local changes: { any } = { { name = `saves/{name}.msav`, bytes = buffer.create(size) } }
+			if before ~= nil then
+				table.insert(changes, { name = `saves/{name}.msav-backup.msav`, bytes = before })
+			end
+			client.keep(changes)
+		end
+		local function names(): { string }
+			local out = {}
+			for name in server.kept.shelves[ANA].files do
+				table.insert(out, name)
+			end
+			table.sort(out)
+			return out
+		end
+		server.Kept.MOST = 4500
+		client.keep({ { name = "saves/my-backup.notes/a", bytes = buffer.create(10) } })
+		save("a", 600)
+		save("b", 600)
+		save("a", 610)
+		save("b", 610)
+		assert.equal(#names(), 5)
+		-- There is no room for a third with both copies.
+		save("c", 600)
+		assert.equal(server.refused, {})
+		assert.equal(
+			names(),
+			{ "saves/a.msav", "saves/b.msav", "saves/b.msav-backup.msav", "saves/c.msav", "saves/my-backup.notes/a" }
+		)
+		save("d", 600)
+		assert.equal(
+			names(),
+			{ "saves/a.msav", "saves/b.msav", "saves/c.msav", "saves/d.msav", "saves/my-backup.notes/a" }
+		)
+		-- A copy that has no room itself is none that the player has to hear of.
+		save("a", 620)
+		assert.equal(#names(), 5)
+		assert.equal(server.refused, {})
+		local shelf = server.kept.shelves[ANA]
+		assert.equal(buffer.len(shelf.files["saves/a.msav"]), 620)
+		local size = 0
+		for name, file in shelf.files do
+			size += server.world.load("roblox/server/Store").sizeOf(name, file)
+		end
+		assert.equal({ shelf.size, shelf.count }, { size, 5 })
+		-- Without any of them there is no more to be had, and nothing is lost for it.
+		save("e", 3000)
+		assert.equal(server.refused, { "saves/e.msav" })
+		assert.equal(#names(), 5)
 	end,
 
 	["what a machine makes up does no harm"] = function()

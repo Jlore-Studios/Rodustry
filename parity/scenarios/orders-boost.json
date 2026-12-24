@@ -1,0 +1,63 @@
+{
+  "about": "Mechs that can hover are sent over walls and buildings, singly and in groups, some while they are still on their way.",
+  "seed": 189,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 40, "x2": 40, "y": 25, "y2": 34, "block": "stone-wall"},
+    {"x": 37, "x2": 37, "y": 2, "y2": 7, "block": "stone-wall"},
+    {"x": 20, "x2": 21, "y": 11, "y2": 15, "block": "stone-wall"},
+    {"x": 42, "x2": 42, "y": 20, "y2": 23, "block": "stone-wall"},
+    {"x": 26, "x2": 30, "y": 7, "y2": 7, "block": "stone-wall"},
+    {"x": 20, "x2": 21, "y": 22, "y2": 25, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "target-dummy", "x": 31, "y": 22, "rotation": 2},
+    {"block": "container", "x": 16, "y": 5, "rotation": 3},
+    {"block": "target-dummy", "x": 24, "y": 6, "rotation": 2},
+    {"block": "graphite-press", "x": 30, "y": 9, "rotation": 2},
+    {"block": "container", "x": 26, "y": 36, "rotation": 1},
+    {"block": "battery", "x": 34, "y": 35, "rotation": 0},
+    {"block": "copper-wall", "x": 27, "y": 19, "rotation": 0},
+    {"block": "surge-wall", "x": 32, "y": 26, "rotation": 0}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "vela", "x": 37, "y": 24, "command": "rebuild", "moveTo": [18, 25]},
+    {"type": "pulsar", "x": 18, "y": 34, "command": "rebuild", "moveTo": [27, 19]},
+    {"type": "pulsar", "x": 30, "y": 34, "command": "move", "moveTo": [30, 9]},
+    {"type": "nova", "x": 37, "y": 14, "command": "move", "moveTo": [26, 15]},
+    {"type": "vela", "x": 22, "y": 6, "command": "rebuild", "moveTo": [24, 6]},
+    {"type": "quasar", "x": 14, "y": 26, "command": "rebuild", "moveTo": [24, 6]},
+    {"type": "pulsar", "x": 40, "y": 9, "command": "rebuild", "moveTo": [30, 9]},
+    {"type": "quasar", "x": 18, "y": 11, "command": "rebuild", "moveTo": [24, 6]},
+    {"type": "nova", "x": 15, "y": 35, "command": "assist", "moveTo": [34, 35]},
+    {"type": "nova", "x": 42, "y": 33, "command": "move", "moveTo": [46, 35]},
+    {"type": "dagger", "x": 23, "y": 12, "team": "crux"},
+    {"type": "flare", "x": 14, "y": 21, "team": "crux"}
+  ],
+  "actions": [
+    {"tick": 112, "do": "order", "units": [1, 9, 3, 8, 6, 2, 0], "stance": ["boost"], "off": false},
+    {"tick": 113, "do": "order", "units": [1, 9, 3, 8, 6, 2, 0], "moveTo": [16, 5], "queue": false},
+    {"tick": 192, "do": "order", "units": [1], "stance": ["boost"], "off": false},
+    {"tick": 193, "do": "order", "units": [1], "moveTo": [39, 6], "queue": false},
+    {"tick": 209, "do": "order", "units": [4, 2, 7], "stance": ["boost"], "off": false},
+    {"tick": 210, "do": "order", "units": [4, 2, 7], "moveTo": [18, 10], "queue": false},
+    {"tick": 245, "do": "order", "units": [9, 8, 7, 6, 0], "stance": ["boost"], "off": false},
+    {"tick": 246, "do": "order", "units": [9, 8, 7, 6, 0], "moveTo": [45, 6], "queue": false},
+    {"tick": 250, "do": "order", "units": [6, 3, 7, 5, 4, 1, 2], "stance": ["boost"], "off": false},
+    {"tick": 251, "do": "order", "units": [6, 3, 7, 5, 4, 1, 2], "moveTo": [24, 6], "queue": true}
+  ],
+  "ticks": 480,
+  "sample": 16,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "vela": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier", "elevation"],
+    "pulsar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier", "elevation"],
+    "nova": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier", "elevation"],
+    "quasar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier", "elevation"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier", "elevation"],
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier", "elevation"]
+  }
+}

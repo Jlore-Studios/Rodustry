@@ -8,6 +8,7 @@
 --   for _, change in files:changes() do ... end    what to keep since the last call: { name, bytes }, or no bytes for a
 --                                                  file that is gone. Those are first.
 --   files:count("schematics/")                     how many of the kept files are in a folder
+--   files:restore(name, bytes)                     a file is as whoever keeps it has it, which is no change to hand out
 --
 -- A name is a path in the game's data directory, "settings.bin" or "saves/1.msav".
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -162,6 +163,22 @@ function HostFiles.changes(self: HostFiles): { Change }
 		return a.name < b.name
 	end)
 	return out
+end
+
+-- Returns whether it is: one that has changed since the last changes() stays, for that is still on its way.
+function HostFiles.restore(self: HostFiles, name: string, bytes: buffer?): boolean
+	if self.touched[name] then
+		return false
+	end
+	local path = `{HostFiles.DIRECTORY}/{name}`
+	if bytes ~= nil then
+		mkdirs(self.system, path)
+		self.system.write(path, bytes)
+	elseif self.system.stat(path) ~= nil then
+		self.system.delete(path)
+	end
+	self.kept[name], self.touched[name] = bytes :: any, nil
+	return true
 end
 
 function HostFiles.count(self: HostFiles, folder: string): number

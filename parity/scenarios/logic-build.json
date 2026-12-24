@@ -1,0 +1,54 @@
+{
+  "about": "Processors let units build, take down, mine, carry and approach, with room to build everywhere.",
+  "seed": 84,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 43, "x2": 43, "y": 26, "y2": 34, "block": "stone-wall"},
+    {"x": 40, "x2": 41, "y": 8, "y2": 13, "block": "stone-wall"},
+    {"x": 31, "x2": 36, "y": 32, "y2": 32, "block": "stone-wall"},
+    {"x": 30, "x2": 33, "y": 20, "y2": 22, "overlay": "ore-copper"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "enemyCoreBuildRadius": 0},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "container", "x": 22, "y": 32, "rotation": 3, "items": {"copper": 60, "silicon": 30}},
+    {"block": "router", "x": 25, "y": 24, "rotation": 1},
+    {"block": "payload-conveyor", "x": 16, "y": 33, "rotation": 0},
+    {"block": "duo", "x": 42, "y": 5, "rotation": 1, "ammo": {"copper": 14}, "team": "crux"},
+    {"block": "copper-wall-large", "x": 34, "y": 34, "rotation": 2, "team": "crux"},
+    {"block": "micro-processor", "x": 2, "y": 3, "config": {"code": "ubind @poly\nucontrol within 36 28 5 res 0\nsensor sp @unit @speed\nucontrol pathfind 28 36 0 0 0\nucontrol mine 30 22 0 0 0\nucontrol autoPathfind 0 0 0 0 0\nulocate damaged turret false @copper lx ly fnd bd\nucontrol approach lx ly 4 0 0\nucontrol getBlock 7 22 ty bl fl\nucontrol itemTake bl @copper 10 0 0\nucontrol build 32 23 @copper-wall 0 0"}},
+    {"block": "micro-processor", "x": 4, "y": 3, "config": {"code": "ubind @mono\nwait 0.5\nucontrol payEnter 0 0 0 0 0\nucontrol payTake 1 0 0 0 0\nucontrol target 20 26 0 0 0\nucontrol move 17 7 0 0 0\nucontrol stop 0 0 0 0 0\nucontrol target 22 24 1 0 0"}},
+    {"block": "micro-processor", "x": 6, "y": 3, "config": {"code": "ubind @quad\nucontrol move 44 9 0 0 0\nucontrol payDrop 0 0 0 0 0\nucontrol idle 0 0 0 0 0\nucontrol flag 2 0 0 0 0\nucontrol payTake 0 0 0 0 0\nucontrol itemDrop @air 5 0 0 0\nucontrol flag 9 0 0 0 0"}},
+    {"block": "micro-processor", "x": 8, "y": 3, "config": {"code": "ubind @atrax\nucontrol payEnter 0 0 0 0 0\nsensor hp @unit @health\nsensor fl @unit @flag\njump 0 greaterThan hp 100000\nucontrol stop 0 0 0 0 0"}},
+    {"block": "micro-processor", "x": 10, "y": 3, "config": {"code": "ubind @nova\nucontrol approach 27 22 3 0 0\nuradar enemy any any distance 0 1 tg\nucontrol targetp tg 1 0 0 0"}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "poly", "x": 21, "y": 11},
+    {"type": "mono", "x": 15, "y": 10},
+    {"type": "mono", "x": 29, "y": 8},
+    {"type": "quad", "x": 29, "y": 5, "payload": [{"block": "router"}]},
+    {"type": "quad", "x": 12, "y": 12},
+    {"type": "atrax", "x": 17, "y": 20},
+    {"type": "nova", "x": 22, "y": 27},
+    {"type": "horizon", "x": 39, "y": 13, "team": "crux", "moveTo": [39, 15]},
+    {"type": "dagger", "x": 30, "y": 8, "team": "crux", "moveTo": [42, 18]},
+    {"type": "flare", "x": 38, "y": 9, "team": "crux", "moveTo": [39, 37]}
+  ],
+  "actions": [
+    {"tick": 660, "do": "kill", "x": 4, "y": 3}
+  ],
+  "ticks": 1000,
+  "sample": 25,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mono": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "quad": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "nova": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "horizon": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

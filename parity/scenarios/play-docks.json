@@ -1,0 +1,57 @@
+{
+  "about": "Erekir's core units dock: whoever leaves another unit gets theirs back where they are.",
+  "seed": 442,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "possessionAllowed": true},
+  "blocks": [
+    {"block": "core-acropolis", "x": 8, "y": 22},
+    {"block": "core-bastion", "x": 50, "y": 22, "team": "crux"},
+    {"block": "duo", "x": 19, "y": 14, "rotation": 3, "ammo": {"graphite": 9}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "flare", "x": 27, "y": 30},
+    {"type": "poly", "x": 26, "y": 13},
+    {"type": "dagger", "x": 21, "y": 24},
+    {"type": "avert", "x": 16, "y": 19},
+    {"type": "horizon", "x": 42, "y": 39, "team": "crux"},
+    {"type": "mace", "x": 42, "y": 29, "team": "crux", "moveTo": [16, 28]}
+  ],
+  "actions": [
+    {"tick": 1, "do": "player"},
+    {"tick": 2, "do": "player"},
+    {"tick": 60, "do": "player", "player": 0, "control": {"build": [8, 22]}},
+    {"tick": 60, "do": "player", "player": 1, "control": {"build": [19, 14]}},
+    {"tick": 62, "do": "player", "player": 1, "control": {"build": [8, 22]}},
+    {"tick": 112, "do": "player", "player": 0, "hold": {"to": [25.1, 38.9], "aim": [16.5, 9.0], "shoot": true, "build": false}},
+    {"tick": 125, "do": "player", "player": 1, "hold": {"to": [43.9, 14.7], "boost": true}},
+    {"tick": 139, "do": "player", "player": 0, "control": {"build": [19, 14]}},
+    {"tick": 162, "do": "player", "player": 1, "hold": {"to": [35.8, 39.9], "aim": [17.5, 24.1], "shoot": true}},
+    {"tick": 169, "do": "player", "player": 0, "hold": {"to": [45.9, 10.4], "aim": [51.0, 13.4], "shoot": false, "build": false}},
+    {"tick": 206, "do": "player", "player": 1, "hold": {"aim": [9.3, 4.4], "shoot": true, "boost": true}},
+    {"tick": 231, "do": "player", "player": 0, "hold": {}},
+    {"tick": 274, "do": "player", "player": 1, "hold": {"aim": [30.8, 12.8], "shoot": true}},
+    {"tick": 291, "do": "player", "player": 0, "hold": {"to": [40.8, 8.6], "aim": [55.8, 13.2], "shoot": true, "build": false}},
+    {"tick": 308, "do": "player", "player": 0, "control": {"build": [8, 22]}},
+    {"tick": 337, "do": "player", "player": 0, "hold": {"to": [12.4, 29.5], "aim": [35.8, 15.3], "shoot": true, "boost": true}},
+    {"tick": 338, "do": "player", "player": 1, "control": 1},
+    {"tick": 355, "do": "player", "player": 0, "hold": {"to": [14.6, 7.5], "boost": true}},
+    {"tick": 386, "do": "player", "player": 1, "control": {"build": [19, 14]}},
+    {"tick": 399, "do": "player", "player": 0, "control": 0, "hold": {"to": [30.1, 18.5], "boost": true}},
+    {"tick": 420, "do": "player", "player": 0, "respawn": true},
+    {"tick": 420, "do": "player", "player": 1, "control": 3, "hold": {"to": [35.3, 25.2]}},
+    {"tick": 443, "do": "player", "player": 0, "respawn": true},
+    {"tick": 454, "do": "player", "player": 0, "respawn": true}
+  ],
+  "ticks": 500,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave", "players"],
+  "probe": {
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "avert": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "horizon": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

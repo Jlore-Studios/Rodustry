@@ -212,6 +212,70 @@ local tests = {
 		end)
 	end,
 
+	["a finger that Roblox takes away without a word is let go of"] = function()
+		for _, taken in
+			{
+				-- A call, or another app in front.
+				function(player: Player)
+					player.uis.WindowFocusReleased:fire()
+					player.uis.WindowFocused:fire()
+				end,
+				function(player: Player)
+					player.world.services.GuiService.MenuOpened:fire()
+				end,
+			}
+		do
+			local player = setup()
+			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+			run(player, function(app, _, said)
+				local a, b, c = event("Touch", nil, 20, 30), event("Touch", nil, 40, 50), event("Touch", nil, 7, 8)
+				player.uis.InputBegan:fire(a, false)
+				player.uis.InputBegan:fire(b, false)
+				app:frame(1 / 60)
+				said({ "touchDown 20 60 0 mouseLeft", "touchDown 40 40 1 mouseLeft" })
+				taken(player)
+				app:frame(1 / 60)
+				said({ "touchUp 20 60 0 mouseLeft", "touchUp 40 40 1 mouseLeft" })
+				assert.equal(Core.input:isTouched(), false)
+				-- The next finger is the first again, and what Roblox still says of the others is about nothing.
+				player.uis.InputBegan:fire(c, false)
+				a.Position = roblox.Vector3.new(45, 48, 0)
+				player.uis.InputChanged:fire(a, false)
+				player.uis.InputEnded:fire(a, false)
+				app:frame(1 / 60)
+				said({ "touchDown 7 82 0 mouseLeft" })
+			end)
+		end
+	end,
+
+	["while a prompt asks for a text, a touch beside it isn't the game's"] = function()
+		local player = setup()
+		player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
+		run(player, function(app, _, said)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			local input = Input.TextInput.new()
+			input.accepted = function() end
+			Core.input:getTextInput(input)
+			local a, b = event("Touch", nil, 20, 30), event("Touch", nil, 40, 50)
+			player.uis.InputBegan:fire(a, false)
+			app:frame(1 / 60)
+			player.uis.InputChanged:fire(a, false)
+			player.uis.InputBegan:fire(event("MouseButton1"), false)
+			app:frame(1 / 60)
+			said({})
+			assert.equal(Core.input:isShowingTextInput(), true)
+			player.buttons[2].Activated:fire()
+			player.uis.InputEnded:fire(a, false)
+			player.uis.InputBegan:fire(b, false)
+			app:frame(1 / 60)
+			said({ "touchDown 40 40 0 mouseLeft" })
+		end)
+	end,
+
 	["a player with fingers is on a phone, whatever else their device says that it has"] = function()
 		local kinds = roblox.Enum.PreferredInput
 		-- What Roblox takes the player to use, and whether the device has a touch screen, a mouse and a keyboard.
@@ -461,9 +525,17 @@ local tests = {
 			box.FocusLost:fire(true)
 			app:frame(1 / 60)
 			assert.equal(got, "123")
-			-- Another question takes the place of one that wasn't answered.
+			-- Another question takes the place of one that wasn't answered, which hears that it won't be.
+			local canceled = 0
+			input.canceled = function()
+				canceled += 1
+			end
 			Core.input:getTextInput(input)
+			app:frame(1 / 60)
+			assert.equal(canceled, 0)
 			Core.input:getTextInput(input)
+			app:frame(1 / 60)
+			assert.equal(canceled, 1)
 			local guis = 0
 			for _, child in player.parent:GetChildren() do
 				guis += if child.Name == "RodustryPrompt" then 1 else 0

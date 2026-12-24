@@ -12,13 +12,14 @@
 -- minutes   of the game
 -- length    ticks in each update: 1 to 4, or 0 for updates that come late
 -- every     minutes from one comparison of the worlds to the next
--- round     minutes from one end of a round to the next, which the soak brings about; 0 for never. In a campaign its owner wins or
---           loses the sector then, and goes to another one
+-- round     minutes from one end of a round to the next, which the soak brings about; 0 for never: the players lose, or
+--           win if there is an enemy's core. In a campaign its owner goes to another sector then
 -- loss      of a hundred unreliable events, how many are lost
 -- delay     ticks that everything is on its way
 -- fill      what the cores are filled up to of each item, so that there is something to build with; 0 for nothing
 -- as        native, or server, as a Roblox server compiles the modules: they load faster and run slower (bench/loader.luau)
 -- sector    a campaign's, as serpulo-27 or a preset's name
+-- planets   a campaign's, with commas between them; serpulo if there are none
 --
 -- It prints a line for each comparison: the time that a tick takes the server and the clients, the memory once collected, the
 -- last entity's id, and how much there is in the world. In the end: what went wrong, and what was different.
@@ -38,6 +39,7 @@ local given: { [string]: string } = {
 	loss = "0",
 	delay = "0",
 	sector = "",
+	planets = "",
 	fill = "2000",
 	as = "native",
 }
@@ -68,6 +70,7 @@ local soak = Soak.new({
 		then { planet = planet, id = tonumber(id) }
 		elseif given.sector ~= "" then given.sector
 		else nil,
+	planets = if given.planets ~= "" then string.split(given.planets, ",") else nil,
 })
 print(`{math.round(os.clock() - began)} s to load`)
 
@@ -101,6 +104,8 @@ while soak.ticks < minutes * 3600 do
 		ended = soak.ticks // (round * 3600)
 		if given.mode == "campaign" then
 			soak:travel()
+		elseif ended % 2 == 0 and soak:enemy() ~= nil then
+			soak:lose(soak:enemy())
 		else
 			soak:lose()
 		end

@@ -533,6 +533,9 @@ local function listen(self: Campaign)
 	end)
 	Events.on(EventType.SectorInvasionEvent, function(e: any)
 		tell(self, "sectorInvaded", e.sector)
+		if self.news ~= nil then
+			self.news:invasion(e.sector)
+		end
 	end)
 	Events.on(EventType.SectorLaunchEvent, function()
 		self.launched = true
@@ -967,6 +970,20 @@ end
 
 --#endregion
 
+local SKIP = { type = true }
+
+-- Upstream's host has a button for this, which is there when HudFragment.canSkipWave says so.
+local function skipWave(_self: Campaign, intent: any)
+	Plain.table_("skipWave", intent, SKIP)
+	local state = Vars.state
+	if not (state.rules.waves and state.rules.waveSending) then
+		refuse("no waves can be called here")
+	elseif state.enemies ~= 0 or Vars.spawner:isSpawning() then
+		refuse("there are still enemies")
+	end
+	Vars.logic:skipWave()
+end
+
 local RESEARCH = { type = true, content = true }
 local PLAY = { type = true, sector = true, loadout = true, items = true }
 local PAD = { type = true, build = true, sector = true }
@@ -974,6 +991,7 @@ local LANDING = { type = true, build = true }
 local ABANDON = { type = true, sector = true }
 local RENAME = { type = true, sector = true, name = true }
 local ICON = { type = true, sector = true, icon = true }
+local LOOK = { type = true }
 
 local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
 	launchPadDestination = function(self: Campaign, intent: any, con: any)
@@ -998,6 +1016,13 @@ local INTENTS: { [string]: (self: Campaign, intent: any, con: any) -> () } = {
 		local fields = Plain.table_("sectorIcon", intent, ICON)
 		setIcon(self, sectorOf(self, fields.sector), fields.icon)
 	end,
+	lookAtMap = function(self: Campaign, intent: any, con: any)
+		Plain.table_("lookAtMap", intent, LOOK)
+		if self.news ~= nil then
+			self.news:look(con)
+		end
+	end,
+	skipWave = skipWave,
 	campaignRules = setCampaignRules,
 	research = function(self: Campaign, intent: any)
 		local name = Plain.text("content", Plain.table_("research", intent, RESEARCH).content)

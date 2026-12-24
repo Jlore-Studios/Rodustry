@@ -34,6 +34,7 @@
 local Bits = require("../arc/struct/Bits")
 local Color = require("../arc/graphics/Color")
 local ContentType = require("../ctype/ContentType")
+local DataType = require("./DataType")
 local DrawBlock = require("../world/draw/DrawBlock")
 local FloatingDecimal = require("../java/FloatingDecimal")
 local Interp: any = require("../arc/math/Interp")
@@ -50,7 +51,7 @@ local Vars = require("../Vars")
 local ContentData = {}
 
 type Entry = { [string]: any }
-type Data = { type: string, entries: { Entry } }
+type Data = DataType.DataType
 
 -- The data modules, required on first use: block's is 3 MB.
 local DATA: { [string]: () -> Data } = {
@@ -1210,12 +1211,17 @@ function ContentData.color(name: string): any
 	return assert(color, name)
 end
 
+-- The types whose entries were asked for since the last release.
+local asked: { [string]: Data } = {}
+
 local function dataOf(typeName: string): Data
 	local get = DATA[typeName]
 	if get == nil then
 		error(`ContentData: no data for type '{typeName}'`, 3)
 	end
-	return get()
+	local data = get()
+	asked[typeName] = data
+	return data
 end
 
 -- Stand-ins --------------------------------------------------------------------------------------------------------
@@ -1412,8 +1418,8 @@ local STACKS: { [string]: boolean } = {
 }
 
 -- What fill sets from one of the dump's tables, its markers ("$class") left out: the fields that hold plain values, and
--- by name, the dump's order, which "$same" paths count on, those that hold tables. The dump never changes, so each
--- table's are found once, for all the builds of a process.
+-- by name, the dump's order, which "$same" paths count on, those that hold tables. Found once in a build: many of the dump's
+-- tables are filled in more than once.
 type Fields = { plain: { string }, values: { any }, tables: { string } }
 local fieldsOf: { [any]: Fields } = {}
 local function fieldsIn(value: { [string]: any }): Fields
@@ -1793,12 +1799,38 @@ function ContentData.finish()
 			node:setupRequirements(node.requirements)
 		end
 	end
+	-- Upstream's presets have their planets' own sectors from their constructors on. The client reads its saves before the
+	-- content's init, and gives each sector its own by them.
+	local Planet, SectorPreset =
+		ContentData.module("mindustry.type.Planet"), ContentData.module("mindustry.type.SectorPreset")
+	for _, class in { Planet, SectorPreset } do
+		for _, built in done do
+			if isA(built.object, class) then
+				Threads.rest()
+				if class == Planet then
+					built.object:ensureSectors()
+				else
+					built.object:resolveSectors()
+				end
+			end
+		end
+	end
 	-- What this build's constructors made is in the dump, so each block has that one now. What an init or a pack makes
 	-- joins the list after the dump's, as in Java: the last build's go.
 	local effects = ContentData.effects()
 	for i = #effects, baseEffectCount + 1, -1 do
 		effects[i] = nil
 	end
+	ContentData.release()
+end
+
+-- Lets go of the dump's entries, and of what is known of them, some 25 MB. Who asks for one later has it made again.
+function ContentData.release()
+	for _, data in asked do
+		data.release()
+	end
+	table.clear(asked)
+	table.clear(fieldsOf)
 end
 
 -- The classes that make effects of their own, by the lambda that renders one, as the dump names it: the ones in

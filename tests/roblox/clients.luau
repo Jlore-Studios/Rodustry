@@ -126,8 +126,8 @@ export type Shown = {
 	player: players.Player,
 	hidden: { [string]: boolean },
 	logged: { string },
-	-- Runs frames. One that fails is an error, but where the test has set fails.
-	frame: (count: number) -> (),
+	-- Runs frames, a 60th of a second long if nothing is said. One that fails is an error, but where the test has set fails.
+	frame: (count: number, seconds: number?) -> (),
 	fails: boolean?,
 	-- Runs frames until the game is loaded.
 	load: () -> (),
@@ -172,10 +172,10 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		local ok, thrown = xpcall(function()
 			local rendered
 			rendered, shown.hidden = clients.entry(player)
-			function shown.frame(count: number)
+			function shown.frame(count: number, seconds: number?)
 				for _ = 1, count do
 					local warned = #player.world.warnings
-					rendered.fire(1 / 60)
+					rendered.fire(seconds or 1 / 60)
 					for i = warned + 1, #player.world.warnings do
 						local text = player.world.warnings[i]
 						if not shown.fails and string.find(text, "a frame failed", 1, true) ~= nil then
@@ -253,6 +253,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setBeside(nil)
 		BlockRenderer.joins = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
+		Logic.updateGraphs = nil
 		DrawList.sees, Schematics.room = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
