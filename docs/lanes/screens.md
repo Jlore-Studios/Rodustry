@@ -77,7 +77,14 @@ Every screen a player can reach, on a desktop and on a phone: does it open, fit,
 - "Edit In-Game" begins to the right of what the editor shows, on a phone often outside of the map, all black, and the
   player flies back in. As upstream: it asks `MapView.project` for the middle of the window, which takes places in the
   view, and the view begins right of the tools.
+- The console, which a setting gives, in the menu and in a game, on all sizes; at a computer its line lies over what is at
+  the bottom, as upstream's does. The buttons of the screen work while it is open.
+- Each button of the screens of a game, of the editor and of the dialogs with a list filled (schematics, saves, rules,
+  loadouts, icons), pressed on the 852x393 phone, those of a game also on 720x360 and 1280x720. Of lists with more than a
+  dozen buttons, the first twelve and then every few. No errors, and none that does nothing, but what is chosen already.
 
 ## Next
 
-- Each button pressed of the screens of a game, of the editor and of the rules (the main menu's were).
+- A server's own menus and dialogs with texts as long as a server likes to write.
+- The campaign's screens in depth: a sector's information, launching, what one sector sends another.
+- A tablet with a keyboard: touch and keys at once.
