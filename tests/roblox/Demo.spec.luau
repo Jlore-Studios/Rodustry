@@ -278,7 +278,7 @@ local tests = {
 		})
 		-- There is no way to Discord.
 		local banners = 0
-		for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
+		for _, object in clients.interface(shown.player) do
 			if object.Visible and object.ClassName == "ImageLabel" then
 				-- Lune has no value for an image that wasn't set.
 				local ok, image = pcall(function()

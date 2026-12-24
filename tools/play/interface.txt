@@ -1,0 +1,116 @@
+-- For tools/play: what each fragment and dialog of the interface costs by itself, to act, to draw and to show, with nothing kept.
+-- `FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/interface.txt` prints it in ms for one time each, the
+-- middle one of 40 (docs/lanes/hud.md). The world is a small one, so the minimap has few units.
+local DrawList = load("src/view/DrawList")
+local Draw, Time = module("arc/graphics/g2d/Draw"), module("arc/util/Time")
+local SpriteFrame, ScreenBackend =
+	load("roblox/client/render/SpriteFrame"), load("roblox/client/render/ScreenBackend")
+local find = load("src/view/HostFonts").find
+local scene = Core.scene
+local TIMES = 40
+
+local function count(element)
+	local n = 1
+	if element.children ~= nil then
+		for _, child in element.children do
+			if child.visibleField then
+				n += count(child)
+			end
+		end
+	end
+	return n
+end
+
+local function middle(times)
+	table.sort(times)
+	return times[#times // 2 + 1] * 1000
+end
+
+local function one(name, element)
+	local list = DrawList.new()
+	local sprites = SpriteFrame.new(ScreenBackend.new(player.assets, player.parent), { find = find, cell = 32 })
+	local acts, draws, shows = {}, {}, {}
+	local commands = 0
+	list:begin()
+	for i = 1, TIMES do
+		-- Between them the game goes on.
+		if i % 8 == 0 then
+			play(1)
+		end
+		local batch = Core.batch
+		Core.batch = list
+		local a = os.clock()
+		element:act(1 / 60)
+		local b = os.clock()
+		Draw.reset()
+		Draw.proj(scene.viewport:getCamera())
+		element.parentAlpha = 1
+		element:draw()
+		list:finish()
+		local c = os.clock()
+		sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+		local d = os.clock()
+		commands = list.count
+		list:begin()
+		Core.batch = batch
+		acts[i], draws[i], shows[i] = b - a, c - b, d - c
+	end
+	sprites:destroy()
+	local act, draw, show = middle(acts), middle(draws), middle(shows)
+	if act + draw + show > 0.02 then
+		print(string.format("  %-22s %4d elements %4d commands   act %5.2f  draw %5.2f  show %5.2f",
+			name, count(element), commands, act, draw, show))
+	end
+	return act, draw, show
+end
+
+local function all(heading)
+	play(20)
+	print(heading)
+	local act, draw, show = 0, 0, 0
+	local function each(group)
+		for i, element in table.clone(group.children.items) do
+			if element.visibleField and element ~= Vars.ui.hudGroup then
+				local a, b, c = one(tostring(element.name or element:toString()):sub(1, 22), element)
+				act, draw, show = act + a, draw + b, show + c
+			end
+		end
+	end
+	if Vars.ui.hudGroup.visibleField then
+		each(Vars.ui.hudGroup)
+	end
+	each(scene.root)
+	print(string.format("  %-52s act %5.2f  draw %5.2f  show %5.2f", "together", act, draw, show))
+end
+
+look(48, 43)
+play(60)
+move(400, 200)
+all("the pointer over the ground")
+server([[
+	Vars.world:tile(48, 41):setNet(Vars.content:block("cyclone"), Team.sharded, 0)
+]])
+play(30)
+move(at(48, 41))
+all("the pointer on a turret")
+move(400, 20)
+pick("ripple")
+all("a block to build")
+pick(nil)
+keyDown("Tab")
+all("the list of players")
+keyUp("Tab")
+key("Return")
+all("chat")
+key("Escape")
+for _, name in { "research", "planet", "database", "settings", "schematics" } do
+	local dialog = Vars.ui[name]
+	local ok, fault = pcall(dialog.show, dialog)
+	if not ok then
+		print(name, fault)
+	end
+	play(60)
+	all(`the dialog {name}`)
+	dialog:hide()
+	play(60)
+end

@@ -2,6 +2,10 @@
 -- Rodustry: original file (GPL-3.0).
 -- The interface: what the game's scene draws, each frame, in a draw list of its own, and the sprites on the screen that
 -- show it. Upstream draws both the world and the interface into one batch. Here the world's list is Stage's.
+--
+-- Once the game is loaded, each fragment and each dialog is a pane (src/view/Panes): a list of its own, with sprites of its own in
+-- a layer of the backend's. One that shows what it did costs nothing here. What draws beside the scene is in the list that is the
+-- whole interface's before.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
@@ -24,6 +28,7 @@ local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local HostFonts = require(rodustry:WaitForChild("view"):WaitForChild("HostFonts")) :: any
+local Panes = require(rodustry:WaitForChild("view"):WaitForChild("Panes")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
@@ -38,11 +43,28 @@ local CELL = 32
 local STANDS = 1 / 30
 -- How long after it was held or scrolled a list may still slide.
 local SETTLES = 1
+-- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
+local SPARES = 4
+
+-- What a pane is shown with.
+type Layer = { backend: ScreenBackend.ScreenBackend, sprites: SpriteFrame.SpriteFrame }
 
 export type Screen = typeof(setmetatable(
 	{} :: {
 		list: any,
 		sprites: SpriteFrame.SpriteFrame,
+		options: SpriteFrame.Options,
+		-- Whether the list had anything in the last frame.
+		filled: boolean,
+		panes: any,
+		-- Those that no pane has, the one that was left last at the end.
+		spares: { Layer },
+		-- The screen's size in the last frame, in pixels.
+		width: number,
+		height: number,
+		-- Where the camera was.
+		cameraX: number,
+		cameraY: number,
 		scenes: Scene.Scene,
 		backend: ScreenBackend.ScreenBackend,
 		charts: Charts.Charts?,
@@ -80,18 +102,27 @@ function Screen.new(assets: Assets.Assets, parent: Instance, images: Images.Imag
 		else nil
 	local sheets = if sources ~= nil then Sheets.new(assets, sources, task.wait :: any, room) else nil
 	local scenes = Scene.new(assets, task.wait :: any)
+	local options: SpriteFrame.Options = {
+		find = HostFonts.find,
+		cell = CELL,
+		images = images :: any,
+		charts = charts :: any,
+		sheets = sheets :: any,
+		rest = Breaks.rest,
+		scenes = scenes :: any,
+	}
 	return setmetatable({
 		list = list,
 		scenes = scenes,
-		sprites = SpriteFrame.new(backend :: any, {
-			find = HostFonts.find,
-			cell = CELL,
-			images = images :: any,
-			charts = charts :: any,
-			sheets = sheets :: any,
-			rest = Breaks.rest,
-			scenes = scenes :: any,
-		}),
+		sprites = SpriteFrame.new(backend :: any, options),
+		options = options,
+		filled = false,
+		panes = Panes.new(),
+		spares = {},
+		width = 0,
+		height = 0,
+		cameraX = 0,
+		cameraY = 0,
 		backend = backend,
 		charts = charts,
 		sheets = sheets,
@@ -127,27 +158,8 @@ local function touched(): boolean
 		or scene:getDialog() ~= nil
 end
 
--- Whether an element or one in it has an action: it fades, slides or waits to.
-local function acting(element: any): boolean
-	if not element.visibleField then
-		return false
-	elseif element.actionsField.size > 0 then
-		return true
-	end
-	local children = element.children
-	if children ~= nil then
-		local items = children.items
-		for i = 1, children.size do
-			if acting(items[i]) then
-				return true
-			end
-		end
-	end
-	return false
-end
-
--- Whether something in the interface moves: the mouse over it, what was held or scrolled a moment ago, or an action.
-local function moving(self: any, seconds: number): boolean
+-- Whether something in the interface moves under the pointer: the mouse over it, or what was held or scrolled a moment ago.
+local function lively(self: any, seconds: number): boolean
 	local input, scene = Core.input, Core.scene
 	local x, y = input:mouseX(), input:mouseY()
 	local over = scene:hasMouse()
@@ -158,7 +170,24 @@ local function moving(self: any, seconds: number): boolean
 	end
 	local moved = x ~= self.mouseX or y ~= self.mouseY
 	self.mouseX, self.mouseY = x, y
-	return (moved and over) or self.settles > 0 or acting(scene.root)
+	return (moved and over) or self.settles > 0
+end
+
+-- What stands at a place in the world, as a building's options, moves on the screen with the camera.
+local function follow(self: any)
+	local at, input = Core.camera.position, Vars.control.input
+	if at.x == self.cameraX and at.y == self.cameraY then
+		return
+	end
+	self.cameraX, self.cameraY = at.x, at.y
+	for _, group in { input.uiGroup or false, input.group or false } :: { any } do
+		if group then
+			local children = group.children
+			for i = 1, children.size do
+				self.panes:hurry(children.items[i], STANDS)
+			end
+		end
+	end
 end
 
 -- frame, of the game's interface: not in every one of the game's frames. While it stands, what it last drew stays on the
@@ -172,27 +201,86 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	local turns = self.rested and not rests
 	self.rested = rests == true
 	local due = self.seconds + seconds / 2 >= STANDS and self.stood and not turns
-	local lively = Core.scene == nil or moving(self, seconds)
-	if not due and not lively and not Vars.state:isMenu() and not touched() then
+	local scene, panes = Core.scene, self.panes
+	local moved = scene ~= nil and lively(self, seconds)
+	if not due and scene ~= nil and not moved and not panes:moves() and not Vars.state:isMenu() and not touched() then
 		self.stood = true
 		return
 	end
 	self.stood = false
 	graphics.deltaTime, Time.delta = self.seconds, self.ticks
 	self.seconds, self.ticks = 0, 0
+	if scene ~= nil then
+		scene.panes = panes
+		panes.pressed, panes.lively = Turns.pressed(), moved
+		panes:next(graphics.deltaTime, Time.delta)
+		follow(self)
+	end
 	self:frame(draw)
 	graphics.deltaTime, Time.delta = seconds, ticks
+end
+
+-- Shows those panes that changed, and takes those that are gone off the screen.
+local function stack(self: any)
+	local panes, spares = self.panes, self.spares
+	for _, pane in panes.gone do
+		if pane.view ~= nil then
+			pane.view.backend:stack(false, 0)
+			table.insert(spares, pane.view)
+			pane.view = nil
+		end
+	end
+	while #spares > SPARES do
+		local layer = table.remove(spares, 1) :: Layer
+		layer.sprites:destroy()
+		layer.backend:destroyLayer()
+	end
+	for _, pane in panes.changed do
+		local list, layer = pane.list, pane.view
+		if layer == nil then
+			if list.count == 0 then
+				continue
+			end
+			layer = table.remove(spares)
+			if layer == nil then
+				local backend = self.backend:layer()
+				layer = { backend = backend, sprites = SpriteFrame.new(backend :: any, self.options) }
+			end
+			pane.view = layer
+		end
+		-- What is hidden keeps its sprites.
+		if pane.seen then
+			layer.sprites:show(list, 0, 0, self.width, self.height)
+		end
+		layer.backend:stack(pane.seen, pane.order)
+		pane.stacked = pane.order
+	end
+	for _, pane in panes.panes do
+		if pane.view ~= nil and pane.stacked ~= pane.order then
+			pane.stacked = pane.order
+			pane.view.backend:stack(pane.seen, pane.order)
+		end
+	end
 end
 
 -- Shows a frame of what draw draws, in pixels from the bottom left of the screen.
 function Screen.frame(self: Screen, draw: () -> ())
 	local list = self.list
+	local width, height = Core.graphics:getWidth(), Core.graphics:getHeight()
+	if width ~= self.width or height ~= self.height then
+		self.width, self.height = width, height
+		self.panes:forget()
+	end
 	self:into(function()
 		Draw.reset()
 		draw()
 		list:finish()
 	end)
-	self.sprites:show(list, 0, 0, Core.graphics:getWidth(), Core.graphics:getHeight())
+	if list.count > 0 or self.filled then
+		self.filled = list.count > 0
+		self.sprites:show(list, 0, 0, width, height)
+	end
+	stack(self)
 	if self.charts ~= nil then
 		self.charts:finish()
 	end
@@ -206,6 +294,11 @@ end
 -- After a frame that failed.
 function Screen.recover(self: Screen)
 	clean(self.list)
+	for _, pane in self.panes.panes do
+		clean(pane.list)
+		clean(pane.spare)
+	end
+	self.panes:forget()
 end
 
 return Screen
