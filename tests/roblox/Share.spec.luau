@@ -204,6 +204,15 @@ return {
 		assert.truthy(it.games / span > 28, tostring(it.games / span))
 	end,
 
+	["the game goes on when its budget becomes less than what is given back"] = function()
+		local it = played(0.007, 0.0126)
+		it.run(1200)
+		assert.truthy(it.pace.share.spared > 0.001)
+		it.Pace.BUDGET = 0.001
+		it.run(3)
+		assert.truthy(math.min(table.unpack(it.scripts)) > 0, "it stands")
+	end,
+
 	["a long halt says nothing, and another world begins anew"] = function()
 		local it = played(0.007, 0.009)
 		it.run(30)

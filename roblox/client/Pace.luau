@@ -130,9 +130,9 @@ function Pace.hurry(self: Pace)
 	self.hurries = "asked"
 end
 
--- What the game has of this one of Roblox's frames, if it is to end in time.
+-- What the game has of this one of Roblox's frames, if it is to end in time. BUDGET may have become less than what is given back of it.
 local function has(self: Pace): number
-	return if self.full then Pace.BUDGET else Pace.BUDGET - self.share.spared
+	return if self.full then Pace.BUDGET else math.max(Pace.BUDGET - self.share.spared, Pace.BUDGET / 8)
 end
 
 -- How many seconds the game's frame has in this one of Roblox's.
