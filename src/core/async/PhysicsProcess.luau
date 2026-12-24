@@ -12,6 +12,7 @@
 --     itself (CLAUDE.md, rule 2) needs one, so each layer's is its number, set when the world loads.
 --   - PerfCounter.nanos is the clock that times the bodies' update, as it is PerfCounter's.
 --   - PhysicsBody's `local`, a Luau keyword, is local_.
+--   - On a client begin() does nothing while no unit is near enough to its own to push it, which is nearly always (untouched).
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
 local AsyncProcess = require("./AsyncProcess")
 local HitboxComp = require("../entities/comp/HitboxComp")
@@ -240,6 +241,9 @@ type Fields = {
 	physics: { PhysicsWorld }?,
 	refs: Seq.Seq,
 	pendingAdds: Seq.Seq,
+	-- On a client: the largest radius of a body, and how often begin() did nothing since it last did something.
+	largest: number,
+	idled: number,
 }
 
 export type PhysicsProcess = typeof(setmetatable({} :: Fields, PhysicsProcess))
@@ -249,7 +253,7 @@ PhysicsProcess.end_ = AsyncProcess.end_
 
 function PhysicsProcess.new(): PhysicsProcess
 	return setmetatable(
-		{ physics = nil, refs = Seq.new(false, 20), pendingAdds = Seq.new(false, 20) } :: Fields,
+		{ physics = nil, refs = Seq.new(false, 20), pendingAdds = Seq.new(false, 20), largest = 0, idled = 0 } :: Fields,
 		PhysicsProcess
 	)
 end
@@ -271,11 +275,49 @@ function PhysicsProcess.add(self: PhysicsProcess, unit: any)
 	body.mass = unit:mass()
 	body:setRadius(f32(unit.hitSize * vars().unitCollisionRadiusScale))
 
+	self.largest = math.max(self.largest, body.radius)
+
 	local ref = PhysicRef.new(unit, body)
 	self.refs:add(ref)
 
 	-- defer adds until physics update is done
 	self.pendingAdds:add(ref)
+end
+
+-- How many times a client's begin() may do nothing in a row: then it lets go of the units that are gone.
+local IDLE = 60
+
+-- Whether begin() would change nothing on a client: only a body of its own moves there, and only if another one of its layer overlaps it.
+local function untouched(self: PhysicsProcess): boolean
+	local refs = self.refs
+	if self.idled >= IDLE then
+		return false
+	end
+	for i = 1, refs.size do
+		local ref = refs.items[i]
+		local own = ref.entity
+		if own:isLocal() then
+			local body, layer = ref.body, own:collisionLayer()
+			-- pushed in the last step, which moves it in this one
+			if body.x ~= ref.startX or body.y ~= ref.startY then
+				return false
+			end
+			-- a little more than two bodies that touch are apart
+			local x, y, reach = own.x, own.y, body.radius + self.largest + 1
+			for k = 1, refs.size do
+				local other = refs.items[k].entity
+				if
+					math.abs(other.x - x) < reach
+					and math.abs(other.y - y) < reach
+					and k ~= i
+					and other:collisionLayer() == layer
+				then
+					return false
+				end
+			end
+		end
+	end
+	return true
 end
 
 function PhysicsProcess.begin(self: PhysicsProcess)
@@ -284,6 +326,11 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 		return
 	end
 	local isLocal = not vars().net:client()
+	if not isLocal and untouched(self) then
+		self.idled += 1
+		return
+	end
+	self.idled = 0
 	local refs, pendingAdds = self.refs, self.pendingAdds
 
 	-- Java waits here for its threads.

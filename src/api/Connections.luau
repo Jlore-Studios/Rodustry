@@ -17,6 +17,7 @@ local NetworkIO = require("../core/net/NetworkIO") :: any
 local PacketCodec = require("../net/PacketCodec")
 local Packets = require("../core/net/Packets")
 local Point2 = require("../core/arc/math/geom/Point2") :: any
+local Seq = require("../core/arc/struct/Seq")
 local Time = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
 local WorldPack = require("../net/WorldPack")
@@ -64,6 +65,9 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	end
 	if self.sent == nil then
 		return
+	elseif packet.call == "pingLocation" and self.watching ~= nil and packet.player.team ~= self.player.team then
+		-- It goes to everyone, and a client shows its own team's.
+		return
 	elseif self.deltas ~= nil and packet.call == "entitySnapshot" then
 		self.provider:entities(self, packet)
 	elseif self.deltas ~= nil and packet.call == "stateSnapshot" then
@@ -71,6 +75,10 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	elseif self.deltas ~= nil and self.provider.whole then
 		-- All of the blocks at once: theirs come bit by bit (writeBlocks).
 		return
+	elseif packet.call == "setRules" and self.watching ~= nil and self.watching.open then
+		self.provider:unveiled(function()
+			table.insert(self.sent, table.freeze({ data = PacketCodec.write(packet, true), reliable = true }))
+		end)
 	elseif packet.call == "clientPlanSnapshotReceived" then
 		if newPlans(self, packet) then
 			table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = true }))
@@ -107,7 +115,7 @@ function Connection.sendWorld(self: Connection)
 	local raw = out:toByteArray()
 	local packed = WorldPack.pack(raw, marks, function(id: number): number
 		return Vars.content:block(id).size
-	end, self.names)
+	end, self.names, self.provider.grids)
 	if packed == nil then
 		self:sendStream(Packets.WorldStream, Zlib.deflate(raw))
 	elseif self.sent ~= nil then
@@ -137,6 +145,13 @@ function Connection.disconnect(self: Connection, reason: string)
 		return
 	end
 	self.refusal = self.refusal or reason
+	if self.watching ~= nil then
+		-- The server never had them.
+		self.hasDisconnected = true
+		self.provider:remove(self)
+		self.watching.left()
+		return
+	end
 	local packet = Packets.Disconnect.new()
 	packet.reason = reason
 	Vars.net:handleServerReceived(self, packet)
@@ -155,10 +170,17 @@ export type Provider = any
 
 local Connections = {}
 
+-- Whether whoever this is has loaded the world they are in now: a player, or one who watches.
+function Connections.isIn(con: Connection): boolean
+	return con.player ~= nil and (con.player:isAdded() or (con.watching ~= nil and con.watching.loaded))
+end
+
 function Connections.provider(): Provider
 	return setmetatable({
 		-- in the order they came; a new table whenever one goes, so that a loop over the old one is safe, as in Java
 		connections = {} :: { Connection },
+		-- how many there have been
+		came = 0,
 		-- how many packets were sent to all
 		sent = 0,
 		-- what waits for each player with a client, by their id, also once they are out
@@ -184,16 +206,33 @@ function Connections.provider(): Provider
 		roundEnds = 0,
 		-- while the server writes all of its buildings at once, for those without deltas
 		whole = false,
+		-- the grids of the world that was sent last (WorldPack.pack)
+		grids = {} :: WorldPack.Kept,
+		-- the connections of those who watch and have loaded their world (Watchers)
+		watchers = {} :: { Connection },
 	}, Provider)
 end
 
 -- Listens to this server as it writes, which is the one time that anyone can tell where an entity's bytes end.
 function Provider.watch(self: Provider, server: any)
 	local writeState, writeEntity, writeAll = server.writeStateSnapshot, server.writeEntity, server.writeBlockSnapshots
+	-- Where there is fog, those who watch get the entities that the team they watch does.
+	local writeTeam = server.writeEntitySnapshotsTeam
+	server.writeEntitySnapshotsTeam = function(other: any, team: any, players: any)
+		for _, con in self.watchers do
+			if not con.watching.open and con.player.team == team then
+				players:add(con.player)
+			end
+		end
+		writeTeam(other, team, players)
+	end
 	server.writeStateSnapshot = function(other: any)
 		self.syncs += 1
 		writeState(other)
 		self:writeBlocks(other)
+		if #self.watchers > 0 and Vars.state.rules.fog then
+			self:writeWatched(other)
+		end
 	end
 	server.writeBlockSnapshots = function(other: any)
 		self:beginBlocks()
@@ -281,6 +320,45 @@ function Provider.writeBlocks(self: Provider, server: any)
 		end
 	end
 	stream:reset()
+end
+
+local function isIn(player: any): boolean
+	return player.con ~= nil and player.con.hasConnected
+end
+
+-- Writes the entities for those who watch a team that upstream's server writes none for, since nobody plays in it, and for those who
+-- see everything.
+function Provider.writeWatched(self: Provider, server: any)
+	local all, teams = Seq.new(), {}
+	for _, con in self.watchers do
+		local team = con.player.team
+		if con.watching.open then
+			all:add(con.player)
+		elseif table.find(teams, team) == nil and not team:data().players:containsBoolf(isIn) then
+			table.insert(teams, team)
+		end
+	end
+	for _, team in teams do
+		server:writeEntitySnapshotsTeam(team, Seq.new())
+	end
+	if not all:isEmpty() then
+		self:unveiled(function()
+			-- To no team is anything hidden now, and this one has no watcher who would be added.
+			server:writeEntitySnapshotsTeam(nil, all)
+		end)
+	end
+end
+
+-- Runs what writes for somebody who sees everything: as if the game had no fog.
+function Provider.unveiled(_self: Provider, write: () -> ())
+	local rules = Vars.state.rules
+	local fog = rules.fog
+	rules.fog = false
+	local ok, err = (pcall :: any)(write)
+	rules.fog = fog
+	if not ok then
+		error(err, 0)
+	end
 end
 
 function Provider.state(self: Provider, packet: any): EntityDeltas.Source
@@ -373,6 +451,8 @@ end
 function Provider.connect(self: Provider, address: string): Connection
 	local con = setmetatable({ provider = self }, Connection)
 	NetConnection.construct(con, address)
+	self.came += 1
+	con.number = self.came
 	table.insert(self.connections, con)
 	return con
 end
@@ -430,6 +510,7 @@ end
 
 function Provider.closeServer(self: Provider)
 	self.connections = {}
+	self.watchers = {}
 	self.waiting = {}
 	self.last, self.lastBytes = nil, nil
 	self.blocks = {}

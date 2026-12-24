@@ -359,21 +359,24 @@ end
 
 --region io
 
--- The five bytes that writeBase writes at once.
-local headBytes = buffer.create(5)
+-- What writeBase writes at once: its first nine bytes, and its last two.
+local headBytes, lastBytes = buffer.create(9), buffer.create(2)
 
 function BuildingComp.writeBase(entity: any, write: any)
 	local writeVisibility = rules().fog and (entity.visibleFlagsHi ~= 0 or entity.visibleFlagsLo ~= 0)
 
-	write:f(entity.health)
-	local head = headBytes
-	buffer.writeu8(head, 0, Integer.bor(entity.rotation, 0x80))
-	buffer.writeu8(head, 1, entity.team.id)
-	buffer.writeu8(head, 2, if writeVisibility then 4 else 3) -- version
-	buffer.writeu8(head, 3, if entity.enabled then 1 else 0)
+	local head, health = headBytes, entity.health
+	-- as writeFloat, which has one NaN
+	buffer.writef32(head, 0, health)
+	local bits = if health == health then buffer.readu32(head, 0) else 0x7fc00000
+	buffer.writeu32(head, 0, bit32.byteswap(bits))
+	buffer.writeu8(head, 4, Integer.bor(entity.rotation, 0x80))
+	buffer.writeu8(head, 5, entity.team.id)
+	buffer.writeu8(head, 6, if writeVisibility then 4 else 3) -- version
+	buffer.writeu8(head, 7, if entity.enabled then 1 else 0)
 	-- write presence of items/power/liquids/cons, so removing/adding them does not corrupt future saves.
-	buffer.writeu8(head, 4, entity:moduleBitmask())
-	write:b(head, 0, 5)
+	buffer.writeu8(head, 8, entity:moduleBitmask())
+	write:b(head, 0, 9)
 	if entity.items ~= nil then
 		entity.items:write(write)
 	end
@@ -395,8 +398,10 @@ function BuildingComp.writeBase(entity: any, write: any)
 	end
 
 	-- efficiency is written as two bytes to save space
-	write:b(Num.toInt(f32(Mathf.clamp(entity.efficiency) * 255)))
-	write:b(Num.toInt(f32(Mathf.clamp(entity.optionalEfficiency) * 255)))
+	local last = lastBytes
+	buffer.writeu8(last, 0, Num.toInt(f32(Mathf.clamp(entity.efficiency) * 255)))
+	buffer.writeu8(last, 1, Num.toInt(f32(Mathf.clamp(entity.optionalEfficiency) * 255)))
+	write:b(last, 0, 2)
 
 	-- only write visibility when necessary, saving 8 bytes - implies new version
 	if writeVisibility then

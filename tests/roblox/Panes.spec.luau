@@ -141,6 +141,13 @@ return keep({ Core, FileSystem, Panes, Time, UI, Vars }, {
 				compare(shown, `key {i}`)
 			end
 			point(shown, width / 2, height / 2)
+			compare(shown, "the block menu")
+			-- As when something was unlocked: it is made anew, and the scene acted before the next frame. Nothing is left of the old one.
+			local menu = picture(shown.player)
+			Vars.ui.hudfrag.blockfrag:rebuild()
+			Core.scene:act()
+			shown.frame(30)
+			assert.equal(differs(picture(shown.player), menu), {}, "a menu made anew")
 			Vars.control.input.block = Vars.content:block("conveyor")
 			compare(shown, "a block to build")
 			Vars.control.input.block = nil

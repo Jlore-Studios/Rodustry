@@ -11,7 +11,10 @@
 --   PHONE=tablet       1180 by 820, an iPad Air's
 --   PHONE=640x360      any other
 --
+-- STRAIGHT=1 has the client go into the world by itself, as Server.start's `straight`: the script begins as its game has
+-- loaded, before the server has heard of it.
 -- WINDOW=1280x720 is a computer's window of that size, 960 by 600 without it.
+-- LOCALE=es-es is the language of the player's Roblox, English without it.
 --
 -- With "-" for the script, it runs one after another, each named by a line of its input, until that has an empty one. To
 -- look around, `node tools/play/picture.js draw <folder>` draws what they took with photo meanwhile.
@@ -221,6 +224,11 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	end
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
+-- Roblox lets this player invite others.
+player.invites = true
+if process.env.LOCALE ~= nil then
+	player.world.services.LocalizationService.RobloxLocaleId = process.env.LOCALE
+end
 -- DATE=<seconds> has chance fall the same way in another run too: the game seeds it by the time.
 player.world.date = (tonumber(process.env.DATE) or os.time()) * 1000
 if phone then
@@ -230,12 +238,23 @@ end
 -- The widths of the letters that picture.js draws with, for the picture's sake.
 if out ~= nil then
 	local widths = json.decode(fs.readFile(if lead then `{out}/widths.json` else `{out}/../widths.json`))
-	world.services.TextService.GetTextSize = function(_self: any, text: string, size: number): any
-		local width = 0
-		for _, code in utf8.codes(text) do
-			width += widths[tostring(code)] or 60
+	world.services.TextService.GetTextSize = function(
+		_self: any,
+		text: string,
+		size: number,
+		_font: any,
+		frame: any?
+	): any
+		local most = if frame ~= nil and frame.X > 0 then frame.X else math.huge
+		local widest, lines = 0, 0
+		for _, line in string.split(text, "\n") do
+			local width = 0
+			for _, code in utf8.codes(line) do
+				width += (widths[tostring(code)] or 60) * size / 100
+			end
+			widest, lines = math.max(widest, math.min(width, most)), lines + math.max(1, math.ceil(width / most))
 		end
-		return roblox.Vector2.new(width * size / 100, size)
+		return roblox.Vector2.new(widest, lines * size)
 	end
 end
 
@@ -406,6 +425,9 @@ function Breaks.rest()
 	since, came = os.clock(), place
 end
 
+-- As Server.start's `straight`: the client goes into the world by itself.
+local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
+player.said = { straight = straight, leaves = false }
 local rendered = clients.entry(player)
 local bytes, ticks = 0, 0
 local outgoing: { buffer } = {}
@@ -1120,8 +1142,9 @@ function capture(name: string)
 	shown.window = { WIDTH, HEIGHT }
 	local prompt = player.parent:FindFirstChild("RodustryPrompt")
 	if prompt ~= nil then
-		-- In what nothing covers, and with a keyboard below it.
+		-- In what nothing covers, and with a keyboard below it while its field has the focus.
 		shown.prompt = screen(prompt)
+		shown.keyboard = player.boxes[#player.boxes].focused
 		shown.free = { EDGES[1], EDGES[2] + BAR, WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4] - BAR }
 	end
 	if phone then
@@ -1351,11 +1374,11 @@ local function run(path: string): (boolean, any)
 end
 
 ask("/ready", "")
-if lead then
+if lead and not straight then
 	-- Before anything else is over the world: what the menu loads takes some frames.
 	play(30)
 end
-if process.env.MENU == nil then
+if process.env.MENU == nil and not straight then
 	join()
 end
 

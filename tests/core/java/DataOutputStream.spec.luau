@@ -59,6 +59,43 @@ return {
 		assert.equal(s:size(), 1 + 1 + 2 + 2 + 4 + 8 + 4 + 8 + 2 + 4 + 3 + 1 + 3 + 2)
 	end,
 
+	-- Numbers go straight into a ByteArrayOutputStream's buffer. They come to the bytes that any other stream is given.
+	["a stream of bytes that has to grow holds what another is given"] = function()
+		local values = { 0, -0.0, 1, -1, 255, 256, -32768, 65535, 2147483647, -2147483648, 1.5, 1e300, 0 / 0, -(0 / 0) }
+		local function writeAll(s: any)
+			for _, v in values do
+				local whole = if v ~= v or math.abs(v) > 1e10 then 7 else math.floor(v)
+				s:writeByte(whole)
+				s:writeShort(whole)
+				s:writeChar(whole)
+				s:writeInt(whole)
+				s:writeLong(4294967295, bit32.band(whole))
+				s:writeFloat(v)
+				s:writeDouble(v)
+				s:writeUTF("ab")
+			end
+		end
+		local got = {}
+		local other = setmetatable({}, OutputStream)
+		function other.write(_: any, b: any, off: number?, len: number?)
+			table.insert(
+				got,
+				if type(b) == "number"
+					then string.char(b % 256)
+					else buffer.readstring(b, off or 0, len or buffer.len(b))
+			)
+		end
+		writeAll(DataOutputStream.new(other))
+		local want = table.concat(got)
+		for size = 1, 9 do
+			local bytes = ByteArrayOutputStream.new(size)
+			local s = DataOutputStream.new(bytes)
+			writeAll(s)
+			assert.equal(hex(bytes:toByteArray()), hex(buffer.fromstring(want)), `begun with {size}`)
+			assert.equal({ s:size(), bytes:size() }, { #want, #want })
+		end
+	end,
+
 	["write(int) gets the int Java's passes: writeByte's as given, writeBytes' each char as a signed byte"] = function()
 		local got = {}
 		local flushed, closed = 0, 0

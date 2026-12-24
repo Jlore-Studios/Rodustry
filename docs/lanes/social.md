@@ -1,0 +1,68 @@
+# The social lane
+
+What a player meets of Roblox around the game, and of others in it: how they come in, invites, the list of players, their
+stats, and what of Roblox's own features the client uses or gets in the way of.
+
+## Working here
+
+- Branches `lane/social-NN-name`, a pull request each, from `main`. What is new is an option of the server's or of the
+  messages (`docs/API.md`), off unless a place asks for it, or something that any place wants.
+- `src/core` stays upstream's. New code goes into `roblox/`, `src/api` and `src/view`.
+- Read the current page of an engine's class before using it: `https://create.roblox.com/docs/reference/engine/classes/Player.md`
+  is one as plain text.
+- To see somebody's first minute in a campaign of a server's:
+  `MODE=campaign OWNERS=Ana STRAIGHT=1 WINDOW=911x416 sh tools/play/run.sh script.txt out.png`, with `PHONE=small` for a phone and
+  `LOCALE=es-es` for a language.
+
+## 1. A campaign's server that begins at once
+
+- No option was needed. With `straight` an owner whose campaign has nothing yet is in Ground Zero as their game has loaded
+  (seen in Studio by the coordinator, and held by `tests/roblox/Beginning.spec.luau` on a small window and a phone).
+- The texts of the objectives' markers were one line in the world, half of it under the list of blocks. `src/view/Signs.luau` breaks
+  them into lines and moves them beside the interface, the shortest way, while their marker is on the screen.
+  `MapObjectives.drawText` is its hook. `Beginning.spec` has every such text of Ground Zero and Frozen Forest in all of upstream's
+  languages, at six places of three screens.
+  - A text that finds no room gets shorter or longer lines, and then letters a fifth smaller, but no smaller than that.
+  - Two texts at once go beside each other. A line of the chat can lie on one until it fades.
+  - Beyond the edge of the screen a text goes back to its own place, over 15% of the screen's width.
+  - Markers of a map's processors are upstream's: they can be anything.
+  - It costs 0.06 ms a frame for each text (Lune), of the 0.4 that drawing it takes, and nothing without an objective.
+- A phone has no button for the tech tree: it is in the menu. `gz.research` and `onset.research` said "Open the tech tree"
+  there, and now begin with upstream's own `hint.research.mobile`, which no game showed.
+- The map of the planets asked an owner whose only sector was lost for a planet to begin on. The server's place chose them.
+
+## 2. Invites, and a line that goes away by itself
+
+- `roblox/client/Invites.luau` asks Roblox once, and after a no once a minute while a menu is opened, whether the player can invite. The button is in
+  the place of the one for hosting (`PausedDialog.invites`), as upstream has it on Steam, and in the list of players in that of
+  Bans and Admins (`PlayerListFragment.invites`), which a client can never press. So neither gets any higher, and the text is
+  upstream's `invitefriends`, in every language.
+- `"invite"` in `paused` turns both off or on: a place that listed its entries before has no button until it adds it.
+- `launchData` is asked on the press (`roblox/server/Invites.luau`, the RemoteFunction `RodustryInvite`): 3 seconds for the place, 5 in all for the client. `friend` is always nil
+  so far: Roblox's window has the player choose.
+- **The event is `inviteClosed`, not "invited, and how many"**: the second parameter of `SocialService.GameInvitePromptClosed` is "no longer
+  populated; an empty array" (create.roblox.com, December 2026). A reward goes by `GetJoinData().ReferredByPlayerId` of who comes.
+- `server:tell` waits for a player as `say` does, in the same queue, and is shown by `roblox/client/Toasts.luau`: between the boxes at the top, three
+  at most, 160 letters each.
+
+## 3. The list of players
+
+- `PlayerListFragment.knownOf` gives what the host knows of a player: friend, picture, and what asks them to be one. `roblox/client/Friends.luau` is
+  that for Roblox: `IsFriendsWithAsync` once for each when the list first shows them, `rbxthumb` for the picture, which costs no request of
+  a script's, and `PromptSendFriendRequest`. `PlayerFriendedEvent` and `PlayerUnfriendedEvent` keep it right.
+- Who is who goes by the attribute `RodustryName`, which the server sets: display names aren't unique, the world's names are.
+- The list is made anew three times a second, and a press that lasted over that came to nothing, for Votekick too, as upstream. Now it stays while
+  a button of it is pressed.
+- Not there: **Watch**. The watch lane makes the client's side of watching and this list's button with it.
+
+## 4. Between two places
+
+- `roblox/first` runs in ReplicatedFirst and can require nothing: the rest of the place isn't there yet. So the attribute's name is in it and in
+  `roblox/client/Arriving.luau`, and `Arriving.spec` holds the two together.
+- `Arriving.done` is called after the client's first frame, which draws the loading screen, and by `Waiting` as it shows its text. If the client
+  never gets that far, the script takes the screen away itself after 90 seconds. A kick's window is Roblox's, over all of it.
+
+## Left
+
+- Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of
+  that.
