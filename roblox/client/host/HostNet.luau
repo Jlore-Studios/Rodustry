@@ -130,9 +130,10 @@ function HostNet.pingHost(self: HostNet, address: string, _port: number, valid: 
 end
 
 -- Each frame. NetClient gives up if a world doesn't come for 30 seconds, and takes the player out. A server that is making
--- one takes as long as it takes, and the loading screen has a button for whoever won't wait.
+-- one takes as long as it takes, and so does one that waits for the place's word or for the end of an advertisement. The loading
+-- screen has a button for whoever won't wait.
 function HostNet.update(self: HostNet)
-	if self.connected and self.link:making() then
+	if self.connected and (self.link:making() or self.link:held()) then
 		Vars.netClient:resetTimeout()
 	end
 end

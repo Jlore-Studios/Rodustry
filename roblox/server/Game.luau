@@ -43,6 +43,7 @@ local Code = require("./Code")
 local Guard = require("./Guard")
 local Modes = require("./Modes")
 local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles")) :: any
+local Presence = require("./Presence")
 local Remotes = require(shared:WaitForChild("Remotes")) :: any
 local Texts = require("./Texts")
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
@@ -814,8 +815,17 @@ local function hear(self: Game)
 	end
 end
 
+-- Nothing is asked of a player any more.
+local function unasked(seat: Seat)
+	if seat.asking ~= nil then
+		seat.asking = nil
+		seat.player:SetAttribute(Remotes.HELD, nil)
+	end
+end
+
 local function leave(self: Game, seat: Seat, reason: string?)
-	seat.waiting, seat.fresh, seat.asking = false, false, nil
+	seat.waiting, seat.fresh = false, false
+	unasked(seat)
 	if seat.inside then
 		seat.inside = false
 		self.options.texts:leave(seat.player)
@@ -887,7 +897,7 @@ local function ask(self: Game, seat: Seat)
 	local function answered(may: any, why: any)
 		withWorld(self, function()
 			if still() then
-				seat.asking = nil
+				unasked(seat)
 				admit(self, seat, may, why)
 			end
 		end)
@@ -954,7 +964,17 @@ local function enter(self: Game, player: Player, intent: any)
 	seated.mobile = intent.mobile == true
 	seated.color = if isColor(intent.color) then intent.color else nil
 	seated.names = if type(intent.names) == "string" and #intent.names <= 64 then intent.names else nil
-	ask(self, seated)
+	-- Nobody plays under an advertisement. The place isn't asked before it has ended either: its answer can be another by then.
+	local waits = {}
+	seated.asking = waits
+	Presence.ready(player, function()
+		if seated.asking == waits and not self.closed then
+			ask(self, seated)
+		end
+	end)
+	if seated.asking ~= nil then
+		player:SetAttribute(Remotes.HELD, true)
+	end
 end
 
 -- The building that a tileConfig is for, if the player may set it.

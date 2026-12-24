@@ -212,7 +212,7 @@ return keep({ Core, Vars }, {
 			local Remotes = it.place.server.load("roblox/shared/Remotes")
 			assert.equal(
 				found(attributes :: string, "`(Rodustry%w+)`"),
-				{ Remotes.NAME, Remotes.NAME_STYLE, Remotes.TITLE }
+				{ Remotes.HELD, Remotes.NAME, Remotes.NAME_STYLE, Remotes.TITLE }
 			)
 			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
 			assert.equal(found(client :: string, "`(Rodustry%w*)`"), { "Rodustry", "RodustryPacks" })

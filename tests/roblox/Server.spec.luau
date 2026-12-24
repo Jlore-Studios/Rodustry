@@ -8,6 +8,7 @@ local Api = require("../../src/api")
 local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local Appearance = require("../../src/net/Appearance")
 local Core = require("../../src/core/arc/Core") :: any
+local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
 local place = require("./place")
@@ -320,6 +321,70 @@ return keep({ Core, Vars }, {
 			assert.equal(asked, 2)
 			ana.link:send({ type = "connectConfirm" })
 			assert.equal(names(it), { "ana" })
+		end)
+	end,
+
+	["nobody plays under an advertisement"] = function()
+		setup(function(it)
+			local asked: { string } = {}
+			it.start({
+				rounds = noting({}),
+				mayEnter = function(player: any): boolean
+					table.insert(asked, player.Name)
+					return true
+				end,
+			})
+			-- A player with an advertisement before the game, and what ends it.
+			local function under(name: string): (any, () -> ())
+				local machine = it.place.machine(name)
+				local changed = host.signal()
+				machine.player.Presence = { Name = "Loading" }
+				function machine.player.GetPropertyChangedSignal(_self: any, property: string): any
+					assert.equal(property, "Presence")
+					return changed
+				end
+				return machine,
+					function()
+						machine.player.Presence = { Name = "Connected" }
+						changed:fire()
+						assert.equal(#changed.heard, 0)
+					end
+			end
+			local ana, ended = under("ana")
+			ana.link:enter({})
+			assert.equal(ana.player:GetAttribute("RodustryHeld"), true)
+			it.beat(120)
+			assert.equal({ #ana.packets, #asked, #names(it) }, { 0, 0, 0 })
+			-- Who has none isn't held back, whether the engine knows of it or not.
+			it.enter("bo")
+			local cy = it.place.machine("cy")
+			cy.player.Presence = { Name = "Connected" }
+			cy.link:enter({})
+			cy.link:send({ type = "connectConfirm" })
+			assert.equal({ names(it), asked } :: any, { { "bo", "cy" }, { "bo", "cy" } } :: any)
+			-- Entered twice meanwhile, she is let in once, for the later one.
+			ana.link:enter({})
+			ended()
+			assert.equal(asked, { "bo", "cy", "ana" })
+			assert.equal(ana.player:GetAttribute("RodustryHeld"), nil)
+			local worlds = 0
+			for _, data in ana.packets do
+				local kind = ana.read(data).kind
+				worlds += if kind ~= nil and kind.name == "WorldStream" then 1 else 0
+			end
+			assert.equal(worlds, 1)
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "bo", "cy", "ana" })
+
+			-- Who gave up before it ended doesn't come in.
+			local dee, over = under("dee")
+			dee.link:enter({})
+			dee.link:leave()
+			assert.equal(dee.player:GetAttribute("RodustryHeld"), nil)
+			over()
+			it.beat(2)
+			assert.equal({ #dee.packets, #asked }, { 0, 3 })
+			assert.equal(it.warnings, {})
 		end)
 	end,
 

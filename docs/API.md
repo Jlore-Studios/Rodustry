@@ -768,6 +768,8 @@ error is a warning in the server's log:
   yield until then, but for `server:say` and `server:tell`.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
+- Nobody enters under an advertisement. While a player's `Presence` is `Loading`, they are neither asked about nor in the world: no wave
+  begins for them, and no round waits for them. They enter when it is `Connected`, and their loading screen stays until then.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
   does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
   they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
@@ -1229,7 +1231,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
 server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
-`RodustryNameStyle`, `RodustryTitle` and `RodustryName`.
+`RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`.
 
 ## To come
 
