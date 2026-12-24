@@ -68,7 +68,7 @@ Of 100 looks for a target:
    | `hex`, two runs each | 0.897, 0.892 | 0.896, 0.896 | 80 to 63, 149 to 107, 145 to 103, 157 to 107 |
    | `crowd`, 16 teams, 600 units | 0.977 | 0.993 | |
    | `serpulo` | 0.986 | 1.001 | |
-   | `fight`, two runs each | 0.992, 1.038 | 0.969, 0.993 | |
+   | `fight` | 1.038 | 0.993 | |
    | `tower` | 1.017 | 0.990 | |
    | `tower60` | 1.020, 1.015 | 1.002 | 43 to 40, 43 to 34, 44 to 39 |
 
@@ -76,8 +76,8 @@ Of 100 looks for a target:
    - **A client beside a large base** (`tools/bases/pair --client 1`, four runs): its game's update takes 0.80 to 0.88 of the time, some 1 ms less. Its turrets look for buildings too. A whole frame wasn't
      timed: `tools/frame/pair.sh` needs the sprites' images, and Maven had no `kotlin-gradle-plugin-idea-2.3.20.jar` for upstream's packer that day (404).
 
-   - `Squares.spec` holds each look to a tree of its own that is filled as Java fills it, and a fight of 8 teams to the same one with every tree filled at once. 24 parts were broken one at a time (each
-     `moved`, each tie, the edges, the log). 23 made it fail. The other one, the count that goes down when a building goes, only makes looks dearer.
+   - `Squares.spec` holds each look to a tree of its own that is filled as Java fills it, and a fight of 8 teams to the same one with every tree filled at once. 25 parts were broken one at a time (each
+     `moved`, each tie, the edges, the log). 24 made it fail. The other one, the count that goes down when a building goes, only makes looks dearer.
 
 ## Found on the way
 
