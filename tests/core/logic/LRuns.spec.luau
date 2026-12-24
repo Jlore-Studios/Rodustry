@@ -251,7 +251,7 @@ tests["a processor has the links that a look at each of them says, whatever beco
 				processor.links:add(LogicLink.new(place[1], place[2], `link{i}`, false))
 			end
 			processor:updateCode("getlink a 0\nsensor b a @totalItems\nset n @links\n")
-			local function build(block: string, x: number, y: number, team: any)
+			local function stand(block: string, x: number, y: number, team: any)
 				Vars.world:tile(x, y):setNet(Vars.content:block(block), team, 0)
 			end
 			local rules = Vars.state.rules
@@ -268,20 +268,18 @@ tests["a processor has the links that a look at each of them says, whatever beco
 				elseif tick == 30 then
 					at(13, 10):changeTeam(sharded)
 				elseif tick == 40 then
-					build("container", 12, 10, sharded)
+					stand("container", 12, 10, sharded)
 				elseif tick == 50 then
 					at(14, 10).tile:remove()
-					build("switch", 14, 10, sharded)
+					stand("switch", 14, 10, sharded)
 				elseif tick == 60 then
-					build("memory-cell", 20, 10, sharded)
+					stand("memory-cell", 20, 10, sharded)
 				elseif tick == 70 then
 					at(15, 10).dead = true
 				elseif tick == 75 then
 					at(15, 10).dead = false
 				elseif tick == 80 then
 					rules.worldProcessorPlayerLink = false
-				elseif tick == 90 then
-					rules.worldProcessorPlayerLink = true
 				elseif tick == 100 then
 					processor:changeTeam(Team.crux)
 				elseif tick == 110 then
@@ -293,7 +291,7 @@ tests["a processor has the links that a look at each of them says, whatever beco
 					rules.defaultTeam = Team.crux
 				elseif tick == 135 then
 					rules.defaultTeam = sharded
-				elseif tick == 140 then
+				elseif tick == 90 or tick == 140 then
 					rules.worldProcessorPlayerLink = true
 				end
 				looked = 0
