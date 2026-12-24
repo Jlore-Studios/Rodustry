@@ -1,0 +1,32 @@
+{
+  "about": "A builder of an enemy that rebuilds its base from what it mines (PrebuildAI) mines what its next building still needs, brings it to the core and builds.",
+  "seed": 58,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 20, "x2": 22, "y": 12, "y2": 14, "overlay": "ore-copper"},
+    {"x": 17, "x2": 19, "y": 29, "y2": 31, "overlay": "ore-lead"},
+    {"x": 21, "x2": 23, "y": 36, "y2": 38, "overlay": "ore-titanium"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "attackMode": true, "ghostBlocks": true, "unitMineSpeedMultiplier": 12, "teams": {"crux": {"prebuildAi": true}}, "enemyCoreBuildRadius": 0, "deconstructRefundMultiplier": 1},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "copper-wall-large", "x": 37, "y": 31, "rotation": 3, "team": "crux"},
+    {"block": "graphite-press", "x": 38, "y": 19, "rotation": 3, "team": "crux"},
+    {"block": "hail", "x": 40, "y": 21, "rotation": 0, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 11, "lead": 0, "graphite": 0}}],
+  "units": [
+    {"type": "pulsar", "x": 43, "y": 17, "team": "crux", "ai": "PrebuildAI"}
+  ],
+  "actions": [
+    {"tick": 3, "do": "kill", "x": 37, "y": 31},
+    {"tick": 8, "do": "kill", "x": 40, "y": 21},
+    {"tick": 9, "do": "kill", "x": 38, "y": 19}
+  ],
+  "ticks": 2100,
+  "sample": 60,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "pulsar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

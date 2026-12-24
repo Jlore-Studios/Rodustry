@@ -1,0 +1,43 @@
+{
+  "about": "The default waves 42 to 58, every other one, those that waves-default-3 leaves out: who comes, where, and with what shields.",
+  "map": {"width": 56, "height": 40, "floor": "stone", "tiles": [
+    {"x": 50, "y": 8, "overlay": "spawn"},
+    {"x": 48, "y": 32, "overlay": "spawn"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "dropZoneRadius": 40, "spawns": "default", "airUseSpawns": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 20}
+  ],
+  "actions": [
+    {"tick": 2, "do": "wave", "wave": 42},
+    {"tick": 2, "do": "runWave"},
+    {"tick": 11, "do": "killUnits", "team": "crux"},
+    {"tick": 12, "do": "wave", "wave": 44},
+    {"tick": 12, "do": "runWave"},
+    {"tick": 21, "do": "killUnits", "team": "crux"},
+    {"tick": 22, "do": "wave", "wave": 46},
+    {"tick": 22, "do": "runWave"},
+    {"tick": 31, "do": "killUnits", "team": "crux"},
+    {"tick": 32, "do": "wave", "wave": 48},
+    {"tick": 32, "do": "runWave"},
+    {"tick": 41, "do": "killUnits", "team": "crux"},
+    {"tick": 42, "do": "wave", "wave": 50},
+    {"tick": 42, "do": "runWave"},
+    {"tick": 51, "do": "killUnits", "team": "crux"},
+    {"tick": 52, "do": "wave", "wave": 52},
+    {"tick": 52, "do": "runWave"},
+    {"tick": 61, "do": "killUnits", "team": "crux"},
+    {"tick": 62, "do": "wave", "wave": 54},
+    {"tick": 62, "do": "runWave"},
+    {"tick": 71, "do": "killUnits", "team": "crux"},
+    {"tick": 72, "do": "wave", "wave": 56},
+    {"tick": 72, "do": "runWave"},
+    {"tick": 81, "do": "killUnits", "team": "crux"},
+    {"tick": 82, "do": "wave", "wave": 58},
+    {"tick": 82, "do": "runWave"},
+    {"tick": 91, "do": "killUnits", "team": "crux"}
+  ],
+  "ticks": 100,
+  "sample": 10,
+  "metrics": ["wave", "enemies", "units", "unitList", "statuses", "rand"]
+}

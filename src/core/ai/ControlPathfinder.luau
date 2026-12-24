@@ -285,6 +285,8 @@ export type PathRequest = typeof(setmetatable(
 		destination: number,
 		team: number,
 		costId: number,
+		-- its place among all that its pathfinder was asked for
+		id: number,
 		-- resulting path of nodes
 		resultPath: IntSeq.IntSeq,
 		lastUpdateId: number,
@@ -303,8 +305,9 @@ export type PathRequest = typeof(setmetatable(
 	PathRequest
 ))
 
-function PathRequest.new(unit: any, team: number, costId: number, destination: number): PathRequest
+function PathRequest.new(unit: any, team: number, costId: number, destination: number, id: number): PathRequest
 	return setmetatable({
+		id = id,
 		unit = unit,
 		destination = destination,
 		team = team,
@@ -321,6 +324,11 @@ function PathRequest.new(unit: any, team: number, costId: number, destination: n
 		lastTile = 0,
 		lastTargetTile = nil,
 	}, PathRequest)
+end
+
+-- The order of a set of requests. Java's is by identity hash, so any, and Obj's would count what the games before did.
+function PathRequest.hashCode(self: PathRequest): number
+	return self.id
 end
 
 -- A flow field to one destination, over the clusters that some path to it crosses.
@@ -394,6 +402,8 @@ type Fields = {
 	queue: TaskQueue.TaskQueue,
 	-- individual requests based on unit
 	unitRequests: ObjectMap.ObjectMap,
+	-- how many there have been
+	requestCount: number,
 	threadPathRequests: Seq.Seq,
 	-- maps position in world in (x + y * width format) | path type | team (bitpacked to long with FieldIndex.get) to a
 	-- cache of flow fields
@@ -911,6 +921,7 @@ function ControlPathfinder.new(): ControlPathfinder
 			usedEdges = IntSet.new(),
 			queue = TaskQueue.new(),
 			unitRequests = ObjectMap.new(),
+			requestCount = 0,
 			threadPathRequests = Seq.new(false),
 			fields = LongMap.new(),
 			fieldList = Seq.new(false),
@@ -2393,7 +2404,8 @@ function ControlPathfinder.getPathPosition(
 		end
 
 		-- queue new request.
-		local f = PathRequest.new(unit, team, costId, destPos)
+		self.requestCount += 1
+		local f = PathRequest.new(unit, team, costId, destPos, self.requestCount)
 		self.unitRequests:put(unit, f)
 		f.oldCache = previousField
 		f.lastRecomputeTime = PathClock.ticks
