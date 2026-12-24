@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/Label.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one, and overloads are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one, and overloads are renamed, and one with a provider tells the panes.
 
 -- A text label, with optional word wrapping.
 --

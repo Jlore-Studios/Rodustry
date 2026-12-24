@@ -28,6 +28,9 @@ This lane has `roblox/client/Screen` (but whose turn it is: `Screen.turn` is the
 
 - Whoever adds, removes or resizes an element needs nothing: that invalidates the layout up to the pane, and it shows in the next frame.
   A change of a color or of a flag from outside of the scene shows a fifth of a second later at most.
+- A text that moves in steps (a clock, a moving name, a count) belongs in a label that asks for it: `table:label(function)` or
+  `Label.setTextProv`. Such labels are asked in each of the interface's frames, whatever their pane waits, and each step is in its frame.
+  A text that an `update` sets with `setText` is up to a fifth of a second late.
 - What has to follow something in the world faster is hurried by `Screen` (`follow`, `point`).
 - `Time.delta` in an element's `act` or `draw` is what went by since the pane's last one, and nothing while it was hidden.
 - A step of the draw list that isn't a scissor (a planet's mesh, the editor's floor, a buffer) has its pane drawn in each of the
@@ -97,7 +100,20 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    another window have all of them at once, since there nothing hides that some come later. `tests/roblox/Dialogs.spec` asks that nothing
    moves meanwhile, and that it ends as when all are made at once.
 
+6. `lane/hud-06-steps`, from the eleventh batch: what moves in steps. A pane that shows the same waits longer each time, so each step of a
+   text that changes less often than the interface has frames came up to 8 frames late, and unevenly: the clock to the next wave, the timers of
+   objectives and of unit factories, the text that a mode shows, moving names in the list of players. Now a pane knows the labels that asked
+   for their text as it was acted (`Panes.reads`), and asks them in every frame between. What fades or blinks changes in every frame, and was
+   never late. A text alone doesn't have its pane polled again, as any other change does: a kill costs the waves' pane one drawing.
+   For the small map, units come in their group's order, and a turn is told once it moves an edge by a quarter of a pixel, so that a dot
+   keeps its label and hears less. In the fight, with a unit killed 2 or 3 times a second, in a container, interpreted, three runs in turns: `Screen.frame` 1.11 → 1.00 ms
+   a frame at 60 frames a second and 1.75 → 1.46 at 30, and what the map tells Roblox (place, turn, level) 45 → 30 and 87 → 56 a frame. By
+   `tools/frame/pair` the whole frame is the same, within 2 in 100, and so are the long ones.
+
 ## Tried, and left out
+
+- Polling a pane 30 times a second for 1.25 seconds after each change, for the steps: right too, but each kill then has the waves' pane drawn
+  at 0.4 ms in every one of the interface's frames.
 
 - The block's info 15 times a second while something in the world is pointed at: no gain in three runs at 30 frames a second, nor in three at 60
   (0.98 to 1.02 of the time).
