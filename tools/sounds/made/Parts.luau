@@ -474,4 +474,86 @@ function Parts.hum(kit: Kit, frequency: number, overtones: { number }, sway: num
 	return out
 end
 
+-- A machine that runs, for loops: a hum, air that moves, a rumble, and small things that touch in it. Its turning is felt more
+-- than heard: it never keeps quite the same time.
+export type Works = {
+	-- The motor's tone, the loudness of its overtones, and how loud all of it is.
+	hum: { number },
+	over: { number },
+	-- Air: where, how far that moves in octaves, how wide (q), how loud.
+	air: { number },
+	-- What is under it: up to which Hz, how loud.
+	low: { number },
+	-- What touches: how often a second, how loud, and what of.
+	grains: { number }?,
+	body: Body?,
+	-- Turns a second, and how much of the air and the grains goes with them.
+	turn: { number }?,
+	drive: number?,
+	top: number?,
+}
+
+function Parts.works(kit: Kit, works: Works): Signal
+	local air, low = works.air, works.low
+	local slow, quick = kit:life(1, 5), kit:life(3, 13)
+	local rate = works.turn or { 1, 0 }
+	local deep = rate[2]
+	local wheel = kit:turns(rate[1])
+	local late = 0.12 / rate[1]
+	local function turning(seconds: number): number
+		return 1 - deep + deep * wheel(seconds + late * quick(seconds)) * (0.75 + 0.25 * slow(seconds))
+	end
+	local wind = kit:shaped(
+		kit:band(kit:noise(), Kit.waver(air[1], air[2], slow), air[3]),
+		function(seconds: number): number
+			return turning(seconds) * (0.85 + 0.15 * quick(seconds))
+		end
+	)
+	local out = kit:mix(
+		{ kit:full(Parts.hum(kit, works.hum[1], works.over, 0.3)), works.hum[2] },
+		{ kit:full(wind), air[4] },
+		{ kit:full(kit:low(kit:noise(), low[1], 0.8)), low[2] }
+	)
+	local grains, body = works.grains, works.body
+	if grains ~= nil and body ~= nil then
+		local touches = kit:low(kit:shaped(kit:specks(grains[1]), turning), 2600, 0.6)
+		kit:add(out, kit:full(kit:ring(touches, tonesOf(kit, body))), grains[2])
+	end
+	return kit:low(kit:driven(out, works.drive or 1.4), works.top or 2200, 0.6)
+end
+
+-- Bubbles: short tones that rise, each its own size, so many a second between two frequencies and as long as they say, in
+-- seconds. They go round in a loop.
+function Parts.bubbles(
+	kit: Kit,
+	rate: number,
+	lowest: number,
+	highest: number,
+	shortest: number,
+	longest: number
+): Signal
+	local out = kit:silence()
+	local n = kit.n
+	local octaves = Kit.log2(highest / lowest)
+	for _ = 1, math.max(math.floor(rate * kit.seconds + 0.5), 1) do
+		local from = math.floor(kit:random(0, n))
+		local tone = lowest * Kit.exp2(octaves * kit:random(0, 1))
+		local long = math.floor(kit:random(shortest, longest) * Kit.RATE)
+		local size = kit:random(0.25, 1)
+		size *= size
+		local turns = 0
+		for i = 0, long - 1 do
+			if from + i >= n and not kit.loop then
+				break
+			end
+			local t = i / long
+			turns += tone * (1 + 0.7 * t * t) / Kit.RATE
+			local up, down = math.min(t * 6, 1), 1 - t
+			local at = (from + i) % n + 1
+			out[at] += Kit.sine(turns) * size * up * down * down
+		end
+	end
+	return out
+end
+
 return Parts

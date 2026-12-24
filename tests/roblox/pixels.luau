@@ -9,6 +9,7 @@
 --   service.memory = 3              how many more images there is memory for: any number, if nil
 --   service.used()                  the megabytes that the images take, of the 80 that a client has for what it can edit
 --   service.stays                   whether content that can't be edited can be made of one, whose Uri is "opaque:<n>"
+--   service.frees = true            the pixels of an image go with it, which a spec that looks at them later doesn't want
 --   service.slow = wait             what that waits for, if it doesn't come at once
 --   pixels.at(image, x, y)          a pixel's red, green, blue and alpha, from 0 to 255, from 0 at the top left
 local assert = require("../assert")
@@ -101,6 +102,9 @@ local function newImage(service: any, size: any): any
 	function image.Destroy()
 		alive()
 		service.images[image] = nil
+		if service.frees then
+			image.data = nil
+		end
 	end
 	return image
 end

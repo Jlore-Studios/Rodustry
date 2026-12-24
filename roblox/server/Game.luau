@@ -54,6 +54,8 @@ Game.__index = Game
 
 -- How long a round that is over still shows, in ticks: upstream's Config.roundExtraTime, 12 seconds.
 Game.EXTRA_TICKS = 12 * 60
+-- What the map of a round of Hex PvP is called.
+Game.HEXES = "Hexes"
 -- How often a player may enter: a burst, and how many more each second. Each time, the server sends them all the world.
 Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
 -- How many bytes of what a player does the server takes: a burst, in which the largest intent there can be (Link.MOST_BYTES)
@@ -324,9 +326,16 @@ end
 
 -- Has the place hear an event, once the game is between two things that it does.
 local function push(self: Game, event: any)
-	if self.options.onEvent ~= nil then
-		table.insert(self.heard, event)
+	if self.options.onEvent == nil then
+		return
 	end
+	if event.round ~= nil and event.round ~= self.round then
+		-- Rodustry's own modes count the rounds of their world, and here each world has one.
+		event = table.clone(event)
+		event.round = self.round
+		table.freeze(event)
+	end
+	table.insert(self.heard, event)
 end
 
 -- Tells the place what it has yet to hear. It may do anything to the game as it hears of it. What comes of that, it hears
@@ -582,11 +591,16 @@ local function open(self: Game, given: Given, world: any)
 	if self.options.name ~= nil then
 		Config.serverName:set(self.options.name)
 	end
+	local round = world:status().round
+	if name == nil and round ~= nil then
+		-- Theirs are made, and have no file that would say it.
+		name = round.map or Game.HEXES
+	end
 	if name ~= nil then
 		Vars.state.map = Map.new(StringMap.of("name", name))
 	end
 	-- A mode of Rodustry's own says its planet in its config.
-	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
+	self.allowed = if round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	-- Upstream's message of the day.
 	Config.motd:set(Modes.goal(self.world) or "off")
 	self.taps = {}
