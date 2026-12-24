@@ -6,7 +6,7 @@ local Kit = require("../Kit")
 
 local family: Family.Family = {
 	title = "Flame",
-	loudness = -30.5,
+	loudness = -33.5,
 	within = 3,
 	sounds = {
 		shootFlame = {

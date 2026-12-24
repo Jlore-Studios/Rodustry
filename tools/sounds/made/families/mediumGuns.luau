@@ -7,7 +7,7 @@ local Parts = require("../Parts")
 
 local family: Family.Family = {
 	title = "Large guns that fire fast",
-	loudness = -27.5,
+	loudness = -30.5,
 	within = 3,
 	sounds = {
 		shootCyclone = {
