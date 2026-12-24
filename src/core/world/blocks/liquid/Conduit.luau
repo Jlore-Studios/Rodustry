@@ -9,6 +9,7 @@
 -- defines blends (Autotiler's header); the statics rotatePad, hpad and rotateOffsets
 -- are module fields, as statics are. timerFlow takes the timer index after Block's.
 -- rotateRegions is Java's [rotation][fluid type][frame], each from 1 here.
+local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Autotiler = require("../Autotiler")
 local Block = require("../../Block")
 local Blocks = require("../../../content/Blocks")
@@ -357,11 +358,37 @@ function ConduitBuild.onProximityUpdate(self: any)
 	self.backCapped = self.blendbits == 0 and (prev == nil or prev.team ~= self.team or not prev.block.hasLiquids)
 end
 
+-- Whether it takes liquids from where the source is, which isn't ahead of it. Those beside it ask in nearly each of their updates: their
+-- answers are kept with what BuildingComp keeps of the neighbors. First where it stands and its rotation at the time, and then for each source
+-- the building, its tile and the answer.
+local function behind(self: any, source: any): boolean
+	local near, tile, rotation = self.near, self.tile, self.rotation
+	if tile == nil or source == self then
+		return true
+	end
+	local known: { any } = near and near.behind
+	if not known or known[1] ~= tile or known[2] ~= rotation then
+		known = BuildingComp.keepNear(self, "behind", { tile, rotation } :: { any })
+	end
+	local from = source.tile
+	for at = 3, #known, 3 do
+		if known[at] == source and known[at + 1] == from then
+			return known[at + 2]
+		end
+	end
+	local answer = (source:relativeTo(tile.x, tile.y) + 2) % 4 ~= rotation
+	if from ~= nil and self.proximity:contains(source) then
+		table.insert(known, source)
+		table.insert(known, from)
+		table.insert(known, answer)
+	end
+	return answer
+end
+
 function ConduitBuild.acceptLiquid(self: any, source: any, liquid: any): boolean
 	self:noSleep()
-	local liquids, tile = self.liquids, self.tile
-	return (liquids:current() == liquid or liquids:currentAmount() < f32(0.2))
-		and (tile == nil or source == self or (source:relativeTo(tile.x, tile.y) + 2) % 4 ~= self.rotation)
+	local liquids = self.liquids
+	return (liquids.currentField == liquid or liquids:currentAmount() < f32(0.2)) and behind(self, source)
 end
 
 -- Each question keeps an empty one from its sleep, which would change its place among those that are updated. So whoever asks
@@ -373,11 +400,15 @@ Idle.acceptingLiquid(ConduitBuild.acceptLiquid, ConduitBuild.saysLiquid)
 
 function ConduitBuild.updateTile(self: any)
 	local block, liquids = self.block, self.liquids
-	self.smoothLiquid =
-		Mathf.lerpDelta(self.smoothLiquid, f32(liquids:currentAmount() / block.liquidCapacity), f32(0.05))
+	local liquid = liquids.currentField
+	local held = liquids.liquids[liquid.id + 1]
+	local smooth, full = self.smoothLiquid, f32(held / block.liquidCapacity)
+	if smooth ~= full then --from one to the same is the same
+		self.smoothLiquid = Mathf.lerpDelta(smooth, full, f32(0.05))
+	end
 
-	if liquids:currentAmount() > f32(0.0001) and self:timer(block.timerFlow, 1) then
-		self:moveLiquidForward(block.leaks, liquids:current())
+	if held > f32(0.0001) and self:timer(block.timerFlow, 1) then
+		self:moveLiquidForward(block.leaks, liquid)
 		self:noSleep()
 	else
 		self:sleep()

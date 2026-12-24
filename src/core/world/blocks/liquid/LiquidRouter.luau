@@ -4,6 +4,7 @@
 
 -- A solid tank that spills what it holds to every neighbour: upstream's router,
 -- container and tank are all this class at different capacities.
+local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Idle = require("../../../entities/Idle")
 local LiquidBlock = require("./LiquidBlock")
@@ -83,6 +84,7 @@ function LiquidRouterBuild.acceptLiquid(self: any, _source: any, liquid: any): b
 	return self.liquids:current() == liquid or self.liquids:currentAmount() < f32(0.2)
 end
 Idle.acceptingLiquid(LiquidRouterBuild.acceptLiquid)
+BuildingComp.takesMore[LiquidRouterBuild.acceptLiquid] = true
 
 -- Whether x is a LiquidRouter: its class, or a superclass of its class, is LiquidRouter.
 function LiquidRouter.instanceOf(x: any): boolean

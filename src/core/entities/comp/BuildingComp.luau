@@ -1174,13 +1174,19 @@ end
 -- array, since every table more that an update reads has to come from memory: the size of proximity, and then for each of them
 -- its place in proximity, from 0 and ascending, the building, and
 --   of drains: its liquids, or false if getLiquidDestination says where they go; its capacity; and whether it takes all of
---   this liquid without being asked, as Building's acceptLiquid does for a block that consumes it;
+--   this liquid without being asked: true, as Building's acceptLiquid does for a block that consumes it, or MORE if it does while that
+--   is what it holds (takesMore); and whether it handles it as any building does. Whether the building has a canDumpLiquid of its own is `asks`.
 --   of takers: what itemsWanted says of it.
 --
 -- By "power" it is the neighbors alone that power goes to (conductorsOf).
 type Near = { [any]: { any } }
-local DRAIN, TAKER = 5, 4
+local DRAIN, TAKER = 6, 4
 BuildingComp.DRAIN, BuildingComp.TAKER = DRAIN, TAKER
+local MORE = 1
+
+-- By acceptLiquid: true if it takes any amount from anyone of the liquid that it holds, and asking it changes nothing.
+local takesMore: { [any]: boolean } = {}
+BuildingComp.takesMore = takesMore
 
 -- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot, or false
 -- for any (ItemTurret, UnitFactory, ItemBridge).
@@ -1233,9 +1239,10 @@ local function keepNear(entity: any, key: any, list: { any }): { any }
 end
 BuildingComp.keepNear = keepNear
 
-local function drainsOf(entity: any, liquid: any): { any }
+local function drainsOf(entity: any, liquid: any): any
 	local proximity, keeps = entity.proximity, entity.keepsDump
-	local drains: { any } = { proximity.size }
+	local drains: any = { proximity.size } :: { any }
+	drains.asks = entity.canDumpLiquid ~= BuildingComp.canDumpLiquid
 	for i = 1, proximity.size do
 		local other = proximity.items[i]
 		local block, module = other.block, other.liquids
@@ -1254,7 +1261,8 @@ local function drainsOf(entity: any, liquid: any): { any }
 		table.insert(drains, other)
 		table.insert(drains, module)
 		table.insert(drains, block.liquidCapacity)
-		table.insert(drains, plain)
+		table.insert(drains, plain or (if takesMore[other.acceptLiquid] then MORE else false))
+		table.insert(drains, other.handleLiquid == BuildingComp.handleLiquid)
 	end
 	return keepNear(entity, liquid.id + 1, drains)
 end
@@ -1285,6 +1293,24 @@ BuildingComp.takersOf = takersOf
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
 -- direction.
 -- Not in upstream: returns whether any went anywhere, which it will again (idleFor).
+-- LiquidModule.add of what is a float already, here so that the compiler puts it in place of each call.
+local function pour(module: any, liquid: any, slot: number, amount: number)
+	if module.flow ~= nil then
+		module:add(liquid, amount)
+		return
+	end
+	local liquids: { number } = module.liquids
+	local held = liquids[slot]
+	local new = f32(held + amount)
+	if new ~= held or module.currentField ~= liquid then
+		if module.watch then
+			Idle.stir(module)
+		end
+		liquids[slot] = new
+		module.currentField = liquid
+	end
+end
+
 function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, outputDir: number?): boolean
 	local liquids, slot = entity.liquids, liquid.id + 1
 	local held = liquids.liquids[slot]
@@ -1292,14 +1318,16 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 		return false
 	end
 
-	local Vars = varsModule or vars()
-	local r = Vars.state.rules
-	if r.sector ~= nil and not liquid.unlocked and entity.team == r.defaultTeam and not Vars.net:client() then
-		liquid:unlock()
+	if not liquid.unlocked then
+		local Vars = varsModule or vars()
+		local r = Vars.state.rules
+		if r.sector ~= nil and entity.team == r.defaultTeam and not Vars.net:client() then
+			liquid:unlock()
+		end
 	end
 
 	local near = entity.near
-	local drains: { any } = near and near[slot] or drainsOf(entity, liquid)
+	local drains: any = near and near[slot] or drainsOf(entity, liquid)
 	local size, count = drains[1], #drains
 	if size == 0 then
 		return false
@@ -1328,12 +1356,13 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 	local fract = f32(held / capacity)
 	for _ = 2, count, DRAIN do
 		local other, module, most, takes = drains[at + 1], drains[at + 2], drains[at + 3], drains[at + 4]
+		local pours = drains[at + 5]
 		at += DRAIN
 		if at > count then
 			at = 2
 		end
-		if module and fract <= f32(module.liquids[slot] / most) then
-			-- what most of them come to
+		if module and module.liquids[slot] / most >= fract then
+			-- What most of them come to. As a float it is no less then, either.
 			continue
 		end
 		if outputDir ~= nil and outputDir ~= -1 and (outputDir + entity.rotation) % 4 ~= entity:relativeTo(other) then
@@ -1346,18 +1375,13 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 			if module == nil or not other.block.hasLiquids then
 				continue
 			end
-			most, takes = other.block.liquidCapacity, false
+			most, takes, pours = other.block.liquidCapacity, false, other.handleLiquid == BuildingComp.handleLiquid
 		end
 
 		local there = module.liquids[slot]
 		local ofract = f32(there / most)
 		if ofract < fract then
-			local canDump = entity.canDumpLiquid
-			if
-				canDump ~= BuildingComp.canDumpLiquid
-				and (leads or not entity.keepsDump)
-				and not canDump(entity, other, liquid)
-			then
+			if drains.asks and (leads or not entity.keepsDump) and not entity:canDumpLiquid(other, liquid) then
 				continue
 			end
 			-- transferLiquid
@@ -1366,13 +1390,19 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 			if amount < flow then
 				flow = amount
 			end
-			if takes or other:acceptLiquid(entity, liquid) then
-				if other.handleLiquid == BuildingComp.handleLiquid then
-					module:add(liquid, flow)
+			if
+				takes == true
+				or (takes == MORE and module.currentField == liquid)
+				or other:acceptLiquid(entity, liquid)
+			then
+				if pours then
+					pour(module, liquid, slot, flow)
 				else
 					other:handleLiquid(entity, liquid, flow)
 				end
-				liquids:remove(liquid, flow)
+				-- LiquidModule.remove, which takes no more than there is
+				held = liquids.liquids[slot]
+				pour(liquids, liquid, slot, if flow < held then -flow else Num.max(-flow, -held))
 				fract = f32(liquids.liquids[slot] / capacity)
 				flows = true
 			end
@@ -1395,7 +1425,13 @@ function BuildingComp.transferLiquid(entity: any, next: any, amount: number, liq
 end
 
 function BuildingComp.moveLiquidForward(entity: any, leaks: boolean, liquid: any): number
-	local next = entity.tile:nearby(entity.rotation)
+	-- The tile ahead is another only if it is turned or has another place itself. What stands there is asked for each time.
+	local near, tile, rotation = entity.near, entity.tile, entity.rotation
+	local ahead: any = near and near.ahead
+	if not ahead or ahead[1] ~= tile or ahead[2] ~= rotation then
+		ahead = keepNear(entity, "ahead", { tile, rotation, tile:nearby(rotation) or false })
+	end
+	local next = ahead[3] or nil
 
 	if next == nil then
 		return 0
@@ -1418,16 +1454,25 @@ function BuildingComp.moveLiquid(entity: any, next: any, liquid: any): number
 
 	next = next:getLiquidDestination(entity, liquid)
 
-	local block, liquids = entity.block, entity.liquids
-	if next.team == entity.team and next.block.hasLiquids and liquids:get(liquid) > 0 then
-		local ofract = f32(next.liquids:get(liquid) / next.block.liquidCapacity)
-		local fract = f32(f32(liquids:get(liquid) / block.liquidCapacity) * block.liquidPressure)
-		local flow = Num.min(f32(Mathf.clamp(f32(fract - ofract)) * block.liquidCapacity), liquids:get(liquid))
-		flow = Num.min(flow, f32(next.block.liquidCapacity - next.liquids:get(liquid)))
+	local block, liquids, slot = entity.block, entity.liquids, liquid.id + 1
+	local held = liquids.liquids[slot]
+	if next.team == entity.team and next.block.hasLiquids and held > 0 then
+		local module, most, capacity = next.liquids, next.block.liquidCapacity, block.liquidCapacity
+		local there = module.liquids[slot]
+		local ofract = f32(there / most)
+		local fract = f32(f32(held / capacity) * block.liquidPressure)
+		local flow = Num.min(f32(Mathf.clamp(f32(fract - ofract)) * capacity), held)
+		flow = Num.min(flow, f32(most - there))
 
 		if flow > 0 and ofract <= fract and next:acceptLiquid(entity, liquid) then
-			next:handleLiquid(entity, liquid, flow)
-			liquids:remove(liquid, flow)
+			if next.handleLiquid == BuildingComp.handleLiquid then
+				pour(module, liquid, slot, flow)
+			else
+				next:handleLiquid(entity, liquid, flow)
+			end
+			-- LiquidModule.remove
+			held = liquids.liquids[slot]
+			pour(liquids, liquid, slot, if flow < held then -flow else Num.max(-flow, -held))
 			return flow
 			-- handle reactions between different liquid types
 		elseif
@@ -2605,7 +2650,7 @@ end
 local POWER, LIQUID, ITEMS, ASK = 1, 2, 3, 4
 local CONSUMER = 4
 
-local function planOf(block: any, class: any): { any }
+local function planOf(block: any, class: any): any
 	-- the base's multiplies by 1
 	local scales = class.updateEfficiencyMultiplier ~= BuildingComp.updateEfficiencyMultiplier
 		or class.efficiencyScale ~= BuildingComp.efficiencyScale
@@ -2614,7 +2659,7 @@ local function planOf(block: any, class: any): { any }
 		and class.updateConsumption == BuildingComp.updateConsumption
 		and class.shouldConsume == BuildingComp.shouldConsume
 		and class.productionValid == BuildingComp.productionValid
-	local plan: { any } = { scales, plain, 0, 0 }
+	local plan: any = { scales, plain, 0, 0 } :: { any }
 	local function put(cons: any)
 		local kind, a: any, b: any = ASK, false, false
 		if cons.efficiency == ConsumePower.efficiency then
@@ -2653,6 +2698,13 @@ local function planOf(block: any, class: any): { any }
 			put(cons)
 		end
 	end
+	-- Whether all it needs is power, of which status is how much.
+	plan.power = not scales
+		and #plan == CONSUMER * 2
+		and plan[3] == #plan + 1
+		and plan[4] == #plan + 1
+		and plan[5] == POWER
+		and plan[6] == block.consPower
 	block.consumePlan = plan
 	return plan
 end
@@ -2665,7 +2717,7 @@ local LEAST_EDELTA = f32(0.00000001)
 function BuildingComp.updateConsumption(entity: any)
 	local block = entity.block
 	local class = getmetatable(entity)
-	local plan: { any } = block.consumePlan or planOf(block, class)
+	local plan: any = block.consumePlan or planOf(block, class)
 	local scales = plan[1]
 	local cheats = false
 	if block.hasConsumers then
@@ -2701,6 +2753,18 @@ function BuildingComp.updateConsumption(entity: any)
 	end
 
 	local update = class.shouldConsume(entity) and class.productionValid(entity)
+
+	if plan.power then
+		-- The loops below, for one that only needs power.
+		local status = entity.power.status
+		entity.potentialEfficiency = status
+		entity.shouldConsumePower = true
+		if not update then
+			status = 0
+		end
+		entity.efficiency, entity.optionalEfficiency = status, status
+		return
+	end
 
 	-- assume efficiency is 1 for the calculations below
 	local minEfficiency, optionalEfficiency, shouldConsumePower = 1, 1, true
