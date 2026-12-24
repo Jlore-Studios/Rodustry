@@ -705,7 +705,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	-- one that rests, rests on
 	Idle.boosted(entity)
 	if intensity > entity.timeScale then
-		Idle.faster(entity)
+		Idle.faster(entity, intensity)
 	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then
@@ -1151,6 +1151,7 @@ end
 --   of takers: what itemsWanted says of it.
 type Near = { [any]: { any } }
 local DRAIN, TAKER = 5, 4
+BuildingComp.DRAIN, BuildingComp.TAKER = DRAIN, TAKER
 
 -- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot
 -- (ItemTurret).
@@ -1226,6 +1227,7 @@ local function drainsOf(entity: any, liquid: any): { any }
 	end
 	return keepNear(entity, liquid.id + 1, drains)
 end
+BuildingComp.drainsOf = drainsOf
 
 local function takersOf(entity: any): { any }
 	local proximity, keeps = entity.proximity, entity.keepsDump
@@ -1246,6 +1248,7 @@ local function takersOf(entity: any): { any }
 	end
 	return keepNear(entity, "takers", takers)
 end
+BuildingComp.takersOf = takersOf
 
 --TODO entire liquid system is awful
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
@@ -1514,7 +1517,7 @@ function BuildingComp.dumpAccumulate(entity: any, item: any?): (boolean, boolean
 	return res, refused
 end
 
--- For idleFor, right after a dump that nobody took anything of: what Idle.blocked says, without asking them all again. Whoever could
+-- For idleFor, right after a dump that nobody took anything of: what dumpBlocked says, without asking them all again. Whoever could
 -- take something has the building woken when that may change. False if one can't be waited for.
 function BuildingComp.waitsForTakers(entity: any): boolean
 	if entity.items.totalField == 0 then
@@ -1535,8 +1538,8 @@ end
 local holding: { number } = {}
 local waiting: { number } = {}
 
--- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. As Idle.blocked, but it
--- goes by what is kept of the neighbors, and has nobody watched before all have refused. Or dump(only), if there is one.
+-- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. Or
+-- dump(only), if there is one. It goes by what is kept of the neighbors, and has nobody watched before all have refused.
 function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
 	local items = entity.items
 	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then

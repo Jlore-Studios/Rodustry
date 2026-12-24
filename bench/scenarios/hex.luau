@@ -1,7 +1,7 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
 -- A round of Hex PvP (src/core/modes/HexPvp) with 16 players on 16 teams: each has a base in their hex and an army of 14
--- on its way to the next player's core, and flies about, shooting and building.
+-- on its way to the next player's core, and flies about, shooting and building. start's second argument is another number of players.
 local Api = require("../../src/api")
 local base = require("../base")
 local Canvas = require("../Canvas")
@@ -53,7 +53,8 @@ return table.freeze({
 	warm = 60,
 	ticks = 240,
 
-	start = function(seed: number): Api.World
+	start = function(seed: number, among: number?): Api.World
+		local count = among or PLAYERS
 		-- The mode makes its own map. A world comes with one.
 		local world = Api.createWorld({
 			map = { width = 10, height = 10, blocks = { { block = "core-shard", x = 5, y = 5 } } },
@@ -69,7 +70,7 @@ return table.freeze({
 				mode:join(e.player)
 			end)
 		end)
-		for i = 1, PLAYERS do
+		for i = 1, count do
 			players.join(world, `player {i}`, "derelict")
 		end
 
@@ -85,7 +86,7 @@ return table.freeze({
 				end
 			end
 		end
-		assert(#homes == PLAYERS, "every player has a hex")
+		assert(#homes == count, "every player has a hex")
 		for _, home in homes do
 			for y = home.y - 1, home.y + 1 do
 				for x = home.x - 1, home.x + 1 do
@@ -103,7 +104,7 @@ return table.freeze({
 
 		table.clear(bots)
 		for i, home in homes do
-			local target = homes[i % PLAYERS + 1]
+			local target = homes[i % count + 1]
 			for _, group in ARMY do
 				local kind = Vars.content:unit(group.unit)
 				for _ = 1, group.count do

@@ -29,8 +29,9 @@ export type Remotes = {
 }
 
 -- straight: into the world at once, without the main menu. leaves: the server hears of who leaves the world, and the place
--- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil.
-export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { string }? }
+-- sends them elsewhere. menu, paused: which entries the main menu and the menu in the world have, all if nil. source: where the
+-- source code of what the place runs is, for its credits: this repository, if nil.
+export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { string }?, source: string? }
 
 -- The server's: makes them.
 function Remotes.create(said: Said?): Remotes
@@ -56,6 +57,7 @@ function Remotes.create(said: Said?): Remotes
 		folder:SetAttribute("Leaves", said.leaves)
 		folder:SetAttribute("Menu", if said.menu ~= nil then table.concat(said.menu, ",") else nil)
 		folder:SetAttribute("Paused", if said.paused ~= nil then table.concat(said.paused, ",") else nil)
+		folder:SetAttribute("Source", said.source)
 	end
 	-- Last, so that a client that finds the folder finds them all.
 	folder.Parent = ReplicatedStorage
@@ -89,6 +91,7 @@ function Remotes.said(): Said
 		leaves = folder:GetAttribute("Leaves") == true,
 		menu = list("Menu"),
 		paused = list("Paused"),
+		source = folder:GetAttribute("Source") :: string?,
 	}
 end
 
