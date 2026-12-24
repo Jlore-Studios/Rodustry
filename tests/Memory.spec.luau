@@ -7,11 +7,14 @@ local Blocks: any = require("../src/core/content/Blocks")
 local EditorTile: any = require("../src/core/editor/EditorTile")
 local Core: any = require("../src/core/arc/Core")
 local Draw: any = require("../src/core/arc/graphics/g2d/Draw")
+local QuadTree: any = require("../src/core/arc/math/geom/QuadTree")
+local Rect: any = require("../src/core/arc/math/geom/Rect")
 local Tally = require("../tools/memory/tally")
 local Tile: any = require("../src/core/world/Tile")
 local Vars: any = require("../src/core/Vars")
 local assert = require("./assert")
 local drawn = require("./drawn")
+local heap = require("../tools/memory/heap")
 local keep = require("./keep")
 
 -- A table with room for four fields, and for eight.
@@ -118,5 +121,30 @@ return keep({ Core, Vars }, {
 		local bytes = tally:of(kept)
 		-- 92 for the record and 16 for its texture, and the list itself.
 		assert.truthy(bytes / 900 < 110, `{bytes / 900} bytes a record`)
+	end,
+
+	["a node of a tree takes sixteen fields, a list and nothing else"] = function()
+		local bounds = Rect.new(0, 0, 8, 8)
+		heap.collect()
+		local before, made = gcinfo(), table.create(8000)
+		for i = 1, 8000 do
+			made[i] = QuadTree.new(bounds)
+		end
+		-- 560 and the list's 224, and a place in this list. Room for fields that aren't there yet counts too, which a tally can't see.
+		local bytes = (gcinfo() - before) * 1024 / #made
+		assert.truthy(bytes < 850, `{bytes} bytes a node`)
+
+		-- Nor does one grow when it has children.
+		local tree = QuadTree.new(Rect.new(0, 0, 800, 800))
+		tree.tileSize = 8
+		for i = 1, 40 do
+			tree:insert({
+				hitbox = function(_self: any, out: any)
+					out:setCentered(i * 19, i * 17 % 800, 8, 8)
+				end,
+			})
+		end
+		assert.truthy(tree.botLeft ~= nil and tree.botLeft.botLeft ~= nil, "it is split")
+		assert.equal(Tally.table(tree), 48 + 16 * 32)
 	end,
 })

@@ -19,6 +19,8 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
   of its fields' nodes, whose number is a power of two. **So the ninth field of a table costs 256 bytes, and the seventeenth 512.**
   `Tally.tree` counts each thing where the shortest way to it leads. What functions hold isn't seen: some 200 MB of a client.
 - A local of a script keeps what was in it, also in a register that is out of use. Make a world in a function, and measure outside of it.
+- A tally can't see the room of fields that aren't there yet: `{ a = 1, b = nil, ... }` has room for all that are named. Where that matters,
+  take what `gcinfo` says before and after some thousands are made.
 - The Instances are counted among the light stand-ins (`CENSUS=1`), which take some 1 KB each of the client's figure.
 - **What may not grow has a limit in `tests/Memory.spec.luau`.** It counts with the tally, so it says the same in every process.
 
@@ -26,15 +28,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 |
-|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | |
-| an empty world, bytes a tile | 610 | 217 | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | |
-| a client there, at its core | 778 | 669 | | |
-| the same zoomed out, with other lanes' work | | 695 | | 654 |
-| the same after a long flight | | 829 | 755 | |
-| its Instances then | | 48,020 | 16,627 | |
+| | before | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | |
+| an empty world, bytes a tile | 610 | 217 | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | |
+| a client there, at its core | 778 | 669 | | | |
+| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 |
+| the same after a long flight | | 829 | 755 | | |
+| its Instances then | | 48,020 | 16,627 | | |
 
 ## Slices
 
@@ -59,6 +61,11 @@ MB in use, by slice:
    numbers of the order one table for all lists, and the rest once a list or not at all. The floor's go from 61 to 28 MB. Drawing all
    chunks takes as long as before, 4.2 s here, and so does showing them.
 
+4. `lane/memory-04-trees`: `QuadTree`. There are some 51,000 nodes in a client in sector 27, in the renderer's four trees and the indexer's, and
+   a node had 21 fields, so room for 32, and a scratch rectangle of its own. Now it has sixteen: the far children begin where the near
+   ones end, all trees have one scratch rectangle, and `fill`'s four lists come with the first `fill`. A client needs 37 MB less, and a
+   tick of `hex` takes 0.990 and 0.998 of the time, of `serpulo` 1.001 and 0.999 (`bench/pair`, either side first).
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
@@ -67,9 +74,8 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
    now, and could show a part of a page, mirrored too: two Instances, and no gui to draw. Only Studio can say whether it does. Asked
    for in the pull request of slice 2.
 2. **Buildings**, some 110 MB: `timerField`, `proximity` and an ItemModule's lists for each, 4 KB for a turret's `unitField`.
-3. **Trees**, some 50 MB: `blockTree`, `blockLightTree`, `blockCachedTree` and the indexer's.
-4. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
-5. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
+3. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
+4. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
 
 ## Looked at and right
 
