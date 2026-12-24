@@ -229,12 +229,23 @@ end
 -- The widths of the letters that picture.js draws with, for the picture's sake.
 if out ~= nil then
 	local widths = json.decode(fs.readFile(if lead then `{out}/widths.json` else `{out}/../widths.json`))
-	world.services.TextService.GetTextSize = function(_self: any, text: string, size: number): any
-		local width = 0
-		for _, code in utf8.codes(text) do
-			width += widths[tostring(code)] or 60
+	world.services.TextService.GetTextSize = function(
+		_self: any,
+		text: string,
+		size: number,
+		_font: any,
+		frame: any?
+	): any
+		local most = if frame ~= nil and frame.X > 0 then frame.X else math.huge
+		local widest, lines = 0, 0
+		for _, line in string.split(text, "\n") do
+			local width = 0
+			for _, code in utf8.codes(line) do
+				width += (widths[tostring(code)] or 60) * size / 100
+			end
+			widest, lines = math.max(widest, math.min(width, most)), lines + math.max(1, math.ceil(width / most))
 		end
-		return roblox.Vector2.new(width * size / 100, size)
+		return roblox.Vector2.new(widest, lines * size)
 	end
 end
 
@@ -1119,8 +1130,9 @@ function capture(name: string)
 	shown.window = { WIDTH, HEIGHT }
 	local prompt = player.parent:FindFirstChild("RodustryPrompt")
 	if prompt ~= nil then
-		-- In what nothing covers, and with a keyboard below it.
+		-- In what nothing covers, and with a keyboard below it while its field has the focus.
 		shown.prompt = screen(prompt)
+		shown.keyboard = player.boxes[#player.boxes].focused
 		shown.free = { EDGES[1], EDGES[2] + BAR, WIDTH - EDGES[1] - EDGES[3], HEIGHT - EDGES[2] - EDGES[4] - BAR }
 	end
 	if phone then
