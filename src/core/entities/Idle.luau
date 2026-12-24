@@ -75,7 +75,7 @@ export type Idle = {
 	-- others stand still: they have no update, aren't asked, and their time doesn't pass. Nil where all are live.
 	only: { number }?,
 	live: { [number]: boolean }?,
-	-- Who came since that was last looked at, whether one left, and what else Horizon knows of the world.
+	-- Who came and who left since that was last looked at, whether anybody did, and what else Horizon knows of the world.
 	news: { any },
 	grown: boolean,
 	known: any,
@@ -558,12 +558,13 @@ function Idle.came(idle: Idle, build: any, place: number)
 end
 
 -- The one in this place is about to leave, and the last one to take it.
-function Idle.gone(idle: Idle, place: number, last: number)
+function Idle.gone(idle: Idle, build: any, place: number, last: number)
 	idle.grown = true
 	local only, live = idle.only, idle.live
 	if only == nil or live == nil then
 		return
 	end
+	table.insert(idle.news, build)
 	local had, has = live[place], live[last]
 	live[place], live[last] = has, nil
 	if has then

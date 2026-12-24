@@ -527,7 +527,7 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 		idle.holds[array.size], idle.froms[array.size] = nil :: any, nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =
 			nil, nil, nil, nil
-		Idle.gone(idle, place, array.size)
+		Idle.gone(idle, array.items[place], place, array.size)
 	end
 end
 

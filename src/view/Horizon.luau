@@ -106,6 +106,8 @@ type Known = {
 	squares: { [number]: Square },
 	-- The cores and the processors.
 	special: { any },
+	-- Those that sleep: nobody tells of one that is removed meanwhile.
+	asleep: { [any]: boolean },
 	-- The squares that are near: the first and the last column and row.
 	near: { number },
 	-- Those that are live by the last walk, and what the one that runs has found.
@@ -157,14 +159,23 @@ local function file(known: Known, build: any)
 	end
 end
 
--- Without those that have left.
-local function sift(list: { any })
-	for i = #list, 1, -1 do
-		if not stands(list[i]) then
-			list[i] = list[#list]
-			list[#list] = nil
-		end
+local function drop(list: { any }, build: any)
+	local at = table.find(list, build)
+	if at ~= nil then
+		list[at] = list[#list]
+		list[#list] = nil
 	end
+end
+
+-- Forgets one that has left.
+local function unfile(known: Known, build: any)
+	local square = known.squares[column(build.y) * ROW + column(build.x)]
+	if square ~= nil then
+		drop(square.builds, build)
+		drop(square.reach, build)
+	end
+	drop(known.special, build)
+	known.outer[build], known.found[build] = nil :: any, nil :: any
 end
 
 local function isNear(near: { number }, build: any): boolean
@@ -202,7 +213,6 @@ local function follow(idle: any, known: Known)
 			if x < was[1] or x > was[2] or y < was[3] or y > was[4] then
 				local square = squares[y * ROW + x]
 				if square ~= nil then
-					sift(square.builds)
 					for _, build in square.builds do
 						Idle.raise(idle, build)
 					end
@@ -235,6 +245,16 @@ local function walk(idle: any, known: Known)
 				Idle.raise(idle, build)
 			end
 		end
+	end
+
+	for build in table.clone(known.asleep) do
+		if not build.sleeping then
+			known.asleep[build] = nil
+		elseif not stands(build) then
+			known.asleep[build] = nil
+			unfile(known, build)
+		end
+		step()
 	end
 
 	-- In one piece with what is near: only carriers lead any further.
@@ -310,7 +330,6 @@ local function walk(idle: any, known: Known)
 		for x = near[1] - REACH, near[2] + REACH do
 			local square = squares[y * ROW + x]
 			if square ~= nil and #square.reach > 0 then
-				sift(square.reach)
 				for i = 1, #square.reach do
 					local build = square.reach[i]
 					if build ~= nil and not seen[build] and not far(build, reachOf(build.block) :: number) then
@@ -322,7 +341,6 @@ local function walk(idle: any, known: Known)
 		end
 	end
 
-	sift(known.special)
 	local waiting: { any } = {}
 	for _, build in known.special do
 		if build.executor ~= nil and not build.block.privileged then
@@ -372,6 +390,7 @@ function Horizon.begin(moved: boolean)
 		known = {
 			squares = {},
 			special = {},
+			asleep = {},
 			near = { 0, -1, 0, -1 },
 			outer = {},
 			found = {},
@@ -393,6 +412,10 @@ function Horizon.begin(moved: boolean)
 				file(known, build)
 				-- live until a walk says otherwise
 				known.outer[build] = true
+			elseif stands(build) then
+				known.asleep[build] = true
+			else
+				unfile(known, build)
 			end
 		end
 		table.clear(news)

@@ -3,16 +3,23 @@
 -- Which buildings of a client are live (src/view/Horizon), and that nothing in the view can tell: belts that leave it or come into it, what
 -- reaches into it, one that comes near after a long time, and a view that flies by.
 local Api = require("../../src/api")
+local ByteArrayOutputStream: any = require("../../src/core/java/ByteArrayOutputStream")
 local Camera: any = require("../../src/core/arc/graphics/Camera")
 local Core: any = require("../../src/core/arc/Core")
+local DataInputStream: any = require("../../src/core/java/DataInputStream")
+local DataOutputStream: any = require("../../src/core/java/DataOutputStream")
 local Groups: any = require("../../src/core/gen/Groups")
 local Horizon = require("../../src/view/Horizon")
 local Idle: any = require("../../src/core/entities/Idle")
+local IdleSync = require("../../src/core/entities/IdleSync")
 local LogicBlock: any = require("../../src/core/world/blocks/logic/LogicBlock")
 local Rand: any = require("../../src/core/arc/math/Rand")
+local Reads: any = require("../../src/core/arc/util/io/Reads")
+local ReusableByteInStream: any = require("../../src/core/arc/util/io/ReusableByteInStream")
 local Time: any = require("../../src/core/arc/util/Time")
 local Turrets = require("../../src/view/Turrets")
 local Vars: any = require("../../src/core/Vars")
+local Writes: any = require("../../src/core/arc/util/io/Writes")
 local assert = require("../assert")
 local keep = require("../keep")
 
@@ -340,11 +347,15 @@ return keep({ Core, Vars, Time }, {
 
 	["one that rested when it was left behind rests on as it was, and wakes when the view is back"] = function()
 		play({
-			blocks = { { "mender", 80, 20 } },
-			frames = 6000,
+			blocks = { { "mender", 80, 20 }, { "power-source", 80, 23 } },
+			frames = 5100,
+			prepare = function(at)
+				at(80, 23):configured(nil, at(80, 20):pos())
+			end,
 			each = function(frame, at, updates)
 				local mender = at(80, 20)
 				if frame == 100 then
+					assert.truthy(Idle.rests(mender) and mender.charge > 20, "it charges as it rests")
 					Core.camera.position:set(180 * 8, 160)
 				elseif frame == 103 then
 					Idle.settled(mender);
@@ -360,6 +371,89 @@ return keep({ Core, Vars, Time }, {
 				end
 			end,
 		})
+	end,
+
+	["one that took turns when it was left behind isn't owed the time since"] = function()
+		local most, updated = 0, 0
+		play({
+			-- in the last square that is near, and just outside of what has every update
+			blocks = { { "silicon-smelter", 103, 20 } },
+			frames = 900,
+			prepare = function(at)
+				local smelter = at(103, 20)
+				function smelter.idleFor(): number
+					return 0
+				end
+				local update = smelter.update
+				function smelter.update(self: any)
+					most, updated = math.max(most, Time.delta), updated + 1
+					update(self)
+				end
+			end,
+			each = function(frame)
+				if frame == 47 then
+					assert.truthy(updated > 0 and updated < 20, `it takes turns: {updated}`)
+					Core.camera.position:set(180 * 8, 160)
+				elseif frame == 800 then
+					Core.camera.position:set(80 * 8, 160)
+				end
+			end,
+		})
+		assert.truthy(updated > 3 and most > 10 and most <= 31, `{updated} updates, one of {most} ticks`)
+	end,
+
+	["a belt that is joined to one in view is live soon after"] = function()
+		local blocks: { Block } = {}
+		for x = 85, 140 do
+			if x ~= 110 then
+				table.insert(blocks, { "conveyor", x, 20, 0 })
+			end
+		end
+		play({
+			blocks = blocks,
+			frames = 112,
+			each = function(frame, at, updates)
+				local far = at(135, 20)
+				if frame == 100 then
+					assert.equal(updates[far], 0)
+					Vars.world:tile(110, 20):setBlock(Vars.content:block("conveyor"), Vars.state.rules.defaultTeam, 0)
+					updates[at(110, 20)] = 0
+				elseif frame == 112 then
+					assert.truthy(updates[far] > 0, "the belt behind it goes on")
+				end
+			end,
+		})
+	end,
+
+	["what a server sends of one that stands still is written, and wakes who waits for it"] = function()
+		local done = false
+		play({
+			blocks = { { "silicon-smelter", 150, 20 }, { "mender", 80, 20 }, { "power-source", 80, 23 } },
+			frames = 110,
+			prepare = function(at)
+				at(80, 23):configured(nil, at(80, 20):pos())
+			end,
+			each = function(frame, at)
+				if frame == 100 then
+					local smelter, mender, coal = at(150, 20), at(80, 20), Vars.content:item("coal")
+					assert.truthy(Idle.stands(smelter), "it stands still")
+					smelter.items:add(coal, 7)
+					local stream = ByteArrayOutputStream.new()
+					smelter:writeSync(Writes.new(DataOutputStream.new(stream)))
+					smelter.items:clear()
+					Idle.watch(smelter.items, mender)
+					assert.truthy(Idle.rests(mender), "the mender rests")
+					local bytes, input = stream:toByteArray(), ReusableByteInStream.new()
+					input:setBytes(bytes)
+					IdleSync.read(smelter, Reads.new(DataInputStream.new(input)), smelter:version(), input, bytes)
+					assert.equal(smelter.items:get(coal), 7)
+					assert.equal(input:position(), buffer.len(bytes))
+					assert.truthy(not Idle.rests(mender), "it is awake")
+					done = true
+				end
+			end,
+		})
+		assert.truthy(done)
 	end,
 
 	["as the view flies by, each that is in it has its update in that frame"] = function()
@@ -430,6 +524,15 @@ return keep({ Core, Vars, Time }, {
 				if frame > 600 then
 					-- a while after the last: near ones all, and no mender that is far
 					if frame == 700 then
+						local filed, last = 0, 0
+						for _, square in idle.known.squares do
+							for _, build in square.builds do
+								filed += 1
+								last += if build.tile.build == build then 1 else 0
+							end
+						end
+						assert.equal(filed, last, "none is kept that has left")
+						assert.truthy(filed >= Groups.build:size(), `{filed} of {Groups.build:size()}`)
 						for _, build in Groups.build do
 							local live, x = not Idle.stands(build), build.x / 8
 							if x >= 70 and x <= 90 then
