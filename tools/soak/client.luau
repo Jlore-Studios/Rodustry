@@ -193,7 +193,20 @@ function client.new(name: string, seed: number, link: any): any
 			and tile.blockField == result
 			and tile.build ~= nil
 			and tile.build.rotation == rotation
-		if not room and not turned and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true) then
+		-- Its units come a snapshot later than the server's, and so does what they uncover.
+		local uncovered = true
+		for dx = 0, result.size - 1 do
+			for dy = 0, result.size - 1 do
+				local from = (result.size - 1) // 2
+				uncovered = uncovered and Vars.fogControl:isDiscovered(team, x + dx - from, y + dy - from)
+			end
+		end
+		if
+			not room
+			and not turned
+			and uncovered
+			and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true)
+		then
 			local there = if tile == nil
 				then "nothing"
 				else `{tile.blockField.name} of {tile:team().name}, turned {if tile.build ~= nil
