@@ -400,6 +400,25 @@ local function weaponRotationOf(self: Weapon, unit: any, mount: any): number
 	return f32(f32(unit.rotation - 90) + (if self.rotate then mount.rotation else self.baseRotation))
 end
 
+-- update's weaponRotation, bulletX and bulletY.
+local function barrelOf(self: Weapon, unit: any, mount: any): (number, number, number)
+	local mountX, mountY = mountPos(self, unit)
+	local weaponRotation = weaponRotationOf(self, unit, mount)
+	-- Angles.trnsx and trnsy of the shooting point, with one look at the angle's sine and cosine
+	local radians = f32(weaponRotation * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local shootX, shootY = self.shootX, self.shootY
+	return weaponRotation,
+		f32(mountX + f32(f32(shootX * cos) - f32(shootY * sin))),
+		f32(mountY + f32(f32(shootX * sin) + f32(shootY * cos)))
+end
+
+-- Whether a unit moves at a speed at which the weapon shoots.
+local function fastEnough(self: Weapon, unit: any): boolean
+	local velLen = if unit:isRemote() then unit.vel:len() else f32(unit:deltaLen() / Time.delta)
+	return velLen >= self.minShootVelocity and (self.maxShootVelocity == -1 or velLen <= self.maxShootVelocity)
+end
+
 function Weapon.update(self: Weapon, unit: any, mount: any)
 	local bullet = self.bullet
 	local can = unit:canShoot()
@@ -516,18 +535,8 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 	then
 		return
 	end
-	if not placed then
-		mountX, mountY = mountPos(self, unit)
-	end
-
-	local weaponRotation = weaponRotationOf(self, unit, mount)
-	-- Angles.trnsx and trnsy of the shooting point, with one look at the angle's sine and cosine
-	local radians = f32(weaponRotation * Mathf.degreesToRadians)
-	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
-	local shootX, shootY = self.shootX, self.shootY
-	local bulletX = f32(mountX + f32(f32(shootX * cos) - f32(shootY * sin)))
-	local bulletY = f32(mountY + f32(f32(shootX * sin) + f32(shootY * cos)))
-	local shootAngle = self:bulletRotation(unit, mount, bulletX, bulletY)
+	-- weaponRotation, bulletX, bulletY and shootAngle are worked out where they are asked for (barrelOf): a weapon that reloads
+	-- doesn't ask
 
 	if self.alwaysShooting then
 		mount.shoot = true
@@ -539,6 +548,8 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		if not current:isAdded() or current.time >= current.lifetime or current.type ~= bullet then
 			mount.bullet = nil
 		else
+			local weaponRotation, bulletX, bulletY = barrelOf(self, unit, mount)
+			local shootAngle = self:bulletRotation(unit, mount, bulletX, bulletY)
 			current:rotation(f32(weaponRotation + 90))
 			current:set(bulletX, bulletY)
 			mount.reload = self.reload
@@ -576,6 +587,7 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		mount.heat = Num.max(f32(mount.heat - f32(f32(Time.delta * unit.reloadMultiplier) / self.cooldownTime)), 0)
 
 		if mount.sound ~= nil then
+			local _, bulletX, bulletY = barrelOf(self, unit, mount)
 			mount.sound:update(bulletX, bulletY, false)
 		end
 	end
@@ -607,9 +619,7 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		(Vars :: any).control.sound:loop(self.activeSound, unit, self.activeSoundVolume)
 	end
 
-	local velLen = if unit:isRemote() then unit.vel:len() else f32(unit:deltaLen() / Time.delta)
-
-	-- shoot if applicable
+	-- shoot if applicable. The conditions change nothing, so reload and warmup, which most fail by, come before what takes longer
 	if
 		mount.shoot -- must be shooting
 		and can -- must be able to shoot
@@ -617,11 +627,10 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 		and not (bullet.killShooter and mount.totalShots > 0)
 		and (not self.alternate or wasFlipped == self.flipSprite)
 		and mount.warmup >= self.minWarmup -- must be warmed up
-		-- check velocity requirements
-		and velLen >= self.minShootVelocity
-		and (self.maxShootVelocity == -1 or velLen <= self.maxShootVelocity)
 		-- reload has to be 0, or it has to be an always-continuous weapon
 		and (mount.reload <= f32(0.0001) or (self.alwaysContinuous and mount.bullet == nil))
+		-- check velocity requirements
+		and fastEnough(self, unit)
 		-- has to be within the cone
 		and (
 			self.alwaysShooting
@@ -632,7 +641,8 @@ function Weapon.update(self: Weapon, unit: any, mount: any)
 			)
 		)
 	then
-		self:shootUnit(unit, mount, bulletX, bulletY, shootAngle)
+		local _, bulletX, bulletY = barrelOf(self, unit, mount)
+		self:shootUnit(unit, mount, bulletX, bulletY, self:bulletRotation(unit, mount, bulletX, bulletY))
 
 		mount.reload = self.reload
 	end
