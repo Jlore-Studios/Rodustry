@@ -550,6 +550,80 @@ return {
 		cleanup()
 	end,
 
+	["a sprite that flashes and an upright quad show the short way as they do the long way"] = function()
+		local list = drawn.setup()
+		local rand = Rand.new(33)
+		-- The white images come late, as they do in the game, and each is asked for until it is there.
+		local images: { [string]: any }, asked = {}, 0
+		local whites = {
+			get = function(_self: any, name: string, u: number, v: number, u2: number, v2: number): any?
+				asked += 1
+				return images[`{name} {u} {v} {u2} {v2}`]
+			end,
+		}
+		local function shown(long: boolean, draws: { () -> () }): { any }
+			local backend = newBackend()
+			local sprites = SpriteFrame.new(backend, { whites = whites } :: any)
+			for _ = 1, 2 do
+				frame(list, sprites, function()
+					if long then
+						-- A scissor around all of it cuts nothing, but nothing in it goes the short way.
+						list:call({ name = "scissor", x = 0, y = 0, width = 2000, height = 2000 })
+					end
+					for _, draw in draws do
+						draw()
+					end
+				end)
+			end
+			return backend.visible()
+		end
+		local flashed = 0
+		for round = 1, 40 do
+			if round == 10 then
+				for _, name in { "plain", "wide" } do
+					local region = Core.atlas:find(name)
+					local minU, maxU = math.min(region.u, region.u2), math.max(region.u, region.u2)
+					local minV, maxV = math.min(region.v, region.v2), math.max(region.v, region.v2)
+					images[`{region.texture.name} {minU} {minV} {maxU} {maxV}`] =
+						{ name = name, Size = { X = 8, Y = 8 } }
+				end
+			end
+			local draws = {}
+			for _ = 1, 8 do
+				local x, y, w, h =
+					rand:random(-90, 90), rand:random(-90, 90), rand:random(-20, 20), rand:random(-20, 20)
+				local turn = if rand:chance(0.3) then 0 else rand:random(-400, 400)
+				local a, m = rand:random(0.2, 1), rand:random(3)
+				local mix = if m < 1 then 1 elseif m < 1.3 then 0.05 else rand:random(0, 1)
+				local name = if rand:chance(0.5) then "plain" else "wide"
+				table.insert(draws, function()
+					Draw.color(1, a, 0.5, a)
+					Draw.mixcol(Color.new(a, 1, mix, 1), mix)
+					Draw.rect(name, x, y, w, h, turn)
+					Fill.quad(x, y, x, y + h, x + w, y + h, x + w, y)
+					Draw.mixcol()
+				end)
+			end
+			local short, long = shown(false, draws), shown(true, draws)
+			assert.equal(#short, #long, `round {round}: how many`)
+			for i, sprite in short do
+				local same = long[i]
+				assert.equal(sprite.look.object, same.look.object, `round {round}: {i}`)
+				assert.equal(sprite.look.kind, same.look.kind, `round {round}: {i}`)
+				if sprite.look.object ~= nil then
+					flashed += 1
+				end
+				assert.equal({ sprite.flipX, sprite.flipY, sprite.level }, { same.flipX, same.flipY, same.level })
+				for _, field in { "x", "y", "width", "height", "rotation", "r", "g", "b", "a" } do
+					assert.near(sprite[field], same[field], 1e-4, `round {round}: {i}'s {field}`)
+				end
+			end
+		end
+		assert.truthy(flashed > 50, `{flashed} white ones`)
+		assert.truthy(asked > 100)
+		cleanup()
+	end,
+
 	["a region without a texture shows as the error sprite"] = function()
 		local list, sprites, backend = setup()
 		frame(list, sprites, function()

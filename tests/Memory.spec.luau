@@ -5,13 +5,20 @@
 local Api = require("../src/api")
 local Blocks: any = require("../src/core/content/Blocks")
 local EditorTile: any = require("../src/core/editor/EditorTile")
+local ByteArrayInputStream: any = require("../src/core/java/ByteArrayInputStream")
+local ByteArrayOutputStream: any = require("../src/core/java/ByteArrayOutputStream")
 local Core: any = require("../src/core/arc/Core")
+local DataInputStream: any = require("../src/core/java/DataInputStream")
+local DataOutputStream: any = require("../src/core/java/DataOutputStream")
 local Draw: any = require("../src/core/arc/graphics/g2d/Draw")
 local QuadTree: any = require("../src/core/arc/math/geom/QuadTree")
+local Reads: any = require("../src/core/arc/util/io/Reads")
 local Rect: any = require("../src/core/arc/math/geom/Rect")
 local Tally = require("../tools/memory/tally")
 local Tile: any = require("../src/core/world/Tile")
+local UnitTypes: any = require("../src/core/content/UnitTypes")
 local Vars: any = require("../src/core/Vars")
+local Writes: any = require("../src/core/arc/util/io/Writes")
 local assert = require("./assert")
 local drawn = require("./drawn")
 local heap = require("../tools/memory/heap")
@@ -35,6 +42,13 @@ local function open(size: number): any
 	})
 	world:step(1)
 	return world
+end
+
+-- What a save has of a building, to be read.
+local function written(build: any): any
+	local out = ByteArrayOutputStream.new()
+	build:writeAll(Writes.new(DataOutputStream.new(out)))
+	return Reads.new(DataInputStream.new(ByteArrayInputStream.new(out:toByteArray())))
 end
 
 return keep({ Core, Vars }, {
@@ -146,5 +160,54 @@ return keep({ Core, Vars }, {
 		end
 		assert.truthy(tree.botLeft ~= nil and tree.botLeft.botLeft ~= nil, "it is split")
 		assert.equal(Tally.table(tree), 48 + 16 * 32)
+	end,
+
+	["a building that doesn't update takes half the room of one that does"] = function()
+		local world = open(40)
+		local wall = Vars.world.tiles:get(5, 5).build
+		assert.truthy(not wall.block.update)
+		assert.equal(Tally.table(wall), 48 + 16 * 32)
+		assert.equal(wall.timerField, nil)
+		assert.equal({ wall.hit, wall.autotileBits }, { 0, 0 })
+		assert.truthy(rawget(wall, "hit") == nil and rawget(wall, "autotileBits") == nil, "its class's")
+		assert.equal({ wall.enabled, wall.efficiency, wall.timeScale, wall.added }, { true, 0, 1, false })
+
+		-- Nor does it grow by being read from a save.
+		local read = written(wall)
+		wall:readAll(read, wall:version())
+		assert.equal(Tally.table(wall), 48 + 16 * 32, "one that was read")
+		for _, field in { "enabled", "efficiency", "potentialEfficiency", "optionalEfficiency", "timeScale" } do
+			assert.equal(rawget(wall, field), nil, field)
+		end
+
+		-- What is another than its class's is its own.
+		wall.enabled, wall.efficiency = false, 1
+		local other = written(wall)
+		wall.enabled, wall.efficiency = nil, nil
+		wall:readAll(other, wall:version())
+		assert.equal({ wall.enabled, wall.efficiency, wall.potentialEfficiency }, { false, 1, 1 })
+
+		-- Its timers come with the first that it asks.
+		assert.equal(wall:timer(0, 0), true)
+		assert.equal(#wall.timerField:getTimes(), wall.block.timers)
+		world:close()
+	end,
+
+	["one whose block updates later has its timers when it is added"] = function()
+		local world = open(40)
+		local wall = Vars.world.tiles:get(5, 5).build
+		wall:add()
+		assert.equal(#wall.timerField:getTimes(), wall.block.timers)
+		wall:remove()
+		assert.equal(wall.index__build, -1)
+		world:close()
+	end,
+
+	["a turret's unit has what differs from a new one, and no more"] = function()
+		local world = open(40)
+		local unit = UnitTypes.block:create(Vars.state.rules.defaultTeam)
+		assert.equal(Tally.table(unit), 48 + 32 * 32)
+		assert.equal({ unit.aimX, unit.isShooting, unit.speedMultiplier, unit.index__unit }, { 0, false, 1, -1 })
+		world:close()
 	end,
 })

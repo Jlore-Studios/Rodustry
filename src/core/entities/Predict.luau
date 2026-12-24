@@ -12,7 +12,6 @@
 --     declared types, which Luau doesn't have. Nothing upstream calls it.
 --   - Two of upstream's oddities are kept: interceptHitbox takes src.deltaX() from both axes, and quad returns null when
 --     the target moves exactly as fast as the bullet, though it has solved that case.
-local EntityProcess = require("./EntityProcess")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
@@ -25,26 +24,30 @@ end
 
 local Predict = {}
 
-local vec = Vec2.new()
 local vresult = Vec2.new()
 
-local function quad(a: number, b: number, c: number): Vec2.Vec2?
-	local sol: Vec2.Vec2? = nil
+-- EntityProcess.is(x, "HitboxComp"), in place: every weapon that aims asks it twice a tick
+local function hasHitbox(x: any): boolean
+	local components = if type(x) == "table" then x.components else nil
+	return type(components) == "table" and components.HitboxComp == true
+end
+
+-- The two solutions, or nil. Java's returns them as a vector.
+local function quad(a: number, b: number, c: number): (number?, number)
 	if math.abs(a) < 1e-6 then
-		if math.abs(b) < 1e-6 then
-			sol = if math.abs(c) < 1e-6 then vec:set(0, 0) else nil
-		else
-			vec:set(f32(-c / b), f32(-c / b))
+		if math.abs(b) < 1e-6 and math.abs(c) < 1e-6 then
+			return 0, 0
 		end
-	else
-		local disc = f32(f32(b * b) - f32(f32(4 * a) * c))
-		if disc >= 0 then
-			disc = Mathf.sqrt(disc)
-			a = f32(2 * a)
-			sol = vec:set(f32(f32(-b - disc) / a), f32(f32(-b + disc) / a))
-		end
+		-- also where b isn't 0, as the header says
+		return nil, 0
 	end
-	return sol
+	local disc = f32(f32(b * b) - f32(f32(4 * a) * c))
+	if disc >= 0 then
+		disc = Mathf.sqrt(disc)
+		a = f32(2 * a)
+		return f32(f32(-b - disc) / a), f32(f32(-b + disc) / a)
+	end
+	return nil, 0
 end
 
 -- Calculates the intercept of a stationary and moving target: the source, the target, the target's velocity (with the
@@ -68,12 +71,11 @@ local function solve(
 	local c = f32(f32(tx * tx) + f32(ty * ty))
 
 	-- Solve quadratic
-	local ts = quad(a, b, c)
+	local t0, t1 = quad(a, b, c)
 
 	-- Find smallest positive solution
 	local sol = vresult:set(dstx, dsty)
-	if ts ~= nil then
-		local t0, t1 = ts.x, ts.y
+	if t0 ~= nil then
 		local t = Num.min(t0, t1)
 		if t < 0 then
 			t = Num.max(t0, t1)
@@ -103,11 +105,11 @@ function Predict.intercept(a: any, b: any, c: any, d: any, e: any, f: any, g: nu
 	end
 
 	local ddx, ddy = 0, 0
-	if EntityProcess.is(dst, "HitboxComp") then
+	if hasHitbox(dst) then
 		ddx = f32(ddx + dst.deltaX)
 		ddy = f32(ddy + dst.deltaY)
 	end
-	if EntityProcess.is(src, "HitboxComp") and useSrcVelocity then
+	if useSrcVelocity and hasHitbox(src) then
 		ddx = f32(ddx - src.deltaX)
 		ddy = f32(ddy - src.deltaY)
 	end
