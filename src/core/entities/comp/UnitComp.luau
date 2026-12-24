@@ -251,16 +251,25 @@ local function isPlayer(controller: any): boolean
 	return type(components) == "table" and components.PlayerComp == true
 end
 
+-- floorOn() of who stands on this tile
+local function floorOf(tile: any): any
+	local none = air()
+	return if tile == nil or tile.blockField ~= none then none else tile.floorField
+end
+
 function UnitComp.checkTarget(entity: any, targetAir: boolean, targetGround: boolean): boolean
 	return (entity:isGrounded() and targetGround) or (entity:isFlying() and targetAir)
 end
 
+-- 0.001f and 0.09f
+local GROUNDED, FLYING = f32(0.001), f32(0.09)
+
 function UnitComp.isGrounded(entity: any): boolean
-	return entity.elevation < f32(0.001)
+	return entity.elevation < GROUNDED
 end
 
 function UnitComp.isFlying(entity: any): boolean
-	return entity.elevation >= f32(0.09)
+	return entity.elevation >= FLYING
 end
 
 function UnitComp.canDrown(entity: any): boolean
@@ -1005,6 +1014,10 @@ function UnitComp.heal(entity: any, amount: number?)
 end
 
 function UnitComp.updateDrowning(entity: any)
+	if entity.drownTime == 0 and not entity:canDrown() then
+		-- it stays 0
+		return
+	end
 	local floor = entity:drownFloor()
 
 	if floor ~= nil and floor.isLiquid and floor.drownTime > 0 and entity:canDrown() then
@@ -1020,6 +1033,8 @@ function UnitComp.updateDrowning(entity: any)
 			entity:kill()
 			Events.fire(EventType.UnitDrownEvent.new(entity))
 		end
+	elseif entity.drownTime == 0 then
+		return
 	else
 		entity.drownTime = f32(entity.drownTime - f32(Time.delta / 50))
 	end
@@ -1040,8 +1055,19 @@ local function updateBounds(entity: any, Vars: any)
 		right = rules.limitWidth * tilesize + left
 	end
 
-	if not Vars.net:client() or entity:isLocal() then
-		local x, y = entity.x, entity.y
+	local x, y = entity.x, entity.y
+	local moves = not Vars.net:client() or entity:isLocal()
+	if x > left and y > bot and x < right - tilesize and y < top - tilesize then
+		-- Inside, as nearly always: all of the below comes to adding 0 to its velocity, which makes a 0 of a -0.
+		if moves then
+			local vel = entity.vel
+			vel.x += 0
+			vel.y += 0
+		end
+		return
+	end
+
+	if moves then
 		local dx, dy = 0, 0
 
 		--repel unit out of bounds
@@ -1147,20 +1173,23 @@ function UnitComp.update(entity: any)
 
 	--update drown/flying state
 
-	local floor = entity:floorOn()
+	-- floorOn(), isFlying() and isGrounded(), asked once: until its controller has its turn, hardly anything moves it
 	local tile = entity:tileOn()
+	local floor = floorOf(tile)
+	local x, y, elevation = entity.x, entity.y, entity.elevation
+	local flying, grounded = elevation >= FLYING, elevation < GROUNDED
 
-	if entity:isFlying() ~= entity.wasFlying then
+	if flying ~= entity.wasFlying then
 		if entity.wasFlying then
 			if tile ~= nil then
 				Fx.unitLand:at(entity.x, entity.y, if floor.isLiquid then 1 else 0.5, tile:getFloorColor())
 			end
 		end
 
-		entity.wasFlying = entity:isFlying()
+		entity.wasFlying = flying
 	end
 
-	if not type.hovering and entity:isGrounded() and type.emitWalkEffect then
+	if grounded and not type.hovering and type.emitWalkEffect then
 		local size = f32(entity.hitSize / 8)
 		entity.splashTimer = f32(entity.splashTimer + Mathf.dst(entity.deltaX, entity.deltaY))
 		if entity.splashTimer >= f32(7 + size) then
@@ -1184,7 +1213,7 @@ function UnitComp.update(entity: any)
 	entity.wasHealed = false
 
 	--die on captured sectors immediately
-	if entity.team:isOnlyAI() and state:isCampaign() and state:getSector():isCaptured() then
+	if rules.sector ~= nil and entity.team:isOnlyAI() and state:getSector():isCaptured() then
 		entity:kill()
 	end
 
@@ -1220,7 +1249,14 @@ function UnitComp.update(entity: any)
 		trail:update(f32(entity.x + Angles.trnsx(back, offset)), f32(entity.y + Angles.trnsy(back, offset)))
 	end
 
-	local floorDrag = if entity:isGrounded() then entity:floorOn().dragMultiplier else 1
+	local floorDrag = 1
+	if entity.x ~= x or entity.y ~= y or entity.elevation ~= elevation then
+		-- an ability moved it
+		grounded = entity:isGrounded()
+		floorDrag = if grounded then entity:floorOn().dragMultiplier else 1
+	elseif grounded then
+		floorDrag = floor.dragMultiplier
+	end
 	entity.drag = f32(f32(f32(type.drag * floorDrag) * entity.dragMultiplier) * rules.dragMultiplier)
 
 	--apply knockback based on spawns
@@ -1266,7 +1302,8 @@ function UnitComp.update(entity: any)
 	end
 
 	--kill entities on tiles that are solid to them. A client's only boost
-	if tile ~= nil and (type.canBoost or not net:client()) and not entity:canPassOn() then
+	local solid = if tile ~= nil and (type.canBoost or not net:client()) then entity:solidity() else nil
+	if solid ~= nil and solid(entity:tileX(), entity:tileY()) then
 		--boost if possible
 		if type.canBoost then
 			entity.elevation = 1
