@@ -7,7 +7,9 @@ local Api = require("../../../src/api")
 local Num = require("../../../src/core/java/Num")
 local PathAI: any = require("../../../src/core/modes/PathAI")
 local Rand = require("../../../src/core/arc/math/Rand")
+local Squares: any = require("../../../src/core/entities/Squares")
 local Team: any = require("../../../src/core/game/Team")
+local Teams: any = require("../../../src/core/game/Teams")
 local Time = require("../../../src/core/arc/util/Time")
 local TowerConfig: any = require("../../../src/core/modes/TowerConfig")
 local TowerPath = require("../../../src/core/modes/TowerPath")
@@ -123,6 +125,35 @@ return keep({ Time, Vars }, {
 		for tick, line in walk(PathAI.updateMovement) do
 			assert.equal(line, long[tick], `after {tick} updates`)
 		end
+	end,
+
+	-- With many teams a server notes in each tick where units are, and a look asks only near those (src/core/entities/Squares).
+	["one that is stuck and put on the path is found there in the same tick"] = function()
+		local world = Api.createWorld({
+			map = { width = 60, height = 60, blocks = { { block = "core-shard", x = 50, y = 50, team = "sharded" } } } :: any,
+			mode = "sandbox",
+			seed = 4,
+		})
+		local many = Teams.MANY
+		local ok, err = pcall(function()
+			Teams.MANY = 0
+			local config = TowerConfig.with()
+			local unit = Vars.content:unit("dagger"):spawn(Team.crux, 400, 80)
+			local ai = PathAI.new(TowerPath.new(CORNERS), config, 0, function() end)
+			unit:setController(ai)
+			Vars.state.teams:updateTeamStats()
+			ai.mark, ai.stuck = config.lookAhead, config.stuckTicks
+			ai:updateMovement()
+			assert.truthy(unit.x < 80, "it was put on the path")
+			assert.equal(Squares.owned(), Vars.state.teams.number, "units are noted")
+			assert.truthy(
+				(Squares.anyUnit(Squares.owned(), Team.sharded, unit.x, unit.y, unit.x, unit.y)),
+				"it is found"
+			)
+		end)
+		Teams.MANY = many
+		world:close()
+		assert.truthy(ok, err)
 	end,
 
 	["where a path is asked from the run that a distance is on, it says what it does without"] = function()
