@@ -388,6 +388,28 @@ return keep({ Core, Vars }, {
 		assert.equal(Vars.world:width(), 70, "the next world is as ever")
 	end),
 
+	["a mass driver in a state that there is none of is refused, for its world could never be saved"] = closing(
+		function()
+			for _, name in { "mass-driver", "payload-mass-driver" } do
+				for _, state in { -10, -1, 3 } do
+					local options = small()
+					table.insert(options.map.blocks, { block = name, x = 40, y = 10 })
+					local world = create(options)
+					Vars.world:build(40, 10).state = { ordinal = state }
+					local data = world:save()
+					world:close()
+					local message = `Index {state} out of bounds for length 3`
+					refuses(function()
+						Api.createWorld({ map = data })
+					end, message)
+					refuses(function()
+						Api.loadWorld(data)
+					end, message)
+				end
+			end
+		end
+	),
+
 	["packs join what a map's file brings, before its tiles are read"] = closing(function()
 		local tin = '{"name": "tin", "content": [{"type": "item", "name": "tin", "data": {"cost": 0.5}}, '
 			.. '{"type": "block", "name": "tin-wall", "data": {"type": "Wall", "health": 700, "requirements": ["tin/6"]}}], '
