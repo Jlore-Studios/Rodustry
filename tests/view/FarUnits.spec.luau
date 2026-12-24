@@ -5,6 +5,7 @@
 local Core: any = require("../../src/core/arc/Core")
 local FarUnits = require("../../src/view/FarUnits")
 local Groups: any = require("../../src/core/gen/Groups")
+local Sounds: any = require("../../src/core/gen/Sounds")
 local Team: any = require("../../src/core/game/Team")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
@@ -224,6 +225,34 @@ local tests = {
 		for i, name in KINDS do
 			assert.equal(always[48][i].updates, if name == "flare" then 48 else 24)
 		end
+	end,
+
+	["the beam of a far vela that mends is heard in each frame, as with every unit updated"] = function()
+		-- How often its two beams ask for the sound in the last 48 frames.
+		local function heard(run: () -> ()): number
+			local vela: any = nil
+			local frame, frames = 0, 0
+			walk(144, 4000, 200, function()
+				frame += 1
+				-- Where the units of a team are, which the beam looks for one in.
+				Vars.state.teams:updateTeamStats()
+				run()
+			end, function(units: { any })
+				-- A fortress that is as good as dead, and stands still beside it.
+				local wounded = units[6]
+				wounded.health = 1
+				vela = Vars.content:unit("vela"):spawn(Team.crux, wounded.x + 20, wounded.y)
+				function Vars.control.sound.loop(_: any, sound: any, unit: any, volume: number)
+					if sound == Sounds.beamHeal and unit == vela and volume > 0 and frame > 96 then
+						frames += 1
+					end
+				end
+			end)
+			return frames
+		end
+		local want = heard(all)
+		assert.truthy(want >= 48, `{want}`)
+		assert.equal(heard(FarUnits.update), want)
 	end,
 
 	["what shoots, falls or is the player's has each frame, and so has every unit where there is no server"] = function()

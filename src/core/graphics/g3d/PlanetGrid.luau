@@ -12,6 +12,8 @@
 -- - Mathf.pow(int, int) is Mathf.powInt. create is synchronized in Java, which a Luau thread needs no word for.
 -- - The nested classes are PlanetGrid.Ptile, PlanetGrid.Corner and PlanetGrid.Edge, each its instances'
 --   metatable; Ptile.empty is the shared static.
+-- - The cache holds its grids until release, which ContentLoader.load calls once the planets have their meshes: Serpulo's,
+--   of 7,292 tiles, takes some 25 MB, and nothing asks for it again. Those that something else holds stay in it.
 local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Vec3 = require("../../arc/math/geom/Vec3")
@@ -72,7 +74,8 @@ function Edge.new(id: number): any
 	return self
 end
 
-local cache: { any } = {}
+local cache: { [number]: any } = setmetatable({}, { __mode = "v" }) :: any
+local held: { [number]: any } = {}
 
 local x = f32(-0.525731112119133606)
 local z = f32(-0.850650808352039932)
@@ -212,9 +215,15 @@ function PlanetGrid.create(size: number): PlanetGrid
 	-- store grid in cache
 	if size < 10 then
 		cache[size + 1] = result
+		held[size + 1] = result
 	end
 
 	return result
+end
+
+-- Lets go of the grids that nobody else holds.
+function PlanetGrid.release()
+	table.clear(held)
 end
 
 function PlanetGrid.initialGrid(): PlanetGrid

@@ -232,7 +232,12 @@ local tests = {
 				player.uis.InputBegan:fire(a, false)
 				player.uis.InputBegan:fire(b, false)
 				app:frame(1 / 60)
-				said({ "touchDown 20 60 0 mouseLeft", "touchDown 40 40 1 mouseLeft" })
+				said({
+					"touchDown 20 60 0 mouseLeft",
+					"touchDragged 20 60 0",
+					"touchDown 40 40 1 mouseLeft",
+					"touchDragged 40 40 1",
+				})
 				taken(player)
 				app:frame(1 / 60)
 				said({ "touchUp 20 60 0 mouseLeft", "touchUp 40 40 1 mouseLeft" })
@@ -243,7 +248,7 @@ local tests = {
 				player.uis.InputChanged:fire(a, false)
 				player.uis.InputEnded:fire(a, false)
 				app:frame(1 / 60)
-				said({ "touchDown 7 82 0 mouseLeft" })
+				said({ "touchDown 7 82 0 mouseLeft", "touchDragged 7 82 0" })
 			end)
 		end
 	end,
@@ -272,7 +277,7 @@ local tests = {
 			player.uis.InputEnded:fire(a, false)
 			player.uis.InputBegan:fire(b, false)
 			app:frame(1 / 60)
-			said({ "touchDown 40 40 0 mouseLeft" })
+			said({ "touchDown 40 40 0 mouseLeft", "touchDragged 40 40 0" })
 		end)
 	end,
 
@@ -316,7 +321,12 @@ local tests = {
 			})
 			app:frame(1 / 60)
 			-- The top bar's 10 are above what Roblox counts from.
-			said({ "touchDown 20 60 0 mouseLeft", "touchDown 40 40 1 mouseLeft" })
+			said({
+				"touchDown 20 60 0 mouseLeft",
+				"touchDragged 20 60 0",
+				"touchDown 40 40 1 mouseLeft",
+				"touchDragged 40 40 1",
+			})
 			assert.equal(just, true)
 			assert.equal(Core.input:getTouches(), 2)
 			assert.equal(Core.input:mouseX(1), 40)
@@ -343,6 +353,7 @@ local tests = {
 			said({
 				"touchUp 20 60 0 mouseLeft",
 				"touchDown 7 82 0 mouseLeft",
+				"touchDragged 7 82 0",
 				"touchDragged 46 42 1",
 				"touchUp 46 42 1 mouseLeft",
 			})
@@ -499,6 +510,49 @@ local tests = {
 		end)
 	end,
 
+	["a prompt is on the screen as a whole, whatever its width, and shows all it asks"] = function()
+		local player = setup()
+		run(player, function(app)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			-- Held upright, an old small phone, and a tablet.
+			for i, width in { 390, 568, 1024 } do
+				player.camera.ViewportSize = Vector2.new(width, 700)
+				app:frame(1 / 60)
+				app:frame(1 / 60)
+				local input = Input.TextInput.new()
+				input.title, input.message = "Vote-Kick Reason", "Are you sure?\nIf yes, please enter the reason:"
+				input.accepted, input.canceled = function() end, function() end
+				Core.input:getTextInput(input)
+				local panel = player.parent:FindFirstChild("RodustryPrompt"):GetChildren()[1]
+				local limit = panel:FindFirstChildOfClass("UISizeConstraint")
+				local wide = panel.Size.X.Offset + panel.Size.X.Scale * width
+				if limit ~= nil then
+					wide = math.min(wide, limit.MaxSize.X)
+				end
+				assert.equal(wide, math.min(width, 600))
+				-- The field, what cancels it and what sends it are beside each other.
+				local right = 0
+				for _, part in { player.boxes[i + 1], player.buttons[2 * i - 1], player.buttons[2 * i] } do
+					local x = part.Position.X.Scale * wide + part.Position.X.Offset
+					local size = part.Size.X.Scale * wide + part.Size.X.Offset
+					assert.truthy(x >= right + 8 and size >= 90, `{x}, {size}`)
+					right = x + size
+					assert.truthy(part.Position.Y.Offset + part.Size.Y.Offset <= 110)
+				end
+				assert.truthy(right <= wide - 8)
+				-- A line of 20 points for each of the message's.
+				local label = panel:FindFirstChildOfClass("TextLabel")
+				assert.equal(label.Text, input.message)
+				assert.truthy(label.Size.Y.Offset >= 2 * 20)
+				player.buttons[2 * i].Activated:fire()
+			end
+		end)
+	end,
+
 	["a prompt for a number takes digits, and one that needs an answer isn't given none"] = function()
 		local player = setup()
 		run(player, function(app)
@@ -613,7 +667,7 @@ local tests = {
 			-- A finger's place is from below the top bar and beside the notch.
 			player.uis.InputBegan:fire(event("Touch", nil, 0, 0), false)
 			app:frame(1 / 60)
-			said({ "touchDown 59 334 0 mouseLeft" })
+			said({ "touchDown 59 334 0 mouseLeft", "touchDragged 59 334 0" })
 			-- Turned over, with one edge now narrower: the same size, and other margins.
 			player.edges = { 118, 0, 0, 21 }
 			app:frame(1 / 60)

@@ -168,7 +168,8 @@ client says `connectConfirm` again. `tick` starts over with each round.
 Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundOver` don't come):
 
 - `roundStart`: `round` (its number), `mode`, and its `seed` or `map`.
-- `hexCaptured`: `hex` went `from` one team `to` another. A player's first hex counts.
+- `hexCaptured`: `hex` went `from` one team `to` another. A player's first hex counts. The hexes that nobody has are the team
+  `"blue"`'s.
 - `playerOut`: `player` lost their last hex, or left. `team`, and `hexes`, how many they held on leaving.
 - `hexRoundOver`: `round`, `reason` (`"timer"`, `"lastPlayer"`, or `"empty"`), `elapsed`, and `placements`, best first:
   `{ player, name, team, place, hexes, fell? }`. Those who did as well share a `place`. `fell` is when they were out.
@@ -304,8 +305,13 @@ world = Rodustry.loadWorld(saved, { seed = 43 })
 - A map's file can bring content of its own, and `packs` adds to it: the map's comes first. A save holds the content of its
   world's packs, so `loadWorld` takes none. `packs()` doesn't list it then, and the packs' sprites aren't in the file.
 - A file that can't be read, is larger than 800 a side, or has no core (a map) is an error that says so and leaves nothing
-  behind. The size is checked as the tiles are read, whatever the file's head says. Nothing bounds how many buildings and
-  units a file has within that, so give players' own files a limit of their own.
+  behind. The size is checked as the tiles are read, whatever the file's head says. A map that no server could play is
+  refused too, though the editor can save it or someone write it by hand: one whose waves bring more than 3000 units
+  within a minute, or whose generation filters go around more often than the editor lets them. Nothing else bounds how
+  many buildings and units a file has, so give players' own files a limit of their own.
+- A map can have world processors, which are programs of whoever made it: they may do all that the game's rules may, and one
+  that starts waves in a loop stops the server. For a map whose maker you don't trust, give the rule
+  `disableWorldProcessors = true`: they stand in the world then, and do nothing.
 - Some of Mindustry's maps have a team that builds its own bases (`buildAi`), out of the game's `basepartnames` and
   `baseparts/`. Give those to `useFiles`; without them such a map is refused, unless a rule turns that off.
 - A map's file takes longer to start than a made one of its size, about a second for 200 by 200.
@@ -510,7 +516,10 @@ On the server:
   since what this client says it has: those of the entities, the buildings and the state. The buildings that upstream's server
   sends in one tick every six seconds come bit by bit over those six. A unit far from the view that the client's
   `clientSnapshot` names (`viewX`, `viewY`, `viewWidth`, `viewHeight`) comes once a second; without a view, all come each time. In a full place of 30 players that is 13 KB a second to each instead of 32. The client
-  has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole.
+  has to read with `packetReader()` and send what its `received()` returns. Until it does, it is sent everything whole. The world comes
+  packed (`src/net/WorldPack.luau`), in some half of the bytes.
+- `world:join({ ..., deltas = true, names = names })`: `names` is what the client's `packetReader().names` is. If that says that the client
+  has the content that the server has, by the same names, the world comes without those, which are 4 KB. Anything else is no harm.
 - What a player's client asks for comes as intents, as above: `roblox/client/host/Outbox` makes them of the client's calls.
 
 On the client:
@@ -530,7 +539,7 @@ On the client:
 What to count on:
 
 - A buffer is opaque. Its first byte is upstream's packet id and the rest is upstream's bytes, but for a delta, whose first
-  byte is 253, 254 or 255 (`src/net/EntityDeltas.luau`).
+  byte is 253, 254 or 255 (`src/net/EntityDeltas.luau`), and for a packed world, whose first byte is 252.
 - A snapshot packet holds 800 bytes (upstream's `maxSnapshotSize`) and what goes over with its last entity. Send one that
   the unreliable event can't carry over the reliable one. The world is one buffer, as large as a save: split it if the
   transport has a limit.
@@ -556,7 +565,8 @@ the folder `rodustry` of yours (a git submodule, say):
 		"ReplicatedStorage": {
 			"Rodustry": { "$path": "rodustry/src" },
 			"RodustryShared": { "$path": "rodustry/roblox/shared" },
-			"RodustryImages": { "$path": { "optional": "rodustry/build/RodustryImages.luau" } }
+			"RodustryImages": { "$path": { "optional": "rodustry/build/RodustryImages.luau" } },
+			"RodustrySounds": { "$path": { "optional": "rodustry/build/RodustrySounds.luau" } }
 		},
 		"ServerStorage": {
 			"RodustryFiles": { "$path": { "optional": "rodustry/build/files" } }
@@ -574,13 +584,27 @@ the folder `rodustry` of yours (a git submodule, say):
 }
 ```
 
-- `Rodustry`, `RodustryShared`, `RodustryFiles` and `RodustryImages` are found by these names, there. `RodustryServer` is a
+- `Rodustry`, `RodustryShared`, `RodustryFiles`, `RodustryImages` and `RodustrySounds` are found by these names, there. `RodustryServer` is a
   ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
 - `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
   nothing differs in it: what a place says of it are options of the server ("How players come and go", below).
-- `rodustry/build` isn't in the repository. From `rodustry/`, `sh tools/fetch-upstream.sh` and `lune run tools/files` make `build/files`, the
-  game's texts and maps, without which the client doesn't start. `sh tools/sprites/run.sh` and `lune run tools/upload` make the images, without
-  which everything is plain rectangles.
+- `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
+
+  ```sh
+  sh tools/install-tools.sh     # lune and rojo, for Linux; elsewhere: rokit install
+  . tools/env.sh
+  sh tools/fetch-upstream.sh    # Mindustry's own files
+  lune run tools/files          # build/files: the texts and maps, without which the client doesn't start
+  sh tools/sprites/run.sh       # the images; needs a JDK 21
+  ROBLOX_API_KEY=... lune run tools/upload user 1234567     # or: group 7654321
+  ```
+
+  The last one puts the images on Roblox, under the user or group that owns the place, and writes `build/RodustryImages.luau`. Its
+  key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. Without the images everything is plain rectangles.
+- `lune run tools/sounds` uploads the music and the effects, without which the game is silent: 15 of Mindustry's tracks, and effects of
+  Rodustry's own that `lune run tools/sounds/made` makes first. `lune run tools/sounds pack` only packs them, to listen to. Upload under the
+  account or the group that owns the place, since Roblox plays them nowhere else, and see there how many files it is: an account may
+  upload only so many in a month.
 - The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
 
 ### A whole script
@@ -686,8 +710,8 @@ to leave.
 
 | Option | What it is |
 |---|---|
-| `rounds(round)` | What each round plays, `round` counting from 1: the options of its world, and the name of its map if that has none of its own (one that a player wrote goes through the text filter first). The options are `createWorld`'s ("Options", above), or `{ save = data, seed?, planets? }` to go on with a save (`planets` only says what `packs` may show then). |
-| `save` | A save, as `server:save()` gives it, to go on with as the first round. With `rounds`, that is asked from round 2 on. Without, each round begins from the save. One of the two has to be there, or `campaign`. |
+| `rounds(round)` | What each round plays, `round` counting from 1: the options of its world, and the name of its map if that has none of its own (one that a player wrote goes through the text filter first). Each round is a world of its own, so go by `round`: with the same options and `seed` it is the same again. The options are `createWorld`'s ("Options", above), or `{ save = data, seed?, planets? }` to go on with a save (`planets` only says what `packs` may show then). |
+| `save` | A save, as `server:save()` gives it, to go on with as the first round. `status()` and the events call that round 1 again. With `rounds`, that is asked from round 2 on. Without, each round begins from the save. One of the two has to be there, or `campaign`. |
 | `campaign` | A campaign that the server plays, in place of `rounds` and `save` ("A campaign's server", below). |
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
@@ -733,9 +757,9 @@ error is a warning in the server's log:
 
 | Function | What it does |
 |---|---|
-| `server:status()` | The world's `status()`, and `number` (the round's), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
+| `server:status()` | The world's `status()`, and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
 | `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
-| `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. |
+| `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
@@ -783,9 +807,14 @@ nameStyles = {
 ```
 
 ```lua
-Players.PlayerAdded:Connect(function(player)
+-- After Server.start, which takes seconds: some players are there by then.
+local function dress(player)
 	server:setAppearance({ player = player }, { nameStyle = "wave" })
-end)
+end
+Players.PlayerAdded:Connect(dress)
+for _, player in Players:GetPlayers() do
+	task.spawn(dress, player)
+end
 ```
 
 - `colors` are one to eight, each a text of six digits, red, green and blue. One is the color of the whole name. Several go along it, the
@@ -908,7 +937,13 @@ schematics = {
 #### What a place hears
 
 `onEvent` hears each event of the world ("A world", above, and "Rounds"), in order, after the tick in which it came. An event's `player`
-is the user id as a text. You may do anything to the server as you hear of one. Besides the world's there are:
+is the user id as a text. You may do anything to the server as you hear of one.
+
+- Each round is a new world, so `joined` comes again for everyone who came along, without a `left` before it. To count visits, count
+  those of a player who hasn't `left` since, or go by Roblox's `PlayerAdded`.
+- `round` in the events of Hex PvP and Tower Defense is the number that `world` said.
+
+Besides the world's there are:
 
 - `world`: another one has begun. `round`, its number, and `map`, its map's name. Units and buildings of the last one are
   gone, and whatever looks you gave them. Each sector of a campaign is one, in the same round.
@@ -960,7 +995,8 @@ is a lawyer, but this much the license plainly asks:
   show the logo, and say that it is unofficial.
 - Sounds and music aren't in this repository. Of Mindustry's you may use 15 tracks, by Anuke under the GPL-3.0, and one sound, by Iwan
   Gabovitch, in the public domain. `data/sounds/terms.json` names them and says of each other file why not (`LICENSES.md`). Don't upload
-  the others: some are another's to sell, and of most nobody has said whose they are.
+  the others: some are another's to sell, and of most nobody has said whose they are. With `tools/sounds`' pack the About screen says whose
+  its music and sounds are. Name them on your place's page too.
 
 What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
 close they are to it, which the next part is about.
@@ -1020,8 +1056,9 @@ ask("start", {
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
   `"say"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
-  user ids as `"12, 34"`; `store`, `true` or a data store's name; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
+  user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
+  An option that is a function there, such as `mayEnter`, is an error here, also as `true`: name it in `questions`.
 - **`Question.OnInvoke`** is yours to set, before you start: `"mayEnter"`, `"isAdmin"`, `"mostSchematics"` and `"isOwner"` (a campaign's), each with a
   user id, answered as the function of that name does, and `"round"`, with a round's number, answered as `rounds` does, in place of a
   `playlist`. `"listSchematics"`, `"saveSchematic"`, `"renameSchematic"` and `"deleteSchematic"` are the four functions of `schematics`

@@ -9,7 +9,9 @@ local Core = require("../../src/core/arc/Core") :: any
 local fs = require("@lune/fs")
 local hosted = require("./hosted")
 local json = require("../../tools/json")
+local host = require("./host")
 local keep = require("../keep")
+local messaging = require("./messaging")
 local luau = require("@lune/luau")
 local MenuFragment = require("../../src/core/ui/fragments/MenuFragment") :: any
 local PausedDialog = require("../../src/core/ui/dialogs/PausedDialog") :: any
@@ -211,6 +213,75 @@ return keep({ Core, Vars }, {
 			assert.equal(found(attributes :: string, "`(Rodustry%w+)`"), { Remotes.NAME_STYLE, Remotes.TITLE })
 			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
 			assert.equal(found(client :: string, "`(Rodustry%w*)`"), { "Rodustry", "RodustryPacks" })
+		end)
+	end,
+
+	["every script that it shows is one"] = function()
+		local count = 0
+		for block in string.gmatch(text, "```lua\n(.-)\n%s*```") do
+			count += 1
+			local ok = pcall(luau.compile, block) or pcall(luau.compile, `return \{{block}}`)
+			assert.truthy(ok, block)
+		end
+		assert.truthy(count >= 9, `{count}`)
+	end,
+
+	["the script that dresses players has those who came before it too"] = function()
+		local styles = under("#### Name styles")
+		local given = (luau.load(`return \{{code(styles, "lua")}}`) :: any)()
+		local script = string.match(styles, "```lua.-```lua\n(.-)\n```") :: string
+		hosted.setup(function(it)
+			it.start({ rounds = hosted.options, nameStyles = given.nameStyles })
+			local early, late = it.enter("early"), it.place.machine("late")
+			local Players: any = { PlayerAdded = host.signal() }
+			function Players.GetPlayers(): { any }
+				return { early.player }
+			end
+			luau.load(script, {
+				debugName = "docs/API.md",
+				environment = { Players = Players, server = it.server, task = it.place.server.task },
+			})()
+			Players.PlayerAdded:fire(late.player)
+			for _, machine in { early, late } do
+				assert.equal(it.server.game.looks[tostring(machine.player.UserId)], { nameStyle = "wave" })
+			end
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
+	["the whole script by messages runs, and does what it says"] = function()
+		local script = string.match(under("### By messages"), "```lua\n(.-)\n```") :: string
+		hosted.setup(function(it)
+			local place = messaging.begin(it)
+			local world = it.place.server
+			local ServerStorage = {
+				WaitForChild = function(_self: any, name: string): any
+					assert.equal(name, "RodustryMessages")
+					return place.folder
+				end,
+			}
+			luau.load(script, {
+				debugName = "docs/API.md",
+				environment = {
+					game = {
+						GetService = function(_self: any, name: string): any
+							return if name == "ServerStorage" then ServerStorage else world.services[name]
+						end,
+					},
+				},
+			})()
+			assert.equal({ it.place.said.straight, it.place.said.leaves }, { true, true })
+			assert.equal(it.dataName, "RodustryFiles")
+			local ana = place.enter("ana", 5)
+			place.enter("not you", 13)
+			it.beat(2)
+			local infos = place.ask("players")
+			assert.equal({ #infos, infos[1].id }, { 1, "5" } :: { any })
+			assert.equal(it.server, nil)
+			assert.equal(ana.player:GetAttribute("RodustryNameStyle"), "gold")
+			ana.link:send({ type = "quit" })
+			assert.equal(place.told[#place.told], { "left", 5 } :: any)
+			assert.equal(it.warnings, {})
 		end)
 	end,
 

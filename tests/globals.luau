@@ -124,6 +124,7 @@ local Styles = require("../src/core/ui/Styles")
 local Team = require("../src/core/game/Team")
 local Tex = require("../src/core/gen/Tex")
 local Time = require("../src/core/arc/util/Time")
+local Timer = require("../src/core/arc/util/Timer")
 local Tooltips = (require("../src/core/arc/scene/ui/Tooltip") :: any).Tooltips
 local Vars = require("../src/core/Vars")
 local WindowedMean = require("../src/core/arc/math/WindowedMean")
@@ -311,6 +312,10 @@ function globals.fresh()
 		end
 	end
 	Tooltips.forgetInstance()
+	-- What a game that is gone was still to do a moment later (Time.runTask). Without an application there may be no timer yet.
+	pcall(function()
+		Timer.instance():clear()
+	end)
 	-- The dead entities that wait to be used again: the next Groups.update() does that, and each asks for random numbers.
 	Groups.updatePooling()
 	-- A category or a stat adds itself to these as it is made.

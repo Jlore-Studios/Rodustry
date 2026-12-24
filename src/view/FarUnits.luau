@@ -68,7 +68,7 @@ local function eager(unit: any): boolean
 	return false
 end
 
--- The loops that UnitComp.update plays. SoundControl fades one that isn't asked for in each frame.
+-- The loops that a unit's update plays, UnitComp's first. SoundControl fades one that isn't asked for in each frame.
 local function loops(sound: any, unit: any)
 	local kind = unit.type
 	if kind.loopSound ~= Sounds.none then
@@ -78,6 +78,18 @@ local function loops(sound: any, unit: any)
 		local progress = Mathf.clamp(unit.vel:len() / kind.speed)
 		local pitch = Mathf.lerp(kind.moveSoundPitchMin, kind.moveSoundPitchMax, progress)
 		sound:loop(kind.moveSound, unit, kind.moveSoundVolume * progress, pitch)
+	end
+	-- And Weapon.update: a beam that mends.
+	for _, mount in unit.mounts do
+		local weapon = mount.weapon
+		if
+			weapon.activeSound ~= Sounds.none
+			and mount.shoot
+			and mount.warmup >= weapon.minWarmup
+			and unit:canShoot()
+		then
+			sound:loop(weapon.activeSound, unit, weapon.activeSoundVolume)
+		end
 	end
 end
 

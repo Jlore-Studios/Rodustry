@@ -145,6 +145,27 @@ function Meter.swing(signal: { number }): number
 	return if least == 0 then math.huge else Meter.units(most) - Meter.units(least)
 end
 
+-- For how many seconds a sound is within 10 decibels of its loudest tenth of a second: a horn holds, and a shot doesn't.
+function Meter.holds(signal: { number }): number
+	local window, step = RATE // 10, RATE // 20
+	local sums, most = {}, 0
+	for from = 1, #signal, step do
+		local sum = 0
+		for i = from, math.min(from + window - 1, #signal) do
+			sum += signal[i] * signal[i]
+		end
+		table.insert(sums, sum)
+		most = math.max(most, sum)
+	end
+	local count = 0
+	for _, sum in sums do
+		if sum > most / 10 then
+			count += 1
+		end
+	end
+	return count * step / RATE
+end
+
 -- How a sound's energy lies: the tone, in Hz, at which its middle is, by octaves, from what each of ten bands holds of it.
 -- This tells dull from bright.
 function Meter.middle(kit: Kit.Kit, signal: { number }): number

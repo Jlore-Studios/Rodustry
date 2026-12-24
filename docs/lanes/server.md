@@ -35,8 +35,9 @@ One world of the public API ([API.md](../API.md)) after another, a round each, o
 What goes over the remotes (`shared/Remotes`):
 
 - `Intents`, client to server: one intent, a table as `Plain` encodes it. Three types are the server's own and no world's:
-  `{ type = "enter", session, mobile?, color? }`, `{ type = "leave" }` and `{ type = "quit" }`, from a player who is done here.
-  `packetsReceived`, some ten times a second, says which snapshots came.
+  `{ type = "enter", session, mobile?, color?, names? }`, `{ type = "leave" }` and `{ type = "quit" }`, from a player who is done here.
+  `packetsReceived`, some ten times a second, says which snapshots came. `names` stands for the content that the client has: the
+  world that it is sent leaves out what both have (`src/net/WorldPack`).
 - `Packets`, server to client, reliable: the player's session, then the next chunk of the stream of packets that must
   arrive. A packet that may be lost but is too large for an unreliable event is in it too.
 - `Snapshots`, server to client, unreliable: the session, then a bundle of packets that may be lost, 960 bytes at most. The
@@ -199,8 +200,9 @@ Not fixed here, for whoever has it:
 - **Rodustry's own modes get a new world for each round too,** not the API's `startRound`. That one sends the world to
   everybody in one tick: with 30 players and 50 ms each, a stop of 1.5 seconds more. The players come into a round in the
   order that their clients have loaded it.
-- **A vote is a command,** `/break`, on the building under the player's cursor, then `/break y` and `/break n`. No screen of
-  upstream's has a place for it, and the text filter knows that such a command says nothing in the player's words.
+- **A vote is a command,** `/break`, on the building under the player's cursor (on a phone, the one tapped last), then
+  `/break y` and `/break n`. No screen of upstream's has a place for it, and the text filter knows that such a command says
+  nothing in the player's words.
 - **Plans are sent when they change,** and not twice a second as upstream does: a client's 300 nearest at most, and the
   server's to a team again after 5 seconds, for whoever has just come.
 - **What there is to do** is upstream's message of the day, which each world sends to whoever enters it. The chat has no
