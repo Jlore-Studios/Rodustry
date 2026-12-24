@@ -9,11 +9,14 @@ server. It looks for what is wrong, makes it happen, and fixes it with a test. W
 |---|---|---|
 | 1 | Capturing a large sector stopped the server, for good on Roblox: 20 s for one tick on sector 242 of Serpulo | `Tile.setTeams` and `PowerGraph.remove` never rested, and each building that is lost has its whole power network walked again |
 | 1 | The owner of a campaign on a server never got a hint | Hints wait until a save was played for eight seconds, and a client has no save |
+| 4 | **A lone player's bases were gone on their next visit**, and playing one landed over it | The client reads its saves before the content's `init`, and a preset's sector was its planet's own only from then on. `ContentData.finish` does it now, when Java's constructors have |
 | 2 | A lone player with some 30 bases was told that their newest saves aren't kept | Upstream keeps a copy of each save, and the copies took half of the room of a data store's key. They go before a save is refused |
 | 2 | Enemies came to a base elsewhere, and its owner on a server never heard of it | Only the place was told (`sectorInvaded`). Now the owner's client shows upstream's warning |
 | 2 | An owner's planet map said what the sector they play made as of its last save: nothing, for a new one | It is asked for as the map opens (`lookAtMap`) |
 | 2 | "Abandon" was grey in an owner's paused menu | It asked `net.client()` |
 | 2 | Landing on a lost sector with 6,000 buildings held the server for 1.4 s in Lune | `Control`'s `repopulate` never rested |
+| 3 | An owner's planet map always opened on Ground Zero, not where they played last | `<planet>-last-sector` wasn't among the settings that their client is told (`CampaignContent.keys`) |
+| 3 | An owner's planet map pointed out the same new sectors on every visit | Only their client noted that they had been shown. `lookAtMap` has the server note it |
 
 ## Looked at and found right
 
@@ -40,6 +43,12 @@ Each of these was run, not read, unless it says so.
   saved, closed and opened again after each. Their world processors set each flag.
 - **Landing again on a lost sector**: what stood is there as derelicts and as plans, with the same hash with and without rests.
 - **What a player's own screens ask of `net.client()`**: all of upstream's places, for an owner on a server (read).
+- **Trade between three sectors against Java**: five launch pads of the new kind or the old, four landing pads, turns, other destinations, ways back and forth, for
+  18,000 ticks, and six more runs with 14 saves and loads each at any moment, pods in the air among them. All ten agree.
+- **An owner's planet map against the server's**, all 364 sectors of both planets, after a capture, a launch, a generated sector, 12 turns, other rules, a sector given up, one
+  lost, and Erekir: who has a base, threat, launcher, wave, production, exports, imports, items and rules are the same. The time played is a second behind.
+- **Two visits of a lone player on the whole client**, from the choice of a planet on: capture, research, a launch with cargo, the menu and back, a lost sector and a new launch there.
+- **A campaign's server that closes or fails** has specs for each moment (`tests/roblox/ServerCampaign*.spec.luau`; read).
 - **`HintsFragment`** line by line, with `Universe`, `SectorInfo`, `Control`'s ways to a sector, `Saves`, and what `Logic` does in a campaign (read, not run).
 
 **Strange, but Java's:**
@@ -64,8 +73,7 @@ Each of these was run, not read, unless it says so.
 
 ## Next
 
-Imports, exports and the pads over a longer time than `campaign-trade`; the accelerator; the numbers of the planet's map for sectors that aren't played; markers of objectives as a
-client draws them; a guest's screens; the capture of `intersect` after its waves; a server that closes in the middle of each of these.
+The accelerator from the screen on; markers of objectives as a client draws them; a guest's screens; the capture of `intersect` after its waves; a lone player on Erekir, and on a phone.
 
 ## Needs
 

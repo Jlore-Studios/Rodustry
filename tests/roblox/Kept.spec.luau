@@ -626,7 +626,7 @@ return {
 			local before = server.kept.shelves[ANA].files[`saves/{name}.msav`]
 			local changes: { any } = { { name = `saves/{name}.msav`, bytes = buffer.create(size) } }
 			if before ~= nil then
-				table.insert(changes, { name = `saves/{name}-backup.msav`, bytes = before })
+				table.insert(changes, { name = `saves/{name}.msav-backup.msav`, bytes = before })
 			end
 			client.keep(changes)
 		end
@@ -650,7 +650,7 @@ return {
 		assert.equal(server.refused, {})
 		assert.equal(
 			names(),
-			{ "saves/a.msav", "saves/b-backup.msav", "saves/b.msav", "saves/c.msav", "saves/my-backup.notes/a" }
+			{ "saves/a.msav", "saves/b.msav", "saves/b.msav-backup.msav", "saves/c.msav", "saves/my-backup.notes/a" }
 		)
 		save("d", 600)
 		assert.equal(
