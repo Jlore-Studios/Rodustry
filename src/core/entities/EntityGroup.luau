@@ -448,7 +448,12 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 	if idle ~= nil then
 		local array = self.array
 		Idle.wakeAt(idle, array.items[place], place)
-		Idle.wakeAt(idle, array.items[array.size], array.size)
+		local last = array.items[array.size]
+		Idle.wakeAt(idle, last, array.size)
+		if last ~= nil and last.wakeLinked ~= nil then
+			-- its turn is elsewhere now
+			last:wakeLinked()
+		end
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =
 			nil, nil, nil, nil
 	end

@@ -73,6 +73,9 @@ export type Idle = {
 	at: number?,
 	-- The last pass before which all have woken.
 	fresh: number,
+	-- The longest tick that all bear which rely on even ones, and the last pass before which one was longer (lengthens).
+	longest: number,
+	lengthened: number,
 	-- The teams that cheat, as the last pass had them.
 	cheats: string,
 }
@@ -97,6 +100,8 @@ function Idle.new(): Idle
 		uneven = 0,
 		at = nil,
 		fresh = 0,
+		longest = math.huge,
+		lengthened = -LONGEST,
 		cheats = "",
 	}
 end
@@ -783,12 +788,69 @@ local function ends(build: any, now: number): number
 	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
 end
 
+-- One that rests may go by what another does in the same tick, whose turn comes after its own: it sees that one a tick behind. That
+-- comes to the same if the ticks are as long as each other. Such a building has the longest tick it can bear in the field
+-- `trusts`, and is woken before a longer one.
+local function lengthens(idle: Idle)
+	local delta, longest = Time.delta, math.huge
+	local array, untils = builds().array, idle.untils
+	for place = 1, array.size do
+		if untils[place] > 0 then
+			local build = array.items[place]
+			local trusts = build.trusts
+			if trusts then
+				if trusts < delta then
+					Idle.wakeAt(idle, build, place)
+				else
+					longest = math.min(longest, trusts)
+				end
+			end
+		end
+	end
+	idle.longest, idle.lengthened = longest, idle.pass
+end
+
+-- How much longer than this tick one has to bear to rely on it. Where ticks differ, as a client's do, those that bear next to
+-- nothing would only be woken again.
+function Idle.spare(): number
+	local idle = builds().idle
+	return if idle.pass - idle.lengthened < LONGEST then 0.1 else 0.001
+end
+
+-- Whether this is the building whose turn it is, in a pass that passes over those that rest. Then it can say at the end of its update that
+-- it rests from now on (Idle.rest). For one that knows it by itself, and need not be asked (idleFor).
+function Idle.turn(build: any): boolean
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	if idle == nil then
+		return false
+	end
+	local at = idle.at
+	-- not if one before it left in its update: then it has another turn (EntityGroup.update)
+	return at ~= nil and group.indexField == at - 1 and group.array.items[at] == build
+end
+
+-- Has the one whose turn it is rest for so many ticks. It has a catchUp, and has checked that it can.
+function Idle.rest(build: any, ticks: number)
+	local idle = builds().idle
+	local place = idle.at
+	idle.untils[place] = idle.clock + math.min(ticks, LONGEST)
+	idle.since[place], idle.boosts[place] = idle.pass, idle.pass
+	idle.draws[place] = false
+	if build.trusts then
+		idle.longest = math.min(idle.longest, build.trusts)
+	end
+end
+
 -- Before a pass over the group: what holds for all in it.
 function Idle.begin(idle: Idle)
 	idle.at = nil
 	builds()
 	-- Whoever this wakes owes nothing of the pass to come.
 	Zones.look(groups)
+	if Time.delta > idle.longest then
+		lengthens(idle)
+	end
 	idle.pass += 1
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
@@ -851,6 +913,9 @@ end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
 function Idle.more(idle: Idle, build: any, place: number): boolean
+	if build.idleFor == nil then
+		return false
+	end
 	local ticks, draw = build:idleFor()
 	ticks -= Time.delta
 	if ticks < LEAST then
