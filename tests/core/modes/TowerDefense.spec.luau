@@ -124,7 +124,7 @@ return modegames.games({
 	end,
 
 	["the map of a round"] = function(logic)
-		started(logic)
+		started(logic, { coreSides = false })
 		local rows = {}
 		for y = 19, 0, -1 do
 			local row = {}
@@ -166,6 +166,38 @@ return modegames.games({
 		local core = Vars.world:build(8, 13)
 		assert.equal({ core.block.name, core.team.name }, { "core-shard", "sharded" })
 		assert.equal(core.items:get(Items.copper), 1500)
+	end,
+
+	["three of the core's sides are free on every map, and walls all along them stop nobody"] = function(logic)
+		local mode = TowerDefense.new(logic)
+		local team = Vars.state.rules.defaultTeam
+		for index, map in TowerMaps do
+			mode:start(index)
+			local core = mode:core()
+			local size, x0 = core.block.size, core.tile.x + core.block.sizeOffset
+			local y0 = core.tile.y + core.block.sizeOffset
+			local free = 0
+			for i = 0, size - 1 do
+				for _, at in { { x0 + i, y0 - 1 }, { x0 + i, y0 + size }, { x0 - 1, y0 + i }, { x0 + size, y0 + i } } do
+					if Build.validPlace(Blocks.copperWall, team, at[1], at[2], 0) then
+						free += 1
+						Vars.world:tile(at[1], at[2]):setBlock(Blocks.copperWall, team)
+					end
+				end
+			end
+			assert.equal({ map.name, free }, { map.name, size * 3 } :: { any })
+
+			-- The widest there is, a little way before the end.
+			local x, y = mode.path:point(mode.path.length - 120)
+			local unit = UnitTypes.reign:spawn(Vars.state.rules.waveTeam, x, y)
+			mode:spawned(unit)
+			unit.controller.along = mode.path.length - 120
+			local health = core.health
+			untilTrue(logic, 600, function()
+				return not unit:isAdded()
+			end)
+			assert.truthy(core.health < health, `{map.name}: it didn't reach the core`)
+		end
 	end,
 
 	["every map has room for its path, its core and what lies on it"] = function(logic)

@@ -10,6 +10,7 @@ local Events = require("../../src/core/arc/Events")
 local Host = require("../../src/api/Host")
 local players = require("../players")
 local Rand = require("../../src/core/arc/math/Rand")
+local TowerConfig = require("../../src/core/modes/TowerConfig")
 local TowerDefense = require("../../src/core/modes/TowerDefense")
 local Vars: any = require("../../src/core/Vars")
 
@@ -35,7 +36,8 @@ return table.freeze({
 			seed = seed,
 		})
 		local logic = (Host.current() :: Host.Host).logic
-		mode = TowerDefense.new(logic)
+		-- The path as it was when the baseline was written.
+		mode = TowerDefense.new(logic, TowerConfig.with({ coreSides = false }))
 		mode:start(1)
 		local map = mode:map()
 		local rand = Rand.new(seed)

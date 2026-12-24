@@ -37,6 +37,9 @@ export type TowerConfig = {
 	-- The path's floor, which nothing can be built on, and how many tiles it reaches to each side of its middle line.
 	pathFloor: string,
 	pathReach: number,
+	-- Whether the path ends at the core's edge, so that the core's other three sides are free to build at. The enemies stop
+	-- before that edge.
+	coreSides: boolean,
 	wall: string,
 	-- An enemy walks to a point this far ahead of it on the path, in world units. One that gets less than stuckDistance
 	-- further along in stuckTicks is put on the path where it is.
@@ -90,6 +93,7 @@ local defaults: TowerConfig = {
 
 	pathFloor = "metal-floor",
 	pathReach = 2,
+	coreSides = true,
 	wall = "stone-wall",
 	lookAhead = 24,
 	stuckDistance = 8,
