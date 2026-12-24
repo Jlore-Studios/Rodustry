@@ -84,38 +84,68 @@ were, and what was done:
    (`Standing`): what is in the picture is there at once, the rest comes 30 a frame, the nearest first, and stays as the camera leaves. A building that comes or goes moves
    nothing else of its chunk.
 2. **All of the picture went up by some levels at once**, 10 to 20 times a lap, up to 560 parts: there was more on top of each other in one place than in the last, so
-   what covers everything went up, and all on it. The world's levels are steady now (`Levels.new`'s third parameter): more room, down again only after ten seconds, and by
-   what asks for them, so that one more cover doesn't shift the ones after it. And a sprite keeps the level it had in its place if that is at most 8 too high.
+   what covers everything went up, and all on it. The world's levels are steady now (`Levels.new`'s third parameter): they stay up for two to four seconds, and are kept by
+   what asks for them, so that one more cover doesn't shift the ones after it. And a sprite keeps the level it had in its place if that is at most 8 too high. How much
+   room that takes is bounded, see "How high the picture is".
 3. **A fluid's next image had parts of its own.** All tanks and conduits in view change theirs in one frame, 13 times a second: 60 parts were shown or made, and 60 hidden.
    This made more new parts than the camera did. Now the same parts show the next image (`SpriteFrame`'s follow, `Backend.setLook`).
 4. 96 parts for images wait ready, made at most 20 a frame (`PartBackend.ready`). The first frame of a world makes all of its chunks at once: nobody plays yet.
 
-**Studio** (sector 27, 911x416, some 100 enemies on the map, four laps each in turns in one run, by the coordinator):
+**Studio** (sector 27, 911x416, some 100 enemies on the map, four laps each in turns in one run, with main at feb2164d in it, by the coordinator):
 
 | | as main shows it | with this |
 |---|---|---|
-| frames, 95 in 100 within | 24.0 ms | 23.2 |
-| frames, 99 in 100 within | 29.1 ms | 26.5 |
-| the longest | 45.1 ms | 42.9 |
-| our script, 95 / 99 in 100 within | 8.1 / 12.6 ms | 7.6 / 10.1 |
-| new parts in the 2 in 100 longest frames | 96.7 | 27.5 |
-| parts moved in those | 623 | 315 |
-| frames a second | 54.3 | 54.5 |
+| frames a second | 55.2 | 57.1 |
+| frames, half within | 17.3 ms | 17.0 |
+| 95 in 100 within | 24.1 ms | 22.2 |
+| 99 in 100 within | 30.5 ms | 25.8 |
+| the longest | 53.8 ms | 35.4 |
+| our script, 95 / 99 in 100 within, the longest | 7.4 / 12.9 / 27.5 ms | 7.1 / 9.9 / 18.1 |
+| render cpu | 10.9 ms | 10.4 |
+| the 2 in 100 longest frames | 33.0 ms: script 12.6, 104 new parts, 564 moved | 26.7 ms: script 9.3, 38 new, 430 moved |
 
-**Here**, three runs of each in turns, the middle one, against main at ec2b24323. The parts are the same in every run:
+Standing still has 59.7 frames a second there, and 99 in 100 within 21.6. The first version, in the trial before, had 54.5 for main's 54.3, and 26.5 for 29.1.
 
-| | new parts, 99 in 100 within | the most | parts moved, 99 in 100 within | the most | a frame's script, mean | 99 in 100 within |
-|---|---|---|---|---|---|---|
-| a lap over the base | 89 to 30 | 182 to 63 | 438 to 305 | 963 to 517 | 8.41 to 7.98 ms | 21.2 to 20.0 |
-| another lap | 44 to 6 | 64 to 10 | 438 to 292 | 961 to 562 | 7.78 to 7.04 | 16.9 to 15.8 |
-| the faster flight | 108 to 56 | 222 to 99 | 653 to 432 | 1139 to 607 | 10.75 to 10.31 | 22.0 to 23.1 |
-| and back | 15 to 20 | 119 to 20 | 580 to 377 | 696 to 398 | 8.28 to 8.27 | 16.1 to 18.3 |
-| three waves that begin | 9 | 11 | 114 | 141 | 4.30 to 4.45 | 14.4 to 14.6 |
-| the fight | 31 | 35 | 367 | 381 | see below | |
+**Here**, three runs of each in turns, the middle one, against main at e5498ff. The parts are the same in every run:
 
-The faster flight's 99 in 100 and the way back's are one to three frames each: tick by tick the middle of the three runs is 22.3 to 22.1 and 16.1 to 16.5, and what is longer on the way back is the tick in which Lune's collector ran.
+| | new parts, 99 in 100 within | the most | parts moved, 99 in 100 within | the most |
+|---|---|---|---|---|
+| a lap over the base | 89 to 30 | 182 to 63 | 423 to 286 | 963 to 518 |
+| another lap | 44 to 6 | 64 to 10 | 438 to 293 | 961 to 562 |
+| the faster flight | 104 to 56 | 222 to 96 | 658 to 433 | 1144 to 619 |
+| and back | 15 to 20 | 119 to 20 | 583 to 452 | 697 to 453 |
+| the fight | 31 | 35 | 370 | 376 |
 
-**The price**: keeping each sprite's level takes 0.05 to 0.1 ms a frame in the fight, where 367 parts really move and nothing else gains. Its whole frames took 10.0 ms both before and after, in four pairs on a quiet machine whose order alternated. Nine pairs before those, some of them beside other work, had it 0.4 to 0.7 ms slower, and there the run that came second was mostly the slower one.
+What bounding the levels cost: with the first version the first four rows had 305, 292, 432 and 377 for the parts moved, 99 in 100 within. So only the way back gains less than it did.
+
+A frame's script, mean, in the same runs: the lap 10.1 to 10.9 ms, another 9.7 to 9.7, the flight 13.4 to 12.3, back 10.0 to 10.5, on a machine that was a quarter slower than the day's
+best and changed within minutes. The rounds before, with the first version: 8.41 to 7.98, 7.78 to 7.04, 10.75 to 10.31 and 8.28 to 8.27. So the script's mean gains little here. The long frames gain, and most of that is Roblox's own work, which only Studio shows.
+
+**The price**: I had called the fight's 0.3 ms noise, and it wasn't. Remembering each sprite's level took 0.1 ms a frame there and gained nothing. Now that is done only while the camera goes, and for 30 pictures after it. With the
+camera at rest, giving the levels takes 0.30 to 0.39 ms a frame for main's 0.35 to 0.39, and showing the world 2.2 to 2.9 for 2.4 to 2.8 (three runs each, in turns). In a fight with a camera that goes, it is 0.1 ms.
+
+### How high the picture is
+
+The camera is a perspective one, 400 studs up, and a level is 0.03 studs: what lies higher is drawn further out from the middle, by half the view's width times the height over 400.
+So room between levels isn't free. The first version gave each cover a quarter of all that was under it, room included, and kept it for ten seconds. Each added to the ones
+before, and the fight stood at 301 levels where main has 123. The coordinator saw it by reading. **`tools/play`'s pictures can't show it: they are flat** (`picture.js` takes the camera's
+height for the scale and no part's), so "the same to the pixel" says nothing about it. `tools/frame/spikes` prints the levels now ("the world's picture has ...").
+
+The rules (`Levels.over`), found by writing down what each cover needed in each frame of four scenes, and trying some 300 rules on that, also with up to three times as much on each cover:
+
+- A cover that must go up gets a quarter of what lies between it and the cover before it, at least 2, and no more than 24 with the room of all covers before it.
+- One that is too high may stay while all room together is at most 64. Every 120 frames all of them come down to what they needed since the last time, if that is much lower.
+- Up to level 160, about where main is in a flight, there may be more. A cover takes off what lay above it in the last frame, so that all of the picture is within that, not each cover.
+- Sprites keep their old level only while the picture is within 160, and only while the camera goes (a tile or more) and for 30 pictures after it: asking costs 0.1 ms a frame in the fight.
+
+| the highest level | main | the first version | now |
+|---|---|---|---|
+| the fight: all of it, in the middle one / at most | 123 / 140 | 301 / 318 | 98 / 115 |
+| the fight at night | 141 / - | 341 / 341 | 127 / 127 |
+| a lap over the base | 87 / 203 | 177 / 177 | 144 / 149 |
+| another lap | 134 / 225 | 236 / 236 | 160 / 160 |
+| the faster flight | 171 / 213 | 196 / 196 | 145 / 157 |
+| and back | 110 / 244 | 196 / 261 | 157 / 204 |
 
 **Still in a full frame** (Studio's worst: 171 new parts, 906 moved, 20 ms of script): a chunk is cached and drawn only once a tile of it is in view, two or three in one
 frame, and then what is seen takes all of the 30. `lane/spikes-04-ahead` caches and draws them before that.
