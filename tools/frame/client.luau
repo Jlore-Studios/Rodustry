@@ -15,6 +15,7 @@ local process = require("@lune/process") :: any
 local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
 local side = require("./side")
+local recorder = require("./recorder")
 local standins = require("./standins")
 
 local KIND = (process.env.KIND or "none") :: loader.Kind
@@ -27,6 +28,9 @@ local client = side(KIND, "", nil, function(file: string, module: any)
 end, standins.tell)
 local meter = client.meter
 meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
+if recorder.path ~= nil then
+	meter.recorder = recorder
+end
 if not (meter.byFunction or meter.memory) then
 	stages = {}
 	for _, name in meter.STAGES do

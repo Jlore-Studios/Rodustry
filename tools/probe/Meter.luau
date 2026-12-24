@@ -24,10 +24,11 @@ local EVERY = 4
 export type Way = {
 	name: string,
 	-- Makes the scene. May yield. The second function takes away what isn't in the folder.
-	make: (folder: Folder) -> (((frame: number) -> ())?, (() -> ())?),
+	-- A step that returns true did what isn't to be timed.
+	make: (folder: Folder) -> (((frame: number) -> ...any)?, (() -> ())?),
 }
 
-export type Options = { loop: number?, seconds: number?, settle: number? }
+export type Options = { loop: number?, seconds: number?, settle: number?, look: (() -> ())? }
 
 export type Row = {
 	way: string,
@@ -84,15 +85,19 @@ end
 
 type Sums = { cpu: number, gpu: number, draws: number, guiDraws: number, step: number }
 
-local function time(step: ((frame: number) -> ())?, loop: number, seconds: number): ({ number }, Sums, string?)
+local function time(step: ((frame: number) -> ...any)?, loop: number, seconds: number): ({ number }, Sums, string?)
 	local frames: { number } = {}
 	local sums: Sums = { cpu = 0, gpu = 0, draws = 0, guiDraws = 0, step = 0 }
 	local last: number? = nil
 	local count, failed = 0, nil :: string?
+	-- How many frames from now on aren't timed.
+	local skip = 0
 	local began = os.clock()
 	local connection = RunService.PreRender:Connect(function()
 		local start = os.clock()
-		if last ~= nil then
+		if last ~= nil and skip > 0 then
+			skip -= 1
+		elseif last ~= nil then
 			table.insert(frames, (start - last) * 1000)
 			sums.cpu += stat("RenderCPUFrameTime")
 			sums.gpu += stat("RenderGPUFrameTime")
@@ -103,6 +108,9 @@ local function time(step: ((frame: number) -> ())?, loop: number, seconds: numbe
 		count += 1
 		if step ~= nil and failed == nil then
 			local ok, why: any = pcall(step :: any, count)
+			if ok and why == true then
+				skip = 2
+			end
 			if not ok then
 				failed = tostring(why)
 			end
@@ -120,7 +128,13 @@ local function time(step: ((frame: number) -> ())?, loop: number, seconds: numbe
 	return frames, sums, failed
 end
 
-local function rowOf(name: string, step: ((frame: number) -> ())?, loop: number, seconds: number, folder: Folder): Row
+local function rowOf(
+	name: string,
+	step: ((frame: number) -> ...any)?,
+	loop: number,
+	seconds: number,
+	folder: Folder
+): Row
 	local parts = 0
 	for _, object in folder:GetDescendants() do
 		if object:IsA("BasePart") then
@@ -184,6 +198,9 @@ function Meter.run(name: string, ways: { Way }, options: Options?): { rows: { Ro
 	Meter.stage()
 	local given: Options = options or {}
 	local loop, seconds, settle = given.loop or LOOP, given.seconds or SECONDS, given.settle or SETTLE
+	if given.look ~= nil then
+		given.look()
+	end
 	local rows: { Row } = {}
 	-- Where the empty ones are among the rows.
 	local empties: { number } = {}

@@ -29,9 +29,19 @@ probe's name. `Done` is set there at the end. For some of them only, set `worksp
 | `Properties` | What Roblox does about each property we set, for 200 of 1,000 sprites in each frame | 130 s |
 | `Flags` | Shadows, queries, materials, clear parts, and pictures that lie over each other | 65 s |
 | `Counts` | 500 and 2,000 that stand | 85 s |
+| `Replay` | What of a real fight costs: 40 frames of `fight.txt` as the client told them to Roblox, all of it and with some of it left out. It needs a recording, below | 140 s |
 
 `more` is the answer: what a frame takes over an empty scene's, in ms. An empty loop of 18 ms stands for our script, and what a probe's own step takes counts toward it, so `more` is Roblox's. `step` is what our script would
 pay for it. The modules are also written so that they can be pasted into any place as they are, in the folders they have here.
+
+For `Replay`, record first (it needs `upstream/` and its packed sprites), and then build:
+
+```sh
+RECORD=build/replay FPS=30 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/fight.txt
+```
+
+`tools/frame/recorder.luau` writes down each object, property, move and destroyed object that the stand-ins hear of, and `tools/probe/Recording.luau` does it again. Checked in Lune: after the 40 frames there are as many objects of each class as the client had, and their places, sizes, turns, clearness, parts of images and
+`ZIndex` have the same sums, and going back to the start gives the start's. Text boxes and buttons are left out, and the images are others of the same number. The recording begins soon after the menu, so 3,652 hidden GuiObjects are in it, most of them probably the menu's: a row is without them.
 
 ## What they said
 
@@ -119,7 +129,8 @@ By `tools/play/fight.txt` on 2026-12-24, in a picture with 1,183 parts near the 
 
 ## Next
 
-1. What is left outside of our script is some 14.5 ms, of which Studio with nothing on the screen takes about 8. The 2,000 parts and their moves (1,342 near: which of them could be one part, or none), and the plain and half clear ones (2,000 half clear ones cost 2 ms).
+1. What is left outside of our script is some 14.5 ms, of which Studio with nothing on the screen takes about 8. By the probes, 2,000 parts that move don't explain the other 6.5, so `Replay` asks what does. What a frame tells Roblox in the fight at 30 frames a second: 1,010 parts moved, 199 sizes, 78 colors,
+   35 parts of images, 9 new objects, and for the interface 59 turns, 47 `ZIndex` and 41 positions. Images that are written into are none of it: one of 1,024 pixels a side in five frames, while white shapes are made.
 2. Fewer images on the screen, if draw calls still count: 1,000 Decals of one image are 7 calls, and of 50 are 840. Pages by what is drawn together (`tools/upload/lib.luau`).
 
 Not worth it, by the numbers: cylinders for discs, `Parent` in place of moving away, other flags or materials, baking against overdraw.
