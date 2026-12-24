@@ -81,6 +81,8 @@ export type Stage = typeof(setmetatable(
 		pace: { clock: number, time: number, seconds: number, sliced: boolean, forget: ((self: any) -> ())? }?,
 		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
 		glides: any,
+		-- The host's: where the player points, in pixels from the bottom left. What is there is always shown just where it is.
+		points: (() -> (number, number))?,
 		shakeX: number,
 		shakeY: number,
 		-- The player's unit, and where it and the player are shown. They aren't late.
@@ -128,6 +130,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		width = 0,
 		last = { renderer = nil, world = nil, x = 0, y = 0, width = 0, height = 0, margin = 0 } :: Drawn,
 		pace = nil,
+		points = nil,
 		shakeX = 0,
 		shakeY = 0,
 		unit = nil,
@@ -264,9 +267,11 @@ local function aim(self: Stage)
 		now = at
 	end
 	local x, y = camera.position.x, camera.position.y
-	local input = Core.input
-	self.glides.pointX = x + (input:mouseX() / Core.graphics:getWidth() - 0.5) * camera.width
-	self.glides.pointY = y + (input:mouseY() / Core.graphics:getHeight() - 0.5) * camera.height
+	if self.points ~= nil then
+		local pointX, pointY = self.points()
+		self.glides.pointX = x + (pointX / Core.graphics:getWidth() - 0.5) * camera.width
+		self.glides.pointY = y + (pointY / Core.graphics:getHeight() - 0.5) * camera.height
+	end
 	local moveX, moveY = x - self.eyeX, y - self.eyeY
 	self.eyeX, self.eyeY = x, y
 

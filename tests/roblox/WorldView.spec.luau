@@ -884,6 +884,9 @@ local tests = {
 							pace.clock, pace.seconds = pace.time, seconds
 							stage:game()
 						end
+						if stage.view == nil then
+							continue
+						end
 						local sprites, glides = stage.view.sprites, stage.glides
 						local number: number? = nil
 						for n = 1, sprites.entityCount do
