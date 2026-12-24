@@ -7,12 +7,25 @@ local assert = require("../../assert")
 local keep = require("../../keep")
 local Api = require("../../../src/api")
 local BuildingComp: any = require("../../../src/core/entities/comp/BuildingComp")
+local DataPatcher: any = require("../../../src/core/mod/DataPatcher")
 local Groups: any = require("../../../src/core/gen/Groups")
+local PatchAsset: any = require("../../../src/core/mod/data/PatchAsset")
+local Seq: any = require("../../../src/core/arc/struct/Seq")
 local Team: any = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 
 -- What asks its neighbors, by method.
 local ASKING = { "acceptItem", "getTileTarget", "updateTile", "dump" }
+
+-- A patch as a world has it while it runs. It gives what takes it back.
+local function patch(text: string): () -> ()
+	local patcher, asset = DataPatcher.new(), PatchAsset.new(text)
+	patcher:apply(Seq.with(asset), Seq.new(), false)
+	assert.equal(asset.warnings.size, 0, asset.warnings:toString())
+	return function()
+		patcher:unapply(false)
+	end
+end
 
 local function play(keeps: boolean): { string }
 	local blocks: { any } = { { block = "core-shard", x = 40, y = 40, team = "sharded" } }
@@ -73,7 +86,7 @@ local function play(keeps: boolean): { string }
 			end
 		end
 	end
-	local patched: { () -> () } = {}
+	local back: any = nil
 	local ok, err = pcall(function()
 		local function at(x: number, y: number): any
 			local build = Vars.world:build(x, y)
@@ -133,39 +146,17 @@ local function play(keeps: boolean): { string }
 				world:close()
 				world = Api.loadWorld(saved, { seed = 5 })
 			elseif tick == 260 then
-				-- Patches, as DataPatcher ends one: a crafter that holds more and one that takes less, a turret that has other
-				-- ammo, and one whose ammo is no more among what it consumes.
-				local press, smelter = Vars.content:block("graphite-press"), Vars.content:block("silicon-smelter")
-				local capacity, consumers = smelter.itemCapacity, table.clone(press.consumeBuilder.items)
-				local hail, duo = Vars.content:block("hail"), Vars.content:block("duo")
-				local graphite = Vars.content:item("graphite")
-				local shell = hail.ammoTypes:get(graphite)
-				local eats = table.clone(duo.consumeBuilder.items)
-				table.insert(patched, function()
-					smelter.itemCapacity = capacity
-					press.consumeBuilder:clear():addAll(consumers)
-					duo.consumeBuilder:clear():addAll(eats)
-					hail.ammoTypes:remove(Vars.content:item("titanium"))
-					hail.ammoTypes:put(graphite, shell)
-				end)
-				for _, name in { "graphite-press", "silicon-smelter", "hail", "duo" } do
-					table.insert(patched, function()
-						Vars.content:block(name):afterPatch()
-					end)
-				end
-				smelter.itemCapacity = capacity + 20
-				press.consumeBuilder:clear()
-				duo.consumeBuilder:clear()
-				hail.ammoTypes:remove(graphite)
-				hail.ammoTypes:put(Vars.content:item("titanium"), shell)
-				for i = 2, #patched do
-					patched[i]()
-				end
+				-- A crafter that holds more and one that takes nothing, a turret that has other ammo, and one whose ammo is no more
+				-- among what it consumes.
+				back = patch([[{"block": {
+					"silicon-smelter": {"itemCapacity": 50},
+					"graphite-press": {"consumes": {"remove": "all"}},
+					"duo": {"consumes": {"remove": "all"}},
+					"hail": {"ammoTypes": {"graphite": "-", "titanium": {"type": "BasicBulletType", "damage": 5, "speed": 2}}}
+				}}]])
 			elseif tick == 330 then
-				for i = 1, #patched do
-					patched[i]()
-				end
-				table.clear(patched)
+				back()
+				back = nil
 			end
 			-- so that there is room for more
 			for _, build in Groups.build do
@@ -192,11 +183,11 @@ local function play(keeps: boolean): { string }
 			lines[tick] = table.concat(line, "\n")
 		end
 	end)
-	for _, back in undo do
-		back()
+	for _, restore in undo do
+		restore()
 	end
 	BuildingComp.itemsWanted = wanted
-	for _, back in patched do
+	if back ~= nil then
 		back()
 	end
 	world:close()

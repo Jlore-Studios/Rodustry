@@ -10,12 +10,25 @@ local ByteArrayInputStream: any = require("../../../src/core/java/ByteArrayInput
 local ByteArrayOutputStream: any = require("../../../src/core/java/ByteArrayOutputStream")
 local DataInputStream: any = require("../../../src/core/java/DataInputStream")
 local DataOutputStream: any = require("../../../src/core/java/DataOutputStream")
+local DataPatcher: any = require("../../../src/core/mod/DataPatcher")
 local Groups: any = require("../../../src/core/gen/Groups")
 local ItemBridge: any = require("../../../src/core/world/blocks/distribution/ItemBridge")
 local Reads: any = require("../../../src/core/arc/util/io/Reads")
+local PatchAsset: any = require("../../../src/core/mod/data/PatchAsset")
+local Seq: any = require("../../../src/core/arc/struct/Seq")
 local Team: any = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 local Writes: any = require("../../../src/core/arc/util/io/Writes")
+
+-- A patch as a world has it while it runs. It gives what takes it back.
+local function patch(text: string): () -> ()
+	local patcher, asset = DataPatcher.new(), PatchAsset.new(text)
+	patcher:apply(Seq.with(asset), Seq.new(), false)
+	assert.equal(asset.warnings.size, 0, asset.warnings:toString())
+	return function()
+		patcher:unapply(false)
+	end
+end
 
 -- With `ends`, the last is of that kind, which the others lead to as theirs links to any: it strikes them off each time, and they put
 -- themselves back.
@@ -47,7 +60,8 @@ local function play(name: string, keeps: boolean, ends: string?): { string }
 	})
 	local lines = {}
 	local block = Vars.content:block(name)
-	local range, sameType = block.range, block.linkSameType
+	local sameType = block.linkSameType
+	local back: any = nil
 	block.linkSameType = ends == nil
 	-- Each class may have a copy of its own.
 	local own: { [any]: any } = {}
@@ -135,12 +149,11 @@ local function play(name: string, keeps: boolean, ends: string?): { string }
 				link(13, 10, 16, 10)
 				receive(at(16, 10), fed)
 			elseif tick == 340 then
-				-- a patch, as DataPatcher ends one: they are too far from each other
-				block.range = 2
-				block:afterPatch()
+				-- they are too far from each other
+				back = patch(`\{"block": \{"{name}": \{"range": 2}}}`)
 			elseif tick == 360 then
-				block.range = range
-				block:afterPatch()
+				back()
+				back = nil
 			elseif tick == 390 then
 				at(18, 10).tile:remove()
 				set(store, 16, 8)
@@ -179,9 +192,8 @@ local function play(name: string, keeps: boolean, ends: string?): { string }
 	for class, method in own do
 		class.updateTile = method or nil
 	end
-	if block.range ~= range then
-		block.range = range
-		block:afterPatch()
+	if back ~= nil then
+		back()
 	end
 	block.linkSameType = sameType
 	world:close()

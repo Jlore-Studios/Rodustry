@@ -25,7 +25,7 @@ again. Fewer tables touched is worth as much as fewer steps. Garbage is no matte
 All of it in fields of the building, never in a table by building.
 
 **`near`** (`BuildingComp`): what a building found out about its neighbors, flat lists by what they are for. `proximityChanged(build)` forgets it: when a neighbor comes, goes or changes its team, and
-at a patch (`Block.afterPatch`, for all buildings).
+`BuildingComp.forgetKept` does for all buildings, once for each patch that is applied or taken back (`DataPatcher`).
 
 | List | Of | Has |
 |---|---|---|
@@ -47,3 +47,20 @@ A cache that goes stale has to fail a test: `KeptLiquids`, `KeptBridges` and `Ke
 with nothing kept, and compare them tick by tick. Take one of the lines away that forget something, and they fail.
 
 Only `Groups.build` updates, and gates, containers and walls aren't in it: whoever has to reach all buildings goes by `state.teams` (`TeamData.buildings`).
+
+## Slices
+
+1. `lane/costs-01-liquids`: liquids, dumps, bridges, unloaders and gates ask less. An update of 4 ticks takes 0.83 to 0.84 of main's time, 50 to 61 pulses from 61 to 75, in four runs of `pair`.
+
+**Tried and left out:** without `flowed`, 87 more liquid routers rest (one that was just level with its neighbors may, though something flowed), and the tick takes 0.855 instead of 0.828: to ask them costs more
+than their updates.
+
+## Next
+
+By what it costs in an update of 4 ticks:
+
+1. `BuildingComp.update` and `updateConsumption`, which each building pays: 3.5 to 10 us for one that consumes something. Consumers whose `update` is empty, the look at whether its team cheats.
+2. Pumps, water extractors and crafters. Turrets (`updateTile`, `idleFor`). `PowerGraph`. Blast drills, whose `idleFor` costs 32 us.
+3. A base of a player's own with full conveyors (`lune run bench serpulo`), then units and bullets in a fight (`lune run bench`).
+
+For the lane `bases`: `Idle.ask` and `Idle.more` are a fifth of a tick here. One that keeps saying no could be asked less and less often, and `Idle.still` and `Idle.blocked` could go by what is kept in `near`.

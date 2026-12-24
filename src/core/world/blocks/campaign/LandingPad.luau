@@ -212,11 +212,11 @@ function LandingPadBuild.handleLanding(self: LandingPadBuild)
 	end
 end
 
--- One that waits for somebody to take its items, or for its cooldown. One of them has to keep the time for all (updateTimers): the
--- first, which is the one that did in this tick.
 -- The id of the pad whose dump ended with nobody who takes anything, in the last update of one with items.
 local refused = -1
 
+-- One that waits for somebody to take its items, or for its cooldown. One of them has to keep the time for all (updateTimers): the
+-- first, which is the one that did in this tick.
 function LandingPadBuild.idleFor(self: LandingPadBuild, updated: boolean?): number
 	local items = self.items
 	if self.arriving ~= nil or LandingPad.keeper == self then

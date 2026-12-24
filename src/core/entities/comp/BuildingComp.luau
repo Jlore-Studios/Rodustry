@@ -248,7 +248,6 @@ local function isBuilding(x: any): boolean
 	return blockClass("../Building").instanceOf(x)
 end
 
--- Sets up all the necessary variables, but does not add this entity anywhere.
 -- Its neighbors are others than before, or aren't what they were: forgets what is kept of them.
 local function proximityChanged(entity: any)
 	if entity.near then
@@ -257,6 +256,27 @@ local function proximityChanged(entity: any)
 end
 BuildingComp.proximityChanged = proximityChanged
 
+-- Whether any building kept something since the last forgetKept.
+local anyKept = false
+
+-- The blocks are others than before (DataPatcher, once for all that it changed), and what buildings keep of their neighbors goes by
+-- what those take. Groups.build has only the buildings that update, and gates, which keep something too, don't.
+function BuildingComp.forgetKept()
+	if not anyKept then
+		return
+	end
+	anyKept = false
+	for _, team in Team.all do
+		local data = vars().state.teams:getOrNull(team)
+		if data ~= nil then
+			for _, build in data.buildings.items do
+				build:proximityChanged()
+			end
+		end
+	end
+end
+
+-- Sets up all the necessary variables, but does not add this entity anywhere.
 function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 	entity.block = block
 	entity.team = team
@@ -1115,7 +1135,7 @@ function BuildingComp.handleLiquid(entity: any, _source: any, liquid: any, amoun
 end
 
 -- What a building keeps of its neighbors, in its field `near`, until one comes or goes: most of them can never take what it has.
--- proximityChanged forgets it, and so does a patch of a block (Block.afterPatch). What else decides is asked for each time: how much
+-- proximityChanged forgets it, and so does a patch (forgetKept). What else decides is asked for each time: how much
 -- both hold, and acceptItem and acceptLiquid where a class has its own.
 --
 -- By a liquid's slot, those that dumpLiquid may give it, by "takers", those that dump may give any item, and by a name of its own what
@@ -1170,6 +1190,7 @@ local function keepNear(entity: any, key: any, list: { any }): { any }
 	if not near then
 		near = {}
 		entity.near = near
+		anyKept = true
 	end
 	near[key] = list
 	return list

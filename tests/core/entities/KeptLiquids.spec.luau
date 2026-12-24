@@ -6,9 +6,11 @@ local assert = require("../../assert")
 local keep = require("../../keep")
 local Api = require("../../../src/api")
 local Building: any = require("../../../src/core/entities/Building")
-local ConsumeLiquid: any = require("../../../src/core/world/consumers/ConsumeLiquid")
+local DataPatcher: any = require("../../../src/core/mod/DataPatcher")
 local Groups: any = require("../../../src/core/gen/Groups")
 local Num = require("../../../src/core/java/Num")
+local PatchAsset: any = require("../../../src/core/mod/data/PatchAsset")
+local Seq: any = require("../../../src/core/arc/struct/Seq")
 local Team: any = require("../../../src/core/game/Team")
 local Vars = require("../../../src/core/Vars")
 
@@ -35,6 +37,16 @@ local function askAll(self: any, liquid: any, scaling: number?, outputDir: numbe
 				self:transferLiquid(other, f32(f32(f32(fract - ofract) * self.block.liquidCapacity) / scl), liquid)
 			end
 		end
+	end
+end
+
+-- A patch as a world has it while it runs. It gives what takes it back.
+local function patch(text: string): () -> ()
+	local patcher, asset = DataPatcher.new(), PatchAsset.new(text)
+	patcher:apply(Seq.with(asset), Seq.new(), false)
+	assert.equal(asset.warnings.size, 0, asset.warnings:toString())
+	return function()
+		patcher:unapply(false)
 	end
 end
 
@@ -66,7 +78,7 @@ local function play(keeps: boolean): { string }
 		seed = 5,
 	})
 	local lines = {}
-	local drinks: any = nil
+	local back: any = nil
 	local plain = Building.dumpLiquid
 	-- Each class may have a copy of its own.
 	local own: { [any]: any } = {}
@@ -133,14 +145,9 @@ local function play(keeps: boolean): { string }
 				world = Api.loadWorld(saved, { seed = 5 })
 				water, oil = Vars.content:liquid("water"), Vars.content:liquid("oil")
 			elseif tick == 220 then
-				-- a patch, as DataPatcher ends one: a mixer that has room takes no water any more
-				local mixer = at(18, 20)
-				mixer.liquids:reset(water, 0)
-				drinks = table.clone(mixer.block.consumeBuilder.items)
-				mixer.block.consumeBuilder:removeAll(function(consume: any): boolean
-					return ConsumeLiquid.instanceOf(consume)
-				end)
-				mixer.block:afterPatch()
+				-- a mixer that has room takes no water any more
+				at(18, 20).liquids:reset(water, 0)
+				back = patch('{"block": {"cryofluid-mixer": {"consumes": {"remove": "all", "power": 1}}}}')
 			end
 			if not keeps then
 				without()
@@ -162,10 +169,8 @@ local function play(keeps: boolean): { string }
 	for class, method in own do
 		class.dumpLiquid = method or nil
 	end
-	if drinks ~= nil then
-		local mixer = Vars.content:block("cryofluid-mixer")
-		mixer.consumeBuilder:clear():addAll(drinks)
-		mixer:afterPatch()
+	if back ~= nil then
+		back()
 	end
 	world:close()
 	assert.truthy(ok, err)
