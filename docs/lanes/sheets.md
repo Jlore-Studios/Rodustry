@@ -95,6 +95,37 @@ units, 911 by 416, on a laptop, on 2026-12-24:
 - **What costs is the number of sprites**: half of them 3 ms, all of them 5. That is their part of our script (`WorldView.show`) and of Roblox's work together.
 - With nothing drawn at all a frame still takes 19 ms: that is our script and what Roblox needs without a world.
 
+## Which sprites nobody can see
+
+Asked of three pictures: the Tower Defense fight twice (`tools/play/fight.txt`), and the fight in sector 27 once (`tools/bases/fight.txt`), all 911 by 416. Each was drawn again pixel by pixel from what the client had in the world, without the
+interface over it. A part counts as unseen if no pixel changes by more than 8 of 255 when it is taken away.
+
+| | Tower Defense fight, two moments | the fight in sector 27 |
+|---|---|---|
+| parts in view | 822, 961 | 2,336 |
+| unseen | 285, 308 | 646 |
+| of them of effects | 148, 168 | 311 |
+| of them dust under feet alone (`unitLandSmall`) | 142, 161 | 70 |
+| thinner than half a pixel | 0 | 37 |
+| so faint that nothing would show without anything over them | 56, 76 | 98 |
+| units of which nothing shows | 3 of 56, 3 of 61 | 1 of 35 at most |
+
+The Tower Defense pictures already leave out the double marks of the table below. With them the second one had 994 parts, 340 unseen.
+
+So a quarter to a third is unseen, but **no way to leave it out gains 3 in 100 of a frame**. Times are of our script, `tools/frame/pair.sh`, in Lune. The same code against itself gave 0.98 to 1.04 in the Tower Defense fight.
+
+| What | How many | What it gains |
+|---|---|---|
+| The dust under feet, and effects under effects | half of all that is unseen in both fights | Left to others: the lane sparks makes one sprite of each such effect (`Bursts`, on `lane/sparks-01-measure`, has `unitLandSmall`), and the lane crowds leaves some out from 250 effects on (`Throngs`) |
+| Whole units under others | 1 to 3 in a picture | Nothing. In a pile there is nearly always a leg or a weapon that shows |
+| Single sprites under units: legs, a mech's base, shadows | 77 and 85 by the pixel. Knowing only the opaque pixels of units' bodies, in cells of 4 pixels, finds 3 and 2 | Nothing: a test that is cheap enough finds only dust (40 and 32) |
+| Puddles under buildings: not drawn where the 9 tiles around are all of blocks that fill their tile | 77 fewer parts moved a frame in sector 27, of 2,253 | Nothing: 1.002, 1.012 and 0.987 of the time |
+| The marks around the player for enemies out of view (`OverlayRenderer`, `indicators`): one for each degree in place of one for each enemy | 71 marks became 38, nearly all on top of each other | 0.934, 0.947, 0.983, 0.984, 0.986 and 1.000 of the time, so some 2 in 100 of our script and less than that of a frame. It is six lines, if somebody works on that file anyway |
+| What is thinner than half a pixel | 37 of 2,336, most of them the ends of laser bullets | Not tried: 2 in 100 of that scene's parts, and none in the other fight |
+| What lies under the minimap | 65 to 80 in the Tower Defense fight, 2 in sector 27 | Not tried: the map is 5 in 100 of so small a window, and 1 in 100 of a large one |
+
+The first count said 14 of 58 units were hidden. It had missed their bodies, which are kept pictures (`Groups`) and carry their owner elsewhere than single sprites do.
+
 ## Next
 
-Which sprites of a fight nobody can see (under others, smaller than a pixel or two, nearly clear), and what it saves not to draw them. Effects are the lane crowds'.
+Nothing that this lane has found is left to do. Fewer sprites come from the lanes that draw them: effects (sparks, crowds), legs and turrets (retained).
