@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/io/MapIO.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: readPreviewContentHeader is SaveVersion.readMapper; generatePreview tells its overloads apart.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: readPreviewContentHeader is SaveVersion.readMapper; generatePreview tells its overloads apart; a host may rest between the columns of its picture (Threads.rest).
 
 -- Reads and writes map files.
 local Blocks: any = require("../content/Blocks")
@@ -20,6 +20,7 @@ local SaveOptions = require("./SaveOptions")
 local SaveReadState = require("./SaveReadState")
 local StringMap = require("../arc/struct/StringMap")
 local Team = require("../game/Team")
+local Threads = require("../arc/util/Threads")
 local Throwable = require("../java/Throwable")
 local Vars = require("../Vars")
 local Version = require("../core/Version")
@@ -233,6 +234,7 @@ end
 local function generateTilesPreview(tiles: any): any
 	local pixmap = Pixmap.new(tiles.width, tiles.height)
 	for x = 0, pixmap.width - 1 do
+		Threads.rest()
 		for y = 0, pixmap.height - 1 do
 			local tile = tiles:getn(x, y)
 			local block = tile:block()
