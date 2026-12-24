@@ -23,13 +23,15 @@ Shown.RECENT = 5000
 -- Those shown since `at`, and those in the time before that. Places, which hold no world.
 type Recent = { at: number, now: { [number]: boolean }, before: { [number]: boolean } }
 
--- Whether a player's client may know what it holds: what hands things on and isn't in a fog. What stores them is sent by itself.
-local function may(build: any, team: any): boolean
+-- Whether a client may know what it holds, of one who plays or only watches: what hands things on and isn't in a fog. What stores them is sent by itself.
+local function may(build: any, con: any): boolean
+	local watching = con.watching
+	local open = not Vars.state.rules.fog or (watching ~= nil and watching.open)
 	local group = build.block.group
 	return build.block.update
 		and not StorageBlock.instanceOf(build.block)
 		and (group == BlockGroup.transportation or group == BlockGroup.liquids or group == BlockGroup.payloads)
-		and (build.team == team or not Vars.state.rules.fog or not build:inFogTo(team))
+		and (open or build.team == con.player.team or not build:inFogTo(con.player.team))
 end
 
 local function send(con: any, builds: { any })
@@ -64,12 +66,12 @@ end
 
 -- Sends a connection's client what these places hold. One where nothing stands by now is passed over.
 function Shown.show(con: any, places: { number })
-	local recent, builds, team = recentOf(con), {}, con.player.team
+	local recent, builds = recentOf(con), {}
 	local seen: { [any]: boolean } = {}
 	for _, place in places do
 		local tile = Vars.world:tile(place % Shown.ROW, place // Shown.ROW)
 		local build = if tile ~= nil then tile.build else nil
-		if build ~= nil and not seen[build] and may(build, team) then
+		if build ~= nil and not seen[build] and may(build, con) then
 			seen[build] = true
 			recent.now[build:pos()] = true
 			table.insert(builds, build)

@@ -3,6 +3,7 @@
 -- What a game holds, as plain tables of texts and numbers, for the soak to hold a client's to its server's. Each side reads its own.
 local EntityProcess = require("../../src/core/entities/EntityProcess") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
+local JavaArray = require("../../src/core/java/JavaArray") :: any
 local JsonIO = require("../../src/core/io/JsonIO") :: any
 local LogicBlock = require("../../src/core/world/blocks/logic/LogicBlock") :: any
 local Obj = require("../../src/core/java/Obj") :: any
@@ -32,7 +33,9 @@ export type Look = {
 local function text(value: any): string
 	if type(value) == "table" and value.name ~= nil then
 		return value.name
-	elseif type(value) == "table" and getmetatable(value) == nil then
+	elseif type(value) == "table" and next(value) == nil then
+		return ""
+	elseif type(value) == "table" and JavaArray.kind(value) ~= nil then
 		local parts = {}
 		for i, part in value do
 			parts[i] = text(part)
@@ -55,6 +58,8 @@ local function rulesOf(json: string): { [string]: string }
 	json = string.gsub(json, ",}", "}")
 	-- Whoever loads a sector slows its enemy's builders down once more, also a client that got the slow ones: Logic.java.
 	json = string.gsub(json, ",buildSpeedMultiplier:[%d%.E%-]+", "")
+	-- A world processor sets it on each side by its own clock (LExecutor's setrule), and nobody sends it: an Erekir sector's does.
+	json = string.gsub(json, "unitBuildSpeedMultiplier:[%d%.E%-]+,?", "")
 	-- Only the server counts these down.
 	json = string.gsub(json, ",cooldown:[%d%.]+", "")
 	-- What has no weather is taken out by the server as it goes on.
@@ -147,7 +152,8 @@ return function(): Look
 		look.builds[build:pos()] = {
 			block = build.block.name,
 			team = build.team.id,
-			rotation = build.rotation,
+			-- A client's turrets keep the way they turned by themselves, as upstream (Turret.readSync).
+			rotation = if build.rotationField == nil then build.rotation else 0,
 			health = build.health,
 			most = build.maxHealth,
 			enabled = build.enabled,

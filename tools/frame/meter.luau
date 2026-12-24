@@ -9,6 +9,7 @@
 local process = require("@lune/process") :: any
 
 local Groups = require("../../src/core/gen/Groups") :: any
+local changes = require("./changes")
 local kinds = require("../bases/kinds")
 local Profiler = require("../../bench/Profiler")
 
@@ -18,9 +19,14 @@ local meter = {}
 meter.STAGES = {
 	"HostApplication.frame",
 	"Logic.update",
+	"Turns.updateUnits",
+	"Turns.updateBuildings",
+	"Turns.updateTeamStats",
+	"AsyncCore.begin",
 	"EntityGroup.update",
 	"PowerGraph.update",
 	"NetClient.update",
+	"NetClient.entitySnapshot",
 	"Control.update",
 	"Stage.game",
 	"Renderer.update",
@@ -40,6 +46,8 @@ meter.STAGES = {
 
 meter.byFunction = process.env.BY == "function"
 meter.memory = process.env.BY == "memory"
+-- What the world's draw list is made of (changes.luau), which takes far longer than a frame: the times mean nothing then.
+meter.changes = process.env.CHANGES == "1"
 -- The profiler, and what Roblox was told, if tools/frame/client is what loaded this.
 meter.profiler = nil :: Profiler.Profiler?
 meter.told = nil :: { [string]: number }?
@@ -48,7 +56,7 @@ meter.census = nil :: (() -> { any })?
 
 -- Of what a SpriteFrame showed, in all the frames: the draw list's commands, and the sprites that showed them.
 type Drawn = { name: string, commands: number, sprites: number }
-type Frames = { times: { number }, yards: { number }, drawn: { Drawn }, of: { [any]: Drawn } }
+type Frames = { times: { number }, yards: { number }, drawn: { Drawn }, of: { [string]: Drawn } }
 
 local listening: Frames? = nil
 
@@ -77,14 +85,18 @@ function meter.shown(frame: any, list: any)
 	if listening == nil then
 		return
 	end
-	local drawn = listening.of[frame]
+	-- The interface has one for each of its panes.
+	local name = if frame.options.lights ~= nil then "the world" else "the interface"
+	local drawn = listening.of[name]
 	if drawn == nil then
-		local name = if frame.options.lights ~= nil then "the world" else "the interface"
 		drawn = { name = name, commands = 0, sprites = 0 }
-		listening.of[frame] = drawn
+		listening.of[name] = drawn
 		table.insert(listening.drawn, drawn)
 	end
 	drawn.commands += list.count
+	if meter.changes and frame.options.lights ~= nil then
+		changes.see(list)
+	end
 	local function count(one: any)
 		for _, pool in one.order do
 			drawn.sprites += pool.used
@@ -160,6 +172,9 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 				drawn.sprites // count
 			)
 		)
+	end
+	if meter.changes then
+		changes.print()
 	end
 	if found ~= nil then
 		kinds.print(found, count, 32)

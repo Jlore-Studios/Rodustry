@@ -185,6 +185,32 @@ return keep({ Core, Vars }, {
 		assert.equal(amount(sent[1]), 1, "their own")
 	end),
 
+	["one who only watches is shown what those see whom they watch, or all"] = closing(function()
+		local world = create({ fog = true })
+		assert.truthy(world:join({ id = "w", name = "Wim", watches = { player = "a" }, client = true, deltas = true }))
+		assert.truthy(world:join({
+			id = "v",
+			name = "Vic",
+			watches = { everything = true },
+			client = true,
+			deltas = true,
+		}))
+		for id, seen in { w = 1, v = 2 } do
+			local places = { pos(52, 30), pos(12, 30) }
+			assert.equal(
+				{ world:apply(id, { type = "showBuildings", places = places }) },
+				{ false, "the player's client is still loading the world" } :: { any }
+			)
+			assert.equal({ world:apply(id, { type = "connectConfirm" }) }, { true })
+			world:step(30)
+			world:packets(id)
+			assert.equal({ world:apply(id, { type = "showBuildings", places = places }) }, { true })
+			local sent = answers(world:packets(id))
+			assert.equal(#sent, 1, id)
+			assert.equal(amount(sent[1]), seen, id)
+		end
+	end),
+
 	["who turns or sets what they were just shown is shown it again"] = closing(function()
 		local world = create()
 		Vars.world:tile(20, 20):setNet(Vars.content:block("unloader"), Team.sharded, 0)

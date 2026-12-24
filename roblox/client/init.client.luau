@@ -10,10 +10,12 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
+local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
+local Friends = require("@self/Friends")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
 local HostNet = require("@self/host/HostNet")
@@ -31,8 +33,10 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
+local Toasts = require("@self/Toasts")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
+local WatchPad = require("@self/WatchPad")
 
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -173,6 +177,11 @@ end, {
 			Notices.said(text)
 		end)
 	end,
+	told = function(text: string)
+		app:post(function()
+			Toasts.show(text)
+		end)
+	end,
 	mostSchematics = function(now: number | false | nil)
 		if room ~= nil then
 			room:set(now)
@@ -193,7 +202,12 @@ end
 PlayerListFragment.titleOf = function(user: any): string?
 	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
 end
+local friends = Friends.new(stage.assets)
+PlayerListFragment.knownOf = function(user: any): any
+	return friends:known(user)
+end
 ChatNames.show(TextChatService, styles)
+WatchPad.listen()
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
 	stage:recover()
@@ -202,6 +216,12 @@ end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
+local arrives = true
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)
+	if arrives then
+		-- The game's own loading screen is drawn in its first frame.
+		arrives = false
+		Arriving.done(playerGui)
+	end
 end)
