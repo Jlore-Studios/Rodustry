@@ -25,6 +25,10 @@ local Fitting = {}
 -- The panes made here, by what is in them.
 local panes: { [any]: any } = setmetatable({} :: any, { __mode = "k" })
 
+-- Which of its scroll bars each pane had when what it lies in was last laid out. With one, a pane is larger, and it only
+-- learns that it needs one as it is laid out itself.
+local bars: { [any]: string } = setmetatable({} :: any, { __mode = "k" })
+
 -- Content that is a cell of `table`, or in a pane in that cell, gets no more than this.
 local function limit(table: any, content: any, width: number, height: number)
 	local pane = panes[content]
@@ -51,6 +55,11 @@ local function limit(table: any, content: any, width: number, height: number)
 	end
 	if pane:isScrollingDisabledX() == wide or pane:isScrollingDisabledY() == tall then
 		pane:setScrollingDisabled(not wide, not tall)
+		pane:invalidateHierarchy()
+	end
+	local has = `{pane:isScrollX()} {pane:isScrollY()}`
+	if bars[pane] ~= has then
+		bars[pane] = has
 		pane:invalidateHierarchy()
 	end
 end

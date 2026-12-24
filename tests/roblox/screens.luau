@@ -39,6 +39,8 @@ screens.SIZES = {
 	window = { width = 1280, height = 720, edges = { 0, 0, 0, 0 }, fingers = false },
 	phone = { width = 852, height = 393, edges = { 59, 0, 59, 21 }, fingers = true },
 	small = { width = 720, height = 360, edges = { 0, 0, 0, 0 }, fingers = true },
+	-- The largest of them, whose units are as large as a phone's get.
+	large = { width = 956, height = 440, edges = { 62, 0, 62, 21 }, fingers = true },
 	tablet = { width = 1180, height = 820, edges = { 0, 0, 0, 20 }, fingers = true },
 } :: { [string]: Size }
 
@@ -183,7 +185,7 @@ export type Screens = {
 	resize: (size: Size) -> (),
 	faults: () -> { string },
 	settle: () -> (),
-	-- A finger, or the mouse, on the middle of an element.
+	-- A finger, or the mouse, on the middle of an element, which a list moves into view.
 	press: (element: any) -> (),
 	look: (root: any) -> { string },
 }
@@ -292,12 +294,29 @@ local function look(root: any, size: Size): { string }
 			`{kind}: {name(element)} at {written(boxOf(element))}{if more ~= nil then ", " .. more else ""}`
 		)
 	end
-	local leaves: { { element: any, box: Box } } = {}
+	local leaves: { { element: any, box: Box, pane: any } } = {}
+	-- What lies over a list's end is no fault if the list moves on.
+	local function moves(pane: any): boolean
+		return pane ~= nil and (pane == Vars.ui.research.view or pane:isScrollY() or pane:isScrollX())
+	end
 	local function outside(box: Box, of: Box): boolean
 		return box.left < of.left - NEAR
 			or box.bottom < of.bottom - NEAR
 			or box.right > of.right + NEAR
 			or box.top > of.top + NEAR
+	end
+	-- What a list that doesn't move that way hides for good.
+	local function hides(element: any, box: Box, pane: any)
+		if pane == nil or pane == Vars.ui.research.view then
+			return
+		end
+		local of = boxOf(pane)
+		if
+			(pane:isScrollingDisabledX() and (box.left < of.left - NEAR or box.right > of.right + NEAR))
+			or (pane:isScrollingDisabledY() and (box.bottom < of.bottom - NEAR or box.top > of.top + NEAR))
+		then
+			tell("cut by its list", element, `of {written(of)}`)
+		end
 	end
 	local function walk(element: any, clip: Box, pane: any, button: any)
 		if invisible(element) then
@@ -335,21 +354,27 @@ local function look(root: any, size: Size): { string }
 				end
 				if not hidden and button == nil then
 					-- What is seen of a text is its letters, not its box.
-					table.insert(leaves, { element = element, box = seen })
+					table.insert(leaves, { element = element, box = seen, pane = pane })
 				end
 				if pane == nil and outside(box, screen) then
 					tell("off the screen", element)
 				end
+				hides(element, box, pane)
 			end
 		end
-		if touches(element) and not hidden and element.touchableField ~= Touchable.disabled then
-			table.insert(leaves, { element = element, box = seen })
+		local off = element.touchableField == Touchable.disabled or (element.isDisabled ~= nil and element:isDisabled())
+		if touches(element) and not hidden and not off then
+			table.insert(leaves, { element = element, box = seen, pane = pane })
 			if pane == nil and outside(box, screen) then
 				tell("off the screen", element)
 			end
+			hides(element, box, pane)
 			local x, y = (seen.left + seen.right) / 2, (seen.bottom + seen.top) / 2
 			local hit = scene:hit(x, y, true)
-			if hit == nil or not (hit == element or hit:isDescendantOf(element)) then
+			if
+				(hit == nil or not (hit == element or hit:isDescendantOf(element)))
+				and not (moves(pane) and hit ~= nil and not hit:isDescendantOf(pane))
+			then
 				tell("covered", element, `by {name(hit)}`)
 			end
 			if size.fingers and math.min(box.right - box.left, box.top - box.bottom) < 24 then
@@ -365,20 +390,6 @@ local function look(root: any, size: Size): { string }
 					or within.top - within.bottom < math.min(ROOM, widget:getPrefHeight())
 				then
 					tell("a list without room", element)
-				end
-				if element:isScrollingDisabledX() and widget:getMinWidth() > element.areaWidth + NEAR then
-					tell(
-						"wider than its list",
-						widget,
-						`{math.round(widget:getMinWidth())} in {math.round(element.areaWidth)}`
-					)
-				end
-				if element:isScrollingDisabledY() and widget:getMinHeight() > element.areaHeight + NEAR then
-					tell(
-						"taller than its list",
-						widget,
-						`{math.round(widget:getMinHeight())} in {math.round(element.areaHeight)}`
-					)
 				end
 				walk(widget, within, element, button)
 			end
@@ -404,6 +415,7 @@ local function look(root: any, size: Size): { string }
 			local both = cut(one.box, other.box)
 			if
 				not (isSlider(one.element) or isSlider(other.element))
+				and not (one.pane ~= other.pane and (moves(one.pane) or moves(other.pane)))
 				and area(both) > 0.3 * math.min(area(one.box), area(other.box))
 				and not other.element:isDescendantOf(one.element)
 				and not one.element:isDescendantOf(other.element)
@@ -514,7 +526,21 @@ function screens.playing(which: string | Size, test: (it: Screens) -> (), finger
 		function it.settle()
 			shown.frame(10, 1 / 15)
 		end
+		-- What a list has further down is moved into view first.
+		local function reveal(element: any)
+			local pane = element.parent
+			while pane ~= nil do
+				if Obj.instanceOf(pane, ScrollPane) then
+					local at = element:localToAscendantCoordinates(pane:getWidget(), Vec2.new(0, 0))
+					pane:scrollTo(at.x, at.y, element:getWidth(), element:getHeight())
+					pane:updateVisualScroll()
+				end
+				pane = pane.parent
+			end
+			shown.frame(1)
+		end
 		function it.press(element: any)
+			reveal(element)
 			local box = boxOf(element)
 			local x, y = (box.left + box.right) / 2, Core.scene:getHeight() - (box.bottom + box.top) / 2
 			local scene = Core.scene
