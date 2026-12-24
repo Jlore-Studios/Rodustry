@@ -113,6 +113,36 @@ local tests = {
 		assert.equal(Keys.F12, "f12")
 	end,
 
+	["what is pressed or let go is in a hurry, and a mouse that moves isn't"] = function()
+		local player = setup()
+		run(player, function(app)
+			local hurried = 0
+			app.input.hurry = function()
+				hurried += 1
+			end
+			local function after(what: string, name: string, ...: any): { any }
+				hurried = 0
+				player.uis[what]:fire(event(name, ...), false)
+				app:frame(1 / 60)
+				return { hurried, app.input:held() }
+			end
+			player.mouse = Vector2.new(50, 30)
+			assert.equal(after("InputChanged", "MouseMovement"), { 0, false } :: { any })
+			assert.equal(after("InputBegan", "MouseButton1"), { 1, true } :: { any })
+			assert.equal(after("InputChanged", "MouseMovement"), { 0, true } :: { any })
+			assert.equal(after("InputEnded", "MouseButton1"), { 1, false } :: { any })
+			assert.equal(after("InputBegan", "Keyboard", "W"), { 1, false } :: { any })
+			assert.equal(after("InputEnded", "Keyboard", "W"), { 1, false } :: { any })
+			local finger = event("Touch", nil, 5, 5)
+			player.uis.InputBegan:fire(finger, false)
+			app:frame(1 / 60)
+			assert.equal(app.input:held(), true)
+			player.uis.InputEnded:fire(finger, false)
+			app:frame(1 / 60)
+			assert.equal(app.input:held(), false)
+		end)
+	end,
+
 	["events wait for the frame, and then come in order"] = function()
 		local player = setup()
 		run(player, function(app, _, said)

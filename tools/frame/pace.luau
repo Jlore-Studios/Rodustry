@@ -15,7 +15,7 @@ local Rand = require("../../src/core/arc/math/Rand")
 -- In milliseconds, at speed 1.
 local LOGIC, DRAWN, SHOWN, INTERFACE, PANES, GLIDE = 5, 10, 6, 4, 2.5, 1
 local PIECE = 0.15
-local SPEEDS = { 2, 1.4, 1, 0.7, 0.55, 0.45, 0.35, 0.25 }
+local SPEEDS = { 2.8, 2.3, 2, 1.4, 1, 0.7, 0.55, 0.45, 0.35, 0.25 }
 
 type Got = { fps: number, games: number, pictures: number, within: number, longest: number, lost: number }
 
@@ -90,7 +90,8 @@ local function simulate(speed: number, roblox: number, vsync: boolean): Got
 	}
 end
 
-for _, case in { { 5, false }, { 8, true } } do
+-- The last one is what Studio has in the fight today, at a speed of some 2.3 (docs/lanes/sixty.md).
+for _, case in { { 5, false }, { 8, true }, { 12, false } } do
 	local roblox, vsync = case[1] :: number, case[2] :: boolean
 	print(`Roblox's own {roblox} ms{if vsync then ", and a picture each 60th of a second or later" else ""}:`)
 	for _, speed in SPEEDS do

@@ -34,6 +34,7 @@ local Returned = require("@self/Returned")
 local Room = require("@self/Room")
 local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("api")) :: any
 local Screen = require("@self/Screen")
+local Slow = require("@self/Slow")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 local TextSize = require("@self/TextSize")
@@ -237,6 +238,12 @@ end
 stage.pace = app.pace
 app.between = function(seconds: number, at: number)
 	stage:between(seconds, at)
+end
+app.pace.eager = function(): boolean
+	return Slow.busy(app.input:held())
+end
+app.input.hurry = function()
+	app.pace:hurry()
 end
 app.input.sees = function(): any
 	return stage:sees()
