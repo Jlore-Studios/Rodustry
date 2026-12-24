@@ -272,6 +272,7 @@ Building.put = BuildingComp.put
 Building.produced = BuildingComp.produced
 Building.dumpAccumulate = BuildingComp.dumpAccumulate
 Building.waitsForTakers = BuildingComp.waitsForTakers
+Building.dumpBlocked = BuildingComp.dumpBlocked
 Building.dump = BuildingComp.dump
 Building.incrementDump = BuildingComp.incrementDump
 Building.canDump = BuildingComp.canDump

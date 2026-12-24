@@ -2,13 +2,14 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
 --
---   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40]
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1]
 --
 -- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
 -- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
 -- `settle` updates each update is timed, once here and once there, and who comes first alternates. A machine's moods last longer than an
 -- update, so both have the same: the middle one of the ratios is within some 1% from run to run, where two runs of tools/bases are
--- 10% apart. Everything is interpreted, as in Studio.
+-- 10% apart. The one that lands second takes 1% longer than the same code landed first: that is this checkout, or with `--swap 1` the
+-- other. Everything is interpreted, as in Studio.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local landing = require("./landing")
@@ -16,7 +17,7 @@ local loader = require("../../bench/loader")
 local stats = require("../../bench/stats")
 
 local folder: string? = nil
-local options: { [string]: number } = { length = 4, settle = 70, pairs = 40 }
+local options: { [string]: number } = { length = 4, settle = 70, pairs = 40, swap = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -74,50 +75,65 @@ local function step(side: Side, timed: boolean)
 	end
 end
 
-land("before", `{folder}/`, function(before)
-	land("now", "", function(now)
-		for _ = 1, options.settle do
-			step(before, false)
-			step(now, false)
-		end
-		local pulses = {}
-		for i = 1, options.pairs do
-			step(if i % 2 == 0 then before else now, true)
-			step(if i % 2 == 0 then now else before, true)
-			table.insert(pulses, pulse())
-		end
-		local ratios = {}
-		for i, took in now.times do
-			table.insert(ratios, took / before.times[i])
-		end
-		for _, side in { before, now } do
-			print(
-				string.format(
-					"%-6s the middle update %.1f ms, %.1f pulses, all %.0f ms: %s",
-					side.name,
-					stats.percentile(side.times, 0.5),
-					stats.percentile(side.times, 0.5) / stats.percentile(pulses, 0.5),
-					stats.mean(side.times) * #side.times,
-					side.world:hash()
-				)
+local function both(play: (Side, Side) -> ())
+	local other = `{folder}/`
+	if options.swap ~= 0 then
+		land("now", "", function(now)
+			land("before", other, function(before)
+				play(before, now)
+			end)
+		end)
+	else
+		land("before", other, function(before)
+			land("now", "", function(now)
+				play(before, now)
+			end)
+		end)
+	end
+end
+
+both(function(before, now)
+	for _ = 1, options.settle do
+		step(before, false)
+		step(now, false)
+	end
+	local pulses = {}
+	for i = 1, options.pairs do
+		step(if i % 2 == 0 then before else now, true)
+		step(if i % 2 == 0 then now else before, true)
+		table.insert(pulses, pulse())
+	end
+	local ratios = {}
+	for i, took in now.times do
+		table.insert(ratios, took / before.times[i])
+	end
+	for _, side in { before, now } do
+		print(
+			string.format(
+				"%-6s the middle update %.1f ms, %.1f pulses, all %.0f ms: %s",
+				side.name,
+				stats.percentile(side.times, 0.5),
+				stats.percentile(side.times, 0.5) / stats.percentile(pulses, 0.5),
+				stats.mean(side.times) * #side.times,
+				side.world:hash()
 			)
-		end
-		print(string.format("now takes %.3f of the time", stats.percentile(ratios, 0.5)))
-		local was, is, kinds = before.resting(), now.resting(), {}
-		for _, by in { was, is } do
-			for kind in by do
-				if (was[kind] or 0) ~= (is[kind] or 0) and table.find(kinds, kind) == nil then
-					table.insert(kinds, kind)
-				end
+		)
+	end
+	print(string.format("now takes %.3f of the time", stats.percentile(ratios, 0.5)))
+	local was, is, kinds = before.resting(), now.resting(), {}
+	for _, by in { was, is } do
+		for kind in by do
+			if (was[kind] or 0) ~= (is[kind] or 0) and table.find(kinds, kind) == nil then
+				table.insert(kinds, kind)
 			end
 		end
-		table.sort(kinds)
-		for _, kind in kinds do
-			print(`  {kind}: {was[kind] or 0} rested, now {is[kind] or 0}`)
-		end
-		if before.world:hash() ~= now.world:hash() then
-			print("ANOTHER WORLD")
-			process.exit(1)
-		end
-	end)
+	end
+	table.sort(kinds)
+	for _, kind in kinds do
+		print(`  {kind}: {was[kind] or 0} rested, now {is[kind] or 0}`)
+	end
+	if before.world:hash() ~= now.world:hash() then
+		print("ANOTHER WORLD")
+		process.exit(1)
+	end
 end)

@@ -195,37 +195,44 @@ function PumpBuild.onProximityUpdate(self: any)
 end
 
 function PumpBuild.shouldConsume(self: any): boolean
-	return self.liquidDrop ~= nil
-		and self.liquids:get(self.liquidDrop) < f32(self.block.liquidCapacity - f32(0.01))
+	local liquidDrop = self.liquidDrop
+	return liquidDrop ~= nil
+		and self.liquids.liquids[liquidDrop.id + 1] < f32(self.block.liquidCapacity - f32(0.01))
 		and self.enabled
 end
 
 function PumpBuild.updateTile(self: any)
 	local block, liquids, liquidDrop = self.block, self.liquids, self.liquidDrop
-	if self.efficiency > 0 and liquidDrop ~= nil then
+	local efficiency, warmup = self.efficiency, self.warmupField
+	if efficiency > 0 and liquidDrop ~= nil then
+		local delta = self:delta()
 		local maxPump = Num.min(
-			f32(block.liquidCapacity - liquids:get(liquidDrop)),
+			f32(block.liquidCapacity - liquids.liquids[liquidDrop.id + 1]),
 			f32(f32(self.amount * block.pumpAmount) * self:edelta())
 		)
 		liquids:add(liquidDrop, maxPump)
 
 		--does nothing for most pumps, as those do not require items.
-		self.consTimer = f32(self.consTimer + self:delta())
+		self.consTimer = f32(self.consTimer + delta)
 		if self.consTimer >= block.consumeTime then
 			self:consume()
 			self.consTimer %= 1
 		end
 
-		self.warmupField =
-			Mathf.approachDelta(self.warmupField, if maxPump > f32(0.001) then 1 else 0, block.warmupSpeed)
-	else
-		self.warmupField = Mathf.approachDelta(self.warmupField, 0, block.warmupSpeed)
+		local target = if maxPump > f32(0.001) then 1 else 0
+		if warmup ~= target then --from 1 to 1 is 1, and from 0 to 0 is 0
+			warmup = Mathf.approachDelta(warmup, target, block.warmupSpeed)
+			self.warmupField = warmup
+		end
+	elseif warmup ~= 0 then
+		warmup = Mathf.approachDelta(warmup, 0, block.warmupSpeed)
+		self.warmupField = warmup
 	end
 
-	self.totalProgressField = f32(self.totalProgressField + f32(self.warmupField * Time.delta))
+	self.totalProgressField = f32(self.totalProgressField + f32(warmup * Time.delta))
 
-	if self.liquidDrop ~= nil then
-		self:dumpLiquid(self.liquidDrop)
+	if liquidDrop ~= nil then
+		self:dumpLiquid(liquidDrop)
 	end
 end
 

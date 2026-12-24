@@ -1045,6 +1045,7 @@ function Block.afterPatch(self: Block)
 	if self.consumeBuilder.size > 0 and not self:convertConsumers() then
 		return notPorted("consumers")
 	end
+	self.consumePlan = nil
 	self.drawer = DrawBlock.adopt(self.drawer)
 	UnlockableContent.afterPatch(self)
 	self.barMap:clear()
@@ -1830,6 +1831,7 @@ function Block.init(self: Block)
 		end)
 		:toArray()
 	self.hasConsumers = #self.consumers > 0
+	self.consumePlan = nil
 	self.itemFilter = table.create(Vars.content:items().size, false)
 	self.liquidFilter = table.create(Vars.content:liquids().size, false)
 
@@ -1878,6 +1880,7 @@ function Block.reinitializeConsumers(self: Block)
 		end)
 		:toArray()
 	self.hasConsumers = #self.consumers > 0
+	self.consumePlan = nil
 	self.itemFilter = table.create(Vars.content:items().size, false)
 	self.liquidFilter = table.create(Vars.content:liquids().size, false)
 	if self.outputsPower then

@@ -6,12 +6,13 @@ don't: which buildings rest, and what is far outside a client's view. `Idle`, `Z
 ## The target
 
 Sector 27 of Serpulo, of whose 14,833 buildings that update some 5,500 are awake. In Studio, which interprets everything, a server's tick took 135 ms on
-2026-12-23, and 16 is wanted: several times less, not a few percent.
+2026-12-23, and 16 is wanted: several times less, not a few percent. With the first slice it took 98 to 102 ms, from 130 an hour before.
 
 ## How to measure
 
 - `lune run tools/bases/pair <another checkout>`: both in one process, an update of one and then an update of the other. It prints how
-  much of the other's time this one takes, and fails if their worlds differ. A minute, and good to 1 or 2 %. A checkout of main:
+  much of the other's time this one takes, and fails if their worlds differ. A minute, and good to 1 or 2 %. The one that lands second takes some
+  2 % longer than it should: run it with `--swap 1` as often as without. A checkout of main:
   `mkdir -p build/before && git archive origin/main | tar x -C build/before && ln -s ../../upstream build/before/upstream`.
 - `lune run tools/bases --ticks 100 --length 4`: a base's tick in ms and pulses, by kind. Two runs of the same code differ by 10 % here, so take turns
   with main, three times.
@@ -33,6 +34,8 @@ All of it in fields of the building, never in a table by building.
 | `takers` | `dump` | those that can ever take an item, with `itemsWanted` |
 | `trades` | `Unloader` | those that can give, and those that can take. `onProximityUpdate` forgets it too, with `possibleBlocks` |
 | `sides` | `OverflowGate` | the building on each side |
+| `accepts` | `ItemBridge` | what `checkAccept` said to each source, by the building and where it stood, until `ItemBridge.changes` moves on |
+| `behind` | `LiquidJunction` | for each source who stands behind the junction, if that is a neighbor of its team: of others nobody tells it |
 
 **`BuildingComp.itemsWanted(other)`** says which items a building may take at all, so that most questions need no call: `Building.acceptItem` goes by the block's `itemFilter` and by how
 much there is, and a class with an `acceptItem` of its own may say which items it can take (`itemsTaken`, `ItemTurret`). Any other class is asked each time.
@@ -40,11 +43,17 @@ much there is, and a class with an `acceptItem` of its own may say which items i
 **`linkBuild`** (`ItemBridge`): where a bridge leads. `ItemBridge.changes` counts the changes of any bridge, and one looks at its links again when that moved on (`checkLinks`). `Idle.changed` counts through `wakeLinked`, and so
 do `read` and a patch. `linksAt = -1` has one bridge look again.
 
+**`consumePlan`** (`Block`, made by `BuildingComp`'s `planOf`): the block's consumers in one flat list, with what each is and takes, so that `updateConsumption` asks only those that go by more than
+power, a liquid or items. `init`, `reinitializeConsumers` and `afterPatch` forget it.
+
+**`wants`** (`PowerGraph`, a local, good for one update): which consumers `getPowerNeeded` found to want power, for `distributePower` in the same update. `PowerGraph.forget` clears a place, since a consumer may wake between the two.
+
 **`updated`**, the second argument of `idleFor`: it is asked right after an update of that building. Some kinds note what that update found, in a local of the module by the building's id (`flowed`,
 `refused`), and so don't ask all neighbors a second time.
 
-A cache that goes stale has to fail a test: `KeptLiquids`, `KeptBridges` and `KeptTakers` (`tests/core/entities`) play a world of removals, replacements, teams, links, saves, a server's bytes and patches, once as it is and once
-with nothing kept, and compare them tick by tick. Take one of the lines away that forget something, and they fail.
+A cache that goes stale has to fail a test: `KeptLiquids`, `KeptBridges`, `KeptTakers` and `KeptConsumers` (`tests/core/entities`) play a world of removals, replacements, teams, links, saves, a server's bytes and patches, once as it is and once
+with nothing kept, and compare them tick by tick. `KeptAnswers` has the changes that such a
+world doesn't come by, one by one. Take one of the lines away that forget something, and one of them fails.
 
 Only `Groups.build` updates, and gates, containers and walls aren't in it: whoever has to reach all buildings goes by `state.teams` (`TeamData.buildings`).
 
@@ -52,15 +61,30 @@ Only `Groups.build` updates, and gates, containers and walls aren't in it: whoev
 
 1. `lane/costs-01-liquids`: liquids, dumps, bridges, unloaders and gates ask less. An update of 4 ticks takes 0.83 to 0.84 of main's time, 50 to 61 pulses from 61 to 75, in four runs of `pair`.
 
-**Tried and left out:** without `flowed`, 87 more liquid routers rest (one that was just level with its neighbors may, though something flowed), and the tick takes 0.855 instead of 0.828: to ask them costs more
-than their updates.
+2. `lane/costs-02-update`: consumers in one list, and `Drill`, `BufferedItemBridge`, `ItemBridge`, `LiquidJunction`, `Unloader`, `PowerGraph` and the pumps ask less. 0.87 of main's time with `lane/bases-07-kinds` in it (the pull request has the runs).
+
+**A local of a module never keeps a building after the call that put it there**, nor a stat, a graph or a list with one in it: a building leads to its whole base, and that stays in
+memory when its world is closed. Keep numbers in such a list (where in `near.takers` it is, a graph's ID), or let go of the slots on the way out. `IdleMemory.spec` closes a world and runs
+an empty one after it, since a world like the first overwrites the slots and hides this.
+
+**Tried and left out:**
+
+- Without `flowed`, 87 more liquid routers rest (one that was just level with its neighbors may, though something flowed), and the tick takes 0.855 instead of 0.828: to ask them costs more
+  than their updates.
+- `f32` as a local function that the compiler puts in place of each call, in 94 more modules: 19 ns instead of 32, and nothing that `pair` can see. It is worth it only where a tick rounds thousands of times.
 
 ## Next
 
-By what it costs in an update of 4 ticks:
+By what it costs in an update of 4 ticks, of about 100 ms (updates 60, questions of `idleFor` 18):
 
-1. `BuildingComp.update` and `updateConsumption`, which each building pays: 3.5 to 10 us for one that consumes something. Consumers whose `update` is empty, the look at whether its team cheats.
-2. Pumps, water extractors and crafters. Turrets (`updateTile`, `idleFor`). `PowerGraph`. Blast drills, whose `idleFor` costs 32 us.
-3. A base of a player's own with full conveyors (`lune run bench serpulo`), then units and bullets in a fight (`lune run bench`).
+1. A base of a player's own with full conveyors (`lune run bench serpulo`), then units and bullets in a fight (`lune run bench`).
+2. Turrets that a boost, coolant or ammo woke: 17 us an update and 7 a question, some 500 of them. Mend projectors, whose lerps go on when they have arrived.
+3. The updates are flat now: 30 kinds with 1 to 9 ms each, and no function above a tenth. What is left of a large base is how many are awake.
 
-For the lane `bases`: `Idle.ask` and `Idle.more` are a fifth of a tick here. One that keeps saying no could be asked less and less often, and `Idle.still` and `Idle.blocked` could go by what is kept in `near`.
+For the lane `bases`, measured and not done here:
+
+- **`Idle.ask` has a building say twice that it may rest, and `Idle.nudge` and a rest that ended by its own clock (`-2`) don't need that.** Let `-2` rest after one update, as `-1` does:
+  `elseif untils[place] == -1 or untils[place] == -2 then`. `pair` went from 0.857 to 0.800, 7 % of a tick, with the same hash, and `--check` passes for 40 updates with and without `--stir`. The same for those that a change woke
+  gives 0.768, but another hash: some kind's answer doesn't hold after its first update.
+- Questions are a fifth of a tick, 4,100 of them, and 1,900 are answered no: bridge conduits, liquid routers and water extractors nearly always. One that keeps saying no could be asked less and less often.
+- `Idle.still` could go by what is kept in `near`, as `BuildingComp.dumpBlocked` does for `Idle.blocked`, which nobody calls any more: crafters ask `dumpBlocked(item)` now.

@@ -47,6 +47,10 @@ local EVERY = 8
 local FOREVER = 1e9
 -- Of so many passes the deltas and times are kept. One that rests is settled at least once in half as many (tidy).
 local KEPT = 2048
+-- After so many ticks at the latest one that rests is asked again, whatever it said (tidy).
+local NET = 1200
+-- A time that has come, and is none of the marks in `untils`.
+local SOON = 1e-9
 -- Less isn't worth it.
 local LEAST = 4
 
@@ -107,7 +111,7 @@ function Idle.new(): Idle
 end
 
 -- These load EntityGroup, which loads this, so they are asked for when they are first needed.
-local groups: any, consume: any, ofLiquid: any, vars: any = nil, nil, nil, nil
+local groups: any, consume: any, ofLiquid: any = nil, nil, nil
 local function builds(): any
 	if groups == nil then
 		groups = (require :: any)("../gen/Groups")
@@ -137,12 +141,6 @@ local function comp(): any
 		plain = (require :: any)("./comp/BuildingComp")
 	end
 	return plain
-end
-local function content(): any
-	if vars == nil then
-		vars = (require :: any)("../Vars")
-	end
-	return vars.content
 end
 
 --#region waking
@@ -557,60 +555,6 @@ function Idle.never(): boolean
 	return true
 end
 
--- The slots of the items that one has to give, while it is asked.
-local holding: { number } = {}
-
--- Whether dump() finds nobody to take an item, and won't until something changes that it now watches. Or dump(item), if there is one.
-function Idle.blocked(build: any, only: any?): boolean
-	local items = build.items
-	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
-		return true
-	end
-	local Comp = comp()
-	local near, takesItem = build.near, Comp.takesItem
-	-- those that can ever take one, as dump has them
-	local takers: { any } = near and near.takers or Comp.takersOf(build)
-	local count = #takers
-	if count == 1 then
-		return true
-	end
-	local held = 0
-	if only ~= nil then
-		held, holding[1] = 1, only.id + 1
-	else
-		for slot, amount in items.items do
-			if amount > 0 then
-				held += 1
-				holding[held] = slot
-			end
-		end
-	end
-	local all = content():items().items
-	local canDump = build.canDump
-	local asks = canDump ~= Comp.canDump and not build.keepsDump
-	for at = 2, count, Comp.TAKER do
-		local other, filter, most = takers[at + 1], takers[at + 2], takers[at + 3]
-		local refused = false
-		for i = 1, held do
-			local slot = holding[i]
-			-- what it never takes it needn't be waited for
-			if not filter or filter[slot] then
-				local item = all[slot]
-				if not asks or canDump(build, other, item) then
-					if takesItem(build, other, filter, most, item, slot) then
-						return false
-					end
-					refused = true
-				end
-			end
-		end
-		if refused and not Idle.watchAccept(other, build, build) then
-			return false
-		end
-	end
-	return true
-end
-
 -- By acceptLiquid: whether what it answers a building goes by the liquids it holds, and what `changed` tells of.
 local drinkers: { [any]: (build: any, who: any) -> boolean } = {}
 
@@ -838,14 +782,22 @@ local function ends(build: any, now: number): number
 end
 
 -- Settles a few of those that rest, by turns, so that nobody owes a pass whose delta isn't kept any more.
+-- And has them asked again. This is the net under a wake that somebody forgot: who writes to what a building goes by, and tells
+-- nobody, would have it stand still for ever. So it does for NET ticks at most. A right rest is as long as it was, since each
+-- says the same again. Not with a check, which is to find such a wake.
 local function tidy(idle: Idle)
 	local items = builds().array.items
-	local size = #idle.untils
+	local untils = idle.untils
+	local size = #untils
 	local place = idle.tidied
-	for _ = 1, math.ceil(size / (KEPT / 2)) do
+	for _ = 1, math.min(size, math.ceil(size * math.max(2 / KEPT, Time.delta / NET))) do
 		place = place % size + 1
-		if (idle.untils[place] or 0) > 0 then
+		if (untils[place] or 0) > 0 then
 			settle(idle, items[place], place)
+			if Idle.check == nil then
+				-- its rest is over by the time of its turn in this pass, where Idle.more asks it
+				idle.forever[place], untils[place] = false, SOON
+			end
 		end
 	end
 	idle.tidied = place
@@ -994,7 +946,7 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 end
 
 Idle.EVERY = EVERY
-Idle.KEPT = KEPT
+Idle.KEPT, Idle.NET = KEPT, NET
 
 --#endregion
 

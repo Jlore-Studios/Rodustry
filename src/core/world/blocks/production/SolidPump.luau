@@ -171,36 +171,45 @@ function SolidPumpBuild.draw(self: any)
 end
 
 function SolidPumpBuild.shouldConsume(self: any): boolean
-	return self.liquids:get(self.block.result) < f32(self.block.liquidCapacity - f32(0.01))
+	local block = self.block
+	return self.liquids.liquids[block.result.id + 1] < f32(block.liquidCapacity - f32(0.01))
 end
 
 function SolidPumpBuild.updateTile(self: any)
 	local block = self.block
 	local result, attribute = block.result, block.attribute
 	self.liquidDrop = result
-	local fraction =
-		Num.max(f32(f32(self.validTiles + self.boost) + (if attribute == nil then 0 else attribute:env())), 0)
 
-	if self.efficiency > 0 and self:typeLiquid() < f32(block.liquidCapacity - f32(0.001)) then
-		local maxPump = Num.min(
-			f32(block.liquidCapacity - self:typeLiquid()),
-			f32(f32(f32(block.pumpAmount * self:delta()) * fraction) * self.efficiency)
-		)
-		self.liquids:add(result, maxPump)
+	-- each asked once
+	local delta, efficiency = self:delta(), self.efficiency
+	local warmup, liquids, capacity = self.warmupField, self.liquids, block.liquidCapacity
+	local typeLiquid = liquids.liquids[result.id + 1]
+	if efficiency > 0 and typeLiquid < f32(capacity - f32(0.001)) then
+		local fraction =
+			Num.max(f32(f32(self.validTiles + self.boost) + (if attribute == nil then 0 else attribute:env())), 0)
+		local maxPump =
+			Num.min(f32(capacity - typeLiquid), f32(f32(f32(block.pumpAmount * delta) * fraction) * efficiency))
+		liquids:add(result, maxPump)
 		self.lastPump = f32(maxPump / Time.delta)
-		self.warmupField = Mathf.lerpDelta(self.warmupField, 1, f32(0.02))
-		if Mathf.chance(f32(self:delta() * block.updateEffectChance)) then
+		if warmup ~= 1 then --from 1 to 1 is 1
+			warmup = Mathf.lerpDelta(warmup, 1, f32(0.02))
+			self.warmupField = warmup
+		end
+		if Mathf.chance(f32(delta * block.updateEffectChance)) then
 			block.updateEffect:at(
 				f32(self.x + Mathf.range(f32(block.size * 2))),
 				f32(self.y + Mathf.range(f32(block.size * 2)))
 			)
 		end
 	else
-		self.warmupField = Mathf.lerpDelta(self.warmupField, 0, f32(0.02))
+		if warmup ~= 0 then --from 0 to 0 is 0
+			warmup = Mathf.lerpDelta(warmup, 0, f32(0.02))
+			self.warmupField = warmup
+		end
 		self.lastPump = 0
 	end
 
-	self.pumpTime = f32(self.pumpTime + f32(self.warmupField * self:edelta()))
+	self.pumpTime = f32(self.pumpTime + f32(warmup * self:edelta()))
 
 	self:dumpLiquid(result)
 end
