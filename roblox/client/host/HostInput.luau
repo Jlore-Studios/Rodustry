@@ -12,7 +12,9 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local Gamepad = require("./Gamepad")
 local Keys = require("./Keys")
+local Notices = require("../Notices")
 local Typing = require("./Typing")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
@@ -51,6 +53,9 @@ function HostInput.new(parent: Instance): HostInput
 	self.fingers = {} :: { [any]: any }
 	self.pointers = {} :: { [number]: any }
 	self.touched = false
+	-- The gamepad, once the player has used one, and where its pointer is to be.
+	self.pad = nil :: any
+	self.parent = parent
 	-- Asks for a text, where fields can't be typed into (TextPrompt).
 	self.prompt = nil :: any
 	-- Whether text that the game itself copied is what Ctrl+V means, rather than what the box pastes.
@@ -134,6 +139,17 @@ local function writing(self: HostInput): boolean
 	return scene ~= nil and scene:hasField() and (not Core.app:isMobile() or self:useKeyboard())
 end
 
+-- The gamepad, if what happened is of one. A game for fingers has no pointer, and Roblox's menu has it for itself.
+local function gamepad(self: HostInput, kind: string): any
+	if string.sub(kind, 1, 7) ~= "Gamepad" or Core.app:isMobile() or GuiService.MenuIsOpen then
+		return nil
+	end
+	if self.pad == nil then
+		self.pad = Gamepad.new(self, self.parent, Notices.gamepad)
+	end
+	return self.pad
+end
+
 function HostInput.began(self: HostInput, input: InputObject, processed: boolean)
 	local kind, name = input.UserInputType.Name, input.KeyCode.Name
 	if kind ~= "Keyboard" and self:isShowingTextInput() then
@@ -154,13 +170,7 @@ function HostInput.began(self: HostInput, input: InputObject, processed: boolean
 		end
 		local x, y = mouse()
 		self:push(function()
-			self:mouseAt(x, y)
-			if self.buttons[kind] == nil then
-				local button = KeyCode[BUTTONS[kind]]
-				self.buttons[kind] = button
-				self.buttonCount += 1
-				self.inputMultiplexer:touchDown(x, y, 0, button)
-			end
+			self:buttonBegan(kind, x, y)
 		end)
 	elseif kind == "Touch" then
 		if processed then
@@ -170,12 +180,20 @@ function HostInput.began(self: HostInput, input: InputObject, processed: boolean
 		self:push(function()
 			self:fingerBegan(input, x, y)
 		end)
+	else
+		local pad = gamepad(self, kind)
+		if pad ~= nil then
+			pad:began(name)
+		end
 	end
 end
 
 function HostInput.moved(self: HostInput, input: InputObject, processed: boolean)
 	local kind = input.UserInputType.Name
 	if kind == "MouseMovement" then
+		if self.pad ~= nil then
+			self.pad:rest()
+		end
 		local x, y = mouse()
 		self:push(function()
 			self:mouseAt(x, y)
@@ -193,6 +211,11 @@ function HostInput.moved(self: HostInput, input: InputObject, processed: boolean
 		self:push(function()
 			self:fingerMoved(input, x, y)
 		end)
+	elseif input.KeyCode.Name == "Thumbstick1" or input.KeyCode.Name == "Thumbstick2" then
+		local pad = gamepad(self, kind)
+		if pad ~= nil then
+			pad:stick(input.KeyCode.Name, input.Position.X, input.Position.Y)
+		end
 	end
 end
 
@@ -215,11 +238,16 @@ function HostInput.ended(self: HostInput, input: InputObject)
 		self:push(function()
 			self:fingerEnded(input, x, y)
 		end)
+	elseif self.pad ~= nil then
+		self.pad:ended(name)
 	end
 end
 
 -- Lets go of everything.
 function HostInput.release(self: HostInput)
+	if self.pad ~= nil then
+		self.pad:release()
+	end
 	self:push(function()
 		local names = {}
 		for name in self.keys do
@@ -297,6 +325,16 @@ function HostInput.mouseAt(self: HostInput, x: number, y: number)
 	end
 end
 
+function HostInput.buttonBegan(self: HostInput, kind: string, x: number, y: number)
+	self:mouseAt(x, y)
+	if self.buttons[kind] == nil then
+		local button = KeyCode[BUTTONS[kind]]
+		self.buttons[kind] = button
+		self.buttonCount += 1
+		self.inputMultiplexer:touchDown(x, y, 0, button)
+	end
+end
+
 function HostInput.buttonEnded(self: HostInput, kind: string)
 	local button = self.buttons[kind]
 	if button == nil then
@@ -358,6 +396,9 @@ end
 
 -- Tells the game what happened since the last frame.
 function HostInput.process(self: HostInput)
+	if self.pad ~= nil then
+		self.pad:update(Core.graphics:getDeltaTime())
+	end
 	local queue = self.queue
 	self.queue = {}
 	for _, event in queue do

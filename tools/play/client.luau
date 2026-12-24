@@ -33,6 +33,7 @@
 --   scroll(n)                 the wheel, n turns away from the player, or toward them if n is below 0
 --   key(name)                 a key pressed and let go: Enum.KeyCode's name of it
 --   hold(name, n)             a key held for n ticks, or while a function runs
+--   pad(name, long, x, y)        a gamepad's button by its name in Enum.KeyCode, or a stick with x and y, for so many frames
 --   keyDown(name), keyUp(name)   its two halves, for what the mouse does meanwhile
 --   tap(x, y)                 a finger
 --   swipe(x, y, x2, y2)
@@ -576,6 +577,22 @@ local function scroll(turns: number)
 		uis.InputChanged:fire(players.event("MouseWheel", nil, 0, 0, math.sign(turns)), false)
 		play(1)
 	end
+end
+
+-- A gamepad's button, or its stick at x, y, for so many frames.
+local function pad(name: string, long: number?, x: number?, y: number?)
+	if x ~= nil then
+		uis.InputChanged:fire(players.event("Gamepad1", name, x, y), false)
+	else
+		uis.InputBegan:fire(players.event("Gamepad1", name), false)
+	end
+	play(long or 3)
+	if x ~= nil then
+		uis.InputChanged:fire(players.event("Gamepad1", name, 0, 0), false)
+	else
+		uis.InputEnded:fire(players.event("Gamepad1", name), false)
+	end
+	play(3)
 end
 
 local function keyDown(name: string)
@@ -1300,6 +1317,7 @@ local environment: any = {
 	hold = hold,
 	keyDown = keyDown,
 	keyUp = keyUp,
+	pad = pad,
 	tap = tap,
 	swipe = swipe,
 	finger = finger,

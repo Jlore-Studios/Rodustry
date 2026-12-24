@@ -186,7 +186,7 @@ function host.new(): World
 				end,
 			},
 		}
-		for _, name in { "CFrame", "Color3", "Enum", "Instance", "NumberRange", "UDim2", "Vector2", "Vector3" } do
+		for _, name in { "CFrame", "Color3", "Enum", "Instance", "NumberRange", "UDim", "UDim2", "Vector2", "Vector3" } do
 			environment[name] = roblox[name]
 		end
 		environment.Instance = {
