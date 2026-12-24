@@ -357,11 +357,12 @@ return keep({ Core, Vars, Time }, {
 				{ "power-node", 152, 25 },
 				{ "mend-projector", 150, 12 },
 				{ "overdrive-projector", 154, 12 },
+				{ "mend-projector", 146, 20 },
 			},
 			frames = 1400,
 			prepare = function(at)
 				local node = at(152, 25)
-				for _, x in { 150, 154 } do
+				for _, x in { 146, 150, 154 } do
 					node:configureAny(at(x, 20).tile:pos())
 				end
 				node:configureAny(at(152, 23).tile:pos())
@@ -373,11 +374,14 @@ return keep({ Core, Vars, Time }, {
 						assert.equal(updates[build], 0)
 						-- as they were when they were last seen
 						local was = if i <= 2 then 0 else 1
-						build.heat, build.smoothEfficiency, build.phaseHeat = was, was, 1 - was
+						build.heat, build.smoothEfficiency, build.phaseHeat, build.efficiency = was, was, 1 - was, was
 						build.charge = 7
 					end
+					at(146, 20):applyHealSuppression(600)
 					Core.camera.position:set(150 * 8, 160)
 				elseif frame == 1201 then
+					local held = at(146, 20)
+					assert.equal({ held.heat, held.smoothEfficiency }, { 0, 1 }, "one that can't mend is dark")
 					for i, build in all do
 						Idle.settled(build)
 						seen[tostring(i)] = { build.heat, build.smoothEfficiency, build.phaseHeat }
@@ -392,8 +396,31 @@ return keep({ Core, Vars, Time }, {
 		})
 		assert.equal(seen, { ["1"] = { 1, 1, 0 }, ["2"] = { 1, 1, 0 }, ["3"] = { 0, 0, 0 }, ["4"] = { 0, 0, 0 } })
 		for i, count in rested do
-			assert.truthy(count < 20, `{i}: {count} updates in 200 frames`)
+			-- easing takes some 85
+			assert.truthy(count < 40, `{i}: {count} updates in 200 frames`)
 		end
+	end,
+
+	["one that reached into the view already goes on easing as it comes near"] = function()
+		local was, heat = 0, 0
+		play({
+			-- beyond what is near, and without power
+			blocks = { { "mend-projector", 105, 20 } },
+			frames = 131,
+			each = function(frame, at)
+				local mender = at(105, 20)
+				if frame == 120 then
+					assert.equal(Idle.stands(mender), false)
+				elseif frame == 130 then
+					mender.heat, was = 0.8, 0.8
+					Idle.wake(mender)
+					Core.camera.position:set(100 * 8, 160)
+				elseif frame == 131 then
+					heat = mender.heat
+				end
+			end,
+		})
+		assert.truthy(heat < was and heat > 0.6, `{heat}`)
 	end,
 
 	["one that rested when it was left behind rests on as it was, and wakes when the view is back"] = function()
