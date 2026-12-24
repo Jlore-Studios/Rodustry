@@ -57,7 +57,8 @@ local function nameOf(entity: any): string
 	elseif entity.mounts ~= nil then
 		return "units"
 	elseif entity.damage ~= nil and entity.type ~= nil then
-		return "bullets"
+		local class = (getmetatable(entity.type) :: any).className
+		return `bullets, {class or (if entity.type.trailLength > 0 then "with a trail" else "without a trail")}`
 	end
 	local class = (getmetatable(entity) :: any).className
 	return `another {class or "entity"}`
