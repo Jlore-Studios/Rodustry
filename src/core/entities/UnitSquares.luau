@@ -45,7 +45,7 @@ local function fill(): boolean
 	boxes, count = 0, 0
 	for _, data in present.items do
 		local tree, members = data.unitTree, data.units
-		-- A client's may wait to be asked, and will have these.
+		-- One that waits to be asked (Teams) will have these, or fewer.
 		if not data.treeWaits then
 			if tree == nil or tree.totalObjects == 0 then
 				continue

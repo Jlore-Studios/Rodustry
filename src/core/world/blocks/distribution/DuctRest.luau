@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- Rodustry: original file (GPL-3.0).
 -- When a duct, a duct router or an overflow duct can be passed over (src/core/entities/Idle.luau). The three have the same update: progress
 -- goes up while there is an item, and once it is up to one step the item goes on, if somebody takes it. So another update changes

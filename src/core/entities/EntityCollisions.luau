@@ -18,6 +18,7 @@
 local Geometry = require("../arc/math/geom/Geometry")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Squares = require("./Squares")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
 local UnitSquares = require("./UnitSquares")
@@ -465,6 +466,33 @@ function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any
 	whole = false
 end
 
+-- What BulletComp's getCollisions finds in the box, from the lists of units and not from trees that would have to be filled for it, as many
+-- teams' would (Teams.MANY). Whom a bullet meets first goes by the order in the trees, so this does for one unit at most. False if only the
+-- trees can tell.
+local function listed(solid: any, box: Rect.Rect, out: Seq.Seq): boolean
+	if solid.getCollisions ~= EntityCollisions.asksTeams then
+		return false
+	end
+	local teams, team = vars().state.teams, solid.team
+	local x, y = box.x, box.y
+	local right, top = f32(x + box.width), f32(y + box.height)
+	local others, look = Squares.anyUnit(teams.number, team, x, y, right, top)
+	if look == 0 then
+		return false
+	elseif others then
+		local seen = Squares.units.seen
+		for _, other in teams.present.items do
+			if other.team ~= team and (seen[other.team.id] or 0) >= look and other.units.size > 0 then
+				if not other:listed(x, y, right, top, out) or out.size > 1 then
+					out:clear()
+					return false
+				end
+			end
+		end
+	end
+	return true
+end
+
 function updateCollision(self: EntityCollisions, solid: any)
 	local r1, r2, arrOut = self.r1, self.r2, self.arrOut
 	arrOut:clear()
@@ -488,7 +516,9 @@ function updateCollision(self: EntityCollisions, solid: any)
 	r2:merge(r1)
 
 	-- get all targets based on what entity wants to collide with
-	solid:getCollisions(self.treeCons)
+	if not listed(solid, r2, arrOut) then
+		solid:getCollisions(self.treeCons)
+	end
 
 	-- Java holds the array and its size here, so a collision that starts another pass doesn't cut this one short
 	local items = arrOut.items

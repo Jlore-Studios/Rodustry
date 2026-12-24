@@ -26,6 +26,15 @@ Roblox's own rendering, which grows with the parts on the screen, their images a
 So the aim is 8 ms of script a frame in that scene first, in Studio's measure, and then a phone's budget: half the speed, 33 ms a
 frame. On the container of the baseline, a frame's 39 ms were Studio's 32.5, so there the aim is some 9.6.
 
+## Where it stands
+
+The lane is closed, with slice 12 as its last. In Studio the fight went from 32.5 ms of script a frame to 27.4 before that slice,
+which then took the buildings from 1.28 to 0.93 ms and was within the noise for the whole frame. **Still open:**
+
+- 60 frames a second there, and the 8 ms. No large gain that leaves the picture as it is was known at the end: see "What is there to gain".
+- A phone's budget. Nothing was measured or done for it, neither interpreted (an iPhone) nor with `KIND=server` (Android).
+- Fires, puddles, weather and units that shoot: the fight has none, so what they cost a frame wasn't measured.
+
 ## Measuring
 
 ```sh

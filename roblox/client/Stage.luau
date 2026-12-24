@@ -34,8 +34,8 @@ local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
+local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
-local Groups = require(rodustry:WaitForChild("core"):WaitForChild("gen"):WaitForChild("Groups")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(rodustry:WaitForChild("core"):WaitForChild("Vars")) :: any
@@ -181,15 +181,11 @@ function Stage.recover(self: Stage)
 	clean(self.list)
 end
 
--- Whether what the renderer draws goes by the view's edge, which a margin (Camera.margin) doesn't reach.
-local function edged(renderer: any): boolean
+-- Whether there is something behind the world that goes with the camera, or slower than the world does. It is right only where
+-- it was drawn.
+local function edged(): boolean
 	local rules = Vars.state.rules
-	return (rules.lighting and renderer.drawLight)
-		or rules.backgroundTexture ~= nil
-		or rules.planetBackground ~= nil
-		or rules.customBackgroundCallback ~= nil
-		or rules.weather.size > 0
-		or Groups.weather:size() > 0
+	return rules.backgroundTexture ~= nil or rules.planetBackground ~= nil or rules.customBackgroundCallback ~= nil
 end
 
 -- Whether this frame can go without drawing the world: the last one drew it, or a dialog is over it (Behind), and the camera, which
@@ -230,7 +226,7 @@ local function draw(self: Stage, renderer: any)
 		-- The camera goes on for longer until the world is drawn again: for two of the game's frames, and as long as they take.
 		far = math.min(far * 1.5, camera.height / 4)
 	end
-	last.margin = if far > camera.height / 4 or edged(renderer) then 0 else far
+	last.margin = if far > camera.height / 4 or edged() then 0 else far
 	local forget = if self.pace ~= nil then self.pace.forget else nil
 	if last.world ~= Vars.world.tiles and forget ~= nil then
 		forget(self.pace)
@@ -243,6 +239,8 @@ local function draw(self: Stage, renderer: any)
 		self.list.board = Board.new()
 	end
 	self.list.pictures = self.list.pictures or Pictures.new()
+	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
+	self.list.lasers = self.list.lasers or Lasers.new()
 	-- What changes as it is drawn changes by what went by since it was.
 	local ticks = Time.delta
 	Time.delta, camera.margin = self.ticks, last.margin
@@ -404,7 +402,7 @@ function Stage.game(self: Stage)
 	if renderer.pixelate or menu then
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
 		self.x, self.y = camera.position.x, camera.position.y
-		list.board, list.pictures = nil, nil
+		list.board, list.pictures, list.bursts, list.lasers = nil, nil, nil, nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)
@@ -444,8 +442,9 @@ function Stage.game(self: Stage)
 			glides:advance(now, seconds)
 			glides:adopt(list, now)
 			self.shown = now
+			view.slow = self.pace ~= nil and self.pace.sliced
 			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
-			self.bound = self.pace ~= nil and edged(renderer)
+			self.bound = self.pace ~= nil and edged()
 			if seen ~= nil and self.bound then
 				glides:put(camera.position.x, camera.position.y, camera.height, now)
 				self.rig:look(seen.x, seen.y, seen.height)

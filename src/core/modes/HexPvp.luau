@@ -30,6 +30,11 @@ local Seq = require("../arc/struct/Seq")
 local Team = require("../game/Team")
 local Time = require("../arc/util/Time")
 
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
+
 local HexPvp = {}
 HexPvp.__index = HexPvp
 
@@ -309,12 +314,18 @@ function HexPvp.placeCore(self: HexPvp, hex: number, team: any): any
 	return tile.build
 end
 
--- Clears what earlier owners left in a free hex, all but its core.
+-- Clears what earlier owners left in a free hex, all but its core. It looks only as far as a hex reaches, row by row as
+-- the world has its tiles.
 function HexPvp.clear(self: HexPvp, hex: number)
-	for _, tile in vars().world.tiles do
-		local build = tile.build
-		if build ~= nil and build.tile == tile and build.team == Team.derelict and self:hexOf(build) == hex then
-			tile:removeNet()
+	local world, reach = vars().world, self.grid.reach
+	local cx, cy = self.grid:middle(hex)
+	for y = cy - reach, cy + reach do
+		for x = cx - reach, cx + reach do
+			local tile = world:tile(x, y)
+			local build = if tile ~= nil then tile.build else nil
+			if build ~= nil and build.tile == tile and build.team == Team.derelict and self:hexOf(build) == hex then
+				tile:removeNet()
+			end
 		end
 	end
 end
@@ -323,18 +334,36 @@ function HexPvp.hexOf(self: HexPvp, build: any): number
 	return self.grid:hexAt(build.tile.x, build.tile.y)
 end
 
--- Whether a building stands where its team may build (Rules.polygonCoreProtection in Build.validPlace): no core is nearer
--- than one of its own. Between two that are as near, either team may.
-function HexPvp.mayStand(_self: HexPvp, build: any): boolean
-	local own, other = math.huge, math.huge
+-- Where every core stands and whose it is, for mayStand. Good until one comes or goes.
+type Cores = { xs: { number }, ys: { number }, teams: { any } }
+
+local function coresNow(): Cores
+	local cores: Cores = { xs = {}, ys = {}, teams = {} }
 	for _, data in vars().state.teams.active do
 		for _, core in data.cores do
-			local dst = core:dst2(build)
-			if data.team == build.team then
-				own = math.min(own, dst)
-			else
-				other = math.min(other, dst)
-			end
+			table.insert(cores.xs, core.x)
+			table.insert(cores.ys, core.y)
+			table.insert(cores.teams, data.team)
+		end
+	end
+	return cores
+end
+
+-- Whether a building stands where its team may build (Rules.polygonCoreProtection in Build.validPlace): no core is nearer
+-- than one of its own. Between two that are as near, either team may. A team that loses a hex has this asked of
+-- everything that it has.
+function HexPvp.mayStand(_self: HexPvp, build: any, cores: Cores?): boolean
+	local all: Cores = cores or coresNow()
+	local x, y, team, ys, teams = build.x, build.y, build.team, all.ys, all.teams
+	local own, other = math.huge, math.huge
+	for i, cx in all.xs do
+		-- core:dst2(build)
+		local dx, dy = f32(cx - x), f32(ys[i] - y)
+		local dst = f32(f32(dx * dx) + f32(dy * dy))
+		if teams[i] == team then
+			own = math.min(own, dst)
+		else
+			other = math.min(other, dst)
 		end
 	end
 	return own <= other
@@ -375,8 +404,10 @@ function HexPvp.setOwner(self: HexPvp, hex: number, team: any)
 	if data.buildingTree ~= nil then
 		data.buildingTree:getObjects(builds)
 	end
+	-- None of what goes below is a core.
+	local cores = coresNow()
 	for _, build in builds do
-		if build.block.privileged or isCore(build) or self:mayStand(build) then
+		if build.block.privileged or isCore(build) or self:mayStand(build, cores) then
 			continue
 		elseif isSite(build) then
 			build.tile:removeNet()
