@@ -113,5 +113,6 @@ see a test fail.
 ## Next
 
 1. **What Studio says of the units' slice**: the scripts here don't see what a part that isn't moved saves Roblox.
-2. **Long legs**: an atrax has 14 textured quads, which go the long way through `SpriteFrame.quad`. A line of a region is a turned rectangle and could be a sprite in the draw list.
+2. **Long legs**: an atrax has 14 textured quads, which go the long way through `SpriteFrame.quad`. As sprites in the draw list they would be a little cheaper, but the fight has only some
+   110 of them a picture: less than 1% of a frame.
 3. **Effects**: 320 commands a picture, each another than in the last one, 11% of a frame at most.
