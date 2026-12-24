@@ -206,9 +206,19 @@ return keep({ Core, Vars }, {
 				end
 			end
 			it.start({ rounds = hosted.options, store = it.Server.dataStore() })
-			local server, client = string.match(taken, "^(.-)PlayerGui(.+)$")
+			local server, client, attributes = string.match(taken, "^(.-)PlayerGui(.+)on a `Player` (.+)$")
+			local Remotes = it.place.server.load("roblox/shared/Remotes")
+			assert.equal(found(attributes :: string, "`(Rodustry%w+)`"), { Remotes.NAME_STYLE })
 			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
 			assert.equal(found(client :: string, "`(Rodustry%w*)`"), { "Rodustry", "RodustryPacks" })
+		end)
+	end,
+
+	["the name styles that it shows can be"] = function()
+		local given = (luau.load(`return \{{code(under("#### Name styles"), "lua")}}`) :: any)()
+		hosted.setup(function(it)
+			it.start({ rounds = hosted.options, nameStyles = given.nameStyles })
+			assert.truthy(string.find(it.place.said.nameStyles, "wave 4 00ffff,ffffff", 1, true))
 		end)
 	end,
 

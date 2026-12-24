@@ -9,6 +9,7 @@ local Events = require("../../src/core/arc/Events") :: any
 local EventType = require("../../src/core/game/EventType") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
+local NameStyles = require("../../src/net/NameStyles")
 local PacketCodec = require("../../src/net/PacketCodec") :: any
 local place = require("./place")
 local Team = require("../../src/core/game/Team") :: any
@@ -357,6 +358,14 @@ return {
 				`The vote failed: the building at {other.x}, {other.y} stays its builder's.`,
 			})
 			local Modes = it.place.server.load("roblox/server/Modes")
+			local styled = Modes.chat(
+				{ type = "breakVote", player = "5", x = 1, y = 2, needed = 3 },
+				{ { id = "5", name = "Ana" } },
+				function(id: string, name: string): string
+					return `<{id} {name}>`
+				end
+			)
+			assert.truthy(string.find(styled, "[accent]<5 Ana>[] wants", 1, true), styled)
 			local text = Modes.chat({ type = "breakVote", player = "gone", x = 1, y = 2, needed = 3 }, {})
 			assert.equal(string.sub(text, 1, 28), "[accent]someone who left[] w")
 		end)
@@ -390,11 +399,15 @@ return {
 			bo.link:send({ type = "sendChatMessage", message = "/break" })
 			it.tick(1)
 			assert.equal(told(bo, "sendMessage"), { "[scarlet]You have called enough votes for now." })
-			-- Another player's are their own, and there are more after a while.
+			-- Another player's are their own, and there are more after a while. Who calls it has their name's style.
 			it.place.now += 61
+			it.game.options.nameStyles = NameStyles.check({ gold = { colors = { "ffd700" } } })
+			it.game:setAppearance({ player = bo.player }, { nameStyle = "gold" })
 			bo.link:send({ type = "sendChatMessage", message = "/break" })
 			it.tick(1)
-			assert.equal(#told(ana, "sendMessage"), 1)
+			local calls = told(ana, "sendMessage")
+			assert.equal(#calls, 1)
+			assert.equal(string.sub(calls[1], 1, 36), "[accent][#ffd700]bo[][] wants to tak")
 		end)
 	end,
 

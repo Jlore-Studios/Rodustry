@@ -201,18 +201,21 @@ function host.new(): World
 	return world
 end
 
+-- Gives an Instance's stand-in its attributes.
+function host.attributed(instance: any): any
+	local attributes: { [string]: any } = {}
+	function instance.GetAttribute(_self: any, name: string): any
+		return attributes[name]
+	end
+	function instance.SetAttribute(_self: any, name: string, value: any)
+		attributes[name] = value
+	end
+	return instance
+end
+
 -- What the server says of itself, a StringValue with an attribute.
 function host.about(): any
-	local attributes: { [string]: any } = {}
-	return {
-		Value = "",
-		GetAttribute = function(_self: any, name: string): any
-			return attributes[name]
-		end,
-		SetAttribute = function(_self: any, name: string, value: any)
-			attributes[name] = value
-		end,
-	}
+	return host.attributed({ Value = "" })
 end
 
 return host

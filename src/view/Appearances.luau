@@ -7,6 +7,10 @@
 --   local appearances = Appearances.listen(Vars.netClient)
 --   appearances:update()          before each frame's Vars.renderer:update()
 --   appearances:of(entity)        the look of a unit, a building or a player, or nil
+--   appearances:named(player)     what gives their name in their style, or nil if they have none
+--
+-- styles, listen's second, are the name styles that the server has said there are (src/net/NameStyles). A name in one of them is
+-- drawn in its colors here, and a renderer needn't know of it.
 --
 -- The ported drawing code knows nothing of it. An entity that has a look gets draw functions of its own, in front of its
 -- class's, that say in DrawList.who whose the drawing is. One without costs nothing.
@@ -16,6 +20,8 @@ local Events = require("../core/arc/Events")
 local EventType = require("../core/game/EventType")
 local Fonts: any = require("../core/ui/Fonts")
 local Groups: any = require("../core/gen/Groups")
+local NameStyles = require("../net/NameStyles")
+local Time: any = require("../core/arc/util/Time")
 local Vars: any = require("../core/Vars")
 
 local Appearances = {}
@@ -37,6 +43,28 @@ export type Appearances = typeof(setmetatable(
 
 -- The look of every entity that has one now, on whichever client this is.
 local lookOf: { [any]: Look } = setmetatable({}, { __mode = "k" }) :: any
+
+-- The name styles there are on this client, and each player's name in theirs, as it was drawn last.
+local styles: NameStyles.Styles = {}
+type Named = { name: string, style: NameStyles.Style, moment: number, text: string }
+local namedOf: { [any]: Named } = setmetatable({}, { __mode = "k" }) :: any
+
+-- A player's name in the style that they have, or nil if there is none of that id.
+local function named(player: any): string?
+	local look = lookOf[player]
+	local style = if look ~= nil and look.nameStyle ~= nil then styles[look.nameStyle] else nil
+	if style == nil or player.name == nil then
+		return nil
+	end
+	local moment = if style.moves ~= nil then NameStyles.moment(Time.globalTime / 60) else 0
+	local known = namedOf[player]
+	if known == nil or known.name ~= player.name or known.style ~= style or known.moment ~= moment then
+		local text = NameStyles.markup(player.name, style, moment)
+		known = { name = player.name, style = style, moment = moment, text = text }
+		namedOf[player] = known
+	end
+	return known.text
+end
 
 type Draws = { [string]: (self: any, ...any) -> () }
 
@@ -60,10 +88,14 @@ local PLAYERS_OWN: Draws = {
 			drawName(self)
 			return
 		end
-		function font.draw(own: any, ...: any): any
+		function font.draw(own: any, name: string, ...: any): any
 			own.draw = nil
+			local text = named(self)
+			if text ~= nil then
+				return own:draw(text, ...)
+			end
 			DrawList.who = lookOf[self]
-			local layout = own:draw(...)
+			local layout = own:draw(name, ...)
 			DrawList.who = nil
 			return layout
 		end
@@ -96,7 +128,8 @@ local function dress(entity: any, look: Look)
 end
 
 -- Hears what the server of this NetClient says.
-function Appearances.listen(netClient: any): Appearances
+function Appearances.listen(netClient: any, named_: NameStyles.Styles?): Appearances
+	styles = named_ or {}
 	local self: Appearances = setmetatable({ looks = {}, targets = {}, dressed = {} }, Appearances) :: any
 	netClient:addPacketHandler(Appearance.TYPE, function(text: string)
 		Appearance.read(text, self.looks)
@@ -177,6 +210,16 @@ end
 
 function Appearances.of(_self: Appearances, entity: any): Look?
 	return lookOf[entity]
+end
+
+-- What gives a player's name in their style, for whatever shows it longer than a frame. Nil for one without.
+function Appearances.named(_self: Appearances, player: any): (() -> string)?
+	if named(player) == nil then
+		return nil
+	end
+	return function(): string
+		return named(player) or player.name
+	end
 end
 
 return table.freeze(Appearances)
