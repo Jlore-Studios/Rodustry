@@ -18,6 +18,7 @@ lune run tools/wire fight --entities 1          # what the entity snapshots are 
 lune run tools/wire hex --delay 12 --loss 5     # 200 ms each way, and 5 % of the unreliable events lost
 lune run tools/wire hex --from build/before     # another checkout's (sh tools/before.sh makes one)
 lune run tools/wire/pair build/before sector    # what writing the world on joining takes, here and there in turn, to the same bytes
+sh tools/frame/enter.sh build/before            # what a player waits for from entering a place to the first frame of its world
 ```
 
 The worlds are `tools/wire/worlds.luau`'s: `base` (2 players, one base, 22 units), `sector` (sector 27 of Serpulo, 14,833 buildings that are
@@ -78,6 +79,19 @@ client's `Api.packetReader` makes upstream's stream of that again, to the byte, 
   round begins, and the ground at any time. Each is compared cell by cell, with its width and how large its blocks are, so nothing has to say that the world changed.
 
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
+
+**Entering a place.** What a start asks the server for is what the first screens show (`Interface.files`, all at once: `Files.ahead`). Upstream's maps and their pictures aren't among it: they are
+two thirds of what it was, and only a player's own games and the campaign's screens need them. `roblox/client/Later` has them come after:
+- They are asked for once the menu has been seen for `Later.SOON` frames, one folder after the other, and only if the menu has an entry that leads to them. A player in the server's world is sent none of it.
+  The parts of the enemies' bases follow, which the game reads in the middle of a frame.
+- Whoever needs them before that waits: a screen (`hold`) behind the loading screen, whose button gives up, and a method of `Maps` that reads the list (`Later.OF_MAPS`).
+  A list of maps waits for the pictures too, since it keeps those that it was made with.
+  **A new method of `Maps` that reads `self.maps` belongs in `OF_MAPS`**, and `Later.spec` says so.
+- If the server doesn't answer, the menu asks no more by itself. The next one who needs them asks again, and is told if that fails.
+
+What else a start leaves for later (the planets, the list of effects, the enemies' parts) is the lane `arrive`'s ([arrive.md](arrive.md)).
+
+`SettingsMenuDialog.once`, a host's to set, has the settings make their pages once, with a rest after each setting. Upstream makes them again with each setting that is added.
 
 ## Done
 
@@ -151,8 +165,24 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
    Mutation check: 42 faults, 12 of which the specs missed at first. Eight are caught now. Four are left. Three write to the buffer that `writeMap` had before it made room: it always has room there, as it
    begins with twice a piece. The fourth leaves out the comparison of how many kinds a grid has, which follows from its cells unless two blocks lie over each other.
 
-## Next
+7. `lane/network-10-entering` (begun as `-09-`): entering a place, as above. `sh tools/frame/enter.sh`, the middle of three runs each, taken in turn:
 
-1. The rest of what writing the world takes. In a small one much of it is the rules, as JSON.
-2. From entering a place to the first tile.
-3. A bad connection: 200 ms, 5 % lost, bursts.
+   | | script, ms | bytes from the server | their seconds at 50 KB a second |
+   |---|---|---|---|
+   | the scripts begin | 609 to 317 | 719,461 to 214,178 | 14.4 to 4.3 |
+   | the loading screen | 1,353 to 1,096 | none | |
+   | the menu, until the player joins | 1,301 to 1,094 | none | |
+   | joining, up to the world | 336 to 296 | none | |
+
+   The maps are 309 KB of it and their pictures 196. Those were made with stand-in colors for the blocks, as Maven Central lacked a file that `tools/sprites/run.sh` needs. With
+   other stand-ins they were 126, so the real gain is some 435 to 505 KB: nine to ten seconds.
+
+## What is left
+
+Nothing of it is begun. By size:
+
+1. **The texts** are nearly all of what a start still waits for: 200 KB in English, and as much again or more in another language, as they are in the files. gzip makes
+   56 KB of the English ones, and 132 of the 522 that a Russian player gets: eight seconds less for them.
+2. The times at which items came into jammed bridges and junctions, in the world of a large base (5, above).
+3. The rest of what writing a small world takes, much of which is the rules, as JSON.
+4. A bad connection, 200 ms and 5 % lost, with bursts: `tools/wire --delay --loss` plays the first two. Nobody has looked at how evenly units go on with them.

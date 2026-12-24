@@ -10,6 +10,7 @@
 --                                 or a schematic has none, for { name, most }: how many they may keep
 --   Notices.full(10, 10)          they have so many schematics and may keep so many (Room)
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
+--   Notices.notLoaded()           a screen can't open, since the game's files for it didn't come (Later)
 --   Notices.cantHost()            others can't join a player's own game (Host Multiplayer Game)
 --   Notices.gamepad()             what a gamepad's buttons do, once (host/Gamepad)
 --   Notices.noMods()              there are no mods (Mods)
@@ -217,6 +218,10 @@ function Notices.notSaving()
 			"Your settings and saves couldn't be loaded. What you change now isn't kept. They may be back on your next visit."
 		)
 	end)
+end
+
+function Notices.notLoaded()
+	Vars.ui:showInfo("The server didn't send what this needs. Try again.")
 end
 
 -- In place of the dialog that opens a player's own game to others.
