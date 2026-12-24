@@ -99,6 +99,14 @@ Events have a `type` and the `tick` they came in:
 - `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked.
 - `watches`: `player`, who only watches, now follows `watches`, or nobody if that is `nil`. `before` is whom they followed ("Watching").
   `joined` and `left` have `watcher = true` for them.
+- `blocksBuilt`: what a `player` of `team` has finished, `blocks`, how many by a block's name: `{ conveyor = 40, duo = 2 }`. It comes a second
+  after the first of them at most, and once a second for one player, however much they build. A core that was made larger is in it, and a
+  derelict block that was repaired. What units build by themselves isn't. Whoever takes a block down and builds it again is told of twice,
+  so for a goal that counts blocks, count kinds or what stands.
+- `unitBuilt`: a factory, a reconstructor or an assembler made a unit in a team that somebody plays in. `unit` is its id, `unitType` its type's
+  name, `block` what made it and `team` whose it is. `player` is who built that block or set what it makes, whoever did so last, and
+  nil if nobody did since the world began or they are gone. It also comes when a player gets a unit of another type from their core,
+  `block`, for the first time, as after `core-foundation`: it is `player`'s. The one they come into the world with isn't told.
 - `chat`: what `player` wrote, as they wrote it. `text` isn't filtered: filter it before anyone sees it.
 - `roundOver`, once a world: the `winner`, the `wave`, and `placements`, a list of places from first to last, each a list of
   teams. After the winner come the teams that still have a core, then those that are out, the last to go first. Teams that
@@ -252,9 +260,11 @@ and is invaded. Loading takes seconds on a large map. `tick` goes on from sector
 
 `world:campaign()` is `nil` in any other world. Here it is:
 
-- `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `attacked`, `wave`,
+- `planets`, and `sector`, the one that is played: `planet`, `id`, `name`, `preset?`, `hasBase`, `captured`, `everCaptured`, `attacked`, `wave`,
   `winWave?`, `items`, what its core has, `destination?`, where its launch pads send to (`planet`, `id`, `name`), and
   `exports`, what they send each second.
+  `captured` is how it stands now: an invasion ends it until it is beaten. `everCaptured` stays true then, and in a saved campaign, until the sector
+  is given up.
 - `lost`: the core fell. The world stays as it is, with everyone in it, until the owner goes elsewhere or lands there again.
 - `sectors`: the same of each sector that was played.
 - `researched`: the content that is unlocked and has a place in the tech tree. `paid`: the amounts by item of what isn't yet.
@@ -841,6 +851,8 @@ error is a warning in the server's log:
   and may try again. If `isAdmin` fails, they are no admin.
 - `mayEnter` returns `true` or `false`, on each way through it. For anything else, nothing too, the player is kept out, and the log
   says that it was no answer. So it does of a reason that can't be shown.
+- Nobody enters under an advertisement. While a player's `Presence` is `Loading`, they are neither asked about nor in the world: no wave
+  begins for them, and no round waits for them. They enter when it is `Connected`, and their loading screen stays until then.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
   does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
   they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
@@ -1358,7 +1370,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
 server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
-`RodustryNameStyle`, `RodustryTitle` and `RodustryName`.
+`RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`.
 
 ## To come
 
