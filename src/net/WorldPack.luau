@@ -62,6 +62,8 @@ end
 
 -- What grows as it is written.
 type Out = { data: buffer, size: number }
+-- What it begins with: so little that every world has it grow, a small one's in a spec too.
+local START = 16
 
 local function room(out: Out, size: number): number
 	local at = out.size
@@ -74,12 +76,18 @@ local function room(out: Out, size: number): number
 	return at
 end
 
+-- (room can make out.data another buffer, so it is asked first.)
+local function putByte(out: Out, value: number)
+	local at = room(out, 1)
+	buffer.writeu8(out.data, at, value)
+end
+
 local function putVarint(out: Out, value: number)
 	while value >= 128 do
-		buffer.writeu8(out.data, room(out, 1), value % 128 + 128)
+		putByte(out, value % 128 + 128)
 		value //= 128
 	end
-	buffer.writeu8(out.data, room(out, 1), value)
+	putByte(out, value)
 end
 
 local function putBytes(out: Out, from: buffer, at: number, size: number)
@@ -384,7 +392,7 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 		buffer.copy(own, 0, raw, namesAt, from - namesAt)
 		names = if WorldPack.id(own) == has then from - namesAt else 0
 	end
-	local out: Out = { data = buffer.create(65536), size = 0 }
+	local out: Out = { data = buffer.create(START), size = 0 }
 	putVarint(out, from - names)
 	putBytes(out, raw, 0, from - names)
 	putVarint(out, buffer.len(raw) - to)
@@ -394,7 +402,8 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 	for _, kinds in { floorKinds, overlayKinds } do
 		putVarint(out, #kinds.list)
 		for _, id in kinds.list do
-			putU16(out.data, room(out, 2), id)
+			local to2 = room(out, 2)
+			putU16(out.data, to2, id)
 		end
 	end
 	putVarint(out, #blockKinds.list)
@@ -439,7 +448,7 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 	end
 	for k = 0, DATA_BYTES - 1 do
 		for _, where in data do
-			buffer.writeu8(out.data, room(out, 1), buffer.readu8(raw, where + k))
+			putByte(out, buffer.readu8(raw, where + k))
 		end
 	end
 	putBytes(out, raw, to, buffer.len(raw) - to)
@@ -453,8 +462,8 @@ function WorldPack.pack(raw: buffer, marks: { number }, sizeOf: (block: number) 
 		GridCoder.encode(overlays, width, height, #overlayKinds.list, nil),
 		GridCoder.encode(blocks, width, height, #blockKinds.list, squares),
 	}
-	local packet: Out = { data = buffer.create(1024), size = 0 }
-	buffer.writeu8(packet.data, room(packet, 1), WorldPack.PACKET)
+	local packet: Out = { data = buffer.create(START), size = 0 }
+	putByte(packet, WorldPack.PACKET)
 	putVarint(packet, buffer.len(raw))
 	putVarint(packet, names)
 	for _, part in parts do
