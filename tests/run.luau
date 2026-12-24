@@ -67,6 +67,7 @@ local LONG = {
 	"core/net/PlayedMaps2",
 	"core/editor/EditorScreen",
 	"roblox/Game",
+	"roblox/Soak",
 }
 
 local filters: { string } = {}

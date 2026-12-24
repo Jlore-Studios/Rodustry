@@ -126,6 +126,40 @@ local tests: { [string]: () -> () } = {
 		assert.truthy(some[1] < all[1] * 0.6, `{some[1]} updates of {all[1]}`)
 	end,
 
+	["one that a filter lets by only now and then is asked all the same, wherever it stands"] = function()
+		Idle.on = true
+		for _, delta in { 1, 2, 3, 4 } do
+			for _, every in { 1, 2, 3, 8, 12 } do
+				local owed: { [Stub]: number } = {}
+				local builds: { Stub } = {}
+				for i = 1, 24 do
+					local build = stub({}, { 0 })
+					build.rest = 1e9
+					builds[i], owed[build] = build, 0
+					put(build)
+				end
+				Time.delta = delta
+				-- Asked twice, once in EVERY ticks or in each of its updates, and as many passes again to begin with.
+				local passes = 3 * math.max(8, every * delta) // delta + 2 * every
+				for pass = 1, passes do
+					Groups.build:update(function(build: any): boolean
+						if pass % every ~= 0 then
+							owed[build] += delta
+							return false
+						end
+						Time.delta = delta + owed[build]
+						owed[build] = 0
+						return true
+					end)
+				end
+				for i, build in builds do
+					assert.truthy(Idle.rests(build), `stand-in {i} of {delta} ticks a pass, updated in one of {every}`)
+				end
+				Groups.build:clear()
+			end
+		end
+	end,
+
 	["a change in a module that it watches wakes a building, before its turn in the same pass or for the next"] = function()
 		local log: { number }, updated = {}, { 0 }
 		local module: any = { watch = false }

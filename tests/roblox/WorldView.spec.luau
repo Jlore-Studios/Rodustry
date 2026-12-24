@@ -931,6 +931,37 @@ local tests = {
 			assert.equal(#shown.parts(), before)
 		end)
 	end,
+
+	["what left the screen is made what comes into it, and a menu holds nothing of the world"] = function()
+		with(true, nil, function(shown)
+			local view, list = shown.view, shown.busy.list
+			view.sprites.keep = 2
+			shown.frame(240, 200)
+			-- Away from all of it, until its sprites wait to be others.
+			for _ = 1, 4 do
+				shown.frame(-4000, -4000)
+			end
+			local waiting = view.backend.waiting
+			assert.truthy(waiting > 20, tostring(waiting))
+			local there = {}
+			for _, part in shown.parts() do
+				there[part] = true
+			end
+			shown.frame(240, 200)
+			local again = 0
+			for _, part in shown.parts() do
+				again += if there[part] and part.CFrame.Y > -5000 then 1 else 0
+			end
+			assert.truthy(again > 20, tostring(again))
+
+			shown.frame(-4000, -4000)
+			-- As if a unit had drawn: the list and the sprites take turns with the tables of them.
+			list.entities[1], view.sprites.entities[1] = { x = 1, y = 1 }, { x = 1, y = 1 }
+			view:hide(list)
+			assert.equal({ #shown.parts(), view.backend.waiting, #view.backend.parts }, { 0, 0, 0 })
+			assert.equal({ #view.sprites.entities, #list.entities, #view.sprites.moved }, { 0, 0, 0 })
+		end)
+	end,
 }
 
 return keep({ Core, Vars }, tests)

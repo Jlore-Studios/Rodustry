@@ -19,6 +19,8 @@
 --   a building's hitbox from its fields, where turrets that look for a target ask 19,000 buildings in a tick.
 -- - Nor is sized.hitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
 --   intersect, fill and insert work out that box themselves for objects that have this very method, and ask all others.
+-- - A node has sixteen fields: with one more, a Luau table takes twice the room, and a large map's trees have some 30,000 nodes.
+--   So all trees have one tmp, which a hitbox is read from as soon as it is there.
 local Rect = require("./Rect")
 local Seq = require("../../struct/Seq")
 
@@ -56,14 +58,12 @@ type Fields = {
 	topRight: QuadTree?,
 	leaf: boolean,
 	totalObjects: number,
-	-- The children's edges, once they are made (makeChildren).
+	-- The children's edges, once they are made (makeChildren): the far ones begin where the near ones end.
 	nearLeft: number,
-	nearRight: number,
-	farLeft: number,
+	middleX: number,
 	farRight: number,
 	nearBottom: number,
-	nearTop: number,
-	farBottom: number,
+	middleY: number,
 	farTop: number,
 	-- For a tree of buildings, whose hitbox is their block's size times this around them: what a tile measures.
 	tileSize: number?,
@@ -75,10 +75,12 @@ type Fields = {
 }
 export type QuadTree = typeof(setmetatable({} :: Fields, QuadTree))
 
+local TMP = Rect.new()
+
 function QuadTree.new(bounds: Rect.Rect): QuadTree
 	return setmetatable(
 		{
-			tmp = Rect.new(),
+			tmp = TMP,
 			bounds = bounds,
 			objects = Seq.new(false),
 			botLeft = nil,
@@ -88,18 +90,12 @@ function QuadTree.new(bounds: Rect.Rect): QuadTree
 			leaf = true,
 			totalObjects = 0,
 			nearLeft = 0,
-			nearRight = 0,
-			farLeft = 0,
+			middleX = 0,
 			farRight = 0,
 			nearBottom = 0,
-			nearTop = 0,
-			farBottom = 0,
+			middleY = 0,
 			farTop = 0,
 			tileSize = nil,
-			fillBL = nil,
-			fillBR = nil,
-			fillTL = nil,
-			fillTR = nil,
 		} :: Fields,
 		QuadTree
 	)
@@ -117,10 +113,8 @@ local function makeChildren(self: QuadTree)
 
 	-- What Rect.overlaps asks of the four, which share their edges and keep them.
 	local near, far = (self.botLeft :: QuadTree).bounds, (self.topRight :: QuadTree).bounds
-	self.nearLeft, self.nearRight = near.x, f32(near.x + near.width)
-	self.farLeft, self.farRight = far.x, f32(far.x + far.width)
-	self.nearBottom, self.nearTop = near.y, f32(near.y + near.height)
-	self.farBottom, self.farTop = far.y, f32(far.y + far.height)
+	self.nearLeft, self.middleX, self.farRight = near.x, far.x, f32(far.x + far.width)
+	self.nearBottom, self.middleY, self.farTop = near.y, far.y, f32(far.y + far.height)
 end
 
 function QuadTree.split(self: QuadTree)
@@ -430,9 +424,10 @@ local function walk(
 )
 	if not self.leaf then
 		-- Rect.overlaps for each child, in the order that every query visits them.
-		local inLeft = self.nearLeft < right and self.nearRight > x
-		local inRight = self.farLeft < right and self.farRight > x
-		if self.farBottom < top and self.farTop > y then
+		local middleX, middleY = self.middleX, self.middleY
+		local inLeft = self.nearLeft < right and middleX > x
+		local inRight = middleX < right and self.farRight > x
+		if middleY < top and self.farTop > y then
 			if inLeft then
 				local child = self.topLeft :: QuadTree
 				if child.totalObjects > 0 then
@@ -446,7 +441,7 @@ local function walk(
 				end
 			end
 		end
-		if self.nearBottom < top and self.nearTop > y then
+		if self.nearBottom < top and middleY > y then
 			if inLeft then
 				local child = self.botLeft :: QuadTree
 				if child.totalObjects > 0 then

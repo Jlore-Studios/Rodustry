@@ -152,6 +152,103 @@ local tests = {
 		sprites:destroy()
 	end,
 
+	["kept lists that left the screen go, those that left first before the others, once they have too many sprites"] = function()
+		local backend, sprites, frame = setup({ waiting = 20 })
+		local chunks = {}
+		for n = 1, 12 do
+			chunks[n] = listOf(function()
+				for i = 1, 8 do
+					square(n * 100, i * 10)
+				end
+			end)
+		end
+		local function alive(): number
+			local count = 0
+			for _, sprite in backend.sprites do
+				count += if sprite.alive then 1 else 0
+			end
+			return count
+		end
+		local function show(from: number, to: number): { any }
+			return frame(function()
+				for n = from, to do
+					step(chunks[n], { spot = n })
+				end
+			end)
+		end
+		-- A camera that flies over them, two at a time.
+		local most = 0
+		for n = 1, 11 do
+			for _ = 1, 3 do
+				assert.equal(#show(n, n + 1), 16)
+			end
+			most = math.max(most, alive())
+		end
+		assert.equal(most, 16 + 16)
+		-- It turns: what left last is still there, and what left before that is made again.
+		show(9, 10)
+		assert.equal(backend.calls.create, nil)
+		show(1, 2)
+		assert.equal(backend.calls.create, 16)
+		-- As many as are on the screen may wait.
+		show(1, 12)
+		show(1, 6)
+		for _ = 1, 9 do
+			show(1, 6)
+		end
+		assert.equal(alive(), 96)
+		show(1, 1)
+		for _ = 1, 9 do
+			show(1, 1)
+		end
+		assert.equal(alive(), 8 + 16)
+		sprites:destroy()
+		assert.equal(alive(), 0)
+
+		-- Without the option only time takes them.
+		backend, sprites, frame = setup()
+		show(1, 12)
+		for _ = 1, 9 do
+			show(1, 1)
+		end
+		assert.equal(alive(), 96)
+		sprites:destroy()
+	end,
+
+	["nothing holds a sprite that was destroyed, nor what drew the last frame of a world that is gone"] = function()
+		local _, sprites, frame = setup()
+		local function squares(count: number)
+			frame(function()
+				for i = 1, count do
+					square(i * 10, 0)
+				end
+			end)
+		end
+		squares(500)
+		sprites.keep = 3
+		for i = 1, 5 do
+			squares(3 + i % 2)
+		end
+		-- A large frame's sprites, by what moved them.
+		for _, sprite in sprites.moved do
+			assert.truthy(sprite.alive, "a destroyed one is held")
+		end
+		assert.truthy(sprites.made <= 5, tostring(sprites.made))
+
+		frame(function()
+			for i = 1, 4 do
+				Core.batch:own({ x = i, y = i })
+				square(i * 10, 50)
+				Core.batch:own(nil)
+			end
+		end)
+		assert.equal({ #sprites.entities, #sprites.ownedSlots, #sprites.moved }, { 4, 4, 4 })
+		sprites:destroy()
+		assert.equal({ #sprites.entities, #sprites.ownedSlots, #sprites.moved }, { 0, 0, 0 })
+		-- A frame without a list has nothing to move then.
+		sprites:glide()
+	end,
+
 	["kept lists of a layer lie side by side, over what is before and under what is after"] = function()
 		local _, sprites, frame = setup()
 		local layer, other = {}, {}

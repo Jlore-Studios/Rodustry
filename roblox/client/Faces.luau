@@ -36,6 +36,11 @@ local function isPrivate(code: number): boolean
 	return code >= 0xE000 and code <= 0xF8FF
 end
 
+-- Half of a character past 0xFFFF, as Java's strings have those: an emoji is two. Neither is text on its own.
+local function isHalf(code: number): boolean
+	return code >= 0xD800 and code <= 0xDFFF
+end
+
 local function widthOf(text: string, font: Enum.Font): number
 	return TextService:GetTextSize(text, MEASURED, font, Vector2.new(1e5, 1e5)).X
 end
@@ -83,7 +88,7 @@ function Faces.text(font: Enum.Font, icons: { [number]: string }?): any
 			if icons ~= nil and icons[code] ~= nil then
 				return size
 			end
-			if (code ~= 0 and code < 32) or (code >= 0x7F and code < 0xA0) or isPrivate(code) then
+			if (code ~= 0 and code < 32) or (code >= 0x7F and code < 0xA0) or isPrivate(code) or isHalf(code) then
 				return nil
 			end
 			local em = ems[code]

@@ -587,12 +587,12 @@ function Campaign.new(planets: { any }?, hooks: Hooks): Campaign
 		files = files,
 		before = {
 			files = previous,
-			core = { assets = Core.assets, executor = Core.executor },
+			core = { assets = Core.assets },
 			vars = { ui = Vars.ui, disableSave = Vars.disableSave },
 		},
 	}
 	FileSystem.current = files
-	-- What Control and Saves show and load: a server shows nothing, and a save has no picture.
+	-- What Control and Saves show and load: a server shows nothing.
 	Vars.ui = mute({
 		loadAnd = function(_: any, load: () -> ())
 			load()
@@ -604,7 +604,6 @@ function Campaign.new(planets: { any }?, hooks: Hooks): Campaign
 			return false
 		end,
 	})
-	Core.executor = mute()
 	-- When to save is the host's to say.
 	Vars.disableSave = true
 
@@ -1165,7 +1164,7 @@ function Campaign.close(self: Campaign)
 	end)
 	Vars.universe:clearLoadoutInfo()
 	Vars.ui, Vars.disableSave = self.before.vars.ui, self.before.vars.disableSave
-	Core.assets, Core.executor = self.before.core.assets, self.before.core.executor
+	Core.assets = self.before.core.assets
 	FileSystem.current = self.before.files
 end
 

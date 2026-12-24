@@ -784,8 +784,11 @@ function InputHandler.pickedUnitPayload(unit: any?, target: any?)
 	end
 end
 
-local function pickupSound(unit: any)
-	Sounds.payloadPickup:at(unit, Mathf.random(f32(0.9), f32(1.1)))
+-- Upstream's client fails here where it doesn't know the unit, and that ends its connection: an enemy's in the fog, say.
+local function pickupSound(unit: any?)
+	if unit ~= nil then
+		Sounds.payloadPickup:at(unit, Mathf.random(f32(0.9), f32(1.1)))
+	end
 end
 
 function InputHandler.pickedBuildPayload(unit: any?, build: any?, onGround: boolean)
