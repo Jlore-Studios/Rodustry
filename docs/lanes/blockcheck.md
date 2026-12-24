@@ -13,7 +13,8 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
    rules a theme or an action is missing. The committed scenarios reached 4195 of 8722 such places when this began, and the
    made-up worlds that are kept take it near 4700. The rest is drawing, dialogs, statistics, code for mods, and what "Not
    reached" below lists.
-3. **A difference** is made small by taking blocks and actions out for as long as it differs. Look at `rand` and `lastId`
+3. **What one game leaves to the next**: `RODUSTRY_REVERSE=1 lune run tools/parity check`, and with the made-up worlds.
+4. **A difference** is made small by taking blocks and actions out for as long as it differs. Look at `rand` and `lastId`
    first: a number too many or an entity too many comes long before what it changes.
 
 ## Faults found and fixed
@@ -22,7 +23,8 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
 | --- | --- | --- |
 | A gate went on giving items to a neighbor that had gone over to another team, or waited for it | `OverflowGate.sidesOf`, `BuildingComp.changeTeam` | `teams-neighbors-change` |
 | A block with power that a unit carries made an entity Java doesn't make, so every later id was off by one, and what goes by ids (how missiles weave) with it | `PowerGraph.new` | `payload-carried-power`, `PowerGraph.spec` |
-| The sum of a module's items went past an `int`. A core that its team's rule `fillItems` fills has a sum below zero in Java | `ItemModule` | `ItemModule.spec` |
+| The sum of a module's items went past an `int`. A core that its team's rule `fillItems` fills has a sum below zero in Java | `ItemModule` | `core-filled`, `ItemModule.spec` |
+| A game depended on the one before it in the same server: what regen projectors had yet to mend healed what stood at the same place in the new game, and a blast hit buildings in another order once a large one had been. Java does that too, but `Host.reset` promises the same game for the same seed | `Host.reset`, `Damage.damages` | `Parity.spec`, "a game starts afresh" |
 
 ## Looked at and found right
 

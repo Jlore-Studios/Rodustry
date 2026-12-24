@@ -334,6 +334,11 @@ public class ParityRun{
         // Two more sources of random numbers outlive a world: lightning's counter and logic's "rand".
         field(Lightning.class, "lastSeed").setInt(null, 0);
         mindustry.logic.GlobalVars.rand.setSeed(scenario.getInt("seed", 1));
+        // What regen projectors had yet to mend, by position, and how far the maps they and Damage go through have grown:
+        // with a table that has, the order is another one.
+        ((IntFloatMap)field(mindustry.world.blocks.defense.RegenProjector.class, "mendMap").get(null)).clear(51);
+        field(mindustry.world.blocks.defense.RegenProjector.class, "lastUpdateFrame").setLong(null, -1);
+        ((IntFloatMap)field(Damage.class, "damages").get(null)).clear(51);
         placed.clear();
         players.clear();
         overs.clear();

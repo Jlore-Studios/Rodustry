@@ -8,6 +8,7 @@
 --   lune run tools/parity luau <name>        print the port's digest of one scenario
 -- A name may end in * ("turret-*"). check fails on a scenario that disagrees, and on one marked pending that doesn't.
 -- RODUSTRY_PARITY=build/fuzz takes the scenarios and the digests of that folder (tools/parity/fuzz.luau), not parity's.
+-- RODUSTRY_REVERSE=1 takes them in reverse order, which must make no difference.
 -- The scenarios on one of Mindustry's own maps need upstream/. tools/parity/run.sh writes parity/expected/ from real Mindustry first.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -75,6 +76,12 @@ if command == "check" or command == "awake" or command == "settle" then
 	Idle.on = command ~= "awake"
 	local tolerances = read("parity/tolerances.json").metrics
 	local chosen = names({ table.unpack(process.args, 2) })
+	if process.env.RODUSTRY_REVERSE == "1" then
+		-- None may depend on what ran before it.
+		table.sort(chosen, function(a, b)
+			return a > b
+		end)
+	end
 	local counts: { [string]: number } = { ok = 0, pending = 0, stale = 0, fail = 0 }
 	for _, name in chosen do
 		local scenarioPath, expectedPath = `{SCENARIOS}/{name}.json`, `{EXPECTED}/{name}.json`

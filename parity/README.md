@@ -146,6 +146,8 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
   (`PathClock`, `FogControl.run`).
 - A scenario starts at game time 0, with `Mathf.rand` and `GlobalVars.rand` seeded, `Lightning.lastSeed` and entity ids
   from 0, and the entity pools empty.
+- What upstream keeps from one game to the next in statics is empty: what regen projectors had yet to mend, by position,
+  and the size of the map that a blast goes through, which its order depends on.
 - Units on exactly the same spot part in a random direction, from a `Rand` of each physics layer, which Java doesn't seed.
   Here its seed is the layer's number, as the port's is.
 - `Building.updateProximity` and `Tile.changeBuild` collect the buildings around in a set that Java iterates by identity
@@ -154,6 +156,7 @@ Mindustry isn't deterministic as it stands. Both sides run a scenario this way, 
 
 `sh tools/parity/steady.sh` runs the scenarios again in reverse order and with other identity hashes. The digests must not
 change. Run it after adding scenarios.
+`RODUSTRY_REVERSE=1 lune run tools/parity check` does the same with the port's order.
 
 ## Tolerances
 
