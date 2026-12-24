@@ -24,6 +24,8 @@ local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
 local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight" }
+-- Those that the bench runs only by name: the baseline has none of their times.
+local ON_CALL = { "tower20", "tower40", "tower60" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
@@ -239,10 +241,10 @@ do
 			if not fs.isDir(`{other}/bench/scenarios`) then
 				fail("compare takes the folder of another checkout, one that has the bench")
 			end
-		elseif table.find(SCENARIOS, arg) then
+		elseif table.find(SCENARIOS, arg) or table.find(ON_CALL, arg) then
 			table.insert(names, arg)
 		else
-			fail(`no scenario "{arg}". There are {table.concat(SCENARIOS, ", ")}`)
+			fail(`no scenario "{arg}". There are {table.concat(SCENARIOS, ", ")}, {table.concat(ON_CALL, ", ")}`)
 		end
 		i += 1
 	end
