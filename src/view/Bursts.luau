@@ -10,7 +10,7 @@
 -- ticks has 24 pictures: up to a second it is a tick early or late in them.
 --
 -- Which kinds have one is KINDS, by what their rotation does. tests/view/Bursts.spec.luau holds each to what that says, and compares what
--- the sheets show with what upstream draws, at all ages. An effect that isn't in it, that reads its data, or that draws an image of its
+-- the sheets show with what upstream draws, at several ages. An effect that isn't in it, that reads its data, or that draws an image of its
 -- own draws itself as ever, and so does any while its sheet isn't made yet, or once its renderer, its layer or its lifetime is another.
 -- Its light, if it has one, is added as it would add it.
 --
@@ -745,7 +745,7 @@ function Bursts.again(self: Bursts, list: any, entity: any): boolean
 		sheet = newSheet(effect, turn, strength)
 		sheets[strength] = sheet
 	end
-	assert(sheet)
+	assert(sheet, "Bursts: no sheet")
 	local texture = sheet.texture
 	if texture == nil then
 		sheet.drawn += 1
