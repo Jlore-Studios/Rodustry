@@ -12,6 +12,7 @@ local Pictures: any = require("../../src/view/Pictures")
 local Rand = require("../../src/core/arc/math/Rand")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
 local Team: any = require("../../src/core/game/Team")
+local TextureRegion: any = require("../../src/core/arc/graphics/g2d/TextureRegion")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
@@ -31,6 +32,12 @@ local function grouped(backend: any)
 		return group
 	end
 	function backend.sizeGroup(_self: any, group: any, width: number, height: number, count: number)
+		if group.width ~= width or group.height ~= height then
+			-- They are placed by the box, so each has to be told again (Groups.size).
+			for _, one in group.members do
+				one.dx = nil
+			end
+		end
 		group.width, group.height, group.count = width, height, count
 	end
 	function backend.setInGroup(_self: any, group: any, n: number, look: any, ...: any)
@@ -44,7 +51,10 @@ local function grouped(backend: any)
 		assert.truthy(math.abs(one.dy) + halfY <= group.height / 2 + 1e-6, "it is within its group")
 	end
 	function backend.colorInGroup(_self: any, group: any, n: number, color: number, alpha: number)
-		local one = group.members[n]
+		-- One may be clear before it shows anything.
+		assert.truthy(group.members[n] ~= nil or alpha == 0)
+		local one = group.members[n] or {}
+		group.members[n] = one
 		one.r, one.g, one.b = color % 256 / 255, color // 256 % 256 / 255, color // 65536 / 255
 		one.a = alpha
 	end
@@ -63,6 +73,10 @@ local function grouped(backend: any)
 			local cos, sin = math.cos(math.rad(sprite.rotation)), math.sin(math.rad(sprite.rotation))
 			for n = 1, sprite.count do
 				local one = sprite.members[n]
+				if one.a == 0 then
+					continue
+				end
+				assert.truthy(one.dx ~= nil, "it was told its place again")
 				one.x, one.y = sprite.x + cos * one.dx - sin * one.dy, sprite.y + sin * one.dx + cos * one.dy
 				one.rotation, one.level = one.turn + sprite.rotation, sprite.level + n / 1000
 				table.insert(out, one)
@@ -671,6 +685,164 @@ return keep({ Core, Vars, DrawList, Draw }, {
 					assert.truthy(not sprite.alive)
 				end
 			end
+		end)
+	end,
+
+	["what is under a body that walks is one group, whose labels keep what they show"] = function()
+		world(function(rigs)
+			local units = {}
+			for i, name in { "dagger", "nova", "fortress", "atrax", "arkyid" } do
+				units[i] = Vars.content:unit(name):spawn(Team.sharded, X - 120 + i * 40, Y)
+			end
+			local groups = rigs.kept[2]
+			local looks, set = 0, groups.backend.setInGroup
+			function groups.backend.setInGroup(self: any, group: any, n: number, look: any, ...: any)
+				local member = group.members[n]
+				if member == nil or member.look ~= look then
+					looks += 1
+				end
+				set(self, group, n, look, ...)
+			end
+			-- Every step is another one, and a leg is shaded in half of them.
+			local function walk(steps: number)
+				for _ = 1, steps do
+					Time.time += 3
+					for _, unit in units do
+						unit.x += 0.4
+						if unit.walkTime ~= nil then
+							unit.walkTime += 7
+						end
+						for n, leg in unit.legs or {} do
+							leg.base.x += 0.4 + n % 3 / 5
+							leg.joint.x += 0.4 + n % 2 / 5
+							-- One that is lifted has a shadow.
+							leg.moving, leg.stage = Time.time // 9 % 3 == n % 3, 0.5
+						end
+					end
+					assert.equal(drawAll(rigs, units), nil)
+				end
+			end
+			walk(20)
+			looks = 0
+			walk(20)
+			assert.equal(looks, 0, "each label has shown its image before")
+
+			-- Under it, its shadow and its body, and what is over the ground beside those of an atrax and an arkyid.
+			for _, unit in units do
+				unit.x += 1
+			end
+			local before = groups.backend.calls.moved
+			groups.sprites:glide()
+			rigs.plain.sprites:glide()
+			local moves = groups.backend.calls.moved - before
+			assert.truthy(moves <= #units * 4, `{moves} moves for {#units} units`)
+			assert.equal(differ(rigs.plain, groups), nil)
+
+			-- Out of sight, nothing of them is left, and they come back whole.
+			local function go(by: number)
+				for _, unit in units do
+					unit.x += by
+					for _, leg in unit.legs or {} do
+						leg.base.x += by
+						leg.joint.x += by
+					end
+				end
+			end
+			go(1000)
+			assert.equal(drawAll(rigs, units), nil)
+			assert.equal(#groups.backend.visible(), 0)
+			go(-1000)
+			walk(3)
+		end)
+	end,
+
+	["whatever changes in a group of what is drawn anew is seen, one thing at a time"] = function()
+		world(function(rigs)
+			local entity = { x = X, y = Y }
+			local function drawn(image: string, more: { [string]: any }?): any
+				local one =
+					{ image = image, x = 0, y = 0, width = 10, height = 6, turn = 0, color = Color.white, mix = 0 }
+				for name, value in more or {} do
+					one[name] = value
+				end
+				return one
+			end
+			local all =
+				{ drawn("dagger-leg"), drawn("dagger-leg", { x = 4, turn = 30 }), drawn("dagger-base", { y = 3 }) }
+			local function look(what: string)
+				for n, one in { rigs.plain, rigs.kept[2] } do
+					frame(one, {}, function()
+						local list = one.list
+						list:own(entity)
+						Draw.z(50)
+						if n == 2 then
+							list.limbs[list.owned] = 50
+						end
+						for _, its in all do
+							Draw.color(its.color)
+							Draw.mixcol(Color.red, its.mix)
+							local region = Core.atlas:find(its.image)
+							if its.half then
+								-- Another part of the same texture.
+								region = TextureRegion.new(
+									region.texture,
+									region.u,
+									region.v,
+									(region.u + region.u2) / 2,
+									region.v2
+								)
+							end
+							Draw.rect(region, entity.x + its.x, entity.y + its.y, its.width, its.height, its.turn)
+						end
+						Draw.reset()
+						list:own(nil)
+					end)
+				end
+				assert.equal(differ(rigs.plain, rigs.kept[2]), nil, what)
+				local groups = 0
+				for _, sprite in rigs.kept[2].backend.sprites do
+					groups += if sprite.look == "group" and sprite.shown then 1 else 0
+				end
+				assert.equal(groups, 1, what)
+			end
+			look("as it is")
+			for n = 1, #all do
+				for _, change in
+					{
+						{ "x", 2 },
+						{ "y", -2 },
+						{ "width", 9 },
+						{ "height", 5 },
+						{ "width", -9 },
+						{ "height", -5 },
+						{ "turn", 77 },
+						{ "color", Color.green },
+						{ "mix", 0.5 },
+						{ "mix", 1 },
+						{ "mix", 0 },
+						{ "image", "nova-leg" },
+						{ "half", true },
+						{ "x", 40 },
+						{ "y", -60 },
+					} :: { { any } }
+				do
+					all[n][change[1]] = change[2]
+					look(`{n}: {change[1]} {change[2]}`)
+				end
+			end
+			-- One less, one more, and other ones.
+			local last = table.remove(all, 2)
+			look("without the second")
+			table.insert(all, 1, last)
+			look("with it as the first")
+			for n = 1, 12 do
+				table.insert(all, 1 + n % 3, drawn(if n % 2 == 0 then "atrax-foot" else "atrax-joint", { x = n }))
+				look(`one more: {n}`)
+			end
+			all = { all[3], drawn("mace-leg") }
+			look("nearly none of them")
+			entity.x += 3
+			look("elsewhere")
 		end)
 	end,
 

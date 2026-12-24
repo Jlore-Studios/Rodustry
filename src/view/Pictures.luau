@@ -13,7 +13,8 @@
 --   its place, its turn, a mech's sway       the picture is put there
 --   health below all of it, which pulses     its cells take the new color
 --   a hit's or a repair's flash              all that has it takes the new mix color
---   its walk, its legs, its tracks           what is under its body is drawn again, by the type's drawMech, drawLegs or drawTank
+--   its walk, its legs, its tracks           what is under its body is drawn again, by the type's drawMech, drawLegs or drawTank, and
+--                                            limbs says so to the renderer
 --   its engines, which pulse                 drawn each time, between what is under them and what is over them on their layer
 --   its shadow, if it flies or has legs      drawn each time: it is one sprite, whose color goes by the floor
 --   where its weapons point and how far they are drawn back, heat, elevation, drowning, team, type, sprites    all is drawn again
@@ -759,6 +760,7 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 	else
 		local from = list.numRequests + 1
 		drawUnder(kind, unit, z)
+		list.limbs[list.owned] = underOf(z)
 		if under then
 			kept.under = swap(list, from, x, y, underTurn(unit))
 		end

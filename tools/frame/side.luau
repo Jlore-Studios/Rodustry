@@ -56,10 +56,12 @@ return function(
 		for _, name in LIGHT do
 			environment[name] = (standins :: any)[name]
 		end
-		-- What the specs' own objects stand in for, a TextBox and its kind, stays theirs.
+		-- What the specs' own objects stand in for, a TextBox and its kind and an event, stays theirs.
 		environment.Instance = {
 			new = function(class: string): any
-				return if class == "TextBox" or class == "TextButton"
+				return if class == "TextBox"
+						or class == "TextButton"
+						or class == "BindableEvent"
 					then own.new(class)
 					else standins.Instance.new(class)
 			end,
