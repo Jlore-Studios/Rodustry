@@ -822,8 +822,10 @@ is a lawyer, but this much the license plainly asks:
   player gets to it ("How players come and go", above).
 - **They can get the source of exactly what you gave them.** If you use a release of this repository as it is, name that release in `source`.
   If you changed anything, publish yours under the same license, and name that.
-- **Say it on your place's page too**, in the description: what it is derived from, under which license, and where the source is. Roblox
-  allows no links to other sites there, so name the project.
+- **Say it on your place's page too**, in the description: what it is derived from, under which license, and where the source is.
+- **Roblox allows no address of another site**, in the place or on its page, nor other efforts to send players to one (its Community
+  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen
+  leaves out the four addresses in the license's text, and says so.
 - **It isn't Mindustry.** The license covers the code and the art, not the name or the logo. Don't call your place by that name or
   show the logo, and say that it is unofficial.
 - Sounds and music aren't in this repository, and their terms are unclear (`LICENSES.md`).

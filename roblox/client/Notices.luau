@@ -18,7 +18,7 @@
 --   Notices.LEAVING               while the place is to send the player elsewhere
 --   Notices.scripts()             in place of Vars.mods:getScripts(), which runs what is typed into the console
 --   Notices.about(dialog, source) what the game is, whose work, and where its source is, in the About dialog
---   Notices.license()             the license's whole text
+--   Notices.license()             the license's text, down to its end
 --
 -- What of the files is told while the game still loads is shown once it is there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -216,9 +216,17 @@ local ABOUT = "Rodustry is an unofficial port of Mindustry to Roblox, by Jlore S
 	.. "with no warranty. You may copy, change and share it under that license.\n\nIts complete source code: "
 Notices.SOURCE = "on GitHub, Jlore-Studios/Rodustry"
 
+-- Roblox's Community Standards ("Directing Users Off-Platform") allow no game to show another site's address, and the license has
+-- four, none of them in its terms. So these say that there is one. The text in ./License has them, which every player's
+-- copy of the game comes with.
+local ADDRESS = "(web address)"
+local LEFT_OUT = "Roblox doesn't allow web addresses here, so they are left out below. The files of the game have the "
+	.. "license word for word, and so has its source code."
+
 -- The license's paragraphs, each on one line. It breaks its lines where they are 70 letters long.
 local function paragraphs(text: string): { string }
-	local out = {}
+	local out = { LEFT_OUT }
+	text = string.gsub(text, "<https?://[^>]+>", ADDRESS)
 	for _, paragraph in string.split(string.gsub(text, "\n%s*\n", "\0"), "\0") do
 		local line = string.gsub(string.gsub(paragraph, "^%s+", ""), "%s+", " ")
 		if line ~= "" then

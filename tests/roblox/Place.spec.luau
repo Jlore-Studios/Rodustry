@@ -307,9 +307,16 @@ for _, mobile in { false, true } do
 					end
 				end
 			end
-			assert.equal(all[1], "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007")
+			assert.truthy(string.find(all[1], "word for word", 1, true))
+			assert.equal(all[2], "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007")
 			assert.truthy(table.find(all, "END OF TERMS AND CONDITIONS") ~= nil)
-			assert.truthy(string.find(all[#all], "why-not-lgpl.html", 1, true))
+			assert.truthy(
+				string.find(all[#all], "instead of this License. But first, please read (web address).", 1, true)
+			)
+			-- Roblox allows no other site's address in a game.
+			for _, paragraph in all do
+				assert.equal(string.find(paragraph, "://", 1, true), nil, paragraph)
+			end
 		end,
 		says({
 			straight = true,
