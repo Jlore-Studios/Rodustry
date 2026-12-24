@@ -1182,7 +1182,7 @@ function UnitComp.update(entity: any)
 	-- floorOn(), isFlying() and isGrounded(), asked once: until its controller has its turn, hardly anything moves it
 	local tile = entity:tileOn()
 	local floor = floorOf(tile)
-	local x, y, elevation = entity.x, entity.y, entity.elevation
+	local elevation = entity.elevation
 	local flying, grounded = elevation >= FLYING, elevation < GROUNDED
 
 	if flying ~= entity.wasFlying then
@@ -1256,8 +1256,8 @@ function UnitComp.update(entity: any)
 	end
 
 	local floorDrag = 1
-	if entity.x ~= x or entity.y ~= y or entity.elevation ~= elevation then
-		-- an ability moved it
+	if #entity.abilities > 0 then
+		-- which may have moved it, or changed what it stands on
 		grounded = entity:isGrounded()
 		floorDrag = if grounded then entity:floorOn().dragMultiplier else 1
 	elseif grounded then
