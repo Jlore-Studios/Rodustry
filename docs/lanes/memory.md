@@ -36,7 +36,7 @@ MB in use, by slice:
 | an empty world, bytes a tile | 610 | 217 | | | | | | | |
 | a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | |
 | a client there, at its core | 778 | 669 | | | | | | | |
-| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 |
+| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 |
 | the same after a long flight | | 829 | 755 | | | | | | |
 | its Instances then | | 48,020 | 16,627 | | | | | | |
 
@@ -89,9 +89,9 @@ MB in use, by slice:
    round starts later; a process that builds the content again, as the specs do, takes some 70 ms more for it.
 
 8. `lane/memory-08-leaves`: what the planets' meshes were made on, and the trees' leaves. `PlanetGrid` kept every grid in a local of its module: Serpulo's
-   surface has 7,292 tiles, 14,580 corners and 21,870 edges, tables with tables in them, 37 MB with the coarser ones, and no game asks for them again.
+   surface has 7,292 tiles, 14,580 corners and 21,870 edges, tables with tables in them, 35 MB with the coarser ones, and no game asks for them again.
    `ContentLoader.load` lets go of them now, but for those that a planet has its sectors on. Building them takes as long and as much as before.
-   Three of four nodes of a `QuadTree` are leaves, and had the fields of the children they don't have: 304 bytes now, not 560. 8 MB less for a client,
+   Three of four nodes of a `QuadTree` are leaves, and had the fields of the children they don't have: 304 bytes now, not 560. 10 MB less for a client,
    3 for a server. `bench/pair`: `hex` 1.004 on average in eight runs, `serpulo` 1.003 in six, and `hex` against a copy of itself 0.992 to 1.009.
    Of the 74 MB between the columns 7 and 8, 28 aren't the game's: tools/play held the pixels of images that the game had destroyed.
 
