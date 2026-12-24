@@ -14,6 +14,7 @@ local Angles = require("../../../arc/math/Angles")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
+local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Color = require("../../../arc/graphics/Color")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
@@ -538,11 +539,16 @@ end
 -- The id of the bridge whose dump ended with nobody who takes anything, in the last update of one that dumps.
 local refused = -1
 
+-- Whether a dump ended with nobody who takes anything.
+function ItemBridgeBuild.dumped(self: any, vain: boolean)
+	refused = if vain then self.id else -1
+end
+
 function ItemBridgeBuild.dumpRests(self: any, updated: boolean?): boolean
 	if updated and refused == self.id then
 		return self:waitsForTakers()
 	end
-	return Idle.blocked(self)
+	return self:dumpBlocked()
 end
 
 function ItemBridgeBuild.transportRests(self: any, other: any): boolean
@@ -598,7 +604,7 @@ end
 function ItemBridgeBuild.doDump(self: any)
 	--allow dumping multiple times per frame
 	local _, vain = self:dumpAccumulate()
-	refused = if vain then self.id else -1
+	self:dumped(vain)
 end
 
 function ItemBridgeBuild.updateTransport(self: any, other: any)
@@ -688,20 +694,51 @@ function ItemBridgeBuild.draw(self: any)
 	Draw.reset()
 end
 
+-- checkAccept(source, Vars.world:tile(self.link)), which a building beside it asks in nearly each of its updates. The answers are
+-- kept with what BuildingComp keeps of the neighbors, until some bridge changes: ItemBridge.changes at the time, and then
+-- for each source the building, where it stood and the answer.
+local function accepts(self: any, source: any): boolean
+	local near = self.near
+	local known: { any } = near and near.accepts
+	if not known or known[1] ~= ItemBridge.changes then
+		known = BuildingComp.keepNear(self, "accepts", { ItemBridge.changes })
+	end
+	local tile = source.tile
+	for at = 2, #known, 3 do
+		if known[at] == source and known[at + 1] == tile then
+			return known[at + 2]
+		end
+	end
+	local answer = self:checkAccept(source, Vars.world:tile(self.link))
+	if tile ~= nil then
+		table.insert(known, source)
+		table.insert(known, tile)
+		table.insert(known, answer)
+	end
+	return answer
+end
+
 function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 	local block = self.block
 	return block.hasItems
 		and self.team == source.team
 		and self.items:total() < block.itemCapacity
-		and self:checkAccept(source, Vars.world:tile(self.link))
+		and accepts(self, source)
 		and (not block.noAcceptDisabled or self.enabled)
 end
 
 -- Whether `who` can wait for a change of where it leads. A link to something that isn't the other end of a bridge, or that links back, is
 -- none until that changes. One to where nothing stands is told by nobody when something does.
 function isSettled(self: any, who: any): boolean
+	if self.link == -1 then
+		return true
+	elseif self.linkBuild and self.linksAt == ItemBridge.changes then
+		-- the other end, as checkLinks found it
+		Idle.follow(self.linkBuild, who)
+		return true
+	end
 	local other = Vars.world:tile(self.link)
-	if self.link == -1 or other == nil then
+	if other == nil then
 		return true
 	elseif other.build == nil then
 		return false
@@ -723,8 +760,8 @@ function ItemBridgeBuild.acceptLiquid(self: any, source: any, liquid: any): bool
 	return block.hasLiquids
 		and self.team == source.team
 		and (not block.noAcceptDisabled or self.enabled)
-		and (liquids:current() == liquid or liquids:get(liquids:current()) < f32(0.2))
-		and self:checkAccept(source, Vars.world:tile(self.link))
+		and (liquids.currentField == liquid or liquids:get(liquids.currentField) < f32(0.2))
+		and accepts(self, source)
 end
 
 Idle.acceptingLiquid(ItemBridgeBuild.acceptLiquid, isSettled)

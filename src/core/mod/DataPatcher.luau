@@ -459,9 +459,10 @@ local function runAll(callbacks: any)
 	end)
 end
 
--- What buildings keep of their neighbors goes by the blocks, which are others now.
+-- What buildings keep of their neighbors goes by the blocks, which are others now, and so does what those that rest wait for.
 local function forgetKept()
-	(require :: any)("../entities/comp/BuildingComp").forgetKept()
+	(require :: any)("../entities/comp/BuildingComp").forgetKept();
+	(require :: any)("../entities/Idle").wakeAll()
 end
 
 -- Applies the specified patches. If patches were already applied, the previous ones are un-applied - they do not stack!

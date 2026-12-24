@@ -87,7 +87,7 @@ end
 function BufferedItemBridgeBuild.catchUpDump(_self: any, _idle: any, _from: number, _to: number) end
 
 function BufferedItemBridgeBuild.doDump(self: any)
-	self:dump()
+	self:dumped(not self:dump())
 end
 
 function BufferedItemBridgeBuild.write(self: any, write: any)

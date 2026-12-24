@@ -6,6 +6,7 @@
 -- other side without the junction holding any, so it carries no liquid bar.
 local Block = require("../../Block")
 local Building: any = require("../../../entities/Building")
+local BuildingComp: any = require("../../../entities/comp/BuildingComp")
 local Draw = require("../../../arc/graphics/g2d/Draw")
 local LiquidBlock = require("./LiquidBlock")
 local Stat = require("../../meta/Stat")
@@ -54,13 +55,36 @@ function LiquidJunctionBuild.draw(self: any)
 	Draw.rect(self.block.region, self.x, self.y)
 end
 
+-- Who stands behind it, seen from a source. Kept with what BuildingComp keeps of the neighbors: for each source the building, where it
+-- stood and who that is. Only one of its own team is kept: when another team builds there, or nobody does, this isn't told.
+local function behind(self: any, source: any): any
+	local near = self.near
+	local known: { any } = near and near.behind
+	local tile = source.tile
+	if known then
+		for at = 1, #known, 3 do
+			if known[at] == source and known[at + 1] == tile then
+				return known[at + 2]
+			end
+		end
+	end
+	local dir = (source:relativeTo(self.tile.x, self.tile.y) + 4) % 4
+	local next = self:nearby(dir)
+	if next ~= nil and tile ~= nil and self.proximity:contains(next) then
+		known = known or BuildingComp.keepNear(self, "behind", {})
+		table.insert(known, source)
+		table.insert(known, tile)
+		table.insert(known, next)
+	end
+	return next
+end
+
 function LiquidJunctionBuild.getLiquidDestination(self: any, source: any, liquid: any): any
 	if not self.enabled then
 		return self
 	end
 
-	local dir = (source:relativeTo(self.tile.x, self.tile.y) + 4) % 4
-	local next = self:nearby(dir)
+	local next = behind(self, source)
 	if next == nil or (not next:acceptLiquid(self, liquid) and not LiquidJunction.instanceOf(next.block)) then
 		return self
 	end
