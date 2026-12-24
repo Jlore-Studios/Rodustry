@@ -1,0 +1,47 @@
+{
+  "about": "A fight in space, where nothing burns, puddles become drops that fly off, and units of both planets, some of which an environment harms, walk and fly.",
+  "seed": 198,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 14, "x2": 26, "y": 5, "y2": 38, "floor": "space"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "env": 4, "fire": true},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "door", "x": 43, "y": 32, "rotation": 0, "health": 11, "team": "crux"},
+    {"block": "target-dummy", "x": 34, "y": 30, "rotation": 1, "health": 23, "team": "crux"},
+    {"block": "unloader", "x": 28, "y": 34, "rotation": 2, "health": 57, "team": "crux"},
+    {"block": "phase-wall", "x": 35, "y": 9, "rotation": 0, "health": 25, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "quell", "x": 26, "y": 29},
+    {"type": "crawler", "x": 24, "y": 36, "team": "crux"},
+    {"type": "mace", "x": 38, "y": 12},
+    {"type": "elude", "x": 30, "y": 34, "team": "crux"},
+    {"type": "horizon", "x": 36, "y": 24},
+    {"type": "atrax", "x": 26, "y": 22, "team": "crux"},
+    {"type": "crawler", "x": 16, "y": 7},
+    {"type": "elude", "x": 26, "y": 37, "team": "crux"},
+    {"type": "evoke", "x": 43, "y": 13}
+  ],
+  "actions": [
+    {"tick": 11, "do": "fire", "x": 25, "y": 13},
+    {"tick": 17, "do": "fire", "x": 18, "y": 24},
+    {"tick": 36, "do": "fire", "x": 41, "y": 21},
+    {"tick": 87, "do": "puddle", "x": 40, "y": 18, "liquid": "cryofluid", "amount": 16},
+    {"tick": 146, "do": "puddle", "x": 18, "y": 12, "liquid": "oil", "amount": 16}
+  ],
+  "ticks": 360,
+  "sample": 12,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "quell": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "crawler": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "elude": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "horizon": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "evoke": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

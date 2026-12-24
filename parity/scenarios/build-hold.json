@@ -1,0 +1,28 @@
+{
+  "about": "A builder told to hold its position rebuilds what it reaches from there and leaves the rest.",
+  "seed": 1,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "ghostBlocks": true, "enemyCoreBuildRadius": 0},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "duo", "x": 20, "y": 20},
+    {"block": "hail", "x": 24, "y": 24},
+    {"block": "router", "x": 50, "y": 4}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 500, "lead": 300, "graphite": 200}}],
+  "units": [
+    {"type": "poly", "x": 21, "y": 26, "command": "rebuild", "stance": ["holdposition"]}
+  ],
+  "actions": [
+    {"tick": 3, "do": "kill", "x": 50, "y": 4},
+    {"tick": 3, "do": "kill", "x": 20, "y": 20},
+    {"tick": 3, "do": "kill", "x": 24, "y": 24}
+  ],
+  "ticks": 600,
+  "sample": 20,
+  "metrics": ["rand", "unitList", "builds", "cores", "plans"],
+  "probe": {
+    "poly": ["activelyBuilding()"]
+  }
+}

@@ -115,6 +115,22 @@ return keep({ Core, Vars }, {
 		assert.equal(calls, { ["Module.inner"] = 4, ["Module.outer"] = 3, ["Module.fails"] = 0 })
 	end,
 
+	["what a module keeps of another's functions has the same clock as they do"] = function()
+		local profiler = Profiler.new()
+		-- As QuadTree.sized.hitbox is HitboxComp.hitbox, and EntityCollisions.asksTeams another.
+		local keeps: any = { kept = { hitbox = nil }, asks = nil, frozen = table.freeze({ hitbox = print }) }
+		profiler:watch("a/Keeps.luau", keeps)
+		local module: any = {}
+		function module.hitbox() end
+		keeps.kept.hitbox, keeps.asks = module.hitbox, module.hitbox
+		profiler:watch("a/Module.luau", module)
+		assert.truthy(keeps.kept.hitbox ~= module.hitbox, "it took the one without")
+		profiler:start()
+		profiler:stop()
+		assert.truthy(keeps.kept.hitbox == module.hitbox, "in a table of the module")
+		assert.truthy(keeps.asks == module.hitbox, "and in the module")
+	end,
+
 	["the wave of tower defense plays the same twice"] = function()
 		local hashes = {}
 		for i = 1, 2 do

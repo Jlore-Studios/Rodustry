@@ -14,12 +14,14 @@
 --     Boolf one is intersectBoolf, as QuadTree's is.
 --   - Every loop runs on the group's own indexField, as Java's does, so removing an entity mid-loop moves it back and a
 --     loop inside another on the same group moves the outer one.
+--   - A tree is filled when it is asked, with what updatePhysics would have filled it with (LateTree.luau).
 --   - Groups.build passes over the buildings that rest (Idle.luau), whose update would change nothing.
 local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
 local Idle = require("./Idle")
 local IntMap = require("../arc/struct/IntMap")
 local IntSet = require("../arc/struct/IntSet")
+local LateTree = require("./LateTree")
 local Num = require("../java/Num")
 local QuadTree = require("../arc/math/geom/QuadTree")
 local Rect = require("../arc/math/geom/Rect")
@@ -41,6 +43,7 @@ type Fields = {
 	indexer: EntityIndexer.EntityIndexer?,
 	map: IntMap.IntMap?,
 	treeField: QuadTree.QuadTree?,
+	late: LateTree.LateTree,
 	clearing: boolean,
 	indexField: number,
 	viewport: Rect.Rect,
@@ -83,6 +86,7 @@ function EntityGroup.new(spatial: boolean, mapping: boolean, indexer: EntityInde
 			indexer = indexer,
 			map = if mapping then IntMap.new() else nil,
 			treeField = if spatial then QuadTree.new(Rect.new(0, 0, 0, 0)) else nil,
+			late = LateTree.new(),
 			clearing = false,
 			indexField = 0,
 			viewport = Rect.new(),
@@ -139,7 +143,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
 	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
-	local delta = Time.delta
+	local delta, passes = Time.delta, 1
 	self.indexField = 0
 	while true do
 		local place, size = self.indexField + 1, array.size
@@ -183,13 +187,14 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: ((any, bo
 				self.indexField += 1
 				continue
 			end
-			-- one that has fewer updates with more time in each is asked as often
-			every = math.max(1, math.round(Idle.EVERY / Time.delta))
+			-- One that has fewer updates with more time in each is asked as often: if its turn was in any pass since its last one.
+			-- By this pass alone, one that is updated in every other might never be.
+			passes = math.round(Time.delta / delta)
 		end
 		item:update()
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
-		if mark ~= nil and (mark < 0 or (pass + place) % every == 0) and array.items[place] == item then
+		if mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
 			if self.indexField == place - 1 then
 				Idle.ask(idle, item, place)
 			else
@@ -387,7 +392,20 @@ function EntityGroup.tree(self: EntityGroup): QuadTree.QuadTree
 	if tree == nil then
 		error("This group does not support quadtrees! Enable quadtrees when creating it.", 2)
 	end
+	if self.late.waits then
+		LateTree.fill(self.late, tree)
+	end
 	return tree
+end
+
+-- tree().fill(rawSeq()), by the next that asks for the tree.
+function EntityGroup.fillTree(self: EntityGroup)
+	local tree = self.treeField
+	if tree == nil then
+		self:tree()
+	else
+		LateTree.note(self.late, tree, self.array)
+	end
 end
 
 function EntityGroup.rawSeq(self: EntityGroup): Seq.Seq
@@ -398,6 +416,7 @@ end
 function EntityGroup.resize(self: EntityGroup, x: number, y: number, w: number, h: number)
 	if self.treeField ~= nil then
 		self.treeField = QuadTree.new(Rect.new(x, y, w, h))
+		self.late = LateTree.new()
 	end
 end
 
@@ -448,7 +467,13 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 	if idle ~= nil then
 		local array = self.array
 		Idle.wakeAt(idle, array.items[place], place)
-		Idle.wakeAt(idle, array.items[array.size], array.size)
+		local last = array.items[array.size]
+		Idle.wakeAt(idle, last, array.size)
+		if last ~= nil and last.wakeLinked ~= nil then
+			-- its turn is elsewhere now
+			last:wakeLinked()
+		end
+		idle.forever[array.size] = nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =
 			nil, nil, nil, nil
 	end

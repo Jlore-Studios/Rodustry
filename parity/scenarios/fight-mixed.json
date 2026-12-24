@@ -1,0 +1,61 @@
+{
+  "about": "Tanks, legs and builders of two teams, stray bullets among them.",
+  "seed": 336,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 25, "x2": 33, "y": 13, "y2": 13, "block": "stone-wall"},
+    {"x": 14, "x2": 14, "y": 33, "y2": 42, "block": "stone-wall"},
+    {"x": 27, "x2": 28, "y": 7, "y2": 11, "block": "stone-wall"},
+    {"x": 42, "x2": 42, "y": 24, "y2": 29, "block": "stone-wall"},
+    {"x": 30, "x2": 30, "y": 6, "y2": 12, "block": "stone-wall"},
+    {"x": 15, "x2": 15, "y": 30, "y2": 35, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "fire": true},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "router", "x": 26, "y": 39, "rotation": 0},
+    {"block": "plastanium-wall", "x": 17, "y": 30, "rotation": 3},
+    {"block": "spectre", "x": 18, "y": 16, "rotation": 3, "ammo": {"graphite": 10}},
+    {"block": "hail", "x": 14, "y": 12, "rotation": 3, "ammo": {"pyratite": 10}},
+    {"block": "titanium-wall-large", "x": 44, "y": 20, "rotation": 3, "team": "crux"},
+    {"block": "plastanium-wall", "x": 49, "y": 30, "rotation": 2, "team": "crux"},
+    {"block": "conveyor", "x": 38, "y": 33, "rotation": 0, "health": 20, "team": "crux"},
+    {"block": "copper-wall", "x": 38, "y": 39, "rotation": 3, "team": "crux"},
+    {"block": "plastanium-wall", "x": 47, "y": 21, "rotation": 3, "team": "crux"},
+    {"block": "spectre", "x": 55, "y": 32, "rotation": 0, "ammo": {"pyratite": 8}, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}, {"team": "crux", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}],
+  "units": [
+    {"type": "stell", "x": 20.4, "y": 28.6, "rotation": 66, "shield": 259, "ai": "GroundAI"},
+    {"type": "anthicus", "x": 42.7, "y": 13.6, "rotation": 106, "team": "crux", "stance": ["ram"], "moveTo": [27.8, 37.0]},
+    {"type": "poly", "x": 28.7, "y": 24.0, "rotation": 253, "command": "move", "stance": ["ram"], "moveTo": [29.4, 33.8]},
+    {"type": "nova", "x": 43.6, "y": 23.9, "rotation": 171, "team": "crux"},
+    {"type": "anthicus", "x": 18.7, "y": 37.1, "rotation": 56, "shield": 67, "ai": "GroundAI"},
+    {"type": "stell", "x": 32.8, "y": 26.3, "rotation": 29, "team": "crux", "shield": 74, "status": {"burning": 312, "disarmed": 252}, "ai": "GroundAI"},
+    {"type": "mega", "x": 22.7, "y": 29.5, "rotation": 236, "shield": 96, "status": {"fast": 379}, "ai": "DefenderAI"},
+    {"type": "tecta", "x": 46.8, "y": 38.1, "rotation": 309, "team": "crux", "moveTo": [15.1, 8.3]},
+    {"type": "mono", "x": 27.8, "y": 20.6, "rotation": 150, "ai": "MinerAI"}
+  ],
+  "actions": [
+    {"tick": 64, "do": "bullet", "bullet": 158, "team": "crux", "x": 18, "y": 19, "rotation": 22},
+    {"tick": 73, "do": "order", "units": [2], "attack": 5},
+    {"tick": 137, "do": "order", "units": [3, 7], "team": "crux", "moveTo": [33.9, 29.4]},
+    {"tick": 138, "do": "killUnit", "unit": 8},
+    {"tick": 164, "do": "killUnit", "unit": 3},
+    {"tick": 166, "do": "bullet", "bullet": 138, "team": "sharded", "x": 20, "y": 6, "rotation": 25},
+    {"tick": 184, "do": "bullet", "bullet": 31, "team": "sharded", "x": 28, "y": 15, "rotation": 312}
+  ],
+  "step": 3,
+  "ticks": 300,
+  "sample": 25,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "puddles", "plans"],
+  "probe": {
+    "tecta": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "nova": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "anthicus": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "stell": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mono": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}

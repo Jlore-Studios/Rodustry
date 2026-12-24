@@ -1,0 +1,55 @@
+{
+  "about": "An enemy that plans its attacks, where space parts the bases and no way leads across: nobody on the ground sets out.",
+  "seed": 101,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 22, "x2": 23, "y": 0, "y2": 43, "floor": "space"},
+    {"x": 35, "x2": 36, "y": 0, "y2": 43, "floor": "space"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "attackMode": true, "teams": {"crux": {"rtsAi": true, "rtsMinSquad": 3, "rtsMinWeight": 0.1}}},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "conveyor", "x": 13, "y": 31, "rotation": 0},
+    {"block": "phase-wall", "x": 9, "y": 13, "rotation": 0},
+    {"block": "battery", "x": 27, "y": 37, "rotation": 2},
+    {"block": "conveyor", "x": 18, "y": 23, "rotation": 1},
+    {"block": "unloader", "x": 16, "y": 16, "rotation": 0},
+    {"block": "silicon-smelter", "x": 9, "y": 10, "rotation": 2}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "crawler", "x": 45, "y": 28, "rotation": 216, "team": "crux"},
+    {"type": "merui", "x": 12, "y": 29, "rotation": 342},
+    {"type": "locus", "x": 45, "y": 4, "rotation": 110, "team": "crux"},
+    {"type": "fortress", "x": 16, "y": 10, "rotation": 11},
+    {"type": "dagger", "x": 44, "y": 27, "rotation": 134, "team": "crux"},
+    {"type": "dagger", "x": 16, "y": 13, "rotation": 221},
+    {"type": "mace", "x": 43, "y": 21, "rotation": 77, "team": "crux"},
+    {"type": "scepter", "x": 15, "y": 27, "rotation": 291},
+    {"type": "locus", "x": 45, "y": 14, "rotation": 261, "team": "crux"},
+    {"type": "merui", "x": 14, "y": 15, "rotation": 271},
+    {"type": "mace", "x": 47, "y": 4, "rotation": 33, "team": "crux"},
+    {"type": "risso", "x": 12, "y": 26, "rotation": 359},
+    {"type": "scepter", "x": 45, "y": 11, "rotation": 312, "team": "crux"},
+    {"type": "flare", "x": 16, "y": 33, "rotation": 326}
+  ],
+  "actions": [
+    {"tick": 1, "do": "order", "units": [3, 13, 9, 7, 1, 5], "queue": false, "moveTo": [45, 8]},
+    {"tick": 101, "do": "order", "units": [9], "queue": false, "moveTo": [42, 16]},
+    {"tick": 201, "do": "order", "units": [11, 5, 1], "queue": true, "attack": {"build": [52, 22]}}
+  ],
+  "ticks": 800,
+  "sample": 25,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "crawler": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "merui": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "locus": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "fortress": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "scepter": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "risso": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

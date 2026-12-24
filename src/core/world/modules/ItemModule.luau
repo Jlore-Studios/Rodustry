@@ -24,6 +24,7 @@
 local Bits = require("../../arc/struct/Bits")
 local BlockModule = require("./BlockModule")
 local Idle = require("../../entities/Idle")
+local Integer = require("../../java/Integer")
 local Interval = require("../../arc/util/Interval")
 local Item = require("../../type/Item")
 local Mathf = require("../../arc/math/Mathf")
@@ -111,7 +112,7 @@ function ItemModule.set(self: ItemModule, item: any, amount: number?)
 			return
 		end
 		stirBy(self, item.id + 1, amount - self.items[item.id + 1])
-		self.totalField += amount - self.items[item.id + 1]
+		self.totalField = Num.int32(self.totalField + amount - self.items[item.id + 1])
 		self.items[item.id + 1] = amount
 		return
 	end
@@ -316,7 +317,7 @@ function ItemModule.take(self: ItemModule): any?
 		if self.items[index] > 0 then
 			stirBy(self, index, -1)
 			self.items[index] -= 1
-			self.totalField -= 1
+			self.totalField = Num.int32(self.totalField - 1)
 			self.takeRotation = index
 			return Vars.content:item(index - 1)
 		end
@@ -392,7 +393,8 @@ end
 function ItemModule.addAt(self: ItemModule, index: number, amount: number)
 	stirBy(self, index + 1, amount)
 	self.items[index + 1] += amount
-	self.totalField += amount
+	local total = self.totalField + amount
+	self.totalField = if total > Integer.MAX_VALUE then Num.int32(total) else total
 	local sums = cacheSums
 	if self.flow ~= nil and sums ~= nil then
 		sums[index + 1] += amount
@@ -421,7 +423,8 @@ function ItemModule.remove(self: ItemModule, stacks: any, amount: number?)
 		local have = math.min(amount, self.items[item.id + 1])
 		stirBy(self, item.id + 1, -have)
 		self.items[item.id + 1] -= have
-		self.totalField -= have
+		local total = self.totalField - have
+		self.totalField = if total < Integer.MIN_VALUE then Num.int32(total) else total
 		return
 	end
 	local s: any = stacks
@@ -497,7 +500,7 @@ function ItemModule.read(self: ItemModule, read: any, legacy: boolean?)
 		local item = Vars.content:item(itemid)
 		if item ~= nil then
 			self.items[item.id + 1] = itemamount
-			self.totalField += itemamount
+			self.totalField = Num.int32(self.totalField + itemamount)
 		end
 	end
 end

@@ -50,6 +50,9 @@ With #402 (32134620), one running world, switched in turns:
 11,300 rested on the client, which had 10 frames a second and not 4. A server's block snapshots left 5,300 resting at worst without `IdleSync`, and never less than 10,000
 with it.
 
+With #404 (c85e798e): a server's tick 71 and 62 ms with 11,560 and 11,935 resting, 171 and 168 with nothing resting, and main had 98 to 102 before it. A client's update 59 ms with
+11,640 resting, from 64, at 11.9 frames a second. **Its frame takes 84**: some 25 ms are outside of `Logic.update`, what draws a base of this size.
+
 **A server that slow passes 4 ticks in an update** (`Vars.maxDeltaServer`), and that keeps more awake: what charges for 200 ticks does so in 50 updates, not
 200, so whatever it is awake for in between weighs four times as much. `--length 4` measures that. It has the same kinds awake as Studio, and is the one to go by.
 
@@ -165,7 +168,8 @@ The first landing pad of a world that keeps the shared timers (`LandingPad.keepe
 
 **A boost wakes nobody.** One that rests is settled before its time scale changes and is asked again at its next turn (`Idle.faster`), since its time runs out sooner. When
 the boost ends isn't noticed: `settle` finds the pass in which it did, makes up for those before at the old scale and for the rest at 1. Only one with power has to have it end
-in time (`ends`), as its graph goes by the scale. So **`timeScale` is a field that `catchUp` makes up for**: whoever reads it settles the building first.
+in time (`ends`), as its graph goes by the scale (`PowerGraph.rescale`).
+A rest that only a wake ends (`FOREVER`) holds at any scale, so then nobody is asked. So **`timeScale` is a field that `catchUp` makes up for**: whoever reads it settles the building first.
 
 Bridges whose link leads to something else than a bridge rest too, and are told when that goes. One that leads to an empty tile doesn't: nobody would tell it. Behind a sorter or
 a gate, another one isn't waited for if the source is one as well, as items never pass three in a row. The coolant of a turret without a target means nothing to it (`coolOnly`).
@@ -187,8 +191,22 @@ domes, and is taken over without a wake.
 much with 8 ticks as eight updates do. What passes on one item an update (conveyors, routers, junctions, bridge conveyors) and conduits never wait: with 4 ticks a turn conveyors passed a
 quarter fewer items. Neither does anything on a server or in a world of one's own.
 
+A client is measured by `lune run tools/bases/pair build/before --client 1`, with a view of 480 by 270 at its core and everything awake at first. Whole frames, `tools/bases/client.sh`, are 5 to 10 % apart
+from run to run, too much for a step of a few percent. Nearly all it updates is far: of 160,000 updates 771 were near the view, 10 of 2,900 ms.
+
 A building is asked whether it can rest once in 8 ticks, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
 (`Idle.faster`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
+
+**The net under a forgotten wake.** `tidy` also has those it settles asked again, so each is within `Idle.NET` ticks (1,200). Who rests rightly says the same again. One whose surroundings
+changed without anybody telling it would stand still for ever; so it does for 20 seconds at the most. That can hide a missing wake in play, but not from `--check`,
+which has no net. It costs about 1 % (`IdleNet.spec.luau`).
+
+**Who owes how much.** The deltas of 2,048 passes are kept (`KEPT`). `tidy` settles a few of those that rest in each pass, so that each has its turn within half of that, and no rest
+needs an end.
+
+**Why one has to say twice in a row that it can rest.** Its efficiency is worked out before its `updateTile`, which may then dump or use something. So a drill, a press, a kiln, a pump or a turret that was
+just woken answers by an efficiency that is old already. Treated as resting after one yes, the world is another after 2 updates. One whose own clock ran out (-2) can't have that, since a change of its
+modules would have woken it, but to rest after one yes gained it nothing measurable any more (0.99 to 1.01).
 
 ## Done
 
@@ -205,6 +223,15 @@ A building is asked whether it can rest once in 8 ticks, and rests if it could t
 7. `lane/bases-07-kinds`: conduits, crafters, unit factories and reconstructors rest, and so does what gives through liquid junctions, has a dangling link, or waits for gates in a row. Boosts
    end no rest. An update of 4 ticks takes 0.75 to 0.76 of main's (`pair`, 41 pulses from 54), one of 1 tick 0.84 (32 from 38).
    A client's frame: 153 and 159 yardsticks, from 182 and 183.
+8. `lane/bases-08-asking`: fewer questions. Rests without an end but for the net, `Idle.still` by what `near` keeps (whether items can go is `BuildingComp.dumpBlocked`'s alone), and graphs that keep a need through a boost. An update of 4 ticks
+   takes 0.85 to 0.86 of main's (35 pulses from 40 to 42), one of 1 tick 0.94 (30 from 34).
+
+9. `lane/bases-09-drawing`: turrets of a client rest wherever they stand, and the ambient sounds are looked for over several frames. `pair --client 1`: 0.81 of the time with 1 tick a
+   frame, the same with 4.
+
+**Tried and left out:** to ask one that keeps saying no half as often, then a quarter: more stays awake, 0.99 to 1.02 with 4 ticks and 1.05 to 1.24 with 1. To wake who
+waits for a neighbor's liquid only once that holds less than the building does, instead of at every change: some 250 routers and containers could rest that change nothing, and an update takes 1.01 to 1.05.
+Not to ask the filter of far buildings again before their turn: 56.6 ms an update, from 55.0.
 
 A base comes to rest slowly, as its liquids level out: 5,400 of its buildings are updated after 150 ticks, 4,800 after 375 and 4,300 after 900, and a
 tick takes 0.68 of what it does after 150.
@@ -214,6 +241,9 @@ tick takes 0.68 of what it does after 150.
 What an update costs of those that are awake is the lane `costs`' now: `src/core/world/blocks` and the building's own components. This one keeps `Idle`, `Zones`,
 `EntityGroup`, `src/view/FarBuildings.luau` and the kinds that rest.
 
-1. `Idle.ask` and `Idle.more` are a fifth of a tick: ask one that keeps saying no less often, and have `Idle.still` and `Idle.blocked` go by what `near` keeps ([costs.md](costs.md)).
-2. Kinds that are awake though nothing changes in most of their updates: liquid routers and containers beside what is nearly level, force projectors, illuminators.
-3. A base of a player's own, with full conveyors: `lune run bench serpulo`.
+1. The far ones that are awake on a client, nearly all of its time. Outside of `Logic.update` a frame has little that goes by the size of the base: the ambient sounds did (`AudioThread.doLoop`, 805 sources
+   most of which are out of earshot, once in 50 ms, which is every frame of a slow client), 7 of some 21 ms in this container. The rest is the renderer (5), `Screen.frame` (4) and the interface (2), which are the same in a small world.
+2. Kinds that are awake though nothing changes in most of their updates: liquid routers and containers beside what is nearly level, solar panels, clogged conveyors.
+
+**A player's own base** (`lune run bench serpulo` and `hex`) is another thing: of 2,200 conveyor updates in a tick only 144 change nothing in the one and none in the other, since full conveyors that lead to a
+core move their items all the time. Rest gains little there. It is what an update costs that counts, so that is the lane `costs`'.

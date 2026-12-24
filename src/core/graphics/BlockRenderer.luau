@@ -387,7 +387,7 @@ function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number
 	end
 	chunk.caches[layer + 1] = {
 		name = "list",
-		list = cache,
+		list = cache:seal(),
 		spot = `blocks {layer} {cx} {cy}`,
 		layer = BuildingCacheLayer.all[layer + 1],
 		disposed = false,
@@ -710,7 +710,11 @@ function BlockRenderer.checkChanges(self: BlockRenderer)
 	self.darkEvents:each(function(pos: number)
 		local tile = world:tile(pos)
 		if tile ~= nil and tile:block().fillsTile then
-			tile.data = world:getWallDarkness(tile)
+			local darkness = world:getWallDarkness(tile)
+			-- Most have none, and a tile that isn't told so has no room for it (Tile's header).
+			if tile.data ~= darkness then
+				tile.data = darkness
+			end
 		end
 	end)
 end
@@ -1036,11 +1040,11 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 
 	-- draw most tile stuff
 	local tileview = self.tileview
+	-- Upstream sets the layer for each. Each leaves it as it was, and the colors too.
+	Draw.z(Layer.block)
 	for i = 1, tileview.size do
 		local tile = tileview.items[i]
 		local block, build = tile:block(), tile.build
-
-		Draw.z(Layer.block)
 
 		local visible = build == nil or not build:inFogTo(pteam)
 
@@ -1053,6 +1057,7 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 				Draw.z(Layer.block - 1)
 				block:drawShadow(tile)
 				Draw.z(Layer.block)
+				Draw.reset()
 			end
 
 			if build ~= nil then
@@ -1064,14 +1069,15 @@ function BlockRenderer.drawBlocks(self: BlockRenderer)
 					Draw.z(Layer.blockCracks)
 					build:drawCracks()
 					Draw.z(Layer.block)
+					Draw.reset()
 				end
 
 				if build.team ~= pteam and build.block.drawTeamOverlay then
 					build:drawTeam()
 					Draw.z(Layer.block)
+					Draw.reset()
 				end
 			end
-			Draw.reset()
 		end
 	end
 

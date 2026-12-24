@@ -1,0 +1,126 @@
+# Lane: factories
+
+See [LANES.md](../LANES.md). A base of a player's own, with its conveyors full. In such a base nearly nothing rests, so what an update costs is what
+counts. [bases.md](bases.md) is about what rests, [costs.md](costs.md) about every other kind's update, [speed.md](speed.md) about a client's drawing.
+
+## The target
+
+16 ms for a server's tick and 8 ms for a client's frame, interpreted, as in Studio, with 3,000 conveyors, 300 drills and 200 crafters. Nobody has
+measured this base in Studio yet. 113 ms there were 120 pulses here ([bases.md](bases.md)), so a server has some 17 pulses for its tick.
+
+## Measuring
+
+`bench/scenarios/factory.luau` is the base: three cores with four mines each, and twenty halls in which a belt feeds crafters through routers and
+another takes away what they make, through sorters, gates, junctions and bridges. Every fourth hall is blocked at its end.
+
+```sh
+lune run bench factory --as none          # a server's tick, interpreted
+lune run bench kinds factory --as none    # by kind of building, and what rests
+lune run bench check factory --as none    # each update that is passed over, held to what is made up for it
+sh tools/factories/client.sh              # a client's frames: BY=kind, BY=function, FPS=15 as in tools/bases/client.sh
+```
+
+- The client looks at the halls, and nothing is still on its screen. It needs `upstream/` and `sh tools/sprites/run.sh`. `MODE=factory` is that world for any
+  script of `tools/play`.
+- A container's speed changes by a half within minutes. Compare in one process, tick by tick in turn, or by pulses.
+
+## The baseline
+
+A server's tick, interpreted: 8.3 to 9.1 ms, **3.9 to 4.9 pulses of the 17**. So a server is within its target before anything is made faster: that base is a
+quarter of what it may cost. Of some 7 ms of updates:
+
+| Kind | updates a tick | ms | us each |
+|---|---|---|---|
+| titanium-conveyor | 1,250 | 2.7 | 2.1 |
+| conveyor | 950 | 1.9 | 2.0 |
+| pneumatic-drill | 130 | 0.7 | 5.4 |
+| duct | 150 | 0.3 | 2.2 |
+| router | 100 | 0.3 | 2.8 |
+| armored-conveyor | 180 | 0.4 | 2.3 |
+
+Most crafters rest between two crafts.
+
+A client's frame, with 60 a second: 31 ms, the middle one 26.5. By Studio's 113 ms for 265 here that is some 13 ms, and 8 are wanted.
+
+| | ms a frame here |
+|---|---|
+| `Logic.update` | 14.9, of which 14.4 the buildings |
+| `Control.update` | 5.4, nearly all of it the ambient sounds' (`SoundControl.updateLoops`), which the lane `bases` has made faster |
+| `Stage.game` | 5.6 |
+| `Screen.frame` | 2.7 |
+
+So the conveyors' update is the most of both.
+
+## Conveyors that are passed over
+
+`src/core/world/blocks/distribution/BeltRest.luau`, whose header says how it works. Of 2,385 updates of a conveyor in a tick of that base 1,260 moved each item by a
+whole step and did nothing else, 475 changed nothing, 307 were of empty ones, and 167 passed an item on. All but some 500 are passed over now, and made up for
+when somebody asks, by the same sums in the same order: every float is upstream's to the bit.
+
+What is left:
+
+| updates a tick | why |
+|---|---|
+| 170 | An item reaches the end. |
+| 180 | Two items of a conveyor are exactly itemSpace apart, as in a line that has backed up and moves again. How far each goes hangs on how the one in front was rounded, and so on to the end of the line. Making up for that costs as much as the updates. |
+| 60 | The same between the last item of a conveyor and the first of the one behind it. |
+| 50 | One tick more and an item is at the end. |
+| 40 | Items held up in other ways. |
+
+How it fits in with `Idle.luau`:
+
+- A conveyor isn't asked `idleFor`. It knows at the end of its update how long it can rest, and says so: `Idle.turn` and `Idle.rest`.
+- One that waits rests until a wake, at any time scale, so a boost has none of them updated (`idle.forever`). The net under forgotten
+  wakes (`tidy`) updates each that rests once in some 1,000 ticks: 3 or 4 conveyors a tick in `factory`.
+- A building that relies on another whose turn is after its own sees that one a tick behind. If a tick is longer than the one before, that shows. So it says how
+  long a tick it bears (`trusts`), and `Idle.begin` wakes it before a longer one. A server's ticks are all as long as each other.
+- `EntityGroup.wakeMoved` calls `wakeLinked` of the building that is moved to another place, since it may lose its turn by that.
+- One that stands still can be waited for (`Idle.accepting`). So drills that a full line blocks rest, too.
+
+`tests/core/world/blocks/distribution/BeltRest.spec.luau` plays worlds of random belts with and without rest and compares every field. Put a mistake into any of
+the rules and it fails; try that after a change there.
+
+`side` and `giver` of a conveyor keep from where the last neighbor gave it something, until `onProximityUpdate`.
+
+| | before | after |
+|---|---|---|
+| A server's tick in `factory` | 1 | 0.73 (0.72, 0.74, and 0.79, 0.66 with the other side made first), against main with #406 |
+| The same in `serpulo` | 1 | 0.95 (0.95, 0.95, 0.93) |
+| A client's frame | 31.1 ms, the middle one 26.5 | 25.8 ms, the middle one 21.3 |
+
+## Drawing belts
+
+A window of 1920x1080 on `factory` shows 860 conveyors with 1,650 items. The world is drawn in every other frame, and had some 3,500 sprites then. Each cost
+5 to 7 us on its way from `Draw.rect` over the draw list, its sorting, `SpriteFrame` and `Levels` to `PartBackend`.
+
+- **A belt is told once** (`src/view/Board.luau`, `roblox/client/render/BoardParts.luau`). It never moves, it only turns through four pictures, and all belts of a
+  kind turn together. `Draw.stand` puts it on the draw list's board. The client has a part for each belt and picture, with all parts of a picture in one array and
+  their places in another. The next picture is then two calls of `BulkMoveTo`, whatever the number of belts. As many parts as before: each picture had a pool of them.
+  - A belt that is clogged, turned off or boosted is in a group of its own kind (`kind`). One that has another color or a look, or is out of step, is drawn as a sprite.
+  - All that stands is on one level, so it may not overlap. What is drawn later is over it.
+  - The board is there only while `Stage` draws the world itself: not with `pixelate`, in a menu or in other lists.
+- **An item's layer and sprite go in one call** (`Draw.rectAt`, `DrawList.drawAt`), its place is summed in vectors, and an upright sprite has a short way
+  through `SpriteFrame.draw`.
+- `DrawList.flush` sorts one array of numbers. It made a table for each layer, and kept it for ever: each place of an item is a layer of its own.
+- Parts that go away do so in one `BulkMoveTo` (`hideAll`), not by a property each.
+
+| | before | after |
+|---|---|---|
+| A client's frame, 1920x1080 | 1 | 0.90 (0.87 to 0.94 in 8 pairs) |
+| The same, 911x416 | 1 | 0.97 (0.93, 0.97, 0.98) |
+| `Part.CFrame` set one by one, a frame | 366 | 23 |
+| Parts moved in bulk, a frame | 1,279 | 1,617 |
+
+Pairs are made with `tools/frame/pair.sh` of the lane `fights`. Some end at once, since the ports it takes can be in use: run those again. Pictures of four moments are the same to the byte.
+
+`BoardParts.spec.luau` shows the same random scenes with a board and without one and compares the parts. `BeltDraw.spec.luau` holds `ConveyorBuild.draw` to Java's
+formula, float by float.
+
+What is left are the items: each has to be moved, and costs some 4 us. An item can't be put on a level by itself, since which of two that touch is in front goes by where
+they are.
+
+## What is left to do
+
+- The other kinds: ducts, routers and plastanium conveyors have all their updates.
+- The liquids' animation has 50 pictures, and `SpriteFrame` makes a part for each sprite and picture: 100 liquid sources come to 5,000 parts. A board
+  could have one part for each instead, if changing a part's picture turns out to be cheap in Studio.

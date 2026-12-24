@@ -16,6 +16,7 @@
 //
 // Environment, for finding out why two digests differ:
 // - RODUSTRY_REVERSE=1 runs the scenarios in reverse order, to show that none depends on another.
+// - RODUSTRY_FIELDS=<file> also writes the plain fields of each block's building there: parity/fields.json.
 // - RODUSTRY_TRACE=1 also writes <name>.rand.txt: each number drawn from Mathf.rand, by tick, and the code that drew it.
 package rodustry;
 
@@ -43,7 +44,10 @@ import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.input.*;
 import mindustry.io.*;
+import mindustry.logic.LAccess;
+import mindustry.logic.Senseable;
 import mindustry.net.*;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -57,6 +61,7 @@ import java.nio.charset.*;
 import java.nio.file.*;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.*;
 import java.util.function.*;
 import java.util.zip.InflaterInputStream;
 
@@ -71,6 +76,15 @@ public class ParityRun{
         METRICS.put("enemies", () -> state.enemies);
         METRICS.put("updateId", () -> state.updateId);
         METRICS.put("gameOver", () -> state.gameOver);
+        // Each entity takes the next number as it's made: one made too many or too few shows here first.
+        METRICS.put("lastId", () -> {
+            try{
+                return field(EntityGroup.class, "lastId").getInt(null);
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        });
+        METRICS.put("refused", () -> ParityRun.refused);
         METRICS.put("time", () -> Time.time);
         METRICS.put("units", () -> Groups.unit.size());
         METRICS.put("buildings", () -> Groups.build.size());
@@ -81,6 +95,7 @@ public class ParityRun{
         METRICS.put("builds", ParityRun::builds);
         METRICS.put("unitList", ParityRun::unitList);
         METRICS.put("bulletList", ParityRun::bulletList);
+        METRICS.put("statuses", ParityRun::statuses);
         METRICS.put("fires", ParityRun::fires);
         METRICS.put("puddles", ParityRun::puddles);
         METRICS.put("weather", ParityRun::weather);
@@ -105,8 +120,12 @@ public class ParityRun{
 
     /** The scenario's units, in the order it made them, which "unit" in an action counts from 0. */
     static final List<Unit> placed = new ArrayList<>();
+    /** Who joined, by the "player" action. */
+    static final List<Player> players = new ArrayList<>();
     /** Each game over of the scenario: the winning team and the update it came in. */
     static final List<Object> overs = new ArrayList<>();
+    /** The calls so far that threw, by name. */
+    static final List<Object> refused = new ArrayList<>();
     /** What a build's, unit's or bullet's record adds, by block name, unit type name or "bullet". */
     static final Map<String, List<String>> probes = new HashMap<>();
 
@@ -157,6 +176,7 @@ public class ParityRun{
             return next != -1 ? next : now();
         };
         launch();
+        if(System.getenv("RODUSTRY_FIELDS") != null) writeFields(Paths.get(System.getenv("RODUSTRY_FIELDS")));
         boolean tracing = "1".equals(System.getenv("RODUSTRY_TRACE"));
         if(tracing) Mathf.rand = new TracedRand();
 
@@ -178,6 +198,26 @@ public class ParityRun{
             java.nio.file.Files.write(outDir.resolve("failures.txt"), failures.toString().getBytes(StandardCharsets.UTF_8));
             throw new RuntimeException(failures.toString());
         }
+    }
+
+    /** The plain fields that each block's building adds to Building's, by block: what a made-up world probes (fuzz.luau). */
+    static void writeFields(Path file) throws Exception{
+        List<String> lines = new ArrayList<>();
+        for(Block block : content.blocks()){
+            if(!block.hasBuilding()) continue;
+            List<String> names = new ArrayList<>();
+            for(Class<?> c = block.newBuilding().getClass(); c != Building.class; c = c.getSuperclass()){
+                for(Field f : c.getDeclaredFields()){
+                    Class<?> t = f.getType();
+                    boolean plain = (t.isPrimitive() && t != char.class) || t.isEnum() || t == String.class || t == Team.class || t == Point2.class || t == Vec2.class ||
+                        t == ItemStack.class || t == int[].class || t == float[].class || t == boolean[].class || t == IntSeq.class ||
+                        t == FloatSeq.class || Content.class.isAssignableFrom(t) || Building.class.isAssignableFrom(t) || Unitc.class.isAssignableFrom(t);
+                    if(plain && !f.isSynthetic() && !Modifier.isStatic(f.getModifiers())) names.add(quote(f.getName()));
+                }
+            }
+            lines.add(quote(block.name) + ": [" + String.join(", ", names) + "]");
+        }
+        java.nio.file.Files.write(file, ("{\n" + String.join(",\n", lines) + "\n}\n").getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -296,8 +336,15 @@ public class ParityRun{
         // Two more sources of random numbers outlive a world: lightning's counter and logic's "rand".
         field(Lightning.class, "lastSeed").setInt(null, 0);
         mindustry.logic.GlobalVars.rand.setSeed(scenario.getInt("seed", 1));
+        // What regen projectors had yet to mend, by position, and how far the maps they and Damage go through have grown:
+        // with a table that has, the order is another one.
+        ((IntFloatMap)field(mindustry.world.blocks.defense.RegenProjector.class, "mendMap").get(null)).clear(51);
+        field(mindustry.world.blocks.defense.RegenProjector.class, "lastUpdateFrame").setLong(null, -1);
+        ((IntFloatMap)field(Damage.class, "damages").get(null)).clear(51);
         placed.clear();
+        players.clear();
         overs.clear();
+        refused.clear();
         probes.clear();
         Jval probe = scenario.get("probe");
         if(probe != null){
@@ -580,15 +627,7 @@ public class ParityRun{
                 else ((Payloadc)unit).addPayload(new mindustry.world.blocks.payloads.BuildPayload((Block)v, unit.team));
             }
         }
-        if(u.get("plans") != null){
-            for(Jval p : u.get("plans").asArray()){
-                BuildPlan plan = p.getBool("breaking", false) ?
-                    new BuildPlan(p.getInt("x", 0), p.getInt("y", 0)) :
-                    new BuildPlan(p.getInt("x", 0), p.getInt("y", 0), p.getInt("rotation", 0), block(p.getString("block")));
-                if(p.get("config") != null) plan.config = value(p.get("config"));
-                unit.addBuild(plan);
-            }
-        }
+        if(u.get("plans") != null) plans(unit, u.get("plans"));
         if(u.get("mine") != null){
             unit.mineTile = tile(u.get("mine").asArray().get(0).asInt(), u.get("mine").asArray().get(1).asInt());
         }
@@ -614,9 +653,87 @@ public class ParityRun{
         setFields(unit, u.get("set"));
     }
 
+    static void plans(Unit unit, Jval list) throws Exception{
+        for(Jval p : list.asArray()){
+            BuildPlan plan = p.getBool("breaking", false) ?
+                new BuildPlan(p.getInt("x", 0), p.getInt("y", 0)) :
+                new BuildPlan(p.getInt("x", 0), p.getInt("y", 0), p.getInt("rotation", 0), block(p.getString("block")));
+            if(p.get("config") != null) plan.config = value(p.get("config"));
+            unit.addBuild(plan);
+        }
+    }
+
+    /** Runs what it is given at once, on the thread that asks. */
+    static final ExecutorService inline = new AbstractExecutorService(){
+        @Override public void execute(Runnable task){ task.run(); }
+        @Override public void shutdown(){}
+        @Override public List<Runnable> shutdownNow(){ return List.of(); }
+        @Override public boolean isShutdown(){ return false; }
+        @Override public boolean isTerminated(){ return false; }
+        @Override public boolean awaitTermination(long timeout, TimeUnit unit){ return true; }
+    };
+
+    /**
+     * What a player tells several units at once, by InputHandler's remote methods. Upstream works a formation out on
+     * mainExecutor and its units go without until it is there, which depends on the machine. Here it is there at once.
+     */
+    static void orderUnits(Jval a){
+        ExecutorService threads = mainExecutor;
+        mainExecutor = inline;
+        try{
+            giveOrders(a);
+        }finally{
+            mainExecutor = threads;
+        }
+    }
+
+    static void giveOrders(Jval a){
+        Player player = Player.create();
+        player.team(team(a));
+        var list = a.get("units").asArray();
+        int[] ids = new int[list.size];
+        for(int i = 0; i < ids.length; i++) ids[i] = placed.get(list.get(i).asInt()).id;
+        if(a.get("command") != null) InputHandler.setUnitCommand(player, ids, named(ContentType.unitCommand, a.getString("command")));
+        if(a.get("stance") != null){
+            for(Jval s : a.get("stance").asArray()){
+                InputHandler.setUnitStance(player, ids, named(ContentType.unitStance, s.asString()), !a.getBool("off", false));
+            }
+        }
+        boolean queue = a.getBool("queue", false);
+        if(a.get("moveTo") != null) InputHandler.commandUnits(player, ids, null, null, point(a.get("moveTo")), queue, true);
+        if(a.get("attack") != null){
+            Object target = value(a.get("attack"));
+            Unit unit = target instanceof Integer i ? placed.get(i) : null;
+            InputHandler.commandUnits(player, ids, unit != null ? null : (Building)target, unit, null, queue, true);
+        }
+    }
+
+    /**
+     * The "player" action: who joins ("player" absent) or one that has, by when it joined. "unit" is the unit it takes;
+     * without one, its core gives it one, as the game does.
+     */
+    static void player(Jval a) throws Exception{
+        Player player;
+        if(a.get("player") == null){
+            player = Player.create();
+            player.name = "player" + players.size();
+            player.team(team(a));
+            player.add();
+            players.add(player);
+        }else{
+            player = players.get(a.getInt("player", 0));
+        }
+        if(a.get("unit") != null) player.unit(placed.get(a.getInt("unit", 0)));
+        if(a.get("boosting") != null) player.boosting = a.getBool("boosting", false);
+        if(a.get("plans") != null) plans(player.unit(), a.get("plans"));
+        if(a.getBool("leave", false)) player.remove();
+    }
+
     /** One of a scenario's "actions", before its tick's update. */
     static void act(Jval a) throws Exception{
         String kind = a.getString("do", "");
+        // A made-up world's: what it was for may be gone by now.
+        if(a.getBool("ifThere", false) && tile(a.getInt("x", 0), a.getInt("y", 0)).build == null) return;
         switch(kind){
             case "place" -> {
                 eachPlace(a, (x, y) -> put(a, x, y));
@@ -633,12 +750,41 @@ public class ParityRun{
                 b.rotation = a.getInt("rotation", 0);
                 b.updateProximity();
             }
+            case "control" -> {
+                // As a processor does.
+                LAccess what = LAccess.valueOf(a.getString("what"));
+                float p2 = a.getFloat("p2", 0), p3 = a.getFloat("p3", 0), p4 = a.getFloat("p4", 0);
+                if(a.get("p1").isNumber()) build(a).control(what, a.get("p1").asFloat(), p2, p3, p4);
+                else build(a).control(what, value(a.get("p1")), p2, p3, p4);
+            }
+            case "prop" -> {
+                LAccess what = LAccess.valueOf(a.getString("what"));
+                if(a.get("value").isNumber()) build(a).setProp(what, a.get("value").asFloat());
+                else build(a).setProp(what, value(a.get("value")));
+            }
+            case "aim" -> {
+                // As a client's snapshot does.
+                Player player = players.get(a.getInt("player", 0));
+                player.shooting = a.getBool("shoot", false);
+                if(!player.dead()){
+                    player.unit().aim(a.getFloat("x", 0) * tilesize, a.getFloat("y", 0) * tilesize);
+                    player.unit().isShooting = player.shooting;
+                }
+            }
+            case "call" -> call(a);
             case "spawn" -> spawnUnit(a);
             case "unit" -> order(placed.get(a.getInt("unit", 0)), a);
+            case "order" -> orderUnits(a);
+            case "player" -> player(a);
             case "damageUnit" -> placed.get(a.getInt("unit", 0)).damage(a.getFloat("amount", 0));
             case "killUnit" -> placed.get(a.getInt("unit", 0)).kill();
             case "rules" -> setRules(state.rules, a.get("rules"));
             case "runWave" -> logic.runWave();
+            case "wave" -> state.wave = a.getInt("wave", 1);
+            case "killUnits" -> {
+                Team team = team(a);
+                for(Unit unit : Groups.unit.copy(new Seq<>())) if(unit.team == team) unit.kill();
+            }
             case "bullet" -> content.bullet(a.getInt("bullet", 0)).create(null, team(a), a.getFloat("x", 0) * tilesize,
                 a.getFloat("y", 0) * tilesize, a.getFloat("rotation", 0));
             case "areaDamage" -> Damage.damage(a.get("team") == null ? null : team(a), a.getFloat("x", 0) * tilesize,
@@ -663,6 +809,29 @@ public class ParityRun{
             case "reload" -> reload();
             default -> throw new IllegalArgumentException("unknown action \"" + kind + "\"");
         }
+    }
+
+    /** One of InputHandler's static methods, by its name: what a player asks for, or what the server does with it. */
+    static void call(Jval a) throws Exception{
+        String name = a.getString("name");
+        for(Method method : InputHandler.class.getDeclaredMethods()){
+            if(!method.getName().equals(name) || !Modifier.isStatic(method.getModifiers())) continue;
+            Class<?>[] types = method.getParameterTypes();
+            Object[] args = new Object[types.length];
+            var given = a.get("args").asArray();
+            for(int i = 0; i < types.length; i++){
+                Jval v = given.get(i);
+                args[i] = types[i] == float.class ? (Object)v.asFloat() : value(v);
+            }
+            try{
+                method.invoke(null, args);
+            }catch(InvocationTargetException e){
+                // A server logs what a player's packet does wrong, and goes on.
+                refused.add(name);
+            }
+            return;
+        }
+        throw new IllegalArgumentException("InputHandler has no " + name);
     }
 
     static Tile tile(int x, int y){
@@ -720,12 +889,35 @@ public class ParityRun{
             case "block" -> block(e.value.asString());
             case "unit" -> unitType(e.value.asString());
             case "command" -> named(ContentType.unitCommand, e.value.asString());
+            case "status" -> named(ContentType.status, e.value.asString());
             case "team" -> team(e.value.asString());
             case "planet" -> named(ContentType.planet, e.value.asString());
             case "sector" -> named(ContentType.sector, e.value.asString());
             case "code" -> mindustry.world.blocks.logic.LogicBlock.compress(e.value.asString(), new Seq<>());
             case "float" -> e.value.asFloat();
             case "build" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build;
+            case "tile" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
+            case "vec" -> point(e.value);
+            case "placed" -> placed.get(e.value.asInt());
+            case "player" -> players.get(e.value.asInt());
+            // Whom a player who takes a turret over controls.
+            case "unitOf" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build
+                instanceof mindustry.world.blocks.ControlBlock c && c.canControl() ? c.unit() : null;
+            case "playerUnit" -> players.get(e.value.asInt()).unit();
+            case "stance" -> named(ContentType.unitStance, e.value.asString());
+            case "ids" -> {
+                int[] ids = new int[e.value.asArray().size];
+                for(int i = 0; i < ids.length; i++) ids[i] = placed.get(e.value.asArray().get(i).asInt()).id;
+                yield ids;
+            }
+            case "positions" -> {
+                int[] ints = new int[e.value.asArray().size];
+                for(int i = 0; i < ints.length; i++){
+                    var p = e.value.asArray().get(i).asArray();
+                    ints[i] = Point2.pack(p.get(0).asInt(), p.get(1).asInt());
+                }
+                yield ints;
+            }
             case "point" -> new Point2(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
             case "pos" -> Point2.pack(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
             case "ints" -> {
@@ -757,6 +949,7 @@ public class ParityRun{
     static void setSector(Rules rules, Jval values) throws Exception{
         Sector sector = sector(values);
         Planet planet = sector.planet;
+        lockAll();
         for(Sector other : planet.sectors) other.info = new SectorInfo();
         field(Planet.class, "campaignStats").set(planet, new CampaignStats());
         planet.campaignRules = new CampaignRules();
@@ -797,10 +990,15 @@ public class ParityRun{
         for(Planet planet : content.planets()){
             for(Sector sector : planet.sectors) sector.save = null;
         }
+        lockAll();
+        universe.clearLoadoutInfo();
+    }
+
+    /** Takes back what an earlier scenario unlocked: of a block that is taken down, a campaign gives back what is unlocked. */
+    static void lockAll(){
         for(ContentType type : ContentType.all){
             for(Content c : content.getBy(type)) if(c instanceof UnlockableContent u) u.clearUnlock();
         }
-        universe.clearLoadoutInfo();
     }
 
     /**
@@ -871,6 +1069,16 @@ public class ParityRun{
                     for(var t : e.value.asObject()) setFields(rules.teams.get(team(t.key)), t.value);
                 }
                 case "spawns" -> {
+                    if(e.value.isString()){
+                        if(!e.value.asString().equals("default")) throw new IllegalArgumentException("spawns: " + e.value);
+                        rules.spawns = waves.get();
+                        break;
+                    }
+                    if(e.value.isObject()){
+                        rules.spawns = Waves.generate(e.value.getFloat("difficulty", 0), new Rand(e.value.getInt("seed", 1)),
+                            e.value.getBool("attack", false), e.value.getBool("airOnly", false), e.value.getBool("naval", false));
+                        break;
+                    }
                     rules.spawns = new Seq<>();
                     for(Jval s : e.value.asArray()){
                         SpawnGroup group = new SpawnGroup(unitType(s.getString("type")));
@@ -1062,6 +1270,23 @@ public class ParityRun{
             r.put("damage", bullet.damage);
             probe(r, "bullet", bullet);
             out.add(r);
+        }
+        return out;
+    }
+
+    /** Each unit's status effects, in the unit group's order: each in the order it has them, and how long it lasts. */
+    static Object statuses(){
+        List<Object> out = new ArrayList<>();
+        for(Unit unit : Groups.unit){
+            List<Object> effects = new ArrayList<>();
+            try{
+                for(Object entry : (Seq<?>)field(unit.getClass(), "statuses").get(unit)){
+                    effects.add(List.of(((StatusEntry)entry).effect.name, ((StatusEntry)entry).time));
+                }
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+            out.add(effects);
         }
         return out;
     }
@@ -1344,6 +1569,10 @@ public class ParityRun{
      */
     static void probe(Map<String, Object> record, String key, Object target){
         for(String path : probes.getOrDefault(key, List.of())){
+            if(path.equals("senses")){
+                record.put(path, senses((Senseable)target));
+                continue;
+            }
             Object value = target;
             for(String part : path.split("\\.")){
                 if(value == null) break;
@@ -1359,6 +1588,31 @@ public class ParityRun{
         }
     }
 
+    /** All that a processor's sensor reads of it, by name, but for its id. What it can't sense, or none of, is left out. */
+    static Map<String, Object> senses(Senseable target){
+        Map<String, Object> out = new LinkedHashMap<>();
+        for(LAccess what : LAccess.senseable){
+            if(what == LAccess.id) continue;
+            Object object = target.senseObject(what);
+            if(object == Senseable.noSensed){
+                double number = target.sense(what);
+                if(!Double.isNaN(number)) out.put(what.name(), number);
+            }else if(object != null){
+                out.put(what.name(), object);
+            }
+        }
+        // Of the blocks and the units only what it holds: there are hundreds.
+        List<Content> kinds = new ArrayList<>();
+        for(Item item : content.items()) kinds.add(item);
+        for(Liquid liquid : content.liquids()) kinds.add(liquid);
+        if(target.senseObject(LAccess.payloadType) instanceof UnlockableContent held) kinds.add(held);
+        for(Content c : kinds){
+            double number = target.sense(c);
+            if(number != 0 && !Double.isNaN(number)) out.put(((MappableContent)c).name, number);
+        }
+        return out;
+    }
+
     static String at(Tile tile){
         return tile.x + "," + tile.y;
     }
@@ -1372,7 +1626,8 @@ public class ParityRun{
             // Float.toString is the shortest text that reads back to the same 32-bit value.
             else out.append(f);
         }else if(v instanceof Double d){
-            out.append(d);
+            if(d.isNaN() || d.isInfinite()) out.append(quote(d.toString()));
+            else out.append(d);
         }else if(v instanceof String s){
             out.append(quote(s));
         }else if(v instanceof Map<?, ?> map){

@@ -1,0 +1,59 @@
+{
+  "about": "Units under orders, saved and loaded while they are on their way.",
+  "seed": 1017,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 39, "x2": 39, "y": 8, "y2": 13, "block": "stone-wall"},
+    {"x": 22, "x2": 28, "y": 2, "y2": 2, "block": "stone-wall"},
+    {"x": 41, "x2": 46, "y": 35, "y2": 35, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "fire": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "phase-wall", "x": 5, "y": 34, "rotation": 0, "health": 79},
+    {"block": "shock-mine", "x": 17, "y": 11, "rotation": 0},
+    {"block": "mender", "x": 11, "y": 12, "rotation": 1},
+    {"block": "mender", "x": 12, "y": 9, "rotation": 0, "health": 70},
+    {"block": "conveyor", "x": 12, "y": 4, "rotation": 0},
+    {"block": "hail", "x": 15, "y": 23, "rotation": 2, "ammo": {"pyratite": 5}},
+    {"block": "fuse", "x": 6, "y": 10, "rotation": 1, "ammo": {"titanium": 4}},
+    {"block": "container", "x": 49, "y": 13, "rotation": 3, "team": "crux"},
+    {"block": "phase-wall", "x": 56, "y": 12, "rotation": 2, "health": 25, "team": "crux"},
+    {"block": "thorium-wall", "x": 56, "y": 17, "rotation": 2, "team": "crux"},
+    {"block": "copper-wall", "x": 45, "y": 10, "rotation": 1, "team": "crux"},
+    {"block": "unloader", "x": 48, "y": 12, "rotation": 3, "health": 24, "team": "crux"},
+    {"block": "breach", "x": 44, "y": 38, "rotation": 2, "ammo": {"carbide": 9}, "team": "crux"},
+    {"block": "cyclone", "x": 38, "y": 32, "rotation": 1, "ammo": {"plastanium": 12}, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}, {"team": "crux", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}],
+  "units": [
+    {"type": "mace", "x": 14.4, "y": 29.4, "rotation": 348, "shield": 208, "stance": ["pursuetarget", "ram"], "moveTo": [17.4, 7.1]},
+    {"type": "mega", "x": 35.7, "y": 27.2, "rotation": 112, "team": "crux", "shield": 191, "status": {"slow": 178, "disarmed": 206}, "ai": "DefenderAI"},
+    {"type": "tecta", "x": 26.0, "y": 39.6, "rotation": 104, "status": {"corroded": 376}, "moveTo": [32.4, 29.4]},
+    {"type": "alpha", "x": 42.5, "y": 14.8, "rotation": 316, "team": "crux", "moveTo": [18.0, 18.5]},
+    {"type": "crawler", "x": 28.5, "y": 36.4, "rotation": 173, "ai": "SuicideAI"},
+    {"type": "poly", "x": 45.4, "y": 13.8, "rotation": 237, "team": "crux", "moveTo": [14.5, 37.3]},
+    {"type": "latum", "x": 14.0, "y": 29.5, "rotation": 344, "stance": ["ram", "holdposition"]},
+    {"type": "vanquish", "x": 33.7, "y": 5.2, "rotation": 286, "team": "crux", "shield": 12, "status": {"unmoving": 344, "spore-slowed": 98}, "ai": "GroundAI"},
+    {"type": "quasar", "x": 25.6, "y": 11.5, "rotation": 329, "shield": 297, "moveTo": [32.9, 14.5]}
+  ],
+  "actions": [
+    {"tick": 94, "do": "bullet", "bullet": 54, "team": "sharded", "x": 23, "y": 34, "rotation": 94},
+    {"tick": 116, "do": "bullet", "bullet": 106, "team": "crux", "x": 19, "y": 7, "rotation": 249},
+    {"tick": 136, "do": "reload"}
+  ],
+  "ticks": 300,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "puddles", "plans"],
+  "probe": {
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "crawler": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "quasar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "alpha": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "vanquish": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "latum": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "tecta": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

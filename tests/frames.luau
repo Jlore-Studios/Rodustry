@@ -160,6 +160,7 @@ end
 -- every sprite's name, and the corners of some. Returns the first that isn't Java's, or nil.
 function frames.contents(allNames: { string }, list: any, want: any): string?
 	local names = want.names
+	assert.truthy(table.isfrozen(list), "a kept list that isn't sealed takes more memory")
 	if list.count ~= #names then
 		return `{list.count} sprites, Java {#names}`
 	end

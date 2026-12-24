@@ -5,7 +5,7 @@
 -- ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
 -- the game's admin tools, names with commas between them. MODE=campaign is a campaign (docs/API.md, "The campaign") on the
 -- planets that PLANETS names, or "serpulo", and OWNERS are whose it is. SECTOR=serpulo-27 has it begin there, whatever is
--- researched (tools/bases/landing.luau).
+-- researched (tools/bases/landing.luau). MODE=factory is the base of bench/scenarios/factory.luau, with all that it makes.
 --
 -- It stands still but for what it is asked. Its clients go in step: a tick comes once each has asked for it. What they
 -- ask, with the player's name in the header "player":
@@ -73,7 +73,7 @@ server.services.ServerStorage = roblox.Instance.new("Folder")
 -- Asked for as the server loads, and used by nothing: the place keeps no files.
 server.services.DataStoreService = {}
 server.os = setmetatable({ clock = it.clock }, { __index = os })
-server.date = os.time() * 1000
+server.date = (tonumber(process.env.DATE) or os.time()) * 1000
 -- What waits is the loop that saves the players' files, which has none here.
 server.task.wait = coroutine.yield
 function server.game.BindToClose() end
@@ -87,12 +87,18 @@ end
 server.load("roblox/server/Files").read = read
 local owners = string.split(process.env.OWNERS or "", ",")
 local campaign = process.env.MODE == "campaign"
+local factory: any = if process.env.MODE == "factory" then require("../../bench/scenarios/factory") :: any else nil
 if process.env.SECTOR ~= nil then
 	landing.open(require("../../src/core/ui/dialogs/PlanetDialog") :: any)
 end
 local Server = server.load("roblox/server")
 local started = Server.start({
-	rounds = if campaign then nil else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
+	rounds = if campaign
+		then nil
+		elseif factory ~= nil then function(): (any, string?)
+			return factory.draw(factory.seed), "factory"
+		end
+		else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
 	campaign = if campaign
 		then {
 			planets = string.split(process.env.PLANETS or "serpulo", ","),
@@ -109,6 +115,10 @@ local started = Server.start({
 	end,
 })
 local game_ = started.game
+if factory ~= nil then
+	factory.fill()
+end
+local ticks = 0
 
 local environment = {
 	Vars = Vars,
@@ -143,6 +153,10 @@ local function tick()
 		return
 	end
 	it.now += 1 / 60
+	if factory ~= nil then
+		ticks += 1
+		factory.act(nil, ticks)
+	end
 	heartbeat:fire(1 / 60)
 	local problem = started.runner.failure
 	for name, thread in asked do

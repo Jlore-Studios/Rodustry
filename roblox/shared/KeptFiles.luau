@@ -85,9 +85,9 @@ end
 
 -- The change that a packet of these chunks is, or nil if it is none.
 function KeptFiles.change(packet: buffer): Change?
-	local change = Plain.decode(packet)
+	local change = Plain.decodeFlat(packet)
 	if
-		type(change) ~= "table"
+		change == nil
 		or not KeptFiles.isName(change.name)
 		or (change.bytes ~= nil and type(change.bytes) ~= "buffer")
 	then

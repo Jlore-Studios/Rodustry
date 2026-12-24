@@ -256,10 +256,13 @@ function StatusComp.isGrounded(_entity: any): boolean
 end
 
 function StatusComp.update(entity: any)
-	local floor = entity:floorOn()
 	if entity:isGrounded() and not entity.type.hovering then
 		--apply effect
-		entity:apply(floor.status, floor.statusDuration)
+		local floor = entity:floorOn()
+		-- apply does nothing with none, which nearly all floors have
+		if floor.status ~= StatusEffects.none then
+			entity:apply(floor.status, floor.statusDuration)
+		end
 	end
 
 	local applied = entity.applied

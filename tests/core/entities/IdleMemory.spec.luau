@@ -9,22 +9,16 @@ local LandingPad: any = require("../../../src/core/world/blocks/campaign/Landing
 local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 local assert = require("../../assert")
+local heap = require("../../../tools/memory/heap")
 local keep = require("../../keep")
 
 local function weak(): { [any]: string }
 	return setmetatable({}, { __mode = "k" }) :: any
 end
 
--- Has the collector run, for which Lune has no call, until nothing is left or it went over everything several times.
+-- Has the collector go over everything several times, however much the specs before this one left.
 local function collected(probe: { [any]: string }): string
-	for _ = 1, 60 do
-		if next(probe) == nil then
-			break
-		end
-		for _ = 1, 100000 do
-			local _ = { {} }
-		end
-	end
+	heap.collect()
 	local left = {}
 	for _, name in probe do
 		if table.find(left, name) == nil then

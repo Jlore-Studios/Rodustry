@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, and what a resting consumer needs is kept.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a resting consumer needs is kept, and a host may rest after a walk (Threads.rest).
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
@@ -21,6 +21,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Queue = require("../../../arc/struct/Queue")
 local Seq = require("../../../arc/struct/Seq")
+local Threads = require("../../../arc/util/Threads")
 local Time = require("../../../arc/util/Time")
 local WindowedMean = require("../../../arc/math/WindowedMean")
 
@@ -51,7 +52,17 @@ local function plainRequest(): any
 	return consumePowerModule.requestedPower
 end
 
--- new() is PowerGraph(), new(true) is PowerGraph(noEntity).
+-- So do the groups of entities.
+local groupsModule: any = nil
+local function groups(): any
+	if groupsModule == nil then
+		groupsModule = (require :: any)("../../../gen/Groups")
+	end
+	return groupsModule
+end
+
+-- new() is PowerGraph(), new(either) is PowerGraph(boolean noEntity), which never reads it: a graph that
+-- PayloadComp makes with false has no entity either.
 function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local self = setmetatable({}, PowerGraph)
 	--do not modify any of these unless you know what you're doing!
@@ -64,7 +75,6 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	-- What makes that up, whatever the delta: what the consumer asks for, or false, and its time scale.
 	self.asks = {}
 	self.scales = {}
-	self.turn = 0
 	self.given = {}
 	-- How many places those lists have: from the first on, so that they are arrays.
 	self.places = 0
@@ -80,7 +90,7 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	--diodes workaround for correct energy production info
 	self.energyDelta = 0
 	local entity: any = nil
-	if not noEntity then
+	if noEntity == nil then
 		-- PowerGraphUpdater, on first use: its update ticks this graph (a lazy require, as Vec2's Angles is).
 		if powerGraphUpdaterModule == nil then
 			powerGraphUpdaterModule = (require :: any)("../../../entities/PowerGraphUpdater")
@@ -186,6 +196,15 @@ function PowerGraph.forget(self: PowerGraph, consumer: number)
 	wants[consumer] = false
 end
 
+-- One that rests on has another time scale now, by which it needs more or less. What it asks for and what it was given stay.
+function PowerGraph.rescale(self: PowerGraph, consumer: number, scale: number)
+	local ask = self.asks[consumer]
+	if ask then
+		self.scales[consumer] = scale
+		self.needs[consumer] = f32(ask * f32(self.needsDelta * scale))
+	end
+end
+
 -- The consumers have other places now.
 local function forgetAll(self: PowerGraph)
 	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
@@ -221,10 +240,10 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 			end
 		end
 	end
-	-- whether one rests is asked of an eighth of them in a tick
-	local turn = self.turn + 1
-	self.turn = turn
 	local needs, plain = self.needs, plainRequest()
+	-- By a building's place in Groups.build, above 0 for one that rests (Idle.luau). Most rests are short, so one is kept from its first tick.
+	local idle = if Idle.on then groups().build.idle else nil
+	local untils: { number } = if idle ~= nil then idle.untils else {}
 	for i = 1, self.consumers.size do
 		local known = needs[i]
 		if known then
@@ -234,9 +253,9 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 			continue
 		end
 		local consumer = items[i]
-		if (i + turn) % 8 == 0 and Idle.keep(consumer, self, i) then
+		if (untils[(consumer.index__build or -1) + 1] or 0) > 0 then
 			local ask = steadyAsk(consumer)
-			if ask then
+			if ask and Idle.keep(consumer, self, i) then
 				self.asks[i], self.scales[i] = ask, consumer.timeScale
 				needs[i] = f32(ask * consumer:delta())
 			end
@@ -555,26 +574,26 @@ function PowerGraph.remove(self: PowerGraph, tile: any)
 			local graph = PowerGraph.new()
 			graph:checkAdd()
 			graph:add(other)
-			--add to queue for BFS
-			queue:clear()
-			queue:addLast(other)
-			while queue.size > 0 do
-				--get child from queue
-				local child = queue:removeFirst()
-				--add it to the new branch graph
-				graph:add(child)
+			-- Upstream's queue for the BFS has what the graph has, in the same order, so the graph's own list is it here.
+			local all, i = graph.all, 1
+			while i <= all.size do
+				local child = all.items[i]
+				i += 1
 				--go through connections
-				for _, next in child:getPowerConnections(outArray2) do
+				local connections = child:getPowerConnections(outArray2, graph)
+				for k = 1, connections.size do
+					local next = connections.items[k]
 					--make sure it hasn't looped back, and that the new graph being assigned hasn't already been assigned
 					--also skip closed tiles
 					if next ~= tile and next.power.graph ~= graph then
 						graph:add(next)
-						queue:addLast(next)
 					end
 				end
 			end
 			--update the graph once so direct consumers without any connected producer lose their power
 			graph:update()
+			-- One explosion can take hundreds out of a graph of thousands, each with a walk like this.
+			Threads.rest()
 		end
 	end
 

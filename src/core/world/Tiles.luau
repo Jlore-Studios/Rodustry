@@ -47,8 +47,9 @@ function Tiles.new(width: number, height: number): Tiles
 			width = int32(width),
 			height = int32(height),
 			array = table.create(size),
-			puddles = table.create(size),
-			fires = table.create(size),
+			-- Few tiles have any: no room is made for the others.
+			puddles = {},
+			fires = {},
 			burning = 0,
 			tmpFloorState = nil,
 			tmpBlockState = nil,

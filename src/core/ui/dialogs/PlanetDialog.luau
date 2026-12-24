@@ -379,6 +379,10 @@ function PlanetDialog.show(self: PlanetDialog): any
 		Vars.ui:showInfo("@map.multiplayer")
 		return self
 	end
+	if OwnedCampaign.ask ~= nil then
+		-- What the sector that is played makes, and since when, is known only to the server.
+		OwnedCampaign.ask({ type = "lookAtMap" })
+	end
 
 	-- view current planet by default
 	if Vars.state.rules.sector ~= nil then

@@ -78,6 +78,15 @@ function Obj.identityHashCode(x: any): number
 	return id
 end
 
+-- x's identity hash, which is this one if it has none yet. For an object whose hash a game goes by: the count above goes
+-- on from the games before in the same process, and the same game would go another way.
+function Obj.giveIdentityHashCode(x: any, hash: number): number
+	if identities[x] == nil then
+		identities[x] = Num.int32(hash)
+	end
+	return identities[x]
+end
+
 -- Forgets every identity hash and starts from 1 again. A map that has such objects for keys, like the sounds' ids, no
 -- longer finds them, until restoreIdentities() puts them back.
 function Obj.resetIdentities()

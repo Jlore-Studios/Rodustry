@@ -1,0 +1,46 @@
+{
+  "about": "The same with ships, and an enemy core that makes its own units.",
+  "seed": 42,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 13, "x2": 46, "y": 1, "y2": 42, "floor": "deep-water"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "attackMode": true, "teams": {"crux": {"rtsAi": true, "rtsMinSquad": 1, "rtsMinWeight": 0.1, "aiCoreSpawn": true}}},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "scrap-wall-huge", "x": 33, "y": 11, "rotation": 0, "team": "crux"},
+    {"block": "mender", "x": 44, "y": 30, "rotation": 0, "team": "crux"},
+    {"block": "copper-wall", "x": 28, "y": 16, "rotation": 1, "team": "crux"},
+    {"block": "target-dummy", "x": 45, "y": 4, "rotation": 1, "team": "crux"},
+    {"block": "silicon-smelter", "x": 33, "y": 31, "rotation": 2, "team": "crux"},
+    {"block": "copper-wall", "x": 31, "y": 30, "rotation": 2, "team": "crux"},
+    {"block": "phase-wall", "x": 30, "y": 16, "rotation": 2, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "retusa", "x": 20, "y": 6, "rotation": 235, "attack": {"build": [45, 4]}, "stance": ["pursuetarget"]},
+    {"type": "poly", "x": 18, "y": 8, "rotation": 23, "attack": {"build": [30, 16]}, "stance": ["ram"]},
+    {"type": "toxopid", "x": 41, "y": 14, "rotation": 189, "team": "crux"},
+    {"type": "omura", "x": 14, "y": 14, "rotation": 273, "attack": {"build": [44, 30]}},
+    {"type": "aegires", "x": 19, "y": 24, "rotation": 28, "attack": {"build": [33, 11]}},
+    {"type": "minke", "x": 36, "y": 24, "rotation": 108, "team": "crux"}
+  ],
+  "actions": [
+    {"tick": 37, "do": "order", "units": [0], "attack": {"build": [33, 31]}, "queue": true},
+    {"tick": 79, "do": "order", "units": [4, 1, 0, 3], "attack": {"build": [31, 30]}, "queue": true},
+    {"tick": 81, "do": "order", "units": [4], "attack": {"build": [45, 4]}, "queue": false},
+    {"tick": 115, "do": "order", "units": [1], "attack": {"build": [33, 11]}, "queue": false},
+    {"tick": 118, "do": "order", "units": [1, 4, 0, 3], "attack": {"build": [45, 4]}, "queue": true}
+  ],
+  "ticks": 420,
+  "sample": 35,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "retusa": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "toxopid": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "omura": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "aegires": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "minke": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}

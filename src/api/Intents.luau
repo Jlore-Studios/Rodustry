@@ -120,6 +120,19 @@ local function ints(one: Read): Read
 	end
 end
 
+-- The ids of units, each once. A client sends no unit twice, and the formation that a command works out takes each pair
+-- of those that stand in the same place: a thousand times one unit would be a second's work.
+local function unitIds(what: string, value: any): any
+	local out: { number }, seen: { [number]: boolean } = {}, {}
+	for _, id in list(what, value, MAX_ARRAY, int) do
+		if not seen[id] then
+			seen[id] = true
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
 local function playerOf(what: string, value: any): any
 	return Groups.player:getByID(int(what, value)) or refuse(`{what}: no player has this id`)
 end
@@ -323,7 +336,7 @@ local KINDS: { [string]: Kind } = {
 	commandBuilding = { reads = { buildings = ints(position) } },
 	commandUnits = {
 		optional = { buildTarget = true, unitTarget = true, posTarget = true, queueCommand = true },
-		reads = { unitIds = ints(int) },
+		reads = { unitIds = unitIds },
 		hidden = { finalBatch = true },
 		fill = function(fields: { [string]: any })
 			if fields.buildTarget == nil and fields.unitTarget == nil and fields.posTarget == nil then
@@ -353,10 +366,10 @@ local KINDS: { [string]: Kind } = {
 			end
 		end,
 	},
-	setUnitCommand = { reads = { unitIds = ints(int) } },
+	setUnitCommand = { reads = { unitIds = unitIds } },
 	setUnitStance = {
 		optional = { enable = true },
-		reads = { unitIds = ints(int) },
+		reads = { unitIds = unitIds },
 		fill = function(fields: { [string]: any })
 			fields.enable = fields.enable ~= false
 		end,
@@ -497,11 +510,15 @@ function Intents.apply(con: any, intent: any, round: any?, campaign: Campaign.Ca
 		-- What the server sends on as it came doesn't count.
 		local forwarded = if CallData[packet.call][1].forward == "all" then 1 else 0
 		local sent = con.provider.sent + forwarded
+		if packet.call == "requestBlockSnapshot" then
+			con.asked = "blockSnapshot"
+		end
 		Remote.handleServer(packet, con)
 		if kind.otherwise ~= nil and con.provider.sent <= sent then
 			refuse(kind.otherwise)
 		end
 	end)
+	con.asked = nil
 	if con.kicked then
 		return false, `kicked: {con.refusal}`
 	elseif ok then

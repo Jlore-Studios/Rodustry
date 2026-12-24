@@ -1,0 +1,83 @@
+# Lane: soak
+
+See [LANES.md](../LANES.md). Hours of play in one process, to find what goes wrong only with time: errors that Roblox prints
+and forgets, clients whose world is no longer the server's, memory and ticks that grow, rounds that don't end.
+
+## The tool
+
+```sh
+lune run tools/soak mode=hexPvp players=3 minutes=20 length=4 as=server seed=5
+```
+
+`tools/soak/init.luau` lists the arguments. The same arguments play the same game, so a fault comes back by its line.
+
+- `server.luau` starts the real `roblox/server` on the remotes of the specs (`tests/roblox/place.luau`). `client.luau` is the port
+  as a client runs it on the real `HostNet`, but without a screen. Each has a set of modules of its own (`bench/loader.luau`),
+  so each has its own `Vars`: about 110 MB and some seconds each.
+- `acts.luau` is what a player does, some three things a second. Every 90 seconds somebody goes to the menu, or out of the
+  place, and comes back later. They change files that they keep, in a data store that is slow and fails now and then, and have
+  to find them again as they left them. Units come for the players and against them, and the cores are filled up.
+- `Soak.luau` has everyone pause for 14 seconds every so often, and then holds each client's world to the server's
+  (`look.luau`). What was still changing on the server is left out. Then every update that a resting building is spared, on
+  each side, is done and held to what is made up for it (`tools/bases/check.luau`).
+- `tests/roblox/Soak.spec.luau` is two minutes of it, in the tests.
+
+What isn't in it: the screen, the dialogs and the sounds, and how Roblox itself carries packets and stops threads.
+
+## Faults found
+
+`lane/soak-01-rounds`:
+
+1. In a campaign on a server, no two units could be sent anywhere together: each such command failed. `Campaign.new` had put a
+   stand-in for `Core.executor`, which did nothing, so that no save wrote a picture. `tests/api/CampaignUnits.spec.luau`.
+2. A server with `attack` (or `pvp`) on a map whose enemy builds its own bases, as `veins`, didn't start. `Server.playlist`
+   looks at the maps, which launches the game, before `Server.start` gives it its files, and the bases' parts were read at the
+   launch only. `tests/roblox/PlaysAttack.spec.luau`.
+3. A player's program waits on the server for its minute (`Texts`). One who wrote `/sync` meanwhile never saw their program
+   again: the server tells everyone of it but its writer, whose client had forgotten it. `tests/roblox/Edits.spec.luau`.
+
+`lane/soak-02-hours`:
+
+4. A server whose game failed now and then, hours apart, stood still for good at the third time. "Three times in a row, each
+   within a minute" was kept for a step that fails, but not for a script that Roblox stops or a campaign's journey that goes
+   wrong halfway (`Game.unmade`). `tests/roblox/Start.spec.luau`.
+5. One request to the data store that failed as a player came, and nothing of their visit was kept; as a campaign's server
+   started, and it had no game. Both are asked for again now, twice. `tests/roblox/Kept.spec.luau`, `CampaignStore.spec.luau`.
+6. A sign that the server doesn't take is put back on its writer's client by one block snapshot, which could be lost. Then the
+   writer saw it for good, and nobody else did. `tests/roblox/Edits.spec.luau`.
+
+## Looked at and found right
+
+Ours does here what Java's game does, so leave it:
+
+- A client can lack a block that is being built: `Build.beginPlace` asks `validPlace` on the client too, and a unit that stands a
+  few pixels elsewhere there is in its way. It comes with the finished block, or with `/sync`.
+- A building's health on a client can be higher than the server's: a client heals what the bullets it sees hit, and hears the
+  server's number only once it changes there.
+- "Missing entity" and "Block ID mismatch ... Skipping block snapshot" on a client: a snapshot isn't ordered with what was built or
+  taken down since it was written. The next one is right.
+- With packets lost, a conveyor can be turned another way on one client: `rotateBlock` is unreliable.
+- `power.status` differs between the sides for seconds: each works out its own graphs.
+- In a campaign `rules.researched` is put together as the world is sent, and is old on the server at any other time.
+- Conveyors, conduits and storage aren't in `Groups.build` while they sleep or if they never update: count buildings by the tiles.
+- A program differs while it waits for its minute: the writer has it at once, the others when it is through.
+- A sector that is loaded takes its last entity's id from its map (`checkNextId`), so ids jump there, to 346,560 in
+  `testingGrounds`. They grow by some thousands an hour of play besides, of 2,147,483,645, and a new round begins at 0.
+- 27 rounds one after another in one process, of PvP, Hex PvP and Tower Defense each, and an hour of survival: memory, a tick's
+  time and the ids are what the world of the moment needs. 900 different visitors in one round: some KB each, for
+  `Administration.playerInfo`, which upstream keeps too and a new round empties. Joining takes no longer after 2,000.
+- `EntityDeltas` counts its packets and snapshots to 65,535 and begins again, after some hours: both sides reckon with it.
+- A client that loads a campaign's sector has a slower enemy than the server by `buildSpeedMultiplier`: `Logic.java` multiplies
+  it on each side that loads the world, and the client got the product.
+- What fog hides isn't on a client (`isSyncHidden`).
+- A miner has an item more on one side: `MinerComp` digs on both, and a snapshot puts it right.
+- The derelict team's rules are in one side's `rules.teams` and not in the other's: they are made as somebody asks for them.
+- `planetaryTerminal` has 9,300 buildings, and a tick takes 10 ms without native code.
+- After a loss a campaign's server waits for its owner, who can begin again only where a campaign begins if that was their last.
+
+## Decisions
+
+- Memory is measured after a collection, for all the sides together.
+- What is still changing on the server during the last two seconds of a pause isn't compared. What differs counts only if it still
+  does at a second look.
+- A place that a client refuses is let pass only if a unit stood there (`validPlaceIgnoreUnits`). Any other is a problem.

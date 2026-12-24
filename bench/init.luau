@@ -4,6 +4,8 @@
 --   lune run bench [name ...]              each scenario once, against bench/baseline.json
 --   lune run bench save [name ...]         writes the baseline, the run in the middle of three
 --   lune run bench profile <name>          where a scenario's time goes, by function (allocations <name>: its garbage)
+--   lune run bench kinds <name>            the same by kind of building, and how many of each rest
+--   lune run bench check <name>            holds each update that is passed over to what is made up for it (tools/bases/check)
 --   lune run bench clients [name ...]      what clients cost: a late join, and the bytes each is sent (joins <name>: a
 --                                          join's profile)
 --   lune run bench steps [name ...]        what longer steps cost: 1 to 4 ticks at once, as a server takes that is late
@@ -13,13 +15,15 @@
 -- meanwhile. Each run is a process of its own.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local check = require("./tools/bases/check")
 local clients = require("@self/clients")
 local json = require("./tools/json")
+local kinds = require("./tools/bases/kinds")
 local loader = require("@self/loader")
 local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
-local SCENARIOS = { "serpulo", "hex", "tower", "logic" }
+local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "fight" }
 local BASELINE = "bench/baseline.json"
 
 type Scenario = {
@@ -220,7 +224,13 @@ do
 			if kind ~= "server" and kind ~= "native" and kind ~= "none" then
 				fail("--as takes server, native or none")
 			end
-		elseif i == 1 and table.find({ "save", "profile", "allocations", "clients", "joins", "steps", "one" }, arg) then
+		elseif
+			i == 1
+			and table.find(
+				{ "save", "profile", "allocations", "kinds", "check", "clients", "joins", "steps", "one" },
+				arg
+			)
+		then
 			command = arg
 		elseif i == 1 and arg == "compare" then
 			command = arg
@@ -238,7 +248,7 @@ do
 	end
 end
 if #names == 0 then
-	-- `logic` has no players.
+	-- `logic` and `factory` have no players.
 	names = if command == "clients" then { "serpulo", "hex", "tower" } else SCENARIOS
 end
 
@@ -384,6 +394,50 @@ elseif command == "joins" then
 	end
 	profiler:stop()
 	printProfile(profiler, `{names[1]}, a late join`, "join", clients.COUNT, false)
+	scenario.stop(world)
+elseif command == "kinds" or command == "check" then
+	local load = loader.new(kind :: loader.Kind)
+	local scenario: Scenario = load(`bench/scenarios/{names[1]}`)
+	local world = scenario.start(scenario.seed)
+	settle(load)
+	local builds = load("src/core/gen/Groups").build
+	local at = 0
+	local function play(ticks: number)
+		for _ = 1, ticks do
+			at += 1
+			scenario.act(world, at)
+			world:step()
+		end
+	end
+	play(scenario.warm)
+	if command == "check" then
+		local checked = check(load)
+		play(40)
+		checked:print()
+		scenario.stop(world)
+		process.exit(if next(checked.wrong) == nil then 0 else 1)
+	end
+	local rest, all = {} :: { [string]: number }, {} :: { [string]: number }
+	for place, build in builds.array.items do
+		local name = build.block.name
+		all[name] = (all[name] or 0) + 1
+		if builds.idle.untils[place] > builds.idle.clock then
+			rest[name] = (rest[name] or 0) + 1
+		end
+	end
+	local parts = {}
+	for name, resting in rest do
+		table.insert(parts, `{name} {resting} of {all[name]}`)
+	end
+	table.sort(parts)
+	print(`{names[1]}, after {at} ticks, {builds:size()} buildings are updated. At rest: {table.concat(parts, ", ")}`)
+	kinds.print(
+		kinds.measure(builds, function()
+			play(60)
+		end),
+		60,
+		32
+	)
 	scenario.stop(world)
 elseif command == "profile" or command == "allocations" then
 	local memory = command == "allocations"

@@ -434,6 +434,37 @@ return {
 		assert.equal(roblox.data.player_7, { version = 2, more = 1 })
 	end,
 
+	["a request that fails as the files are loaded is tried again, but not where none can go well"] = function()
+		for _, one in
+			{
+				{ problem = "503: not now", fails = 2, there = true, waits = 2 },
+				{ problem = "503: not now", fails = 3, there = false, waits = 2 },
+				{
+					problem = "403: Cannot write to DataStore from studio if API access is not enabled.",
+					fails = 1,
+					there = false,
+					waits = 0,
+				},
+			}
+		do
+			local roblox = setup()
+			local server = roblox.server("one")
+			roblox.data.player_7 = { version = 1, files = { a = "AQID" } }
+			local left = one.fails
+			roblox.before = function()
+				if left > 0 then
+					left -= 1
+					error(one.problem, 0)
+				end
+			end
+			local files, saving = server.client(ANA).get()
+			local what = `{one.fails} times "{one.problem}"`
+			assert.equal(text(files), if one.there then { a = "\1\2\3" } else {}, what)
+			assert.equal(saving, one.there, what)
+			assert.equal(#roblox.waited, one.waits, what)
+		end
+	end,
+
 	["the last save is tried again, for a while"] = function()
 		for failures, saved in { [0] = true, [3] = true, [4] = false } do
 			local roblox = setup()
@@ -616,6 +647,64 @@ return {
 		assert.equal(#server.refused, 7)
 	end,
 
+	["the copies of saves go before a save is refused"] = function()
+		local roblox = setup()
+		local server = roblox.server("one")
+		local client = server.client(ANA)
+		client.get()
+		local function save(name: string, size: number)
+			-- As upstream writes one: what was there becomes its copy.
+			local before = server.kept.shelves[ANA].files[`saves/{name}.msav`]
+			local changes: { any } = { { name = `saves/{name}.msav`, bytes = buffer.create(size) } }
+			if before ~= nil then
+				table.insert(changes, { name = `saves/{name}-backup.msav`, bytes = before })
+			end
+			client.keep(changes)
+		end
+		local function names(): { string }
+			local out = {}
+			for name in server.kept.shelves[ANA].files do
+				table.insert(out, name)
+			end
+			table.sort(out)
+			return out
+		end
+		server.Kept.MOST = 4500
+		client.keep({ { name = "saves/my-backup.notes/a", bytes = buffer.create(10) } })
+		save("a", 600)
+		save("b", 600)
+		save("a", 610)
+		save("b", 610)
+		assert.equal(#names(), 5)
+		-- There is no room for a third with both copies.
+		save("c", 600)
+		assert.equal(server.refused, {})
+		assert.equal(
+			names(),
+			{ "saves/a.msav", "saves/b-backup.msav", "saves/b.msav", "saves/c.msav", "saves/my-backup.notes/a" }
+		)
+		save("d", 600)
+		assert.equal(
+			names(),
+			{ "saves/a.msav", "saves/b.msav", "saves/c.msav", "saves/d.msav", "saves/my-backup.notes/a" }
+		)
+		-- A copy that has no room itself is none that the player has to hear of.
+		save("a", 620)
+		assert.equal(#names(), 5)
+		assert.equal(server.refused, {})
+		local shelf = server.kept.shelves[ANA]
+		assert.equal(buffer.len(shelf.files["saves/a.msav"]), 620)
+		local size = 0
+		for name, file in shelf.files do
+			size += server.world.load("roblox/server/Store").sizeOf(name, file)
+		end
+		assert.equal({ shelf.size, shelf.count }, { size, 5 })
+		-- Without any of them there is no more to be had, and nothing is lost for it.
+		save("e", 3000)
+		assert.equal(server.refused, { "saves/e.msav" })
+		assert.equal(#names(), 5)
+	end,
+
 	["what a machine makes up does no harm"] = function()
 		local roblox = setup()
 		local server = roblox.server("one")
@@ -664,6 +753,68 @@ return {
 		end
 		assert.equal(answers, 199)
 		assert.equal(KeptFiles.unpack(KeptFiles.pack({})), {})
+	end,
+
+	["what a machine sends can't keep the server busy"] = function()
+		local roblox = setup()
+		local server = roblox.server("one")
+		local kept = server.kept
+		local Frames = server.world.load("roblox/shared/Frames")
+		local KeptFiles = server.world.load("roblox/shared/KeptFiles")
+		local Plain = server.world.load("roblox/shared/Plain")
+		-- How many changes were read, as they are what takes the time.
+		local read = 0
+		local change = KeptFiles.change
+		function KeptFiles.change(packet: buffer): any
+			read += 1
+			return change(packet)
+		end
+
+		-- One event of all the bytes that a player has: two million packets with nothing in them.
+		server.client(ANA).get()
+		kept:take(ANA, buffer.create(server.Kept.BYTES))
+		assert.equal({ read, server.refused } :: any, { 0, { "all" } } :: any)
+
+		-- The smallest changes there are, in chunks like any other.
+		local bo = { UserId = 8, Name = "bo" }
+		server.client(bo).get()
+		local changes = {}
+		for i = 1, 20000 do
+			changes[i] = { name = "a" }
+		end
+		local chunks = KeptFiles.packChanges(changes)
+		assert.truthy(#chunks * Frames.CHUNK < server.Kept.BYTES)
+		for _, chunk in chunks do
+			kept:take(bo, chunk)
+		end
+		assert.truthy(read > 1000 and read <= server.Kept.BYTES / server.Kept.CHANGE, tostring(read))
+		assert.equal(server.refused, { "all", "all" })
+
+		-- Tables in a change, which could be millions.
+		local cy = { UserId = 9, Name = "cy" }
+		server.client(cy).get()
+		for _, one in { { "a" }, { name = "a", more = { 1 } }, { name = "a", more = { x = {} } }, {} } :: { any } do
+			for _, chunk in Frames.stream({ Plain.encode(one) }) do
+				kept:take(cy, chunk)
+			end
+		end
+		assert.equal(kept.shelves[cy].count, 0)
+		assert.equal(#server.refused, 2)
+	end,
+
+	["as many files as a player may keep can come at once"] = function()
+		local server = setup().server("one")
+		local client = server.client(ANA)
+		client.get()
+		local changes = {}
+		for i = 1, server.Kept.MOST_FILES do
+			changes[i] = { name = `saves/{i}.msav`, bytes = buffer.create(2900) }
+		end
+		client.keep(changes)
+		-- And all of them change.
+		client.keep(changes)
+		assert.equal(server.refused, {})
+		assert.equal(server.kept.shelves[ANA].count, server.Kept.MOST_FILES)
 	end,
 
 	["without a limit of the place's nobody is asked, and schematics are files like any other"] = function()

@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/Conveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile has its small calls written out, for speed.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: updateTile written out, for speed; conveyors rest (BeltRest.luau).
 
 -- The belt everything rides: items move along it to the block it faces, at most
 -- capacity of them held itemSpace apart.
@@ -10,6 +10,7 @@
 -- defines blends (Autotiler's header); the private statics itemSpace and capacity are
 -- module fields, as statics are.
 local Autotiler = require("../Autotiler")
+local BeltRest = require("./BeltRest")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Blocks = require("../../../content/Blocks")
@@ -19,6 +20,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local DuctBridge = require("./DuctBridge")
 local Edges = require("../../Edges")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local ItemBridge = require("./ItemBridge")
@@ -52,8 +54,14 @@ Conveyor.capacity = 3
 
 local itemSpace = Conveyor.itemSpace
 local capacity = Conveyor.capacity
+local MOVING, FREE = BeltRest.MOVING, BeltRest.FREE
+-- An item on a conveyor that isn't beyond this never touches the next one's.
+local CLEAR = f32(1 - itemSpace)
 -- What updateTile adds to clogHeat a tick, and how close the last item is when a belt is clogged, on a turn.
 local CLOG_SPEED = f32(1 / 60)
+-- What sideOf answers besides 1 and -1.
+local BEHIND, NEVER = 0, 2
+local GAP, ROUNDING = BeltRest.GAP, BeltRest.ROUNDING
 -- The room an item from the side needs.
 local SIDE_SPACE = f32(0.7)
 local CLOG_SPACE_TURN = f32(itemSpace + f32(0.3))
@@ -253,19 +261,54 @@ function ConveyorBuild.construct(self: any, block: any)
 	self.blendscly = 1
 
 	self.clogHeat = 0
+
+	-- Not in upstream: what its last update left, whether that held up the last item, the conveyor behind that goes by that, and
+	-- Idle's (BeltRest.luau).
+	self.belt = MOVING
+	self.held = false
+	self.tail = false
+	self.trusts = false
+	self.followers = false
+	-- Who was last asked about or gave an item, and from which side (sideOf).
+	self.giver = nil
+	self.side = NEVER
+end
+
+ConveyorBuild.catchUp = BeltRest.catchUp
+ConveyorBuild.noSleep = BeltRest.noSleep
+ConveyorBuild.wakeLinked = BeltRest.wakeTail
+local settle = BeltRest.settle
+
+local ITEM_LAYER = f32(Layer.block - f32(0.1))
+-- By rotation, what ConveyorBuild.draw goes by for each item: Tmp.v1.trns(rotation * 90, tilesize, 0), and the two parts of
+-- Tmp.v2.trns(rotation * 90, -tilesize / 2, xs * tilesize / 2), the second one a unit long.
+type Way = { along: vector, back: vector, sideways: vector }
+local ways: { [number]: Way } = {}
+local function wayOf(rotation: number): Way
+	local radians = f32(rotation * 90 * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local way = {
+		along = vector.create(tilesize * cos, tilesize * sin, 0),
+		back = vector.create(-tilesize / 2 * cos, -tilesize / 2 * sin, 0),
+		sideways = vector.create(-sin, cos, 0),
+	}
+	ways[rotation] = way
+	return way
 end
 
 function ConveyorBuild.draw(self: any)
+	settle(self)
 	local block, x, y, rotation = self.block, self.x, self.y, self.rotation
-	local frame = if self.enabled
-			and self.clogHeat <= 0.5
-			and not Vars.state.rules.editor
+	local runs = self.enabled and self.clogHeat <= 0.5 and not Vars.state.rules.editor
+	local frame = if runs
 		then Num.toInt(math.fmod(f32(f32(f32(f32(Time.time * block.speed) * 8) * self.timeScale) * self.efficiency), 4))
 		else 0
 
 	--draw extra conveyors facing this one for non-square tiling purposes
-	Draw.z(Layer.blockUnder)
-	for i = 0, 3 do
+	if self.blending ~= 0 then
+		Draw.z(Layer.blockUnder)
+	end
+	for i = 0, if self.blending == 0 then -1 else 3 do
 		if bit32.band(self.blending, bit32.lshift(1, i)) ~= 0 then
 			local dir = rotation - i
 			local rot = if i == 0 then rotation * 90 else dir * 90
@@ -281,8 +324,11 @@ function ConveyorBuild.draw(self: any)
 
 	Draw.z(Layer.block - 0.2)
 
-	Draw.rect(
-		block.regions[self.blendbits + 1][frame + 1],
+	Draw.stand(
+		self,
+		block.regions[self.blendbits + 1],
+		if runs then self.timeScale * self.efficiency else 0,
+		frame,
 		x,
 		y,
 		tilesize * self.blendsclx,
@@ -290,33 +336,34 @@ function ConveyorBuild.draw(self: any)
 		rotation * 90
 	)
 
-	Draw.z(Layer.block - 0.1)
-	local layer = f32(Layer.block - f32(0.1))
-	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
-
 	local len = self.len
 	if len == 0 then
+		-- What is drawn next is on this layer, unless it sets another.
+		Draw.z(ITEM_LAYER)
 		return
 	end
 
-	-- Tmp.v1.trns(rotation * 90, tilesize, 0) and Tmp.v2.trns(rotation * 90, -tilesize / 2, xs * tilesize / 2), with the
-	-- angle looked up once for all the items.
+	local layer = ITEM_LAYER
+	local wwidth, wheight, scaling = Vars.world:unitWidth(), Vars.world:unitHeight(), f32(0.01)
+	local way = ways[rotation] or wayOf(rotation)
+	local along, back, sideways = way.along, way.back, way.sideways
 	local ids, xs, ys, itemSize = self.ids, self.xs, self.ys, Vars.itemSize
-	local radians = f32(rotation * 90 * Mathf.degreesToRadians)
-	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
-	local alongX, alongY = f32(tilesize * cos), f32(tilesize * sin)
-	local backX, backY = f32(-tilesize / 2 * cos), f32(-tilesize / 2 * sin)
+	local middle, whole = vector.create(x, y, 0), vector.create(wwidth, wheight, 1)
 
 	for i = 1, len do
-		local item = ids[i]
-		local side = f32(f32(xs[i] * tilesize) / 2)
-
-		local ix = f32(f32(x + f32(alongX * ys[i])) + f32(backX - f32(side * sin)))
-		local iy = f32(f32(y + f32(alongY * ys[i])) + f32(backY + f32(side * cos)))
+		-- A vector's sums are Java's of floats, each part rounded.
+		local place = (middle + along * ys[i]) + (back + sideways * (f32(xs[i] * tilesize) / 2))
+		local part = place / whole
 
 		--keep draw position deterministic.
-		Draw.z(f32(layer + f32(f32(f32(ix / wwidth) + f32(iy / wheight)) * scaling)))
-		Draw.rect(item.fullIcon, ix, iy, itemSize, itemSize)
+		Draw.rectAt(
+			f32(layer + f32(f32(part.x + part.y) * scaling)),
+			ids[i].fullIcon,
+			place.x,
+			place.y,
+			itemSize,
+			itemSize
+		)
 	end
 end
 
@@ -332,6 +379,7 @@ end
 function ConveyorBuild.overwrote(self: any, builds: any)
 	local build = builds:first()
 	if Building.instanceOf(build, ConveyorBuild) then
+		settle(build)
 		-- table.clone stops at a hole, and ids past len may be nil: move copies every slot.
 		self.ids = table.move(build.ids, 1, capacity, 1, {})
 		self.xs = table.clone(build.xs)
@@ -346,11 +394,22 @@ function ConveyorBuild.overwrote(self: any, builds: any)
 end
 
 function ConveyorBuild.shouldAmbientSound(self: any): boolean
+	local belt = self.belt
+	if belt == BeltRest.STILL then
+		-- the heat only rises
+		if self.clogHeat <= 0.5 then
+			settle(self)
+		end
+	elseif belt == FREE and self.clogHeat + CLOG_SPACE_TURN / self.block.speed * CLOG_SPEED > 0.5 then
+		-- it rises for as long as the last item is that near to the beginning, and no longer
+		settle(self)
+	end
 	return self.clogHeat <= 0.5
 end
 
 function ConveyorBuild.onProximityUpdate(self: any)
 	Building.onProximityUpdate(self)
+	self.giver = nil
 
 	local bits = self.block:buildBlending(self.tile, self.rotation, nil, true)
 	self.blendbits = bits[1]
@@ -365,6 +424,7 @@ function ConveyorBuild.onProximityUpdate(self: any)
 end
 
 function ConveyorBuild.unitOn(self: any, unit: any)
+	settle(self)
 	if not self.block.pushUnits or self.clogHeat > 0.5 or not self.enabled then
 		return
 	end
@@ -411,7 +471,12 @@ function ConveyorBuild.updateTile(self: any)
 		self.minitem = 1
 		self.mid = 0
 		self.clogHeat = 0
+		self.held = false
+		if self.followers then
+			Idle.tell(self)
+		end
 		self:sleep()
+		BeltRest.after(self, 0, false)
 		return
 	end
 
@@ -419,14 +484,21 @@ function ConveyorBuild.updateTile(self: any)
 	local ids, xs, ys = self.ids, self.xs, self.ys
 	local aligned = self.aligned
 	local nextMax = 1
-	if aligned then
-		local over = f32(itemSpace - self.nextc.minitem)
+	local moved = f32(self.block.speed * f32(self.efficiency * f32(Time.delta * self.timeScale)))
+	local slide = f32(moved * 2)
+	if aligned and len > 0 and f32(ys[len] + moved) > CLEAR then
+		local nextc = self.nextc
+		if nextc.belt == FREE then
+			settle(nextc)
+		end
+		local over = f32(itemSpace - nextc.minitem)
 		if over > 0 then
 			nextMax = f32(1 - over)
 		end
 	end
-	local moved = f32(self.block.speed * f32(self.efficiency * f32(Time.delta * self.timeScale)))
-	local slide = f32(moved * 2)
+	-- Whether nothing changes, and where the last item was.
+	local still, last = moved > 0, ys[1]
+	local minBefore, midBefore = self.minitem, self.mid
 
 	-- i is Java's index, so slot i is ys[i + 1].
 	for i = len - 1, 0, -1 do
@@ -438,13 +510,19 @@ function ConveyorBuild.updateTile(self: any)
 		if y > nextMax then
 			y = nextMax
 		end
-		ys[i + 1] = y
+		if y ~= ys[i + 1] then
+			ys[i + 1] = y
+			still = false
+		end
 		if y > 0.5 and i > 0 then
 			mid = i - 1
 		end
 
 		local x = xs[i + 1]
-		xs[i + 1] = if x > slide then f32(x - slide) elseif x < -slide then f32(x + slide) else 0
+		if x ~= 0 then
+			xs[i + 1] = if x > slide then f32(x - slide) elseif x < -slide then f32(x + slide) else 0
+			still = false
+		end
 
 		if y >= 1 then
 			self.minitem = minitem
@@ -458,6 +536,7 @@ function ConveyorBuild.updateTile(self: any)
 				self.items:remove(ids[i + 1], self.len - i)
 				len = math.min(i, self.len)
 				self.len = len
+				still = false
 			end
 		elseif y < minitem then
 			minitem = y
@@ -465,6 +544,9 @@ function ConveyorBuild.updateTile(self: any)
 	end
 	self.minitem = minitem
 	self.mid = mid
+	if minitem ~= minBefore or mid ~= midBefore then
+		still = false
+	end
 
 	if minitem < (if self.blendbits == 1 then CLOG_SPACE_TURN else itemSpace) then
 		-- At 1 it would approach 1.
@@ -479,6 +561,17 @@ function ConveyorBuild.updateTile(self: any)
 	if self.sleeping then
 		self:noSleep()
 	end
+
+	-- Whoever goes by what it holds (BeltRest.luau).
+	local held = minitem < GAP and ys[1] < last + self.block.speed * Time.delta - ROUNDING
+	self.held = held
+	if held and self.tail then
+		BeltRest.wakeTail(self)
+	end
+	if not still and self.followers then
+		Idle.tell(self)
+	end
+	BeltRest.after(self, len, still)
 end
 
 function ConveyorBuild.pass(self: any, item: any): boolean
@@ -492,6 +585,7 @@ end
 
 -- Java's private remove(int) is removeInt and add(int) addInt: remove is the entity's own method.
 function ConveyorBuild.removeStack(self: any, item: any, amount: number): number
+	Idle.changed(self)
 	self:noSleep()
 	local removed = 0
 
@@ -514,10 +608,12 @@ function ConveyorBuild.getStackOffset(self: any, _item: any, trns: any)
 end
 
 function ConveyorBuild.acceptStack(self: any, _item: any, amount: number, _source: any): number
+	settle(self)
 	return math.min(Num.toInt(f32(self.minitem / itemSpace)), amount)
 end
 
 function ConveyorBuild.handleStack(self: any, item: any, amount: number, _source: any)
+	Idle.changed(self)
 	amount = math.min(amount, capacity - self.len)
 
 	for i = amount - 1, 0, -1 do
@@ -531,19 +627,32 @@ function ConveyorBuild.handleStack(self: any, item: any, amount: number, _source
 	self:noSleep()
 end
 
+-- From where a source gives: what acceptItem and handleItem ask Edges, which stays the same until a neighbor comes or goes
+-- (onProximityUpdate). It is the x of the item, or NEVER if none is taken from there.
+local function sideOf(self: any, source: any): number
+	local facing = Edges.getFacingEdge(source.tile, self.tile)
+	local side = NEVER
+	if facing ~= nil and not (source.block.rotate and self.nextField == source) then
+		local ang = facing:relativeTo(self.tile.x, self.tile.y) - self.rotation
+		side = if ang == 0 then BEHIND elseif ang == -1 or ang == 3 then 1 elseif ang == 1 or ang == -3 then -1 else NEVER
+	end
+	self.giver, self.side = source, side
+	return side
+end
+
 function ConveyorBuild.acceptItem(self: any, source: any, _item: any): boolean
+	if self.len >= capacity then
+		return false
+	elseif self.belt == FREE then
+		settle(self)
+	end
 	local minitem = self.minitem
 	-- Without itemSpace no side takes an item, so upstream's answer is no wherever the source is.
-	if self.len >= capacity or minitem < itemSpace then
+	if minitem < itemSpace then
 		return false
 	end
-	local facing = Edges.getFacingEdge(source.tile, self.tile)
-	if facing == nil then
-		return false
-	end
-	local direction = math.abs(facing:relativeTo(self.tile.x, self.tile.y) - self.rotation)
-	return (direction == 0 or (direction % 2 == 1 and minitem > SIDE_SPACE))
-		and not (source.block.rotate and self.nextField == source)
+	local side = if self.giver == source then self.side else sideOf(self, source)
+	return side == BEHIND or (side ~= NEVER and minitem > SIDE_SPACE)
 end
 
 function ConveyorBuild.handleItem(self: any, source: any, item: any)
@@ -551,33 +660,62 @@ function ConveyorBuild.handleItem(self: any, source: any, item: any)
 		return
 	end
 
-	local r = self.rotation
-	local facing = Edges.getFacingEdge(source.tile, self.tile)
-	local ang = facing:relativeTo(self.tile.x, self.tile.y) - r
-	local x = if ang == -1 or ang == 3 then 1 elseif ang == 1 or ang == -3 then -1 else 0
+	local x = if self.giver == source then self.side else NEVER
+	local behind = x == BEHIND
+	if x == NEVER then
+		local ang = Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile.x, self.tile.y) - self.rotation
+		x = if ang == -1 or ang == 3 then 1 elseif ang == 1 or ang == -3 then -1 else 0
+		behind = ang == 0
+	end
 
-	self:noSleep()
+	-- One whose items all go on does so with this one behind them, if there is room. Any other has its next update.
+	local free = self.belt == FREE
+	if free then
+		settle(self)
+	else
+		self:noSleep()
+	end
 	self.items:add(item, 1)
 
-	if ang == 0 then --idx = 0
+	if behind then --idx = 0
+		if self.tail ~= source then
+			BeltRest.wakeTail(self)
+		end
 		self:addInt(0)
 		self.xs[1] = x
 		self.ys[1] = 0
 		self.ids[1] = item
+		if free and not BeltRest.fits(self, 1) then
+			self:noSleep()
+		end
 	else --idx = mid
 		local mid = self.mid
 		self:addInt(mid)
 		self.xs[mid + 1] = x
 		self.ys[mid + 1] = 0.5
 		self.ids[mid + 1] = item
+		if free and not BeltRest.fits(self, mid + 1) then
+			self:noSleep()
+		end
 	end
 end
+
+-- For whoever rests while it is refused (Idle.luau). One that stands still tells before it takes anything.
+function Conveyor.watched(build: any, _source: any, who: any): boolean
+	if build.belt == MOVING or build.belt == FREE then
+		return false
+	end
+	Idle.follow(build, who)
+	return true
+end
+Idle.accepting(ConveyorBuild, Conveyor.watched)
 
 function ConveyorBuild.version(_self: any): number
 	return 1
 end
 
 function ConveyorBuild.write(self: any, write: any)
+	settle(self)
 	Building.write(self, write)
 	write:i(self.len)
 
@@ -623,6 +761,7 @@ function ConveyorBuild.sense(self: any, sensor: any): number
 		if self.len == 0 then
 			return 0
 		end
+		settle(self)
 		return self.ys[self.len]
 	end
 	return Building.sense(self, sensor)

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- Two buttons that the owner of a campaign on a server has outside of the planets' map, with the server and the whole
+-- What the owner of a campaign on a server has outside of the planets' map: hints, and two buttons. With the server and the whole
 -- client (docs/API.md, "The campaign"): the one on a landing pad that has the other sectors send its item here, and the
 -- one that goes on after a sector is lost.
 local assert = require("../assert")
@@ -89,6 +89,25 @@ return keep({ Core, Vars, FileSystem }, {
 			into:act(0)
 			assert.equal(button:isDisabled(), true)
 
+			-- Upstream's host gives the sector up from the paused game too.
+			local paused = Vars.ui.paused
+			paused:rebuild()
+			local abandon: any = nil
+			for _, one in paused.cont:getChildren() do
+				if one.getText ~= nil and one:getText() == Core.bundle:get("abandon") then
+					abandon = one
+				end
+			end
+			paused.cont:act(0)
+			assert.equal(abandon:isDisabled(), false)
+			abandon:fireClick()
+			shown.frame(10)
+			shown.click("OK")
+			assert.equal(
+				owning.sent(shown, "abandonSector"),
+				{ { type = "abandonSector", sector = { planet = "serpulo", id = ground.id } } }
+			)
+
 			-- Upstream shows it a moment after.
 			local ui = Vars.ui
 			assert.equal(ui.restart:isShown(), false)
@@ -99,12 +118,18 @@ return keep({ Core, Vars, FileSystem }, {
 			owning.press(ui.restart, "continue")
 			shown.frame(40)
 			assert.equal({ ui.restart:isShown(), ui.planet:isShown() }, { false, true })
+			assert.equal(owning.sent(shown, "lookAtMap"), { { type = "lookAtMap" } })
 			ui.planet:selectSector(frozen)
 			shown.frame(5)
 			ui.planet:playSelected()
 			assert.equal(owning.sent(shown, "playSector"), { on })
 			during("on")
 			assert.equal({ rawequal(Vars.state.rules.sector, frozen), Vars.state.gameOver }, { true, false })
+
+			-- Whoever hosts a campaign gets its hints, from eight seconds on.
+			assert.equal(ui.hints:shown(), false)
+			shown.frame(500)
+			assert.equal({ Vars.state:isGame(), ui.hints:shown() }, { true, true })
 		end)
 	end,
 })

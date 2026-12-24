@@ -178,7 +178,9 @@ Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundO
   or not.
 
 In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
-and `castBreakVote`.
+and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
+(`logicUnitControl`), and what explodes does no damage (`reactorExplosions`, `damageExplosions`). `rules` can turn those
+three rules on again. How often a player may call a vote is the host's to say.
 
 ## The campaign
 
@@ -223,14 +225,15 @@ kept = world:saveCampaign()
 | `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
 | `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
 | `sectorIcon` | `sector` (one that was played), `icon?`: what upstream's planet map shows it by, one of upstream's icons (`"star"`) or some content that is unlocked (`{ block = "duo" }`); none if nil. |
+| `lookAtMap` | None. The client of the owner is told what the sector that is played makes, sends and takes in now, and how long it was played: without it they have that as of its last save. Rodustry's own client asks it as they open the planets' map. |
 | `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
 
 An owner with a client is sent, beside upstream's packets, what the campaign holds, once they are in and then as it
 changes: `clientBinaryPacketReliable` of the type `"rodustry-campaign"` (`src/net/CampaignNews.luau`). With
 `src/view/OwnerCampaign.luau`, which the demo place's client has, upstream's tech tree, planet map, rules and launch pads
-show it, and send these intents. Nobody else is sent any. An owner's client is also told why one of these intents was
-refused, as upstream's `infoToast`: the screens it comes from have closed by then. Their loadout screen offers only items and
-cores that a launch can bring.
+show it, and send these intents. Nobody else is sent any. An owner's client is also told when enemies come to one of their
+sectors, and why one of these intents was refused, as upstream's `infoToast`: the screens it comes from have closed by then.
+Their loadout screen offers only items and cores that a launch can bring.
 
 `playSector` changes the sector at once, as `startRound` does the round: whoever has a client is sent the new one and is back
 with `connectConfirm`. The sector that is left is saved, and goes on as upstream's do that nobody plays: it produces, exports
@@ -252,7 +255,8 @@ Its events, beside those of any world (but `teamOut` and `roundOver`, which a ca
 - `sectorStarted`: `planet`, `id`, `name` and `launched`, or not if there was a base.
 - `sectorCaptured`: the same, and `first`, whether it is for the first time.
 - `sectorLost`: the same, and the `wave`.
-- `sectorInvaded`: enemies come to a sector. If it isn't played, its owner has some turns to go there.
+- `sectorInvaded`: enemies come to a sector. If it isn't played, nothing more happens there until its owner goes there: it
+  makes and sends nothing. The owner's own client shows upstream's warning.
 - `saveBroken`: the save of the sector that the owner went to couldn't be read, so they landed there anew, as upstream does.
 - `unlocked`: `content`, for whatever reason. `researched`: `content`, which was paid for. It comes with an `unlocked`.
 
@@ -370,7 +374,8 @@ This repository's server sends the players of its world those sprites, and its c
 `world:join({ id, name, team?, color?, admin?, mobile?, locale?, client?, owner? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
 unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
-(`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say.
+(`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say. So is who is an
+admin, each time: whoever joins without `admin` is none, even if they were one on their last visit.
 
 `world:players()` lists `{ id, name, team, admin, unit?, x, y }` in the order they joined. `unit` is the id of the unit they
 are, `nil` while they have none.
@@ -688,6 +693,7 @@ to leave.
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
+| `source` | Where the source code of what this place runs is, for the credits that its players read, `"on GitHub, Me/MyRodustry, release 3"`: `"on GitHub, Jlore-Studios/Rodustry"` if nil. See "Whose work it is", below. |
 
 What is there to fill them in with:
 
@@ -753,8 +759,8 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - A client says that its player is done, so take it for a wish: a changed client can say so at any time, but only of its own
   player, and not more often than about every ten seconds.
 - With `straight` and no `onLeave`, who leaves is in the main menu. Leave them a way on there: `"join"` at least.
-- The game's Credits, which the GNU GPL wants players to be able to read, are in `"about"`. If you leave it out, say elsewhere in
-  your place that this is Mindustry's code and Rodustry's, under which license, and where its source is.
+- The game's credits are in `"about"` ("Whose work it is", below). If players never see that entry, with `straight` or because `menu` leaves
+  it out, it is in the menu in the server's world, whatever `paused` says.
 
 #### How many schematics a player keeps
 
@@ -812,6 +818,98 @@ no player costs the others the game, and none can be set:
   takes 64 KB at once and 8 KB a second. The rest is dropped, and their client shows the building as it is.
 - A player may enter the world three times in a row, and then once in ten seconds.
 - What a player had is let go when they leave the place: their seat, looks and texts at once, their files once they are saved.
+
+### Whose work it is
+
+Rodustry is free software under the GNU GPL, version 3, and so is what you make of it: code, art and maps of Mindustry's, and
+Rodustry's own. A place sends its players a copy of the client, `src` and the images, so they have the license's rights to it. Nobody here
+is a lawyer, but this much the license plainly asks:
+
+- **They can read whose work it is, that there is no warranty, and the license itself.** The About screen has all three, and every
+  player gets to it ("How players come and go", above).
+- **They can get the source of exactly what you gave them.** If you use a release of this repository as it is, name that release in `source`.
+  If you changed anything, publish yours under the same license, and name that.
+- **Say it on your place's page too**, in the description: what it is derived from, under which license, and where the source is.
+- **Roblox allows no address of another site**, in the place or on its page, nor other efforts to send players to one (its Community
+  Standards, "Directing Users Off-Platform"). So name the project and the release instead of linking to them. The License screen
+  leaves out the four addresses in the license's text, and says so.
+- **It isn't Mindustry.** The license covers the code and the art, not the name or the logo. Don't call your place by that name or
+  show the logo, and say that it is unofficial.
+- Sounds and music aren't in this repository, and their terms are unclear (`LICENSES.md`).
+
+What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
+close they are to it, which the next part is about.
+
+### By messages
+
+A place can have the server without one `require` of Rodustry's, as a program of its own that runs beside the place's scripts. Put `roblox/messages` into your project besides `RodustryServer`, in place of a script that starts it:
+
+```json
+"ServerScriptService": {
+	"RodustryServer": { "$path": "rodustry/roblox/server" },
+	"RodustryMessages": { "$path": "rodustry/roblox/messages/server.server.luau" },
+	"MyServer": { "$path": "server.server.luau" }
+}
+```
+
+It makes a folder `RodustryMessages` in `ServerStorage`, with two BindableFunctions and a BindableEvent, and waits:
+
+```lua
+-- server.server.luau
+local ServerStorage = game:GetService("ServerStorage")
+local messages = ServerStorage:WaitForChild("RodustryMessages")
+
+local function ask(what, ...)
+	local answer = table.pack(messages.Ask:Invoke(what, ...))
+	if not answer[1] then
+		error(answer[2], 0)
+	end
+	return table.unpack(answer, 2, answer.n)
+end
+
+messages.Question.OnInvoke = function(what, userId)
+	if what == "mayEnter" then
+		return userId ~= 13, "Not you."
+	end
+end
+messages.Told.Event:Connect(function(what, about)
+	if what == "event" and about.type == "joined" then
+		ask("setAppearance", { player = about.player }, { nameStyle = "gold" })
+	elseif what == "left" then
+		-- about is the user id of a player who is done here
+	end
+end)
+
+ask("start", {
+	playlist = { mode = "survival", seed = math.random(1, 1e9) },
+	name = "My place",
+	store = true,
+	straight = true,
+	leaves = true,
+	questions = { "mayEnter" },
+})
+```
+
+- **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
+  returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
+  `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+- **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
+  user ids as `"12, 34"`; `store`, `true` or a data store's name; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
+  whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
+- **`Question.OnInvoke`** is yours to set, before you start: `"mayEnter"`, `"isAdmin"`, `"mostSchematics"` and `"isOwner"` (a campaign's), each with a
+  user id, answered as the function of that name does, and `"round"`, with a round's number, answered as `rounds` does, in place of a
+  `playlist`. It is only asked what `questions` has.
+- **A round of a playlist**, `{ playlist = { mode = "survival", seed = 3 }, round = 2 }`, can be the answer to `"round"`, and what `"nextRound"`
+  takes: the first, if it doesn't say which.
+- **`Told.Event`** says `"event"` and an event, and `"left"` and a user id.
+- **A message is data**: texts, numbers, booleans, buffers, and tables of them, either a list or by names. A player is their user id. One
+  with a function in it is refused. Roblox copies whatever goes over, so neither side holds anything of the other's.
+
+Why: the GPL asks for a whole program's source once the program is given to someone. In the GNU project's reading, modules that call each
+other and share their tables are one program, and programs that only send each other data usually are two, unless what they send
+is their inner structures ("What is the difference between an aggregate and other kinds of modified versions?", in its FAQ on
+the GPL). These messages are few and plain for that reason. If your own server code is to stay yours, keep it at this distance, keep
+it out of what players are sent, and ask a lawyer.
 
 ### A campaign's server
 
@@ -891,6 +989,8 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
   menus' entries. Of what `start` returns, the nine functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
+
+- In `ServerStorage.RodustryMessages`, if `roblox/messages` is in the place: `Ask`, `Question` and `Told`, with the messages above.
 
 Everything else under `roblox` and `src` is Rodustry's own and changes without notice: the other modules in `RodustryServer`, all of
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.

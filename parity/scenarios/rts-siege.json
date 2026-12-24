@@ -1,0 +1,52 @@
+{
+  "about": "An enemy with squads whose buildings are attacked: who comes to defend them.",
+  "seed": 30,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 33, "x2": 37, "y": 2, "y2": 2, "block": "stone-wall"},
+    {"x": 22, "x2": 22, "y": 3, "y2": 7, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "attackMode": true, "teams": {"crux": {"rtsAi": true, "rtsMinSquad": 1, "rtsMinWeight": 0.1, "aiCoreSpawn": false}}},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "scrap-wall-huge", "x": 26, "y": 7, "rotation": 1, "team": "crux"},
+    {"block": "target-dummy", "x": 38, "y": 25, "rotation": 0, "team": "crux"},
+    {"block": "unloader", "x": 26, "y": 18, "rotation": 2, "team": "crux"},
+    {"block": "silicon-smelter", "x": 44, "y": 9, "rotation": 2, "team": "crux"},
+    {"block": "container", "x": 45, "y": 34, "rotation": 2, "team": "crux"},
+    {"block": "combustion-generator", "x": 35, "y": 22, "rotation": 2, "team": "crux"},
+    {"block": "target-dummy", "x": 28, "y": 11, "rotation": 1, "team": "crux"},
+    {"block": "surge-wall", "x": 29, "y": 4, "rotation": 3, "team": "crux"},
+    {"block": "target-dummy", "x": 35, "y": 14, "rotation": 1, "team": "crux"},
+    {"block": "wave", "x": 40, "y": 35, "rotation": 3, "liquids": {"water": 10}, "team": "crux"},
+    {"block": "wave", "x": 40, "y": 7, "rotation": 0, "liquids": {"water": 10}, "team": "crux"},
+    {"block": "wave", "x": 33, "y": 33, "rotation": 3, "liquids": {"water": 10}, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "quad", "x": 17, "y": 15, "rotation": 95, "attack": {"build": [28, 11]}},
+    {"type": "arkyid", "x": 21, "y": 36, "rotation": 194, "attack": {"build": [28, 11]}},
+    {"type": "horizon", "x": 41, "y": 23, "rotation": 265, "team": "crux"},
+    {"type": "horizon", "x": 21, "y": 37, "rotation": 164, "attack": {"build": [44, 9]}, "stance": ["pursuetarget"]},
+    {"type": "elude", "x": 20, "y": 29, "rotation": 325, "attack": {"build": [29, 4]}},
+    {"type": "horizon", "x": 45, "y": 27, "rotation": 135, "team": "crux"},
+    {"type": "nova", "x": 24, "y": 37, "rotation": 37, "attack": {"build": [35, 22]}},
+    {"type": "horizon", "x": 27, "y": 4, "rotation": 73},
+    {"type": "mega", "x": 39, "y": 23, "rotation": 313, "team": "crux"}
+  ],
+  "actions": [
+    {"tick": 48, "do": "order", "units": [4], "moveTo": [35, 35], "queue": false},
+    {"tick": 78, "do": "order", "units": [1, 0, 7, 4, 3, 6], "attack": {"build": [29, 4]}, "queue": true}
+  ],
+  "ticks": 420,
+  "sample": 35,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "quad": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "arkyid": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "horizon": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "elude": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "nova": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}

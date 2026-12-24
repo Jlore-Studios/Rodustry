@@ -371,16 +371,17 @@ function InputHandler.deletePlans(player: any?, positions: { number })
 	end
 
 	local it = player.team:data().plans:iterator()
-	--O(n^2) search here; no way around it
+	-- Upstream looks through all of the positions for each plan.
+	local removed: { [number]: boolean } = {}
+	for _, pos in positions do
+		removed[pos] = true
+	end
 	while it:hasNext() do
 		local plan = it:next()
 
-		for _, pos in positions do
-			if plan.x == Point2.x(pos) and plan.y == Point2.y(pos) then
-				plan.removed = true
-				it:remove()
-				break
-			end
+		if removed[Point2.pack(plan.x, plan.y)] then
+			plan.removed = true
+			it:remove()
 		end
 	end
 end
@@ -783,8 +784,11 @@ function InputHandler.pickedUnitPayload(unit: any?, target: any?)
 	end
 end
 
-local function pickupSound(unit: any)
-	Sounds.payloadPickup:at(unit, Mathf.random(f32(0.9), f32(1.1)))
+-- Upstream's client fails here where it doesn't know the unit, and that ends its connection: an enemy's in the fog, say.
+local function pickupSound(unit: any?)
+	if unit ~= nil then
+		Sounds.payloadPickup:at(unit, Mathf.random(f32(0.9), f32(1.1)))
+	end
 end
 
 function InputHandler.pickedBuildPayload(unit: any?, build: any?, onGround: boolean)

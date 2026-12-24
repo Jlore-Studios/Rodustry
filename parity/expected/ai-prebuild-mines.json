@@ -1,0 +1,316 @@
+{"scenario": "ai-prebuild-mines", "samples": [
+{"tick": 0, "rand": "0f934fe6032b399c,419b2f42d63ec288", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 344.0, "y": 136.0, "rotation": 0.0, "health": 320.0, "shield": 0.0, "elevation": 0.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0}], "statuses": [
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 3, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "40,21", "block": "hail", "team": "crux", "rotation": 0, "health": 260.0, "efficiency": 0.0, "items": {}, "liquids": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 11}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 3, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 11}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 60, "rand": "876dc0c1aa52d9d0,55fd30c406c827c0", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 342.0758, "y": 135.04242, "rotation": 10.0, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 413.69022, "y": 175.69244, "rotation": 15.0, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 10}},
+  {"at": "37,31", "block": "build2", "team": "crux", "rotation": 0, "health": 10.0, "efficiency": 1.0}], "cores": {"crux": {"copper": 10}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1", "copper-wall-large 37,31 3"]}, "enemies": 1, "wave": 1},
+{"tick": 120, "rand": "876dc0c1aa52d9d0,55fd30c406c827c0", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 281.00143, "y": 123.51383, "rotation": 192.81152, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.0921224, "vel.y": -0.24833155, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 267.94772, "y": 130.60324, "rotation": 197.78824, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 10}},
+  {"at": "37,31", "block": "build2", "team": "crux", "rotation": 0, "health": 10.0, "efficiency": 1.0}], "cores": {"crux": {"copper": 10}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1", "copper-wall-large 37,31 3"]}, "enemies": 1, "wave": 1},
+{"tick": 180, "rand": "65c362e48864f138,fbb10de96c47f571", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 216.49734, "y": 107.25765, "rotation": 191.26912, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.0984064, "vel.y": -0.21886829, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 184.57048, "y": 102.22123, "rotation": 150.04803, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 30}}], "statuses": [
+  [],
+  []], "bulletList": [
+  {"type": 65, "team": "crux", "x": 180.31187, "y": 107.799095, "rotation": 145.33807, "time": 2.0, "damage": 11.0}], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 10}},
+  {"at": "37,31", "block": "build2", "team": "crux", "rotation": 0, "health": 10.0, "efficiency": 1.0}], "cores": {"crux": {"copper": 10}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1", "copper-wall-large 37,31 3"]}, "enemies": 1, "wave": 1},
+{"tick": 240, "rand": "79a951ad6cbacf5b,db2d2b06faf5f86a", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 194.95381, "y": 102.34872, "rotation": 190.29443, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 29}, "vel.x": -0.028965063, "vel.y": -0.005260971, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 293.99942, "y": 162.96188, "rotation": 150.04803, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 37}},
+  {"at": "37,31", "block": "build2", "team": "crux", "rotation": 0, "health": 10.0, "efficiency": 1.0}], "cores": {"crux": {"copper": 37}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1", "copper-wall-large 37,31 3"]}, "enemies": 1, "wave": 1},
+{"tick": 300, "rand": "e6cd05244cea6533,f129e403e2b56d64", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 235.13509, "y": 115.948746, "rotation": 18.354267, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 40}, "vel.x": 1.0629425, "vel.y": 0.352921, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 296.96454, "y": 168.91176, "rotation": 87.90774, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 27}},
+  {"at": "37,31", "block": "build2", "team": "crux", "rotation": 0, "health": 10.0, "efficiency": 1.0}], "cores": {"crux": {"copper": 27}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1", "copper-wall-large 37,31 3"]}, "enemies": 1, "wave": 1},
+{"tick": 360, "rand": "f129e403e2b56d64,85c2ae5cc5ad621a", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 297.87088, "y": 135.41728, "rotation": 18.967459, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 40}, "vel.x": 1.0592356, "vel.y": 0.3638955, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 295.16467, "y": 166.88542, "rotation": 71.841675, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 17}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 17}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 420, "rand": "f129e403e2b56d64,85c2ae5cc5ad621a", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 357.60638, "y": 157.67111, "rotation": 17.56892, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.12562062, "vel.y": 0.039774023, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 294.68863, "y": 168.751, "rotation": 101.841675, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 57}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 57}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 480, "rand": "43ad14e56f93bbcd,1434a997de9cb402", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 355.4311, "y": 155.31052, "rotation": 67.56891, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.0717318, "vel.y": -0.32525513, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 186.13675, "y": 108.663055, "rotation": 190.84973, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 16}}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 57}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 57}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 540, "rand": "aa967d01ec8c8285,2362abe28feed46c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 291.58502, "y": 139.42712, "rotation": 149.12938, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -0.96250933, "vel.y": 0.57269174, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 284.2995, "y": 140.05374, "rotation": 151.36249, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [
+  {"type": 65, "team": "crux", "x": 92.25927, "y": 155.90877, "rotation": 151.00714, "time": 46.0, "damage": 11.0}], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 87}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 87}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 600, "rand": "715dc0b4178f6834,d10b8d25723849b7", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 237.21399, "y": 174.72481, "rotation": 150.48714, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -0.97475266, "vel.y": 0.55159515, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 166.25029, "y": 214.33763, "rotation": 149.72049, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"lead": 8}}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 87}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 87}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 660, "rand": "072471c2ce328c81,923138f5bd79af62", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 179.66873, "y": 205.7676, "rotation": 149.00621, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 2}, "vel.x": -0.7652921, "vel.y": 0.45972148, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 250.99898, "y": 201.65341, "rotation": 164.69708, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"lead": 30}}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 87}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 87}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 720, "rand": "c0fc61a4221dec3e,868d16e1cc891dab", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 197.15855, "y": 209.33006, "rotation": 351.3532, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 24}, "vel.x": 1.1072319, "vel.y": -0.168634, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 274.47794, "y": 242.89384, "rotation": 291.0957, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "build2", "team": "crux", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 55, "lead": 17}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 55, "lead": 17}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 780, "rand": "c0fc61a4221dec3e,868d16e1cc891dab", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 265.87643, "y": 199.17058, "rotation": 351.21088, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 24}, "vel.x": 1.1068934, "vel.y": -0.17084166, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 278.46805, "y": 237.20895, "rotation": 289.98404, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "build2", "team": "crux", "rotation": 0, "health": 10.0, "efficiency": 1.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 16, "lead": 2}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 16, "lead": 2}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["graphite-press 38,19 3", "hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 840, "rand": "868d16e1cc891dab,946070e4e5785768", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 330.8073, "y": 187.83069, "rotation": 352.10107, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 24}, "vel.x": 1.1093541, "vel.y": -0.15405576, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 276.34338, "y": 236.24184, "rotation": 301.1637, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 12}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 12}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 900, "rand": "73c5739ae4aaad1c,0a6579ecaeec67f5", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 316.56506, "y": 168.97234, "rotation": 204.99013, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.015152, "vel.y": -0.47314522, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 188.66809, "y": 130.35294, "rotation": 230.15436, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 12, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 12, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 960, "rand": "899ea0617ed1bdf5,44660ea6fad5fd5c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 257.04437, "y": 139.26454, "rotation": 204.04591, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.0229452, "vel.y": -0.45605177, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 236.06516, "y": 128.9776, "rotation": 212.05603, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI", "stack": {"copper": 30}}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 12, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 12, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1020, "rand": "2375d644d2546b49,787e76123898c3dd", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 199.37106, "y": 115.790306, "rotation": 206.68681, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 7}, "vel.x": -0.4535704, "vel.y": -0.22799224, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 326.7115, "y": 151.58104, "rotation": 16.404474, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 42, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 42, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1080, "rand": "668b26220ce64930,4d93087ed1c9b04d", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 192.0002, "y": 112.41407, "rotation": 207.15486, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 37}, "vel.x": -0.048050977, "vel.y": -0.0246471, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 334.46683, "y": 153.5898, "rotation": 16.40448, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 42, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 42, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1140, "rand": "55a17f727b13662d,f8272d87f5c01521", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 248.67026, "y": 126.675385, "rotation": 16.425476, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 40}, "vel.x": 1.074298, "vel.y": 0.31667614, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 333.29703, "y": 151.81746, "rotation": 16.40448, "health": 150.0, "shield": 0.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 42, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 42, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1200, "rand": "f8272d87f5c01521,14bbad36eaf8a438", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 312.00287, "y": 147.21655, "rotation": 15.487477, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"copper": 40}, "vel.x": 1.0794197, "vel.y": 0.29875267, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 333.10965, "y": 154.14262, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 42, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 42, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1260, "rand": "f8272d87f5c01521,14bbad36eaf8a438", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 345.55698, "y": 157.69865, "rotation": 148.9173, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.0556105, "vel.y": 0.3742814, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 349.09103, "y": 168.18376, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1320, "rand": "f8272d87f5c01521,14bbad36eaf8a438", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 280.26785, "y": 179.38136, "rotation": 159.95517, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.052199, "vel.y": 0.38376725, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 346.8128, "y": 168.38483, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1380, "rand": "f8272d87f5c01521,14bbad36eaf8a438", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 217.7322, "y": 204.01967, "rotation": 161.08975, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": -1.059627, "vel.y": 0.36275443, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 348.53442, "y": 169.95522, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1440, "rand": "bdcb8887254c0df7,058948e23624216f", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 171.81152, "y": 218.18259, "rotation": 158.90154, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 16}, "vel.x": -0.17683749, "vel.y": 0.06823046, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 348.32568, "y": 167.63428, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1500, "rand": "13bf7a89d377f6af,5de85e2a38f18606", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 179.04636, "y": 217.98245, "rotation": 48.295044, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 40}, "vel.x": 1.1028242, "vel.y": -0.19539377, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 346.91196, "y": 169.48674, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1560, "rand": "13bf7a89d377f6af,5de85e2a38f18606", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 247.38802, "y": 206.66367, "rotation": 349.6822, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 40}, "vel.x": 1.1019263, "vel.y": -0.2003956, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 349.20575, "y": 169.07564, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1620, "rand": "13bf7a89d377f6af,5de85e2a38f18606", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 312.43094, "y": 193.18507, "rotation": 350.57812, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 40}, "vel.x": 1.1048931, "vel.y": -0.18333341, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 347.23666, "y": 167.82944, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 24}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 24}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1680, "rand": "13bf7a89d377f6af,5de85e2a38f18606", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 356.4557, "y": 187.82768, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 3.0163847E-4, "vel.y": -5.4541426E-5, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 347.8469, "y": 170.07841, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1740, "rand": "13bf7a89d377f6af,5de85e2a38f18606", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 358.36105, "y": 186.48468, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 348.916, "y": 168.00792, "rotation": 16.40448, "health": 150.0, "shield": 20.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1800, "rand": "5de85e2a38f18606,0abeb4e4a6a8b85c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 356.04965, "y": 186.18864, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 346.72906, "y": 168.81267, "rotation": 16.40448, "health": 150.0, "shield": 40.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1860, "rand": "5de85e2a38f18606,0abeb4e4a6a8b85c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 357.55405, "y": 187.9683, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 348.88522, "y": 169.69655, "rotation": 16.40448, "health": 150.0, "shield": 40.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1920, "rand": "5de85e2a38f18606,0abeb4e4a6a8b85c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 357.64676, "y": 185.63995, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 347.89224, "y": 167.58847, "rotation": 16.40448, "health": 150.0, "shield": 40.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 1980, "rand": "5de85e2a38f18606,0abeb4e4a6a8b85c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 356.0056, "y": 187.29419, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 347.20044, "y": 169.81366, "rotation": 16.40448, "health": 150.0, "shield": 40.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 2040, "rand": "5de85e2a38f18606,0abeb4e4a6a8b85c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 358.3332, "y": 187.1829, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 349.21356, "y": 168.64014, "rotation": 16.40448, "health": 150.0, "shield": 40.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1},
+{"tick": 2100, "rand": "5de85e2a38f18606,0abeb4e4a6a8b85c", "unitList": [
+  {"type": "pulsar", "team": "crux", "x": 356.5415, "y": 185.69281, "rotation": 349.75076, "health": 320.0, "shield": 40.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "aimX": 0.0, "aimY": 0.0, "speedMultiplier": 1.0, "healthMultiplier": 1.0, "damageMultiplier": 1.0, "reloadMultiplier": 1.0},
+  {"type": "alpha", "team": "crux", "x": 346.93628, "y": 168.14572, "rotation": 16.40448, "health": 150.0, "shield": 40.0, "elevation": 1.0, "ai": "BuilderAI"}], "statuses": [
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "38,19", "block": "graphite-press", "team": "crux", "rotation": 0, "health": 160.0, "efficiency": 0.0, "items": {}},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 82, "lead": 64}},
+  {"at": "37,31", "block": "copper-wall-large", "team": "crux", "rotation": 0, "health": 1280.0, "efficiency": 0.0}], "cores": {"crux": {"copper": 82, "lead": 64}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {"crux": ["hail 40,21 1"]}, "enemies": 1, "wave": 1}
+]}

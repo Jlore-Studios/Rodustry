@@ -173,6 +173,7 @@ local teamChangeEvent = EventType.BuildTeamChangeEvent.new()
 local bulletDamageEvent = EventType.BuildDamageEvent.new()
 
 local TIME_TO_SLEEP = 60 * 1
+BuildingComp.timeToSleep = TIME_TO_SLEEP
 BuildingComp.recentDamageTime = 60 * 5
 BuildingComp.sleepingEntities = 0
 
@@ -288,7 +289,10 @@ function BuildingComp.create(entity: any, block: any, team: Team.Team): any
 
 	entity.health = block.health
 	entity.maxHealth = block.health
-	entity.timerField = Interval.new(block.timers)
+	-- One that doesn't update has none (Building.construct).
+	if block.update or entity.timerField ~= nil then
+		entity.timerField = Interval.new(block.timers)
+	end
 
 	if block.hasItems then
 		entity.items = ItemModule.new()
@@ -421,7 +425,10 @@ function BuildingComp.readBase(entity: any, read: any)
 	if Integer.band(rot, 0x80) ~= 0 then
 		version = read:b() -- version of entity save
 		if version >= 1 then
-			entity.enabled = read:b() == 1
+			local enabled = read:b() == 1
+			if enabled ~= entity.enabled then
+				entity.enabled = enabled
+			end
 		end
 
 		-- get which modules should actually be read; this was added in version 2
@@ -459,9 +466,18 @@ function BuildingComp.readBase(entity: any, read: any)
 
 	-- version 3 has efficiency numbers instead of bools
 	if version >= 3 then
-		entity.potentialEfficiency = f32(read:ub() / 255)
-		entity.efficiency = entity.potentialEfficiency
-		entity.optionalEfficiency = f32(read:ub() / 255)
+		-- One that doesn't update has these from its class until they are others (Building.construct).
+		local efficiency = f32(read:ub() / 255)
+		local optional = f32(read:ub() / 255)
+		if efficiency ~= entity.potentialEfficiency then
+			entity.potentialEfficiency = efficiency
+		end
+		if efficiency ~= entity.efficiency then
+			entity.efficiency = efficiency
+		end
+		if optional ~= entity.optionalEfficiency then
+			entity.optionalEfficiency = optional
+		end
 	end
 
 	-- version 4 has visibility flags
@@ -705,7 +721,7 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	-- one that rests, rests on
 	Idle.boosted(entity)
 	if intensity > entity.timeScale then
-		Idle.faster(entity)
+		Idle.faster(entity, intensity)
 	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then
@@ -1149,11 +1165,14 @@ end
 --   of drains: its liquids, or false if getLiquidDestination says where they go; its capacity; and whether it takes all of
 --   this liquid without being asked, as Building's acceptLiquid does for a block that consumes it;
 --   of takers: what itemsWanted says of it.
+--
+-- By "power" it is the neighbors alone that power goes to (conductorsOf).
 type Near = { [any]: { any } }
 local DRAIN, TAKER = 5, 4
+BuildingComp.DRAIN, BuildingComp.TAKER = DRAIN, TAKER
 
--- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot
--- (ItemTurret).
+-- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot, or false
+-- for any (ItemTurret, UnitFactory, ItemBridge).
 BuildingComp.itemsTaken = false
 
 -- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
@@ -1166,7 +1185,9 @@ function BuildingComp.itemsWanted(other: any): (any, any)
 	end
 	local block = other.block
 	local filter = if plain then block.itemFilter else other:itemsTaken()
-	if table.find(filter, true) == nil then
+	if not filter then
+		return false, false
+	elseif table.find(filter, true) == nil then
 		return nil, false
 	elseif not plain then
 		return filter, false
@@ -1226,6 +1247,7 @@ local function drainsOf(entity: any, liquid: any): { any }
 	end
 	return keepNear(entity, liquid.id + 1, drains)
 end
+BuildingComp.drainsOf = drainsOf
 
 local function takersOf(entity: any): { any }
 	local proximity, keeps = entity.proximity, entity.keepsDump
@@ -1246,6 +1268,7 @@ local function takersOf(entity: any): { any }
 	end
 	return keepNear(entity, "takers", takers)
 end
+BuildingComp.takersOf = takersOf
 
 --TODO entire liquid system is awful
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
@@ -1514,7 +1537,7 @@ function BuildingComp.dumpAccumulate(entity: any, item: any?): (boolean, boolean
 	return res, refused
 end
 
--- For idleFor, right after a dump that nobody took anything of: what Idle.blocked says, without asking them all again. Whoever could
+-- For idleFor, right after a dump that nobody took anything of: what dumpBlocked says, without asking them all again. Whoever could
 -- take something has the building woken when that may change. False if one can't be waited for.
 function BuildingComp.waitsForTakers(entity: any): boolean
 	if entity.items.totalField == 0 then
@@ -1535,8 +1558,8 @@ end
 local holding: { number } = {}
 local waiting: { number } = {}
 
--- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. As Idle.blocked, but it
--- goes by what is kept of the neighbors, and has nobody watched before all have refused. Or dump(only), if there is one.
+-- For idleFor: whether dump() finds nobody to take an item, and won't until something changes that it now watches. Or
+-- dump(only), if there is one. It goes by what is kept of the neighbors, and has nobody watched before all have refused.
 function BuildingComp.dumpBlocked(entity: any, only: any?): boolean
 	local items = entity.items
 	if items.totalField == 0 or (only ~= nil and items.items[only.id + 1] == 0) then
@@ -1732,24 +1755,58 @@ function BuildingComp.conductsTo(entity: any, _other: any): boolean
 	return not entity.block.insulated
 end
 
-function BuildingComp.getPowerConnections(entity: any, out: any): any
+-- Whether power goes from a building to this neighbor, whatever their teams and lasers are.
+local function conducts(entity: any, block: any, other: any): boolean
+	return other ~= nil
+		and other.power ~= nil
+		and not (block.consumesPower and other.block.consumesPower and not block.outputsPower and not other.block.outputsPower and not block.conductivePower and not other.block.conductivePower)
+		and entity:conductsTo(other)
+		and other:conductsTo(entity)
+end
+
+-- The neighbors that power goes to, as `near` has them for who walks a graph: all in proximity's order.
+local function conductorsOf(entity: any): { any }
+	local block, list = entity.block, {}
+	local plain = entity.conductsTo == BuildingComp.conductsTo
+	for _, other in entity.proximity do
+		if conducts(entity, block, other) then
+			table.insert(list, other)
+		end
+		-- a class with an answer of its own may have another one next time
+		plain = plain and other.conductsTo == BuildingComp.conductsTo
+	end
+	return if plain then keepNear(entity, "power", list) else list
+end
+
+-- except: a graph whose own neighbors are left out, for who walks a graph (PowerGraph.remove). Not upstream's: a building that is
+-- lost has the whole graph walked again, and of thousands nearly every neighbor is in it already.
+function BuildingComp.getPowerConnections(entity: any, out: any, except: any?): any
 	out:clear()
 	local power, block = entity.power, entity.block
 	if power == nil then
 		return out
 	end
 
-	for _, other in entity.proximity do
-		if
-			other ~= nil
-			and other.power ~= nil
-			and other.team == entity.team
-			and not (block.consumesPower and other.block.consumesPower and not block.outputsPower and not other.block.outputsPower and not block.conductivePower and not other.block.conductivePower)
-			and entity:conductsTo(other)
-			and other:conductsTo(entity)
-			and not power.links:contains(other:pos())
-		then
-			out:add(other)
+	if except ~= nil then
+		local near, team, links = entity.near, entity.team, power.links
+		for _, other in near and near.power or conductorsOf(entity) do
+			if
+				other.power.graph ~= except
+				and other.team == team
+				and (links.size == 0 or not links:contains(other:pos()))
+			then
+				out:add(other)
+			end
+		end
+	else
+		for _, other in entity.proximity do
+			if
+				conducts(entity, block, other)
+				and other.team == entity.team
+				and not power.links:contains(other:pos())
+			then
+				out:add(other)
+			end
 		end
 	end
 
@@ -2328,6 +2385,10 @@ function BuildingComp.changeTeam(entity: any, next: any, updatePower: boolean?)
 
 	Idle.changed(entity)
 	entity.team = next
+	-- those beside it that keep who is of their team aren't told otherwise: updateProximity finds only its new one's
+	for _, other in entity.proximity.items do
+		proximityChanged(other)
+	end
 
 	local power = entity.power
 	if power ~= nil and updatePower ~= false then

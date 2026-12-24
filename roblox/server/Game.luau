@@ -56,11 +56,17 @@ Game.ENTERS, Game.ENTERS_PER_SECOND = 3, 0.1
 -- has room, and as many again each second. Most of it goes on to everyone as it came, and a command to a thousand units
 -- costs the server 4 ms: without this, one machine could fill everyone's connection. A thousand units commanded are 5 KB.
 Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND = 65536, 8192
+-- How often the server tells one player what a building holds: a burst, and how many more each second. A client asks as its
+-- player opens one, in a few bytes, and a processor's 100 KB of code are 20 ms to pack.
+Game.LOOKS, Game.LOOKS_PER_SECOND = 10, 2
 -- How many players who come at once are sent the world in one tick. Writing it takes some 20 ms for each, and the players of a
 -- place that others are teleported to all come together: the rest get it in the next ticks, one in each.
 Game.ENTERS_AT_ONCE = 5
 -- How often the place hears that a player wants to leave, the same way.
 Game.QUITS, Game.QUITS_PER_SECOND = 2, 0.1
+-- How many of Tower Defense's votes a player may call: a burst, and how many more each second. Everyone is told of each in
+-- the chat, and who calls one can end it at once by voting against it.
+Game.VOTES, Game.VOTES_PER_SECOND = 3, 1 / 60
 -- A world whose update fails is given up for a new round. When so many rounds in a row fail within this many ticks, the
 -- next one would too.
 Game.MOST_FAILURES, Game.FAILED_EARLY = 3, 60 * 60
@@ -186,6 +192,8 @@ export type Game = typeof(setmetatable(
 		quits: any,
 		-- And how much they do, in bytes.
 		acts: any,
+		looked: any,
+		votes: any,
 		-- When the world's date was last seen to.
 		dated: number,
 		-- Who was kicked, by their id: how long they stay out, in the clock's seconds. For ever, if they were banned.
@@ -224,6 +232,8 @@ function Game.new(options: Options): Game
 		enters = RateLimit.new(Game.ENTERS, Game.ENTERS_PER_SECOND),
 		quits = RateLimit.new(Game.QUITS, Game.QUITS_PER_SECOND),
 		acts = RateLimit.new(Game.ACT_BYTES, Game.ACT_BYTES_PER_SECOND),
+		looked = RateLimit.new(Game.LOOKS, Game.LOOKS_PER_SECOND),
+		votes = RateLimit.new(Game.VOTES, Game.VOTES_PER_SECOND),
 		entered = 0,
 		enteredAt = -math.huge,
 		dated = options.clock(),
@@ -531,6 +541,19 @@ local function load(self: Game, make: () -> ())
 	end
 end
 
+-- Calls one of Tower Defense's votes for a player, as world:apply does, but only so many. One that can't be isn't counted.
+local function callVote(self: Game, id: string, intent: any): (boolean, string?)
+	local now = self.options.clock()
+	if not self.votes:has(id, 1, now) then
+		return false, "the player has called enough votes for now"
+	end
+	local called, why = self.world:apply(id, intent)
+	if called then
+		self.votes:take(id, 1, now)
+	end
+	return called, why
+end
+
 -- Has the game go on with a world that was just made.
 local function open(self: Game, given: Given, world: any)
 	self.world, self.given = world, given
@@ -552,7 +575,9 @@ local function open(self: Game, given: Given, world: any)
 	self.allowed = if self.world:status().round ~= nil then { Vars.state.rules.planet.name } else options.planets
 	-- Upstream's message of the day.
 	Config.motd:set(Modes.goal(self.world) or "off")
-	Modes.serve(self.world)
+	Modes.serve(self.world, function(id: string, intent: any): (boolean, string?)
+		return callVote(self, id, intent)
+	end)
 	-- So that /help doesn't offer what isn't taken.
 	for command in Texts.CHAT do
 		Vars.netServer.clientCommands:removeCommand(command)
@@ -898,6 +923,16 @@ local function buildingOf(seat: Seat, intent: any): any?
 	return nil
 end
 
+-- When the player had the whole world sent again last (/sync).
+local function syncedAt(seat: Seat): number?
+	for _, player in Groups.player do
+		if player:uuid() == seat.id then
+			return player:getInfo().lastSyncTime
+		end
+	end
+	return nil
+end
+
 -- A program that waited, with the links its processor has now: the editor doesn't change them, and what was linked since
 -- is.
 local function relinked(intent: any): any
@@ -925,6 +960,13 @@ local function quit(self: Game, player: Player)
 		deliver(self)
 	end
 	Guard.tell("onLeave", onLeave :: any, player)
+end
+
+-- Tells a player's client what a building holds.
+local function tellOf(self: Game, seat: Seat, place: any)
+	if self.looked:take(seat.player.UserId, 1, self.options.clock()) then
+		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = place })
+	end
 end
 
 -- Does what a player's client sent. Whatever makes no sense, or can't be done, is left undone: the client has its own
@@ -970,11 +1012,18 @@ function Game.take(self: Game, player: Player, data: buffer)
 	then
 		if intent.type == "tileConfig" then
 			-- Their client shows it as done.
-			self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+			tellOf(self, seat, intent.build)
 		end
+		return
+	elseif intent.type == "requestBlockSnapshot" then
+		tellOf(self, seat, intent.pos)
+		return
+	elseif intent.type == "breakVote" then
+		callVote(self, seat.id, intent)
 		return
 	end
 	local session, round, state = seat.session, self.round, Vars.state
+	local synced = if intent.type == "tileConfig" then syncedAt(seat) else nil
 	-- While the filter had it, they may have left, or a new round or another sector of the campaign begun, which has another
 	-- state.
 	local function here(): boolean
@@ -993,6 +1042,9 @@ function Game.take(self: Game, player: Player, data: buffer)
 				end
 				-- Their campaign goes on in another sector. Before anyone writes there.
 				hear(self)
+			elseif taken and waited and syncedAt(seat) ~= synced then
+				-- The world hears of it but for its writer, whose client has lost it with the world it had then.
+				self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
 			end
 		end
 		if self.loading ~= nil then
@@ -1028,7 +1080,7 @@ function Game.refuse(self: Game, player: Player, why: Texts.Refusal, intent: any
 	local told: any = if waited then { why = why, build = intent.build } else why
 	self.options.link:event(player, "textRefused", told)
 	if intent.type == "tileConfig" then
-		self.world:apply(seat.id, { type = "requestBlockSnapshot", pos = intent.build })
+		tellOf(self, seat, intent.build)
 	elseif intent.type == "renameSector" then
 		-- Without a name the world refuses it, and tells them what the sector is called.
 		self.world:apply(seat.id, { type = "renameSector", sector = intent.sector })
@@ -1237,6 +1289,10 @@ local function advance(self: Game, due: number)
 		return
 	end
 	self.age += due
+	if self.age > Game.FAILED_EARLY then
+		-- What failed before it isn't in a row with what may fail now, in a step or in a world that is made (unmade).
+		self.failures = 0
+	end
 	keepDate(self, 1)
 	shut(self)
 	local ok, problem = xpcall(update :: any, debug.traceback, self, due)
@@ -1244,7 +1300,7 @@ local function advance(self: Game, due: number)
 	if ok then
 		return
 	end
-	self.failures = if self.age <= Game.FAILED_EARLY then self.failures + 1 else 1
+	self.failures += 1
 	if self.failures >= Game.MOST_FAILURES then
 		error(problem, 0)
 	end

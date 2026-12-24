@@ -1,0 +1,96 @@
+# Lane: memory
+
+See [LANES.md](../LANES.md). How much memory a client and a server need, who holds it and for how long. Phones with 3 or 4 GB have to
+run this, and Roblox closes a game there somewhere above 1 GB, with its own engine, images and sounds in that. In Studio a client in
+the largest sector had 67,000 Instances on 2026-12-23.
+
+## Measuring
+
+```sh
+. tools/env.sh
+lune run tools/memory                    # the modules, the content, an empty world by its size. 10 s
+lune run tools/memory serpulo-27 [2]     # a server in a sector: how much, and where all of it is, by lines of 2 MB or more. 15 s
+sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A minute; needs what tools/play needs
+```
+
+- `heap.luau` has the collector go over everything, for which Lune has no call. It makes small pieces of garbage until a weak table
+  has lost what was in it. The collector does one step for each piece, whatever its size, so with large ones the garbage outruns it.
+- `tally.luau` counts a value by the sizes of Luau's own structures: a table is 48 bytes, 16 for each place of its array and 32 for each
+  of its fields' nodes, whose number is a power of two. **So the ninth field of a table costs 256 bytes, and the seventeenth 512.**
+  `Tally.tree` counts each thing where the shortest way to it leads. What functions hold isn't seen: some 200 MB of a client.
+- A local of a script keeps what was in it, also in a register that is out of use. Make a world in a function, and measure outside of it.
+- A tally can't see the room of fields that aren't there yet: `{ a = 1, b = nil, ... }` has room for all that are named. Where that matters,
+  take what `gcinfo` says before and after some thousands are made.
+- The Instances are counted among the light stand-ins (`CENSUS=1`), which take some 1 KB each of the client's figure.
+- **What may not grow has a limit in `tests/Memory.spec.luau`.** It counts with the tally, so it says the same in every process.
+
+## The figures
+
+MB in use, by slice:
+
+| | before | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | |
+| a client there, at its core | 778 | 669 | | | | |
+| the same zoomed out, with other lanes' work | | 695 | | 651 | 614 | 586 |
+| the same after a long flight | | 829 | 755 | | | |
+| its Instances then | | 48,020 | 16,627 | | | |
+
+## Slices
+
+1. `lane/memory-01-tiles`: the tools, and tiles. A tile had ten fields and so room for sixteen, 560 bytes, and there are 360,000 in the
+   largest sector. Now `data`, `floorData`, `overlayData`, `extraData`, `changing` and an overlay of air are the class's own until a tile
+   has others: 176 bytes, or 304 with a building, an ore or a dark wall's shade. Lists of puddles and fires have no room for every tile.
+   An update of sector 27 takes 1.006 and 0.993 of the time (`tools/bases/pair`, either side first), the bench's `tower` 0.95 and `hex`
+   1.01, which is their noise. Making an empty map takes 0.85.
+
+2. `lane/memory-02-instances`: what a client's camera flew past. A chunk of blocks is a kept list with sprites of its own, some 300, three
+   Instances each, and waited hidden for 600 frames of the world after it left the screen: the faster one flies, the more. Now those that
+   left first go once more than 1,024 sprites wait, or as many as are on the screen (`waiting`, `SpriteFrame.show`), and their Instances
+   become those of the chunks that come (`Backend.spare`, `PartBackend.another`). A minute's flight there and back over sector 27, zoomed
+   out: 48,020 Instances before and still growing, 16,627 after. Half as many are made on the way, and the frames take as long as before.
+   - `moved` held the sprites of the largest frame there was, those destroyed too, and in the menu the last frame's units stayed held.
+   - The picture after such a flight is the same to the byte.
+
+3. `lane/memory-03-lists`: the draw lists that are drawn once and kept, above all the floor's: `FloorRenderer` draws every chunk of the map
+   as it loads, 257,531 records in sector 27, and keeps them. A record is 92 bytes in a buffer that doubles as it grows, and had 96 or
+   more in six tables beside it: its texture, and for nearly all of them the same blending, no shader, no image, no owner, and its own
+   number as its place in the order. `DrawList.seal` gives the list to keep: the buffer and the textures as long as they need to be, the
+   numbers of the order one table for all lists, and the rest once a list or not at all. The floor's go from 61 to 28 MB. Drawing all
+   chunks takes as long as before, 4.2 s here, and so does showing them.
+
+4. `lane/memory-04-trees`: `QuadTree`. There are some 51,000 nodes in a client in sector 27, in the renderer's four trees and the indexer's, and
+   a node had 21 fields, so room for 32, and a scratch rectangle of its own. Now it has sixteen: the far children begin where the near
+   ones end, all trees have one scratch rectangle, and `fill`'s four lists come with the first `fill`. A client needs 37 MB less, and a
+   tick of `hex` takes 0.990 and 0.998 of the time, of `serpulo` 1.001 and 0.999 (`bench/pair`, either side first).
+
+5. `lane/memory-05-buildings`: buildings. A sector's base is mostly of walls, and none of those ever updates, but each had the 26 fields of one
+   that does, and room for 32. Now a building whose block doesn't update has only what is its own, sixteen fields at most
+   (`Building.construct`), and the rest from its class until it is something else. Its timers come when it first asks one, or is added to `Groups.build`.
+   Loading writes only what differs, or each would have them again. A turret's unit, which hardly ever differs from a new one,
+   has its constant fields from its class too (`still` in its definition): 1,072 bytes and not 4,144. A server needs 27 MB less, a client 29.
+   Speed: `bench/pair` 0.988 to 1.015 in ten runs, either side first, 1.001 on average; `tools/bases/pair` 0.998.
+
+## Next, the largest first
+
+Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
+
+1. **A sprite from a page is three Instances**: a part, a SurfaceGui and an ImageLabel. A Decal has `UVOffset` and `UVScale` in Roblox's API
+   now, and could show a part of a page, mirrored too: two Instances, and no gui to draw. Only Studio can say whether it does. Asked
+   for in the pull request of slice 2.
+2. **Buildings**, what is left on a server: the lists of neighbors 7.5 MB, the items 6.8 (22 numbers in a list for each), the timers of those that update
+   2.2. A turret has some 50 fields and so room for 64, a bridge 39: below 33 each would take half, but they are read in every tick.
+3. **The interface**, 50 MB: the list of blocks in the HUD 15, a dialog of icons twice 5.5 each, the controls 4.4.
+4. **The content's data modules**, 15 MB: `require` keeps the tables that the content was made of.
+
+## Looked at and right
+
+- A closed world of `src/api` stays in memory until the next is made. That one drops it before it makes its own (`Logic.reset`), so there
+  are never two.
+- A pool of `SpriteFrame` lets go of the sprites that it didn't need for 600 frames. In the interface that is 20 seconds to a minute: the
+  2,400 triangles that the menu's planets leave go by themselves.
+- A menu destroys all of the world's sprites and floors (`WorldView.hide`), and so does a new pack of images.
+- The floor isn't drawn chunk by chunk as it is first seen, which would save the rest: upstream leaves that off (`dynamic`), since each
+  chunk is a hitch as one flies. Nor are the lists of baked chunks dropped, since only 24 images are kept and the next bake needs the list.

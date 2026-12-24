@@ -126,6 +126,50 @@ return {
 		end)
 	end,
 
+	["who has the world sent again while their program waits gets it once it is taken"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(1)
+			edit(ana, A, "set one 1\n")
+			edit(ana, A, "set two 1\n")
+			it.tick(400)
+			ana.link:send({ type = "sendChatMessage", message = "/sync" })
+			it.tick(1)
+			assert.equal(games.count(it.heard(ana), "worldDataBegin"), 1)
+			later(it, 60)
+			assert.equal(build(A).code, "set two 1\n")
+			it.tick(1)
+			-- What the others are told of it isn't told to its writer.
+			local heard = it.heard(ana)
+			assert.equal({ games.count(heard, "tileConfig"), games.count(heard, "blockSnapshot") }, { 0, 1 })
+		end)
+	end,
+
+	["a sign that isn't taken is put back also where Roblox loses what it may"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(1)
+			ana.link:send({ type = "tileConfig", build = MESSAGE, value = "a sign" })
+			-- What may be lost doesn't reach her machine from now on.
+			it.place.remotes.Snapshots.FireClient = function() end
+			it.heard(ana)
+			ana.link:send({ type = "tileConfig", build = MESSAGE, value = "another sign" })
+			assert.equal(ana.events, { { "textRefused", "soon" } })
+			it.tick(1)
+			assert.equal(games.count(it.heard(ana), "blockSnapshot"), 1)
+			-- So is what she sets too often.
+			local acts = it.game.acts
+			assert.truthy(acts:take(ana.player.UserId, math.floor(acts.burst) - 1, it.place.clock()))
+			ana.link:send({ type = "tileConfig", build = MESSAGE, value = "" })
+			it.tick(1)
+			assert.equal(build(MESSAGE).message:toString(), "a sign")
+			assert.equal(games.count(it.heard(ana), "blockSnapshot"), 1)
+			-- What nobody asked for may be lost as before.
+			it.tick(400)
+			assert.equal(games.count(it.heard(ana), "blockSnapshot"), 0)
+		end)
+	end,
+
 	["each processor has its newest wait, one a minute goes, and no other new text comes before them"] = function()
 		setup(function(it)
 			local ana = it.enter("ana")

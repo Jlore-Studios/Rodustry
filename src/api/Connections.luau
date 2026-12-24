@@ -72,7 +72,9 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 			table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = true }))
 		end
 	else
-		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = reliable }))
+		-- What this player asked for (Intents) is sent once, and nothing else would tell their client. So it arrives.
+		local certain = reliable or packet.call == self.asked
+		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = certain }))
 	end
 end
 
