@@ -196,6 +196,7 @@ local function settle(idle: Idle, build: any, place: number)
 		catchUp(build, idle, from, to)
 	end
 end
+
 -- While Idle.quiet runs.
 local hushed = false
 
@@ -773,8 +774,9 @@ function Idle.boosted(build: any)
 	end
 end
 
--- When one that rests, and whose timeScaleDuration is what it was when the clock was at `now`, has to have its boost end in time, if at all: its power graph goes by
--- its scale, and one that is slowed down does all sooner than it said. All others may notice it later.
+-- When one that rests has to have its boost end in time, if it has to at all. Its timeScaleDuration is what it was when the clock
+-- was at `now`. A power graph goes by its scale, and one that is slowed down does all sooner than it said. All others may
+-- notice it later.
 local function ends(build: any, now: number): number
 	if build.timeScale == 1 or Idle.check ~= nil or (build.timeScale > 1 and build.power == nil) then
 		return math.huge
