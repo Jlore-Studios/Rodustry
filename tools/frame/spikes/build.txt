@@ -29,8 +29,8 @@ for i = %d, %d do
 		if module("world/Build").validPlace(block, Team.sharded, place[1], place[2], i %% 4, false) then
 			ConstructBlock.constructed(tile, block, nil, i %% 4, Team.sharded, nil)
 		end
-	elseif tile.build ~= nil and not module("world/blocks/storage/CoreBlock").CoreBuild.instanceOf(tile.build) then
-		ConstructBlock.deconstructFinish(tile, tile:block(), nil)
+	elseif tile.build ~= nil and tile:block().name ~= "core-shard" then
+		Call.deconstructFinish(tile, tile:block(), nil)
 	end
 end
 ]]
