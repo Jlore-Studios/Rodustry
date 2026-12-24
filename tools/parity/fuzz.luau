@@ -82,6 +82,12 @@ export type Theme = {
 	-- lines whose payloads fit what they go through, and assemblers with all they take
 	fitting: { Fitting }?,
 	assembles: boolean?,
+	-- lots of open ground instead, each fit for one of these, which builders put up there if it isn't yet
+	lots: { string }?,
+	-- how many of the lots have theirs from the start
+	stands: number?,
+	-- a player who carries blocks about, in every world
+	carries: boolean?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -481,6 +487,30 @@ local THEMES: { [string]: Theme } = {
 		fed = 0.7,
 		core = "core-shard",
 	},
+	placing = {
+		main = {},
+		around = words(
+			"item-source liquid-source battery conveyor conduit duct reinforced-conduit beam-node power-source"
+		),
+		lots = words(
+			"mechanical-drill pneumatic-drill laser-drill blast-drill impact-drill eruption-drill water-extractor oil-extractor cliff-crusher large-cliff-crusher plasma-bore large-plasma-bore cultivator thermal-generator turbine-condenser vent-condenser mechanical-pump rotary-pump reinforced-pump impulse-pump unit-cargo-loader unit-cargo-unload-point tank-assembler ship-assembler mech-assembler basic-assembler-module naval-factory additive-reconstructor power-node beam-node beam-tower bridge-conveyor duct-bridge mass-driver build-tower regen-projector force-projector core-foundation core-citadel core-bastion launch-pad thorium-reactor duo breach shielded-wall container reinforced-container"
+		),
+		stands = 0.25,
+		fed = 0.4,
+		units = words("poly mega poly evoke emanate alpha gamma"),
+		core = "core-foundation",
+	},
+	carrying = {
+		main = {},
+		around = words("item-source liquid-source battery conveyor conduit duct reinforced-conduit power-node diode"),
+		lots = words(
+			"mechanical-drill pneumatic-drill laser-drill water-extractor cliff-crusher plasma-bore cultivator thermal-generator turbine-condenser vent-condenser mechanical-pump rotary-pump reinforced-pump force-projector shield-projector shielded-wall mender mend-projector regen-projector overdrive-projector power-node beam-node bridge-conveyor phase-conveyor duct-bridge mass-driver unloader duct-unloader sorter container vault reinforced-container liquid-tank battery battery-large solar-panel rtg-generator combustion-generator thorium-reactor silicon-smelter heat-redirector slag-heater duo lancer ripple breach segment unit-cargo-loader ground-factory payload-loader canvas micro-processor memory-cell plastanium-conveyor surge-conveyor door parallax radar logic-display"
+		),
+		stands = 0.95,
+		carries = true,
+		fed = 0.6,
+		core = "core-foundation",
+	},
 	-- what processors do to other blocks
 	control = {
 		main = words(
@@ -808,10 +838,12 @@ local function make(themeName: string, seed: number): Object
 			or theme.payload
 			or theme.assembles
 		then 34
+		elseif theme.lots then 40
 		elseif themeName == "units" or themeName == "pads" then 36
 		else 28
 	local tiles: { Object }, list: { Object } = {}, {}
 	local used: { [number]: Object } = {}
+	local lots: { Object } = {}
 	-- Whether there is less power than is wanted.
 	local scarce = chance(0.4)
 
@@ -1013,7 +1045,7 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 
-	if theme.core and (theme.built or chance(0.9)) then
+	if theme.core and (theme.built or theme.lots or chance(0.9)) then
 		local s = blocks[theme.core].size
 		put(theme.core, size - s - 2, size - s - 2)
 	end
@@ -1155,6 +1187,26 @@ local function make(themeName: string, seed: number): Object
 		if advanced then
 			surround("basic-assembler-module", x, y + 5)
 		end
+	elseif theme.lots then
+		for y = 2, size - 8, 7 do
+			for x = 2, size - 8, 7 do
+				local name = pick(theme.lots)
+				local rotation = math.random(0, 3)
+				-- an assembler works on the ground before it
+				if not free(name, x, y) then
+					continue
+				end
+				ground(name, x, y, rotation)
+				if chance(theme.stands :: number) then
+					local record: any = put(name, x, y, rotation)
+					stock(record)
+					surround(name, x, y, record.config)
+				elseif chance(0.5) then
+					surround(name, x, y)
+				end
+				table.insert(lots, { block = name, x = x, y = y, rotation = rotation })
+			end
+		end
 	elseif grid then
 		local flow = math.random(0, 3)
 		for y = 2, size - grid - 2, grid do
@@ -1260,12 +1312,12 @@ local function make(themeName: string, seed: number): Object
 	if theme.sector or themeName == "cores" and chance(0.4) then
 		scenario.sector = theme.sector or { planet = "serpulo", id = 100 }
 	end
-	if theme.built then
+	if theme.built or theme.lots then
 		scenario.cores = { { team = "sharded", items = {} } }
 		for _, item in ITEMS do
 			scenario.cores[1].items[item] = if chance(0.8) then math.random(200, 4000) else math.random(0, 40)
 		end
-		scenario.rules.buildSpeedMultiplier = pick({ 1, 3, 10 })
+		scenario.rules.buildSpeedMultiplier = if theme.lots then 20 else pick({ 1, 3, 10 })
 	end
 	for rule, values in RULES do
 		if chance(0.12) then
@@ -1406,7 +1458,29 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 	for _, unit in units do
-		if theme.built and unit.team == "sharded" then
+		if theme.lots and unit.team == "sharded" then
+			unit.plans = {}
+			for _ = 1, math.random(3, 8) do
+				local lot = pick(lots)
+				local name = if chance(0.85) then lot.block else pick(theme.lots)
+				local middle = (blocks[name].size - 1) // 2
+				table.insert(unit.plans, {
+					block = name,
+					-- now and then not quite where it belongs
+					x = lot.x + middle + if chance(0.1) then math.random(-1, 1) else 0,
+					y = lot.y + middle + if chance(0.1) then math.random(-1, 1) else 0,
+					rotation = if not blocks[name].rotate
+						then nil
+						elseif chance(0.9) then lot.rotation
+						else math.random(0, 3),
+					config = config(name),
+				})
+			end
+			if chance(0.5) then
+				local lot = pick(lots)
+				table.insert(unit.plans, { x = lot.x, y = lot.y, breaking = true })
+			end
+		elseif theme.built and unit.team == "sharded" then
 			-- over what stands there, or beside it, or away with it
 			unit.plans = {}
 			for _, record in list do
@@ -1446,12 +1520,12 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 	-- A player, who flies about in one of the units and does by hand what players do.
-	if chance(0.5) then
+	if theme.carries or chance(0.5) then
 		-- a unit that was loaded is another one, and so is a player's
 		local last = if reload then reload - 1 else ticks - 5
 		local hands = #units
 		table.insert(units, {
-			type = pick({ "mega", "quad", "oct", "poly", "oct" }),
+			type = if theme.carries then "oct" else pick({ "mega", "quad", "oct", "poly", "oct" }),
 			team = "sharded",
 			x = math.random(2, size - 3),
 			y = math.random(2, size - 3),
@@ -1477,8 +1551,17 @@ local function make(themeName: string, seed: number): Object
 			if tick > last then
 				break
 			end
-			local what = math.random(13)
+			local what = if theme.carries and chance(0.75) then 1 else math.random(13)
 			local record = pick(list)
+			if theme.carries and what <= 3 then
+				-- one that this can lift, for the most part
+				for _ = 1, 20 do
+					if blocks[record.block].size <= 3 and table.find(theme.lots :: any, record.block) then
+						break
+					end
+					record = pick(list)
+				end
+			end
 			-- what this is for, if any is there
 			for _ = 1, 40 do
 				local fits = HANDY[what]
@@ -1498,12 +1581,23 @@ local function make(themeName: string, seed: number): Object
 			})
 			if what <= 2 or what == 3 and carries then
 				if carries then
-					local there = if chance(0.5) then record else { x = math.random(2, size - 3), y = record.y }
+					local there = if #lots > 0 and chance(0.7)
+						then pick(lots)
+						elseif chance(0.5) then record
+						else { x = math.random(2, size - 3), y = record.y }
 					if chance(0.5) then
 						table.insert(
 							actions,
 							{ tick = tick, ["do"] = "remove", x = there.x, y = there.y, ifThere = true }
 						)
+					end
+					if chance(0.8) then
+						table.insert(actions, {
+							tick = tick - 2,
+							["do"] = "unit",
+							unit = hands,
+							set = { x = there.x * 8, y = there.y * 8 },
+						})
 					end
 					call("requestDropPayload", { me, there.x * 8, there.y * 8 })
 				else
