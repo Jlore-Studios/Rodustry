@@ -225,14 +225,15 @@ kept = world:saveCampaign()
 | `abandonSector` | `sector`: gives its base up. In the one that is played, the cores fall, and it is lost. |
 | `renameSector` | `sector` (one that was played), `name`, up to 32 letters. Filter it before others see it. |
 | `sectorIcon` | `sector` (one that was played), `icon?`: what upstream's planet map shows it by, one of upstream's icons (`"star"`) or some content that is unlocked (`{ block = "duo" }`); none if nil. |
+| `lookAtMap` | None. The client of the owner is told what the sector that is played makes, sends and takes in now, and how long it was played: without it they have that as of its last save. Rodustry's own client asks it as they open the planets' map. |
 | `campaignRules` | `planet?` (the one that is played), and what changes of `difficulty` (`"easy"`, `"normal"`, `"hard"`, `"eradication"`), `fog`, `hideSpawns`, `sectorInvasion`, `randomWaveAI`, `rtsAI`, `clearSectorOnLose` and `pauseDisabled`. A planet has only those that upstream's dialog shows for it. They hold at once. |
 
 An owner with a client is sent, beside upstream's packets, what the campaign holds, once they are in and then as it
 changes: `clientBinaryPacketReliable` of the type `"rodustry-campaign"` (`src/net/CampaignNews.luau`). With
 `src/view/OwnerCampaign.luau`, which the demo place's client has, upstream's tech tree, planet map, rules and launch pads
-show it, and send these intents. Nobody else is sent any. An owner's client is also told why one of these intents was
-refused, as upstream's `infoToast`: the screens it comes from have closed by then. Their loadout screen offers only items and
-cores that a launch can bring.
+show it, and send these intents. Nobody else is sent any. An owner's client is also told when enemies come to one of their
+sectors, and why one of these intents was refused, as upstream's `infoToast`: the screens it comes from have closed by then.
+Their loadout screen offers only items and cores that a launch can bring.
 
 `playSector` changes the sector at once, as `startRound` does the round: whoever has a client is sent the new one and is back
 with `connectConfirm`. The sector that is left is saved, and goes on as upstream's do that nobody plays: it produces, exports
@@ -254,7 +255,8 @@ Its events, beside those of any world (but `teamOut` and `roundOver`, which a ca
 - `sectorStarted`: `planet`, `id`, `name` and `launched`, or not if there was a base.
 - `sectorCaptured`: the same, and `first`, whether it is for the first time.
 - `sectorLost`: the same, and the `wave`.
-- `sectorInvaded`: enemies come to a sector. If it isn't played, its owner has some turns to go there.
+- `sectorInvaded`: enemies come to a sector. If it isn't played, nothing more happens there until its owner goes there: it
+  makes and sends nothing. The owner's own client shows upstream's warning.
 - `saveBroken`: the save of the sector that the owner went to couldn't be read, so they landed there anew, as upstream does.
 - `unlocked`: `content`, for whatever reason. `researched`: `content`, which was paid for. It comes with an `unlocked`.
 

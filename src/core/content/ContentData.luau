@@ -1793,6 +1793,22 @@ function ContentData.finish()
 			node:setupRequirements(node.requirements)
 		end
 	end
+	-- Upstream's presets have their planets' own sectors from their constructors on. The client reads its saves before the
+	-- content's init, and gives each sector its own by them.
+	local Planet, SectorPreset =
+		ContentData.module("mindustry.type.Planet"), ContentData.module("mindustry.type.SectorPreset")
+	for _, class in { Planet, SectorPreset } do
+		for _, built in done do
+			if isA(built.object, class) then
+				Threads.rest()
+				if class == Planet then
+					built.object:ensureSectors()
+				else
+					built.object:resolveSectors()
+				end
+			end
+		end
+	end
 	-- What this build's constructors made is in the dump, so each block has that one now. What an init or a pack makes
 	-- joins the list after the dump's, as in Java: the last build's go.
 	local effects = ContentData.effects()

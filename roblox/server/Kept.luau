@@ -312,7 +312,14 @@ function Kept.more(self: Kept, player: Player, adds: any): number | false | nil
 	return shelf.most
 end
 
--- Makes a change, if there is room for it among all of the files. Returns whether there was.
+-- Whether this is the copy that upstream makes of a save before it writes the next (SaveIO.backupFileFor). A long campaign's
+-- take half of all the room there is.
+local function isBackup(name: string): boolean
+	return string.find(name, "^saves/.*%-backup%.[^/]*$") ~= nil
+end
+
+-- Makes a change, if there is room for it among all of the files. Returns whether there was. The copies of saves go before
+-- anything else is refused, and one that has no room itself isn't missed.
 local function change(shelf: Shelf, name: string, bytes: buffer?): boolean
 	local old = shelf.files[name]
 	local more = (if bytes ~= nil then 1 else 0) - (if old ~= nil then 1 else 0)
@@ -321,12 +328,35 @@ local function change(shelf: Shelf, name: string, bytes: buffer?): boolean
 		+ (if bytes ~= nil then Store.sizeOf(name, bytes) else 0)
 		- (if old ~= nil then Store.sizeOf(name, old) else 0)
 	-- A file may always get smaller.
-	if (size > Kept.MOST and size > shelf.size) or (count > Kept.MOST_FILES and count > shelf.count) then
-		return false
+	local function full(): boolean
+		return (size > Kept.MOST and size > shelf.size) or (count > Kept.MOST_FILES and count > shelf.count)
 	end
 	-- A copy, since a save that is under way has the old one.
 	local files = table.clone(shelf.files)
 	files[name] = bytes :: any
+	if full() then
+		if isBackup(name) then
+			return true
+		end
+		local spare: { string } = {}
+		for other in files do
+			if isBackup(other) then
+				table.insert(spare, other)
+			end
+		end
+		table.sort(spare)
+		for _, other in spare do
+			size -= Store.sizeOf(other, files[other])
+			count -= 1
+			files[other] = nil
+			if not full() then
+				break
+			end
+		end
+		if full() then
+			return false
+		end
+	end
 	shelf.files, shelf.count, shelf.size, shelf.changed = files, count, size, true
 	shelf.schematics += if KeptFiles.isSchematic(name) then more else 0
 	return true

@@ -1,0 +1,371 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- What stands and turns from picture to picture (src/view/Board.luau, roblox/client/render/BoardParts.luau) against the same drawn as
+-- sprites: the same scene goes through two draw lists, one with a board, and the same parts have to be seen in the same places, whatever
+-- comes, leaves, turns or gets out of step, and also when frames go by that nobody shows.
+local assert = require("../assert")
+local Assets = require("../../roblox/client/render/Assets")
+local Board = require("../../src/view/Board")
+local Color = require("../../src/core/arc/graphics/Color")
+local Core = require("../../src/core/arc/Core")
+local Draw = require("../../src/core/arc/graphics/g2d/Draw")
+local DrawList = require("../../src/view/DrawList")
+local drawn = require("../drawn")
+local host = require("./host")
+local keep = require("../keep")
+local Rand = require("../../src/core/arc/math/Rand")
+local roblox: any = require("@lune/roblox")
+local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
+local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
+
+type Rig = { list: any, sprites: any, folder: any, calls: number, moved: number }
+
+local function setup(board: boolean): Rig
+	local list = drawn.setup()
+	local world = host.new()
+	local rig: Rig = { list = list, sprites = nil, folder = roblox.Instance.new("Folder"), calls = 0, moved = 0 }
+	world.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any })
+		assert.equal(#parts, #frames)
+		rig.calls += 1
+		rig.moved += #parts
+		local seen = {}
+		for i, part in parts do
+			assert.truthy(not seen[part], "a part goes to two places in one call")
+			seen[part] = true
+			part.CFrame = frames[i]
+		end
+	end
+	local assets = Assets.new()
+	for _, name in { "plain", "wide", "half", "circle" } do
+		assets:add({ [name] = { image = `rbxassetid://{name}`, width = 32, height = 32 } })
+	end
+	local backend = world.load("roblox/client/render/PartBackend").new(assets, rig.folder)
+	local options: any = {
+		cropped = function(texture: any): (number?, number?, number?, number?)
+			if texture.name == "wide" then
+				return 0.25, 0, 1, 0.5
+			end
+			return nil, nil, nil, nil
+		end,
+	}
+	if board then
+		local BoardParts = world.load("roblox/client/render/BoardParts")
+		options.boards = function(resolve: any): any
+			return BoardParts.new(backend, resolve)
+		end
+		list.board = Board.new()
+	end
+	rig.sprites = SpriteFrame.new(backend, options)
+	return rig
+end
+
+local function round(value: number): number
+	return math.round(value * 1000) / 1000 + 0
+end
+
+-- The parts that are seen, each as what it shows and where, and how high the lowest and the highest of an image is.
+local function seen(rig: Rig): ({ string }, { [string]: { number } })
+	local out: { string }, heights: { [string]: { number } } = {}, {}
+	for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+		if part.CFrame.Y > -1000 then
+			local decal, gui = part:FindFirstChildOfClass("Decal"), part:FindFirstChildOfClass("SurfaceGui")
+			-- What is on it, and where the picture's right side points, which is another way for each (TopFace). One that was
+			-- mirrored once stays a gui.
+			local at, size = part.CFrame, part.Size
+			local image, rest, right, width, height = "", "", at.RightVector, size.X, size.Z
+			if decal ~= nil then
+				image, rest, right = decal.Texture, `0, 0 32, 32 {decal.Color3} {decal.Transparency}`, -right
+			elseif gui ~= nil then
+				local label = gui:FindFirstChildOfClass("ImageLabel")
+				image = label.Image
+				rest = `{label.ImageRectOffset} {label.ImageRectSize} {label.ImageColor3} {label.ImageTransparency}`
+				right, width, height = at.LookVector, size.Z, size.X
+			end
+			table.insert(
+				out,
+				`{image} {rest} at {round(at.X)} {round(at.Z)} to {round(right.X)} {round(right.Z)} size {round(width)} {round(
+					height
+				)}`
+			)
+			if string.find(rest, "1, 1, 1", 1, true) ~= nil then
+				-- One in another color is a sprite, and as high as it has to be.
+				local range = heights[image] or { math.huge, -math.huge }
+				heights[image] = { math.min(range[1], at.Y), math.max(range[2], at.Y) }
+			end
+		end
+	end
+	table.sort(out)
+	return out, heights
+end
+
+type Owner = { x: number, y: number, rotation: number, belt: number, kind: number, flipped: boolean, standing: any }
+
+-- What the owners draw, as conveyors do, between something below and something above.
+local function scene(owners: { Owner }, belts: { { any } }, clock: number, below: number, strange: Owner?)
+	for i = 1, below do
+		Draw.z(10 + i)
+		Draw.rect(Core.atlas:find("circle"), 0, 0, 400, 400)
+	end
+	for _, owner in owners do
+		local frame = if owner.kind == 0 then 0 else clock * owner.kind % 4
+		Draw.z(29.8)
+		if owner == strange then
+			Draw.color(Color.new(1, 0, 0, 1))
+		end
+		Draw.stand(
+			owner,
+			belts[owner.belt],
+			owner.kind,
+			frame,
+			owner.x * 8,
+			owner.y * 8,
+			if owner.flipped then -8 else 8,
+			8,
+			owner.rotation * 90
+		)
+		Draw.color()
+		Draw.z(29.9)
+		Draw.rect(Core.atlas:find("half"), owner.x * 8 + 1, owner.y * 8, 5, 5)
+	end
+end
+
+local function beltsOf(): { { any } }
+	local plain, wide = Core.atlas:find("plain"), Core.atlas:find("wide")
+	local part, back = TextureRegion.new(plain, 0, 0, 16, 16), TextureRegion.new(plain)
+	back:flip(true, false)
+	return { { plain, wide, part, back }, { wide, plain, plain, part } }
+end
+
+local function frameOf(rig: Rig, draw: () -> ())
+	Core.batch = rig.list
+	rig.list:begin()
+	Draw.reset()
+	rig.list:setSort(true)
+	draw()
+	rig.list:setSort(false)
+	rig.list:finish()
+end
+
+local function show(rig: Rig)
+	rig.sprites:show(rig.list, -200, -200, 200, 200)
+end
+
+local tests: { [string]: () -> () } = {
+	["what stands is seen as if it were drawn as sprites, whatever happens to it"] = function()
+		for seed = 1, 3 do
+			local rand = Rand.new(seed)
+			local boarded, plain = setup(true), setup(false)
+			local belts = beltsOf()
+			local owners: { Owner }, others: { Owner } = {}, {}
+			local below = 1
+			for turn = 1, 70 do
+				for _ = 1, rand:randomInt(4) do
+					local what, at = rand:randomInt(6), rand:randomInt(math.max(#owners - 1, 0)) + 1
+					if what <= 2 or #owners == 0 then
+						local owner = {
+							x = turn % 20 - 10,
+							y = rand:randomInt(20) - 10,
+							rotation = rand:randomInt(3),
+							belt = 1 + rand:randomInt(1),
+							kind = rand:randomInt(2),
+							flipped = rand:randomInt(3) == 0,
+							standing = nil,
+						}
+						table.insert(owners, owner)
+						table.insert(others, table.clone(owner))
+					elseif what == 3 then
+						table.remove(owners, at)
+						table.remove(others, at)
+					elseif what == 4 then
+						owners[at].kind = rand:randomInt(2)
+						others[at].kind = owners[at].kind
+					elseif what == 5 then
+						owners[at].rotation = rand:randomInt(3)
+						others[at].rotation = owners[at].rotation
+					else
+						below = rand:randomInt(12)
+					end
+				end
+				if turn % 31 == 0 then
+					table.clear(owners)
+					table.clear(others)
+				end
+				local odd = if rand:randomInt(4) == 0 then 1 + rand:randomInt(#owners) else 0
+				frameOf(boarded, function()
+					scene(owners, belts, turn // 2, below, owners[odd])
+				end)
+				frameOf(plain, function()
+					scene(others, belts, turn // 2, below, others[odd])
+				end)
+				local how = rand:randomInt(9)
+				if how == 0 then
+					-- nobody shows this one
+					continue
+				elseif how == 1 then
+					boarded.sprites:destroy()
+				elseif how == 2 then
+					show(boarded)
+				end
+				show(boarded)
+				show(plain)
+				local got, heights = seen(boarded)
+				local want = seen(plain)
+				assert.equal(#got, #want, `seed {seed}, turn {turn}`)
+				for i, line in want do
+					assert.equal(got[i], line, `seed {seed}, turn {turn}`)
+				end
+				local above = heights["rbxassetid://half"]
+				for _, name in { "plain", "wide" } do
+					local stands = heights[`rbxassetid://{name}`]
+					if stands ~= nil then
+						assert.truthy(stands[2] < above[1], "what is drawn over it is over it")
+						local under = heights["rbxassetid://circle"]
+						assert.truthy(under == nil or under[2] < stands[1], "and it over what is under it")
+					end
+				end
+			end
+			boarded.sprites:destroy()
+			assert.equal(#boarded.folder:FindFirstChild("Sprites"):GetChildren(), 0, "nothing stays")
+		end
+	end,
+
+	["a turn to the next picture is two calls, and none if there isn't one"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners = {}
+		for i = 1, 40 do
+			owners[i] = { x = i, y = 0, rotation = i % 4, belt = 1, kind = 1, flipped = false, standing = nil }
+		end
+		local function turn(clock: number): (number, number)
+			rig.calls, rig.moved = 0, 0
+			frameOf(rig, function()
+				for _, owner in owners do
+					Draw.z(29.8)
+					Draw.stand(owner, belts[1], 1, clock % 4, owner.x * 8 - 160, 0, 8, 8, owner.rotation * 90)
+				end
+			end)
+			show(rig)
+			return rig.calls, rig.moved
+		end
+		for clock = 0, 4 do
+			turn(clock)
+		end
+		local calls, moved = turn(5)
+		assert.equal(calls, 2)
+		assert.equal(moved, 80)
+		assert.equal((turn(5)), 0)
+		assert.equal(rig.list.count, 1, "one step for all")
+	end,
+
+	["one that is drawn twice in a frame stands where it was drawn last"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owners = {}
+		for i = 1, 6 do
+			owners[i] = { standing = nil }
+		end
+		for turn = 1, 12 do
+			frameOf(rig, function()
+				Draw.z(29.8)
+				for again = 1, 3 do
+					for i, owner in owners do
+						Draw.stand(owner, belts[1], 1, turn // 5, i * 8, again * 8 + turn % 3, 8, 8, 0)
+					end
+				end
+			end)
+			show(rig)
+			assert.equal(#(seen(rig)), 6, `turn {turn}`)
+			for _, part in rig.folder:FindFirstChild("Sprites"):GetChildren() do
+				if part.CFrame.Y > -1000 then
+					assert.near(-part.CFrame.Z * 20, 24 + turn % 3, 1e-3, `turn {turn}`)
+				end
+			end
+		end
+	end,
+
+	["parts that nobody needs any more are gone after a while"] = function()
+		local rig = setup(true)
+		local belts = beltsOf()
+		local owner = { x = 1, y = 1, rotation = 0, belt = 1, kind = 1, flipped = false, standing = nil }
+		frameOf(rig, function()
+			scene({ owner }, belts, 0, 0)
+		end)
+		show(rig)
+		local function count(): number
+			return #rig.folder:FindFirstChild("Sprites"):GetChildren()
+		end
+		assert.equal(count(), 2)
+		for _ = 1, 1300 do
+			frameOf(rig, function() end)
+			show(rig)
+		end
+		assert.equal(count(), 0)
+	end,
+
+	["what doesn't look as its picture is drawn as a sprite"] = function()
+		local list = drawn.setup()
+		list.board = Board.new()
+		local regions = { Core.atlas:find("plain"), Core.atlas:find("wide") }
+		local function stands(change: () -> ()): boolean
+			list:begin()
+			Draw.reset()
+			list:setSort(true)
+			Draw.z(5)
+			assert.truthy(list:stand({}, regions, 1, 0, 0, 0, 8, 8, 0))
+			local before = list.records
+			change()
+			Draw.stand({}, regions, 1, 0, 8, 0, 8, 8, 0)
+			local asSprite = list.records > before
+			Draw.reset()
+			Draw.blend()
+			Draw.zTransform(nil)
+			DrawList.who = nil
+			list:own(nil)
+			list:setSort(false)
+			list:finish()
+			return not asSprite
+		end
+		assert.truthy(stands(function() end))
+		for name, change in
+			{
+				color = function()
+					Draw.color(Color.new(1, 1, 1, 0.5))
+				end,
+				mix = function()
+					Draw.mixcol(Color.new(1, 0, 0, 1), 1)
+				end,
+				blend = function()
+					Draw.blend(drawn.blendings.additive)
+				end,
+				layer = function()
+					Draw.z(6)
+				end,
+				raised = function()
+					Draw.zTransform(function(z: number): number
+						return z + 1
+					end)
+				end,
+				look = function()
+					DrawList.who = { skin = "s" }
+				end,
+				owned = function()
+					list:own({ x = 0, y = 0 })
+				end,
+				unsorted = function()
+					list:setSort(false)
+				end,
+				step = function()
+					-- another of its kind shows the second picture
+					list:begin()
+					list:setSort(true)
+					Draw.z(5)
+					list:stand({}, regions, 1, 1, 0, 0, 8, 8, 0)
+				end,
+			} :: { [string]: () -> () }
+		do
+			assert.truthy(not stands(change), name)
+		end
+	end,
+}
+
+return keep({ Core, DrawList }, tests)

@@ -68,6 +68,7 @@ end
 local function infoKey(sector: any): string
 	return `{sector.planet.name}-s-{sector.id}-info`
 end
+CampaignContent.infoKey = infoKey
 
 local function requirementKey(node: any, item: any): string
 	return `req-{node.content.name}-{item.name}`

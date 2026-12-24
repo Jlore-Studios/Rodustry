@@ -21,7 +21,8 @@
 -- - A Prov<Flowfield> in fieldTypes and a PathCost are functions.
 -- - refreshRate stays in milliseconds; lastUpdateTime and lastRefreshTime are PathClock ticks.
 -- - AvoidanceProcess.getAvoidance()'s int[] is a buffer of i32 too, or nil.
--- - EnemyCoreField.hashCode() is Obj's identity hash, which is the same whenever a game does the same things.
+-- - EnemyCoreField.hashCode(), which seeds what a game without waves attacks at random, is an identity hash, as Java's:
+--   any number. It is given its team's id for one, since Obj's own count what the games before this one did.
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -422,15 +423,17 @@ function EnemyCoreField.new(): any
 	return self
 end
 
+function EnemyCoreField.hashCode(self: any): number
+	return Obj.giveIdentityHashCode(self, self.team.id)
+end
+
 function EnemyCoreField.getPositions(self: any, out: IntSeq.IntSeq)
 	local Vars = vars()
 	local state = Vars.state
 	local rules = state.rules
 	if rules.randomWaveAI and self.team == rules.waveTeam then
 		local rand = self.rand
-		rand:setSeed(
-			if rules.waves then state.wave else int32(Num.toInt(state.tick / 5400) + Obj.identityHashCode(self))
-		)
+		rand:setSeed(if rules.waves then state.wave else int32(Num.toInt(state.tick / 5400) + self:hashCode()))
 
 		-- maximum amount of different target flag types they will attack
 		local max = 1
