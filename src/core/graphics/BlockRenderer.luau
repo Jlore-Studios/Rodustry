@@ -710,7 +710,11 @@ function BlockRenderer.checkChanges(self: BlockRenderer)
 	self.darkEvents:each(function(pos: number)
 		local tile = world:tile(pos)
 		if tile ~= nil and tile:block().fillsTile then
-			tile.data = world:getWallDarkness(tile)
+			local darkness = world:getWallDarkness(tile)
+			-- Most have none, and a tile that isn't told so has no room for it (Tile's header).
+			if tile.data ~= darkness then
+				tile.data = darkness
+			end
 		end
 	end)
 end

@@ -35,7 +35,7 @@ local load = loader.new(KIND, function(file: string, module: any)
 	end
 end)
 local meter = load("tools/frame/meter")
-meter.profiler, meter.told = profiler, standins.told
+meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
 if not (meter.byFunction or meter.memory) then
 	stages = {}
 	for _, name in meter.STAGES do
@@ -66,8 +66,14 @@ function host.run(path: string, source: string, environment: { [string]: any }):
 	local moving = environment.workspace.BulkMoveTo
 	if moving ~= nil and environment.workspace.light == nil then
 		environment.workspace.light = true
-		environment.workspace.BulkMoveTo = function(_self: any, parts: { any }, _frames: { any }, _mode: any)
+		environment.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any }, _mode: any)
 			standins.tell("parts moved", #parts)
+			if process.env.CENSUS ~= nil then
+				-- The census asks where they are.
+				for i, part in parts do
+					part.CFrame = frames[i]
+				end
+			end
 		end
 	end
 	local names, values = {}, {}
