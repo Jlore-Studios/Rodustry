@@ -8,6 +8,7 @@ local Camera: any = require("../../src/core/arc/graphics/Camera")
 local Core: any = require("../../src/core/arc/Core")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local FarBuildings = require("../../src/view/FarBuildings")
+local Groups: any = require("../../src/core/gen/Groups")
 local Idle: any = require("../../src/core/entities/Idle")
 local PowerGraphs = require("../../src/view/PowerGraphs")
 local Time: any = require("../../src/core/arc/util/Time")
@@ -30,7 +31,8 @@ local function play(
 	x: number,
 	client: boolean,
 	prepare: (at: At) -> (),
-	each: (frame: number, at: At) -> ()
+	each: (frame: number, at: At) -> (),
+	size: number?
 )
 	local placed: { any } = { { block = "core-shard", x = 45, y = 45, team = "sharded" } }
 	for _, one in blocks do
@@ -39,7 +41,7 @@ local function play(
 	keep({ Core, Vars, Idle }, {
 		play = function()
 			local world = Api.createWorld({
-				map = { width = 50, height = 50, blocks = placed, ground = ground } :: any,
+				map = { width = size or 50, height = size or 50, blocks = placed, ground = ground } :: any,
 				mode = "survival",
 				seed = 3,
 			})
@@ -218,6 +220,33 @@ return keep({ Core, Vars, Time }, {
 			end
 		end
 		EntityGroup.lastId = lastId
+	end,
+
+	["every block there is can stand far away"] = function()
+		local blocks: { Block } = {}
+		local x, y, row = 2, 2, 0
+		local kinds = 0
+		-- in a world of its own, for the list of what there is
+		play({}, {}, 1, 1, FAR, true, function()
+			for _, block in Vars.content:blocks() do
+				if block.update and block.hasBuilding ~= nil and block:hasBuilding() and not block:isStatic() then
+					kinds += 1
+					local size = block.size
+					if x + size + 1 > 170 then
+						x, y, row = 2, y + row + 1, 0
+					end
+					table.insert(blocks, { block.name, x + (size - 1) // 2, y + (size - 1) // 2, 0 })
+					x += size + 1
+					row = math.max(row, size)
+				end
+			end
+		end, function() end)
+		assert.truthy(kinds > 150, `{kinds} kinds`)
+		local stood = 0
+		play(blocks, {}, 70, 1, FAR, true, function()
+			stood = Groups.build:size()
+		end, function() end, 175)
+		assert.truthy(stood > kinds * 0.95, `{stood} of {kinds} stood`)
 	end,
 
 	["a turret that reaches nothing in view has its turn all the same, and misses no time"] = function()

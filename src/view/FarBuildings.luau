@@ -179,7 +179,9 @@ local function learn(build: any)
 		least = math.min(least, LIQUID / block.pumpAmount)
 	end
 	for _, consumer in block.consumers do
-		for _, one in consumer.liquids or { consumer } do
+		-- a function, where it goes by the building
+		local liquids = consumer.liquids
+		for _, one in if type(liquids) == "table" then liquids else { consumer } do
 			if one.liquid ~= nil and one.amount ~= nil and one.amount > 0 then
 				-- a third of its tank at the most
 				least = math.min(least, block.liquidCapacity / (3 * one.amount))
