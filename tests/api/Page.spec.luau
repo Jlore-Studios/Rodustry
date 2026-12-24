@@ -61,6 +61,38 @@ local function rows(of: string): { string }
 	return sorted(out)
 end
 
+-- What a list says of each `name` that it begins with, up to its next one. Two that are told of together may have a sentence each.
+local function bullets(of: string): { [string]: string }
+	local items: { string } = {}
+	for _, line in string.split(of, "\n") do
+		if string.sub(line, 1, 3) == "- `" then
+			table.insert(items, line)
+		elseif string.sub(line, 1, 2) == "  " and #items > 0 then
+			items[#items] ..= " " .. line
+		end
+	end
+	local out: { [string]: string } = {}
+	for _, item in items do
+		for name in string.gmatch(string.match(item, "^[^:]+") :: string, "`(%w+)`") do
+			out[name] = item
+		end
+		for name in string.gmatch(item, "%. `(%w+)`: ") do
+			out[name] = item
+		end
+	end
+	return out
+end
+
+-- The keys of a table in a file's source, `local NAME = { key = true, ... }`.
+local function keysIn(path: string, name: string): { string }
+	local list = string.match(fs.readFile(path), `\nlocal {name}[^\n]-= (%b\{\})`) :: string
+	local out: { [string]: any } = {}
+	for key in string.gmatch(list, "(%w+) = ") do
+		out[key] = true
+	end
+	return sorted(out)
+end
+
 -- The worlds that a test has made, itself or by a script.
 local made: { any } = {}
 
@@ -125,6 +157,83 @@ return keep({ Core, Vars }, {
 		end
 		assert.equal(rows(under("## A world")), sorted(methods))
 	end),
+
+	["each event is on the page with what it has, where it says that it comes, and none besides"] = function()
+		for heading, path in
+			{
+				["## A world"] = "src/api/World.luau",
+				["## Rounds: Hex PvP and Tower Defense"] = "src/api/Rounds.luau",
+				["## The campaign"] = "src/api/Campaign.luau",
+			}
+		do
+			-- A mode's and a campaign's come after what else they have, and after which of any world's don't come.
+			local section, never = under(heading), nil :: string?
+			if heading ~= "## A world" then
+				never, section = string.match(section, "events, besides? those of any world %(but (.-)%)(.+)$")
+				assert.truthy(never ~= nil, heading)
+				local names = {}
+				for name in string.gmatch(never :: string, "`(%w+)`") do
+					table.insert(names, name)
+				end
+				assert.equal(names, { "teamOut", "roundOver" })
+			end
+			local said = bullets(section)
+			local union = string.match(fs.readFile(path), "\nexport type Event =\n(.-)\n\n") :: string
+			local count = 0
+			for one in string.gmatch(union, "%b{}") do
+				local kind = string.match(one, 'type: "(%w+)"') :: string
+				count += 1
+				assert.truthy(said[kind] ~= nil, kind)
+				for field in string.gmatch(string.gsub(one, "type: ", ""), "(%w+): ") do
+					local there = field == "tick"
+						or string.find(said[kind], `%f[%w]{field}%f[%W]`) ~= nil
+						-- "the same"
+						or (string.match(kind, "^sector") ~= nil or kind == "saveBroken")
+							and string.find(said.sectorStarted, `\`{field}\``, 1, true) ~= nil
+					assert.truthy(there, `{kind}: {field}`)
+				end
+			end
+			assert.truthy(count >= 7, heading)
+			local known: { [string]: any } = {}
+			for kind in string.gmatch(union, 'type: "(%w+)"') do
+				known[kind] = true
+			end
+			assert.equal(sorted(said), sorted(known), heading)
+		end
+	end,
+
+	["each option is on the page, and none besides"] = function()
+		local options = under("## Options")
+		local said: { [string]: any } = {}
+		for name in bullets(options) do
+			said[name] = true
+		end
+		for name in bullets(under("## Rounds: Hex PvP and Tower Defense")) do
+			if table.find({ "config", "maps", "round" }, name) ~= nil then
+				said[name] = true
+			end
+		end
+		assert.equal(sorted(said), keysIn("src/api/World.luau", "OPTIONS"))
+		local map: { [string]: any } = {}
+		for names in string.gmatch(options, "\n  %- ([^:]+):") do
+			for name in string.gmatch(names, "`(%w+)`") do
+				map[name] = true
+			end
+		end
+		assert.equal(sorted(map), keysIn("src/api/World.luau", "MAP"))
+		local join: { [string]: any } = {}
+		for list in string.gmatch(page, "world:join%((%b{})") do
+			for name in string.gmatch(list, "(%w+)%??[ ,}=]") do
+				join[name] = true
+			end
+		end
+		join["true"] = nil
+		for _, name in keysIn("src/api/World.luau", "JOIN") do
+			assert.truthy(join[name], name)
+			join[name] = nil
+		end
+		assert.equal(sorted(join), {})
+	end,
 
 	["each intent of the page is one, and has the fields that it says and no others"] = closing(function()
 		local world = Rodustry.createWorld({ mode = "towerDefense", seed = 1 })

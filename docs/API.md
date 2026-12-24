@@ -95,10 +95,9 @@ Events have a `type` and the `tick` they came in:
 
 - `wave`: a wave came. `wave` is the number of the next one, as upstream counts.
 - `teamOut`: `team` lost its last core.
-- `joined`: `player` (the host's id) is in, on `team`.
-- `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked.
+- `joined`: `player` (the host's id) is in, on `team`. For one who only watches it has `watcher = true`, and `watches`, whom they follow.
+- `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked. It has `watcher` and `watches` too.
 - `watches`: `player`, who only watches, now follows `watches`, or nobody if that is `nil`. `before` is whom they followed ("Watching").
-  `joined` and `left` have `watcher = true` for them.
 - `blocksBuilt`: what a `player` of `team` has finished, `blocks`, how many by a block's name: `{ conveyor = 40, duo = 2 }`. It comes a second
   after the first of them at most, and once a second for one player, however much they build. A core that was made larger is in it, and a
   derelict block that was repaired. What units build by themselves isn't. Whoever takes a block down and builds it again is told of twice,
@@ -178,7 +177,7 @@ client says `connectConfirm` again. `tick` starts over with each round.
   in `"towerDefense"`.
 - `world:hexes()` lists every hex as `{ x, y, team }`: its middle tile and who holds it. Hex 0 of an event is the first.
 
-Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundOver` don't come):
+Their events, besides those of any world (but `teamOut` and `roundOver`, which don't come):
 
 - `roundStart`: `round` (its number), `mode`, and its `seed` or `map`.
 - `hexCaptured`: `hex` went `from` one team `to` another. A player's first hex counts. The hexes that nobody has are the team
@@ -1369,7 +1368,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
-server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
+server makes there, in a player's PlayerGui `Rodustry`, `RodustryArriving`, `RodustryPacks`, `RodustryPrompt`, `RodustryTyping` and `RodustryWaiting`, and on a `Player` the attributes
 `RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`.
 
 ## To come

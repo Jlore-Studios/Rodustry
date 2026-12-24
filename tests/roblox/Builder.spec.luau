@@ -4,6 +4,7 @@
 -- start returns and once by messages. What the page says of either has to be so in every mode, and the same by both ways.
 
 local assert = require("../assert")
+local Build = require("../../src/core/world/Build") :: any
 local campaigns = require("./campaigns")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
@@ -399,6 +400,58 @@ tests["rounds of its own: a mode's map has its name, and each round says which"]
 		place.ask("nextRound")
 		assert.equal(place.ask("status").map, "Longshore")
 	end)
+end
+
+tests["what a player builds is told in every mode, the same by functions and by messages"] = function()
+	for _, one in { MODES[1], MODES[4], MODES[5] } do
+		local logs: { any } = {}
+		for i, by in { byFunctions, byMessages } do
+			hosted.setup(function(it)
+				local place = by(it)
+				place.start(one.options())
+				local ana, bo = place.enter("ana", 101), place.enter("bo", 102)
+				inAgain(it, { ana, bo })
+				place.news()
+				assert.equal(place.ask("watch", place.is(bo), { watch = 101 }), true)
+				inAgain(it, { bo })
+				-- All around where they are, as far as the mode lets them build.
+				local me = place.ask("players")[1]
+				local team = nil
+				for _, each in Team.all do
+					team = if each.name == me.team then each else team
+				end
+				local block, plans = if one.mode == "towerDefense" then "duo" else "conveyor", {}
+				local x, y = me.x // 8, me.y // 8
+				for dx = -8, 8 do
+					for dy = -8, 8 do
+						if #plans < 10 and Build.validPlace(Vars.content:block(block), team, x + dx, y + dy, 0) then
+							table.insert(plans, { x = x + dx, y = y + dy, block = block, rotation = 0 })
+						end
+					end
+				end
+				local heard: { any } = {}
+				for _ = 1, 10 do
+					ana.link:send({ type = "clientSnapshot", plans = plans, building = true })
+					it.beat(30)
+					for _, event in place.news() do
+						table.insert(heard, event)
+					end
+				end
+				local joined, count = only(heard, "joined"), 0
+				assert.equal({ joined.player, joined.watcher, joined.watches }, { "102", true, "101" } :: { any })
+				for _, event in heard do
+					if event.type == "blocksBuilt" then
+						assert.equal(event.player, "101")
+						count += event.blocks[block]
+					end
+				end
+				assert.truthy(count > 0, one.mode)
+				assert.equal(it.warnings, {})
+				logs[i] = heard
+			end)
+		end
+		assert.equal(logs[2], logs[1])
+	end
 end
 
 -- Whether something is refused with these words, and with no more before them than who says so.
