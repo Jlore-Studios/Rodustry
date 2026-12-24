@@ -55,10 +55,13 @@ local SOON = 1e-9
 local EVEN = 600
 -- Less isn't worth it.
 local LEAST = 4
+-- After how many more updates one whose rest ended by its own clock is asked again at once, if it can't rest yet (marks from -3 down):
+-- most have a tick to go, or have just taken an item.
+local AGAIN = 4
 
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
-	-- when it was last asked, or -2 if it is asked after its next update. And the last pass it had.
+	-- when it was last asked, or -2 or less if it is asked after its next update. And the last pass it had.
 	untils: { number },
 	since: { number },
 	-- While it rests: the last pass that its timeScaleDuration has counted.
@@ -849,7 +852,6 @@ end
 -- When one that rests has to have its boost end in time, if it has to at all. Its timeScaleDuration is what it was when the clock
 -- was at `now`. A power graph goes by its scale, and one that is slowed down does all sooner than it said. All others may
 -- notice it later.
-local AGAIN = 4
 local function ends(build: any, now: number): number
 	if build.timeScale == 1 or Idle.check ~= nil or (build.timeScale > 1 and build.power == nil) then
 		return math.huge

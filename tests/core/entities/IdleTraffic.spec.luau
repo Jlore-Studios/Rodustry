@@ -22,12 +22,12 @@ end
 
 -- In how many of their updates they may be awake at the most. The projectors' items change in every other one.
 local KINDS: { [string]: number } = {
-	["mend-projector"] = 0.35,
-	["force-projector"] = 0.5,
-	["rtg-generator"] = 0.35,
-	["liquid-router"] = 0.35,
-	illuminator = 0.5,
-	["ground-factory"] = 0.75,
+	["mend-projector"] = 0.25,
+	["force-projector"] = 0.4,
+	["rtg-generator"] = 0.15,
+	["liquid-router"] = 0.3,
+	illuminator = 0.1,
+	["ground-factory"] = 0.6,
 }
 
 local UPDATES = 700
