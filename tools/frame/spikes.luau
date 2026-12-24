@@ -9,6 +9,7 @@
 --
 --   frames    what the game took from one of the server's ticks to the next: mean, 99 in 100 within, the longest
 --   pieces    the longest of each frame, the same way, and how many are over so many ms
+--   by place  between which two places in the code the long ones lie: how many there were, on average, and the longest
 --   the longest ones, with the places in the code where each began and ended, and what Roblox was told in its frame more than usual
 --
 -- SPIKES=function puts a clock around every function too, and says of each of the longest which of them took the time, and how much
@@ -37,6 +38,7 @@ spikes.told = nil :: { [string]: number }?
 local ROWS = tonumber(process.env.ROWS) or 8
 local LEAST = (tonumber(process.env.LEAST) or 4) / 1000
 local FUNCTIONS = 8
+local PLACES = 8
 
 type Used = { name: string, own: number, total: number, calls: number }
 type Piece = {
@@ -57,6 +59,8 @@ local tick = 0
 local frames: { [number]: number } = {}
 local longest: { [number]: number } = {}
 local pieces: { Piece } = {}
+-- All of them, by where they began and ended.
+local places: { [string]: { place: string, took: { number } } } = {}
 -- The piece that runs: its number, when it began and where.
 local epoch, began, from = 0, 0, ""
 local touched: { any } = {}
@@ -95,6 +99,13 @@ local function close(place: string, at: number)
 	end
 	frames[tick] = (frames[tick] or 0) + took
 	longest[tick] = math.max(longest[tick] or 0, took)
+	local key = `{from} to {place}`
+	local known = places[key]
+	if known == nil then
+		known = { place = key, took = {} }
+		places[key] = known
+	end
+	table.insert(known.took, took)
 	if took < LEAST then
 		return
 	end
@@ -184,6 +195,7 @@ function spikes.begin(name: string)
 	table.clear(frames)
 	table.clear(longest)
 	table.clear(pieces)
+	table.clear(places)
 	table.clear(sum)
 	listening = true
 	if spikes.profiler ~= nil then
@@ -260,6 +272,30 @@ function spikes.finish()
 	print(`{title}: {#whole} frames`)
 	line("frames", whole)
 	line("pieces", most)
+	local long = {}
+	for _, one in places do
+		table.sort(one.took)
+		if one.took[#one.took] >= LEAST then
+			table.insert(long, one)
+		end
+	end
+	table.sort(long, function(a, b): boolean
+		local x, y = a.took[#a.took], b.took[#b.took]
+		return if x ~= y then x > y else a.place < b.place
+	end)
+	for i = 1, math.min(PLACES, #long) do
+		local one = long[i]
+		print(
+			string.format(
+				"    %4d times %6.2f ms, 95 in 100 within %6.2f, the longest %6.2f, from %s",
+				#one.took,
+				stats.mean(one.took) * 1000,
+				stats.percentile(one.took, 0.95) * 1000,
+				one.took[#one.took] * 1000,
+				one.place
+			)
+		)
+	end
 	table.sort(pieces, function(a: Piece, b: Piece): boolean
 		return if a.took ~= b.took then a.took > b.took else a.tick < b.tick
 	end)
