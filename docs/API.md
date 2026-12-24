@@ -178,10 +178,9 @@ Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundO
 - `breakVote`, `breakVoteOver`: a vote for the building at `x`, `y`, called by `player`: `needed` votes pass it, and it `passed`
   or not.
 
-In `"towerDefense"` a player begins only so many builds in a while (`placeRate`, `breakRate`). Plans over that are
-passed over for now, so send them again, as clients do. Only the player who began a block takes it down, unless a vote opens it
-to all: the intents `breakVote`
-and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
+In `"towerDefense"` a player begins only so many builds in a while (`placeRate`, `breakRate`). Plans over that are passed over
+for now, so send them again, as clients do. Only the player who began a block takes it down, unless a vote opens it to all: the
+intents `breakVote` and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
 (`logicUnitControl`), and what explodes does no damage (`reactorExplosions`, `damageExplosions`). `rules` can turn those
 three rules on again. How often a player may call a vote is the host's to say.
 
