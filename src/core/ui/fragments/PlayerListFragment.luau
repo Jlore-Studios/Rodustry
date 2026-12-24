@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/PlayerListFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf), have a button for invites (invites), and know of a player whether they are a friend, how they look and how to ask them to be one (knownOf); the list stays as it is while a button of it is pressed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the dialogs its buttons show are looked up on the click; a host can say how a player's name is shown (nameOf) and give a title behind it (titleOf), have a button for invites (invites), know of a player whether they are a friend, how they look and how to ask them to be one (knownOf), give lines to show under a name (statsOf) and show another list in place of this one (instead); the list stays as it is while a button of it is pressed.
 
 local BaseDialog = require("../dialogs/BaseDialog")
 local Call = require("../../gen/Call")
@@ -58,6 +58,12 @@ export type Known = {
 	befriend: (() -> ())?,
 }
 PlayerListFragment.knownOf = nil :: ((user: any) -> Known?)?
+
+-- And one or two lines in markup under a name, or nil for none.
+PlayerListFragment.statsOf = nil :: ((user: any) -> { string }?)?
+
+-- And another list in place of this one, as it is to be shown: whether that is there now.
+PlayerListFragment.instead = nil :: (() -> boolean)?
 
 -- Draws a title behind a name, if the name has one line and there is room left in it. The rest of the list lies as without it.
 local function drawBehind(name: any, text: string)
@@ -395,10 +401,33 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 		button:add(iconTable):size(h)
 		local nameOf = PlayerListFragment.nameOf
 		local named = if nameOf ~= nil then nameOf(user) else nil
+		local statsOf = PlayerListFragment.statsOf
+		local stats = if statsOf ~= nil then statsOf(user) else nil
+		local names = button
+		if stats ~= nil then
+			names = Table.new()
+			button:add(names):growX():minWidth(0):pad(0, 10, 0, 10)
+		end
 		local cell = if named ~= nil
-			then button:label(named)
-			else button:add(`[#{string.upper(user.color:toString())}]{user.name}`)
-		cell:style(Styles.outlineLabel):growX():wrap(true):pad(10)
+			then names:label(named)
+			else names:add(`[#{string.upper(user.color:toString())}]{user.name}`)
+		cell:style(Styles.outlineLabel):growX()
+		if stats ~= nil then
+			cell:minWidth(0):ellipsis(true)
+			for _, line in stats do
+				names:row()
+				names
+					:add(line)
+					:name("stats")
+					:style(Styles.outlineLabel)
+					:fontScale(0.75)
+					:growX()
+					:minWidth(0)
+					:ellipsis(true)
+			end
+		else
+			cell:wrap(true):pad(10)
+		end
 		local titleOf = PlayerListFragment.titleOf
 		local title = if titleOf ~= nil then titleOf(user) else nil
 		if title ~= nil then
@@ -476,6 +505,10 @@ function PlayerListFragment.rebuild(self: PlayerListFragment)
 end
 
 function PlayerListFragment.toggle(self: PlayerListFragment)
+	local instead = PlayerListFragment.instead
+	if not self.visible and instead ~= nil and instead() then
+		return
+	end
 	self.visible = not self.visible
 	if self.visible then
 		self:rebuildMenu()

@@ -77,6 +77,15 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
   doesn't come in 30 seconds (upstream's `dataTimeout`), and doesn't count while it is set.
 - There is no limit of the server's own: Roblox says `Connected` after a few minutes of a device that never reports.
 
+## 7. Values with names, and Roblox's own list
+
+- `Server.setStats` writes `leaderstats` (`roblox/server/Stats.luau`), and the client reads them from there and from nowhere else (`roblox/client/PlayerStats.luau`),
+  so those that a place makes itself are shown too. The list looks at them as it is made anew, three times a second while it is open.
+- They stand under the name, at three quarters of its size, in one line and on a phone in two: beside it a phone's row has no room, which is 350 points wide with up to three buttons.
+- `robloxList`: Roblox opens its list whenever it is enabled, also one that the player had closed, and draws it over the minimap. So it is enabled with
+  the first Tab, by the hook `PlayerListFragment.instead`, and never disabled. After that Roblox takes the key itself, and HostInput leaves out what Roblox has
+  taken. On a phone it is enabled as the player enters a world. **None of this can be seen without Studio.**
+
 ## Left
 
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of

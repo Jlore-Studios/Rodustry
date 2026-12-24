@@ -24,6 +24,7 @@ local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Invites = require("./Invites")
+local PlayerStats = require("./PlayerStats")
 local MenuKey = require("./MenuKey")
 local Notices = require("./Notices")
 local Place = require("./Place")
@@ -348,6 +349,9 @@ local function start(self: Launcher)
 	MenuKey.add()
 	WayOut.add()
 	Invites.add(self.place.said.paused)
+	if self.place.said.robloxList then
+		PlayerStats.useRobloxList()
+	end
 	MapObjectives.drawText = Signs.draw
 	self.place:prepare()
 	self.finished = true

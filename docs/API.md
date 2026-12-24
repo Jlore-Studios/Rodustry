@@ -740,6 +740,7 @@ to leave.
 | `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ("Name styles", below). |
+| `robloxList` | `true` for Roblox's own list of players, with its tabs Friends and Global, in place of the game's ("The list of players", below). |
 | `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ("Invites", below). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
@@ -784,6 +785,7 @@ error is a warning in the server's log:
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
+| `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ("The list of players", below). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ("What a player is told", below). Returns the same. |
@@ -803,7 +805,7 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 | `straight` | `true`: a player whose game has loaded goes into the world at once and doesn't see the main menu. |
 | `onLeave(player)` | Hears a player who is done here, so that you send them elsewhere (`TeleportAsync`, say). They are out of the world by then, and see "Leaving..." instead of the main menu. |
 | `menu` | The entries of the main menu, a list of names: `"campaign"`, `"join"`, `"custom"`, `"load"`, `"schematics"`, `"database"`, `"about"`, `"editor"`, `"mods"`, `"settings"`, `"quit"`. The game's order counts, not the list's. All, if nil. |
-| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"quit"`. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ("Invites", below). All, if nil. |
+| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"players"`, `"quit"`. `"players"` is only there with `robloxList`, at a computer. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ("Invites", below). All, if nil. |
 
 - `onLeave` hears who chose Quit, in the world or in the main menu, and who was let out (`letOut`, a kick, `mayEnter`, `stop`) once they
   have read why. It hears nobody who only leaves the place: that is Roblox's `PlayerRemoving`. Nor does it hear who leaves a game
@@ -920,6 +922,26 @@ that asks somebody to be a friend. It opens only when the player presses it.
 
 The server puts the name by which its world has a player in the attribute `RodustryName` of the `Player` while they are in the world. It is their
 display name, or `@` and their user name while another there is shown by the same one.
+
+`server:setStats` puts values of yours under a player's name there:
+
+```lua
+server:setStats(player, { { name = "Wins", value = 12 }, { name = "Rank", value = "Gold" } })
+```
+
+- It takes four at most, in the order in which they are shown. A name has 1 to 16 letters, and a value is a number or as short a text: what
+  can't be in a title can't be in these. Anything else is an error. nil or `{}` takes them away.
+- Each call gives all of them. They stay until the player leaves the place, in the world or not, and calling it never yields.
+- They are values in the folder `leaderstats` of the `Player`, as Roblox has them, so Roblox's own list and your other scripts read them there. A place
+  that makes `leaderstats` itself needs no `setStats`: the game's list shows the first four that are in it, by `IsPrimary` and `Priority`.
+- The list of players is no place for texts that players write, unless you filter them first.
+
+With **`robloxList = true`** players have Roblox's own list in place of the game's, for its tabs Friends and Global, which show an ordered data
+store that you register in Creator Hub.
+
+- At a computer Roblox draws it at the top right, over the minimap. So it isn't there from the start: Tab opens it, and closes it again. The
+  game's own list is in the menu, as Player List, since only that one has the votes to kick somebody, an admin's tools, and Invite Friends.
+- On a phone it is in Roblox's menu at the top left, and the game's button for players still opens the game's list.
 
 #### How many schematics a player keeps
 
@@ -1115,7 +1137,7 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"say"`, `"tell"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
@@ -1220,7 +1242,7 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the eleven functions above.
+  menus' entries. Of what `start` returns, the twelve functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1231,7 +1253,7 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
 server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
-`RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`.
+`RodustryNameStyle`, `RodustryTitle`, `RodustryName` and `RodustryHeld`. `leaderstats` under it is there if you call `setStats`.
 
 ## To come
 
