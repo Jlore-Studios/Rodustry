@@ -126,8 +126,14 @@ Idle.accepting(SorterBuild, function(self: any, source: any, who: any, depth: nu
 		return false
 	end
 	Idle.follow(self, who)
+	local instant = source.block.instantTransfer
 	for _, other in self.proximity.items do
-		if other ~= source and not Idle.watchAccept(other, self, who, depth + 1) then
+		if
+			other ~= source
+			-- never three in a row
+			and not (instant and other.block.instantTransfer)
+			and not Idle.watchAccept(other, self, who, depth + 1)
+		then
 			return false
 		end
 	end

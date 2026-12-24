@@ -565,10 +565,10 @@ function Idle.blocked(build: any): boolean
 end
 
 -- By acceptLiquid: whether what it answers a building goes by the liquids it holds, and what `changed` tells of.
-local drinkers: { [any]: (build: any) -> boolean } = {}
+local drinkers: { [any]: (build: any, who: any) -> boolean } = {}
 
--- `says` is asked for the building, and may say that it doesn't.
-function Idle.acceptingLiquid(acceptLiquid: any, says: ((build: any) -> boolean)?)
+-- `says` is asked for the building, and may say that it doesn't, or have `who` wait for something else as well.
+function Idle.acceptingLiquid(acceptLiquid: any, says: ((build: any, who: any) -> boolean)?)
 	drinkers[acceptLiquid] = says or function(): boolean
 		return true
 	end
@@ -577,7 +577,7 @@ end
 -- Whether `other` takes nothing of a liquid that `build` would give it, and won't until what now wakes `build` changes.
 local function refuses(build: any, other: any, liquid: any): boolean
 	local says = drinkers[other.acceptLiquid]
-	if says == nil or not says(other) or other:acceptLiquid(build, liquid) then
+	if says == nil or not says(other, build) or other:acceptLiquid(build, liquid) then
 		return false
 	end
 	Idle.watch(other.liquids, build)
@@ -599,7 +599,7 @@ local function through(who: any, source: any, junction: any, liquid: any): any
 		return through(who, junction, next, liquid)
 	end
 	local says = drinkers[next.acceptLiquid]
-	if says == nil or not says(next) then
+	if says == nil or not says(next, who) then
 		return nil
 	end
 	if next.liquids ~= nil then
