@@ -1097,6 +1097,35 @@ return tests({
 		assert.truthy(edges > 4000 and none > 3 and far > 50, `{edges} edges, {none} with no node, {far} through walls`)
 	end,
 
+	["a cluster that the edge of the world cuts off is not taken for a whole one"] = function()
+		-- Two clusters whose first six columns are the same, a wall across them. One goes on behind it, the other ends there.
+		local w, h = 18, 12
+		local world: any = {
+			w = w,
+			h = h,
+			floors = { "stone" },
+			floor = table.create(w * h, 0),
+			wall = table.create(w * h, 0),
+			wallBlock = "stone-wall",
+			spawns = {},
+			builds = {},
+		}
+		for x = 0, w - 1 do
+			world.wall[5 * w + x + 1] = if x % 12 < 6 then 1 else 0
+		end
+		local path = load(world)
+		local cost = ControlPathfinder.costTypes:get(0)
+		local edges = {}
+		for cx = 0, 1 do
+			local box = { cx * 12, 0, math.min(cx * 12 + 11, w - 1), h - 1 }
+			edges[cx + 1] = sameEdges(path:updateCluster(1, 0, cx, 0), cost, 1, box, `cluster {cx}`)
+		end
+		assert.equal(edges, { 2, 0 })
+		-- The portals between them are the whole one's too, once it is made again.
+		assert.equal(sameEdges(path:updateCluster(1, 0, 0, 0), cost, 1, { 0, 0, 11, h - 1 }, "cluster 0"), 2)
+		assert.equal(sameEdges(path:updateCluster(1, 0, 1, 0), cost, 1, { 12, 0, w - 1, h - 1 }, "cluster 1"), 0)
+	end,
+
 	["a search breaks ties as upstream does, over clusters where many ways cost the same"] = function()
 		local world: any = {
 			w = 96,

@@ -6,7 +6,7 @@
 --   lune run tools/paths <scene> [--ticks 300] [--as none|server] [--rows 6] [--from build/before]
 --
 -- A scene is one of the bench's (hex, tower, serpulo, fight), "base" (sector 27, 100 units of both sides at its most crowded place, and
--- buildings that fall), or a map's file name, such as "origin" (its own waves, and buildings that fall).
+-- buildings that fall), or a sector, such as "planetaryTerminal" or "serpulo-54" (its late waves, and buildings that fall).
 -- Everything is interpreted, as in Studio, or with --as server native where a file asks for it, as on a Roblox server.
 -- With --from another checkout (tools/before.sh) both play the scene in one process, a tick each in turn, and have to end in the same world.
 local fs = require("@lune/fs")
