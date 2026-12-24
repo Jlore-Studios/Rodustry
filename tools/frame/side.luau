@@ -19,13 +19,15 @@ local LIGHT = { "CFrame", "Color3", "Enum", "Instance", "UDim2", "Vector2", "Vec
 
 -- `watch` sees each module of the game before anything else does. `tell` hears what Roblox is told. With `still`, the client's clock
 -- stands: how many frames it takes to load, and whether a long one has a break (Breaks), then isn't up to the machine's speed.
+-- `clients` is handed tests/roblox/clients, which starts the game's entry script, before anything uses it.
 return function(
 	kind: loader.Kind,
 	folder: string,
 	given: { [string]: any }?,
 	watch: (file: string, module: any) -> (),
 	tell: (name: string, count: number) -> (),
-	still: boolean?
+	still: boolean?,
+	clients: ((module: any) -> ())?
 ): Side
 	-- What was compiled is no part of the game (tools/memory/client.sh).
 	loader.keeps = false
@@ -36,6 +38,8 @@ return function(
 		elseif own == "tools/play/images.luau" then
 			-- Packing the sprites isn't what is measured, and takes half a minute without native code.
 			module.get = images.get
+		elseif own == "tests/roblox/clients.luau" and clients ~= nil then
+			clients(module)
 		end
 	end, given)
 	local function load(path: string): any

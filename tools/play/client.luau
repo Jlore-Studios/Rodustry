@@ -213,7 +213,8 @@ world.replicated.RodustryFiles.InvokeServer = function(self: any, path: string):
 			table.insert(names, name)
 		end
 		return buffer.fromstring(table.concat(names, "\n"))
-	elseif string.sub(path, 1, #GameFiles.START) == GameFiles.START then
+	elseif GameFiles.START ~= nil and string.sub(path, 1, #GameFiles.START) == GameFiles.START then
+		-- A checkout from before it is measured too (tools/frame/enter).
 		local start = {}
 		for _, name in GameFiles.atStart(string.sub(path, #GameFiles.START + 1)) do
 			start[name] = self:InvokeServer(name)

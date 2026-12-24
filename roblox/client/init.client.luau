@@ -149,6 +149,7 @@ Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
 Logic.updateGraphs = PowerGraphs.update
+UI.once = true
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

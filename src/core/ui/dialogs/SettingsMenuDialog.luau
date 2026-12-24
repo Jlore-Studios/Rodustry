@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings; a campaign on a server isn't cleared (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings, and have each page made once (UI.once); a campaign on a server isn't cleared (OwnedCampaign).
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
 --
@@ -258,9 +258,11 @@ end
 local function pref(self: any, setting: any, name: string, def: any)
 	self.list:add(setting)
 	Core.settings:defaults({ name, def })
-	self:rebuild()
-	-- Each setting makes its whole page again.
-	Threads.rest()
+	if not self.filling then
+		self:rebuild()
+		-- Each setting makes its whole page again.
+		Threads.rest()
+	end
 end
 
 -- sliderPref(name, def, min, max, [step, ] s, [changed])
@@ -618,7 +620,8 @@ local function buildData(self: any, t: any)
 	end):marginLeft(4)
 end
 
-function SettingsMenuDialog.construct(self: any)
+-- once: to make a page when all of its settings are in it, and not again for each.
+function SettingsMenuDialog.construct(self: any, once: boolean?)
 	BaseDialog.construct(self, Core.bundle:get("settings", "Settings"))
 	self.planet = Planets.serpulo
 	self.categories = Seq.new()
@@ -685,12 +688,23 @@ function SettingsMenuDialog.construct(self: any)
 	self:row()
 	self:add(self.buttons):fillX()
 
+	local pages = { self.sound, self.game, self.graphics, self.dev }
+	for _, page in pages do
+		page.filling = once == true
+	end
 	self:addSettings()
+	for _, page in pages do
+		if page.filling then
+			page.filling = false
+			page:rebuild()
+			Threads.rest()
+		end
+	end
 end
 
-function SettingsMenuDialog.new(): SettingsMenuDialog
+function SettingsMenuDialog.new(once: boolean?): SettingsMenuDialog
 	local self = setmetatable({}, SettingsMenuDialog)
-	SettingsMenuDialog.construct(self)
+	SettingsMenuDialog.construct(self, once)
 	return self
 end
 

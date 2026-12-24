@@ -59,13 +59,17 @@ end
 local compiled: { [string]: { source: string, bytecode: string } } = {}
 -- Who measures memory sets this to false: they are some 30 MB, which the game doesn't have.
 loader.keeps = true
+-- What reading and compiling took so far, in seconds: Roblox compiles a place before anyone enters it (tools/frame/enter).
+loader.compiling = 0
 
 -- Runs a module's source as Roblox does, with these names in front of its own, and returns what it does.
 function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
 	local source = `{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`
 	local known = compiled[file]
 	if known == nil or known.source ~= source then
+		local began = os.clock()
 		known = { source = source, bytecode = luau.compile(source, { optimizationLevel = 2, debugLevel = 1 }) }
+		loader.compiling += os.clock() - began
 		if loader.keeps then
 			compiled[file] = known
 		end
@@ -94,7 +98,9 @@ function loader.new(
 		end
 		loading[file] = true
 
+		local began = os.clock()
 		local text = fs.readFile(file)
+		loader.compiling += os.clock() - began
 		if watch ~= nil and string.find(file, "/java/", 1, true) == nil then
 			-- A frozen class can't be given clocks. src/core/java's functions are too small for one.
 			text = string.gsub(text, "\nreturn table%.freeze%((%a[%w_]*)%)", "\nreturn %1")

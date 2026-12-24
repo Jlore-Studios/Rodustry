@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/EffectsDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(Cons) is showCons; the list's columns are counted by what the scene's margins leave.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(Cons) is showCons; the list's columns are counted by what the scene's margins leave; a host can have the list made once it is shown (UI.once).
 
 -- The effects that the effect instruction can make, each played in a cell of its own, to look at or to pick one.
 --
@@ -217,8 +217,9 @@ function EffectCell.act(self: any, delta: number)
 	self.time = f32(math.fmod(self.time, self.lifetime))
 end
 
--- entries: LogicFx's, if none are given.
-function EffectsDialog.construct(self: any, entries: any)
+-- entries: LogicFx's, if none are given. once: not to make the list before it is shown, which plays each effect 240 times for how
+-- large it gets.
+function EffectsDialog.construct(self: any, entries: any, once: boolean?)
 	BaseDialog.construct(self, "Effects")
 	self.listener = nil
 
@@ -232,12 +233,14 @@ function EffectsDialog.construct(self: any, entries: any)
 	self:onResize(setup)
 	self:shown(setup)
 
-	self:setup()
+	if not once then
+		self:setup()
+	end
 end
 
-function EffectsDialog.new(entries: any): EffectsDialog
+function EffectsDialog.new(entries: any, once: boolean?): EffectsDialog
 	local self = setmetatable({}, EffectsDialog)
-	EffectsDialog.construct(self, entries)
+	EffectsDialog.construct(self, entries, once)
 	return self
 end
 

@@ -12,6 +12,8 @@
 -- - init requires what it makes as it makes it, since the fragments and dialogs use this module.
 -- - init lets a host rest (Threads.rest) between the dialogs, which take long to make.
 -- - printed and shown are the port's own: Roblox has every text filtered that another player sees.
+-- - once is the port's own too: a host sets it to have the dialogs that init makes make no page that nobody sees, nor one again
+--   for each thing in it. What they show is the same.
 -- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
 --   is, and errors on anything else. A host removes the menu's button for it.
 local Actions = require("../arc/scene/actions/Actions")
@@ -235,7 +237,7 @@ function UI.init(self: UI)
 	Threads.rest()
 	local effectsClass = (require :: any)("../ui/dialogs/EffectsDialog")
 	Threads.rest()
-	self.effects = effectsClass.new()
+	self.effects = effectsClass.new(nil, UI.once)
 	Threads.rest()
 	local editorClass = (require :: any)("../editor/MapEditorDialog")
 	Threads.rest()
@@ -257,7 +259,7 @@ function UI.init(self: UI)
 	Threads.rest()
 	local settingsClass = (require :: any)("../ui/dialogs/SettingsMenuDialog")
 	Threads.rest()
-	self.settings = settingsClass.new()
+	self.settings = settingsClass.new(UI.once)
 	Threads.rest()
 	self.host = (require :: any)("../ui/dialogs/HostDialog").new()
 	self.paused = (require :: any)("../ui/dialogs/PausedDialog").new()
@@ -930,6 +932,9 @@ function UI.roundAmount(number: number): number
 		return number
 	end
 end
+
+-- A host's own: no dialog makes a page before it is seen, or again for each thing in it.
+UI.once = nil :: boolean?
 
 -- A host's own: what this player may see of a text that a processor or another player wrote. It is asked each time the text
 -- is drawn, and may say "" until it knows.

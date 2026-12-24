@@ -258,7 +258,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs = nil
 		DrawList.sees, Schematics.room = nil, nil
-		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
+		NetClient.randomBytes, Links.links, UI.printed, UI.once = bytes, links, nil, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads
 		Draw.sclField = scale
