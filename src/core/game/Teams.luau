@@ -333,7 +333,9 @@ local function count(self: Teams, trees: boolean)
 		end
 		local data = datas[unit.team.id + 1]
 		if trees then
-			data:tree():insert(unit)
+			-- tree() makes the tree on its first call
+			local tree = data.unitTree or data:tree()
+			tree:insert(unit)
 		end
 		data.units:add(unit)
 		data.presentFlag = true
@@ -356,8 +358,17 @@ local function count(self: Teams, trees: boolean)
 		end
 		units:add(unit)
 
-		data:updateCount(type_, 1)
-		self:countPayloads(unit)
+		local typeCounts = data.typeCounts
+		if typeCounts ~= nil and #typeCounts >= id then
+			-- updateCount, in place
+			data.unitCount += 1
+			typeCounts[id] += 1
+		else
+			data:updateCount(type_, 1)
+		end
+		if unit.payloads ~= nil then
+			self:countPayloads(unit)
+		end
 	end
 
 	for _, player in groups().player do

@@ -112,21 +112,63 @@ function QuadTree.split(self: QuadTree)
 
 	local objects = self.objects
 	local items = objects.items
+	local hitbox = self.hitbox
+	local plain, box, tmp = hitbox == QuadTree.hitbox, sized.hitbox, TMP
+	local middleX, middleY = self.middleX, self.middleY
+	local nearLeft, nearBottom, farRight, farTop = self.nearLeft, self.nearBottom, self.farRight, self.farTop
 
 	-- Transfer objects to children if they fit entirely in one
-	local i = 0
-	while i < objects.size do
-		local obj = items[i + 1]
-		self:hitbox(obj)
-		local child = self:getFittingChild(TMP)
-		if child ~= nil then
-			child:insert(obj)
-			objects.size -= 1
-			items[i + 1] = items[objects.size + 1]
-			items[objects.size + 1] = nil
-			i -= 1
+	local i, size = 1, objects.size
+	while i <= size do
+		local obj = items[i]
+		local x, y, width, height
+		if plain and obj.hitbox == box then
+			width = obj.hitSize
+			local half = f32(width / 2)
+			x, y, height = f32(obj.x - half), f32(obj.y - half), width
+		else
+			hitbox(self, obj)
+			x, y, width, height = tmp.x, tmp.y, tmp.width, tmp.height
 		end
-		i += 1
+		-- getFittingChild
+		local child: QuadTree? = nil
+		if y > middleY then
+			if x > middleX then
+				child = self.topRight
+			elseif x < middleX and f32(x + width) < middleX then
+				child = self.topLeft
+			end
+		elseif y < middleY and f32(y + height) < middleY then
+			if x > middleX then
+				child = self.botRight
+			elseif x < middleX and f32(x + width) < middleX then
+				child = self.botLeft
+			end
+		end
+		if child == nil then
+			i += 1
+			continue
+		end
+		if
+			child.leaf
+			and child.objects.size < QuadTree.maxObjectsPerNode
+			-- it may have moved out of this node since it was put here
+			and farRight > x
+			and farTop > y
+			and nearLeft < f32(x + width)
+			and nearBottom < f32(y + height)
+		then
+			-- insert, for a child with room
+			child.totalObjects += 1
+			child.objects:add(obj)
+		else
+			child:insert(obj)
+		end
+		-- the last one takes its place, and is next
+		items[i] = items[size]
+		items[size] = nil
+		size -= 1
+		objects.size = size
 	end
 end
 
@@ -163,43 +205,48 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 
 	-- Java's method calls itself for the child that the object fits in. This goes down in a loop.
 	local node = self
+	if not touches(node.bounds, x, y, right, top) then
+		-- New object not in quad tree, ignoring
+		-- throw an exception?
+		return
+	end
 	while true do
-		local bounds = node.bounds
-		if not touches(bounds, x, y, right, top) then
-			-- New object not in quad tree, ignoring
-			-- throw an exception?
-			return
-		end
-
 		node.totalObjects += 1
 
-		if node.leaf and node.objects.size + 1 > QuadTree.maxObjectsPerNode then
-			node:split()
-		end
-
 		if node.leaf then
-			-- Leaf, so no need to add to children, just add to root
-			break
+			if node.objects.size + 1 > QuadTree.maxObjectsPerNode then
+				node:split()
+			end
+			if node.leaf then
+				-- Leaf, so no need to add to children, just add to root
+				break
+			end
 		end
 		-- Add to relevant child, or root if can't fit completely in a child
-		local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
-		local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
-		local child: QuadTree? = nil
-		if x < verticalMidpoint and right < verticalMidpoint then
-			if y > horizontalMidpoint then
-				child = node.topLeft
-			elseif y < horizontalMidpoint and top < horizontalMidpoint then
-				child = node.botLeft
+		local middleX, middleY = node.middleX, node.middleY
+		local child: QuadTree
+		if y > middleY then
+			if x > middleX then
+				child = node.topRight :: QuadTree
+			elseif x < middleX and right < middleX then
+				child = node.topLeft :: QuadTree
+			else
+				break
 			end
-		elseif x > verticalMidpoint then
-			if y > horizontalMidpoint then
-				child = node.topRight
-			elseif y < horizontalMidpoint and top < horizontalMidpoint then
-				child = node.botRight
+		elseif y < middleY and top < middleY then
+			if x > middleX then
+				child = node.botRight :: QuadTree
+			elseif x < middleX and right < middleX then
+				child = node.botLeft :: QuadTree
+			else
+				break
 			end
-		end
-		if child == nil then
+		else
 			break
+		end
+		-- The child touches it, as this node does and it is on that side, unless it is past the far edge.
+		if not (node.farRight > x and node.farTop > y) then
+			return
 		end
 		node = child
 	end
