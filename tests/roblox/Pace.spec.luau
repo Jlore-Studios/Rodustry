@@ -262,13 +262,18 @@ local tests: { [string]: () -> () } = {
 		end
 		assert.equal(#world.warnings, 1)
 		assert.truthy(string.find(world.warnings[1], "a wrong turn", 1, true) ~= nil)
-		assert.truthy(recovered >= 5, tostring(recovered))
+		assert.truthy(recovered >= 5 and recovered < 30, tostring(recovered))
 		assert.equal({ seen, app.failures }, { 30, recovered })
 		fails = false
 		for _ = 1, 10 do
 			app:step(FRAME, true)
 		end
 		assert.equal(app.failures, 0)
+		-- A player is told of the screen's frames, not of the game's.
+		for _ = 1, 125 do
+			app:step(FRAME, true)
+		end
+		assert.near(app.graphics:getFramesPerSecond(), 60, 1)
 		Threads.setRest(nil)
 		Threads.setSlice(nil)
 		Threads.setBeside(nil)

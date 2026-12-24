@@ -147,7 +147,7 @@ function Pace.slice(self: Pace)
 				return
 			end
 			learn(self, self.time - self.began)
-			self.slices = 0
+			self.slices, self.spent = 0, 0
 			self.thread = coroutine.create(function()
 				self:frame()
 			end)
@@ -168,7 +168,7 @@ function Pace.slice(self: Pace)
 			-- It may have waited before its time was over, as what comes next is long.
 			return
 		end
-		self.costBefore, self.cost, self.spent = self.cost, self.spent, 0
+		self.costBefore, self.cost = self.cost, self.spent
 	end
 end
 

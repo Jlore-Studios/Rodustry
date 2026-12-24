@@ -200,6 +200,7 @@ function HostApplication.step(self: HostApplication, seconds: number, loaded: bo
 		return
 	end
 	self.loaded = loaded
+	self.graphics:shown(seconds)
 	self.pace:step(seconds)
 end
 

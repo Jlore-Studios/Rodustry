@@ -301,6 +301,7 @@ end
 -- A frame of the screen's, so many seconds after the last, at a time. It touches nothing of the game's, whose frame may be under
 -- way, and reads nothing of it either.
 function Stage.between(self: Stage, seconds: number, at: number)
+	Detail.frame(seconds)
 	local view, glides = self.view, self.glides
 	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then
 		return
@@ -370,7 +371,6 @@ function Stage.game(self: Stage)
 		self.view = view
 	end
 	assert(view, "Stage: no view")
-	Detail.frame(Core.graphics:getDeltaTime())
 	local list = self.list
 	Core.batch = list
 	-- A game makes its client anew when it starts.
