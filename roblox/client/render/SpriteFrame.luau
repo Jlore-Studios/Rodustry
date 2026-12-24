@@ -55,6 +55,8 @@ type Slot = {
 	cutBottom: number,
 	cutRight: number,
 	cutTop: number,
+	-- Whether any of those four isn't 0.
+	isCut: boolean,
 	-- What it shows of an image that repeats.
 	part: { number }?,
 }
@@ -82,6 +84,8 @@ export type Options = {
 	sheets: Sheets?,
 	-- What draws the lights in the dark.
 	lights: Lights?,
+	-- What shows a board (src/view/Board.luau), made with what a region looks like on the screen (SpriteFrame.resolve).
+	boards: ((resolve: any) -> Boards)?,
 	-- Lets a frame of Roblox's go by if this one has gone on for long (Breaks): a large map's shadows are 100,000 steps.
 	rest: (() -> ())?,
 	-- What shows the planets. Only a screen's backend has a place for it.
@@ -167,6 +171,13 @@ export type Charts = {
 -- list is to be shown. Otherwise the images to show, side by side, each with its middle and its size after it.
 export type Sheets = {
 	see: (self: any, step: any, transform: { number }, box: { number }) -> (boolean, { any }),
+}
+
+-- BoardParts.luau's side of this.
+export type Boards = {
+	see: (self: any, step: any, level: number) -> (),
+	finish: (self: any) -> (),
+	destroy: (self: any) -> (),
 }
 
 -- Floors.luau's side of this.
@@ -288,6 +299,7 @@ export type SpriteFrame = typeof(setmetatable(
 		pages: { [any]: number },
 		pageCount: number,
 		options: Options,
+		boards: Boards?,
 		-- What each texture showed.
 		shown: { [any]: { [number]: Shown } },
 		quick: { [any]: Quick },
@@ -324,8 +336,9 @@ export type SpriteFrame = typeof(setmetatable(
 		-- Where on the screen what is drawn goes (Gl.viewport), in the list's units: its left, bottom, width and height.
 		viewport: { number },
 		clip: { number },
-		-- What it cuts off the sprite that is shown next.
+		-- What it cuts off the sprite that is shown next, and false if that is sure to be nothing.
 		cut: { number },
+		cuts: boolean,
 		-- What the sprite that is shown next has of an image that repeats: u, v, u2 and v2.
 		part: { number },
 		-- What the frame sees: left, bottom, right, top.
@@ -355,7 +368,8 @@ local BORDER, DASHED = 3.5 / 4, 0.75
 
 function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFrame
 	local given: Options = options or {}
-	return setmetatable({
+	local self: SpriteFrame = setmetatable({
+		boards = nil :: Boards?,
 		backend = backend,
 		levels = Levels.new(given.cell, given.shift),
 		pools = {},
@@ -407,9 +421,16 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		viewport = { 0, 0, 0, 0 },
 		clip = { 0, 0, 0, 0 },
 		cut = { 0, 0, 0, 0 },
+		cuts = false,
 		part = { 0, 0, 1, 1 },
 		box = { 0, 0, 0, 0 },
 	}, SpriteFrame)
+	if given.boards ~= nil then
+		self.boards = given.boards(function(...: any): ...any
+			return (self :: any):resolve(...)
+		end)
+	end
+	return self
 end
 
 local function poolOf(
@@ -651,6 +672,7 @@ local function clipped(
 			insideRight - insideLeft,
 			insideTop - insideBottom
 	end
+	self.cuts = true
 	cut[1], cut[2] = (insideLeft - left) / width, (insideBottom - bottom) / height
 	cut[3], cut[4] = (right - insideRight) / width, (top - insideTop) / height
 	return true, x, y, width, height
@@ -693,6 +715,7 @@ local function show(
 			cutBottom = 0,
 			cutRight = 0,
 			cutTop = 0,
+			isCut = false,
 		}
 		pool.slots[used] = slot
 	end
@@ -722,13 +745,16 @@ local function show(
 			alpha
 		)
 	end
-	local setCut, cut = backend.setCut, self.cut
-	if
-		setCut ~= nil
-		and (slot.cutLeft ~= cut[1] or slot.cutBottom ~= cut[2] or slot.cutRight ~= cut[3] or slot.cutTop ~= cut[4])
-	then
-		slot.cutLeft, slot.cutBottom, slot.cutRight, slot.cutTop = cut[1], cut[2], cut[3], cut[4]
-		setCut(backend, slot.sprite, cut[1], cut[2], cut[3], cut[4])
+	if self.cuts or slot.isCut then
+		local setCut, cut = backend.setCut, self.cut
+		if
+			setCut ~= nil
+			and (slot.cutLeft ~= cut[1] or slot.cutBottom ~= cut[2] or slot.cutRight ~= cut[3] or slot.cutTop ~= cut[4])
+		then
+			slot.cutLeft, slot.cutBottom, slot.cutRight, slot.cutTop = cut[1], cut[2], cut[3], cut[4]
+			slot.isCut = cut[1] ~= 0 or cut[2] ~= 0 or cut[3] ~= 0 or cut[4] ~= 0
+			setCut(backend, slot.sprite, cut[1], cut[2], cut[3], cut[4])
+		end
 	end
 	if pool.look.repeats then
 		local part, told = self.part, slot.part
@@ -928,13 +954,26 @@ local function sameTransform(a: { number }?, b: { number }?): boolean
 	return true
 end
 
+-- What a call of hideFrom has the backend hide. Empty between them.
+local hidden: { Backend.Sprite } = {}
 local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
+	local backend, count = self.backend, 0
+	local hideAll = backend.hideAll
 	for n = from, to do
 		local slot = pool.slots[n]
 		if slot.shown then
 			slot.shown = false
-			self.backend:hide(slot.sprite)
+			if hideAll == nil then
+				backend:hide(slot.sprite)
+			else
+				count += 1
+				hidden[count] = slot.sprite
+			end
 		end
+	end
+	if hideAll ~= nil and count > 0 then
+		hideAll(backend, hidden, count)
+		table.clear(hidden)
 	end
 end
 
@@ -1208,6 +1247,11 @@ local function step(
 		if shown ~= nil then
 			scene(self, shown, x, y, x + width, y + height)
 		end
+	elseif source.name == "board" then
+		if self.boards ~= nil then
+			self.runLayer = nil
+			self.boards:see(source, self.levels:over())
+		end
 	elseif source.name == "lightEnd" then
 		ambient(self, source.ambient, left, bottom, right, top)
 	elseif self.onStep ~= nil then
@@ -1383,6 +1427,9 @@ function SpriteFrame.show(
 			table.remove(order, n)
 		end
 	end
+	if self.boards ~= nil then
+		self.boards:finish()
+	end
 	local finish = self.backend.finish
 	if finish ~= nil then
 		finish(self.backend)
@@ -1528,6 +1575,35 @@ function SpriteFrame.image(
 		local level = self.levels:place(x, y, width, height, rotation)
 		show(self, pool, x, y, level, rotation, width, height, flipX, flipY, color, alpha)
 	end
+end
+
+-- What a region that is drawn around x and y looks like: the look of its sprite, that one's middle, size and turn, and whether it is
+-- mirrored, as `image` shows it.
+function SpriteFrame.resolve(
+	self: SpriteFrame,
+	region: any,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rotation: number
+): (Backend.Look, number, number, number, number, number, boolean, boolean)
+	local texture = region.texture
+	local shown = shownOf(self, texture, region.u, region.v, region.u2, region.v2)
+	local flipX, flipY = (width < 0) ~= (region.u2 < region.u), (height < 0) ~= (region.v2 < region.v)
+	width, height, rotation = math.abs(width), math.abs(height), rotation % 360
+	local look = (shown.pool :: Pool).look
+	if shown.grown then
+		local moveX = shown.moveX * width * (if flipX then -1 else 1)
+		local moveY = shown.moveY * height * (if flipY then -1 else 1)
+		local cos, sin = math.cos(math.rad(rotation)), math.sin(math.rad(rotation))
+		x += moveX * cos - moveY * sin
+		y += moveX * sin + moveY * cos
+		width, height = width * shown.growX, height * shown.growY
+	elseif look.kind ~= "image" then
+		flipX, flipY = false, false
+	end
+	return look, x, y, width, height, rotation, flipX, flipY
 end
 
 -- Shows a sprite's white shape, in a color.
@@ -1840,9 +1916,12 @@ function SpriteFrame.draw(
 			plain = self.mode == "screen" and self.transform == nil and not self.scissored and self.edge == 0
 			if plain then
 				self.cut[1], self.cut[2], self.cut[3], self.cut[4] = 0, 0, 0, 0
+				self.cuts = false
 			end
 		end
 		if kind == SPRITE and plain then
+			-- One that says so of itself has nothing more to ask.
+			local upright = readu8(data, at + 1) == 1
 			local texture = sources[r + 1]
 			local quick: Quick? = if texture ~= nil then quicks[texture] else nil
 			local u, v, u2, v2 =
@@ -1855,10 +1934,11 @@ function SpriteFrame.draw(
 			end
 			if
 				quick ~= nil
-				and readu8(data, at + 11) == 0
 				and not shaders[r + 1]
-				and not pixmaps[r + 1]
-				and (looks == nil or looks[r + 1] == nil)
+				and (
+					upright
+					or (readu8(data, at + 11) == 0 and not pixmaps[r + 1] and (looks == nil or looks[r + 1] == nil))
+				)
 			then
 				if self.runLayer ~= nil then
 					-- As below.
@@ -1869,13 +1949,54 @@ function SpriteFrame.draw(
 				local alpha = bit32.rshift(packed, 24) * (255 / 254) / 255 * self.fade
 				local x, y = readf32(data, at + 16), readf32(data, at + 20)
 				local width, height = readf32(data, at + 32), readf32(data, at + 36)
+				if upright and not quick.grown and alpha > 0 and (x + y + width + height) * 0 == 0 then
+					local halfX, halfY = width / 2, height / 2
+					x += halfX
+					y += halfY
+					if
+						(x + halfX < left or x - halfX > right or y + halfY < bottom or y - halfY > top)
+						and outside(x, y, width, height)
+					then
+						continue
+					end
+					local level = levels:put(x, y, halfX, halfY)
+					local image, color = quick.image, bit32.band(packed, 0xffffff)
+					show(
+						self,
+						quick.pool,
+						x,
+						y,
+						level,
+						0,
+						width,
+						height,
+						image and quick.backX,
+						image and quick.backY,
+						color,
+						alpha
+					)
+					continue
+				end
 				local rotation = readf32(data, at + 40)
 				if width == 0 or height == 0 or alpha <= 0 or (x + y + width + height + rotation) * 0 ~= 0 then
 					continue
 				end
 				local halfX, halfY = width / 2, height / 2
 				local cos, sin = 1, 0
-				if rotation > 1e-6 or rotation < -1e-6 then
+				if rotation % 90 == 0 and rotation ~= 0 then
+					-- By quarters, as what lies on tiles is.
+					local quarter = rotation / 90 % 4
+					rotation = quarter * 90
+					if quarter % 2 == 0 then
+						cos = 1 - quarter
+					else
+						cos, sin = 0, 2 - quarter
+					end
+					local offX, offY = readf32(data, at + 24), readf32(data, at + 28)
+					local dx, dy = halfX - offX, halfY - offY
+					x += offX + cos * dx - sin * dy
+					y += offY + sin * dx + cos * dy
+				elseif rotation > 1e-6 or rotation < -1e-6 then
 					local angle = math.rad(rotation)
 					cos, sin = math.cos(angle), math.sin(angle)
 					local offX, offY = readf32(data, at + 24), readf32(data, at + 28)
@@ -2381,6 +2502,9 @@ end
 
 -- Destroys every sprite.
 function SpriteFrame.destroy(self: SpriteFrame)
+	if self.boards ~= nil then
+		self.boards:destroy()
+	end
 	for _, pool in self.order do
 		for _, slot in pool.slots do
 			self.backend:destroy(slot.sprite)

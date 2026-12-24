@@ -298,18 +298,52 @@ function PartBackend.setColor(
 	end
 end
 
+-- Moves the first count of `parts` to `frames`.
+local function send(self: PartBackend, count: number)
+	local parts, frames = self.parts, self.frames
+	for i = count + 1, self.count do
+		parts[i], frames[i] = nil, nil
+	end
+	self.count = count
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+-- For BoardParts, which keeps what `move` makes anew each time: where a sprite that isn't a triangle goes, and sending parts there.
+PartBackend.AWAY = AWAY
+function PartBackend.frameOf(
+	_self: PartBackend,
+	sprite: PartSprite,
+	x: number,
+	y: number,
+	level: number,
+	rotation: number
+): CFrame
+	local angle = math.rad(rotation) + sprite.turn
+	local c, s = math.cos(angle), math.sin(angle)
+	return CFrame.new(x * STUDS, level * LEVEL_HEIGHT, -y * STUDS, c, 0, s, 0, 1, 0, -s, 0, c)
+end
+
+function PartBackend.send(_self: PartBackend, parts: { BasePart }, frames: { CFrame })
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
 -- Seen from above with north up, turning counterclockwise is turning around +Y. Each frame is one call with the numbers of
 -- its matrix, by rows: it costs less than making it of three.
 function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements: { number }, count: number)
 	local parts, frames = self.parts, self.frames
 	local newFrame, cos, sin, rad = CFrame.new, math.cos, math.sin, math.rad
 	local at = 0
+	-- Most are turned as the one before.
+	local rotation, turn, c, s = 0, 0, 1, 0
 	for i = 1, count do
 		local sprite = sprites[i]
 		local x, y, z = placements[at + 1] * STUDS, placements[at + 3] * LEVEL_HEIGHT, -placements[at + 2] * STUDS
-		local angle = rad(placements[at + 4]) + sprite.turn
+		if placements[at + 4] ~= rotation or sprite.turn ~= turn then
+			rotation, turn = placements[at + 4], sprite.turn
+			local angle = rad(rotation) + turn
+			c, s = cos(angle), sin(angle)
+		end
 		at += 4
-		local c, s = cos(angle), sin(angle)
 		parts[i] = sprite.part
 		if sprite.form == WEDGE then
 			-- A wedge lies on its side. Its right angle is at its back (+Z), at the bottom (-Y): the back goes to the right
@@ -321,15 +355,19 @@ function PartBackend.move(self: PartBackend, sprites: { PartSprite }, placements
 			frames[i] = newFrame(x, y, z, c, 0, s, 0, 1, 0, -s, 0, c)
 		end
 	end
-	for i = count + 1, self.count do
-		parts[i], frames[i] = nil, nil
-	end
-	self.count = count
-	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	send(self, count)
 end
 
 function PartBackend.hide(_self: PartBackend, sprite: PartSprite)
 	sprite.part.CFrame = AWAY
+end
+
+function PartBackend.hideAll(self: PartBackend, sprites: { PartSprite }, count: number)
+	local parts, frames = self.parts, self.frames
+	for i = 1, count do
+		parts[i], frames[i] = sprites[i].part, AWAY
+	end
+	send(self, count)
 end
 
 function PartBackend.destroy(_self: PartBackend, sprite: PartSprite)
