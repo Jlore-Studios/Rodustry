@@ -447,7 +447,7 @@ return keep({ Core, Vars }, {
 			local function written(): (string, any)
 				server.syncStream:reset()
 				-- As it does within a snapshot.
-			Vars.net.provider:gather(server.writeEntity, server, unit, server.dataStream)
+				Vars.net.provider:gather(server.writeEntity, server, unit, server.dataStream)
 				local bytes = server.syncStream:toByteArray()
 				server.syncStream:reset()
 				local read = dagger:create(Team.crux)
