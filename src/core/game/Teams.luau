@@ -288,15 +288,22 @@ Teams.MANY = 5
 -- A list of more units than this isn't gone through one by one (TeamData.listed).
 Teams.LISTED = 64
 
+-- A team's tree is made anew by the next that asks for it. That may be never, and so it doesn't hold its units until then.
+local function putAside(data: any)
+	local tree = data.unitTree
+	if tree ~= nil then
+		tree:clear()
+		data.unitTree, data.spareTree = nil, tree
+	end
+end
+
 -- A unit goes into its team's tree, as data:tree():insert(unit) puts it there: the tree is filled when somebody asks for it, and most are
 -- never asked. By then the units have moved, so where each was is noted.
 local function noteUnit(data: any, unit: any)
 	local at = data.units.size
 	if at == 1 then
 		data.treeWaits = true
-		if data.unitTree ~= nil then
-			data.unitTree, data.spareTree = nil, data.unitTree
-		end
+		putAside(data)
 		if data.xs == nil then
 			data.xs, data.ys, data.sizes = {}, {}, {}
 		end
@@ -466,9 +473,7 @@ local function countLate(self: Teams, at: number)
 	end
 	for i = 1, self.present.size do
 		local data = self.present.items[i]
-		if data.unitTree ~= nil then
-			data.unitTree, data.spareTree = nil, data.unitTree
-		end
+		putAside(data)
 		data.treeWaits = true
 	end
 end
