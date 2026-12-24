@@ -86,9 +86,10 @@ there (`Stage.through`): a click means what was under it. What the event itself 
 - **A fault** in a slice is caught by the same code as before (`guarded`): it is told once, the frame ends, the next one begins, even if what
   puts things right after it fails too. A fault
   in `between` is told the same way and doesn't end the frame.
+- **`Pace.BUDGET` changed while a frame is under way**: that frame is finished, and the next one goes by the new one.
 - **A window without focus**: Roblox runs no or few frames then. One that is longer than 0.13 seconds is given to the game whole.
 - **Light, weather and a background** (`edged` in Stage) are drawn for just the view, so there the camera moves only when the world is drawn.
-  Units still glide. This is what looks least even, and is for slice 3.
+  Units still glide. This is what looks least even, and is for a later slice (Next, 5).
 - **A world of one's own, the editor and the menu** have the places between modules and drawn entities, and none in their updates.
 - **A place's scripts** that call the client's functions can now run between two slices. Between two units or two buildings, all of them
   are whole, but some have this frame's update and some not yet. `docs/API.md` says to hand packets over between two frames. `Core.app:post`
@@ -110,7 +111,29 @@ FPS=real SPEED=4.5 PACE=6 sh tools/bases/client.sh        # the largest base's s
 FPS=real SPEED=1.9 PACE=6 sh tools/factories/client.sh
 ```
 
-(The numbers follow with the last commit of this slice.)
+### In Studio
+
+On 2026-12-24, the fight at 911x416 on a laptop, in one run, with `Pace.BUDGET` changed between two frames of the game:
+
+| `BUDGET` | frames a second |
+|---|---|
+| whole (`math.huge`) | 32.4, 32.3 |
+| 0.004 | 38.3 |
+| 0.006 | 40.9, 35.4 (42 to 47 in another run), 20.5 of the game's |
+| 0.009 | 35.8 |
+
+So it stays 6 ms. As a player flew with a key held, the camera's speed differed by 23 and 26 percent from frame to frame, and by 42 and 57
+with whole frames. It never stopped, stepped back or jumped.
+
+**It isn't 60 there.** Our script was 9.5 to 11 ms a frame, as what glides and the pieces without a place to wait come on top of the 6.
+And Roblox's own work comes after it, not beside it: a frame of 23.3 ms had 12.9 of render CPU and 3.6 of GPU, with 1,698 of 2,289
+parts moving and 694 draw calls. The same world standing still ran at 60 with 8.3 ms of render CPU, and Studio without a sprite has 7.2. So
+moving 1,700 parts costs 4.6 ms in each of Roblox's frames, beside our script for it. The model below counts 8 ms for Roblox, and so is
+too kind by about 5 in a fight: `ROBLOX=13` is nearer.
+
+### Here
+
+NUMBERS
 
 `sh tools/frame/pair.sh` has a clock that stands, so there every frame is whole: it says what the change costs a client without slices.
 
@@ -124,8 +147,9 @@ between two writes that belong together. A long piece without one is what limits
 
 ## Next
 
-2. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
+2. **Fewer parts moved between two of the game's frames**: it costs Roblox as much as our script. What lies outside the view needn't glide, and of
+   what does, not every part in each frame.
+3. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
    and does it all at once would let `SpriteFrame.show` wait inside. The interface has 2 to 4 ms of the same.
-3. Worlds with light, weather or a background: draw for a view that is a little larger, so that the camera can glide.
-4. Places to wait in `PowerGraph`s, the teams' statistics and `NetClient`, if the largest base shows that they are long.
-5. `Breaks.beside` has 4 ms of its own on top of the budget. It should be a part of it.
+4. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. They should be a part of it.
+5. Worlds with light, weather or a background: draw for a view that is a little larger, so that the camera can glide.
