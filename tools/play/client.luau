@@ -220,6 +220,8 @@ world.replicated.RodustryFiles.InvokeServer = function(_self: any, path: string)
 	end
 	return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
 end
+-- Roblox lets this player invite others.
+player.invites = true
 -- DATE=<seconds> has chance fall the same way in another run too: the game seeds it by the time.
 player.world.date = (tonumber(process.env.DATE) or os.time()) * 1000
 if phone then

@@ -722,6 +722,7 @@ to leave.
 | `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `nameStyles` | The colors that a player's name can have, by the ids that `setAppearance` takes ("Name styles", below). |
+| `launchData(player, friend)` | What a friend brings along who comes by an invite of this player's, a text of 200 letters at most, or nil for nothing ("Invites", below). |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
 | `source` | Where the source code of what this place runs is, for the credits that its players read, `"on GitHub, Me/MyRodustry, release 3"`: `"on GitHub, Jlore-Studios/Rodustry"` if nil. See "Whose work it is", below. |
@@ -746,7 +747,7 @@ error is a warning in the server's log:
   round is what the last one was.
 - The next round's world, or a campaign's next sector, is made the same way, a tenth of a second at a time, and the game stands
   still until it is there: nothing ticks, who comes or goes waits, and the players see that a world loads. The functions below
-  yield until then, but for `server:say`.
+  yield until then, but for `server:say` and `server:tell`.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
@@ -765,6 +766,7 @@ error is a warning in the server's log:
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
+| `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ("What a player is told", below). Returns the same. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
 
@@ -781,7 +783,7 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 | `straight` | `true`: a player whose game has loaded goes into the world at once and doesn't see the main menu. |
 | `onLeave(player)` | Hears a player who is done here, so that you send them elsewhere (`TeleportAsync`, say). They are out of the world by then, and see "Leaving..." instead of the main menu. |
 | `menu` | The entries of the main menu, a list of names: `"campaign"`, `"join"`, `"custom"`, `"load"`, `"schematics"`, `"database"`, `"about"`, `"editor"`, `"mods"`, `"settings"`, `"quit"`. The game's order counts, not the list's. All, if nil. |
-| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"quit"`. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. All, if nil. |
+| `paused` | The entries of the menu in the server's world, besides Back (its button is at the top left, and at a computer Backspace opens it too, since Escape is Roblox's own): `"settings"`, `"save"`, `"load"`, `"database"`, `"host"`, `"invite"`, `"quit"`. `"database"` is only a phone's, and `"load"` and `"host"` can't be used in a server's world anyway. `"invite"` is in the place of `"host"` for a player who can invite friends ("Invites", below). All, if nil. |
 
 - `onLeave` hears who chose Quit, in the world or in the main menu, and who was let out (`letOut`, a kick, `mayEnter`, `stop`) once they
   have read why. It hears nobody who only leaves the place: that is Roblox's `PlayerRemoving`. Nor does it hear who leaves a game
@@ -860,8 +862,35 @@ server:setAppearance({ player = player }, { nameStyle = "wave", title = "Champio
 - It never yields, so it may be called as a player comes to the place, and from `onEvent`.
 - A text that is empty, longer than 10,000 bytes or not UTF-8 is an error. A long one can be scrolled.
 - Mindustry's markup works in it: `[accent]gold[]`, `[#ff8800]orange[]`, and `[[` for a `[` that is one.
+- `server:tell(player, "Clan points: +5")` is for what needn't be read: a line at the top of the screen, in the middle, that goes away by
+  itself after 5 to 12 seconds, by its length. It needs no OK and takes no click, and lies beside the game's own boxes there. Up to three
+  are under each other, and the oldest goes first. It takes the same texts, but a line shows 160 letters at most, and "..." for the
+  rest. It isn't seen while the player has hidden the interface or is in the main menu.
 - **Roblox's text filter is yours to use** if a player wrote the text or a part of it, the name of a clan for example: the server shows it as
   you give it.
+
+#### Invites
+
+A player in the server's world has a button Invite Friends, in the menu in the place of Host Multiplayer Game and in the list of players. It opens Roblox's own window, and is
+only there if Roblox says that this player can invite (`SocialService:CanSendGameInviteAsync`). A place does nothing for it, and has
+none if its `paused` leaves `"invite"` out.
+
+`launchData` says what the friend who comes by it brings along:
+
+```lua
+launchData = function(player, friend)
+	return "party:" .. partyOf(player)
+end,
+```
+
+- It is asked each time, as the player presses the button and before the window opens, so the player waits for it. It may yield for a second
+  or two. `friend` is the user id of whom the invite is for, or nil if the player has yet to choose, as in the window of these two buttons.
+- If it fails, has no answer in 3 seconds, or answers with more than 200 letters or no text, the window opens without one, and the server's
+  log has a warning.
+- The friend's server has the text: `player:GetJoinData().LaunchData`, in the place where the game begins. `ReferredByPlayerId` there is the user
+  id of who invited them, with or without `launchData`. Take the text for a wish: a changed client can have any in it.
+- `onEvent` hears `inviteClosed` when the window is closed. **Roblox no longer says whom a player invited, or how many**, so
+  it may have been nobody: give nothing for it. What to reward is a friend who comes, by `ReferredByPlayerId`.
 
 #### How many schematics a player keeps
 
@@ -953,6 +982,7 @@ Besides the world's there are:
 - `schematicsFull`: a `player` wanted to keep or change a schematic and has no room by `mostSchematics`. `count` is how many they have, and
   `most` how many they may. They needn't be in the world: the main menu has the schematics too. It comes no more than ten times
   in a row for one player, and then every five seconds at most.
+- `inviteClosed`: a `player` has closed the window for invites ("Invites", above). Their client says so.
 - `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
   that this one won't save it any more. If not, it tries again.
 
@@ -1054,12 +1084,12 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"say"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"say"`, `"tell"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
   An option that is a function there, such as `mayEnter`, is an error here, also as `true`: name it in `questions`.
-- **`Question.OnInvoke`** is yours to set, before you start: `"mayEnter"`, `"isAdmin"`, `"mostSchematics"` and `"isOwner"` (a campaign's), each with a
+- **`Question.OnInvoke`** is yours to set, before you start: `"mayEnter"`, `"isAdmin"`, `"mostSchematics"`, `"launchData"` and `"isOwner"` (a campaign's), each with a
   user id, answered as the function of that name does, and `"round"`, with a round's number, answered as `rounds` does, in place of a
   `playlist`. `"listSchematics"`, `"saveSchematic"`, `"renameSchematic"` and `"deleteSchematic"` are the four functions of `schematics`
   ("Schematics in a store of your own", above): a user id, then what those take. Whoever answers one of them answers them all, but for
@@ -1153,7 +1183,7 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the ten functions above.
+  menus' entries. Of what `start` returns, the eleven functions above.
 - `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
@@ -1162,7 +1192,7 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 Everything else under `roblox` and `src` is Rodustry's own and changes without notice: the other modules in `RodustryServer`, all of
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
-These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept` and `RodustryKeep`, which the
+These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept`, `RodustryKeep` and `RodustryInvite`, which the
 server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
 `RodustryNameStyle` and `RodustryTitle`.
 

@@ -189,7 +189,7 @@ export type Game = typeof(setmetatable(
 		-- What the place has given players to look like, by their id, for as long as they are in the place.
 		looks: { [string]: any },
 		-- What the place has to say to players who aren't in the world yet, by their id.
-		saying: { [string]: { player: Player, texts: { string } } },
+		saying: { [string]: { player: Player, texts: { { text: string, passes: boolean } } } },
 		-- Ticks this round has run, and those left once it is over.
 		age: number,
 		left: number?,
@@ -1187,24 +1187,24 @@ local function sayWaiting(self: Game)
 		local one = self.saying[info.id]
 		if one ~= nil then
 			self.saying[info.id] = nil
-			for _, text in one.texts do
+			for _, said in one.texts do
 				-- Not in the world's packets: a notice in those closes as the next world comes (roblox/client/host/HostNet).
-				self.options.link:event(one.player, "said", text)
+				self.options.link:event(one.player, if said.passes then "told" else "said", said.text)
 			end
 		end
 	end
 end
 
--- Shows a player a text that stays until they press OK, now or once they are in the world, this one or a later one. Returns
+-- Shows a player a text that stays until they press OK, or one that `passes` by itself, now or once they are in the world, this one or a later one. Returns
 -- whether they are in the place. This never yields.
-function Game.say(self: Game, player: Player, text: string): boolean
+function Game.say(self: Game, player: Player, text: string, passes: boolean?): boolean
 	if self.closed or player.Parent == nil then
 		return false
 	end
 	local id = tostring(player.UserId)
 	local one = self.saying[id] or { player = player, texts = {} }
 	self.saying[id] = one
-	table.insert(one.texts, text)
+	table.insert(one.texts, { text = text, passes = passes == true })
 	if #one.texts > Game.MOST_WAITING then
 		table.remove(one.texts, 1)
 	end
