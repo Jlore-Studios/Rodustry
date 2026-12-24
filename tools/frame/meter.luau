@@ -78,7 +78,7 @@ function yard.step(self: any, by: number): number
 	self.last = by
 	return self.sum
 end
-local function yardstick(): number
+function meter.yardstick(): number
 	local began = os.clock()
 	for i = 1, 8000 do
 		if yard:step(i) > yard.last then
@@ -139,7 +139,7 @@ end
 function meter.frame(seconds: number)
 	if listening ~= nil then
 		table.insert(listening.times, seconds)
-		table.insert(listening.yards, yardstick())
+		table.insert(listening.yards, meter.yardstick())
 		if meter.recorder ~= nil then
 			meter.recorder.frame()
 		end
