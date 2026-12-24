@@ -97,6 +97,10 @@ export type Player = {
 	friends: { [number]: boolean },
 	friendsAsked: { number },
 	befriended: { any },
+	-- What the game told Roblox's own scripts, how often it tried, and how often that is too early.
+	core: { [string]: any },
+	coreAsked: number,
+	coreLate: number,
 	-- Why they were sent out of the place, if they were.
 	kicked: string?,
 }
@@ -139,7 +143,7 @@ function players.setup(): Player
 	end
 	player.uis = uis
 	world.services.UserInputService = uis
-	world.services.GuiService = {
+	world.services.GuiService = host.preferring(nil, {
 		TouchControlsEnabled = true,
 		MenuOpened = host.signal(),
 		-- As Roblox's docs have it: a rectangle of the screen, from the corner of the part that nothing covers.
@@ -154,7 +158,8 @@ function players.setup(): Player
 			end
 			return roblox.Rect.new(0, 0, right - bars[3], bottom - bars[4])
 		end,
-	}
+	})
+
 	world.services.AssetService = {}
 	-- Whether Roblox lets this player invite others, the options that its window for it was opened with, and the server's part.
 	player.invites, player.prompted = false, {}
@@ -239,6 +244,7 @@ function players.setup(): Player
 		end,
 	}
 	player.others, player.friends, player.friendsAsked, player.befriended = {}, {}, {}, {}
+	player.core, player.coreAsked, player.coreLate = {}, 0, 0
 	local friended: any =
 		{ PlayerFriendedEvent = { Event = host.signal() }, PlayerUnfriendedEvent = { Event = host.signal() } }
 	world.services.StarterGui = {
@@ -246,8 +252,16 @@ function players.setup(): Player
 			return friended[name]
 		end,
 		SetCore = function(_self: any, name: string, value: any)
-			assert.equal(name, "PromptSendFriendRequest")
-			table.insert(player.befriended, value)
+			if name == "PromptSendFriendRequest" then
+				table.insert(player.befriended, value)
+				return
+			end
+			-- Roblox's own scripts may start later than the game's.
+			player.coreAsked += 1
+			if player.coreAsked <= player.coreLate then
+				error(`SetCore: {name} has not been registered by the CoreScripts`)
+			end
+			player.core[name] = value
 		end,
 	}
 	-- The remotes of the game: what the client sent, and what the server's do as they fire.
@@ -315,6 +329,9 @@ function players.setup(): Player
 			run(...)
 		end,
 	}
+	function world.makers.BindableEvent(): any
+		return { Event = host.signal() }
+	end
 	function world.makers.TextBox(): any
 		local box = newBox()
 		table.insert(player.boxes, box)

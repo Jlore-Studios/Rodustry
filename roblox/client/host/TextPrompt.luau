@@ -11,6 +11,7 @@ local TextService = game:GetService("TextService")
 
 local arc = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core"):WaitForChild("arc")
 local Core = require(arc:WaitForChild("Core")) :: any
+local TextSize = require("../TextSize")
 
 local TextPrompt = {}
 TextPrompt.__index = TextPrompt
@@ -78,14 +79,14 @@ local function heightOf(text: string?, width: number): number
 	if text == nil or text == "" then
 		return 0
 	end
-	local lines = TextService:GetTextSize(text, TEXT, FONT, Vector2.new(width, 1e5)).Y
+	local lines = TextService:GetTextSize(text, TextSize.of(TEXT), FONT, Vector2.new(width, 1e5)).Y
 	return math.ceil(lines / TEXT) * LABEL
 end
 
 local function write(object: any, text: string)
 	object.Text = text
 	object.Font = FONT
-	object.TextSize = TEXT
+	object.TextSize = TextSize.of(TEXT)
 	object.TextColor3 = WHITE
 end
 

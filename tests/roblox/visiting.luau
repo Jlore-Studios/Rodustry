@@ -43,13 +43,15 @@ function visiting.middle(element: any): (number, number)
 	return at.x, Core.graphics:getHeight() - at.y
 end
 
--- A client in a server's world, with upstream's texts. can: whether Roblox lets the player invite. paused, robloxList: the place's.
+-- A client in a server's world, with upstream's texts. can: whether Roblox lets the player invite. paused, robloxList: the place's. ready: what else the
+-- player has before their client starts.
 function visiting.playing(
 	phone: boolean,
 	can: boolean,
 	test: (shown: Shown) -> (),
 	paused: { string }?,
-	robloxList: boolean?
+	robloxList: boolean?,
+	ready: ((player: players.Player) -> ())?
 ): () -> ()
 	return function()
 		local by = world()
@@ -72,6 +74,9 @@ function visiting.playing(
 			player.files, player.invites = files, can
 			player.said = { straight = false, leaves = false, paused = paused, robloxList = robloxList }
 			screens.letters(player)
+			if ready ~= nil then
+				ready(player)
+			end
 		end)()
 	end
 end

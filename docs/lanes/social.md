@@ -86,6 +86,26 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
   the first Tab, by the hook `PlayerListFragment.instead`, and never disabled. After that Roblox takes the key itself, and HostInput leaves out what Roblox has
   taken. On a phone it is enabled as the player enters a world. **None of this can be seen without Studio.**
 
+## 8. Roblox's setting Text Size
+
+- Roblox draws every text larger for players who chose so (`GuiService.PreferredTextSize`), also a TextLabel of the game's, and there is no way out but
+  `TextScaled`. Each of the game's letters is a label with a place of its own, so they would run into each other. `roblox/client/TextSize.luau` measures what
+  Roblox adds and gives it the size that comes out right. For players who chose nothing that is one comparison for a letter that moves.
+- The game doesn't take the setting for its own size: its layout goes by UI Scaling, which players have in the game's settings.
+
+## 9. Roblox's own menu
+
+- `roblox/client/OwnMenu.luau`: **Reset Character** (`ResetButtonCallback`) gives a new unit from the core, as V does, since there is no character to reset. With
+  **Reduce Motion** the view doesn't shake, whatever the game's own setting says.
+
+## 10. Voice
+
+- Option `voice`, `"everyone"` or `"team"` (`roblox/server/Voice.luau`). Roblox's own voice comes from characters, and there are none, so nobody heard anybody.
+- The server makes each player an `AudioDeviceInput`, wired to one `AudioDeviceOutput` in SoundService, and says by `SetUserIdAccessList` who may hear it: never the
+  player themselves. Teams are looked at once a second. No client has a part in it.
+- The two properties of `VoiceChatService` are the place's to set in Studio, since nothing says that a script may do so while the game runs. The server warns.
+- Seen by nobody yet: it needs two people with voice in a published place.
+
 ## Left
 
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of

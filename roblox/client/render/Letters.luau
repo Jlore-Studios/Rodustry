@@ -3,6 +3,7 @@
 -- A character of a font as Roblox's objects, for both backends: a TextLabel, with a stroke for the font's border and a
 -- second one behind it for its shadow. A character that is an image (an icon) has only its name here.
 local Backend = require("./Backend")
+local TextSize = require("../TextSize")
 
 local Letters = {}
 
@@ -83,7 +84,7 @@ function Letters.fit(letter: Letter, look: Backend.Look, height: number): number
 	local parameter, face = look.font.parameter, look.font.face
 	-- How much larger the box is than the font's own.
 	local scale = height / face.boxHeight(parameter.size)
-	local size = parameter.size * face.line * scale
+	local size = TextSize.of(parameter.size * face.line * scale)
 	letter.text.TextSize = size
 	if letter.border ~= nil then
 		letter.border.Thickness = Letters.border(look, height)
