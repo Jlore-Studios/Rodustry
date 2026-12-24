@@ -63,6 +63,9 @@ export type Turret = any
 
 -- After being logic-controlled and this much time passes, the turret resumes normal AI.
 Turret.logicControlCooldown = 60 * 2
+-- Not upstream's: how many times as long one that has a target in its range waits before it looks for a better one.
+-- src/view/Turrets has a client's turrets do so, whose choice decides nothing.
+Turret.patience = 1
 
 local unitsModule: any = nil
 -- These modules use the turrets, or are other lanes' still, so they are required on first use.
@@ -680,9 +683,11 @@ function TurretBuild.updateTile(self: any)
 			self.reloadCounter = 0
 		end
 
-		if
-			self:timer(block.timerTarget, if self.target ~= nil then block.newTargetInterval else block.targetInterval)
-		then
+		local interval = if self.target ~= nil then block.newTargetInterval else block.targetInterval
+		if Turret.patience > 1 and self.target ~= nil and self:within(self.target, block.range) then
+			interval *= Turret.patience
+		end
+		if self:timer(block.timerTarget, interval) then
 			self:findTarget()
 			validates = true
 		end
