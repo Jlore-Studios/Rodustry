@@ -61,7 +61,7 @@ What the table says:
 
 ## Ways to fewer calls
 
-Computed from the recordings, none built:
+Computed from the recordings before Studio had answered. None is built, and none should be (below):
 
 | Way | Decal calls of the fight | Against it |
 |---|---|---|
@@ -75,23 +75,57 @@ One page would also take the SurfaceGuis from 158 calls to 70. Two ways to get t
    Nobody has to upload anything again. Open: whether sprites shimmer without mipmaps, and what writing to it costs while it is shown.
 2. **Pages packed by use**, or up to 4096 wide. Everyone who runs a place would have to upload them again, and Roblox may load a large image in a lower quality.
 
-## Whether that is worth it is open
+## Studio's answer: calls cost next to nothing
 
-Fewer calls are only worth something if calls are what the render thread's time goes to, and there is reason to doubt it:
+The trial [#555](https://github.com/Jlore-Studios/Rodustry/pull/555) (branch `lane/sheets-02-trials`, closed, never merged) had switches for one running place, and went through them in turns. The Tower Defense fight, 121
+units, 911 by 416, on a laptop, on 2026-12-24:
 
-- 30 in 100 fewer moving parts (1,140 to 790) gave no frames in Studio: 30.3 a second against 29.9, in turns. The calls had stayed at 560 to 590.
-- In the probe `Replay`, 10 calls took as long as 551. But an empty loop of 18 ms stood for our script there, so the render thread may not have been what a frame waited for.
+| What was shown | frames a second | render thread, CPU, ms | calls | second run, on a busy machine, frames a second |
+|---|---|---|---|---|
+| as it is | 40.9 (24.45 ms) | 12.0 | 595 | 18.4 |
+| all Decals show one page | 42.0 | 11.4 | 95 | 15.7 |
+| all parts small, so that none overlap | 41.9 | 11.3 | | 17.3 |
+| every other part | 46.7 | 10.3 | 333 | 20.9 |
+| no SurfaceGuis | 37.9 | 11.6 | | |
+| one page and no SurfaceGuis | 38.3 | | 14 | |
+| no world | 52.1 (19.2 ms) | 9.0 | | 25.5 |
 
-**[#555](https://github.com/Jlore-Studios/Rodustry/pull/555), branch `lane/sheets-02-trials`, a draft that isn't to be merged, asks Studio.** It has switches for one running place, the attribute `RodustryTrial` of `workspace`:
-`page` (all Decals show one page, so a sixth of the calls, and as many parts), `small` (all parts small, so no overdraw, and as many calls), `half` (every other part), `guis` (no
-SurfaceGuis) and `none` (no world). `run` goes through them in turns, in some 130 seconds, and prints the frames and Roblox's own times for each. How to read the answer:
+- **500 calls fewer are worth 0.6 ms at most**, and the second run shows not even that. So the one page isn't built, nor are heights that hold one sheet each.
+- **Overlap costs as little.** Layers needn't be saved for the graphics card's sake.
+- **What costs is the number of sprites**: half of them 3 ms, all of them 5. That is their part of our script (`WorldView.show`) and of Roblox's work together.
+- With nothing drawn at all a frame still takes 19 ms: that is our script and what Roblox needs without a world.
 
-- `page` gains at least 3 in 100: build the page made while the game runs, and try `page guis` for its second half.
-- Only `small` gains: it is overdraw. Fewer layers are a question for the lanes that draw them, not for sheets.
-- Only `half` gains: it is the number of parts, whether they move or not.
-- None but `none` gains, or nothing: calls aren't worth any work, and this lane is done.
+## Which sprites nobody can see
+
+Asked of three pictures: the Tower Defense fight twice (`tools/play/fight.txt`), and the fight in sector 27 once (`tools/bases/fight.txt`), all 911 by 416. Each was drawn again pixel by pixel from what the client had in the world, without the
+interface over it. A part counts as unseen if no pixel changes by more than 8 of 255 when it is taken away.
+
+| | Tower Defense fight, two moments | the fight in sector 27 |
+|---|---|---|
+| parts in view | 822, 961 | 2,336 |
+| unseen | 285, 308 | 646 |
+| of them of effects | 148, 168 | 311 |
+| of them dust under feet alone (`unitLandSmall`) | 142, 161 | 70 |
+| thinner than half a pixel | 0 | 37 |
+| so faint that nothing would show without anything over them | 56, 76 | 98 |
+| units of which nothing shows | 3 of 56, 3 of 61 | 1 of 35 at most |
+
+The Tower Defense pictures already leave out the double marks of the table below. With them the second one had 994 parts, 340 unseen.
+
+So a quarter to a third is unseen, but **no way to leave it out gains 3 in 100 of a frame**. Times are of our script, `tools/frame/pair.sh`, in Lune. The same code against itself gave 0.98 to 1.04 in the Tower Defense fight.
+
+| What | How many | What it gains |
+|---|---|---|
+| The dust under feet, and effects under effects | half of all that is unseen in both fights | Left to others: the lane sparks makes one sprite of each such effect (`Bursts`, on `lane/sparks-01-measure`, has `unitLandSmall`), and the lane crowds leaves some out from 250 effects on (`Throngs`) |
+| Whole units under others | 1 to 3 in a picture | Nothing. In a pile there is nearly always a leg or a weapon that shows |
+| Single sprites under units: legs, a mech's base, shadows | 77 and 85 by the pixel. Knowing only the opaque pixels of units' bodies, in cells of 4 pixels, finds 3 and 2 | Nothing: a test that is cheap enough finds only dust (40 and 32) |
+| Puddles under buildings: not drawn where the 9 tiles around are all of blocks that fill their tile | 77 fewer parts moved a frame in sector 27, of 2,253 | Nothing: 1.002, 1.012 and 0.987 of the time |
+| The marks around the player for enemies out of view (`OverlayRenderer`, `indicators`): one for each degree in place of one for each enemy | 71 marks became 38, nearly all on top of each other | 0.934, 0.947, 0.983, 0.984, 0.986 and 1.000 of the time, so some 2 in 100 of our script and less than that of a frame. It is six lines, if somebody works on that file anyway |
+| What is thinner than half a pixel | 37 of 2,336, most of them the ends of laser bullets | Not tried: 2 in 100 of that scene's parts, and none in the other fight |
+| What lies under the minimap | 65 to 80 in the Tower Defense fight, 2 in sector 27 | Not tried: the map is 5 in 100 of so small a window, and 1 in 100 of a large one |
+
+The first count said 14 of 58 units were hidden. It had missed their bodies, which are kept pictures (`Groups`) and carry their owner elsewhere than single sprites do.
 
 ## Next
 
-1. Read #555's table, and decide by the list above. At most three pull requests in all, each worth at least 3 in 100 of its scene.
-2. Close #555 when it has answered.
+Nothing that this lane has found is left to do. Fewer sprites come from the lanes that draw them: effects (sparks, crowds), legs and turrets (retained).

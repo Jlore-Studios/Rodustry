@@ -61,8 +61,10 @@ What to know before a change:
 sh tools/before.sh origin/main
 lune run tools/frame/units build/before             # 15 s: units, teams, physics, effects, bullets, by part, interpreted, in one process
 lune run tools/frame/units --rows 45                # where it goes, by function
+lune run tools/frame/units build/before --count 400 --length 4    # a late wave's 400, at 15 frames a second
 FPS=30 MODE=towerDefense WINDOW=911x416 sh tools/frame/pair.sh build/before tools/play/fight.txt     # whole frames, a minute
 FRAME=1 FPS=30 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/fight.txt             # by stage
+FRAME=1 FPS=30 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/throng.txt            # the same of 400 units
 ```
 
 `tools/frame/units` is good to some 3 %, and says at once what a change of a component does. `--shoot 1` has all shoot. Whole frames differ by a tenth from run to
@@ -129,6 +131,33 @@ the means of three runs.
 - **What a bullet does as it hits**: most of what bullets cost in that crowd. It is what a player sees: effects, lightning, a unit that flashes.
 - **A liquid turret that looks for a fire** (`LiquidTurretBuild.findTarget`): 0.14 ms each time in range of a burning base, 4.6 ms a frame there. It asks
   every tile in its range. The turrets are horizon's.
+
+### 400 units that walk (2026-12-24)
+
+Studio had 14.5 frames a second with a late wave of 400, 277 in view. `tools/play/throng.txt` is like it, with 398 in view. What its units' update consists of was asked by
+taking one thing out at a time and playing that against the whole (`tools/frame/units --count 400 --length 4`, one run each, 3.8 ms a frame for the units; the same code
+against itself has 0.998):
+
+| without | the units' update takes |
+|---|---|
+| any step (`UnitSteps.step`), only gliding | a quarter |
+| legs of insects (`LegsComp`) | 28 % less |
+| the ground, dust, abilities and what falls due (`live`) | 23 % less |
+| weapons | 13 % less |
+| mechs' walk and footfalls | 9 % less |
+
+So it is what is seen, spread over all of it, and no waste was found. Units out of view cost next to nothing already: without their gliding no
+time was saved that this measure can tell. Tried, and left out:
+
+- **A shorter step for a unit that only walks**, with a whole one every 96 ticks. Seven in ten steps were short ones, and it gained less than 1 %: what a calm
+  unit skips are tests that `step` makes cheaply. It would have been one more way to hold to upstream.
+- **`drawLegs` and `sway` with less asked twice**: an atrax 17.7 µs instead of 18.5, by the middle ones of ten runs each in turns. 24 are drawn a frame, so 0.02 ms.
+- **One picture of legs for all mechs of a type**, in 24 parts of a stride, as a group of labels each. The scene had 2,027 commands instead of 2,488 and 3,065 parts
+  moved instead of 4,086. But the lane crowds' `Strides` (`lane/crowds-03-strides`) has a mech's legs and soft shadow as one sprite of a sheet: 1,337 commands and
+  2,299 parts in the same scene, with the lane sparks' `Bursts`, which is in that branch. It is the better one. Ours is in the history of
+  `lane/clientunits-05-crowd` (its first commit), for when a client can't make images. It works and has tests, but was never tried in Studio.
+
+What is left in that scene are the insects' legs, some 26 sprites an atrax, that all move by themselves.
 
 ## Next
 

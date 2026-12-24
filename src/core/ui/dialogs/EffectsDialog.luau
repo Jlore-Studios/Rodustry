@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/EffectsDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(Cons) is showCons; the list's columns are counted by what the scene's margins leave.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: show(Cons) is showCons; the list's columns are counted by what the scene's margins leave; a host may have it made when it is first shown.
 
 -- The effects that the effect instruction can make, each played in a cell of its own, to look at or to pick one.
 --
@@ -104,6 +104,9 @@ end
 function BoundsBatch.flush(_self: any) end
 
 local EffectsDialog: any = setmetatable({}, BaseDialog)
+-- Not upstream's, and a host's to set: the list is made when the dialog is shown, and not before, where nobody sees it. Some 60 effects
+-- are each drawn 240 times for it, to find their sizes.
+EffectsDialog.later = false
 EffectsDialog.__index = EffectsDialog
 EffectsDialog.__newindex = (BaseDialog :: any).__newindex
 
@@ -232,7 +235,9 @@ function EffectsDialog.construct(self: any, entries: any)
 	self:onResize(setup)
 	self:shown(setup)
 
-	self:setup()
+	if not EffectsDialog.later then
+		self:setup()
+	end
 end
 
 function EffectsDialog.new(entries: any): EffectsDialog
@@ -332,4 +337,4 @@ Class.define(EffectCell, {
 	opaque = true,
 })
 
-return table.freeze(EffectsDialog) :: any
+return EffectsDialog :: any

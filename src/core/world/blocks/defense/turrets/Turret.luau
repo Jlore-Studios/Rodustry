@@ -19,6 +19,7 @@
 --     numbers (unitId), and ownUnit makes the rest, 2.7 KB, when the turret first has a target or somebody asks for
 --     its unit: most turrets of a large base never do. unitField is nil until then, and nobody controls such a turret.
 --     unit.controller() instanceof Player is unit:isPlayer().
+local AimRest = require("./AimRest")
 local BaseTurret = require("./BaseTurret")
 local Angles = require("../../../../arc/math/Angles")
 local Bar = require("../../../../ui/Bar")
@@ -39,6 +40,7 @@ local Events = require("../../../../arc/Events")
 local Fx = require("../../../../content/Fx")
 local Idle = require("../../../../entities/Idle")
 local LAccess = require("../../../../logic/LAccess")
+local Marks = require("../../../../entities/Marks")
 local Mathf = require("../../../../arc/math/Mathf")
 local Num = require("../../../../java/Num")
 local Pal = require("../../../../graphics/Pal")
@@ -158,6 +160,8 @@ function Turret.construct(self: Turret, name: string)
 	self.buildingFilter = function(b: any): boolean
 		return self.targetUnderBlocks or not b.block.underBullets
 	end
+	-- Not upstream's: whether buildingFilter is still that one, which goes by a building's block alone (findEnemy).
+	self.ownFilter = self.buildingFilter
 
 	self.heatColor = Pal.turretHeat
 	-- Optional overrides for every shot's effects.
@@ -389,6 +393,10 @@ function TurretBuild.construct(self: any, block: any)
 	self.barrelCounter = 0
 	self.logicShooting = false
 	self.target = nil
+	-- the unit that it follows, or false (Marks.luau)
+	self.follows = false
+	-- whether it was turned all the way after it, as it began to rest (AimRest.luau)
+	self.onto = false
 	self.targetPos = Vec2.new()
 	self.unitField = nil
 	self.unitId = reserveUnit()
@@ -409,6 +417,7 @@ function TurretBuild.construct(self: any, block: any)
 end
 
 function TurretBuild.remove(self: any)
+	Marks.leave(self)
 	ReloadTurretBuild.remove(self)
 	if self.soundLoop ~= nil then
 		self.soundLoop:stop()
@@ -567,6 +576,7 @@ function TurretBuild.ownUnit(self: any): any
 end
 
 function TurretBuild.unit(self: any): any
+	Idle.settled(self)
 	local unit = self:ownUnit()
 	--make sure stats are correct
 	unit:setTile(self)
@@ -794,6 +804,7 @@ function TurretBuild.updateTile(self: any)
 			self.wasShooting = true
 			self:updateShooting()
 		end
+		AimRest.after(self, TurretBuild)
 	end
 end
 
@@ -880,6 +891,10 @@ function TurretBuild.coolOnly(self: any): boolean
 end
 
 function TurretBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.target ~= nil then
+		AimRest.catchUp(self, idle, from, to)
+		return
+	end
 	local block = self.block
 	if self.shootWarmup ~= 0 then
 		self.shootWarmup = Idle.lerps(idle, self.shootWarmup, 0, f32(block.shootWarmupSpeed), from, to)
@@ -933,13 +948,22 @@ function TurretBuild.findEnemy(self: any, range: number): any
 	else
 		local buildings = block.targetGround and block.targetBlocks and (ammo == nil or ammo.targetBlocks)
 		local missiles = ammo == nil or ammo.targetMissiles
-		return units().bestTarget(self.team, self.x, self.y, range, function(e: any): boolean
-			return not e.dead
-				and block.unitFilter(e)
-				and (e:isGrounded() or block.targetAir)
-				and (not e:isGrounded() or block.targetGround)
-				and (missiles or not has(e, "TimedKillComp"))
-		end, if buildings then block.buildingFilter else UnitSorts.noBuilding, sort)
+		return units().bestTarget(
+			self.team,
+			self.x,
+			self.y,
+			range,
+			function(e: any): boolean
+				return not e.dead
+					and block.unitFilter(e)
+					and (e:isGrounded() or block.targetAir)
+					and (not e:isGrounded() or block.targetGround)
+					and (missiles or not has(e, "TimedKillComp"))
+			end,
+			if buildings then block.buildingFilter else UnitSorts.noBuilding,
+			sort,
+			if block.buildingFilter == block.ownFilter then self else nil
+		)
 	end
 end
 

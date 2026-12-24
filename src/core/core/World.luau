@@ -18,7 +18,6 @@ local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
 local Groups = require("../gen/Groups")
 local Idle = require("../entities/Idle")
-local Intersector = require("../arc/math/geom/Intersector")
 local Log = require("../arc/util/Log")
 local MapException = require("../maps/MapException")
 local Mathf = require("../arc/math/Mathf")
@@ -347,6 +346,8 @@ end
 -- Call to signify the beginning of map loading. TileEvents will not be fired until endMapLoad().
 function World.beginMapLoad(self: World)
 	self.generating = true
+	-- In case the last one failed.
+	Idle.making(false)
 	Events.fire(EventType.WorldLoadBeginEvent.new())
 end
 
@@ -364,6 +365,7 @@ function World.endMapLoad(self: World)
 	local known: { [any]: boolean } = {}
 	passes += 1
 	self.proximityPass = passes
+	Idle.making(true)
 	for _, tile in self.tiles do
 		if tile.x == 0 then
 			Threads.rest()
@@ -393,6 +395,7 @@ function World.endMapLoad(self: World)
 	end
 
 	self.proximityPass = 0
+	Idle.making(false)
 	Threads.rest()
 	self:addDarkness(self.tiles)
 
@@ -788,43 +791,65 @@ function World.checkMapArea(_self: World, x: number, y: number, w: number, h: nu
 	end
 end
 
--- How far (x, y) is outside a sector's polygon in a world of this size, with upstream's noise: in getDarkness upstream.
-local function sectorEdge(sector: any, width: number, height: number, x: number, y: number): number
+-- More than the two noises below ever add: each is a mean of what four gradients of length 1 give, no further than a tile's diagonal.
+local NOISE = 16
+
+-- How far (x, y) is outside a sector's polygon in a world of this size, with upstream's noise: in getDarkness upstream. Each step is
+-- rounded as Java's, but what is the same for all tiles is worked out once, and where the noise can't bring a tile outside, it is 0.
+local function sectorEdge(sector: any, width: number, height: number): (x: number, y: number) -> number
 	local circleBlend = 5
 	-- quantized angle
 	local offset = f32(sector.rect.rotation + 90)
-	local angle = f32(Angles.angle(x, y, Num.idiv(width, 2), Num.idiv(height, 2)) + offset)
+	local radians = f32(offset * Mathf.degreesToRadians)
+	local cos, sin = Mathf.cos(radians), Mathf.sin(radians)
+	local middleX, middleY = Num.idiv(width, 2), Num.idiv(height, 2)
 	-- polygon sides, depends on sector
 	local sides = #sector.tile.corners
 	local step = f32(360 / sides)
-	-- prev and next angles of poly
-	local prev = Mathf.round(angle, step)
-	local next = f32(prev + step)
 	-- raw line length to be translated
 	local length = f32(sector:getSize() / 2)
-	local rawDst = f32(
-		f32(
-			Intersector.distanceLinePoint(
-				Tmp.v1:trns(prev, length),
-				Tmp.v2:trns(next, length),
-				Tmp.v3:set(x - Num.idiv(width, 2), y - Num.idiv(height, 2)):rotate(offset)
-			) / Mathf.sqrt3
-		) - 1
-	)
+	local edge = f32(length - circleBlend)
+	-- By the angle that a side begins at: its beginning, its way and how long that is.
+	local lines: { [number]: { number } } = {}
+	return function(x: number, y: number): number
+		local angle = f32(Angles.angle(x, y, middleX, middleY) + offset)
+		-- prev and next angles of poly
+		local prev = Mathf.round(angle, step)
+		local line = lines[prev]
+		if line == nil then
+			local from, to = Tmp.v1:trns(prev, length), Tmp.v2:trns(f32(prev + step), length)
+			local dx, dy = f32(to.x - from.x), f32(to.y - from.y)
+			line = { from.x, from.y, dx, dy, f32(math.sqrt(f32(f32(dx * dx) + f32(dy * dy)))) }
+			lines[prev] = line
+		end
+		local fromX, fromY, dx, dy = line[1], line[2], line[3], line[4]
+		-- Vec2.rotate, and Intersector.distanceLinePoint
+		local awayX, awayY = x - middleX, y - middleY
+		local pointX = f32(f32(awayX * cos) - f32(awayY * sin))
+		local pointY = f32(f32(awayX * sin) + f32(awayY * cos))
+		local distance = f32(math.abs(f32(f32(f32(pointX - fromX) * dy) - f32(f32(pointY - fromY) * dx))) / line[5])
+		local rawDst = f32(f32(distance / Mathf.sqrt3) - 1)
+		if rawDst + NOISE < edge then
+			return 0
+		end
 
-	-- noise
-	rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
+		-- noise
+		rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
 
-	return Num.toInt(f32(rawDst - f32(length - circleBlend)))
+		return Num.toInt(f32(rawDst - edge))
+	end
 end
+-- For the spec that holds it to the formula in World.java.
+World.sectorEdge = sectorEdge
 
 -- What sectorEdge gave for each tile of the sector asked for last. A sector's shape never changes, and a generator asks
 -- for its tiles' darkness some eight times each.
 local UNKNOWN = -2147483648
 local edges: buffer? = nil
+local edgesAt: ((x: number, y: number) -> number)? = nil
 local edgesSector: any, edgesWidth, edgesHeight, edgesSize, edgesRotation = nil, 0, 0, 0, 0
 
-local function edgesOf(sector: any, width: number, height: number): buffer
+local function edgesOf(sector: any, width: number, height: number): ((x: number, y: number) -> number, buffer)
 	local known = edges
 	local size, rotation = sector:getSize(), sector.rect.rotation
 	if
@@ -841,8 +866,9 @@ local function edgesOf(sector: any, width: number, height: number): buffer
 		end
 		edges, edgesSector, edgesWidth, edgesHeight = known, sector, width, height
 		edgesSize, edgesRotation = size, rotation
+		edgesAt = sectorEdge(sector, width, height)
 	end
-	return known :: buffer
+	return edgesAt :: any, known :: buffer
 end
 
 -- What a map's limits, which are its borders if rules.limitMapArea is off, and the sector's polygon make of (x, y).
@@ -857,7 +883,7 @@ local function edgeDark(
 	right: number,
 	top: number,
 	border: boolean,
-	sector: any,
+	edgeAt: ((x: number, y: number) -> number)?,
 	known: buffer?
 ): number
 	local dark = 0
@@ -868,17 +894,17 @@ local function edgeDark(
 			dark = math.max(f32((edgeBlend - edgeDst) * f32(4 / edgeBlend)), dark)
 		end
 	end
-	if known ~= nil then
+	if edgeAt ~= nil and known ~= nil then
 		local circleDst: number
 		if x >= 0 and y >= 0 and x < width and y < height then
 			local at = (x + y * width) * 4
 			circleDst = buffer.readi32(known, at)
 			if circleDst == UNKNOWN then
-				circleDst = sectorEdge(sector, width, height, x, y)
+				circleDst = edgeAt(x, y)
 				buffer.writei32(known, at, circleDst)
 			end
 		else
-			circleDst = sectorEdge(sector, width, height, x, y)
+			circleDst = edgeAt(x, y)
 		end
 		if circleDst > 0 then
 			dark = math.max(circleDst, dark)
@@ -894,8 +920,8 @@ local function limits(self: World, rules: any): (number, number, number, number)
 	return 0, 0, self.tiles.width - 1, self.tiles.height - 1
 end
 
--- The sector, if its polygon makes tiles dark, and how far each tile is outside of it.
-local function polygon(self: World, state: any): (any, buffer?)
+-- How far a tile is outside of the sector's polygon, if it makes tiles dark, and what is known of that (edgesOf).
+local function polygon(self: World, state: any): (((x: number, y: number) -> number)?, buffer?)
 	if not state:hasSector() then
 		return nil, nil
 	end
@@ -903,7 +929,7 @@ local function polygon(self: World, state: any): (any, buffer?)
 	if sector.preset ~= nil then
 		return nil, nil
 	end
-	return sector, edgesOf(sector, self.tiles.width, self.tiles.height)
+	return edgesOf(sector, self.tiles.width, self.tiles.height)
 end
 
 -- getDarkness as a function of (x, y), but for what the tile there has itself: for a pass over many tiles, in which the
@@ -912,9 +938,9 @@ function World.edgeDarkness(self: World): (x: number, y: number) -> number
 	local state = vars().state
 	local width, height, border = self.tiles.width, self.tiles.height, state.rules.borderDarkness
 	local left, bottom, right, top = limits(self, state.rules)
-	local sector, known = polygon(self, state)
+	local edgeAt, known = polygon(self, state)
 	return function(x: number, y: number): number
-		return edgeDark(x, y, width, height, left, bottom, right, top, border, sector, known)
+		return edgeDark(x, y, width, height, left, bottom, right, top, border, edgeAt, known)
 	end
 end
 
@@ -922,9 +948,9 @@ end
 function World.getDarkness(self: World, x: number, y: number): number
 	local state = vars().state
 	local left, bottom, right, top = limits(self, state.rules)
-	local sector, known = polygon(self, state)
+	local edgeAt, known = polygon(self, state)
 	local width, height, border = self.tiles.width, self.tiles.height, state.rules.borderDarkness
-	local dark = edgeDark(x, y, width, height, left, bottom, right, top, border, sector, known)
+	local dark = edgeDark(x, y, width, height, left, bottom, right, top, border, edgeAt, known)
 
 	local tile = self:tile(x, y)
 	if tile ~= nil and tile:isDarkened() then

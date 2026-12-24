@@ -625,10 +625,11 @@ function Maps.readWaves(_self: Maps, str: string?): Seq.Seq?
 	return if str == "[]" then Seq.new() else Seq.with(table.unpack(JsonIO.json:fromJson(SPAWN_GROUPS, str)))
 end
 
-function Maps.loadPreviews(self: Maps)
+-- only: these maps, and not all of them.
+function Maps.loadPreviews(self: Maps, only: Seq.Seq?)
 	local AssetDescriptor = (require :: any)("../arc/assets/AssetDescriptor")
 	local MapPreviewLoader = (require :: any)("./MapPreviewLoader")
-	for _, map in self.maps do
+	for _, map in only or self.maps do
 		-- try to load preview
 		if map:previewFile():exists() then
 			-- this may fail, but calls queueNewPreview

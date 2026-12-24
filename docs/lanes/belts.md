@@ -10,7 +10,7 @@ done before, whose lane has ended, and [bases.md](bases.md) is about buildings t
 ```sh
 sh tools/before.sh origin/main                       # the code before, into build/before. Copy bench/ there if it has no `works`
 lune run bench/pair build/before works               # interpreted, as in Studio
-lune run bench/pair build/before works --native 1    # as a server of Roblox runs it. Those are what players play on
+lune run bench/pair build/before works --as server   # as a server of Roblox runs it. Those are what players play on
 lune run bench/pair build/before works --swap 1      # the other side made first: that alone is up to 6 in 100
 ```
 

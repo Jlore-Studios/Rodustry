@@ -16,6 +16,7 @@
 --     loop inside another on the same group moves the outer one.
 --   - A tree is filled when it is asked, with what updatePhysics would have filled it with (LateTree.luau).
 --   - Groups.build passes over the buildings that rest (Idle.luau), whose update would change nothing.
+--   - Groups.bullet works out in one loop what most bullets do (Flight.luau).
 local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
 local Idle = require("./Idle")
@@ -53,6 +54,8 @@ type Fields = {
 	timeRuns: any,
 	-- Which of its entities rest, in Groups.build only.
 	idle: Idle.Idle?,
+	-- What does the same as update() without a filter, in Groups.bullet only.
+	fly: ((group: any) -> ())?,
 }
 
 export type EntityGroup = typeof(setmetatable({} :: Fields, EntityGroup))
@@ -246,7 +249,13 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 		end
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
-		if Idle.on and mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
+		if
+			Idle.on
+			and mark ~= nil
+			and mark <= 0
+			and (mark < 0 or (pass + place) % every < passes)
+			and array.items[place] == item
+		then
 			if self.indexField == place - 1 then
 				Idle.ask(idle, item, place)
 			else
@@ -278,6 +287,11 @@ function EntityGroup.update(self: EntityGroup, filter: Filter?)
 			updateAwake(self, idle, filter)
 			return
 		end
+	end
+	local fly = self.fly
+	if fly ~= nil and filter == nil then
+		fly(self)
+		return
 	end
 	local array = self.array
 	self.indexField = 0
@@ -429,6 +443,23 @@ function EntityGroup.intersect(
 	end
 	self:tree():intersect(self.intersectRect:set(x, y, width, height), self.intersectArray)
 	return self.intersectArray
+end
+
+-- intersect(x - radius, y - radius, radius * 2, radius * 2, consumer) for a shield and its consumer (LateTree.shield). Only for Groups.bullet.
+function EntityGroup.intersectShield(
+	self: EntityGroup,
+	team: any,
+	sides: number,
+	x: number,
+	y: number,
+	radius: number,
+	rotation: number,
+	consumer: (any) -> ()
+)
+	-- as intersect does: those that have left it since are in the tree still, but not asked for
+	if not self:isEmpty() then
+		LateTree.shield(self.late, self, team, sides, x, y, radius, rotation, consumer)
+	end
 end
 
 function EntityGroup.intersectBoolf(

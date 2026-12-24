@@ -10,6 +10,7 @@ local process = require("@lune/process") :: any
 
 local Groups = require("../../src/core/gen/Groups") :: any
 local changes = require("./changes")
+local sparks = require("./sparks")
 local kinds = require("../bases/kinds")
 local Profiler = require("../../bench/Profiler")
 local still = require("../garbage/still")
@@ -55,6 +56,8 @@ meter.byFunction = process.env.BY == "function"
 meter.memory = process.env.BY == "memory"
 -- What the world's draw list is made of (changes.luau), which takes far longer than a frame: the times mean nothing then.
 meter.changes = process.env.CHANGES == "1"
+-- What effects and bullets are in it, and what shows them (sparks.luau). The same goes for the times.
+meter.sparks = process.env.SPARKS == "1"
 -- The profiler, and what Roblox was told, if tools/frame/client is what loaded this.
 meter.profiler = nil :: Profiler.Profiler?
 meter.told = nil :: { [string]: number }?
@@ -79,7 +82,7 @@ function yard.step(self: any, by: number): number
 	self.last = by
 	return self.sum
 end
-local function yardstick(): number
+function meter.yardstick(): number
 	local began = os.clock()
 	for i = 1, 8000 do
 		if yard:step(i) > yard.last then
@@ -88,6 +91,9 @@ local function yardstick(): number
 	end
 	return os.clock() - began
 end
+
+-- The screen's pixels to a unit of the world, of what is shown now.
+meter.pixels = 1
 
 -- tools/frame/client: a SpriteFrame has shown a list, the world's or the interface's, which has no light.
 function meter.shown(frame: any, list: any)
@@ -104,7 +110,10 @@ function meter.shown(frame: any, list: any)
 	end
 	drawn.commands += list.count
 	if meter.changes and frame.options.lights ~= nil then
-		changes.see(list)
+		changes.see(frame, list)
+	end
+	if meter.sparks and frame.options.lights ~= nil then
+		sparks.see(frame, list, meter.pixels)
 	end
 	local function count(one: any)
 		for _, pool in one.order do
@@ -151,7 +160,7 @@ function meter.frame(seconds: number)
 	if listening ~= nil then
 		table.insert(listening.made, still.bytes() - bytes)
 		table.insert(listening.times, seconds)
-		table.insert(listening.yards, yardstick())
+		table.insert(listening.yards, meter.yardstick())
 		if meter.recorder ~= nil then
 			meter.recorder.frame()
 		end
@@ -247,6 +256,9 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 	end
 	if meter.changes then
 		changes.print()
+	end
+	if meter.sparks then
+		sparks.print()
 	end
 	if found ~= nil then
 		kinds.print(found, count, 32)

@@ -12,7 +12,8 @@
 --   - Vars.renderer draws into Stage's list, and the interface into Screen's. What a module draws as it starts goes into
 --     the list of the frames it draws.
 --   - The sounds and the music are those of the place's SoundPack, through HostFiles. One that isn't in it is silent.
---   - Maps and the enemies' base parts are the server's, which makes every world: a client doesn't get the files.
+--   - The enemies' base parts, the planets' meshes and the maps' pictures are loaded when something needs them, or beside the menu
+--     (lateBases, planets, previews).
 --   - block_colors.png is made by upstream's packer (tools/sprites/run.sh). In a place built without it, a block's color on
 --     a map is its own only where the code says it.
 --   - There is no code in a mod (Mods), no OpenGL to describe and no limit on frames but Roblox's.
@@ -41,7 +42,6 @@ local arc, coreCore = core:WaitForChild("arc"), core:WaitForChild("core")
 local game_, graphics = core:WaitForChild("game"), core:WaitForChild("graphics")
 local ApplicationCore = require(arc:WaitForChild("ApplicationCore")) :: any
 local ApplicationListener = require(arc:WaitForChild("ApplicationListener")) :: any
-local BaseRegistry = require(core:WaitForChild("ai"):WaitForChild("BaseRegistry")) :: any
 local Class = require(core:WaitForChild("java"):WaitForChild("Class")) :: any
 local Color = require(arc:WaitForChild("graphics"):WaitForChild("Color")) :: any
 local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: any
@@ -59,7 +59,6 @@ local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Logic = require(coreCore:WaitForChild("Logic")) :: any
 local MapEditor = require(core:WaitForChild("editor"):WaitForChild("MapEditor")) :: any
-local Map = require(core:WaitForChild("maps"):WaitForChild("Map")) :: any
 local MapObjectives = require(game_:WaitForChild("MapObjectives")) :: any
 local MapPreviewLoader = require(core:WaitForChild("maps"):WaitForChild("MapPreviewLoader")) :: any
 local Mods = require(core:WaitForChild("mod"):WaitForChild("Mods")) :: any
@@ -80,6 +79,8 @@ local SoundLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):W
 local Sounds = require(core:WaitForChild("gen"):WaitForChild("Sounds")) :: any
 local SoundPriority = require(core:WaitForChild("audio"):WaitForChild("SoundPriority")) :: any
 local Texture = require(arc:WaitForChild("graphics"):WaitForChild("Texture")) :: any
+local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
+local Threads = require(arc:WaitForChild("util"):WaitForChild("Threads")) :: any
 local Throwable = require(core:WaitForChild("java"):WaitForChild("Throwable")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local UI = require(coreCore:WaitForChild("UI")) :: any
@@ -89,7 +90,9 @@ local Version = require(coreCore:WaitForChild("Version")) :: any
 local Launcher = setmetatable({}, ApplicationCore)
 Launcher.__index = Launcher
 
-local LOADING_FPS = 20
+local LOADING_FPS = 10
+-- The ticks after which a game that has begun has settled.
+local CALM = 600
 
 -- Core.assets tells what it loads apart by its class, whose names Class has only for what content is made of.
 for name, module in
@@ -119,7 +122,7 @@ function Launcher.new(
 	local self: any = setmetatable({}, Launcher)
 	ApplicationCore.construct(self)
 	self.stage, self.screen, self.provider, self.place = stage, screen, provider, place
-	self.finished = false
+	self.finished, self.written = false, false
 	self.loader = nil
 	self.beginTime = 0
 	return self
@@ -180,6 +183,56 @@ local function music(resolver: (name: string) -> any): any
 	return loader
 end
 
+-- The parts of the enemy's bases are for a game or a map of the player's own, which most never make: two hundred files, read when the
+-- first of them is asked for.
+local function lateBases(bases: any): any
+	local loaded = false
+	return setmetatable({}, {
+		__index = function(_: any, name: string): any
+			if not loaded then
+				loaded = true
+				if Core.files:internal("basepartnames"):exists() then
+					bases:load()
+				end
+			end
+			return bases[name]
+		end,
+	})
+end
+
+-- Whether the player is in the menu, and not on the way into a game: then what they may want to see there is made.
+local function inMenu(place: any): boolean
+	return not place.hidden and Vars.state:isMenu() and not Vars.net:active()
+end
+
+-- The planets' meshes, one after another beside the frames, before somebody looks at the planets: in the menu, and in a campaign after its
+-- first seconds. In any other game they wait until somebody does.
+local function planets(place: any)
+	local waiting, loaded = {}, 0
+	for _, planet in Vars.content:planets() do
+		if planet.unmade then
+			table.insert(waiting, planet)
+		end
+	end
+	Events.on(EventType.WorldLoadEvent, function()
+		loaded = Time.globalTime
+	end)
+	local function next_()
+		if #waiting == 0 then
+			return
+		elseif inMenu(place) or (Vars.state:isCampaign() and Time.globalTime - loaded > CALM) then
+			local planet = table.remove(waiting, 1) :: any
+			Threads.beside(function()
+				planet:loadMeshes()
+				Core.app:post(next_)
+			end)
+		else
+			Core.app:post(next_)
+		end
+	end
+	next_()
+end
+
 -- Maps.createAllPreviews makes the pictures of all the maps that have none in one frame, and a map can take a second. So it
 -- gets one map a frame. A place has the pictures of upstream's own maps (tools/files): these are the player's.
 local function makePreviews()
@@ -198,6 +251,23 @@ local function makePreviews()
 		maps.previewList = waiting
 		Core.app:post(makePreviews)
 	end)
+end
+
+-- The pictures of the maps, for the menu's lists. Upstream loads them before anything is up. Here Control loads one after another, while the
+-- menu is there: each takes some milliseconds.
+local function previews(place: any)
+	local waiting = Vars.maps:all():copy()
+	local function next_()
+		if inMenu(place) and Core.assets:isFinished() then
+			if waiting.size == 0 then
+				makePreviews()
+				return
+			end
+			Vars.maps:loadPreviews(Seq.with(waiting:removeInt(0)))
+		end
+		Core.app:post(next_)
+	end
+	next_()
 end
 
 function Launcher.init(self: Launcher)
@@ -251,10 +321,6 @@ function Launcher.setup(self: Launcher)
 	Vars.schematics = Schematics.new()
 
 	Fonts.loadDefaultFont()
-
-	assets:loadRun("maps", Map, function()
-		Vars.maps:loadPreviews()
-	end)
 
 	Musics.load()
 	Sounds.load()
@@ -313,16 +379,10 @@ function Launcher.setup(self: Launcher)
 		-- As the server does: from here on no class gets another method.
 		Api.settleClasses()
 	end)
-	-- Maps.new looks for this loader, which upstream has queued by then: upstream's Vars.init runs as the assets load.
-	assets:getLoader(ContentLoader).loaded = function()
-		Core.app:post(makePreviews)
-	end
+	-- Maps.new has it make the maps' pictures, which previews does.
+	assets:getLoader(ContentLoader).loaded = function() end
 
-	assets:loadRun("baseparts", BaseRegistry, function() end, function()
-		if Core.files:internal("basepartnames"):exists() then
-			Vars.bases:load()
-		end
-	end)
+	Vars.bases = lateBases(Vars.bases)
 
 	assets:load("sprites/schematic-background.png", Texture).loaded = function(texture: any)
 		texture:setWrap(Texture.TextureWrap["repeat"])
@@ -382,6 +442,8 @@ local function start(self: Launcher)
 		-- Marks the start as done.
 		Vars.finishLaunch()
 		self.place:start()
+		previews(self.place)
+		planets(self.place)
 	end)
 end
 
@@ -389,6 +451,10 @@ function Launcher.update(self: Launcher)
 	PerfCounter.update:begin()
 
 	if not self.finished then
+		-- Its panels wait for a font. Once that is there a frame shows them, and does hardly more, however fast the rest comes.
+		local written = Core.assets:isLoaded("tech")
+		local shows = written and not self.written
+		self.written = written
 		self.screen:frame(function()
 			-- What the glow's clear color does upstream.
 			Draw.color(Color.black)
@@ -403,7 +469,8 @@ function Launcher.update(self: Launcher)
 			if done then
 				start(self)
 			end
-		until done or os.clock() - before > 1 / LOADING_FPS
+			shows = shows or (not written and Core.assets:isLoaded("tech"))
+		until done or shows or os.clock() - before > 1 / LOADING_FPS
 	else
 		Vars.asyncCore:begin()
 		ApplicationCore.update(self)

@@ -345,6 +345,168 @@ return keep({ Core, Vars, Time }, {
 		assert.equal(most, 1, "no longer tick than the others have")
 	end,
 
+	["a mender or an overdrive projector that comes near glows at once as it is supplied, and rests"] = function()
+		local seen: { [string]: { any } } = {}
+		local rested, hurt = {}, 0
+		play({
+			-- the first two have power, the others none
+			blocks = {
+				{ "mend-projector", 150, 20 },
+				{ "overdrive-projector", 154, 20 },
+				{ "power-source", 152, 23 },
+				{ "power-node", 152, 25 },
+				{ "mend-projector", 150, 12 },
+				{ "overdrive-projector", 154, 12 },
+				{ "mend-projector", 146, 20 },
+				{ "copper-wall", 150, 17 },
+			},
+			frames = 1400,
+			prepare = function(at)
+				local node = at(152, 25)
+				for _, x in { 146, 150, 154 } do
+					node:configureAny(at(x, 20).tile:pos())
+				end
+				node:configureAny(at(152, 23).tile:pos())
+			end,
+			each = function(frame, at, updates)
+				local all = { at(150, 20), at(154, 20), at(150, 12), at(154, 12) }
+				if frame == 1200 then
+					for i, build in all do
+						assert.equal(updates[build], 0)
+						-- as they were when they were last seen
+						local was = if i <= 2 then 0 else 1
+						build.heat, build.smoothEfficiency, build.phaseHeat, build.efficiency = was, was, 1 - was, was
+						build.charge = 7
+					end
+					at(146, 20):applyHealSuppression(600)
+					hurt = 10
+					at(150, 17).health = hurt
+					Vars.indexer:notifyHealthChanged(at(150, 17))
+					Core.camera.position:set(150 * 8, 160)
+				elseif frame == 1201 then
+					local held = at(146, 20)
+					assert.equal({ held.heat, held.smoothEfficiency }, { 0, 1 }, "one that can't mend is dark")
+					assert.equal(at(150, 17).health, hurt, "none mends before its time")
+					-- by a tick, of 1.5 for the mender that the projector beside it boosts
+					for i, build in all do
+						Idle.settled(build)
+						seen[tostring(i)] = { build.heat, build.smoothEfficiency, build.phaseHeat }
+						assert.truthy(
+							build.charge >= 7 and build.charge <= 8.5,
+							`{i}: the charge goes on from where it stood, {build.charge}`
+						)
+					end
+				elseif frame == 1400 then
+					for i, build in all do
+						rested[i] = updates[build]
+					end
+				end
+			end,
+		})
+		assert.equal(seen, { ["1"] = { 1, 1, 0 }, ["2"] = { 1, 1, 0 }, ["3"] = { 0, 0, 0 }, ["4"] = { 0, 0, 0 } })
+		for i, count in rested do
+			-- easing takes some 85
+			assert.truthy(count < 40, `{i}: {count} updates in 200 frames`)
+		end
+	end,
+
+	["what comes near is boosted in that frame, if the projector that reaches it is supplied"] = function()
+		local scales, later = {}, {}
+		play({
+			blocks = {
+				{ "overdrive-projector", 154, 20 },
+				{ "power-source", 152, 23 },
+				{ "conveyor", 150, 20, 0 },
+				-- without power
+				{ "overdrive-projector", 154, 5 },
+				{ "conveyor", 150, 5, 0 },
+			},
+			frames = 1290,
+			prepare = function(at)
+				at(152, 23):configureAny(nil)
+				at(154, 20).power.graph:addGraph(at(152, 23).power.graph)
+			end,
+			each = function(frame, at)
+				if frame == 1200 then
+					at(154, 20).charge = 3
+					at(150, 20).timeScale, at(150, 20).timeScaleDuration = 1, 0
+					Core.camera.position:set(150 * 8, 100)
+				elseif frame == 1201 then
+					scales = { at(150, 20).timeScale, at(150, 5).timeScale }
+					Idle.settled(at(154, 20))
+					assert.truthy(at(154, 20).charge < 6, "its next boost comes when it would have")
+				elseif frame > 1201 then
+					table.insert(later, at(150, 20).timeScale)
+				end
+			end,
+		})
+		assert.equal(scales, { 1.5, 1 })
+		for frame, scale in later do
+			assert.equal(scale, 1.5, `{frame} frames on`)
+		end
+	end,
+
+	["one that stands still hums on as it did, and what is set from afar holds once it is near"] = function()
+		local lead: any, volume, hummed, still = nil, 0, false, 0
+		play({
+			blocks = {
+				{ "container", 150, 20 },
+				{ "unloader", 152, 20 },
+				{ "conveyor", 153, 20, 0 },
+				{ "item-void", 154, 20 },
+				{ "silicon-smelter", 158, 20 },
+			},
+			frames = 1260,
+			prepare = function(at)
+				local from = at(150, 20)
+				lead = Vars.content:item("lead")
+				from.items:add(Vars.content:item("copper"), 100)
+				from.items:add(lead, 100)
+				at(152, 20):configured(nil, Vars.content:item("copper"))
+			end,
+			each = function(frame, at, updates)
+				local from, unloader, smelter = at(150, 20), at(152, 20), at(158, 20)
+				if frame == 600 then
+					still = from.items:get(lead)
+					unloader:configured(nil, lead)
+					-- as the world's data had it
+					smelter.efficiency = 0.5
+					volume, hummed = smelter:getAmbientVolume(), smelter:shouldAmbientSound()
+				elseif frame == 1200 then
+					assert.equal(updates[unloader], 0)
+					assert.equal(from.items:get(lead), still)
+					assert.equal({ smelter:getAmbientVolume(), smelter:shouldAmbientSound() }, { volume, hummed })
+					Core.camera.position:set(150 * 8, 160)
+				elseif frame == 1260 then
+					assert.truthy(from.items:get(lead) < still - 3, "it hands on what it was set to")
+				end
+			end,
+		})
+		assert.truthy(volume > 0 and hummed)
+	end,
+
+	["one that reached into the view already goes on easing as it comes near"] = function()
+		local was, heat = 0, 0
+		play({
+			-- beyond what is near, and without power
+			blocks = { { "mend-projector", 105, 20 } },
+			frames = 131,
+			each = function(frame, at)
+				local mender = at(105, 20)
+				if frame == 120 then
+					assert.equal(Idle.stands(mender), false)
+				elseif frame == 130 then
+					mender.heat, was = 0.8, 0.8
+					Idle.wake(mender)
+					Core.camera.position:set(100 * 8, 160)
+				elseif frame == 131 then
+					heat = mender.heat
+				end
+			end,
+		})
+		assert.truthy(heat < was and heat > 0.6, `{heat}`)
+	end,
+
 	["one that rested when it was left behind rests on as it was, and wakes when the view is back"] = function()
 		play({
 			blocks = { { "mender", 80, 20 }, { "power-source", 80, 23 } },
