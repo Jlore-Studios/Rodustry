@@ -72,6 +72,7 @@ LandingPad.lastUpdateIdLo = 4294967295
 
 Events.onStatic(EventType.ResetEvent, function(_e: any)
 	LandingPad.waiting:clear()
+	LandingPad.keeper = nil
 	LandingPad.lastUpdateIdHi = 4294967295
 	LandingPad.lastUpdateIdLo = 4294967295
 end)

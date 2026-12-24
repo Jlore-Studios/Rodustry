@@ -229,26 +229,41 @@ local function wakeList(list: { any })
 	table.insert(spare, list)
 end
 
--- Those that follow a building, by it.
-local followers: { [any]: { any } } = setmetatable({}, { __mode = "k" }) :: any
-
--- Has `who` woken when `build` is changed, or has room again: for what its modules don't show.
-function Idle.follow(build: any, who: any)
-	local list = followers[build]
-	if list == nil then
-		list = table.remove(spare) or {}
-		followers[build] = list
-	elseif table.find(list, who) ~= nil then
-		return
+-- Adds one to a list of those that wait. A list grows until what they wait for comes, which may be never: each time it has
+-- grown by eight, those that were removed leave it.
+local function join(list: { any }, who: any)
+	local count = #list
+	if count >= 8 and count % 8 == 0 then
+		for i = count, 1, -1 do
+			if list[i].added == false then
+				list[i] = list[#list]
+				list[#list] = nil
+			end
+		end
 	end
 	table.insert(list, who)
 end
 
+-- Those that follow a building are a field of it, `followers`. A table by building, even with weak keys, would hold every one
+-- for ever: what is in its list leads back to it.
+
+-- Has `who` woken when `build` is changed, or has room again: for what its modules don't show.
+function Idle.follow(build: any, who: any)
+	local list: any = rawget(build, "followers")
+	if not list then
+		list = table.remove(spare) or {}
+		build.followers = list
+	elseif table.find(list, who) ~= nil then
+		return
+	end
+	join(list, who)
+end
+
 -- Something about it is about to change that its items don't show, and that those that follow it go by.
 function Idle.tell(build: any)
-	local list = followers[build]
-	if list ~= nil then
-		followers[build] = nil
+	local list: any = rawget(build, "followers")
+	if list then
+		build.followers = false
 		wakeList(list)
 	end
 end
@@ -333,7 +348,7 @@ function Idle.watch(module: any, build: any)
 	elseif table.find(list, build) ~= nil then
 		return
 	end
-	table.insert(list, build)
+	join(list, build)
 end
 
 -- The same for a module of items when it is about to hold a kind that it didn't, or no longer: what most of a storage's
@@ -346,7 +361,7 @@ function Idle.watchKinds(items: any, build: any)
 	elseif table.find(list, build) ~= nil then
 		return
 	end
-	table.insert(list, build)
+	join(list, build)
 end
 
 function Idle.stirKinds(items: any)

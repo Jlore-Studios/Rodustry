@@ -36,6 +36,9 @@ With #399 as it was at first, 40 s or more to settle, one side switched at a tim
 The client had 2 to 4 frames a second, and a building was asked once in 8 updates then, so it took a minute to come to rest. What is awake costs a client twice
 what it costs the server.
 
+With #400 (637826c4): a server's tick 139 and 132 with resting, 244 and 243 without, 10,500 to 10,800 rest. A client's frame 172 and 170 after 25 s, 256 without,
+10,300 rest. Main had 153 to 169 and 180 to 200 then.
+
 **A server that slow passes 4 ticks in an update** (`Vars.maxDeltaServer`), and that keeps more awake: what charges for 200 ticks does so in 50 updates, not
 200, so whatever it is awake for in between weighs four times as much. `--length 4` measures that. It has the same kinds awake as Studio, and is the one to go by.
 
@@ -113,7 +116,9 @@ To have another kind rest:
    `catchUp`, field by field, to the bit. It prints how many updates it checked by kind, and what was wrong.
 4. **Whatever reads a field that `catchUp` makes up for calls `Idle.settled` first**: `draw`, `drawLight`, a bar, `progress`, and a `sense` of its own, which
    answers before `BuildingComp.sense` settles it. Neither a hash nor `--check` shows one that doesn't. A spec has to ask it.
-5. Add its world to a spec beside `tests/core/entities/Idle.spec.luau`, which also asks before anything is settled, and hold the hashes of `tools/bases`.
+5. **Keep nothing by building in a table of a module**, not even with weak keys, if the value leads back to a building: Luau has no ephemerons, and nearly
+   everything leads back by its proximity. Keep it in a field of the building. `IdleMemory.spec.luau` looks for what stays.
+6. Add its world to a spec beside `tests/core/entities/Idle.spec.luau`, which also asks before anything is settled, and hold the hashes of `tools/bases`.
 
 A filter of `Groups.build:update` is asked only for those that are awake. On a client in a server's game that is `src/view/Turrets.luau`, by which turrets
 wait for every other frame.
