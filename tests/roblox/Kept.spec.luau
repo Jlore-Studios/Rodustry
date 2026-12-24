@@ -45,7 +45,8 @@ type Roblox = {
 	-- The seconds that were waited, in order.
 	waited: { number },
 	now: number,
-	server: (job: string) -> Server,
+	-- more: options of Kept besides the usual ones.
+	server: (job: string, more: any?) -> Server,
 }
 
 type Server = {
@@ -64,7 +65,7 @@ type Server = {
 local function setup(): Roblox
 	local roblox: any = { data = {}, owners = {}, writes = 0, waited = {}, now = 1000 }
 	function roblox.before() end
-	function roblox.server(job: string): Server
+	function roblox.server(job: string, more: any?): Server
 		local server: any = { world = host.new(), refused = {}, threads = {} }
 		server.world.services.DataStoreService = {
 			GetDataStore = function(_self: any, name: string): any
@@ -95,7 +96,7 @@ local function setup(): Roblox
 		end
 		server.store = server.world.load("roblox/server/Store").new(job, wait)
 		server.Kept = server.world.load("roblox/server/Kept")
-		server.kept = server.Kept.new({
+		local options: any = {
 			store = server.store,
 			clock = function(): number
 				return roblox.now
@@ -106,10 +107,14 @@ local function setup(): Roblox
 				table.insert(server.threads, thread)
 				assert.truthy(coroutine.resume(thread))
 			end,
-			refused = function(_player: any, name: string?)
-				table.insert(server.refused, name or "all")
+			refused = function(_player: any, name: string?, most: number?)
+				table.insert(server.refused, (name or "all") .. (if most ~= nil then ` of {most}` else ""))
 			end,
-		})
+		}
+		for name, value in more or {} do
+			options[name] = value
+		end
+		server.kept = server.Kept.new(options)
 		local remotes: { [string]: any } = {}
 		for _, class in { "RemoteFunction", "RemoteEvent" } do
 			server.world.makers[class] = function(): any
@@ -148,6 +153,73 @@ local function setup(): Roblox
 end
 
 local ANA = { UserId = 7, Name = "ana" }
+
+-- A server whose place says how many schematics a player may keep, with a place's side of it: what Ana may, how often
+-- it was asked, and what it and her machine heard.
+type Limited = {
+	may: any,
+	asked: number,
+	told: { any },
+	full: { string },
+	server: Server,
+	client: any,
+	-- Ana's schematics on the server, by name, "a b".
+	has: () -> string,
+}
+
+local function limited(roblox: Roblox, may: any, answer: ((it: Limited) -> any)?): Limited
+	local it: any = { may = may, asked = 0, told = {}, full = {} }
+	it.server = roblox.server("limited", {
+		mostSchematics = function(player: any): any
+			assert.equal(player, ANA)
+			it.asked += 1
+			if answer ~= nil then
+				return answer(it)
+			end
+			return it.may
+		end,
+		may = function(_player: any, most: any)
+			table.insert(it.told, if most == nil then "none" else most)
+		end,
+		full = function(_player: any, count: number, most: number)
+			table.insert(it.full, `{count} of {most}`)
+		end,
+	})
+	it.client = it.server.client(ANA)
+	function it.has(): string
+		local names = {}
+		for name in it.server.kept.shelves[ANA].files do
+			local short = string.match(name, "^schematics/(.+)%.msch$")
+			if short ~= nil then
+				table.insert(names, short)
+			end
+		end
+		table.sort(names)
+		assert.equal(it.server.kept.shelves[ANA].schematics, #names)
+		return table.concat(names, " ")
+	end
+	return it
+end
+
+-- A schematic's file, written, whose bytes are those of its text: its name, if it has none.
+local function drawn(name: string, what: string?): any
+	return { name = `schematics/{name}.msch`, bytes = buffer.fromstring(what or name) }
+end
+
+local function erased(name: string): any
+	return { name = `schematics/{name}.msch` }
+end
+
+-- Ana's files as a visit before left them.
+local function visited(roblox: Roblox, names: { string })
+	local server = roblox.server("before")
+	local client = server.client(ANA)
+	client.get()
+	for _, name in names do
+		client.keep({ drawn(name) })
+	end
+	server.kept:remove(ANA)
+end
 
 return {
 	["a place that was never published plays on, and tells that nothing is kept"] = function()
@@ -592,6 +664,279 @@ return {
 		end
 		assert.equal(answers, 199)
 		assert.equal(KeptFiles.unpack(KeptFiles.pack({})), {})
+	end,
+
+	["without a limit of the place's nobody is asked, and schematics are files like any other"] = function()
+		local roblox = setup()
+		local server = roblox.server("one")
+		local client = server.client(ANA)
+		assert.equal(select("#", client.get()), 4)
+		assert.equal((select(4, client.get())), nil)
+		client.keep({ drawn("a"), drawn("b") })
+		assert.equal(server.kept.shelves[ANA].count, 2)
+		assert.equal(client.more(1), nil)
+		-- Nor does one count for whom nothing is kept.
+		local broken = setup()
+		function broken.before()
+			error("no answer", 0)
+		end
+		local it = limited(broken, 1)
+		local _, saving, _, most = it.client.get()
+		assert.equal({ saving, most, it.asked } :: any, { false, nil, 0 } :: any)
+		assert.equal(it.client.more(1), nil)
+	end,
+
+	["more room that a player gets in their visit counts at once"] = function()
+		local it = limited(setup(), 2)
+		local _, saving, _, most = it.client.get()
+		assert.equal({ saving, most } :: any, { true, 2 } :: any)
+		assert.equal(it.asked, 1)
+		it.client.keep({ drawn("a") })
+		it.client.keep({ drawn("b"), { name = "settings.bin", bytes = bytes(5, 1) } })
+		it.client.keep({ drawn("a", "a again") })
+		assert.equal({ it.asked, #it.server.refused }, { 1, 0 })
+		-- One more is one too many, until the place says otherwise.
+		assert.equal(it.client.more(1), 2)
+		assert.equal(it.client.more(0), 2)
+		assert.equal({ it.asked, it.full } :: any, { 2, { "2 of 2" } } :: any)
+		it.may = 3
+		assert.equal(it.client.more(1), 3)
+		assert.equal(it.told, { 3 })
+		it.client.keep({ drawn("c") })
+		assert.equal(it.has(), "a b c")
+		assert.equal({ it.asked, #it.server.refused }, { 3, 0 })
+		-- Also for one that is simply sent.
+		it.may = 4
+		it.client.keep({ drawn("d") })
+		assert.equal({ it.has(), it.asked } :: any, { "a b c d", 4 } :: any)
+		-- No limit any more, and nobody is asked again.
+		it.may = nil
+		it.client.keep({ drawn("e") })
+		it.client.keep({ drawn("f") })
+		assert.equal({ it.has(), it.asked } :: any, { "a b c d e f", 5 } :: any)
+		assert.equal(it.told, { 3, 4, "none" } :: any)
+		assert.equal(it.full, { "2 of 2" })
+	end,
+
+	["who has more than they may keeps them all, and adds and changes none"] = function()
+		local roblox = setup()
+		visited(roblox, { "a", "b", "c", "d" })
+		local it = limited(roblox, 2)
+		local files, _, _, most = it.client.get()
+		assert.equal(files["schematics/d.msch"] ~= nil, true)
+		assert.equal({ most, it.has() } :: any, { 2, "a b c d" } :: any)
+		it.client.keep({ drawn("a", "changed") })
+		it.client.keep({ drawn("e") })
+		it.client.keep({ erased("d"), drawn("e") })
+		assert.equal(it.server.refused, {
+			"schematics/a.msch of 2",
+			"schematics/e.msch of 2",
+			"schematics/e.msch of 2",
+		})
+		assert.equal(it.full, { "4 of 2", "4 of 2", "3 of 2" })
+		assert.equal(it.client.more(0), 2)
+		-- What was deleted is, and nothing else.
+		assert.equal(it.has(), "a b c")
+		assert.equal(buffer.tostring(it.server.kept.shelves[ANA].files["schematics/a.msch"]), "a")
+		-- Everything else is kept as ever.
+		it.client.keep({ { name = "settings.bin", bytes = bytes(5, 1) } })
+		assert.equal(it.server.kept.shelves[ANA].files["settings.bin"] ~= nil, true)
+		-- Within the limit again they may change them, and one below it add one.
+		it.client.keep({ erased("c"), drawn("a", "changed") })
+		assert.equal(buffer.tostring(it.server.kept.shelves[ANA].files["schematics/a.msch"]), "changed")
+		it.client.keep({ erased("b") })
+		it.client.keep({ drawn("e") })
+		assert.equal(it.has(), "a e")
+		assert.equal(#it.server.refused, 3)
+		it.server.kept:remove(ANA)
+		assert.equal(roblox.data.player_7.files["schematics/c.msch"], nil)
+		assert.truthy(roblox.data.player_7.files["schematics/e.msch"] ~= nil)
+	end,
+
+	["a client that sends more than it may gains nothing"] = function()
+		local roblox = setup()
+		local it = limited(roblox, 3)
+		it.client.get()
+		local many = {}
+		for i = 1, 50 do
+			many[i] = drawn(`s{i + 10}`)
+		end
+		table.insert(many, { name = "maps/a.msav", bytes = bytes(3, 1) })
+		it.client.keep(many)
+		assert.equal(it.has(), "s11 s12 s13")
+		assert.equal(it.server.kept.shelves[ANA].count, 4)
+		-- All that is said of it is one word, to them and to the place.
+		assert.equal(it.server.refused, { "schematics/s14.msch of 3" })
+		assert.equal(it.full, { "3 of 3" })
+		-- However often it tries, the place isn't asked for ever.
+		for i = 1, 100 do
+			it.client.keep({ drawn(`t{i}`) })
+			it.client.more(1)
+			it.client.more("x")
+		end
+		assert.equal(it.has(), "s11 s12 s13")
+		assert.equal(it.asked, 1 + it.server.Kept.ASKS)
+		assert.equal(#it.full, it.server.Kept.ASKS)
+		-- Later it is again.
+		roblox.now += 5
+		it.may = 4
+		it.client.keep({ drawn("late") })
+		assert.equal(it.has(), "late s11 s12 s13")
+	end,
+
+	["at the limit one can take another's place, and another name, in any order"] = function()
+		local roblox = setup()
+		visited(roblox, { "a", "b", "c" })
+		local it = limited(roblox, 3)
+		it.client.get()
+		it.client.keep({ drawn("d"), erased("a") })
+		assert.equal(it.has(), "b c d")
+		it.client.keep({ erased("b"), drawn("e") })
+		assert.equal(it.has(), "c d e")
+		-- Renamed.
+		it.client.keep({ drawn("a", "c"), erased("c") })
+		assert.equal(it.has(), "a d e")
+		-- The last word on each counts.
+		it.client.keep({ drawn("f"), erased("f"), erased("d"), drawn("d", "again"), drawn("g"), erased("g") })
+		assert.equal(it.has(), "a d e")
+		assert.equal(buffer.tostring(it.server.kept.shelves[ANA].files["schematics/d.msch"]), "again")
+		assert.equal({ it.asked, #it.server.refused }, { 1, 0 })
+
+		-- Over the limit a name is a change too, but it costs nobody a schematic.
+		it.may = 1
+		it.client.more(1)
+		it.client.keep({ erased("d"), drawn("z", "again"), erased("e") })
+		assert.equal(it.has(), "a d")
+		assert.equal(it.server.refused, { "schematics/z.msch of 1" })
+	end,
+
+	["a machine sends what is gone first, so that the rest has room in whatever pieces it comes"] = function()
+		local roblox = setup()
+		visited(roblox, { "z" })
+		local it = limited(roblox, 1)
+		local kept = it.client.get()
+		local HostFiles = it.server.world.load("roblox/client/host/HostFiles")
+		local files = HostFiles.new(kept)
+		assert.equal(files:count("schematics/"), 1)
+		-- More than one event takes.
+		files.system.write("/data/schematics/a.msch", bytes(200000, 1))
+		assert.equal(files:count("schematics/"), 2)
+		files.system.delete("/data/schematics/z.msch")
+		files.system.write("/data/settings.bin", bytes(3, 1))
+		assert.equal(files:count("schematics/"), 1)
+		it.client.keep(files:changes())
+		assert.equal({ it.has(), it.asked } :: any, { "a", 1 } :: any)
+		assert.equal(it.server.refused, {})
+	end,
+
+	["a mostSchematics that fails is a warning, and its last answer counts"] = function()
+		local roblox = setup()
+		visited(roblox, { "a", "b" })
+		local it = limited(roblox, "fails", function(place): any
+			if place.may == "fails" then
+				error("no answer", 0)
+			end
+			return place.may
+		end)
+		-- None yet: no limit, but the place is asked again for the next one.
+		assert.equal((select(4, it.client.get())), false)
+		it.client.keep({ drawn("c") })
+		assert.equal({ it.has(), it.asked } :: any, { "a b c", 2 } :: any)
+		assert.equal(it.client.more(1), false)
+		it.may = 3
+		assert.equal(it.client.more(1), 3)
+		it.may = "fails"
+		it.client.keep({ drawn("d") })
+		assert.equal(it.has(), "a b c")
+		assert.equal(it.told, { 3 })
+		assert.equal(#it.server.world.warnings, 4)
+		assert.truthy(string.find(it.server.world.warnings[4], "the place's mostSchematics failed: no answer", 1, true))
+		-- What is no number of schematics is no answer.
+		roblox.now += 1000
+		for _, answer in { -1, 2.5, 0 / 0, math.huge, "4", true } :: { any } do
+			it.may = answer
+			it.client.keep({ drawn("d") })
+		end
+		assert.equal(it.has(), "a b c")
+		assert.equal(#it.server.world.warnings, 10)
+		assert.truthy(string.find(it.server.world.warnings[10], "returns a whole number or nil, not true", 1, true))
+		-- None at all is one.
+		it.may = 0
+		it.client.keep({ drawn("d") })
+		assert.equal(it.server.refused[#it.server.refused], "schematics/d.msch of 0")
+	end,
+
+	["while mostSchematics has no answer only the schematics wait, in their order, and not for long"] = function()
+		local roblox: any = setup()
+		local slow: { thread } = {}
+		local it = limited(roblox, 1, function(): any
+			table.insert(slow, coroutine.running())
+			return coroutine.yield()
+		end)
+		-- Nobody's files wait for it.
+		assert.equal({ select(2, it.client.get()) }, { true, false, false })
+		local kept = it.server.kept
+		function roblox.meanwhile()
+			coroutine.yield()
+		end
+		local function aside(run: () -> ()): thread
+			local thread = coroutine.create(run)
+			assert.truthy(coroutine.resume(thread))
+			return thread
+		end
+		local function keeps(changes: { any }): thread
+			return aside(function()
+				it.client.keep(changes)
+			end)
+		end
+		local first = keeps({ drawn("a"), { name = "settings.bin", bytes = bytes(5, 1) } })
+		assert.equal({ it.has(), kept.shelves[ANA].count } :: any, { "", 1 } :: any)
+		keeps({ drawn("b") })
+		keeps({ erased("a") })
+		-- The first question is answered.
+		assert.truthy(coroutine.resume(slow[1], 1))
+		assert.truthy(coroutine.resume(first))
+		assert.equal({ it.has(), it.asked } :: any, { "b", 1 } :: any)
+		assert.equal(it.told, { 1 })
+
+		-- One that isn't is waited for 5 seconds, by whoever asks.
+		local answer: any = "none"
+		local asks = aside(function()
+			answer = it.client.more(1)
+		end)
+		local second = keeps({ drawn("c") })
+		assert.equal(it.asked, 2)
+		local began = roblox.now
+		while coroutine.status(asks) ~= "dead" or coroutine.status(second) ~= "dead" do
+			for _, thread in { asks, second } do
+				if coroutine.status(thread) ~= "dead" then
+					assert.truthy(coroutine.resume(thread))
+				end
+			end
+			assert.truthy(roblox.now - began < 20)
+		end
+		assert.equal({ answer, it.has() } :: any, { 1, "b" } :: any)
+		-- It is asked anew then, and whatever comes last from it counts, not what comes late.
+		local third = keeps({ drawn("d") })
+		assert.equal(it.asked, 3)
+		assert.truthy(coroutine.resume(slow[3], 2))
+		assert.truthy(coroutine.resume(third))
+		assert.truthy(coroutine.resume(slow[2], 9))
+		assert.equal({ it.has(), kept.shelves[ANA].most } :: any, { "b d", 2 } :: any)
+
+		-- Who leaves meanwhile has it decided before the last save.
+		local last = keeps({ drawn("e") })
+		local leaving = aside(function()
+			kept:leave(ANA)
+		end)
+		assert.truthy(coroutine.resume(slow[4], 3))
+		assert.truthy(coroutine.resume(last))
+		assert.truthy(coroutine.resume(leaving))
+		assert.equal(coroutine.status(leaving), "dead")
+		assert.truthy(roblox.data.player_7.files["schematics/e.msch"] ~= nil)
+		assert.equal(roblox.data.player_7.holder, nil)
+		-- They hear nothing any more.
+		assert.equal(it.told, { 1, 2 })
 	end,
 
 	["a client that hears nothing has no files, and says so"] = function()

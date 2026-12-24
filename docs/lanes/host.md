@@ -152,6 +152,14 @@ Heartbeat that the test moves. `Server.spec` goes by it alone. `Game.spec` and t
 10. `lane/host-12-small`: a campaign goes on in the sector played last, not the one landed on last (upstream notes only
    landings: `src/api/Campaign.luau` sees to it), what is researched is saved within half a minute, and the client asks the
    server for nothing before it is there, so that Roblox has no wait without an end to warn of.
+11. `lane/host-13-schematics`: `mostSchematics`, how many schematics a player may keep, and the event `schematicsFull`.
+    `server/Kept` decides: it takes the deletions of what waits first, so a rename or a swap at the limit is no new one, and a
+    renamed one that has no room stays under its old name. While the place's function has no answer only schematics wait, 5 seconds at
+    most, also at a player's last save. A failure counts as the last answer, or as no limit before there is one: a fault of a
+    place's shouldn't cost a player their work. `client/Room` asks the server before it says no, so more room counts at once. The
+    game's screens go through `Schematics.whenRoom` (`InputHandler.showSchematicSave`, `SchematicsDialog`), which without a limit
+    just goes on. The count on the screen is `7/10`, as the bundles write such pairs, and the sentence about no room is
+    `client/Notices`', in English only, for no bundle has one.
 
 ## Needs a person
 

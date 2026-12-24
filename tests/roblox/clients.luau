@@ -19,6 +19,7 @@ local PerfCounter = require("../../src/core/core/PerfCounter") :: any
 local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local Soloud = require("../../src/core/arc/audio/Soloud") :: any
+local Schematics = require("../../src/core/game/Schematics") :: any
 local sounds = require("./sounds")
 local Scl = require("../../src/core/arc/scene/ui/layout/Scl") :: any
 local Threads = require("../../src/core/arc/util/Threads")
@@ -252,7 +253,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setBeside(nil)
 		BlockRenderer.joins = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
-		DrawList.sees = nil
+		DrawList.sees, Schematics.room = nil, nil
 		NetClient.randomBytes, Links.links, UI.printed = bytes, links, nil
 		Control.DesktopInput, Control.MobileInput = desktop, mobile
 		-- what a sprite's pixel is in the world, which the atlas tells the game as it loads

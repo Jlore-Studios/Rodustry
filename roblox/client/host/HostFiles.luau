@@ -6,7 +6,8 @@
 --   local files = HostFiles.new(kept, resource)    kept: what the last visit left, bytes by name
 --   files:use()                                    FileSystem.current and Core.files are these from now on
 --   for _, change in files:changes() do ... end    what to keep since the last call: { name, bytes }, or no bytes for a
---                                                  file that is gone
+--                                                  file that is gone. Those are first.
+--   files:count("schematics/")                     how many of the kept files are in a folder
 --
 -- A name is a path in the game's data directory, "settings.bin" or "saves/1.msav".
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -153,10 +154,22 @@ function HostFiles.changes(self: HostFiles): { Change }
 		self.kept[name] = bytes
 	end
 	table.clear(self.touched)
+	-- What is gone makes room for the rest.
 	table.sort(out, function(a, b)
+		if (a.bytes == nil) ~= (b.bytes == nil) then
+			return a.bytes == nil
+		end
 		return a.name < b.name
 	end)
 	return out
+end
+
+function HostFiles.count(self: HostFiles, folder: string): number
+	local count = 0
+	for name in self.now do
+		count += if string.sub(name, 1, #folder) == folder then 1 else 0
+	end
+	return count
 end
 
 return HostFiles

@@ -7,6 +7,8 @@
 --   Notices.waits(place)          a program waits on the server for the player's next new text (textWaits)
 --   Notices.keepCode(dialog)      a processor's program that wasn't taken stays in the clipboard, from LogicDialog
 --   Notices.notKept("saves/1")    a file has no room (notKept), or nothing more is kept, for nil
+--                                 or a schematic has none, for { name, most }: how many they may keep
+--   Notices.full(10, 10)          they have so many schematics and may keep so many (Room)
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
 --   Notices.cantHost()            others can't join a player's own game (Host Multiplayer Game)
 --   Notices.noMods()              there are no mods (Mods)
@@ -128,9 +130,29 @@ end
 -- On the loading screen, once the player has left the world of a place that sends them on (Place).
 Notices.LEAVING = "Leaving..."
 
-function Notices.notKept(name: string?)
+-- "1 schematic", "10 schematics".
+local function schematics(count: number): string
+	return `{count} {if count == 1 then "schematic" else "schematics"}`
+end
+
+-- What the player was about to keep or change is as it was, and what they drew is still in their hands.
+function Notices.full(count: number, most: number)
+	local text = `You may keep {schematics(most)} here, and you have {count}.`
+	if count <= most then
+		text ..= " Delete one to keep another."
+	else
+		text ..= ` You can use, export and delete them all, but to add or change one, delete {count - most} first.`
+	end
+	Vars.ui:showInfo(text)
+end
+
+function Notices.notKept(name: (string | { name: string, most: number })?)
 	whenLoaded(function()
-		if name == nil then
+		if type(name) == "table" then
+			Vars.ui:showErrorMessage(
+				`There is no room to keep {name.name} for your next visit: you may keep {schematics(name.most)} here.`
+			)
+		elseif name == nil then
 			Vars.ui:showErrorMessage("What you change from here on isn't kept for your next visit.")
 		else
 			Vars.ui:showErrorMessage(

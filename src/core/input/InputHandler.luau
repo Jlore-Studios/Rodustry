@@ -3079,24 +3079,33 @@ function InputHandler.showSchematicSave(self: any)
 	local last = self.lastSchematic
 	local ui, schematics = Vars.ui, Vars.schematics
 
-	ui:showTextInput("@schematic.add", "@name", 1000, "", function(text: string)
+	local function named(text: string)
 		local replacement = schematics:all():find(function(s: any): boolean
 			return s:name() == text
 		end)
 		if replacement ~= nil then
 			ui:showConfirm("@confirm", "@schematic.replace", function()
-				schematics:overwrite(replacement, last)
-				ui:showInfoFade("@schematic.saved")
-				ui.schematics:showInfo(replacement)
+				schematics:whenRoom(0, function()
+					schematics:overwrite(replacement, last)
+					ui:showInfoFade("@schematic.saved")
+					ui.schematics:showInfo(replacement)
+				end)
 			end)
 		else
-			last.tags:put("name", text)
-			last.tags:put("description", "")
-			schematics:add(last)
-			ui:showInfoFade("@schematic.saved")
-			ui.schematics:showInfo(last)
-			Events.fire(EventType.SchematicCreateEvent.new(last))
+			schematics:whenRoom(1, function()
+				last.tags:put("name", text)
+				last.tags:put("description", "")
+				schematics:add(last)
+				ui:showInfoFade("@schematic.saved")
+				ui.schematics:showInfo(last)
+				Events.fire(EventType.SchematicCreateEvent.new(last))
+			end)
 		end
+	end
+
+	-- Where not even one may change, there is no use in a name.
+	schematics:whenRoom(0, function()
+		ui:showTextInput("@schematic.add", "@name", 1000, "", named)
 	end)
 end
 

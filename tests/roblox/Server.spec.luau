@@ -1158,6 +1158,63 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["a place says how many schematics a player may keep, and hears of who wants more"] = function()
+		setup(function(it)
+			local may: { [string]: any } = { ana = 1 }
+			local heard: { any } = {}
+			it.start({
+				rounds = noting({}),
+				store = it.Server.dataStore(),
+				mostSchematics = function(player: any): any
+					return may[player.Name]
+				end,
+				onEvent = function(event: any)
+					if event.type == "schematicsFull" then
+						table.insert(heard, event)
+					end
+				end,
+			})
+			local KeptFiles = it.place.server.load("roblox/shared/KeptFiles")
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			local get = it.place.functions.RodustryKept.OnServerInvoke
+			local function keeps(machine: any, files: { string })
+				local changes = {}
+				for i, name in files do
+					changes[i] = { name = `schematics/{name}.msch`, bytes = buffer.create(3) }
+				end
+				for _, chunk in KeptFiles.packChanges(changes) do
+					(it :: any).keeping:fire(machine.player, chunk)
+				end
+			end
+			assert.equal({ select(2, get(ana.player, 1)) }, { 1, true, nil, 1 } :: { any })
+			assert.equal((select(5, get(bo.player, 1))), nil)
+			keeps(bo, { "a", "b", "c" })
+			keeps(ana, { "a", "b" })
+			assert.equal(ana.events[#ana.events], { "notKept", { name = "schematics/b.msch", most = 1 } } :: any)
+			assert.equal(get(ana.player, KeptFiles.MORE, 1), 1)
+			it.beat(10)
+			assert.equal(#heard, 2)
+			for _, event in heard do
+				assert.equal(
+					{ event.player, event.count, event.most },
+					{ tostring(ana.player.UserId), 1, 1 } :: { any }
+				)
+				assert.equal(type(event.tick), "number")
+			end
+			-- They are given more, and it counts at once.
+			may.ana = 2
+			assert.equal(get(ana.player, KeptFiles.MORE, 1), 2)
+			assert.equal(ana.events[#ana.events], { "mostSchematics", 2 } :: any)
+			keeps(ana, { "b" })
+			it.beat(10)
+			assert.equal(#heard, 2)
+			assert.equal(#bo.events, 0)
+			it.leave(ana)
+			assert.truthy(it.data[`player_{ana.player.UserId}`].files["schematics/b.msch"] ~= nil)
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["the playlist and the packs are there for a place too"] = function()
 		setup(function(it)
 			local storage = it.place.server.services.ServerStorage
