@@ -2,13 +2,17 @@
 -- Rodustry: original file (GPL-3.0).
 -- Every screen that a player can reach, by name, and how to open it (Screens.spec and its kin).
 --
---   everyscreen.MENU, GAME, EDITOR     the screens of the main menu, of a game and of the map editor
---   everyscreen.visit(it, screen)      opens it twice, resizes it, leaves it, and returns what was wrong, a line each
+--   everyscreen.MENU, FULL, GAME, CATEGORIES, PLAYERS, EDITOR     lists of them; blocks(it) and hints() make two more
+--   everyscreen.play(it), fill(it), edit(it)                      what those of a game, FULL and EDITOR need first
+--   everyscreen.visit(it, screen, { "phone", "tablet" })          what is wrong with one on those sizes, a line each
+--   everyscreen.test(function(it) return ... end, true, "phone")  a test of a list of them
 local Administration = require("../../src/core/net/Administration") :: any
+local Category = require("../../src/core/type/Category") :: any
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local Player = require("../../src/core/entities/Player") :: any
 local Gamemode = require("../../src/core/game/Gamemode") :: any
+local HintsFragment = require("../../src/core/ui/fragments/HintsFragment") :: any
 local IconSelectDialog = require("../../src/core/ui/dialogs/IconSelectDialog") :: any
 local LaunchLoadoutDialog = require("../../src/core/ui/dialogs/LaunchLoadoutDialog") :: any
 local Loadouts = require("../../src/core/content/Loadouts") :: any
@@ -35,6 +39,8 @@ export type Screen = {
 	root: (() -> any)?,
 	-- What it lies over, if it isn't all of the screen.
 	base: (() -> any)?,
+	-- Whether upstream lays it out once, for the size that the window has then.
+	once: boolean?,
 }
 
 local function dialog(name: string): Screen
@@ -96,6 +102,7 @@ everyscreen.MENU = {
 	dialog("about"),
 	dialog("maps"),
 	dialog("planet"),
+
 	dialog("research"),
 	dialog("mods"),
 	dialog("schematics"),
@@ -226,9 +233,11 @@ local function rulesWithWeather(): any
 end
 
 local function ruled(name: string, ...: string): Screen
-	return through(`custom rules: {name}`, function()
+	local screen = through(`custom rules: {name}`, function()
 		MapPlayDialog.new().dialog:showRules(rulesWithWeather(), rulesWithWeather)
 	end, ...)
+	screen.once = true
+	return screen
 end
 
 everyscreen.FULL = {
@@ -257,16 +266,18 @@ everyscreen.FULL = {
 	ruled("banned blocks", "Banned Blocks"),
 	ruled("banned units", "Banned Units"),
 	ruled("loadout", "Configure Loadout"),
-	shown("a launch's loadout", function()
-		local planet = Vars.content:planet("serpulo")
-		LaunchLoadoutDialog.new():showCoreBlock(
-			Vars.content:block("core-shard"),
-			Vars.content:sector("groundZero").sector,
-			Vars.content:sector("frozenForest").sector,
-			nothing
-		)
-		return planet
-	end),
+	{
+		name = "a launch's loadout",
+		open = function()
+			LaunchLoadoutDialog.new():showCoreBlock(
+				Vars.content:block("core-shard"),
+				Vars.content:sector("groundZero").sector,
+				Vars.content:sector("frozenForest").sector,
+				nothing
+			)
+		end,
+		once = true,
+	},
 	shown("an icon", function()
 		IconSelectDialog.new():showIntc(nothing)
 	end),
@@ -327,6 +338,53 @@ local function toggled(name: string): Screen
 			it.settle()
 		end,
 	}
+end
+
+-- Something that opens while the game's rules are these.
+local function during(
+	name: string,
+	rules: { [string]: any } | () -> { [string]: any },
+	open: () -> (),
+	hide: (() -> ())?
+): Screen
+	local before: { [string]: any } = {}
+	return {
+		name = name,
+		open = function()
+			local set = if type(rules) == "function" then rules() else rules
+			for key, value in set do
+				before[key] = { Vars.state.rules[key] }
+				Vars.state.rules[key] = value
+			end
+			open()
+		end,
+		close = function(it)
+			if hide ~= nil then
+				hide()
+			else
+				it.press(screens.find("Back"))
+			end
+			it.settle()
+			for key, was in before do
+				Vars.state.rules[key] = was[1]
+			end
+			if screens.top() ~= Core.scene.root then
+				error("still there")
+			end
+		end,
+	}
+end
+
+local function sector(): { [string]: any }
+	return { sector = Vars.content:sector("groundZero").sector }
+end
+
+local function over(name: string, rules: { [string]: any } | () -> { [string]: any }): Screen
+	return during(name, rules, function()
+		Vars.ui.restart:show(Vars.player.team)
+	end, function()
+		Vars.ui.restart:hide()
+	end)
 end
 
 everyscreen.GAME = {
@@ -393,16 +451,85 @@ everyscreen.GAME = {
 		it.settle()
 		it.press(screens.find("Built-in Variables"))
 	end),
-	{
-		name = "over",
-		open = function()
-			Vars.ui.restart:show(Vars.player.team)
-		end,
-		close = function()
-			Vars.ui.restart:hide()
-		end,
-	},
+	over("over", {}),
+	over("over: pvp", { pvp = true }),
+	over("over: a sector", sector),
+	during("paused in a sector", sector, function()
+		Vars.ui.paused:show()
+	end),
 } :: { Screen }
+
+-- What there is to build, a category after another, with the first block of each chosen.
+everyscreen.CATEGORIES = {} :: { Screen }
+for _, category in Category.all do
+	local function press(it: screens.Screens, start: string): any
+		local found = Vars.ui.hudfrag.blockfrag.toggler:findBoolf(function(element: any): boolean
+			return element.name ~= nil and string.sub(element.name, 1, #start) == start
+		end)
+		if found == nil then
+			error(`no {start}`)
+		end
+		it.press(found)
+		return found
+	end
+	table.insert(everyscreen.CATEGORIES, {
+		name = `to build: {category.name}`,
+		open = function(it)
+			press(it, `category-{category.name}`)
+			press(it, "block-")
+			if Vars.control.input.block == nil then
+				error("no block chosen")
+			end
+		end,
+		close = function(it)
+			press(it, "block-")
+			if Vars.control.input.block ~= nil then
+				error("the block is still chosen")
+			end
+		end,
+	})
+end
+
+-- Every hint that this device's player can be shown. The hints are the same tables in every client of this process, and
+-- know which were seen: each is left as it was.
+function everyscreen.hints(): { Screen }
+	local out: { Screen } = {}
+	local hints = Vars.ui.hints
+	for _, hint in HintsFragment.defaultHints do
+		if not hint:valid() then
+			continue
+		end
+		local before = table.clone(hint)
+		table.insert(out, {
+			name = `hint: {hint:name()}`,
+			open = function(it)
+				hints.hints:clear()
+				hints:hide()
+				it.settle()
+				hint.shown = function(): boolean
+					return true
+				end
+				hint.completeField = function(): boolean
+					return false
+				end
+				hint.dependencies, hint.textField = {}, nil
+				hints:display(hint)
+			end,
+			close = function(it)
+				it.press(screens.find("Skip"))
+				table.clear(hint)
+				for key, value in before do
+					hint[key] = value
+				end
+				if hints.current ~= nil then
+					error("still there")
+				end
+			end,
+		})
+	end
+	assert(#out > 10, "no hints")
+	return out
+end
 
 -- The list of players, as an admin has it, or someone else. more: with what the button of the last one opens.
 local function players(name: string, admin: boolean, more: boolean): Screen
@@ -580,62 +707,105 @@ everyscreen.EDITOR = {
 	editing("quit", "Quit"),
 } :: { Screen }
 
-function everyscreen.visit(it: screens.Screens, screen: Screen): { string }
-	local out: { string } = {}
-	local function add(when: string)
-		for _, fault in if screen.root ~= nil then it.look(screen.root()) else it.faults() do
-			local line = `{screen.name}{when}: {fault}`
-			if table.find(out, line) == nil then
-				table.insert(out, line)
-			end
+-- What upstream does as well (docs/lanes/screens.md says why). Some of its buttons are small for a finger on its own
+-- phones too. An empty list lies over the button that opens it. What a block holds is written under it, wherever that is.
+local UPSTREAMS = {
+	"^small: ",
+	'^covered: "%[accent%]Planet Items"',
+	'^off the screen: "1k"',
+}
+
+local function upstreams(fault: string): boolean
+	for _, pattern in UPSTREAMS do
+		if string.find(fault, pattern) ~= nil then
+			return true
 		end
 	end
-	local size = it.size
+	return false
+end
+
+-- Opens a screen at each of the sizes, looks at it, looks again once the window has got the next size, and leaves it.
+function everyscreen.visit(it: screens.Screens, screen: Screen, sizes: { string }): { string }
+	local out: { string } = {}
 	local function base(): any
 		return if screen.base ~= nil then screen.base() else Core.scene.root
 	end
-	for time = 1, 2 do
+	local function leave()
+		if screen.close ~= nil then
+			screen.close(it)
+			it.settle()
+			return
+		end
+		for _ = 1, 5 do
+			local top = screens.top()
+			if top == base() then
+				return
+			end
+			local way = nil
+			-- The first time, a campaign is chosen before the planets are there, and nobody gets around that in upstream.
+			for _, word in { "Back", "Close", "Cancel", "OK", "Serpulo" } do
+				way = way or screens.find(word)
+			end
+			if way ~= nil then
+				it.press(way)
+			elseif not it.size.fingers then
+				it.key("Backspace")
+			end
+			it.settle()
+			if way == nil and screens.top() == top then
+				top:hide()
+				it.settle()
+				error("no way out")
+			end
+		end
+		if screens.top() ~= base() then
+			error("still there")
+		end
+	end
+	for i, size in sizes do
+		local function add(when: string)
+			for _, fault in if screen.root ~= nil then it.look(screen.root()) else it.faults() do
+				if not upstreams(fault) then
+					table.insert(out, `{screen.name}, {when}: {fault}`)
+				end
+			end
+		end
+		it.resize(screens.SIZES[size])
+		it.settle()
 		local ok, thrown = xpcall(function()
 			screen.open(it)
 			it.settle()
-			add("")
-			if time == 1 then
-				it.resize(screens.SIZES.window)
-				it.settle()
-				it.resize(size)
-				it.settle()
-				add(" resized")
+			add(size)
+			local after = sizes[i % #sizes + 1]
+			it.resize(screens.SIZES[after])
+			it.settle()
+			-- Upstream lays few of its dialogs out for the new size, and none while a text field has the keys, as the search
+			-- of a list has at a computer.
+			local top = screens.top()
+			if not screen.once and (it.size.fingers or top == base() or Core.scene:getDialog() == top) then
+				add(`from {size} to {after}`)
 			end
-			if screen.close ~= nil then
-				screen.close(it)
-				return
-			end
-			for _ = 1, 5 do
-				local top = screens.top()
-				if top == base() then
-					break
-				end
-				local out_ = nil
-				for _, word in { "Back", "Close", "Cancel", "OK" } do
-					out_ = out_ or screens.find(word)
-				end
-				if out_ == nil then
-					table.insert(out, `{screen.name}: no way out`)
-					top:hide()
-				else
-					it.press(out_)
-				end
-				it.settle()
-			end
-			if screens.top() ~= base() then
-				table.insert(out, `{screen.name}: still there`)
-			end
+			leave()
 		end, debug.traceback)
 		if not ok then
-			table.insert(out, `{screen.name}: ERROR {thrown}`)
+			table.insert(out, `{screen.name}, {size}: ERROR {thrown}`)
 		end
 	end
 	return out
+end
+
+-- A test that visits all of a list, and fails with every fault it saw. fingers: whether it is the phone's interface.
+function everyscreen.test(list: (it: screens.Screens) -> { Screen }, fingers: boolean, ...: string): () -> ()
+	local sizes = { ... }
+	return screens.playing(sizes[1], function(it)
+		local out: { string } = {}
+		for _, screen in list(it) do
+			table.move(everyscreen.visit(it, screen, sizes), 1, 1e4, #out + 1, out)
+		end
+		if #out > 0 then
+			error(table.concat(out, "\n"), 0)
+		end
+	end, fingers)
 end
 
 return everyscreen

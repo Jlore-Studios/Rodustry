@@ -187,6 +187,8 @@ export type Screens = {
 	settle: () -> (),
 	-- A finger, or the mouse, on the middle of an element, which a list moves into view.
 	press: (element: any) -> (),
+	-- A key of a computer, by its name in Roblox.
+	key: (key: string) -> (),
 	look: (root: any) -> { string },
 }
 
@@ -384,12 +386,15 @@ local function look(root: any, size: Size): { string }
 		if Obj.instanceOf(element, ScrollPane) then
 			local widget = element:getWidget()
 			if widget ~= nil then
-				local within = cut(boxOf(element), clip)
+				local whole = boxOf(element)
+				local within = cut(whole, clip)
+				-- What a list around it can scroll to is all there.
+				local shown = if moves(pane) then whole else within
 				if
-					within.right - within.left < math.min(ROOM, widget:getPrefWidth())
-					or within.top - within.bottom < math.min(ROOM, widget:getPrefHeight())
+					shown.right - shown.left < math.min(ROOM, widget:getPrefWidth()) - NEAR
+					or shown.top - shown.bottom < math.min(ROOM, widget:getPrefHeight()) - NEAR
 				then
-					tell("a list without room", element)
+					tell("a list without room", element, `for {widget:getPrefWidth()}, {widget:getPrefHeight()}`)
 				end
 				walk(widget, within, element, button)
 			end
@@ -555,6 +560,13 @@ function screens.playing(which: string | Size, test: (it: Screens) -> (), finger
 			shown.frame(1)
 			player.uis.InputBegan:fire(event, false)
 			shown.frame(3)
+			player.uis.InputEnded:fire(event, false)
+			it.settle()
+		end
+		function it.key(key: string)
+			local event = players.event("Keyboard", key)
+			player.uis.InputBegan:fire(event, false)
+			shown.frame(1)
 			player.uis.InputEnded:fire(event, false)
 			it.settle()
 		end
