@@ -72,7 +72,8 @@ local function play(resting: boolean): ({ string }, number)
 			end
 			-- a slow server's updates are longer
 			if tick > 420 and tick <= 450 then
-				world:step(2, 2)
+				-- and as long as they come
+				world:step(tick % 4 + 1, tick % 4 + 1)
 			else
 				world:step()
 			end
@@ -81,6 +82,9 @@ local function play(resting: boolean): ({ string }, number)
 				if graph.needs[i] then
 					kept += 1
 				end
+			end
+			if resting and tick == 450 then
+				assert.truthy(next(graph.asks) ~= nil, "what they ask for is kept while the updates differ")
 			end
 			local line = { `{graph.lastPowerNeeded} {graph.lastPowerProduced} {graph.powerBalance:rawMean()}` }
 			for _, build in Groups.build do

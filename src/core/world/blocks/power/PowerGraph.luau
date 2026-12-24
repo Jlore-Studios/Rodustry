@@ -63,6 +63,9 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	-- status it has.
 	self.needs = {}
 	self.needsDelta = 0
+	-- What makes that up, whatever the delta: what the consumer asks for, or false, and its time scale.
+	self.asks = {}
+	self.scales = {}
 	self.turn = 0
 	self.given = {}
 	self.batteries = Seq.new(false, 16)
@@ -160,24 +163,24 @@ function PowerGraph.getPowerProduced(self: PowerGraph): number
 	return powerProduced
 end
 
--- What a consumer takes in a tick, or false if that may change without a change of the consumer.
-local function steadyNeed(consumer: any): number | false
+-- What a consumer asks for in each tick, or false if that may change without a change of the consumer.
+local function steadyAsk(consumer: any): number | false
 	local consumePower = consumer.block.consPower
 	-- without a watch on its power, nobody would say that its status was written
 	if not consumer.power.watch or consumePower.buffered or consumePower.requestedPower ~= plainRequest() then
 		return false
 	end
-	return if consumer.shouldConsumePower then f32(consumePower:requestedPower(consumer) * consumer:delta()) else 0
+	return if consumer.shouldConsumePower then consumePower:requestedPower(consumer) else 0
 end
 
 -- The consumer in this place doesn't rest any more (Idle.luau).
 function PowerGraph.forget(self: PowerGraph, consumer: number)
-	self.needs[consumer], self.given[consumer] = false, false
+	self.needs[consumer], self.asks[consumer], self.given[consumer] = false, false, false
 end
 
 -- The consumers have other places now.
 local function forgetAll(self: PowerGraph)
-	self.needs, self.given = {}, {}
+	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
 end
 
 function PowerGraph.getPowerNeeded(self: PowerGraph): number
@@ -185,8 +188,15 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 	local items = self.consumers.items
 	-- One that rests needs what it did when it was last asked.
 	if self.needsDelta ~= Time.delta then
-		self.needsDelta = Time.delta
-		self.needs = {}
+		local delta, asks, scales = Time.delta, self.asks, self.scales
+		self.needsDelta = delta
+		for i = 1, self.consumers.size do
+			local ask = asks[i]
+			if ask then
+				-- as consumer:delta() rounds
+				self.needs[i] = f32(ask * f32(delta * scales[i]))
+			end
+		end
 	end
 	-- whether one rests is asked of an eighth of them in a tick
 	local turn = self.turn + 1
@@ -202,7 +212,11 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 		end
 		local consumer = items[i]
 		if (i + turn) % 8 == 0 and Idle.keep(consumer, self, i) then
-			needs[i] = steadyNeed(consumer)
+			local ask = steadyAsk(consumer)
+			if ask then
+				self.asks[i], self.scales[i] = ask, consumer.timeScale
+				needs[i] = f32(ask * consumer:delta())
+			end
 		end
 		local consumePower = consumer.block.consPower
 		if consumer.shouldConsumePower then

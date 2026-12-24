@@ -26,6 +26,16 @@ A server with no native code, one running world, `Idle.on` switched back and for
 6,600 to 6,900 of the 14,833 rested. Awake: 889 bridge conduits, 870 mend projectors, 715 liquid routers, 685 unloaders, 580 bridge conveyors, 562 water
 extractors, 368 force projectors, 259 phase conduits, 236 RTG generators, 229 liquid containers, 195 impulse pumps and 185 landing pads.
 
+With #399 as it was at first, 40 s or more to settle, one side switched at a time:
+
+| ms | with resting | without | resting |
+|---|---|---|---|
+| a server's tick | 169 | 252 and 260 | 8,200 to 8,400 |
+| a client's frame | 235 after 60 s, 223 after 130 s | 292 | 7,700 to 7,800 |
+
+The client had 2 to 4 frames a second, and a building was asked once in 8 updates then, so it took a minute to come to rest. What is awake costs a client twice
+what it costs the server.
+
 **A server that slow passes 4 ticks in an update** (`Vars.maxDeltaServer`), and that keeps more awake: what charges for 200 ticks does so in 50 updates, not
 200, so whatever it is awake for in between weighs four times as much. `--length 4` measures that. It has the same kinds awake as Studio, and is the one to go by.
 
@@ -129,7 +139,7 @@ A `PowerGraph` keeps what each consumer needs while it rests, and the status it 
 `tests/core/entities/Zones.spec.luau` has the turrets' world, `IdleLiquids.spec.luau` the waterworks and `PowerGraphRest.spec.luau` the graph. Take a
 wake away, and they fail.
 
-A building is asked whether it can rest in one of 8 updates, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
+A building is asked whether it can rest once in 8 ticks, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
 (`Idle.nudge`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
 
 ## Done
