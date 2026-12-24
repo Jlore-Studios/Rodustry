@@ -31,6 +31,7 @@ local BuildPayload: any = require("../../../src/core/world/blocks/payloads/Build
 local EntityProcess: any = require("../../../src/core/entities/EntityProcess")
 local StringMap: any = require("../../../src/core/arc/struct/StringMap")
 local Schematic: any = require("../../../src/core/game/Schematic")
+local Schematics: any = require("../../../src/core/game/Schematics")
 local BuildPlan = require("../../../src/core/entities/units/BuildPlan")
 local CommandAI = require("../../../src/core/ai/types/CommandAI")
 local Core: any = require("../../../src/core/arc/Core")
@@ -1358,6 +1359,7 @@ return keep({ Core, Fonts, Icon, Vars }, {
 				overwrite = function(_: any, target: any, with: any)
 					table.insert(asked, `overwrite {shown(target)} with {shown(with)}`)
 				end,
+				whenRoom = Schematics.whenRoom,
 			}
 			Events.on(EventType.SchematicCreateEvent, function(e: any)
 				table.insert(asked, `event {shown(e.schematic)}`)

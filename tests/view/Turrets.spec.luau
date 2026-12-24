@@ -28,6 +28,8 @@ local function play(
 	local out: { Seen } = {}
 	local busy = busyworld.new(0, 900, 400)
 	local net = Vars.net
+	-- All of it is in view: what is far waits by a rule of its own (FarBuildings.spec).
+	Core.camera:resize(4000, 4000)
 	local clientOf, before, internal = rawget(net, "client"), Time.delta, Time.getInternalTime()
 	local ok, why = pcall(function()
 		for y = 16, 56, 8 do

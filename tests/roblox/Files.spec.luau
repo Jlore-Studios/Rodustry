@@ -329,7 +329,8 @@ return keep({ Core, FileSystem }, {
 		assert.equal(names(files:changes()), "maps/x/y.msav=nil worlds/x/y.msav=map")
 		assert.equal(FileSystem.current.stat("/data/worlds/x/y.msav"), "file")
 		FileSystem.current.rename("/data/worlds", "/data/maps")
-		assert.equal(names(files:changes()), "maps/x/y.msav=map worlds/x/y.msav=nil")
+		-- What is gone comes first, whatever its name: it makes room for the rest.
+		assert.equal(names(files:changes()), "worlds/x/y.msav=nil maps/x/y.msav=map")
 		FileSystem.current.rename("/data/maps", "/data/tmp/maps")
 		assert.equal(names(files:changes()), "maps/x/y.msav=nil")
 	end,

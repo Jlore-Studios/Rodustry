@@ -682,6 +682,7 @@ to leave.
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
 | `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
+| `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store`. ("How many schematics a player keeps", below.) |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
@@ -709,6 +710,9 @@ error is a warning in the server's log:
   yield until then.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
+- While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
+  does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
+  they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
 
 **What `start` returns** has these functions:
 
@@ -750,6 +754,26 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - The game's Credits, which the GNU GPL wants players to be able to read, are in `"about"`. If you leave it out, say elsewhere in
   your place that this is Mindustry's code and Rodustry's, under which license, and where its source is.
 
+#### How many schematics a player keeps
+
+`mostSchematics` gives some players more room than others:
+
+```lua
+mostSchematics = function(player)
+	return 10 + (player:GetAttribute("MoreSchematics") or 0)
+end,
+```
+
+- It is asked when a player's files are loaded, and again whenever they want one more than its last answer allows. So more room
+  counts at once: change what it returns, and the player only has to save again.
+- When they are refused, `onEvent` hears `schematicsFull`: the moment to offer them more room.
+- Who has more than they may, since you allow fewer now, keeps them all. They can use, copy, export and delete them, but neither add nor
+  change one until they are within the limit. Nothing is ever deleted for a player.
+- The player reads how many they may keep before anything is lost, and what they have just drawn stays in their hands to build with.
+  Their schematics screen shows how many they have, `7/10`. Without a limit it shows nothing.
+- The server decides, whatever a client says. What a map, a server's rules or a core brings along is no file of the player's
+  and doesn't count.
+
 #### What a place hears
 
 `onEvent` hears each event of the world ("A world", above, and "Rounds"), in order, after the tick in which it came. An event's `player`
@@ -760,6 +784,9 @@ is the user id as a text. You may do anything to the server as you hear of one. 
 - `failed`: the game stands still, for it has failed three times in a row, each within a minute, or neither the next round's world
   nor the last one's can be made. `problem` says how.
   `server:nextRound(...)` starts it again.
+- `schematicsFull`: a `player` wanted to keep or change a schematic and has no room by `mostSchematics`. `count` is how many they have, and
+  `most` how many they may. They needn't be in the world: the main menu has the schematics too. It comes no more than ten times
+  in a row for one player, and then every five seconds at most.
 - `campaignNotKept`: the campaign couldn't be saved. `problem` says why, and `over` whether another server has it by now, so
   that this one won't save it any more. If not, it tries again.
 

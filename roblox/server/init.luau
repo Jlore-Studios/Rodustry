@@ -65,6 +65,9 @@ export type Options = {
 	mayEnter: ((player: Player) -> (boolean, string?))?,
 	-- Where the players' files (settings, saves, schematics) are between visits: nowhere, if nil.
 	store: Store.Interface?,
+	-- How many schematics a player may keep, a whole number: as many as there is room for, if nil. Asked as their files are
+	-- loaded, and again whenever they want more than the last answer. Only with a store.
+	mostSchematics: ((player: Player) -> number?)?,
 	-- Images, sounds and Instances that show the content (server/Packs). A world's own content is an option of its round.
 	packs: { Packs.Pack }?,
 	-- Whether players go straight into the world, without the main menu: they don't, if nil.
@@ -88,6 +91,7 @@ local OPTIONS: { [string]: string } = {
 	isAdmin = "function",
 	mayEnter = "function",
 	store = "table",
+	mostSchematics = "function",
 	packs = "table",
 	straight = "boolean",
 	menu = "table",
@@ -400,8 +404,21 @@ local function start(options: Options): Server
 		clock = os.clock,
 		wait = task.wait,
 		spawn = task.spawn,
-		refused = function(player: Player, name: string?)
-			link:event(player, "notKept", name)
+		refused = function(player: Player, name: string?, most: number?)
+			link:event(player, "notKept", if most == nil then name else { name = name, most = most })
+		end,
+		mostSchematics = options.mostSchematics,
+		may = function(player: Player, most: number | false | nil)
+			link:event(player, "mostSchematics", most)
+		end,
+		full = function(player: Player, count: number, most: number)
+			playing:tell({
+				type = "schematicsFull",
+				tick = if playing.world:isClosed() then nil else playing.world:status().tick,
+				player = tostring(player.UserId),
+				count = count,
+				most = most,
+			})
 		end,
 	})
 	kept:serve()

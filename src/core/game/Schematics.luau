@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Schematics.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are one method; errors are pcalls.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: overloads are one method; errors are pcalls; a host can limit how many the player keeps (room).
 
 -- Handles schematics.
 --
@@ -12,6 +12,8 @@
 -- - read(Fi) and read(InputStream) are one read, and write(schematic, Fi) and write(schematic, OutputStream) one write,
 --   which look at what they are given.
 -- - A try block is a pcall. An IOException is an error whose text begins with its name.
+-- - room and whenRoom are the port's own: a place on Roblox can say how many schematics a player may keep. Whatever adds
+--   or changes one for the player goes through whenRoom first (InputHandler, SchematicsDialog).
 -- - Without a Vars.platform or a Vars.mods, which a host makes, there is no workshop and there are no mods to load from.
 local Base64Coder = require("../arc/util/serialization/Base64Coder")
 local Blocks: any = require("../content/Blocks")
@@ -112,6 +114,16 @@ export type Schematics = typeof(setmetatable(
 	},
 	Schematics
 ))
+
+-- A host's own: how many schematics the player keeps and may keep, nil for no limit, and what runs go if there is room
+-- for so many more, or to change one, for 0. If there is none it tells the player, and runs otherwise.
+export type Room = {
+	count: (self: any) -> number,
+	limit: (self: any) -> number?,
+	want: (self: any, adds: number, go: () -> (), otherwise: (() -> ())?) -> (),
+}
+
+Schematics.room = nil :: Room?
 
 local function isCore(t: any): boolean
 	return CoreBlock.instanceOf(t.block)
@@ -514,6 +526,16 @@ function Schematics.findFile(_self: Schematics, schematicName: string): any
 	end
 
 	return result
+end
+
+-- Runs go if the player may keep so many more schematics, or change one, for 0: at once where no host limits them.
+function Schematics.whenRoom(_self: Schematics, adds: number, go: () -> (), otherwise: (() -> ())?)
+	local room = Schematics.room
+	if room == nil then
+		go()
+	else
+		room:want(adds, go, otherwise)
+	end
 end
 
 -- Adds a schematic to the list, also copying it into the files.
