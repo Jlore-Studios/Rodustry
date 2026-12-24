@@ -574,6 +574,7 @@ function TurretBuild.ownUnit(self: any): any
 end
 
 function TurretBuild.unit(self: any): any
+	Idle.settled(self)
 	local unit = self:ownUnit()
 	--make sure stats are correct
 	unit:setTile(self)

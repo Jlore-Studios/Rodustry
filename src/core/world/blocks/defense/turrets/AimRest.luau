@@ -121,7 +121,8 @@ function AimRest.after(self: any, turret: any)
 		or self.soundLoop ~= nil
 		or unit:isPlayer()
 		or not self:hasAmmo()
-		or (block.coolant ~= nil and block.coolant:efficiency(self) > 0)
+		-- the last of it may have gone in this update
+		or (block.coolant ~= nil and (self.optionalEfficiency > 0 or block.coolant:efficiency(self) > 0))
 	then
 		return
 	end
