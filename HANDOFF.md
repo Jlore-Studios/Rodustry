@@ -63,6 +63,8 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    place's option (#536), which nobody has heard yet. Two real clients on one server were tried in Studio on 2026-12-24: watching, playing again,
    values under a name and a line to one player work. A gamepad alone plays the game since #540, tried with a stand-in for one only.
    For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
+   And what the soak found (#539): a guest could end a campaign's game with `/votekick`, what was unlocked was lost as a rule changed, and a
+   titan without hydrogen never shot again. Belts that come into view have on them what the server has (#549).
 3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
 4. What a game built on this port finds wrong in it is fixed here, with a test.
 
