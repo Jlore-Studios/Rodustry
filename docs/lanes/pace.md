@@ -48,9 +48,11 @@ A frame that waits there, or for an answer of the server's, goes on by itself, a
   (`Vars.maxDeltaClient`). What a late frame has over that is the next one's, so that nothing runs slower.
 - **No client falls behind for ever.** Each of the game's frames has to end within `most` of Roblox's: the budget grows to what the last
   two cost, shared out, and the last slice has no end. `most` is 3 at first. If the game's frames then are more than `Pace.LIMIT`, 60 ms,
-  apart on average, it is one less, until each is whole, as before this lane. After 0.5 to 4 seconds it tries three again.
+  apart on average, it is one less, until each is whole, as before this lane. After 0.5 to 4 seconds it tries at least three again.
 - That is learned by trying and not worked out from the lengths of the frames. The first version did work it out, and stayed at
-  whole frames for good: a whole frame makes Roblox's long, and long ones left no time for slices. A screen shows a picture every 60th of
+  whole frames for good: a whole frame makes Roblox's long, and long ones left no time for slices. The second one tried again only after a
+  time, up to 4 seconds. After a slow second, as when a large world has just loaded, a client stayed at 32 frames a second though it had
+  room for 60. So it also tries at once when the game's frames cost a fifth less than when it gave up. A screen shows a picture every 60th of
   a second or misses it, so two slices can be worse than one where three are fine.
 - `Detail` (fewer small effects on a slow client) and the frames a second that a player can have shown go by Roblox's frames.
 
@@ -81,7 +83,8 @@ there (`Stage.through`): a click means what was under it. What the event itself 
 
 - **Snapshots and packets** were posted to the end of a frame of the game before, and still are. None comes in the middle.
 - **A world that ends or changes** does so in the game's frame, so never between two slices of its own. A menu clears the glides.
-- **A fault** in a slice is caught by the same code as before (`guarded`): it is told once, the frame ends, the next one begins. A fault
+- **A fault** in a slice is caught by the same code as before (`guarded`): it is told once, the frame ends, the next one begins, even if what
+  puts things right after it fails too. A fault
   in `between` is told the same way and doesn't end the frame.
 - **A window without focus**: Roblox runs no or few frames then. One that is longer than 0.13 seconds is given to the game whole.
 - **Light, weather and a background** (`edged` in Stage) are drawn for just the view, so there the camera moves only when the world is drawn.
@@ -95,7 +98,7 @@ there (`Stage.through`): a click means what was under it. What the event itself 
 
 `FPS=real` in `tools/play/client.luau` has each of Roblox's frames last as long as it would: our script, and `ROBLOX=8` ms for Roblox, up to
 the next picture of a screen with 60 a second. `SPEED=1.9` says that the player's computer is so many times as fast as this
-container, which makes the fight's script what Studio had. `PACE=6` turns the slices on: `tools/play` has whole frames otherwise, so that its
+container, which makes the fight's script what Studio had. The client's own clock is that computer's too. `PACE=6` turns the slices on: `tools/play` has whole frames otherwise, so that its
 pictures don't go by the machine's speed.
 
 ```sh
@@ -103,10 +106,11 @@ sh tools/before.sh            # origin/main in build/before
 E="FPS=real SPEED=1.9 FRAME=1 MODE=towerDefense WINDOW=911x416"
 env $E FOLDER=build/before/ sh tools/play/run.sh tools/frame/even.txt
 env $E PACE=6 sh tools/play/run.sh tools/frame/even.txt
-FPS=real SPEED=1.9 PACE=6 sh tools/bases/client.sh        # and tools/factories/client.sh
+FPS=real SPEED=4.5 PACE=6 sh tools/bases/client.sh        # the largest base's script has Studio's length so
+FPS=real SPEED=1.9 PACE=6 sh tools/factories/client.sh
 ```
 
-NUMBERS
+(The numbers follow with the last commit of this slice.)
 
 `sh tools/frame/pair.sh` has a clock that stands, so there every frame is whole: it says what the change costs a client without slices.
 
