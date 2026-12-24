@@ -92,7 +92,8 @@ function LateTree.shield(
 	rotation: number,
 	consumer: (any) -> ()
 )
-	local only, alone = nil :: any, late.whole
+	-- others may have been put into it since it was filled
+	local only, alone = nil :: any, late.whole and (late.waits or group.treeField.totalObjects == late.entities.size)
 	if alone then
 		-- its corners are at its radius, but for the last bits of a float
 		local far = radius + 1

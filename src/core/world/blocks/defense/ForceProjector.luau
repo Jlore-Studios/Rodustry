@@ -11,7 +11,6 @@
 --     Block.consumeCoolant(self, ...) for that. The constructor's own coolant consumer is made
 --     with consume(...):boost():updateBool(false).
 --   - The protected statics paramBlock, paramEntity and shieldConsumer are module fields.
---   - Groups.bullet:intersect(...) is intersectShield, which looks for bullets that the shield can take first.
 local Blending = require("../../../arc/graphics/Blending")
 local Bar = require("../../../ui/Bar")
 local Block = require("../../Block")
@@ -450,13 +449,11 @@ function ForceBuild.deflectBullets(self: any)
 	if realRadius > 0 and not self.broken then
 		ForceProjector.paramBlock = self.block
 		ForceProjector.paramEntity = self
-		groups().bullet:intersectShield(
-			self.team,
-			self.block.sides,
-			self.x,
-			self.y,
-			realRadius,
-			self.block.shieldRotation,
+		groups().bullet:intersect(
+			f32(self.x - realRadius),
+			f32(self.y - realRadius),
+			f32(realRadius * 2),
+			f32(realRadius * 2),
 			ForceProjector.shieldConsumer
 		)
 	end

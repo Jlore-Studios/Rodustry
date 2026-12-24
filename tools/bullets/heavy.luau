@@ -131,11 +131,7 @@ return table.freeze({
 				local kind = Vars.content:unit(group.unit)
 				for _ = 1, group.count do
 					local x = if crux then 72 + rand:randomInt(20) else 58 + rand:randomInt(6)
-					kind:spawn(
-						base.teamOf(team),
-						x * Vars.tilesize,
-						(8 + rand:randomInt(HEIGHT - 16)) * Vars.tilesize
-					)
+					kind:spawn(base.teamOf(team), x * Vars.tilesize, (8 + rand:randomInt(HEIGHT - 16)) * Vars.tilesize)
 				end
 			end
 		end
