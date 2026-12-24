@@ -70,36 +70,24 @@ local function spanOf(build: any): number
 	return span
 end
 
--- Up to when each that waits has had its updates, by the clock.
-local since: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
+-- What the far ones haven't had yet, in ticks.
+local owes: { [any]: number } = setmetatable({}, { __mode = "k" }) :: any
 local view = Rect.new()
 local left, right, bottom, top = 0, 0, 0, 0
 local clock, before, passed = 0, 0, 0
--- Where the view was when all were last asked.
-local heldX, heldY, heldWidth, heldHeight = math.huge, 0, 0, 0
 
--- A frame of so many ticks begins. Returns whether the view has moved so far that who was told to wait has to be asked again: those
--- are MARGIN outside of where it was, so none is seen before that.
-function FarBuildings.begin(delta: number): boolean
+-- A frame of so many ticks begins.
+function FarBuildings.begin(delta: number)
 	Core.camera:bounds(view)
 	local margin = FarBuildings.MARGIN
 	left, right = view.x - margin, view.x + view.width + margin
 	bottom, top = view.y - margin, view.y + view.height + margin
 	before, passed = clock, delta
 	clock += delta
-	local most = margin / 2
-	if
-		math.abs(view.x - heldX) + math.abs(view.width - heldWidth) < most
-		and math.abs(view.y - heldY) + math.abs(view.height - heldHeight) < most
-	then
-		return false
-	end
-	heldX, heldY, heldWidth, heldHeight = view.x, view.y, view.width, view.height
-	return true
 end
 
--- Whether a building has its update in this frame, with Time.delta what it is due. If not, how many ticks from now it does.
-function FarBuildings.turn(build: any, roused: boolean?): (boolean, number?)
+-- Whether a building has its update in this frame, with Time.delta what it is due.
+function FarBuildings.turn(build: any, roused: boolean?): boolean
 	local block = build.block
 	local span = spans[block]
 	if span == nil then
@@ -111,19 +99,16 @@ function FarBuildings.turn(build: any, roused: boolean?): (boolean, number?)
 		if x + half < left or x - half > right or y + half < bottom or y - half > top then
 			-- Each at its own time, so that every frame has as many.
 			local id = build.id
-			local turn = (clock + id) // span
-			if (before + id) // span == turn then
-				if since[build] == nil then
-					since[build] = before
-				end
-				return false, (turn + 1) * span - id - clock
+			if (before + id) // span == (clock + id) // span then
+				owes[build] = (owes[build] or 0) + passed
+				return false
 			end
 		end
 	end
-	local from = since[build]
-	if from ~= nil then
-		since[build] = nil
-		Time.delta = clock - from
+	local owed = owes[build]
+	if owed ~= nil then
+		owes[build] = nil
+		Time.delta = passed + owed
 	else
 		Time.delta = passed
 	end

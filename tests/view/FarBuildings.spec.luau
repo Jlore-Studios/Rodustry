@@ -286,60 +286,6 @@ return keep({ Core, Vars, Time }, {
 		end
 	end,
 
-	["one that waits isn't asked again before its turn, and none in view ever waits"] = function()
-		for _, step in { 0, 9, 33, 60 } do
-			local turn, asked, had, late = FarBuildings.turn, 0, 0, 0
-			function FarBuildings.turn(build: any, roused: boolean?): (boolean, number?)
-				asked += 1
-				local has, wait = turn(build, roused)
-				had += if has then 1 else 0
-				return has, wait
-			end
-			local counts: { [string]: number } = {}
-			local shown = 0
-			-- The view comes by from the left, so many units in each frame of 2 ticks.
-			local ok, why = pcall(played, true, 400, 2, -1000, true, function(tick: number, seen: { [string]: Seen })
-				local camera = Core.camera
-				for name, one in seen do
-					local build = one.build
-					local inside = math.abs(build.x - camera.position.x) <= 100
-						and math.abs(build.y - camera.position.y) <= 100
-					if tick > 2 and inside and not Idle.rests(build) then
-						shown += 1
-						-- it may have come to rest and woken since
-						late += if one.updates == counts[name] then 1 else 0
-					end
-					counts[name] = one.updates
-				end
-				camera.position.x += step
-			end)
-			FarBuildings.turn = turn
-			assert.truthy(ok, tostring(why))
-			assert.equal(late, 0, `in view and not updated, with {step} a frame`)
-			assert.truthy(step == 0 or shown > 25, `{shown} in view`)
-			-- all but those that have a new place after one before them left
-			assert.truthy(step > 9 or asked < had * 1.35, `asked {asked} times for {had} updates, with {step} a frame`)
-		end
-	end,
-
-	["one that takes the place of one that waited doesn't wait for it"] = function()
-		local checked = false
-		played(true, 60, 1, NEAR, true, function(tick: number)
-			if tick == 50 then
-				local builds = Groups.build
-				local place = Vars.world:build(5, 40).index__build + 1
-				local last = builds.array.size
-				assert.truthy(place < last)
-				builds.idle.holds[place], builds.idle.holds[last] = 1e9, 1e9
-				Vars.world:build(5, 40).tile:remove()
-				assert.equal(builds.idle.holds[place], nil)
-				assert.equal(builds.idle.holds[last], nil)
-				checked = true
-			end
-		end)
-		assert.truthy(checked)
-	end,
-
 	["one whose rest is over by its own clock has its turn at once, and what carries an item an update never waits"] = function()
 		local waited, never = 0, 0
 		local function look(tick: number, seen: { [string]: Seen })
