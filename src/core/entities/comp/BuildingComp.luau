@@ -121,8 +121,8 @@ export type Fields = {
 	wasDamaged: boolean,
 	indexerBuildIndex: number,
 	indexerBuildTypeIndex: number,
-	-- What is kept of its neighbors, for dumpLiquid, or false (drainsOf).
-	drains: any,
+	-- What is kept of its neighbors, for dump and dumpLiquid, or false (Near).
+	near: any,
 }
 
 BuildingComp.fields = {
@@ -157,7 +157,7 @@ BuildingComp.fields = {
 	wasDamaged = false,
 	indexerBuildIndex = 0,
 	indexerBuildTypeIndex = 0,
-	drains = false,
+	near = false,
 } :: Fields
 
 -- The buildings a proximity change touches, in the order the edges reach them (the header says why it is ordered).
@@ -251,8 +251,8 @@ end
 -- Sets up all the necessary variables, but does not add this entity anywhere.
 -- Its neighbors are others than before, or aren't what they were: forgets what is kept of them.
 local function proximityChanged(entity: any)
-	if entity.drains then
-		entity.drains = false
+	if entity.near then
+		entity.near = false
 	end
 end
 BuildingComp.proximityChanged = proximityChanged
@@ -1114,9 +1114,15 @@ function BuildingComp.handleLiquid(entity: any, _source: any, liquid: any, amoun
 	entity.liquids:add(liquid, amount)
 end
 
--- Which of its neighbors dumpLiquid may give a liquid, kept until one comes or goes: most hold no liquids, or take others.
--- By the liquid's slot, in the field `drains` of the building that asks. proximityChanged forgets it, and so does a patch of a
--- block (Block.afterPatch). What else decides is asked for each time: how much both hold, and acceptLiquid where a class has its own.
+-- What a building keeps of its neighbors, in its field `near`, until one comes or goes: most of them can never take what it has.
+-- proximityChanged forgets it, and so does a patch of a block (Block.afterPatch). What else decides is asked for each time: how much
+-- both hold, and acceptItem and acceptLiquid where a class has its own.
+type Near = {
+	-- Whom dumpLiquid may give a liquid, by its slot.
+	drains: { [number]: Drains },
+	-- Whom dump may give any item, or false.
+	takers: Takers | false,
+}
 type Drains = {
 	-- Their places in proximity from 0, ascending, and the buildings.
 	places: { number },
@@ -1126,17 +1132,41 @@ type Drains = {
 	leads: { boolean },
 	takes: { boolean },
 }
+type Takers = {
+	places: { number },
+	others: { any },
+	-- What a block consumes, by the item's slot, if its acceptItem is Building's, or false.
+	filters: { { boolean } | false },
+}
+
+-- Marks a class whose canDump and canDumpLiquid go by neither what is given nor anything that changes without
+-- proximityChanged (ItemBridge). They are asked once, for what is kept.
+BuildingComp.keepsDump = false
+
+local function nearOf(entity: any): Near
+	local near = entity.near
+	if not near then
+		near = { drains = {}, takers = false }
+		entity.near = near
+	end
+	return near
+end
 
 local function drainsOf(entity: any, liquid: any): Drains
 	local drains: Drains = { places = {}, others = {}, leads = {}, takes = {} }
-	local proximity = entity.proximity
+	local proximity, keeps = entity.proximity, entity.keepsDump
 	for i = 1, proximity.size do
 		local other = proximity.items[i]
 		local leads = other.getLiquidDestination ~= BuildingComp.getLiquidDestination
 		local plain = other.acceptLiquid == BuildingComp.acceptLiquid
 		if not leads then
 			local block = other.block
-			if other.liquids == nil or not block.hasLiquids or (plain and not block:consumesLiquid(liquid)) then
+			if
+				other.liquids == nil
+				or not block.hasLiquids
+				or (plain and not block:consumesLiquid(liquid))
+				or (keeps and not entity:canDumpLiquid(other, liquid))
+			then
 				continue
 			end
 		end
@@ -1145,13 +1175,40 @@ local function drainsOf(entity: any, liquid: any): Drains
 		table.insert(drains.leads, leads)
 		table.insert(drains.takes, plain and not leads and other.handleLiquid == BuildingComp.handleLiquid)
 	end
-	local kept = entity.drains
-	if not kept then
-		kept = {}
-		entity.drains = kept
-	end
-	kept[liquid.id + 1] = drains
+	nearOf(entity).drains[liquid.id + 1] = drains
 	return drains
+end
+
+local function takersOf(entity: any): Takers
+	local takers: Takers = { places = {}, others = {}, filters = {} }
+	local proximity, keeps = entity.proximity, entity.keepsDump
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		local filter: { boolean } | false = false
+		if other.acceptItem == BuildingComp.acceptItem then
+			filter = other.block.itemFilter
+			if table.find(filter :: { boolean }, true) == nil then
+				continue
+			end
+		end
+		if keeps and not entity:canDump(other, nil) then
+			continue
+		end
+		table.insert(takers.places, i - 1)
+		table.insert(takers.others, other)
+		table.insert(takers.filters, filter)
+	end
+	nearOf(entity).takers = takers
+	return takers
+end
+
+-- The first of those that is at this place of the proximity or after it: dumps go round from there.
+local function startAt(places: { number }, first: number): number
+	local from = 1
+	while from <= #places and places[from] < first do
+		from += 1
+	end
+	return from
 end
 
 --TODO entire liquid system is awful
@@ -1181,17 +1238,17 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 		entity.cdump = first
 	end
 
-	local kept = entity.drains
-	local drains: Drains = kept and kept[slot] or drainsOf(entity, liquid)
+	local near = entity.near
+	local drains: Drains = near and near.drains[slot] or drainsOf(entity, liquid)
 	local places, others = drains.places, drains.others
 	local count = #places
 	if count == 0 then
 		return
 	end
-	local from = 1
-	while from <= count and places[from] < first do
-		from += 1
-	end
+	local from = startAt(places, first)
+	local canDump = entity.canDumpLiquid
+	local asks = canDump ~= BuildingComp.canDumpLiquid
+	local keeps = asks and entity.keepsDump
 
 	local capacity = entity.block.liquidCapacity
 	local fract = f32(held / capacity)
@@ -1212,8 +1269,7 @@ function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, out
 		local there, most = other.liquids.liquids[slot], other.block.liquidCapacity
 		local ofract = f32(there / most)
 		if ofract < fract then
-			local canDump = entity.canDumpLiquid
-			if canDump ~= BuildingComp.canDumpLiquid and not canDump(entity, other, liquid) then
+			if asks and (not keeps or drains.leads[at]) and not canDump(entity, other, liquid) then
 				continue
 			end
 			local amount = f32(f32(f32(fract - ofract) * capacity) / (scaling or 2))
@@ -1383,67 +1439,89 @@ end
 -- Dumps any item with an accumulator. May dump multiple times per frame. Use with care.
 function BuildingComp.dumpAccumulate(entity: any, item: any?): boolean
 	local res = false
-	entity.dumpAccum = f32(entity.dumpAccum + entity:delta())
-	while entity.dumpAccum >= 1 do
-		res = entity:dump(item) or res
-		entity.dumpAccum = f32(entity.dumpAccum - 1)
+	local accum = f32(entity.dumpAccum + f32(Time.delta * entity.timeScale))
+	if accum >= 1 then
+		-- Once nobody takes anything, nobody does until something changes: the rest of the dumps would ask in vain.
+		local refused = false
+		repeat
+			if not refused then
+				entity.dumpAccum = accum
+				refused = not entity:dump(item)
+				res = res or not refused
+			end
+			accum = f32(accum - 1)
+		until accum < 1
 	end
+	entity.dumpAccum = accum
 	return res
 end
 
+-- The slots of the items that a dump has to give, while it asks around.
+local holding: { number } = {}
+
 -- Try dumping a specific item near the building, or, with nil, any item.
 function BuildingComp.dump(entity: any, todump: any?): boolean
-	local items, proximity = entity.items, entity.proximity
+	local items, size = entity.items, entity.proximity.size
 	if
 		not entity.block.hasItems
-		or items:total() == 0
-		or proximity.size == 0
-		or (todump ~= nil and not items:has(todump))
+		or items.totalField == 0
+		or size == 0
+		or (todump ~= nil and items.items[todump.id + 1] <= 0)
 	then
 		return false
 	end
+	-- Upstream moves cdump on by one for each neighbor it asked (incrementDump): once around brings it back to where it was.
+	local first = entity.cdump
+	if first >= size then
+		first %= size
+		entity.cdump = first
+	end
 
-	local dump = entity.cdump
-	local allItems = vars().content:items()
-	local itemSize = allItems.size
-	local itemArray = allItems.items
-	local counts = items.items
+	local near = entity.near
+	local takers: Takers = near and near.takers or takersOf(entity)
+	local places, others, filters = takers.places, takers.others, takers.filters
+	local count = #places
+	if count == 0 then
+		return false
+	end
 
-	local i = 0
-	if todump == nil then
-		while i < proximity.size do
-			local other = proximity.items[(i + dump) % proximity.size + 1]
-
-			for ii = 1, itemSize do
-				if counts[ii] <= 0 then
-					continue
-				end
-				local item = itemArray[ii]
-
-				if other:acceptItem(entity, item) and entity:canDump(other, item) then
-					other:handleItem(entity, item)
-					items:remove(item, 1)
-					entity:incrementDump(proximity.size)
-					return true
-				end
-			end
-
-			entity:incrementDump(proximity.size)
-			i += 1
-		end
+	local held = 0
+	if todump ~= nil then
+		held = 1
+		holding[1] = todump.id + 1
 	else
-		while i < proximity.size do
-			local other = proximity:get((i + dump) % proximity.size)
+		for slot, amount in items.items do
+			if amount > 0 then
+				held += 1
+				holding[held] = slot
+			end
+		end
+	end
+	local all = (varsModule or vars()).content:items().items
+	local canDump = entity.canDump
+	local asks = canDump ~= BuildingComp.canDump and not entity.keepsDump
 
-			if other:acceptItem(entity, todump) and entity:canDump(other, todump) then
-				other:handleItem(entity, todump)
-				items:remove(todump, 1)
-				entity:incrementDump(proximity.size)
+	local from = startAt(places, first)
+	for i = from, from + count - 1 do
+		local at = if i > count then i - count else i
+		local other, filter: any = others[at], filters[at]
+		for j = 1, held do
+			local slot = holding[j]
+			local item = all[slot]
+			local accepts
+			if filter then
+				-- Building.acceptItem
+				accepts = filter[slot] and other.items.items[slot] < other:getMaximumAccepted(item)
+			else
+				accepts = other:acceptItem(entity, item)
+			end
+			if accepts and (not asks or canDump(entity, other, item)) then
+				entity.cdump = places[at]
+				other:handleItem(entity, item)
+				items:remove(item, 1)
+				entity:incrementDump(entity.proximity.size)
 				return true
 			end
-
-			entity:incrementDump(proximity.size)
-			i += 1
 		end
 	end
 

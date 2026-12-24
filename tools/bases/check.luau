@@ -21,7 +21,7 @@ local OUTSIDE = {
 	graph = true,
 	watch = true,
 	index__build = true,
-	drains = true,
+	near = true,
 }
 
 -- Whether a building's table is its own, and not another building, a kind of item or a class.

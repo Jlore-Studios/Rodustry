@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- What a building keeps of its neighbors for dumpLiquid (BuildingComp.drainsOf) is never out of date: a world whose neighbors
+-- What a building keeps of its neighbors for dumpLiquid (BuildingComp's drainsOf) is never out of date: a world whose neighbors
 -- come, go, are replaced, change their team and are loaded from a save goes as one does whose buildings ask everybody each time.
 local assert = require("../../assert")
 local keep = require("../../keep")
@@ -200,17 +200,17 @@ return keep({ Vars }, {
 			local function others(): number
 				router.liquids:reset(water, 10)
 				router:dumpLiquid(water)
-				return if router.drains then #router.drains[slot].others else 0
+				return if router.near then #router.near.drains[slot].others else 0
 			end
 			assert.equal(others(), 1)
-			local kept = router.drains
+			local kept = router.near
 			assert.equal(others(), 1)
-			assert.equal(router.drains, kept, "nothing changed, so it is kept")
+			assert.equal(router.near, kept, "nothing changed, so it is kept")
 			Vars.world:build(6, 5).tile:remove()
-			assert.equal(router.drains, false)
+			assert.equal(router.near, false)
 			assert.equal(others(), 0)
 			Vars.world:tile(5, 6):setNet(Vars.content:block("liquid-tank"), Team.sharded, 0)
-			assert.equal(router.drains, false)
+			assert.equal(router.near, false)
 		end)
 		world:close()
 		assert.truthy(ok, err)

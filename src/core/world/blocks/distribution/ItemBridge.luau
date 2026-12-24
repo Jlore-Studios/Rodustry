@@ -37,13 +37,20 @@ local Time = require("../../../arc/util/Time")
 local Tmp = require("../../../arc/util/Tmp")
 local Vars = require("../../../Vars")
 
-local f32 = Num.f32
+-- Num.f32, here so that the compiler puts it in place of each call.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 local tilesize = Vars.tilesize
 
 local ItemBridge = setmetatable({}, Block)
 ItemBridge.__index = ItemBridge
 
 export type ItemBridge = any
+
+-- Counts the changes of any bridge: where it stands, its team, its link (wakeLinked, which Idle.changed calls before each). A
+-- bridge that found its links in order needs to look again only when this has moved on (ItemBridgeBuild.checkLinks).
+ItemBridge.changes = 0
 
 ItemBridge.currentFindX = 0
 ItemBridge.currentFindY = 0
@@ -310,6 +317,10 @@ function ItemBridgeBuild.construct(self: any, block: any)
 	self.moved = false
 	self.hadValidLink = false
 	self.transportCounter = 0
+	-- ItemBridge.changes and the link when checkLinks last looked, and what it found: the building this leads to, or false.
+	self.linksAt = -1
+	self.linksOf = -1
+	self.linkBuild = false
 end
 
 function ItemBridgeBuild.pickedUp(self: any)
@@ -429,40 +440,77 @@ function ItemBridgeBuild.checkIncoming(self: any)
 		if not block:linkValid(tile, other, false) or other.build.link ~= tile:pos() then
 			incoming:removeIndex(idx)
 			idx -= 1
+			-- one that still leads here puts itself back in its next update
+			local from = other ~= nil and other.build
+			if from and from.linksAt ~= nil then
+				from.linksAt = -1
+			end
 		end
 		idx += 1
 	end
 end
 
+-- What upstream asks in each update: which bridges still lead here, whether this one's link holds, and whether the other end
+-- knows of it. All of it stays as it is until some bridge changes.
+local function checkLinks(self: any): any
+	local before, count = self.linkBuild, self.incoming.size
+	local again = self.linksAt == -1
+	self.linksAt, self.linksOf = ItemBridge.changes, self.link
+
+	self:checkIncoming()
+
+	local other = Vars.world:tile(self.link)
+	local build = if self.block:linkValid(self.tile, other) then other.build else false
+	self.linkBuild = build
+	if build then
+		local inc = build.incoming
+		local pos = self.tile:pos()
+		if not inc:contains(pos) then
+			inc:add(pos)
+			-- it asks in its own next update
+			build.linksAt = -1
+		end
+	end
+	if again or build ~= before or self.incoming.size ~= count then
+		-- whom it may dump to goes by its links
+		self:proximityChanged()
+	end
+	return build
+end
+
 function ItemBridgeBuild.updateTile(self: any)
-	local block, tile = self.block, self.tile
+	local block = self.block
 	if self:timer(block.timerCheckMoved, 30) then
 		self.wasMoved = self.moved
 		self.moved = false
 	end
 
 	--smooth out animation, so it doesn't stop/start immediately
-	self.timeSpeed = Mathf.approachDelta(self.timeSpeed, if self.wasMoved then 1 else 0, f32(1 / 60))
+	local speed, faster = self.timeSpeed, if self.wasMoved then 1 else 0
+	if speed ~= faster then
+		speed = Mathf.approachDelta(speed, faster, f32(1 / 60))
+		self.timeSpeed = speed
+	end
 
-	self.time = f32(self.time + f32(self.timeSpeed * self:delta()))
+	if speed ~= 0 then
+		self.time = f32(self.time + f32(speed * f32(Time.delta * self.timeScale)))
+	end
 
-	self:checkIncoming()
+	local other = self.linkBuild
+	if self.linksAt ~= ItemBridge.changes or self.linksOf ~= self.link then
+		other = checkLinks(self)
+	end
+	self.hadValidLink = other ~= false
 
-	local other = Vars.world:tile(self.link)
-	self.hadValidLink = block:linkValid(tile, other)
-
-	if not self.hadValidLink then
+	if not other then
 		self:doDump()
 		self.warmupField = 0
 	else
-		local inc = other.build.incoming
-		local pos = tile:pos()
-		if not inc:contains(pos) then
-			inc:add(pos)
+		local warmup, efficiency = self.warmupField, self.efficiency
+		if warmup ~= efficiency then
+			self.warmupField = Mathf.approachDelta(warmup, efficiency, f32(1 / 30))
 		end
-
-		self.warmupField = Mathf.approachDelta(self.warmupField, self.efficiency, f32(1 / 30))
-		self:updateTransport(other.build)
+		self:updateTransport(other)
 	end
 end
 
@@ -497,6 +545,7 @@ end
 
 -- The one it leads to, and those that lead to it.
 function ItemBridgeBuild.wakeLinked(self: any)
+	ItemBridge.changes += 1
 	local world = Vars.world
 	local other = world:build(self.link)
 	if other ~= nil then
@@ -540,7 +589,7 @@ end
 function ItemBridgeBuild.updateTransport(self: any, other: any)
 	local items = self.items
 	local transportTime = self.block.transportTime
-	self.transportCounter = f32(self.transportCounter + self:edelta())
+	self.transportCounter = f32(self.transportCounter + f32(self.efficiency * f32(Time.delta * self.timeScale)))
 	while self.transportCounter >= transportTime do
 		-- Upstream takes it, and gives it back if the other end doesn't.
 		local item = items:next()
@@ -681,6 +730,9 @@ function ItemBridgeBuild.linked(self: any, source: any): boolean
 		and self.block:linkValid(source.tile, self.tile)
 		and source.link == self:pos()
 end
+
+-- checkDump goes by the links and where both stand (checkLinks).
+ItemBridgeBuild.keepsDump = true
 
 function ItemBridgeBuild.canDump(self: any, to: any, _item: any): boolean
 	return self:checkDump(to)
