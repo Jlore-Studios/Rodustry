@@ -16,6 +16,7 @@ Sector 27 of Serpulo, of whose 14,833 buildings that update some 5,500 are awake
   `mkdir -p build/before && git archive origin/main | tar x -C build/before && ln -s ../../upstream build/before/upstream`.
 - `lune run tools/bases --ticks 100 --length 4`: a base's tick in ms and pulses, by kind. Two runs of the same code differ by 10 % here, so take turns
   with main, three times.
+- `lune run bench/pair <another checkout> hex`, or `serpulo`: the same for the bench's worlds, tick by tick. `bench compare` differs by 5 % from one run to the next, this by 1 to 2, more in `serpulo`.
 - `lune run tools/bases --check`, with and without `--stir`: that those that rest miss nothing.
 
 About half of the time is memory: 5,000 buildings of 2 to 4 KB each don't fit the processor's cache, so an update that was just done costs half as much when it is done
@@ -48,6 +49,11 @@ power, a liquid or items. `init`, `reinitializeConsumers` and `afterPatch` forge
 
 **`wants`** (`PowerGraph`, a local, good for one update): which consumers `getPowerNeeded` found to want power, for `distributePower` in the same update. `PowerGraph.forget` clears a place, since a consumer may wake between the two.
 
+**`consumePlan[2]`**: whether a block has no consumers and its class says nothing of its own about running. `BuildingComp.update` passes over `updateConsumption` for one of those that stands as the last one left it.
+
+**The squares of `EntityCollisions`** (numbers, good for one pass over the bullets): where the units of each team's tree are, so that a bullet with no enemy near asks no tree. A hit may move units, so it has them made anew,
+three times in a pass at most.
+
 **`updated`**, the second argument of `idleFor`: it is asked right after an update of that building. Some kinds note what that update found, in a local of the module by the building's id (`flowed`,
 `refused`), and so don't ask all neighbors a second time.
 
@@ -63,6 +69,9 @@ Only `Groups.build` updates, and gates, containers and walls aren't in it: whoev
 
 2. `lane/costs-02-update`: consumers in one list, and `Drill`, `BufferedItemBridge`, `ItemBridge`, `LiquidJunction`, `Unloader`, `PowerGraph` and the pumps ask less. 0.87 of main's time with `lane/bases-07-kinds` in it (the pull request has the runs).
 
+3. `lane/costs-03-fights`: units and bullets in a fight. A tree of units works out their boxes itself and passes over empty nodes, a bullet asks no tree where no enemy is near, a search for a target passes over teams out of reach. 0.88 of the
+   time before in `hex`, 0.98 in `serpulo`.
+
 **A local of a module never keeps a building after the call that put it there**, nor a stat, a graph or a list with one in it: a building leads to its whole base, and that stays in
 memory when its world is closed. Keep numbers in such a list (where in `near.takers` it is, a graph's ID), or let go of the slots on the way out. `IdleMemory.spec` closes a world and runs
 an empty one after it, since a world like the first overwrites the slots and hides this.
@@ -77,9 +86,11 @@ an empty one after it, since a world like the first overwrites the slots and hid
 
 By what it costs in an update of 4 ticks, of about 100 ms (updates 60, questions of `idleFor` 18):
 
-1. A base of a player's own with full conveyors (`lune run bench serpulo`), then units and bullets in a fight (`lune run bench`).
-2. Turrets that a boost, coolant or ammo woke: 17 us an update and 7 a question, some 500 of them. Mend projectors, whose lerps go on when they have arrived.
-3. The updates are flat now: 30 kinds with 1 to 9 ms each, and no function above a tenth. What is left of a large base is how many are awake.
+1. Turrets that a boost, coolant or ammo woke: 17 us an update and 7 a question, some 500 of them. Mend projectors, whose lerps go on when they have arrived.
+2. The updates are flat now: 30 kinds with 1 to 9 ms each, and no function above a tenth. What is left of a large base is how many are awake.
+3. A player's base (`serpulo`): 2,400 conveyors of 1.2 us each, which move items in each tick, and 294 units of 60 us, a chain of small steps of which none is asked for twice. A conveyor that is full and whose next one is too could
+   rest, which is for the lane `bases`.
+4. `Teams.updateTeamStats`, 3 ms a tick in both: it clears and fills the tree of each team. `QuadTree.fill` would be faster than `insert`, but leaves the units in another order, and who is found first of two as near goes by that.
 
 For the lane `bases`, measured and not done here:
 
