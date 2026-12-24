@@ -102,7 +102,7 @@ function Idle.new(): Idle
 end
 
 -- These load EntityGroup, which loads this, so they are asked for when they are first needed.
-local groups: any, consume: any, vars: any = nil, nil, nil
+local groups: any, consume: any, ofLiquid: any, vars: any = nil, nil, nil, nil
 local function builds(): any
 	if groups == nil then
 		groups = (require :: any)("../gen/Groups")
@@ -110,14 +110,21 @@ local function builds(): any
 	return groups.build
 end
 -- Whether a consumer takes something in each update: most have a hook that does nothing.
-local function takes(cons: any): boolean
+local function takes(cons: any, build: any): boolean
 	if consume == nil then
+		ofLiquid = (require :: any)("../world/consumers/ConsumeLiquid").updateBuilding
 		consume = {
 			[(require :: any)("../world/consumers/Consume").updateBuilding] = true,
 			[(require :: any)("../world/consumers/ConsumeItemFilter").updateBuilding] = true,
 		}
 	end
-	return not consume[cons.updateBuilding]
+	local update = cons.updateBuilding
+	if update == ofLiquid then
+		-- One that isn't there, as the water that would speed up a drill. Its tank is watched.
+		local liquids = build.liquids
+		return liquids:get(cons.liquid) ~= 0 or liquids.currentField ~= cons.liquid
+	end
+	return not consume[update]
 end
 local plain: any = nil
 local function comp(): any
@@ -363,7 +370,7 @@ end
 function Idle.steady(build: any): number
 	if build.efficiency > 0 then
 		for _, cons in build.block.updateConsumers do
-			if takes(cons) then
+			if takes(cons, build) then
 				return 0
 			end
 		end

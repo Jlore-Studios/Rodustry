@@ -555,6 +555,7 @@ end
 
 function DrillBuild.sense(self: any, sensor: any): any
 	if sensor == LAccess.progress and self.dominantItem ~= nil then
+		Idle.settled(self)
 		return self.progressField
 	end
 	return Building.sense(self, sensor)

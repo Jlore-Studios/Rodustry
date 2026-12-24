@@ -399,6 +399,8 @@ local function perform(op: Op, watch: { [string]: { string } }, clock: { tick: n
 				local index = 0
 				for _, b in Groups.build :: any do
 					index += 1
+					-- One that rests holds what Java's does once it is settled.
+					Idle.settled(b)
 					local java = expected.builds[index]
 					local at = `tick {clock.tick}, {b.block.name} at {b.tile.x}, {b.tile.y}`
 					same(`{at}: order`, { b.tile.x, b.tile.y, b.block.name }, java and { java[1], java[2], java[3] })
