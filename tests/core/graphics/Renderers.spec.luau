@@ -98,6 +98,10 @@ local function chunkOf(scene: Scene, step: any): { any }
 		for y, layers in column do
 			for i, mesh in layers do
 				if mesh == step then
+					assert.truthy(
+						mesh.list.packed ~= nil,
+						"a chunk of the floor that isn't packed takes nine times as much"
+					)
 					return { "floor", x - 1, y - 1, i - 1 }
 				end
 			end

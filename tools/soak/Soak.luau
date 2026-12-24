@@ -202,7 +202,7 @@ function Soak.new(options: Options): Soak
 		local seat: any = { name = NAMES[i], id = 100 + i, look = parts.look, load = own, files = {}, has = false }
 		-- What goes over the wire is the machine's, which is another one each time they come.
 		local link: any = {}
-		for _, name in { "enter", "leave", "send", "about", "interval", "making" } do
+		for _, name in { "enter", "leave", "send", "about", "interval", "making", "held" } do
 			link[name] = function(_link: any, ...: any): any
 				return if seat.machine ~= nil then seat.machine.link[name](seat.machine.link, ...) else nil
 			end

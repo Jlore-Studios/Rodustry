@@ -64,6 +64,15 @@ end
 
 -- build:readSync(read, revision), from bytes, of which `input` is the stream that `read` reads.
 function IdleSync.read(build: any, read: any, revision: number, input: any, bytes: buffer)
+	if Idle.stands(build) then
+		-- Nobody looks whether it changed: it has no update, and neither has nearly anyone who waits for it.
+		last[build] = nil
+		Idle.quiet(function()
+			build:readSync(read, revision)
+		end)
+		Idle.rouse(build)
+		return
+	end
 	local at = input:position()
 	-- its boost may be over, and nobody have noticed
 	Idle.boosted(build)
