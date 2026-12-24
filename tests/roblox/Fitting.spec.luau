@@ -96,4 +96,24 @@ tests["the map editor's tools scroll beside the map on a phone"] = clients.playi
 	assert.equal(scrolls, 1)
 end)
 
+tests["the map editor's tools make room for their scroll bar when the screen gets smaller"] = clients.playing(
+	true,
+	function(shown: clients.Shown)
+		load(shown)
+		Vars.ui.editor:show()
+		shown.frame(40)
+		local pane = Vars.ui.editor:getChildren():first():getCells():first():get()
+		assert.equal(pane:isScrollY(), true)
+		local width = pane:getWidth()
+		assert.near(width, pane:getPrefWidth(), 0.5)
+		shown.player.camera.ViewportSize = roblox.Vector2.new(1280, 720)
+		shown.frame(10)
+		assert.equal(pane:isScrollY(), false)
+		shown.player.camera.ViewportSize = roblox.Vector2.new(667, 375)
+		shown.frame(10)
+		assert.equal(pane:isScrollY(), true)
+		assert.near(pane:getWidth(), width, 0.5)
+	end
+)
+
 return keep({ Core, Vars, FileSystem }, tests)

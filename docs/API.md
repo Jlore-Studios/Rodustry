@@ -178,8 +178,9 @@ Their events, besides `wave`, `joined`, `left` and `chat` (`teamOut` and `roundO
 - `breakVote`, `breakVoteOver`: a vote for the building at `x`, `y`, called by `player`: `needed` votes pass it, and it `passed`
   or not.
 
-In `"towerDefense"` only the player who began a block takes it down, unless a vote opens it to all: the intents `breakVote`
-and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
+In `"towerDefense"` a player begins only so many builds in a while (`placeRate`, `breakRate`). Plans over that are passed over
+for now, so send them again, as clients do. Only the player who began a block takes it down, unless a vote opens it to all: the
+intents `breakVote` and `castBreakVote`. So no unit is told to pick up blocks (the command `loadBlocks`), processors control none
 (`logicUnitControl`), and what explodes does no damage (`reactorExplosions`, `damageExplosions`). `rules` can turn those
 three rules on again. How often a player may call a vote is the host's to say.
 
@@ -308,6 +309,9 @@ world = Rodustry.loadWorld(saved, { seed = 43 })
   refused too, though the editor can save it or someone write it by hand: one whose waves bring more than 3000 units
   within a minute, or whose generation filters go around more often than the editor lets them. Nothing else bounds how
   many buildings and units a file has, so give players' own files a limit of their own.
+- A map can have world processors, which are programs of whoever made it: they may do all that the game's rules may, and one
+  that starts waves in a loop stops the server. For a map whose maker you don't trust, give the rule
+  `disableWorldProcessors = true`: they stand in the world then, and do nothing.
 - Some of Mindustry's maps have a team that builds its own bases (`buildAi`), out of the game's `basepartnames` and
   `baseparts/`. Give those to `useFiles`; without them such a map is refused, unless a rule turns that off.
 - A map's file takes longer to start than a made one of its size, about a second for 200 by 200.

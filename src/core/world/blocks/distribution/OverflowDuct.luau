@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/OverflowDuct.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but that one that is empty or blocked rests (Idle.luau).
 
 -- The ducts' overflow gate: items go straight while ahead takes them, else to the
 -- sides, one every speed ticks; inverted (an underflow duct) the sides come first.
@@ -8,15 +8,23 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local DuctRest = require("./DuctRest")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
+local Idle = require("../../../entities/Idle")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Time = require("../../../arc/util/Time")
 
-local f32 = Num.f32
+local scratch = buffer.create(4)
+-- Num.f32, here so that the compiler puts it in place of its calls.
+local function f32(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
+end
 
 local OverflowDuct = setmetatable({}, Block)
 OverflowDuct.__index = OverflowDuct
@@ -90,10 +98,11 @@ function OverflowDuctBuild.draw(self: any)
 end
 
 function OverflowDuctBuild.updateTile(self: any)
-	local speed = self.block.speed
-	self.progressField = f32(self.progressField + f32(f32(self:edelta() / speed) * 2))
-
 	if self.current ~= nil then
+		-- edelta() / speed * 2
+		local speed = self.block.speed
+		local moved = f32(f32(f32(self.efficiency * f32(Time.delta * self.timeScale)) / speed) * 2)
+		self.progressField = f32(self.progressField + moved)
 		if self.progressField >= f32(1 - f32(1 / speed)) then
 			local target = self:target()
 			if target ~= nil then
@@ -157,11 +166,37 @@ function OverflowDuctBuild.target(self: any): any?
 	return nil
 end
 
+-- Whether nobody takes its item: target() asks these three, inverted or not.
+local function stuck(self: any): boolean
+	return DuctRest.refused(self, self:front())
+		and DuctRest.refused(self, self:left())
+		and DuctRest.refused(self, self:right())
+end
+
+-- One rests that is empty, or whose item nobody takes (Idle.luau).
+function OverflowDuctBuild.idleFor(self: any): number
+	if
+		DuctRest.may(self, OverflowDuctBuild.updateTile)
+		and (self.current == nil or (DuctRest.tried(self) and stuck(self)))
+	then
+		return Idle.steady(self)
+	end
+	return 0
+end
+
+function OverflowDuctBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.current ~= nil then
+		DuctRest.catchUp(self, idle, from, to)
+	end
+end
+
 function OverflowDuctBuild.acceptItem(self: any, source: any, _item: any): boolean
 	return self.current == nil
 		and self.items:total() == 0
 		and Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
 end
+
+Idle.accepting(OverflowDuctBuild, Idle.byItems)
 
 function OverflowDuctBuild.removeStack(self: any, item: any, amount: number): number
 	local removed = Building.removeStack(self, item, amount)
@@ -177,6 +212,7 @@ function OverflowDuctBuild.handleStack(self: any, item: any, amount: number, sou
 end
 
 function OverflowDuctBuild.handleItem(self: any, _source: any, item: any)
+	Idle.wake(self)
 	self.current = item
 	self.progressField = -1
 	self.items:add(item, 1)

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/MapListDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the view's settings load with the first dialog.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the view's settings load with the first dialog; the list's columns are counted by what the scene's margins leave.
 
 -- A list of the maps, which a player searches and filters. Abstract: a subclass has showMap(map), and may have
 -- buildButtons().
@@ -25,6 +25,7 @@ local Num = require("../../java/Num")
 local ObjectMap = require("../../arc/struct/ObjectMap")
 local Pal = require("../../graphics/Pal")
 local Planets = require("../../content/Planets")
+local Room = require("../Room")
 local Scaling = require("../../arc/util/Scaling")
 local Scl = require("../../arc/scene/ui/layout/Scl")
 local ScrollPane = require("../../arc/scene/ui/ScrollPane")
@@ -254,7 +255,7 @@ function MapListDialog.rebuildMaps(self: MapListDialog)
 
 	mapTable:marginRight(12)
 
-	local maxwidth = math.max(Num.toInt(f32(Core.graphics:getWidth() / Scl.scl(230))), 1)
+	local maxwidth = math.max(Num.toInt(f32(Room.width() / Scl.scl(230))), 1)
 	local mapsize = 200
 	local noMapsShown = true
 

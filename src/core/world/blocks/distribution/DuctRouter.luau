@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/DuctRouter.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none but the language, and that one that is empty or blocked rests (Idle.luau).
 
 -- The ducts' sorter and router in one: unconfigured it sends what it takes to the
 -- sides in turn; configured with an item, that item goes straight.
@@ -12,17 +12,25 @@ local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
 local Building: any = require("../../../entities/Building")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local DuctRest = require("./DuctRest")
 local Edges = require("../../Edges")
 local Env = require("../../meta/Env")
+local Idle = require("../../../entities/Idle")
 local Item = require("../../../type/Item")
 local ItemSelection = require("../ItemSelection")
 local Num = require("../../../java/Num")
 local Stat = require("../../meta/Stat")
 local StatUnit = require("../../meta/StatUnit")
 local TargetPriority = require("../../../entities/TargetPriority")
+local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
-local f32 = Num.f32
+local scratch = buffer.create(4)
+-- Num.f32, here so that the compiler puts it in place of its calls.
+local function f32(x: number): number
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
+end
 
 local DuctRouter = setmetatable({}, Block)
 DuctRouter.__index = DuctRouter
@@ -122,10 +130,11 @@ function DuctRouterBuild.drawSelect(self: any)
 end
 
 function DuctRouterBuild.updateTile(self: any)
-	local speed = self.block.speed
-	self.progressField = f32(self.progressField + f32(f32(self:edelta() / speed) * 2))
-
 	if self.current ~= nil then
+		-- edelta() / speed * 2
+		local speed = self.block.speed
+		local moved = f32(f32(f32(self.efficiency * f32(Time.delta * self.timeScale)) / speed) * 2)
+		self.progressField = f32(self.progressField + moved)
 		if self.progressField >= f32(1 - f32(1 / speed)) then
 			local target = self:target()
 			if target ~= nil then
@@ -192,11 +201,47 @@ function DuctRouterBuild.target(self: any): any?
 	return nil
 end
 
+-- Whether nobody takes its item. target() asks each of these, and leaves cdump where it was if none does.
+local function stuck(self: any): boolean
+	local current, proximity = self.current, self.proximity
+	for i = 1, proximity.size do
+		local other = proximity.items[i]
+		local rel = self:relativeTo(other)
+		if
+			not (self.sortItem ~= nil and (current == self.sortItem) ~= (rel == self.rotation))
+			and rel ~= (self.rotation + 2) % 4
+			and not DuctRest.refused(self, other)
+		then
+			return false
+		end
+	end
+	return true
+end
+
+-- One rests that is empty, or whose item nobody takes (Idle.luau).
+function DuctRouterBuild.idleFor(self: any): number
+	if
+		DuctRest.may(self, DuctRouterBuild.updateTile)
+		and (self.current == nil or (DuctRest.tried(self) and stuck(self)))
+	then
+		return Idle.steady(self)
+	end
+	return 0
+end
+
+function DuctRouterBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.current ~= nil then
+		DuctRest.catchUp(self, idle, from, to)
+	end
+end
+
 function DuctRouterBuild.acceptItem(self: any, source: any, _item: any): boolean
 	return self.current == nil
 		and self.items:total() == 0
 		and Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
 end
+
+Idle.accepting(DuctRouterBuild, Idle.byItems)
 
 function DuctRouterBuild.removeStack(self: any, item: any, amount: number): number
 	local removed = Building.removeStack(self, item, amount)
@@ -212,6 +257,7 @@ function DuctRouterBuild.handleStack(self: any, item: any, amount: number, sourc
 end
 
 function DuctRouterBuild.handleItem(self: any, _source: any, item: any)
+	Idle.wake(self)
 	self.current = item
 	self.progressField = -1
 	self.items:add(item, 1)
