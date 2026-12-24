@@ -23,6 +23,8 @@ export type Style = {
 	-- Presses and smelters at the core.
 	presses: number,
 	smelters: number,
+	-- Rows of duos along a belt from the core, for the whole team, and what it carries.
+	belts: { string },
 	-- What factories make, standing by the path.
 	makes: string?,
 }
@@ -39,6 +41,7 @@ local function with(changes: { [string]: any }): Style
 		quits = 0,
 		presses = 2,
 		smelters = 1,
+		belts = {},
 		makes = nil,
 	}
 	for name, value in changes do
@@ -68,6 +71,8 @@ Tower.STYLES = {
 	arc = with({ turrets = { "arc" }, votes = 0, smelters = 2, presses = 0 }),
 	salvo = with({ turrets = { "salvo", "duo" }, votes = 0 }),
 	ripple = with({ turrets = { "ripple", "duo" }, votes = 0 }),
+	-- As a player who knows the game: belts past rows of duos, and what else is good once there is enough for it.
+	belt = with({ belts = { "copper", "graphite", "copper" }, votes = 0 }),
 	mace = with({ turrets = { "duo" }, votes = 0, smelters = 2, makes = "dagger" }),
 } :: { [string]: Style }
 
@@ -126,10 +131,15 @@ type Shared = {
 	ground: Ground.Ground?,
 	-- Whether somebody sees to what stands at the core.
 	slots: boolean,
+	-- The belts begun, and the turrets along them that aren't built yet.
+	belts: number,
+	belt: { belt: { Player.Plan }, guns: { Player.Plan } }?,
+	guns: { Player.Plan },
 	-- The silicon that is spoken for.
 	saves: number,
 }
-local shared: Shared = { round = 0, rows = {}, places = {}, ground = nil, slots = false, saves = 0 }
+local shared: Shared =
+	{ round = 0, rows = {}, places = {}, ground = nil, slots = false, belts = 0, guns = {}, saves = 0 }
 
 local function count(team: any, name: string): number
 	return team:data():getBuildings(Vars.content:block(name)).size
@@ -230,12 +240,73 @@ local function supply(self: Tower, team: any, core: any)
 	end
 end
 
+-- Whether a row of drills is still to be begun.
+function Tower.lacks(self: Tower): boolean
+	local begun: { [string]: number } = {}
+	for _, item in self.style.mines do
+		begun[item] = (begun[item] or 0) + 1
+		if (shared.rows[item] or 0) < begun[item] then
+			return true
+		end
+	end
+	return false
+end
+
 local function develop(self: Tower, ground: Ground.Ground, mode: any, team: any, core: any, now: number): boolean
 	local style, hands = self.style, self.hands
 	-- The next row of drills that the team lacks.
 	local turrets = 0
 	for _, name in { "duo", "hail", "lancer", "arc", "salvo", "ripple" } do
 		turrets += count(team, name)
+	end
+	-- The turrets along the belts first: they are fed by themselves.
+	if #shared.guns > 0 then
+		local plans = {}
+		while #plans < 4 and shared.guns[1] ~= nil do
+			local plan = table.remove(shared.guns, 1) :: Player.Plan
+			table.insert(plans, plan)
+			if not ground:affords(plans, 1.1) then
+				table.insert(shared.guns, 1, table.remove(plans) :: Player.Plan)
+				break
+			end
+		end
+		if #plans > 0 then
+			hands:build(plans)
+			return true
+		end
+	end
+	-- Room for the next belt is found before anything else takes it, and it is built once the core has what its unloader costs.
+	local carries = style.belts[shared.belts + 1]
+	if carries ~= nil and shared.belt == nil and (shared.belts == 0 or not self:lacks()) then
+		local range = Vars.content:block("duo").range
+		local points: { { number } } = {}
+		for along = 0, mode.path.length, 16 do
+			local x, y = mode.path:point(along)
+			table.insert(points, { x, y })
+		end
+		local belt, guns = ground:battery(core, "duo", carries, 24, function(x: number, y: number): number
+			local sum = 0
+			for _, point in points do
+				if (point[1] - x * 8) ^ 2 + (point[2] - y * 8) ^ 2 <= range * range then
+					sum += 1
+				end
+			end
+			return sum
+		end)
+		shared.belt = { belt = belt or {}, guns = guns or {} }
+	end
+	if
+		shared.belt ~= nil
+		and carries ~= nil
+		and (shared.rows.copper or 0) > 0
+		and has(core, carries) >= 200
+		and ground:affords({ { x = 0, y = 0, block = "unloader" } })
+	then
+		shared.belts += 1
+		shared.guns = shared.belt.guns
+		hands:build(shared.belt.belt)
+		shared.belt = nil
+		return true
 	end
 	local lacks = false
 	local begun: { [string]: number } = {}
@@ -412,7 +483,7 @@ end
 -- Decides what to do now. Returns true to leave the round.
 function Tower.think(self: Tower, now: number, round: number, mode: any): boolean
 	if shared.round ~= round then
-		shared = { round = round, rows = {}, places = {}, ground = nil, slots = false, saves = 0 }
+		shared = { round = round, rows = {}, places = {}, ground = nil, slots = false, belts = 0, guns = {}, saves = 0 }
 	end
 	if round ~= self.round then
 		self.round, self.ground, self.nextThink, self.slots, self.vote, self.opened = round, nil, 0, nil, nil, nil

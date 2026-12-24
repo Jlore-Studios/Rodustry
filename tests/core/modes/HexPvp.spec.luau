@@ -478,6 +478,35 @@ return modegames.games({
 		assert.equal({ left[1]:isAdded(), left[2]:isAdded() }, { false, false })
 	end,
 
+	["nothing harms the core a player begins with for its first minutes, whenever they came"] = function(logic)
+		local mode, players = started(logic, { "a", "b" }, { newcomerTicks = 100 })
+		local a, b = players[1].team, players[2].team
+		local home = held(mode, a)[1]
+		local function harms(hex: number, by: any): boolean
+			local core = coreIn(mode, hex)
+			local health = core.health
+			core:damageTeam(by, 10)
+			return core.health < health
+		end
+		assert.equal(harms(home, b), false)
+		assert.equal(harms(held(mode, mode:neutral())[1], b), true, "nobody's core has no such time")
+		frames(logic, 60)
+		local late = player("c")
+		mode:join(late)
+		-- A bigger core in its place.
+		local x, y = mode.grid:middle(home)
+		Vars.world:tile(x, y):setBlock(Blocks.coreFoundation, a)
+		frames(logic, 38)
+		local free = held(mode, mode:neutral())[1]
+		destroy(mode, free, a)
+		frames(logic, 1)
+		assert.equal({ harms(home, b), harms(held(mode, late.team)[1], b) }, { false, false })
+		frames(logic, 2)
+		assert.equal({ harms(home, b), harms(held(mode, late.team)[1], b) }, { true, false })
+		frames(logic, 60)
+		assert.equal(harms(held(mode, late.team)[1], b), true)
+	end,
+
 	["of two players, the one left wins"] = function(logic)
 		local mode, players = started(logic, { "a", "b" })
 		local ends = heard(ModeEvents.RoundEndEvent)

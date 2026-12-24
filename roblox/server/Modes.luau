@@ -29,6 +29,7 @@ local OVER = {
 local GOALS: { [string]: string } = {
 	hexPvp = "[accent]Hex PvP.[] Every player has a hex. Destroy the core of another, a player's or one that nobody has, "
 		.. "and that is yours too. Whoever has the most when the time is up wins, or whoever is left.\n"
+		.. "Nothing harms the core you begin with for a while. "
 		.. "If your last core falls, or you leave, you are out until the next round.",
 	towerDefense = "[accent]Tower Defense.[] The enemies follow the path to the core. Build turrets beside it, since "
 		.. "nothing can stand on it, and hold off as many waves as you can.\n"
