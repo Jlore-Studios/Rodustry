@@ -316,6 +316,51 @@ local tests: { [string]: () -> () } = {
 		end
 	end,
 
+	["one that is given an item from behind and one from the side in the same tick has them out of order for a while"] = function()
+		-- Two lines onto a slower belt, whose pace the first item has. So the last one catches up with the one before it late.
+		local blocks: { any } = { { block = "core-shard", x = 37, y = 17, team = "sharded" } }
+		for _, y in { 5, 10 } do
+			for x = 3, 33 do
+				local block = if x < 10 then "titanium-conveyor" else "conveyor"
+				table.insert(blocks, { block = block, x = x, y = y, rotation = 0, team = "sharded" })
+			end
+			table.insert(blocks, { block = "conveyor", x = 9, y = y + 1, rotation = 3, team = "sharded" })
+			table.insert(blocks, { block = "item-void", x = 34, y = y, team = "sharded" })
+		end
+		local told: { [boolean]: { string } } = {}
+		local count = 0
+		for _, rests in { false, true } do
+			Idle.on = rests
+			local world = open(blocks)
+			local item, lines = Vars.content:item("lead"), {}
+			for tick = 1, 600 do
+				for i, y in { 5, 10 } do
+					local belt, next = Vars.world:build(9, y), Vars.world:build(10, y)
+					local behind, side = Vars.world:build(8, y), Vars.world:build(9, y + 1)
+					local at = tick % (30 + i)
+					if at == 0 and belt:acceptItem(behind, item) then
+						belt:handleItem(behind, item)
+					elseif at == 11 and next:acceptItem(belt, item) and belt:acceptItem(side, item) then
+						next:handleItem(belt, item)
+						belt:handleItem(behind, item)
+						belt:handleItem(side, item)
+						count += if rests then 1 else 0
+					end
+					-- without having it leave
+					table.insert(lines, bits(if BeltFlow.within(belt) then BeltFlow.last(belt) else belt.minitem))
+				end
+				world:step()
+				table.insert(lines, world:hash())
+			end
+			told[rests] = lines
+			world:close()
+		end
+		assert.truthy(count > 10, `{count} times`)
+		for i, line in told[false] do
+			assert.equal(told[true][i], line, `after {i // 3} ticks`)
+		end
+	end,
+
 	["the places of those that are gone are used again"] = function()
 		local world = open()
 		world:step(WARM)

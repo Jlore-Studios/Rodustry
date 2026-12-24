@@ -953,6 +953,8 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 		and flow.opens[slot] == 0
 		and flow.ends[slot] == math.huge
 		and xs == ZERO
+		-- one given from the side in the same tick as one from behind is before that in the list, and not on the way
+		and minitem == ys.x
 	return true
 end
 
