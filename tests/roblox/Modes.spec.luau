@@ -101,24 +101,10 @@ return {
 					local goals = told(machine, "goal")
 					assert.equal(#goals, 1)
 					assert.equal(string.find(goals[1], `[accent]{one[2]}[] `, 1, true), 1)
-					assert.equal(string.find(goals[1], "Nothing harms", 1, true), nil, "only what the config gives")
 				end
 				it.game:remove(ana.player)
 				it.game:remove(bo.player)
 			end
-		end)
-	end,
-
-	["Hex PvP: who enters is told how long their first core is safe, if it is"] = function()
-		setup(function(it)
-			play(it, { mode = "hexPvp", config = { rings = 1, newcomerTicks = 90 * 60 } })
-			assert.equal(it.game.world:status().round.safe, 90 * 60)
-			local ana = it.enter("ana")
-			it.tick(30)
-			local goals = told(ana, "goal")
-			assert.equal(#goals, 1)
-			local safe = "\nNothing harms the core you begin with for the first 1:30 minutes."
-			assert.equal(string.sub(goals[1], -#safe), safe)
 		end)
 	end,
 

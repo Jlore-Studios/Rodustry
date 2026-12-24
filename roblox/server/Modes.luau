@@ -83,11 +83,7 @@ function Modes.goal(world: any): string?
 		return nil
 	end
 	local round = world:status().round
-	local goal = GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
-	if round ~= nil and round.safe ~= nil then
-		goal ..= `\nNothing harms the core you begin with for the first {time(round.safe)} minutes.`
-	end
-	return goal
+	return GOALS[if round ~= nil then round.mode else Vars.state.rules:mode().name]
 end
 
 -- What an event tells everyone in the chat, or nil. shown gives a player's name as the chat has it, by their id.

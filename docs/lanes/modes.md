@@ -64,8 +64,12 @@ Leave these as they are:
 
 ## Hex PvP in numbers
 
-Rounds without lost connections, as the mode is now. "Good" makes daggers and maces with a better economy, "sniper" puts hails at
-its own edge, "turtle" never attacks:
+**These rounds are to be played again.** They were played while a first core was tried out as safe for five minutes, which the mode
+doesn't have (see "Decided"). Without that a player can be out much earlier: with eight players (`seed=23`), a sniper's hails
+had one out after 46 seconds.
+
+No connection was lost in them. "Good" makes daggers and maces with a better economy, "sniper" puts hails at its own edge,
+"turtle" never attacks:
 
 | Players | `seed` | Ended | Left at the end |
 |---|---|---|---|
@@ -82,9 +86,8 @@ its own edge, "turtle" never attacks:
 | 16 of many styles | 24 | stopped at 20:00 | 7 players, one with 21 |
 
 - **How long rounds take**: two players 6 to 24 minutes, four 28 and 37. Only two who make no units ran into the timer.
-- **The first two minutes** decide nothing by themselves now: nobody is out before five minutes, unless they leave. The
-  turtle of `seed=85` was out 6 seconds after them. In six of the rounds one player led after five minutes: four of
-  them won, two lost (`seed=82`, `seed=84`).
+- **The first two minutes** can decide it for one player, whose neighbour puts three hails at the edge at once, and that is meant so.
+  In six of these rounds one player led after five minutes: four of them won, two lost (`seed=82`, `seed=84`).
 - **Free hexes are what one grows by.** The first six daggers are there after three to four minutes, and from then on a player
   without a rival near takes a hex every 15 seconds (`seed=21`: 8 hexes after 5 minutes, 19 after 8, 28 after 10), since nothing
   defends them.
@@ -104,7 +107,7 @@ wave 25, which has almost seven times what wave 24 has.
 Wave 30 comes after 23 minutes, wave 50 after 38.
 
 What a defence holds that always has ammo and power (`tools/rounds/hold`), as the waves cleared. "A minute" is what it shoots, or
-the power it takes a second, on average. Measured before `coreSides`, and two of them again with it, with the same waves.
+the power it takes a second, on average. Two of them again with `coreSides` held the same waves.
 
 | Turrets | Cost | Switchback | Spiral | Longshore | A minute |
 |---|---|---|---|---|---|
@@ -138,7 +141,8 @@ the power it takes a second, on average. Measured before `coreSides`, and two of
 - So what limits a team is copper, which it both builds with and shoots. In the twelve rounds of the first three rows below, the
   core had less than 100 copper in nine of ten minutes from the third on, with 1200 to 4600 lead unused at the end.
 
-Rounds with players (`tools/rounds`), as waves cleared, as the mode is now:
+Rounds with players (`tools/rounds`), as waves cleared, played with `config=coreSides:true` (see the
+proposals):
 
 | Players | Switchback | Spiral | Longshore |
 |---|---|---|---|
@@ -149,8 +153,8 @@ Rounds with players (`tools/rounds`), as waves cleared, as the mode is now:
 | 4 who feed their duos by belts | | | 18 |
 | 12 who feed their duos by belts | | 28 | |
 
-Before `coreSides`, and with other seeds: one good player got to 15 and 16, 12, and 16, four to 20, 20 and 12, and twelve to 24,
-18 and 24.
+As the mode is, without it, and with other seeds: one good player got to 15 and 16, 12, and 16, four to 20, 20 and 12, and twelve
+to 24, 18 and 24.
 
 - **Wave 10** is held on each map, alone and together, by everyone who builds duos. Not by one player with nothing but
   hails (8), nor by the bots with nothing but arcs or lancers (5, as if nobody built: they don't get the power).
@@ -161,23 +165,32 @@ Before `coreSides`, and with other seeds: one good player got to 15 and 16, 12, 
 - With one kind of turret, one player on Switchback got to 12 with duos, 12 with ripples and duos, 16 with salvos and duos; four on
   Longshore got to 12 with each, and with hails.
 
-## Changed
+## Decided
 
-`lane/modes-02-numbers`, both where the plan sets nothing:
+- **A player's first core is open to attack from the start** (Hex PvP, the owner, 2026-12-24). A time in which nothing harms it was
+  built and tried, and taken out again. Three hails for 120 copper at the edge of the next hex reach that core, and can have
+  a player out within the first minute. That is part of the mode: don't propose a protection again.
 
-- `HexConfig.newcomerTicks`, new, 5 minutes: nothing harms the core in the hex a player begins with. Before, a player was out after
-  46 seconds (8 players, `seed=23`), since a hail's range of 29 tiles reaches the next hex's core over the wall, and three
-  hails cost 120 copper. Who came late beside an army was as helpless.
-  It would also take a `spacing` of 64 rather than 44 to be out of a hail's reach, which doubles the map's tiles.
-- `TowerConfig.coreSides`, new, true: the path ends at the core's edge. Before, its floor went round the core, and 5 of the 16
-  tiles beside the core were free on Switchback, 9 on the others. That was too little for the conveyors of five ores, let alone
-  unloaders. Now it is 12 on each. The enemies stop before that edge, even a reign.
+## Options
 
-The bench's `hex` and `tower` turn both off, so their worlds and hashes are what they were.
+`TowerConfig.coreSides` is new, and false unless a config gives it: the path ends at the core's edge, and doesn't go on around it.
+Whether that becomes Tower Defense's own way is for the owner to say, and not decided yet.
 
 ## Proposals
 
-Not changed, since they are a matter of taste or rest on the bots alone. For whoever tunes the modes:
+Not changed, since how the modes play is the owner's to decide, or since they rest on the bots alone:
+
+- **`coreSides` true in Tower Defense.** For it: the path's floor goes round the core, and of the 16 tiles beside it 5 are free on
+  Switchback and 9 on the others, for the conveyors of five ores and every unloader. With the option it is 12 on each. The
+  enemies stop before that edge, even a reign. The same nine seeds got further with it in five rounds, all three of four
+  players among them, less far in two, and as far in two: one wave more on average. One round of each is little to go by.
+  In waves cleared, without it and with it:
+
+  | Players | Switchback | Spiral | Longshore |
+  |---|---|---|---|
+  | 1, good | 16, 16 | 11, 11 | 16, 18 |
+  | 1, with belts and lancers | 15, 18 | 20, 18 | 12, 10 |
+  | 4, of different styles | 20, 22 | 22, 24 | 15, 20 |
 
 - **Wave 25** (`TowerConfig.waves`): let `spiroct` begin at 22 and `scepter` at 25, one wave later each, so that not all
   kinds come at once. Two rounds of twelve with that got one wave further, and no
