@@ -124,10 +124,20 @@ local Streamable = {}
 Streamable.__index = Streamable
 Packets.Streamable = Streamable
 
-export type Streamable = typeof(setmetatable({} :: { kind: { name: string }, stream: any }, Streamable))
+-- size and inflated aren't upstream's: how many bytes came, and whether the stream is as it was before upstream deflates it, from
+-- a host that had it come in another form (src/net/WorldPack).
+export type Streamable = typeof(setmetatable(
+	{} :: { kind: { name: string }, stream: any, size: number, inflated: boolean },
+	Streamable
+))
 
-function Streamable.new(streamKind: { name: string }, bytes: buffer): Streamable
-	return setmetatable({ kind = streamKind, stream = ByteArrayInputStream.new(bytes) }, Streamable)
+function Streamable.new(streamKind: { name: string }, bytes: buffer, size: number?): Streamable
+	return setmetatable({
+		kind = streamKind,
+		stream = ByteArrayInputStream.new(bytes),
+		size = size or buffer.len(bytes),
+		inflated = size ~= nil,
+	}, Streamable)
 end
 
 -- Marks the beginning of a stream: which it is, and how many bytes will come. A host that sends a stream in parts can

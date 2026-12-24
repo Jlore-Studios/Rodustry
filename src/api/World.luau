@@ -155,6 +155,8 @@ export type JoinOptions = {
 	client: boolean?,
 	-- Whether that client reads with packetReader() and says what came, so that its snapshots can be deltas.
 	deltas: boolean?,
+	-- Which names of content that client has: its packetReader()'s `names`. They are then left out of the world it is sent.
+	names: string?,
 	-- Whether the campaign is theirs: they may research, launch and go to other sectors.
 	owner: boolean?,
 	-- They only watch, and this is what they may see: no team, no admin and no owner then.
@@ -590,13 +592,18 @@ local function serve(world: Game)
 				if world.campaign ~= nil then
 					Campaign.filter(world.campaign)
 				end
+				local function write()
+					if name == "sendWorldData" and player.con.deltas ~= nil then
+						player.con:sendWorld()
+					else
+						send(self, player)
+					end
+				end
 				local watching = player.con.watching
 				if watching ~= nil and watching.open then
-					world.host.connections:unveiled(function()
-						send(self, player)
-					end)
+					world.host.connections:unveiled(write)
 				else
-					send(self, player)
+					write()
 				end
 			end
 		end
@@ -984,6 +991,7 @@ local JOIN = {
 	locale = true,
 	client = true,
 	deltas = true,
+	names = true,
 	owner = true,
 	watches = true,
 }
@@ -1013,6 +1021,8 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	end
 	if options.deltas and not options.client then
 		fail("deltas are for a player with a client")
+	elseif options.names ~= nil and (type(options.names) ~= "string" or not options.deltas) then
+		fail("names are a text, for a player with deltas")
 	elseif options.owner and running.campaign == nil then
 		fail("owner is for a campaign")
 	end
@@ -1039,7 +1049,7 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 	con.team = team
 	con.owner = options.owner == true
 	if options.client then
-		running.host.connections:serve(con, id, options.deltas)
+		running.host.connections:serve(con, id, options.deltas, options.names)
 	end
 	if watches ~= nil then
 		running.watchers:add(con, watches)

@@ -635,7 +635,7 @@ return keep({ Core, Vars, FileSystem }, {
 		closing(function()
 			local world = create({ fog = true })
 			play(world, "a")
-			world:join({ id = "w", name = "Wim", watches = { everything = true }, client = true })
+			world:join({ id = "w", name = "Wim", watches = { everything = true }, client = true, deltas = true })
 			table.insert(moments, { sent = world:packets("w") })
 			confirm(world, "w")
 			Vars.content:unit("dagger"):spawn(Team.crux, 106 * 8, 86 * 8)
@@ -644,6 +644,7 @@ return keep({ Core, Vars, FileSystem }, {
 			table.insert(moments, { sent = world:packets("w"), game = gameclient.seen() })
 			assert.equal(Vars.state.rules.fog, true)
 		end)()
+		local reader = Api.packetReader()
 		gameclient.play(moments, function(loads)
 			assert.equal(loads, 1)
 			assert.equal(Vars.state.rules.fog, false)
@@ -652,6 +653,8 @@ return keep({ Core, Vars, FileSystem }, {
 				count += if unit.team == Team.crux then 1 else 0
 			end
 			assert.equal(count, 1)
+		end, function(data)
+			return reader:read(data)
 		end)
 	end,
 

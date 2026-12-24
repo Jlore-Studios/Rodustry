@@ -147,6 +147,32 @@ function TowerDefense.applyRules(self: TowerDefense, rules: any)
 	end
 end
 
+-- Whether a tile is the path's, which nothing can be built on.
+function TowerDefense.onPath(self: TowerDefense, x: number, y: number): boolean
+	local config, path = self.config, self.path
+	if not path:covers(x, y, config.pathReach) then
+		return false
+	elseif not config.coreSides then
+		return true
+	end
+	local corners = self:map().path
+	local last, before = corners[#corners], corners[#corners - 1]
+	local core = vars().content:block(config.core)
+	local first = core.sizeOffset
+	local tilesize = vars().tilesize
+	local along = path:nearest(x * tilesize, y * tilesize, 0, path.length)
+	if along < path.length - core.size * tilesize then
+		return true
+	end
+	-- Whether it lies before the core's edge, as the enemies come.
+	if last[2] == before[2] then
+		return if last[1] > before[1] then x < last[1] + first else x > last[1] + first + core.size - 1
+	elseif last[1] == before[1] then
+		return if last[2] > before[2] then y < last[2] + first else y > last[2] + first + core.size - 1
+	end
+	return true
+end
+
 -- The round's tiles: rock around the edge, the ground and its patches, and the path over them.
 function TowerDefense.generate(self: TowerDefense, tiles: any, map: TowerMaps.TowerMap)
 	local content, config = vars().content, self.config
@@ -163,7 +189,7 @@ function TowerDefense.generate(self: TowerDefense, tiles: any, map: TowerMaps.To
 			tile:setFloor(ground)
 			tile:setBlock(wall)
 			continue
-		elseif self.path:covers(x, y, config.pathReach) then
+		elseif self:onPath(x, y) then
 			tile:setFloor(pathFloor)
 			continue
 		end
