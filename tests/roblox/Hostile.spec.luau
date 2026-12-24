@@ -53,6 +53,8 @@ local function placeIntent(rand: Rand.Rand): any
 		return { type = "connectConfirm" }
 	elseif how == 2 then
 		return { type = odd() }
+	elseif how == 3 then
+		return { type = "showBuildings", places = odd() }
 	end
 	return { type = "packetsReceived", ranges = odd() }
 end
