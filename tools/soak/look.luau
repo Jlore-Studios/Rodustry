@@ -150,7 +150,8 @@ return function(): Look
 		look.builds[build:pos()] = {
 			block = build.block.name,
 			team = build.team.id,
-			rotation = build.rotation,
+			-- A client's turrets keep the way they turned by themselves, as upstream (Turret.readSync).
+			rotation = if build.rotationField == nil then build.rotation else 0,
 			health = build.health,
 			most = build.maxHealth,
 			enabled = build.enabled,

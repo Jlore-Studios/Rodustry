@@ -506,8 +506,8 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			end
 		end
 		-- A client heals what the bullets that it sees hit, and the server says what it has once that changes there, as upstream.
-		local more = other.health - build.health
-		if build.health == earlier.health and (more < -1 or more > build.most * 0.3) then
+		-- Healers that chase something fast heal much on a client that they don't on the server.
+		if build.health == earlier.health and other.health < build.health - 1 then
 			differ(self, seat, "building's health", build.block, `{at(pos)}: {build.health}, client {other.health}`)
 		end
 		if build.synced and build.items ~= nil and other.items ~= nil then
@@ -553,7 +553,9 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 		local dug = (more == moreHere or mine == nil or theirs == nil)
 			and math.abs((tonumber(mine) or 0) - (tonumber(theirs) or 0)) <= 2
 		for _, field in { "type", "team", "item", "payloads", "player" } do
-			if unit[field] ~= other[field] and not (field == "item" and dug) then
+			-- One that has just emptied into the core has nothing a moment earlier.
+			local moving = field == "item" and (dug or before.units[id] == nil or before.units[id].item ~= unit.item)
+			if unit[field] ~= other[field] and not moving then
 				differ(
 					self,
 					seat,

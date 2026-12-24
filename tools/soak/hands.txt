@@ -33,7 +33,16 @@ local function fault(where, text)
 	print(`FAULT {where}, after {table.concat(acts, "; ")}:\n    {string.sub(string.gsub(text, "\n", "\n    "), 1, 2600)}`)
 end
 
+-- What the stand-ins for Roblox write down for the specs, and Roblox forgets.
+setmetatable(player.world.contents, { __mode = "k" })
+local function forget()
+	table.clear(player.sent)
+	table.clear(player.asked)
+	table.clear(player.changes)
+end
+
 local function listen()
+	forget()
 	local all = player.world.warnings
 	for i = read + 1, #all do
 		if string.find(all[i], "a planet has no mesh", 1, true) == nil then
