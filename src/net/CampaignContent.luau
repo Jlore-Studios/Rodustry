@@ -56,6 +56,7 @@ end
 local function unlockedKey(content: any): string
 	return content.name .. "-unlocked"
 end
+CampaignContent.unlockedKey = unlockedKey
 
 local function rulesKey(planet: any): string
 	return planet.name .. "-campaign-rules"
@@ -63,6 +64,11 @@ end
 
 local function statsKey(planet: any): string
 	return planet.name .. "-campaign-stats"
+end
+
+-- Planet.getLastSector()'s, which it reads each time.
+local function lastKey(planet: any): string
+	return planet.name .. "-last-sector"
 end
 
 local function infoKey(sector: any): string
@@ -117,6 +123,7 @@ function CampaignContent.keys(
 	for _, planet in planets do
 		add(rulesKey(planet))
 		add(statsKey(planet))
+		add(lastKey(planet))
 		for _, sector in planet.sectors do
 			add(infoKey(sector))
 		end

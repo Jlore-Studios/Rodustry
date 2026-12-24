@@ -68,9 +68,16 @@ return keep({ Core, Vars, FileSystem }, {
 		owning.client(all, function(shown, during)
 			local content = Vars.content
 			local ground, frozen = content:sector("groundZero").sector, content:sector("frozenForest").sector
-			for _, name in { "captured", "launched", "back", "pad" } do
-				during(name)
+			-- The planets' map opens on the sector that was played last.
+			local function last(): any
+				return content:planet("serpulo"):getLastSector()
 			end
+			during("captured")
+			during("launched")
+			assert.equal(rawequal(last(), frozen), true)
+			during("back")
+			assert.equal(rawequal(last(), ground), true)
+			during("pad")
 			table.clear(shown.player.sent)
 
 			local pad = Vars.world:build(x, y)
