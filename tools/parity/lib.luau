@@ -119,15 +119,18 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rotate = allow("x y rotation"),
 	control = allow("x y what p1 p2 p3 p4"),
 	prop = allow("x y what value"),
-	player = allow("team"),
 	aim = allow("player x y shoot"),
 	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
 	unit = allow("unit " .. ORDERS),
+	player = allow("player team unit boosting plans leave"),
+	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
 	killUnit = allow("unit"),
 	rules = allow("rules"),
 	runWave = {},
+	wave = allow("wave"),
+	killUnits = allow("team"),
 	bullet = allow("bullet team x y rotation"),
 	areaDamage = allow("team x y radius amount complete"),
 	lightning = allow("team x y amount rotation length"),
@@ -299,6 +302,9 @@ local VALUES: { [string]: (any) -> any } = {
 	command = function(v)
 		return named(ContentType.unitCommand, "unit command", v)
 	end,
+	status = function(v)
+		return named(ContentType.status, "status effect", v)
+	end,
 	planet = function(v)
 		return named(ContentType.planet, "planet", v)
 	end,
@@ -426,6 +432,24 @@ local function setRules(rules: any, values: Object?)
 		elseif key == "spawns" then
 			local Seq = require("../../src/core/arc/struct/Seq")
 			local SpawnGroup = (require :: any)("../../src/core/game/SpawnGroup")
+			if v == "default" then
+				rules.spawns = Vars.waves:get()
+				continue
+			elseif type(v) ~= "table" then
+				error(`spawns: {v}`, 0)
+			elseif v[1] == nil and next(v) ~= nil then
+				local Rand = require("../../src/core/arc/math/Rand")
+				local Waves = (require :: any)("../../src/core/game/Waves")
+				local rand = Rand.new(v.seed or 1)
+				rules.spawns = Waves.generate(
+					number(v.difficulty or 0),
+					rand,
+					v.attack == true,
+					v.airOnly == true,
+					v.naval == true
+				)
+				continue
+			end
 			rules.spawns = Seq.new()
 			for _, s in v do
 				local group = SpawnGroup.new(named(ContentType.unit, "unit type", s.type))
@@ -585,6 +609,19 @@ local function world(tiles: number?): number
 	return Num.f32((tiles or 0) * Vars.tilesize)
 end
 
+local function addPlans(unit: any, plans: { Object })
+	local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+	for _, p in plans do
+		local plan = if p.breaking
+			then BuildPlan.new(p.x, p.y)
+			else BuildPlan.new(p.x, p.y, p.rotation or 0, blockOf(p.block))
+		if p.config ~= nil then
+			plan.config = value(p.config)
+		end
+		unit:addBuild(plan)
+	end
+end
+
 -- What a unit is given or told: at its spawn, or later by the "unit" action.
 local function order(unit: any, u: Object)
 	if u.health then
@@ -611,16 +648,7 @@ local function order(unit: any, u: Object)
 			unit:addPayload(BuildPayload.new(v, unit.team))
 		end
 	end
-	for _, p in u.plans or {} do
-		local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
-		local plan = if p.breaking
-			then BuildPlan.new(p.x, p.y)
-			else BuildPlan.new(p.x, p.y, p.rotation or 0, blockOf(p.block))
-		if p.config ~= nil then
-			plan.config = value(p.config)
-		end
-		unit:addBuild(plan)
-	end
+	addPlans(unit, u.plans or {})
 	if u.mine then
 		unit.mineTile = tileAt(u.mine[1], u.mine[2])
 	end
@@ -659,6 +687,54 @@ local function placedUnit(a: Object): any
 		error(`no unit {a.unit}`, 0)
 	end
 	return unit
+end
+
+-- ParityRun.orderUnits(): what a player tells several units at once, by InputHandler's remote methods.
+local function orderUnits(a: Object)
+	local player = Player.create()
+	player:setTeam(teamOf(a.team))
+	local ids = {}
+	for i, index in a.units do
+		ids[i] = placed[index + 1].id
+	end
+	if a.command then
+		InputHandler.setUnitCommand(player, ids, named(ContentType.unitCommand, "unit command", a.command))
+	end
+	for _, name in a.stance or {} do
+		InputHandler.setUnitStance(player, ids, named(ContentType.unitStance, "unit stance", name), a.off ~= true)
+	end
+	if a.moveTo then
+		local to = Vec2.new(world(a.moveTo[1]), world(a.moveTo[2]))
+		InputHandler.commandUnits(player, ids, nil, nil, to, a.queue == true, true)
+	end
+	if a.attack then
+		local target = value(a.attack)
+		local isUnit = type(target) == "number"
+		local unit = if isUnit then placed[target + 1] else nil
+		InputHandler.commandUnits(player, ids, if isUnit then nil else target, unit, nil, a.queue == true, true)
+	end
+end
+
+-- ParityRun.player(): who joins, or one that has.
+local function playerAction(a: Object)
+	local player = players[(a.player or 0) + 1]
+	if a.player == nil then
+		player = Player.create()
+		player.name = `player{#players}`
+		player:setTeam(teamOf(a.team))
+		player:add()
+		table.insert(players, player)
+	end
+	if a.unit then
+		player:setUnit(placed[a.unit + 1])
+	end
+	if a.boosting ~= nil then
+		player.boosting = a.boosting
+	end
+	addPlans(player.unit, a.plans or {})
+	if a.leave then
+		player:remove()
+	end
 end
 
 -- One of a scenario's "actions", by its "do", before its tick's update. ParityRun.act().
@@ -712,14 +788,6 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		end
 	end,
 	-- One who has joined, without a connection: the core gives them their unit.
-	player = function(a)
-		local player = Player.create()
-		player.name = `player{#players}`
-		player:setTeam(teamOf(a.team))
-		player:add()
-		table.insert(players, player)
-	end,
-	-- As a client's snapshot does.
 	aim = function(a)
 		local player = players[a.player + 1]
 		player.shooting = a.shoot == true
@@ -744,6 +812,10 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	unit = function(a)
 		order(placedUnit(a), a)
 	end,
+	player = playerAction,
+	order = function(a)
+		orderUnits(a)
+	end,
 	damageUnit = function(a)
 		placedUnit(a):damage(number(a.amount or 0))
 	end,
@@ -755,6 +827,21 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	end,
 	runWave = function(_)
 		(Host.current() :: Host.Host).logic:runWave()
+	end,
+	wave = function(a)
+		Vars.state.wave = a.wave or 1
+	end,
+	killUnits = function(a)
+		local team = teamOf(a.team)
+		local units = {}
+		for _, unit in (require :: any)("../../src/core/gen/Groups").unit do
+			table.insert(units, unit)
+		end
+		for _, unit in units do
+			if unit.team == team then
+				unit:kill()
+			end
+		end
 	end,
 	bullet = function(a)
 		Vars.content
@@ -840,8 +927,6 @@ local function beginJourney()
 	if Core.assets == nil then
 		Core.assets = AssetManager.new()
 	end
-	-- What draws a slot's picture off the thread: a server has no map to draw, and Java logs that.
-	Core.executor = { submit = function() end }
 	saves = (require :: any)("../../src/core/game/Saves").new()
 	for _, planet in Vars.content:planets() do
 		for _, sector in planet.sectors do

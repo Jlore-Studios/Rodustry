@@ -1,0 +1,46 @@
+{
+  "about": "Turrets with each of their ammo: ripple blast-compound, ripple plastanium, cyclone metaglass, cyclone blast-compound, cyclone plastanium, cyclone surge-alloy.",
+  "map": {"width": 44, "height": 58, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "ripple", "x": 6, "y": 6, "ammo": {"blast-compound": 8}},
+    {"block": "ripple", "x": 6, "y": 15, "ammo": {"plastanium": 8}},
+    {"block": "thorium-wall", "x": 24, "y": 16, "team": "crux"},
+    {"block": "cyclone", "x": 6, "y": 24, "ammo": {"metaglass": 8}},
+    {"block": "cyclone", "x": 6, "y": 33, "ammo": {"blast-compound": 8}},
+    {"block": "thorium-wall", "x": 18, "y": 34, "team": "crux"},
+    {"block": "cyclone", "x": 6, "y": 42, "ammo": {"plastanium": 8}},
+    {"block": "cyclone", "x": 6, "y": 51, "ammo": {"surge-alloy": 8}},
+    {"block": "thorium-wall", "x": 18, "y": 52, "team": "crux"}
+  ],
+  "units": [
+    {"type": "fortress", "x": 30, "y": 6, "team": "crux", "rotation": 180, "moveTo": [26, 3]},
+    {"type": "dagger", "x": 27, "y": 8, "team": "crux", "moveTo": [34, 6]},
+    {"type": "locus", "x": 30, "y": 15, "team": "crux", "rotation": 180, "moveTo": [26, 18]},
+    {"type": "dagger", "x": 27, "y": 17, "team": "crux", "moveTo": [34, 15]},
+    {"type": "spiroct", "x": 24, "y": 24, "team": "crux", "rotation": 180, "moveTo": [20, 21]},
+    {"type": "avert", "x": 21, "y": 26, "team": "crux", "moveTo": [28, 24]},
+    {"type": "quasar", "x": 24, "y": 33, "team": "crux", "rotation": 180, "moveTo": [20, 36]},
+    {"type": "flare", "x": 21, "y": 35, "team": "crux", "moveTo": [28, 33]},
+    {"type": "fortress", "x": 24, "y": 42, "team": "crux", "rotation": 180, "moveTo": [20, 39]},
+    {"type": "horizon", "x": 21, "y": 44, "team": "crux", "moveTo": [28, 42]},
+    {"type": "locus", "x": 24, "y": 51, "team": "crux", "rotation": 180, "moveTo": [20, 54]},
+    {"type": "avert", "x": 21, "y": 53, "team": "crux", "moveTo": [28, 51]}
+  ],
+  "ticks": 200,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "statuses", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "bullet": ["vel.x", "vel.y", "damage"],
+    "ripple": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "cyclone": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "fortress": ["vel.x", "vel.y", "aimX", "aimY"],
+    "dagger": ["vel.x", "vel.y", "aimX", "aimY"],
+    "locus": ["vel.x", "vel.y", "aimX", "aimY"],
+    "spiroct": ["vel.x", "vel.y", "aimX", "aimY"],
+    "avert": ["vel.x", "vel.y", "aimX", "aimY"],
+    "quasar": ["vel.x", "vel.y", "aimX", "aimY"],
+    "flare": ["vel.x", "vel.y", "aimX", "aimY"],
+    "horizon": ["vel.x", "vel.y", "aimX", "aimY"]
+  }
+}

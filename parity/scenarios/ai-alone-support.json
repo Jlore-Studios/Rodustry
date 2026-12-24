@@ -1,0 +1,40 @@
+{
+  "about": "The same for those that follow, repair and defend.",
+  "seed": 57,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 32, "x2": 33, "y": 21, "y2": 31, "block": "stone-wall"},
+    {"x": 23, "x2": 29, "y": 15, "y2": 15, "block": "stone-wall"},
+    {"x": 46, "y": 10, "overlay": "spawn"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "dropZoneRadius": 60, "unitCap": 40, "randomWaveAI": false},
+  "blocks": [
+    {"block": "target-dummy", "x": 36, "y": 28, "rotation": 0, "health": 30, "team": "crux"},
+    {"block": "door", "x": 20, "y": 39, "rotation": 1, "health": 30, "team": "crux"},
+    {"block": "combustion-generator", "x": 21, "y": 40, "rotation": 3, "health": 30, "team": "crux"}
+  ],
+  "units": [
+    {"type": "atrax", "x": 39, "y": 27, "rotation": 265, "ai": "GroundAI"},
+    {"type": "fortress", "x": 26, "y": 19, "rotation": 202, "ai": "SuicideAI", "team": "crux"},
+    {"type": "quell", "x": 25, "y": 30, "rotation": 6, "ai": "FlyingFollowAI", "payload": [{"unit": "dagger"}]},
+    {"type": "mega", "x": 41, "y": 32, "rotation": 198, "ai": "FlyingAI", "team": "crux"},
+    {"type": "mace", "x": 33, "y": 32, "rotation": 23, "ai": "GroundAI"},
+    {"type": "locus", "x": 41, "y": 39, "rotation": 11, "ai": "GroundAI", "team": "crux"},
+    {"type": "poly", "x": 12, "y": 23, "rotation": 187, "ai": "RepairAI"},
+    {"type": "retusa", "x": 28, "y": 5, "rotation": 345, "ai": "GroundAI", "team": "crux"},
+    {"type": "atrax", "x": 20, "y": 7, "rotation": 142, "ai": "GroundAI"},
+    {"type": "locus", "x": 22, "y": 4, "rotation": 213, "ai": "SuicideAI", "team": "crux"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "atrax": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "fortress": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "quell": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "locus": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "retusa": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "about": "Turrets with each of their ammo: scorch coal, scorch pyratite, hail graphite, hail silicon, hail pyratite, swarmer blast-compound.",
+  "map": {"width": 44, "height": 58, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "scorch", "x": 6, "y": 6, "ammo": {"coal": 8}},
+    {"block": "scorch", "x": 6, "y": 15, "ammo": {"pyratite": 8}},
+    {"block": "thorium-wall", "x": 9, "y": 16, "team": "crux"},
+    {"block": "hail", "x": 6, "y": 24, "ammo": {"graphite": 8}},
+    {"block": "liquid-source", "x": 6, "y": 23, "config": {"liquid": "cryofluid"}},
+    {"block": "hail", "x": 6, "y": 33, "ammo": {"silicon": 8}},
+    {"block": "liquid-source", "x": 6, "y": 32, "config": {"liquid": "cryofluid"}},
+    {"block": "thorium-wall", "x": 21, "y": 34, "team": "crux"},
+    {"block": "hail", "x": 6, "y": 42, "ammo": {"pyratite": 8}},
+    {"block": "liquid-source", "x": 6, "y": 41, "config": {"liquid": "cryofluid"}},
+    {"block": "swarmer", "x": 6, "y": 51, "ammo": {"blast-compound": 8}},
+    {"block": "thorium-wall", "x": 21, "y": 52, "team": "crux"}
+  ],
+  "units": [
+    {"type": "fortress", "x": 11, "y": 6, "team": "crux", "rotation": 180, "moveTo": [12, 3]},
+    {"type": "dagger", "x": 10, "y": 8, "team": "crux", "moveTo": [15, 6]},
+    {"type": "locus", "x": 11, "y": 15, "team": "crux", "rotation": 180, "moveTo": [12, 18]},
+    {"type": "dagger", "x": 10, "y": 17, "team": "crux", "moveTo": [15, 15]},
+    {"type": "spiroct", "x": 27, "y": 24, "team": "crux", "rotation": 180, "moveTo": [23, 21]},
+    {"type": "dagger", "x": 24, "y": 26, "team": "crux", "moveTo": [31, 24]},
+    {"type": "quasar", "x": 27, "y": 33, "team": "crux", "rotation": 180, "moveTo": [23, 36]},
+    {"type": "dagger", "x": 24, "y": 35, "team": "crux", "moveTo": [31, 33]},
+    {"type": "fortress", "x": 27, "y": 42, "team": "crux", "rotation": 180, "moveTo": [23, 39]},
+    {"type": "dagger", "x": 24, "y": 44, "team": "crux", "moveTo": [31, 42]},
+    {"type": "locus", "x": 27, "y": 51, "team": "crux", "rotation": 180, "moveTo": [23, 54]},
+    {"type": "avert", "x": 24, "y": 53, "team": "crux", "moveTo": [31, 51]}
+  ],
+  "ticks": 200,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "statuses", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "bullet": ["vel.x", "vel.y", "damage"],
+    "scorch": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "hail": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "swarmer": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "fortress": ["vel.x", "vel.y", "aimX", "aimY"],
+    "dagger": ["vel.x", "vel.y", "aimX", "aimY"],
+    "locus": ["vel.x", "vel.y", "aimX", "aimY"],
+    "spiroct": ["vel.x", "vel.y", "aimX", "aimY"],
+    "quasar": ["vel.x", "vel.y", "aimX", "aimY"],
+    "avert": ["vel.x", "vel.y", "aimX", "aimY"]
+  }
+}

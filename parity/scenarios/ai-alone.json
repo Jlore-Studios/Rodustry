@@ -1,0 +1,35 @@
+{
+  "about": "The AI types with no core of their own or none to attack.",
+  "seed": 27,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 44, "x2": 44, "y": 11, "y2": 18, "block": "stone-wall"},
+    {"x": 40, "x2": 41, "y": 19, "y2": 28, "block": "stone-wall"},
+    {"x": 46, "y": 10, "overlay": "spawn"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "dropZoneRadius": 60, "unitCap": 40, "randomWaveAI": true},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "door", "x": 17, "y": 30, "rotation": 3, "health": 30},
+    {"block": "titanium-wall-large", "x": 34, "y": 3, "rotation": 3, "health": 30, "team": "crux"},
+    {"block": "phase-wall", "x": 33, "y": 17, "rotation": 1, "health": 30}
+  ],
+  "units": [
+    {"type": "stell", "x": 31, "y": 6, "rotation": 43, "ai": "GroundAI"},
+    {"type": "atrax", "x": 41, "y": 13, "rotation": 276, "ai": "SuicideAI", "team": "crux"},
+    {"type": "mace", "x": 23, "y": 4, "rotation": 77, "ai": "GroundAI"},
+    {"type": "retusa", "x": 38, "y": 8, "rotation": 224, "ai": "SuicideAI", "team": "crux"},
+    {"type": "elude", "x": 35, "y": 14, "rotation": 90, "ai": "SuicideAI"},
+    {"type": "zenith", "x": 34, "y": 37, "rotation": 264, "ai": "FlyingAI", "team": "crux"}
+  ],
+  "ticks": 360,
+  "sample": 30,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "stell": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "retusa": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "elude": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "zenith": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}
