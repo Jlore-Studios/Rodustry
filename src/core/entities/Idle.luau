@@ -11,10 +11,11 @@
 --     Asked after an update. How many ticks may go by in which another update would change nothing but what catchUp
 --     makes up for, as long as what the building watches stays the same, or 0. It calls watch for each module
 --     of items, liquids and power that the update reads, its own (Idle.steady does) and its neighbors'. An update that
---     takes from the random source, or shows an effect, isn't one to pass over, but for one kind: if all that it takes is one
---     Mathf.chanceDelta, which rarely comes up, that chance is the second result. Then each pass asks just that, in the
---     building's turn, and wakes it if it comes up. `updated` says that it is asked right after its update, not before one. Zones.luau says whether anybody is near, and
+--     takes from the random source, or shows an effect, isn't one to pass over. Zones.luau says whether anybody is near, and
 --     wakes the building when somebody comes.
+--     But if all that an update takes from the random source is one Mathf.chanceDelta, which rarely comes up, that chance is
+--     the second result. Then each pass asks just that, in the building's turn, and wakes it if it comes up.
+--     `updated` says that it is asked right after its update, not before one.
 --   catchUp(self, idle, from, to)
 --     Does what the updates of the passes from + 1 to `to` would have done: timers and counters that go by themselves
 --     (idle.deltas and idle.times have each pass's Time.delta and Time.time). Nothing outside of the building.
