@@ -1,0 +1,26 @@
+{
+  "about": "Units on their own, of a team that waves attack, find no enemy core and walk to the enemy's spawn, up to its drop zone; a unit that defends, whose team has no core, follows the attackers' instead.",
+  "seed": 316,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 40, "y": 22, "overlay": "spawn"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "dropZoneRadius": 20},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "micro-processor", "x": 3, "y": 3, "config": {"code": "ubind @dagger\nucontrol autoPathfind 0 0 0 0 0"}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "atrax", "x": 32, "y": 4, "ai": "SuicideAI"},
+    {"type": "dagger", "x": 22, "y": 33, "ai": "SuicideAI"},
+    {"type": "poly", "x": 37, "y": 18, "team": "crux", "ai": "DefenderAI"}
+  ],
+  "ticks": 480,
+  "sample": 16,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "atrax": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

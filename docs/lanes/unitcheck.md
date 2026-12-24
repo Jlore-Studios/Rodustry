@@ -18,10 +18,21 @@ does each do what Java's does? A fault counts once it has been made to happen. W
    - `lune run tools/parity check awake` is the check with `Idle.on = false`. `tests/ParityAwake.spec.luau` runs it, but
      for the whole maps and the campaign's journeys, which agree too.
 
+2. `lane/unitcheck-02-corners`: three places where the same game could go another way the second time a server ran it, and
+   19 scenarios of corners. Java iterates sets there by identity hashes, which are arbitrary, and ours counted on from
+   the games before. Now the order is that of the game itself. Spec: `tests/SameGame.spec.luau`, one case each.
+   - Ways: units ordered to one place at the same moment (`ControlPathfinder`'s sets of requests).
+   - A unit that attacks at random in a game without waves (`Pathfinder`'s `EnemyCoreField`).
+   - Which of two cores under attack at once an enemy with `rtsAi` defends (`RtsAI`).
+   - The scenarios: `units-space`, `waves-closed`, `ai-prebuild-mines`, `build-against`, `build-hold`,
+     `orders-mine-stances`, `orders-mixed-2`, `orders-boost`, `orders-payload-rules`, `logic-build`,
+     `logic-build-instant`, `ai-no-core`, `build-costly`, `rts-cut-off`, `unit-cap-rules`, `unit-cargo-moved`,
+     `fight-reload`, `orders-reload`, `waves-reload`.
+
 ## How it was looked for
 
-Scenarios were made at random, some 1,400 of them, run in Java, and compared, a part of them also with
-`Idle.on = false`. JaCoCo, on Java, said which lines no scenario reached. The 39 that were committed are the ones that
+Scenarios were made at random, some 2,400 of them, run in Java, and compared, a part of them also with
+`Idle.on = false`. JaCoCo, on Java, said which lines no scenario reached. Those that were committed are the ones that
 reached the most lines the others didn't, besides those written by hand. The scripts aren't in the repository.
 
 - A scenario that throws in Java leaves things behind that change the scenarios after it in the same run. Run one that
@@ -48,13 +59,21 @@ Compared with Java's digests: places, turns, health, shields, ammo, statuses, ta
 - Players who take units, build and leave, and units that help them.
 - The unit cap at factories and reconstructors, with `unitCapVariable` and without.
 - The default waves 1 to 60 (41 to 60 every other one, and 60), `Waves.generate`'s, their guardians, shields and effects.
+- Bases with no way in, under waves, and units that nothing leads to: who stands, who breaks in, and where.
+- Miners at a full core and with stances that change; mechs sent over walls; cargo units whose points are changed or go.
+- Builders whose work a player takes down, who hold their position, and who mine for what they build.
+- Fires and puddles in space, and fights there.
+- Fights, orders and waves that are saved and loaded in the middle.
+- Rules few games set: whitelists, build costs and refunds, instant building, core capture, polygonal core protection,
+  filled cores, teams' own multipliers, no cap and a cap of 0.
+- The path finders with the server's limits a tick (`ControlPathfinder`), and with tiny ones: units only set out later.
+- Some 500 games played twice in one process, with other identity hashes: the same digest, but for what slice 2 fixed.
 - Every other call of `dead()` in upstream: none can meet a turret's unit but `MissileAI`'s.
 
 ## Next
 
-Not run in Java by any scenario yet:
+Nothing is known to be wrong. By JaCoCo, what Java's AI holds that no scenario has run is code that no game reaches
+(`BoostAI`, `CargoAI.sortTargets`, unused branches) or that needs a client.
 
-- `CommandAI`: a unit that is blocked by another for long, targets that can't be reached.
-- `BoostAI` under an order; `BuilderAI` when another player takes down what it builds; `MinerAI` with a core that is full.
-- Fires and puddles in space.
-- A base with no way in, over the length of a siege (short ones agree).
+- A filled core (`fillItems`) near a fire: Java's `items.total` overflows an int and the core doesn't burn. Ours burned
+  until the lane blockcheck's change to `ItemModule`; `fight` scenarios with `fillItems` and `fire` can be made after it.

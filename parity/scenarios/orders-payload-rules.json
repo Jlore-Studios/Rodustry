@@ -1,0 +1,64 @@
+{
+  "about": "Units carry units and blocks where cores can be captured, a derelict can be repaired and the land round a core is divided by polygons.",
+  "seed": 262,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 38, "x2": 39, "y": 19, "y2": 27, "block": "stone-wall"},
+    {"x": 41, "x2": 44, "y": 12, "y2": 12, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "coreCapture": true, "polygonCoreProtection": true, "derelictRepair": true, "teams": {"crux": {"fillItems": true, "extraCoreBuildRadius": 100, "protectCores": false}}},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "payload-router", "x": 22, "y": 12, "rotation": 2},
+    {"block": "payload-conveyor", "x": 32, "y": 35, "rotation": 1},
+    {"block": "router", "x": 16, "y": 3, "rotation": 2, "items": {"copper": 9}},
+    {"block": "unit-cargo-loader", "x": 31, "y": 38, "rotation": 1},
+    {"block": "payload-router", "x": 30, "y": 20, "rotation": 3},
+    {"block": "mender", "x": 13, "y": 12, "rotation": 3},
+    {"block": "duo", "x": 29, "y": 4, "rotation": 0},
+    {"block": "repair-point", "x": 17, "y": 39, "rotation": 0, "team": "crux"},
+    {"block": "router", "x": 25, "y": 5, "rotation": 3, "items": {"copper": 7}},
+    {"block": "mass-driver", "x": 42, "y": 38, "rotation": 3}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "mega", "x": 36, "y": 23, "rotation": 246, "command": "loadBlocks", "payload": [{"unit": "flare"}, {"block": "battery"}]},
+    {"type": "quad", "x": 43, "y": 4, "rotation": 328, "command": "unloadPayload"},
+    {"type": "mega", "x": 36, "y": 14, "rotation": 344, "command": "unloadPayload", "moveTo": [16, 3]},
+    {"type": "quell", "x": 33, "y": 10, "rotation": 89, "payload": [{"unit": "fortress"}, {"unit": "nova"}, {"unit": "nova"}], "moveTo": [31, 38]},
+    {"type": "nova", "x": 26, "y": 16, "rotation": 350},
+    {"type": "pulsar", "x": 36, "y": 7, "rotation": 58, "command": "enterPayload", "moveTo": [30, 20]},
+    {"type": "stell", "x": 13, "y": 26, "rotation": 67, "command": "enterPayload", "moveTo": [32, 35]},
+    {"type": "mace", "x": 37, "y": 23, "rotation": 316, "command": "enterPayload", "moveTo": [34, 12]},
+    {"type": "elude", "x": 17, "y": 16, "rotation": 305},
+    {"type": "stell", "x": 12, "y": 21, "rotation": 76},
+    {"type": "crawler", "x": 16, "y": 28, "rotation": 254},
+    {"type": "dagger", "x": 17, "y": 14, "rotation": 116}
+  ],
+  "actions": [
+    {"tick": 48, "do": "order", "units": [0, 1], "moveTo": [30, 20], "queue": true},
+    {"tick": 92, "do": "order", "units": [2, 0], "command": "loadUnits"},
+    {"tick": 143, "do": "order", "units": [2, 0, 1], "moveTo": [29, 13], "queue": true},
+    {"tick": 153, "do": "order", "units": [2, 1, 0], "moveTo": [46, 35], "queue": false},
+    {"tick": 180, "do": "order", "units": [0, 1], "moveTo": [13, 12], "queue": false},
+    {"tick": 224, "do": "killUnit", "unit": 3},
+    {"tick": 226, "do": "order", "units": [2], "command": "unloadPayload"},
+    {"tick": 256, "do": "killUnit", "unit": 4},
+    {"tick": 257, "do": "order", "units": [1, 0, 2], "moveTo": [27, 30], "queue": true}
+  ],
+  "ticks": 400,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "mega": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "quad": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "quell": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "nova": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "pulsar": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "stell": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "elude": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "crawler": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}

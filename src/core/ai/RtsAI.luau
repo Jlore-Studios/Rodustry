@@ -8,6 +8,8 @@
 -- The translation:
 --   - Upstream's debug mode (the mindustry.debug system property) draws target weights and labels. It is off here.
 --   - Its listener is made with this module, as Java's is with the class: Events.clear() takes both away.
+--   - What was damaged is an OrderedSet, where Java has an ObjectSet. Of two buildings that ask for the same defense, the
+--     first one asked wins, and Java's order is that of identity hashes: the same game could go another way.
 local BlockFlag = require("../world/meta/BlockFlag")
 local CoreBlock = require("../world/blocks/storage/CoreBlock")
 local EntityProcess = require("../entities/EntityProcess")

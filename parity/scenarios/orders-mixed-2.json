@@ -1,0 +1,65 @@
+{
+  "about": "Orders of every kind to units of both planets, with room to build right up to the enemy's core.",
+  "seed": 51,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 21, "x2": 26, "y": 16, "y2": 16, "block": "stone-wall"},
+    {"x": 43, "x2": 44, "y": 27, "y2": 35, "block": "stone-wall"},
+    {"x": 36, "x2": 43, "y": 35, "y2": 35, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false, "fire": true, "unitCapVariable": true, "unitCap": 24, "enemyCoreBuildRadius": 0},
+  "blocks": [
+    {"block": "core-foundation", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "thorium-wall", "x": 15, "y": 3, "rotation": 0, "health": 55},
+    {"block": "copper-wall", "x": 4, "y": 33, "rotation": 1},
+    {"block": "thorium-wall", "x": 14, "y": 31, "rotation": 1},
+    {"block": "combustion-generator", "x": 17, "y": 13, "rotation": 3},
+    {"block": "copper-wall", "x": 6, "y": 40, "rotation": 0},
+    {"block": "mender", "x": 17, "y": 4, "rotation": 3},
+    {"block": "router", "x": 14, "y": 10, "rotation": 3},
+    {"block": "scorch", "x": 18, "y": 10, "rotation": 3, "ammo": {"coal": 11}},
+    {"block": "breach", "x": 20, "y": 5, "rotation": 3, "ammo": {"beryllium": 10}},
+    {"block": "shock-mine", "x": 37, "y": 36, "rotation": 2, "team": "crux"},
+    {"block": "surge-wall-large", "x": 55, "y": 4, "rotation": 2, "team": "crux"},
+    {"block": "router", "x": 52, "y": 40, "rotation": 3, "team": "crux"},
+    {"block": "surge-wall-large", "x": 42, "y": 17, "rotation": 3, "team": "crux"},
+    {"block": "phase-wall", "x": 51, "y": 6, "rotation": 2, "team": "crux"},
+    {"block": "plastanium-wall", "x": 40, "y": 38, "rotation": 2, "health": 76, "team": "crux"},
+    {"block": "swarmer", "x": 38, "y": 38, "rotation": 3, "ammo": {"pyratite": 11}, "team": "crux"},
+    {"block": "scorch", "x": 48, "y": 3, "rotation": 1, "ammo": {"coal": 8}, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}, {"team": "crux", "items": {"copper": 900, "lead": 900, "titanium": 400, "silicon": 300, "graphite": 200}}],
+  "units": [
+    {"type": "gamma", "x": 24.8, "y": 18.5, "rotation": 296, "stance": ["patrol"], "moveTo": [47.1, 24.5]},
+    {"type": "latum", "x": 38.1, "y": 20.3, "rotation": 205, "team": "crux", "moveTo": [42.3, 20.6]},
+    {"type": "nova", "x": 22.0, "y": 15.0, "rotation": 211, "moveTo": [13.6, 20.5]},
+    {"type": "dagger", "x": 37.4, "y": 27.1, "rotation": 37, "team": "crux", "moveTo": [26.0, 8.0]},
+    {"type": "cleroi", "x": 27.1, "y": 4.0, "rotation": 123, "moveTo": [41.0, 36.9]},
+    {"type": "dagger", "x": 45.7, "y": 31.1, "rotation": 314, "team": "crux", "moveTo": [18.8, 11.9]},
+    {"type": "anthicus", "x": 22.4, "y": 25.3, "rotation": 105, "status": {"overdrive": 48, "shielded": 292}, "stance": ["holdposition"], "moveTo": [19.4, 37.5]},
+    {"type": "gamma", "x": 35.1, "y": 26.5, "rotation": 182, "team": "crux", "shield": 253, "stance": ["pursuetarget"]},
+    {"type": "mega", "x": 14.8, "y": 12.2, "rotation": 286, "shield": 246, "command": "assist", "stance": ["patrol", "holdfire"], "moveTo": [27.5, 8.8]},
+    {"type": "mono", "x": 31.5, "y": 28.2, "rotation": 166, "team": "crux", "shield": 290, "command": "mine", "stance": ["ram"], "moveTo": [12.9, 19.5]},
+    {"type": "mace", "x": 25.6, "y": 6.0, "rotation": 223, "stance": ["holdposition"]}
+  ],
+  "actions": [
+    {"tick": 7, "do": "order", "units": [6, 4], "attack": 3, "queue": true},
+    {"tick": 12, "do": "order", "units": [1, 3, 9], "team": "crux", "moveTo": [44.7, 30.1]},
+    {"tick": 128, "do": "order", "units": [10, 0, 6, 2], "command": "unloadPayload"},
+    {"tick": 228, "do": "killUnit", "unit": 10}
+  ],
+  "ticks": 300,
+  "sample": 10,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "puddles", "plans"],
+  "probe": {
+    "gamma": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "cleroi": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "anthicus": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "latum": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "mono": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "nova": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "aimX", "aimY", "controller().target", "speedMultiplier", "healthMultiplier", "damageMultiplier", "reloadMultiplier"]
+  }
+}
