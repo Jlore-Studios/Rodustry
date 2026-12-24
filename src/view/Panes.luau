@@ -13,7 +13,7 @@
 -- When one is due:
 --   - One whose last drawing differed from the one before has every frame of the interface's, 30 a second at most (SHORT). One that
 --     showed the same again waits longer each time, up to LONG: so a number that changes once in a while is that late at most.
---   - Those that wait take turns, MOST of them in a frame, so that no frame has all of them.
+--   - Those that wait take turns, a few of them in a frame, so that no frame has all of them.
 --   - At once: one that is new or was laid out anew (whoever adds something to it does that), that has an action, that the pointer
 --     moves over or a finger holds, that is written in or just was, and one with a step in it that a host works on for more than a frame (a
 --     chart, a planet).
@@ -24,6 +24,7 @@
 -- counts takes as long as it does upstream.
 --
 -- With KEEPS false every pane has every frame, and the picture is upstream's.
+local Blending = require("../core/arc/graphics/Blending") :: any
 local Core = require("../core/arc/Core") :: any
 local Dialog = require("../core/arc/scene/ui/Dialog") :: any
 local Draw = require("../core/arc/graphics/g2d/Draw") :: any
@@ -47,7 +48,7 @@ Panes.KEEPS = true
 local SHORT, LONG = 1 / 30, 1 / 10
 -- How much longer one waits each time that it showed the same.
 local GROWS = 1.5
--- How many of those that only had to wait have a frame.
+-- How many of those that only had to wait have a frame, at least.
 local MOST = 2
 
 -- As DrawList has it.
@@ -68,13 +69,17 @@ export type Pane = {
 	actedTicks: number,
 	drawn: number,
 	drawnTicks: number,
-	-- How long it waits, in seconds.
+	-- How long it waits, in seconds, and how long at least when nothing has it due at once.
 	wait: number,
+	least: number,
 	-- Whether it was acted and not drawn since, and whether that has to be in this frame.
 	owed: boolean,
 	now: boolean,
-	-- Whether it has an action, or a step that is never done.
+	-- For how long it has been due, in seconds.
+	past: number,
+	-- Whether it has an action, whether that is its first since it was acted, and whether it has a step that is never done.
 	moving: boolean,
+	fresh: boolean,
 	restless: boolean,
 	-- Whether it was to be laid out, and seen, when it was drawn last.
 	unlaid: boolean,
@@ -106,6 +111,8 @@ export type Panes = typeof(setmetatable(
 		clock: number,
 		ticks: number,
 		seconds: number,
+		-- How many of those that only had to wait have this frame.
+		most: number,
 	},
 	Panes
 ))
@@ -125,19 +132,57 @@ function Panes.new(): Panes
 		clock = 0,
 		ticks = 0,
 		seconds = 0,
+		most = MOST,
 	}, Panes)
 end
 
--- Has DrawList.call note a step that isn't the same when it looks the same: what a host makes of it may not be done.
-local function newList(): any
-	local list = DrawList.new()
-	list.restless = false
-	function list.call(self: any, what: any)
-		if what.name ~= "scissor" then
-			self.restless = true
-		end
-		DrawList.call(self, what)
+-- A pane's list. It notes a step that isn't the same when it looks the same, since what a host makes of it may not be done, and leaves
+-- out what is wholly clear: a warning that has faded away still changes its color.
+local PaneList: any = setmetatable({}, DrawList)
+PaneList.__index = PaneList
+
+local bits = buffer.create(4)
+local function clear(color: number): boolean
+	buffer.writef32(bits, 0, color)
+	return readu8(bits, 3) == 0
+end
+
+-- Whether what is clear leaves what is behind it as it is.
+local function blends(list: any): boolean
+	return list.customShader == nil and (list.blending == Blending.normal or list.blending == Blending.additive)
+end
+
+function PaneList.call(self: any, what: any)
+	if what.name ~= "scissor" then
+		self.restless = true
 	end
+	DrawList.call(self, what)
+end
+
+function PaneList.draw(self: any, ...: any)
+	if clear(self.colorPacked) and blends(self) then
+		return
+	end
+	DrawList.draw(self, ...)
+end
+
+function PaneList.drawVertices(self: any, texture: any, vertices: { number }, offset: number, count: number)
+	local size = if count == 20 then 5 else 6
+	local seen = not blends(self)
+	for at = offset + 3, offset + count, size do
+		if seen or not clear(vertices[at]) then
+			seen = true
+			break
+		end
+	end
+	if seen then
+		DrawList.drawVertices(self, texture, vertices, offset, count)
+	end
+end
+
+local function newList(): any
+	local list: any = setmetatable(DrawList.new(), PaneList)
+	list.restless = false
 	list:begin()
 	return list
 end
@@ -218,9 +263,12 @@ local function collect(self: Panes, root: any)
 					drawn = self.clock - self.seconds,
 					drawnTicks = self.ticks - Time.delta,
 					wait = 0,
+					least = SHORT,
 					owed = true,
 					now = true,
+					past = 0,
 					moving = false,
+					fresh = false,
 					restless = false,
 					unlaid = false,
 					seen = false,
@@ -271,7 +319,9 @@ end
 function Panes.stir(self: Panes, element: any)
 	local pane = self:find(element)
 	if pane ~= nil then
-		pane.moving = true
+		if not pane.moving then
+			pane.moving, pane.fresh = true, true
+		end
 	end
 end
 
@@ -280,6 +330,15 @@ function Panes.hurry(self: Panes, element: any, seconds: number)
 	local pane = self:find(element)
 	if pane ~= nil then
 		pane.wait = math.min(pane.wait, seconds)
+	end
+end
+
+-- Has the pane that an element is in wait so many seconds even if it changes each time. For one whose changes are too small to be
+-- seen one by one.
+function Panes.slow(self: Panes, element: any, seconds: number)
+	local pane = self:find(element)
+	if pane ~= nil then
+		pane.least = seconds
 	end
 end
 
@@ -346,9 +405,8 @@ function Panes.act(self: Panes, root: any)
 	end
 	self.written = writes
 
-	-- Of those that only had to wait, the ones that did for longest.
-	local first: Pane?, second: Pane? = nil, nil
-	local firstPast, secondPast = -math.huge, -math.huge
+	-- Those that only had to wait: the ones that did for longest have their turn, as many as it takes for all to have one in LONG.
+	local seen = 0
 	for _, pane in self.panes do
 		if
 			every
@@ -361,19 +419,28 @@ function Panes.act(self: Panes, root: any)
 		then
 			pane.now = true
 		end
-		if not pane.now and not self.pressed and pane.seen and pane.holder.seen then
-			local past = clock - pane.acted - pane.wait
-			if past + late < 0 then
-				continue
-			elseif pane.wait <= SHORT then
+		if pane.seen and pane.holder.seen then
+			seen += 1
+			pane.past = clock - pane.acted - pane.wait
+			if pane.wait <= SHORT and pane.least <= SHORT and pane.past + late >= 0 then
 				pane.now = true
-			elseif past > firstPast then
-				second, secondPast = first, firstPast
-				first, firstPast = pane, past
-			elseif past > secondPast then
-				second, secondPast = pane, past
+			end
+		else
+			pane.past = -math.huge
+		end
+	end
+	self.most = math.max(MOST, math.ceil(seen * self.seconds / LONG - 0.01))
+	for _ = 1, if self.pressed then 0 else self.most do
+		local first: Pane? = nil
+		for _, pane in self.panes do
+			if not pane.now and pane.past + late >= 0 and (first == nil or pane.past > first.past) then
+				first = pane
 			end
 		end
+		if first == nil then
+			break
+		end
+		first.now = true
 	end
 
 	for _, pane in self.panes do
@@ -384,21 +451,24 @@ function Panes.act(self: Panes, root: any)
 			continue
 		end
 		-- One that isn't seen only has to be asked whether it is.
-		local due = pane.now or self.pressed or not pane.seen or pane == first or pane == second
+		local due = pane.now or self.pressed or not pane.seen
 		if not due then
 			continue
 		end
 		local element = pane.element
-		graphics.deltaTime, Time.delta = clock - pane.acted, tickClock - pane.actedTicks
+		-- An action doesn't have the time from before it was there.
+		graphics.deltaTime = if pane.fresh then seconds else clock - pane.acted
+		Time.delta = tickClock - pane.actedTicks
+		pane.fresh = false
 		pane.acted, pane.actedTicks = clock, tickClock
 		element:updateVisibility()
 		pane.moving = false
 		if element.visibleField then
 			scene.acted = false
 			element:act(graphics.deltaTime)
-			pane.moving = scene.acted
+			pane.moving = pane.moving or scene.acted
 			pane.owed = true
-			pane.now = pane.now or pane == first or pane == second or not pane.seen
+			pane.now = pane.now or not pane.seen
 		elseif pane.seen then
 			pane.owed, pane.now = true, true
 		else
@@ -518,10 +588,12 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 
 	local bytes = buffer.readstring(list.data, 0, list.records * STRIDE)
 	if not pane.restless and bytes == pane.bytes and same(list, pane.list) then
-		pane.wait = if pane.dialog then SHORT else math.min(LONG, math.max(SHORT, pane.wait) * GROWS)
+		pane.wait = if pane.dialog
+			then SHORT
+			else math.max(pane.least, math.min(LONG, math.max(SHORT, pane.wait) * GROWS))
 		return
 	end
-	pane.wait = if pane.dialog then 0 else SHORT
+	pane.wait = if pane.dialog then 0 else pane.least
 	pane.list, pane.spare, pane.bytes = list, pane.list, bytes
 	table.insert(self.changed, pane)
 end
@@ -542,7 +614,7 @@ function Panes.draw(self: Panes, root: any, camera: any)
 		end
 		group.parentAlpha = f32(group.parentAlpha * group.color.a)
 	end
-	local left = MOST
+	local left = self.most
 	for _, pane in self.panes do
 		if not pane.owed then
 			continue

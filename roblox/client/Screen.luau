@@ -43,6 +43,8 @@ local CELL = 32
 local STANDS = 1 / 30
 -- How long after it was held or scrolled a list may still slide.
 local SETTLES = 1
+-- How long the small map stands, in seconds, while the camera does and while it moves.
+local MAP_STANDS, MAP_MOVES = 1 / 10, 1 / 20
 -- How many layers that no pane has any more are kept for the next ones: a dialog that opens finds its letters made.
 local SPARES = 4
 
@@ -173,10 +175,18 @@ local function lively(self: any, seconds: number): boolean
 	return (moved and over) or self.settles > 0
 end
 
--- What stands at a place in the world, as a building's options, moves on the screen with the camera.
+-- What stands at a place in the world, as a building's options, moves on the screen with the camera, and so does the part of the map
+-- that the small one shows. Without that, the units on it move by less than a pixel in a tenth of a second.
 local function follow(self: any)
 	local at, input = Core.camera.position, Vars.control.input
-	if at.x == self.cameraX and at.y == self.cameraY then
+	local still = at.x == self.cameraX and at.y == self.cameraY
+	for _, pane in self.panes.panes do
+		if pane.element.name == "minimap/position" then
+			self.panes:slow(pane.element, if still then MAP_STANDS else MAP_MOVES)
+			break
+		end
+	end
+	if still then
 		return
 	end
 	self.cameraX, self.cameraY = at.x, at.y
