@@ -272,7 +272,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		Threads.setRest(nil)
 		Threads.setSlice(nil)
 		Threads.setBeside(nil)
-		BlockRenderer.joins, OverlayRenderer.apart = false, nil
+		BlockRenderer.joins, BlockRenderer.ahead, OverlayRenderer.apart = false, 0, nil
 		SettingsMenuDialog.once = false
 		Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats, Effect.spares = nil, nil, nil, nil
 		Logic.updateGraphs, Logic.updateBullets, Logic.updateEffects, Logic.updateAll = nil, nil, nil, nil
