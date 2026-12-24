@@ -47,12 +47,17 @@ Each of these was run, not read, unless it says so.
   18,000 ticks, and six more runs with 14 saves and loads each at any moment, pods in the air among them. All ten agree.
 - **An owner's planet map against the server's**, all 364 sectors of both planets, after a capture, a launch, a generated sector, 12 turns, other rules, a sector given up, one
   lost, and Erekir: who has a base, threat, launcher, wave, production, exports, imports, items and rules are the same. The time played is a second behind.
-- **Two visits of a lone player on the whole client**, from the choice of a planet on: capture, research, a launch with cargo, the menu and back, a lost sector and a new launch there.
+- **World processors for 12,000 ticks against Java**, with five saves and loads each: 18 presets that have some (siege, crossroads and origin have too, and
+  didn't run this long). All agree. groundZero, frozenForest and fungalPass ran without waves, for their bases fall before the first load.
+- **Two visits of a lone player on the whole client**, from the choice of a planet on: capture, research, a launch with cargo, the menu and back, a lost sector and a new launch there. On Erekir: The Onset, a launch to Aegis, and back.
+  Their own loadout and its items are there on the second visit too.
+- **The interplanetary accelerator** from its screen to The Onset, for a lone player.
 - **A campaign's server that closes or fails** has specs for each moment (`tests/roblox/ServerCampaign*.spec.luau`; read).
 - **`HintsFragment`** line by line, with `Universe`, `SectorInfo`, `Control`'s ways to a sector, `Saves`, and what `Logic` does in a campaign (read, not run).
 
 **Strange, but Java's:**
 
+- No planet has `launchCandidates` in v160.8, so the accelerator's map offers no planet to launch to by itself.
 - A sector that is attacked while nobody plays it is frozen: it makes nothing, and isn't lost either, however long it waits.
 - The enemy's `buildSpeedMultiplier` on onset is 0.4, and 0.16 after a save and load.
 - A campaign's server has no units to command, so an objective "command units" is met at once there (`CommandModeObjective`, headless).
@@ -73,7 +78,7 @@ Each of these was run, not read, unless it says so.
 
 ## Next
 
-The accelerator from the screen on; markers of objectives as a client draws them; a guest's screens; the capture of `intersect` after its waves; a lone player on Erekir, and on a phone.
+Markers of objectives as a client draws them; a guest's screens; the campaign on a phone.
 
 ## Needs
 
