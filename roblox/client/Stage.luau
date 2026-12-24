@@ -10,7 +10,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./render/Assets")
-local Behind = require("./Behind")
 local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
@@ -18,6 +17,7 @@ local Detail = require("./Detail")
 local Turns = require("./Turns")
 local WorldView = require("./render/WorldView")
 
+local Behind = require("./Behind")
 local clean = require("./clean")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
