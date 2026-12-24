@@ -11,6 +11,8 @@
 --   soak:close()
 local Check = require("../bases/check")
 local loader = require("../../bench/loader")
+local place = require("./place")
+local Rand = require("../../src/core/arc/math/Rand") :: any
 
 local Soak = {}
 Soak.__index = Soak
@@ -22,6 +24,8 @@ export type Options = {
 	seed: number?,
 	-- Ticks in an update: 1 to 4, or 0 for updates that come late, each by chance.
 	length: number?,
+	-- Whether the clients' frames are of any length, as a player's machine has them, and not of whole ticks.
+	uneven: boolean?,
 	loss: number?,
 	delay: number?,
 	rules: { [string]: any }?,
@@ -30,8 +34,18 @@ export type Options = {
 	planets: { string }?,
 	-- What the cores are filled up to every ten seconds, so that there is something to build with; 0 for nothing.
 	fill: number?,
+	-- How many buildings of any kind the server puts down near each player's core every ten seconds, with sources among
+	-- them, so that what players seldom build runs too; 0 for none. Of those that it did, 400 are left standing at most.
+	plots: number?,
+	-- Whether units of any kind come, up to the largest, with any status, and not only small ones.
+	zoo: boolean?,
 	-- How many units there may be before no more come by themselves.
 	units: number?,
+	-- Every how many ticks the owner's scripts do something (place.luau); 0 for never.
+	place: number?,
+	-- Whether every update that a resting building is spared is held to what is made up for it, all the time and not only
+	-- while the players pause (rests). It takes longer.
+	watch: boolean?,
 	-- Every how many ticks somebody leaves, or comes back.
 	turnover: number?,
 	as: string?,
@@ -55,6 +69,8 @@ type Seat = {
 	-- What their machine keeps: as they had it last, and whether the server has given it to this machine.
 	files: { [string]: buffer },
 	has: boolean,
+	-- The place or an admin has just sent them out of the world: when, and how long they stay away.
+	sent: { at: number, away: number }?,
 }
 
 export type Soak = any
@@ -88,11 +104,63 @@ local SETTLE = 60 * 14
 -- A round has to follow within so many ticks of its end, and a player has to be in it as soon.
 local PATIENCE = 60 * 40
 
+-- Starts a server, in a set of modules of its own.
+function Soak.serve(self: Soak, load: (string) -> any, stores: any)
+	local options = self.options
+	self.load = load
+	self.servers += 1
+	self.server = load("tools/soak/server").start({
+		mode = options.mode or "survival",
+		maps = options.maps,
+		seed = options.seed or 1,
+		rules = options.rules,
+		config = options.config,
+		sector = options.sector,
+		planets = options.planets,
+		loss = options.loss or 0,
+		delay = options.delay or 0,
+		stores = stores,
+		number = self.servers,
+	})
+	self.look = load("tools/soak/look")
+	self.EntityGroup = load("src/core/entities/EntityGroup")
+	self.overAt = nil
+	self:watch("the server", load)
+end
+
+-- With the option of that name: from here on the buildings of that side are held to their updates.
+function Soak.watch(self: Soak, whose: string, load: (string) -> any)
+	if self.options.watch then
+		self:watched(whose)
+		self.checks[whose] = Check(load)
+	end
+end
+
+-- What was found of that side.
+function Soak.watched(self: Soak, whose: string)
+	local check = self.checks[whose]
+	if check ~= nil then
+		check:stop()
+		self.checks[whose] = nil
+		self:found(whose, check)
+	end
+end
+
+function Soak.found(self: Soak, whose: string, check: any)
+	for name, wrong in check.wrong do
+		self:problem(`a building that rests on {whose}, {name}, {wrong.count} times: {wrong.first}`)
+	end
+	for name, count in check.checked do
+		self.spared[name] = (self.spared[name] or 0) + count
+	end
+end
+
 function Soak.new(options: Options): Soak
 	local as: any = options.as or "native"
-	local loads = options.loads or {}
+	local loads = table.clone(options.loads or {})
 	local function load(i: number): (string) -> any
-		return loads[i] or loader.new(as)
+		loads[i] = loads[i] or loader.new(as)
+		return loads[i]
 	end
 	local seed = options.seed or 1
 	local self: any = setmetatable({
@@ -107,23 +175,16 @@ function Soak.new(options: Options): Soak
 		updates = 0,
 		overAt = nil,
 		heardOf = {},
+		servers = 0,
+		-- What the place has done, and how often.
+		placed = {},
+		-- The checks of what rests, by whose it is, and how many updates were held, by block.
+		checks = {},
+		spared = {},
 	}, Soak)
-	self.load = load(1)
-	self.server = self.load("tools/soak/server").start({
-		mode = options.mode or "survival",
-		maps = options.maps,
-		seed = seed,
-		rules = options.rules,
-		config = options.config,
-		sector = options.sector,
-		planets = options.planets,
-		loss = options.loss or 0,
-		delay = options.delay or 0,
-	})
-	self.rand = self.load("src/core/arc/math/Rand").new(seed)
-	self.look = self.load("tools/soak/look")
+	self.rand = Rand.new(seed)
+	self:serve(load(1), nil)
 	self.unitNames = UNITS
-	self.EntityGroup = self.load("src/core/entities/EntityGroup")
 	if options.mode == "campaign" then
 		-- What takes a campaign hours to come by, but for some, which are left to research.
 		for _, block in self.server.Vars.content:blocks() do
@@ -138,7 +199,7 @@ function Soak.new(options: Options): Soak
 		local seat: any = { name = NAMES[i], id = 100 + i, look = parts.look, load = own, files = {}, has = false }
 		-- What goes over the wire is the machine's, which is another one each time they come.
 		local link: any = {}
-		for _, name in { "enter", "leave", "send", "about", "interval", "making" } do
+		for _, name in { "enter", "leave", "send", "about", "interval", "making", "held" } do
 			link[name] = function(_link: any, ...: any): any
 				return if seat.machine ~= nil then seat.machine.link[name](seat.machine.link, ...) else nil
 			end
@@ -146,6 +207,7 @@ function Soak.new(options: Options): Soak
 		seat.client = parts.client.new(NAMES[i], seed * 10 + i, link)
 		seat.acts = parts.acts.new(seed * 100 + i)
 		self.seats[i] = seat
+		self:watch(seat.name, own)
 		self:come(seat)
 	end
 	return self
@@ -164,6 +226,10 @@ function Soak.problem(self: Soak, text: string)
 	end
 	self.problems[key] = { count = 1, tick = self.ticks, text = text }
 	table.insert(self.order, key)
+end
+
+function Soak.did(self: Soak, what: string)
+	self.placed[what] = (self.placed[what] or 0) + 1
 end
 
 function Soak.part(self: Soak, most: number): number
@@ -224,7 +290,7 @@ local function hear(self: Soak)
 	end
 end
 
-local function collect(self: Soak, from: { string })
+function Soak.collect(self: Soak, from: { string })
 	for _, text in from do
 		self:problem(text)
 	end
@@ -254,6 +320,27 @@ local function happen(self: Soak)
 	local Vars = self.server.Vars
 	local alive = self.server.Groups.unit:size()
 	local Units = self.unitNames
+	-- One of any kind, but for those that a building makes for itself.
+	local function any(): any
+		local all = Vars.content:units()
+		for _ = 1, 20 do
+			local kind = all:get(self:part(all.size))
+			if not kind.internal and not kind:isHidden() then
+				return kind
+			end
+		end
+		return Vars.content:unit("dagger")
+	end
+	local function come(kind: any, team: any, x: number, y: number)
+		if self.options.zoo and self:part(4) ~= 0 then
+			kind = any()
+		end
+		local unit = kind:spawn(team, x, y)
+		if self.options.zoo and self:part(3) == 0 then
+			local effects = Vars.content:statusEffects()
+			unit:apply(effects:get(self:part(effects.size)), 60 + self:part(1200))
+		end
+	end
 	for _, seat in self.seats do
 		if alive > (self.options.units or 40) or not seat.client.playing() then
 			continue
@@ -272,10 +359,71 @@ local function happen(self: Soak)
 		if self:part(3) == 0 and enemy ~= nil then
 			local angle = self:part(628) / 100
 			local kind = Vars.content:unit(ENEMIES[1 + self:part(#ENEMIES)])
-			kind:spawn(enemy, core.x + math.cos(angle) * 300, core.y + math.sin(angle) * 300)
+			come(kind, enemy, core.x + math.cos(angle) * 300, core.y + math.sin(angle) * 300)
 		else
 			local kind = Vars.content:unit(Units[1 + self:part(#Units)])
-			kind:spawn(player.team, core.x + self:part(80) - 40, core.y + self:part(80) - 40)
+			come(kind, player.team, core.x + self:part(80) - 40, core.y + self:part(80) - 40)
+		end
+	end
+end
+
+local SOURCES = { "item-source", "liquid-source", "power-source", "heat-source", "payload-source" }
+
+-- The server puts down buildings of every kind (the option `plots`), next to what is there, and takes some away.
+local function plot(self: Soak)
+	local most = self.options.plots or 0
+	if most == 0 then
+		return
+	end
+	local Vars = self.server.Vars
+	local Build, Blocks = self.load("src/core/world/Build"), self.load("src/core/content/Blocks")
+	if self.kinds == nil or self.kindsOf ~= Vars.content then
+		self.kinds, self.kindsOf = {}, Vars.content
+		for _, block in Vars.content:blocks() do
+			if block:isPlaceable() and block:hasBuilding() and block.size <= 5 then
+				table.insert(self.kinds, block)
+			end
+		end
+	end
+	for _, player in self.server.Groups.player do
+		local core = player.team:core()
+		if core == nil then
+			continue
+		end
+		local all = player.team:data().buildings
+		for _ = 1, most do
+			local at = if self:part(4) == 0 then core else all:get(self:part(all.size))
+			local block = if self:part(5) == 0
+				then Vars.content:block(SOURCES[1 + self:part(#SOURCES)])
+				else self.kinds[1 + self:part(#self.kinds)]
+			local reach = (at.block.size + block.size) // 2 + 1
+			for _ = 1, 8 do
+				local x = at.tile.x + self:part(2 * reach + 1) - reach
+				local y = at.tile.y + self:part(2 * reach + 1) - reach
+				local rotation = self:part(4)
+				if Build.validPlace(block, player.team, x, y, rotation, false) then
+					local tile = Vars.world:tile(x, y)
+					tile:setNet(block, player.team, rotation)
+					local config = nil
+					if block.name == "item-source" then
+						config = Vars.content:items():get(self:part(Vars.content:items().size))
+					elseif block.name == "liquid-source" then
+						config = Vars.content:liquids():get(self:part(Vars.content:liquids().size))
+					elseif block.name == "payload-source" then
+						config = Vars.content:unit(UNITS[1 + self:part(#UNITS)])
+					end
+					if config ~= nil and tile.build ~= nil then
+						tile.build:configureAny(config)
+					end
+					break
+				end
+			end
+		end
+		while all.size > 400 do
+			local one = all:get(self:part(all.size))
+			if one ~= core then
+				one.tile:setNet(Blocks.air)
+			end
 		end
 	end
 end
@@ -305,7 +453,7 @@ function Soak.step(self: Soak, quiet: boolean?)
 	local before = os.clock()
 	self.server.beat(length / 60)
 	self.took += os.clock() - before
-	collect(self, self.server.problems)
+	self:collect(self.server.problems)
 	before = os.clock()
 	for _, seat in self.seats do
 		if seat.machine ~= nil then
@@ -315,10 +463,14 @@ function Soak.step(self: Soak, quiet: boolean?)
 				seat.client.receive(data)
 			end
 		end
-		seat.client.frame(math.min(length, 6), function()
+		local frame = math.min(length, 6)
+		if self.options.uneven then
+			frame *= (40 + self:part(121)) / 100
+		end
+		seat.client.frame(frame, function()
 			seat.acts.act(length)
 		end)
-		collect(self, seat.client.problems)
+		self:collect(seat.client.problems)
 		if seat.client.playing() then
 			seat.waits = nil
 		elseif seat.waits ~= nil and self.ticks - seat.waits > PATIENCE then
@@ -335,12 +487,23 @@ function Soak.step(self: Soak, quiet: boolean?)
 		self.overAt = nil
 	end
 	for _, seat in self.seats do
+		if seat.sent ~= nil and self.ticks - seat.sent.at > 60 * 20 then
+			-- They may have left by themselves, or loaded another round.
+			if seat.back == nil and seat.client.playing() then
+				self:problem(`{seat.name} was to be out of the world, and is in it`)
+			end
+			seat.sent = nil
+		end
 		if seat.back ~= nil and self.ticks >= seat.back and not quiet then
 			self:come(seat)
 		elseif seat.back == nil and not seat.client.connected() then
-			-- Kicked, or the connection failed.
-			self:problem(`{seat.name} isn't connected any more`)
-			self:go(seat, "place", 60 * 15)
+			local sent = seat.sent
+			if sent == nil then
+				-- Kicked, or the connection failed.
+				self:problem(`{seat.name} isn't connected any more`)
+			end
+			self:go(seat, "place", if sent ~= nil then sent.away else 60 * 15)
+			seat.sent = nil
 		end
 	end
 end
@@ -348,14 +511,22 @@ end
 function Soak.run(self: Soak, ticks: number)
 	local till = self.ticks + ticks
 	local filled, turned = 0, self.ticks
-	local turnover = self.options.turnover or 60 * 90
+	local turnover, every = self.options.turnover or 60 * 90, self.options.place or 0
+	if every > 0 and self.placedAt == nil then
+		self.placedAt = self.ticks + every
+	end
 	while self.ticks < till do
 		self:step()
 		if self.ticks >= filled then
 			filled = self.ticks + 600
 			fill(self)
 			happen(self)
+			plot(self)
 			keep(self)
+		end
+		if self.placedAt ~= nil and self.ticks >= self.placedAt then
+			self.placedAt = self.ticks + every
+			place.act(self)
 		end
 		if turnover > 0 and self.ticks - turned >= turnover then
 			turned = self.ticks
@@ -414,8 +585,19 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			end
 		end
 	end
+	-- A boulder that a tank or a legged unit crushed on one side: each does it by itself (TankComp, LegsComp), as upstream.
+	local content = self.server.Vars.content
+	local function crushed(mine: string, theirs: string?): boolean
+		local one, two = string.match(mine, "^(.*) (%S+) 0$")
+		local other, three = string.match(theirs or "", "^(.*) (%S+) 0$")
+		return one == other
+			and two ~= nil
+			and three ~= nil
+			and (two == "air" or three == "air")
+			and content:block(if two == "air" then three else two).unitMoveBreakable
+	end
 	for i, tile in server.tiles do
-		if client.tiles[i] ~= tile and not refused[i] then
+		if client.tiles[i] ~= tile and not refused[i] and not crushed(tile, client.tiles[i]) then
 			local key =
 				`{string.match(tile, "%S+ %S+$")} / {string.match(client.tiles[i] or "nothing nothing", "%S+ %S+$")}`
 			differ(
@@ -464,8 +646,8 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			end
 		end
 		-- A client heals what the bullets that it sees hit, and the server says what it has once that changes there, as upstream.
-		local more = other.health - build.health
-		if build.health == earlier.health and (more < -1 or more > build.most * 0.3) then
+		-- Healers that chase something fast heal much on a client that they don't on the server.
+		if build.health == earlier.health and other.health < build.health - 1 then
 			differ(self, seat, "building's health", build.block, `{at(pos)}: {build.health}, client {other.health}`)
 		end
 		if build.synced and build.items ~= nil and other.items ~= nil then
@@ -511,7 +693,9 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 		local dug = (more == moreHere or mine == nil or theirs == nil)
 			and math.abs((tonumber(mine) or 0) - (tonumber(theirs) or 0)) <= 2
 		for _, field in { "type", "team", "item", "payloads", "player" } do
-			if unit[field] ~= other[field] and not (field == "item" and dug) then
+			-- One that has just emptied into the core has nothing a moment earlier.
+			local moving = field == "item" and (dug or before.units[id] == nil or before.units[id].item ~= unit.item)
+			if unit[field] ~= other[field] and not moving then
 				differ(
 					self,
 					seat,
@@ -662,6 +846,9 @@ end
 
 -- Has every update that a resting building is spared held to what is made up for it (tools/bases/check.luau), on each side.
 function Soak.rests(self: Soak, updates: number)
+	if self.options.watch then
+		return
+	end
 	local checks: { [string]: any } = { ["the server"] = Check(self.load) }
 	for _, seat in self.seats do
 		checks[seat.name] = Check(seat.load)
@@ -671,9 +858,7 @@ function Soak.rests(self: Soak, updates: number)
 	end
 	for whose, check in checks do
 		check:stop()
-		for name, wrong in check.wrong do
-			self:problem(`a building that rests on {whose}, {name}: {wrong.first}`)
-		end
+		self:found(whose, check)
 	end
 end
 
@@ -784,13 +969,16 @@ function Soak.print(self: Soak)
 end
 
 function Soak.close(self: Soak)
+	for whose in table.clone(self.checks) do
+		self:watched(whose)
+	end
 	for _, seat in self.seats do
 		if seat.back == nil then
 			seat.client.leave()
 		end
 	end
 	self.server.close()
-	collect(self, self.server.problems)
+	self:collect(self.server.problems)
 end
 
 return Soak

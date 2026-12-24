@@ -232,6 +232,9 @@ local function senses(target: any): { [string]: any }
 	return out
 end
 
+-- How many bytes a building begins with, in a buffer of their own.
+local BASE = 9
+
 -- What a building or a unit writes to a save: its floats as they are, and the bytes of all that is between them in hexadecimal.
 local function saved(target: any): { any }
 	local out: { any }, bytes: { string } = {}, {}
@@ -252,8 +255,17 @@ local function saved(target: any): { any }
 			bits(b, 1)
 			return
 		end
-		local from = offset or 0
-		for i = from, from + (length or buffer.len(b)) - 1 do
+		local from, count = offset or 0, length or buffer.len(b)
+		if count == BASE and buffer.len(b) == BASE then
+			-- A building's health and what follows it, at once (BuildingComp.writeBase). It may be a payload, and so anywhere.
+			local health = buffer.create(4)
+			buffer.writeu32(health, 0, bit32.byteswap(buffer.readu32(b, from)))
+			flush()
+			table.insert(out, plain(buffer.readf32(health, 0)))
+			from += 4
+			count -= 4
+		end
+		for i = from, from + count - 1 do
 			bits(buffer.readu8(b, i), 1)
 		end
 	end

@@ -22,7 +22,11 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
    each of the 20 things that can happen to it (`HAPPENS` in fuzz.luau). Themes that pick at random hit conveyors most of the
    time, and hardly ever a block that is rare or large. `fuzz each 1 77` is one whole round, and the next 77 seeds go through the
    same pairs with other neighbors, rules, steps and clocks. A new kind of event belongs in that list. This found what
-   thousands of random worlds hadn't.
+   thousands of random worlds hadn't. `twice` goes through the same pairs, with one or two more events on the same block soon
+   before or after. `cases` (`CASES`) goes through what a block is next to and what it is given: every block that passes
+   something on between a source and each block that may take that, and behind it again; every item and liquid that a block
+   takes; every setting; every block and every kind of unit as a payload; and four at a time what a client may send for it,
+   right or wrong, and what a processor may set. `fuzz cases 1 123` is one round.
 6. **A difference** is made small by taking blocks and actions out for as long as it differs. Look at `rand` and `lastId`
    first: a number too many or an entity too many comes long before what it changes.
 
@@ -38,6 +42,10 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
 | A crafter that rested while something slowed it down (an EMP) went on resting past the update in which it should have been done, when the slowdown ended: it finished up to four updates late | `Idle.more` | `slowed-crafters` |
 | On a server that had been up for days, a mender or a force projector that rested took its next silicon or phase fabric a tick late: it reckoned with half a tick for the rounding of the clock, which is off by more than that by then | `MendProjector.idleFor`, `ForceProjector.idleFor` | `late-projectors` |
 | The sum of a module's items went past an `int` the other way, below the least: whoever takes a block apart gives a core that `fillItems` fills less than nothing | `ItemModule.add`, `remove` | `full-core-refund`, `ItemModule.spec` |
+| A unit factory that waited for its time (`unitFactoryActivationDelay`) rested until a tick before it. On a server that does two to four ticks at once, its power graph missed the first of them | `UnitFactory.idleFor` | `factories-begin-later`, `made-up-cases-28` |
+
+After a change to how buildings rest, run a round of `each`, `cases` and `twice` again: the last fault came into main while this
+lane was at work, and a kept world showed it.
 
 ## Looked at and found right
 
@@ -66,6 +74,14 @@ with Java in every field and in what is saved:
   half its power, hurt, nearly dead, killed, slowed, sped up, replaced, gone and put back, turned, set, set to nothing, gone over to another
   team, on fire in oil, built, built halfway by a builder that dies, taken apart, taken apart halfway, all that feeds it gone for a
   while, all that it gives to gone for a while (`each`).
+- The same with two or three events on one block within 90 ticks of each other, twice over: 9,700 blocks (`twice`).
+- Every mover, 45 of them, beside each block that has what it moves, before it and behind it; every item and liquid that a
+  block takes; every item, unit and command it can be set to; every block that can be built and every unit down a line of
+  payload blocks, and every block from a constructor (`cases`).
+- Every block that can be set, to each of 26 values, most of them of the wrong kind; amounts of items, liquids and power that a
+  world processor sets, too many and less than none; health, team, shots and colors from a processor (`cases`).
+- What every block reads of a save, at each revision up to its own, from made-up bytes: as many of them as Java, and the same
+  afterwards (`BlockReads.spec`).
 - Ticks that are not as long as each other (1 to 4, in any order), and a clock that has run for hours or days, where a 32-bit
   float no longer holds each tick: 79 worlds of every theme began past that. Each timer that a resting building reckons with goes
   through `Idle.left`.
@@ -83,6 +99,10 @@ What looks odd and is right:
 - A factory whose unit is banned as it is built forgets its plan. A reconstructor finishes what it has begun.
 - With the rules `fog` on and `staticFog` off, a unit's death throws in Java (`FogControl` has no fog to change). No made-up
   world has the two.
+
+- A setting that is a number but no whole one does nothing in Java, and is taken for a whole one here. Nobody can send one:
+  `Plain.config` refuses it, and what a processor sets as a number never gets to a block's settings.
+- A build tower whose save has a plan outside the map leaves it out. Java keeps a hole, and throws when it saves again.
 
 What one game could leave to the next in the same server, which Mindustry keeps in statics: `RegenProjector.mendMap`,
 `Damage.damages`, `PowerNode.maxRange` and what is unlocked. The port clears each in `Host.reset`, ParityRun does it by hand.

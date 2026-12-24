@@ -29,12 +29,13 @@ cd "$(dirname "$0")/../.."
 work=${WORK:-build/play/$$}
 mkdir -p "$work"
 rm -f "$work"/shown* "$work"/shots.json "$work"/*/shots.json
-port=$((20000 + $$ % 20000))
+# Below those that connections are given (32768 and on): another run may have one of them.
+port=$((20000 + $$ % 12000))
 : >"$work/server.txt"
 lune run tools/play/server "$port" >"$work/server.txt" 2>&1 &
 server=$!
 trap 'kill "$server" 2>/dev/null || true; [ -n "${WORK:-}" ] || rm -rf "$work"' EXIT
-until grep -q ready "$work/server.txt"; do
+until grep -qx ready "$work/server.txt"; do
 	if ! kill -0 "$server" 2>/dev/null; then
 		cat "$work/server.txt" >&2
 		exit 1

@@ -609,8 +609,10 @@ function UnitFactoryBuild.idleFor(self: UnitFactoryBuild, updated: boolean?): nu
 	end
 	local most = Idle.steady(self)
 	if not self.team:activateUnitFactories() then
-		local rules = Vars.state.rules
-		most = math.min(most, Rules.unitActivationDelay(rules, self.team) - Vars.state.tick - 1)
+		-- It has to be up in the update before, however long the next one is: power graphs have their turn before buildings,
+		-- and one that rests asks them for nothing.
+		local begins = Rules.unitActivationDelay(Vars.state.rules, self.team)
+		most = math.min(most, begins - Vars.state.tick - Vars.maxDeltaServer)
 	end
 	return most
 end

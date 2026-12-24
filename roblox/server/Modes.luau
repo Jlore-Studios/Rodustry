@@ -145,7 +145,7 @@ local function mission(text: string): any
 	return { call = "setRule", rule = "mission", jsonData = JsonIO.write(text) }
 end
 
--- How the round stands for each of these players, by id, as the packet that shows it: the time left and their hexes. Nil in
+-- How the round stands for each of these, of world:players() and world:watchers(), by id, as the packet that shows it: the time left and their hexes. Nil in
 -- other modes, whose waves the game shows by itself.
 function Modes.standing(world: any, players: { any }): { [string]: any }?
 	local round = world:status().round
@@ -160,8 +160,10 @@ function Modes.standing(world: any, players: { any }): { [string]: any }?
 	local out = {}
 	for _, player in players do
 		local hexes = held[player.team] or 0
-		local own = if hexes > 0
-			then `Your hexes: [accent]{hexes}[]`
+		local own = if player.watches ~= nil
+			then `Their hexes: [accent]{hexes}[]`
+			elseif player.everything ~= nil then ""
+			elseif hexes > 0 then `Your hexes: [accent]{hexes}[]`
 			elseif round.running then "[lightgray]You are watching. The next round has a place for you.[]"
 			else ""
 		out[player.id] = mission(`{clock}\n{own}`)

@@ -123,7 +123,10 @@ return keep(
 				-- long runs in the first half, short ones in the other
 				local long = i < WIDTH * HEIGHT // 2
 				local floor = if long then Blocks.stone else floors[rand:randomInt(#floors - 1) + 1]
-				local overlay = if not long and rand:chance(0.2) then Blocks.oreCopper else Blocks.air
+				local overlay = if long or not rand:chance(0.2)
+					then Blocks.air
+					elseif rand:chance(0.2) then Blocks.runeOverlay
+					else Blocks.oreCopper
 				local wall = if long then Blocks.air else walls[rand:randomInt(#walls - 1) + 1]
 				local tile = Tile.new(i % WIDTH, i // WIDTH, floor, overlay, wall)
 				if tile:shouldSaveData() then
@@ -139,8 +142,8 @@ return keep(
 				tile:setBlock(block, Team.sharded, 0)
 				builds += 1
 			end
-			-- A chunk of more than a piece, and ones that fill pieces to different ends.
-			for i, size in { 70000, 65536, 65535, 30000, 40000, 65530, 1, 0 } do
+			-- Chunks of more than a piece and of more than two, and ones that fill pieces to different ends.
+			for i, size in { 70000, 140000, 65536, 65535, 30000, 40000, 65530, 1, 0 } do
 				local tile = tiles:get(i * 9, 5)
 				tile:setBlock(Blocks.router, Team.sharded, 0)
 				tile.build.write = function(_: any, writes: any)
@@ -155,7 +158,7 @@ return keep(
 			local got, gotSize = bytesOf(function(stream)
 				version:writeMap(stream)
 			end)
-			assert.truthy(#want > 270000, "it has the large chunks")
+			assert.truthy(#want > 410000, "it has the large chunks")
 			assert.equal(#got, #want, "length")
 			assert.truthy(got == want, "bytes")
 			assert.equal(gotSize, wantSize, "what the stream counts")

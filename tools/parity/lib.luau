@@ -880,7 +880,9 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		end
 	end,
 	prop = function(a)
-		if type(a.value) == "number" then
+		if type(a.what) == "table" then
+			buildAt(a):setPropContent(value(a.what), number(a.value))
+		elseif type(a.value) == "number" then
 			buildAt(a):setProp(LAccess[a.what], number(a.value))
 		else
 			buildAt(a):setPropObject(LAccess[a.what], value(a.value))

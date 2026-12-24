@@ -9,6 +9,7 @@ local Core: any = require("../../src/core/arc/Core")
 local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local FarBuildings = require("../../src/view/FarBuildings")
 local Groups: any = require("../../src/core/gen/Groups")
+local Horizon = require("../../src/view/Horizon")
 local Idle: any = require("../../src/core/entities/Idle")
 local PowerGraphs = require("../../src/view/PowerGraphs")
 local Time: any = require("../../src/core/arc/util/Time")
@@ -38,8 +39,10 @@ local function play(
 	for _, one in blocks do
 		table.insert(placed, { block = one[1], x = one[2], y = one[3], team = "sharded", rotation = one[4] })
 	end
-	keep({ Core, Vars, Idle }, {
+	keep({ Core, Vars, Idle, Horizon }, {
 		play = function()
+			-- all live, those far away too: what is live there takes these turns
+			Horizon.on = false
 			local world = Api.createWorld({
 				map = { width = size or 50, height = size or 50, blocks = placed, ground = ground } :: any,
 				mode = "survival",

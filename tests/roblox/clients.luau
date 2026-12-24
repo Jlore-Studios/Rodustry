@@ -125,6 +125,24 @@ ok = OK
 -- What the place's owner uploaded: a sound for a button.
 clients.CLICK = "rbxassetid://1"
 
+-- The objects of the interface's sprites that are seen, and that no other sprite's is in.
+function clients.interface(player: players.Player): { any }
+	local out: { any } = {}
+	local function gather(parent: any)
+		for _, object in parent:GetChildren() do
+			if not object.Visible then
+				continue
+			elseif object.Name == "Layer" then
+				gather(object)
+			else
+				table.insert(out, object)
+			end
+		end
+	end
+	gather((player.parent :: any):FindFirstChild("Rodustry"))
+	return out
+end
+
 export type Shown = {
 	-- The sounds that play (sounds.luau).
 	heard: any,
@@ -196,8 +214,8 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 			end
 			local function letters(): { { x: number, y: number, text: string } }
 				local out = {}
-				for _, object in player.parent:FindFirstChild("Rodustry"):GetChildren() do
-					if object.Visible and object.ClassName == "TextLabel" then
+				for _, object in clients.interface(player) do
+					if object.ClassName == "TextLabel" then
 						local at = object.Position
 						table.insert(out, { x = at.X.Offset, y = at.Y.Offset, text = object.Text })
 					end
@@ -226,11 +244,7 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 				return find(text) ~= nil
 			end
 			function shown.objects(): number
-				local count = 0
-				for _, object in player.parent:FindFirstChild("Rodustry"):GetChildren() do
-					count += if object.Visible then 1 else 0
-				end
-				return count
+				return #clients.interface(player)
 			end
 			function shown.click(text: string)
 				local at = find(text)
