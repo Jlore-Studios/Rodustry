@@ -75,6 +75,7 @@ local function play(
 	place("phase-conveyor", 34, 10)
 	place("item-void", 35, 10)
 	place("power-source", 31, 13)
+	place("bridge-conveyor", 5, 40)
 	-- and out of the ground
 	place("water-extractor", 38, 40)
 	place("liquid-tank", 41, 40)
@@ -224,6 +225,7 @@ local SPANS = {
 	["silicon-smelter"] = FarBuildings.WORK,
 	["combustion-generator"] = FarBuildings.WORK,
 	mender = FarBuildings.WORK,
+	["bridge-conveyor"] = 1,
 	["core-shard"] = 1,
 }
 
@@ -282,6 +284,25 @@ return keep({ Core, Vars, Time }, {
 		for name in SPANS do
 			assert.equal(game.seen[name].ticks, 101, name)
 		end
+	end,
+
+	["one whose rest is over by its own clock has its turn at once, and what carries an item an update never waits"] = function()
+		local waited, never = 0, 0
+		local function look(tick: number, seen: { [string]: Seen })
+			if tick > 90 then
+				local drill, bridge = seen["mechanical-drill"].build, seen["bridge-conveyor"].build
+				FarBuildings.begin(0.5)
+				if not FarBuildings.turn(drill) then
+					waited += 1
+					assert.truthy(FarBuildings.turn(drill, true), "roused")
+				end
+				assert.truthy(FarBuildings.turn(bridge), "a bridge conveyor")
+				never += 1
+				Time.delta = 1
+			end
+		end
+		played(false, 100, 1, FAR, true, look)
+		assert.truthy(waited > 5 and never == 10, `{waited} of {never}`)
 	end,
 
 	["in view each has every update, and so has each in a world of one's own"] = function()

@@ -135,6 +135,37 @@ return {
 		end)
 	end,
 
+	["one byte that differs is seen, before its boost and after it"] = function()
+		base(function(step, at)
+			local container, duo = at(5, 5), at(8, 5)
+			container.items:add(Vars.content:item("graphite"), 40)
+			step(400)
+			duo:applyBoost(1.5, 400)
+			step(20)
+			Idle.settled(duo)
+			local bytes = sent(duo)
+			local health, amount = duo.health, duo.ammo:peek().amount
+			duo.health -= 10
+			local hurt = sent(duo)
+			duo.health = health
+			duo.ammo:peek().amount -= 3
+			local shot = sent(duo)
+			duo.ammo:peek().amount = amount
+			for _, other in { hurt, shot } do
+				for _ = 1, 3 do
+					get(duo, bytes)
+					step(60)
+				end
+				assert.truthy(Idle.rests(duo))
+				assert.equal(get(duo, bytes), false)
+				assert.truthy(get(duo, other), "other bytes are read")
+				assert.equal(Idle.rests(duo), false)
+			end
+			assert.equal(duo.health, health)
+			assert.equal(duo.ammo:peek().amount, amount - 3)
+		end)
+	end,
+
 	["how long its boost lasts is taken over, and wakes it only when that is over"] = function()
 		base(function(step, at)
 			local container, duo = at(5, 5), at(8, 5)
