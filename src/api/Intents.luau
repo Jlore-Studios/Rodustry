@@ -481,10 +481,11 @@ end
 local SHOWN = { type = true, places = true }
 
 local function showBuildings(con: any, intent: any)
+	table_(intent.type, intent, SHOWN)
 	if con.sent == nil then
 		refuse("this player has no client")
 	end
-	local places = list("places", table_(intent.type, intent, SHOWN).places, Shown.MOST, int)
+	local places = list("places", intent.places, Shown.MOST, int)
 	for i, place in places do
 		if place < 0 then
 			refuse(`places[{i}] is off the map`)
