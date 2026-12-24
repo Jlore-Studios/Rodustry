@@ -5,13 +5,17 @@
 
 local Api = require("../../src/api")
 local BlockFlag = require("../../src/core/world/meta/BlockFlag") :: any
+local ByteArrayInputStream = require("../../src/core/java/ByteArrayInputStream") :: any
 local Call: any = require("../../src/core/gen/Call")
 local Core: any = require("../../src/core/arc/Core")
+local DataInputStream = require("../../src/core/java/DataInputStream") :: any
 local EntityDeltas = require("../../src/net/EntityDeltas")
 local Events = require("../../src/core/arc/Events")
 local EventType = require("../../src/core/game/EventType")
 local Groups: any = require("../../src/core/gen/Groups")
 local Menus = require("../../src/core/ui/Menus") :: any
+local Num = require("../../src/core/java/Num")
+local Reads = require("../../src/core/arc/util/io/Reads") :: any
 local Team: any = require("../../src/core/game/Team")
 local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
@@ -410,6 +414,80 @@ return keep({ Core, Vars }, {
 			local sent = world:packets("a")
 			assert.equal(#sent, 1)
 			assert.equal(reader:read(sent[1].data).amount, 1)
+		end
+	),
+
+	["with deltas for all who are served, a unit's snapshot has rounded numbers, and else upstream's"] = closing(
+		function()
+			local world = create()
+			world:join({ id = "a", name = "a", client = true, deltas = true })
+			world:apply("a", { type = "connectConfirm" })
+			-- One without a client gets nothing, so what they would get doesn't matter.
+			world:join({ id = "bot", name = "bot" })
+			local dagger = Vars.content:unit("dagger")
+			local unit = dagger:create(Team.sharded)
+			local function set()
+				unit.x, unit.y, unit.rotation, unit.baseRotation = 200.03, 150.03, 359.995, 12.36
+				unit.vel:set(-0.0039, 1.2421)
+				unit.aimX, unit.aimY, unit.health = -0.01, 77.77, 99.12345
+				unit.mounts[1].aimX, unit.mounts[1].aimY, unit.mounts[1].shoot = 300.3, 100.1, true
+				unit.mounts[1].rotate = true
+			end
+			set()
+			local function values(of: any): { any }
+				local mount = of.mounts[1]
+				return {
+					{ of.x, of.y, of.rotation, of.baseRotation, of.vel.x, of.vel.y, of.aimX, of.aimY, of.health },
+					{ mount.aimX, mount.aimY, mount.shoot, mount.rotate, of.mounts[2].shoot },
+				} :: { any }
+			end
+			local before = values(unit)
+			-- What the server writes, and what a client reads of it.
+			local server = Vars.netServer
+			local function written(): (string, any)
+				server.syncStream:reset()
+				-- As it does within a snapshot.
+				Vars.net.provider:gather(server.writeEntity, server, unit, server.dataStream)
+				local bytes = server.syncStream:toByteArray()
+				server.syncStream:reset()
+				local read = dagger:create(Team.crux)
+				local stream = ByteArrayInputStream.new(bytes)
+				local input = Reads.new(DataInputStream.new(stream))
+				assert.equal({ input:i(), input:ub() }, { unit.id, unit:classId() })
+				read:readSync(input)
+				assert.equal(stream:available(), 0)
+				read:snapSync()
+				return buffer.tostring(bytes), read
+			end
+			local function exact(): string
+				server.syncStream:reset()
+				unit:writeSync(server.dataStreamWrites)
+				local bytes = buffer.tostring(server.syncStream:toByteArray())
+				server.syncStream:reset()
+				return bytes
+			end
+			local short, read = written()
+			assert.equal(
+				values(read),
+				{
+					{ 200, 150, 360, 12.359375, 0, 1.2421875, 0, 77.75, Num.f32(99.12345) },
+					{ 300.3125, 100.125, true, true, false },
+				} :: { any }
+			)
+			-- 0 as 0 and not as -0, which is another byte.
+			assert.equal({ 1 / read.vel.x, 1 / read.aimX }, { math.huge, math.huge })
+			-- The unit is as it was, and only this way of writing is any different.
+			assert.equal(values(unit), before)
+			local plain = exact()
+			assert.equal(#plain + 5, #short)
+			assert.truthy(string.sub(short, 6) ~= plain)
+
+			world:join({ id = "b", name = "b", client = true })
+			world:apply("b", { type = "connectConfirm" })
+			assert.equal(string.sub((written()), 6) == plain, true)
+			-- And again without them.
+			world:leave("b")
+			assert.equal((written()) == short, true)
 		end
 	),
 

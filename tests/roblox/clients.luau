@@ -145,6 +145,8 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		local player = players.setup()
 		player.files = FILES
 		player.world.replicated.RodustryImages = { value = "icon-font/play 13 89 50 @40 60\ndiscord-banner 14 89 50\n" }
+		-- As tools/sounds writes it.
+		player.world.replicated.RodustrySounds = { value = "sounds/ui/uiButton 1 0 0.5\n" }
 		if phone then
 			player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false
 		end
@@ -153,11 +155,6 @@ function clients.playing(phone: boolean, test: (shown: Shown) -> (), ready: ((pl
 		end
 		clients.scenery(player, function() end)
 		local heard = sounds.use(player.world, { [clients.CLICK] = 0.5 })
-		local SoundPack = player.world.load("roblox/client/audio/SoundPack")
-		local pack = SoundPack.new
-		SoundPack.new = function(): any
-			return pack({ ["sounds/ui/uiButton"] = { sound = clients.CLICK, seconds = 0.5 } })
-		end
 		local links = Links.links
 		local logger, nanos, engine = Log.logger, PerfCounter.nanos, table.clone(Soloud)
 		local version, bytes = table.clone(Version), NetClient.randomBytes

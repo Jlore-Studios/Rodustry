@@ -66,6 +66,24 @@ local function fromFile(options: Options, mode: string, name: string): any
 	return { map = data, mode = mode, planets = { "serpulo" } }
 end
 
+-- A field that is wrong or misspelled would be another game than the place says, and nobody would tell it.
+function Playlist.check(options: any)
+	if type(options) ~= "table" then
+		fail(`a playlist is a table with mode, maps and seed, not a {type(options)}`)
+	end
+	for name, value in options do
+		if name == "mode" and type(value) ~= "string" then
+			fail(`a playlist's mode is a text, not a {type(value)}`)
+		elseif name == "maps" and type(value) ~= "string" then
+			fail(`a playlist's maps are a text, with commas between them, not a {type(value)}`)
+		elseif name == "seed" and (type(value) ~= "number" or value % 1 ~= 0) then
+			fail(`a playlist's seed is a whole number, not {tostring(value)}`)
+		elseif name ~= "mode" and name ~= "maps" and name ~= "seed" and name ~= "read" then
+			fail(`a playlist has no "{tostring(name)}": it has mode, maps and seed`)
+		end
+	end
+end
+
 -- Game's `rounds`: from a round's number, its world and its map's name.
 function Playlist.new(options: Options): (round: number) -> (any, string?)
 	local mode = options.mode or "survival"
