@@ -50,7 +50,9 @@ function Look.hex(mode: any, say: Say)
 			if mode.elapsed - entry.fell > 10 * 60 then
 				for _, unit in Groups.unit do
 					if unit.team == entry.team then
-						say(`{entry.name} is out, and still has a {unit.type.name}`)
+						say(
+							`{entry.name} is out, and still has {unit.type.name} {unit.id} at {unit.x // 8}, {unit.y // 8}`
+						)
 						break
 					end
 				end

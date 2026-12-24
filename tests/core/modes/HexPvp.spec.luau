@@ -463,6 +463,21 @@ return modegames.games({
 		assert.truthy(Vars.world:build(x + 5, y) == nil, "it stands in the hex of another")
 	end,
 
+	["a unit that came as its player was out falls too"] = function(logic)
+		local mode, players = started(logic, { "a", "b", "c", "d" })
+		local a, b = players[1].team, players[2].team
+		frames(logic, 2)
+		-- As a factory lets them out, after the teams have counted their units.
+		local x, y = mode.grid:middle(held(mode, a)[1])
+		local left = { UnitTypes.dagger:spawn(a, (x + 5) * 8, y * 8), UnitTypes.dagger:spawn(b, (x - 5) * 8, y * 8) }
+		mode:leave(players[1])
+		destroy(mode, held(mode, b)[1], players[3].team)
+		mode:update()
+		assert.equal({ mode:playing(a), mode:playing(b) }, { false, false })
+		frames(logic, 60 * 6)
+		assert.equal({ left[1]:isAdded(), left[2]:isAdded() }, { false, false })
+	end,
+
 	["of two players, the one left wins"] = function(logic)
 		local mode, players = started(logic, { "a", "b" })
 		local ends = heard(ModeEvents.RoundEndEvent)

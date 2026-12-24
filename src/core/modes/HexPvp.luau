@@ -35,6 +35,9 @@ HexPvp.__index = HexPvp
 
 HexPvp.name = "hexPvp"
 
+-- How long the units of a player who is out last at most, in ticks (TeamData.destroyToDerelict).
+local FALLING = 5 * 60
+
 -- One player's part in the round.
 type Entry = {
 	player: any,
@@ -43,6 +46,8 @@ type Entry = {
 	team: any,
 	-- When they were out, in ticks of the round, or nil.
 	fell: number?,
+	-- Whether the last of their units is gone.
+	gone: boolean?,
 }
 
 -- A player's place at the end: 1 is best, and players who did as well share one. hexes is what they held then, and
@@ -319,18 +324,20 @@ function HexPvp.hexOf(self: HexPvp, build: any): number
 end
 
 -- Whether a building stands where its team may build (Rules.polygonCoreProtection in Build.validPlace): no core is nearer
--- than one of its own.
+-- than one of its own. Between two that are as near, either team may.
 function HexPvp.mayStand(_self: HexPvp, build: any): boolean
-	local nearest, by = math.huge, build.team
+	local own, other = math.huge, math.huge
 	for _, data in vars().state.teams.active do
 		for _, core in data.cores do
 			local dst = core:dst2(build)
-			if dst < nearest then
-				nearest, by = dst, data.team
+			if data.team == build.team then
+				own = math.min(own, dst)
+			else
+				other = math.min(other, dst)
 			end
 		end
 	end
-	return by == build.team
+	return own <= other
 end
 
 -- A block is done. Anyone may take down what is no one's, wherever it stands, and could then have it built up again as
@@ -419,6 +426,19 @@ function HexPvp.update(self: HexPvp)
 		if entry.fell == nil and self:hexes(entry.team) == 0 then
 			self:eliminate(entry, 0)
 			entry.team:data():destroyToDerelict()
+		end
+	end
+
+	-- A team's units fall within five seconds, all that it had counted. One that came in the frame its player was out isn't
+	-- among them.
+	for _, entry in self.entries do
+		if entry.fell ~= nil and not entry.gone and self.elapsed - entry.fell > FALLING then
+			entry.gone = true
+			for _, unit in ((require :: any)("../gen/Groups")).unit do
+				if unit.team == entry.team then
+					unit:kill()
+				end
+			end
 		end
 	end
 
