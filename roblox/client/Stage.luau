@@ -18,6 +18,7 @@ local CameraRig = require("./render/CameraRig")
 local PartBackend = require("./render/PartBackend")
 local SpriteFrame = require("./render/SpriteFrame")
 local Detail = require("./Detail")
+local Slow = require("./Slow")
 local Turns = require("./Turns")
 local WorldView = require("./render/WorldView")
 
@@ -79,7 +80,19 @@ export type Stage = typeof(setmetatable(
 		width: number,
 		last: Drawn,
 		-- What says what time it is in the frame of the game's and what it is now, if its frames can take several of the screen's.
-		pace: { clock: number, time: number, seconds: number, sliced: boolean, forget: ((self: any) -> ())? }?,
+		pace: {
+			clock: number,
+			time: number,
+			seconds: number,
+			sliced: boolean,
+			-- What the game's last frame cost, and what one does and how far apart they are of late (Pace).
+			cost: number?,
+			typical: number?,
+			apart: number?,
+			forget: ((self: any) -> ())?,
+		}?,
+		-- What the last of the game's frames cost that Slow heard of.
+		cost: number,
 		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
 		glides: any,
 		shakeX: number,
@@ -129,6 +142,7 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		width = 0,
 		last = { renderer = nil, world = nil, x = 0, y = 0, width = 0, height = 0, margin = 0 } :: Drawn,
 		pace = nil,
+		cost = 0,
 		shakeX = 0,
 		shakeY = 0,
 		unit = nil,
@@ -193,7 +207,7 @@ end
 local function canRest(self: Stage, renderer: any): boolean
 	local view, list, camera, last = self.view, self.list, Core.camera, self.last
 	return Stage.RESTS
-		and (not self.rests or self.ticks < Behind.waits())
+		and (not self.rests or self.ticks < math.max(Behind.waits(), Slow.waits()))
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -222,6 +236,11 @@ local function draw(self: Stage, renderer: any)
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
+	local waits = Slow.waits()
+	if waits > 0 then
+		-- For as many of the game's frames as the world waits then.
+		far = math.min(far * math.max(1, math.ceil(waits / Time.delta) / 2), camera.height / 4)
+	end
 	if self.pace ~= nil and self.pace.sliced then
 		-- The camera goes on for longer until the world is drawn again: for two of the game's frames, and as long as they take.
 		far = math.min(far * 1.5, camera.height / 4)
@@ -239,6 +258,16 @@ local function draw(self: Stage, renderer: any)
 		self.list.board = Board.new()
 	end
 	self.list.pictures = self.list.pictures or Pictures.new()
+	local strides = if self.view ~= nil then self.view.strides else nil
+	if strides ~= nil then
+		strides:begin()
+	end
+	self.list.pictures.strides = strides
+	local bodies = if self.view ~= nil then self.view.bodies else nil
+	if bodies ~= nil then
+		bodies:begin()
+	end
+	self.list.pictures.bodies = bodies
 	self.list.bursts = if self.view ~= nil then self.view.bursts else nil
 	self.list.lasers = self.list.lasers or Lasers.new()
 	-- What changes as it is drawn changes by what went by since it was.
@@ -308,6 +337,15 @@ end
 -- way, and reads nothing of it either.
 function Stage.between(self: Stage, seconds: number, at: number)
 	Detail.frame(seconds)
+	local pace = self.pace
+	local typical, apart = if pace ~= nil then pace.typical else nil, if pace ~= nil then pace.apart else nil
+	if typical ~= nil and apart ~= nil and apart > 0 then
+		if pace ~= nil and pace.cost ~= nil and pace.cost ~= self.cost then
+			self.cost = pace.cost
+			Slow.cost(not self.rests, pace.cost)
+		end
+		Slow.frame(seconds, typical, apart)
+	end
 	local view, glides = self.view, self.glides
 	if view == nil or view.hidden or self.showing or glides.eye.height == 0 then
 		return
@@ -415,7 +453,9 @@ function Stage.game(self: Stage)
 		end
 	end
 	-- What waits for the world to be drawn has its turns too while that waits for longer (Behind).
-	Turns.draws = self.rests and not Turns.draws
+	-- A slow client's world waits for a known time (Slow): the frame that draws it is one of those too.
+	local waits = Slow.waits()
+	Turns.draws = self.rests and (not Turns.draws or (waits > 0 and self.ticks + Time.delta >= waits))
 	if not Vars.state:isMenu() then
 		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
 		glides:look(camera.position.x, camera.position.y, camera.height)

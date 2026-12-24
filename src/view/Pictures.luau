@@ -17,6 +17,8 @@
 --   its engines, which pulse                 drawn each time, between what is under them and what is over them on their layer
 --   its shadow, if it flies or has legs      drawn each time: it is one sprite, whose color goes by the floor
 --   its light, in a world that has light     asked for each time (UnitType.drawLight): it is no sprite, but one of LightRenderer's circles
+--   a mech's step, an insect's in a crowd    what is under its body, with its soft shadow, is a cell of its type's sheet (Strides), if there is one
+--   any of these, in a crowd                 its body is a cell of a sheet of its type and team (Bodies), if there is one
 --   where its weapons point and how far they are drawn back, heat, elevation, drowning, team, type, sprites    all is drawn again
 --
 -- A unit that has more to show than that draws itself as ever, and nothing of it is kept: a player's, one with a shield, items, a payload,
@@ -111,6 +113,8 @@ type Kept = {
 	heal: number,
 	floor: any,
 	legs: { number },
+	-- Which of its body is its soft shadow and nothing else, or 0: the sheet of its type's legs has that already.
+	shade: number,
 	-- How far a mech's body is from its place.
 	swayX: number,
 	swayY: number,
@@ -126,6 +130,10 @@ export type Pictures = typeof(setmetatable(
 		-- The unit that draws itself now to be kept, for take, and how many requests the list had before.
 		unit: any,
 		requests: number,
+		-- What has mechs' and insects' legs as one sprite (Strides.new), if a host gave it.
+		strides: any,
+		-- What has the bodies of a crowd as one sprite each (Bodies.new), if a host gave it.
+		bodies: any,
 	},
 	Pictures
 ))
@@ -161,7 +169,10 @@ local NONE = table.freeze({})
 local sway = Vec2.new()
 
 function Pictures.new(): Pictures
-	return setmetatable({ atlas = nil, scale = 0, kinds = {}, epoch = 0, unit = nil, requests = 0 } :: any, Pictures)
+	return setmetatable(
+		{ atlas = nil, scale = 0, kinds = {}, epoch = 0, unit = nil, requests = 0, strides = nil, bodies = nil } :: any,
+		Pictures
+	)
 end
 
 local bits = buffer.create(4)
@@ -585,12 +596,24 @@ local function enginesAt(list: any, from: number, count: number): number?
 	return nil
 end
 
--- Has a body's pictures where they go now, with its engines among them.
-local function putBody(kept: Kept, list: any, unit: any, z: number)
+-- Which of a body's pictures is the soft shadow alone, or 0.
+local function shadeOf(kind: any, body: { Slice }): number
+	for n, picture in body do
+		if picture and picture.count == 1 and picture.sources[1] == kind.softShadowRegion.texture then
+			return n
+		end
+	end
+	return 0
+end
+
+-- Has a body's pictures where they go now, with its engines among them. Without the one of number `but`.
+local function putBody(kept: Kept, list: any, unit: any, z: number, but: number)
 	local x, y = unit.x, unit.y
 	local atX, atY = x + kept.swayX, y + kept.swayY
-	for _, picture in kept.body :: { Slice } do
-		if picture then
+	for n, picture in kept.body :: { Slice } do
+		if n == but then
+			continue
+		elseif picture then
 			list:again(picture, atX, atY, unit.rotation)
 		else
 			unit.x, unit.y = atX, atY
@@ -637,10 +660,12 @@ function Pictures.take(self: Pictures, list: any)
 		table.move(upper, 1, #upper, #body + 1, body :: any)
 	end
 	kept.body = body
+	local components = unit.components
+	kept.shade = if components.MechComp or components.LegsComp then shadeOf(kind, body) else 0
 	if from <= list.numRequests then
 		list:rewind(from - 1, list.requests[from])
 	end
-	putBody(kept, list, unit, z)
+	putBody(kept, list, unit, z, 0)
 	kind:applyColor(unit)
 	kept.mix, kept.flashed = layered(Core.batch.mixColorPacked), unit.hitTime > 0 or unit.healTime > 0
 	kept.hurt = Mathf.clamp(unit:healthf()) < 1
@@ -684,6 +709,39 @@ local function recolor(pictures: { Slice }, cells: { [any]: boolean }, color: nu
 	end
 end
 
+-- Draws a unit whose body is a cell of its sheet (Bodies), as UnitType.draw does.
+local function drawCell(self: Pictures, list: any, unit: any, sheet: any)
+	local kind = unit.type
+	local z = kind:bodyLayer(unit)
+	if unit:isFlying() or kind.shadowElevation > 0 then
+		Draw.z(shadowOf(z))
+		kind:drawShadow(unit)
+	end
+	local x, y = unit.x, unit.y
+	if unit.components.MechComp then
+		kind:sway(unit, sway)
+		x, y = x + sway.x, y + sway.y
+	end
+	list:z(f32(z - F_002))
+	if self.strides == nil or not self.strides:again(list, unit) then
+		drawUnder(kind, unit, z)
+		if kind.drawSoftShadow then
+			Draw.z(Num.min(f32(z - F_001), Layer.bullet - 1))
+			kind:drawUnitSoftShadow(x, y, unit.rotation, 1)
+		end
+	end
+	Draw.z(z)
+	self.bodies:draw(list, unit, sheet, x, y)
+	if Vars.state.rules.lighting then
+		local atX, atY = unit.x, unit.y
+		unit.x, unit.y = x, y
+		kind:drawLight(unit)
+		unit.x, unit.y = atX, atY
+	end
+	Draw.z(z)
+	Draw.reset()
+end
+
 -- DrawList.own, before a unit draws itself: whether the list has all of it already. If not, take() has to come after it.
 function Pictures.again(self: Pictures, list: any, unit: any): boolean
 	self.unit = nil
@@ -706,10 +764,19 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 		unit.pictured = nil
 		return false
 	end
+	if self.bodies ~= nil and not runs(kind, unit) then
+		local sheet = self.bodies:of(unit, known.cells)
+		if sheet ~= nil then
+			-- What was kept of it isn't looked after meanwhile.
+			unit.pictured = nil
+			drawCell(self, list, unit, sheet)
+			return true
+		end
+	end
 	local kept: Kept = unit.pictured
 	if kept == nil or kept.by ~= self or not sameBody(self, kept, unit) then
 		if kept == nil or kept.by ~= self then
-			kept = { by = self, mounts = {}, legs = {}, swayX = 0, swayY = 0 } :: any
+			kept = { by = self, mounts = {}, legs = {}, shade = 0, swayX = 0, swayY = 0 } :: any
 			unit.pictured = kept
 		end
 		kept.body, kept.under = nil, nil
@@ -753,20 +820,26 @@ function Pictures.again(self: Pictures, list: any, unit: any): boolean
 		kind:drawShadow(unit)
 	end
 	local x, y = unit.x, unit.y
-	local lower = kept.under
-	if lower ~= nil then
+	local lower, but = kept.under, 0
+	if kept.shade > 0 and self.strides ~= nil then
+		list:z(f32(z - F_002))
+		if self.strides:again(list, unit) then
+			but = kept.shade
+		end
+	end
+	if but == 0 and lower ~= nil then
 		local turn = underTurn(unit)
 		for _, picture in lower do
 			list:again(picture, x, y, turn)
 		end
-	else
+	elseif but == 0 then
 		local from = list.numRequests + 1
 		drawUnder(kind, unit, z)
 		if under then
 			kept.under = swap(list, from, x, y, underTurn(unit))
 		end
 	end
-	putBody(kept, list, unit, z)
+	putBody(kept, list, unit, z, but)
 	if Vars.state.rules.lighting then
 		-- From where the body is, as UnitType.draw has it.
 		unit.x, unit.y = x + kept.swayX, y + kept.swayY

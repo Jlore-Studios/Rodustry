@@ -32,6 +32,7 @@
 --
 -- `Idle.check` is for the tests: with it, nothing is passed over. Each update that would have been is done, and check is
 -- told what it was before and after, and what catchUp makes of it.
+local Marks = require("./Marks")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
 local Time = require("../arc/util/Time")
@@ -86,6 +87,13 @@ export type Idle = {
 	-- The power graph that keeps what it needs while it rests or stands still, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
+	-- By place: the slot of a conveyor whose items are in `flow` (BeltFlow.luau), or false.
+	flows: { number | false },
+	flow: any,
+	-- BeltFlow.step, once there is one.
+	step: (idle: any, slot: number) -> boolean,
+	-- The units that turrets follow (Marks.luau).
+	marked: { any },
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
@@ -126,6 +134,10 @@ function Idle.new(): Idle
 		known = nil,
 		graphs = {},
 		consumers = {},
+		flows = {},
+		flow = nil,
+		step = nil :: any,
+		marked = {},
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
@@ -191,12 +203,25 @@ local function countBoost(idle: Idle, build: any, place: number, to: number)
 	build.timeScaleDuration = left
 end
 
+Idle.countBoost = countBoost
+
+-- Conveyors whose items are elsewhere (BeltFlow.luau, which requires this). To Idle they rest, and those that settle one have it
+-- leave there. It rests on if it did.
+local beltFlow: any = nil
+function Idle.flowing(module: any)
+	beltFlow = module
+end
+
 -- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
 local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 Idle.untouched = untouched
 
 -- Of a building that rests: does what it owes up to this pass.
 local function settle(idle: Idle, build: any, place: number)
+	if idle.flows[place] then
+		beltFlow.leave(build)
+		return
+	end
 	-- One whose turn is still to come in this pass owes no more than the pass before.
 	local at = idle.at
 	local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
@@ -304,18 +329,24 @@ function Idle.wake(build: any)
 end
 
 local wake = Idle.wake
-Zones.wake = wake
+Zones.wake, Marks.wake = wake, wake
 
 -- Lists that nobody uses now.
 local spare: { { any } } = {}
 
+-- Something changed that these wait for.
 local function wakeList(list: { any })
 	for _, build in list do
-		wake(build)
+		if build.flow and beltFlow.within(build) then
+			beltFlow.rouse(build)
+		else
+			wake(build)
+		end
 	end
 	table.clear(list)
 	table.insert(spare, list)
 end
+Idle.wakeList = wakeList
 
 -- Adds one to a list of those that wait. A list grows until what they wait for comes, which may be never: each time it has
 -- grown by eight, those that were removed leave it.
@@ -359,9 +390,20 @@ function Idle.tell(build: any)
 	end
 end
 
+-- While a world is made (World.endMapLoad). None of its buildings had an update yet, so none rests, and nobody follows or watches one: there
+-- is nobody to wake, and each building is told of dozens of times.
+local making = false
+
+function Idle.making(is: boolean)
+	making = is
+end
+
 -- The building itself is about to change, not just what it holds: its team, its place, its config, whether it is enabled. Wakes it,
 -- and all whose updates may depend on it.
 function Idle.changed(build: any)
+	if making then
+		return
+	end
 	wake(build)
 	if build.wakeLinked ~= nil then
 		build:wakeLinked()
@@ -390,6 +432,9 @@ function Idle.settled(build: any)
 		return
 	elseif group.array.items[place] ~= build then
 		wake(build)
+	elseif idle.flows[place] then
+		-- all that isn't here is settled by whoever asks for it
+		beltFlow.settled(build)
 	elseif idle.untils[place] > 0 then
 		settle(idle, build, place)
 	end
@@ -419,7 +464,9 @@ function Idle.faster(build: any, scale: number)
 		return
 	end
 	local till = idle.untils[place]
-	if till > 0 then
+	if idle.flows[place] then
+		beltFlow.faster(build, scale)
+	elseif till > 0 then
 		settle(idle, build, place)
 		if not idle.forever[place] or build.power ~= nil then
 			-- long over, and yet it rests until then
@@ -558,6 +605,7 @@ end
 
 -- One has come, in the last place. It is live until somebody says otherwise.
 function Idle.came(idle: Idle, build: any, place: number)
+	idle.flows[place] = false
 	local only, live = idle.only, idle.live
 	if only ~= nil and live ~= nil then
 		live[place] = true
@@ -569,6 +617,10 @@ end
 -- The one in this place is about to leave, and the last one to take it.
 function Idle.gone(idle: Idle, build: any, place: number, last: number)
 	idle.grown = true
+	idle.flows[last] = nil :: any
+	if build.flow then
+		beltFlow.gone(build)
+	end
 	local only, live = idle.only, idle.live
 	if only == nil or live == nil then
 		return
@@ -633,6 +685,16 @@ function Idle.stirKinds(items: any)
 	local list = items.watchKinds
 	items.watchKinds = false
 	wakeList(list)
+end
+
+-- One is about to change in any way.
+function Idle.stirAll(items: any)
+	if items.watch then
+		Idle.stir(items)
+	end
+	if items.watchKinds then
+		Idle.stirKinds(items)
+	end
 end
 
 -- A module that somebody watches is about to change.
@@ -976,6 +1038,8 @@ function Idle.boosted(build: any)
 		return
 	elseif group.array.items[place] ~= build then
 		wake(build)
+	elseif idle.flows[place] then
+		beltFlow.settled(build)
 	elseif idle.untils[place] > 0 then
 		local at = idle.at
 		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
@@ -1008,7 +1072,7 @@ end
 -- comes to the same if the ticks are as long as each other. Such a building has the longest tick it can bear in the field
 -- `trusts`, and is woken before a longer one.
 local function lengthens(idle: Idle)
-	local delta, longest = Time.delta, math.huge
+	local delta, longest = Time.delta, if idle.flow ~= nil then beltFlow.lengthens(idle) else math.huge
 	local array, untils, only = builds().array, idle.untils, idle.only
 	for i = 1, if only ~= nil then #only else array.size do
 		local place = if only ~= nil then only[i] else i
@@ -1047,6 +1111,11 @@ function Idle.turn(build: any): boolean
 	return at ~= nil and group.indexField == at - 1 and group.array.items[at] == build
 end
 
+-- The group's own, for the one whose turn it is.
+function Idle.current(): Idle
+	return builds().idle
+end
+
 -- Has the one whose turn it is rest for so many ticks, or with math.huge until something wakes it, at whatever time scale. It has a
 -- catchUp, and has checked that it can.
 function Idle.rest(build: any, ticks: number)
@@ -1074,6 +1143,10 @@ local function tidy(idle: Idle)
 		at = at % size + 1
 		local place = if only ~= nil then only[at] else at
 		if (untils[place] or 0) > 0 then
+			if idle.flows[place] then
+				beltFlow.tidy(items[place])
+				continue
+			end
 			settle(idle, items[place], place)
 			if Idle.check == nil then
 				-- its rest is over by the time of its turn in this pass, where Idle.more asks it
@@ -1093,8 +1166,10 @@ function Idle.begin(idle: Idle)
 	if Time.delta > idle.longest then
 		lengthens(idle)
 	end
+	Marks.look(idle.marked, Time.delta)
 	tidy(idle)
 	idle.pass += 1
+	Marks.note(idle.marked, idle.pass, Time.delta)
 	idle.clock += Time.delta
 	local slot = idle.pass % KEPT + 1
 	idle.deltas[slot], idle.times[slot] = Time.delta, Time.time

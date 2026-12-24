@@ -55,9 +55,20 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    third of it) and how many sprites there are. That the parts of what glides take turns (#554, left out) gave nothing.
    **The fourteenth batch**, each part in turns within one run in Studio: an effect as one sprite and not 5 to 30 (#568) gives the fight 50.1
    frames for 46.4, and its slowest hundredth take 30 ms for 39. Kept lasers (#570) give Serpulo 27 at tile 520, 54, zoomed out, 42.9 for
-   35.8. A fight at night (#571) costs what one by day does, 44.0 and 43.5, where it was 37.6 and 48.5. **A crowd is far off**: with 400 units,
-   277 in view, there are 14 frames a second and 42 ms of script: `WorldView.show` 16.5, `Groups.draw` 9, the entities' update 8.5, `glide`
-   5.7. Effects make no difference there. What helps is less for each unit in view.
+   35.8. A fight at night (#571) costs what one by day does, 44.0 and 43.5, where it was 37.6 and 48.5. **A crowd was far off**: with 400 units,
+   277 in view, there were 14 frames a second and 42 ms of script, on a busy PC. **With the fifteenth batch** there are 26.5 and 17.6: what is
+   under a mech is one sprite (#584; without it, in the same run, 22.4 and 23.1), and `WorldView.show` takes 3.6 ms where it took 16.5
+   (#576). What is largest now is Roblox's own render thread: 18 ms there, 12.8 in the fight of 121 units, 7.7 without a world. It doesn't
+   go by what moves: with nothing gliding it still has 17.0 (#586). So what counts is how much stands on the screen.
+   Two trials by turns in the same crowd say what is left (#591, #592): a unit's body as one sprite 31.3 frames for 26.8, insects without legs
+   33.6, both 37.0. Moving a part costs the render thread nothing, while a hundred sprites a frame that change their part of an image or their
+   color cost about 1 ms. On a late client the world is drawn less often (#594): 26.7 frames for 20.6.
+   **With the nineteenth batch**, where eight or more of a type are in the picture, an insect's legs and a unit's body are one sprite each
+   (#599, #602): in turns within one run on a warm laptop 33.5 frames for 22.1, 350 draw calls for 1,029, and 42.1 with the steps for a late
+   client. #600, which has a sprite change its part of an image less often, gained nothing in Studio and stayed out.
+   **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
+   #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
+   30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
    **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
    `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
    `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,

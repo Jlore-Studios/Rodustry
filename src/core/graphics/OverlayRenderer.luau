@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/OverlayRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: CoreEdge.displayed is a function of the player's team.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: CoreEdge.displayed is a function of the player's team; a client may have fewer indicators (apart).
 
 -- What the player sees over the world: which way others are, what the cursor is on, the range of enemy cores and spawns,
 -- and what an item would be dropped into. The input handler (Vars.control.input) draws its own parts from here.
@@ -33,6 +33,8 @@ local f32 = Num.f32
 local tilesize = Vars.tilesize
 
 local indicatorLength = 14
+-- The ways that drawTop has an indicator for already, by team and angle.
+local pointed: { [number]: boolean } = {}
 local spawnerMargin = tilesize * 11
 local rect = Rect.new()
 
@@ -40,6 +42,10 @@ type CoreEdge = { x1: number, y1: number, x2: number, y2: number, t1: any, t2: a
 
 local OverlayRenderer = {}
 OverlayRenderer.__index = OverlayRenderer
+
+-- The port's: a client may have one indicator for all enemies of a team within so many degrees (drawTop). In a crowd hundreds lie on each
+-- other. Without it each enemy has its own, as upstream.
+OverlayRenderer.apart = nil :: number?
 
 export type OverlayRenderer = typeof(setmetatable(
 	{} :: {
@@ -171,12 +177,21 @@ function OverlayRenderer.drawTop(self: OverlayRenderer)
 		end
 
 		if Core.settings:getBool("indicators") and not state.rules.fog then
+			table.clear(pointed)
 			Groups.unit:each(function(unit: any)
 				if unit.team ~= player.team and not onScreen(unit.x, unit.y) and not unit:isLocal() then
 					Tmp.v1:set(unit.x, unit.y):sub(player):setLength(indicatorLength)
+					local angle, apart = Tmp.v1:angle(), OverlayRenderer.apart
+					if apart ~= nil then
+						local way = unit.team.id * 1000 + angle // apart
+						if pointed[way] then
+							return
+						end
+						pointed[way] = true
+					end
 
 					Lines.stroke(1, unit.team.color)
-					Lines.lineAngle(player.x + Tmp.v1.x, player.y + Tmp.v1.y, Tmp.v1:angle(), 3)
+					Lines.lineAngle(player.x + Tmp.v1.x, player.y + Tmp.v1.y, angle, 3)
 					Draw.reset()
 				end
 			end)

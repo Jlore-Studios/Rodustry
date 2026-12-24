@@ -39,6 +39,9 @@ local Shaders = require(core:WaitForChild("graphics"):WaitForChild("Shaders")) :
 local Texture = require(core:WaitForChild("arc"):WaitForChild("graphics"):WaitForChild("Texture")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Bursts = require(rodustry:WaitForChild("view"):WaitForChild("Bursts")) :: any
+local Bodies = require(rodustry:WaitForChild("view"):WaitForChild("Bodies")) :: any
+local Sheets = require(rodustry:WaitForChild("view"):WaitForChild("Sheets")) :: any
+local Strides = require(rodustry:WaitForChild("view"):WaitForChild("Strides")) :: any
 
 local WorldView = {}
 WorldView.__index = WorldView
@@ -88,6 +91,9 @@ export type WorldView = typeof(setmetatable(
 		whites: Whites.Whites,
 		-- For the draw list, which has effects by it (DrawList.bursts).
 		bursts: any,
+		-- For what keeps units' pictures, which has their legs and a crowd's bodies by these (Pictures.strides, Pictures.bodies).
+		strides: any,
+		bodies: any,
 	},
 	WorldView
 ))
@@ -180,6 +186,7 @@ end
 function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ())?, images: Images.Images?): WorldView
 	local pictures = images or WorldView.pictures(assets)
 	local sources = pictures.sources :: Sources.Sources
+	local sheets = Sheets.new(Cells.reader(sources), Cells.make)
 	local self: any = {
 		images = pictures,
 		assets = assets,
@@ -192,6 +199,8 @@ function WorldView.new(assets: Assets.Assets, parent: Instance, pause: (() -> ()
 		edges = {},
 		whites = Whites.new(sources),
 		bursts = Bursts.new(Cells.make),
+		strides = Strides.new(sheets),
+		bodies = Bodies.new(sheets),
 	}
 	local ground = FloorBaker.new(assets, parent, sources)
 	self.floors = Floors.new(ground :: any, FloorBaker.new(assets, parent, sources, ground.canvases) :: any, {

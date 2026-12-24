@@ -1,0 +1,5 @@
+-- For tools/arrive: until the main menu is up, and half a second in it.
+local meter = load("tools/frame/meter")
+meter.step("the menu")
+play(30)
+meter.step()

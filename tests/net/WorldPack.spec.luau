@@ -435,6 +435,46 @@ return {
 		end
 	end,
 
+	["streams with one map share what is made of it, and each packet is the same as alone"] = function()
+		local tiles = ground(20, 15, function(i: number): number
+			return i // 7 % 3
+		end)
+		place(tiles, 20, 1, 1, 11, "two")
+		place(tiles, 20, 5, 5, 12, "three")
+		local function stream(before: string, map: string, after: string): (buffer, { number })
+			local from = #before + #NAMES
+			return buffer.fromstring(before .. NAMES .. map .. after), { #before, from, from + #map }
+		end
+		local names = WorldPack.id(buffer.fromstring(NAMES))
+		local asked = 0
+		local function counted(block: number): number
+			asked += 1
+			return sizeOf(block)
+		end
+		local shared: WorldPack.Shared = {}
+		local once = 0
+		-- Each has another player before the names, some shorter and some longer, and not all have the names.
+		for i, before in { "rules and Ana", "rules and Bartholomew", "rules and C", string.rep("rules ", 60), "" } do
+			for _, has in { "", names } do
+				local raw, marks = stream(before, mapOf(20, 15, tiles), "units and markers")
+				local packet = WorldPack.pack(raw, marks, counted, has, nil, shared) :: buffer
+				once = if once == 0 then asked else once
+				local alone = WorldPack.pack(raw, marks, sizeOf, has) :: buffer
+				assert.equal(buffer.tostring(packet) == buffer.tostring(alone), true, `player {i}`)
+				local back = WorldPack.unpack(packet, buffer.fromstring(NAMES))
+				assert.equal(buffer.tostring(back) == buffer.tostring(raw), true, `player {i}`)
+			end
+		end
+		assert.truthy(once > 0)
+		assert.equal(asked, once, "the map was looked at once")
+
+		-- One that isn't as writeMap has it leaves nothing.
+		local none: WorldPack.Shared = {}
+		local raw, marks = stream("rules", mapOf(20, 15, tiles, 1), "units")
+		assert.equal(WorldPack.pack(raw, marks, sizeOf, nil, nil, none), nil)
+		assert.equal(none.map, nil)
+	end,
+
 	["it is told from the other packets"] = function()
 		assert.equal(WorldPack.is(buffer.create(0)), false)
 		assert.equal(WorldPack.is(Zlib.deflate(buffer.create(3))), false)

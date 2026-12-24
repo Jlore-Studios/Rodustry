@@ -20,7 +20,7 @@ lune run tools/hexserver/play build/hexserver full 1601        # plays a round a
 - Of 16, 9 are still in at minute 15 and 8 at minute 30. The others watch, and are sent everything.
 - The bots build less than people do: 3,500 buildings and 45 to 65 units. The bench's `hex` is the denser fight, with 170 to 220 units. Both are needed.
 - Right after loading, ruins are in the group of what is updated for some 50 ticks, as in the game. The warm-up of 60 ticks covers it.
-- The three scenes aren't in the bench's default run, its baseline or CI.
+- The three scenes aren't in the bench's default run. They have a baseline.
 
 ## Where a tick goes
 
@@ -65,9 +65,30 @@ So **no part of a usual tick that is this lane's is worth 3 in 100**. The goal i
 - `HexPvp.clear` looked at all 105,000 tiles for one hex. It looks as far as a hex reaches (`HexGrid.reach`).
 - `HexPvp.mayStand` measured from every core by `dst2` for every building of who loses a hex. The cores' places are now taken once for all of them, with the same rounding.
 
-**Not merged: the grid** (branch `lane/hexserver-02-grid`). `HexGrid.nearest` goes over 61 middles for each tile. With the few that can be nearest kept for each square of 16 tiles it takes 53 ms in
-place of 243 as a round's map is made, and a round begins in 970 ms in place of 1,264 (medians of eight in turns). But then a Hex PvP world is made in 2.9 million steps, and `tests/api/Rests.spec.luau` wants more than 5 million, as a proof that its counter
-counts. That number is not this lane's to change to fit the code. The coordinator decides.
+**The grid** (#564): `HexGrid.nearest` went over 61 middles for each tile. Now the few that can be nearest are kept for each square of 16 tiles, and it takes 53 ms in place of 243 as a
+round's map is made. A round began in 970 ms in place of 1,264. A Hex PvP world is made in 2.9 million steps since, so the least that `tests/api/Rests.spec.luau` counts is 2 million: it only proves
+that the counter counts.
+
+**The packing** (`lane/hexserver-03-join`): `WorldPack.pack` still went over the whole map for each of the 16. Its last parameter keeps what it made of the map, for streams that are the same from there on, and
+`Provider.together` has one such map for as long as its world. A round begins in 649 ms in place of 727 (medians of ten in turns, on `train/1224-q`). Someone who watches without fog may be sent another world than the players in the same
+`together`: so the map comes with the world that it is of (`worldFor`), and is never taken from the provider.
+
+**Run `tests/run Bench`** after any change to `bench/`: every scenario needs a baseline, those of `MORE` too.
+
+What is left of a round's start is the map: its noise and tiles, the ways' first look at each tile, the darkness of walls. It grows with the map and not with the players.
+
+**In Roblox Studio** (the coordinator's, 2026-12-24): two real clients in a local server, four `startRound` each, s.
+
+| | before (ee0b80ff) | now (bb4f1bf0) |
+|---|---|---|
+| the call of `startRound` | 1.09 to 1.15 | 0.82 to 1.04 |
+| until they play again | 3.60 to 3.82 | 1.44 to 1.71 |
+| until they have a unit | 4.71 to 5.18 | 2.66 to 3.08 |
+
+Each had their name, team and core each time. Falling out, the notice, the next round by itself and leaving were right too. Other lanes' work of the same batches is between the two commits as well, so not all of it is
+this lane's. With two clients, what is done once for all of them saves the least.
+
+**The lane is ended.** In the last measurement (`full-15` on `train/1224-q`) none of its parts was 3 in 100 of a tick: what clients are sent 2.9, what players ask 2.9, the teams' statistics 2.7, the mode 0.1.
 
 ## What was tried or looked at, and left
 
