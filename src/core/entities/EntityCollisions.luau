@@ -11,6 +11,8 @@
 --   - collide(floats, out) keeps the name, and collide(EntityGroup) is collideEntityGroup (CLAUDE.md, rule 3).
 --   - The scratch rectangles belong to the instance (Vars.collisions), as Java's fields do. overlapsTile reads the
 --     width move last left in r1: that is upstream's code, and it is kept.
+--   - Java looks at the tiles around the box in each of a move's steps, two or more. Mostly none of them is solid, so move first looks
+--     at the tiles that the box comes to on its whole way, one to six, and if it can pass goes there at once (pass).
 --   - A bullet asks the tree of units of each team but its own, and nearly all find nobody. So a pass over the bullets first marks
 --     the squares of the map that a unit is in now, with its team, and a bullet in a square that has none of another team asks no
 --     tree (nobodyNear). A tree's query goes by where its units are now, and so do the marks. What a hit runs may move units, so
@@ -183,6 +185,75 @@ function EntityCollisions.moveCheck(
 	end
 end
 
+-- A coordinate after a move's steps in its direction, and the smallest and the largest near edge of the boxes that moveDelta would look
+-- around with, all as it rounds them.
+local function steps(at: number, half: number, delta: number): (number, number, number)
+	local low, high = math.huge, -math.huge
+	local sign = if delta < 0 then -1 else 1
+	repeat
+		local near = f32(at - half)
+		local edge = f32(near + math.min(math.abs(delta), seg) * sign)
+		at = f32(at + f32(edge - near))
+		low, high = math.min(low, edge), math.max(high, edge)
+		delta = if math.abs(delta) >= seg then f32(delta - seg * sign) else 0
+	until delta == 0
+	return at, low, high
+end
+
+-- The whole of a move, if nothing solid is on its way. False if something may be: then nothing was changed.
+-- r1 is the entity's tile hitbox, a square around it.
+local function pass(self: EntityCollisions, entity: any, deltax: number, deltay: number, solidCheck: SolidPred): boolean
+	if math.abs(deltax) > tilesize or math.abs(deltay) > tilesize then
+		return false
+	end
+	local r1 = self.r1
+	local size, startY = r1.width, r1.y
+	local half = f32(size / 2)
+	local x, left, right = steps(entity.x, half, deltax)
+	-- The steps to the side have made a float of it, and 0 of -0.
+	local y, bottom, top = steps(f32(entity.y + 0), half, deltay)
+	-- Its box while it goes to the side, and to the side while it goes up or down
+	bottom, top = math.min(bottom, startY), math.max(top, startY)
+	local endX = f32(x - half)
+	left, right = math.min(left, endX), math.max(right, endX)
+
+	-- the tiles that such a box overlaps: they are centered
+	local firstColumn, lastColumn =
+		(left + tilesize / 2) // tilesize, -(-(f32(right + size) + tilesize / 2) // tilesize) - 1
+	local firstRow, lastRow = (bottom + tilesize / 2) // tilesize, -(-(f32(top + size) + tilesize / 2) // tilesize) - 1
+	if solidCheck == EntityCollisions.solid then
+		-- in place, as in moveDelta
+		local tiles = vars().world.tiles
+		local array, width = tiles.array, tiles.width
+		if firstColumn < 0 or firstRow < 0 or lastColumn >= width or lastRow >= tiles.height then
+			return false
+		end
+		for row = firstRow * width + 1, lastRow * width + 1, width do
+			for at = row + firstColumn, row + lastColumn do
+				local tile = array[at]
+				if
+					tile == nil
+					or tile.blockField.solid
+					or tile.floorField.solid
+					or tile.build ~= nil and tile:solid()
+				then
+					return false
+				end
+			end
+		end
+	else
+		for column = firstColumn, lastColumn do
+			for row = firstRow, lastRow do
+				if solidCheck(column, row) then
+					return false
+				end
+			end
+		end
+	end
+	entity:set(x, y)
+	return true
+end
+
 -- move(entity, deltax, deltay) and move(entity, deltax, deltay, solidCheck).
 function EntityCollisions.move(
 	self: EntityCollisions,
@@ -202,6 +273,9 @@ function EntityCollisions.move(
 
 	local movedx = false
 	entity:hitboxTile(self.r1)
+	if pass(self, entity, deltax, deltay, check) then
+		return
+	end
 	local r = math.max(round(f32(self.r1.width / tilesize)), 1)
 
 	while math.abs(deltax) > 0 or not movedx do

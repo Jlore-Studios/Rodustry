@@ -114,6 +114,72 @@ return keep({ EntityCollisions, Vars, Vars.state }, {
 		end)
 	end,
 
+	["a move that nothing is in the way of ends where Java's steps would have it, to the bit, and the others too"] = function()
+		local rand = Rand.new(7)
+		local collisions = EntityCollisions.new()
+		local function walls(x: number, y: number): boolean
+			return (x * 7 + y * 13) % 11 == 0
+		end
+		local stepped = 0
+		local moveDelta = collisions.moveDelta;
+		(collisions :: any).moveDelta = function(...: any)
+			stepped += 1
+			(moveDelta :: any)(...)
+		end
+		-- The loop that move has in Java.
+		local function steps(box: any, deltax: number, deltay: number)
+			for axis, delta in { deltax, deltay } do
+				repeat
+					local by = math.min(math.abs(delta), 1) * (if delta < 0 then -1 else 1)
+					moveDelta(
+						collisions,
+						box,
+						if axis == 1 then by else 0,
+						if axis == 1 then 0 else by,
+						1,
+						axis == 1,
+						walls
+					)
+					delta = if math.abs(delta) >= 1 then f32(delta - by) else 0
+				until delta == 0
+			end
+		end
+		local passed, count = 0, 6000
+		for i = 1, count do
+			local a, b = Box.create(), Box.create()
+			local size = ({ 4, 8, 10, 11.8, 30 })[1 + rand:randomInt(4)]
+			local x, y = f32(rand:random(300) - 100), f32(rand:random(300) - 100)
+			if i % 5 == 0 then
+				-- on the edges of tiles
+				size, x, y = 4 / 0.66, math.round(x / 4) * 4 - 2, math.round(y / 4) * 4 - 2
+			elseif i % 5 == 1 then
+				-- places that aren't floats
+				x, y = x + 1e-7, y + 1e-7
+			elseif i % 50 == 2 then
+				x, y = -0, -0
+			end
+			a.hitSize, a.x, a.y = f32(size), x, y
+			b.hitSize, b.x, b.y = f32(size), x, y
+			local dx, dy = f32(rand:range(4)), f32(rand:range(4))
+			if i % 3 == 0 then
+				dx, dy = math.round(dx), f32(dy / 8)
+			elseif i % 7 == 0 then
+				dx, dy = 0, f32(dy * 5)
+			end
+			if math.abs(dx) < 1e-3 and math.abs(dy) < 1e-3 then
+				continue
+			end
+			stepped = 0
+			collisions:move(a, dx, dy, walls)
+			passed += if stepped == 0 then 1 else 0
+			steps(b, dx, dy)
+			-- 1 / 0 and 1 / -0 differ
+			assert.equal({ a.x, a.y, 1 / a.x, 1 / a.y }, { b.x, b.y, 1 / b.x, 1 / b.y }, `{i}: {x}, {y} by {dx}, {dy}`)
+		end
+		-- both ways are taken
+		assert.truthy(passed > count / 4 and passed < count * 3 / 4, `{passed} of {count} went at once`)
+	end,
+
 	["a group's collisions are Java's, in order"] = function()
 		for round, case in vectors.hits do
 			local group = EntityGroup.new(true, false)

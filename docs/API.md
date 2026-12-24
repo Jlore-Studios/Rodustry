@@ -575,6 +575,7 @@ may talk do so equally loud wherever they are, `"everyone"` in the place or a `"
   `EnableDefaultVoice` to false. The server warns if these two aren't so. A place for more than 100 players has no voice.
 - Who may talk at all, and with whom, is Roblox's to say, by age and settings. Players mute themselves and others with Roblox's own buttons.
 - Who joins or changes teams is heard by the right ones within a second. With `"team"` those who aren't in the world hear nobody, and nobody hears them.
+  Those who only watch talk among themselves, and hear none of the teams.
 
 #### Gamepads
 
@@ -583,15 +584,16 @@ content rating too.
 
 | Button | |
 | --- | --- |
-| Left stick | Moves the unit, or the view without one. In menus it moves the pointer |
-| Right stick | The pointer |
+| Left stick | Moves the unit, or the view without one. In menus it moves the pointer, and in the research the tree |
+| Right stick | The pointer. It comes to rest in a button, or in the middle of a tile that can be built on or mined |
 | A, right trigger | The left mouse button |
 | B, left trigger | The right mouse button. In menus B goes back |
 | X | Picks the block under the pointer |
 | Bumpers | The mouse wheel |
 | Y | Control: with A it takes over a unit, with the bumpers it zooms while building |
 | Left stick pressed, right stick pressed | Shift: commands units, or flies. R: turns a built block, with the bumpers |
-| D-pad up, down, left, right | The map, pause, clear the plans, hold the building |
+| D-pad left and right, up and down | The block to build before or after, and the kind of blocks. In menus the pointer goes to the next button that way |
+| Y held, and D-pad up, down, left, right | The map, pause, clear the plans, hold the building |
 | View (Xbox), Create (PlayStation) | The game's menu |
 
 #### How many schematics a player keeps
@@ -1091,7 +1093,7 @@ With none of these, `watches = {}`, they follow whoever plays.
   `"pvp"` world, a mode's teams, places and end. `players()` hasn't got them. A world that is watched has the same `hash()` as one
   that isn't. They are no admin and no campaign's owner.
 - **What they ask is refused**, whatever it is, with `"one who watches has no part in the game"`. Taken are `connectConfirm`,
-  `packetsReceived`, of a `clientSnapshot` where they look (`viewX` to `viewHeight`), `requestBlockSnapshot`, and:
+  `packetsReceived`, of a `clientSnapshot` where they look (`viewX` to `viewHeight`), `requestBlockSnapshot`, `showBuildings`, and:
   `{ type = "watch" }` with one of `step` (1 or -1: the next player or the one before, with everything before the first for who
   may see it), `player` (by the id their entity has in the game) and `everything = true`.
 - **They are sent what the team of the player they follow is sent, and no more**: its fog, its plans, its chat and its pings. In a
@@ -1164,6 +1166,7 @@ of a turret or another block that a player can control: a tile of the block), an
 | `packetsReceived` | `ranges`: what a client with `deltas` got, as `packetReader():received()` makes it. Taken while they load, too. |
 | `watch` | One of `step`, `player` and `everything`: only from who watches ([Watching](#watching)) |
 | `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
+| `showBuildings` | `places`: up to 256 tiles, each as `y * 32768 + x`. Sends the client what the belts, pipes and bridges there hold, as one `blockSnapshot`. Only for who has a client, which asks as they come to its view. |
 | `menuChoose` | `menuId`, `option` |
 | `menuBuilderChoose` | `menuId`, `results`: what they chose in a menu that the server built (`MenuBuilder`). `results` is `{ token?, result?, values? }`: the menu's `token` as two halves, `{ hi, lo }`, the button's `result` (left out: they closed it), and `values`, a list of `{ id, value }` with a text, a number, true or false |
 | `adminRequest` | `other` (a player, by the id their entity has in the game), `action` (`"kick"`, `"ban"`, `"trace"`, `"wave"` or `"switchTeam"`), `params` (the team, for `"switchTeam"`). Only from a player who joined with `admin = true`. Kicks and bans last as long as the world. |

@@ -13,12 +13,14 @@
 --   - PerfCounter.nanos is the clock that times the bodies' update, as it is PerfCounter's.
 --   - PhysicsBody's `local`, a Luau keyword, is local_.
 --   - On a client begin() does nothing while no unit is near enough to its own to push it, which is nearly always (untouched).
+--   - A layer's bodies are in a grid that is kept from tick to tick, and not in a quad tree that is made in each. It answers as that
+--     tree would (BodyGrid), but only with those that a body can push.
 --   - PhysicRef, PhysicsWorld and PhysicsBody are Java's nested classes, as fields of this module.
 local AsyncProcess = require("./AsyncProcess")
+local BodyGrid = require("./BodyGrid")
 local HitboxComp = require("../entities/comp/HitboxComp")
 local Mathf = require("../arc/math/Mathf")
 local PerfCounter = require("../core/PerfCounter")
-local QuadTree = require("../arc/math/geom/QuadTree")
 local Rand = require("../arc/math/Rand")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
@@ -55,23 +57,30 @@ local PhysicsBody = {}
 PhysicsBody.__index = PhysicsBody
 PhysicsProcess.PhysicsBody = PhysicsBody
 
-export type PhysicsBody = typeof(setmetatable(
-	{} :: {
-		x: number,
-		y: number,
-		radius: number,
-		-- twice the radius (setRadius)
-		hitSize: number,
-		mass: number,
-		collided: boolean,
-		local_: boolean,
-	},
-	PhysicsBody
-))
+-- hitSize is twice the radius (setRadius). What isn't Java's is BodyGrid's.
+export type PhysicsBody = typeof(setmetatable({} :: BodyGrid.Body, PhysicsBody))
 
 function PhysicsBody.new(): PhysicsBody
 	return setmetatable(
-		{ x = 0, y = 0, radius = 0, hitSize = 0, mass = 0, collided = false, local_ = true },
+		{
+			x = 0,
+			y = 0,
+			radius = 0,
+			hitSize = 0,
+			mass = 0,
+			collided = false,
+			local_ = true,
+			startX = 0,
+			startY = 0,
+			square = nil :: number?,
+			slot = 0,
+			index = 0,
+			column = 0,
+			row = 0,
+			level = 0,
+			placedX = nil :: number?,
+			placedY = nil :: number?,
+		} :: BodyGrid.Body,
 		PhysicsBody
 	)
 end
@@ -121,7 +130,7 @@ local scl = 1.25
 
 export type PhysicsWorld = typeof(setmetatable(
 	{} :: {
-		tree: QuadTree.QuadTree,
+		tree: BodyGrid.BodyGrid,
 		bodies: Seq.Seq,
 		seq: Seq.Seq,
 		vec: any,
@@ -132,7 +141,7 @@ export type PhysicsWorld = typeof(setmetatable(
 
 function PhysicsWorld.new(bounds: Rect.Rect, seed: number): PhysicsWorld
 	return setmetatable({
-		tree = QuadTree.new(Rect.new(bounds.x, bounds.y, bounds.width, bounds.height)),
+		tree = BodyGrid.new(Rect.new(bounds.x, bounds.y, bounds.width, bounds.height)),
 		bodies = Seq.new(false, 16),
 		seq = Seq.new(),
 		vec = Vec2.new() :: any,
@@ -146,6 +155,7 @@ end
 
 function PhysicsWorld.remove(self: PhysicsWorld, body: PhysicsBody)
 	self.bodies:remove(body)
+	self.tree:remove(body :: any)
 end
 
 local function hasLocal(bodies: Seq.Seq): boolean
@@ -189,9 +199,8 @@ function PhysicsWorld.update(self: PhysicsWorld)
 			end
 
 			local radius = body.radius
-			local double = f32(radius * 2)
 			seq:clear()
-			tree:intersect(f32(body.x - radius), f32(body.y - radius), double, double, seq)
+			tree:intersect(body, seq)
 			local items = seq.items
 
 			for j = 1, seq.size do
@@ -226,6 +235,7 @@ function PhysicsWorld.update(self: PhysicsWorld)
 					if other.local_ then
 						other.x = f32(other.x - f32(f32(vec.x * m2) / scl))
 						other.y = f32(other.y - f32(f32(vec.y * m2) / scl))
+						tree:moved(other)
 					end
 				end
 			end
@@ -354,9 +364,15 @@ function PhysicsProcess.begin(self: PhysicsProcess)
 		-- move by delta
 		local body = ref.body
 		local dx, dy = f32(body.x - ref.startX), f32(body.y - ref.startY)
-		-- A client's, which mostly didn't collide, don't move.
-		if isLocal or dx ~= 0 or dy ~= 0 then
+		-- Those that nobody pushed don't move. On a server that would still make a float of a place, and 0 of -0.
+		if dx ~= 0 or dy ~= 0 then
 			ref.entity:move(dx, dy)
+		elseif isLocal then
+			local entity = ref.entity
+			local x, y = entity.x, entity.y
+			if x == 0 or y == 0 or f32(x) ~= x or f32(y) ~= y then
+				entity:move(dx, dy)
+			end
 		end
 	end
 
