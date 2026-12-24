@@ -134,6 +134,9 @@ MB in use, by slice:
    A team's tree that was put aside until somebody asks held its units as well (`Teams`). In the first 300 frames after all units died, a client gave back 4 MB
    (1,434 units), and with this 20 (1,590). A server has the same trees; what it saves wasn't measured. The lists were cleared before as well, only later, so it
    takes no longer that could be told from noise.
+16. `lane/memory-16-payload`, asked for by the coordinator: a unit inside a building whose team loses it comes out and dies (`Teams.destroyPayload`), and Java tells
+   clients only that it came out. They are told of its death as well now, by `unitDeath`. With a team's last core its cap is 0 and nothing comes out, unless the
+   rules give a cap of their own or it is the waves' team.
 
 ## What is kept from one frame to the next
 
