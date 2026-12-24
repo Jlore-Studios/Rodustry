@@ -409,6 +409,7 @@ function TurretBuild.getAmmoFraction(_self: any): number
 end
 
 function TurretBuild.estimateDps(self: any): number
+	Idle.settled(self)
 	if not self:hasAmmo() then
 		return 0
 	end

@@ -158,6 +158,10 @@ local function countBoost(idle: Idle, build: any, place: number, to: number)
 	build.timeScaleDuration = left
 end
 
+-- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
+local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+Idle.untouched = untouched
+
 -- Of a building that rests: does what it owes up to this pass.
 local function settle(idle: Idle, build: any, place: number)
 	-- One whose turn is still to come in this pass owes no more than the pass before.
@@ -168,18 +172,39 @@ local function settle(idle: Idle, build: any, place: number)
 		return
 	end
 	idle.since[place] = to
-	countBoost(idle, build, place, to)
 	local catchUp = build.catchUp
+	if build.timeScale ~= 1 then
+		-- Its boost may have ended on the way. The pass in which it did has the plain scale already (BuildingComp.update).
+		local left, deltas = build.timeScaleDuration, idle.deltas
+		for pass = idle.boosts[place] + 1, to do
+			left = f32(left - deltas[pass % KEPT + 1])
+			if left <= 0 then
+				if catchUp ~= nil and pass - 1 > from then
+					catchUp(build, idle, from, pass - 1)
+				end
+				from = pass - 1
+				build.timeScale = 1
+				untouched[build] = nil
+				break
+			end
+		end
+	end
+	countBoost(idle, build, place, to)
 	if catchUp ~= nil then
 		catchUp(build, idle, from, to)
 	end
 end
-
--- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
-local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-Idle.untouched = untouched
 -- While Idle.quiet runs.
 local hushed = false
+
+-- A power graph keeps what one of its own needs or gives at the scale it has.
+local function forget(idle: Idle, place: number)
+	local graph = idle.graphs[place]
+	if graph then
+		idle.graphs[place] = false
+		graph:forget(idle.consumers[place])
+	end
+end
 
 -- It doesn't rest any more, and its power graph asks it again.
 local function stand(idle: Idle, place: number, soon: boolean?)
@@ -190,11 +215,7 @@ local function stand(idle: Idle, place: number, soon: boolean?)
 			untouched[build] = nil
 		end
 	end
-	local graph = idle.graphs[place]
-	if graph then
-		idle.graphs[place] = false
-		graph:forget(idle.consumers[place])
-	end
+	forget(idle, place)
 end
 Idle.stand = stand
 
@@ -333,14 +354,26 @@ function Idle.wakeAt(idle: Idle, build: any, place: number)
 	end
 end
 
--- The same for one that will rest again right after its next updates: they are asked for, not waited for. Not for what is woken in
--- most ticks, since to ask can cost as much as an update.
-function Idle.nudge(build: any)
-	wake(build)
+-- A building is about to have a greater time scale (BuildingComp.applyBoost). One that rests, rests on, but what it does by itself goes
+-- faster: at its next turn it is asked again how long that lasts.
+function Idle.faster(build: any)
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
 	local place = (build.index__build or -1) + 1
-	if idle ~= nil and group.array.items[place] == build and idle.untils[place] == 0 then
+	if idle == nil or place <= 0 then
+		return
+	elseif group.array.items[place] ~= build then
+		wake(build)
+		return
+	end
+	local till = idle.untils[place]
+	if till > 0 then
+		settle(idle, build, place)
+		-- long over, and yet it rests until then
+		idle.untils[place] = 1e-9
+		untouched[build] = nil
+		forget(idle, place)
+	elseif till == -1 then
 		idle.untils[place] = -2
 	end
 end
@@ -350,7 +383,7 @@ function Idle.rests(build: any): boolean
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
 	local place = (build.index__build or -1) + 1
-	return place <= 0 or (idle ~= nil and group.array.items[place] == build and idle.untils[place] > idle.clock)
+	return place <= 0 or (idle ~= nil and group.array.items[place] == build and idle.untils[place] > 0)
 end
 
 -- Runs what wakes nobody, for IdleSync.
@@ -442,11 +475,7 @@ function Idle.steady(build: any): number
 			end
 		end
 	end
-	local most = LONGEST
-	if build.timeScaleDuration > 0 then
-		-- The update in which this runs out has another time scale. Half a tick before is early enough for any rounding.
-		most = math.min(most, build.timeScaleDuration - 0.5)
-	elseif build.timeScale ~= 1 then
+	if build.timeScale ~= 1 and build.timeScaleDuration <= 0 then
 		return 0
 	end
 	if build.items ~= nil then
@@ -458,7 +487,7 @@ function Idle.steady(build: any): number
 	if build.power ~= nil then
 		Idle.watch(build.power, build)
 	end
-	return most
+	return LONGEST
 end
 
 -- What each class that has an acceptItem of its own has to say of it (accepting).
@@ -680,7 +709,7 @@ end
 --#endregion
 --#region EntityGroup's part
 
--- One that rests on is boosted (BuildingComp.applyBoost): has its timeScaleDuration be what it would be, and nothing else.
+-- One that rests on is boosted (BuildingComp.applyBoost): has its timeScaleDuration be what it would be, and its timeScale.
 function Idle.boosted(build: any)
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
@@ -693,9 +722,25 @@ function Idle.boosted(build: any)
 		local at = idle.at
 		local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
 		if to > idle.boosts[place] then
+			local before, left = idle.boosts[place], build.timeScaleDuration
 			countBoost(idle, build, place, to)
+			if build.timeScale ~= 1 and build.timeScaleDuration <= 0 then
+				-- It is over, and what it does by itself has gone slower since.
+				idle.boosts[place], build.timeScaleDuration = before, left
+				settle(idle, build, place)
+			end
 		end
 	end
+end
+
+-- When one that rests, and whose timeScaleDuration is what it was when the clock was at `now`, has to have its boost end in time, if at all: its power graph goes by
+-- its scale, and one that is slowed down does all sooner than it said. All others may notice it later.
+local function ends(build: any, now: number): number
+	if build.timeScale == 1 or Idle.check ~= nil or (build.timeScale > 1 and build.power == nil) then
+		return math.huge
+	end
+	-- Half a tick before is early enough for any rounding.
+	return now + math.max(build.timeScaleDuration - 0.5, 0.001)
 end
 
 -- Before a pass over the group: what holds for all in it.
@@ -758,9 +803,9 @@ function Idle.boostLeft(build: any, left: number)
 	local group = builds()
 	local idle = if group ~= nil then group.idle else nil
 	local place = (build.index__build or -1) + 1
-	if idle ~= nil and place > 0 and idle.untils[place] > 0 and (left > 0 or build.timeScale ~= 1) then
-		-- as Idle.steady has it; one whose time is up is asked again
-		idle.untils[place] = math.min(idle.untils[place], idle.clock + math.max(left - 0.5, 0.001))
+	if idle ~= nil and place > 0 and idle.untils[place] > 0 then
+		-- in no pass, as snapshots come between them
+		idle.untils[place] = math.min(idle.untils[place], ends(build, idle.clock))
 	end
 end
 
@@ -776,6 +821,17 @@ function Idle.more(idle: Idle, build: any, place: number): boolean
 	end
 	idle.draws[place] = draw or false
 	idle.untils[place] = idle.clock + math.min(ticks, LONGEST)
+	if build.timeScale ~= 1 then
+		local now = idle.clock - Time.delta
+		if build.timeScaleDuration - Time.delta <= 0.5 then
+			-- It ends in this pass, or nearly.
+			idle.at = place
+			settle(idle, build, place)
+			forget(idle, place)
+			now = idle.clock
+		end
+		idle.untils[place] = math.min(idle.untils[place], ends(build, now))
+	end
 	return true
 end
 
@@ -790,7 +846,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if ticks < LEAST then
 		untils[place] = 0
 	elseif untils[place] == -1 then
-		untils[place] = idle.clock + math.min(ticks, LONGEST)
+		untils[place] = math.min(idle.clock + math.min(ticks, LONGEST), ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 		idle.draws[place] = draw or false
 	else

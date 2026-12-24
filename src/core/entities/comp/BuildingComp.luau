@@ -665,11 +665,10 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	if not entity.block.canOverdrive then
 		return
 	end
-	-- one that rests, rests on at the scale that it has
+	-- one that rests, rests on
+	Idle.boosted(entity)
 	if intensity > entity.timeScale then
-		Idle.nudge(entity)
-	else
-		Idle.boosted(entity)
+		Idle.faster(entity)
 	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then

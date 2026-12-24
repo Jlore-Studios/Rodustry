@@ -58,6 +58,8 @@ end
 -- build:readSync(read, revision), from bytes, of which `input` is the stream that `read` reads.
 function IdleSync.read(build: any, read: any, revision: number, input: any, bytes: buffer)
 	local at = input:position()
+	-- its boost may be over, and nobody have noticed
+	Idle.boosted(build)
 	local known = last[build]
 	if known ~= nil and Idle.untouched[build] then
 		local size = same(known, bytes, at)

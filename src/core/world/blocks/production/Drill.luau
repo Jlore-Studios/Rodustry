@@ -179,6 +179,7 @@ function Drill.setBars(self: Drill)
 
 	self:addBar("drillspeed", function(e: any): any
 		return Bar.new(function(): string
+			Idle.settled(e)
 			return Core.bundle:format(
 				"bar.drillspeed",
 				{ Strings.fixed(f32(f32(e.lastDrillSpeed * 60) * e.timeScale), 2) }
