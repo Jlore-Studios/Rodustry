@@ -99,8 +99,13 @@ A window of 1920x1080 on `factory` shows 860 conveyors with 1,650 items. The wor
   - A belt that is clogged, turned off or boosted is in a group of its own kind (`kind`). One that has another color or a look, or is out of step, is drawn as a sprite.
   - All that stands is on one level, so it may not overlap. What is drawn later is over it.
   - The board is there only while `Stage` draws the world itself: not with `pixelate`, in a menu or in other lists.
-- **An item's layer and sprite go in one call** (`Draw.rectAt`, `DrawList.drawAt`), its place is summed in vectors, and an upright sprite has a short way
-  through `SpriteFrame.draw`.
+- **An item goes over the board, too** (`Draw.carry`, `roblox/client/render/CarriedParts.luau`). A conveyor keeps one table for each item, with its region and
+  its place, summed in vectors. The board sorts all of them as numbers, and `CarriedParts` puts them on their levels in one loop. A renderer's part
+  stays with the item's table, so 600 of 1,650 items that stand still between two frames are only looked at.
+  - Each item is on a layer of its own, and other things may be on a layer between. One always is: the cached buildings', at 29.91. Such a thing
+    divides the items into two steps, just where it would lie among them if each were a sprite.
+  - Without a board, or if a board can't sort them, they are sprites (`Draw.rectAt`, `DrawList.drawAt`).
+- An upright sprite has a short way through `SpriteFrame.draw`.
 - `DrawList.flush` sorts one array of numbers. It made a table for each layer, and kept it for ever: each place of an item is a layer of its own.
 - Parts that go away do so in one `BulkMoveTo` (`hideAll`), not by a property each.
 
@@ -111,13 +116,24 @@ A window of 1920x1080 on `factory` shows 860 conveyors with 1,650 items. The wor
 | `Part.CFrame` set one by one, a frame | 366 | 23 |
 | Parts moved in bulk, a frame | 1,279 | 1,617 |
 
+Those are of the belts' own board. The items' then took 0.96 of what was left at 1920x1080 (0.91 to 1.00 in 7 pairs), and 0.96 at 911x416, where a frame is
+7.2 pulses. So **the target of some 8.5 is reached in a window like that, and not on a large screen**, which has 11 to 12.
+
+**How to find what is worth it.** The profiler charges each call, so code of many small calls looks dearer than it is. It said 6 ms for the items, and taking
+that way out saved 0.7. Leave a thing out in a copy of the code and compare it (`tools/before.sh` and a pair): that is the most that can be gained. At 1920x1080
+the items are 17 to 20 % of a frame, and belts and items together 26 %.
+
+**A frame that fails is only a warning.** `Stage` goes on, and a pair of such clients looks like any other. Play a script with `FRAME=1 sh tools/play/run.sh`
+first and look for `warned:`.
+
 Pairs are made with `tools/frame/pair.sh` of the lane `fights`. Some end at once, since the ports it takes can be in use: run those again. Pictures of four moments are the same to the byte.
 
 `BoardParts.spec.luau` shows the same random scenes with a board and without one and compares the parts. `BeltDraw.spec.luau` holds `ConveyorBuild.draw` to Java's
 formula, float by float.
 
-What is left are the items: each has to be moved, and costs some 4 us. An item can't be put on a level by itself, since which of two that touch is in front goes by where
-they are.
+An item can't be put on a level by itself, since which of two that touch is in front goes by where they are, and in a full line each lies over the one before.
+A part may stay an eighth of a pixel off its place (`STILL`). So a picture can differ from one before a change in single pixels. With `STILL` at 0 on both sides
+it must not.
 
 ## What is left to do
 

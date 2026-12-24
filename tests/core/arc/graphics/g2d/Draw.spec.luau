@@ -57,8 +57,8 @@ return keep({ Core }, {
 					.. "Draw.fbo Draw.draw Draw.drawRange Draw.vert Draw.flush Draw.discard Draw.proj Draw.trans Draw.wrap "
 					.. "Draw.rectv Fill.polyBegin Fill.polyPoint Fill.polyEnd Lines.linePoint Lines.beginLine "
 					.. "Lines.endLine Lines.setCirclePrecision "
-					-- the port's own: DrawList.spec and BoardParts.spec have them
-					.. "Draw.rectAt Draw.stand",
+					-- the port's own: DrawList.spec, BeltDraw.spec and BoardParts.spec have them
+					.. "Draw.rectAt Draw.stand Draw.carry",
 				" "
 			)
 		do
