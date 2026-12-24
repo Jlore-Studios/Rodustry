@@ -283,13 +283,19 @@ type Item = {
 	flipY: boolean,
 	color: number,
 	alpha: number,
+	command: number,
 }
 
 -- A picture that is shown (src/view/Pictures.luau): the sprites of one thing on one layer, which go where it goes together. If the
 -- backend has groups, they are one there, which moves as one sprite. Otherwise it has sprites of its own, which come from the pools
 -- and go back there.
+--
+-- What an entity draws anew each time is one too, if the backend has groups: its legs (gather). Then the picture is the entity.
 type Shot = {
 	picture: any,
+	-- Where what it is filled with is counted from.
+	fromX: number,
+	fromY: number,
 	-- What of the picture they show (Pictures.Picture).
 	version: number,
 	tone: number,
@@ -313,6 +319,37 @@ type Shot = {
 	y: number,
 	turn: number,
 	level: number,
+	-- Of one that is gathered.
+	live: Live?,
+}
+
+-- What the labels of a gathered group are for. Each keeps the image it has for as long as it can. So what drew them has labels of its own,
+-- one for a sprite and one for its shade, and those of one that isn't there now, as the shadow of a foot that stands, are clear.
+type Live = {
+	-- What the entity draws in turn, by its image, and how many labels each has.
+	sources: { any },
+	widths: { number },
+	labels: number,
+	told: { Told },
+	-- How far the box goes to each side of its middle, which is the entity's place.
+	halfX: number,
+	halfY: number,
+	-- Whether something in it can't be in a group, so that it isn't tried again.
+	unfit: boolean,
+}
+
+-- What a label was told.
+type Told = {
+	look: Backend.Look,
+	x: number,
+	y: number,
+	rotation: number,
+	width: number,
+	height: number,
+	flipX: boolean,
+	flipY: boolean,
+	color: number,
+	alpha: number,
 }
 
 export type SpriteFrame = typeof(setmetatable(
@@ -349,6 +386,10 @@ export type SpriteFrame = typeof(setmetatable(
 		-- How far each goes in a glide.
 		wentX: { number },
 		wentY: { number },
+		-- For gather: the command that is drawn now. Of each item: which of what the entity draws it is of, and the how manieth of that.
+		command: number,
+		entries: { number },
+		nths: { number },
 		-- How far outside the frame's box sprites are shown too.
 		beside: number,
 		triangles: { Shapes.RightTriangle },
@@ -429,6 +470,20 @@ local FAINT = 26
 local UPRIGHT = 1e-4
 -- And one from here on is the whole color: a packed color's alpha is even (Color.toFloatBits).
 local MIXED = 254
+-- How many things more than twice those that an entity draws may have labels (gather).
+local NEAR = 4
+-- Levels for what needs none.
+local FLAT: Levels.Levels = {
+	put = function(): number
+		return 1
+	end,
+	place = function(): number
+		return 1
+	end,
+	over = function(): number
+		return 1
+	end,
+} :: any
 -- What upstream's shaders for things being made do. unitbuild.frag leaves a band as wide as where a sine is over 0.9 free
 -- of its color. blockbuild.frag's border is 3.5 of the sprite's pixels wide, and of 20 pixels along it 15 have it.
 local OUTSIDE_BAND = 1 - 2 * math.acos(0.9) / math.pi
@@ -462,6 +517,9 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		entityX = {},
 		entityY = {},
 		wentX = {},
+		command = 0,
+		entries = {},
+		nths = {},
 		wentY = {},
 		beside = 0,
 		triangles = {},
@@ -845,9 +903,9 @@ local function show(
 			item = {} :: any
 			into.items[n] = item
 		end
-		item.pool, item.x, item.y, item.level = pool, x - into.picture.x, y - into.picture.y, level - 1
+		item.pool, item.x, item.y, item.level = pool, x - into.fromX, y - into.fromY, level - 1
 		item.rotation, item.width, item.height = rotation, width, height
-		item.flipX, item.flipY, item.color, item.alpha = flipX, flipY, color, alpha
+		item.flipX, item.flipY, item.color, item.alpha, item.command = flipX, flipY, color, alpha, self.command
 		return
 	end
 	local used = pool.used + 1
@@ -1720,6 +1778,33 @@ local function emptyShot(self: SpriteFrame, shot: Shot)
 	table.clear(shot.pools)
 end
 
+local function newShot(self: SpriteFrame, picture: any): Shot
+	local shot: Shot = {
+		picture = picture,
+		fromX = 0,
+		fromY = 0,
+		version = -1,
+		tone = -1,
+		seen = 0,
+		owner = 0,
+		items = {},
+		count = 0,
+		slots = {},
+		pools = {},
+		group = nil,
+		places = {},
+		tall = 0,
+		x = 0,
+		y = 0,
+		turn = 0,
+		level = 0,
+		live = nil,
+	}
+	self.shots[picture] = shot
+	table.insert(self.shotOrder, shot)
+	return shot
+end
+
 -- Gives back what the pictures have that weren't in this frame, or all, and hides what went back.
 local function dropShots(self: SpriteFrame, all: boolean?)
 	local order = self.shotOrder
@@ -2081,7 +2166,9 @@ type Run = (
 	bottom: number,
 	right: number,
 	top: number,
-	pixels: number
+	pixels: number,
+	from: number?,
+	to: number?
 ) -> ()
 local run: Run
 
@@ -2138,6 +2225,7 @@ end
 local function fillShot(self: SpriteFrame, shot: Shot)
 	local picture = shot.picture
 	local past = self.past
+	shot.fromX, shot.fromY = picture.x, picture.y
 	self.into, self.levels, self.past = shot, self.innerLevels, 0
 	self.levels:clear()
 	shot.count = 0
@@ -2215,6 +2303,251 @@ local function toneShot(self: SpriteFrame, shot: Shot): boolean
 	return true
 end
 
+-- Has a shot where it is now, if that is another place than the backend knows. by: how far it is turned from how its places are. across: the
+-- half of its width and of its height together.
+local function moveShot(
+	self: SpriteFrame,
+	shot: Shot,
+	x: number,
+	y: number,
+	turn: number,
+	by: number,
+	level: number,
+	across: number
+)
+	local dx, dy, turned, still = shot.x - x, shot.y - y, math.abs(shot.turn - turn), self.still
+	if
+		shot.level == level
+		and dx <= still
+		and dx >= -still
+		and dy <= still
+		and dy >= -still
+		and (turned <= STILL_TURN or turned * across * 2 <= self.stillTurn)
+	then
+		return
+	end
+	shot.x, shot.y, shot.turn, shot.level = x, y, turn, level
+	local cos, sin = 1, 0
+	if by ~= 0 then
+		cos, sin = math.cos(math.rad(by)), math.sin(math.rad(by))
+	end
+	local places, moves = shot.places, self.moves
+	local moved, placements = self.moved, self.placements
+	local from, to = 0, moves * 4
+	for n, slot in shot.slots do
+		local offX, offY = places[from + 1], places[from + 2]
+		local atX, atY = x + cos * offX - sin * offY, y + sin * offX + cos * offY
+		local rotation, high = (places[from + 3] + by) % 360, level + places[from + 4]
+		from += 4
+		slot.shown = true
+		slot.x, slot.y, slot.level, slot.rotation = atX, atY, high, rotation
+		moved[moves + n] = slot.sprite
+		placements[to + 1], placements[to + 2], placements[to + 3], placements[to + 4] = atX, atY, high, rotation
+		to += 4
+	end
+	self.moves = moves + #shot.slots
+end
+
+-- Shows what an entity drew in a row on one layer (DrawList.limbs), the list's commands from `from` to before `to`, as one group, which
+-- then glides as one sprite. Nothing is between them, so their order stays. False if it can't be one.
+--
+-- What changes from frame to frame in a group are labels, which cost Roblox about as much as sprites that move. But most frames
+-- only glide.
+local function gather(
+	self: SpriteFrame,
+	list: any,
+	from: number,
+	to: number,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	pixels: number
+): boolean
+	local owner = self.owner
+	local entity = list.entities[owner]
+	local shot: Shot = self.shots[entity] or newShot(self, entity)
+	local live = shot.live
+	if live == nil then
+		live = { sources = {}, widths = {}, labels = 0, told = {}, halfX = 0, halfY = 0, unfit = false }
+		shot.live = live
+	end
+	assert(live)
+	-- If something came between them after all, the first are together.
+	if live.unfit or (shot.seen == self.frame and shot.count > 0) then
+		shot.seen = self.frame
+		return false
+	end
+	local x, y = list.entityX[owner], list.entityY[owner]
+	shot.fromX, shot.fromY, shot.seen, shot.owner, shot.count = x, y, self.frame, owner, 0
+	local levels, past = self.levels, self.past
+	self.into, self.levels, self.past = shot, FLAT, 0
+	run(self, list, -math.huge, -math.huge, math.huge, math.huge, pixels, from, to)
+	self.into, self.levels, self.past = nil, levels, past
+	local items, count = shot.items, shot.count
+	if count == 0 then
+		shot.seen = 0
+		return true
+	end
+
+	-- They turn with the first, so that what turns with it stays as it is.
+	local turn = items[1].rotation
+	local cos, sin = math.cos(math.rad(turn)), math.sin(math.rad(turn))
+	local least, lowest, most, highest = math.huge, math.huge, -math.huge, -math.huge
+	local halfX, halfY = 0, 0
+	for n = 1, count do
+		local item = items[n]
+		local look = item.pool.look
+		if (look.kind ~= "image" and look.kind ~= "rect") or look.repeats or look.scene ~= nil then
+			live.unfit = true
+			emptyShot(self, shot)
+			return false
+		end
+		local dx, dy = item.x, item.y
+		local reach = math.sqrt(item.width * item.width + item.height * item.height) / 2
+		if dx - reach < least then
+			least = dx - reach
+		end
+		if dx + reach > most then
+			most = dx + reach
+		end
+		if dy - reach < lowest then
+			lowest = dy - reach
+		end
+		if dy + reach > highest then
+			highest = dy + reach
+		end
+		local along, across = cos * dx + sin * dy, cos * dy - sin * dx
+		item.x, item.y, item.rotation = along, across, (item.rotation - turn) % 360
+		along, across = (if along < 0 then -along else along) + reach, (if across < 0 then -across else across) + reach
+		if along > halfX then
+			halfX = along
+		end
+		if across > halfY then
+			halfY = across
+		end
+	end
+	if x + most < left or x + least > right or y + highest < bottom or y + lowest > top then
+		-- It is dropped: nothing of it is on the screen.
+		shot.seen = 0
+		return true
+	end
+
+	-- Which labels are whose.
+	local sources, widths = live.sources, live.widths
+	local entries, places = self.entries, self.nths
+	local changed = shot.group == nil or halfX > live.halfX or halfY > live.halfY
+	if #sources > (to - from) * 2 + NEAR then
+		-- What they were for is gone.
+		table.clear(sources)
+		table.clear(widths)
+		changed = true
+	end
+	local command, entry, place = -1, 0, 0
+	for n = 1, count do
+		local item = items[n]
+		if item.command ~= command then
+			command, entry, place = item.command, entry + 1, 0
+			local source = list:source(command) or false
+			while sources[entry] ~= source do
+				if sources[entry + 1] == source then
+					entry += 1
+				else
+					table.insert(sources, entry, source)
+					table.insert(widths, entry, 1)
+					changed = true
+				end
+			end
+		end
+		-- One that is all of its mix color shows no more than that.
+		place = if place == 0 and item.pool.object ~= nil then 2 else place + 1
+		if place > widths[entry] then
+			widths[entry] = place
+			changed = true
+		end
+		entries[n], places[n] = entry, place
+	end
+
+	local backend: any = self.backend
+	if shot.group == nil then
+		shot.group = backend:createGroup()
+		shot.slots[1] = slotOf(shot.group)
+		shot.tall, shot.level = 1, 0
+		local off = shot.places
+		off[1], off[2], off[3], off[4] = 0, 0, 0, 0
+	end
+	local group, told, still = shot.group, live.told, self.still
+	if changed then
+		if halfX > live.halfX or halfY > live.halfY then
+			-- With room, so that it isn't larger again in the next frame.
+			live.halfX, live.halfY = math.ceil(halfX * 1.25), math.ceil(halfY * 1.25)
+		end
+		local labels = 0
+		for _, width in widths do
+			labels += width
+		end
+		live.labels = labels
+		table.clear(told)
+		backend:sizeGroup(group, live.halfX * 2, live.halfY * 2, labels)
+	end
+
+	-- first: the label before those of the entry.
+	local nth, first, last = 1, 0, 1
+	for n = 1, live.labels do
+		if n > first + widths[last] then
+			first += widths[last]
+			last += 1
+		end
+		local was = told[n]
+		if was == nil then
+			was = { width = -math.huge, height = 0, alpha = -1 } :: any
+			told[n] = was
+		end
+		if nth > count or entries[nth] ~= last or places[nth] ~= n - first then
+			if was.alpha ~= 0 then
+				was.color, was.alpha = 0xffffff, 0
+				backend:colorInGroup(group, n, 0xffffff, 0)
+			end
+			continue
+		end
+		local item = items[nth]
+		nth += 1
+		local dx, dy, rotation, width, height = item.x, item.y, item.rotation, item.width, item.height
+		local flipX, flipY, look = item.flipX, item.flipY, item.pool.look
+		local dw, dh = was.width - width, was.height - height
+		local moved = dw > still or dw < -still or dh > still or dh < -still
+		if not moved then
+			local byX, byY, turned = was.x - dx, was.y - dy, math.abs(was.rotation - rotation)
+			moved = byX > still
+				or byX < -still
+				or byY > still
+				or byY < -still
+				or was.flipX ~= flipX
+				or was.flipY ~= flipY
+				or was.look ~= look
+				or (turned > STILL_TURN and turned * (width + height) > self.stillTurn)
+		end
+		if moved then
+			was.x, was.y, was.rotation, was.width, was.height = dx, dy, rotation, width, height
+			was.flipX, was.flipY, was.look = flipX, flipY, look
+			backend:setInGroup(group, n, look, dx, dy, rotation, width, height, flipX, flipY)
+		end
+		if was.color ~= item.color or was.alpha ~= item.alpha then
+			was.color, was.alpha = item.color, item.alpha
+			backend:colorInGroup(group, n, item.color, item.alpha)
+		end
+	end
+
+	if self.runLayer ~= nil then
+		self.runLayer = nil
+		levels:over()
+	end
+	local wide, high = (most - least) / 2, (highest - lowest) / 2
+	local level = levels:put(x + least + wide, y + lowest + high, wide, high, 1)
+	moveShot(self, shot, x, y, turn, turn, level, halfX + halfY)
+	return true
+end
+
 -- Shows a picture with its place at x, y, turned by turn, if it is in a box.
 local function showShot(
 	self: SpriteFrame,
@@ -2249,26 +2582,7 @@ local function showShot(
 	end
 	local shot: Shot = self.shots[picture]
 	if shot == nil then
-		shot = {
-			picture = picture,
-			version = -1,
-			tone = -1,
-			seen = 0,
-			owner = 0,
-			items = {},
-			count = 0,
-			slots = {},
-			pools = {},
-			group = nil,
-			places = {},
-			tall = 0,
-			x = 0,
-			y = 0,
-			turn = 0,
-			level = 0,
-		}
-		self.shots[picture] = shot
-		table.insert(self.shotOrder, shot)
+		shot = newShot(self, picture)
 	end
 	shot.seen, shot.owner = self.frame, self.owner
 	if shot.version ~= picture.version or (shot.tone ~= picture.tone and not toneShot(self, shot)) then
@@ -2278,37 +2592,21 @@ local function showShot(
 		return
 	end
 	local level = self.levels:put(middleX, middleY, halfX, halfY, shot.tall)
-	local dx, dy, turned, still = shot.x - x, shot.y - y, math.abs(shot.turn - turn), self.still
-	if
-		shot.level == level
-		and dx <= still
-		and dx >= -still
-		and dy <= still
-		and dy >= -still
-		and (turned <= STILL_TURN or turned * (halfX + halfY) * 2 <= self.stillTurn)
-	then
-		return
-	end
-	shot.x, shot.y, shot.turn, shot.level = x, y, turn, level
-	local places, moves = shot.places, self.moves
-	local moved, placements = self.moved, self.placements
-	local from, to = 0, moves * 4
-	for n, slot in shot.slots do
-		local offX, offY = places[from + 1], places[from + 2]
-		local atX, atY = x + cos * offX - sin * offY, y + sin * offX + cos * offY
-		local rotation, high = (places[from + 3] + by) % 360, level + places[from + 4]
-		from += 4
-		slot.shown = true
-		slot.x, slot.y, slot.level, slot.rotation = atX, atY, high, rotation
-		moved[moves + n] = slot.sprite
-		placements[to + 1], placements[to + 2], placements[to + 3], placements[to + 4] = atX, atY, high, rotation
-		to += 4
-	end
-	self.moves = moves + #shot.slots
+	moveShot(self, shot, x, y, turn, by, level, halfX + halfY)
 end
 
 -- Shows a list's commands: those in the box, and all steps.
-function run(self: SpriteFrame, list: any, left: number, bottom: number, right: number, top: number, pixels: number)
+function run(
+	self: SpriteFrame,
+	list: any,
+	left: number,
+	bottom: number,
+	right: number,
+	top: number,
+	pixels: number,
+	from: number?,
+	to: number?
+)
 	local levels, box = self.levels, self.box
 	local owners: { number }? = if list.owned > 0 then list.owners else nil
 	local function outside(x: number, y: number, width: number, height: number): boolean
@@ -2325,13 +2623,17 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 	local quicks = self.quick
 	-- Whether a sprite is shown just where it is drawn, as nearly all of the world's are.
 	local plain, changed = false, true
-	for i = 0, list.count - 1 do
+	-- The layers with what is to be gathered, and up to where that was asked.
+	local limbs = if owners ~= nil and self.into == nil and self.backend.createGroup ~= nil then list.limbs else nil
+	local asked = if limbs ~= nil then 0 else math.huge
+	for i = from or 0, (to or list.count) - 1 do
 		if rest ~= nil and i % REST == REST - 1 then
 			rest()
 		end
 		if i < self.past then
 			continue
 		end
+		self.command = i
 		local r = commands[i + 1]
 		local at = r * STRIDE
 		local kind = readu8(data, at)
@@ -2344,6 +2646,30 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			if plain then
 				self.cut[1], self.cut[2], self.cut[3], self.cut[4] = 0, 0, 0, 0
 				self.cuts = false
+			end
+		end
+		if i >= asked and plain and (kind == SPRITE or kind == QUAD) then
+			local owner = self.owner
+			local layer = (limbs :: { [number]: number })[owner]
+			if layer ~= nil and readf32(data, at + 4) == layer then
+				local after = i + 1
+				while after < list.count do
+					local next = commands[after + 1]
+					local its = readu8(data, next * STRIDE)
+					if
+						(owners :: { number })[next + 1] ~= owner
+						or (its ~= SPRITE and its ~= QUAD)
+						or readf32(data, next * STRIDE + 4) ~= layer
+					then
+						break
+					end
+					after += 1
+				end
+				asked = after
+				if after - i > 1 and gather(self, list, i, after, left, bottom, right, top, pixels) then
+					self.past = after
+					continue
+				end
 			end
 		end
 		if kind == SPRITE and plain then

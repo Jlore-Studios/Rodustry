@@ -108,9 +108,50 @@ So **what isn't kept of a unit is 40% of it, and 173 of the 370 parts that move*
 `tools/play` shows more than that: whenever a white copy (`Whites`) is made, its page is decoded inside of the frame, 80 ms each time. Roblox does that by itself (`CreateEditableImageAsync`). What is ours of it is
 the repainting, 0.03 to 0.2 ms an image. The times of frames leave the decoding out, also in `pair.sh`, but those by stage and by function (`FRAME=1`) don't.
 
+## What moves in a frame
+
+The fight with its 121 units, by what each moved part shows, on `train/1224-m`, before what comes below. One run, drawn in every other frame, the mean of the last 90 or so of each kind of frame:
+
+| | in a frame that draws | in one that glides |
+|---|---|---|
+| long legs, their feet and their joints | 118 | 109 |
+| a mech's legs and base | 76 | 71 |
+| the shade over a leg | 80 | 75 |
+| bodies and the soft shadow under each, as pictures | 87 | 79 |
+| the shadow on the ground of what is over it | 6 | 5 |
+| effects | 177 | 4 |
+| quads of other entities, bullets, turrets, the rest | 78 | 15 |
+| all | 622 | 358 |
+
+With `PACE=6 FPS=real`, 7 frames of 10 only glide, and each moves 398. Cells, weapons and outlines are in the bodies' pictures already, and the soft shadows are pictures of their own. The count names an image or a plain quad, and nothing in it was by its image a health bar or a status mark.
+
+## Legs as one part
+
+What a unit draws anew under its body has a layer of its own, 0.002 under the body's, and there its sprites come right after each other. So nothing can lie between them, and they may be one group. `Pictures` says which layer that is
+(`DrawList.limbs`), and `SpriteFrame`'s `gather` puts what comes there on one part with a label for each. In a frame that only glides, that part is all that moves. In one that draws, the labels that changed are told.
+
+- **Each label keeps its image.** What the unit draws in turn has two labels each, one for the sprite and one for its shade, if it had one before. The shadow of a foot that is lifted comes and goes, and its label is clear meanwhile. Without that, one more sprite would give all after it another image.
+- The part's box has room to grow, since every label is placed anew when it does. It turns with the first sprite, so a mech's base stays as it is in it.
+- A unit that stands has its legs as a picture, as before. One that draws itself (a player's, one that is shielded) has each leg on a part of its own, as before.
+
+| | before | now |
+|---|---|---|
+| moves in a frame that glides, paced | 398 | 151 |
+| parts moved a frame, paced (one run) | 298 | 171 |
+| parts moved a frame, drawn every other frame | 623 | 365 |
+| times a label is placed, turned, sized or made more or less clear, a frame | 59 | 333 |
+| script's time here, three runs in turns | 1 | 1.018, 1.011, 1.013 |
+
+So here the script takes 1 to 2% more: this container's `BulkMoveTo` costs nearly nothing, and a label that changes does. **Whether it pays is Studio's to say.** By the table further up a label that changes costs Roblox about as much as a part that moves, so all the gain is
+in the frames that glide.
+
+One and the same list drawn both ways in one client: 552 to 941 of 576,000 pixels differ, at most 35 of them by more than a shade.
+
+`tests/view/Pictures.spec.luau` draws every unit of the content both ways, walks five of them, and changes each thing of a label by itself. Of 19 faults planted in `gather`, each made it fail.
+
 ## Next
 
-1. **Legs**: a mech's are 3 sprites that change in every picture, and up to 5 parts, since the shade of a leg is a second one. An atrax has 22. By the table above they are most of what is left, and moving parts cost Roblox, too:
-   1,700 of them 4.6 ms of its render time a frame. A shade that needs no part of its own comes first.
-2. **Buildings**: turrets first. `BlockRenderer.drawBlocks` has no `own` yet, and a building's inputs aren't as few as a unit's.
-3. **Effects**: 320 commands a picture, each another than in the last one.
+1. **What Studio says of the legs.** If labels that change cost too much there: keep the group and tell the labels in every second picture only.
+2. **Soft shadows**, some 40 parts in each frame. Each lies over all units' legs and under all bodies. On the same part as its own legs it would be under the legs of a unit that stands over it, and that has to be looked at.
+3. **Effects**: 170 parts in a frame that draws and nearly none in one that glides. Each is another one in the next picture, so a group saves nothing.
+4. **Buildings**: tried in #525, and saves little.

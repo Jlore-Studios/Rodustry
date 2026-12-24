@@ -139,6 +139,8 @@ function DrawList.new(room: number?): DrawList
 	self.entities = {} :: { any }
 	self.entityX = {} :: { number }
 	self.entityY = {} :: { number }
+	-- By an entity's number, a layer that has nothing of it but what is under its body, drawn anew: a renderer may have that move as one.
+	self.limbs = {} :: { [number]: number }
 	-- The records drawn, in order, from 1.
 	self.order = {} :: { number }
 	self.count = 0
@@ -168,6 +170,7 @@ function DrawList.begin(self: DrawList)
 	table.clear(self.requests)
 	table.clear(self.sources)
 	self.owner, self.owned = 0, 0
+	table.clear(self.limbs)
 	if self.looked then
 		self.looked = false
 		table.clear(self.looks)

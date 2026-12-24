@@ -147,6 +147,7 @@ end
 local function dress(self: Groups, member: Member, look: Backend.Look, flipX: boolean, flipY: boolean)
 	local label = member.label
 	local object, asset = look.object, if look.image ~= nil then self.assets:get(look.image) else nil
+	local before = member.look
 	member.look, member.flipX, member.flipY = look, flipX, flipY
 	member.plain, member.missing = object == nil and asset == nil, look.image ~= nil and asset == nil
 	member.color = -1
@@ -157,10 +158,17 @@ local function dress(self: Groups, member: Member, look: Backend.Look, flipX: bo
 	label.BackgroundTransparency = 1
 	local left, top, wide, high = 0, 0, 0, 0
 	if object ~= nil then
+		-- Image and ImageContent are two names of one thing on Roblox, but not in Lune, where the last one told has to win too.
+		if before == nil or before.object == nil then
+			label.Image = ""
+		end
 		label.ImageContent = Content.fromObject(object)
 		wide, high = object.Size.X, object.Size.Y
 	else
 		local its = asset :: Assets.Asset
+		if before ~= nil and before.object ~= nil then
+			label.ImageContent = Content.none
+		end
 		label.Image = its.image
 		left, top, wide, high = its.left or 0, its.top or 0, its.width, its.height
 	end
@@ -198,15 +206,20 @@ function Groups.set(
 		-- A gui's goes clockwise.
 		label.Rotation = -rotation
 	end
-	if member.x ~= x or member.y ~= y or member.width ~= width or member.height ~= height then
-		member.x, member.y, member.width, member.height = x, y, width, height
+	local sized = member.width ~= width or member.height ~= height
+	-- A width below 0 is after the group's own size changed.
+	if member.x ~= x or member.y ~= y or member.width < 0 then
+		member.x, member.y = x, y
 		label.Position = UDim2.fromScale(0.5 + x / group.width, 0.5 - y / group.height)
+	end
+	if sized then
+		member.width, member.height = width, height
 		label.Size = UDim2.fromScale(width / group.width, height / group.height)
 	end
 end
 
 function Groups.color(_self: Groups, group: Group, n: number, color: number, alpha: number)
-	local member = group.members[n]
+	local member = group.members[n] or newMember(group, n)
 	if member.color == color and member.alpha == alpha then
 		return
 	end
