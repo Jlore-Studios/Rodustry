@@ -19,6 +19,8 @@
 --     once and clears only what isn't clear. (bench/)
 --   - In a server's game a client counts when a unit came, went or changed its team, and else every COUNT ticks; and it fills a team's tree of units once
 --     somebody asks for it, which mostly nobody does (TeamData.treeWaits).
+--   - A server fills a team's tree when somebody asks for it too, with the units in the order and at the places in which Java puts them there
+--     (TeamData.xs). Squares.luau knows which teams have units where, so few trees are asked.
 local ContentType = require("../ctype/ContentType")
 local EntityProcess = require("../entities/EntityProcess")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -31,6 +33,7 @@ local QuadTree = require("../arc/math/geom/QuadTree")
 local Queue = require("../arc/struct/Queue")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local Squares = require("../entities/Squares")
 local Team = require("./Team")
 local Time = require("../arc/util/Time")
 
@@ -101,6 +104,8 @@ function Teams.new(): Teams
 		present = Seq.new(),
 		-- Current boss units.
 		bosses = Seq.new(),
+		-- Whose units Squares has.
+		number = Squares.owner(),
 	}, Teams)
 	self.active:add(self:get(Team.crux))
 	return self
@@ -275,6 +280,22 @@ local datas: { any } = table.create(256)
 -- a team isn't in the statistics.
 Teams.COUNT = 10
 
+-- A unit goes into its team's tree, as data:tree():insert(unit) puts it there: the tree is filled when somebody asks for it, and most are
+-- never asked. By then the units have moved, so where each was is noted.
+local function noteUnit(data: any, unit: any)
+	local at = data.units.size
+	if at == 1 then
+		data.treeWaits = true
+		if data.unitTree ~= nil then
+			data.unitTree, data.spareTree = nil, data.unitTree
+		end
+		if data.xs == nil then
+			data.xs, data.ys, data.sizes = {}, {}, {}
+		end
+	end
+	data.xs[at], data.ys[at], data.sizes[at] = unit.x, unit.y, unit.hitSize
+end
+
 -- trees: whether the units go into their teams' trees.
 local function count(self: Teams, trees: boolean)
 	self.present:clear()
@@ -303,8 +324,11 @@ local function count(self: Teams, trees: boolean)
 		if data.cores.size > 0 then
 			data.lastCore = data.cores:first()
 		end
-		if data.unitTree ~= nil then
+		if data.unitTree ~= nil and data.unitTree.totalObjects > 0 then
 			data.unitTree:clear()
+		end
+		if trees then
+			data.treeWaits = false
 		end
 
 		if data.typeCounts ~= nil then
@@ -324,6 +348,11 @@ local function count(self: Teams, trees: boolean)
 	end
 
 	local waveTeam = state.rules.waveTeam
+	-- The first count of a world fills the trees at once, and so does one in which a unit's box isn't its hitSize around it.
+	local plain, strange, atOnce = QuadTree.sized.hitbox, false, false
+	if trees then
+		atOnce = not Squares.begin(self.number)
+	end
 
 	-- TODO this is slow and dumb
 	for _, unit in groups().unit do
@@ -332,10 +361,15 @@ local function count(self: Teams, trees: boolean)
 			continue
 		end
 		local data = datas[unit.team.id + 1]
-		if trees then
-			data:tree():insert(unit)
-		end
 		data.units:add(unit)
+		if trees then
+			if unit.hitbox ~= plain or unit.id == nil or type(unit.hitSize) ~= "number" then
+				strange = true
+			else
+				Squares.note(unit, data.team.id)
+			end
+			noteUnit(data, unit)
+		end
 		data.presentFlag = true
 
 		if unit.team == waveTeam and unit:isBoss() then
@@ -358,6 +392,17 @@ local function count(self: Teams, trees: boolean)
 
 		data:updateCount(type_, 1)
 		self:countPayloads(unit)
+	end
+
+	if strange then
+		Squares.forget()
+	end
+	if strange or atOnce then
+		for _, data in datas do
+			if data.treeWaits then
+				data:tree()
+			end
+		end
 	end
 
 	for _, player in groups().player do
@@ -471,9 +516,12 @@ function TeamData.new(team: any): any
 		turretTree = nil,
 		-- Quadtree for units of this team. Do not access directly.
 		unitTree = nil,
-		-- On a client: whether the tree is still to be filled with `units`, and the one that will be.
+		-- Whether the tree is still to be filled with `units`, and the one that will be. On a server where they were as they were counted.
 		treeWaits = false,
 		spareTree = nil,
+		xs = nil,
+		ys = nil,
+		sizes = nil,
 		-- Current unit cap. Do not modify externally.
 		unitCap = 0,
 		-- Total unit count.
@@ -654,13 +702,44 @@ function TeamData.updateCount(self: TeamData, unitType: any, amount: number)
 	counts[unitType.id + 1] = math.max(amount + counts[unitType.id + 1], 0)
 end
 
+-- A unit stands where it was noted, and what is noted is where it was.
+local function swap(self: TeamData)
+	local items, xs, ys, sizes = self.units.items, self.xs, self.ys, self.sizes
+	for i = 1, self.units.size do
+		local unit = items[i]
+		unit.x, xs[i] = xs[i], unit.x
+		unit.y, ys[i] = ys[i], unit.y
+		unit.hitSize, sizes[i] = sizes[i], unit.hitSize
+	end
+end
+
+-- Puts the units into the tree one after another, while all stand where they were noted: a node that splits looks at those it has again.
+local function insertNoted(self: TeamData, tree: any)
+	tree:clear()
+	swap(self)
+	local items = self.units.items
+	for i = 1, self.units.size do
+		tree:insert(items[i])
+	end
+	swap(self)
+end
+
 function TeamData.tree(self: TeamData): any
 	if self.unitTree == nil then
-		self.unitTree = self.spareTree or QuadTree.new(vars().world:getQuadBounds(Rect.new()))
+		local tree = self.spareTree or QuadTree.new(vars().world:getQuadBounds(Rect.new()))
+		self.unitTree = tree
 		self.spareTree = nil
-		if self.treeWaits then
+		if not self.treeWaits then
+			tree:clear()
+			-- Whoever asks may put units into it.
+			Squares.forget()
+		else
 			self.treeWaits = false
-			self.unitTree:fill(self.units)
+			if self.xs ~= nil then
+				insertNoted(self, tree)
+			else
+				tree:fill(self.units)
+			end
 		end
 	end
 	return self.unitTree

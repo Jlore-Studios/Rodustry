@@ -155,6 +155,8 @@ function Turret.construct(self: Turret, name: string)
 	self.buildingFilter = function(b: any): boolean
 		return self.targetUnderBlocks or not b.block.underBullets
 	end
+	-- Not upstream's: whether buildingFilter is still that one, which goes by a building's block alone (findEnemy).
+	self.ownFilter = self.buildingFilter
 
 	self.heatColor = Pal.turretHeat
 	-- Optional overrides for every shot's effects.
@@ -912,13 +914,22 @@ function TurretBuild.findEnemy(self: any, range: number): any
 	else
 		local buildings = block.targetGround and block.targetBlocks and (ammo == nil or ammo.targetBlocks)
 		local missiles = ammo == nil or ammo.targetMissiles
-		return units().bestTarget(self.team, self.x, self.y, range, function(e: any): boolean
-			return not e.dead
-				and block.unitFilter(e)
-				and (e:isGrounded() or block.targetAir)
-				and (not e:isGrounded() or block.targetGround)
-				and (missiles or not has(e, "TimedKillComp"))
-		end, if buildings then block.buildingFilter else UnitSorts.noBuilding, sort)
+		return units().bestTarget(
+			self.team,
+			self.x,
+			self.y,
+			range,
+			function(e: any): boolean
+				return not e.dead
+					and block.unitFilter(e)
+					and (e:isGrounded() or block.targetAir)
+					and (not e:isGrounded() or block.targetGround)
+					and (missiles or not has(e, "TimedKillComp"))
+			end,
+			if buildings then block.buildingFilter else UnitSorts.noBuilding,
+			sort,
+			if block.buildingFilter == block.ownFilter then self else nil
+		)
 	end
 end
 
