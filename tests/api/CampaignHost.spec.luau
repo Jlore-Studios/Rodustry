@@ -7,6 +7,7 @@ local Call: any = require("../../src/core/gen/Call")
 local ContentType: any = require("../../src/core/ctype/ContentType")
 local Core: any = require("../../src/core/arc/Core")
 local FileSystem = require("../../src/core/java/FileSystem")
+local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local hostcampaign = require("../hostcampaign")
@@ -70,6 +71,27 @@ return keep({ Core, Vars, FileSystem }, {
 		)
 		assert.truthy(has(world, "conveyor"))
 		assert.equal(world:campaign().sector.items.copper, 995)
+	end),
+
+	["units sent somewhere together keep a formation, as in any other game"] = closing(function()
+		local world = create()
+		assert.equal({ world:join({ id = "a", name = "Ana", owner = true }) }, { true })
+		world:step(2)
+		local core = Vars.state.rules.defaultTeam:core()
+		local units, unitIds = {}, {}
+		for i = 1, 3 do
+			local unit = UnitTypes.dagger:spawn(core.team, core.x + 30 * i, core.y + 40)
+			table.insert(units, unit)
+			table.insert(unitIds, unit.id)
+		end
+		world:step(2)
+		local to = { x = core.x + 60, y = core.y + 90 }
+		assert.equal({ world:apply("a", { type = "commandUnits", unitIds = unitIds, posTarget = to }) }, { true })
+		for index, unit in units do
+			local ai = unit.controller
+			assert.equal({ ai.targetPos.x, ai.targetPos.y, ai.groupIndex }, { to.x, to.y, index - 1 })
+			assert.equal(ai.group.valid, true)
+		end
 	end),
 
 	["research is paid as far as the bases can, and refused where upstream's dialog has no button"] = closing(

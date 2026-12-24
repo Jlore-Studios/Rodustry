@@ -1,0 +1,169 @@
+{"scenario": "turret-scathe-lost", "samples": [
+{"tick": 0, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 0.0, "items": {}, "liquids": {}, "totalAmmo": 40, "reloadCounter": 0.0, "unit.aimX": 0.0, "unit.aimY": 0.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 0.0, "liquids": {}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 180.0, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c80f009cd532dbfd,0b86d4640c4c5ec2"},
+{"tick": 10, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 1, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 23.5, "unit.aimX": 0.0, "unit.aimY": 0.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 172.0001, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "42eca3eac14a2789,4fd24b8dcdb5dbe8"},
+{"tick": 20, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 1, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 48.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 164.00023, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "1c18d4a13f061286,eabf306eb792f238"},
+{"tick": 30, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 1, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 73.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 156.00035, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "3ce45935ebe851e8,93493217b664441d"},
+{"tick": 40, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 1, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 98.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 148.00047, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "05f7d9df05b9023d,db64a2cb11021c34"},
+{"tick": 50, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 1, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 123.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 140.0006, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "61ccc4acf7ac2718,9327f74f297b4c68"},
+{"tick": 60, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 1, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 148.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 132.00072, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "6fe50c56a0087f67,cd48c72f58f7f3c9"},
+{"tick": 70, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 1, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 173.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 124.00084, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "e4d8a990c9688d04,51ac715d84e47c20"},
+{"tick": 80, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 198.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 116.00096, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "e096a496c0e954b8,acd1f3144e557293"},
+{"tick": 90, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 223.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 108.00108, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "b1815aa0fbb60803,80d07ecbf27a1636"},
+{"tick": 100, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 248.5, "unit.aimX": 432.0, "unit.aimY": 40.0},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 432.0, "y": 40.0, "rotation": 100.001205, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "57ef4c617e2146ee,08fbabe29538439f"},
+{"tick": 110, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 273.5, "unit.aimX": 431.98828, "unit.aimY": 40.23971},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98828, "y": 40.23971, "rotation": 90.40135, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "b694c95a1a0625fc,d73c6577d5731033"},
+{"tick": 120, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 298.5, "unit.aimX": 431.97968, "unit.aimY": 44.967503},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.97968, "y": 44.967503, "rotation": 89.98979, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "578ad60e3407571b,c7e9385990c9096a"},
+{"tick": 130, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 323.5, "unit.aimX": 431.9806, "unit.aimY": 49.767498},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.9806, "y": 49.767498, "rotation": 89.98983, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ab668c8db852501d,70710e8900c271e9"},
+{"tick": 140, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 348.5, "unit.aimX": 431.9815, "unit.aimY": 54.567493},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.9815, "y": 54.567493, "rotation": 89.98987, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "c51c8774e9f390eb,257ac9f26a9deb26"},
+{"tick": 150, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 373.5, "unit.aimX": 431.98242, "unit.aimY": 59.36749},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98242, "y": 59.36749, "rotation": 89.98991, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "996102f7234dcaa6,129ca13a6c8ee4ff"},
+{"tick": 160, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 398.5, "unit.aimX": 431.98334, "unit.aimY": 64.16748},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98334, "y": 64.16748, "rotation": 89.98996, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "4d280c79478cca04,24bb13c044636756"},
+{"tick": 170, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 423.5, "unit.aimX": 431.98425, "unit.aimY": 68.96746},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98425, "y": 68.96746, "rotation": 89.99001, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "6a18274e79ce7da4,ef7f48273f469651"},
+{"tick": 180, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 448.5, "unit.aimX": 431.98517, "unit.aimY": 73.767494},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98517, "y": 73.767494, "rotation": 89.99007, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "64f7cae90b34b703,dd9a50b1d11c2f29"},
+{"tick": 190, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 473.5, "unit.aimX": 431.98608, "unit.aimY": 78.56753},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98608, "y": 78.56753, "rotation": 89.990135, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "488df0305e49292d,228cfb952bd9474d"},
+{"tick": 200, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 498.5, "unit.aimX": 431.987, "unit.aimY": 83.36756},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.987, "y": 83.36756, "rotation": 89.99021, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "6938d856b2f9a196,d423501bf6251bf0"},
+{"tick": 210, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 523.5, "unit.aimX": 431.9879, "unit.aimY": 88.167595},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.9879, "y": 88.167595, "rotation": 89.990295, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "59a32c8a1de247fc,457a511b3926e8eb"},
+{"tick": 220, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 548.5, "unit.aimX": 431.98883, "unit.aimY": 92.96763},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98883, "y": 92.96763, "rotation": 89.99039, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "50dbfb4cc9687b84,7473d1689f2b96ba"},
+{"tick": 230, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 573.5, "unit.aimX": 431.98975, "unit.aimY": 97.76766},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.98975, "y": 97.76766, "rotation": 89.99049, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "a1ea651eb747dc76,59926ee754b952d2"},
+{"tick": 240, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 40, "reloadCounter": 598.5, "unit.aimX": 431.99066, "unit.aimY": 102.567696},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.99066, "y": 102.567696, "rotation": 89.99062, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"}], "rand": "ee22d39e3a6e7e03,51e412538f5c4ef7"},
+{"tick": 250, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 25, "reloadCounter": 23.5, "unit.aimX": 431.99158, "unit.aimY": 107.36773},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.99158, "y": 107.36773, "rotation": 89.99078, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 51.082157, "y": 100.417885, "rotation": 0.45946988, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 0.11775636, "vel.y": 9.257785E-4, "aimX": 0.0, "aimY": 0.0}], "rand": "43f7a4fde5f0d7c9,f8872aea9f439059"},
+{"tick": 260, "builds": [
+  {"at": "6,12", "block": "scathe", "team": "sharded", "rotation": 0, "health": 3520.0, "efficiency": 1.0, "items": {}, "liquids": {"water": 20.0}, "totalAmmo": 25, "reloadCounter": 48.5, "unit.aimX": 431.9925, "unit.aimY": 112.16776},
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 9999.75}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.9925, "y": 112.16776, "rotation": 89.99097, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 54.134804, "y": 100.97979, "rotation": 1.6232008, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 0.5959232, "vel.y": 0.016801676, "aimX": 0.0, "aimY": 0.0}], "rand": "400505bd35e419bf,c9dde22e03516e83"},
+{"tick": 270, "builds": [
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.9934, "y": 116.9678, "rotation": 89.9912, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 63.815235, "y": 101.70326, "rotation": 1.6808652, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 1.4419392, "vel.y": 0.042314865, "aimX": 0.0, "aimY": 0.0}], "rand": "9f3808fb1d917d65,82ffccf85940bf0c"},
+{"tick": 280, "builds": [
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.99432, "y": 121.76783, "rotation": 89.991486, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 83.767944, "y": 102.60426, "rotation": 1.6808653, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 2.6558168, "vel.y": 0.077937074, "aimX": 0.0, "aimY": 0.0}], "rand": "82ffccf85940bf0c,60497dc629802bf7"},
+{"tick": 290, "builds": [
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.99524, "y": 126.51396, "rotation": 89.99187, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 117.6123, "y": 103.73852, "rotation": 1.6808653, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 4.237536, "vel.y": 0.124353886, "aimX": 0.0, "aimY": 0.0}], "rand": "82ffccf85940bf0c,60497dc629802bf7"},
+{"tick": 300, "builds": [
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.99615, "y": 131.20619, "rotation": 89.99241, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 163.54492, "y": 105.03083, "rotation": 1.6808652, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 4.5980206, "vel.y": 0.1349326, "aimX": 0.0, "aimY": 0.0}], "rand": "60497dc629802bf7,9e9a6e1052cc0ad1"},
+{"tick": 310, "builds": [
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.99707, "y": 135.81226, "rotation": 89.99319, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 209.96506, "y": 106.14956, "rotation": 1.6808652, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 4.5980206, "vel.y": 0.1349326, "aimX": 0.0, "aimY": 0.0}], "rand": "60497dc629802bf7,9e9a6e1052cc0ad1"},
+{"tick": 320, "builds": [
+  {"at": "6,15", "block": "liquid-source", "team": "sharded", "rotation": 0, "health": 40.0, "efficiency": 1.0, "liquids": {"water": 10000.0}},
+  {"at": "57,20", "block": "thorium-wall-large", "team": "crux", "rotation": 0, "health": 3200.0, "efficiency": 0.0}], "unitList": [
+  {"type": "conquer", "team": "crux", "x": 431.9976, "y": 138.58994, "rotation": 89.99349, "health": 22000.0, "shield": 0.0, "elevation": 0.0, "ai": "CommandAI"},
+  {"type": "scathe-missile", "team": "sharded", "x": 256.26065, "y": 107.11515, "rotation": 1.6808652, "health": 240.0, "shield": 0.0, "elevation": 1.0, "ai": "MissileAI", "vel.x": 4.5980206, "vel.y": 0.1349326, "aimX": 0.0, "aimY": 0.0}], "rand": "054000743c02d774,54e9328a3d9907b0"}
+]}

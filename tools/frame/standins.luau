@@ -5,6 +5,8 @@
 -- no picture can be taken of them.
 --
 -- standins.told has how often each property was set and each object made or moved, by "Part.Size", since it was cleared.
+-- With CENSUS=1, standins.census() says which objects there are (tools/memory).
+local process = require("@lune/process") :: any
 local roblox: any = require("@lune/roblox")
 
 local standins = {}
@@ -140,9 +142,18 @@ function Object.__newindex(self: any, name: string, value: any)
 	properties[name] = value
 end
 
+-- Every object that something still holds, for the census.
+local objects: { [any]: boolean }? = if process.env.CENSUS ~= nil
+	then setmetatable({}, { __mode = "k" }) :: any
+	else nil
+
 local function make(class: string): any
 	tell(`new {class}`, 1)
-	return setmetatable({ [PROPERTIES] = defaults(class) }, Object)
+	local object = setmetatable({ [PROPERTIES] = defaults(class) }, Object)
+	if objects ~= nil then
+		objects[object] = true
+	end
+	return object
 end
 
 function methods.Clone(self: any): any
@@ -154,6 +165,9 @@ function methods.Clone(self: any): any
 end
 function methods.Destroy(self: any)
 	tell(`{self.ClassName}:Destroy`, 1)
+	if objects ~= nil then
+		self[PROPERTIES].destroyed = true
+	end
 end
 function methods.GetChildren(_self: any): { any }
 	return {}
@@ -169,5 +183,41 @@ end
 function methods.SetAttribute(_self: any, _name: string, _value: any) end
 
 standins.Instance = { new = make }
+
+export type Living = { place: string, class: string, count: number, away: number }
+
+-- The objects that are in the game, by the folder or the gui they are in and their class: how many, and how many of them are
+-- hidden: a part that waits far below the world, what is on it, and what isn't Visible.
+function standins.census(): { Living }
+	local found: { [string]: Living } = {}
+	local list: { Living } = {}
+	for object in assert(objects, "standins.census: CENSUS=1") do
+		local at, top, gone, away = object, object, false, false
+		while type(at) == "table" do
+			local properties = at[PROPERTIES]
+			gone = gone or properties.destroyed == true
+			local where = properties.CFrame
+			away = away or not properties.Visible or (type(where) == "table" and where.Y < -5000)
+			top = at
+			at = properties.Parent
+		end
+		if gone or at == nil then
+			continue
+		end
+		local key = `{top.Name} {object.ClassName}`
+		local living = found[key]
+		if living == nil then
+			living = { place = top.Name, class = object.ClassName, count = 0, away = 0 }
+			found[key] = living
+			table.insert(list, living)
+		end
+		living.count += 1
+		living.away += if away then 1 else 0
+	end
+	table.sort(list, function(a, b)
+		return if a.count ~= b.count then a.count > b.count else a.place .. a.class < b.place .. b.class
+	end)
+	return list
+end
 
 return standins

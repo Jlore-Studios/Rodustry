@@ -58,7 +58,7 @@
 -- likes. Rodustry's own is in roblox/client/render/WorldView.
 --
 -- Everything a draw needs is in one buffer, so drawing a sprite makes no table. The list keeps its memory between
--- frames.
+-- frames. One that is drawn once and kept (newList) is sealed after: a list with no more memory than it needs.
 local Batch = require("../core/arc/graphics/g2d/Batch")
 local Blending = require("../core/arc/graphics/Blending")
 local Color = require("../core/arc/graphics/Color")
@@ -117,6 +117,8 @@ function DrawList.new(): DrawList
 	-- By record, the image its texture had when it was drawn, or false for one without pixels.
 	self.images = {} :: { any }
 	self.blendings = {} :: { any }
+	-- Whether a sealed list has one for all.
+	self.oneBlending = false
 	self.shaders = {} :: { any }
 	-- By record, the look of what drew it. Few have one, and looked says whether any has.
 	self.looks = {} :: { [number]: any }
@@ -537,6 +539,56 @@ function DrawList.newList(_self: DrawList): DrawList
 	return DrawList.new()
 end
 
+-- Of sealed lists: the numbers from 0, for one whose records are in the order they were made, and nothing, for what none of
+-- its records have.
+local inOrder: { number } = table.freeze({})
+local NONE: { any } = table.freeze({})
+
+local function exactly(from: { any }, count: number): { any }
+	return table.move(from, 1, count, 1, table.create(count))
+end
+
+-- A map's floor is some 260,000 records in 800 lists that are never drawn into again. What a list keeps for its next frame, and
+-- what is the same for all its records, takes more than the records do: the list that this gives, to be kept in its place, has
+-- only what is read. Drawing into it errors.
+function DrawList.seal(self: DrawList): DrawList
+	self:flush()
+	local records, count = self.records, self.count
+	local data = buffer.create(records * STRIDE)
+	buffer.copy(data, 0, self.data, 0, records * STRIDE)
+
+	local plain, blending = count == records, self.blendings[1]
+	local images, shaders, blendings = false, false, false
+	for n = 1, records do
+		plain = plain and self.order[n] == n - 1
+		images = images or self.images[n] and true or false
+		shaders = shaders or self.shaders[n] and true or false
+		blendings = blendings or self.blendings[n] ~= blending
+	end
+	if plain and #inOrder < count then
+		local numbers = table.create(count * 2)
+		for n = 1, count * 2 do
+			numbers[n] = n - 1
+		end
+		inOrder = table.freeze(numbers)
+	end
+	return table.freeze(setmetatable({
+		data = data,
+		records = records,
+		count = count,
+		order = if plain then inOrder else exactly(self.order, count),
+		sources = exactly(self.sources, records),
+		images = if images then exactly(self.images, records) else NONE,
+		shaders = if shaders then exactly(self.shaders, records) else NONE,
+		blendings = if blendings then exactly(self.blendings, records) else { blending },
+		oneBlending = not blendings,
+		owners = if self.owned > 0 then exactly(self.owners, records) else NONE,
+		owned = self.owned,
+		looks = self.looks,
+		looked = self.looked,
+	}, DrawList)) :: any
+end
+
 -- Reading a finished list. i is a command's number, from 0.
 
 function DrawList.kind(self: DrawList, i: number): number
@@ -558,7 +610,7 @@ function DrawList.image(self: DrawList, i: number): any
 end
 
 function DrawList.blend(self: DrawList, i: number): any
-	return self.blendings[self.order[i + 1] + 1]
+	return self.blendings[if self.oneBlending then 1 else self.order[i + 1] + 1]
 end
 
 -- The shader a command draws with, or nil for the plain one.

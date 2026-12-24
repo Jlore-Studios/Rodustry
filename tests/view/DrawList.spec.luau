@@ -15,6 +15,7 @@ local Fill = require("../../src/core/arc/graphics/g2d/Fill")
 local json = require("../../tools/json")
 local Lines = require("../../src/core/arc/graphics/g2d/Lines")
 local Num = require("../../src/core/java/Num")
+local Texture = require("../../src/core/arc/graphics/Texture")
 local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion")
 
 local f32 = Num.f32
@@ -325,6 +326,128 @@ return keep({ Core }, {
 		assert.equal(list.count, 3)
 		for i, x in { 5, 6, 7 } do
 			assert.equal((list:rect(i - 1)), x)
+		end
+	end,
+
+	["a list that is sealed says what it said, takes the room it needs, and can't be drawn into"] = function()
+		local list = drawn.setup()
+		local plain, wide = Core.atlas:find("plain"), Core.atlas:find("wide")
+		local pixels = Texture.new("canvas", 8, 8)
+		pixels.image = { "pixmap" }
+		local painted = TextureRegion.new(pixels)
+		local shader = { name = "shader" }
+		local look = { skin = "one" }
+		-- All that a renderer can read of it.
+		local function said(from: any): { any }
+			local out: { any } = { from.count, from.owned, from.looked }
+			for i = 0, from.count - 1 do
+				local kind = from:kind(i)
+				local one: { any } = { kind, from:source(i) or false, from:layer(i), drawn.blendName(from:blend(i)) }
+				table.insert(one, from:shader(i) or false)
+				table.insert(one, from:look(i) or false)
+				if from.owned > 0 then
+					table.insert(one, from.owners[from.order[i + 1] + 1])
+				end
+				if kind == list.SPRITE or kind == list.QUAD then
+					table.insert(one, from:image(i) or false)
+					table.insert(one, from:mixColor(i))
+					for n = 0, 3 do
+						table.insert(one, { from:corner(i, n) })
+					end
+				end
+				if kind == list.SPRITE then
+					table.insert(one, { from:sprite(i) })
+					table.insert(one, { from:uv(i) })
+				end
+				table.insert(out, one)
+			end
+			return out
+		end
+		local function rects(count: number)
+			for i = 1, count do
+				Draw.rect(if i % 3 == 0 then wide else plain, i, 2, 8, 8, i)
+			end
+		end
+		local cases: { [string]: () -> () } = {
+			none = function() end,
+			alike = function()
+				rects(900)
+			end,
+			sorted = function()
+				Draw.sort(true)
+				for i = 1, 40 do
+					Draw.z(i * 7 % 11)
+					Draw.rect(plain, i, 0, 8, 8)
+				end
+				Draw.sort(false)
+			end,
+			blended = function()
+				rects(3)
+				Draw.blend(Blending.additive)
+				rects(3)
+				Draw.blend()
+				rects(3)
+			end,
+			additive = function()
+				Draw.blend(Blending.additive)
+				rects(300)
+				Draw.blend()
+			end,
+			shaded = function()
+				rects(2)
+				Draw.shader(shader)
+				rects(2)
+				Draw.shader()
+				rects(2)
+			end,
+			painted = function()
+				rects(2)
+				Draw.rect(painted, 0, 0, 8, 8)
+				Fill.quad(2, 0, 2, 1, 3, 1, 3, 0)
+				Draw.rect(TextureRegion.new(), 0, 0, 8, 8)
+			end,
+			owned = function()
+				rects(2)
+				Core.batch:own({ x = 1, y = 2 })
+				DrawList.who = look
+				rects(2)
+				DrawList.who = nil
+				Core.batch:own(nil)
+				Core.batch:call({ name = "step" })
+			end,
+			unflushed = function()
+				Draw.sort(true)
+				Draw.z(5)
+				rects(4)
+				Draw.z(2)
+				rects(4)
+			end,
+		}
+		for name, draw in cases do
+			local function fill(): any
+				local kept = list:newList()
+				Core.batch = kept
+				Draw.reset()
+				draw()
+				Core.batch = list
+				return kept
+			end
+			local open, sealed = fill(), fill():seal()
+			open:flush()
+			assert.equal(said(sealed), said(open), name)
+			assert.equal(buffer.len(sealed.data), sealed.records * 92, name)
+			assert.errors(function()
+				sealed:draw(plain, 0, 0, 0, 0, 8, 8, 0)
+			end)
+			-- What another seals later doesn't change it.
+			local before = said(sealed)
+			local larger = list:newList()
+			Core.batch = larger
+			rects(3000)
+			Core.batch = list
+			larger = larger:seal()
+			assert.equal(larger.count, 3000)
+			assert.equal(said(sealed), before, name)
 		end
 	end,
 

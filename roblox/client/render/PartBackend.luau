@@ -6,6 +6,10 @@
 --
 -- Studio showed that OFFSET holds, that an ImageLabel with an ImageRectSize below 0 is mirrored, and how an image lies on
 -- a part (TopFace).
+--
+-- A sprite is three Instances if it has a label, and making them is what costs most. So those that are done with wait for
+-- the next ones that are made of the same: a camera that flies over a base takes the parts of what left the screen for
+-- what comes into it. No more than SPARES wait, and fewer with each frame that needs none.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Assets = require("./Assets")
@@ -37,6 +41,8 @@ local LINE = 64
 local SCENE = 1024
 -- The color of an image that isn't there, so that it is seen to be missing.
 local MISSING = Color3.new(1, 0, 1)
+-- How many sprites that are done with may wait to be others.
+local SPARES = 1024
 
 type PartSprite = {
 	look: Backend.Look,
@@ -65,12 +71,17 @@ export type PartBackend = typeof(setmetatable(
 		frames: { CFrame },
 		-- How many of them the last move had.
 		count: number,
+		-- Those that wait to be others, by form, and how many.
+		spares: { { PartSprite } },
+		waiting: number,
 	},
 	PartBackend
 ))
 
 -- A part of one color, a wedge of one, a decal's, a repeating one's (Texture), a label's, and what else has a gui.
-local PLAIN, WEDGE, DECAL, TEXTURE, LABEL, GUI = 1, 2, 3, 4, 5, 6
+local PLAIN, WEDGE, DECAL, LABEL, TEXTURE, GUI = 1, 2, 3, 4, 5, 6
+-- Up to this one, a sprite can be another of its form.
+local ALIKE = LABEL
 -- TopFace's turns, around +Y.
 local IMAGE_TURN, GUI_TURN = TopFace.IMAGE_TURN, TopFace.GUI_TURN
 
@@ -78,7 +89,15 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 	local folder = Instance.new("Folder")
 	folder.Name = "Sprites"
 	folder.Parent = parent
-	return setmetatable({ assets = assets, folder = folder, parts = {}, frames = {}, count = 0 }, PartBackend)
+	return setmetatable({
+		assets = assets,
+		folder = folder,
+		parts = {},
+		frames = {},
+		count = 0,
+		spares = { {}, {}, {}, {} },
+		waiting = 0,
+	}, PartBackend)
 end
 
 local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
@@ -154,7 +173,56 @@ local function useLabel(sprite: PartSprite)
 	sprite.form, sprite.turn = if sprite.look.kind == "glyph" then GUI else LABEL, GUI_TURN
 end
 
+-- Whether a look is all of an image that is on no page.
+local function whole(look: Backend.Look, asset: Assets.Asset): boolean
+	return look.kind ~= "glyph" and asset.left == nil and look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1
+end
+
+-- One that waits and can be of a look, made so, or nil.
+local function another(self: PartBackend, look: Backend.Look): PartSprite?
+	if self.waiting == 0 or look.kind == "glyph" or look.object ~= nil or look.scene ~= nil then
+		return nil
+	end
+	local asset = if look.image ~= nil then self.assets:get(look.image) else nil
+	local form = if look.kind == "triangle"
+		then WEDGE
+		elseif asset == nil then PLAIN
+		elseif not whole(look, asset) then LABEL
+		elseif look.repeats then TEXTURE
+		else DECAL
+	local spares = self.spares[form]
+	local sprite = if spares ~= nil then table.remove(spares) else nil
+	if sprite == nil then
+		return nil
+	end
+	self.waiting -= 1
+	local before = sprite.asset
+	sprite.look, sprite.asset, sprite.flipX, sprite.flipY = look, asset, false, false
+	if asset == nil then
+		if look.image ~= nil then
+			sprite.part.Color = MISSING
+		end
+		return sprite
+	end
+	local fresh = before == nil or before.image ~= asset.image
+	if form == DECAL then
+		if fresh then
+			(sprite.decal :: Decal).Texture = asset.image
+		end
+	else
+		if fresh then
+			(sprite.label :: ImageLabel).Image = asset.image
+		end
+		place(sprite)
+	end
+	return sprite
+end
+
 function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
+	local spare = another(self, look)
+	if spare ~= nil then
+		return spare
+	end
 	Breaks.rest()
 	local image = if look.kind == "glyph" then Letters.image(look) else look.image
 	local sprite: PartSprite = {
@@ -185,14 +253,7 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		sprite.gui, sprite.form, sprite.turn = gui, GUI, GUI_TURN
 	elseif asset ~= nil then
 		sprite.part.Transparency = 1
-		if
-			look.kind ~= "glyph"
-			and asset.left == nil
-			and look.u == 0
-			and look.v == 0
-			and look.u2 == 1
-			and look.v2 == 1
-		then
+		if whole(look, asset) then
 			local texture = if look.repeats then Instance.new("Texture") else nil
 			local decal: Decal = texture or Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
@@ -377,6 +438,44 @@ function PartBackend.destroy(_self: PartBackend, sprite: PartSprite)
 		scene.Parent = nil
 	end
 	sprite.part:Destroy()
+end
+
+-- An image made as the game runs doesn't wait: its memory is to go.
+function PartBackend.spare(self: PartBackend, sprite: PartSprite)
+	if sprite.form > ALIKE or sprite.look.object ~= nil or self.waiting >= SPARES then
+		self:destroy(sprite)
+		return
+	end
+	self.waiting += 1
+	sprite.part.CFrame = AWAY
+	table.insert(self.spares[sprite.form], sprite)
+end
+
+-- After each frame, one of each form that waits goes.
+function PartBackend.finish(self: PartBackend)
+	if self.waiting == 0 then
+		return
+	end
+	for _, spares in self.spares do
+		local sprite = table.remove(spares)
+		if sprite ~= nil then
+			self.waiting -= 1
+			sprite.part:Destroy()
+		end
+	end
+end
+
+-- The world is gone: so is all that waits.
+function PartBackend.clear(self: PartBackend)
+	for _, spares in self.spares do
+		for _, sprite in spares do
+			sprite.part:Destroy()
+		end
+		table.clear(spares)
+	end
+	self.waiting, self.count = 0, 0
+	table.clear(self.parts)
+	table.clear(self.frames)
 end
 
 return PartBackend

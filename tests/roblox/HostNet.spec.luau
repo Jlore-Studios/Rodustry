@@ -118,12 +118,12 @@ end
 
 -- Runs with the world's Vars as a client's.
 local function asClient(it: Setup, run: () -> ())
-	local server, player = Vars.net, Vars.player
+	local server, player, netClient = Vars.net, Vars.player, Vars.netClient
 	Vars.net = Net.new(it.client)
 	Vars.player = it.unit:getPlayer()
 	Vars.net:connect("", 0, function() end)
 	local ok, err = pcall(run)
-	Vars.net, Vars.player = server, player
+	Vars.net, Vars.player, Vars.netClient = server, player, netClient
 	if not ok then
 		error(err, 0)
 	end
@@ -770,7 +770,7 @@ return keep({ Core, EntityIO, Time, Vars }, {
 				table.insert(heard, "world")
 			end)
 			local posted: { () -> () } = {}
-			local app = Core.app
+			local app, netClient = Core.app, Vars.netClient
 			Vars.netClient = { pingField = 0, resetTimeout = function() end }
 			Core.app = {
 				post = function(_self: any, run: () -> ())
@@ -890,7 +890,7 @@ return keep({ Core, EntityIO, Time, Vars }, {
 				client:dispose()
 			end)
 			Core.app = app
-			Vars.net = server
+			Vars.net, Vars.netClient = server, netClient
 			if not ok then
 				error(err, 0)
 			end

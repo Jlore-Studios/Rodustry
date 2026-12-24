@@ -1,0 +1,49 @@
+{
+  "about": "The default waves 41 to 60, every other one, one after another: who comes, where, and with what shields.",
+  "map": {"width": 56, "height": 40, "floor": "stone", "tiles": [
+    {"x": 50, "y": 8, "overlay": "spawn"},
+    {"x": 48, "y": 32, "overlay": "spawn"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "dropZoneRadius": 40, "spawns": "default", "airUseSpawns": false},
+  "blocks": [
+    {"block": "core-shard", "x": 6, "y": 20}
+  ],
+  "actions": [
+    {"tick": 2, "do": "wave", "wave": 41},
+    {"tick": 2, "do": "runWave"},
+    {"tick": 11, "do": "killUnits", "team": "crux"},
+    {"tick": 12, "do": "wave", "wave": 43},
+    {"tick": 12, "do": "runWave"},
+    {"tick": 21, "do": "killUnits", "team": "crux"},
+    {"tick": 22, "do": "wave", "wave": 45},
+    {"tick": 22, "do": "runWave"},
+    {"tick": 31, "do": "killUnits", "team": "crux"},
+    {"tick": 32, "do": "wave", "wave": 47},
+    {"tick": 32, "do": "runWave"},
+    {"tick": 41, "do": "killUnits", "team": "crux"},
+    {"tick": 42, "do": "wave", "wave": 49},
+    {"tick": 42, "do": "runWave"},
+    {"tick": 51, "do": "killUnits", "team": "crux"},
+    {"tick": 52, "do": "wave", "wave": 51},
+    {"tick": 52, "do": "runWave"},
+    {"tick": 61, "do": "killUnits", "team": "crux"},
+    {"tick": 62, "do": "wave", "wave": 53},
+    {"tick": 62, "do": "runWave"},
+    {"tick": 71, "do": "killUnits", "team": "crux"},
+    {"tick": 72, "do": "wave", "wave": 55},
+    {"tick": 72, "do": "runWave"},
+    {"tick": 81, "do": "killUnits", "team": "crux"},
+    {"tick": 82, "do": "wave", "wave": 57},
+    {"tick": 82, "do": "runWave"},
+    {"tick": 91, "do": "killUnits", "team": "crux"},
+    {"tick": 92, "do": "wave", "wave": 59},
+    {"tick": 92, "do": "runWave"},
+    {"tick": 101, "do": "killUnits", "team": "crux"},
+    {"tick": 102, "do": "wave", "wave": 60},
+    {"tick": 102, "do": "runWave"},
+    {"tick": 111, "do": "killUnits", "team": "crux"}
+  ],
+  "ticks": 120,
+  "sample": 10,
+  "metrics": ["wave", "enemies", "units", "unitList", "statuses", "rand"]
+}

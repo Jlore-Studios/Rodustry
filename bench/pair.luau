@@ -7,7 +7,8 @@
 --
 -- `build/before` is another checkout, inside of this one (docs/lanes/costs.md). The ticks after the opening are timed, and who comes first
 -- alternates. Both have to have the same hash at the end. Which one is made first matters by a percent or two: `--swap 1` makes this one
--- first. Everything is interpreted, as in Studio.
+-- first. Everything is interpreted, as in Studio. A pulse is a fixed work timed between the ticks (bench/pulse), about 0.94 ms in Studio on
+-- the PC of docs/lanes/bases.md: a tick's 16 ms are some 17 of them.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local loader = require("./loader")
@@ -69,6 +70,8 @@ local function make(name: string, at: string): Side
 	}
 end
 
+local pulse: () -> number = loader.new("none")("bench/pulse")
+local pulses: { number } = {}
 local before: Side, now: Side
 if options.swap ~= 0 then
 	now = make("now", "")
@@ -90,15 +93,17 @@ for tick = 1, now.warm + options.ticks do
 	end
 	if tick > now.warm then
 		table.insert(ratios, now.times[#now.times] / before.times[#before.times])
+		table.insert(pulses, pulse())
 	end
 end
 for _, side in { before, now } do
 	print(
 		string.format(
-			"%-6s mean %.2f ms, the middle tick %.2f ms: %s",
+			"%-6s mean %.2f ms, the middle tick %.2f ms, %.1f pulses: %s",
 			side.name,
 			stats.mean(side.times),
 			stats.percentile(side.times, 0.5),
+			stats.percentile(side.times, 0.5) / stats.percentile(pulses, 0.5),
 			side.hash()
 		)
 	)

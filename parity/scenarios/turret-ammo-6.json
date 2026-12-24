@@ -1,0 +1,51 @@
+{
+  "about": "Turrets with each of their ammo: foreshadow surge-alloy, spectre graphite, spectre thorium, spectre pyratite, breach beryllium, breach tungsten.",
+  "map": {"width": 44, "height": 58, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "foreshadow", "x": 6, "y": 6, "ammo": {"surge-alloy": 8}},
+    {"block": "power-source", "x": 4, "y": 6},
+    {"block": "spectre", "x": 6, "y": 15, "ammo": {"graphite": 8}},
+    {"block": "liquid-source", "x": 6, "y": 13, "config": {"liquid": "cryofluid"}},
+    {"block": "thorium-wall", "x": 23, "y": 16, "team": "crux"},
+    {"block": "spectre", "x": 6, "y": 24, "ammo": {"thorium": 8}},
+    {"block": "liquid-source", "x": 6, "y": 22, "config": {"liquid": "cryofluid"}},
+    {"block": "spectre", "x": 6, "y": 33, "ammo": {"pyratite": 8}},
+    {"block": "liquid-source", "x": 6, "y": 31, "config": {"liquid": "cryofluid"}},
+    {"block": "thorium-wall", "x": 23, "y": 34, "team": "crux"},
+    {"block": "breach", "x": 6, "y": 42, "ammo": {"beryllium": 8}},
+    {"block": "breach", "x": 6, "y": 51, "ammo": {"tungsten": 8}},
+    {"block": "thorium-wall", "x": 17, "y": 52, "team": "crux"}
+  ],
+  "units": [
+    {"type": "fortress", "x": 30, "y": 6, "team": "crux", "rotation": 180, "moveTo": [26, 3]},
+    {"type": "dagger", "x": 27, "y": 8, "team": "crux", "moveTo": [34, 6]},
+    {"type": "locus", "x": 29, "y": 15, "team": "crux", "rotation": 180, "moveTo": [25, 18]},
+    {"type": "horizon", "x": 26, "y": 17, "team": "crux", "moveTo": [33, 15]},
+    {"type": "spiroct", "x": 29, "y": 24, "team": "crux", "rotation": 180, "moveTo": [25, 21]},
+    {"type": "avert", "x": 26, "y": 26, "team": "crux", "moveTo": [33, 24]},
+    {"type": "quasar", "x": 29, "y": 33, "team": "crux", "rotation": 180, "moveTo": [25, 36]},
+    {"type": "flare", "x": 26, "y": 35, "team": "crux", "moveTo": [33, 33]},
+    {"type": "fortress", "x": 23, "y": 42, "team": "crux", "rotation": 180, "moveTo": [19, 39]},
+    {"type": "horizon", "x": 20, "y": 44, "team": "crux", "moveTo": [27, 42]},
+    {"type": "locus", "x": 23, "y": 51, "team": "crux", "rotation": 180, "moveTo": [19, 54]},
+    {"type": "avert", "x": 20, "y": 53, "team": "crux", "moveTo": [27, 51]}
+  ],
+  "ticks": 200,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "statuses", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "bullet": ["vel.x", "vel.y", "damage"],
+    "foreshadow": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "spectre": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "breach": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "fortress": ["vel.x", "vel.y", "aimX", "aimY"],
+    "dagger": ["vel.x", "vel.y", "aimX", "aimY"],
+    "locus": ["vel.x", "vel.y", "aimX", "aimY"],
+    "horizon": ["vel.x", "vel.y", "aimX", "aimY"],
+    "spiroct": ["vel.x", "vel.y", "aimX", "aimY"],
+    "avert": ["vel.x", "vel.y", "aimX", "aimY"],
+    "quasar": ["vel.x", "vel.y", "aimX", "aimY"],
+    "flare": ["vel.x", "vel.y", "aimX", "aimY"]
+  }
+}

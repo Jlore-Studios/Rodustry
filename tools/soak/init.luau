@@ -1,0 +1,129 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- Hours of play, with a server and its players' clients in one process (Soak.luau).
+--
+--   lune run tools/soak                              two players in survival, 10 minutes of the game
+--   lune run tools/soak mode=hexPvp players=4 minutes=60 length=4
+--
+-- mode      survival, attack, sandbox, pvp, hexPvp, towerDefense or campaign
+-- maps      as the place's attribute has them (roblox/server/Playlist)
+-- players   1 to 4
+-- seed      what they do follows from it
+-- minutes   of the game
+-- length    ticks in each update: 1 to 4, or 0 for updates that come late
+-- every     minutes from one comparison of the worlds to the next
+-- round     minutes from one end of a round to the next, which the soak brings about; 0 for never. In a campaign its owner wins or
+--           loses the sector then, and goes to another one
+-- loss      of a hundred unreliable events, how many are lost
+-- delay     ticks that everything is on its way
+-- fill      what the cores are filled up to of each item, so that there is something to build with; 0 for nothing
+-- as        native, or server, as a Roblox server compiles the modules: they load faster and run slower (bench/loader.luau)
+-- sector    a campaign's, as serpulo-27 or a preset's name
+--
+-- It prints a line for each comparison: the time that a tick takes the server and the clients, the memory once collected, the
+-- last entity's id, and how much there is in the world. In the end: what went wrong, and what was different.
+local process = require("@lune/process")
+local collected = require("../tests/collected")
+local Soak = require("@self/Soak")
+
+local given: { [string]: string } = {
+	mode = "survival",
+	maps = "",
+	players = "2",
+	seed = "1",
+	minutes = "10",
+	length = "1",
+	every = "2",
+	round = "0",
+	loss = "0",
+	delay = "0",
+	sector = "",
+	fill = "2000",
+	as = "native",
+}
+for _, arg in process.args do
+	local name, value = string.match(arg, "^(%w+)=([%w_,%-%.]+)$")
+	if name == nil or given[name] == nil then
+		error(`{arg} is none of what this file's header lists`, 0)
+	end
+	given[name] = value
+end
+local function number(name: string): number
+	return tonumber(given[name]) or error(`{name} is a number`, 0)
+end
+
+local began = os.clock()
+local planet, id = string.match(given.sector, "^(%a+)%-(%d+)$")
+local soak = Soak.new({
+	mode = given.mode,
+	maps = given.maps,
+	players = number("players"),
+	seed = number("seed"),
+	length = number("length"),
+	loss = number("loss"),
+	delay = number("delay"),
+	fill = number("fill"),
+	as = given.as,
+	sector = if planet ~= nil
+		then { planet = planet, id = tonumber(id) }
+		elseif given.sector ~= "" then given.sector
+		else nil,
+})
+print(`{math.round(os.clock() - began)} s to load`)
+
+local minutes, every, round = number("minutes"), number("every"), number("round")
+local ended = 0
+while soak.ticks < minutes * 3600 do
+	soak.took, soak.clientsTook = 0, 0
+	local from = soak.ticks
+	soak:run(every * 3600)
+	local ticks = soak.ticks - from
+	local server, clients = soak.took / ticks * 1000, soak.clientsTook / ticks * 1000
+	local held = soak:hold()
+	soak:rests(20)
+	local Groups = soak.server.Groups
+	print(
+		string.format(
+			"minute %.0f: round %d, a tick %.2f ms, clients %.2f ms, %.1f MB, id %d, %d buildings, %d units, wave %d%s",
+			soak.ticks / 3600,
+			soak.rounds,
+			server,
+			clients,
+			collected() / 1024,
+			soak.EntityGroup.lastId,
+			Groups.build:size(),
+			Groups.unit:size(),
+			soak.server.Vars.state.wave,
+			if held then "" else ", not compared"
+		)
+	)
+	if round > 0 and soak.ticks // (round * 3600) > ended then
+		ended = soak.ticks // (round * 3600)
+		if given.mode == "campaign" then
+			soak:travel()
+		else
+			soak:lose()
+		end
+	end
+end
+soak:print()
+local did = {}
+for _, seat in soak.seats do
+	for what, count in seat.acts.done do
+		did[what] = (did[what] or 0) + count
+	end
+end
+local lines = {}
+for what, count in did do
+	table.insert(lines, `{what} {count}`)
+end
+table.sort(lines)
+print("done: " .. table.concat(lines, ", "))
+lines = {}
+for what, count in soak.heardOf do
+	table.insert(lines, `{what} {count}`)
+end
+table.sort(lines)
+print("heard: " .. table.concat(lines, ", "))
+soak:close()
+print(`{math.round(os.clock() - began)} s`)

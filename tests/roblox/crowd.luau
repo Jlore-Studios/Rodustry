@@ -254,8 +254,12 @@ local function timed(self: Crowd, on: any, name: string, as: string)
 	end)
 end
 
--- A snapshot of what changed is one of entities too (src/net/EntityDeltas).
-local names: { [number]: string } = { [EntityDeltas.PACKET] = "entitySnapshot" }
+-- What changed is a snapshot too (src/net/EntityDeltas).
+local names: { [number]: string } = {
+	[EntityDeltas.PACKET] = "entitySnapshot",
+	[EntityDeltas.BLOCKS] = "blockSnapshot",
+	[EntityDeltas.STATE] = "stateSnapshot",
+}
 
 local function nameOf(data: buffer): string
 	local id = buffer.readu8(data, 0)
@@ -802,7 +806,7 @@ local function hear(self: Crowd, visitor: Visitor)
 	local machine = visitor.machine :: place.Machine
 	for _, packet in machine.packets do
 		local name = nameOf(packet)
-		if name == "entitySnapshot" and machine.read(packet) == nil then
+		if EntityDeltas.is(packet) and machine.read(packet) == nil then
 			self.unread += 1
 		end
 		if name == "WorldStream" then
