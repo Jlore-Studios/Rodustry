@@ -5,12 +5,13 @@
 -- server's world needs none of it.
 --
 --   local later = Later.new(files, own)      files: Files, own: HostFiles
---   later:install(loaded)                    once the interface is there. loaded is called in a frame, once the maps are
+--   later:install(loaded)                    once the interface is there. loaded is called in a frame, once the maps are, with what to
+--                                            call once they have their pictures
 --   later:update(seen)                       each frame: they come once the main menu has been seen for a while
 --   later:need()                             waits for them. Where the game uses them, that is done already
 --
 -- A screen that shows them opens once they are there, with the game's loading screen until then. Whatever else asks for them, a class's
--- method or a save that is read, waits.
+-- method or a save that is read, waits. A list of maps waits for the pictures too: it keeps those that it was made with.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Breaks = require("./Breaks")
@@ -59,8 +60,9 @@ export type Later = typeof(setmetatable(
 	{} :: {
 		files: Files.Files,
 		own: HostFiles.HostFiles,
-		loaded: () -> (),
+		loaded: (pictured: () -> ()) -> (),
 		state: "waits" | "runs" | "done",
+		pictured: boolean,
 		-- For how many frames the main menu has been there.
 		idle: number,
 		-- Whether the menu has begun it. If that fails, only one who needs it tries again.
@@ -75,8 +77,9 @@ function Later.new(files: Files.Files, own: HostFiles.HostFiles): Later
 	return setmetatable({
 		files = files,
 		own = own,
-		loaded = function() end,
+		loaded = function(_pictured: () -> ()) end,
 		state = "waits" :: "waits" | "runs" | "done",
+		pictured = false,
 		idle = 0,
 		begun = false,
 		opens = nil :: { dialog: any }?,
@@ -129,7 +132,11 @@ local function finish(self: Later): string?
 	if not ok then
 		return `couldn't load the maps: {fault}`
 	end
-	Core.app:post(self.loaded)
+	Core.app:post(function()
+		self.loaded(function()
+			self.pictured = true
+		end)
+	end)
 	return nil
 end
 
@@ -155,10 +162,10 @@ local function beside(self: Later, share: number?, after: (fault: string?) -> ()
 end
 
 -- Has a dialog open once there is what it shows.
-local function hold(self: Later, dialog: any, needs: () -> boolean)
+local function hold(self: Later, dialog: any, ready: () -> boolean)
 	local show = dialog.show
 	function dialog.show(it: any, ...: any): any
-		if self.state == "done" or not needs() then
+		if ready() then
 			return show(it, ...)
 		end
 		local loading = Vars.ui.loadfrag
@@ -171,8 +178,11 @@ local function hold(self: Later, dialog: any, needs: () -> boolean)
 			loading:hide()
 		end)
 		beside(self, Later.HURRY, function(fault: string?)
-			Core.app:post(function()
+			local function open()
 				if self.opens ~= opens then
+					return
+				elseif fault == nil and not ready() then
+					Core.app:post(open)
 					return
 				end
 				self.opens = nil
@@ -183,17 +193,20 @@ local function hold(self: Later, dialog: any, needs: () -> boolean)
 					warn(`Rodustry: {fault}`)
 					Notices.notLoaded()
 				end
-			end)
+			end
+			Core.app:post(open)
 		end)
 		return it
 	end
 end
 
-function Later.install(self: Later, loaded: () -> ())
+function Later.install(self: Later, loaded: (pictured: () -> ()) -> ())
 	self.loaded = loaded
 	if not self.files.has(ONE) then
 		self.state = "done"
-		Core.app:post(loaded)
+		Core.app:post(function()
+			loaded(function() end)
+		end)
 		return
 	end
 	local maps = Vars.maps
@@ -203,16 +216,19 @@ function Later.install(self: Later, loaded: () -> ())
 			return Maps[name](it, ...)
 		end
 	end
-	local function always(): boolean
-		return true
-	end
 	local ui = Vars.ui
-	hold(self, ui.custom, always)
-	hold(self, ui.maps, always)
-	hold(self, ui.load, always)
+	for _, dialog in { ui.custom, ui.maps } do
+		hold(self, dialog, function(): boolean
+			return self.pictured
+		end)
+	end
+	-- This one opens in a game too, where no pictures are loaded.
+	hold(self, ui.load, function(): boolean
+		return self.state == "done"
+	end)
 	hold(self, ui.planet, function(): boolean
 		-- The owner of the server's campaign plays there, and not here.
-		return not Vars.net:client()
+		return self.state == "done" or Vars.net:client()
 	end)
 end
 

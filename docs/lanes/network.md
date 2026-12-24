@@ -85,6 +85,7 @@ two thirds of what it was, and only a player's own games and the campaign's scre
 - They are asked for once the menu has been seen for `Later.SOON` frames, one folder after the other, and only if the menu has an entry that leads to them. A player in the server's world is sent none of it.
   The parts of the enemies' bases follow, which the game reads in the middle of a frame.
 - Whoever needs them before that waits: a screen (`hold`) behind the loading screen, whose button gives up, and a method of `Maps` that reads the list (`Later.OF_MAPS`).
+  A list of maps waits for the pictures too, since it keeps those that it was made with.
   **A new method of `Maps` that reads `self.maps` belongs in `OF_MAPS`**, and `Later.spec` says so.
 - If the server doesn't answer, the menu asks no more by itself. The next one who needs them asks again, and is told if that fails.
 

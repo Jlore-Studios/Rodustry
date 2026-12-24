@@ -257,12 +257,13 @@ local function makePreviews()
 end
 
 -- The pictures of the maps, for the menu's lists. Upstream loads them before anything is up. Here Control loads one after another, while the
--- menu is there: each takes some milliseconds.
-local function previews(place: any)
+-- menu is there: each takes some milliseconds. Calls done once all that the place has are there.
+local function previews(place: any, done: () -> ())
 	local waiting = Vars.maps:all():copy()
 	local function next_()
 		if inMenu(place) and Core.assets:isFinished() then
 			if waiting.size == 0 then
+				done()
 				makePreviews()
 				return
 			end
@@ -418,8 +419,8 @@ local function start(self: Launcher)
 	end
 	MapObjectives.drawText = Signs.draw
 	self.place:prepare()
-	self.later:install(function()
-		previews(self.place)
+	self.later:install(function(pictured: () -> ())
+		previews(self.place, pictured)
 	end)
 	self.finished = true
 	Events.fire(EventType.ClientLoadEvent.new())

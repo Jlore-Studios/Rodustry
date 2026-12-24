@@ -189,6 +189,9 @@ tests["the start asks for no maps, and the menu brings them beside its frames"] 
 		return maze.texture ~= nil
 	end)
 	assert.equal(maze.spawns, 3)
+	line.till("all of the pictures", function(): boolean
+		return line.later.pictured
+	end)
 	-- And no more of it is asked for.
 	Vars.ui.custom:show()
 	assert.equal(Vars.ui.custom:isShown(), true)
@@ -198,6 +201,8 @@ end)
 
 tests["a screen waits for the maps, and says if they don't come"] = screens.playing("window", function(it)
 	local shown = it.shown
+	shown.player.files["previews/maze_v2.png"] = shown.player.files["sprites/error.png"]
+	shown.player.files["previews/maze-cache_v2.dat"] = CACHE
 	local line = slow(shown)
 	local ui = Vars.ui
 	ui.custom:show()
@@ -227,10 +232,15 @@ tests["a screen waits for the maps, and says if they don't come"] = screens.play
 	-- The one that the player chose last opens, and it alone.
 	ui.custom:show()
 	ui.maps:show()
+	line.till("the maps", function(): boolean
+		return line.later.state == "done"
+	end)
+	assert.equal(ui.maps:isShown(), false, "the pictures aren't there")
 	line.till("it", function(): boolean
 		return ui.maps:isShown()
 	end)
 	assert.equal(Vars.maps:all().size, 18)
+	assert.truthy(Vars.maps:byName("Maze").texture ~= nil)
 	line.frame(60)
 	assert.equal({ ui.custom:isShown(), ui.loadfrag:shown() }, { false, false })
 	ui.maps:hide()
