@@ -17,8 +17,8 @@
 --   down the tree in a loop and asks for a hitbox once, not twice for each node. clear leaves out what is clear.
 -- - tileSize isn't upstream's. BlockIndexer sets it on its trees of buildings: a query that fills a Seq then works out
 --   a building's hitbox from its fields, where turrets that look for a target ask 19,000 buildings in a tick.
--- - Nor is sizedHitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
---   intersect and fill work out that box themselves for objects that have this very method, and ask all others.
+-- - Nor is sized.hitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
+--   intersect, fill and insert work out that box themselves for objects that have this very method, and ask all others.
 local Rect = require("./Rect")
 local Seq = require("../../struct/Seq")
 
@@ -39,7 +39,8 @@ QuadTree.__index = QuadTree
 -- if many objects are stacked on a point, it may split infinitely, so floor the size
 QuadTree.minNodeSize = 10
 QuadTree.maxObjectsPerNode = 5
-QuadTree.sizedHitbox = nil :: any
+local sized: { hitbox: any } = { hitbox = nil }
+QuadTree.sized = sized
 
 -- Represents an object in a QuadTree: hitbox(out) fills the out parameter with this element's rough bounding box.
 -- This should never be smaller than the actual object, but may be larger.
@@ -171,14 +172,23 @@ end
 
 -- Inserts an object into this node or its child nodes. This will split a leaf node if it exceeds the object limit.
 function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
-	self:hitbox(obj)
-	local tmp = self.tmp
-	local x, y, width, height = tmp.x, tmp.y, tmp.width, tmp.height
+	local x, y, width, height
+	if self.hitbox == QuadTree.hitbox and obj.hitbox == sized.hitbox then
+		width = obj.hitSize
+		local half = f32(width / 2)
+		x, y, height = f32(obj.x - half), f32(obj.y - half), width
+	else
+		self:hitbox(obj)
+		local tmp = self.tmp
+		x, y, width, height = tmp.x, tmp.y, tmp.width, tmp.height
+	end
+	local right, top = f32(x + width), f32(y + height)
 
 	-- Java's method calls itself for the child that the object fits in. This goes down in a loop.
 	local node = self
 	while true do
-		if not node.bounds:overlaps(tmp) then
+		local bounds = node.bounds
+		if not touches(bounds, x, y, right, top) then
 			-- New object not in quad tree, ignoring
 			-- throw an exception?
 			return
@@ -188,8 +198,6 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 
 		if node.leaf and node.objects.size + 1 > QuadTree.maxObjectsPerNode then
 			node:split()
-			-- the root's split asked other objects for their hitboxes
-			tmp.x, tmp.y, tmp.width, tmp.height = x, y, width, height
 		end
 
 		if node.leaf then
@@ -197,7 +205,22 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 			break
 		end
 		-- Add to relevant child, or root if can't fit completely in a child
-		local child = node:getFittingChild(tmp)
+		local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
+		local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
+		local child: QuadTree? = nil
+		if x < verticalMidpoint and right < verticalMidpoint then
+			if y > horizontalMidpoint then
+				child = node.topLeft
+			elseif y < horizontalMidpoint and top < horizontalMidpoint then
+				child = node.botLeft
+			end
+		elseif x > verticalMidpoint then
+			if y > horizontalMidpoint then
+				child = node.topRight
+			elseif y < horizontalMidpoint and top < horizontalMidpoint then
+				child = node.botRight
+			end
+		end
 		if child == nil then
 			break
 		end
@@ -256,7 +279,7 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 	local size = list.size
 	local tmp = self.tmp
 	local hitbox = self.hitbox
-	local plain, sized = hitbox == QuadTree.hitbox, QuadTree.sizedHitbox
+	local plain, box = hitbox == QuadTree.hitbox, sized.hitbox
 	local verticalMidpoint = f32(bounds.x + f32(bounds.width / 2))
 	local horizontalMidpoint = f32(bounds.y + f32(bounds.height / 2))
 
@@ -264,7 +287,7 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 	for i = 1, size do
 		local obj = items[i]
 		local x, y, width, height
-		if plain and obj.hitbox == sized then
+		if plain and obj.hitbox == box then
 			width = obj.hitSize
 			local half = f32(width / 2)
 			x, y, height = f32(obj.x - half), f32(obj.y - half), width
@@ -469,13 +492,13 @@ local function walk(
 
 	local tmp = self.tmp
 	local hitbox = self.hitbox
-	local plain, sized = hitbox == QuadTree.hitbox, QuadTree.sizedHitbox
+	local plain, box = hitbox == QuadTree.hitbox, sized.hitbox
 
 	local i = 0
 	while i < objects.size do
 		local item = objects.items[i + 1]
 		local touched
-		if plain and item.hitbox == sized then
+		if plain and item.hitbox == box then
 			local size = item.hitSize
 			local half = f32(size / 2)
 			local left = f32(item.x - half)

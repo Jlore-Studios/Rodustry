@@ -83,7 +83,7 @@ function HitboxComp.hitbox(entity: any, rect: any)
 	rect.height = size
 end
 -- Trees work it out themselves from the same three fields.
-QuadTree.sizedHitbox = HitboxComp.hitbox
+QuadTree.sized.hitbox = HitboxComp.hitbox
 
 function HitboxComp.hitboxTile(entity: any, rect: any)
 	-- tile hitboxes are never bigger than a tile, otherwise units get stuck
