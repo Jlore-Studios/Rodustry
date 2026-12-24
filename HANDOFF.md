@@ -69,7 +69,7 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
    In the usual fight of 121 units they are 53.1 frames for 50.7 (script 6.1 ms, render thread 11.6). Sector 27 holds 60 at its core and at its
    most crowded spot, 95 in 100 of its frames within 20.5 ms. What is left for 60 is that fight: some 2 ms.
    **Its server under attack** (a hundred units that shoot at its most crowded place, server and client on one laptop) has 53 to 58 ticks a
-   second with the twentieth batch (#565, #597), 44 to 48 before, in two runs before and after. The longest update of 20 s takes 99 to 114 ms for 130 to 156.
+   second with the twentieth batch (#565, #597), 44 to 48 before (one run after, two before). The longest update of 20 s takes 99 to 114 ms for 130 to 156.
    **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
    #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
    30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
