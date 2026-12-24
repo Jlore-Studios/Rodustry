@@ -123,6 +123,9 @@ type Known = {
 	moved: boolean,
 	-- Those that have become live, and whose contents the server has yet to be asked for.
 	asks: Asks.Asks,
+	-- When those stopped being near that did so since the last walk or two. If one finds that they lead there, they stood still for less than
+	-- that, and aren't asked for.
+	left: { [any]: number },
 }
 
 -- Whether anything goes from one of these neighbors to the other. Of two that lead somewhere, only one that leads to the other.
@@ -181,7 +184,7 @@ local function unfile(known: Known, build: any)
 		drop(square.reach, build)
 	end
 	drop(known.special, build)
-	known.outer[build], known.found[build] = nil :: any, nil :: any
+	known.outer[build], known.found[build], known.left[build] = nil :: any, nil :: any, nil :: any
 end
 
 local function isNear(near: { number }, build: any): boolean
@@ -192,7 +195,12 @@ end
 -- Has one be live, and the server asked what it holds if it stood still. One that sleeps is in no group, and may have slept through all that
 -- came since.
 local function raise(idle: any, known: Known, build: any, near: boolean)
-	local place = (build.index__build or -1) + 1
+	local place, left = (build.index__build or -1) + 1, known.left[build]
+	known.left[build] = nil
+	if not near and left ~= nil then
+		Idle.raise(idle, build)
+		return
+	end
 	if (place <= 0 or not idle.live[place]) and Horizon.ask ~= nil and build.block.update and carries(build.block) then
 		Asks.add(known.asks, build, near)
 	end
@@ -218,6 +226,7 @@ local function follow(idle: any, known: Known)
 					for _, build in square.builds do
 						if not outer[build] and not found[build] then
 							Idle.lower(idle, build)
+							known.left[build] = idle.clock
 						end
 					end
 				end
@@ -416,6 +425,7 @@ function Horizon.begin(moved: boolean)
 			at = -math.huge,
 			moved = true,
 			asks = Asks.new(),
+			left = {},
 		}
 		idle.known = known
 		for _, build in Groups.build do
@@ -469,6 +479,11 @@ function Horizon.begin(moved: boolean)
 			end
 		end
 		known.outer, known.found, known.walk = found, {}, nil
+		for build, at in known.left do
+			if idle.clock - at >= Horizon.NET then
+				known.left[build] = nil
+			end
+		end
 	end
 end
 

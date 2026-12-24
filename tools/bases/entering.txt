@@ -1,0 +1,130 @@
+-- For tools/play: what comes into a client's view, against what the server has there. In serpulo-27 it lays two belts and a pipe of 60 tiles far from
+-- the view and starts them once the client has them empty. Then the view jumps there, and flies along them at a unit's speed and at 60 tiles a second.
+-- `FRAME=1 BY=none FPS=15 MENU=1 MODE=campaign SECTOR=serpulo-27 WINDOW=911x416 sh tools/play/run.sh tools/bases/entering.txt`, a minute and a half.
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+local LIST = [[
+local out = {}
+for x = X1, X2 do for y = Y1, Y2 do
+	local tile = Vars.world:tile(x, y)
+	local build = if tile ~= nil then tile.build else nil
+	if build ~= nil and build.tile == tile then
+		local n = if build.items ~= nil then build.items.totalField else -1
+		local l = if build.liquids ~= nil then math.floor(build.liquids:currentAmount() * 10) else -1
+		table.insert(out, build:pos() .. "," .. n .. "," .. l .. "," .. math.floor(build.health) .. "," .. build.block.name)
+	end
+end end
+return table.concat(out, ";")
+]]
+local function compare(what)
+	local cam = Core.camera
+	local x1, x2 = math.floor((cam.position.x - cam.width / 2) / 8), math.ceil((cam.position.x + cam.width / 2) / 8)
+	local y1, y2 = math.floor((cam.position.y - cam.height / 2) / 8), math.ceil((cam.position.y + cam.height / 2) / 8)
+	local code = "local X1, X2, Y1, Y2 = " .. x1 .. "," .. x2 .. "," .. y1 .. "," .. y2 .. "\n" .. LIST
+	local kinds, all, off = {}, 0, 0
+	for entry in string.gmatch(server(code), "[^;]+") do
+		local pos, n, l, h, name = string.match(entry, "^(%-?%d+),(%-?%d+),(%-?%d+),(%-?%d+),(.+)$")
+		local build = Vars.world:build(tonumber(pos))
+		if build ~= nil and build.block.name == name then
+			local k = kinds[name] or { all = 0, items = 0, empty = 0, liquid = 0, health = 0, sum = 0 }
+			kinds[name] = k
+			k.all += 1
+			local mine = if build.items ~= nil then build.items.totalField else -1
+			local d = math.abs(mine - tonumber(n))
+			k.sum += d
+			if d >= 2 then k.items += 1 end
+			if (mine > 0) ~= (tonumber(n) > 0) then k.empty += 1 end
+			local cap = math.max(build.block.liquidCapacity or 0, 1)
+			if build.liquids ~= nil and math.abs(build.liquids:currentAmount() - tonumber(l) / 10) > cap * 0.1 then k.liquid += 1 end
+			if math.abs(math.floor(build.health) - tonumber(h)) > 1 then k.health += 1 end
+		end
+	end
+	local list = {}
+	for name, k in kinds do
+		if k.items + k.empty + k.liquid + k.health > 0 then table.insert(list, name) end
+	end
+	table.sort(list)
+	local total = { all = 0, items = 0, empty = 0, liquid = 0, health = 0 }
+	for _, k in kinds do for key in total do total[key] += k[key] end end
+	print(string.format("%-26s of %4d: items 2 or more off %3d, empty or not %3d, liquid %3d, health %3d", what, total.all, total.items, total.empty, total.liquid, total.health))
+	for _, name in list do
+		local k = kinds[name]
+		if k.all >= 3 then print(string.format("      %-22s of %3d: items %3d, empty %3d, liquid %3d, health %3d", name, k.all, k.items, k.empty, k.liquid, k.health)) end
+	end
+end
+
+-- three lines of belts and one of conduits, far from the view, whose sources come later
+local where = server([[
+local rules = Vars.state.rules
+rules.waveTimer, rules.canGameOver = false, false
+rules.teams:get(rules.defaultTeam).blockHealthMultiplier = 100000
+Call.setRules(rules)
+local world, Blocks = Vars.world, module("content/Blocks")
+local team = Vars.state.rules.defaultTeam
+local function free(x, y)
+	for dx = -2, 62 do for dy = -1, 8 do
+		local t = world:tile(x + dx, y + dy)
+		if t == nil or t.build ~= nil or t:solid() or t:floor().isLiquid or t:floor():isDeep() or t:block() ~= Blocks.air then return false end
+	end end
+	return true
+end
+for y = 20, world:height() - 20, 5 do for x = 20, world:width() - 90, 5 do
+	local core = team:core()
+	if math.abs(x - core.tile.x) + math.abs(y - core.tile.y) > 90 and free(x, y) then
+		for i = 0, 59 do
+			world:tile(x + i, y):setNet(Blocks.conveyor, team, 0)
+			world:tile(x + i, y + 2):setNet(Blocks.titaniumConveyor, team, 0)
+			world:tile(x + i, y + 4):setNet(Blocks.conduit, team, 0)
+		end
+		kept.x, kept.y = x, y
+		return x .. "," .. y
+	end
+end end
+return "none"
+]])
+print("lines at", where)
+local X, Y = string.match(where, "(%d+),(%d+)")
+X, Y = tonumber(X), tonumber(Y)
+pass(75)
+server([[
+local world, Blocks, Items, Liquids = Vars.world, module("content/Blocks"), module("content/Items"), module("content/Liquids")
+local team, x, y = Vars.state.rules.defaultTeam, kept.x, kept.y
+world:tile(x - 1, y):setNet(Blocks.itemSource, team, 0)
+world:tile(x - 1, y + 2):setNet(Blocks.itemSource, team, 0)
+world:tile(x - 1, y + 4):setNet(Blocks.liquidSource, team, 0)
+world:build(x - 1, y):configureAny(Items.copper)
+world:build(x - 1, y + 2):configureAny(Items.lead)
+world:build(x - 1, y + 4):configureAny(Liquids.water)
+return ""
+]])
+pass(300)
+look(X + 30, Y + 4)
+for _, t in { 0, 2, 3, 5, 20, 75 } do
+	if t > 0 then pass(t) end
+	compare("after a jump, " .. t * 4 .. " ticks on")
+end
+look(X - 200, Y + 4)
+-- the belts are others now
+server("local w = Vars.world w:build(kept.x - 1, kept.y + 2):configureAny(nil) return ''")
+pass(200)
+local cam = Core.camera
+for _, speed in { 3, 8 } do
+	look(X - 60, Y + 4)
+	pass(3)
+	local x = (X - 60) * 8
+	local n = 0
+	while x < (X + 45) * 8 do
+		x += speed * 4
+		cam.position:set(x, (Y + 4) * 8)
+		pass(1)
+		n += 1
+		if n % (if speed == 3 then 8 else 3) == 0 then compare("speed " .. speed .. " at " .. math.floor(x / 8 - X)) end
+	end
+	for _, t in { 5, 10, 30, 60 } do pass(t) compare("speed " .. speed .. " over, + " .. t * 4) end
+	look(X - 200, Y + 4)
+	pass(5)
+	server("local w = Vars.world w:build(kept.x - 1, kept.y + 2):configureAny(module('content/Items').lead) return ''")
+	pass(200)
+end

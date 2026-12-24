@@ -7,6 +7,7 @@
 -- setting is on their client before the server has it. An answer that was written in between undoes it there, and nobody would put
 -- that right. So whoever turns or sets a building that they were just shown is shown it again.
 local BlockGroup = require("../core/world/meta/BlockGroup") :: any
+local StorageBlock = require("../core/world/blocks/storage/StorageBlock") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Vars: any = require("../core/Vars")
 
@@ -22,10 +23,11 @@ Shown.RECENT = 5000
 -- Those shown since `at`, and those in the time before that. Places, which hold no world.
 type Recent = { at: number, now: { [number]: boolean }, before: { [number]: boolean } }
 
--- Whether a player's client may know what it holds: what hands things on, and isn't in a fog.
+-- Whether a player's client may know what it holds: what hands things on and isn't in a fog. What stores them is sent by itself.
 local function may(build: any, team: any): boolean
 	local group = build.block.group
 	return build.block.update
+		and not StorageBlock.instanceOf(build.block)
 		and (group == BlockGroup.transportation or group == BlockGroup.liquids or group == BlockGroup.payloads)
 		and (build.team == team or not Vars.state.rules.fog or not build:inFogTo(team))
 end

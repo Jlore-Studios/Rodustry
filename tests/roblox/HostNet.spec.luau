@@ -7,6 +7,7 @@ local assert = require("../assert")
 local host = require("./host")
 local keep = require("../keep")
 local Api = require("../../src/api")
+local Asks = require("../../src/view/Asks") :: any
 local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream") :: any
 local Call = require("../../src/core/gen/Call") :: any
@@ -517,6 +518,22 @@ return keep({ Core, EntityIO, Time, Vars }, {
 			assert.equal({ it.world:apply("a", it.sent[1]) }, { true })
 			assert.equal(conveyor.rotation, 1)
 			assert.truthy(sorter:isValid())
+		end)
+	end,
+
+	["what a client asks of the buildings that come to its view reaches the world"] = function()
+		setup(function(it)
+			local places = { 10 * Asks.ROW + 16 }
+			asClient(it, function()
+				Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
+			end)
+			assert.equal(it.sent, { { type = "showBuildings", places = places } })
+			-- of one with a client
+			it.world:join({ id = "b", name = "Bo", client = true })
+			it.world:apply("b", { type = "connectConfirm" })
+			it.world:packets("b")
+			assert.equal({ it.world:apply("b", it.sent[1]) }, { true })
+			assert.equal(#it.world:packets("b"), 1)
 		end)
 	end,
 
