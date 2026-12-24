@@ -3,6 +3,8 @@
 -- The beginning of a round of Hex PvP and of Tower Defense, played by tools/rounds' players, whose whole rounds are run by hand
 -- (docs/lanes/modes.md): they get somewhere, and nothing is as it can't be (tools/rounds/Look.luau).
 local assert = require("../assert")
+local keep = require("../keep")
+local PowerNode = require("../../src/core/world/blocks/power/PowerNode") :: any
 local Round = require("../../tools/rounds/Round") :: any
 
 local function play(options: { [string]: any }): any
@@ -18,7 +20,7 @@ local function play(options: { [string]: any }): any
 	return result.minutes[#result.minutes]
 end
 
-return {
+return keep({ PowerNode }, {
 	["Hex PvP: three players of a small map build and go for its hexes"] = function()
 		local last = play({
 			mode = "hexPvp",
@@ -34,4 +36,4 @@ return {
 		local last = play({ mode = "towerDefense", styles = { "good", "fair", "new" }, seed = 3, minutes = 3 })
 		assert.equal({ last.wave, last.core }, { 3, 3500 })
 	end,
-}
+})
