@@ -7,6 +7,7 @@
 -- id), a building as "block@x,y", a tile as "x,y", a unit by its type's name, a point or a position as its two
 -- numbers, any collection or Java array as a list, null as digest.NULL, and any other object as {class = ...}, which
 -- only says there is one.
+local Idle = require("../../src/core/entities/Idle")
 local ItemStack = require("../../src/core/type/ItemStack")
 local Long = require("../../src/core/java/Long")
 local Mathf = require("../../src/core/arc/math/Mathf")
@@ -353,6 +354,8 @@ digest.METRICS = {
 		end
 		local out = {}
 		for _, build in builds do
+			-- one that rests holds what it had when it began to
+			Idle.settled(build)
 			local r: { [string]: any } = {
 				at = at(build.tile),
 				block = build.block.name,
