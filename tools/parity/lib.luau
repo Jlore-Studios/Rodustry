@@ -114,6 +114,7 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rotate = allow("x y rotation"),
 	spawn = allow("type team x y rotation " .. ORDERS),
 	unit = allow("unit " .. ORDERS),
+	player = allow("player team unit boosting plans leave"),
 	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
 	killUnit = allow("unit"),
@@ -287,6 +288,9 @@ local VALUES: { [string]: (any) -> any } = {
 	command = function(v)
 		return named(ContentType.unitCommand, "unit command", v)
 	end,
+	status = function(v)
+		return named(ContentType.status, "status effect", v)
+	end,
 	planet = function(v)
 		return named(ContentType.planet, "planet", v)
 	end,
@@ -425,6 +429,8 @@ end
 
 -- The scenario's units, in the order it made them, which "unit" in an action counts from 0.
 local placed: { any } = {}
+-- Who joined, by the "player" action.
+local players: { any } = {}
 
 -- Calls `place` for each origin of a placement: "x" and "y", or every step from there to "x2" and "y2".
 local function eachPlace(p: Object, place: (number, number) -> ())
@@ -553,6 +559,19 @@ local function world(tiles: number?): number
 	return Num.f32((tiles or 0) * Vars.tilesize)
 end
 
+local function addPlans(unit: any, plans: { Object })
+	local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
+	for _, p in plans do
+		local plan = if p.breaking
+			then BuildPlan.new(p.x, p.y)
+			else BuildPlan.new(p.x, p.y, p.rotation or 0, blockOf(p.block))
+		if p.config ~= nil then
+			plan.config = value(p.config)
+		end
+		unit:addBuild(plan)
+	end
+end
+
 -- What a unit is given or told: at its spawn, or later by the "unit" action.
 local function order(unit: any, u: Object)
 	if u.health then
@@ -579,16 +598,7 @@ local function order(unit: any, u: Object)
 			unit:addPayload(BuildPayload.new(v, unit.team))
 		end
 	end
-	for _, p in u.plans or {} do
-		local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
-		local plan = if p.breaking
-			then BuildPlan.new(p.x, p.y)
-			else BuildPlan.new(p.x, p.y, p.rotation or 0, blockOf(p.block))
-		if p.config ~= nil then
-			plan.config = value(p.config)
-		end
-		unit:addBuild(plan)
-	end
+	addPlans(unit, u.plans or {})
 	if u.mine then
 		unit.mineTile = tileAt(u.mine[1], u.mine[2])
 	end
@@ -658,6 +668,27 @@ local function orderUnits(a: Object)
 	end
 end
 
+-- ParityRun.player(): who joins, or one that has.
+local function playerAction(a: Object)
+	local player = players[(a.player or 0) + 1]
+	if a.player == nil then
+		player = (require :: any)("../../src/core/entities/Player").create()
+		player:setTeam(teamOf(a.team))
+		player:add()
+		table.insert(players, player)
+	end
+	if a.unit then
+		player:setUnit(placed[a.unit + 1])
+	end
+	if a.boosting ~= nil then
+		player.boosting = a.boosting
+	end
+	addPlans(player.unit, a.plans or {})
+	if a.leave then
+		player:remove()
+	end
+end
+
 -- One of a scenario's "actions", by its "do", before its tick's update. ParityRun.act().
 local ACTIONS: { [string]: (a: Object) -> () } = {
 	place = function(a)
@@ -695,6 +726,7 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 	unit = function(a)
 		order(placedUnit(a), a)
 	end,
+	player = playerAction,
 	order = function(a)
 		orderUnits(a)
 	end,
@@ -947,6 +979,7 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	-- all done before the game goes on.
 	PathClock.maxSteps, PathClock.maxSearch = -1, -1
 	table.clear(placed)
+	table.clear(players)
 	table.clear(digest.overs)
 	saves = nil
 

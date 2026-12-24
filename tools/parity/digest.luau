@@ -143,6 +143,7 @@ local function aiName(controller: any): string
 				known[class] = name
 			end
 		end
+		known[require("../../src/core/entities/Player") :: any] = "Player"
 		aiNames = known
 	end
 	return known[getmetatable(controller)] or error("a unit with a controller tools/parity/digest.luau can't name", 0)

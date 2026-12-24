@@ -108,6 +108,8 @@ public class ParityRun{
 
     /** The scenario's units, in the order it made them, which "unit" in an action counts from 0. */
     static final List<Unit> placed = new ArrayList<>();
+    /** Who joined, by the "player" action. */
+    static final List<Player> players = new ArrayList<>();
     /** Each game over of the scenario: the winning team and the update it came in. */
     static final List<Object> overs = new ArrayList<>();
     /** What a build's, unit's or bullet's record adds, by block name, unit type name or "bullet". */
@@ -300,6 +302,7 @@ public class ParityRun{
         field(Lightning.class, "lastSeed").setInt(null, 0);
         mindustry.logic.GlobalVars.rand.setSeed(scenario.getInt("seed", 1));
         placed.clear();
+        players.clear();
         overs.clear();
         probes.clear();
         Jval probe = scenario.get("probe");
@@ -583,15 +586,7 @@ public class ParityRun{
                 else ((Payloadc)unit).addPayload(new mindustry.world.blocks.payloads.BuildPayload((Block)v, unit.team));
             }
         }
-        if(u.get("plans") != null){
-            for(Jval p : u.get("plans").asArray()){
-                BuildPlan plan = p.getBool("breaking", false) ?
-                    new BuildPlan(p.getInt("x", 0), p.getInt("y", 0)) :
-                    new BuildPlan(p.getInt("x", 0), p.getInt("y", 0), p.getInt("rotation", 0), block(p.getString("block")));
-                if(p.get("config") != null) plan.config = value(p.get("config"));
-                unit.addBuild(plan);
-            }
-        }
+        if(u.get("plans") != null) plans(unit, u.get("plans"));
         if(u.get("mine") != null){
             unit.mineTile = tile(u.get("mine").asArray().get(0).asInt(), u.get("mine").asArray().get(1).asInt());
         }
@@ -615,6 +610,16 @@ public class ParityRun{
             }
         }
         setFields(unit, u.get("set"));
+    }
+
+    static void plans(Unit unit, Jval list) throws Exception{
+        for(Jval p : list.asArray()){
+            BuildPlan plan = p.getBool("breaking", false) ?
+                new BuildPlan(p.getInt("x", 0), p.getInt("y", 0)) :
+                new BuildPlan(p.getInt("x", 0), p.getInt("y", 0), p.getInt("rotation", 0), block(p.getString("block")));
+            if(p.get("config") != null) plan.config = value(p.get("config"));
+            unit.addBuild(plan);
+        }
     }
 
     /** Runs what it is given at once, on the thread that asks. */
@@ -662,6 +667,26 @@ public class ParityRun{
         }
     }
 
+    /**
+     * The "player" action: who joins ("player" absent) or one that has, by when it joined. "unit" is the unit it takes;
+     * without one, its core gives it one, as the game does.
+     */
+    static void player(Jval a) throws Exception{
+        Player player;
+        if(a.get("player") == null){
+            player = Player.create();
+            player.team(team(a));
+            player.add();
+            players.add(player);
+        }else{
+            player = players.get(a.getInt("player", 0));
+        }
+        if(a.get("unit") != null) player.unit(placed.get(a.getInt("unit", 0)));
+        if(a.get("boosting") != null) player.boosting = a.getBool("boosting", false);
+        if(a.get("plans") != null) plans(player.unit(), a.get("plans"));
+        if(a.getBool("leave", false)) player.remove();
+    }
+
     /** One of a scenario's "actions", before its tick's update. */
     static void act(Jval a) throws Exception{
         String kind = a.getString("do", "");
@@ -684,6 +709,7 @@ public class ParityRun{
             case "spawn" -> spawnUnit(a);
             case "unit" -> order(placed.get(a.getInt("unit", 0)), a);
             case "order" -> orderUnits(a);
+            case "player" -> player(a);
             case "damageUnit" -> placed.get(a.getInt("unit", 0)).damage(a.getFloat("amount", 0));
             case "killUnit" -> placed.get(a.getInt("unit", 0)).kill();
             case "rules" -> setRules(state.rules, a.get("rules"));
@@ -774,6 +800,7 @@ public class ParityRun{
             case "block" -> block(e.value.asString());
             case "unit" -> unitType(e.value.asString());
             case "command" -> named(ContentType.unitCommand, e.value.asString());
+            case "status" -> named(ContentType.status, e.value.asString());
             case "team" -> team(e.value.asString());
             case "planet" -> named(ContentType.planet, e.value.asString());
             case "sector" -> named(ContentType.sector, e.value.asString());
