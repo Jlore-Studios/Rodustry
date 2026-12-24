@@ -3,10 +3,13 @@
 -- A campaign with a server as its host: whose it is, what its owner may do and what is refused, which planets it has, and
 -- its state as a buffer. tests/api/CampaignStart.spec.luau plays one.
 local Api = require("../../src/api")
+local Building: any = require("../../src/core/entities/Building")
 local Call: any = require("../../src/core/gen/Call")
 local ContentType: any = require("../../src/core/ctype/ContentType")
 local Core: any = require("../../src/core/arc/Core")
 local FileSystem = require("../../src/core/java/FileSystem")
+local Placing: any = require("../../src/core/world/Build")
+local Team: any = require("../../src/core/game/Team")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
 local hostcampaign = require("../hostcampaign")
@@ -287,6 +290,47 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(#events(world, "sectorStarted"), 1)
 		world:close()
 		assert.equal(create({ campaign = { state = data } }):campaign().lost, false)
+	end),
+
+	["a server rests between the buildings of a lost base that it puts back"] = closing(function()
+		local world = create()
+		world:join({ id = "a", name = "Ana", owner = true })
+		local state = Vars.state
+		local own, router = state.rules.defaultTeam, Vars.content:block("router")
+		local core, built = own:core(), 0
+		for y = core.tile.y - 20, core.tile.y + 20 do
+			for x = core.tile.x - 20, core.tile.x + 20 do
+				if Placing.validPlace(router, own, x, y, 0, false, false) then
+					Vars.world:tile(x, y):setBlock(router, own, 0)
+					built += 1
+				end
+			end
+		end
+		assert.truthy(built > 300, `{built} routers`)
+		core:kill()
+		world:step(5)
+		assert.equal(world:campaign().lost, true)
+
+		-- How many of them come back at most from one rest to the next.
+		local since, most, sum = 0, 0, 0
+		local changeTeam = Building.changeTeam
+		Building.changeTeam = function(self: any, team: any)
+			changeTeam(self, team)
+			if team == Team.derelict and self.block == router then
+				since += 1
+				sum += 1
+			end
+		end
+		Api.setRest(function()
+			most = math.max(most, since)
+			since = 0
+		end)
+		local ok, err = pcall(world.apply, world, "a", { type = "playSector", sector = "groundZero" })
+		Api.setRest(nil)
+		Building.changeTeam = changeTeam
+		assert.equal({ ok, err }, { true, true })
+		assert.truthy(sum > 300 and Team.derelict:data().buildings.size >= sum, `{sum} routers`)
+		assert.equal(most, 1)
 	end),
 
 	["what a campaign can't be is refused, and leaves nothing behind"] = closing(function()

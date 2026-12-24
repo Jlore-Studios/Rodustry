@@ -174,9 +174,9 @@ return keep({ Core, Vars, FileSystem }, {
 			end
 			world:step(40)
 			assert.equal({ told() }, { 0, 0 })
-			local core, copper = hostcampaign.core(), Vars.content:item("copper")
+			local base, copper = core(), Vars.content:item("copper")
 			for _ = 1, 600 do
-				core:handleItem(core, copper)
+				base:handleItem(base, copper)
 				Vars.state:getSector().info:handleProduction(copper, 1)
 				world:step(1)
 			end
