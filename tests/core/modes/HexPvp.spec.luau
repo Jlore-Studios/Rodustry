@@ -99,6 +99,24 @@ return modegames.games({
 		end
 	end,
 
+	["a hex has no tile beyond its reach"] = function()
+		for _, changes in { { rings = 1 }, { rings = 2, spacing = 31, border = 9 }, { rings = 3 } } :: { any } do
+			local grid = HexGrid.new(HexConfig.with(changes))
+			local furthest = 0
+			for y = 0, grid.size - 1 do
+				for x = 0, grid.size - 1 do
+					local hex = grid:hexAt(x, y)
+					if hex >= 0 then
+						local cx, cy = grid:middle(hex)
+						furthest = math.max(furthest, math.abs(x - cx), math.abs(y - cy))
+					end
+				end
+			end
+			assert.truthy(furthest <= grid.reach, `{furthest} tiles, and a reach of {grid.reach}`)
+			assert.truthy(furthest > grid.reach - 4, `{furthest} tiles, and a reach of {grid.reach}`)
+		end
+	end,
+
 	["seven hexes' middles, and the wall around them"] = function()
 		local grid = HexGrid.new(small)
 		-- 44 across and 38 up to the next row, from 4 of border, the ring's 44 and the 26 to a hex's corner.
@@ -408,6 +426,76 @@ return modegames.games({
 		end
 		frames(logic, 1)
 		assert.equal(Vars.world:build(x + 5, y).team, b)
+	end,
+
+	["what stays with who loses a hex is what no other's core is nearer to, by each core as it is then"] = function(
+		logic
+	)
+		local mode, players = started(logic, { "a", "b", "c" })
+		local a, b = players[1].team, players[2].team
+		for i, hex in held(mode, mode:neutral()) do
+			destroy(mode, hex, if i % 2 == 0 then a else b)
+		end
+		frames(logic, 1)
+		-- Upstream's distance, from every core there is.
+		local function stands(build: any): boolean
+			local own, other = math.huge, math.huge
+			for _, data in Vars.state.teams.active do
+				for _, core in data.cores do
+					local dst = core:dst2(build)
+					if data.team == build.team then
+						own = math.min(own, dst)
+					else
+						other = math.min(other, dst)
+					end
+				end
+			end
+			return own <= other
+		end
+		local built = {}
+		local function check(): (number, number)
+			local yes, no = 0, 0
+			for _, build in built do
+				assert.equal(mode:mayStand(build), stands(build), `{build.tile.x}, {build.tile.y}`)
+				if mode:mayStand(build) then
+					yes += 1
+				else
+					no += 1
+				end
+			end
+			return yes, no
+		end
+		for y = 10, mode.grid.size - 10, 6 do
+			for x = 10 + y % 5, mode.grid.size - 10, 7 do
+				local tile = Vars.world:tile(x, y)
+				if tile.build == nil then
+					local block = if (x + y) % 2 == 0 then Blocks.copperWall else Blocks.copperWallLarge
+					tile:setBlock(block, a)
+					if tile.build ~= nil and tile.build.tile == tile then
+						table.insert(built, tile.build)
+					end
+				end
+			end
+		end
+		local yes, no = check()
+		assert.truthy(yes > 50 and no > 50, `{yes} and {no}`)
+		-- A core less, and what stood by it.
+		local lost = held(mode, a)[1]
+		local before = {}
+		for i, build in built do
+			before[i] = mode:mayStand(build)
+		end
+		destroy(mode, lost, b)
+		frames(logic, 1)
+		local changed = 0
+		for i, build in built do
+			if build:isAdded() and build.team == a then
+				assert.truthy(stands(build), "what is left stands by the team's own cores")
+			elseif before[i] then
+				changed += 1
+			end
+		end
+		assert.truthy(changed > 5, `{changed} went with the hex`)
 	end,
 
 	["what was being built in a lost hex is gone, and nobody can finish it there"] = function(logic)
