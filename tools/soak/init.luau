@@ -16,6 +16,9 @@
 --           win if there is an enemy's core. In a campaign its owner goes to another sector then
 -- place     minutes from one thing that the owner's scripts do to the next (place.luau); 0 for nothing
 -- restart   minutes from one server to the next, which goes on with what the last one kept; 0 for one server
+-- build     how many times faster everyone builds: more buildings, of more kinds, in the same minutes
+-- plots     how many buildings of any kind the server puts down near each player's core every ten seconds; 0 for none
+-- watch     1: every update that a resting building is spared is held to what is made up for it, all the time (tools/bases)
 -- loss      of a hundred unreliable events, how many are lost
 -- delay     ticks that everything is on its way
 -- fill      what the cores are filled up to of each item, so that there is something to build with; 0 for nothing
@@ -41,6 +44,9 @@ local given: { [string]: string } = {
 	round = "0",
 	place = "0",
 	restart = "0",
+	build = "1",
+	plots = "0",
+	watch = "0",
 	loss = "0",
 	delay = "0",
 	sector = "",
@@ -68,6 +74,9 @@ local soak = Soak.new({
 	seed = number("seed"),
 	length = number("length"),
 	place = number("place") * 3600,
+	rules = if number("build") ~= 1 then { buildSpeedMultiplier = number("build") } else nil,
+	plots = number("plots"),
+	watch = number("watch") == 1,
 	loss = number("loss"),
 	delay = number("delay"),
 	fill = number("fill"),
@@ -122,7 +131,6 @@ while soak.ticks < minutes * 3600 do
 		end
 	end
 end
-soak:print()
 local placed = {}
 for what, count in soak.placed do
 	table.insert(placed, `{what} {count}`)
@@ -148,4 +156,11 @@ end
 table.sort(lines)
 print("heard: " .. table.concat(lines, ", "))
 soak:close()
+lines = {}
+for what, count in soak.spared do
+	table.insert(lines, `{what} {count}`)
+end
+table.sort(lines)
+soak:print()
+print("spared: " .. table.concat(lines, ", "))
 print(`{math.round(os.clock() - began)} s`)

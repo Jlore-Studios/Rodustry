@@ -58,6 +58,8 @@ local function rulesOf(json: string): { [string]: string }
 	json = string.gsub(json, ",}", "}")
 	-- Whoever loads a sector slows its enemy's builders down once more, also a client that got the slow ones: Logic.java.
 	json = string.gsub(json, ",buildSpeedMultiplier:[%d%.E%-]+", "")
+	-- A world processor sets it on each side by its own clock (LExecutor's setrule), and nobody sends it: an Erekir sector's does.
+	json = string.gsub(json, "unitBuildSpeedMultiplier:[%d%.E%-]+,?", "")
 	-- Only the server counts these down.
 	json = string.gsub(json, ",cooldown:[%d%.]+", "")
 	-- What has no weather is taken out by the server as it goes on.

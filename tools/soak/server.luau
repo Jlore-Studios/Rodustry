@@ -10,6 +10,7 @@ local baseparts = require("../../tests/baseparts")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local host = require("../../tests/roblox/host")
+local landing = require("../bases/landing")
 local KeptFiles = require("../../roblox/shared/KeptFiles")
 local Log = require("../../src/core/arc/util/Log") :: any
 local place = require("../../tests/roblox/place")
@@ -30,7 +31,7 @@ export type Options = {
 	rules: { [string]: any }?,
 	-- What Hex PvP or Tower Defense is changed by.
 	config: { [string]: any }?,
-	-- A campaign's sector to begin on, and what it holds already.
+	-- A campaign's sector to begin on, whatever it takes to get there, and what the campaign holds already.
 	sector: any,
 	planets: { string }?,
 	state: buffer?,
@@ -168,6 +169,10 @@ function server.start(options: Options): any
 		return if fs.isFile(ASSETS .. path)
 			then buffer.fromstring(fs.readFile(ASSETS .. path))
 			else baseparts.read(path)
+	end
+
+	if options.sector ~= nil then
+		landing.open(world.load("src/core/ui/dialogs/PlanetDialog"))
 	end
 
 	local Server = world.load("roblox/server")

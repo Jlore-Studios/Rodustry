@@ -32,10 +32,16 @@ export type Options = {
 	planets: { string }?,
 	-- What the cores are filled up to every ten seconds, so that there is something to build with; 0 for nothing.
 	fill: number?,
+	-- How many buildings of any kind the server puts down near each player's core every ten seconds, with sources among
+	-- them, so that what players seldom build runs too; 0 for none. Of those that it did, 400 are left standing at most.
+	plots: number?,
 	-- How many units there may be before no more come by themselves.
 	units: number?,
 	-- Every how many ticks the owner's scripts do something (place.luau); 0 for never.
 	place: number?,
+	-- Whether every update that a resting building is spared is held to what is made up for it, all the time and not only
+	-- while the players pause (rests). It takes longer.
+	watch: boolean?,
 	-- Every how many ticks somebody leaves, or comes back.
 	turnover: number?,
 	as: string?,
@@ -115,6 +121,34 @@ function Soak.serve(self: Soak, load: (string) -> any, stores: any)
 	self.look = load("tools/soak/look")
 	self.EntityGroup = load("src/core/entities/EntityGroup")
 	self.overAt = nil
+	self:watch("the server", load)
+end
+
+-- With the option of that name: from here on the buildings of that side are held to their updates.
+function Soak.watch(self: Soak, whose: string, load: (string) -> any)
+	if self.options.watch then
+		self:watched(whose)
+		self.checks[whose] = Check(load)
+	end
+end
+
+-- What was found of that side.
+function Soak.watched(self: Soak, whose: string)
+	local check = self.checks[whose]
+	if check ~= nil then
+		check:stop()
+		self.checks[whose] = nil
+		self:found(whose, check)
+	end
+end
+
+function Soak.found(self: Soak, whose: string, check: any)
+	for name, wrong in check.wrong do
+		self:problem(`a building that rests on {whose}, {name}, {wrong.count} times: {wrong.first}`)
+	end
+	for name, count in check.checked do
+		self.spared[name] = (self.spared[name] or 0) + count
+	end
 end
 
 function Soak.new(options: Options): Soak
@@ -140,6 +174,9 @@ function Soak.new(options: Options): Soak
 		servers = 0,
 		-- What the place has done, and how often.
 		placed = {},
+		-- The checks of what rests, by whose it is, and how many updates were held, by block.
+		checks = {},
+		spared = {},
 	}, Soak)
 	self.rand = Rand.new(seed)
 	self:serve(load(1), nil)
@@ -166,6 +203,7 @@ function Soak.new(options: Options): Soak
 		seat.client = parts.client.new(NAMES[i], seed * 10 + i, link)
 		seat.acts = parts.acts.new(seed * 100 + i)
 		self.seats[i] = seat
+		self:watch(seat.name, own)
 		self:come(seat)
 	end
 	return self
@@ -304,6 +342,67 @@ local function happen(self: Soak)
 	end
 end
 
+local SOURCES = { "item-source", "liquid-source", "power-source", "heat-source", "payload-source" }
+
+-- The server puts down buildings of every kind (the option `plots`), next to what is there, and takes some away.
+local function plot(self: Soak)
+	local most = self.options.plots or 0
+	if most == 0 then
+		return
+	end
+	local Vars = self.server.Vars
+	local Build, Blocks = self.load("src/core/world/Build"), self.load("src/core/content/Blocks")
+	if self.kinds == nil or self.kindsOf ~= Vars.content then
+		self.kinds, self.kindsOf = {}, Vars.content
+		for _, block in Vars.content:blocks() do
+			if block:isPlaceable() and block:hasBuilding() and block.size <= 5 then
+				table.insert(self.kinds, block)
+			end
+		end
+	end
+	for _, player in self.server.Groups.player do
+		local core = player.team:core()
+		if core == nil then
+			continue
+		end
+		local all = player.team:data().buildings
+		for _ = 1, most do
+			local at = if self:part(4) == 0 then core else all:get(self:part(all.size))
+			local block = if self:part(5) == 0
+				then Vars.content:block(SOURCES[1 + self:part(#SOURCES)])
+				else self.kinds[1 + self:part(#self.kinds)]
+			local reach = (at.block.size + block.size) // 2 + 1
+			for _ = 1, 8 do
+				local x = at.tile.x + self:part(2 * reach + 1) - reach
+				local y = at.tile.y + self:part(2 * reach + 1) - reach
+				local rotation = self:part(4)
+				if Build.validPlace(block, player.team, x, y, rotation, false) then
+					local tile = Vars.world:tile(x, y)
+					tile:setNet(block, player.team, rotation)
+					local config = nil
+					if block.name == "item-source" then
+						config = Vars.content:items():get(self:part(Vars.content:items().size))
+					elseif block.name == "liquid-source" then
+						config = Vars.content:liquids():get(self:part(Vars.content:liquids().size))
+					elseif block.name == "payload-source" then
+						config = Vars.content:unit(UNITS[1 + self:part(#UNITS)])
+					end
+					if config ~= nil and tile.build ~= nil then
+						tile.build:configureAny(config)
+					end
+					break
+				end
+			end
+		end
+		while all.size > 400 do
+			local one = all:get(self:part(all.size))
+			if one ~= core then
+				one.tile:setNet(Blocks.air)
+			end
+		end
+	end
+end
+
 -- A player changes one of their files, or throws it away.
 local function keep(self: Soak)
 	for _, seat in self.seats do
@@ -393,6 +492,7 @@ function Soak.run(self: Soak, ticks: number)
 			filled = self.ticks + 600
 			fill(self)
 			happen(self)
+			plot(self)
 			keep(self)
 		end
 		if self.placedAt ~= nil and self.ticks >= self.placedAt then
@@ -706,6 +806,9 @@ end
 
 -- Has every update that a resting building is spared held to what is made up for it (tools/bases/check.luau), on each side.
 function Soak.rests(self: Soak, updates: number)
+	if self.options.watch then
+		return
+	end
 	local checks: { [string]: any } = { ["the server"] = Check(self.load) }
 	for _, seat in self.seats do
 		checks[seat.name] = Check(seat.load)
@@ -715,9 +818,7 @@ function Soak.rests(self: Soak, updates: number)
 	end
 	for whose, check in checks do
 		check:stop()
-		for name, wrong in check.wrong do
-			self:problem(`a building that rests on {whose}, {name}: {wrong.first}`)
-		end
+		self:found(whose, check)
 	end
 end
 
@@ -828,6 +929,9 @@ function Soak.print(self: Soak)
 end
 
 function Soak.close(self: Soak)
+	for whose in table.clone(self.checks) do
+		self:watched(whose)
+	end
 	for _, seat in self.seats do
 		if seat.back == nil then
 			seat.client.leave()
