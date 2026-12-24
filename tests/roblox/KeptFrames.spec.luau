@@ -424,6 +424,131 @@ local tests = {
 		assert.equal(levels:place(900, 0, 4, 4, 0), 52)
 	end,
 
+	["levels: what lies higher is drawn further out, so all the room of a frame together is bounded"] = function()
+		-- As many sprites on top of each other under each cover as counts says, and the last ones above them all.
+		local x = 0
+		local function fill(levels: any, counts: { number }): (number, { number })
+			local at = {}
+			levels:within(x - 100, -100, x + 100, 100)
+			levels:clear()
+			for i, count in counts do
+				for _ = 1, count do
+					levels:place(0, 0, 4, 2 + i / 4, 0)
+				end
+				if i < #counts then
+					table.insert(at, levels:over(nil, i))
+				end
+			end
+			return levels.top, at
+		end
+		local rand = require("../../src/core/arc/math/Rand").new(7) :: any
+		local steady = Levels.new(8, 4, true)
+		local counts = table.create(8, 4)
+		-- moves: how often a cover got another level, and tightMoves: how often without any room.
+		local highest, moves, tightMoves = 0, 0, 0
+		local before: { number }, tightBefore: { number } = {}, {}
+		local countsBefore, topBefore = table.clone(counts), 0
+		-- How far the camera goes in a frame.
+		local moving = 9
+		local function step()
+			x += moving
+			local tight, more = 0, 0
+			for i, count in counts do
+				tight += count + if i < #counts then 1 else 0
+				more += math.max(0, count - countsBefore[i])
+			end
+			countsBefore = table.clone(counts)
+			local top, at = fill(steady, counts)
+			local _, tightAt = fill(Levels.new(8, 4), counts)
+			-- What is more above a cover than in the last frame isn't known as that is placed, and the frame that first goes above the
+			-- ceiling may have all its room and its sprites' too: only until the next one.
+			local first = if topBefore <= 160 then 24 else 0
+			topBefore = top
+			assert.truthy(top <= math.max(160 + more + first, tight + 64), `{top} for {tight}, {more} more`)
+			for i, level in at do
+				moves += if before[i] ~= nil and before[i] ~= level then 1 else 0
+				tightMoves += if tightBefore[i] ~= nil and tightBefore[i] ~= tightAt[i] then 1 else 0
+			end
+			before, tightBefore = at, tightAt
+			highest = math.max(highest, top)
+			return top, tight
+		end
+		local function walk(count: number, least: number, most: number)
+			for _ = 1, count do
+				for i in counts do
+					if rand:randomInt(0, 3) == 0 then
+						counts[i] = math.clamp(counts[i] + rand:randomInt(-6, 6), least, most)
+					end
+				end
+				step()
+			end
+		end
+		walk(3000, 0, 45)
+		assert.truthy(highest > 220, "there was enough to be bounded")
+		-- Where there is little, it is for not moving.
+		walk(300, 0, 12)
+		moves, tightMoves = 0, 0
+		walk(1000, 0, 12)
+		assert.truthy(moves < tightMoves / 4, `{moves} moves for {tightMoves}`)
+		-- A peak that goes: what it had pushed up is down before long, once and for good.
+		local calm = { 1, 1, 1, 6, 1, 1, 35, 28 }
+		local function peak(least: number)
+			counts = { 1, 1, 1, 10, 1, 1, 160, 20 }
+			step()
+			counts = table.clone(calm)
+			moving = 0
+			local last = math.huge
+			for frame = 1, 1000 do
+				moves = 0
+				local top, tight = step()
+				assert.equal(tight, 81)
+				assert.truthy(top <= last, "it only comes down")
+				last = top
+				assert.truthy(frame < 361 or top <= tight + least, tostring(top))
+				assert.truthy(frame < 361 or moves == 0, "and stands in the end")
+			end
+		end
+		peak(40)
+		steady = Levels.new(8, 4, true)
+		topBefore = 0
+		peak(24)
+	end,
+
+	["levels: a steady sprite keeps its place while it isn't much too high, and none in a picture above the ceiling"] = function()
+		local levels = Levels.new(8, 4, true)
+		-- One at 100, 0 on so many others, as the camera moves.
+		local x = 0
+		local function on(count: number, stands: boolean?): number
+			x = if stands then x // 9 * 9 + (x + 1) % 2 else x // 9 * 9 + 9
+			levels:within(x - 200, -100, x + 200, 100)
+			levels:clear()
+			for i = 1, count do
+				levels:place(0, 0, 200, 4 + i / 8, 0)
+			end
+			return levels:place(100, 0, 4, 4, 0)
+		end
+		assert.equal(on(4), 5)
+		assert.equal(on(2), 5)
+		assert.equal(on(6), 7)
+		assert.equal(on(0), 7)
+		assert.equal(on(20), 21)
+		assert.equal(on(12), 21)
+		assert.equal(on(11), 12)
+		assert.equal(on(170), 171)
+		assert.equal(on(169), 170)
+		-- Asking costs something, so once the camera stood for long, but for an explosion's shaking, nothing is asked, and all is as low as it can be.
+		assert.equal({ on(20), on(12), on(12) }, { 21, 13, 13 })
+		assert.equal({ on(10), on(5) }, { 13, 13 })
+		for _ = 1, 29 do
+			assert.equal(on(5, true), 13)
+		end
+		on(5, true)
+		on(5, true)
+		assert.equal({ on(5, true), on(3, true), on(5, true) }, { 6, 4, 6 })
+		-- Nor does it start with what was there before that.
+		assert.equal({ on(3), on(1) }, { 4, 4 })
+	end,
+
 	["levels: large sprites and small ones keep their order wherever they touch"] = function()
 		local rand = require("../../src/core/arc/math/Rand").new(11) :: any
 		for round = 1, 40 do
