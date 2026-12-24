@@ -7,6 +7,7 @@ local FarUnits = require("../../src/view/FarUnits")
 local Groups: any = require("../../src/core/gen/Groups")
 local Sounds: any = require("../../src/core/gen/Sounds")
 local Team: any = require("../../src/core/game/Team")
+local Threads = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
@@ -225,6 +226,43 @@ local tests = {
 		for i, name in KINDS do
 			assert.equal(always[48][i].updates, if name == "flare" then 48 else 24)
 		end
+	end,
+
+	["a frame that waits between any two units has them as one that doesn't"] = function()
+		local waits = 0
+		-- As a client whose frame goes on in Roblox's next one (roblox/client/Pace).
+		local function sliced(run: () -> ()): () -> ()
+			return function()
+				local thread = coroutine.create(run)
+				Threads.setSlice(function()
+					waits += 1
+					coroutine.yield()
+				end)
+				repeat
+					local ok, why = coroutine.resume(thread)
+					assert.truthy(ok, tostring(why))
+				until coroutine.status(thread) == "dead"
+				Threads.setSlice(nil)
+			end
+		end
+		local function run()
+			FarUnits.update(true)
+		end
+		for _, x in { 200, 4000 } do
+			local got, want = walk(60, x, 200, sliced(run)), walk(60, x, 200, run)
+			for frame, units in want do
+				for i, unit in units do
+					local own = got[frame][i]
+					if x == 4000 then
+						-- In which frame a far one has its turn goes by its number, which is another in each world.
+						assert.equal({ own.x, own.y }, { unit.x, unit.y }, `{frame}, {KINDS[i]}`)
+					else
+						assert.equal(own, unit, `{frame}, {KINDS[i]}`)
+					end
+				end
+			end
+		end
+		assert.equal(waits, 2 * 60 * #KINDS)
 	end,
 
 	["the beam of a far vela that mends is heard in each frame, as with every unit updated"] = function()

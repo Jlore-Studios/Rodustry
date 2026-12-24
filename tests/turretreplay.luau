@@ -166,9 +166,27 @@ local PROBE = {
 -- A build of the block at 160, 160 with a gunner. probe is what it answers itself, else PROBE.
 local function made(block: any, probe: any?): any
 	local before = UnitTypes.block
-	-- UnitType.create is the units lane's. The building asks for its unit as it is made.
+	-- UnitType.create is the units lane's. Java's building asks for its unit as it is made.
 	UnitTypes.block = { create = gunner }
-	local ok, build = pcall(put, block, Team.sharded, 160, 160, table.clone(probe or PROBE))
+	local ok, build = pcall(function(): any
+		local rand = Mathf.rand
+		local a, b = rand:getState(0)
+		local c, d = rand:getState(1)
+		local out = put(block, Team.sharded, 160, 160, table.clone(probe or PROBE))
+		if out.unitId ~= nil then
+			-- It took the random numbers that a real unit takes, three, and nothing else. This one takes none.
+			local now, high = rand:getState(1)
+			rand:setState(a, b, c, d)
+			for _ = 1, 3 do
+				rand:nextFloat()
+			end
+			local after, top = rand:getState(1)
+			assert(now == after and high == top, "a turret takes three random numbers")
+			rand:setState(a, b, c, d)
+			out:ownUnit()
+		end
+		return out
+	end)
 	UnitTypes.block = before
 	if not ok then
 		error(build, 0)
@@ -247,7 +265,7 @@ local function tick()
 end
 
 local function state(b: any)
-	local unit = b.unitField
+	local unit = b:ownUnit()
 	row(
 		S,
 		which(b.target),
@@ -331,7 +349,7 @@ local function asked(b: any)
 		table.insert(values, b:sense(LAccess[name]))
 	end
 	row(S, table.unpack(values))
-	b.unitField.team = Team.derelict
+	b:ownUnit().team = Team.derelict
 	row(S, b:unit() == b.unitField, int(b:unit().team.id), b:unit().maxHealth, int(b:version()))
 end
 

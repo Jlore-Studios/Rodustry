@@ -47,6 +47,9 @@
 --     "bloomBegin", "bloomPause", "bloomEnd"  the scene between them glows (src/core/arc/graphics/g2d/Bloom).
 --     "board"        what stands in its place and turns from picture to picture (Board.luau), if the list has a board.
 --
+--   PICTURE  what a unit drew on one layer, kept from an earlier frame (Pictures.luau), if the list has pictures: source(i) is a
+--            sealed list of sprites and quads, and set(i) where to put it.
+--
 -- A buffer keeps what is in it from frame to frame, and some are drawn into as a world loads, between two frames. So
 -- a host reads every frame's list, and calls begin() for the next as soon as it has read one.
 --
@@ -84,6 +87,7 @@ DrawList.TRANSFORM = 4
 DrawList.STENCIL = 5
 DrawList.BLIT = 6
 DrawList.CALL = 7
+DrawList.PICTURE = 8
 
 -- Whether an entity that is to draw can be seen, or nil: then it is drawn (Reach.sees, which a client sets).
 DrawList.sees = nil :: ((entity: any) -> boolean)?
@@ -96,7 +100,8 @@ local WHITE, CLEAR = Color.whiteFloatBits, Color.clearFloatBits
 -- A record's bytes: kind (u8) at 0, at 1 whether it is a sprite that isn't turned or flipped and has no mix color, look or pixels of its
 -- own (u8, 1 if it is sure to be so), the layer (f32) at 4, the mix color (u32) at 8, then
 --   for a sprite, its color (u32) at 12 and x, y, originX, originY, width, height, rotation, u, v, u2, v2 (f32) from 16;
---   for a quad, x, y, color, u, v for each corner, 20 bytes each, from 12.
+--   for a quad, x, y, color, u, v for each corner, 20 bytes each, from 12;
+--   for a picture, x and y at 16 and its turn at 40, where a sprite has them.
 -- roblox/client/render/SpriteFrame reads them too, and has STRIDE again.
 local STRIDE = 92
 
@@ -107,6 +112,7 @@ local function keyOf(z: number): number
 	writef32(bits, 0, readf32(bits, 0) + 16)
 	return readi32(bits, 0)
 end
+DrawList.keyOf = keyOf
 
 function DrawList.new(): DrawList
 	local self: any = setmetatable({}, DrawList)
@@ -148,6 +154,8 @@ function DrawList.new(): DrawList
 	self.keys = {} :: { number }
 	-- A renderer that shows a board's step gives the list one (Board.new). Without it, what stands is drawn as any sprite.
 	self.board = nil :: any
+	-- One that shows pictures gives it what keeps them (Pictures.new). Without it, every unit draws itself.
+	self.pictures = nil :: any
 	return self
 end
 
@@ -415,8 +423,37 @@ function DrawList.drawVertices(self: DrawList, texture: any, vertices: { number 
 	end
 end
 
+-- Has a picture where it goes now, for Pictures: a request that waits for the flush.
+function DrawList.again(self: DrawList, picture: any, x: number, y: number, turn: number)
+	local r = record(self, DrawList.PICTURE, picture)
+	self.images[r + 1] = false
+	local data, at = self.data, r * STRIDE
+	writef32(data, at + 4, picture.z)
+	writef32(data, at + 16, x)
+	writef32(data, at + 20, y)
+	writef32(data, at + 40, turn)
+	local n = self.numRequests + 1
+	self.numRequests = n
+	self.requests[n], self.requestZ[n], self.requestBlending[n] = r, picture.key, self.blending
+end
+
+-- Takes back the last requests, for Pictures: all but so many of them, and of the records.
+function DrawList.rewind(self: DrawList, requests: number, records: number)
+	for n = self.numRequests, requests + 1, -1 do
+		self.requests[n] = nil
+	end
+	for n = self.records, records + 1, -1 do
+		self.sources[n] = nil
+	end
+	self.numRequests, self.records = requests, records
+end
+
 function DrawList.own(self: DrawList, entity: any?): boolean
+	local pictures = self.pictures
 	if entity == nil then
+		if pictures ~= nil then
+			pictures:take(self)
+		end
 		self.owner = 0
 		return true
 	elseif DrawList.sees ~= nil and not DrawList.sees(entity) then
@@ -425,7 +462,46 @@ function DrawList.own(self: DrawList, entity: any?): boolean
 	local n = self.owned + 1
 	self.owned, self.owner = n, n
 	self.entities[n], self.entityX[n], self.entityY[n] = entity, entity.x, entity.y
+	if
+		pictures ~= nil
+		and entity.mounts ~= nil
+		and self.sort
+		and not self.flushing
+		and pictures:again(self, entity)
+	then
+		self.owner = 0
+		return false
+	end
 	return true
+end
+
+-- Has a finished list's entities elsewhere than where they drew, by their numbers from 1: all that they own goes along.
+function DrawList.shift(self: DrawList, xs: { number }, ys: { number })
+	local owners, fromX, fromY, data = self.owners, self.entityX, self.entityY, self.data
+	for r = 0, self.records - 1 do
+		local owner = owners[r + 1]
+		if owner == 0 then
+			continue
+		end
+		local dx, dy = xs[owner] - fromX[owner], ys[owner] - fromY[owner]
+		if dx == 0 and dy == 0 then
+			continue
+		end
+		local at = r * STRIDE
+		local kind = readu8(data, at)
+		if kind == SPRITE then
+			writef32(data, at + 16, readf32(data, at + 16) + dx)
+			writef32(data, at + 20, readf32(data, at + 20) + dy)
+		elseif kind == QUAD then
+			for corner = at + 12, at + 72, 20 do
+				writef32(data, corner, readf32(data, corner) + dx)
+				writef32(data, corner + 4, readf32(data, corner + 4) + dy)
+			end
+		end
+	end
+	for n = 1, self.owned do
+		fromX[n], fromY[n] = xs[n], ys[n]
+	end
 end
 
 function DrawList.drawRunnable(self: DrawList, request: () -> ())
@@ -456,6 +532,7 @@ function DrawList.abandon(self: DrawList)
 	-- What was being drawn in its order is half done, and flush() would never begin again.
 	self.flushing = false
 	self.board = nil
+	self.pictures = nil
 	self:begin()
 	self.sort = false
 end
@@ -802,6 +879,47 @@ function DrawList.sprite(self: DrawList, i: number): (number, number, number, nu
 		readf32(data, at + 32),
 		readf32(data, at + 36),
 		readf32(data, at + 40)
+end
+
+-- A picture's place and its turn in degrees. Its sprites were drawn at its x, y and turn.
+function DrawList.set(self: DrawList, i: number): (number, number, number)
+	local data, at = self.data, self.order[i + 1] * STRIDE
+	return readf32(data, at + 16), readf32(data, at + 20), readf32(data, at + 40)
+end
+
+-- A picture's sprites where a command has it, as a list of its own, for what can't put all of them there as one.
+function DrawList.unfold(self: DrawList, i: number): DrawList
+	local picture = self:source(i)
+	local x, y, turn = self:set(i)
+	local by = turn - picture.turn
+	local cos, sin = math.cos(math.rad(by)), math.sin(math.rad(by))
+	local out: any = setmetatable({}, DrawList)
+	for key, value in picture do
+		out[key] = value
+	end
+	out.data = buffer.create(picture.count * STRIDE)
+	buffer.copy(out.data, 0, picture.data, 0, picture.count * STRIDE)
+	for n = 0, picture.count - 1 do
+		if picture:kind(n) == QUAD then
+			for corner = 0, 3 do
+				local cornerX, cornerY = picture:corner(n, corner)
+				local dx, dy = cornerX - picture.x, cornerY - picture.y
+				local at = n * STRIDE + 12 + corner * 20
+				writef32(out.data, at, x + cos * dx - sin * dy)
+				writef32(out.data, at + 4, y + sin * dx + cos * dy)
+			end
+			continue
+		end
+		local middleX, middleY, width, height, rotation = picture:rect(n)
+		local dx, dy = middleX - picture.x, middleY - picture.y
+		local at = n * STRIDE
+		writef32(out.data, at + 16, x + cos * dx - sin * dy - width / 2)
+		writef32(out.data, at + 20, y + sin * dx + cos * dy - height / 2)
+		writef32(out.data, at + 24, width / 2)
+		writef32(out.data, at + 28, height / 2)
+		writef32(out.data, at + 40, rotation + by)
+	end
+	return out
 end
 
 -- The part of its texture a sprite shows: u, v, u2, v2, v downward from the top.

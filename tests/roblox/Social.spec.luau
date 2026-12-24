@@ -4,6 +4,7 @@
 
 local assert = require("../assert")
 local Core = require("../../src/core/arc/Core") :: any
+local Effect = require("../../src/core/entities/Effect") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local keep = require("../keep")
 local PlayerListFragment = require("../../src/core/ui/fragments/PlayerListFragment") :: any
@@ -197,7 +198,46 @@ local function told(phone: boolean): (shown: Shown) -> ()
 	end
 end
 
+-- Roblox's own menu.
+local function ownMenu(shown: Shown)
+	local player = shown.player
+	-- Asked again until Roblox's scripts were there.
+	assert.equal(player.coreAsked, 4)
+	local reset = player.core.ResetButtonCallback.Event
+	shown.frame(5)
+	local function clears(): number
+		local count = 0
+		for _, intent in player.sent do
+			count += if intent.type == "unitClear" or intent.call == "unitClear" then 1 else 0
+		end
+		return count
+	end
+	assert.equal({ Vars.player:dead(), clears() } :: { any }, { false, 0 } :: { any })
+	reset:fire()
+	assert.equal(clears(), 0)
+	shown.frame(5)
+	assert.equal(clears(), 1)
+
+	local renderer = Vars.renderer
+	player.world.services.GuiService.ReducedMotionEnabled = true
+	Effect.shake(5, 60, Vars.player)
+	assert.equal(renderer.shakeTime, 0)
+	player.world.services.GuiService.ReducedMotionEnabled = false
+	Effect.shake(5, 60, Vars.player)
+	assert.equal(renderer.shakeTime, 60)
+end
+
 return keep({ Core, Vars, FileSystem, PlayerListFragment }, {
+	["Roblox's own menu gives a new unit, and calms the view"] = visiting.playing(
+		false,
+		false,
+		ownMenu,
+		nil,
+		nil,
+		function(player: any)
+			player.coreLate = 3
+		end
+	),
 	["who can invite friends has a button for it, at a computer"] = visiting.playing(false, true, invites(false)),
 	["who can invite friends has a button for it, on a phone"] = visiting.playing(true, true, invites(true)),
 	["who can't invite has no button"] = visiting.playing(false, false, none),

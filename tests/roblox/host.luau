@@ -101,6 +101,7 @@ function host.new(): World
 	world.services = {
 		SoundService = roblox.Instance.new("SoundService"),
 		Lighting = roblox.Instance.new("Lighting"),
+		GuiService = host.preferring(nil, {}),
 		ReplicatedStorage = {
 			WaitForChild = function(_self: any, name: string): any
 				if world.replicated[name] ~= nil then
@@ -202,8 +203,94 @@ function host.new(): World
 	return world
 end
 
--- Gives an Instance's stand-in its attributes.
+-- Gives a GuiService's stand-in the size of texts that the player has chosen, "Medium" if nil. Setting its PreferredTextSize tells
+-- those who listen.
+function host.preferring(name: string?, service: any): any
+	local changed = host.signal()
+	local preferred = { Name = name or "Medium" }
+	function service.GetPropertyChangedSignal(_self: any, property: string): any
+		if property ~= "PreferredTextSize" then
+			error(`the test's GuiService doesn't tell of {property}`)
+		end
+		return changed
+	end
+	return setmetatable(service, {
+		__index = function(_self: any, field: string): any
+			return if field == "PreferredTextSize" then preferred else nil
+		end,
+		__newindex = function(self: any, field: string, value: any)
+			if field ~= "PreferredTextSize" then
+				rawset(self, field, value)
+				return
+			end
+			preferred = value
+			changed:fire()
+		end,
+	})
+end
+
+-- Gives an Instance's stand-in its children, which node's become.
+local function parented(instance: any): any
+	local children: { any } = {}
+	instance.children = children
+	function instance.GetChildren(_self: any): { any }
+		return table.clone(children)
+	end
+	function instance.FindFirstChild(_self: any, name: string): any
+		for _, child in children do
+			if child.Name == name then
+				return child
+			end
+		end
+		return nil
+	end
+	return instance
+end
+
+-- A Folder's or a value's stand-in, for a parent that is one itself, as a Player is.
+function host.child(class: string): any
+	local parent: any = nil
+	local self: any
+	local fields: any = parented({ ClassName = class, Name = class })
+	function fields.IsA(_self: any, of: string): boolean
+		return of == class or (of == "ValueBase" and string.find(class, "Value$") ~= nil)
+	end
+	function fields.Destroy()
+		self.Parent = nil
+	end
+	self = setmetatable({}, {
+		__index = function(_self: any, field: string): any
+			return if field == "Parent" then parent else fields[field]
+		end,
+		__newindex = function(_self: any, field: string, value: any)
+			if field ~= "Parent" then
+				fields[field] = value
+				return
+			end
+			if parent ~= nil then
+				table.remove(parent.children, table.find(parent.children, self))
+			end
+			parent = value
+			if value ~= nil then
+				table.insert(value.children, self)
+			end
+		end,
+	})
+	return self
+end
+
+-- Has a world make such ones for what a player's stats are.
+function host.makesValues(world: any)
+	for _, class in { "Folder", "IntValue", "NumberValue", "StringValue" } do
+		world.makers[class] = function(): any
+			return host.child(class)
+		end
+	end
+end
+
+-- Gives an Instance's stand-in its attributes, and children.
 function host.attributed(instance: any): any
+	parented(instance)
 	local attributes: { [string]: any } = {}
 	function instance.GetAttribute(_self: any, name: string): any
 		return attributes[name]

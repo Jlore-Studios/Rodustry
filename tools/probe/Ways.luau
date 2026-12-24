@@ -28,8 +28,8 @@ export type Sprite = {
 -- How many different cells a scene shows.
 Ways.PICTURES = 40
 
--- A page of its own color. Its content can't be edited, as an uploaded image's.
-local function paint(hue: number): Page
+-- A page of its own color, of sides pixels a side: the cells again and again, if that is more than they take. Its content can't be edited, as an uploaded image's.
+local function paint(hue: number, sides: number): Page
 	local size = CELLS * PIXELS
 	local pixels = buffer.create(size * size * 4)
 	for cell = 0, CELLS * CELLS - 1 do
@@ -55,21 +55,28 @@ local function paint(hue: number): Page
 			end
 		end
 	end
-	local image = AssetService:CreateEditableImage({ Size = Vector2.new(size, size) })
-	image:WritePixelsBuffer(Vector2.zero, image.Size, pixels)
+	local image = AssetService:CreateEditableImage({ Size = Vector2.new(sides, sides) })
+	for y = 0, sides - size, size do
+		for x = 0, sides - size, size do
+			image:WritePixelsBuffer(Vector2.new(x, y), Vector2.new(size, size), pixels)
+		end
+	end
 	local result, content = AssetService:CreateDataModelContentAsync(Content.fromObject(image))
 	if result ~= Enum.CreateContentResult.Success then
-		return { content = Content.fromObject(image), size = size }
+		return { content = Content.fromObject(image), size = sides }
 	end
 	image:Destroy()
-	return { content = content, size = size }
+	return { content = content, size = sides }
 end
 
-local pages: { Page } = {}
--- So many pages, which are kept.
-function Ways.pages(count: number): { Page }
+local kept: { [number]: { Page } } = {}
+-- So many pages, which are kept, of sides pixels a side: as many as the cells take, without it.
+function Ways.pages(count: number, sides: number?): { Page }
+	local wide = sides or CELLS * PIXELS
+	local pages = kept[wide] or {}
+	kept[wide] = pages
 	while #pages < count do
-		table.insert(pages, paint(#pages * 0.077))
+		table.insert(pages, paint(#pages * 0.077, wide))
 		task.wait()
 	end
 	return table.move(pages, 1, count, 1, {})

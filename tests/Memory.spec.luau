@@ -331,6 +331,35 @@ return keep({ Core, Vars }, {
 		world:close()
 	end,
 
+	["a turret that never had a target takes 4.2 KB with all that is its own, and no unit"] = function()
+		local world = open(50)
+		local ok, err = pcall(function()
+			local tile = Vars.world:tile(10, 12)
+			tile:setNet(Blocks.duo, Vars.state.rules.defaultTeam, 0)
+			world:step(30)
+			local shared = { tile.build.tile, tile.build.block, tile.build.team }
+			local bytes = 0
+			local seen: { [any]: boolean } = {}
+			local function own(value: any)
+				-- All content has a minfo, and none is a turret's own.
+				if type(value) ~= "table" or seen[value] or table.find(shared, value) ~= nil or value.minfo ~= nil then
+					return
+				end
+				seen[value] = true
+				bytes += Tally.table(value)
+				for _, inner in next, value do
+					own(inner)
+				end
+			end
+			own(tile.build)
+			assert.truthy(bytes <= 4300, `it takes {bytes}`)
+		end)
+		world:close()
+		if not ok then
+			error(err, 0)
+		end
+	end,
+
 	["a turret's unit has what differs from a new one, and no more"] = function()
 		local world = open(40)
 		local unit = UnitTypes.block:create(Vars.state.rules.defaultTeam)

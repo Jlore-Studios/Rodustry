@@ -9,24 +9,38 @@
 -- Roblox's own objects are light stand-ins (standins.luau), which count what they are told, so no picture is taken. Their time
 -- is in the frame's, and isn't Roblox's: what a part costs there is what docs/lanes/speed.md says of Studio.
 --
+-- FOLDER=build/before/ plays the client of another checkout, inside of this one (tools/before.sh), on this one's server.
+--
 -- measure(name, frames) in a script prints what they took: meter.luau says how, by BY=stage, kind, function or memory.
 local process = require("@lune/process") :: any
 
+local checkout = require("./checkout")
 local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
 local side = require("./side")
+local recorder = require("./recorder")
 local standins = require("./standins")
 
+local FOLDER = process.env.FOLDER or ""
 local KIND = (process.env.KIND or "none") :: loader.Kind
 
 local profiler = Profiler.new(if process.env.BY == "memory" then "memory" else "time")
 local stages: { [string]: boolean }? = nil
 
-local client = side(KIND, "", nil, function(file: string, module: any)
-	profiler:watch(file, module, stages)
-end, standins.tell)
+local client = side(
+	KIND,
+	FOLDER,
+	if FOLDER == "" then nil else checkout(FOLDER, process.args),
+	function(file: string, module: any)
+		profiler:watch(file, module, stages)
+	end,
+	standins.tell
+)
 local meter = client.meter
 meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
+if recorder.path ~= nil then
+	meter.recorder = recorder
+end
 if not (meter.byFunction or meter.memory) then
 	stages = {}
 	for _, name in meter.STAGES do

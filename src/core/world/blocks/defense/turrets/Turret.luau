@@ -15,8 +15,10 @@
 --     does; Java picks between them by argument types, a Luau caller by the class it holds.
 --   - In the building, the fields that share a method's name are unitField and
 --     isShootingField, and rotationField is BaseTurretBuild's.
---   - The unit is UnitTypes.block's, made with the building as upstream's is, since it
---     takes an entity id. unit.controller() instanceof Player is unit:isPlayer().
+--   - The unit is UnitTypes.block's. Upstream makes it with the building. Here that takes the unit's id and random
+--     numbers (unitId), and ownUnit makes the rest, 2.7 KB, when the turret first has a target or somebody asks for
+--     its unit: most turrets of a large base never do. unitField is nil until then, and nobody controls such a turret.
+--     unit.controller() instanceof Player is unit:isPlayer().
 local BaseTurret = require("./BaseTurret")
 local Angles = require("../../../../arc/math/Angles")
 local Bar = require("../../../../ui/Bar")
@@ -31,6 +33,7 @@ local ControlBlock = require("../../ControlBlock")
 local Drawf = require("../../../../graphics/Drawf")
 local DrawTurret = require("../../../draw/DrawTurret")
 local Effect: any = require("../../../../entities/Effect")
+local EntityGroup = require("../../../../entities/EntityGroup")
 local EventType = require("../../../../game/EventType")
 local Events = require("../../../../arc/Events")
 local Fx = require("../../../../content/Fx")
@@ -350,8 +353,22 @@ TurretBuild.__index = TurretBuild
 Turret.TurretBuild = TurretBuild
 Turret.buildClass = TurretBuild
 TurretBuild[ControlBlock :: any] = true
-TurretBuild.isControlled = ControlBlock.isControlled
 TurretBuild.shouldAutoTarget = ControlBlock.shouldAutoTarget
+
+-- What making a turret's unit takes from the world, with the building: an id, which this returns, and random numbers for its
+-- resupplyTime (UnitComp) and its controller's timers (AIController.resetTimers). Only the update of a unit reads those three, and
+-- this one is never updated. And its team has its rules from then on, if a computer plays it: they are looked up for the unit's
+-- controller (UnitType.controller), and a team whose rules were looked up is in those that are saved and sent.
+local function reserveUnit(): number
+	if Team.derelict:isAI() then
+		Team.derelict:rules()
+	end
+	local id = EntityGroup.nextId()
+	Mathf.random(10)
+	Mathf.random(40)
+	Mathf.random(60)
+	return id
+end
 
 function TurretBuild.construct(self: any, block: any)
 	ReloadTurretBuild.construct(self, block)
@@ -373,7 +390,10 @@ function TurretBuild.construct(self: any, block: any)
 	self.logicShooting = false
 	self.target = nil
 	self.targetPos = Vec2.new()
-	self.unitField = unitTypes().block:create(self.team)
+	self.unitField = nil
+	self.unitId = reserveUnit()
+	-- where the last update would have turned it
+	self.unitRotation = 0
 	self.wasShooting = false
 	self.isShootingField = false
 	self.queuedBullets = 0
@@ -468,7 +488,7 @@ end
 
 function TurretBuild.control(self: any, access: any, p1: number, p2: number?, p3: number?, p4: number?)
 	Idle.wake(self)
-	if access == LAccess.shoot and not self.unitField:isPlayer() then
+	if access == LAccess.shoot and not self:controlled() then
 		self.targetPos:set(World.unconv(f32(p1)), World.unconv(f32(p2 :: number)))
 		self.logicControlTime = Turret.logicControlCooldown
 		self.logicShooting = not Mathf.zero(p3 :: number)
@@ -479,7 +499,7 @@ end
 
 function TurretBuild.controlObject(self: any, access: any, p1: any, p2: number?, p3: number?, p4: number?)
 	Idle.wake(self)
-	if access == LAccess.shootp and (self.unitField == nil or not self.unitField:isPlayer()) then
+	if access == LAccess.shootp and not self:controlled() then
 		self.logicControlTime = Turret.logicControlCooldown
 		self.logicShooting = not Mathf.zero(p2 :: number)
 
@@ -524,16 +544,41 @@ function TurretBuild.isShooting(self: any): boolean
 	return self.isShootingField
 end
 
+-- Its unit, which this makes if it isn't there yet: as it would be if it had been there, and without a trace in the world.
+function TurretBuild.ownUnit(self: any): any
+	local unit = self.unitField
+	if unit == nil then
+		local rand, lastId = Mathf.rand, EntityGroup.lastId
+		local teams, id = Vars.state.rules.teams.values, Team.derelict.id + 1
+		local rules = teams[id]
+		local seed0hi, seed0lo = rand:getState(0)
+		local seed1hi, seed1lo = rand:getState(1)
+		unit = unitTypes().block:create(Team.derelict)
+		rand:setState(seed0hi, seed0lo, seed1hi, seed1lo)
+		EntityGroup.lastId = lastId
+		teams[id] = rules
+		unit.id = self.unitId
+		unit:setTile(self)
+		unit.rotation = self.unitRotation
+		unit:setTeam(self.team)
+		self.unitField = unit
+	end
+	return unit
+end
+
 function TurretBuild.unit(self: any): any
+	local unit = self:ownUnit()
 	--make sure stats are correct
-	self.unitField:setTile(self)
-	self.unitField:setTeam(self.team)
-	return self.unitField
+	unit:setTile(self)
+	unit:setTeam(self.team)
+	return unit
 end
 
 function TurretBuild.controlled(self: any): boolean
-	return self.unitField:isPlayer()
+	local unit = self.unitField
+	return unit ~= nil and unit:isPlayer()
 end
+TurretBuild.isControlled = TurretBuild.controlled
 
 function TurretBuild.logicControlled(self: any): boolean
 	return self.logicControlTime > 0
@@ -589,7 +634,7 @@ function TurretBuild.updateTile(self: any)
 		self.target = nil
 	end
 	-- whether a player controls it, which nothing here changes
-	local player = unit:isPlayer()
+	local player = unit ~= nil and unit:isPlayer()
 	self.isShootingField = block.alwaysShooting
 		or (
 			if player then unit.isShooting elseif self:logicControlled() then self.logicShooting else self.target ~= nil
@@ -639,10 +684,14 @@ function TurretBuild.updateTile(self: any)
 		then Mathf.approachDelta(self.charge, 1, f32(1 / block.shoot.firstShotDelay))
 		else 0
 
-	unit:setTile(self)
-	unit.rotation = self.rotationField
-	if unit.team ~= self.team then
-		unit:setTeam(self.team)
+	if unit ~= nil then
+		unit:setTile(self)
+		unit.rotation = self.rotationField
+		if unit.team ~= self.team then
+			unit:setTeam(self.team)
+		end
+	else
+		self.unitRotation = self.rotationField
 	end
 	self.recoilOffset:trns(self.rotationField, f32(-Mathf.pow(self.curRecoil, block.recoilPow) * block.recoil))
 
@@ -694,6 +743,9 @@ function TurretBuild.updateTile(self: any)
 			valid = self:validateTarget()
 		end
 		if valid then
+			if unit == nil then --it aims from here on
+				unit = self:ownUnit()
+			end
 			local canShoot
 
 			if player then --player behavior
@@ -771,7 +823,7 @@ function TurretBuild.idleFor(self: any): number
 		or block.targetHealing
 		or block.heatRequirement > 0
 		or not self:reloadRests()
-		or self.unitField:isPlayer()
+		or self:controlled()
 	then
 		return 0
 	end
