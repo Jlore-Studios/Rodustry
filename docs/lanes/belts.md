@@ -1,0 +1,73 @@
+# Lane: belts
+
+See [LANES.md](../LANES.md). Items on the move on a server: a base with thousands of conveyors that all carry something. [factories.md](factories.md) is what was
+done before, whose lane has ended, and [bases.md](bases.md) is about buildings that rest.
+
+## Measuring
+
+`bench/scenarios/works.luau` is `factory` twice as large: 6,000 conveyors, 500 crafters, 780 drills, nobody at war.
+
+```sh
+sh tools/before.sh origin/main                       # the code before, into build/before. Copy bench/ there if it has no `works`
+lune run bench/pair build/before works               # interpreted, as in Studio
+lune run bench/pair build/before works --native 1    # as a server of Roblox runs it. Those are what players play on
+lune run bench/pair build/before works --swap 1      # the other side made first: that alone is up to 6 in 100
+```
+
+Three runs of each, one at a time: the container's speed changes by a half within minutes. Both worlds have to end with the same hash.
+
+A tick of `works` before: 15 to 16 ms interpreted and 9 native, of which the scan over all that rest is 0.3 and 0.13. Leaving out every conveyor's update, and
+what follows from it, brought the interpreted tick from 16 to 5 ms. So the conveyors were two thirds of it. Of 6,000 some 1,070 had an update in a tick:
+
+| updates a tick | why |
+|---|---|
+| 480 | Items touch each other, or the last one of the next conveyor |
+| 360 | An item goes on to the next building |
+| 110 | An item is about to |
+| 50 | The way is free from now on |
+| 40 | Nothing moved |
+
+## 1: conveyors that work have their items in lists
+
+`src/core/world/blocks/distribution/BeltFlow.luau`, whose header says how it works. A conveyor is a table of some hundred fields with five more under it, and what an update costs is mostly
+to fetch and to call those. On a server, one that only carries has its items in lists by slot, and its updates are done on those (`step`), with no table of
+its own touched. The sums, their order and their rounding are `ConveyorBuild.updateTile`'s.
+
+- **Whoever looks at it needn't know.** Its fields are gone meanwhile, and its class is one that has it `leave` as soon as somebody reads or writes one: then it is an
+  ordinary conveyor, as upstream has it at that moment. It is back 16 ticks later, after an update of its own. One that rested goes on resting.
+- **What is asked all the time is answered from the lists**: `acceptItem`, `handleItem`, what a save or a late join writes, and whoever waits for room (`watched`).
+- **It isn't there** with consumers, slowed down or turned off, with a speed that isn't a 32-bit float, or on a client. A boost is fine.
+- `Idle.check` has them all leave, so `bench check` and `tools/bases --check` hold ordinary conveyors to their updates, as before.
+- The net under a forgotten wake (`tidy`) looks whether it is still what it was as it came, and has it leave if not.
+- `run` is a short step for those whose items touch, which are more than half of the steps.
+
+`lune run bench/pair build/before works`, by the middle one of the ratios:
+
+| | as it is | `--swap 1` |
+|---|---|---|
+| Interpreted | 0.795, 0.809, 0.782 | 0.818, 0.788 |
+| Native | 0.805, 0.770, 0.807 | 0.747, 0.715 |
+
+The long ticks go with it: 95 in 100 were within 30.4 ms and are within 24.2 (interpreted), 16.8 and 13.1 (native), and 99 in 100 within 32.9 and 26.8, 21.1 and 18.2.
+
+`BeltRest.spec.luau` plays random worlds with and without all of it. `BeltFlow.spec.luau` does things to lines of every kind and compares what is answered, what is saved and
+the worlds, and has a test for each thing that is kept: the next one's slot, whose it is, its boost, the waiting ones, the count for an unloader. Each of these was
+broken once to see one of the two specs fail.
+
+### Traps
+
+- A conveyor's `ids`, `xs` and `ys` behind its last item stay as they were, as upstream's arrays do. Somebody reads `ids[1]` of an empty one.
+- `minitem` isn't changed by an item that comes in, only by the next update. So two can come in within a tick.
+- A conveyor of another team is still the next one of the one behind it (`nextc`): it takes nothing, but holds up what comes near.
+- One pace is shared by all of a speed. It is measured anew when a tick has another length, also for one that is made up for in the middle of another's step.
+- When a building has its turn, those after it are a pass behind. What makes one leave at the beginning of its own turn must not count that turn (`quit`).
+- `acceptItem` answers no before it asks from which side, so `giver` may be another one's when `watched` is asked.
+
+## Tried and left out
+
+- **Conveyors whose items touch rest too, as buildings** (each made up for item by item, by a short record of where the next one's last item was). Updates went from 1,068 to 737 a tick, all
+  exact, and a tick took 1.05 to 1.06 of the time: to rest and to make up through a building's tables costs what an update does.
+- **The same within the lists.** Steps went from 1,023 to 509 a tick, and it took 0.94 of the time interpreted and 1.01 native, before it was right in all worlds. Each conveyor of a line needs the
+  next one's record, so whenever one of a line has a step, all in front of it are made up for by one pass. The short step (`run`) gives more: 0.96 and 0.86 of the step's time before it.
+- **All of it in one buffer** in place of a list for each thing: 0.96 of the time interpreted, where the lists had 0.90. Native about the same. A vector of three floats is one read in a list
+  and three in a buffer.

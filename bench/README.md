@@ -11,6 +11,7 @@ How long the port takes for a tick (docs/PLAN.md, M17), on five worlds of `src/a
 | `logic` | 300 processors with six programs, 3,400 instructions a tick: math, memory, sensors, messages, turrets, 50 units, and 200 displays that are drawn |
 | `factory` | A base of a player's own at its best: 3,000 conveyors with items on them, 312 drills, 200 crafters, some ducts, nobody at war |
 | `ducts` | The same on Erekir: 3,000 ducts, duct routers and gates in 24 lines, of which a quarter each is full, nearly empty, blocked, and ends in routers |
+| `works` | A base where everything runs: 5,000 belts with items on them, plastanium lines, ducts, routers, bridges, unloaders, drills, 500 crafters and cores that take in items (docs/lanes/belts.md) |
 
 ```sh
 lune run bench                      # each once, against bench/baseline.json
