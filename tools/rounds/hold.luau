@@ -147,6 +147,21 @@ end
 table.sort(costs)
 print(`{given.map}, {#turrets} turrets: {table.concat(costs, ", ")}`)
 
+-- One source for all that take power, linked to each as a power node would be, however far they are.
+local source: any = nil
+for _, turret in turrets do
+	local power = turret.build.power
+	if power == nil then
+		continue
+	elseif source == nil then
+		Vars.world:tile(1, 1):setNet(Vars.content:block("power-source"), team, 0)
+		source = Vars.world:build(1, 1)
+	end
+	power.links:addUnique(source:pos())
+	source.power.links:addUnique(turret.build:pos())
+	source.power.graph:addGraph(power.graph)
+end
+
 local water = Vars.content:liquid("water")
 local reached: { [number]: number } = {}
 local ticks = 0
@@ -154,9 +169,6 @@ local over = false
 while not over do
 	for _, turret in turrets do
 		local build = turret.build
-		if build.power ~= nil then
-			build.power.status = 1
-		end
 		if turret.ammo ~= nil and ticks % 60 == 0 then
 			if build.block.ammoTypes:get(turret.ammo) == nil then
 				error(`{build.block.name} doesn't shoot {turret.ammo.name}`, 0)
@@ -172,7 +184,7 @@ while not over do
 				end
 			end
 		end
-		if given.water == "1" and build.liquids ~= nil and build.block.coolant ~= nil then
+		if given.water == "1" and build.liquids ~= nil then
 			build.liquids:add(water, build.block.liquidCapacity - build.liquids:get(water))
 		end
 	end

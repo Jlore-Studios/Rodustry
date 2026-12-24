@@ -56,8 +56,9 @@ Leave these as they are:
 - Who comes late to Hex PvP gets a free hex, and in the end stands before everyone who fell earlier. It follows from the
   plan's order of the places.
 - Hand mining gives about 360 copper a minute, far more than a row of drills. The speed is upstream's.
-- In 16 rounds of both modes with late players, lost connections and returns, `Look` found nothing but the faults above:
-  every round ended, everyone in it had their hexes' cores, the places followed, and the next round had everyone who was there.
+- In some 20 rounds, up to 8 players in Hex PvP and 12 in Tower Defense, with late players, lost connections and returns,
+  `Look` found nothing but the faults above: every round ended, the places followed from the hexes, and the next round had
+  everyone who was there. Sixteen players were only played for eight minutes so far.
 
 ## What isn't done yet
 
