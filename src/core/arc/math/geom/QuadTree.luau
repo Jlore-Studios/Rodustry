@@ -15,25 +15,16 @@
 --   Num.f32, Rect.overlaps, getFittingChild and hitbox. A query's far edges, which overlaps rounds again for each
 --   rectangle, are rounded once. A subclass's hitbox is still called, but not another override of these. insert goes
 --   down the tree in a loop and asks for a hitbox once, not twice for each node. clear leaves out what is clear.
+-- - insert returns the node that has the object now, which Java's doesn't: graphics/TileTree keeps something of its nodes.
 -- - tileSize isn't upstream's. BlockIndexer sets it on its trees of buildings: a query that fills a Seq then works out
 --   a building's hitbox from its fields, where turrets that look for a target ask 19,000 buildings in a tick.
 -- - Nor is sized.hitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
 --   intersect, fill and insert work out that box themselves for objects that have this very method, and ask all others.
--- - Nor is still, which a subclass says of objects whose hitbox stays as it is while they are in the tree, as a tile's does. What lies
---   across a middle line stays in the node that it divides, so in a large map the nodes near the root have thousands, and every query
---   comes by all of them. A node of such a tree keeps the edges of its objects' hitboxes from one query to the next (boxes), until an
---   object comes or goes. And a node that lies within a query's rectangle has nothing but what overlaps it, since whatever went down to
---   a child fits there (insert leaves out what is outside of the whole tree. fill doesn't, so such a tree isn't filled with that). Only
---   queries that give a function heed still.
 -- - A node has sixteen fields: with one more, a Luau table takes twice the room, and a large map's trees have some 50,000 nodes.
 --   So all trees have one tmp, the class's, which a hitbox is read from as soon as it is there. A leaf, as most are, has four, in a
 --   third of the room: the children and their edges come with makeChildren.
 local Rect = require("./Rect")
 local Seq = require("../../struct/Seq")
-
-local readf32, writef32 = buffer.readf32, buffer.writef32
--- How many bytes a hitbox's edges take.
-local BOX = 16
 
 -- Num.f32, which the compiler inlines only from its own module.
 local function f32(x: number): number
@@ -54,7 +45,6 @@ QuadTree.minNodeSize = 10
 QuadTree.maxObjectsPerNode = 5
 local sized: { hitbox: any } = { hitbox = nil }
 QuadTree.sized = sized
-QuadTree.still = false
 
 -- Represents an object in a QuadTree: hitbox(out) fills the out parameter with this element's rough bounding box.
 -- This should never be smaller than the actual object, but may be larger.
@@ -79,8 +69,6 @@ type Fields = {
 	farTop: number,
 	-- For a tree of buildings, whose hitbox is their block's size times this around them: what a tile measures.
 	tileSize: number?,
-	-- With still: the edges of the objects' hitboxes, in their order, four floats each. Nil after a change.
-	boxes: buffer?,
 	-- scratch partitioning lists reused across fill() calls to avoid allocating every rebuild
 	fillBL: Seq.Seq?,
 	fillBR: Seq.Seq?,
@@ -95,13 +83,6 @@ QuadTree.tmp = TMP
 
 function QuadTree.new(bounds: Rect.Rect): QuadTree
 	return setmetatable({ bounds = bounds, objects = Seq.new(false), leaf = true, totalObjects = 0 } :: any, QuadTree)
-end
-
--- What a node keeps of its objects is no longer so. (One that splits, or takes back what its children had, has kept nothing: it has too few.)
-local function changed(self: QuadTree)
-	if self.boxes ~= nil then
-		self.boxes = nil
-	end
 end
 
 -- The four children, made on the first split or fill.
@@ -168,7 +149,7 @@ function QuadTree.unsplit(self: QuadTree)
 end
 
 -- Inserts an object into this node or its child nodes. This will split a leaf node if it exceeds the object limit.
-function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
+function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 	local x, y, width, height
 	if self.hitbox == QuadTree.hitbox and obj.hitbox == sized.hitbox then
 		width = obj.hitSize
@@ -188,7 +169,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 		if not touches(bounds, x, y, right, top) then
 			-- New object not in quad tree, ignoring
 			-- throw an exception?
-			return
+			return nil
 		end
 
 		node.totalObjects += 1
@@ -224,7 +205,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 		node = child
 	end
 	node.objects:add(obj)
-	changed(node)
+	return node
 end
 
 -- Rebuilds this tree from scratch using the given list of objects.
@@ -353,7 +334,6 @@ function QuadTree.remove(self: QuadTree, obj: QuadTreeObject): boolean
 	end
 	if result then
 		self.totalObjects -= 1
-		changed(self)
 	end
 	return result
 end
@@ -370,7 +350,6 @@ function QuadTree.clear(self: QuadTree)
 	local objects = self.objects
 	if objects.size > 0 then
 		objects:clear()
-		changed(self)
 	end
 	self.totalObjects = 0
 	if not self.leaf then
@@ -415,130 +394,6 @@ end
 -- The children in the order every query visits them.
 local function children(self: QuadTree): (QuadTree, QuadTree, QuadTree, QuadTree)
 	return self.topLeft :: QuadTree, self.topRight :: QuadTree, self.botLeft :: QuadTree, self.botRight :: QuadTree
-end
-
--- Gives all that a node and its children have, in the order that walk finds it in.
-local function all(self: QuadTree, out: (QuadTreeObject) -> ())
-	if not self.leaf then
-		local topLeft, topRight, botLeft, botRight = children(self)
-		if topLeft.totalObjects > 0 then
-			all(topLeft, out)
-		end
-		if topRight.totalObjects > 0 then
-			all(topRight, out)
-		end
-		if botLeft.totalObjects > 0 then
-			all(botLeft, out)
-		end
-		if botRight.totalObjects > 0 then
-			all(botRight, out)
-		end
-	end
-	local objects = self.objects
-	local i = 0
-	while i < objects.size do
-		out(objects.items[i + 1])
-		i += 1
-	end
-end
-
--- The edges of its objects' hitboxes: left, bottom, right and top.
-local function edges(self: QuadTree): buffer
-	local objects = self.objects
-	local boxes = buffer.create(objects.size * BOX)
-	for i = 1, objects.size do
-		self:hitbox(objects.items[i])
-		local at = (i - 1) * BOX
-		writef32(boxes, at, TMP.x)
-		writef32(boxes, at + 4, TMP.y)
-		writef32(boxes, at + 8, TMP.x + TMP.width)
-		writef32(boxes, at + 12, TMP.y + TMP.height)
-	end
-	return boxes
-end
-
--- walk, for a tree whose objects are still (the header).
-local function walkStill(self: QuadTree, x: number, y: number, right: number, top: number, out: (QuadTreeObject) -> ())
-	if not self.leaf then
-		local left, middleX, farRight = self.nearLeft, self.middleX, self.farRight
-		local bottom, middleY, farTop = self.nearBottom, self.middleY, self.farTop
-		local inLeft, inRight = left < right and middleX > x, middleX < right and farRight > x
-		-- Whether the rectangle has the whole of the children on that side.
-		local allLeft, allRight = left >= x and middleX <= right, middleX >= x and farRight <= right
-		if middleY < top and farTop > y then
-			local high = middleY >= y and farTop <= top
-			if inLeft then
-				local child = self.topLeft :: QuadTree
-				if child.totalObjects > 0 then
-					if high and allLeft then
-						all(child, out)
-					else
-						walkStill(child, x, y, right, top, out)
-					end
-				end
-			end
-			if inRight then
-				local child = self.topRight :: QuadTree
-				if child.totalObjects > 0 then
-					if high and allRight then
-						all(child, out)
-					else
-						walkStill(child, x, y, right, top, out)
-					end
-				end
-			end
-		end
-		if bottom < top and middleY > y then
-			local low = bottom >= y and middleY <= top
-			if inLeft then
-				local child = self.botLeft :: QuadTree
-				if child.totalObjects > 0 then
-					if low and allLeft then
-						all(child, out)
-					else
-						walkStill(child, x, y, right, top, out)
-					end
-				end
-			end
-			if inRight then
-				local child = self.botRight :: QuadTree
-				if child.totalObjects > 0 then
-					if low and allRight then
-						all(child, out)
-					else
-						walkStill(child, x, y, right, top, out)
-					end
-				end
-			end
-		end
-	end
-
-	local objects = self.objects
-	local items = objects.items
-	local kept = self.boxes
-	if kept == nil and objects.size <= QuadTree.maxObjectsPerNode then
-		-- As most have: for so few it isn't worth its room.
-		for i = 1, objects.size do
-			local item = items[i]
-			self:hitbox(item)
-			if touches(TMP, x, y, right, top) then
-				out(item)
-			end
-		end
-		return
-	end
-	local boxes = kept or edges(self)
-	self.boxes = boxes
-	for i = 0, buffer.len(boxes) - BOX, BOX do
-		if
-			readf32(boxes, i) < right
-			and readf32(boxes, i + 8) > x
-			and readf32(boxes, i + 4) < top
-			and readf32(boxes, i + 12) > y
-		then
-			out(items[i / BOX + 1])
-		end
-	end
 end
 
 -- intersect, with the rectangle's far edges in place of its size.
@@ -664,10 +519,6 @@ function QuadTree.intersect(self: QuadTree, a: any, b: any, c: number?, d: numbe
 		x, y, width, height = a.x, a.y, a.width, a.height
 	end
 	local isCons = type(out) == "function"
-	if isCons and self.still then
-		walkStill(self, x, y, f32(x + (width :: number)), f32(y + (height :: number)), out)
-		return
-	end
 	local tileSize = if isCons then nil else self.tileSize
 	walk(self, x, y, f32(x + (width :: number)), f32(y + (height :: number)), out, isCons, tileSize)
 end

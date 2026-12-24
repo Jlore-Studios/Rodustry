@@ -45,6 +45,7 @@ local Shaders = require("./Shaders")
 local Texture = require("../arc/graphics/Texture")
 local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
+local TileTree = require("./TileTree")
 local Tmp = require("../arc/util/Tmp")
 
 local f32, idiv, toInt = Num.f32, Num.idiv, Num.toInt
@@ -123,13 +124,12 @@ end
 
 -- A QuadTree<Tile> whose hitbox is size(tile) wide around where the tile is, or off the tile by its block's offset.
 local function quadtree(size: (any) -> number, offset: boolean): any
-	local class: any = setmetatable({}, QuadTree)
-	class.__index = class
 	-- A tile leaves the tree before what is on it changes.
-	class.still = true
+	local class: any = setmetatable({}, TileTree)
+	class.__index = class
 
 	function class.new(bounds: Rect.Rect): any
-		return setmetatable(QuadTree.new(bounds) :: any, class)
+		return setmetatable(TileTree.new(bounds), class)
 	end
 
 	function class.hitbox(_self: any, tile: any)
