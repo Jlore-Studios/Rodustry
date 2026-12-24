@@ -84,8 +84,33 @@ A body is had again 98 times in 100 there. `pair.sh` doesn't see what a moved pa
 
 A picture of the scene drawn both ways differs in 114 of 378,976 pixels, all at edges.
 
+**In Studio**, the fight, switched on and off within one run (2026-12-24, by the coordinator): 24.9 frames a second against 23.7 on a slow hour. The script takes 17.5 ms and not 19.6, `Renderer` 3.6 and not 4.8, `WorldView.show`
+6.65 and not 7.07, the glide 1.0 and not 1.35. 1,543 parts and not 2,031. The order, mirrored weapons and flashes are right, and nothing stays behind.
+
+## What is in `WorldView.show` now
+
+A picture of the fight with pictures and groups, each command timed in this container (3.3 ms in all, where Studio has 6.65, so the shares count and not the times):
+
+| | commands | ms | parts moved |
+|---|---|---|---|
+| units' sprites that aren't kept: legs, a mech's base, shadows | 132 | 0.74 | 102 |
+| the same with a mix color: a leg is shaded as it walks, which takes a white copy over it | 28 | 0.41 | 45 |
+| units' quads: long legs | 33 | 0.18 | 26 |
+| effects | 112 | 0.52 | 97 |
+| blocks | 98 | 0.37 | 18 |
+| units' pictures | 58 | 0.24 | 50 |
+| pictures shown for the first time, or changed | 3 | 0.23 | |
+| `PartBackend.move` | | 0.28 | |
+| quads of other entities, steps, the rest | | 0.35 | 31 |
+
+So **what isn't kept of a unit is 40% of it, and 173 of the 370 parts that move**. The pictures themselves are 7%.
+
+`tools/play` shows more than that: whenever a white copy (`Whites`) is made, its page is decoded inside of the frame, 80 ms each time. Roblox does that by itself (`CreateEditableImageAsync`). What is ours of it is
+the repainting, 0.03 to 0.2 ms an image. The times of frames leave the decoding out, also in `pair.sh`, but those by stage and by function (`FRAME=1`) don't.
+
 ## Next
 
-1. **Legs**: a mech's are 3 sprites that change in every picture, an atrax's 22. With the shadow, they are most of what a walking unit still costs.
+1. **Legs**: a mech's are 3 sprites that change in every picture, and up to 5 parts, since the shade of a leg is a second one. An atrax has 22. By the table above they are most of what is left, and moving parts cost Roblox, too:
+   1,700 of them 4.6 ms of its render time a frame. A shade that needs no part of its own comes first.
 2. **Buildings**: turrets first. `BlockRenderer.drawBlocks` has no `own` yet, and a building's inputs aren't as few as a unit's.
 3. **Effects**: 320 commands a picture, each another than in the last one.
