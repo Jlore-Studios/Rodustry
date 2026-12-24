@@ -135,7 +135,7 @@ To have another kind rest:
    everything leads back by its proximity. Keep it in a field of the building. `IdleMemory.spec.luau` looks for what stays.
 6. Add its world to a spec beside `tests/core/entities/Idle.spec.luau`, which also asks before anything is settled, and hold the hashes of `tools/bases`.
 
-A filter of `Groups.build:update` is asked only for those that are awake. On a client in a server's game that is `src/view/Turrets.luau`, by which turrets
+A filter of `Groups.build:update` is asked only for those that are awake, and not for those it has wait. On a client in a server's game that is `src/view/Turrets.luau`, by which turrets
 wait for every other frame.
 
 What rests: mend projectors while they charge, junctions, and bridges and phase conveyors, empty or blocked. Most of this base's
@@ -187,9 +187,18 @@ To read one wakes it and all that wait for it, and in one frame half of what res
 would save before and after, and wakes them only if that differs. How long a boost still lasts differs in nearly every record of a base with overdrive
 domes, and is taken over without a wake.
 
-**What is far outside the view** has an update every 8 or 12 ticks with the time that passed, `src/view/FarBuildings.luau`, but only the kinds whose update does as
-much with 8 ticks as eight updates do. What passes on one item an update (conveyors, routers, junctions, bridge conveyors) and conduits never wait: with 4 ticks a turn conveyors passed a
-quarter fewer items. Neither does anything on a server or in a world of one's own.
+**What is far outside the view** has an update every 8 to 30 ticks with the time that passed, `src/view/FarBuildings.luau`: that is nearly everything. **How long one waits goes by what it passes on**, so that no less
+of it comes into the view: a drill for as long as an item takes it, or for `dumpTime` with a backlog, since it gives one in an update; a crafter for a craft; an unloader or a pad for 30 ticks among what the server sends,
+8 beside a bridge, and not at all beside a conveyor, which takes one item at a time (behind a gate, those behind it count). What passes liquids on waits for 8 ticks, or 24 after it gave next to nothing. A pump's level stays
+where it was while it gives, so it is quiet only when it is full. What passes on one item an update (conveyors, routers, junctions, bridge conveyors) and conduits never wait: with 4 ticks a turn conveyors passed a
+quarter fewer items. Neither does anything on a server or in a world of one's own. `FarPaces.spec.luau` compares what comes out of a conveyor in view and far away, and the gaps in it.
+
+Turrets that reach nothing in view wait for 8 ticks, by their own time alone. Turrets in reach wait for the frame that draws. A rule that needs both is one that may never come true.
+
+**One that waits is passed over like one that rests** (`idle.holds`): a filter of `Groups.build:update` says with its answer for how many ticks more it will say no, and `idle.froms` keeps from when on it is owed. To ask
+the filter in every frame was as dear as a fourth of the updates. When the view has moved by half of MARGIN all are asked for again (`Idle.release`).
+
+**Power graphs** of a client have an update once in 8 ticks, `src/view/PowerGraphs.luau`.
 
 A client is measured by `lune run tools/bases/pair build/before --client 1`, with a view of 480 by 270 at its core and everything awake at first. Whole frames, `tools/bases/client.sh`, are 5 to 10 % apart
 from run to run, too much for a step of a few percent. Nearly all it updates is far: of 160,000 updates 771 were near the view, 10 of 2,900 ms.
@@ -206,7 +215,7 @@ needs an end.
 
 **Why one has to say twice in a row that it can rest.** Its efficiency is worked out before its `updateTile`, which may then dump or use something. So a drill, a press, a kiln, a pump or a turret that was
 just woken answers by an efficiency that is old already. Treated as resting after one yes, the world is another after 2 updates. One whose own clock ran out (-2) can't have that, since a change of its
-modules would have woken it, but to rest after one yes gained it nothing measurable any more (0.99 to 1.01).
+modules would have woken it, so it rests after one yes. That gains a server nothing measurable (0.99 to 1.01), and a client 3 % with 4 ticks a frame.
 
 ## Done
 
@@ -229,9 +238,10 @@ modules would have woken it, but to rest after one yes gained it nothing measura
 9. `lane/bases-09-drawing`: turrets of a client rest wherever they stand, and the ambient sounds are looked for over several frames. `pair --client 1`: 0.81 of the time with 1 tick a
    frame, the same with 4.
 
+10. `lane/bases-10-far`: a client's far buildings wait by what they pass on and are passed over meanwhile, and its power graphs take turns. `pair --client 1`: 0.55 of the time with 1 tick a frame, 0.78 with 4.
+
 **Tried and left out:** to ask one that keeps saying no half as often, then a quarter: more stays awake, 0.99 to 1.02 with 4 ticks and 1.05 to 1.24 with 1. To wake who
 waits for a neighbor's liquid only once that holds less than the building does, instead of at every change: some 250 routers and containers could rest that change nothing, and an update takes 1.01 to 1.05.
-Not to ask the filter of far buildings again before their turn: 56.6 ms an update, from 55.0.
 
 A base comes to rest slowly, as its liquids level out: 5,400 of its buildings are updated after 150 ticks, 4,800 after 375 and 4,300 after 900, and a
 tick takes 0.68 of what it does after 150.

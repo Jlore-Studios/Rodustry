@@ -300,9 +300,9 @@ return keep({ Core, Vars, Time }, {
 			local turn, asked, had, late = FarBuildings.turn, 0, 0, 0
 			function FarBuildings.turn(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
 				asked += 1
-				local has, wait, after = turn(build, roused, owed)
+				local has, pause, after = turn(build, roused, owed)
 				had += if has then 1 else 0
-				return has, wait, after
+				return has, pause, after
 			end
 			local counts: { [string]: number } = {}
 			local shown = 0

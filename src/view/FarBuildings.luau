@@ -8,21 +8,21 @@
 -- with fewer frames a second. One that comes near has it at once, and MARGIN before it is seen. Each waits only as long as nothing that
 -- comes into the view is less for it:
 --   HANDS    what passes on as much as the time that passed allows: liquids' routers, bridges and pumps, of which an update passes on
---            more than a pump gives in that time (conduits hold less, and don't wait). Three times as long after one that passed on next
---            to nothing, as most do in a base whose tanks are full. And phase conveyors. And shields, which no
---            bullet crosses in that time, and turrets that reach nothing in view.
+--            more than a pump gives in that time (conduits hold less, and don't wait), and phase conveyors. Three times as long after
+--            one that passed on next to no liquid, as most do in a base whose tanks are full. Shields, which no bullet crosses in that
+--            time, and turrets that reach nothing in view.
 --   WORK     what goes by the time that passed: crafters, drills, extractors, generators, menders, unit factories. An update of theirs
 --            crafts once, and puts out one item or as much liquid as a conduit takes. So one that works faster waits only for as
---            long as that takes it, and one that has more to give than it just made only until it may give
---            the next.
+--            long as that takes it, and one that has more to give than it just made only until it may give the next.
 --            Unloaders and landing pads, whose updates catch up, if all that they give to or take from holds enough for it: what the
 --            server sends (turrets, crafters, generators, storage).
 --   BOOST    overdrive projectors, whose boosts last a tick longer than the 60 from one to the next.
 --
 -- Always updated: what passes on one item in an update (conveyors, routers, junctions, bridge conveyors): with 4 ticks in each a full
 -- titanium conveyor passes a quarter fewer, and a line that leads out of the view would back up into it. So is an unloader or a
--- landing pad that gives to one of them. And every other kind (cores, processors, mass drivers and more), what has an updateTile of its own, one whose
--- rest ended by its own clock (Idle.luau: that is when a mender mends), and all buildings of a server or of a world of one's own.
+-- landing pad that gives to one of them. And every other kind (cores, processors, mass drivers and more), what has an updateTile
+-- of its own, one whose rest ended by its own clock (Idle.luau: that is when a mender mends), and all buildings of a server or of a
+-- world of one's own.
 local BlockGroup = require("../core/world/meta/BlockGroup") :: any
 local Core = require("../core/arc/Core") :: any
 local Rect = require("../core/arc/math/geom/Rect") :: any
@@ -165,27 +165,27 @@ local function learn(build: any)
 		-- a bridge conveyor
 		span = 0
 	end
-	local time = math.huge
+	local least = math.huge
 	for _, one in { block.craftTime or false, block.itemDuration or false } :: { any } do
 		if one then
-			time = math.min(time, one / (1 + (block.maxBoost or 0)))
+			least = math.min(least, one / (1 + (block.maxBoost or 0)))
 		end
 	end
 	for _, output in block.outputLiquids or {} do
-		time = math.min(time, LIQUID / output.amount)
+		least = math.min(least, LIQUID / output.amount)
 	end
 	if block.pumpAmount ~= nil then
-		time = math.min(time, LIQUID / block.pumpAmount)
+		least = math.min(least, LIQUID / block.pumpAmount)
 	end
 	for _, consumer in block.consumers do
 		for _, one in consumer.liquids or { consumer } do
 			if one.liquid ~= nil and one.amount ~= nil and one.amount > 0 then
 				-- a third of its tank at the most
-				time = math.min(time, block.liquidCapacity / (3 * one.amount))
+				least = math.min(least, block.liquidCapacity / (3 * one.amount))
 			end
 		end
 	end
-	times[block] = time
+	times[block] = least
 	passing[block] = kind ~= nil and kind.passes == true and block.hasLiquids
 	spans[block], paces[block] = span, if kind ~= nil then kind.pace else nil
 end
@@ -242,11 +242,11 @@ end
 local level = 0
 -- One that gave less than a hundredth of what it can hold waits for QUIET. If more comes meanwhile it gives more, and the next
 -- wait is as short as ever.
-local function afterFlow(build: any, wait: number): number
+local function afterFlow(build: any, pause: number): number
 	local block, now = build.block, build.liquids:currentAmount()
 	-- A pump adds and gives in one update, which leaves its level where it was. What it gave is missing from a full one.
 	local gave = math.abs((if block.pumpAmount ~= nil then block.liquidCapacity else level) - now)
-	return if gave < block.liquidCapacity * LITTLE then wait + FarBuildings.QUIET - FarBuildings.HANDS else wait
+	return if gave < block.liquidCapacity * LITTLE then pause + FarBuildings.QUIET - FarBuildings.HANDS else pause
 end
 
 -- Whether a building has its update in this frame, with Time.delta what it is due: this frame, and what it is owed besides. And for how
@@ -255,14 +255,14 @@ function FarBuildings.turn(
 	build: any,
 	roused: boolean?,
 	owed: number?
-): (boolean, number?, ((build: any, wait: number) -> number)?)
+): (boolean, number?, ((build: any, pause: number) -> number)?)
 	local block = build.block
 	local span = spans[block]
 	if span == nil then
 		learn(build)
 		span = spans[block]
 	end
-	local wait: number? = nil
+	local pause: number? = nil
 	if span > passed and far(build, block.clipSize / 2) then
 		local pace = paces[block]
 		if pace ~= nil then
@@ -276,19 +276,19 @@ function FarBuildings.turn(
 		end
 		if span > passed then
 			local has
-			has, wait = takes(build, span)
+			has, pause = takes(build, span)
 			if not has and not roused then
-				return false, wait
+				return false, pause
 			end
 		end
 	end
 	held[build] = nil
 	Time.delta = passed + (owed or 0)
-	if wait ~= nil and passing[block] then
+	if pause ~= nil and passing[block] then
 		level = build.liquids:currentAmount()
-		return true, wait, afterFlow
+		return true, pause, afterFlow
 	end
-	return true, wait
+	return true, pause
 end
 
 return FarBuildings

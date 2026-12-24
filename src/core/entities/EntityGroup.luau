@@ -130,7 +130,7 @@ end
 -- Asked for one that is awake: whether it has its update now, and for how many ticks from now on it has none, if that is known. The
 -- other arguments are whether its rest has just ended by its own clock, and what it is due besides this pass, in ticks. The last result
 -- is asked after the update whether it is longer than that.
-type After = (item: any, wait: number) -> number
+type After = (item: any, pause: number) -> number
 type Filter = (item: any, roused: boolean?, owed: number?) -> (boolean, number?, After?)
 
 -- update() of a group in which some rest: the same loop, but for those.
@@ -170,7 +170,7 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			Time.delta = delta
 		end
 		local item = array.items[place]
-		local till, roused, wait, after = untils[place], false, nil :: number?, nil :: After?
+		local till, roused, pause, after = untils[place], false, nil :: number?, nil :: After?
 		if till > 0 then
 			idle.at = place - 1
 			if check == nil and till > clock and not Idle.drawn(draws[place] :: number) then
@@ -195,13 +195,13 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 		if filter ~= nil then
 			local from = froms[place]
 			local has
-			has, wait, after = filter(item, roused, if from < 0 then 0 else clock - delta - from)
+			has, pause, after = filter(item, roused, if from < 0 then 0 else clock - delta - from)
 			if not has then
 				if from < 0 then
 					froms[place] = clock - delta
 				end
-				if wait ~= nil then
-					idle.holds[place] = clock + wait
+				if pause ~= nil then
+					idle.holds[place] = clock + pause
 				end
 				self.indexField += 1
 				continue
@@ -223,8 +223,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			end
 		end
 		-- One that has come to rest has nobody to wait for.
-		if wait ~= nil and (untils[place] or 1) <= 0 and array.items[place] == item then
-			froms[place], idle.holds[place] = clock, clock + if after ~= nil then after(item, wait) else wait
+		if pause ~= nil and (untils[place] or 1) <= 0 and array.items[place] == item then
+			froms[place], idle.holds[place] = clock, clock + if after ~= nil then after(item, pause) else pause
 		end
 		self.indexField += 1
 	end

@@ -59,21 +59,21 @@ function Turrets.update(waits: boolean?)
 		if not may then
 			return FarBuildings.turn(build, roused, owed)
 		end
-		local wait: number? = nil
+		local pause: number? = nil
 		if not build.unitField:isPlayer() then
 			-- One that is out of reach goes by its own time alone: that might always come in a frame in which the others wait.
 			if FarBuildings.HANDS > delta and FarBuildings.beyond(build) then
 				local has
-				has, wait = FarBuildings.takes(build, FarBuildings.HANDS)
+				has, pause = FarBuildings.takes(build, FarBuildings.HANDS)
 				if not has and not roused then
-					return false, wait
+					return false, pause
 				end
 			elseif rests then
 				return false
 			end
 		end
 		Time.delta = delta + (owed or 0)
-		return true, wait
+		return true, pause
 	end)
 	Time.delta = delta
 end
