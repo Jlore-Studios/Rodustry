@@ -69,6 +69,11 @@ function ContinuousTurretBuild.construct(self: any, block: any)
 	self.lastLength = block.size * 4
 end
 
+-- How long its beam lasts goes by it.
+function ContinuousTurretBuild.coolOnly(_self: any): boolean
+	return false
+end
+
 function ContinuousTurretBuild.estimateDps(self: any): number
 	if not self:hasAmmo() then
 		return 0

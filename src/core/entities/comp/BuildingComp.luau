@@ -697,11 +697,10 @@ function BuildingComp.applyBoost(entity: any, intensity: number, duration: numbe
 	if not entity.block.canOverdrive then
 		return
 	end
-	-- one that rests, rests on at the scale that it has
+	-- one that rests, rests on
+	Idle.boosted(entity)
 	if intensity > entity.timeScale then
-		Idle.nudge(entity)
-	else
-		Idle.boosted(entity)
+		Idle.faster(entity)
 	end
 	-- do not refresh time scale when getting a lower intensity
 	if intensity >= f32(entity.timeScale - f32(0.001)) then
@@ -2402,6 +2401,10 @@ function BuildingComp.updateProximity(entity: any)
 		local other = if at == nil then nil else at.build
 
 		if other == nil or other == last or other.team ~= team then
+			if other ~= nil and other ~= last then
+				-- a liquid junction gives to whoever stands behind it
+				Idle.tell(other)
+			end
 			continue
 		end
 		last = other
@@ -3107,6 +3110,7 @@ function BuildingComp.updateFogVisibility(entity: any)
 		local hi, lo = Long.shl(0, 1, team.id % 64) -- as Java shifts
 		entity.visibleFlagsHi, entity.visibleFlagsLo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
 		entity.wasVisible = true
+		Idle.wake(entity)
 		local renderer = vars().renderer
 		renderer.blocks:updateShadow(entity)
 		renderer.minimap:update(entity.tile)

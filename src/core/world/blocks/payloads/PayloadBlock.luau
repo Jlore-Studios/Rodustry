@@ -15,6 +15,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Env = require("../../meta/Env")
 local Geometry = require("../../../arc/math/geom/Geometry")
 local Groups = require("../../../gen/Groups")
+local Idle = require("../../../entities/Idle")
 local Layer = require("../../../graphics/Layer")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -189,6 +190,7 @@ end
 
 function PayloadBlockBuild.onControlSelect(self: PayloadBlockBuild, player: any)
 	local x, y = player.x, player.y
+	Idle.changed(self)
 	self:handleUnitPayload(player, function(p: any)
 		self.payload = p
 	end)
@@ -212,6 +214,7 @@ function PayloadBlockBuild.handlePayload(self: PayloadBlockBuild, source: any, p
 		self.payVector:set(source):sub(self):clamp(-half, -half, half, half)
 	end
 
+	Idle.changed(self)
 	self.payload = payload
 	self.payRotation = payload:rotation()
 
