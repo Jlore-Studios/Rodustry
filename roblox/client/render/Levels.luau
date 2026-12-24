@@ -163,6 +163,18 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 			end
 			level += 1
 			cells[from] = level
+		elseif right - left < 2 and up - bottom < 2 then
+			-- Most others: an item on a belt lies on two cells, or four. A cell may be here twice.
+			local rows = (up - bottom) * ACROSS
+			local over, overTo = from + rows, to + rows
+			level = math.max(
+				level,
+				cells[from] or level,
+				cells[to] or level,
+				cells[over] or level,
+				cells[overTo] or level
+			) + 1
+			cells[from], cells[to], cells[over], cells[overTo] = level, level, level, level
 		else
 			local rows = (up - bottom) * ACROSS
 			for row = 0, rows, ACROSS do
@@ -180,11 +192,19 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 				end
 			end
 		end
-		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
-			for key = cy + blockLeft, cy + blockRight do
-				local highest = small[key]
-				if highest == nil or highest < level then
-					small[key] = level
+		if blockLeft == blockRight and blockBottom == blockUp then
+			local key = blockBottom * ACROSS + blockLeft
+			local highest = small[key]
+			if highest == nil or highest < level then
+				small[key] = level
+			end
+		else
+			for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
+				for key = cy + blockLeft, cy + blockRight do
+					local highest = small[key]
+					if highest == nil or highest < level then
+						small[key] = level
+					end
 				end
 			end
 		end
