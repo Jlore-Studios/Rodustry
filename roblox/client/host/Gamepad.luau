@@ -187,7 +187,7 @@ end
 -- The block that the menu has next that way, or the kind of blocks. With none in hand it is the one that was in hand last.
 local function choose(self: Gamepad, way: Way)
 	local input = self.input
-	input:push(function()
+	input:press(function()
 		local hud = if Vars.ui ~= nil then Vars.ui.hudfrag else nil
 		if way.x ~= 0 and hud ~= nil and hud:shown() then
 			local control = Vars.control.input
@@ -205,7 +205,7 @@ local function turn(self: Gamepad, name: string)
 	local input, way = self.input, WAYS[name]
 	if way == nil then
 		local by = WHEEL[name]
-		input:push(function()
+		input:press(function()
 			input.inputMultiplexer:scrolled(0, by)
 		end)
 	elseif inMenus() then
@@ -325,7 +325,7 @@ function Gamepad.began(self: Gamepad, name: string)
 		go(self, 1, 0)
 	end
 	self.down[name] = { key = key, mouse = mouse }
-	input:push(function()
+	input:press(function()
 		if key ~= nil then
 			input:keyBegan(key)
 		else
@@ -350,7 +350,7 @@ function Gamepad.ended(self: Gamepad, name: string)
 		end
 	end
 	local input = self.input
-	input:push(function()
+	input:press(function()
 		if was.key ~= nil then
 			input:keyEnded(was.key)
 		else
@@ -383,7 +383,7 @@ local function steer(self: Gamepad, key: string, on: boolean)
 	end
 	self.steers[key] = on
 	local input = self.input
-	input:push(function()
+	input:press(function()
 		if on then
 			input:keyBegan(key)
 		else

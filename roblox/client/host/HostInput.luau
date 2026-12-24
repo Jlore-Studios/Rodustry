@@ -48,6 +48,8 @@ function HostInput.new(parent: Instance): HostInput
 	self.sees = nil :: (() -> any)?
 	self.through = nil :: ((seen: any, event: () -> ()) -> ())?
 	self.seen = {} :: { [number]: any }
+	-- The host's: something was pressed or let go, and is to be heard soon (Pace).
+	self.hurry = nil :: (() -> ())?
 	self.x, self.y = 0, 0
 	self.dx, self.dy = 0, 0
 	-- The mouse's buttons that are down, and the keys, by Roblox's name: what the game was told each is.
@@ -82,6 +84,14 @@ function HostInput.push(self: HostInput, event: () -> ())
 	table.insert(self.queue, event)
 	if self.sees ~= nil then
 		self.seen[#self.queue] = self.sees()
+	end
+end
+
+-- The same for what the player means to do something with: a key, a button, a finger or the wheel, and not a mouse that moves.
+function HostInput.press(self: HostInput, event: () -> ())
+	self:push(event)
+	if self.hurry ~= nil then
+		self.hurry()
 	end
 end
 
@@ -169,7 +179,7 @@ function HostInput.began(self: HostInput, input: InputObject, processed: boolean
 		if processed and not self.typing:isOpen() then
 			return
 		end
-		self:push(function()
+		self:press(function()
 			self:keyBegan(name)
 		end)
 	elseif BUTTONS[kind] ~= nil then
@@ -177,7 +187,7 @@ function HostInput.began(self: HostInput, input: InputObject, processed: boolean
 			return
 		end
 		local x, y = mouse()
-		self:push(function()
+		self:press(function()
 			self:buttonBegan(kind, x, y)
 		end)
 	elseif kind == "Touch" then
@@ -185,7 +195,7 @@ function HostInput.began(self: HostInput, input: InputObject, processed: boolean
 			return
 		end
 		local x, y = touch(input)
-		self:push(function()
+		self:press(function()
 			self:fingerBegan(input, x, y)
 		end)
 	else
@@ -211,7 +221,7 @@ function HostInput.moved(self: HostInput, input: InputObject, processed: boolean
 			return
 		end
 		local turn = input.Position.Z
-		self:push(function()
+		self:press(function()
 			self.inputMultiplexer:scrolled(0, -turn)
 		end)
 	elseif kind == "Touch" then
@@ -230,12 +240,12 @@ end
 function HostInput.ended(self: HostInput, input: InputObject)
 	local kind, name = input.UserInputType.Name, input.KeyCode.Name
 	if kind == "Keyboard" then
-		self:push(function()
+		self:press(function()
 			self:keyEnded(name)
 		end)
 	elseif BUTTONS[kind] ~= nil then
 		local x, y = mouse()
-		self:push(function()
+		self:press(function()
 			if self.buttons[kind] ~= nil then
 				self:mouseAt(x, y)
 				self:buttonEnded(kind)
@@ -243,7 +253,7 @@ function HostInput.ended(self: HostInput, input: InputObject)
 		end)
 	elseif kind == "Touch" then
 		local x, y = touch(input)
-		self:push(function()
+		self:press(function()
 			self:fingerEnded(input, x, y)
 		end)
 	elseif self.pad ~= nil then
