@@ -80,7 +80,7 @@ Only `Groups.build` updates, and gates, containers and walls aren't in it: whoev
 4. `lane/costs-04-woken`: a power graph knows a consumer from the first tick of its rest, an unloader goes over the items that somebody near takes and no others, a filter of items looks at the amounts first, and a sound that is never heard costs
    nothing. 0.96 of the time before on a server. On a client, the sounds take 2.3 ms of a frame instead of 5.5, and the frame 0.95 of the time.
 
-5. `lane/costs-05-hex`: a turret's update asks once whether its target still counts, what ammo it has and who controls it, and its unit is told only what is new. 0.96 of the time before in `tower`, 0.975 in `hex`. `KeptTurrets.spec` has what changes
+5. `lane/costs-05-hex`: a turret's update asks once whether its target still counts, what ammo it has and who controls it, and its unit is told only what is new. 0.95 of the time before in `tower` (0.948, 0.965 and 0.942 in three runs of `pair`), 0.975 in `hex` (0.969, 0.979, 0.977). `KeptTurrets.spec` has what changes
    an answer within an update: logic that lets go, a cooling that spends the ammo, a turret that heals, moves or changes its team.
 
 **A local of a module never keeps a building after the call that put it there**, nor a stat, a graph or a list with one in it: a building leads to its whole base, and that stays in
