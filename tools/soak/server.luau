@@ -1,0 +1,220 @@
+--!strict
+-- Rodustry: original file (GPL-3.0).
+-- The soak's server: roblox/server as a place starts it, on the remotes of the specs (tests/roblox/place.luau). It is loaded
+-- in a set of modules of its own (bench/loader.luau), apart from the clients'. The clock and what waits for it are the soak's.
+local fs = require("@lune/fs")
+local roblox: any = require("@lune/roblox")
+local task = require("@lune/task")
+
+local Groups = require("../../src/core/gen/Groups") :: any
+local Host = require("../../src/api/Host")
+local host = require("../../tests/roblox/host")
+local Log = require("../../src/core/arc/util/Log") :: any
+local place = require("../../tests/roblox/place")
+local Rand = require("../../src/core/arc/math/Rand") :: any
+local Vars = require("../../src/core/Vars") :: any
+
+local ASSETS = "upstream/mindustry/core/assets/"
+
+local server = {}
+
+export type Options = {
+	mode: string,
+	maps: string?,
+	seed: number,
+	-- What every round's rules are besides.
+	rules: { [string]: any }?,
+	-- What Hex PvP or Tower Defense is changed by.
+	config: { [string]: any }?,
+	-- A campaign's sector to begin on, and what it holds already.
+	sector: any,
+	planets: { string }?,
+	state: buffer?,
+	-- How many of a hundred unreliable events are lost, and how many ticks everything is on its way.
+	loss: number,
+	delay: number,
+}
+
+export type Machine = {
+	name: string,
+	player: any,
+	link: any,
+	-- What has come and wasn't read.
+	packets: { buffer },
+}
+
+function server.start(options: Options): any
+	local it = place.new()
+	local world = it.server
+	local rand = Rand.new(options.seed)
+	-- What went wrong, each as a text: errors in threads, warnings, and what the game logged.
+	local problems: { string } = {}
+	local waits: { [thread]: boolean } = {}
+	local sleeping: { { at: number, thread: thread } } = {}
+	local wire: { { at: number, fire: any, remote: any, player: any, args: { any } } } = {}
+	local events: { any } = {}
+
+	local function spawn(run: (...any) -> (), ...: any)
+		local thread = coroutine.create(function(...: any)
+			local ok, problem: any = xpcall(run, debug.traceback, ...)
+			if not ok then
+				table.insert(problems, `a thread failed: {problem}`)
+			end
+		end)
+		coroutine.resume(thread, ...)
+		while coroutine.status(thread) == "suspended" and not waits[thread] do
+			-- The loader yields as it reads a module that nobody has asked for yet. Roblox's require doesn't.
+			task.wait()
+		end
+	end
+	local function event(): any
+		local signal = host.signal()
+		function signal.fire(_self: any, ...: any)
+			for _, listener in table.clone(signal.heard) do
+				spawn(listener, ...)
+			end
+		end
+		return signal
+	end
+
+	world.modules["src/api"] = nil
+	world.os = setmetatable({ clock = it.clock }, { __index = os })
+	world.task = {
+		wait = function(seconds: number?)
+			local thread = coroutine.running()
+			table.insert(sleeping, { at = it.now + math.max(seconds or 0, 1 / 60), thread = thread })
+			waits[thread] = true
+			coroutine.yield()
+			waits[thread] = nil
+		end,
+		spawn = spawn,
+	}
+	local heartbeat = host.signal()
+	world.services.RunService = { Heartbeat = heartbeat }
+	world.services.ServerStorage = roblox.Instance.new("Folder")
+	world.services.DataStoreService = {}
+	world.services.Players.PlayerRemoving = event()
+	it.remotes.Intents.OnServerEvent = event()
+	world.game.JobId = "soak"
+	function world.game.BindToClose() end
+	function world.makers.RemoteEvent(): any
+		return { OnServerEvent = event() }
+	end
+	Log.logger = function(level: any, text: string)
+		if level.name == "warn" or level.name == "err" then
+			table.insert(problems, `the server's log: {text}`)
+		end
+	end
+	for _, name in { "Events", "Packets", "Snapshots" } do
+		local remote = it.remotes[name]
+		local fire = remote.FireClient
+		remote.FireClient = function(_remote: any, player: any, ...: any)
+			if name == "Snapshots" and options.loss > 0 and rand:randomInt(99) < options.loss then
+				return
+			end
+			local at = it.now + options.delay / 60
+			table.insert(wire, { at = at, fire = fire, remote = remote, player = player, args = { ... } })
+		end
+	end
+	world.load("roblox/server/Files").read = function(path: string): buffer?
+		return if fs.isFile(ASSETS .. path) then buffer.fromstring(fs.readFile(ASSETS .. path)) else nil
+	end
+
+	local Server = world.load("roblox/server")
+	local rounds
+	if options.mode ~= "campaign" then
+		local play = Server.playlist({ mode = options.mode, maps = options.maps, seed = options.seed })
+		rounds = function(round: number): (any, string?)
+			local made, name = play(round)
+			if options.config ~= nil then
+				made.config = options.config
+			end
+			for rule, value in options.rules or {} do
+				made.rules = made.rules or {}
+				made.rules[rule] = value
+			end
+			return made, name
+		end
+	end
+	local started = Server.start({
+		rounds = rounds,
+		campaign = if options.mode == "campaign"
+			then {
+				planets = options.planets or { "serpulo" },
+				sector = options.sector,
+				state = options.state,
+				seed = options.seed,
+				isOwner = function(player: any): boolean
+					return player.DisplayName == "ana"
+				end,
+			}
+			else nil,
+		name = "Soak",
+		most = 12,
+		isAdmin = function(player: any): boolean
+			return player.DisplayName == "ana"
+		end,
+		onEvent = function(heard: any)
+			table.insert(events, heard)
+		end,
+	})
+
+	local self: any = { place = it, started = started, problems = problems, Vars = Vars, Groups = Groups }
+
+	-- A Heartbeat of so many seconds, and what came of it for the players.
+	function self.beat(seconds: number)
+		it.now += seconds
+		for _, one in table.clone(sleeping) do
+			if one.at <= it.now then
+				table.remove(sleeping, table.find(sleeping, one))
+				coroutine.resume(one.thread)
+			end
+		end
+		heartbeat:fire(seconds)
+		for _, warned in world.warnings do
+			table.insert(problems, `the server warns: {warned}`)
+		end
+		table.clear(world.warnings)
+		self.deliver()
+	end
+
+	function self.deliver()
+		local due, later = {}, {}
+		for _, one in wire do
+			table.insert(if one.at <= it.now then due else later, one)
+		end
+		wire = later
+		for _, one in due do
+			one.fire(one.remote, one.player, table.unpack(one.args))
+		end
+	end
+
+	-- What the world told since the last call.
+	function self.heard(): { any }
+		local all = events
+		events = {}
+		return all
+	end
+
+	function self.machine(name: string, id: number): Machine
+		local machine: any = it.machine(name, nil, id)
+		machine.name = name
+		return machine
+	end
+
+	function self.gone(machine: Machine)
+		it.gone(machine.player)
+		world.services.Players.PlayerRemoving:fire(machine.player)
+	end
+
+	function self.close()
+		started:stop("The soak is over.")
+		local current = Host.current()
+		if current ~= nil then
+			current:leave()
+		end
+	end
+	return self
+end
+
+return server
