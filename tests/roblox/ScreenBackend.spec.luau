@@ -506,7 +506,8 @@ local tests = {
 		local count = #asked
 		assert.near(face.advance(65, 40), 24, 1e-9)
 		assert.equal(#asked, count)
-		for _, code in { 1, 10, 31, 0x7F, 0x9F, 0xE000, 0xF8FF } do
+		-- The last two are the halves of an emoji's, as another player's ping may have.
+		for _, code in { 1, 10, 31, 0x7F, 0x9F, 0xE000, 0xF8FF, 0xD83C, 0xDF89 } do
 			assert.equal(face.advance(code, 10), nil, tostring(code))
 		end
 		local icons = faces(world).icons({ [0xE800] = "ok" })

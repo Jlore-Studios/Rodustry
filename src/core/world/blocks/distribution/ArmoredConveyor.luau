@@ -1,12 +1,13 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/distribution/ArmoredConveyor.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: none.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: one that stands still can be waited for, and asks once where a source is.
 
 -- A conveyor with sides: it takes items only from conveyors and from blocks facing
 -- it head-on, so its blending is the armored one.
 local Conveyor = require("./Conveyor")
 local Edges = require("../../Edges")
 local Geometry = require("../../../arc/math/geom/Geometry")
+local Idle = require("../../../entities/Idle")
 local Point2 = require("../../../arc/math/geom/Point2")
 
 local ArmoredConveyor = setmetatable({}, Conveyor)
@@ -68,12 +69,12 @@ ArmoredConveyor.ArmoredConveyorBuild = ArmoredConveyorBuild
 ArmoredConveyor.buildClass = ArmoredConveyorBuild
 
 function ArmoredConveyorBuild.acceptItem(self: any, source: any, item: any): boolean
+	-- What it said of the source it keeps as `side`: 0 for one that faces it.
 	return Conveyor.ConveyorBuild.acceptItem(self, source, item)
-		and (
-			Conveyor.instanceOf(source.block)
-			or Edges.getFacingEdge(source.tile, self.tile):relativeTo(self.tile) == self.rotation
-		)
+		and (self.side == 0 or Conveyor.instanceOf(source.block))
 end
+
+Idle.accepting(ArmoredConveyorBuild, Conveyor.watched)
 
 -- Whether x is an ArmoredConveyor: its class, or a superclass of its class, is ArmoredConveyor.
 function ArmoredConveyor.instanceOf(x: any): boolean

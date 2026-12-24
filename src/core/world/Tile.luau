@@ -23,6 +23,10 @@
 --   Call runs them. setFloor, setOverlay and setTeam each cover their static @Remote form too.
 -- - tileSet is an ordered set, as BuildingComp's tmpTiles is and for its reason: Java's order is arbitrary.
 -- - setBlock returns early where a map being made sets a block without a building over itself. It changes nothing there.
+-- - data, floorData, overlayData, extraData and changing are the class's own, 0 and false, until a tile has others, and so is an
+--   overlay of air. A map has hundreds of thousands of tiles, and Luau makes room for a power of two: with four fields one takes
+--   176 bytes, with up to eight 304, and with the ten it had 560. So whoever writes a 0 asks first whether it is one already
+--   (tests/Memory.spec).
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -53,6 +57,15 @@ local staleGraphs = IntSet.new()
 
 local Tile = {}
 Tile.__index = Tile
+
+-- What every tile has that has none of its own.
+Tile.data = 0
+Tile.floorData = 0
+Tile.overlayData = 0
+Tile.extraData = 0
+Tile.changing = false
+-- Blocks.air, once there is a tile (bare).
+Tile.overlayField = nil :: any
 
 type Fields = {
 	-- Extra data for specific blocks. Only saved if Block.saveData is true.
@@ -159,24 +172,20 @@ end
 
 function Tile.new(x: number, y: number, floor: any?, overlay: any?, wall: any?): Tile
 	-- With its fields named, a table is made with room for them at once.
-	local self = setmetatable(
-		{
-			data = 0,
-			floorData = 0,
-			overlayData = 0,
-			extraData = 0,
-			build = nil,
-			x = 0,
-			y = 0,
-			blockField = nil,
-			floorField = nil,
-			overlayField = nil,
-			changing = false,
-		} :: Fields,
-		Tile
-	)
+	local self: Tile = setmetatable({ x = 0, y = 0, blockField = nil, floorField = nil } :: any, Tile) :: any
 	Tile.construct(self, x, y, floor, overlay, wall)
 	return self
+end
+
+-- The overlay a new tile is to hold: none if it is air, which the class has. Without any, as a damaged save's, Java's tile has
+-- null and fails as soon as the map's end is read. Here it would pass for air, so it fails now.
+local function bare(overlay: any): any
+	local nothing = air()
+	Tile.overlayField = nothing
+	if overlay == nil and nothing ~= nil then
+		error("NullPointerException: a tile without an overlay", 0)
+	end
+	return if overlay == nothing then nil else overlay
 end
 
 -- Makes `count` tiles alike in a map's array, from an index on, as Tile.new does one by one. Returns false, having done
@@ -204,23 +213,14 @@ function Tile.newRun(
 	then
 		return false
 	end
+	local own = bare(overlayField)
 	for i = from, from + count - 1 do
-		array[i + 1] = setmetatable(
-			{
-				data = 0,
-				floorData = 0,
-				overlayData = 0,
-				extraData = 0,
-				build = nil,
-				x = i % width,
-				y = i // width,
-				blockField = blockField,
-				floorField = floorField,
-				overlayField = overlayField,
-				changing = false,
-			} :: Fields,
-			Tile
-		)
+		local tile: any =
+			setmetatable({ x = i % width, y = i // width, blockField = blockField, floorField = floorField }, Tile)
+		if own ~= nil then
+			tile.overlayField = own
+		end
+		array[i + 1] = tile
 	end
 	return true
 end
@@ -244,13 +244,8 @@ end
 
 -- The constructor, for a subclass (EditorTile) to run on its own instance: it calls the subclass's changeBuild.
 function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: any?, wall: any?)
-	self.data = 0
-	self.floorData = 0
-	self.overlayData = 0
-	self.extraData = 0
 	self.x = int16(x)
 	self.y = int16(y)
-	self.changing = false
 
 	if floor == nil then
 		local a = air()
@@ -259,12 +254,15 @@ function Tile.construct(self: Tile, x: number, y: number, floor: any?, overlay: 
 		end
 		self.blockField = a
 		self.floorField = a
-		self.overlayField = a
+		bare(a)
 		return
 	end
 
 	self.floorField = floorOf(floor)
-	self.overlayField = floorOf(overlay)
+	local own = bare(floorOf(overlay))
+	if own ~= nil then
+		self.overlayField = own
+	end
 	self.blockField = resolve(wall)
 
 	-- Update the entity and create it if needed.

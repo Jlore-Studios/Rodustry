@@ -2,7 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- What a change saves a server with a large base: this checkout and another one, in one process, tick by tick in turn.
 --
---   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1]
+--   lune run tools/bases/pair build/before [--length 4] [--settle 70] [--pairs 40] [--swap 1] [--client 1]
 --
 -- `build/before` is another checkout, inside of this one: `git archive <commit> src tests tools bench data | tar x -C build/before`,
 -- with a link to upstream/. Both land in sector 27 (tools/bases), take the same ticks, and have to have the same hash after them. After
@@ -10,6 +10,9 @@
 -- update, so both have the same: the middle one of the ratios is within some 1% from run to run, where two runs of tools/bases are
 -- 10% apart. The one that lands second takes 1% longer than the same code landed first: that is this checkout, or with `--swap 1` the
 -- other. Everything is interpreted, as in Studio.
+--
+-- With `--client 1` the updates that are timed are a client's, whose view is at its core: of the buildings (src/view/Turrets.luau) and
+-- of the power graphs. It hears nothing of a server, and each side goes its own way, so the hashes may differ.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local landing = require("./landing")
@@ -17,7 +20,7 @@ local loader = require("../../bench/loader")
 local stats = require("../../bench/stats")
 
 local folder: string? = nil
-local options: { [string]: number } = { length = 4, settle = 70, pairs = 40, swap = 0 }
+local options: { [string]: number } = { length = 4, settle = 70, pairs = 40, swap = 0, client = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -37,7 +40,14 @@ if folder == nil or not fs.isDir(`{folder}/src/core`) then
 	process.exit(2)
 end
 
-type Side = { name: string, world: any, times: { number }, resting: () -> { [string]: number } }
+type Side = {
+	name: string,
+	world: any,
+	times: { number },
+	resting: () -> { [string]: number },
+	frame: () -> (),
+	landed: boolean,
+}
 local pulse: () -> number = loader.new("none")("bench/pulse")
 
 local function land(name: string, at: string, play: (Side) -> ())
@@ -61,15 +71,45 @@ local function land(name: string, at: string, play: (Side) -> ())
 			end
 			return by
 		end
-		play({ name = name, world = world, times = {}, resting = resting })
+		local Core, Logic, Time, Vars =
+			own("src/core/arc/Core"), own("src/core/core/Logic"), own("src/core/arc/util/Time"), own("src/core/Vars")
+		local Turrets = own("src/view/Turrets")
+		local camera, net, drawn = Core.camera, Vars.net, false
+		-- What a client's frame does with the buildings. Every other one draws the world.
+		local function frame()
+			if Core.camera == camera then
+				Core.camera = own("src/core/arc/graphics/Camera").new()
+				Core.camera:resize(480, 270)
+				Core.camera.position:set(Vars.state.rules.defaultTeam:core())
+				net.client = function(): boolean
+					return true
+				end
+				-- the world has just come, and nobody rests yet
+				own("src/core/entities/Idle").wakeAll()
+			end
+			drawn = not drawn
+			Time.delta = options.length
+			Time.update()
+			Vars.state.updateId += 1
+			(Logic.updateGraphs or function()
+				Groups.powerGraph:update()
+			end)()
+			Turrets.update(not drawn)
+		end
+		play({ name = name, world = world, times = {}, resting = resting, frame = frame, landed = false })
+		Core.camera, net.client = camera, nil
 	end)()
 end
 
-local length = options.length
+local length, client = options.length, options.client ~= 0
 
 local function step(side: Side, timed: boolean)
 	local began = os.clock()
-	side.world:step(length, length)
+	if side.landed then
+		side.frame()
+	else
+		side.world:step(length, length)
+	end
 	if timed then
 		table.insert(side.times, (os.clock() - began) * 1000)
 	end
@@ -96,6 +136,14 @@ both(function(before, now)
 	for _ = 1, options.settle do
 		step(before, false)
 		step(now, false)
+	end
+	if client then
+		-- until most have come to rest
+		before.landed, now.landed = true, true
+		for _ = 1, 160 // length do
+			step(before, false)
+			step(now, false)
+		end
 	end
 	local pulses = {}
 	for i = 1, options.pairs do
@@ -132,7 +180,7 @@ both(function(before, now)
 	for _, kind in kinds do
 		print(`  {kind}: {was[kind] or 0} rested, now {is[kind] or 0}`)
 	end
-	if before.world:hash() ~= now.world:hash() then
+	if not client and before.world:hash() ~= now.world:hash() then
 		print("ANOTHER WORLD")
 		process.exit(1)
 	end

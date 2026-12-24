@@ -43,6 +43,8 @@ meter.memory = process.env.BY == "memory"
 -- The profiler, and what Roblox was told, if tools/frame/client is what loaded this.
 meter.profiler = nil :: Profiler.Profiler?
 meter.told = nil :: { [string]: number }?
+-- Which objects there are, with CENSUS=1 (standins.census), for tools/memory.
+meter.census = nil :: (() -> { any })?
 
 -- Of what a SpriteFrame showed, in all the frames: the draw list's commands, and the sprites that showed them.
 type Drawn = { name: string, commands: number, sprites: number }

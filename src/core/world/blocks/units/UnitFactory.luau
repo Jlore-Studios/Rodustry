@@ -637,6 +637,17 @@ function UnitFactoryBuild.acceptItem(self: UnitFactoryBuild, _source: any, item:
 			return stack.item == item
 		end)
 end
+-- What acceptItem takes for any of its plans.
+function UnitFactoryBuild.itemsTaken(self: UnitFactoryBuild): { boolean }
+	local taken = table.create(Vars.content:items().size, false)
+	for _, plan in self.block.plans do
+		for _, stack in plan.requirements do
+			taken[stack.item.id + 1] = true
+		end
+	end
+	return taken
+end
+
 -- Its plan is part of its config.
 Idle.accepting(UnitFactoryBuild, Idle.byItems)
 
