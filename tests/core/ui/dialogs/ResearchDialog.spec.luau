@@ -29,6 +29,7 @@ local PlanetGrid = require("../../../../src/core/graphics/g3d/PlanetGrid")
 local Planets = require("../../../../src/core/content/Planets") :: any
 local ResearchDialog = require("../../../../src/core/ui/dialogs/ResearchDialog") :: any
 local Scene = require("../../../../src/core/arc/scene/Scene")
+local Scl = require("../../../../src/core/arc/scene/ui/layout/Scl")
 local Sector = require("../../../../src/core/type/Sector")
 local SectorInfo = require("../../../../src/core/game/SectorInfo")
 local Seq = require("../../../../src/core/arc/struct/Seq")
@@ -473,6 +474,74 @@ return keep({ Core, Vars }, {
 
 	["another tree is chosen as Java does"] = function()
 		play("trees")
+	end,
+
+	-- Upstream's begins 200 pixels below the middle, which a phone's screen here doesn't have.
+	["on a phone's low screen the tree begins in view, and so are a node's details"] = function()
+		hosted(function()
+			local core, screen = Core :: any, scenes.screen
+			local width, height, product = screen.width, screen.height, Scl.getProduct()
+			core.scene = Scene.new()
+			Tex.loadStyles()
+			for _, content in unlockable() do
+				content.alwaysUnlocked, content.unlocked = true, true
+				content.uiIcon = (Core.atlas :: any):find("error")
+			end
+			vars.mobile = true
+			-- How far the root's middle is above the buttons, and below the planet's name.
+			local function room(tall: number, scale: number): (number, number, any)
+				screen.width, screen.height = 800, tall
+				Scl.setProduct(scale)
+				core.scene:resize(800, tall)
+				local d = ResearchDialog.new()
+				d:rebuildTree(Planets.serpulo.techTree)
+				d:show()
+				core.scene:act(1)
+				core.scene:act(1)
+				local at = Vec2.new(d.view.width / 2 + d.view.panX, d.view.height / 2 + d.view.panY)
+				local root = d.view:localToStageCoordinates(at)
+				local buttons = d.buttons:localToStageCoordinates(Vec2.new(0, d.buttons.height))
+				local title = d.titleTable:getChildren():first():localToStageCoordinates(Vec2.new(0, 0))
+				local over, under = root.y - buttons.y, title.y - root.y
+				return over, under, d
+			end
+			local ok, e = pcall(function()
+				local over, under, phone = room(360, 0.56)
+				assert.truthy(over > phone.nodeSize / 2, `the root is {over} above the buttons`)
+				assert.truthy(under > phone.nodeSize / 2, `the root is {under} below the title`)
+				-- The details of what is right below the root would end behind the buttons.
+				local view = phone.view
+				local shown = 0
+				for _, button in view:getChildren() do
+					local node = button.userObject
+					if node ~= nil and node.parent == phone.root.node then
+						view.panX, view.panY = 0, -72
+						core.scene:act(1)
+						button:fireClick()
+						core.scene:act(1)
+						core.scene:act(1)
+						local info = view.infoTable
+						shown += 1
+						assert.truthy(info.height < view.height, `{node.content.name}: {info.height} high`)
+						assert.truthy(info.y > -1, `{node.content.name}: the details end at {info.y}`)
+						assert.truthy(
+							info:getTop() < view.height + 1,
+							`{node.content.name}: they begin at {info:getTop()}`
+						)
+					end
+				end
+				assert.truthy(shown > 2, `{shown} shown`)
+				phone:remove()
+				local _, _, window = room(600, 1)
+				window:remove()
+				assert.equal(window.view.panY, -200)
+			end)
+			screen.width, screen.height = width, height
+			Scl.setProduct(product)
+			if not ok then
+				error(e, 0)
+			end
+		end)
 	end,
 
 	["the game's trees are laid out as Java lays them out"] = function()
