@@ -101,6 +101,6 @@ By kind, what `works` spent on the rest of its buildings: routers, plastanium co
 - **All of it in one buffer** in place of a list for each thing: 0.96 of the time interpreted, where the lists had 0.90. Native about the same. A vector of three floats is one read in a list
   and three in a buffer.
 - **A short way through `step`** for one that passes an item on, and for the first step after a rest, by the sum that `run` has: 0.98 of the time interpreted, 1.01 and 1.02 as a server.
-- Not tried, by what they cost at most: unloaders between two items (30 updates a tick that only count, 0.06 ms), bridges whose arrows move (0.3 ms, but they may not rest while those do),
+- Not tried, by what they cost at most: unloaders between two items (30 updates a tick that only count; not timed by themselves), bridges whose arrows move (0.3 ms, but they may not rest while those do),
   ducts (an item takes four ticks, and less than four aren't worth a rest). Separators, liquids and power belong to the lane `flows`: 0.4 ms, 0.2 ms and 1.2 ms of a tick of `works`.
 - In a campaign's sector nothing is gained. In sector 27 nearly all 2,237 belts stand still, and those rest already.
