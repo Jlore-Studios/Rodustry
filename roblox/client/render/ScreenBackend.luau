@@ -25,6 +25,10 @@ local TRIANGLE = 64
 
 -- Texture coordinates that span less than this, in images, span this.
 local NARROWEST = 1 / 1024
+-- What the ZIndex of the layers begins at: no level is as high.
+local FRONT = 1000000
+-- How far one turns before Roblox is told, in degrees by its longer side in pixels: its edge is a quarter of a pixel off at most.
+local TURNS = 0.25 * 360 / math.pi
 -- No sprite is there.
 local NOWHERE = -math.huge
 
@@ -73,7 +77,13 @@ type ScreenSprite = {
 export type ScreenBackend = typeof(setmetatable(
 	{} :: {
 		assets: Assets.Assets,
-		gui: ScreenGui,
+		-- What the sprites are in: the ScreenGui, or a frame in it (layer).
+		gui: ScreenGui | Frame,
+		-- The backend that a layer is of.
+		whole: any,
+		-- Whether a layer is seen, and which it is.
+		seen: boolean,
+		order: number,
 		-- The image of a right triangle, once one is asked for: nil if Roblox makes none.
 		triangle: Content?,
 		triangleMade: boolean,
@@ -95,16 +105,62 @@ function ScreenBackend.new(assets: Assets.Assets, parent: Instance, order: numbe
 	gui.Parent = parent
 	return setmetatable({
 		assets = assets,
-		gui = gui,
+		gui = gui :: ScreenGui | Frame,
+		whole = nil :: any,
+		seen = true,
+		order = 0,
 		triangle = nil :: Content?,
 		triangleMade = false,
 		changed = {},
 	}, ScreenBackend)
 end
 
+-- One whose sprites are in a frame of their own as large as the screen: they come and go together, before and behind the others.
+-- What isn't in a frame is behind them all.
+function ScreenBackend.layer(self: ScreenBackend): ScreenBackend
+	local frame = Instance.new("Frame")
+	frame.Name = "Layer"
+	frame.BackgroundTransparency = 1
+	frame.BorderSizePixel = 0
+	frame.Size = UDim2.fromScale(1, 1)
+	frame.Visible = false
+	frame.Parent = self.gui
+	return setmetatable({
+		assets = self.assets,
+		gui = frame :: ScreenGui | Frame,
+		whole = self :: any,
+		seen = false,
+		order = 0,
+		triangle = nil :: Content?,
+		triangleMade = false,
+		changed = {},
+	}, ScreenBackend)
+end
+
+-- Whether a layer is seen, and which of them it is, from the back.
+function ScreenBackend.stack(self: ScreenBackend, visible: boolean, order: number)
+	local frame = self.gui :: Frame
+	if self.seen ~= visible then
+		self.seen = visible
+		frame.Visible = visible
+	end
+	if self.order ~= order then
+		self.order = order
+		frame.ZIndex = FRONT + order
+	end
+end
+
+-- Of a layer whose sprites are destroyed.
+function ScreenBackend.destroyLayer(self: ScreenBackend)
+	self.gui:Destroy()
+end
+
 -- A right triangle: white below its diagonal, from the bottom left to the top right, and clear above. Roblox makes images
 -- only where the game may use EditableImages. Elsewhere there is none, and a triangle isn't seen.
 local function triangle(self: ScreenBackend): Content?
+	if self.whole ~= nil then
+		return triangle(self.whole)
+	end
 	if not self.triangleMade then
 		self.triangleMade = true
 		local pixels = buffer.create(TRIANGLE * TRIANGLE * 4)
@@ -490,7 +546,7 @@ local function place(self: ScreenBackend, sprite: ScreenSprite)
 		-- It turns around its middle, clockwise.
 		local w, h = math.max(1, math.round(width)), math.max(1, math.round(height))
 		lay(sprite, object, math.round(x - w / 2), math.round(y - h / 2) + down, w, h)
-		if sprite.turned ~= sprite.rotation then
+		if sprite.turned == 0 or math.abs(sprite.rotation - sprite.turned) * math.max(w, h) > TURNS then
 			sprite.turned = sprite.rotation
 			object.Rotation = -sprite.rotation
 		end

@@ -1,0 +1,20 @@
+{
+  "about": "Unit factories that have all they need from the start, but may only begin after a while (unitFactoryActivationDelay), on a server that does three ticks at once. Their batteries give from the very update on in which they begin.",
+  "map": {"width": 32, "height": 24, "floor": "stone"},
+  "rules": {"waves": false, "canGameOver": false, "unitFactoryActivationDelay": 100, "teams": {"sharded": {"unitFactoryActivationDelay": 50}}},
+  "blocks": [
+    {"block": "ground-factory", "x": 5, "y": 5, "rotation": 0, "items": {"silicon": 20, "lead": 20}, "config": {"unit": "dagger"}},
+    {"block": "battery", "x": 3, "y": 5, "power": 1},
+    {"block": "air-factory", "x": 15, "y": 5, "rotation": 0, "items": {"silicon": 30}, "config": {"unit": "flare"}},
+    {"block": "battery", "x": 13, "y": 5, "power": 0.7},
+    {"block": "tank-fabricator", "x": 25, "y": 5, "rotation": 0, "items": {"beryllium": 60, "silicon": 60}, "config": {"unit": "stell"}},
+    {"block": "battery", "x": 23, "y": 5, "power": 1},
+    {"block": "naval-factory", "x": 5, "y": 12, "rotation": 0, "items": {"silicon": 40, "metaglass": 60}, "config": {"unit": "risso"}},
+    {"block": "battery", "x": 3, "y": 12, "power": 1},
+    {"block": "core-shard", "x": 15, "y": 15}
+  ],
+  "step": 3,
+  "ticks": 120,
+  "sample": 10,
+  "metrics": ["builds", "rand"]
+}

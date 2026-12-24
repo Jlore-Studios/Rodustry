@@ -625,15 +625,15 @@ function Maps.readWaves(_self: Maps, str: string?): Seq.Seq?
 	return if str == "[]" then Seq.new() else Seq.with(table.unpack(JsonIO.json:fromJson(SPAWN_GROUPS, str)))
 end
 
--- assets: what loads them, if not Core.assets. Not upstream's: a host may load them once the game is up.
-function Maps.loadPreviews(self: Maps, assets: any?)
+-- only: these maps, and not all of them.
+function Maps.loadPreviews(self: Maps, only: Seq.Seq?)
 	local AssetDescriptor = (require :: any)("../arc/assets/AssetDescriptor")
 	local MapPreviewLoader = (require :: any)("./MapPreviewLoader")
-	for _, map in self.maps do
+	for _, map in only or self.maps do
 		-- try to load preview
 		if map:previewFile():exists() then
 			-- this may fail, but calls queueNewPreview
-			(assets or Core.assets):load(
+			Core.assets:load(
 				AssetDescriptor.new(
 					map:previewFile():path() .. "." .. Vars.mapExtension,
 					Texture(),

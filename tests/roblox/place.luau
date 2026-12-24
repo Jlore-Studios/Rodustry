@@ -114,6 +114,7 @@ function place.new(): Place
 		player.Parent = server.services.Players
 		host.attributed(player)
 		local world = host.new()
+		world.services.Players = { LocalPlayer = player }
 		local ends: { [string]: any } = {}
 		local remotes: any = { About = self.remotes.About }
 		for _, remote in { "Intents", "Events", "Packets", "Snapshots" } do
@@ -144,6 +145,9 @@ function place.new(): Place
 			end,
 			said = function(text: any)
 				table.insert(machine.events, { "said", text })
+			end,
+			told = function(text: any)
+				table.insert(machine.events, { "told", text })
 			end,
 			mostSchematics = function(most: any)
 				table.insert(machine.events, { "mostSchematics", most })

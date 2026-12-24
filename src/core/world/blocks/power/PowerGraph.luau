@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a resting consumer needs is kept, a graph that nothing feeds passes over its updates, and a host may rest after a walk (Threads.rest).
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a consumer needs that rests or stands still is kept, a graph that nothing feeds passes over its updates, and a host may rest after a walk (Threads.rest).
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
@@ -76,6 +76,10 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	self.asks = {}
 	self.scales = {}
 	self.given = {}
+	-- Whether it stands still, on a client that has only some live (Idle.limit). Then it keeps the status it has until it doesn't (forget).
+	self.apart = {}
+	-- How much of what it needs each consumer was last given.
+	self.coverage = 0
 	-- How many places those lists have: from the first on, so that they are arrays.
 	self.places = 0
 	-- Whether nothing makes or holds power here, every consumer rests, and has none (settles). Then an update gives what the last one
@@ -199,6 +203,14 @@ function PowerGraph.forget(self: PowerGraph, consumer: number)
 	self.needs[consumer], self.asks[consumer], self.given[consumer] = false, false, false
 	-- it may be between the two
 	wants[consumer] = false
+	if self.apart[consumer] then
+		self.apart[consumer] = false
+		local build = self.consumers.items[consumer]
+		-- not if it has another graph by now
+		if build ~= nil and build.power.graph == self then
+			build.power:setStatus(self.coverage)
+		end
+	end
 end
 
 -- One that rests on has another time scale now, by which it needs more or less. What it asks for and what it was given stay.
@@ -213,7 +225,7 @@ end
 
 -- The consumers have other places now.
 local function forgetAll(self: PowerGraph)
-	self.needs, self.asks, self.scales, self.given = {}, {}, {}, {}
+	self.needs, self.asks, self.scales, self.given, self.apart = {}, {}, {}, {}, {}
 	self.places = 0
 	self.still = false
 end
@@ -221,7 +233,7 @@ end
 -- The lists that go by place get those of the consumers that were added.
 local function makePlaces(self: PowerGraph, size: number)
 	for i = self.places + 1, size do
-		self.needs[i], self.asks[i], self.scales[i], self.given[i] = false, false, 1, false
+		self.needs[i], self.asks[i], self.scales[i], self.given[i], self.apart[i] = false, false, 1, false, false
 	end
 	self.places = size
 	for i = #wants + 1, size do
@@ -251,6 +263,7 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 	-- By a building's place in Groups.build, above 0 for one that rests (Idle.luau). Most rests are short, so one is kept from its first tick.
 	local idle = if Idle.on then groups().build.idle else nil
 	local untils: { number } = if idle ~= nil then idle.untils else {}
+	local live = if idle ~= nil then idle.live else nil
 	for i = 1, self.consumers.size do
 		local known = needs[i]
 		if known then
@@ -260,7 +273,18 @@ function PowerGraph.getPowerNeeded(self: PowerGraph): number
 			continue
 		end
 		local consumer = items[i]
-		if (untils[(consumer.index__build or -1) + 1] or 0) > 0 then
+		local place = (consumer.index__build or -1) + 1
+		if live ~= nil and place > 0 and not live[place] and not consumer.block.consPower.buffered then
+			-- It has no update that would say whether it should have power, so it is asked here, and then not before something in it changes.
+			consumer:updateConsumption()
+			local ask = if consumer.shouldConsumePower then consumer.block.consPower:requestedPower(consumer) else 0
+			if Idle.keep(consumer, self, i) then
+				local need = f32(ask * consumer:delta())
+				self.asks[i], self.scales[i], self.apart[i], needs[i] = ask, consumer.timeScale, true, need
+				powerNeeded = f32(powerNeeded + need)
+				continue
+			end
+		elseif (untils[place] or 0) > 0 then
 			local ask = steadyAsk(consumer)
 			if ask and Idle.keep(consumer, self, i) then
 				self.asks[i], self.scales[i] = ask, consumer.timeScale
@@ -379,12 +403,13 @@ function PowerGraph.distributePower(self: PowerGraph, needed: number, produced: 
 		then 0
 		elseif Mathf.zero(needed) then 1
 		else Num.min(1, f32(produced / needed))
+	self.coverage = coverage
 	local items = self.consumers.items
-	local given, needs = self.given, self.needs
+	local given, needs, apart = self.given, self.needs, self.apart
 	local fresh = wantsOf == self.graphID
 	for i = 1, self.consumers.size do
-		-- It rests, and has what it would get.
-		if given[i] == coverage then
+		-- It rests, and has what it would get, or nobody sees what it has.
+		if given[i] == coverage or apart[i] then
 			continue
 		end
 		if fresh and not needs[i] and wants[i] then

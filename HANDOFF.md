@@ -8,7 +8,7 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
-- CI passes: upstream's own tests, the port's specs, the content parity with nothing pending, and some 290 parity scenarios, with
+- CI passes: upstream's own tests, the port's specs, the content parity with nothing pending, and some 300 parity scenarios, with
   one or more for each block class, each AI type and each unit type's weapons. The worlds' hashes and the scenarios are the same on every run.
 - The demo place builds, and `docs/API.md` has nothing "To come".
 - What still says "not yet ported" in `src/` was read through on 2026-12-23. It guards corners of Java's library that nothing
@@ -31,20 +31,57 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
 
 ## Next
 
-1. **60 frames a second for a player**, the owner's goal. In Roblox Studio on a good laptop, viewport 911x416, on 2026-12-24 with
-   what v0.1.2 has:
+1. **60 frames a second for a player**, the owner's goal. In Roblox Studio on a good laptop, viewport 911x416, on 2026-12-24. The first
+   column of numbers is v0.1.2, the second the ninth batch (#530), the third the tenth, with paced frames (#517) and kept units (#510):
 
-   | | frames a second | a frame, ms | our script, ms | 90 in 100 within |
-   |---|---|---|---|---|
-   | a small quiet world | 60 | 16.6 | 2.3 | 3.7 |
-   | a fight of 121 units and 36 turrets, 55 units in view | 27.8 | 35.9 | 18.5 | 25.8 |
-   | Serpulo 27 at the core | 25.6 | 39.2 | 29.0 | 40.7 |
+   | frames a second | v0.1.2 | #530 | now |
+   |---|---|---|---|
+   | a small quiet world | 60 | 60 | 60 |
+   | the fight's world at its core, the fight out of view | | | 60 |
+   | a fight of 121 units and 36 turrets, 55 units in view | 27.8 | 32 | 41 to 48 |
+   | Serpulo 27 at the core | 25.6 | 57 to 58 | 60 |
+   | Serpulo 27 at its most crowded spot, tile 520, 54 | 10 | 40 to 43 | 58 to 59 |
 
-   Of the fight's frame 8.2 ms are Studio's own with nothing on the screen, and 5.1 more are the standing world's parts. Six lanes work on
-   it: `pace` (a game's frame in slices over several of Roblox's), `retained` (what is drawn is kept), `objects` (fewer Instances), `hud`
-   (the interface), `horizon` (a client's buildings that nobody sees) and `clientunits` (a client's units and bullets).
-2. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
-3. What a game built on this port finds wrong in it is fixed here, with a test.
+   The laptop's speed drifts by the hour, up to twice as slow. So only what was measured in turns within one run can be compared: in the
+   same runs, whole frames in place of paced ones had 33 in the fight, 54 to 60 at Serpulo 27's core and 47 at its crowded spot. What made
+   the difference: sprites as Decals (#495), what nobody sees stands still on a client (#503), units cost half (#500, #516), the interface
+   in panes, each drawn when it is due (#501), and a game's frame in slices beside the screen's (#517).
+   What is left is the fight. Of its paced frame, 22 ms, the script has 8.5 and Roblox's own render thread 13, of which 7.7 are there
+   without any world. The interface costs nothing. **How many parts move isn't what costs**: legs drawn as labels of one part (#550, left
+   out) took 30 in 100 of them away, and in turns within one run the fight had 30.3 frames against 29.9. Neither the kinds of changes nor
+   the number of images matter either (#502). **Nor do draw calls or what lies over what** (#555, a trial in Studio, left out): with one image
+   for every sprite there are 95 calls for 595, and 42.0 frames for 40.9; with sprites a quarter as large 41.9. With every second sprite
+   gone 46.7, and with none at all 52.1: then a frame still takes 19.2 of 24.5 ms. So what is open is our own script (`WorldView.show` is a
+   third of it) and how many sprites there are. That the parts of what glides take turns (#554, left out) gave nothing.
+   **The fourteenth batch**, each part in turns within one run in Studio: an effect as one sprite and not 5 to 30 (#568) gives the fight 50.1
+   frames for 46.4, and its slowest hundredth take 30 ms for 39. Kept lasers (#570) give Serpulo 27 at tile 520, 54, zoomed out, 42.9 for
+   35.8. A fight at night (#571) costs what one by day does, 44.0 and 43.5, where it was 37.6 and 48.5. **A crowd was far off**: with 400 units,
+   277 in view, there were 14 frames a second and 42 ms of script, on a busy PC. **With the fifteenth batch** there are 26.5 and 17.6: what is
+   under a mech is one sprite (#584; without it, in the same run, 22.4 and 23.1), and `WorldView.show` takes 3.6 ms where it took 16.5
+   (#576). What is largest now is Roblox's own render thread: 18 ms there, 12.8 in the fight of 121 units, 7.7 without a world. It doesn't
+   go by what moves: with nothing gliding it still has 17.0 (#586). So what counts is how much stands on the screen.
+   Two trials by turns in the same crowd say what is left (#591, #592): a unit's body as one sprite 31.3 frames for 26.8, insects without legs
+   33.6, both 37.0. Moving a part costs the render thread nothing, while a hundred sprites a frame that change their part of an image or their
+   color cost about 1 ms. On a late client the world is drawn less often (#594): 26.7 frames for 20.6.
+   **A new round of Hex PvP** (two players, Studio's local server, four rounds each): both play 1.5 s after `startRound`, where it was 3.7 before
+   #563, #564, #577, #589 and #593, and each has their name, team and core. **Sector 27** is on the screen 22 to 26 s after the client's first line, where it was
+   30 to 40; 7 s of that are the tries at a data store that an unpublished place doesn't have. Its client's memory is level over 17 minutes.
+   **Twenty lanes work on speed since 2026-12-24**, each with its own files and scene, beside `pace`, `retained`, `hud`, `horizon`,
+   `clientunits`, `memory` and `network`. A client's: `light`, `sheets` (draw calls), `sparks` (effects), `overlays`, `spikes` (long frames),
+   `phones`, `arrive` (the time until one can play). A server's: `hexserver`, `tdserver`, `bigfights`, `paths`, `belts`, `flows` (power, liquids,
+   logic), `bullets2`, `native`. Both: `targets`, `collide`, `unitcost`, `garbage`, `crowds` (300 to 800 units). Each brings three
+   pull requests at most, of 3 in 100 of its scene or more, and writes down what it tried without one.
+2. **Friends around the game**, what a place on Roblox wants. A place can let players in who only watch, has an Invite button, friends
+   first in the list of players with their pictures, says a line to a player (`server:tell`), and has a screen for the seconds between
+   Roblox's loading screen and the game's (`docs/API.md`). New
+   are values under a player's name (#529), the game's texts with Roblox's larger Text Size (#534), Reset Character and Reduce Motion (#535), and voice as a
+   place's option (#536), which nobody has heard yet. Two real clients on one server were tried in Studio on 2026-12-24: watching, playing again,
+   values under a name and a line to one player work. A gamepad alone plays the game since #540, tried with a stand-in for one only.
+   For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
+   And what the soak found (#539): a guest could end a campaign's game with `/votekick`, what was unlocked was lost as a rule changed, and a
+   titan without hydrogen never shot again. Belts that come into view have on them what the server has (#549).
+3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
+4. What a game built on this port finds wrong in it is fixed here, with a test.
 
 ## Required checks
 

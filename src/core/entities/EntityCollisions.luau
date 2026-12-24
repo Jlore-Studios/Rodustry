@@ -11,15 +11,17 @@
 --   - collide(floats, out) keeps the name, and collide(EntityGroup) is collideEntityGroup (CLAUDE.md, rule 3).
 --   - The scratch rectangles belong to the instance (Vars.collisions), as Java's fields do. overlapsTile reads the
 --     width move last left in r1: that is upstream's code, and it is kept.
---   - A bullet asks the tree of units of each team but its own, and nearly all find nobody. So a pass over the bullets first marks
---     the squares of the map that a unit is in now, with its team, and a bullet in a square that has none of another team asks no
---     tree (nobodyNear). A tree's query goes by where its units are now, and so do the marks. What a hit runs may move units, so
---     each hit has them made anew, and after the third the pass goes on without.
+--   - Java looks at the tiles around the box in each of a move's steps, two or more. Mostly none of them is solid, so move first looks
+--     at the tiles that the box comes to on its whole way, one to six, and if it can pass goes there at once (pass).
+--   - A bullet asks the tree of units of each team but its own, and nearly all find nobody. So one whose box meets no unit's asks no
+--     tree (UnitSquares.luau).
 local Geometry = require("../arc/math/geom/Geometry")
 local Mathf = require("../arc/math/Mathf")
 local Num = require("../java/Num")
+local Squares = require("./Squares")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local UnitSquares = require("./UnitSquares")
 local Vec2 = require("../arc/math/geom/Vec2")
 local lazy = require("../java/lazy")
 
@@ -72,74 +74,8 @@ end
 -- BulletComp's getCollisions, which asks the teams' trees. It sets this.
 EntityCollisions.asksTeams = nil :: any
 
--- The squares that units are in now, in world units a side: by row and column the id of the team, or MIXED.
-local SQUARE, ROW, MIXED = 64, 65536, -1
--- What is farther out than any map isn't marked, nor is a bullet's box that is in more squares a side than this looked up.
-local FAR, SPAN = 1000000, 3
-local marks: { [number]: number } = {}
--- Whether they are right, and how often this pass may make them yet.
-local marked, turns = false, 0
-
--- Marks where the units of the teams' trees are: TeamData.units has the same as the tree, or more. False if it can't say.
-local function mark(): boolean
-	table.clear(marks)
-	for _, data in vars().state.teams.present.items do
-		local tree, units = data.unitTree, data.units
-		if tree == nil or tree.totalObjects == 0 then
-			continue
-		elseif tree.totalObjects > units.size then
-			return false
-		end
-		local team = data.team.id
-		for _, unit in units.items do
-			local x, y, reach = unit.x, unit.y, unit.hitSize / 2 + 1
-			if not (math.abs(x) < FAR and math.abs(y) < FAR and reach < FAR) then
-				return false
-			end
-			for row = (y - reach) // SQUARE, (y + reach) // SQUARE do
-				for at = row * ROW + (x - reach) // SQUARE, row * ROW + (x + reach) // SQUARE do
-					local was = marks[at]
-					if was == nil then
-						marks[at] = team
-					elseif was ~= team then
-						marks[at] = MIXED
-					end
-				end
-			end
-		end
-	end
-	return true
-end
-
--- Whether no unit of a team other than this one has a box that overlaps a rectangle.
-local function nobodyNear(rect: Rect.Rect, team: number): boolean
-	if not marked then
-		if turns == 0 then
-			return false
-		end
-		turns -= 1
-		marked = mark()
-		if not marked then
-			turns = 0
-			return false
-		end
-	end
-	local x, y = rect.x, rect.y
-	local left, right = x // SQUARE, (x + rect.width) // SQUARE
-	local bottom, top = y // SQUARE, (y + rect.height) // SQUARE
-	if not (right - left < SPAN and top - bottom < SPAN and math.abs(x) < FAR and math.abs(y) < FAR) then
-		return false
-	end
-	for row = bottom, top do
-		for at = row * ROW + left, row * ROW + right do
-			local is = marks[at]
-			if is ~= nil and is ~= team then
-				return false
-			end
-		end
-	end
-	return true
-end
+-- Whether the pass is a long one (collideEntityGroup).
+local whole = false
 
 local updateCollision: (self: EntityCollisions, solid: any) -> ()
 
@@ -178,6 +114,75 @@ function EntityCollisions.moveCheck(
 	end
 end
 
+-- A coordinate after a move's steps in its direction, and the smallest and the largest near edge of the boxes that moveDelta would look
+-- around with, all as it rounds them.
+local function steps(at: number, half: number, delta: number): (number, number, number)
+	local low, high = math.huge, -math.huge
+	local sign = if delta < 0 then -1 else 1
+	repeat
+		local near = f32(at - half)
+		local edge = f32(near + math.min(math.abs(delta), seg) * sign)
+		at = f32(at + f32(edge - near))
+		low, high = math.min(low, edge), math.max(high, edge)
+		delta = if math.abs(delta) >= seg then f32(delta - seg * sign) else 0
+	until delta == 0
+	return at, low, high
+end
+
+-- The whole of a move, if nothing solid is on its way. False if something may be: then nothing was changed.
+-- r1 is the entity's tile hitbox, a square around it.
+local function pass(self: EntityCollisions, entity: any, deltax: number, deltay: number, solidCheck: SolidPred): boolean
+	if math.abs(deltax) > tilesize or math.abs(deltay) > tilesize then
+		return false
+	end
+	local r1 = self.r1
+	local size, startY = r1.width, r1.y
+	local half = f32(size / 2)
+	local x, left, right = steps(entity.x, half, deltax)
+	-- The steps to the side have made a float of it, and 0 of -0.
+	local y, bottom, top = steps(f32(entity.y + 0), half, deltay)
+	-- Its box while it goes to the side, and to the side while it goes up or down
+	bottom, top = math.min(bottom, startY), math.max(top, startY)
+	local endX = f32(x - half)
+	left, right = math.min(left, endX), math.max(right, endX)
+
+	-- the tiles that such a box overlaps: they are centered
+	local firstColumn, lastColumn =
+		(left + tilesize / 2) // tilesize, -(-(f32(right + size) + tilesize / 2) // tilesize) - 1
+	local firstRow, lastRow = (bottom + tilesize / 2) // tilesize, -(-(f32(top + size) + tilesize / 2) // tilesize) - 1
+	if solidCheck == EntityCollisions.solid then
+		-- in place, as in moveDelta
+		local tiles = vars().world.tiles
+		local array, width = tiles.array, tiles.width
+		if firstColumn < 0 or firstRow < 0 or lastColumn >= width or lastRow >= tiles.height then
+			return false
+		end
+		for row = firstRow * width + 1, lastRow * width + 1, width do
+			for at = row + firstColumn, row + lastColumn do
+				local tile = array[at]
+				if
+					tile == nil
+					or tile.blockField.solid
+					or tile.floorField.solid
+					or tile.build ~= nil and tile:solid()
+				then
+					return false
+				end
+			end
+		end
+	else
+		for column = firstColumn, lastColumn do
+			for row = firstRow, lastRow do
+				if solidCheck(column, row) then
+					return false
+				end
+			end
+		end
+	end
+	entity:set(x, y)
+	return true
+end
+
 -- move(entity, deltax, deltay) and move(entity, deltax, deltay, solidCheck).
 function EntityCollisions.move(
 	self: EntityCollisions,
@@ -197,6 +202,9 @@ function EntityCollisions.move(
 
 	local movedx = false
 	entity:hitboxTile(self.r1)
+	if pass(self, entity, deltax, deltay, check) then
+		return
+	end
 	local r = math.max(round(f32(self.r1.width / tilesize)), 1)
 
 	while math.abs(deltax) > 0 or not movedx do
@@ -318,9 +326,16 @@ end
 function EntityCollisions.updatePhysics(_self: EntityCollisions, group: any)
 	group:fillTree()
 
-	group:each(function(entity: any)
-		entity:updateLastPosition()
-	end)
+	-- HitboxComp.updateLastPosition for each
+	local items = group.array.items
+	for i = 1, group.array.size do
+		local entity = items[i]
+		local x, y = entity.x, entity.y
+		entity.deltaX = f32(x - entity.lastX)
+		entity.deltaY = f32(y - entity.lastY)
+		entity.lastX = x
+		entity.lastY = y
+	end
 end
 
 function EntityCollisions.legsSolid(x: number, y: number): boolean
@@ -373,7 +388,7 @@ local function checkCollide(self: EntityCollisions, a: any, b: any)
 				l1
 			)
 		if collide then
-			marked = false
+			UnitSquares.touched()
 			a:collision(b, l1.x, l1.y)
 			b:collision(a, l1.x, l1.y)
 		end
@@ -441,15 +456,58 @@ function EntityCollisions.collide(
 end
 
 -- collide(EntityGroup).
-function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any)
-	-- one that begins within another leaves that one's marks to be made anew
-	marked, turns = false, 3
+-- With `long`, for a client's bullets that made the way of several ticks at once (src/view/Shots), each meets all that are in its box.
+-- Without it, as upstream has it, checkCollide leaves the box of the first one it asked, and only what overlaps that is asked after it.
+function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any, long: boolean?)
+	whole = long == true
+	UnitSquares.begin(vars().state.teams.present)
 	groupa:each(self.hitCons)
-	marked, turns = false, 0
+	UnitSquares.finish()
+	whole = false
+end
+
+-- What BulletComp's getCollisions finds in the box, from the lists of units and not from trees that would have to be filled for it, as many
+-- teams' would (Teams.MANY). Whom a bullet meets first goes by the order in the trees, so this does for one unit at most. False if only the
+-- trees can tell.
+local function listed(solid: any, box: Rect.Rect, out: Seq.Seq): boolean
+	if solid.getCollisions ~= EntityCollisions.asksTeams then
+		return false
+	end
+	local teams, team = vars().state.teams, solid.team
+	local x, y = box.x, box.y
+	local right, top = f32(x + box.width), f32(y + box.height)
+	local others, look = Squares.anyUnit(teams.number, team, x, y, right, top)
+	if look == 0 then
+		return false
+	elseif others then
+		local seen = Squares.units.seen
+		for _, other in teams.present.items do
+			if other.team ~= team and (seen[other.team.id] or 0) >= look and other.units.size > 0 then
+				if not other:listed(x, y, right, top, out) or out.size > 1 then
+					out:clear()
+					return false
+				end
+			end
+		end
+	end
+	return true
 end
 
 function updateCollision(self: EntityCollisions, solid: any)
 	local r1, r2, arrOut = self.r1, self.r2, self.arrOut
+	arrOut:clear()
+
+	if solid.getCollisions == EntityCollisions.asksTeams then
+		-- the box below, or a little more
+		local x, y, lastX, lastY, size = solid.x, solid.y, solid.lastX, solid.lastY, solid.hitSize + 2
+		local left, bottom = math.min(x, lastX) - size / 2, math.min(y, lastY) - size / 2
+		if UnitSquares.empty(left, bottom, math.abs(x - lastX) + size, math.abs(y - lastY) + size, solid.team.id) then
+			-- what overlapsTile reads, as Java leaves it
+			r1.width = solid.hitSize
+			return
+		end
+	end
+
 	solid:hitbox(r1)
 	r1.x = f32(r1.x + f32(solid.lastX - solid:getX()))
 	r1.y = f32(r1.y + f32(solid.lastY - solid:getY()))
@@ -457,24 +515,24 @@ function updateCollision(self: EntityCollisions, solid: any)
 	solid:hitbox(r2)
 	r2:merge(r1)
 
-	arrOut:clear()
-
-	if solid.getCollisions == EntityCollisions.asksTeams and nobodyNear(r2, solid.team.id) then
-		return
-	end
-
 	-- get all targets based on what entity wants to collide with
-	solid:getCollisions(self.treeCons)
+	if not listed(solid, r2, arrOut) then
+		solid:getCollisions(self.treeCons)
+	end
 
 	-- Java holds the array and its size here, so a collision that starts another pass doesn't cut this one short
 	local items = arrOut.items
 	local size = arrOut.size
+	local x, y, width, height = r2.x, r2.y, r2.width, r2.height
 
 	for i = 1, size do
 		local sc = items[i]
 		sc:hitbox(r1)
 		if r2:overlaps(r1) then
 			checkCollide(self, solid, sc)
+			if whole then
+				r2.x, r2.y, r2.width, r2.height = x, y, width, height
+			end
 			-- break out of loop when this object hits something
 			if not solid:isAdded() then
 				return

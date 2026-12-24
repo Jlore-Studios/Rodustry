@@ -6,6 +6,7 @@ local process = require("@lune/process") :: any
 
 local loader = require("../../bench/loader")
 local images = require("../play/images")
+local recorder = require("./recorder")
 local standins = require("./standins")
 
 export type Side = {
@@ -60,10 +61,12 @@ return function(
 		for _, name in LIGHT do
 			environment[name] = (standins :: any)[name]
 		end
-		-- What the specs' own objects stand in for, a TextBox and its kind, stays theirs.
+		-- What the specs' own objects stand in for, a TextBox and its kind and what has an event, stays theirs.
 		environment.Instance = {
 			new = function(class: string): any
-				return if class == "TextBox" or class == "TextButton"
+				return if class == "TextBox"
+						or class == "TextButton"
+						or class == "BindableEvent"
 					then own.new(class)
 					else standins.Instance.new(class)
 			end,
@@ -78,8 +81,12 @@ return function(
 		local moving = environment.workspace.BulkMoveTo
 		if moving ~= nil and environment.workspace.light == nil then
 			environment.workspace.light = true
+			recorder.camera(environment.workspace)
 			environment.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any }, _mode: any)
 				tell("parts moved", #parts)
+				if recorder.path ~= nil then
+					recorder.moved(parts, frames)
+				end
 				if process.env.CENSUS ~= nil then
 					-- The census asks where they are.
 					for i, part in parts do
@@ -103,6 +110,7 @@ return function(
 			local show = module.show
 			function module.show(self: any, list: any, ...: any)
 				show(self, list, ...)
+				meter.pixels = (select(5, ...)) or 1
 				meter.shown(self, list)
 			end
 		end

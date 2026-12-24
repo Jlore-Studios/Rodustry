@@ -210,6 +210,8 @@ function MeshBuilder.buildHex(a: any, divisions: number, radius: number, intensi
 	local nor = Vec3.new()
 
 	local tmpCol = Color.new()
+	-- SerpuloPlanetGenerator.glows
+	local glows = if emit and mesher.glows ~= nil then mesher:glows() else nil
 
 	for _, tile in grid.tiles do
 		-- A planet has thousands, and takes a second.
@@ -249,7 +251,7 @@ function MeshBuilder.buildHex(a: any, divisions: number, radius: number, intensi
 
 		if emit then
 			tmpCol:set(0, 0, 0, 0)
-			mesher:getEmissiveColor(tile.v, tmpCol)
+			mesher:getEmissiveColor(tile.v, tmpCol, glows)
 			emissive = tmpCol:toFloatBits()
 		end
 

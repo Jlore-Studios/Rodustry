@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings, and have each page made once (UI.once); a campaign on a server isn't cleared (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings, and have each page made once; a campaign on a server isn't cleared (OwnedCampaign).
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
 --
@@ -258,11 +258,12 @@ end
 local function pref(self: any, setting: any, name: string, def: any)
 	self.list:add(setting)
 	Core.settings:defaults({ name, def })
-	if not self.filling then
-		self:rebuild()
-		-- Each setting makes its whole page again.
-		Threads.rest()
+	if self.filling then
+		return
 	end
+	self:rebuild()
+	-- Each setting makes its whole page again.
+	Threads.rest()
 end
 
 -- sliderPref(name, def, min, max, [step, ] s, [changed])
@@ -340,6 +341,8 @@ end
 ---- The dialog
 
 local SettingsMenuDialog: any = setmetatable({}, BaseDialog)
+-- Not upstream's, and a host's to set: a page is made when all of its settings are in it, and not again for each of them.
+SettingsMenuDialog.once = false
 SettingsMenuDialog.__index = SettingsMenuDialog
 SettingsMenuDialog.__newindex = (BaseDialog :: any).__newindex
 
@@ -620,8 +623,7 @@ local function buildData(self: any, t: any)
 	end):marginLeft(4)
 end
 
--- once: to make a page when all of its settings are in it, and not again for each.
-function SettingsMenuDialog.construct(self: any, once: boolean?)
+function SettingsMenuDialog.construct(self: any)
 	BaseDialog.construct(self, Core.bundle:get("settings", "Settings"))
 	self.planet = Planets.serpulo
 	self.categories = Seq.new()
@@ -688,23 +690,21 @@ function SettingsMenuDialog.construct(self: any, once: boolean?)
 	self:row()
 	self:add(self.buttons):fillX()
 
-	local pages = { self.sound, self.game, self.graphics, self.dev }
+	local pages = if SettingsMenuDialog.once then { self.sound, self.game, self.graphics, self.dev } else {}
 	for _, page in pages do
-		page.filling = once == true
+		page.filling = true
 	end
 	self:addSettings()
 	for _, page in pages do
-		if page.filling then
-			page.filling = false
-			page:rebuild()
-			Threads.rest()
-		end
+		page.filling = nil
+		page:rebuild()
+		Threads.rest()
 	end
 end
 
-function SettingsMenuDialog.new(once: boolean?): SettingsMenuDialog
+function SettingsMenuDialog.new(): SettingsMenuDialog
 	local self = setmetatable({}, SettingsMenuDialog)
-	SettingsMenuDialog.construct(self, once)
+	SettingsMenuDialog.construct(self)
 	return self
 end
 
@@ -1144,4 +1144,4 @@ Class.define(SettingsMenuDialog, {
 	opaque = true,
 })
 
-return table.freeze(SettingsMenuDialog) :: any
+return SettingsMenuDialog :: any

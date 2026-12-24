@@ -16,12 +16,43 @@ export type HexGrid = typeof(setmetatable(
 		-- The middle tiles, of the hexes and then of one more ring around them, which is wall. From 1: hex h is at h + 1.
 		xs: { number },
 		ys: { number },
+		-- How far a hex's tiles are from its middle at most, in x and in y.
+		reach: number,
+		-- For each square of SQUARE by SQUARE tiles, row by row, the middles that are nearest or next nearest to a tile in it.
+		near: { { number } },
+		across: number,
 	},
 	HexGrid
 ))
 
+local SQUARE = 16
+
 -- The steps from a hex to its six neighbours, in axial coordinates, in turning order.
 local STEPS = { { 1, 0 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { 0, -1 }, { 1, -1 } }
+
+-- The middles that can be nearest or next nearest to a tile of a square, in their order: two others are nearer to all of the
+-- square than any that is left out, however the tile lies.
+local function around(xs: { number }, ys: { number }, left: number, top: number): { number }
+	local right, bottom = left + SQUARE, top + SQUARE
+	local first, second = math.huge, math.huge
+	for i, x in xs do
+		local dx, dy = math.max(x - left, right - x), math.max(ys[i] - top, bottom - ys[i])
+		local furthest = dx * dx + dy * dy
+		if furthest < first then
+			first, second = furthest, first
+		elseif furthest < second then
+			second = furthest
+		end
+	end
+	local out = {}
+	for i, x in xs do
+		local dx, dy = math.max(left - x, 0, x - right), math.max(top - ys[i], 0, ys[i] - bottom)
+		if dx * dx + dy * dy <= second then
+			table.insert(out, i)
+		end
+	end
+	return out
+end
 
 function HexGrid.new(config: HexConfig.HexConfig): HexGrid
 	local spacing, rings = config.spacing, config.rings
@@ -51,7 +82,21 @@ function HexGrid.new(config: HexConfig.HexConfig): HexGrid
 		end
 	end
 
-	return table.freeze(setmetatable({ size = reach * 2 + 1, count = count, xs = xs, ys = ys }, HexGrid))
+	-- A hex's corner is spacing / sqrt(3) from its middle, and every middle is rounded, to half a tile off in x and in y.
+	local corner = math.ceil(spacing / math.sqrt(3)) + 2
+	local size = reach * 2 + 1
+	local across, near = math.ceil(size / SQUARE), {}
+	for row = 0, across - 1 do
+		for column = 0, across - 1 do
+			table.insert(near, around(xs, ys, column * SQUARE, row * SQUARE))
+		end
+	end
+	return table.freeze(
+		setmetatable(
+			{ size = size, count = count, xs = xs, ys = ys, reach = corner, near = near, across = across },
+			HexGrid
+		)
+	)
 end
 
 -- The indices from 1, in xs and ys, of the middle nearest to a tile and of the next nearest, and the two distances
@@ -59,9 +104,13 @@ end
 function HexGrid.nearest(self: HexGrid, x: number, y: number): (number, number, number, number)
 	local first, second = 0, 0
 	local firstDst, secondDst = math.huge, math.huge
-	local ys = self.ys
-	for i, cx in self.xs do
-		local dx, dy = x - cx, y - ys[i]
+	local xs, ys = self.xs, self.ys
+	-- All of them for a tile that isn't on the map.
+	local column, row = x // SQUARE, y // SQUARE
+	local near = if column >= 0 and column < self.across then self.near[row * self.across + column + 1] else nil
+	for k = 1, if near ~= nil then #near else #xs do
+		local i = if near ~= nil then near[k] else k
+		local dx, dy = x - xs[i], y - ys[i]
 		local dst = dx * dx + dy * dy
 		if dst < firstDst then
 			second, secondDst = first, firstDst

@@ -30,6 +30,7 @@ local FastDeflaterOutputStream = require("../arc/util/io/FastDeflaterOutputStrea
 local GameState = require("./GameState")
 local GlobalVars = require("../logic/GlobalVars") :: any
 local Groups = require("../gen/Groups") :: any
+local Idle = require("../entities/Idle")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
 local JavaString = require("../java/JavaString")
@@ -199,6 +200,9 @@ function NetServer.new(): NetServer
 		playersToSend = Seq.new(false),
 		-- Used for entity snapshot timing.
 		snapshotSyncTime = 0,
+		-- Not upstream's: the connections of those who only watch this team (src/api/Watchers). Their players are never added, so
+		-- the game has nothing of them, but they are sent what a player of the team is. Nil while nobody watches any.
+		watchersOf = nil :: ((team: any) -> { any })?,
 	}, NetServer)
 	self.outputBuffer = Writes.new(DataOutputStream.new(self.writeBuffer))
 	-- Data stream for writing player sync data to.
@@ -477,6 +481,11 @@ function NetServer.registerCommands(self: NetServer)
 			end, function(o)
 				o:sendMessage(raw, player, message)
 			end)
+			if self.watchersOf ~= nil then
+				for _, con in self.watchersOf(player.team) do
+					con.player:sendMessage(raw, player, message)
+				end
+			end
 		end
 	end)
 
@@ -863,6 +872,9 @@ local function allowsPlan(player: any, con: any, plan: any): boolean
 	local tile = Vars.world:tile(plan.x, plan.y)
 	if tile == nil or (not plan.breaking and plan.block == nil) then
 		return false
+	end
+	if tile.build ~= nil then
+		Idle.settled(tile.build)
 	end
 	-- auto-skip done requests
 	if plan.breaking and tile:block() == Blocks.air then
@@ -1508,6 +1520,12 @@ local function clientPlanSnapshotSend(player: any, groupId: number, plans: any?)
 			Call.clientPlanSnapshotReceived(other.con, player, groupId, plans)
 		end
 	end
+	local watchersOf = Vars.netServer.watchersOf
+	if watchersOf ~= nil then
+		for _, con in watchersOf(player.team) do
+			Call.clientPlanSnapshotReceived(con, player, groupId, plans)
+		end
+	end
 end
 
 -- The plans from this index on, that many, as a packet's.
@@ -1556,11 +1574,12 @@ function NetServer.sync(self: NetServer)
 		end
 	end
 
-	if Groups.player:size() > 0 and Core.settings:getBool("blocksync") and blockSyncTime:poll() then
+	local anyone = Groups.player:size() > 0 or self.watchersOf ~= nil
+	if anyone and Core.settings:getBool("blocksync") and blockSyncTime:poll() then
 		self:writeBlockSnapshots()
 	end
 
-	if Groups.player:size() > 0 and self.buildHealthChanged.size > 0 and healthSyncTime:poll() then
+	if anyone and self.buildHealthChanged.size > 0 and healthSyncTime:poll() then
 		local healthSeq = IntSeq.new()
 
 		local iter = self.buildHealthChanged:iterator()

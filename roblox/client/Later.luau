@@ -1,17 +1,16 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- What only a player's own games and the campaign's screens need: the maps and their pictures, the parts of the enemy's bases,
--- and the ground of the planets, as it is drawn. Upstream has all of it before the main menu. That would be 600 KB for each
--- player to wait for, and seconds of work, and who comes to play in the server's world needs none of it.
+-- Upstream's maps and their pictures, which only a player's own games and the campaign's screens need. Upstream reads them before the
+-- main menu. That would be some 460 KB for each player to wait for, nine seconds of a common connection, and who comes to play in the
+-- server's world needs none of it.
 --
 --   local later = Later.new(files, own)      files: Files, own: HostFiles
---   later:withoutGround(load)                load the content, whose planets get their ground when it is drawn or needed
---   later:install()                          once the interface is there, and nothing is asked for
---   later:update(seen)                       each frame: while the main menu is up and seen, it is made beside the frames
---   later:need("maps", "bases")              waits for it. Where the game uses it, that is done already.
+--   later:install(loaded)                    once the interface is there. loaded is called in a frame, once the maps are
+--   later:update(seen)                       each frame: they come once the main menu has been seen for a while
+--   later:need()                             waits for them. Where the game uses them, that is done already
 --
--- A screen that shows some of it opens once that is there, with the game's loading screen until then. Whatever else asks for the
--- maps, a class's method or a save that is read, waits.
+-- A screen that shows them opens once they are there, with the game's loading screen until then. Whatever else asks for them, a class's
+-- method or a save that is read, waits.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Breaks = require("./Breaks")
@@ -20,29 +19,18 @@ local HostFiles = require("./host/HostFiles")
 local Notices = require("./Notices")
 
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
-local arc = core:WaitForChild("arc")
-local AssetManager = require(arc:WaitForChild("assets"):WaitForChild("AssetManager")) :: any
-local BaseRegistry = require(core:WaitForChild("ai"):WaitForChild("BaseRegistry")) :: any
-local Content = require(core:WaitForChild("ctype"):WaitForChild("Content")) :: any
-local Core = require(arc:WaitForChild("Core")) :: any
-local Events = require(arc:WaitForChild("Events")) :: any
-local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
-local MapPreviewLoader = require(core:WaitForChild("maps"):WaitForChild("MapPreviewLoader")) :: any
+local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Maps = require(core:WaitForChild("maps"):WaitForChild("Maps")) :: any
-local ObjectSet = require(arc:WaitForChild("struct"):WaitForChild("ObjectSet")) :: any
-local PlanetGrid = require(core:WaitForChild("graphics"):WaitForChild("g3d"):WaitForChild("PlanetGrid")) :: any
-local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
-local Texture = require(arc:WaitForChild("graphics"):WaitForChild("Texture")) :: any
+local Seq = require(core:WaitForChild("arc"):WaitForChild("struct"):WaitForChild("Seq")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Later = {}
 Later.__index = Later
 
--- After how many frames of the main menu it begins, so that who goes on at once doesn't wait for it on their connection.
+-- After how many frames of the main menu they are asked for, so that who goes on at once doesn't wait for them on their connection.
 Later.SOON = 120
--- How many seconds of each frame it takes meanwhile, how many when a player waits for it, and how many of what has begun when
--- the player has gone into a world.
-Later.SHARE, Later.HURRY, Later.LITTLE = 0.006, 0.03, 0.001
+-- How many seconds of each frame reading them takes when a player waits for it. Else it is Breaks.SHARE.
+Later.HURRY = 0.03
 
 -- The methods of Maps that read or change its list.
 Later.OF_MAPS = table.freeze({
@@ -58,354 +46,177 @@ Later.OF_MAPS = table.freeze({
 	"saveMap",
 })
 
--- The entries of the main menu that lead to it.
+local MAPS, PICTURES = "maps/default/", "previews/"
+-- What the game asks for in the middle of a frame, as the enemy of a player's own game first builds a base (Launcher's lateBases).
+local PARTS = table.freeze({ "basepartnames", "baseparts/" })
+-- Maps.load needs all of upstream's maps. A place can be built without, and the specs' has a few of its files.
+local ONE = "maps/default/maze.msav"
+
+-- The entries of the main menu that lead to a screen with maps.
 local ENTRIES = { "campaign", "custom", "editor", "load" }
-
--- "maps", "pictures", "bases" or "ground".
-type Name = string
-
-type Work = {
-	-- What it reads, and which of that has to be there: a place can be built without.
-	files: { string },
-	there: string?,
-	run: (self: Later) -> (),
-	state: "waits" | "runs" | "done",
-}
 
 export type Later = typeof(setmetatable(
 	{} :: {
 		files: Files.Files,
 		own: HostFiles.HostFiles,
-		works: { [Name]: Work },
-		-- The planets' parts that aren't made: the makers of each.
-		grounds: { { planet: any, field: string, make: () -> any, stands: any } },
+		loaded: () -> (),
+		state: "waits" | "runs" | "done",
 		-- For how many frames the main menu has been there.
 		idle: number,
-		-- What goes on beside the frames, and whether something went wrong, which only one who needs it tries again.
-		fetching: boolean,
-		working: boolean,
-		failed: boolean,
-		-- How many wait for it now.
-		waiting: number,
+		-- Whether the menu has begun it. If that fails, only one who needs it tries again.
+		begun: boolean,
 		-- The screen that opens next.
 		opens: { dialog: any }?,
 	},
 	Later
 ))
 
--- In the order they are made: the campaign is the menu's first entry.
-local ORDER: { Name } = { "ground", "maps", "bases", "pictures" }
-
--- Maps.createAllPreviews makes the pictures of all the maps that have none in one frame, and a map can take a second. So it
--- gets one map a frame. A place has the pictures of upstream's own maps (tools/files): these are the player's.
-local function makePictures()
-	local maps = Vars.maps
-	local waiting = maps.previewList
-	if waiting.size == 0 then
-		return
-	end
-	local map = waiting:first()
-	waiting:remove(map)
-	maps.previewList = ObjectSet.with(map)
-	maps:createAllPreviews()
-	Core.app:post(function()
-		-- With what came in the meantime.
-		waiting:addAll(maps.previewList)
-		maps.previewList = waiting
-		Core.app:post(makePictures)
-	end)
+function Later.new(files: Files.Files, own: HostFiles.HostFiles): Later
+	return setmetatable({
+		files = files,
+		own = own,
+		loaded = function() end,
+		state = "waits" :: "waits" | "runs" | "done",
+		idle = 0,
+		begun = false,
+		opens = nil :: { dialog: any }?,
+	}, Later)
 end
 
-local function loadMaps(_self: Later)
+-- One after the other, so that a player who goes on waits for no more than that.
+local function fetch(self: Later): boolean
+	return self.files.fetch(MAPS) and self.files.fetch(PICTURES)
+end
+
+local function read(self: Later)
+	for name, bytes in self.files.folder(PICTURES) do
+		self.own:put(name, bytes)
+	end
 	-- The game sees all of them or none.
-	local read = setmetatable({ maps = Seq.new() }, Maps) :: any
-	Maps.load(read)
-	Vars.maps.maps:addAll(read.maps)
+	local all = setmetatable({ maps = Seq.new() }, Maps) :: any
+	Maps.load(all)
+	Vars.maps.maps:addAll(all.maps)
 	-- A save knows its map, but these were read before (SaveMeta.new).
 	for _, slot in Vars.control.saves:getSaveSlots() do
 		local meta = slot.meta
 		if meta ~= nil and meta.map == nil then
 			local name = meta.tags:get("mapname")
-			meta.map = read.maps:find(function(map: any): boolean
+			meta.map = all.maps:find(function(map: any): boolean
 				return map:name() == name
 			end)
 		end
 	end
 end
 
-local function loadPictures(self: Later)
-	for name, bytes in self.files.folder("previews/") do
-		self.own:put(name, bytes)
-	end
-	-- Not Core.assets, which the game's frames may use while this one waits.
-	local assets = AssetManager.new()
-	assets:setLoader(Texture, "." .. Vars.mapExtension, MapPreviewLoader.new())
-	assets:loadRun("contentcreate", Content, function() end)
-	Maps.loadPreviews(Vars.maps, assets)
-	while not assets:update() do
-		Breaks.rest()
-	end
-	-- Those that have none are known from the next frame on.
-	Core.app:post(function()
-		Core.app:post(makePictures)
-	end)
-end
-
-local function loadBases(_self: Later)
-	-- Here too, all or nothing.
-	local read = BaseRegistry.new()
-	read:load()
-	for name, value in read do
-		Vars.bases[name] = value
-	end
-end
-
-local function makeGround(self: Later)
-	while #self.grounds > 0 do
-		local ground = self.grounds[1]
-		local made = ground.make()
-		if ground.planet[ground.field] == ground.stands then
-			ground.planet[ground.field] = made
-		elseif made ~= nil then
-			-- The game has made it anew in the meantime.
-			made:dispose()
-		end
-		table.remove(self.grounds, 1)
-	end
-	PlanetGrid.release()
-end
-
-function Later.new(files: Files.Files, own: HostFiles.HostFiles): Later
-	local function work(names: { string }, there: string?, run: (self: Later) -> ()): Work
-		return { files = names, there = there, run = run, state = "waits" }
-	end
-	return setmetatable({
-		files = files,
-		own = own,
-		works = {
-			ground = work({}, nil, makeGround),
-			-- Maps.load needs all of upstream's maps, and the specs' place has a few of its files.
-			maps = work({ "maps/default/" }, "maps/default/maze.msav", loadMaps),
-			pictures = work({ "previews/" }, "maps/default/maze.msav", loadPictures),
-			bases = work({ "basepartnames", "baseparts/" }, "basepartnames", loadBases),
-		},
-		grounds = {},
-		idle = 0,
-		fetching = false,
-		working = false,
-		failed = false,
-		waiting = 0,
-		opens = nil :: { dialog: any }?,
-	}, Later)
-end
-
--- A planet with sectors is a mesh of up to 80,000 triangles, and clouds. The other planets are small, and stay as they are:
--- making a rock also gives it its color.
-function Later.withoutGround(self: Later, load: () -> ())
-	local makers: { [any]: { [string]: any } } = {}
-	for _, planet in Vars.content:planets() do
-		if planet.grid == nil then
-			continue
-		end
-		makers[planet] = {}
-		for _, field in { "mesh", "cloudMesh" } do
-			local maker = planet[field .. "Loader"]
-			makers[planet][field] = maker
-			planet[field .. "Loader"] = function(): any
-				local stands = {
-					render = function(_self: any, ...: any)
-						self:need("ground")
-						local made = planet[field]
-						if made ~= nil then
-							made:render(...)
-						end
-					end,
-					dispose = function() end,
-				}
-				table.insert(self.grounds, { planet = planet, field = field, make = maker, stands = stands })
-				return stands
-			end
-		end
-	end
-	load()
-	for planet, fields in makers do
-		for field, maker in fields do
-			planet[field .. "Loader"] = maker
-		end
-	end
-end
-
-local function fetch(self: Later, work: Work): boolean
-	for _, path in work.files do
-		if not self.files.fetch(path) then
-			return false
-		end
-	end
-	return true
-end
-
--- Does it, or waits for whoever does it. Returns nothing if all went well, or what went wrong.
-local function finish(self: Later, name: Name): string?
-	local work = self.works[name]
-	while work.state == "runs" do
+-- Has them, or waits for whoever gets them. Returns nothing if all went well, or what went wrong.
+local function finish(self: Later): string?
+	while self.state == "runs" do
 		task.wait()
 	end
-	if work.state == "done" then
+	if self.state == "done" then
 		return nil
 	end
-	work.state = "runs"
+	self.state = "runs"
 	local ok, fault = xpcall(function()
-		if work.there == nil or self.files.has(work.there) then
-			if not fetch(self, work) then
-				error("the server didn't send its files", 0)
-			end
-			work.run(self)
+		if not fetch(self) then
+			error("the server didn't send them", 0)
 		end
+		read(self)
 	end, function(thrown: any): string
 		return debug.traceback(tostring(thrown), 2)
 	end)
-	work.state = if ok then "done" else "waits"
-	return if ok then nil else `couldn't load the {name}: {fault}`
+	self.state = if ok then "done" else "waits"
+	if not ok then
+		return `couldn't load the maps: {fault}`
+	end
+	Core.app:post(self.loaded)
+	return nil
 end
 
--- How much of a frame there is for it.
-local function pace(self: Later)
-	if self.waiting > 0 then
-		Breaks.give(Later.HURRY)
-	else
-		Breaks.give(if self.working and self.idle == 0 then Later.LITTLE else nil)
+function Later.need(self: Later)
+	local fault = finish(self)
+	if fault ~= nil then
+		error(fault, 0)
 	end
 end
 
-local function waits(self: Later, more: number)
-	self.waiting += more
-	pace(self)
-end
-
-function Later.need(self: Later, ...: Name)
-	for _, name in { ... } do
-		if self.works[name].state ~= "done" then
-			waits(self, 1)
-			local fault = finish(self, name)
-			waits(self, -1)
-			if fault ~= nil then
-				error(fault, 0)
-			end
-		end
-	end
-end
-
-local function done(self: Later, names: { Name }): boolean
-	for _, name in names do
-		if self.works[name].state ~= "done" then
-			return false
-		end
-	end
-	return true
-end
-
--- Makes them beside the frames, and calls after with what went wrong, if something did.
-local function beside(self: Later, names: { Name }, after: (fault: string?) -> ())
-	-- Waiting for the server isn't work, and other work can go on meanwhile.
+-- Gets them beside the frames, and calls after with what went wrong, if something did.
+local function beside(self: Later, share: number?, after: (fault: string?) -> ())
 	task.spawn(function()
-		for _, name in names do
-			local work = self.works[name]
-			if work.state == "waits" and (work.there == nil or self.files.has(work.there)) then
-				fetch(self, work)
-			end
+		-- Waiting for the server isn't work, and other work can go on meanwhile.
+		if self.state == "waits" and not fetch(self) then
+			after("couldn't load the maps: the server didn't send them")
+			return
 		end
 		Breaks.beside(function()
-			local fault = nil
-			for _, name in names do
-				fault = fault or finish(self, name)
-			end
-			after(fault)
-		end, Later.SHARE)
+			after(finish(self))
+		end, share)
 	end)
 end
 
--- Has a dialog open once it has what it shows.
-local function hold(self: Later, dialog: any, needs: () -> { Name })
+-- Has a dialog open once there is what it shows.
+local function hold(self: Later, dialog: any, needs: () -> boolean)
 	local show = dialog.show
 	function dialog.show(it: any, ...: any): any
-		local names = needs()
-		if done(self, names) then
+		if self.state == "done" or not needs() then
 			return show(it, ...)
 		end
 		local loading = Vars.ui.loadfrag
 		local given = table.pack(...)
 		local opens = { dialog = it }
-		local waited = false
-		local result: string? = nil
-		local over = false
-		local function open()
-			if self.opens ~= opens then
-				return
-			end
-			self.opens = nil
-			if result == nil then
-				show(it, table.unpack(given, 1, given.n))
-			else
-				warn(`Rodustry: {result}`)
-				Notices.notLoaded()
-			end
-		end
 		self.opens = opens
-		waits(self, 1)
-		beside(self, names, function(fault: string?)
-			waits(self, -1)
-			result, over = fault, true
-			if waited then
-				Core.app:post(function()
-					if self.opens == opens then
-						loading:hide()
-						open()
-					end
-				end)
-			end
-		end)
-		if over then
-			open()
-			return it
-		end
-		waited = true
 		loading:show()
 		loading:setButton(function()
 			self.opens = nil
 			loading:hide()
 		end)
+		beside(self, Later.HURRY, function(fault: string?)
+			Core.app:post(function()
+				if self.opens ~= opens then
+					return
+				end
+				self.opens = nil
+				loading:hide()
+				if fault == nil then
+					show(it, table.unpack(given, 1, given.n))
+				else
+					warn(`Rodustry: {fault}`)
+					Notices.notLoaded()
+				end
+			end)
+		end)
 		return it
 	end
 end
 
-function Later.install(self: Later)
+function Later.install(self: Later, loaded: () -> ())
+	self.loaded = loaded
+	if not self.files.has(ONE) then
+		self.state = "done"
+		Core.app:post(loaded)
+		return
+	end
 	local maps = Vars.maps
 	for _, name in Later.OF_MAPS do
 		maps[name] = function(it: any, ...: any): ...any
-			self:need("maps")
+			self:need()
 			return Maps[name](it, ...)
 		end
 	end
-	local function games(): { Name }
-		return { "maps", "bases", "pictures" }
+	local function always(): boolean
+		return true
 	end
 	local ui = Vars.ui
-	hold(self, ui.custom, games)
-	hold(self, ui.maps, games)
-	hold(self, ui.load, games)
-	hold(self, ui.planet, function(): { Name }
+	hold(self, ui.custom, always)
+	hold(self, ui.maps, always)
+	hold(self, ui.load, always)
+	hold(self, ui.planet, function(): boolean
 		-- The owner of the server's campaign plays there, and not here.
-		return if Vars.net:client() then { "ground" } else { "ground", "maps", "bases" }
-	end)
-	-- Whatever way led to a game of the player's own, its enemy can build.
-	Events.on(EventType.WorldLoadEvent, function()
-		if not Vars.net:client() then
-			self:need("bases")
-		end
+		return not Vars.net:client()
 	end)
 end
 
--- Whether the menu has an entry that leads to it.
+-- Whether the menu has an entry that leads to a screen with maps.
 local function leads(): boolean
 	local entries = Vars.ui.menufrag.entries
 	if entries == nil then
@@ -419,52 +230,20 @@ local function leads(): boolean
 	return false
 end
 
--- The first of a work's files that isn't here.
-local function missing(self: Later, work: Work): string?
-	if work.there ~= nil and self.files.has(work.there) then
-		for _, path in work.files do
-			if not self.files.here(path) then
-				return path
-			end
-		end
-	end
-	return nil
-end
-
 function Later.update(self: Later, seen: boolean)
 	local free = seen and Vars.state:isMenu() and not Vars.net:active() and not Vars.ui.loadfrag:shown()
 	self.idle = if free then self.idle + 1 else 0
-	pace(self)
-	if self.idle <= Later.SOON or self.failed or not leads() then
+	if self.idle <= Later.SOON or self.begun or self.state ~= "waits" or not leads() then
 		return
 	end
-	-- One file, or folder, and one work at a time, so that a player who goes on waits for no more than that.
-	for _, name in ORDER do
-		local work = self.works[name]
-		if work.state ~= "waits" then
-			continue
+	self.begun = true
+	beside(self, nil, function(fault: string?)
+		if fault ~= nil then
+			warn(`Rodustry: {fault}`)
+		else
+			self.files.ahead(PARTS)
 		end
-		local path = missing(self, work)
-		if path ~= nil then
-			if not self.fetching then
-				self.fetching = true
-				task.spawn(function()
-					self.failed = not self.files.fetch(path) or self.failed
-					self.fetching = false
-				end)
-			end
-		elseif not self.working then
-			self.working = true
-			Breaks.beside(function()
-				local fault = finish(self, name)
-				self.working = false
-				if fault ~= nil then
-					self.failed = true
-					warn(`Rodustry: {fault}`)
-				end
-			end, Later.SHARE)
-		end
-	end
+	end)
 end
 
 return Later

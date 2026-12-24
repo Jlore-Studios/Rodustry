@@ -15,6 +15,7 @@ local BlockRenderer = require("../../src/core/graphics/BlockRenderer") :: any
 local Space = require("../../roblox/shared/Space")
 local Color = require("../../src/core/arc/graphics/Color") :: any
 local Draw = require("../../src/core/arc/graphics/g2d/Draw") :: any
+local DrawList = require("../../src/view/DrawList") :: any
 local MenuRenderer = require("../../src/core/graphics/MenuRenderer") :: any
 local Core = require("../../src/core/arc/Core") :: any
 local PlanetParams = require("../../src/core/graphics/g3d/PlanetParams") :: any
@@ -27,6 +28,7 @@ local Groups = require("../../src/core/gen/Groups") :: any
 local NetClient = require("../../src/core/core/NetClient") :: any
 local Team = require("../../src/core/game/Team") :: any
 local Texture = require("../../src/core/arc/graphics/Texture") :: any
+local Threads = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars") :: any
 
@@ -632,6 +634,36 @@ local tests = {
 				)
 				assert.equal(margins, { 10, 10, 10 })
 				frames(1)
+				-- In the dark and in rain too: what they draw reaches as far. A sky doesn't, so it is drawn in each.
+				local rules = Vars.state.rules
+				local Weather: any = require("../../src/core/type/Weather")
+				local function moving(): string
+					frames(if stage.rests then 1 else 2)
+					-- The first is further than was drawn.
+					x += 5
+					assert.equal(frames(1), "1")
+					table.clear(margins)
+					return frames(6, function()
+						x += 5
+					end)
+				end
+				rules.lighting = true
+				rules.ambientLight.a = 0.5
+				rules.weather:add(Weather.WeatherEntry.new(Vars.content:weather("rain")))
+				assert.equal(moving(), "010101")
+				assert.equal(margins, { 10, 10, 10 })
+				assert.equal(stage.bound, false)
+				rules.lighting = false
+				rules.weather:clear()
+				rules.planetBackground = {}
+				local kept = renderer.drawBackground
+				renderer.drawBackground = function() end
+				local skied = moving()
+				renderer.drawBackground = kept
+				rules.planetBackground = nil
+				assert.equal(skied, "111111")
+				assert.equal(margins, { 0, 0, 0, 0, 0, 0 })
+				frames(1)
 				x += 30
 				assert.equal(frames(1), "1")
 				frames(2)
@@ -670,6 +702,345 @@ local tests = {
 			if not ok then
 				error(why, 0)
 			end
+		end)
+	end,
+
+	["a slow client's world waits for more of the game's frames, and what glides goes on in each"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen, input = Core.atlas, Core.camera, Core.input
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			local Slow, Turns = shown.host.load("roblox/client/Slow"), shown.host.load("roblox/client/Turns")
+			Core.atlas, Core.camera = atlas, seen
+			local pressed = 0
+			-- Nothing in hand.
+			local none = { size = 0 }
+			local hand: any = { block = nil, commandRect = false, selectPlans = none, linePlans = none }
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = pressed }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			local renderer, delta, control = Vars.renderer, Time.delta, Vars.control
+			local class = getmetatable(renderer)
+			local draw = class.draw
+			local drawn: { number }, right = {}, true
+			local x, goes = 240, 0
+			local unit: any = nil
+			for _, other in Groups.unit do
+				unit = other
+			end
+			local ok, why = pcall(function()
+				Vars.control = { input = hand, sound = control.sound }
+				setmetatable(hand, {
+					__index = function(_: any, key: string): any
+						return if key == "block" or key == "mode" then nil else control.input[key]
+					end,
+				})
+				class.draw = function(self: any)
+					table.insert(drawn, Time.delta)
+					draw(self)
+				end
+				renderer.update = function()
+					busyworld.look(x, 200, 4)
+					renderer:draw()
+				end
+				local function frames(count: number): string
+					local out = ""
+					for _ = 1, count do
+						x += goes
+						local before, awaited = #drawn, Turns.draws
+						Time.delta = 4
+						stage:game()
+						assert.equal(stage.rests, #drawn == before)
+						-- The camera is where it is now, whether the world is drawn or not.
+						assert.near((Space.toWorld(camera.CFrame.X, camera.CFrame.Z)), x, 1e-2)
+						-- What has its update as the world is drawn, as bullets, has it in that frame.
+						right = right and (stage.rests or awaited)
+						out ..= if stage.rests then "0" else "1"
+					end
+					return out
+				end
+				for _ = 1, 200 do
+					frames(1)
+				end
+				if stage.rests then
+					frames(1)
+				end
+				right = true
+				assert.equal(frames(4), "0101")
+				local function untilDrawn()
+					for _ = 1, 4 do
+						if frames(1) == "1" then
+							return
+						end
+					end
+					error("it waits for too long")
+				end
+				local function late(seconds: number)
+					for _ = 1, seconds * 20 do
+						Slow.frame(1 / 20, 0.6)
+					end
+				end
+				late(1.2)
+				table.clear(drawn)
+				assert.equal(frames(9), "001001001")
+				-- It hears of all the ticks that went by.
+				assert.equal(drawn, { 12, 12, 12 })
+				late(1.2)
+				assert.equal(frames(8), "00010001")
+				assert.truthy(right, "an update for the picture came after it")
+
+				-- A camera that goes along sees what was drawn beyond the view for it.
+				goes = 2
+				untilDrawn()
+				assert.equal(frames(8), "00010001")
+				goes = 0
+
+				-- A unit goes on in each of them, with all that it drew.
+				unit:set(240, 200)
+				untilDrawn()
+				local sprites = stage.view.sprites
+				local own, places = {}, {}
+				for n, slot in sprites.ownedSlots do
+					if sprites.entities[sprites.ownedBy[n]] == unit then
+						table.insert(own, slot)
+						table.insert(places, slot.x)
+					end
+				end
+				assert.truthy(#own > 2)
+				for i = 1, 3 do
+					unit.x += 2
+					assert.equal(frames(1), "0")
+					for n, slot in own do
+						assert.near(slot.x, places[n] + 2 * i, 1e-4)
+					end
+				end
+
+				-- What is pressed is drawn at once, and what is in hand as often as ever.
+				assert.equal(frames(3), "100")
+				pressed = 1
+				assert.equal(frames(1), "1")
+				pressed = 0
+				assert.equal(frames(4), "0001")
+				hand.block = {}
+				assert.equal(frames(4), "0101")
+				hand.block = nil
+				assert.equal(frames(4), "0001")
+			end)
+			Slow.reset()
+			class.draw = draw
+			renderer.update, Time.delta, Core.input, Vars.control = nil, delta, input, control
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
+	["a world that is drawn in slices is shown at once when it is all there, and what glides goes on meanwhile"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local folder = roblox.Instance.new("Folder")
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, folder)
+			Core.atlas, Core.camera = atlas, seen
+			local Breaks = shown.host.load("roblox/client/Breaks")
+			local FRAME = 1 / 60
+			local pace = { clock = 0, time = 0, seconds = FRAME, sliced = true }
+			stage.pace = pace
+			local renderer, delta, sees, input = Vars.renderer, Time.delta, DrawList.sees, Core.input
+			Core.input = setmetatable({
+				getKeyboard = function(): any
+					return { justPressed = { size = 0 }, justReleased = { size = 0 }, axes = { size = 0 } }
+				end,
+			}, { __index = input })
+			local unit: any = nil
+			for _, other in Groups.unit do
+				unit = other
+			end
+			local x, waits = 240, 0
+			-- Where every part is, and what moved since an earlier time, of what the unit owns and of the rest.
+			local function places(): { [any]: any }
+				local out = {}
+				for _, part in folder:FindFirstChild("Sprites"):GetChildren() do
+					out[part] = part.CFrame
+				end
+				return out
+			end
+			-- So many as have another place, are new or are gone.
+			local function changes(before: { [any]: any }): number
+				local count = 0
+				local now = places()
+				for part, at in now do
+					count += if before[part] ~= at then 1 else 0
+				end
+				for part in before do
+					count += if now[part] == nil then 1 else 0
+				end
+				return count
+			end
+			local function owns(): number
+				local sprites, count = stage.view.sprites, 0
+				for n = 1, sprites.ownedCount do
+					count += if sprites.entities[sprites.ownedBy[n]] == unit then 1 else 0
+				end
+				return count
+			end
+			-- One of the game's frames, that waits wherever it can. meanwhile runs as often as it does.
+			local function frame(meanwhile: (() -> ())?)
+				pace.clock = pace.time
+				local thread = coroutine.create(function()
+					stage:game()
+				end)
+				Breaks.resume(thread, -1)
+				while coroutine.status(thread) ~= "dead" do
+					assert.truthy(Breaks.waits(thread))
+					waits += 1
+					if meanwhile ~= nil then
+						meanwhile()
+					end
+					Breaks.resume(thread, -1)
+				end
+			end
+			local function screen()
+				pace.time += FRAME
+				stage:between(FRAME, pace.time)
+			end
+			local ok, why = pcall(function()
+				DrawList.sees = function(): boolean
+					Breaks.slice()
+					return true
+				end
+				Threads.setSlice(Breaks.slice)
+				Time.delta = 1
+				renderer.update = function()
+					busyworld.look(x, 200, 4)
+					renderer:draw()
+				end
+				unit:set(240, 200)
+				-- Until its floor is baked, it is drawn in each.
+				for _ = 1, 200 do
+					frame()
+					screen()
+				end
+				if not stage.rests then
+					frame()
+				end
+				for _ = 1, 20 do
+					screen()
+				end
+				assert.truthy(owns() > 2)
+
+				-- Everything is elsewhere, and is drawn.
+				unit.x += 3
+				x += 2
+				for _, other in Groups.unit do
+					if other ~= unit then
+						other.x += 40
+						other.y += 40
+					end
+				end
+				local before = places()
+				local wasX = Space.toWorld(camera.CFrame.X, camera.CFrame.Z)
+				waits = 0
+				local frames, most = 0, 0
+				frame(function()
+					frames += 1
+					-- Nothing of the new picture is there.
+					if frames == 1 then
+						assert.equal(changes(before), 0)
+					end
+					screen()
+					local nowX = Space.toWorld(camera.CFrame.X, camera.CFrame.Z)
+					most = math.max(most, nowX - wasX)
+				end)
+				assert.truthy(waits >= 5, `it waited {waits} times`)
+				-- The camera went on, evenly and not too far, and is not where the game has it before its time.
+				assert.truthy(most > 0 and most <= 2 + 1e-2, tostring(most))
+
+				-- Once it is there, all of it is where the glides have it, and in the end where the game does.
+				for _ = 1, 40 do
+					screen()
+				end
+				local glided = places()
+				local entities = stage.view.sprites
+				for n = 1, entities.entityCount do
+					local entity = entities.entities[n]
+					assert.near(entities.entityX[n], entity.x, 0.1)
+					assert.near(entities.entityY[n], entity.y, 0.1)
+				end
+				-- A stage without slices shows the same.
+				stage.view.sprites:destroy()
+				stage.pace = nil
+				stage.last.renderer = nil
+				stage:game()
+				if stage.rests then
+					stage:game()
+				end
+				local function sorted(all: { [any]: any }): { string }
+					local out = {}
+					for _, at in all do
+						if at.Y > 0 then
+							table.insert(out, string.format("%.1f %.1f", at.X, at.Z))
+						end
+					end
+					table.sort(out)
+					return out
+				end
+				local gliding, whole = sorted(glided), sorted(places())
+				assert.equal(#gliding, #whole)
+				assert.equal(gliding, whole)
+
+				-- A menu that comes shows nothing of the world, whatever the screen's frames do.
+				stage.pace = pace
+				local state = Vars.state:getState()
+				Vars.state:set(require("../../src/core/core/GameState").State.menu)
+				frame(screen)
+				screen()
+				assert.equal(#folder:FindFirstChild("Sprites"):GetChildren(), 0)
+				assert.equal({ stage.glides.count, stage:sees() == nil }, { 0, true } :: any)
+				Vars.state:set(state)
+			end)
+			renderer.update, Time.delta, DrawList.sees, Core.input = nil, delta, sees, input
+			Threads.setSlice(nil)
+			if not ok then
+				error(why, 0)
+			end
+		end)
+	end,
+
+	["a click means what the player saw, though the game's camera is elsewhere by then"] = function()
+		with(false, nil, function(shown)
+			local camera: any = { ViewportSize = roblox.Vector2.new(WIDTH, HEIGHT) }
+			local atlas, seen = Core.atlas, Core.camera
+			local stage = shown.host.load("roblox/client/Stage").new(camera, roblox.Instance.new("Folder"))
+			Core.atlas, Core.camera = atlas, seen
+			busyworld.look(240, 200, 4)
+			local cam = Core.camera
+			-- Nothing is shown yet, and without a pace the two are the same.
+			assert.equal(stage:sees(), nil)
+			local width, height = cam.width, cam.height
+			local middle = cam:unproject(WIDTH / 2, HEIGHT / 2)
+			local there = { middle.x, middle.y }
+			local inside: { number } = {}
+			stage:through({ x = 260, y = 190, height = height / 2 }, function()
+				local at = Core.camera:unproject(WIDTH / 2, HEIGHT / 2)
+				inside = { at.x - there[1], at.y - there[2] }
+				-- A drag moves the camera: the game's goes as far.
+				cam.position:add(5, 6)
+			end)
+			assert.near(inside[1], 20, 1e-3)
+			assert.near(inside[2], -10, 1e-3)
+			assert.equal({ cam.position.x, cam.position.y, cam.width, cam.height }, { 245, 206, width, height })
+			-- What fails puts the camera back too.
+			assert.equal(
+				pcall(stage.through, stage, { x = 0, y = 0, height = 10 }, function()
+					error("no")
+				end),
+				false
+			)
+			assert.equal({ cam.position.x, cam.position.y, cam.width, cam.height }, { 245, 206, width, height })
 		end)
 	end,
 
@@ -882,14 +1253,21 @@ local tests = {
 			})
 			shown.frame(240, 200)
 			local cut = 0
-			for _, label in shown.folder:GetDescendants() do
-				local name = if label:IsA("ImageLabel") then string.match(label.Image, "^rbxassetid://(.+)$") else nil
+			for _, decal in shown.folder:GetDescendants() do
+				-- One that shows an image made as the game runs has no Texture, and Lune knows none of what wasn't set.
+				local has, texture = pcall(function(): string
+					return decal.Texture
+				end)
+				local name = if has and decal.ClassName == "Decal"
+					then string.match(texture, "^rbxassetid://(.+)$")
+					else nil
 				local region = if name ~= nil then Core.atlas:find(name) else nil
 				if region == nil or region.texture.name ~= name then
 					continue
 				end
 				local wide, tall = region.texture.width, region.texture.height
-				local from, part = label.ImageRectOffset, label.ImageRectSize
+				-- In the pixels of a page of 1024 a side.
+				local from, part = decal.UVOffset * 1024, decal.UVScale * 1024
 				local left, right = math.min(from.X, from.X + part.X) - 100, math.max(from.X, from.X + part.X) - 100
 				local top, bottom = math.min(from.Y, from.Y + part.Y) - 50, math.max(from.Y, from.Y + part.Y) - 50
 				assert.truthy(left >= region.u * wide - 0.01 and right <= region.u2 * wide + 0.01, name)

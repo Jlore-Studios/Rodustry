@@ -28,6 +28,14 @@ local OUTSIDE = {
 	tail = true,
 	trusts = true,
 	followers = true,
+	-- and where its items are while it works, which holds those of all others (BeltFlow.luau)
+	flow = true,
+	flowSlot = true,
+	flowAway = true,
+	openers = true,
+	-- what a turret keeps of its rest (AimRest.luau)
+	follows = true,
+	onto = true,
 }
 
 -- Whether a building's table is its own, and not another building, a kind of item or a class.
@@ -50,7 +58,12 @@ end
 
 -- Has it hold what read found. A field that wasn't there is taken away.
 local function write(to: { [any]: any }, from: { [string]: any }, path: string, depth: number)
-	for key in table.clone(to) do
+	-- The keys first, since some are taken away. table.clone would refuse a tile under a building: its class is protected (Tile.luau).
+	local keys = {}
+	for key in to do
+		table.insert(keys, key)
+	end
+	for _, key in keys do
 		if not OUTSIDE[key] then
 			local at = `{path}.{key}`
 			local was = from[at]

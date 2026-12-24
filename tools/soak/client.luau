@@ -187,8 +187,26 @@ function client.new(name: string, seed: number, link: any): any
 	)
 		local room = Build.validPlace(result, team, x, y, rotation)
 		self.refused[Point2.pack(x, y)] = if room then nil else true
-		if not room and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true) then
-			local tile = Vars.world:tile(x, y)
+		local tile = Vars.world:tile(x, y)
+		-- A rotateBlock that was lost can have left it here as the server is about to have it.
+		local turned = tile ~= nil
+			and tile.blockField == result
+			and tile.build ~= nil
+			and tile.build.rotation == rotation
+		-- Its units come a snapshot later than the server's, and so does what they uncover.
+		local uncovered = true
+		for dx = 0, result.size - 1 do
+			for dy = 0, result.size - 1 do
+				local from = (result.size - 1) // 2
+				uncovered = uncovered and Vars.fogControl:isDiscovered(team, x + dx - from, y + dy - from)
+			end
+		end
+		if
+			not room
+			and not turned
+			and uncovered
+			and not Build.validPlaceIgnoreUnits(result, team, x, y, rotation, true, true)
+		then
 			local there = if tile == nil
 				then "nothing"
 				else `{tile.blockField.name} of {tile:team().name}, turned {if tile.build ~= nil

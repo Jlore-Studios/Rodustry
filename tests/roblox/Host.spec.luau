@@ -34,6 +34,8 @@ type Player = players.Player
 
 local function started(player: Player): any
 	local world = player.world
+	-- Whole frames, whatever the machine's speed: Pace.spec has those in slices.
+	world.load("roblox/client/Pace").BUDGET = math.huge
 	local files = world.load("roblox/client/host/HostFiles").new(nil, world.load("roblox/client/Files").new().resource)
 	return world.load("roblox/client/host/HostApplication").new(player.parent, player.assets, files)
 end
@@ -155,6 +157,160 @@ local tests = {
 			player.uis.InputBegan:fire(event("MouseButton3"), false)
 			app:frame(1 / 60)
 			said({ "touchDown 62 60 0 mouseRight", "touchDown 62 60 0 mouseMiddle" })
+		end)
+	end,
+
+	["a gamepad's right stick moves a pointer, its left one steers, and its buttons are the mouse's and the keys"] = function()
+		local player = setup()
+		-- A console.
+		player.uis.PreferredInput = roblox.Enum.PreferredInput.Gamepad
+		player.uis.MouseEnabled, player.uis.KeyboardEnabled = false, false
+		local guis = player.world.services.GuiService
+		run(player, function(app, _, said)
+			local uis = player.uis
+			local function press(name: string)
+				uis.InputBegan:fire(event("Gamepad1", name), false)
+			end
+			local function leave(name: string)
+				uis.InputEnded:fire(event("Gamepad1", name), false)
+			end
+			local function stick(name: string, x: number, y: number)
+				uis.InputChanged:fire(event("Gamepad1", name, x, y), false)
+			end
+			local function pointer(): any
+				return player.parent:FindFirstChild("RodustryPointer")
+			end
+			local playing = Vars.state
+			local menu = false
+			Vars.state = {
+				isMenu = function(): boolean
+					return menu
+				end,
+			}
+			-- One that only lies there does nothing.
+			assert.equal({ pointer() }, {})
+			stick("Thumbstick2", 0.1, -0.1)
+			app:frame(1 / 60)
+			said({})
+			assert.equal({ pointer().Enabled, guis.GuiNavigationEnabled }, { false, false })
+
+			-- From the middle of the screen, in whole pixels, faster the further it leans.
+			stick("Thumbstick2", 1, 0)
+			app:frame(0)
+			said({ "mouseMoved 100 50" })
+			app:frame(0.1)
+			said({ "mouseMoved 113 50" })
+			stick("Thumbstick2", 0, 0.6)
+			app:frame(0.1)
+			said({ "mouseMoved 113 53" })
+			stick("Thumbstick2", 0, 0)
+			app:frame(0.1)
+			said({})
+			assert.equal(pointer().Enabled, true)
+			assert.equal(uis.MouseIconEnabled, false)
+			local at = pointer():FindFirstChildOfClass("Frame").Position
+			assert.equal({ at.X.Offset, at.Y.Offset }, { 113, 47 })
+
+			-- Two buttons that are the same to the game are down until both are up, and a move is a drag.
+			press("ButtonA")
+			press("ButtonR2")
+			app:frame(0)
+			said({ "touchDown 113 53 0 mouseLeft" })
+			stick("Thumbstick2", -1, 0)
+			leave("ButtonA")
+			app:frame(0.1)
+			said({ "touchDragged 100 53 0" })
+			stick("Thumbstick2", 0, 0)
+			leave("ButtonR2")
+			app:frame(0.1)
+			said({ "touchUp 100 53 0 mouseLeft" })
+
+			stick("Thumbstick1", 0.7, 0.7)
+			app:frame(0.1)
+			said({ "keyDown d", "keyDown w" })
+			stick("Thumbstick1", 1, 0.1)
+			app:frame(0.1)
+			said({ "keyUp w" })
+			-- In a menu it moves the pointer.
+			menu = true
+			app:frame(0)
+			said({ "keyUp d" })
+			app:frame(0.1)
+			said({ "mouseMoved 113 55" })
+			stick("Thumbstick1", 0, 0)
+
+			-- B goes back there, and elsewhere it is the mouse's right button.
+			press("ButtonB")
+			menu = false
+			leave("ButtonB")
+			press("ButtonB")
+			app:frame(0)
+			said({ "keyDown escape", "keyUp escape", "touchDown 113 55 0 mouseRight" })
+			leave("ButtonB")
+			app:frame(0)
+			said({ "touchUp 113 55 0 mouseRight" })
+
+			-- A bumper that is held goes on.
+			press("ButtonR1")
+			app:frame(0.1)
+			said({ "scrolled 0 -1" })
+			app:frame(0.2)
+			said({})
+			app:frame(0.15)
+			said({ "scrolled 0 -1" })
+			leave("ButtonR1")
+			press("ButtonL1")
+			leave("ButtonL1")
+			app:frame(1)
+			said({ "scrolled 0 1" })
+
+			-- Roblox's menu lets go of all of it, and has the gamepad while it is open.
+			press("DPadDown")
+			leave("DPadDown")
+			app:frame(0.1)
+			said({ "keyDown period", "keyUp period" })
+			-- With Y the D-pad has its other keys.
+			press("ButtonY")
+			press("DPadDown")
+			leave("ButtonY")
+			app:frame(0)
+			said({ "keyDown controlLeft", "keyDown space", "keyUp controlLeft" })
+			press("ButtonA")
+			stick("Thumbstick1", -1, 0)
+			app:frame(0.1)
+			said({ "touchDown 113 55 0 mouseLeft", "keyDown a" })
+			guis.MenuOpened:fire()
+			guis.MenuIsOpen = true
+			press("ButtonB")
+			stick("Thumbstick2", 1, 0)
+			app:frame(0.1)
+			said({ "keyUp a", "keyUp space", "touchUp 113 55 0 mouseLeft" })
+			leave("ButtonA")
+			leave("DPadDown")
+			guis.MenuIsOpen = false
+			app:frame(0.1)
+			said({})
+
+			-- Who takes a mouse has that one's.
+			player.mouse = Vector2.new(60, 40)
+			uis.InputChanged:fire(event("MouseMovement"), false)
+			app:frame(0)
+			said({ "mouseMoved 60 60" })
+			assert.equal({ pointer().Enabled, uis.MouseIconEnabled }, { false, true })
+			Vars.state = playing
+		end)
+	end,
+
+	["a gamepad does nothing in a game for fingers"] = function()
+		local player = setup()
+		player.uis.PreferredInput = roblox.Enum.PreferredInput.Touch
+		run(player, function(app, _, said)
+			player.uis.InputBegan:fire(event("Gamepad1", "ButtonA"), false)
+			player.uis.InputChanged:fire(event("Gamepad1", "Thumbstick2", 1, 0), false)
+			player.uis.InputEnded:fire(event("Gamepad1", "ButtonA"), false)
+			app:frame(1)
+			said({})
+			assert.equal(player.parent:FindFirstChild("RodustryPointer"), nil)
 		end)
 	end,
 
@@ -598,6 +754,85 @@ local tests = {
 		end)
 	end,
 
+	["a phone's prompt shows all of what it asks and of what is typed"] = function()
+		local player = setup()
+		run(player, function(app)
+			Core.bundle = {
+				get = function(_self: any, name: string): string
+					return name
+				end,
+			}
+			player.camera.ViewportSize = Vector2.new(720, 302)
+			app:frame(1 / 60)
+			app:frame(1 / 60)
+			-- Asks, and returns the field, its panel and the texts there, each of which has room for all its lines.
+			local function ask(title: string, message: string): (any, any, { any })
+				local input = Input.TextInput.new()
+				input.title, input.message, input.maxLength, input.allowEmpty = title, message, 150, false
+				Core.input:getTextInput(input)
+				app:frame(1 / 60)
+				local panel
+				for _, child in player.parent:GetChildren() do
+					panel = if child.Name == "RodustryPrompt" then child:GetChildren()[1] else panel
+				end
+				local texts = {}
+				for _, part in panel:GetDescendants() do
+					if part.ClassName == "TextLabel" then
+						local room = Vector2.new(part.Size.X.Offset + part.Size.X.Scale * 600, 1e5)
+						local TextService = player.world.services.TextService
+						local lines = TextService:GetTextSize(part.Text, part.TextSize, part.Font, room).Y
+						assert.truthy(part.Size.Y.Offset >= lines, part.Text)
+						table.insert(texts, part)
+					end
+				end
+				return player.boxes[#player.boxes], panel, texts
+			end
+			local function bottom(part: any): number
+				return part.Position.Y.Offset + part.Size.Y.Offset
+			end
+
+			-- Roblox moves a text along with the cursor only if it isn't wrapped, and leaves out wrapped lines that have no
+			-- room.
+			local box, panel, texts = ask("Rename", "New name:")
+			assert.equal(box.TextWrapped, false)
+			assert.equal(box.ClipsDescendants, true)
+			assert.equal(#texts, 2)
+			assert.truthy(bottom(texts[2]) <= box.Position.Y.Offset)
+			assert.equal(box.focused, true)
+			assert.truthy(panel.Size.Y.Offset <= 112)
+
+			-- Two lines are above it, as the reason for a vote is asked for.
+			box, panel, texts =
+				ask("Vote-Kick Reason", 'Are you sure you want to vote-kick "Bo"?\nIf yes, please enter the reason:')
+			assert.equal(#texts, 1)
+			assert.truthy(bottom(texts[1]) <= box.Position.Y.Offset)
+			assert.equal(box.focused, true)
+			-- For more, the keyboard leaves no room above the field: it is under it, and the keyboard waits.
+			box, panel, texts = ask("Shop", "one\ntwo\nthree")
+			assert.equal(#texts, 2)
+			assert.truthy(bottom(box) <= 60)
+			assert.equal(box.focused, false)
+			local pane = texts[1].Parent
+			assert.truthy(pane.Position.Y.Offset >= bottom(box))
+			assert.equal(pane.Size.Y.Offset, pane.CanvasSize.Y.Offset)
+			-- As much as a server likes to write scrolls.
+			box, panel, texts = ask("Shop", string.rep("a word ", 300))
+			pane = texts[1].Parent
+			assert.truthy(pane.CanvasSize.Y.Offset > pane.Size.Y.Offset)
+			assert.truthy(bottom(texts[2]) <= pane.CanvasSize.Y.Offset)
+			assert.truthy(panel.Size.Y.Offset <= 240)
+
+			-- OK looks as if it would do something only when it does, and no more can be written than is taken.
+			local ok = player.buttons[#player.buttons]
+			assert.truthy(ok.TextTransparency > 0)
+			box.Text = "  "
+			assert.truthy(ok.TextTransparency > 0)
+			box.Text = string.rep("b", 160)
+			assert.equal(ok.TextTransparency, 0)
+			assert.equal(box.Text, string.rep("b", 150))
+		end)
+	end,
+
 	["the application runs its listeners as upstream's desktop does"] = function()
 		local player = setup()
 		run(player, function(app)
@@ -787,26 +1022,6 @@ local tests = {
 		Threads.beside(work("c", 5))
 		frame()
 		assert.equal(log[#log], "c5")
-
-		-- Someone waits for it, or nobody does and the player plays: it has another share than its own.
-		Breaks.give(-1)
-		Threads.beside(work("e", 2))
-		frame()
-		assert.equal(log[#log], "e1")
-		Breaks.give(10)
-		Breaks.SHARE = -1
-		Threads.beside(work("f", 3))
-		frame()
-		assert.equal(log[#log], "e2")
-		frame()
-		assert.equal(log[#log], "f3")
-		Breaks.give(nil)
-		Threads.beside(work("g", 3))
-		frame()
-		assert.equal(log[#log], "g1")
-		frame()
-		frame()
-		frame()
 
 		-- Without a host it is done at once.
 		Threads.setRest(nil)

@@ -10,10 +10,14 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local TextChatService = game:GetService("TextChatService")
 
+local Arriving = require("@self/Arriving")
 local Assets = require("@self/render/Assets")
+local Breaks = require("@self/Breaks")
 local ChatNames = require("@self/ChatNames")
 local Detail = require("@self/Detail")
 local Files = require("@self/Files")
+local Friends = require("@self/Friends")
+local PlayerStats = require("@self/PlayerStats")
 local HostApplication = require("@self/host/HostApplication")
 local HostFiles = require("@self/host/HostFiles")
 local HostNet = require("@self/host/HostNet")
@@ -32,12 +36,18 @@ local Rodustry = require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild
 local Screen = require("@self/Screen")
 local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
+local TextSize = require("@self/TextSize")
+local Toasts = require("@self/Toasts")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
+local WatchPad = require("@self/WatchPad")
 
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
 local BlockRenderer = require(core:WaitForChild("graphics"):WaitForChild("BlockRenderer")) :: any
+local EffectsDialog = require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("EffectsDialog")) :: any
+local FloorRenderer = require(core:WaitForChild("graphics"):WaitForChild("FloorRenderer")) :: any
+local MinimapRenderer = require(core:WaitForChild("graphics"):WaitForChild("MinimapRenderer")) :: any
 local Events = require(core:WaitForChild("arc"):WaitForChild("Events")) :: any
 local EventType = require(core:WaitForChild("game"):WaitForChild("EventType")) :: any
 local Effect = require(core:WaitForChild("entities"):WaitForChild("Effect")) :: any
@@ -45,11 +55,17 @@ local NameStyles =
 	require(ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("net"):WaitForChild("NameStyles")) :: any
 local PlayerListFragment =
 	require(core:WaitForChild("ui"):WaitForChild("fragments"):WaitForChild("PlayerListFragment")) :: any
+local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local Logic = require(core:WaitForChild("core"):WaitForChild("Logic")) :: any
+local OverlayRenderer = require(core:WaitForChild("graphics"):WaitForChild("OverlayRenderer")) :: any
+local SettingsMenuDialog =
+	require(core:WaitForChild("ui"):WaitForChild("dialogs"):WaitForChild("SettingsMenuDialog")) :: any
 local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics")) :: any
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local Asks = require(view:WaitForChild("Asks")) :: any
+local Horizon = require(view:WaitForChild("Horizon")) :: any
 local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
@@ -100,7 +116,7 @@ local function getPacks()
 end
 getPacks()
 local files = Files.new()
-files.start(Interface.locale():toString())
+files.ahead(Interface.files())
 -- The sounds, if tools/sounds has put them on Roblox. Without any, the game is silent.
 local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
 local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
@@ -141,15 +157,28 @@ if most ~= nil then
 	Schematics.room = room
 end
 local screen = Screen.new(stage.assets, playerGui, stage.images)
+TextSize.follow(playerGui, workspace)
 Interface.prepare()
 BlockRenderer.joins = true
-DrawList.sees = Reach.sees
+-- An indicator is four degrees wide where it stands.
+OverlayRenderer.apart = 2
+-- A world is there before all of its floor and of its small map are, and the game before the planets.
+FloorRenderer.dynamic, MinimapRenderer.later, Planet.later, EffectsDialog.later = true, true, true, true
+SettingsMenuDialog.once = true
+-- Between two entities that draw, nothing is half done.
+DrawList.sees = function(entity: any): boolean
+	Breaks.slice()
+	return Reach.sees(entity)
+end
 Detail.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
+Logic.updateBullets, Logic.updateEffects, Logic.updateAll = Turns.updateBullets, Turns.updateEffects, Turns.updateAll
 Logic.updateGraphs = PowerGraphs.update
-UI.once = true
+Horizon.ask = function(places: { number })
+	Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
+end
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string
@@ -166,6 +195,11 @@ end, {
 	said = function(text: string)
 		app:post(function()
 			Notices.said(text)
+		end)
+	end,
+	told = function(text: string)
+		app:post(function()
+			Toasts.show(text)
 		end)
 	end,
 	mostSchematics = function(now: number | false | nil)
@@ -188,15 +222,37 @@ end
 PlayerListFragment.titleOf = function(user: any): string?
 	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
 end
+local friends = Friends.new(stage.assets)
+PlayerListFragment.knownOf = function(user: any): any
+	return friends:known(user)
+end
+PlayerListFragment.statsOf = PlayerStats.ofUser
 ChatNames.show(TextChatService, styles)
+WatchPad.listen()
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider), Later.new(files, own)))
 app.recover = function()
 	stage:recover()
 	screen:recover()
 end
+stage.pace = app.pace
+app.between = function(seconds: number, at: number)
+	stage:between(seconds, at)
+end
+app.input.sees = function(): any
+	return stage:sees()
+end
+app.input.through = function(seen: any, event: () -> ())
+	stage:through(seen, event)
+end
 app:init()
 -- Another round may allow other planets, whose content has packs of its own, and bring content of its own.
 Events.on(EventType.WorldLoadEvent, getPacks)
+local arrives = true
 RunService.RenderStepped:Connect(function(seconds: number)
 	app:step(seconds, Vars.clientLoaded)
+	if arrives then
+		-- The game's own loading screen is drawn in its first frame.
+		arrives = false
+		Arriving.done(playerGui)
+	end
 end)

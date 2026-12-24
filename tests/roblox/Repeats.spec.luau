@@ -357,8 +357,15 @@ local tests = {
 			Draw.rect(region(noise(nil, "clampToEdge"), 0.25, 0, 0.5, 1), 50, 0, 10, 10)
 		end)
 		assert.equal(#all(made.folder, "Texture"), 0)
-		assert.equal(#all(made.folder, "Decal"), 1)
-		assert.equal(#all(made.folder, "ImageLabel"), 1)
+		assert.equal(#all(made.folder, "ImageLabel"), 0)
+		-- From where each shows its image, and how much of it: all of the one, and the second quarter of the other.
+		local shown = {}
+		for _, decal in all(made.folder, "Decal") do
+			local offset, scale = decal.UVOffset, decal.UVScale
+			table.insert(shown, `{offset.X} {offset.Y} {scale.X} {scale.Y}`)
+		end
+		table.sort(shown)
+		assert.equal(shown, { "0 0 1 1", "0.25 0 0.25 1" })
 	end,
 
 	["one that repeats mirrored repeats plainly"] = function()
@@ -403,6 +410,42 @@ local tests = {
 				local _, down = onPart(other, 50, 10)
 				assert.truthy(apart(down, 0.5) < 1e-3)
 			end
+		end
+	end,
+
+	["weather that covers the view reaches beside it while the camera moves, and lies where it lay"] = function()
+		local made = setup(false)
+		local texture = noise()
+		local before = Time.time
+		Time.time = 777
+		local camera = Core.camera
+		local ok, why = pcall(function()
+			local function shown(): any
+				made.frame(function()
+					NoiseEffect.drawNoise(texture, Color.scarlet, 1000, 0.24, 0.4, 1, 1, 0.5, 0.1)
+				end)
+				local on = all(made.folder, "Texture")
+				assert.equal(#on, 1)
+				return on[1]
+			end
+			local points, still = {}, shown()
+			local size = still.Parent.Size
+			local x, y = camera.position.x, camera.position.y
+			for i = -1, 1 do
+				table.insert(points, { onPart(still, x + i * 20, y - i * 11) })
+			end
+			camera.margin = 30
+			local wide = shown()
+			assert.near(wide.Parent.Size.X - size.X, 60 * Space.STUDS_PER_UNIT, 1e-3)
+			assert.near(wide.Parent.Size.Z - size.Z, 60 * Space.STUDS_PER_UNIT, 1e-3)
+			for i = -1, 1 do
+				local u, v = onPart(wide, x + i * 20, y - i * 11)
+				assert.truthy(apart(u, points[i + 2][1]) < 1e-3 and apart(v, points[i + 2][2]) < 1e-3)
+			end
+		end)
+		camera.margin, Time.time = 0, before
+		if not ok then
+			error(why, 0)
 		end
 	end,
 

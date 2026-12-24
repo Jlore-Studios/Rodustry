@@ -17,6 +17,10 @@
 --   - buildAi and rtsAi are nil until Logic makes them, as Java's are.
 --   - updateTeamStats goes over all 256 teams twice a tick, and nearly all have nothing, so it reads each team's data
 --     once and clears only what isn't clear. (bench/)
+--   - In a server's game a client counts when a unit came, went or changed its team, and else every COUNT ticks; and it fills a team's tree of units once
+--     somebody asks for it, which mostly nobody does (TeamData.treeWaits).
+--   - With many teams (MANY) a server fills a team's tree when somebody asks for it too, with the units in the order and at the places in which Java puts them there
+--     (TeamData.xs). Squares.luau knows which teams have units where, so few trees are asked.
 local ContentType = require("../ctype/ContentType")
 local EntityProcess = require("../entities/EntityProcess")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -29,6 +33,7 @@ local QuadTree = require("../arc/math/geom/QuadTree")
 local Queue = require("../arc/struct/Queue")
 local Rect = require("../arc/math/geom/Rect")
 local Seq = require("../arc/struct/Seq")
+local Squares = require("../entities/Squares")
 local Team = require("./Team")
 local Time = require("../arc/util/Time")
 
@@ -69,7 +74,10 @@ end
 
 -- Vars.tilesize
 local tilesize = 8
-local f32 = Num.f32
+-- Num.f32, which the compiler inlines only from its own module.
+local function f32(x: number): number
+	return vector.create(x, 0, 0).x
+end
 
 local derelictBuffer = IntSeq.new()
 local clusterChunkSize = 70
@@ -99,6 +107,8 @@ function Teams.new(): Teams
 		present = Seq.new(),
 		-- Current boss units.
 		bosses = Seq.new(),
+		-- Whose units Squares has.
+		number = Squares.owner(),
 	}, Teams)
 	self.active:add(self:get(Team.crux))
 	return self
@@ -269,7 +279,38 @@ end
 -- Each team's data, by its id + 1, as updateTeamStats goes over them.
 local datas: { any } = table.create(256)
 
-function Teams.updateTeamStats(self: Teams)
+-- How often, in ticks, a client counts though the same units are in the same teams: until then a new boss, a payload, or the first building of
+-- a team isn't in the statistics.
+Teams.COUNT = 10
+-- With so many teams a server notes where the units are (Squares), and fills a team's tree once somebody asks for it. With fewer that costs
+-- more than it saves (docs/lanes/targets.md).
+Teams.MANY = 5
+-- A list of more units than this isn't gone through one by one (TeamData.listed).
+Teams.LISTED = 64
+
+-- A unit goes into its team's tree, as data:tree():insert(unit) puts it there: the tree is filled when somebody asks for it, and most are
+-- never asked. By then the units have moved, so where each was is noted.
+local function noteUnit(data: any, unit: any)
+	local at = data.units.size
+	if at == 1 then
+		data.treeWaits = true
+		if data.unitTree ~= nil then
+			data.unitTree, data.spareTree = nil, data.unitTree
+		end
+		if data.xs == nil then
+			data.xs, data.ys, data.sizes = {}, {}, {}
+		end
+	end
+	data.xs[at], data.ys[at], data.sizes[at] = unit.x, unit.y, unit.hitSize
+end
+
+-- The edges of the trees as the units were noted. Java leaves out who is beyond them.
+local edges = Rect.new()
+
+-- trees: whether the units go into their teams' trees.
+local function count(self: Teams, trees: boolean)
+	-- Whether they wait there until somebody asks. Few teams' trees are all asked for.
+	local late = trees and self.present.size >= Teams.MANY
 	self.present:clear()
 	self.bosses:clear()
 
@@ -296,8 +337,11 @@ function Teams.updateTeamStats(self: Teams)
 		if data.cores.size > 0 then
 			data.lastCore = data.cores:first()
 		end
-		if data.unitTree ~= nil then
+		if data.unitTree ~= nil and data.unitTree.totalObjects > 0 then
 			data.unitTree:clear()
+		end
+		if trees then
+			data.treeWaits = false
 		end
 
 		if data.typeCounts ~= nil then
@@ -317,6 +361,14 @@ function Teams.updateTeamStats(self: Teams)
 	end
 
 	local waveTeam = state.rules.waveTeam
+	-- one whose box isn't its hitSize around it
+	local plain, strange = QuadTree.sized.hitbox, false
+	if late then
+		Squares.begin(self.number)
+		vars().world:getQuadBounds(edges)
+	elseif trees then
+		Squares.drop()
+	end
 
 	-- TODO this is slow and dumb
 	for _, unit in groups().unit do
@@ -325,8 +377,17 @@ function Teams.updateTeamStats(self: Teams)
 			continue
 		end
 		local data = datas[unit.team.id + 1]
-		data:tree():insert(unit)
 		data.units:add(unit)
+		if late then
+			if unit.hitbox ~= plain or unit.id == nil or type(unit.hitSize) ~= "number" then
+				strange = true
+			else
+				Squares.note(unit, data.team.id)
+			end
+			noteUnit(data, unit)
+		elseif trees then
+			data:tree():insert(unit)
+		end
 		data.presentFlag = true
 
 		if unit.team == waveTeam and unit:isBoss() then
@@ -351,6 +412,15 @@ function Teams.updateTeamStats(self: Teams)
 		self:countPayloads(unit)
 	end
 
+	if strange then
+		Squares.forget()
+		for _, data in datas do
+			if data.treeWaits then
+				data:tree()
+			end
+		end
+	end
+
 	for _, player in groups().player do
 		player.team:data().players:add(player)
 	end
@@ -363,6 +433,52 @@ function Teams.updateTeamStats(self: Teams)
 		if data.presentFlag or data.team == waves or data.cores.size > 0 then
 			self.present:add(data)
 		end
+	end
+	-- They lead to all buildings of a world that may be left now.
+	table.clear(datas)
+end
+
+-- How many units the teams have by their own numbers, which one that comes or goes changes too.
+local function numbers(self: Teams): number
+	local sum = 0
+	for i = 1, self.present.size do
+		sum += self.present.items[i].unitCount
+	end
+	return sum
+end
+
+-- Those of a client in a server's game. The trees are of where the units are now, or were when one was first asked since.
+local function countLate(self: Teams, at: number)
+	local units, who = groups().unit.array, 0
+	local items = units.items
+	for i = 1, units.size do
+		local unit = items[i]
+		who += unit.id * (unit.team.id + 1)
+	end
+	if
+		self.countedAt == nil
+		or math.abs(at - self.countedAt) >= Teams.COUNT
+		or who ~= self.countedWho
+		or numbers(self) ~= self.countedNumbers
+	then
+		count(self, false)
+		self.countedAt, self.countedWho, self.countedNumbers = at, who, numbers(self)
+	end
+	for i = 1, self.present.size do
+		local data = self.present.items[i]
+		if data.unitTree ~= nil then
+			data.unitTree, data.spareTree = nil, data.unitTree
+		end
+		data.treeWaits = true
+	end
+end
+
+function Teams.updateTeamStats(self: Teams)
+	if vars().net:client() then
+		countLate(self, vars().state.tick)
+	else
+		self.countedAt = nil
+		count(self, true)
 	end
 end
 
@@ -416,6 +532,12 @@ function TeamData.new(team: any): any
 		turretTree = nil,
 		-- Quadtree for units of this team. Do not access directly.
 		unitTree = nil,
+		-- Whether the tree is still to be filled with `units`, and the one that will be. On a server where they were as they were counted.
+		treeWaits = false,
+		spareTree = nil,
+		xs = nil,
+		ys = nil,
+		sizes = nil,
 		-- Current unit cap. Do not modify externally.
 		unitCap = 0,
 		-- Total unit count.
@@ -596,9 +718,83 @@ function TeamData.updateCount(self: TeamData, unitType: any, amount: number)
 	counts[unitType.id + 1] = math.max(amount + counts[unitType.id + 1], 0)
 end
 
+-- A unit stands where it was noted, and what is noted is where it was.
+local function swap(self: TeamData)
+	local items, xs, ys, sizes = self.units.items, self.xs, self.ys, self.sizes
+	for i = 1, self.units.size do
+		local unit = items[i]
+		unit.x, xs[i] = xs[i], unit.x
+		unit.y, ys[i] = ys[i], unit.y
+		unit.hitSize, sizes[i] = sizes[i], unit.hitSize
+	end
+end
+
+-- Puts the units into the tree one after another, while all stand where they were noted: a node that splits looks at those it has again.
+local function insertNoted(self: TeamData, tree: any)
+	tree:clear()
+	swap(self)
+	local items = self.units.items
+	for i = 1, self.units.size do
+		tree:insert(items[i])
+	end
+	swap(self)
+end
+
+-- Hands out what tree():intersect gives for the rectangle with these edges, in no order: from the list of units, for which no tree has to be
+-- filled. False if only the tree can tell. Then some were handed out already.
+-- A unit is in a node that its box fitted in when it was noted. If that box overlaps the rectangle, so does the node, and the unit is found if
+-- its box overlaps it now. If only the one of now does, the tree may miss the unit, as Java's does. It has nobody who was beyond the edges.
+function TeamData.listed(self: TeamData, x: number, y: number, right: number, top: number, out: any): boolean
+	local units = self.units
+	if units.size > Teams.LISTED then
+		return false
+	end
+	local items, xs, ys, sizes = units.items, self.xs, self.ys, self.sizes
+	local isCons = type(out) == "function"
+	for i = 1, units.size do
+		local unit = items[i]
+		local size = unit.hitSize
+		local half = f32(size / 2)
+		local left = f32(unit.x - half)
+		if left < right and f32(left + size) > x then
+			local bottom = f32(unit.y - half)
+			if bottom < top and f32(bottom + size) > y then
+				size = sizes[i]
+				half = f32(size / 2)
+				left, bottom = f32(xs[i] - half), f32(ys[i] - half)
+				if
+					not (left < right and f32(left + size) > x and bottom < top and f32(bottom + size) > y)
+					or not edges:overlaps(left, bottom, size, size)
+				then
+					return false
+				elseif isCons then
+					out(unit)
+				else
+					out:add(unit)
+				end
+			end
+		end
+	end
+	return true
+end
+
 function TeamData.tree(self: TeamData): any
 	if self.unitTree == nil then
-		self.unitTree = QuadTree.new(vars().world:getQuadBounds(Rect.new()))
+		local tree = self.spareTree or QuadTree.new(vars().world:getQuadBounds(Rect.new()))
+		self.unitTree = tree
+		self.spareTree = nil
+		if not self.treeWaits then
+			tree:clear()
+			-- Whoever asks may put units into it.
+			Squares.forget()
+		else
+			self.treeWaits = false
+			if self.xs ~= nil then
+				insertNoted(self, tree)
+			else
+				tree:fill(self.units)
+			end
+		end
 	end
 	return self.unitTree
 end

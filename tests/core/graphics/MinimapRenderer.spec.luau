@@ -29,6 +29,7 @@ local Sprites = require("../../../src/view/Sprites")
 local Team: any = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
 local TextureRegionDrawable = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
+local Seq = require("../../../src/core/arc/struct/Seq") :: any
 local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
@@ -88,6 +89,40 @@ local function change(map: any, op: { any })
 		tile.build.wasVisible = not tile.build.wasVisible
 		map:update(tile)
 	end
+end
+
+-- For a host that keeps what it shows, the units are those that the tree has there, in the order of their group.
+local function sameUnits(map: any, where: string): string?
+	local function ids(): { number }
+		local out = {}
+		for i, unit in map.units do
+			out[i + 1] = unit.id
+		end
+		return out
+	end
+	Groups.unit:updatePhysics()
+	map:updateUnitArray()
+	local tree = ids()
+	Groups.unit:tree():clear()
+	local scene = Core.scene
+	Core.scene = { panes = {} }
+	map:updateUnitArray()
+	Core.scene = scene
+	local kept = ids()
+	local at: { [number]: number } = {}
+	for i, unit in Groups.unit:copy(Seq.new()) do
+		at[unit.id] = i
+	end
+	for i = 2, #kept do
+		if at[kept[i - 1]] >= at[kept[i]] then
+			return `{where}: {kept[i - 1]} comes before {kept[i]}`
+		end
+	end
+	table.sort(tree)
+	table.sort(kept)
+	return if table.concat(tree, " ") ~= table.concat(kept, " ")
+		then `{where}: units {table.concat(kept, " ")}, the tree's {table.concat(tree, " ")}`
+		else nil
 end
 
 local function run(map: any, fog: any, list: any, w: any, name: string, failures: { string })
@@ -272,6 +307,9 @@ local function run(map: any, fog: any, list: any, w: any, name: string, failures
 		Draw.proj(camera)
 		Draw.trans(Mat.new():translate(3, 4))
 		map:drawEntities(f32(want.at[1]), f32(want.at[2]), f32(want.at[3]), f32(want.at[4]), f % 2 == 0)
+		if f % 2 == 1 then
+			table.insert(failures, sameUnits(map, where))
+		end
 		-- How it leaves the batch.
 		Fill.rect(10, 20, 30, 40)
 		list:finish()
@@ -291,7 +329,7 @@ local function run(map: any, fog: any, list: any, w: any, name: string, failures
 	end
 end
 
-return keep({ Core, Vars, Time, Fonts, Icon }, {
+return keep({ Core, Vars, Time, Fonts, Icon, MinimapRenderer }, {
 	["the map is Java's, and what is drawn over it"] = function()
 		Vars.init()
 		-- Not a client yet: what draws the blocks isn't here.
@@ -337,6 +375,80 @@ return keep({ Core, Vars, Time, Fonts, Icon }, {
 				local font = Fonts.outline
 				assert.equal({ font:usesIntegerPositions(), font:getScaleX() }, { true, 1 } :: { any })
 			end
+
+			-- With `later` the picture is made a few rows a frame, and is the same in the end, also where a tile changed
+			-- before its row came or after.
+			local function pixels(): string
+				return buffer.tostring(map.pixmap.pixels)
+			end
+			local world = Vars.world
+			Time.delta = 2.5
+			buffer.fill(map.pixmap.pixels, 0, 0)
+			MinimapRenderer.later = true
+			Core.camera.position:set(80, 12 * 8)
+			map:updateAll()
+			assert.equal(pixels() == string.rep("\0", #pixels()), true)
+			local steps = 0
+			while map.made ~= nil do
+				steps += 1
+				map:update()
+				if steps == 1 then
+					assert.equal(
+						map.pixmap:getRaw(3, map.pixmap.height - 1 - 12) ~= 0,
+						true,
+						"the camera's row is there"
+					)
+					world:tile(3, 12):setBlock(find(vectors.stones[2]))
+					world:tile(5, 1):setFloor(find(vectors.grounds[3]):asFloor())
+				end
+				assert.truthy(steps < 1000)
+			end
+			map:update()
+			local some = pixels()
+			assert.equal(buffer.tostring(map:getTexture().image.pixels) == some, true)
+			-- Whoever asks for the pixels has them all.
+			map:updateAll()
+			map:getPixmap()
+			assert.equal(map.made, nil)
+			assert.equal(pixels() == some, true)
+			MinimapRenderer.later = false
+			buffer.fill(map.pixmap.pixels, 0, 0)
+			map:updateAll()
+			assert.equal(pixels() == some, true)
+			-- Another world on its way isn't painted over this one's picture.
+			MinimapRenderer.later = true
+			map:updateAll()
+			world:resize(world:width() + 1, world:height())
+			map:update()
+			assert.equal(map.made, 0)
+			world:resize(world:width() - 1, world:height())
+			world.tiles:fill()
+			map:reset()
+			assert.equal(map.made, nil)
+			MinimapRenderer.later = false
+			map:updateAll()
+
+			-- Far outside of the map's limits it is black, which is one color for each kind too: hardly any tile is asked by itself.
+			rules.limitMapArea = true
+			rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight = 2, 3, 5, 6
+			local getDarkness, asked = world.getDarkness, 0
+			world.getDarkness = function(...: any): number
+				asked += 1
+				return getDarkness(...)
+			end
+			map:updateAll()
+			world.getDarkness = nil
+			local limited = pixels()
+			assert.equal(limited ~= some, true)
+			assert.truthy(asked < world:width() * world:height() / 4, `{asked} tiles asked`)
+			for _, at in world.tiles do
+				map:updatePixel(at)
+			end
+			Time.delta = 2.5
+			map:update()
+			assert.equal(pixels() == limited, true, "as each tile's own color")
+			rules.limitMapArea = false
+			map:updateAll()
 
 			-- What changes while a world is made, or in the menu, is nothing to paint.
 			local tile = Vars.world:tile(20, 20)

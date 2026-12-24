@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/core/UI.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: DiscordDialog, a link out of Roblox, is left out: a stand-in that is never shown. A text's tooltip is made when it is first shown.
 
 -- The game's user interface: its fragments and dialogs, and the messages anything can show.
 --
@@ -12,8 +12,6 @@
 -- - init requires what it makes as it makes it, since the fragments and dialogs use this module.
 -- - init lets a host rest (Threads.rest) between the dialogs, which take long to make.
 -- - printed and shown are the port's own: Roblox has every text filtered that another player sees.
--- - once is the port's own too: a host sets it to have the dialogs that init makes make no page that nobody sees, nor one again
---   for each thing in it. What they show is the same.
 -- - DiscordDialog opens a link that Roblox doesn't allow, so leftOut(name) stands for it: it isn't shown, which it never
 --   is, and errors on anything else. A host removes the menu's button for it.
 local Actions = require("../arc/scene/actions/Actions")
@@ -162,7 +160,7 @@ function UI.loadSync(self: UI)
 	local tooltips = (Tooltip :: any).Tooltips.getInstance()
 	tooltips.animations = false
 	tooltips.textProvider = function(text: string): any
-		return Tooltip.new(function(t: any)
+		return (Tooltip :: any).later(function(t: any)
 			t:background(Styles.black8):margin(4):add(text)
 		end)
 	end
@@ -198,6 +196,7 @@ function UI.update(_self: UI)
 	Events.fire(EventType.Trigger.uiDrawBegin)
 
 	scene:act()
+	Threads.slice()
 	scene:draw()
 
 	if Core.input:keyTap(KeyCode.mouseLeft) and scene:hasField() then
@@ -237,7 +236,7 @@ function UI.init(self: UI)
 	Threads.rest()
 	local effectsClass = (require :: any)("../ui/dialogs/EffectsDialog")
 	Threads.rest()
-	self.effects = effectsClass.new(nil, UI.once)
+	self.effects = effectsClass.new()
 	Threads.rest()
 	local editorClass = (require :: any)("../editor/MapEditorDialog")
 	Threads.rest()
@@ -259,7 +258,7 @@ function UI.init(self: UI)
 	Threads.rest()
 	local settingsClass = (require :: any)("../ui/dialogs/SettingsMenuDialog")
 	Threads.rest()
-	self.settings = settingsClass.new(UI.once)
+	self.settings = settingsClass.new()
 	Threads.rest()
 	self.host = (require :: any)("../ui/dialogs/HostDialog").new()
 	self.paused = (require :: any)("../ui/dialogs/PausedDialog").new()
@@ -932,9 +931,6 @@ function UI.roundAmount(number: number): number
 		return number
 	end
 end
-
--- A host's own: no dialog makes a page before it is seen, or again for each thing in it.
-UI.once = nil :: boolean?
 
 -- A host's own: what this player may see of a text that a processor or another player wrote. It is asked each time the text
 -- is drawn, and may say "" until it knows.

@@ -21,6 +21,7 @@ local Throwable = require("../../java/Throwable")
 local Threads = {}
 
 local resting: (() -> ())? = nil
+local slicing: (() -> ())? = nil
 local besides: ((() -> (), number?) -> ())? = nil
 
 local ThreadLocal = {}
@@ -97,6 +98,19 @@ function Threads.rest()
 	if resting ~= nil then
 		resting()
 	end
+end
+
+-- Not upstream's: a place within a frame of a game that is played, where a host whose frames are too long can go on in the next
+-- one of its screen. Nothing is half done there. It is asked for each unit and each building, so it has to cost next to nothing.
+function Threads.slice()
+	if slicing ~= nil then
+		slicing()
+	end
+end
+
+-- What slice() does: a host's to say, or nil. Not upstream's.
+function Threads.setSlice(run: (() -> ())?)
+	slicing = run
 end
 
 -- What rest() does: a host's to say, or nil. Not upstream's.

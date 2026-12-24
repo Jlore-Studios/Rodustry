@@ -107,7 +107,8 @@ function FloorBaker.paint(
 	image:DrawRectangle(Vector2.zero, image.Size, Color3.new(), 1, Enum.ImageCombineType.Overwrite)
 	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
 	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
-	for _, list in lists do
+	for _, kept in lists do
+		local list = if kept.packed ~= nil then kept:open() else kept
 		for n = 1, if order ~= nil then #order else list.count do
 			local i = if order ~= nil then order[n] else n - 1
 			local texture = if list:kind(i) == list.SPRITE then list:source(i) else nil

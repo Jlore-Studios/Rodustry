@@ -32,10 +32,21 @@ function TowerPath.new(corners: { { number } }): TowerPath
 	return table.freeze(setmetatable({ xs = xs, ys = ys, at = at, length = length }, TowerPath))
 end
 
--- The point a distance along the path. Before its start is the start, and past its end the end.
-function TowerPath.point(self: TowerPath, along: number): (number, number)
+-- The run that a distance along the path is on, or the one before if it is at a corner. `near` is one that it was on a while ago.
+function TowerPath.run(self: TowerPath, along: number, near: number): number
+	local at = self.at
+	local run = if at[near] < along then near else 1
+	while run < #at - 1 and at[run + 1] < along do
+		run += 1
+	end
+	return run
+end
+
+-- The point a distance along the path. Before its start is the start, and past its end the end. `run` says that it is on that one or
+-- a later one.
+function TowerPath.point(self: TowerPath, along: number, run: number?): (number, number)
 	local xs, ys, at = self.xs, self.ys, self.at
-	for i = 1, #xs - 1 do
+	for i = run or 1, #xs - 1 do
 		if along < at[i + 1] then
 			local t = math.max(along - at[i], 0) / (at[i + 1] - at[i])
 			return xs[i] + (xs[i + 1] - xs[i]) * t, ys[i] + (ys[i + 1] - ys[i]) * t
@@ -44,12 +55,21 @@ function TowerPath.point(self: TowerPath, along: number): (number, number)
 	return xs[#xs], ys[#ys]
 end
 
--- The nearest point of the path's part between two distances along it: how far along, and how far away.
-function TowerPath.nearest(self: TowerPath, x: number, y: number, from: number, to: number): (number, number)
+-- The nearest point of the path's part between two distances along it: how far along, and how far away. `run` is the run that `from` is on.
+function TowerPath.nearest(
+	self: TowerPath,
+	x: number,
+	y: number,
+	from: number,
+	to: number,
+	run: number?
+): (number, number)
 	local xs, ys, at = self.xs, self.ys, self.at
 	local best, bestDst = from, math.huge
-	for i = 1, #xs - 1 do
-		if at[i + 1] >= from and at[i] <= to then
+	for i = run or 1, #xs - 1 do
+		if at[i] > to then
+			break
+		elseif at[i + 1] >= from then
 			local dx, dy, length = xs[i + 1] - xs[i], ys[i + 1] - ys[i], at[i + 1] - at[i]
 			local t = ((x - xs[i]) * dx + (y - ys[i]) * dy) / length
 			t = math.clamp(t, math.max(from - at[i], 0), math.min(to - at[i], length))

@@ -32,6 +32,7 @@ local Num = require("../java/Num")
 local OS = require("../arc/util/OS")
 local Pal = require("./Pal")
 local PlanetGrid = require("./g3d/PlanetGrid")
+local Pools = require("../arc/util/pooling/Pools")
 local Scaling = require("../arc/util/Scaling")
 local Scl = require("../arc/scene/ui/layout/Scl")
 local Shaders = require("./Shaders")
@@ -177,6 +178,14 @@ end
 function LoadRenderer.dispose(self: LoadRenderer)
 	self.mesh:dispose()
 	self.fx:dispose()
+	-- It wrote the names of all assets at once, some 9,000 letters. The font's cache and the runs that wait for the next text have kept
+	-- room for all of those: 6 MB that no text of the game needs again.
+	if Core.assets:isLoaded("tech") then
+		local cache = Core.assets:get("tech"):getCache()
+		cache:clear()
+		cache.pageVertices = {}
+	end
+	Pools.get(GlyphLayout.GlyphRun, GlyphLayout.GlyphRun.new :: any):clear()
 end
 
 -- The names of what is loaded, one on a line, with their types.

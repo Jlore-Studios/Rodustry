@@ -52,11 +52,6 @@ function Files.serve(clock: () -> number)
 	Files.use()
 	local asks = RateLimit.new(Files.ASKS, 1)
 	local made: { [string]: any }? = nil
-	local function whole(path: string): any
-		local all = made or answers()
-		made = all
-		return all[path]
-	end
 	local remote = Instance.new("RemoteFunction")
 	remote.Name = GameFiles.REMOTE
 	remote.OnServerInvoke = function(player: Player, path: unknown): any
@@ -64,21 +59,15 @@ function Files.serve(clock: () -> number)
 			return nil
 		end
 		local shared_ = path == GameFiles.LIST or table.find(GameFiles.FOLDERS, path) ~= nil
-		local locale = string.match(path, `^{GameFiles.START}(%w+_?%w*)$`)
-		if not (shared_ or locale ~= nil or GameFiles.forClients(path)) or not asks:take(player, 1, clock()) then
+		if not (shared_ or GameFiles.forClients(path)) or not asks:take(player, 1, clock()) then
 			return nil
 		end
-		if shared_ then
-			return whole(path)
-		elseif locale == nil then
+		if not shared_ then
 			return Files.read(path)
 		end
-		local out: { [string]: buffer } = {}
-		for _, name in GameFiles.atStart(locale) do
-			-- The list is made, and the rest are files.
-			out[name] = if name == GameFiles.LIST then whole(name) else Files.read(name) :: buffer
-		end
-		return out
+		local all = made or answers()
+		made = all
+		return all[path]
 	end
 	remote.Parent = ReplicatedStorage
 	game:GetService("Players").PlayerRemoving:Connect(function(player: Player)

@@ -1,0 +1,37 @@
+{
+  "about": "A team whose rules keep its core full (fillItems) holds half of an int's range of each item, far over what the core can store. Who takes a block apart gives the core the room it has left, which is less than nothing, and the core's total goes round as an int does. It is back at the next fill.",
+  "map": { "width": 30, "height": 24, "floor": "stone" },
+  "rules": {
+    "waves": false,
+    "canGameOver": false,
+    "deconstructRefundMultiplier": 1,
+    "teams": { "sharded": { "fillItems": true } }
+  },
+  "blocks": [
+    { "block": "core-foundation", "x": 6, "y": 8 },
+    { "block": "silicon-smelter", "x": 14, "y": 8 },
+    { "block": "container", "x": 14, "y": 12 },
+    { "block": "ripple", "x": 19, "y": 8 },
+    { "block": "duo", "x": 19, "y": 12 },
+    { "block": "unloader", "x": 6, "y": 11, "config": { "item": "copper" } },
+    { "block": "container", "x": 6, "y": 12 }
+  ],
+  "units": [
+    {
+      "type": "mega",
+      "team": "sharded",
+      "x": 15,
+      "y": 15,
+      "plans": [
+        { "x": 14, "y": 8, "breaking": true },
+        { "x": 19, "y": 8, "breaking": true },
+        { "x": 19, "y": 12, "breaking": true }
+      ]
+    },
+    { "type": "poly", "team": "sharded", "x": 12, "y": 5, "plans": [{ "x": 14, "y": 12, "breaking": true }] }
+  ],
+  "ticks": 300,
+  "sample": 20,
+  "metrics": ["builds", "rand"],
+  "probe": { "core-foundation": ["senses"] }
+}

@@ -16,28 +16,6 @@ GameFiles.REMOTE = "RodustryFiles"
 -- files of one of these folders, by path. Their files are small, and the game reads them one after another as it starts.
 GameFiles.LIST = "*"
 GameFiles.FOLDERS = table.freeze({ "baseparts/", "maps/default/", "previews/" })
--- Or, with a language after it, "start/pt_BR", for all that a client reads before its first frame (atStart), by path.
-GameFiles.START = "start/"
-
--- What is in that answer, of what there is. The texts are what I18NBundle looks for, from the general to the special.
-function GameFiles.atStart(locale: string): { string }
-	local out = {
-		GameFiles.LIST,
-		"locales",
-		"bundles/bundle.properties",
-		"bundles/global.properties",
-		"sprites/block_colors.png",
-		"sprites/error.png",
-	}
-	local language = string.match(locale, "^%w+")
-	if language ~= nil then
-		table.insert(out, `bundles/bundle_{language}.properties`)
-		if language ~= locale then
-			table.insert(out, `bundles/bundle_{locale}.properties`)
-		end
-	end
-	return out
-end
 
 -- Whether a client has a use for a file: the texts, what the menus and logic list, and what a player's own game is made
 -- of, the maps, their pictures and the parts of the enemy's bases.

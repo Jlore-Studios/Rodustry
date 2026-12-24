@@ -99,6 +99,10 @@ local function air(): any
 	return Blocks.air or Vars().content:block("air")
 end
 
+local function Floor(): any
+	return (require :: any)("../world/blocks/environment/Floor")
+end
+
 local function playerTeam(): any
 	local player = Vars().player
 	if player == nil then
@@ -128,10 +132,10 @@ local function quadtree(size: (any) -> number, offset: boolean): any
 		return setmetatable(QuadTree.new(bounds) :: any, class)
 	end
 
-	function class.hitbox(self: any, tile: any)
+	function class.hitbox(_self: any, tile: any)
 		local width = size(tile)
 		local off = if offset then tile:block().offset else 0
-		self.tmp:setCentered(tile:worldx() + off, tile:worldy() + off, width, width)
+		QuadTree.tmp:setCentered(tile:worldx() + off, tile:worldy() + off, width, width)
 	end
 
 	function class.newChild(_self: any, rect: Rect.Rect): any
@@ -203,6 +207,8 @@ function BlockRenderer.new(): BlockRenderer
 	-- By chunk x and y, from 1: a CacheChunk or false.
 	self.cacheChunks = nil
 	self.cbatch = CacheBatch.new(nil)
+	-- What the chunks' sprites have the same of, once there is one.
+	self.stamps = nil
 
 	-- By layer, from 1: how many SpriteCaches there are, and how many more chunks the last has room for; the indices of
 	-- those the frame draws from; and by such an index, from 1, the chunks it draws.
@@ -385,9 +391,13 @@ function BlockRenderer.cacheChunk(self: BlockRenderer, layer: number, cx: number
 		chunk.spriteCacheIndices[layer + 1] = index
 		self.queuedCacheDraws[layer + 1][index + 1] = self.queuedCacheDraws[layer + 1][index + 1] or {}
 	end
+	if self.stamps == nil then
+		self.stamps = lastBatch:newStamps()
+	end
 	chunk.caches[layer + 1] = {
 		name = "list",
-		list = cache:seal(),
+		-- As FloorRenderer's: a base has tens of thousands of the same few sprites.
+		list = cache:pack(self.stamps),
 		spot = `blocks {layer} {cx} {cy}`,
 		layer = BuildingCacheLayer.all[layer + 1],
 		disposed = false,
@@ -424,6 +434,22 @@ local function rows(use: ((color: number) -> ())?): ((x: number, y: number, colo
 		finish
 end
 
+-- For a pass over a whole world: whether tiles of a kind can be in one of the trees or be drawn each frame. Most can't be, and
+-- needn't be asked one by one. known: what is known of the blocks, or of the floors.
+local function indexes(known: { [any]: boolean }, block: any): boolean
+	-- Air, and a wall that the floor's lists have (indexBlock, indexBlockCached).
+	local can = (block ~= air() and block.cacheLayer == CacheLayer.normal) or block.drawCached == true
+	known[block] = can
+	return can
+end
+
+local function indexesFloor(known: { [any]: boolean }, floor: any): boolean
+	-- indexOverlay, indexFloor
+	local can = floor.emitLight == true or floor.updateRender ~= Floor().updateRender
+	known[floor] = can
+	return can
+end
+
 function BlockRenderer.reload(self: BlockRenderer)
 	Threads.rest()
 	local world, state = Vars().world, Vars().state
@@ -450,6 +476,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 	end
 	self.spriteCaches, self.spriteCacheRoom = table.create(amount, 0), table.create(amount, 0)
 	local chunksx, chunksy = Mathf.ceil(world:width() / chunkSize), Mathf.ceil(world:height() / chunkSize)
+	self.stamps = nil
 	self.cacheChunks = table.create(chunksx)
 	for x = 1, chunksx do
 		self.cacheChunks[x] = table.create(chunksy, false)
@@ -468,21 +495,35 @@ function BlockRenderer.reload(self: BlockRenderer)
 
 	Draw.color(BlockRenderer.blendShadowColor)
 
-	local UpdateRenderState = (require :: any)("../world/blocks/environment/Floor").UpdateRenderState
+	local UpdateRenderState = Floor().UpdateRenderState
 	local flagHi, flagLo = Long.shl(0, 1, pteam.id % 64) -- as Java shifts
 	local add, finish = rows()
+	local blocks: { [any]: boolean }, floors: { [any]: boolean } = {}, {}
 	for _, tile in world.tiles do
 		if tile.x == 0 then
 			Threads.rest()
 		end
-		self:recordIndex(tile)
-
-		if tile:floor():updateRender(tile) then
-			self.updateFloors:add(UpdateRenderState.new(tile, tile:floor()))
+		local block, floor, overlay = tile:block(), tile:floor(), tile:overlay()
+		local inBlocks, inFloors, inOverlays = blocks[block], floors[floor], floors[overlay]
+		if inBlocks == nil then
+			inBlocks = indexes(blocks, block)
 		end
+		if inFloors == nil then
+			inFloors = indexesFloor(floors, floor)
+		end
+		if inOverlays == nil then
+			inOverlays = indexesFloor(floors, overlay)
+		end
+		if inBlocks or inFloors or inOverlays then
+			self:recordIndex(tile)
 
-		if tile:overlay():updateRender(tile) then
-			self.updateFloors:add(UpdateRenderState.new(tile, tile:overlay()))
+			if floor:updateRender(tile) then
+				self.updateFloors:add(UpdateRenderState.new(tile, floor))
+			end
+
+			if overlay:updateRender(tile) then
+				self.updateFloors:add(UpdateRenderState.new(tile, overlay))
+			end
 		end
 
 		local build = tile.build
@@ -493,7 +534,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 			end
 		end
 
-		if tile:block():displayShadow(tile) and (build == nil or build.wasVisible) then
+		if block:displayShadow(tile) and (build == nil or build.wasVisible) then
 			add(tile.x, tile.y, 0)
 		end
 	end
@@ -562,6 +603,7 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 	local add, finish = rows(function(darkness: number)
 		Draw.colorl(brightness(darkness))
 	end)
+	local edge = world:edgeDarkness()
 	for _, tile in world.tiles do
 		if tile.x == 0 then
 			Threads.rest()
@@ -581,7 +623,11 @@ function BlockRenderer.updateDarkness(self: BlockRenderer)
 			continue
 		end
 
-		local darkness = world:getDarkness(tile.x, tile.y)
+		-- World.getDarkness
+		local darkness = edge(tile.x, tile.y)
+		if tile:isDarkened() then
+			darkness = math.max(darkness, tile.data)
+		end
 
 		if darkness > 0 then
 			add(tile.x, tile.y, darkness)
@@ -717,6 +763,8 @@ function BlockRenderer.checkChanges(self: BlockRenderer)
 			end
 		end
 	end)
+	-- Not upstream's, and nothing without FloorRenderer.dynamic.
+	self.floor:cacheAhead()
 end
 
 function BlockRenderer.drawDarkness(self: BlockRenderer)
@@ -993,8 +1041,14 @@ end
 
 -- Has the player's team see a building in sight. Returns whether it hadn't until now.
 local function see(self: BlockRenderer, build: any, flagHi: number, flagLo: number): boolean
-	build.visibleFlagsHi = bit32.bor(build.visibleFlagsHi, flagHi)
-	build.visibleFlagsLo = bit32.bor(build.visibleFlagsLo, flagLo)
+	-- What doesn't change isn't written: a building has 0 from its class, and one more field can take a wall twice the room.
+	local hi, lo = bit32.bor(build.visibleFlagsHi, flagHi), bit32.bor(build.visibleFlagsLo, flagLo)
+	if hi ~= build.visibleFlagsHi then
+		build.visibleFlagsHi = hi
+	end
+	if lo ~= build.visibleFlagsLo then
+		build.visibleFlagsLo = lo
+	end
 	if not build.wasVisible then
 		setVisible(build, true)
 		self:updateShadow(build)

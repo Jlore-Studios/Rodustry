@@ -3,9 +3,8 @@
 -- Loads what the game's interface is made of, as upstream's ClientLauncher does before anything else: the settings, the
 -- texts in the player's language, the atlas, the fonts and the styles. Core.app is there first (HostApplication).
 --
+--   Interface.files()         the server's files that it and the rest of the start read
 --   Interface.prepare()       the settings, the texts and the atlas, and Core.assets for the Launcher, which loads the rest
---
---   Interface.locale()        the player's language, a Locale
 --
 --   Interface.load()          all of it, with nothing in Vars.ui's scene and no game: for a scene alone (DemoScreen)
 --   Interface.resize(w, h)    the window's new size
@@ -15,6 +14,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Faces = require("./Faces")
+
+local GameFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("GameFiles")) :: any
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core, view = rodustry:WaitForChild("core"), rodustry:WaitForChild("view")
@@ -41,14 +42,33 @@ local TAP_SCALE = 0.5
 local Interface = {}
 
 -- The player's language, which the setting "default" means: Roblox's "pt-br" is Java's pt_BR.
-function Interface.locale(): any
+local function locale(): any
 	local parts = string.split(LocalizationService.RobloxLocaleId, "-")
 	return Locale.new(parts[1], if parts[2] ~= nil then string.upper(parts[2]) else nil)
 end
 
+-- What the start reads of the server's files whatever the player does, to be asked for at once (Files.ahead). One after another each
+-- would wait for a way to the server and back.
+function Interface.files(): { string }
+	local parts = string.split(LocalizationService.RobloxLocaleId, "-")
+	local out = {
+		GameFiles.LIST,
+		"locales",
+		"sprites/error.png",
+		"sprites/block_colors.png",
+		"bundles/global.properties",
+		"bundles/bundle.properties",
+		`bundles/bundle_{parts[1]}.properties`,
+	}
+	if parts[2] ~= nil then
+		table.insert(out, `bundles/bundle_{parts[1]}_{string.upper(parts[2])}.properties`)
+	end
+	return out
+end
+
 -- The settings and the texts. A place that was built without upstream's files has names for texts, "@back".
 local function loadSettings()
-	Locale.setDefault(Interface.locale())
+	Locale.setDefault(locale())
 	local list = Core.files:internal("locales")
 	if not list:exists() then
 		Vars.loadLocales = false

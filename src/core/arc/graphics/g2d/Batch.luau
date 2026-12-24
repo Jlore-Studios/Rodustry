@@ -154,6 +154,16 @@ function Batch.seal(self: Batch): any
 	return self
 end
 
+-- The port's: what the lists of a batch's kind that are packed together share, and seal for one of them. It may take less memory
+-- than sealed, and longer to read. With stamps the list that was packed is empty after, for the next.
+function Batch.newStamps(_self: Batch): any
+	return nil
+end
+
+function Batch.pack(self: Batch, _stamps: any): any
+	return self:seal()
+end
+
 -- The port's: whose what comes next is, until it is another's: an entity's, with x and y, or nil. A host can then show it
 -- where the entity has gone since, without drawing it again (src/view/DrawList). Returns false if the entity needn't draw,
 -- since nothing of it can be seen.

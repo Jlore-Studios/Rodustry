@@ -64,6 +64,8 @@ export type SectorStatus = {
 	-- whether there is a core
 	hasBase: boolean,
 	captured: boolean,
+	-- whether it was captured before, too, though it may be lost by now
+	everCaptured: boolean,
 	-- waves or an enemy base are there. Unless it is played, nothing goes on in it then.
 	attacked: boolean,
 	wave: number,
@@ -503,6 +505,9 @@ end
 -- What core/Control listens to on the host's machine.
 local function listen(self: Campaign)
 	Events.on(EventType.UnlockEvent, function(e: any)
+		-- The clients are told of it (Logic.researched), and lose it again with the next rules that all are sent if it isn't in them. A host
+		-- upstream has it nevertheless, but here the owner is a client as well.
+		Vars.state.rules.researched:add(e.content)
 		self.hooks.push({ type = "unlocked", tick = self.hooks.now(), content = e.content.name })
 		checkAutoUnlocks(self)
 	end)
@@ -601,6 +606,8 @@ function Campaign.new(planets: { any }?, hooks: Hooks): Campaign
 			load()
 		end,
 		planet = mute(),
+		-- What the server says to everyone, it says here as well (NetClient.sendMessage).
+		chatfrag = mute(),
 	})
 	Core.assets = mute({
 		isLoaded = function(): boolean
@@ -1096,6 +1103,7 @@ local function sectorStatus(sector: any): SectorStatus
 	local out: any = plainSector(sector)
 	out.preset = if sector.preset == nil then nil else sector.preset.name
 	out.hasBase, out.captured, out.attacked = sector:hasBase(), sector:isCaptured(), sector:isAttacked()
+	out.everCaptured = out.captured or info.wasCaptured
 	out.wave = if played then state.wave else info.wave
 	out.winWave = if winWave > 0 then winWave else nil
 	out.items = amounts(sector:items())

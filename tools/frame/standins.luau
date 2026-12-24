@@ -9,6 +9,8 @@
 local process = require("@lune/process") :: any
 local roblox: any = require("@lune/roblox")
 
+local recorder = require("./recorder")
+
 local standins = {}
 
 standins.told = {} :: { [string]: number }
@@ -47,6 +49,10 @@ standins.CFrame = {
 		return frame(at.X, at.Y, at.Z)
 	end,
 }
+
+if recorder.path ~= nil then
+	standins.CFrame = recorder.CFrame
+end
 
 -- As in Roblox, a Vector3 is a value of the language's own, whose x is X too.
 standins.Vector3 = {
@@ -127,6 +133,8 @@ local function defaults(class: string): any
 		Position = standins.UDim2.new(),
 		CFrame = frame(0, 0, 0),
 		Color3 = color(1, 1, 1),
+		-- Nobody fires one here: Roblox's own menu does.
+		Event = if class == "BindableEvent" then { Connect = function() end } else nil,
 	}
 end
 
@@ -140,6 +148,9 @@ function Object.__newindex(self: any, name: string, value: any)
 	local key = `{properties.ClassName}.{name}`
 	told[key] = (told[key] or 0) + 1
 	properties[name] = value
+	if recorder.path ~= nil then
+		recorder.set(self, name, value)
+	end
 end
 
 -- Every object that something still holds, for the census.
@@ -147,17 +158,20 @@ local objects: { [any]: boolean }? = if process.env.CENSUS ~= nil
 	then setmetatable({}, { __mode = "k" }) :: any
 	else nil
 
-local function make(class: string): any
+local function make(class: string, like: any?): any
 	tell(`new {class}`, 1)
 	local object = setmetatable({ [PROPERTIES] = defaults(class) }, Object)
 	if objects ~= nil then
 		objects[object] = true
 	end
+	if recorder.path ~= nil then
+		recorder.new(object, class, like)
+	end
 	return object
 end
 
 function methods.Clone(self: any): any
-	local copy = make(self.ClassName)
+	local copy = make(self.ClassName, self)
 	for name, value in self[PROPERTIES] do
 		copy[PROPERTIES][name] = value
 	end
@@ -165,6 +179,9 @@ function methods.Clone(self: any): any
 end
 function methods.Destroy(self: any)
 	tell(`{self.ClassName}:Destroy`, 1)
+	if recorder.path ~= nil then
+		recorder.destroy(self)
+	end
 	if objects ~= nil then
 		self[PROPERTIES].destroyed = true
 	end
@@ -183,6 +200,18 @@ end
 function methods.SetAttribute(_self: any, _name: string, _value: any) end
 
 standins.Instance = { new = make }
+
+-- An image that is made as the game runs, of which nobody sees the pixels. What is done to it is counted.
+function standins.image(size: any): any
+	return setmetatable({ Size = size }, {
+		__index = function(_: any, name: string): any
+			return function(): any
+				tell(`EditableImage:{name}`, 1)
+				return nil
+			end
+		end,
+	})
+end
 
 export type Living = { place: string, class: string, count: number, away: number }
 

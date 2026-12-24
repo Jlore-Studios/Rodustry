@@ -30,15 +30,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | | | | | | |
-| an empty world, bytes a tile | 610 | 217 | | | | | | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 |
-| a client there, at its core | 778 | 669 | | | | | | | | |
-| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 |
-| the same after a long flight | | 829 | 755 | | | | | | | |
-| its Instances then | | 48,020 | 16,627 | | | | | | | |
+| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | | | | | | | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | | | | | | | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 | 272 | | 264 | | |
+| a client there, at its core | 778 | 669 | | | | | | | | | | | | | |
+| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 | 419 | 396 | 390 | 378 | |
+| the same after a long flight | | 829 | 755 | | | | | | | | | | | | |
+| its Instances then | | 48,020 | 16,627 | | | | | | | | | | | | |
 
 ## Slices
 
@@ -101,19 +101,63 @@ MB in use, by slice:
    A method takes 25 ns longer to find on such a tile, and a tick of the sector's server reads 6 of them, so it can't be measured:
    `tools/bases/pair` 1.005 on average in six runs, the same code against itself 0.997, `bench/pair` 1.001 in four.
 
+10. `lane/memory-10-trees`: the trees' leaves again, and the tiles under buildings. All nodes of all trees had a field for the one scratch rectangle they share. It is `QuadTree`'s
+   now, and a leaf has four fields: 176 bytes, not 304. 5 MB less for a client. `bench/pair`: 0.997 on average in eight runs, 0.990 to 1.011.
+   A tile under a building had seven fields: its place, block, floor, building, sometimes an overlay, and `changing`, which every `setBlock` left there.
+   `Tile.ground` gives it a class of its floor and overlay, as `shade` does for a wall's darkness, and `changing` is a list in the module of the tiles whose
+   block is being set. So it has four fields, 176 bytes and not 304. A tick reads what the class holds, or a method through it, 1,300 times in `hex` and 560 in `serpulo` (counted), 25 ns
+   each: less than 0.1 % of it. 20 MB less for a client, 18 for a server; `bench/pair` 1.003 for `hex` and `serpulo`. Holding the block in the class too, for every tile of the map, would save 12 MB more, but `serpulo` reads that 20,000 times
+   a tick, some 1 % of it, so that isn't done.
+
+11. `lane/memory-11-floor`: the floor's lists. In sector 27 they have 257,531 sprites in 783 lists, at 108 bytes each, and all but the place of a sprite is
+   the same as of thousands of others: only 621 differ. `DrawList.pack` keeps 12 bytes for each, its stamp's number and its x and y, and the 621 stamps
+   once for the map (`newStamps`). A packed list reads as any list does: what is read of it most, `data` and `sources`, is made when it is asked for (`open`),
+   which takes 0.1 ms for a chunk, when it is baked. A list with more than plain sprites is sealed as before. 24 MB less for a client: 28.1 are 4.3 now.
+   Drawing the floor as a map loads takes as long as before, 4.25 s here: packing takes longer than sealing, but one list serves to draw all chunks into.
+
+12. `lane/memory-12-turrets`: a turret's unit, 2.7 KB in nine tables, for each of 3,314 turrets. Java makes it with the turret, but only a player who takes
+   it over, logic that asks for it and the turret's own aim touch it. Now a turret takes the unit's id and its three random numbers when it is built, so
+   that all that comes after is as in Java, and `ownUnit` makes the rest with the first target or the first who asks. 8 MB less for a server,
+   6 to 8 for a client. Making one takes 12 µs. A `BuildTurret` still makes its own at once, since that builds with it all the time.
+
+13. `lane/memory-13-once`: what was made for one time and stayed that large. The loading screen writes the names of all assets with one font, 9,000 letters,
+   whose cache and glyph runs kept 6 MB: they go with that screen. Blocks without a region for teams share one list of 256. The planets' batch
+   starts with 256 corners, not 20,000, and doubles. 10 MB less for a client, from the menu on.
+
+14. `lane/memory-14-kept`: what a client gains as it flies over the base of sector 27, 51 MB, of which 9 are taken back. The drawn chunks of buildings are
+   packed as the floor's are: 6.3 MB are 1.1. A building that is seen got a field of its own for `visibleFlagsHi`, though that stays 0, and with it 5,500 walls
+   went from 15 fields to 17, and so to room for 32: only what changes is written now, 3 MB. A pane of the interface has two draw lists, each with room for 256
+   records at first, and most draw a dozen: 16 now, 1 MB. Its strings of records are 0.02 MB.
+
+## What is kept from one frame to the next
+
+Measured for the coordinator on the train of 2026-12-24 with `lane/retained-02-units` and `lane/retained-03-buildings`:
+
+- **Units** (`Pictures`): 0.3 MB for a fight of 121, some 4 KB for each that has any. They go with the unit, so there can't be more than units.
+- **Turrets and power nodes** (`Stands`, not merged): 5 KB for each that was seen once, for as long as it stands. After a tour of the base that is 9.6 MB for 1,892.
+  For 2 % of a frame in a factory and nothing in a fight that isn't worth it. If it comes after all, it should let go of what wasn't drawn for some seconds.
+- Under light neither keeps anything, and in a campaign the light is on by the planet's hour (`Universe`), as it was in sector 27 each time that I looked.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
 
-1. **A sprite from a page is three Instances**: a part, a SurfaceGui and an ImageLabel. A Decal has `UVOffset` and `UVScale` in Roblox's API
-   now, and could show a part of a page, mirrored too: two Instances, and no gui to draw. Only Studio can say whether it does. Asked
-   for in the pull request of slice 2.
+1. **A sprite from a page** was three Instances: a part, a SurfaceGui and an ImageLabel. Since `lane/objects-02-decals` it is two, a part and a Decal ([objects.md](objects.md)).
+   What that saves hasn't been measured.
 2. **Buildings**, what is left on a server: the lists of neighbors 7.5 MB, the items 6.8 (22 numbers in a list for each), the timers of those that update
    2.2. A turret has some 50 fields and so room for 64, a bridge 39: below 33 each would take half, but they are read in every tick.
 3. **The interface**, some 20 MB that a tally sees: 5,000 elements at 4 to 5 KB. A button has 62 fields of its own, two lists of listeners and a cell for defaults.
 
 ## Looked at and right
 
+- The pictures of the maps that are listed, 5.8 MB of 4 bytes a pixel: with a palette they would take a quarter, but all would have to be unpacked in the
+  frame that opens the list.
+- What `tools/play` itself holds at the menu, 48 of the client's 148 MB, and the code of all modules, 25: what a tally of `Vars` and `Core` misses there.
+- A `Seq` has four fields, `ordered` and `capacity` nearly always the same. With those in its class it would take 64 bytes less, 3 MB for the
+  buildings' neighbors, but every `add` reads `capacity`.
+- The renderer's tree of lights holds every building, though 7,723 of 44,812 in sector 27 shine. With those alone it would be 7 MB
+  smaller, but a tree with fewer things splits elsewhere and gives them in another order, and so the lights are drawn in another
+  than Java's (`Renderers.spec`).
 - A closed world of `src/api` stays in memory until the next is made. That one drops it before it makes its own (`Logic.reset`), so there
   are never two.
 - A pool of `SpriteFrame` lets go of the sprites that it didn't need for 600 frames. In the interface that is 20 seconds to a minute: the

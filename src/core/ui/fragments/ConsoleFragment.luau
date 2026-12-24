@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/ConsoleFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields open, shown and layout take a Field suffix.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the fields open, shown and layout take a Field suffix; the messages are beside a phone's notch.
 
 -- Its commands run through Vars.mods:getScripts():runConsole(text). The port has no scripts (port/status.json), so what
 -- runs them is a host's.
@@ -253,9 +253,12 @@ end
 function ConsoleFragment.draw(self: ConsoleFragment)
 	local scene = Core.scene
 	local open, chatfield, shadowColor = self.openField, self.chatfield, self.shadowColor
-	local offsetx, offsety, font, layout = self.offsetx, self.offsety, self.font, self.layoutField
+	-- Upstream leaves marginLeft and marginRight out, and so draws the first letters under a phone's notch.
+	local offsetx, offsety = f32(self.offsetx + scene.marginLeft), self.offsety
+	local font, layout = self.font, self.layoutField
 	local opacity = 1
-	local textWidth = f32(Core.graphics:getWidth() - offsetx * 2)
+	local textWidth = f32(f32(Core.graphics:getWidth() - scene.marginLeft) - scene.marginRight)
+	textWidth = f32(textWidth - self.offsetx * 2)
 
 	Draw.color(shadowColor)
 

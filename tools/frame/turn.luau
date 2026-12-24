@@ -2,29 +2,22 @@
 -- Rodustry: original file (GPL-3.0).
 -- One of the two clients that tools/frame/pair compares, which starts it: `lune run tools/frame/turn <folder> <server's port> <script>
 -- <pair's port> <name>`. It plays the script as tools/play's client does, and in what that measures asks for leave before each frame.
-local fs = require("@lune/fs") :: any
 local net = require("@lune/net") :: any
 local process = require("@lune/process") :: any
 local serde = require("@lune/serde") :: any
 
+local checkout = require("./checkout")
 local loader = require("../../bench/loader")
 local pulse: () -> number = loader.new("none")("bench/pulse")
 local side = require("./side")
 local standins = require("./standins")
+local still = require("../garbage/still")
 
 local folder, port, script, turns, me = table.unpack(process.args :: { string })
 -- How many times as many frames as the script says: loading takes most of a run, so more cost little and say more.
 local TIMES = 3
 
--- The checkout's files, and this one's where it has none, as the packed sprites.
-local files = table.clone(fs)
-for _, does in { "readFile", "isFile", "isDir", "readDir", "metadata" } do
-	files[does] = function(path: string): any
-		return fs[does](if fs.isFile(folder .. path) or fs.isDir(folder .. path) then folder .. path else path)
-	end
-end
-local shell = { args = { port, script }, env = process.env, exit = process.exit, cwd = process.cwd }
-local given = { ["@lune/fs"] = files, ["@lune/process"] = shell }
+local given = checkout(folder, { port, script })
 local client = side((process.env.KIND or "none") :: loader.Kind, folder, given, function() end, standins.tell, true)
 
 -- Answered once it is this one's turn.
@@ -48,6 +41,9 @@ function meter.frame(seconds: number)
 	end
 end
 function meter.measure(_name: string, count: number, play: (count: number) -> ())
+	if process.env.STOPPED == me then
+		still.stop()
+	end
 	ask("begin")
 	measuring = true
 	play(count * TIMES)

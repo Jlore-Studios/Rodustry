@@ -7,6 +7,7 @@ local Groups: any = require("../../src/core/gen/Groups")
 local Idle: any = require("../../src/core/entities/Idle")
 local Items: any = require("../../src/core/content/Items")
 local Team: any = require("../../src/core/game/Team")
+local Threads = require("../../src/core/arc/util/Threads")
 local Time: any = require("../../src/core/arc/util/Time")
 local Turrets = require("../../src/view/Turrets")
 local Vars: any = require("../../src/core/Vars")
@@ -140,6 +141,29 @@ return keep({ Core, Vars, Time }, {
 			end
 			assert.truthy(shots > 200, `{shots}`)
 		end
+	end,
+
+	["a frame that waits between any two buildings has them as one that doesn't"] = function()
+		local waits = 0
+		local function run(frame: number)
+			Turrets.update(frame % 2 == 0)
+		end
+		local function sliced(frame: number)
+			local thread = coroutine.create(run)
+			Threads.setSlice(function()
+				waits += 1
+				coroutine.yield()
+			end)
+			local ok, why = coroutine.resume(thread, frame)
+			while ok and coroutine.status(thread) ~= "dead" do
+				ok, why = coroutine.resume(thread)
+			end
+			Threads.setSlice(nil)
+			assert.truthy(ok, tostring(why))
+		end
+		local want = played(60, 1, run)
+		assert.equal(played(60, 1, sliced), want)
+		assert.truthy(waits > 60 * 10, tostring(waits))
 	end,
 
 	["it shoots as often where buildings rest"] = function()

@@ -8,9 +8,12 @@ local Api = require("../../src/api")
 local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local Appearance = require("../../src/net/Appearance")
 local Core = require("../../src/core/arc/Core") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
+local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
 local place = require("./place")
+local roblox: any = require("@lune/roblox")
 local Team = require("../../src/core/game/Team") :: any
 local Vars = require("../../src/core/Vars") :: any
 
@@ -323,6 +326,70 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["nobody plays under an advertisement"] = function()
+		setup(function(it)
+			local asked: { string } = {}
+			it.start({
+				rounds = noting({}),
+				mayEnter = function(player: any): boolean
+					table.insert(asked, player.Name)
+					return true
+				end,
+			})
+			-- A player with an advertisement before the game, and what ends it.
+			local function under(name: string): (any, () -> ())
+				local machine = it.place.machine(name)
+				local changed = host.signal()
+				machine.player.Presence = { Name = "Loading" }
+				function machine.player.GetPropertyChangedSignal(_self: any, property: string): any
+					assert.equal(property, "Presence")
+					return changed
+				end
+				return machine,
+					function()
+						machine.player.Presence = { Name = "Connected" }
+						changed:fire()
+						assert.equal(#changed.heard, 0)
+					end
+			end
+			local ana, ended = under("ana")
+			ana.link:enter({})
+			assert.equal(ana.player:GetAttribute("RodustryHeld"), true)
+			it.beat(120)
+			assert.equal({ #ana.packets, #asked, #names(it) }, { 0, 0, 0 })
+			-- Who has none isn't held back, whether the engine knows of it or not.
+			it.enter("bo")
+			local cy = it.place.machine("cy")
+			cy.player.Presence = { Name = "Connected" }
+			cy.link:enter({})
+			cy.link:send({ type = "connectConfirm" })
+			assert.equal({ names(it), asked } :: any, { { "bo", "cy" }, { "bo", "cy" } } :: any)
+			-- Entered twice meanwhile, she is let in once, for the later one.
+			ana.link:enter({})
+			ended()
+			assert.equal(asked, { "bo", "cy", "ana" })
+			assert.equal(ana.player:GetAttribute("RodustryHeld"), nil)
+			local worlds = 0
+			for _, data in ana.packets do
+				local kind = ana.read(data).kind
+				worlds += if kind ~= nil and kind.name == "WorldStream" then 1 else 0
+			end
+			assert.equal(worlds, 1)
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "bo", "cy", "ana" })
+
+			-- Who gave up before it ended doesn't come in.
+			local dee, over = under("dee")
+			dee.link:enter({})
+			dee.link:leave()
+			assert.equal(dee.player:GetAttribute("RodustryHeld"), nil)
+			over()
+			it.beat(2)
+			assert.equal({ #dee.packets, #asked }, { 0, 3 })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["the place says who may come in, and why not"] = function()
 		setup(function(it)
 			local answers: { [string]: () -> ...any } = {
@@ -443,6 +510,260 @@ return keep({ Core, Vars }, {
 			assert.errors(function()
 				it.server:letOut(ana.player, nil)
 			end, "the reason as a text")
+		end)
+	end,
+
+	["a player says by which name the world has them"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local Remotes = it.place.server.load("roblox/shared/Remotes")
+			local function comes(name: string): any
+				local machine = it.place.machine(name, "Ana")
+				machine.link:enter({})
+				machine.link:send({ type = "connectConfirm" })
+				return machine
+			end
+			local ana = comes("ana")
+			it.beat(1)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME), "Ana")
+			local other = comes("ana_2")
+			it.beat(1)
+			assert.equal(other.player:GetAttribute(Remotes.NAME), "@ana_2")
+			it.leave(ana)
+			it.beat(1)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME), nil)
+		end)
+	end,
+
+	["a line that goes away by itself is told as a text to read is, in its order"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(1)
+			assert.equal(it.server:tell(ana.player, "Well built."), true)
+			it.server:say(ana.player, "Read this.")
+			assert.equal(ana.events, { { "told", "Well built." }, { "said", "Read this." } })
+			assert.equal(bo.events, {})
+			local cy = it.place.machine("cy")
+			it.server:tell(cy.player, "Welcome.")
+			it.beat(5)
+			assert.equal(cy.events, {})
+			cy.link:enter({})
+			cy.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(cy.events, { { "told", "Welcome." } })
+			for text, why in { [""] = "tell has nothing to say", ["\255"] = "tell takes a text, in UTF-8" } do
+				assert.errors(function()
+					it.server:tell(ana.player, text)
+				end, why)
+			end
+			assert.errors(function()
+				it.server:tell(ana.player, string.rep("a", 10001))
+			end, "a text to tell has 10000 bytes at most, not 10001")
+			assert.errors(function()
+				it.server:tell(5, "Hello.")
+			end, "tell takes a Player")
+			it.leave(ana)
+			assert.equal(it.server:tell(ana.player, "Later."), false)
+		end)
+	end,
+
+	["the place gives players values with names, which Roblox's list and others read too"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana = it.enter("ana")
+			local player = ana.player
+			host.makesValues(it.place.server)
+			local function stats(): { any }
+				local out, folder = {}, player:FindFirstChild("leaderstats")
+				for _, value in if folder == nil then {} else folder:GetChildren() do
+					table.insert(out, { value.ClassName, value.Name, value.Value })
+				end
+				return out
+			end
+			local given =
+				{ { name = "Wins", value = 12 }, { name = "Rank", value = "Gold" }, { name = "K/D", value = 1.5 } }
+			assert.equal(it.server:setStats(player, given), true)
+			local shown = {
+				{ "IntValue", "Wins", 12 },
+				{ "StringValue", "Rank", "Gold" },
+				{ "NumberValue", "K/D", 1.5 },
+			}
+			assert.equal(stats(), shown)
+			-- Other numbers go into the same values.
+			local wins = player:FindFirstChild("leaderstats"):FindFirstChild("Wins")
+			given[1].value, shown[1][3] = 13, 13
+			it.server:setStats(player, given)
+			assert.equal(stats(), shown)
+			assert.equal(wins.Value, 13)
+			-- What the place put there itself stays.
+			local own = host.child("IntValue")
+			own.Name, own.Value, own.Parent = "Own", 1, player:FindFirstChild("leaderstats")
+			it.server:setStats(player, { { name = "Wins", value = 2 ^ 60 } })
+			assert.equal(stats(), { { "IntValue", "Own", 1 }, { "NumberValue", "Wins", 2 ^ 60 } } :: { any })
+			it.server:setStats(player, nil)
+			assert.equal(stats(), { { "IntValue", "Own", 1 } } :: { any })
+			own:Destroy()
+			it.server:setStats(player, given)
+			it.server:setStats(player, {})
+			assert.equal(player:FindFirstChild("leaderstats"), nil)
+
+			local one = { name = "Wins", value = 1 }
+			for why, wrong in
+				{
+					["a list of { name, value }"] = 5,
+					['has no "Wins"'] = { Wins = 5 },
+					["4 at most"] = { one, one, one, one, one },
+					["there are two stats named Wins"] = { one, one },
+					["a stat's name is a text of 1 to 16 letters"] = { { name = "", value = 1 } },
+					["Wins is no number"] = { { name = "Wins", value = 0 / 0 } },
+					["Rank, if it is no number, is a text of 1 to 16 letters"] = { { name = "Rank", value = true } },
+				} :: { [string]: any }
+			do
+				assert.errors(function()
+					it.server:setStats(player, wrong)
+				end, why)
+			end
+			assert.errors(function()
+				it.server:setStats(5, { one })
+			end, "setStats takes a Player")
+			it.leave(ana)
+			assert.equal(it.server:setStats(player, { one }), false)
+		end)
+	end,
+
+	["the place gives a player's invite its text, and hears that the window was closed"] = function()
+		setup(function(it)
+			local answer: (player: any, friend: number?) -> any = function()
+				return nil
+			end
+			local closed = {}
+			it.start({
+				rounds = noting({}),
+				launchData = function(player: any, friend: number?): any
+					return answer(player, friend)
+				end,
+				onEvent = function(event: any)
+					if event.type == "inviteClosed" then
+						table.insert(closed, event)
+					end
+				end,
+			})
+			local invite = it.place.functions.RodustryInvite.OnServerInvoke
+			local ana = it.enter("ana")
+			it.beat(1)
+			local player = ana.player
+			local function open(): any
+				-- For the limit of how often.
+				it.beat(3 * 60)
+				local got: { any } = { "waits" }
+				coroutine.wrap(function()
+					got[1] = invite(player, "open")
+				end)()
+				return got
+			end
+
+			-- One that was never opened can't be closed.
+			invite(player, "closed")
+			local asked: { any } = {}
+			function answer(who: any, friend: number?): any
+				asked = { who, friend }
+				return `from {who.UserId}`
+			end
+			assert.equal(open(), { `from {player.UserId}` })
+			assert.equal(asked, { player })
+			invite(player, "closed")
+			invite(player, "closed")
+			it.beat(1)
+			assert.equal(#closed, 1)
+			assert.equal({ closed[1].player, type(closed[1].tick) }, { tostring(player.UserId), "number" })
+			assert.equal(it.warnings, {})
+
+			-- 200 letters are what Roblox takes, however many bytes they have.
+			function answer(): any
+				return string.rep("é", 200)
+			end
+			assert.equal(open(), { string.rep("é", 200) })
+			function answer(): any
+				return nil
+			end
+			assert.equal(open(), {})
+			assert.equal(it.warnings, {})
+
+			-- One that takes its time is waited for.
+			function answer(): any
+				it.place.server.task.wait(2)
+				return "late"
+			end
+			local got = open()
+			it.beat(60)
+			assert.equal(got, { "waits" })
+			it.beat(90)
+			assert.equal(got, { "late" })
+
+			-- Whatever goes wrong, there is an answer, and the log says why it has nothing.
+			local function goesWrong(why: string)
+				local now = open()
+				it.beat(4 * 60)
+				assert.equal(now, {})
+				assert.equal(#it.warnings, 1)
+				assert.truthy(string.find(it.warnings[1], why, 1, true), it.warnings[1])
+				table.clear(it.warnings)
+			end
+			function answer(): any
+				it.place.server.task.wait(60)
+				return "too late"
+			end
+			goesWrong("there was no answer in 3 seconds")
+			function answer(): any
+				error("no idea", 0)
+			end
+			goesWrong("no idea")
+			for why, wrong in
+				{
+					["it has 201 letters, and Roblox takes 200"] = string.rep("a", 201),
+					["it is a number, not a text"] = 5,
+					["it isn't UTF-8"] = "\255",
+				} :: { [string]: any }
+			do
+				function answer(): any
+					return wrong
+				end
+				goesWrong(why)
+			end
+
+			-- A client that asks without end doesn't have the place asked as often.
+			local count = 0
+			function answer(): any
+				count += 1
+				return nil
+			end
+			it.beat(20 * 60)
+			for _ = 1, 50 do
+				invite(player, "open")
+			end
+			assert.equal(count, 5)
+			invite(player, "anything")
+			invite(player, nil)
+		end)
+	end,
+
+	["without launchData an invite is only heard of"] = function()
+		setup(function(it)
+			local closed = 0
+			it.start({
+				rounds = noting({}),
+				onEvent = function(event: any)
+					closed += if event.type == "inviteClosed" then 1 else 0
+				end,
+			})
+			local ana = it.enter("ana")
+			local invite = it.place.functions.RodustryInvite.OnServerInvoke
+			assert.equal(invite(ana.player, "open"), nil)
+			invite(ana.player, "closed")
+			it.beat(1)
+			assert.equal(closed, 1)
+			assert.equal(it.warnings, {})
 		end)
 	end,
 
@@ -1470,6 +1791,117 @@ return keep({ Core, Vars }, {
 			local packs = it.place.functions.RodustryPacks
 			assert.equal(packs.OnServerInvoke({ UserId = 1 })[1].name, "mine")
 			assert.equal(packs.OnServerInvoke({ UserId = 1, FindFirstChild = function() end }, "mine").sprites, sprites)
+		end)
+	end,
+
+	["players talk with everyone, or with their team, and nobody hears themselves"] = function()
+		setup(function(it: Hosted)
+			local world = it.place.server
+			local here: { any } = {}
+			world.services.Players.GetPlayers = function(): { any }
+				return table.clone(here)
+			end
+			local rollout, access = roblox.Enum.AudioApiRollout, roblox.Enum.AccessModifierType
+			world.services.VoiceChatService = { UseAudioApi = rollout.Enabled, EnableDefaultVoice = false }
+			local devices: { [any]: any }, wires, speakers = {}, {}, nil :: any
+			function world.makers.AudioDeviceInput(): any
+				return setmetatable({
+					SetUserIdAccessList = function(self: any, ids: { number })
+						self.asked, self.ids = (self.asked or 0) + 1, ids
+					end,
+				}, {
+					__newindex = function(self: any, name: string, value: any)
+						rawset(self, name, value)
+						if name == "Parent" then
+							-- Settled before anyone could hear it.
+							assert.equal({ value == self.Player, self.ids ~= nil }, { true, true })
+							devices[value] = self
+						end
+					end,
+				})
+			end
+			function world.makers.AudioDeviceOutput(): any
+				speakers = {}
+				return speakers
+			end
+			function world.makers.Wire(): any
+				local wire = {}
+				table.insert(wires, wire)
+				return wire
+			end
+			assert.errors(function()
+				it.Server.start({ rounds = options, voice = "loudly" })
+			end, `the option "voice" is "everyone" or "team"`)
+
+			it.start({ rounds = options, voice = "team" })
+			assert.equal({ #it.warnings, speakers.Parent == world.services.SoundService }, { 0, true } :: { any })
+			local ana, bo, cy = it.enter("Ana", 1).player, it.enter("Bo", 2).player, it.enter("Cy", 3).player
+			-- In the place, and not in the world.
+			local dee: any = { UserId = 4 }
+			here = { ana, bo, cy, dee }
+			it.beat(70)
+			local function heard(player: any): any
+				local device = devices[player]
+				assert.equal(device.AccessType, access.Allow)
+				return device.ids
+			end
+			assert.equal({ heard(ana), heard(bo), heard(cy), heard(dee) }, { { 2, 3 }, { 1, 3 }, { 1, 2 }, {} })
+			assert.equal(#wires, 4)
+			for _, wire in wires do
+				assert.equal({ wire.TargetInstance == speakers, wire.Parent == wire.SourceInstance }, { true, true })
+			end
+
+			-- Said again only when it changes.
+			it.beat(130)
+			assert.equal(devices[ana].asked, 1)
+			Groups.player:each(function(one: any)
+				if one.name == "Bo" then
+					one:setTeam(Team.crux)
+				end
+			end)
+			it.beat(70)
+			assert.equal({ heard(ana), heard(bo), heard(cy) }, { { 3 }, {}, { 1 } })
+
+			-- Who comes back has a new one.
+			here = { bo, cy }
+			it.beat(70)
+			local old = devices[ana]
+			here = { ana, bo, cy }
+			it.beat(70)
+			assert.equal(devices[ana] ~= old, true)
+		end)
+	end,
+
+	["with voice for everyone, whoever is in the place is heard, and a place that isn't set up for it reads so"] = function()
+		setup(function(it: Hosted)
+			local world = it.place.server
+			local ana: any = { UserId = 1 }
+			world.services.Players.GetPlayers = function(): { any }
+				return { ana }
+			end
+			world.services.VoiceChatService =
+				{ UseAudioApi = roblox.Enum.AudioApiRollout.Automatic, EnableDefaultVoice = true }
+			local device: any = {
+				SetUserIdAccessList = function(self: any, ids: { number })
+					self.ids = ids
+				end,
+			}
+			function world.makers.AudioDeviceInput(): any
+				return device
+			end
+			function world.makers.AudioDeviceOutput(): any
+				return {}
+			end
+			function world.makers.Wire(): any
+				return {}
+			end
+			it.start({ rounds = options, voice = "everyone" })
+			assert.equal(#it.warnings, 1)
+			assert.truthy(string.find(it.warnings[1], "UseAudioApi", 1, true))
+			assert.equal(
+				{ device.AccessType, device.ids, device.Parent } :: { any },
+				{ roblox.Enum.AccessModifierType.Deny, { 1 }, ana } :: { any }
+			)
 		end)
 	end,
 })

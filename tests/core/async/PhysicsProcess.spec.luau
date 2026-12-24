@@ -8,6 +8,7 @@ local assert = require("../../assert")
 local keep = require("../../keep")
 local entities = require("../../entities")
 local EntityProcess = require("../../../src/core/entities/EntityProcess")
+local Num = require("../../../src/core/java/Num")
 local PhysicsComp = require("../../../src/core/entities/comp/PhysicsComp")
 local PhysicsProcess = require("../../../src/core/async/PhysicsProcess")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
@@ -143,6 +144,102 @@ return keep({ Vars }, {
 		for i = 3, 24 do
 			assert.equal(one[i], none[i])
 		end
+	end,
+
+	["on a client, a step that nobody is near for is passed over, and its own unit goes as with every step"] = function()
+		-- Units that cross the way of a client's own, which goes to the right and starts to fly for a while. Where it was, and how often
+		-- the worlds were looked at.
+		local function run(whole: boolean): ({ number }, number, any)
+			local out, looked, gone = {}, 0, nil
+			entities.withWorld(60, 60, {}, function()
+				Vars.net = {
+					client = function(): boolean
+						return true
+					end,
+				}
+				local update = PhysicsProcess.PhysicsWorld.update
+				local physics = PhysicsProcess.new()
+				local walkers = {}
+				for i = 0, 24 do
+					walkers[i + 1] = walker(6 + i % 5 * 4, 10 + i * 16, 100 + i % 3 * 30, i % 4 // 3 * 2)
+					physics:add(walkers[i + 1])
+				end
+				local own = walkers[1]
+				function own.isLocal(): boolean
+					return true
+				end
+				gone = walkers[20]
+				function PhysicsProcess.PhysicsWorld.update(self: any)
+					looked += 1
+					update(self)
+				end
+				local ok, why = pcall(function()
+					for frame = 1, 600 do
+						own.x = Num.f32(own.x + 0.7)
+						own.y = Num.f32(own.y + (100 - own.y) * 0.02)
+						own.layer = if frame > 200 and frame < 260 then 2 else 0
+						for i = 2, 25 do
+							local w = walkers[i]
+							w.y = Num.f32(w.y + (if frame // 100 % 2 == 0 then -0.4 else 0.4))
+						end
+						if frame == 300 then
+							gone.added = false
+						elseif frame == 380 then
+							walkers[26] = walker(8, own.x, own.y, 0)
+							physics:add(walkers[26])
+						end
+						-- One that pushes it and is far in the next frame.
+						if frame % 50 == 10 then
+							walkers[25].x, walkers[25].y = own.x, own.y - 5
+						elseif frame % 50 == 11 then
+							walkers[25].x, walkers[25].y = 450, 400
+						end
+						if whole then
+							physics.idled = math.huge
+						end
+						physics:begin()
+						table.insert(out, own.x)
+						table.insert(out, own.y)
+					end
+				end)
+				PhysicsProcess.PhysicsWorld.update = update
+				assert.truthy(ok, tostring(why))
+			end)
+			return out, looked / 4, gone
+		end
+		local want, every = run(true)
+		local got, some, gone = run(false)
+		assert.equal(every, 600)
+		assert.equal(got, want)
+		assert.truthy(some > 50 and some < 400, `{some} of 600 steps`)
+		-- It let go of the one that is gone.
+		assert.equal(gone.hasPhysicsRef, false)
+		local pushed = 0
+		for frame = 2, 600 do
+			if math.abs(want[frame * 2 - 1] - want[frame * 2 - 3] - 0.7) > 0.01 then
+				pushed += 1
+			end
+		end
+		assert.truthy(pushed > 30, `pushed in {pushed}`)
+	end,
+
+	["one that nobody pushes has a float for a place after a step, as when Java's move adds 0 to it"] = function()
+		entities.withWorld(30, 30, {}, function()
+			local physics = PhysicsProcess.new()
+			local places = { { 0.1, 50 }, { 50, 0.1 }, { -0, 100 }, { 100, -0 }, { 150, 150.25 } }
+			local walkers = {}
+			for i, place in places do
+				walkers[i] = walker(8, place[1], place[2], 0)
+				physics:add(walkers[i])
+			end
+			physics:begin()
+			for i, place in places do
+				local x, y = Num.f32(place[1] + 0), Num.f32(place[2] + 0)
+				-- 1 / 0 and 1 / -0 differ
+				local w = walkers[i]
+				assert.equal({ w.x, w.y, 1 / w.x, 1 / w.y }, { x, y, 1 / x, 1 / y })
+			end
+		end)
 	end,
 
 	["it takes only what has physics, and a reset forgets it"] = function()

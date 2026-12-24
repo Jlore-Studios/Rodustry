@@ -32,6 +32,7 @@ local EntityProcess = require("../EntityProcess")
 local Events = require("../../arc/Events")
 local EventType = require("../../game/EventType")
 local Fires = require("../Fires")
+local Flight = require("../Flight")
 local Fx = require("../../content/Fx")
 local Interp = require("../../arc/math/Interp")
 local Layer = require("../../graphics/Layer")
@@ -56,6 +57,9 @@ local lazy = require("../../java/lazy")
 
 local f32 = Num.f32
 local is = EntityProcess.is
+
+-- By type, while Groups.bullet has its update: whether BulletType.update does nothing.
+local idles = Flight.idles
 
 local BulletType = setmetatable({}, Content)
 BulletType.__index = BulletType
@@ -952,6 +956,10 @@ function BulletType.init(self: BulletType, b: any?)
 end
 
 function BulletType.update(self: BulletType, b: any)
+	-- None of these would do anything for this type (Flight.luau).
+	if idles[self] then
+		return
+	end
 	self:updateTrail(b)
 	self:updateHoming(b)
 	self:updateWeaving(b)

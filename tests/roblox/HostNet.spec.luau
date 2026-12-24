@@ -7,6 +7,7 @@ local assert = require("../assert")
 local host = require("./host")
 local keep = require("../keep")
 local Api = require("../../src/api")
+local Asks = require("../../src/view/Asks") :: any
 local BuildPlan = require("../../src/core/entities/units/BuildPlan") :: any
 local ByteArrayOutputStream = require("../../src/core/java/ByteArrayOutputStream") :: any
 local Call = require("../../src/core/gen/Call") :: any
@@ -39,6 +40,8 @@ local Writes = require("../../src/core/arc/util/io/Writes") :: any
 
 -- Whether the server says that it is making a world.
 local making = false
+-- Whether it has yet to say if the player may enter.
+local held = false
 
 type Setup = { world: any, client: any, sent: { any }, unit: any, roblox: any, say: (data: buffer) -> () }
 
@@ -95,6 +98,9 @@ local function setup(body: (it: Setup) -> ())
 			end,
 			making = function(_self: any): boolean
 				return making
+			end,
+			held = function(_self: any): boolean
+				return held
 			end,
 		})
 		body({
@@ -520,6 +526,22 @@ return keep({ Core, EntityIO, Time, Vars }, {
 		end)
 	end,
 
+	["what a client asks of the buildings that come to its view reaches the world"] = function()
+		setup(function(it)
+			local places = { 10 * Asks.ROW + 16 }
+			asClient(it, function()
+				Vars.net:send({ call = Asks.INTENT, intent = { type = Asks.INTENT, places = places } }, true)
+			end)
+			assert.equal(it.sent, { { type = "showBuildings", places = places } })
+			-- of one with a client
+			it.world:join({ id = "b", name = "Bo", client = true })
+			it.world:apply("b", { type = "connectConfirm" })
+			it.world:packets("b")
+			assert.equal({ it.world:apply("b", it.sent[1]) }, { true })
+			assert.equal(#it.world:packets("b"), 1)
+		end)
+	end,
+
 	["it says which snapshots came, so that the next ones are only what has changed"] = function()
 		setup(function(it)
 			local world = it.world
@@ -745,11 +767,17 @@ return keep({ Core, EntityIO, Time, Vars }, {
 				making = false
 				it.client:update()
 				assert.equal(resets, 1)
-				it.client:disconnectClient()
-				making = true
+				-- So does one that is held back, by the place or by an advertisement.
+				held = true
 				it.client:update()
-				making = false
-				assert.equal(resets, 1)
+				held = false
+				it.client:update()
+				assert.equal(resets, 2)
+				it.client:disconnectClient()
+				making, held = true, true
+				it.client:update()
+				making, held = false, false
+				assert.equal(resets, 2)
 			end)
 		end)
 	end,

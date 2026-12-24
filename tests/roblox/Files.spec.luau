@@ -208,155 +208,42 @@ return keep({ Core, FileSystem }, {
 		assert.equal(asked, { "*", "maps/default/" })
 	end,
 
-	["what every start reads comes in one answer"] = function()
-		local GameFiles = host.new().load("roblox/shared/GameFiles")
-		assert.equal(
-			table.concat(GameFiles.atStart("pt_BR"), " "),
-			"* locales bundles/bundle.properties bundles/global.properties sprites/block_colors.png sprites/error.png "
-				.. "bundles/bundle_pt.properties bundles/bundle_pt_BR.properties"
-		)
-		assert.equal(#GameFiles.atStart("fr"), 7)
-		for _, path in GameFiles.atStart("es_419") do
-			assert.equal(path == "*" or GameFiles.forClients(path), true, path)
-		end
-
-		-- The server's part: of these files, what there is.
+	["files asked for ahead come at once, and nobody asks for one twice"] = function()
 		local world = host.new()
-		local storage = roblox.Instance.new("Folder")
-		local folder = folderOf({
-			locales = "en",
-			["bundles/bundle.properties"] = "a = b",
-			["bundles/bundle_pt.properties"] = "a = c",
-			["bundles/bundle_de.properties"] = "a = d",
-			["maps/default/maze.msav"] = "maze",
-		})
-		folder.Name = "RodustryFiles"
-		folder.Parent = storage
-		world.services.ServerStorage = storage
-		world.services.Players = { PlayerRemoving = host.signal() }
-		local served: any = {}
-		world.makers.RemoteFunction = function()
-			return served
-		end
-		local Server = world.load("roblox/server/Files")
-		Server.serve(function()
-			return 0
-		end)
-		local ana = {}
-		local start = served.OnServerInvoke(ana, "start/pt_BR")
-		local got = {}
-		for path, bytes in start do
-			got[path] = text(bytes)
-		end
-		assert.equal(got, {
-			["*"] = "bundles/bundle.properties\nbundles/bundle_de.properties\nbundles/bundle_pt.properties\nlocales\nmaps/default/maze.msav",
-			locales = "en",
-			["bundles/bundle.properties"] = "a = b",
-			["bundles/bundle_pt.properties"] = "a = c",
-		})
-		for _, bad in { "start/", "start/../x", "start/a/b", "start/a_b_c", "start" } do
-			assert.equal(served.OnServerInvoke(ana, bad), nil, bad)
-		end
-		-- It counts as one of the asks that a player has.
-		for _ = 1, Server.ASKS do
-			served.OnServerInvoke(ana, "start/pt_BR")
-		end
-		assert.equal(served.OnServerInvoke(ana, "start/pt_BR"), nil)
-
-		-- The client's: what waits for it, waits for that one answer.
-		local waiting: { thread }, held = {}, nil :: thread?
-		local asked: { string } = {}
-		world = host.new()
-		world.task.wait = function()
-			table.insert(waiting, coroutine.running())
-			coroutine.yield()
-		end
+		local asked, answers = {}, {} :: { [string]: thread }
 		world.replicated.RodustryFiles = {
 			InvokeServer = function(_self: any, path: string): any
 				table.insert(asked, path)
-				held = coroutine.running()
+				answers[path] = coroutine.running()
 				return coroutine.yield()
 			end,
 		}
+		local function answer(path: string, value: any)
+			local thread = answers[path]
+			answers[path] = nil
+			world.task.spawn(thread, value)
+		end
 		local files = world.load("roblox/client/Files").new()
-		-- What has waited may rest too (Breaks), for another frame.
-		local function frame()
-			for _ = 1, 2 do
-				local now = waiting
-				waiting = {}
-				for _, thread in now do
-					assert.equal(coroutine.resume(thread), true)
-				end
-			end
-		end
-		local function answer(with: any)
-			local thread = held :: thread
-			held = nil
-			assert.equal(coroutine.resume(thread, with), true)
-		end
-		local read: { [string]: any } = {}
-		local function reads(path: string)
-			assert.equal(
-				coroutine.resume(coroutine.create(function()
-					read[path] = files.resource(path) or "none"
-				end)),
-				true
-			)
-		end
-		files.start("pt_BR")
-		reads("locales")
-		reads("bundles/bundle_pt_BR.properties")
-		frame()
-		assert.equal({ asked, read } :: { any }, { { "start/pt_BR" }, {} } :: { any })
-		answer(start)
-		frame()
-		assert.equal(text(read.locales), "en")
-		-- One that isn't there isn't asked for, now or later, nor the list.
-		assert.equal(read["bundles/bundle_pt_BR.properties"], "none")
-		assert.equal(files.resource("bundles/bundle_xx.properties"), nil)
-		assert.equal({ files.has("locales"), files.has("contributors") }, { true, false })
-		assert.equal(asked, { "start/pt_BR" })
+		files.ahead({ "*", "locales", "maps/default/", "contributors" })
+		files.ahead({ "locales" })
+		assert.equal(asked, { "*", "locales", "maps/default/", "contributors" }, "all of them, before any has come")
 
-		-- Two that want a folder at the same time have one answer, and here() says when it has come.
-		assert.equal({ files.here("maps/default/"), files.here("locales") }, { false, true })
-		reads("maps/default/maze.msav")
-		reads("maps/default/maze.msav")
-		assert.equal(asked, { "start/pt_BR", "maps/default/" })
-		answer({ ["maps/default/maze.msav"] = buffer.fromstring("maze") })
-		frame()
-		assert.equal(text(read["maps/default/maze.msav"]), "maze")
-		assert.equal(files.here("maps/default/"), true)
-		assert.equal(asked, { "start/pt_BR", "maps/default/" })
-		assert.equal(#world.warnings, 0)
-
-		-- One that the server refuses, for a player who asked too often, isn't an empty folder.
-		local fetched: boolean? = nil
-		local function fetch()
-			assert.equal(
-				coroutine.resume(coroutine.create(function()
-					fetched = files.fetch("previews/")
-				end)),
-				true
-			)
+		-- Two that wait for one file, and it comes before the list does.
+		local got: { any } = {}
+		for i = 1, 2 do
+			world.task.spawn(function()
+				got[i] = files.resource("locales")
+			end)
 		end
-		fetch()
-		answer(nil)
-		assert.equal({ fetched, files.here("previews/"), #world.warnings } :: { any }, { false, false, 1 } :: { any })
-		fetch()
-		answer({})
-		assert.equal({ fetched, files.here("previews/") }, { true, true })
-
-		-- Without the start's answer, each file is asked for as it is read.
-		files = world.load("roblox/client/Files").new()
-		table.clear(asked)
-		files.start("en")
-		answer(nil)
-		assert.equal(#world.warnings, 2)
-		reads("locales")
-		assert.equal(asked, { "start/en", "locales" })
-		answer(buffer.fromstring("de"))
-		frame()
-		assert.equal(text(read.locales), "de")
+		answer("locales", buffer.fromstring("en"))
+		answer("*", buffer.fromstring("locales\ncontributors\nmaps/default/maze.msav"))
+		assert.equal({ text(got[1]), text(got[2]) }, { "en", "en" })
+		-- One that came before anybody read it.
+		answer("contributors", buffer.fromstring("Ana"))
+		assert.equal(text(files.resource("contributors")), "Ana")
+		answer("maps/default/", { ["maps/default/maze.msav"] = buffer.fromstring("maze") })
+		assert.equal(text(files.resource("maps/default/maze.msav")), "maze")
+		assert.equal(#asked, 4)
 	end,
 
 	["the game's files are there before they have come"] = function()

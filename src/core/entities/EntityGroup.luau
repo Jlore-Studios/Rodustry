@@ -16,6 +16,7 @@
 --     loop inside another on the same group moves the outer one.
 --   - A tree is filled when it is asked, with what updatePhysics would have filled it with (LateTree.luau).
 --   - Groups.build passes over the buildings that rest (Idle.luau), whose update would change nothing.
+--   - Groups.bullet works out in one loop what most bullets do (Flight.luau).
 local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
 local Idle = require("./Idle")
@@ -53,6 +54,8 @@ type Fields = {
 	timeRuns: any,
 	-- Which of its entities rest, in Groups.build only.
 	idle: Idle.Idle?,
+	-- What does the same as update() without a filter, in Groups.bullet only.
+	fly: ((group: any) -> ())?,
 }
 
 export type EntityGroup = typeof(setmetatable({} :: Fields, EntityGroup))
@@ -148,6 +151,8 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	local check, draws = Idle.check, idle.draws
 	-- only a filter has anyone wait
 	local holds, froms = if filter ~= nil then idle.holds else nil, idle.froms
+	-- a client goes over those that are live, and turn is where it is among them
+	local only, live, turn = idle.only, idle.live, 0
 	-- by the time that passes, not by updates: the slower the ticks come, the sooner a base has to come to rest
 	local every = math.max(1, math.round(Idle.EVERY / Time.delta))
 	-- A filter may give each its own delta (src/view/Turrets.luau). What rests goes by the pass's.
@@ -155,7 +160,17 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 	self.indexField = 0
 	while true do
 		local place, size = self.indexField + 1, array.size
-		if check == nil then
+		if only ~= nil and live ~= nil then
+			repeat
+				turn += 1
+				place = only[turn] or math.huge
+			until place > size
+				or (
+					(untils[place] <= clock or draws[place])
+					and (holds == nil or holds[place] <= clock)
+					and live[place]
+				)
+		elseif check == nil then
 			if holds == nil then
 				while place <= size and untils[place] > clock and not draws[place] do
 					place += 1
@@ -175,6 +190,18 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 		end
 		local item = array.items[place]
 		local till, roused, pause, after = untils[place], false, nil :: number?, nil :: After?
+		if till > 0 then
+			local slot = idle.flows[place]
+			if slot then
+				idle.at = place
+				if idle.step(idle, slot :: number) then
+					self.indexField += 1
+					continue
+				end
+				-- it isn't there any more, and has an update of its own
+				till = 0
+			end
+		end
 		if till > 0 then
 			idle.at = place - 1
 			if check == nil and till > clock and not Idle.drawn(draws[place] :: number) then
@@ -216,9 +243,19 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle, filter: Filter?)
 			froms[place] = -1
 		end
 		item:update()
+		if only ~= nil and array.items[place] ~= item then
+			-- It has left, and whoever has its place now is still to come, as in update().
+			turn -= 1
+		end
 		-- none, if it was the last and removed itself
 		local mark = untils[place]
-		if Idle.on and mark ~= nil and (mark < 0 or (pass + place) % every < passes) and array.items[place] == item then
+		if
+			Idle.on
+			and mark ~= nil
+			and mark <= 0
+			and (mark < 0 or (pass + place) % every < passes)
+			and array.items[place] == item
+		then
 			if self.indexField == place - 1 then
 				Idle.ask(idle, item, place)
 			else
@@ -250,6 +287,11 @@ function EntityGroup.update(self: EntityGroup, filter: Filter?)
 			updateAwake(self, idle, filter)
 			return
 		end
+	end
+	local fly = self.fly
+	if fly ~= nil and filter == nil then
+		fly(self)
+		return
 	end
 	local array = self.array
 	self.indexField = 0
@@ -403,6 +445,23 @@ function EntityGroup.intersect(
 	return self.intersectArray
 end
 
+-- intersect(x - radius, y - radius, radius * 2, radius * 2, consumer) for a shield and its consumer (LateTree.shield). Only for Groups.bullet.
+function EntityGroup.intersectShield(
+	self: EntityGroup,
+	team: any,
+	sides: number,
+	x: number,
+	y: number,
+	radius: number,
+	rotation: number,
+	consumer: (any) -> ()
+)
+	-- as intersect does: those that have left it since are in the tree still, but not asked for
+	if not self:isEmpty() then
+		LateTree.shield(self.late, self, team, sides, x, y, radius, rotation, consumer)
+	end
+end
+
 function EntityGroup.intersectBoolf(
 	self: EntityGroup,
 	x: number,
@@ -480,6 +539,7 @@ function EntityGroup.add(self: EntityGroup, type_: any)
 	if idle ~= nil then
 		idle.untils[self.array.size], idle.since[self.array.size], idle.holds[self.array.size] = 0, 0, 0
 		idle.froms[self.array.size] = -1
+		Idle.came(idle, type_, self.array.size)
 	end
 
 	if self.map ~= nil then
@@ -510,6 +570,7 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 		idle.holds[array.size], idle.froms[array.size] = nil :: any, nil :: any
 		idle.untils[array.size], idle.since[array.size], idle.draws[array.size], idle.boosts[array.size] =
 			nil, nil, nil, nil
+		Idle.gone(idle, array.items[place], place, array.size)
 	end
 end
 

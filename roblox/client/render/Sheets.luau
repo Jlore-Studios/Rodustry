@@ -233,6 +233,9 @@ end
 -- Sorts a sheet's sprites into the cells they touch. False if it draws something else, or in a way that images can't.
 local function sort(sheet: Sheet, pause: () -> ()): boolean
 	local list = sheet.step.list
+	if list.packed ~= nil then
+		list = list:open()
+	end
 	local sorted: { [number]: { number } } = {}
 	for i = 0, list.count - 1 do
 		if i % AT_ONCE == AT_ONCE - 1 then

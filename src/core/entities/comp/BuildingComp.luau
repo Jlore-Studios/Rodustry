@@ -268,6 +268,10 @@ local anyKept = false
 -- The blocks are others than before (DataPatcher, once for all that it changed), and what buildings keep of their neighbors goes by
 -- what those take. Groups.build has only the buildings that update, and gates, which keep something too, don't.
 function BuildingComp.forgetKept()
+	local indexer = vars().indexer
+	if indexer ~= nil then
+		indexer.squares:expire()
+	end
 	if not anyKept then
 		return
 	end
@@ -609,6 +613,7 @@ function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditi
 	if config == nil then
 		config = entity:config()
 	end
+	Idle.settled(entity)
 	data.plans:addFirst(BlockPlan.new(tile.x, tile.y, Num.int16(entity.rotation), toAdd, config))
 end
 
@@ -3337,7 +3342,14 @@ function BuildingComp.updateFogVisibility(entity: any)
 	local team = vars().player.team
 	if not entity.wasVisible and not entity:inFogTo(team) then
 		local hi, lo = Long.shl(0, 1, team.id % 64) -- as Java shifts
-		entity.visibleFlagsHi, entity.visibleFlagsLo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
+		hi, lo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
+		-- As BlockRenderer has it: 0 stays its class's.
+		if hi ~= entity.visibleFlagsHi then
+			entity.visibleFlagsHi = hi
+		end
+		if lo ~= entity.visibleFlagsLo then
+			entity.visibleFlagsLo = lo
+		end
 		entity.wasVisible = true
 		Idle.wake(entity)
 		local renderer = vars().renderer

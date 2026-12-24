@@ -10,9 +10,12 @@
 -- that reloads so fast that a long frame would swallow shots. A turret fires once in an update at most and keeps the rest of
 -- its reload, so it fires as often as before while an update is shorter than a reload. So are all turrets of a server or of a
 -- world of one's own. Buildings that aren't turrets are src/view/FarBuildings' to say, and so are turrets that reach nothing in view.
+-- Which buildings are updated at all is src/view/Horizon's.
 local FarBuildings = require("./FarBuildings")
 local Groups = require("../core/gen/Groups") :: any
+local Horizon = require("./Horizon")
 local Idle = require("../core/entities/Idle") :: any
+local Threads = require("../core/arc/util/Threads") :: any
 local Time = require("../core/arc/util/Time") :: any
 local Turret = require("../core/world/blocks/defense/turrets/Turret") :: any
 local Vars = require("../core/Vars") :: any
@@ -40,16 +43,21 @@ function Turrets.update(waits: boolean?)
 	local builds = Groups.build
 	if not Vars.net:client() then
 		rested = false
+		Horizon.none()
 		builds:update()
 		return
 	end
 	local rests = waits == true and not rested
 	rested = rests
 	local delta = Time.delta
-	if FarBuildings.begin(delta) then
+	local moved = FarBuildings.begin(delta)
+	Horizon.begin(moved)
+	if moved then
 		Idle.release()
 	end
 	builds:update(function(build: any, roused: boolean?, owed: number?): (boolean, number?, any)
+		-- No building is half updated here.
+		Threads.slice()
 		local block = build.block
 		local may = waiting[block]
 		if may == nil then
@@ -60,7 +68,7 @@ function Turrets.update(waits: boolean?)
 			return FarBuildings.turn(build, roused, owed)
 		end
 		local pause: number? = nil
-		if not build.unitField:isPlayer() then
+		if not build:controlled() then
 			-- One that is out of reach goes by its own time alone: that might always come in a frame in which the others wait.
 			if FarBuildings.HANDS > delta and FarBuildings.beyond(build) then
 				local has

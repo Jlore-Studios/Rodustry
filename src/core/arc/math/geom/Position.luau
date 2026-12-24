@@ -21,47 +21,60 @@ export type Position = {
 	getY: (self: any) -> number,
 }
 
+-- getX() and getY(). A class whose are its fields x and y may say so with hasPlace: a unit asks how far something is ten times a tick.
+local function placeOf(position: any): (number, number)
+	if position.hasPlace then
+		return position.x, position.y
+	end
+	return position:getX(), position:getY()
+end
+
 -- Angles requires Vec2, which implements Position, so this requires Angles when it first needs it.
 local Angles: any
 
 -- angleTo(other): the angle in degrees to another Position. angleTo(x, y): to the point (x, y).
 function Position.angleTo(self: any, a: any, b: number?): number
 	Angles = Angles or (require :: any)("../Angles")
+	local x, y = placeOf(self)
 	if b == nil then
-		return Angles.angle(self:getX(), self:getY(), a:getX(), a:getY())
+		return Angles.angle(x, y, placeOf(a))
 	end
-	return Angles.angle(self:getX(), self:getY(), a, b)
+	return Angles.angle(x, y, a, b)
 end
 
 -- dst2(other): the squared distance to another Position. dst2(x, y): to the point (x, y).
 function Position.dst2(self: any, a: any, b: number?): number
 	if b == nil then
-		return self:dst2(a:getX(), a:getY())
+		a, b = placeOf(a)
 	end
-	local xd = f32(self:getX() - a)
-	local yd = f32(self:getY() - b)
+	local x, y = placeOf(self)
+	local xd = f32(x - a)
+	local yd = f32(y - b :: number)
 	return f32(f32(xd * xd) + f32(yd * yd))
 end
 
 -- dst(other): the distance to another Position. dst(x, y): to the point (x, y).
 function Position.dst(self: any, a: any, b: number?): number
 	if b == nil then
-		return self:dst(a:getX(), a:getY())
+		a, b = placeOf(a)
 	end
-	local xd = f32(self:getX() - a)
-	local yd = f32(self:getY() - b)
+	local x, y = placeOf(self)
+	local xd = f32(x - a)
+	local yd = f32(y - b :: number)
 	return f32(math.sqrt(f32(f32(xd * xd) + f32(yd * yd))))
 end
 
 -- within(other, dst): whether another Position is within dst. within(x, y, dst): whether the point (x, y) is.
 function Position.within(self: any, a: any, b: number, c: number?): boolean
 	if c == nil then
-		return self:within(a:getX(), a:getY(), b)
+		c = b
+		a, b = placeOf(a)
 	end
 	-- Mathf.dst2, in place
-	local xd = f32(a - self:getX())
-	local yd = f32(b - self:getY())
-	return f32(f32(xd * xd) + f32(yd * yd)) < f32(c * c)
+	local x, y = placeOf(self)
+	local xd = f32(a - x)
+	local yd = f32(b - y)
+	return f32(f32(xd * xd) + f32(yd * yd)) < f32((c :: number) * (c :: number))
 end
 
 return table.freeze(Position)

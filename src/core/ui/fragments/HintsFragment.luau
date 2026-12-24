@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/fragments/HintsFragment.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name take a Field suffix; the owner of a campaign on a server gets hints too.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: fields that share a method's name take a Field suffix; the owner of a campaign on a server gets hints too; what the pointer is over is looked at in each frame of the game.
 
 -- The hints a player gets at the left of the screen, one at a time, as the game comes to what each is about.
 --
@@ -98,6 +98,15 @@ local function played(): number
 	return Vars.control.saves:getTotalPlaytime()
 end
 
+-- Whether the pointer is over a derelict structure, which a hint waits for.
+local function moused(self: HintsFragment)
+	local input = Core.input :: any
+	local build = Vars.world:buildWorld(input:mouseWorldX(), input:mouseWorldY())
+	if build ~= nil and build.team == Team.derelict then
+		self.events:add("derelictmouse")
+	end
+end
+
 function HintsFragment.build(self: HintsFragment, parent: any)
 	local group = self.group
 	group:setFillParent(true)
@@ -124,15 +133,24 @@ function HintsFragment.build(self: HintsFragment, parent: any)
 				self:display(hint)
 			else
 				--moused over a derelict structure
-				local input = Core.input :: any
-				local build = Vars.world:buildWorld(input:mouseWorldX(), input:mouseWorldY())
-				if build ~= nil and build.team == Team.derelict then
-					self.events:add("derelictmouse")
-				end
+				moused(self)
 			end
 		end
 	end)
 	parent:addChild(group)
+
+	-- The port's: the group isn't acted in every frame of the game (src/view/Panes), and the pointer may be over one for a few.
+	Events.run(EventType.Trigger.update, function()
+		if
+			self.current == nil
+			and self.hints.size > 0
+			and Vars.state:isGame()
+			and not self.events:contains("derelictmouse")
+			and group.visibility()
+		then
+			moused(self)
+		end
+	end)
 
 	self:checkNext()
 
