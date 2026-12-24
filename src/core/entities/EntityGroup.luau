@@ -438,7 +438,10 @@ function EntityGroup.intersectShield(
 	rotation: number,
 	consumer: (any) -> ()
 )
-	LateTree.shield(self.late, self, team, sides, x, y, radius, rotation, consumer)
+	-- as intersect does: those that have left it since are in the tree still, but not asked for
+	if not self:isEmpty() then
+		LateTree.shield(self.late, self, team, sides, x, y, radius, rotation, consumer)
+	end
 end
 
 function EntityGroup.intersectBoolf(

@@ -9,7 +9,7 @@
 --   - a type's update runs if one of its fields has it do anything, or if it is a kind with an update of its own. That one calls
 --     BulletType.update, which returns at once if the fields have it do nothing (`idles`);
 --   - tileRaycast runs if a tile on the way has a building that isn't simply passed over (`open`), or if the type looks at floors;
---   - TimedComp.update runs at a bullet's end, and a bullet that can stick to something has all of Java's update.
+--   - TimedComp.update runs at a bullet's end, and a bullet that sticks to something has all of Java's update.
 --
 -- What a type does is asked once in each pass, and nothing of it is kept after that, since a content patch may change it.
 local Num = require("../java/Num")
@@ -40,8 +40,8 @@ local Flight = {}
 -- Vars.tilesize
 local tilesize = 8
 
--- What a type's bullets look for on their way: nothing, buildings, or floors too. Or that they have Java's update.
-local NOTHING, BUILDINGS, FLOORS, USUAL = 0, 1, 2, 3
+-- What a type's bullets look for on their way: nothing, buildings, or floors too.
+local NOTHING, BUILDINGS, FLOORS = 0, 1, 2
 -- By type, for one pass: that, whether BulletType.update does nothing for its bullets, and whether that is all of its update.
 local looks: { [any]: number } = {}
 local idles: { [any]: boolean } = {}
@@ -81,9 +81,7 @@ local function idle(type_: any): boolean
 end
 
 local function look(type_: any): number
-	if type_.sticky then
-		return USUAL
-	elseif not (type_.collidesTiles and type_.collides and type_.collidesGround) then
+	if not (type_.collidesTiles and type_.collides and type_.collidesGround) then
 		return NOTHING
 	end
 	return if type_.collideFloor or type_.collideTerrain then FLOORS else BUILDINGS
@@ -141,7 +139,7 @@ function Flight.update(group: any)
 			looks[type_], idles[type_] = way, idle(type_)
 			quiets[type_] = idles[type_] and type_.update == bulletTypeClass().update
 		end
-		if way == USUAL or entity.stickyTarget ~= nil or entity.update ~= usual then
+		if entity.stickyTarget ~= nil or entity.update ~= usual then
 			entity:update()
 			group.indexField += 1
 			continue
