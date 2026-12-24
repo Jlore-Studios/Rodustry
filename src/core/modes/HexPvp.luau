@@ -65,6 +65,8 @@ type Fields = {
 	-- Each hex's team, from 1, and who destroyed the core of one that has none now.
 	owners: { any },
 	taken: { [number]: any },
+	-- What was built in another's hex since the last update.
+	strays: { any },
 	drop: () -> (),
 }
 
@@ -99,6 +101,7 @@ function HexPvp.new(logic: any, config: HexConfig.HexConfig?): HexPvp
 			entries = {},
 			owners = {},
 			taken = {},
+			strays = {},
 			drop = Events.collect(function()
 				Events.on(EventType.BlockDestroyEvent, function(e: any)
 					self:coreDestroyed(e.tile.build)
@@ -149,6 +152,7 @@ function HexPvp.start(self: HexPvp, seed: number?)
 	self.elapsed = 0
 	self.entries = {}
 	self.taken = {}
+	self.strays = {}
 	self.running = false
 
 	self.logic:reset()
@@ -334,7 +338,8 @@ end
 function HexPvp.built(self: HexPvp, e: any)
 	local build = e.tile.build
 	if self.running and not e.breaking and build ~= nil and not isCore(build) and not self:mayStand(build) then
-		build.tile:removeNet()
+		-- Not yet: clients are told of the block only after this event.
+		table.insert(self.strays, build)
 	end
 end
 
@@ -390,6 +395,13 @@ function HexPvp.update(self: HexPvp)
 	if not self.running then
 		return
 	end
+
+	for _, build in self.strays do
+		if build:isAdded() then
+			build.tile:removeNet()
+		end
+	end
+	table.clear(self.strays)
 
 	-- Every hex first: a player whose last core falls in the frame they take another's is still in.
 	for hex = 0, self.grid.count - 1 do
