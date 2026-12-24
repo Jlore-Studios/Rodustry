@@ -536,11 +536,16 @@ end
 -- The id of the bridge whose dump ended with nobody who takes anything, in the last update of one that dumps.
 local refused = -1
 
+-- Whether a dump ended with nobody who takes anything.
+function ItemBridgeBuild.dumped(self: any, vain: boolean)
+	refused = if vain then self.id else -1
+end
+
 function ItemBridgeBuild.dumpRests(self: any, updated: boolean?): boolean
 	if updated and refused == self.id then
 		return self:waitsForTakers()
 	end
-	return Idle.blocked(self)
+	return self:dumpBlocked()
 end
 
 function ItemBridgeBuild.transportRests(self: any, other: any): boolean
@@ -596,7 +601,7 @@ end
 function ItemBridgeBuild.doDump(self: any)
 	--allow dumping multiple times per frame
 	local _, vain = self:dumpAccumulate()
-	refused = if vain then self.id else -1
+	self:dumped(vain)
 end
 
 function ItemBridgeBuild.updateTransport(self: any, other: any)

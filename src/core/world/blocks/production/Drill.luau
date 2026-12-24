@@ -445,10 +445,16 @@ local function drillSpeed(self: any): number
 	return f32(Mathf.lerp(1, self.block.liquidBoostIntensity, self.optionalEfficiency) * self.efficiency)
 end
 
+-- The id of the drill that nobody took anything of, in the last update of one.
+local refused = -1
+
 function DrillBuild.updateTile(self: any)
 	local block = self.block
+	refused = -1
 	if self:timer(block.timerDump, f32(block.dumpTime / self.timeScale)) then
-		self:dump(if self.dominantItem ~= nil and self.items:has(self.dominantItem) then self.dominantItem else nil)
+		local dumped =
+			self:dump(if self.dominantItem ~= nil and self.items:has(self.dominantItem) then self.dominantItem else nil)
+		refused = if dumped then -1 else self.id
 	end
 
 	if self.dominantItem == nil then
@@ -495,7 +501,7 @@ end
 
 -- Until it has drilled the next item, or for as long as it is full or has nothing to drill with. Each update that drills asks
 -- whether it smokes.
-function DrillBuild.idleFor(self: any): (number, number?)
+function DrillBuild.idleFor(self: any, updated: boolean?): (number, number?)
 	local block, item = self.block, self.dominantItem
 	if getmetatable(self).updateTile ~= DrillBuild.updateTile or not self.enabled then
 		return 0
@@ -519,7 +525,7 @@ function DrillBuild.idleFor(self: any): (number, number?)
 	elseif item ~= nil and self.lastDrillSpeed ~= 0 then
 		return 0
 	end
-	if items:total() > 0 and not Idle.blocked(self) then
+	if not (if updated and refused == self.id then self:waitsForTakers() else self:dumpBlocked()) then
 		return 0
 	end
 	return math.min(Idle.steady(self), left), chance
