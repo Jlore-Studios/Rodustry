@@ -25,6 +25,8 @@ MENU=1 sh tools/soak/hands.sh 21 3                    # the whole client with ra
   each side, is done and held to what is made up for it (`tools/bases/check.luau`).
 - `place.luau` is what a place's owner has their server do: the next round, on from a save, let somebody out, a kick, another look. With
   `restart` the server closes and the next one goes on with what the data stores hold. What was saved is held to what comes of it.
+- `owner.luau` is what a campaign's owner asks for (`owner=1`, each second): research, launches with a loadout and cargo of their own, what launch pads
+  and accelerators do, rules, names, icons, a sector given up, the map, a wave. If there is no launch pad, the server puts one down.
 - `plots` has the server put down buildings of every kind with sources among them, `zoo` brings units of every kind, and `watch` holds each
   update that a resting building is spared to `catchUp` all the time, on the server and the clients. `uneven` gives the clients frames of any length.
 - `hands.sh` plays the whole client of the demo place (`tools/play`, which says what it needs): it clicks, drags, types and presses keys at
@@ -95,9 +97,13 @@ Ours does here what Java's game does, so leave it:
 - A boulder can be gone on one side only: tanks and legged units crush them on each side by themselves.
 - "Failed to fetch community servers" in the console once somebody presses that setting: there are none to be had. Java says so without a network.
 - **The whole client's memory** after three minutes of random hands: 420 MB, and no more after the fifth visit to the editor than after the third.
+- **All that a campaign's owner can ask for**, right and wrong, while guests play and as servers follow each other: none failed but by being
+  refused. Ten of the eleven intents also went through; `redirectExports` never did here, since no other base sent anything out ([sectors.md](sectors.md)
+  has that against Java).
 
 ## Decisions
 
+- An accelerator that `owner.luau` puts down says that it can launch. It takes a million units of power and some minutes otherwise.
 - Memory is measured after a collection, for all the sides together.
 - What is still changing on the server during the last two seconds of a pause isn't compared. What differs counts only if it still
   does at a second look.
