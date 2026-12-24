@@ -28,8 +28,8 @@ local TOUGH = 100000
 local TURRETS = { "lancer", "scatter", "duo", "arc", "ripple", "hail", "wave", "cyclone", "salvo" }
 -- Of thirty units, in the shares of the bench's `fight`.
 local KINDS = {
-	-- stylua: ignore
-	"dagger", 					"nova",
+	"dagger",
+	"nova",
 	"flare",
 	"dagger",
 	"mace",
