@@ -60,7 +60,8 @@
 --   module(path)              a module of the game, by its path under src/core: "content/Blocks"
 --   stretches(run, least)     what of run took more than so many seconds in which no frame could go by: { seconds, from,
 --                             to }, each the place in the code where one could (Breaks.rest) or a frame's edge
---   measure(name, n)          plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1).
+--   measure(name, n, each)    plays n ticks and prints what their frames took, best under tools/frame/client (FRAME=1). each, if there
+--                             is one, is called before each frame, as for a mouse that moves.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60
 --   load(path)                a module as the client has it: load("bench/Profiler")
 --   parts(class)              how many objects of a class there are in the world, "Part" or "Texture", used or not
@@ -1336,10 +1337,17 @@ local environment: any = {
 	parts = parts,
 	longest = longest,
 	stretches = stretches,
-	measure = function(name: string, count: number)
+	measure = function(name: string, count: number, each: (() -> ())?)
 		apart = math.max(1, math.round(60 / (tonumber(process.env.FPS) or 60)))
 		meter.measure(name, count // apart, function(frames: number)
-			play(frames * apart)
+			if each == nil then
+				play(frames * apart)
+				return
+			end
+			for _ = 1, frames do
+				each()
+				play(apart)
+			end
 		end)
 		apart = 1
 	end,
