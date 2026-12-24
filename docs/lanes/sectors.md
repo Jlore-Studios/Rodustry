@@ -17,6 +17,7 @@ server. It looks for what is wrong, makes it happen, and fixes it with a test. W
 | 2 | Landing on a lost sector with 6,000 buildings held the server for 1.4 s in Lune | `Control`'s `repopulate` never rested |
 | 3 | An owner's planet map always opened on Ground Zero, not where they played last | `<planet>-last-sector` wasn't among the settings that their client is told (`CampaignContent.keys`) |
 | 3 | An owner's planet map pointed out the same new sectors on every visit | Only their client noted that they had been shown. `lookAtMap` has the server note it |
+| 5 | An owner on a server had no button to call the next wave, unless the place made them an admin | `HudFragment.canSkipWave` asked for the host or an admin. The owner has the intent `skipWave` now |
 
 ## Looked at and found right
 
@@ -47,6 +48,12 @@ Each of these was run, not read, unless it says so.
   18,000 ticks, and six more runs with 14 saves and loads each at any moment, pods in the air among them. All ten agree.
 - **An owner's planet map against the server's**, all 364 sectors of both planets, after a capture, a launch, a generated sector, 12 turns, other rules, a sector given up, one
   lost, and Erekir: who has a base, threat, launcher, wave, production, exports, imports, items and rules are the same. The time played is a second behind.
+- **Objectives and their markers on a client** beside the server's, each objective ended in turn: groundZero, frozenForest, onset, aegis, lake, intersect, basin, marsh, peaks,
+  caldera-erekir, atlas, stronghold, siege, crossroads and origin, for an owner; onset for a guest too.
+- **Waves to the end and beyond against Java**: 70 waves, each killed, with two saves and loads: groundZero, frozenForest, ruinousShores, windsweptIslands, overgrowth,
+  nuclearComplex, desolateRift and intersect. Seven stop their waves; overgrowth, an attack map, goes on, as in Java.
+- **An owner on a phone**: the round of `tests/roblox/OwnerButtons.spec.luau`. Two things differ, as in Java: the paused menu has no Abandon, and a new sector starts with no hint.
+- **Every `net.client()` of Java's screens, `Control` and `Logic`**, read: what is the host's there is the owner's here, but for pausing (below).
 - **World processors for 12,000 ticks against Java**, with five saves and loads each: 18 presets that have some (siege, crossroads and origin have too, and
   didn't run this long). All agree. groundZero, frozenForest and fungalPass ran without waves, for their bases fall before the first load.
 - **Two visits of a lone player on the whole client**, from the choice of a planet on: capture, research, a launch with cargo, the menu and back, a lost sector and a new launch there. On Erekir: The Onset, a launch to Aegis, and back.
@@ -78,7 +85,7 @@ Each of these was run, not read, unless it says so.
 
 ## Next
 
-Markers of objectives as a client draws them; a guest's screens; the campaign on a phone.
+Nothing that this lane knows of. One choice is open, and isn't a fault: upstream's host can pause the game with guests in it, and an owner on a server can't.
 
 ## Needs
 
