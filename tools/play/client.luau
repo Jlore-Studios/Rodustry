@@ -304,6 +304,10 @@ local contents: { [string]: any } = {}
 local makeContent = service.CreateDataModelContentAsync
 function service.CreateDataModelContentAsync(self: any, content: any): (any, any)
 	local result, fixed = makeContent(self, content)
+	if out == nil then
+		-- No picture is taken, and all that was ever baked would stay in memory.
+		return result, fixed
+	end
 	for image, of in world.contents do
 		if of == content and fixed ~= nil then
 			local data = if image.painted == nil then buffer.create(buffer.len(image.data)) else nil
