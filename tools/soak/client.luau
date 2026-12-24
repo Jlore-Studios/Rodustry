@@ -58,6 +58,10 @@ function client.new(name: string, seed: number, link: any): any
 	local self: any = { name = name, problems = problems, Vars = Vars, Groups = Groups, loads = 0 }
 
 	Log.logger = function(level: any, text: string)
+		-- A snapshot isn't ordered with what was built since it was written, in Java's game either: the next one is right.
+		if string.find(text, "Skipping block snapshot", 1, true) ~= nil then
+			return
+		end
 		if level.name == "warn" or level.name == "err" then
 			table.insert(problems, `{name}'s log: {text}`)
 		end
@@ -118,7 +122,7 @@ function client.new(name: string, seed: number, link: any): any
 				table.insert(problems, `{name} is shown: {table.concat(words, " ")}`)
 			end
 		end
-		Vars.ui = setmetatable(ui, { __index = silent() })
+		Vars.ui = void(ui)
 		Vars.renderer = void({ enableEffects = false, animateShields = false, showPings = false })
 		Vars.control = {
 			sound = silent(),

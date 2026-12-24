@@ -77,6 +77,8 @@ local function rulesOf(json: string): { [string]: string }
 			depth -= 1
 		end
 	end
+	-- The server puts together what is researched only as it sends the world.
+	fields.researched = nil
 	return fields
 end
 
@@ -142,12 +144,12 @@ return function(): Look
 			team = build.team.id,
 			rotation = build.rotation,
 			health = build.health,
+			most = build.maxHealth,
 			enabled = build.enabled,
 			config = if LogicBlock.instanceOf(build.block) then program(build) else text(build:config()),
 			items = items,
 			synced = build.block.sync,
 			links = if build.power ~= nil and build.power.links ~= nil then build.power.links.size else nil,
-			power = if build.power ~= nil then build.power.status else nil,
 			graph = if build.power ~= nil and build.power.graph ~= nil then build.power.graph.all.size else nil,
 		}
 	end

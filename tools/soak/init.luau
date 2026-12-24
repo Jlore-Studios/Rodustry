@@ -12,7 +12,8 @@
 -- minutes   of the game
 -- length    ticks in each update: 1 to 4, or 0 for updates that come late
 -- every     minutes from one comparison of the worlds to the next
--- round     minutes from one end of a round to the next, which the soak brings about; 0 for never
+-- round     minutes from one end of a round to the next, which the soak brings about; 0 for never. In a campaign its owner wins or
+--           loses the sector then, and goes to another one
 -- loss      of a hundred unreliable events, how many are lost
 -- delay     ticks that everything is on its way
 -- fill      what the cores are filled up to of each item, so that there is something to build with; 0 for nothing
@@ -98,7 +99,11 @@ while soak.ticks < minutes * 3600 do
 	)
 	if round > 0 and soak.ticks // (round * 3600) > ended then
 		ended = soak.ticks // (round * 3600)
-		soak:lose()
+		if given.mode == "campaign" then
+			soak:travel()
+		else
+			soak:lose()
+		end
 	end
 end
 soak:print()

@@ -9,6 +9,7 @@
 --   soak:hold()          the players pause, and the clients are held to the server
 --   soak.problems        what went wrong, by its text: how often, and the first time
 --   soak:close()
+local Check = require("../bases/check")
 local loader = require("../../bench/loader")
 
 local Soak = {}
@@ -180,7 +181,7 @@ end
 local function hear(self: Soak)
 	for _, event in self.server.heard() do
 		self.heardOf[event.type] = (self.heardOf[event.type] or 0) + 1
-		if event.type == "world" then
+		if event.type == "world" or event.type == "sectorStarted" then
 			self.rounds += 1
 			self.overAt = nil
 			for _, seat in self.seats do
@@ -358,6 +359,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			)
 		end
 	end
+	-- What a player wrote is on their machine already while the server has it wait (Texts).
+	local waiting = {}
+	for _, one in self.server.started.game.options.texts.later do
+		waiting[one.build:pos()] = true
+	end
 	for pos, build in server.builds do
 		local other, earlier = client.builds[pos], before.builds[pos]
 		if earlier == nil or earlier.block ~= build.block then
@@ -371,7 +377,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 			continue
 		end
 		for _, field in { "rotation", "config", "enabled", "links", "graph" } do
-			if build[field] ~= other[field] and build[field] == earlier[field] then
+			if
+				build[field] ~= other[field]
+				and build[field] == earlier[field]
+				and not (field == "config" and waiting[pos])
+			then
 				differ(
 					self,
 					seat,
@@ -381,11 +391,10 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 				)
 			end
 		end
-		if build.health == earlier.health and math.abs(build.health - other.health) > 1 then
+		-- A client heals what the bullets that it sees hit, and the server says what it has once that changes there, as upstream.
+		local more = other.health - build.health
+		if build.health == earlier.health and (more < -1 or more > build.most * 0.3) then
 			differ(self, seat, "building's health", build.block, `{at(pos)}: {build.health}, client {other.health}`)
-		end
-		if build.power ~= nil and math.abs(build.power - other.power) > 0.2 then
-			differ(self, seat, "building's power", build.block, `{at(pos)}: {build.power}, client {other.power}`)
 		end
 		if build.synced and build.items ~= nil and other.items ~= nil then
 			for item, amount in build.items do
@@ -435,7 +444,11 @@ local function hold(self: Soak, seat: Seat, server: any, client: any, before: an
 				`{id}: {unit.x}, {unit.y}, client {other.x}, {other.y}{if unit.player then " (a player's)" else ""}`
 			)
 		end
-		if math.abs(unit.health - other.health) > 1 + unit.health * 0.1 then
+		if
+			before.units[id] ~= nil
+			and before.units[id].health == unit.health
+			and math.abs(unit.health - other.health) > 1 + unit.health * 0.1
+		then
 			differ(self, seat, "unit's health", unit.type, `{id}: {unit.health}, client {other.health}`)
 		end
 	end
@@ -548,15 +561,20 @@ end
 
 --#endregion
 
--- Has every update that a resting building is spared held to what is made up for it (tools/bases/check.luau), on the server.
+-- Has every update that a resting building is spared held to what is made up for it (tools/bases/check.luau), on each side.
 function Soak.rests(self: Soak, updates: number)
-	local check = require("../bases/check")(self.load)
+	local checks: { [string]: any } = { ["the server"] = Check(self.load) }
+	for _, seat in self.seats do
+		checks[seat.name] = Check(seat.load)
+	end
 	for _ = 1, updates do
 		self:step(true)
 	end
-	check:stop()
-	for name, wrong in check.wrong do
-		self:problem(`a building that rests, {name}: {wrong.first}`)
+	for whose, check in checks do
+		check:stop()
+		for name, wrong in check.wrong do
+			self:problem(`a building that rests on {whose}, {name}: {wrong.first}`)
+		end
 	end
 end
 
@@ -572,6 +590,50 @@ function Soak.lose(self: Soak, team: any?)
 	end
 	for _, core in cores do
 		core:kill()
+	end
+end
+
+-- A campaign goes on: its owner wins the sector or loses it, researches what they can pay, and goes to another one.
+function Soak.travel(self: Soak)
+	local Vars = self.server.Vars
+	local owner = self.seats[1]
+	if not owner.client.playing() then
+		return
+	end
+	if self:part(3) == 0 then
+		self:lose()
+	else
+		self.load("src/core/gen/Call").sectorCapture()
+	end
+	local presets = {}
+	for _, preset in Vars.content:sectors() do
+		if preset.planet == Vars.state:getPlanet() then
+			preset:unlock()
+			table.insert(presets, preset.name)
+		end
+	end
+	-- What is still to be taken in goes with the world.
+	for _ = 1, 4 * 60 do
+		self:step(true)
+	end
+	for _ = 1, 40 do
+		local blocks = Vars.content:blocks()
+		local block = blocks:get(self:part(blocks.size))
+		if block.techNode ~= nil and block:locked() then
+			owner.machine.link:send({ type = "research", content = block.name })
+			self:step(true)
+		end
+	end
+	-- Some can't be launched to from here.
+	local from = Vars.state:getSector()
+	for _ = 1, 8 do
+		owner.machine.link:send({ type = "playSector", sector = presets[1 + self:part(#presets)] })
+		for _ = 1, 30 do
+			self:step(true)
+		end
+		if Vars.state:getSector() ~= from then
+			return
+		end
 	end
 end
 

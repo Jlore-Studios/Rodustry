@@ -10,7 +10,6 @@ local Call = require("../../src/core/gen/Call") :: any
 local EntityProcess = require("../../src/core/entities/EntityProcess") :: any
 local Groups = require("../../src/core/gen/Groups") :: any
 local Item = require("../../src/core/type/Item") :: any
-local JavaArray = require("../../src/core/java/JavaArray") :: any
 local Liquid = require("../../src/core/type/Liquid") :: any
 local LogicBlock = require("../../src/core/world/blocks/logic/LogicBlock") :: any
 local Point2 = require("../../src/core/arc/math/geom/Point2") :: any
@@ -87,7 +86,7 @@ local WORDS = { "iron", "west", "help", "core", "wave", "more", "duo", "here", "
 export type Player = { act: (ticks: number) -> (), done: { [string]: number }, busy: boolean }
 
 -- busy: whether they do things. When they don't, they stay where they are and let everything go on.
-function acts.new(seed: number, team: string?): Player
+function acts.new(seed: number): Player
 	local rand = Rand.new(seed)
 	local self: any = { busy = true, done = {} }
 	local goalX, goalY, shooting, till = 0, 0, 0, 0
@@ -153,7 +152,7 @@ function acts.new(seed: number, team: string?): Player
 	end
 
 	-- A thing next to another one, or over it.
-	local function build(): boolean
+	local function place(): boolean
 		local at, of = near(), block()
 		if at == nil or of == nil or not Vars.player:isBuilder() or Vars.player.unit.plans.size > 30 then
 			return false
@@ -486,7 +485,7 @@ function acts.new(seed: number, team: string?): Player
 
 	-- By name, with how often each is done.
 	local WHAT: { { any } } = {
-		{ "build", 14, build },
+		{ "build", 14, place },
 		{ "line", 5, line },
 		{ "drill", 4, drill },
 		{ "break", 4, breaks },
