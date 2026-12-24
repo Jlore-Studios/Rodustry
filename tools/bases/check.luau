@@ -28,6 +28,11 @@ local OUTSIDE = {
 	tail = true,
 	trusts = true,
 	followers = true,
+	-- and where its items are while it works, which holds those of all others (BeltFlow.luau)
+	flow = true,
+	flowSlot = true,
+	flowAway = true,
+	openers = true,
 	-- what a turret keeps of its rest (AimRest.luau)
 	follows = true,
 	onto = true,

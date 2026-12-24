@@ -90,6 +90,19 @@
 		"speed": 2.429,
 		"hash": "c6d924dd-24370"
 	},
+	"works": {
+		"mean": 7.824,
+		"p95": 10.119,
+		"worst": 14.222,
+		"over": 0.000,
+		"opening": 52.042,
+		"memory": 205.421,
+		"start": 2.682,
+		"buildings": 8464.000,
+		"units": 0.000,
+		"speed": 3.462,
+		"hash": "2eaa5c2b-116919"
+	},
 	"tower60": {
 		"mean": 5.302,
 		"p95": 7.150,

@@ -1,7 +1,7 @@
 # Lane: factories
 
 See [LANES.md](../LANES.md). A base of a player's own, with its conveyors full. In such a base nearly nothing rests, so what an update costs is what
-counts. [bases.md](bases.md) is about what rests, [costs.md](costs.md) about every other kind's update, [speed.md](speed.md) about a client's drawing.
+counts. [bases.md](bases.md) is about what rests, [costs.md](costs.md) about every other kind's update, [speed.md](speed.md) about a client's drawing. The lane [belts.md](belts.md) goes on from here.
 
 ## The target
 
