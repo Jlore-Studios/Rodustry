@@ -24,6 +24,8 @@ export type Look = {
 	v2: number,
 	-- Whether the image repeats without end, and each sprite is told which part of that it shows (setPart).
 	repeats: boolean?,
+	-- Whether the image is a sheet (src/view/Bursts), and each sprite is told which part of it it shows (setPart).
+	cells: boolean?,
 	-- A glyph's: its character, and what its font's page notes (HostFonts): the face the host gave and how it's drawn.
 	code: number?,
 	font: any?,

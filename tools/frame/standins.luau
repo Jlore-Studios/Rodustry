@@ -209,6 +209,18 @@ function methods.SetAttribute(_self: any, _name: string, _value: any) end
 
 standins.Instance = { new = make }
 
+-- An image that is made as the game runs, of which nobody sees the pixels. What is done to it is counted.
+function standins.image(size: any): any
+	return setmetatable({ Size = size }, {
+		__index = function(_: any, name: string): any
+			return function(): any
+				tell(`EditableImage:{name}`, 1)
+				return nil
+			end
+		end,
+	})
+end
+
 export type Living = { place: string, class: string, count: number, away: number }
 
 -- The objects that are in the game, by the folder or the gui they are in and their class: how many, and how many of them are
