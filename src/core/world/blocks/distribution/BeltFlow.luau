@@ -1,67 +1,92 @@
 --!strict
 --!native
 -- Rodustry: original file (GPL-3.0).
--- Conveyors that work, all in one buffer. A server's base has thousands of them, each a table of some hundred fields with five more under
+-- Conveyors that work, all in a few lists. A server's base has thousands of them, each a table of some hundred fields with five more under
 -- it, all over the memory, and what an update of one costs is mostly to fetch and to call those. A conveyor that only carries has
--- its items here instead, in 96 bytes, and its updates are done on those (`step`), with none of its tables touched. When an item goes on to another
--- conveyor that is here too, neither is that one's. The sums are those of ConveyorBuild.updateTile, in the same turns, and each float is
--- rounded as there.
+-- its items here instead, each thing it holds in a list of its own at the place `slot`, and its updates are done on those (`step`), with
+-- none of its tables touched. When an item goes on to another conveyor that is here too, neither is that one's. The sums are those of
+-- ConveyorBuild.updateTile, in the same turns, and each float is rounded as there: its three places are a vector, whose sums are Java's of
+-- floats.
 --
--- Who is here has no items of its own meanwhile: the fields in HIDDEN are gone from the building, and its class is one that knows (`classOf`).
+-- Who is here has no items of its own meanwhile: the fields in HIDDEN are gone from the building, and its class is one that knows (`join`).
 -- Whoever reads or writes one of them, or an item of its ItemModule, has the building `leave` first: it is an ordinary conveyor
 -- again, as it would be upstream at that moment. So nobody else has to know. After a while it comes back (`enter`, asked after an update of its own).
 -- What is asked all the time, whether it takes an item, and what a save writes, is answered from here.
 --
--- When a conveyor has its next step is what BeltRest.luau says, whose states these are, by the same rules: `MOVING` in the next tick, `EMPTY`,
--- `FREE` and `STILL` when their rest is over. `catch` is its catchUp. Those that wait for it are the places of other conveyors here
--- (TAIL, and WAITS three times), or in `followers` as for any building.
+-- When a conveyor has its next step is what BeltRest.luau says, whose states these are, by the same rules: MOVING in the next tick, EMPTY,
+-- FREE and STILL when their rest is over. `catch` is its catchUp. Those that wait for it are the slots of other conveyors here
+-- (`tails`, `waits`), or in `followers` as for any building.
 --
 -- A flow belongs to a pass over the group (Idle.Idle), so it goes when its world does.
 local Building: any = require("../../../entities/Building")
 local BuildingComp: any = require("../../../entities/comp/BuildingComp")
-local Conveyors = require("./BeltRest")
+local BeltRest = require("./BeltRest")
 local Idle = require("../../../entities/Idle")
 local ItemModule = require("../../modules/ItemModule")
 local Num = require("../../../java/Num")
 local Time = require("../../../arc/util/Time")
 local Vars = require("../../../Vars")
 
-local readu8, writeu8 = buffer.readu8, buffer.writeu8
-local readu16, writeu16 = buffer.readu16, buffer.writeu16
-local readi32, writei32 = buffer.readi32, buffer.writei32
-local readf32, writef32 = buffer.readf32, buffer.writef32
-local readf64, writef64 = buffer.readf64, buffer.writef64
-
 local BeltFlow = {}
 
+-- What all of one speed do in a tick of `delta`: how far they go, as a number and for each of the three, and how far to the side.
+type Pace = { speed: number, delta: number, moved: number, by: vector, slide: number }
+
+-- By slot, from 1, but for the last three.
 export type Flow = {
-	data: buffer,
-	-- By slot, from 1. The first of the buffer is for sums on their way.
 	builds: { any },
-	count: number,
+	states: { number },
+	-- Its place in the group, and the last pass that it had.
+	places: { number },
+	since: { number },
+	-- How many items it has, and of the three how far they are along it, how far to the side, and what they are (by id).
+	lens: { number },
+	ys: { vector },
+	xs: { vector },
+	ids: { vector },
+	-- minitem, mid and sleepTime of ConveyorBuild.
+	mins: { number },
+	mids: { number },
+	slept: { number },
+	-- clogHeat was `heats` after the pass `heated`, and has risen in each since. It is 0 if that is -1.
+	heats: { number },
+	heated: { number },
+	-- What stays as it is while it is here: its pace, which way it goes, whether the next one goes the same way, and from how near on
+	-- its last item clogs it.
+	paces: { Pace },
+	turns: { number },
+	aligned: { boolean },
+	clogs: { number },
+	-- The next conveyor's slot, 0 if that has none so far, or -1 if there is none.
+	nexts: { number },
+	-- BeltRest's: whether the last item was held up, who relies on it, or 0, and the longest tick that it bears, or 0.
+	held: { boolean },
+	tails: { number },
+	trusts: { number },
+	-- Who waits for it to change: up to three slots, 0 for none, and whether others do.
+	waits: { vector },
+	followed: { boolean },
+
+	-- The slot of one that is in the middle of its step, whose heat isn't yet what this pass makes of it, or 0.
+	busy: number,
+	bySpeed: { [number]: Pace },
 	-- Slots of those that are gone.
 	spare: { number },
 	idle: any,
 }
 
-local STRIDE = 96
-local STATE, LEN, HELD, ALIGNED, ROTATION, TURNS, FOLLOWED, MID = 0, 1, 2, 3, 4, 5, 6, 7
-local NEXT, PLACE, SINCE, SPEED, MIN, HEAT, SLEPT = 8, 12, 16, 20, 24, 28, 32
-local YS, XS, IDS = 36, 48, 60
-local TAIL, TRUSTS = 68, 72
-local WAITS = 80
-
--- STATE: not here, or one of BeltRest's and 1.
+-- Not here, or one of BeltRest's and 1.
 local OUT, MOVING, EMPTY, FREE, STILL = 0, 1, 2, 3, 4
 
 local CAPACITY = 3
 local KEPT = Idle.KEPT
 local FOREVER, SOON = 1e9, 1e-9
+local ZERO = vector.zero
 
 local scratch = buffer.create(4)
 local function f32(x: number): number
-	writef32(scratch, 0, x)
-	return readf32(scratch, 0)
+	buffer.writef32(scratch, 0, x)
+	return buffer.readf32(scratch, 0)
 end
 
 local SPACE = f32(0.4)
@@ -70,7 +95,7 @@ local CLOG_SPACE_TURN = f32(SPACE + f32(0.3))
 local SIDE_SPACE = f32(0.7)
 -- As in ConveyorBuild.updateTile.
 local REACH = f32(1 - SPACE)
-local ROUNDING, GAP = Conveyors.ROUNDING, Conveyors.GAP
+local ROUNDING, GAP = BeltRest.ROUNDING, BeltRest.GAP
 local CLEAR = 1 - GAP
 local LEAST = 2
 local TIME_TO_SLEEP = BuildingComp.timeToSleep
@@ -102,95 +127,101 @@ local function upTo(idle: Idle.Idle, place: number): number
 	return if at ~= nil and place > at then idle.pass - 1 else idle.pass
 end
 
+local function measure(pace: Pace, delta: number)
+	local moved = f32(pace.speed * f32(delta))
+	pace.delta, pace.moved, pace.by, pace.slide = delta, moved, vector.create(moved, moved, moved), f32(moved * 2)
+end
+
+-- An item's way to the middle in one tick.
+local function slid(x: number, slide: number): number
+	return if x > slide then f32(x - slide) elseif x < -slide then f32(x + slide) else 0
+end
+
+-- Whether the last item clogs it after the pass `last`, and did since the one after `from`.
+local function clog(flow: Flow, slot: number, minitem: number, from: number)
+	if minitem >= flow.clogs[slot] then
+		flow.heated[slot] = -1
+	elseif flow.heated[slot] < 0 then
+		flow.heats[slot], flow.heated[slot] = 0, from
+	end
+end
+
 -- What the updates of the passes up to this one do to one that rests (BeltRest.catchUp).
-local function catch(data: buffer, at: number, deltas: { number }, to: number)
-	local from = readi32(data, at + SINCE)
+local function catch(flow: Flow, slot: number, to: number)
+	local from = flow.since[slot]
 	if from >= to then
 		return
 	end
-	writei32(data, at + SINCE, to)
-	local state = readu8(data, at + STATE)
-	if state == MOVING then
-		return
+	flow.since[slot] = to
+	local state = flow.states[slot]
+	if state == FREE then
+		local pace, deltas = flow.paces[slot], flow.idle.deltas
+		local ys, xs = flow.ys[slot], flow.xs[slot]
+		for pass = from + 1, to do
+			local delta = deltas[pass % KEPT + 1]
+			if pace.delta ~= delta then
+				measure(pace, delta)
+			end
+			ys += pace.by
+			if xs ~= ZERO then
+				local slide = pace.slide
+				xs = vector.create(slid(xs.x, slide), slid(xs.y, slide), slid(xs.z, slide))
+			end
+		end
+		-- what is behind the last of them stays as it was, for whoever reads it
+		local len = flow.lens[slot]
+		if len == 1 then
+			local was, beside = flow.ys[slot], flow.xs[slot]
+			ys, xs = vector.create(ys.x, was.y, was.z), vector.create(xs.x, beside.y, beside.z)
+		elseif len == 2 then
+			ys, xs = vector.create(ys.x, ys.y, flow.ys[slot].z), vector.create(xs.x, xs.y, flow.xs[slot].z)
+		end
+		flow.ys[slot], flow.xs[slot] = ys, xs
+		local minitem = ys.x
+		flow.mins[slot] = minitem
+		flow.mids[slot] = if len > 1 and ys.y > 0.5 then 0 elseif len > 2 and ys.z > 0.5 then 1 else 0
+		clog(flow, slot, minitem, from)
 	elseif state == EMPTY then
-		local slept = readf32(data, at + SLEPT)
+		local slept, deltas = flow.slept[slot], flow.idle.deltas
 		for pass = from + 1, to do
 			slept = f32(slept + deltas[pass % KEPT + 1])
 		end
-		writef32(data, at + SLEPT, slept)
-		return
-	end
-	if state == FREE then
-		local speed = readf32(data, at + SPEED)
-		local len = readu8(data, at + LEN)
-		local first, last = at + YS, at + YS + len * 4 - 4
-		for pass = from + 1, to do
-			local moved = f32(speed * f32(deltas[pass % KEPT + 1]))
-			for y = first, last, 4 do
-				writef32(data, y, readf32(data, y) + moved)
-				local x = readf32(data, y + 12)
-				if x ~= 0 then
-					local slide = f32(moved * 2)
-					writef32(data, y + 12, if x > slide then x - slide elseif x < -slide then x + slide else 0)
-				end
-			end
-		end
-		writef32(data, at + MIN, readf32(data, first))
-		writeu8(
-			data,
-			at + MID,
-			if len > 1 and readf32(data, first + 4) > 0.5
-				then 0
-				elseif len > 2 and readf32(data, first + 8) > 0.5 then 1
-				else 0
-		)
-	end
-	if readf32(data, at + MIN) < (if readu8(data, at + TURNS) == 1 then CLOG_SPACE_TURN else SPACE) then
-		local heat = readf32(data, at + HEAT)
-		for pass = from + 1, to do
-			if heat == 1 then
-				break
-			end
-			local step, left = f32(deltas[pass % KEPT + 1] * CLOG_SPEED), f32(1 - heat)
-			heat = f32(heat + (if left > step then step elseif left < -step then -step else left))
-		end
-		writef32(data, at + HEAT, heat)
-	else
-		writef32(data, at + HEAT, 0)
+		flow.slept[slot] = slept
 	end
 end
 
 -- Has one take its next step in its next turn.
-local function rouse(idle: Idle.Idle, data: buffer, at: number)
-	local state = readu8(data, at + STATE)
-	if state > MOVING then
-		local place = readi32(data, at + PLACE)
-		catch(data, at, idle.deltas, upTo(idle, place))
-		writeu8(data, at + STATE, MOVING)
+local function rouse(flow: Flow, slot: number)
+	if flow.states[slot] > MOVING then
+		local idle, place = flow.idle, flow.places[slot]
+		catch(flow, slot, upTo(idle, place))
+		flow.states[slot] = MOVING
 		idle.untils[place] = SOON
 	end
 end
 
-local function rouseTail(idle: Idle.Idle, data: buffer, at: number)
-	local tail = readi32(data, at + TAIL)
+local function rouseTail(flow: Flow, slot: number)
+	local tail = flow.tails[slot]
 	if tail > 0 then
-		writei32(data, at + TAIL, 0)
-		rouse(idle, data, tail * STRIDE)
+		flow.tails[slot] = 0
+		rouse(flow, tail)
 	end
 end
 
 -- Those that wait for it to change.
-local function rouseWaiting(flow: Flow, data: buffer, at: number)
-	for waits = at + WAITS, at + WAITS + 8, 4 do
-		local who = readi32(data, waits)
-		if who > 0 then
-			writei32(data, waits, 0)
-			rouse(flow.idle, data, who * STRIDE)
+local function rouseWaiting(flow: Flow, slot: number)
+	local waits = flow.waits[slot]
+	if waits ~= ZERO then
+		flow.waits[slot] = ZERO
+		for _, who in { waits.x, waits.y, waits.z } do
+			if who > 0 then
+				rouse(flow, who)
+			end
 		end
 	end
-	if readu8(data, at + FOLLOWED) == 1 then
-		writeu8(data, at + FOLLOWED, 0)
-		local build = flow.builds[at // STRIDE]
+	if flow.followed[slot] then
+		flow.followed[slot] = false
+		local build = flow.builds[slot]
 		local list = rawget(build, "followers")
 		-- so that whoever comes to wait has to say so
 		rawset(build, "followers", nil)
@@ -200,135 +231,113 @@ local function rouseWaiting(flow: Flow, data: buffer, at: number)
 	end
 end
 
--- Puts an item in, behind the first `index` ones. It has room.
-local function insert(data: buffer, at: number, index: number, item: number, x: number, y: number)
-	local len = readu8(data, at + LEN)
-	for i = len, index + 1, -1 do
-		local ys, ids = at + YS + i * 4, at + IDS + i * 2
-		writef32(data, ys, readf32(data, ys - 4))
-		writef32(data, ys + 12, readf32(data, ys + 8))
-		writeu16(data, ids, readu16(data, ids - 2))
-	end
-	local ys = at + YS + index * 4
-	writef32(data, ys, y)
-	writef32(data, ys + 12, x)
-	writeu16(data, at + IDS + index * 2, item)
-	writeu8(data, at + LEN, len + 1)
+local function put(at: number, into: vector, value: number): vector
+	return if at == 0
+		then vector.create(value, into.x, into.y)
+		elseif at == 1 then vector.create(into.x, value, into.y)
+		else vector.create(into.x, into.y, value)
 end
 
--- Whether the item that was put in there has room, so that all of them go on.
-local function fits(data: buffer, at: number, index: number): boolean
-	local len, ys = readu8(data, at + LEN), at + YS + index * 4
-	local y = readf32(data, ys)
-	return len > 1
-		and (index == 0 or y - readf32(data, ys - 4) >= GAP)
-		and (index == len - 1 or readf32(data, ys + 4) - y >= GAP)
-end
-
--- ConveyorBuild.acceptItem, from the side whose x this is (BEHIND is 0).
-local function takes(idle: Idle.Idle, data: buffer, at: number, side: number): boolean
-	if readu8(data, at + LEN) >= CAPACITY then
+-- Whether it takes an item from the side whose x this is, or from behind with 0 (ConveyorBuild.acceptItem).
+local function takes(flow: Flow, slot: number, side: number): boolean
+	if flow.lens[slot] >= CAPACITY then
 		return false
-	elseif readu8(data, at + STATE) == FREE then
-		catch(data, at, idle.deltas, upTo(idle, readi32(data, at + PLACE)))
+	elseif flow.states[slot] == FREE then
+		catch(flow, slot, upTo(flow.idle, flow.places[slot]))
 	end
-	local minitem = readf32(data, at + MIN)
+	local minitem = flow.mins[slot]
 	return minitem >= SPACE and (side == 0 or minitem > SIDE_SPACE)
 end
 
--- ConveyorBuild.handleItem, from the conveyor here that has this slot, or 0 for any other building.
-local function take(idle: Idle.Idle, data: buffer, at: number, side: number, item: number, source: number, x: number)
-	local free = readu8(data, at + STATE) == FREE
+-- ConveyorBuild.handleItem, from the conveyor here that has the slot `source`, or 0 for any other building.
+local function take(flow: Flow, slot: number, side: number, item: number, source: number, x: number)
+	local free = flow.states[slot] == FREE
 	if free then
-		catch(data, at, idle.deltas, upTo(idle, readi32(data, at + PLACE)))
+		catch(flow, slot, upTo(flow.idle, flow.places[slot]))
 	else
-		rouse(idle, data, at)
-		writef32(data, at + SLEPT, 0)
+		rouse(flow, slot)
+		flow.slept[slot] = 0
 	end
-	local index = 0
+	local at, y = 0, 0
 	if side == 0 then
-		if source == 0 or readi32(data, at + TAIL) ~= source then
-			rouseTail(idle, data, at)
+		if flow.tails[slot] ~= source then
+			rouseTail(flow, slot)
 		end
-		insert(data, at, 0, item, x, 0)
 	else
-		index = readu8(data, at + MID)
-		insert(data, at, index, item, x, 0.5)
+		at, y = flow.mids[slot], 0.5
 	end
-	if free and not fits(data, at, index) then
-		rouse(idle, data, at)
+	local len = flow.lens[slot] + 1
+	local ys = put(at, flow.ys[slot], y)
+	flow.ys[slot], flow.xs[slot], flow.ids[slot] = ys, put(at, flow.xs[slot], x), put(at, flow.ids[slot], item)
+	flow.lens[slot] = len
+	-- Whether it has room, so that all of them go on.
+	if free and (len == 1 or ys.y - ys.x < GAP or (len == 3 and ys.z - ys.y < GAP)) then
+		rouse(flow, slot)
 	end
 end
 
 -- The next conveyor's slot, if it is here too, or 0.
-local function nextOf(flow: Flow, data: buffer, at: number): number
-	local next = readi32(data, at + NEXT)
+local function nextOf(flow: Flow, slot: number): number
+	local next = flow.nexts[slot]
 	if next > 0 then
-		if readu8(data, next * STRIDE + STATE) ~= OUT then
-			return next
-		end
+		return if flow.states[next] ~= OUT then next else 0
 	elseif next == 0 then
 		-- a conveyor that never was here, as far as this one knows
-		local build = flow.builds[at // STRIDE].nextc
-		local slot = build.flowSlot
-		if slot > 0 and build.flow == flow then
-			writei32(data, at + NEXT, slot)
-			return if readu8(data, slot * STRIDE + STATE) ~= OUT then slot else 0
+		local build = flow.builds[slot].nextc
+		if build.flow == flow then
+			next = build.flowSlot
+			flow.nexts[slot] = next
+			return if flow.states[next] ~= OUT then next else 0
 		end
 	end
 	return 0
 end
 
 -- How many ticks it is FREE for after its step (BeltRest's free).
-local function free(flow: Flow, data: buffer, at: number, len: number): number
-	local ys = at + YS
-	local first = readf32(data, ys)
-	for i = 1, len - 1 do
-		local y = readf32(data, ys + i * 4)
-		if y - first < GAP then
+local function free(flow: Flow, slot: number, len: number): number
+	local ys = flow.ys[slot]
+	local first = ys.x
+	if len > 1 then
+		if ys.y - first < GAP or (len > 2 and ys.z - ys.y < GAP) then
 			return 0
 		end
-		first = y
+		first = if len > 2 then ys.z else ys.y
 	end
-	local speed = readf32(data, at + SPEED)
+	local speed = flow.paces[slot].speed
 	local ticks = (1 - ROUNDING - first) / speed
-	if ticks < LEAST or readu8(data, at + ALIGNED) == 0 then
+	if ticks < LEAST or not flow.aligned[slot] then
 		return ticks
 	end
+	local next = nextOf(flow, slot)
 	local clear = (CLEAR - first) / speed
-	local slot = nextOf(flow, data, at)
-	if slot == 0 then
+	if next == 0 then
 		return clear
 	end
-	local idle = flow.idle
-	local next = slot * STRIDE
-	writei32(data, next + TAIL, at // STRIDE)
-	local count = readu8(data, next + LEN)
+	flow.tails[next] = slot
+	local count = flow.lens[next]
 	if count == 0 then
 		return ticks
 	end
-	local place = readi32(data, next + PLACE)
-	if readu8(data, next + STATE) == FREE then
-		catch(data, next, idle.deltas, upTo(idle, place))
+	local idle, place = flow.idle, flow.places[next]
+	if flow.states[next] == FREE then
+		catch(flow, next, upTo(idle, place))
 	end
-	local last = 1
-	for i = 0, count - 1 do
-		last = math.min(last, readf32(data, next + YS + i * 4))
-	end
+	local there = flow.ys[next]
+	local last = math.min(there.x, if count > 1 then there.y else 1, if count > 2 then there.z else 1)
 	if last >= GAP then
 		return ticks
-	elseif readu8(data, next + HELD) == 1 then
+	elseif flow.held[next] then
 		return clear
 	end
-	local pace = readf32(data, next + SPEED)
+	local pace = flow.paces[next].speed
 	local room = CLEAR + last - first
-	local spare = if place > readi32(data, at + PLACE) then Idle.spare() else 0
+	local spare = if place > flow.places[slot] then Idle.spare() else 0
 	if room <= spare * pace then
 		return clear
 	end
 	if spare > 0 then
 		local trusts = Time.delta + (if speed > pace then spare else room / pace)
-		writef64(data, at + TRUSTS, trusts)
+		flow.trusts[slot] = trusts
 		idle.longest = math.min(idle.longest, trusts)
 		room -= spare * pace
 	end
@@ -339,34 +348,33 @@ local function free(flow: Flow, data: buffer, at: number, len: number): number
 end
 
 -- Whether what it leads to refuses its first item, or holds it up, until something rouses it (BeltRest's waits).
-local function waits(flow: Flow, data: buffer, at: number): boolean
-	local slot = nextOf(flow, data, at)
-	if slot > 0 then
-		local next, own = slot * STRIDE, at // STRIDE
-		if readu8(data, next + STATE) ~= STILL then
+local function waitsFor(flow: Flow, slot: number): boolean
+	local there = nextOf(flow, slot)
+	if there > 0 then
+		if flow.states[there] ~= STILL then
 			return false
 		end
-		local spare = 0
-		for place = next + WAITS, next + WAITS + 8, 4 do
-			local who = readi32(data, place)
-			if who == own then
-				return true
-			elseif who == 0 then
-				spare = place
-			end
-		end
-		if spare == 0 then
+		local waits = flow.waits[there]
+		local x, y, z = waits.x, waits.y, waits.z
+		if x == slot or y == slot or z == slot then
+			return true
+		elseif x == 0 then
+			flow.waits[there] = vector.create(slot, y, z)
+		elseif y == 0 then
+			flow.waits[there] = vector.create(x, slot, z)
+		elseif z == 0 then
+			flow.waits[there] = vector.create(x, y, slot)
+		else
 			return false
 		end
-		writei32(data, spare, own)
 		return true
 	end
-	local build = flow.builds[at // STRIDE]
+	local build = flow.builds[slot]
 	local next = build.nextField
 	if next == nil then
 		return true
 	elseif next.flowSlot ~= nil then
-		if next.belt ~= Conveyors.STILL then
+		if next.belt ~= BeltRest.STILL then
 			return false
 		end
 		Idle.follow(next, build)
@@ -379,22 +387,22 @@ local function waits(flow: Flow, data: buffer, at: number): boolean
 end
 
 -- After a step, or as it comes in: when it has its next one (BeltRest.after).
-local function settle(flow: Flow, data: buffer, at: number, len: number, still: boolean)
+local function settle(flow: Flow, slot: number, len: number, still: boolean)
 	local state, ticks = MOVING, 0
-	writef64(data, at + TRUSTS, 0)
+	flow.trusts[slot] = 0
 	if len == 0 then
-		state, ticks = EMPTY, TIME_TO_SLEEP - readf32(data, at + SLEPT) - ROUNDING
+		state, ticks = EMPTY, TIME_TO_SLEEP - flow.slept[slot] - ROUNDING
 	elseif still then
-		state, ticks = STILL, if waits(flow, data, at) then FOREVER else 0
+		state, ticks = STILL, if waitsFor(flow, slot) then FOREVER else 0
 	else
-		ticks = free(flow, data, at, len)
+		ticks = free(flow, slot, len)
 		if ticks >= LEAST then
 			state = FREE
 		end
 	end
-	writeu8(data, at + STATE, state)
+	flow.states[slot] = state
 	local idle = flow.idle
-	idle.untils[readi32(data, at + PLACE)] = if ticks >= LEAST then idle.clock + ticks else SOON
+	idle.untils[flow.places[slot]] = if ticks >= LEAST then idle.clock + ticks else SOON
 end
 
 --#endregion
@@ -417,57 +425,79 @@ Hidden.__newindex = function(module: any, key: any, value: any)
 	module[key] = value
 end
 
--- A module's counts as the items here are.
-local function count(data: buffer, at: number, held: { number }, amount: number): number
-	local len = readu8(data, at + LEN)
-	for ids = at + IDS, at + IDS + len * 2 - 2, 2 do
-		local item = readu16(data, ids) + 1
-		held[item] += amount
+-- Adds to a module's counts for each item here. How many there are.
+local function count(flow: Flow, slot: number, held: { number }, amount: number): number
+	local len, ids = flow.lens[slot], flow.ids[slot]
+	if len > 0 then
+		held[ids.x + 1] += amount
+	end
+	if len > 1 then
+		held[ids.y + 1] += amount
+	end
+	if len > 2 then
+		held[ids.z + 1] += amount
 	end
 	return len
 end
 
 -- Has the building's fields be what they are here.
-local function show(build: any, data: buffer, at: number)
+local function show(flow: Flow, slot: number, build: any)
 	local module, ids, xs, ys = build.itemsField, build.idsField, build.xsField, build.ysField
 	setmetatable(build, build.flowClass)
 	setmetatable(module, ItemModule)
 	module.items, module.owner = module.itemsField, nil
-	module.totalField = count(data, at, module.itemsField, 1)
+	module.totalField = count(flow, slot, module.itemsField, 1)
 	local all = Vars.content:items().items
-	local len = readu8(data, at + LEN)
-	for i = 1, CAPACITY do
-		ys[i] = readf32(data, at + YS + i * 4 - 4)
-		xs[i] = readf32(data, at + XS + i * 4 - 4)
-		ids[i] = if i <= len then all[readu16(data, at + IDS + i * 2 - 2) + 1] else nil
+	local len, y, x, id = flow.lens[slot], flow.ys[slot], flow.xs[slot], flow.ids[slot]
+	ys[1], ys[2], ys[3] = y.x, y.y, y.z
+	xs[1], xs[2], xs[3] = x.x, x.y, x.z
+	ids[1], ids[2], ids[3] = nil, nil, nil
+	if len > 0 then
+		ids[1] = all[id.x + 1]
+	end
+	if len > 1 then
+		ids[2] = all[id.y + 1]
+	end
+	if len > 2 then
+		ids[3] = all[id.z + 1]
+	end
+	local heat, from = 0, flow.heated[slot]
+	if from >= 0 then
+		local deltas = flow.idle.deltas
+		heat = flow.heats[slot]
+		for pass = from + 1, flow.since[slot] - (if flow.busy == slot then 1 else 0) do
+			if heat == 1 then
+				break
+			end
+			local step, left = f32(deltas[pass % KEPT + 1] * CLOG_SPEED), f32(1 - heat)
+			heat = f32(heat + (if left > step then step elseif left < -step then -step else left))
+		end
 	end
 	build.items, build.ids, build.xs, build.ys, build.len = module, ids, xs, ys, len
-	build.minitem, build.mid = readf32(data, at + MIN), readu8(data, at + MID)
-	build.clogHeat, build.sleepTime = readf32(data, at + HEAT), readf32(data, at + SLEPT)
-	build.belt, build.held, build.tail = Conveyors.MOVING, readu8(data, at + HELD) == 1, false
+	build.minitem, build.mid, build.clogHeat, build.sleepTime = flow.mins[slot], flow.mids[slot], heat, flow.slept[slot]
+	build.belt, build.held, build.tail = BeltRest.MOVING, flow.held[slot], false
 	if not rawget(build, "followers") then
 		build.followers = false
 	end
 end
 
 -- Has the fields of the building be here, and nowhere else.
-local function hide(build: any, data: buffer, at: number)
+local function hide(flow: Flow, slot: number, build: any)
 	local module, ids, xs, ys, len = build.items, build.ids, build.xs, build.ys, build.len
-	writeu8(data, at + LEN, len)
-	for i = 1, CAPACITY do
-		writef32(data, at + YS + i * 4 - 4, ys[i])
-		writef32(data, at + XS + i * 4 - 4, xs[i])
-		if i <= len then
-			writeu16(data, at + IDS + i * 2 - 2, ids[i].id)
-		end
-	end
-	writef32(data, at + MIN, build.minitem)
-	writeu8(data, at + MID, build.mid)
-	writef32(data, at + HEAT, build.clogHeat)
-	writef32(data, at + SLEPT, build.sleepTime)
-	writeu8(data, at + HELD, if build.held then 1 else 0)
-	writeu8(data, at + FOLLOWED, if build.followers then 1 else 0)
-	count(data, at, module.items, -1)
+	flow.lens[slot] = len
+	flow.ys[slot], flow.xs[slot] = vector.create(ys[1], ys[2], ys[3]), vector.create(xs[1], xs[2], xs[3])
+	flow.ids[slot] = vector.create(
+		if len > 0 then ids[1].id else 0,
+		if len > 1 then ids[2].id else 0,
+		if len > 2 then ids[3].id else 0
+	)
+	flow.mins[slot], flow.mids[slot], flow.slept[slot] = build.minitem, build.mid, build.sleepTime
+	flow.heats[slot] = build.clogHeat
+	flow.heated[slot] = if build.minitem < flow.clogs[slot]
+		then flow.since[slot] - (if flow.busy == slot then 1 else 0)
+		else -1
+	flow.held[slot], flow.followed[slot] = build.held, build.followers ~= false
+	count(flow, slot, module.items, -1)
 	module.itemsField, module.items, module.totalField, module.owner = module.items, nil, nil, build
 	setmetatable(module, Hidden)
 	build.itemsField, build.idsField, build.xsField, build.ysField = module, ids, xs, ys
@@ -483,30 +513,24 @@ end
 -- Whether it is here.
 function BeltFlow.within(build: any): boolean
 	local flow = build.flow
-	return flow and readu8(flow.data, build.flowSlot * STRIDE + STATE) ~= OUT
+	return flow and flow.states[build.flowSlot] ~= OUT
 end
 
 -- Has it be an ordinary conveyor again, as it is after the last turn it had, and awake.
 leave = function(build: any)
-	local flow: Flow = build.flow
-	local data, at, idle = flow.data, build.flowSlot * STRIDE, flow.idle
-	local place = readi32(data, at + PLACE)
-	catch(data, at, idle.deltas, upTo(idle, place))
-	local to = readi32(data, at + SINCE)
-	writeu8(data, at + STATE, OUT)
-	show(build, data, at)
+	local flow: Flow, slot = build.flow, build.flowSlot
+	local idle, place = flow.idle, flow.places[slot]
+	catch(flow, slot, upTo(idle, place))
+	local to = flow.since[slot]
+	flow.states[slot] = OUT
+	show(flow, slot, build)
 	Idle.countBoost(idle, build, place, to)
 	idle.since[place], idle.untils[place], idle.flows[place] = to, 0, false
 	build.flowAway = idle.pass + AWAY
 	-- they go by its fields from now on
-	rouseTail(idle, data, at)
-	for wait = at + WAITS, at + WAITS + 8, 4 do
-		local who = readi32(data, wait)
-		if who > 0 then
-			writei32(data, wait, 0)
-			rouse(idle, data, who * STRIDE)
-		end
-	end
+	rouseTail(flow, slot)
+	flow.followed[slot] = false
+	rouseWaiting(flow, slot)
 end
 BeltFlow.leave = leave
 
@@ -516,146 +540,163 @@ local function sideFrom(from: number, to: number): number?
 	return if turn == 0 then 0 elseif turn == 3 then 1 elseif turn == 1 then -1 else nil
 end
 
--- Its item `i`, from 0, to a building that isn't here. False if it isn't taken, and nil if this one left the group by that.
-local function hand(flow: Flow, idle: Idle.Idle, at: number, i: number, x: number): boolean?
-	local build = flow.builds[at // STRIDE]
-	local next, item = build.nextField, Vars.content:items().items[readu16(flow.data, at + IDS + i * 2) + 1]
+-- Its item `at`, from 0, to a building that isn't here. False if it isn't taken, and nil if this one left the group by that.
+local function hand(flow: Flow, slot: number, at: number, id: number, x: number): boolean?
+	local build = flow.builds[slot]
+	local next, item = build.nextField, Vars.content:items().items[id + 1]
 	local taken = false
+	flow.busy = slot
 	if next ~= nil and next.team == build.team and next:acceptItem(build, item) then
 		next:handleItem(build, item)
-		if readu8(flow.data, at + ALIGNED) == 1 then
+		if flow.aligned[slot] then
 			next.xs[next.lastInserted + 1] = x
 		end
 		taken = true
 	end
-	if readu8(flow.data, at + STATE) == OUT then
+	if flow.states[slot] == OUT then
 		-- Somebody asked it what it holds. It goes on with what it was left.
-		local place = readi32(flow.data, at + PLACE)
+		local place = flow.places[slot]
 		if build.index__build ~= place - 1 or not build.added then
+			flow.busy = 0
 			if taken then
-				build.items:remove(item, build.len - i)
-				build.len = math.min(i, build.len)
+				build.items:remove(item, build.len - at)
+				build.len = math.min(at, build.len)
 			end
 			return nil
 		end
 		Idle.stirAll(build.items)
-		hide(build, flow.data, at)
-		writeu8(flow.data, at + STATE, MOVING)
-		idle.flows[place] = at // STRIDE
+		hide(flow, slot, build)
+		flow.states[slot] = MOVING
+		flow.idle.flows[place] = slot
 	end
+	flow.busy = 0
 	return taken
 end
 
 -- An update of the one in this place, in its turn. False if it needs one of its own, as an ordinary conveyor.
 function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 	local flow: Flow = idle.flow
-	local data, at = flow.data, slot * STRIDE
 	local pass, delta = idle.pass, Time.delta
-	catch(data, at, idle.deltas, pass - 1)
-	local len = readu8(data, at + LEN)
+	catch(flow, slot, pass - 1)
+	flow.states[slot] = MOVING
+	local len = flow.lens[slot]
 	if len == 0 then
-		local slept = f32(readf32(data, at + SLEPT) + delta)
+		local slept = f32(flow.slept[slot] + delta)
 		if slept >= TIME_TO_SLEEP or Idle.check ~= nil then
 			leave(flow.builds[slot])
 			return false
 		end
-		writei32(data, at + SINCE, pass)
-		writef32(data, at + MIN, 1)
-		writeu8(data, at + MID, 0)
-		writef32(data, at + HEAT, 0)
-		writeu8(data, at + HELD, 0)
-		writef32(data, at + SLEPT, slept)
-		rouseWaiting(flow, data, at)
-		settle(flow, data, at, 0, false)
+		flow.since[slot] = pass
+		flow.mins[slot], flow.mids[slot], flow.slept[slot] = 1, 0, slept
+		flow.heated[slot], flow.held[slot] = -1, false
+		rouseWaiting(flow, slot)
+		settle(flow, slot, 0, false)
 		return true
 	elseif Idle.check ~= nil then
 		leave(flow.builds[slot])
 		return false
 	end
-	writei32(data, at + SINCE, pass)
+	flow.since[slot] = pass
 
-	local speed = readf32(data, at + SPEED)
-	local moved = f32(speed * f32(delta))
-	local slide = f32(moved * 2)
-	local aligned = readu8(data, at + ALIGNED) == 1
+	local pace, aligned = flow.paces[slot], flow.aligned[slot]
+	if pace.delta ~= delta then
+		measure(pace, delta)
+	end
+	local moved = pace.moved
+	local ys, xs = flow.ys[slot], flow.xs[slot]
+	local first = if len == 1 then ys.x elseif len == 2 then ys.y else ys.z
 	local nextMax, next = 1, -1
-	if aligned and f32(readf32(data, at + YS + len * 4 - 4) + moved) > REACH then
+	if aligned and f32(first + moved) > REACH then
 		local least
-		next = nextOf(flow, data, at)
+		next = nextOf(flow, slot)
 		if next > 0 then
-			local there = next * STRIDE
-			if readu8(data, there + STATE) == FREE then
-				catch(data, there, idle.deltas, upTo(idle, readi32(data, there + PLACE)))
+			if flow.states[next] == FREE then
+				catch(flow, next, upTo(idle, flow.places[next]))
 			end
-			least = readf32(data, there + MIN)
+			least = flow.mins[next]
 		else
 			local nextc = flow.builds[slot].nextc
-			if nextc.belt == Conveyors.FREE then
+			if nextc.belt == BeltRest.FREE then
 				Idle.settled(nextc)
 			end
 			least = nextc.minitem
 		end
-		local over = f32(SPACE - least)
-		if over > 0 then
-			nextMax = f32(1 - over)
+		if least < SPACE then
+			nextMax = f32(1 - f32(SPACE - least))
 		end
 	end
 
 	local minitem, mid = 1, 0
-	local still, last = moved > 0, readf32(data, at + YS)
-	local minBefore, midBefore = readf32(data, at + MIN), readu8(data, at + MID)
+	local last = ys.x
+	local still = moved > 0
+	local minBefore, midBefore = flow.mins[slot], flow.mids[slot]
+	local slides = xs ~= ZERO
 	local ahead = 100
-	for i = len - 1, 0, -1 do
-		local ys = at + YS + i * 4
-		local before = readf32(data, ys)
+	for i = len, 1, -1 do
+		local before = if i == 1 then ys.x elseif i == 2 then ys.y else ys.z
 		local y = before
-		local maxmove = f32(f32(ahead - SPACE) - y)
-		if maxmove > 0 then
-			y = f32(y + (if maxmove < moved then maxmove else moved))
+		if ahead == 100 then
+			y = f32(y + moved)
+		else
+			local maxmove = f32(f32(ahead - SPACE) - y)
+			if maxmove > 0 then
+				y = f32(y + (if maxmove < moved then maxmove else moved))
+			end
 		end
 		if y > nextMax then
 			y = nextMax
 		end
 		if y ~= before then
-			writef32(data, ys, y)
+			ys = if i == 1
+				then vector.create(y, ys.y, ys.z)
+				elseif i == 2 then vector.create(ys.x, y, ys.z)
+				else vector.create(ys.x, ys.y, y)
 			still = false
 		end
 		ahead = y
-		if y > 0.5 and i > 0 then
-			mid = i - 1
+		if y > 0.5 and i > 1 then
+			mid = i - 2
 		end
 
-		local x = readf32(data, ys + 12)
-		if x ~= 0 then
-			x = if x > slide then f32(x - slide) elseif x < -slide then f32(x + slide) else 0
-			writef32(data, ys + 12, x)
-			still = false
+		local x = 0
+		if slides then
+			x = if i == 1 then xs.x elseif i == 2 then xs.y else xs.z
+			if x ~= 0 then
+				x = slid(x, pace.slide)
+				xs = if i == 1
+					then vector.create(x, xs.y, xs.z)
+					elseif i == 2 then vector.create(xs.x, x, xs.z)
+					else vector.create(xs.x, xs.y, x)
+				still = false
+			end
 		end
 
 		if y >= 1 then
-			writef32(data, at + MIN, minitem)
-			writeu8(data, at + MID, mid)
-			local item = readu16(data, at + IDS + i * 2)
+			local ids = flow.ids[slot]
+			local item = if i == 1 then ids.x elseif i == 2 then ids.y else ids.z
 			if next < 0 then
-				next = nextOf(flow, data, at)
+				next = nextOf(flow, slot)
 			end
 			local taken: boolean? = false
 			if next > 0 then
-				local there = next * STRIDE
-				local side = sideFrom(readu8(data, at + ROTATION), readu8(data, there + ROTATION))
-				if side ~= nil and takes(idle, data, there, side) then
-					take(idle, data, there, side, item, slot, if aligned then x else side)
+				local side = sideFrom(flow.turns[slot], flow.turns[next])
+				if side ~= nil and takes(flow, next, side) then
+					take(flow, next, side, item, slot, if aligned then x else side)
 					taken = true
 				end
 			else
-				taken = hand(flow, idle, at, i, x)
+				-- whoever asks sees it as it is now
+				flow.ys[slot], flow.xs[slot], flow.mins[slot], flow.mids[slot] = ys, xs, minitem, mid
+				taken = hand(flow, slot, i - 1, item, x)
 				if taken == nil then
 					return true
 				end
+				ys, xs = flow.ys[slot], flow.xs[slot]
+				slides = xs ~= ZERO
 			end
 			if taken then
-				len = math.min(i, readu8(data, at + LEN))
-				writeu8(data, at + LEN, len)
+				len = math.min(i - 1, flow.lens[slot])
+				flow.lens[slot] = len
 				-- the one behind it is the first now
 				ahead = 100
 				still = false
@@ -664,48 +705,35 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 			minitem = y
 		end
 	end
-	writef32(data, at + MIN, minitem)
-	writeu8(data, at + MID, mid)
+	flow.ys[slot], flow.xs[slot], flow.mins[slot], flow.mids[slot] = ys, xs, minitem, mid
 	if minitem ~= minBefore or mid ~= midBefore then
 		still = false
 	end
+	clog(flow, slot, minitem, pass - 1)
+	flow.slept[slot] = 0
 
-	if minitem < (if readu8(data, at + TURNS) == 1 then CLOG_SPACE_TURN else SPACE) then
-		local heat = readf32(data, at + HEAT)
-		if heat ~= 1 then
-			local step, left = f32(delta * CLOG_SPEED), f32(1 - heat)
-			writef32(data, at + HEAT, heat + (if left > step then step elseif left < -step then -step else left))
-		end
-	else
-		writef32(data, at + HEAT, 0)
-	end
-	writef32(data, at + SLEPT, 0)
-
-	local held = minitem < GAP and readf32(data, at + YS) < last + speed * delta - ROUNDING
-	writeu8(data, at + HELD, if held then 1 else 0)
+	local held = minitem < GAP and ys.x < last + pace.speed * delta - ROUNDING
+	flow.held[slot] = held
 	if held then
-		rouseTail(idle, data, at)
+		rouseTail(flow, slot)
 	end
 	if not still then
-		rouseWaiting(flow, data, at)
+		rouseWaiting(flow, slot)
 	end
-	settle(flow, data, at, len, still)
+	settle(flow, slot, len, still)
 	return true
 end
 
 -- Before a tick that is longer than those before it: those that can't bear it have their step. The longest that the others do.
 function BeltFlow.lengthens(idle: Idle.Idle): number
 	local flow: Flow = idle.flow
-	local data, longest = flow.data, math.huge
-	for at = STRIDE, flow.count * STRIDE, STRIDE do
-		if readu8(data, at + STATE) ~= OUT then
-			local trusts = readf64(data, at + TRUSTS)
-			if trusts > 0 then
-				if trusts < Time.delta then
-					rouse(idle, data, at)
-				else
-					longest = math.min(longest, trusts)
-				end
+	local longest = math.huge
+	for slot, trusts in flow.trusts do
+		if trusts > 0 and flow.states[slot] ~= OUT then
+			if trusts < Time.delta then
+				rouse(flow, slot)
+			else
+				longest = math.min(longest, trusts)
 			end
 		end
 	end
@@ -714,29 +742,55 @@ end
 
 -- Has one that is here take its next step, as something changed that it waits for.
 function BeltFlow.rouse(build: any)
-	local flow: Flow = build.flow
-	rouse(flow.idle, flow.data, build.flowSlot * STRIDE)
+	rouse(build.flow, build.flowSlot)
 end
 
 local function newFlow(idle: Idle.Idle): Flow
-	return { data = buffer.create(STRIDE * 256), builds = {}, count = 0, spare = {}, idle = idle }
+	return {
+		builds = {},
+		states = {},
+		places = {},
+		since = {},
+		lens = {},
+		ys = {},
+		xs = {},
+		ids = {},
+		mins = {},
+		mids = {},
+		slept = {},
+		heats = {},
+		heated = {},
+		paces = {},
+		turns = {},
+		aligned = {},
+		clogs = {},
+		nexts = {},
+		held = {},
+		tails = {},
+		trusts = {},
+		waits = {},
+		followed = {},
+		busy = 0,
+		bySpeed = {},
+		spare = {},
+		idle = idle,
+	}
+end
+
+local function paceOf(flow: Flow, speed: number): Pace
+	local pace = flow.bySpeed[speed]
+	if pace == nil then
+		pace = { speed = speed, delta = -1, moved = 0, by = ZERO, slide = 0 }
+		flow.bySpeed[speed] = pace
+	end
+	return pace
 end
 
 local function slotOf(flow: Flow, build: any): number
 	if build.flow == flow then
 		return build.flowSlot
 	end
-	local slot: number = table.remove(flow.spare) or 0
-	if slot == 0 then
-		slot = flow.count + 1
-		flow.count = slot
-		local size = buffer.len(flow.data)
-		if (slot + 1) * STRIDE > size then
-			local data = buffer.create(size * 2)
-			buffer.copy(data, 0, flow.data)
-			flow.data = data
-		end
-	end
+	local slot: number = table.remove(flow.spare) or #flow.states + 1
 	flow.builds[slot] = build
 	build.flow, build.flowSlot = flow, slot
 	return slot
@@ -748,17 +802,13 @@ function BeltFlow.gone(build: any)
 	if not flow then
 		return
 	end
-	local data, slot = flow.data, build.flowSlot
+	local slot = build.flowSlot
 	for _, other in build.proximity do
-		if other.flow == flow then
-			local next = other.flowSlot * STRIDE + NEXT
-			if readi32(data, next) == slot then
-				writei32(data, next, 0)
-			end
+		if other.flow == flow and flow.nexts[other.flowSlot] == slot then
+			flow.nexts[other.flowSlot] = 0
 		end
 	end
-	buffer.fill(data, slot * STRIDE, 0, STRIDE)
-	flow.builds[slot] = nil :: any
+	flow.builds[slot] = false
 	table.insert(flow.spare, slot)
 	build.flow, build.flowSlot = false, 0
 end
@@ -812,26 +862,21 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 		idle.flow = flow
 	end
 	if build.tail then
-		Conveyors.wakeTail(build)
+		BeltRest.wakeTail(build)
 	end
-	local slot = slotOf(flow, build)
-	local place = (idle.at or 0) :: number
-	local data, at = flow.data, slot * STRIDE
-	build.flowClass = getmetatable(build)
-	hide(build, data, at)
-	writeu8(data, at + STATE, MOVING)
-	writeu8(data, at + ALIGNED, if build.aligned then 1 else 0)
-	writeu8(data, at + ROTATION, build.rotation % 4)
-	writeu8(data, at + TURNS, if build.blendbits == 1 then 1 else 0)
-	writef32(data, at + SPEED, build.block.speed)
-	writei32(data, at + PLACE, place)
-	writei32(data, at + SINCE, idle.pass)
-	writei32(data, at + TAIL, 0)
+	local slot, place = slotOf(flow, build), (idle.at or 0) :: number
 	local next = build.nextc
-	writei32(data, at + NEXT, if next == nil then -1 elseif next.flow == flow then next.flowSlot else 0)
+	build.flowClass = getmetatable(build)
+	flow.states[slot], flow.places[slot], flow.since[slot] = MOVING, place, idle.pass
+	flow.paces[slot], flow.turns[slot], flow.aligned[slot] =
+		paceOf(flow, build.block.speed), build.rotation % 4, build.aligned
+	flow.clogs[slot] = if build.blendbits == 1 then CLOG_SPACE_TURN else SPACE
+	flow.nexts[slot] = if next == nil then -1 elseif next.flow == flow then next.flowSlot else 0
+	flow.tails[slot], flow.waits[slot] = 0, ZERO
+	hide(flow, slot, build)
 	idle.since[place], idle.boosts[place], idle.flows[place] = idle.pass, idle.pass, slot
 	idle.draws[place], idle.forever[place] = false, false
-	settle(flow, data, at, readu8(data, at + LEN), still)
+	settle(flow, slot, flow.lens[slot], still)
 	return true
 end
 
@@ -840,36 +885,35 @@ end
 
 -- How near to the beginning its last item is, for a conveyor behind it that isn't here.
 function BeltFlow.last(build: any): number
-	local flow: Flow = build.flow
-	local data, at = flow.data, build.flowSlot * STRIDE
-	catch(data, at, flow.idle.deltas, upTo(flow.idle, readi32(data, at + PLACE)))
-	return readf32(data, at + MIN)
+	local flow: Flow, slot = build.flow, build.flowSlot
+	catch(flow, slot, upTo(flow.idle, flow.places[slot]))
+	return flow.mins[slot]
 end
 
 -- Such a conveyor has just given it an item, and says how far that is off the middle.
 function BeltFlow.align(build: any, x: number)
-	writef32(build.flow.data, build.flowSlot * STRIDE + XS, x)
+	local xs = build.flow.xs
+	local was = xs[build.flowSlot]
+	xs[build.flowSlot] = vector.create(x, was.y, was.z)
 end
 
 -- Whether it holds one up that waits for it to change.
 function BeltFlow.stands(build: any): boolean
-	return readu8(build.flow.data, build.flowSlot * STRIDE + STATE) == STILL
+	return build.flow.states[build.flowSlot] == STILL
 end
 
 -- What ConveyorBuild's sideOf says.
 local BEHIND, NEVER = 0, 2
 
 local function acceptItem(self: any, source: any, sideOf: (any, any) -> number): boolean
-	local flow: Flow = self.flow
-	local data, at = flow.data, self.flowSlot * STRIDE
-	if readu8(data, at + LEN) >= CAPACITY then
+	local flow: Flow, slot = self.flow, self.flowSlot
+	if flow.lens[slot] >= CAPACITY then
 		return false
 	end
-	local idle = flow.idle
-	if readu8(data, at + STATE) == FREE then
-		catch(data, at, idle.deltas, upTo(idle, readi32(data, at + PLACE)))
+	if flow.states[slot] == FREE then
+		catch(flow, slot, upTo(flow.idle, flow.places[slot]))
 	end
-	local minitem = readf32(data, at + MIN)
+	local minitem = flow.mins[slot]
 	if minitem < SPACE then
 		return false
 	end
@@ -878,9 +922,8 @@ local function acceptItem(self: any, source: any, sideOf: (any, any) -> number):
 end
 
 local function handleItem(self: any, source: any, item: any)
-	local flow: Flow = self.flow
-	local data, at = flow.data, self.flowSlot * STRIDE
-	if readu8(data, at + LEN) >= CAPACITY then
+	local flow: Flow, slot = self.flow, self.flowSlot
+	if flow.lens[slot] >= CAPACITY then
 		return
 	end
 	local side = if self.giver == source then self.side else NEVER
@@ -889,12 +932,13 @@ local function handleItem(self: any, source: any, item: any)
 		self:handleItem(source, item)
 		return
 	end
-	take(flow.idle, data, at, side, item.id, 0, side)
+	-- no slot is less than 0, so whoever relies on its last item is told
+	take(flow, slot, side, item.id, -1, side)
 end
 
 -- For whoever rests while it is refused (Conveyor.watched).
 local function watched(build: any, _source: any, who: any): boolean
-	local state = readu8(build.flow.data, build.flowSlot * STRIDE + STATE)
+	local state = build.flow.states[build.flowSlot]
 	if state == MOVING or state == FREE then
 		return false
 	end
@@ -904,29 +948,33 @@ end
 
 -- What a save has of its items comes first, and then where they are.
 local function writeBase(self: any, write: any)
-	local data, at = self.flow.data, self.flowSlot * STRIDE
-	local module = self.itemsField
+	local flow: Flow, slot, module = self.flow, self.flowSlot, self.itemsField
 	setmetatable(module, ItemModule)
-	module.items, module.totalField = module.itemsField, count(data, at, module.itemsField, 1)
+	module.items, module.totalField = module.itemsField, count(flow, slot, module.itemsField, 1)
 	rawset(self, "items", module)
 	self.flowClass.writeBase(self, write)
 	rawset(self, "items", nil)
-	count(data, at, module.itemsField, -1)
+	count(flow, slot, module.itemsField, -1)
 	module.items, module.totalField = nil, nil
 	setmetatable(module, Hidden)
 end
 
 local function write(self: any, out: any)
-	local flow: Flow = self.flow
-	local data, at = flow.data, self.flowSlot * STRIDE
-	catch(data, at, flow.idle.deltas, upTo(flow.idle, readi32(data, at + PLACE)))
+	local flow: Flow, slot = self.flow, self.flowSlot
+	catch(flow, slot, upTo(flow.idle, flow.places[slot]))
 	Building.write(self, out)
-	local len = readu8(data, at + LEN)
+	local len, ys, xs, ids = flow.lens[slot], flow.ys[slot], flow.xs[slot], flow.ids[slot]
 	out:i(len)
-	for i = 0, len - 1 do
-		out:s(readu16(data, at + IDS + i * 2))
-		out:b(Num.int8(Num.toInt(f32(readf32(data, at + XS + i * 4) * 127))))
-		out:b(Num.int8(Num.toInt(f32(f32(readf32(data, at + YS + i * 4) * 255) - 128))))
+	for i = 1, len do
+		local id, x, y = ids.x, xs.x, ys.x
+		if i == 2 then
+			id, x, y = ids.y, xs.y, ys.y
+		elseif i == 3 then
+			id, x, y = ids.z, xs.z, ys.z
+		end
+		out:s(id)
+		out:b(Num.int8(Num.toInt(f32(x * 127))))
+		out:b(Num.int8(Num.toInt(f32(f32(y * 255) - 128))))
 	end
 end
 
@@ -953,7 +1001,7 @@ function BeltFlow.join(class: any, sideOf: (any, any) -> number, only: ((source:
 	here.__newindex = function(self: any, key: any, value: any)
 		if key == "followers" and value then
 			-- somebody waits for it, as Idle.follow has it
-			writeu8(self.flow.data, self.flowSlot * STRIDE + FOLLOWED, 1)
+			self.flow.followed[self.flowSlot] = true
 		elseif HIDDEN[key] and value ~= nil and key ~= "followers" then
 			leave(self)
 		end
@@ -966,6 +1014,6 @@ end
 --#endregion
 
 Idle.flowing(BeltFlow)
-Conveyors.flowing(BeltFlow)
+BeltRest.flowing(BeltFlow)
 
 return BeltFlow
