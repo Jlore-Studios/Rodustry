@@ -117,7 +117,22 @@ Turns of 12 seconds, each without its first 4: it begins anew in each turn.
 - A try that helped has the next doubt cost 10 seconds again, and not up to 160.
 - When the game's frames become dearer by a fifth while it is late, it has 26 to 28 of them a second for some seconds, until the mean has it.
 
-In the model of the client (`SLOW=1 ROBLOX=12.5`, two runs each, `main` and then this): 54.8, 54.5 and 59.3, 59.2 frames a second, script 5.7, 5.8 and 3.9, 4.0 ms, the game's clock 1.00. The first and the second version next to each other: 59.0, 59.2 and 58.8, 58.8, so no gain there, where costs hardly jump.
+**Studio with the second version** (`35d8cd07`), the same scenes and turns, on a somewhat faster machine, so compare only within a run:
+
+| | frames a second | script, ms | render thread, ms | 95 and 99 in 100 within, ms | given back, ms |
+|---|---|---|---|---|---|
+| the usual fight, off | 54.0 | 6.07 | 11.34 | 22.0, 24.4 | 0 |
+| on | **57.7** | 5.06 | 10.74 | 20.8, 23.4 | 1.20 |
+| sector 27's core, off | 60.0 | | | 99: 21.9 | 0 |
+| on | 60.0 | | | 99: 21.2 | 0.62, once 1.89 |
+| its crowded spot, off | 54.2 | 6.07 | | 99: 23.0 | 0 |
+| on | **59.3** | 4.65 | | 99: 21.4 | 1.65 |
+
+- One of the four turns of the fight ended with nothing given back, when a frame of the game's cost 11.7 ms. That is the floor: 30 of those a second need 6.1 ms of each of Roblox's frames, and the budget is 6.
+- **The core's 0.62 ms is left as it is.** Frames there are uneven (99 in 100 within 21.9 ms), so most likely two half seconds in a row are late now and then. In `tools/frame/share` with a core like that (`roblox = 11.6`) it is of use: 59.3 frames a second with it and 58.6 without. It also looks like more than it is, since the game doesn't use
+  all of its 6 ms there: 2.63 ms given back took 0.53 off the script. Two simple changes were tried, and each fails a test of `Share.spec`: three late half seconds and not two (still 1.93 of the 2.63), and nothing given back by a game that doesn't use all it has (0, but 58.6 frames a second).
+
+In the model of the client (`SLOW=1 ROBLOX=12.5`, two runs each, `main` and then this): 54.8, 54.5 and 59.3, 59.2 frames a second, script 5.7, 5.8 and 3.9, 4.0 ms, the game's clock 1.00. With time to spare (`ROBLOX=6`) all four runs have 60.0. The first and the second version next to each other: 59.0, 59.2 and 58.8, 58.8, so no gain there, where costs hardly jump.
 
 Flying over the fight at 400 px a second (`ROBLOX=12.5`, two runs, `main` and then this), px off an even way on average: the camera 0.86, 0.81 and 0.68, 1.02, the player's own unit 2.28, 2.28 and 2.01, 2.44. So both go as evenly as before. There the
 fight is mostly out of view and little is late: 59.0, 58.3 frames a second and 59.5, 60.0.
@@ -140,5 +155,5 @@ The bar for a slice is half a millisecond of a frame, script and render thread t
 
 ## Next
 
-1. **Studio with the second version** ([#620](https://github.com/Jlore-Studios/Rodustry/pull/620)): `share.spared` should be 0 at sector 27's core, and in the fight no less than the 0.92 it was. And how keys and sliders feel, which nobody has tried.
+1. **How keys and sliders feel** with [#620](https://github.com/Jlore-Studios/Rodustry/pull/620), which nobody has tried: hold a key to fly, drag a slider in the settings, build a line of conveyors.
 2. Nothing else that was found is worth a slice.
