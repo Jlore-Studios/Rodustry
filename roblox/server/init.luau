@@ -75,6 +75,9 @@ export type Options = {
 	-- Which entries the main menu has, by name (Server.MENU), and the menu in the world (Server.PAUSED): all, if nil.
 	menu: { string }?,
 	paused: { string }?,
+	-- Where the source code of what this place runs is, a text for its credits: this repository, if nil. A place that changed
+	-- Rodustry names where its own is.
+	source: string?,
 	-- Hears a player who has left the world and is done here, for the place to send them elsewhere. Their screen waits for it.
 	-- Those who leave see the main menu, if nil.
 	onLeave: ((player: Player) -> ())?,
@@ -96,6 +99,7 @@ local OPTIONS: { [string]: string } = {
 	straight = "boolean",
 	menu = "table",
 	paused = "table",
+	source = "string",
 	onLeave = "function",
 	onEvent = "function",
 }
@@ -357,6 +361,7 @@ local function start(options: Options): Server
 			leaves = options.onLeave ~= nil,
 			menu = options.menu,
 			paused = options.paused,
+			source = options.source,
 		}
 	)
 	local playing = Game.new({
