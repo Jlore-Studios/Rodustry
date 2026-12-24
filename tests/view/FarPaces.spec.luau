@@ -6,6 +6,7 @@
 local Api = require("../../src/api")
 local Camera: any = require("../../src/core/arc/graphics/Camera")
 local Core: any = require("../../src/core/arc/Core")
+local EntityGroup: any = require("../../src/core/entities/EntityGroup")
 local FarBuildings = require("../../src/view/FarBuildings")
 local Idle: any = require("../../src/core/entities/Idle")
 local PowerGraphs = require("../../src/view/PowerGraphs")
@@ -192,25 +193,31 @@ end
 
 return keep({ Core, Vars, Time }, {
 	["what goes on a conveyor far away is what it is in view"] = function()
+		local lastId = EntityGroup.lastId
 		for _, delta in { 1, 4 } do
 			local near, _, even = flows(NEAR, delta)
-			local far, some, gaps = flows(FAR, delta)
-			for name in ROWS do
-				assert.truthy(near[name] > 50, `{name}: {near[name]} came in view`)
-				assert.near(far[name] / near[name], 1, 0.03, `{name}, {delta} ticks a frame`)
-				assert.truthy(
-					gaps[name] <= even[name] + 8,
-					`{name}, {delta} ticks a frame: {gaps[name]} ticks without one, and {even[name]} in view`
-				)
-			end
-			assert.equal(some["an unloader beside a conveyor"], 2400 // delta, "it never waits")
-			assert.equal(some["an unloader behind a gate"], 2400 // delta)
-			local stored = 2400 / FarBuildings.WORK
-			assert.truthy(math.abs(some.stored - stored) <= stored * 0.1, `{some.stored} of one between containers`)
-			if delta == 1 then
-				assert.truthy(some["a boosted crafter"] < 400, `{some["a boosted crafter"]} of the crafter`)
+			-- When its turn comes goes by its id, so the ids begin at several.
+			for phase = 0, 28, 7 do
+				EntityGroup.lastId = 100000 + phase
+				local far, some, gaps = flows(FAR, delta)
+				for name in ROWS do
+					assert.truthy(near[name] > 50, `{name}: {near[name]} came in view`)
+					assert.near(far[name] / near[name], 1, 0.03, `{name}, {delta} ticks a frame`)
+					assert.truthy(
+						gaps[name] <= even[name] * 1.5 + 4,
+						`{name}, {delta} ticks a frame: {gaps[name]} ticks without one, and {even[name]} in view`
+					)
+				end
+				assert.equal(some["an unloader beside a conveyor"], 2400 // delta, "it never waits")
+				assert.equal(some["an unloader behind a gate"], 2400 // delta)
+				local stored = 2400 / FarBuildings.WORK
+				assert.truthy(math.abs(some.stored - stored) <= stored * 0.1, `{some.stored} of one between containers`)
+				if delta == 1 then
+					assert.truthy(some["a boosted crafter"] < 400, `{some["a boosted crafter"]} of the crafter`)
+				end
 			end
 		end
+		EntityGroup.lastId = lastId
 	end,
 
 	["a turret that reaches nothing in view has its turn all the same, and misses no time"] = function()

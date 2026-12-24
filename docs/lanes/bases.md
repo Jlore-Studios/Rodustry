@@ -188,7 +188,7 @@ would save before and after, and wakes them only if that differs. How long a boo
 domes, and is taken over without a wake.
 
 **What is far outside the view** has an update every 8 to 30 ticks with the time that passed, `src/view/FarBuildings.luau`: that is nearly everything. **How long one waits goes by what it passes on**, so that no less
-of it comes into the view: a drill for as long as an item takes it, or for `dumpTime` with a backlog, since it gives one in an update; a crafter for a craft; an unloader or a pad for 30 ticks among what the server sends,
+of it comes into the view: a drill for half of what an item takes it, or for `dumpTime` with a backlog, since it gives one in an update; a crafter for a craft; an unloader or a pad for 30 ticks among what the server sends,
 8 beside a bridge, and not at all beside a conveyor, which takes one item at a time (behind a gate, those behind it count). What passes liquids on waits for 8 ticks, or 24 after it gave next to nothing. A pump's level stays
 where it was while it gives, so it is quiet only when it is full. What passes on one item an update (conveyors, routers, junctions, bridge conveyors) and conduits never wait: with 4 ticks a turn conveyors passed a
 quarter fewer items. Neither does anything on a server or in a world of one's own. `FarPaces.spec.luau` compares what comes out of a conveyor in view and far away, and the gaps in it.

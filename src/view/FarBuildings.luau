@@ -75,8 +75,9 @@ local function drills(build: any, span: number): number
 	if build.items.totalField > 1 then
 		return backlog(build, span)
 	end
-	-- items in a tick
-	local speed = build.lastDrillSpeed * build.timeScale
+	-- Items in a tick, twice: an update gives what the one before it drilled, so with one for each item, two would come at once now and
+	-- then, after none.
+	local speed = 2 * build.lastDrillSpeed * build.timeScale
 	return if speed * span > 1 then 1 / speed else span
 end
 
