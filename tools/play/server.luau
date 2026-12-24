@@ -173,7 +173,12 @@ asks["/hello"] = function(name, _body)
 		ids[name] = lastId
 	end
 	seats[name] = {
-		player = { UserId = ids[name], Name = string.lower(name), DisplayName = name, LocaleId = "en-us" },
+		player = host.attributed({
+			UserId = ids[name],
+			Name = string.lower(name),
+			DisplayName = name,
+			LocaleId = "en-us",
+		}),
 		ready = false,
 		waiting = nil,
 		fired = {},
