@@ -198,7 +198,7 @@ return keep({ Core, FileSystem, Time, UI, Vars }, {
 		state.rules.waves, state.rules.waveTimer, state.rules.mission = true, true, nil
 		local late, seconds, last = 0, 0, -1
 		local clock = 20 * 60
-		for frame = 1, 200 do
+		for _ = 1, 200 do
 			clock -= 1
 			state.wavetime = clock
 			shown.frame(1)
