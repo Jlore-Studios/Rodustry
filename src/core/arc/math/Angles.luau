@@ -10,7 +10,7 @@
 --   randLenVectors overloads that take a ParticleConsumer, which Java tells from the others by type, are
 --   randLenVectorsParticle. The other overloads by arity are optional arguments.
 -- - The seeds are numbers, integers within 2^53 of zero (Rand.setSeed).
--- - What randLenVectors draws for a seed is kept (floatsOf, roundsOf). Java's rand is one for all, so a call inside another's cons
+-- - What randLenVectors draws for a seed is kept (drawnOf). Java's rand is one for all, so a call inside another's cons
 --   would change what the outer one draws next. None of upstream's calls does that, and here the outer one goes on undisturbed.
 -- - Core is required on first use, in mouseAngle(): it requires what uses this module.
 local Mathf = require("./Mathf")
@@ -36,58 +36,65 @@ local rv = Vec2.new()
 -- before them are kept.
 local KEPT = 512
 
-type Drawn = { [number]: { number } }
+type Drawn = {
+	seeds: { [number]: { number } },
+	before: { [number]: { number } },
+	count: number,
+	-- How many numbers there are for a vector, and what draws the next vector's into `into` after `at`.
+	size: number,
+	draw: (into: { number }, at: number) -> (),
+}
 
--- rand.nextFloat() after rand.setSeed(seed), as many times as were asked.
-local floats: Drawn, floatsBefore: Drawn, floatCount = {}, {}, 0
--- For vectors that go anywhere, three numbers for each: the cosine and the sine of rand.random(360f), and the float after it.
-local rounds: Drawn, roundsBefore: Drawn, roundCount = {}, {}, 0
+local function drawing(size: number, draw: (into: { number }, at: number) -> ()): Drawn
+	return { seeds = {}, before = {}, count = 0, size = size, draw = draw }
+end
 
-local function floatsOf(seed: number, count: number): { number }
-	local drawn = floats[seed]
+-- The cosine and the sine of rand.random(360f), as Vec2.trns has them.
+local function direction(into: { number }, at: number)
+	local radians = f32(rand:random(360) * Mathf.degreesToRadians)
+	into[at + 1], into[at + 2] = Mathf.cos(radians), Mathf.sin(radians)
+end
+
+-- A direction and then a float, or the float first, and so many floats.
+local directionFloat = drawing(3, function(into: { number }, at: number)
+	direction(into, at)
+	into[at + 3] = rand:nextFloat()
+end)
+local floatDirection = drawing(3, function(into: { number }, at: number)
+	local float = rand:nextFloat()
+	direction(into, at)
+	into[at + 3] = float
+end)
+local function nextFloats(size: number): Drawn
+	return drawing(size, function(into: { number }, at: number)
+		for i = 1, size do
+			into[at + i] = rand:nextFloat()
+		end
+	end)
+end
+local twoFloats, threeFloats, fourFloats = nextFloats(2), nextFloats(3), nextFloats(4)
+
+-- What is drawn for so many vectors, or more, after rand.setSeed(seed).
+local function drawnOf(self: Drawn, seed: number, amount: number): { number }
+	local drawn, count = self.seeds[seed], amount * self.size
 	if drawn ~= nil and #drawn >= count then
 		return drawn
 	end
 	if drawn == nil then
-		drawn = floatsBefore[seed]
-		if floatCount >= KEPT then
-			floats, floatsBefore, floatCount = {}, floats, 0
+		drawn = self.before[seed]
+		if self.count >= KEPT then
+			self.seeds, self.before, self.count = {}, self.seeds, 0
 		end
-		floatCount += 1
+		self.count += 1
 	end
 	if drawn == nil or #drawn < count then
 		drawn = table.create(count)
 		rand:setSeed(seed)
-		for i = 1, count do
-			drawn[i] = rand:nextFloat()
+		for at = 0, count - 1, self.size do
+			self.draw(drawn, at)
 		end
 	end
-	floats[seed] = drawn
-	return drawn
-end
-
-local function roundsOf(seed: number, amount: number): { number }
-	local drawn = rounds[seed]
-	if drawn ~= nil and #drawn >= amount * 3 then
-		return drawn
-	end
-	if drawn == nil then
-		drawn = roundsBefore[seed]
-		if roundCount >= KEPT then
-			rounds, roundsBefore, roundCount = {}, rounds, 0
-		end
-		roundCount += 1
-	end
-	if drawn == nil or #drawn < amount * 3 then
-		drawn = table.create(amount * 3)
-		rand:setSeed(seed)
-		for i = 1, amount * 3, 3 do
-			local radians = f32(rand:random(360) * Mathf.degreesToRadians)
-			drawn[i], drawn[i + 1] = Mathf.cos(radians), Mathf.sin(radians)
-			drawn[i + 2] = rand:nextFloat()
-		end
-	end
-	rounds[seed] = drawn
+	self.seeds[seed] = drawn
 	return drawn
 end
 
@@ -222,13 +229,14 @@ end
 -- randLenVectors(seed, amount, length, angle, range, cons): angles within range of angle.
 -- randLenVectors(seed, amount, length, angle, range, spread, cons): each point moved up to spread on each axis.
 function Angles.randLenVectors(seed: number, amount: number, a: number, b: any, c: any?, d: any?, e: any?)
+	amount = math.max(amount // 1, 0)
 	if d == nil then
 		-- rv.trns(rand.random(360f), minLength + rand.random(length))
 		local minLength, length, cons = 0, a, b :: (number, number) -> ()
 		if c ~= nil then
 			minLength, length, cons = a, b :: number, c :: (number, number) -> ()
 		end
-		local drawn = roundsOf(seed, amount)
+		local drawn = drawnOf(directionFloat, seed, amount)
 		for i = 1, amount * 3, 3 do
 			local cos, sin, len = drawn[i], drawn[i + 1], f32(drawn[i + 2] * length)
 			if c ~= nil then
@@ -238,14 +246,14 @@ function Angles.randLenVectors(seed: number, amount: number, a: number, b: any, 
 		end
 	elseif e == nil then
 		local length, angle, range, cons = a, b :: number, c :: number, d :: (number, number) -> ()
-		local drawn = floatsOf(seed, amount * 2)
+		local drawn = drawnOf(twoFloats, seed, amount)
 		for i = 1, amount * 2, 2 do
 			rv:trns(f32(angle + ranged(drawn[i], range)), f32(drawn[i + 1] * length))
 			cons(rv.x, rv.y)
 		end
 	else
 		local length, angle, range, spread, cons = a, b :: number, c :: number, d :: number, e :: (number, number) -> ()
-		local drawn = floatsOf(seed, amount * 4)
+		local drawn = drawnOf(fourFloats, seed, amount)
 		for i = 1, amount * 4, 4 do
 			rv:trns(f32(angle + ranged(drawn[i], range)), f32(drawn[i + 1] * length))
 			cons(f32(rv.x + ranged(drawn[i + 2], spread)), f32(rv.y + ranged(drawn[i + 3], spread)))
@@ -262,16 +270,18 @@ function Angles.randLenVectorsParticle(
 	b: any?,
 	c: any?
 )
-	local drawn = floatsOf(seed, amount * (if b == nil then 2 else 3))
+	amount = math.max(amount // 1, 0)
 	if b == nil then
 		local cons = a :: (number, number, number, number) -> ()
-		for i = 1, amount * 2, 2 do
-			local l = drawn[i]
-			rv:trns(f32(drawn[i + 1] * 360), f32(f32(length * l) * fin))
-			cons(rv.x, rv.y, f32(fin * l), f32(f32(1 - fin) * l))
+		local drawn = drawnOf(floatDirection, seed, amount)
+		for i = 1, amount * 3, 3 do
+			local cos, sin, l = drawn[i], drawn[i + 1], drawn[i + 2]
+			local len = f32(f32(length * l) * fin)
+			cons(f32(len * cos) - 0 * sin, f32(len * sin) + 0 * cos, f32(fin * l), f32(f32(1 - fin) * l))
 		end
 	else
 		local angle, range, cons = a :: number, b :: number, c :: (number, number, number, number) -> ()
+		local drawn = drawnOf(threeFloats, seed, amount)
 		for i = 1, amount * 3, 3 do
 			rv:trns(f32(angle + ranged(drawn[i], range)), f32(drawn[i + 1] * f32(length * fin)))
 			cons(rv.x, rv.y, f32(fin * drawn[i + 2]), 0)

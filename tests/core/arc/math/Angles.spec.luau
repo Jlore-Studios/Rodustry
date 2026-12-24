@@ -126,7 +126,9 @@ return {
 					table.insert(expected, { ... })
 				end)
 			end
-			asked[kind](seed, amount, length, angle, function(...: number)
+			-- An amount below 0 is none, and half a vector isn't drawn, as Java's loops have it.
+			local said = if amount == 0 then -chance:randomInt(0, 3) else amount + chance:randomInt(0, 1) / 2
+			asked[kind](seed, said, length, angle, function(...: number)
 				table.insert(got, { ... })
 			end)
 			assert.equal(#got, amount)

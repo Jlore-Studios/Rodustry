@@ -15,6 +15,7 @@
 --     the second is ellipseInt.
 --   - polyline takes a FloatSeq and wrap, or a float[] (a Luau array), its length, wrap and flatEnd.
 --   - stroke(thick) and stroke(thick, color) are one, beside the private field stroke.
+--   - A whole circle's sides are kept by how many there are (ring): each hit and each blast draws one in every frame.
 --   - The joins of polyline go through Vec2, which rounds as Java does, and so do angles, since the last bit can pick
 --     another entry of the sine table. The rest is doubles (Draw's header says why).
 local Color = require("../Color")
@@ -39,6 +40,10 @@ local floats = FloatSeq.new(20)
 local floatBuilder = FloatSeq.new(20)
 local building = false
 local circlePrecision = f32(0.4)
+
+-- Of a polygon that isn't turned, by its sides: each one's cosine and sine where it starts, and those where it ends.
+local MOST_SIDES = 100
+local rings: { [number]: { number } } = {}
 
 -- Set the vertices used for drawing a line circle.
 function Lines.setCirclePrecision(amount: number)
@@ -422,6 +427,20 @@ function Lines.quad(x1: number, y1: number, x2: number, y2: number, x3: number, 
 	Lines.polyline(floatBuilder, true)
 end
 
+local function ring(sides: number): { number }
+	local turns = {}
+	local space = f32(360 / sides)
+	for i = 0, sides - 1 do
+		local a1 = f32(space * i)
+		local a2 = f32(a1 + space)
+		local at = i * 4
+		turns[at + 1], turns[at + 2] = Mathf.cosDeg(a1), Mathf.sinDeg(a1)
+		turns[at + 3], turns[at + 4] = Mathf.cosDeg(a2), Mathf.sinDeg(a2)
+	end
+	rings[sides] = turns
+	return turns
+end
+
 function Lines.poly(a: any, y: number, sides: number, radius: number, startAngle: number?, endAngle: number?)
 	if type(a) ~= "number" then
 		-- poly(Vec2[], offsetx, offsety, scl).
@@ -438,6 +457,24 @@ function Lines.poly(a: any, y: number, sides: number, radius: number, startAngle
 	local space = f32(f32(last - first) / sides)
 	local hstep = stroke / 2 / Mathf.cosDeg(f32(space / 2))
 	local r1, r2 = radius - hstep, radius + hstep
+
+	if first == 0 and last == 360 and sides <= MOST_SIDES then
+		local turns = rings[sides] or ring(sides)
+		for at = 1, #turns, 4 do
+			local cos, sin, cos2, sin2 = turns[at], turns[at + 1], turns[at + 2], turns[at + 3]
+			Fill.quad(
+				x + r1 * cos,
+				y + r1 * sin,
+				x + r1 * cos2,
+				y + r1 * sin2,
+				x + r2 * cos2,
+				y + r2 * sin2,
+				x + r2 * cos,
+				y + r2 * sin
+			)
+		end
+		return
+	end
 
 	local a2: number, cos2: number, sin2: number = math.huge, 0, 0
 	for i = 0, sides - 1 do
