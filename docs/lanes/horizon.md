@@ -17,6 +17,7 @@ lune run tools/bases/awake --length 4                       # the same with 4 ti
 sh tools/before.sh origin/main
 lune run tools/bases/pair build/before --client 1 --length 1    # a client's updates against another checkout's, in turn. A minute
 FRAME=1 BY=none FPS=15 MENU=1 MODE=campaign SECTOR=serpulo-27 WINDOW=911x416 sh tools/play/run.sh tools/bases/entering.txt    # what comes into view, against the server
+FRAME=1 BY=none FPS=30 MENU=1 MODE=campaign SECTOR=serpulo-27 WINDOW=1920x1080 sh tools/play/run.sh tools/bases/differ.txt     # all in a wide view, against the server
 BY=kind FPS=30 sh tools/bases/client.sh                     # the whole client on a server of its own. A minute
 ```
 
@@ -81,7 +82,14 @@ stood still since it was last live: a belt with items on it still, in line with 
 | A flight over the whole base: how long until all is right | done, slice 5: at a unit's speed before it is seen. After a jump as long as the way there and back |
 | A full pipe's liquid isn't where the server has it, by a tenth or two of what the pipe holds | stays: it sloshes there as well, by another beat |
 | Long frames: the power graph of 5,000 consumers | done, slice 3: `FarGraphs.spec` |
-| The view drawn out over the most crowded place | slice 6 |
+| The view drawn out over the most crowded place | nothing to gain here, slice 6: the buildings are 5% of that frame |
+| Menders and overdrive projectors start to glow only as they are seen | done, slice 6: `ease`, `Horizon.spec` |
+| Belts and turrets run slower for up to a second after a jump, until a projector's next boost | done, slice 6: it boosts at once, `Horizon.spec` |
+| What hums outside of the view falls silent | nothing to do: it hums on as it stood still, `Horizon.spec`. With and without this, at seven places, 69 of 74 volumes are within 0.02 of each other, and the other five, all of drills, within 0.19 |
+| What was set from afar is forgotten | nothing to do: `Horizon.spec` |
+| Fires, units that a factory or a core makes, a core's items, statistics | nothing to do: they are entities or a server's packets, and no building's update has a part in them on a client. Cores are always live |
+| The minimap | nothing to do: it has what stands where, not what it does |
+| Pumps, extractors, drills and landing pads hold other amounts for a few seconds after a jump, a third less at most on average | stays: some 40 of 3,700 in the widest view |
 
 ## Slices
 
@@ -156,5 +164,20 @@ stood still since it was last live: a belt with items on it still, in line with 
    | at 8 units a tick (60 tiles a second) | 36, 30 | 6 for a moment, then 0, 22 |
 
    A client at the core takes 0.987, 1.051 and 1.012 of the time, one in flight over the base 0.974, 1.017 and 1.025. An answer of 256 belts takes the server 1.6 ms, interpreted, and is 10 KB.
-6. The view drawn out over the most crowded place.
+6. `lane/horizon-06-wide`: the view drawn out, and what else is off as it moves.
+   - **No budget for the live ones.** In `tools/bases`' sector drawn out to 160 by 90 tiles 2,885 are live and take 13.6 ms of a frame of 277 (30 frames a second, interpreted), and in a window of
+     911x416 1,379 take 5.9 of 74. The rest is drawing: `Renderer.update` 117 and `WorldView.show` 137 of the 277, with 310 new parts in every frame of a view that stands still.
+     In `tools/play` a `pass()` doesn't draw until its last frame, so after a change of the zoom the view is what it was: `pass(1)` first.
+   - **`tools/bases/differ.txt`** compares each building in the widest view with the server's, field by field. Right after a zoom out 290 of 3,723 ran at 1 where the server's ran at 2.5,
+     since the domes that boost them had stood still. Now none does. After five seconds the same few kinds are off as on a client whose buildings are all live.
+   - **`ease`**: a mender or an overdrive projector that becomes live has its glow, its light and its reach at once where they would have come to by now, and an overdrive projector boosts what it
+     reaches, once, with its charge left as it was: all that boost in one tick would do so from then on.
+
+   | `tools/bases`' sector, 911x416, 30 frames a second | before | now |
+   |---|---|---|
+   | updates of mend projectors a frame, in the 30 frames after a zoom out to 160 by 90 tiles, and in the next 30 | 849, 252 | 86, 32 |
+   | the buildings' frame as the view jumps, six places, three runs each, ms: mean, longest | 10.4, 17.3 | 10.2, 18.7 |
+   | the longest one in the 30 frames after it: mean, longest | 10.7, 17.1 | 8.6, 18.1 |
+   | the client at its core: mean, 95 in 100 | 11.2, 16.6; 11.2, 18.6; 11.4, 18.1 | 11.2, 17.1; 10.7, 14.9; 11.4, 18.5 (0.999, 0.958, 1.009) |
+   | in flight over the base | 19.2, 42.6; 19.6, 41.3; 20.0, 41.8 | 19.6, 41.0; 19.3, 39.0; 20.5, 42.2 (1.040, 1.000, 0.996) |
 

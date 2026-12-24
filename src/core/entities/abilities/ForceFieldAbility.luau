@@ -9,6 +9,8 @@
 -- The private statics realRad, paramUnit, paramField and shieldConsumer are module locals; checkRadius
 -- writes realRad, as upstream's does, and returns it.
 --
+-- Groups.bullet:intersect(...) is intersectShield, which looks for bullets that the shield can take first.
+--
 -- A bullet's shieldDamage is the bullets lane's, and errors until it lands.
 local Ability = require("./Ability")
 local Bar = require("../../ui/Bar")
@@ -159,13 +161,7 @@ function ForceFieldAbility.update(self: ForceFieldAbility, unit: any)
 		paramField = self
 		self:checkRadius(unit)
 
-		Groups.bullet:intersect(
-			f32(unit.x - realRad),
-			f32(unit.y - realRad),
-			f32(realRad * 2),
-			f32(realRad * 2),
-			shieldConsumer
-		)
+		Groups.bullet:intersectShield(unit.team, self.sides, unit.x, unit.y, realRad, self.rotation, shieldConsumer)
 	else
 		self.radiusScale = 0
 	end

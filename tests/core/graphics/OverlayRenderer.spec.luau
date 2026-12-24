@@ -354,6 +354,59 @@ return keep({ Core, Vars, Time }, {
 		end)
 	end,
 
+	["a client may have one indicator for all enemies of a team that are the same way"] = function()
+		setup(function(overlay, now, tell)
+			local tiles = Vars.world:resize(50, 50)
+			Vars.world:beginMapLoad()
+			tiles:fill()
+			Vars.world:endMapLoad()
+			Vars.state.rules.fog = false
+			local player = Player.new(Team.sharded, 200, 200)
+			local own = Vars.content:unit("dagger"):create(Team.sharded)
+			player.unit, Vars.player = own, player
+			Vars.ui.hudfrag.isShown = true
+			local _ = tell
+			Core.camera.position:set(200, 200)
+			Core.camera:resize(100, 100)
+			Core.camera:update()
+			local function put(team: any, angle: number, far: number)
+				local unit = Vars.content:unit("dagger"):create(team)
+				unit.x = 200 + math.cos(math.rad(angle)) * far
+				unit.y = 200 + math.sin(math.rad(angle)) * far
+				Groups.unit:add(unit)
+			end
+			-- Nine in a crowd one way, one apart from them, and one of another team among them.
+			for i = 0, 8 do
+				put(Team.crux, 10.1 + i * 0.2, 300 + i * 20)
+			end
+			put(Team.crux, 200, 300)
+			put(Team.malis, 11, 300)
+			-- One on the screen has none, and one's own side neither.
+			put(Team.crux, 11, 20)
+			put(Team.sharded, 90, 300)
+			local list = Core.batch
+			local function count(): number
+				list:begin()
+				Draw.reset()
+				overlay:drawTop()
+				list:finish()
+				return list.count
+			end
+			local before = OverlayRenderer.apart
+			assert.equal(before, nil)
+			now.settings.indicators = false
+			local others = count()
+			now.settings.indicators = true
+			assert.equal(count() - others, 11)
+			OverlayRenderer.apart = 2
+			local first, again = count(), count()
+			OverlayRenderer.apart = before
+			assert.equal(first - others, 3)
+			-- What one frame had is no frame's after it.
+			assert.equal(again - others, 3)
+		end)
+	end,
+
 	["a disabled building's mark is the interface's icon"] = function()
 		-- Fonts.spec holds its place and color to Java's.
 		local list = drawn.setupRenderer()
