@@ -1,0 +1,263 @@
+-- For tools/play, by hands.sh, which puts SEED and MINUTES before it: a player who clicks, drags, types and presses
+-- whatever there is, at random, in every dialog and menu that comes, in the server's world and in games of their own. It
+-- prints each fault once, with what the player had just done, and how large the client gets.
+math.randomseed(SEED)
+local Obj = module("java/Obj")
+local TextField = module("arc/scene/ui/TextField")
+local collected = module("../../tests/collected")
+local W, H = Core.graphics:getWidth(), Core.graphics:getHeight()
+
+-- Half of the seeds go into the server's world, the others see to games of their own.
+local alone = SEED % 2 == 1
+
+local acts, known, faults, counts, spent = {}, {}, 0, {}, {}
+local read, readServer = 0, 0
+
+local function did(what)
+	table.insert(acts, what)
+	if #acts > 14 then
+		table.remove(acts, 1)
+	end
+	local name = string.match(what, "^%a+")
+	counts[name] = (counts[name] or 0) + 1
+end
+
+local function fault(where, text)
+	local key = string.gsub(string.sub(text, 1, 240), "%d+", "#")
+	if known[key] then
+		known[key] += 1
+		return
+	end
+	known[key] = 1
+	faults += 1
+	print(`FAULT {where}, after {table.concat(acts, "; ")}:\n    {string.sub(string.gsub(text, "\n", "\n    "), 1, 2600)}`)
+end
+
+local function listen()
+	local all = player.world.warnings
+	for i = read + 1, #all do
+		if string.find(all[i], "a planet has no mesh", 1, true) == nil then
+			fault("the client warned", all[i])
+		end
+	end
+	read = #all
+	local more = server(`local out = \{} for i = {readServer} + 1, #place.server.warnings do table.insert(out, place.server.warnings[i]) end return #place.server.warnings .. " " .. table.concat(out, "\\n---\\n")`)
+	local count, text = string.match(more, "^(%d+) (.*)$")
+	readServer = tonumber(count)
+	if text ~= "" then
+		fault("the server warned", text)
+	end
+end
+
+-- What the game only logs.
+local Log = module("arc/util/Log")
+local logger = Log.logger
+function Log.logger(level, text)
+	if level == Log.LogLevel.err then
+		fault("the client logged", text)
+	else
+		logger(level, text)
+	end
+end
+
+-- Every button and field that shows, of the dialog that is open first.
+local function things()
+	local all = {}
+	local function walk(group)
+		for _, child in group:getChildren() do
+			if child.visibleField ~= false and child.touchable ~= "disabled" then
+				if child.isChecked ~= nil or Obj.instanceOf(child, TextField) then
+					table.insert(all, child)
+				end
+				if child.getChildren ~= nil then
+					walk(child)
+				end
+			end
+		end
+	end
+	walk(Core.scene:getDialog() or Core.scene.root)
+	return all
+end
+
+local function named(thing)
+	local ok, text = pcall(function()
+		return if thing.getText ~= nil then tostring(thing:getText()) else tostring(thing.name)
+	end)
+	if ok and text ~= "" and text ~= "nil" then
+		return text
+	end
+	local out = "?"
+	pcall(function()
+		for _, child in thing:getChildren() do
+			if child.getText ~= nil and tostring(child:getText()) ~= "" then
+				out = tostring(child:getText())
+			end
+		end
+	end)
+	return out
+end
+
+local TEXTS = { "7", "-3", "0", "1e9", "a b", "%", "[red]x", "{0}", "", "ünï", "99999999999999999999", "x = 1" }
+local function touchOne()
+	local all = things()
+	if #all == 0 then
+		return
+	end
+	local thing = all[math.random(1, #all)]
+	local name = named(thing)
+	if string.find(name, "Quit", 1, true) ~= nil and Vars.state:isMenu() then
+		-- That is out of the place.
+		return
+	end
+	did(`press {name}`)
+	local place = thing:localToStageCoordinates(Vec2.new(thing:getWidth() / 2, thing:getHeight() / 2))
+	click(math.clamp(place.x, 1, W - 1), math.clamp(H - place.y, 1, H - 1))
+	if Obj.instanceOf(thing, TextField) then
+		local text = TEXTS[math.random(1, #TEXTS)]
+		did(`write {text}`)
+		pcall(write, text)
+	end
+end
+
+local function somewhere()
+	return math.random(2, W - 2), math.random(2, H - 2)
+end
+
+local KEYS = {
+	"W", "A", "S", "D", "E", "Q", "R", "F", "G", "B", "V", "X", "C", "Z", "T", "J", "N", "M", "L", "K", "H", "P", "U", "Y",
+	"One", "Two", "Three", "Four", "Tab", "Space", "LeftShift", "LeftControl", "Return", "Backspace", "Delete", "Escape",
+	"F1", "F2", "F3", "F5", "F7", "Comma", "Period", "Up", "Down", "Left", "Right",
+}
+
+local ACTS = {
+	touchOne, touchOne, touchOne, touchOne, touchOne,
+	function()
+		local x, y = somewhere()
+		did(`click {x},{y}`)
+		click(x, y)
+	end,
+	function()
+		local x, y = somewhere()
+		did(`right {x},{y}`)
+		right(x, y)
+	end,
+	function()
+		local x, y = somewhere()
+		local x2, y2 = math.clamp(x + math.random(-200, 200), 1, W - 1), math.clamp(y + math.random(-200, 200), 1, H - 1)
+		did(`drag {x},{y} {x2},{y2}`)
+		drag(x, y, x2, y2)
+	end,
+	function()
+		local one = KEYS[math.random(1, #KEYS)]
+		did(`key {one}`)
+		key(one)
+	end,
+	function()
+		local one = KEYS[math.random(1, #KEYS)]
+		did(`hold {one}`)
+		hold(one, math.random(5, 60))
+	end,
+	function()
+		local turns = math.random(-3, 3)
+		did(`scroll {turns}`)
+		scroll(turns)
+	end,
+	function()
+		if not Vars.state:isGame() or Core.scene:getDialog() ~= nil then
+			return
+		end
+		local blocks = {}
+		for _, block in Vars.content:blocks() do
+			if block:isVisible() and block:isPlaceable() then
+				table.insert(blocks, block)
+			end
+		end
+		if #blocks == 0 then
+			return
+		end
+		local block = blocks[math.random(1, #blocks)]
+		did(`build {block.name}`)
+		pick(block.name)
+		drag(somewhere())
+		pick()
+	end,
+	function()
+		if Vars.net:client() and Core.scene:getDialog() == nil then
+			did("chat")
+			pcall(chat, TEXTS[math.random(1, #TEXTS)])
+		end
+	end,
+	-- Out of what is open.
+	function()
+		did("back")
+		key("Backspace")
+	end,
+	function()
+		did("back")
+		local dialog = Core.scene:getDialog()
+		if dialog ~= nil then
+			dialog:hide()
+			play(30)
+		end
+	end,
+	function()
+		did("wait")
+		pass(math.random(30, 300))
+	end,
+}
+-- drag with one place goes from there to another.
+local dragged = drag
+function drag(x, y, x2, y2)
+	if x2 == nil then
+		x2, y2 = math.clamp(x + math.random(-160, 160), 1, W - 1), math.clamp(y + math.random(-160, 160), 1, H - 1)
+	end
+	dragged(x, y, x2, y2)
+end
+
+local began, minute, menu = os.clock(), 0, 0
+while os.clock() - began < MINUTES * 60 do
+	local ok, problem = xpcall(ACTS[math.random(1, #ACTS)], debug.traceback)
+	if player.kicked ~= nil then
+		-- They pressed Quit in the main menu, and come back.
+		player.kicked = nil
+		did("return")
+	elseif not ok then
+		fault("the client failed", tostring(problem))
+	end
+	listen()
+	local where = if Vars.net:client()
+		then "the server's world"
+		elseif Vars.state:isMenu() then "the menu"
+		elseif Vars.state:isEditor() then "the editor"
+		elseif Vars.state:isCampaign() then "a campaign"
+		else "a game"
+	spent[where] = (spent[where] or 0) + 1
+	-- Now and then from the main menu into the server's world.
+	if Vars.state:isMenu() and not Vars.net:active() and not alone then
+		menu += 1
+		if menu > 60 then
+			menu = 0
+			did("join")
+			while Core.scene:getDialog() ~= nil do
+				Core.scene:getDialog():hide()
+				play(30)
+			end
+			join()
+		end
+	end
+	if os.clock() - began > (minute + 1) * 60 then
+		minute += 1
+		print(`minute {minute}: in {where}, {collected() // 1024} MB, {parts("Part") + parts("WedgePart")} parts, {#player.parent:GetDescendants()} on the screen, frames {longest()}`)
+	end
+end
+local all = {}
+for name, count in counts do
+	table.insert(all, `{name} {count}`)
+end
+table.sort(all)
+local places = {}
+for name, count in spent do
+	table.insert(places, `{name} {count}`)
+end
+table.sort(places)
+print(`{faults} faults; {table.concat(all, ", ")}; in {table.concat(places, ", ")}`)
