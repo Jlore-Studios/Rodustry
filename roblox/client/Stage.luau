@@ -34,6 +34,7 @@ local Groups = require(rodustry:WaitForChild("core"):WaitForChild("gen"):WaitFor
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
 local Vars = require(rodustry:WaitForChild("core"):WaitForChild("Vars")) :: any
+local Watching = require(rodustry:WaitForChild("view"):WaitForChild("Watching")) :: any
 
 local Stage = {}
 Stage.__index = Stage
@@ -224,6 +225,7 @@ function Stage.game(self: Stage)
 		self.appearances = if Vars.netClient ~= nil then Appearances.listen(Vars.netClient, self.nameStyles) else nil
 		if Vars.netClient ~= nil then
 			OwnerCampaign.listen(Vars.netClient)
+			Watching.listen(Vars.netClient)
 		end
 	end
 	if self.appearances ~= nil then

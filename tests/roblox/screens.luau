@@ -229,7 +229,7 @@ local function touches(element: any): boolean
 end
 screens.touches = touches
 
-type Box = { left: number, bottom: number, right: number, top: number }
+export type Box = { left: number, bottom: number, right: number, top: number }
 
 local function boxOf(element: any): Box
 	local low = element:localToStageCoordinates(Vec2.new(0, 0))
@@ -432,6 +432,8 @@ local function look(root: any, size: Size): { string }
 	return out
 end
 
+screens.look = look
+
 -- What can be clicked in an element, as it is drawn.
 function screens.buttons(root: any): { any }
 	local out: { any } = {}
@@ -503,6 +505,17 @@ function screens.sight(root: any): string
 	end
 	walk(root)
 	return table.concat(out, "\n")
+end
+
+-- Gives a player's client letters about as wide as Roblox's.
+function screens.letters(player: players.Player)
+	player.world.services.TextService.GetTextSize = function(_self: any, text: string, high: number): any
+		local width = 0
+		for _, code in utf8.codes(text) do
+			width += WIDTHS[code - 31] or 600
+		end
+		return roblox.Vector2.new(width * high / 1200, high)
+	end
 end
 
 function screens.playing(which: string | Size, test: (it: Screens) -> (), fingers: boolean?): () -> ()
@@ -579,13 +592,7 @@ function screens.playing(which: string | Size, test: (it: Screens) -> (), finger
 		test(it)
 	end, function(player: players.Player)
 		player.files = gameFiles()
-		player.world.services.TextService.GetTextSize = function(_self: any, text: string, high: number): any
-			local width = 0
-			for _, code in utf8.codes(text) do
-				width += WIDTHS[code - 31] or 600
-			end
-			return roblox.Vector2.new(width * high / 1200, high)
-		end
+		screens.letters(player)
 	end)
 end
 

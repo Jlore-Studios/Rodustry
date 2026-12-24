@@ -1,12 +1,14 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/Scene.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: two overloads are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: two overloads are renamed, and what is in it may be acted and drawn by panes.
 
 -- The root of a scene graph: it passes input to its elements, keeps the keyboard, scroll and touch focus, and acts and
 -- draws them. Upstream's comments call it the stage.
 --
 -- The translation: find(Boolf) is findBoolf, and registerStyles(Class) and registerStyles(Object) are one. A style is
 -- kept by its class table: scene:getStyle(Label.LabelStyle).
+--
+-- A host may set `panes` (src/view/Panes): then those act and draw what is in the root, each when it is due.
 local Class = require("../../java/Class")
 local Core = require("../Core")
 local Draw = require("../graphics/g2d/Draw")
@@ -91,6 +93,9 @@ function Scene.new(viewport: any?): Scene
 	self.keyboardFocus = nil
 	self.scrollFocus = nil
 	self.actionsRequestRendering = true
+	self.panes = nil
+	-- Whether an element with an action was acted.
+	self.acted = false
 
 	local root = Group.new()
 	function root.getHeight(_root: any): number
@@ -211,6 +216,11 @@ function Scene.draw(self: Scene)
 		return
 	end
 
+	if self.panes ~= nil then
+		self.panes:draw(self.root, camera)
+		return
+	end
+
 	Draw.proj(camera)
 
 	self.root:draw()
@@ -284,7 +294,11 @@ function Scene.act(self: Scene, delta: number?)
 		end
 	end
 
-	root:act(delta)
+	if self.panes ~= nil then
+		self.panes:act(root, delta)
+	else
+		root:act(delta)
+	end
 end
 
 function Scene.find(self: Scene, name: string): any

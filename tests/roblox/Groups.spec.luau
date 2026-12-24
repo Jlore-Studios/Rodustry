@@ -25,15 +25,25 @@ end
 
 type Seen = { x: number, y: number, rightX: number, rightY: number, width: number, height: number, what: string }
 
+-- How large the images are, in pixels, of which a Decal says its part in images and a label in pixels.
+local SIDES: { [string]: number } = { ["rbxassetid://page"] = 1024, ["rbxassetid://whole"] = 32 }
+
+-- An image's part that shows, by its left top corner and its size in pixels. One that is mirrored runs backwards.
+local function shows(image: string, x: number, y: number, width: number, height: number): string
+	return string.format("%s %.2f %.2f %.2f %.2f", image, x + 0, y + 0, width, height)
+end
+
 local function what(object: any): string
 	if object.ClassName == "Decal" then
-		return `{object.Texture} {object.Color3} {math.round(object.Transparency * 100)}`
+		local offset, scale, side = object.UVOffset, object.UVScale, SIDES[object.Texture]
+		local part = shows(object.Texture, offset.X * side, offset.Y * side, scale.X * side, scale.Y * side)
+		return `{part} {object.Color3} {math.round(object.Transparency * 100)}`
 	elseif object.ImageTransparency == 1 then
 		return `plain {object.BackgroundColor3} {math.round(object.BackgroundTransparency * 100)}`
 	end
-	return `{object.Image} {object.ImageRectOffset} {object.ImageRectSize} {object.ImageColor3} {math.round(
-		object.ImageTransparency * 100
-	)}`
+	local offset, size = object.ImageRectOffset, object.ImageRectSize
+	local part = shows(object.Image, offset.X, offset.Y, size.X, size.Y)
+	return `{part} {object.ImageColor3} {math.round(object.ImageTransparency * 100)}`
 end
 
 -- A sprite with a part of its own.

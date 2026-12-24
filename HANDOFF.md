@@ -8,7 +8,7 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
 
 - No file is `todo` or `partial`: 1,105 tested, 34 ported (upstream's own tests, and interfaces and small classes), 39
   replaced and 86 skipped, each with its reason (`port/status.json`).
-- CI passes: upstream's own tests, the port's specs, the content parity with nothing pending, and some 290 parity scenarios, with
+- CI passes: upstream's own tests, the port's specs, the content parity with nothing pending, and some 300 parity scenarios, with
   one or more for each block class, each AI type and each unit type's weapons. The worlds' hashes and the scenarios are the same on every run.
 - The demo place builds, and `docs/API.md` has nothing "To come".
 - What still says "not yet ported" in `src/` was read through on 2026-12-23. It guards corners of Java's library that nothing
@@ -31,20 +31,29 @@ day before, and has two grave faults that v0.1.2 fixes. What shows that Part 1 i
 
 ## Next
 
-1. **60 frames a second for a player**, the owner's goal. In Roblox Studio on a good laptop, viewport 911x416, on 2026-12-24 with
-   what v0.1.2 has:
+1. **60 frames a second for a player**, the owner's goal. In Roblox Studio on a good laptop, viewport 911x416, on 2026-12-24. The first
+   column of numbers is v0.1.2, the second main as it is now, the third the same with #517 (`pace`), which isn't merged yet:
 
-   | | frames a second | a frame, ms | our script, ms | 90 in 100 within |
-   |---|---|---|---|---|
-   | a small quiet world | 60 | 16.6 | 2.3 | 3.7 |
-   | a fight of 121 units and 36 turrets, 55 units in view | 27.8 | 35.9 | 18.5 | 25.8 |
-   | Serpulo 27 at the core | 25.6 | 39.2 | 29.0 | 40.7 |
+   | frames a second | v0.1.2 | now | with #517 |
+   |---|---|---|---|
+   | a small quiet world | 60 | 60 | 60 |
+   | a fight of 121 units and 36 turrets, 55 units in view | 27.8 | 32 | 35 to 41 |
+   | Serpulo 27 at the core | 25.6 | 57 to 58 | 57 to 59 |
+   | Serpulo 27 at its most crowded spot, tile 520, 54 | 10 | 40 to 43 | 53 to 57 |
 
-   Of the fight's frame 8.2 ms are Studio's own with nothing on the screen, and 5.1 more are the standing world's parts. Six lanes work on
-   it: `pace` (a game's frame in slices over several of Roblox's), `retained` (what is drawn is kept), `objects` (fewer Instances), `hud`
-   (the interface), `horizon` (a client's buildings that nobody sees) and `clientunits` (a client's units and bullets).
-2. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
-3. What a game built on this port finds wrong in it is fixed here, with a test.
+   The laptop's speed drifts by the hour, up to twice as slow. So only what was measured in turns within one run can be compared: the
+   last two columns were. What made the difference: sprites as Decals (#495), what nobody sees stands still on a client (#503), units cost
+   half (#500, #516), the interface in panes, each drawn when it is due (#501).
+   Of a paced frame of the fight, 23 ms, the script has 9.5 to 11 and Roblox's own render thread 12.9 after it, 4.6 of that because some
+   1,700 parts moved. So fewer moving parts are worth as much as less script: that is `retained` (#510). Six lanes work on all of it:
+   `pace`, `retained`, `objects`, `hud`, `horizon` and `clientunits`.
+2. **Friends around the game**, what a place on Roblox wants. A place can let players in who only watch, has an Invite button, friends
+   first in the list of players with their pictures, says a line to a player (`server:tell`), and has a screen for the seconds between
+   Roblox's loading screen and the game's (`docs/API.md`). Two players who really watch each other are still to be tried in Studio. Next
+   are `social`'s events of what players build (#523) and that nobody plays under an advertisement (#526).
+   For the next release's notes: a server now refuses a pack that can't be as it starts, by the pack's name (#508).
+3. Several real players at once and a real phone are still to be tried. A few simulated players and Studio's simulated phones were.
+4. What a game built on this port finds wrong in it is fixed here, with a test.
 
 ## Required checks
 

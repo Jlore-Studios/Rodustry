@@ -24,6 +24,8 @@ local FOLDER = "RodustryRemotes"
 Remotes.NAME_STYLE = "RodustryNameStyle"
 -- And the one with their title.
 Remotes.TITLE = "RodustryTitle"
+-- And the one with the name that the server's world has them by, while they are in it. No two have the same.
+Remotes.NAME = "RodustryName"
 
 export type Remotes = {
 	Intents: RemoteEvent,

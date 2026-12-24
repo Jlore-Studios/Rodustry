@@ -291,7 +291,7 @@ tests["what a player keeps, and the packs of the place"] = function()
 		-- Roblox says who a player is.
 		assert.equal(Vars.player.name, "Ana")
 		local logos = 0
-		for _, object in shown.player.parent:FindFirstChild("Rodustry"):GetChildren() do
+		for _, object in clients.interface(shown.player) do
 			if object.Visible and object.ClassName == "ImageLabel" then
 				local ok, image = pcall(function()
 					return object.Image

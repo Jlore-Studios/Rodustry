@@ -1,14 +1,15 @@
 --!strict
 -- Rodustry: original file (GPL-3.0).
--- The renderer's backend (Backend.luau) of flat parts in the world, seen from straight above. A whole image is a Decal
--- on a clear part, a part of an image or a mirrored one an ImageLabel on it, and a plain shape is a colored part. A
--- character is a TextLabel on a clear part, and an icon an ImageLabel. An image that repeats is a Texture.
+-- The renderer's backend (Backend.luau) of flat parts in the world, seen from straight above. An image is a Decal on a
+-- clear part, whose UVScale and UVOffset say which part of it shows, and whether it is mirrored. A plain shape is a colored
+-- part. A character is a TextLabel on a clear part, and an icon an ImageLabel. An image that repeats is a Texture.
 --
--- Studio showed that OFFSET holds, that an ImageLabel with an ImageRectSize below 0 is mirrored, and how an image lies on
--- a part (TopFace).
+-- Studio showed that OFFSET holds, that a Decal with a UVScale below 0 is mirrored, and how an image lies on a part
+-- (TopFace). A thousand Decals of one image cost Roblox nothing that can be measured there, and a thousand ImageLabels,
+-- each on a SurfaceGui of its own, 3.7 ms a frame (docs/lanes/objects.md).
 --
--- A sprite is three Instances if it has a label, and making them is what costs most. So those that are done with wait for
--- the next ones that are made of the same: a camera that flies over a base takes the parts of what left the screen for
+-- Making a sprite's Instances is what costs most. So those that are done with wait for the next ones that are made of the
+-- same: a camera that flies over a base takes the parts of what left the screen for
 -- what comes into it. No more than SPARES wait, and fewer with each frame that needs none.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -54,7 +55,7 @@ type PartSprite = {
 	shows: { number },
 	label: ImageLabel?,
 	asset: Assets.Asset?,
-	-- A character, and what it, a label or a scene is on.
+	-- A character, and what it, an icon or a scene is on.
 	letter: Letters.Letter?,
 	gui: SurfaceGui?,
 	flipX: boolean,
@@ -80,10 +81,10 @@ export type PartBackend = typeof(setmetatable(
 	PartBackend
 ))
 
--- A part of one color, a wedge of one, a decal's, a repeating one's (Texture), a label's, and what else has a gui.
-local PLAIN, WEDGE, DECAL, LABEL, TEXTURE, GUI = 1, 2, 3, 4, 5, 6
+-- A part of one color, a wedge of one, a decal's, a repeating one's (Texture), and what has a gui.
+local PLAIN, WEDGE, DECAL, TEXTURE, GUI = 1, 2, 3, 4, 5
 -- Up to this one, a sprite can be another of its form.
-local ALIKE = LABEL
+local ALIKE = DECAL
 -- TopFace's turns, around +Y.
 local IMAGE_TURN, GUI_TURN = TopFace.IMAGE_TURN, TopFace.GUI_TURN
 
@@ -100,22 +101,36 @@ local function newPart(self: PartBackend, class: "Part" | "WedgePart"): BasePart
 	return part
 end
 
--- An image on an ImageLabel: the part of it the look names, mirrored as the sprite is.
+-- The part of an image that the look names, mirrored as the sprite is. One that repeats hears it in `tile`.
 local function place(sprite: PartSprite)
-	local label, asset, look = sprite.label, sprite.asset, sprite.look
-	if label == nil or asset == nil then
+	local asset, look = sprite.asset, sprite.look
+	if asset == nil or sprite.form == TEXTURE then
 		return
 	end
-	local x, y = (asset.left or 0) + look.u * asset.width, (asset.top or 0) + look.v * asset.height
+	local x, y = look.u * asset.width, look.v * asset.height
 	local width, height = (look.u2 - look.u) * asset.width, (look.v2 - look.v) * asset.height
+	if asset.left ~= nil then
+		x, y = x + asset.left, y + (asset.top or 0)
+	end
 	if sprite.flipX then
 		x, width = x + width, -width
 	end
 	if sprite.flipY then
 		y, height = y + height, -height
 	end
-	label.ImageRectOffset = Vector2.new(x, y)
-	label.ImageRectSize = Vector2.new(width, height)
+	local label, decal = sprite.label, sprite.decal
+	if label ~= nil then
+		label.ImageRectOffset = Vector2.new(x, y)
+		label.ImageRectSize = Vector2.new(width, height)
+	elseif decal ~= nil then
+		-- In images: a page is larger than its sprites.
+		local wide, tall = asset.width, asset.height
+		if asset.left ~= nil then
+			wide, tall = asset.pageWidth or Assets.PAGE, asset.pageHeight or Assets.PAGE
+		end
+		decal.UVScale = Vector2.new(width / wide, height / tall)
+		decal.UVOffset = Vector2.new(x / wide, y / tall)
+	end
 end
 
 -- A gui on the side that the camera sees.
@@ -137,7 +152,7 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 		parts = {},
 		frames = {},
 		count = 0,
-		spares = { {}, {}, {}, {} },
+		spares = { {}, {}, {} },
 		waiting = 0,
 	}, PartBackend)
 	self.groups = Groups.new(assets, {
@@ -155,42 +170,23 @@ function PartBackend.new(assets: Assets.Assets, parent: Instance): PartBackend
 	return self
 end
 
-local function useLabel(sprite: PartSprite)
-	local asset = sprite.asset
-	if sprite.label ~= nil or asset == nil then
-		return
-	end
+-- An icon among characters keeps its own shape in the character's box.
+local function useLabel(sprite: PartSprite, asset: Assets.Asset)
 	local gui = surface()
 	gui.CanvasSize = Vector2.new(64, 64)
 	local label = Instance.new("ImageLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.ScaleType = if sprite.look.kind == "glyph" then Enum.ScaleType.Fit else Enum.ScaleType.Stretch
-	if sprite.look.object ~= nil then
-		label.ImageContent = Content.fromObject(sprite.look.object)
-	else
-		label.Image = asset.image
-	end
+	label.ScaleType = Enum.ScaleType.Fit
+	label.Image = asset.image
 	label.Parent = gui
-	local decal = sprite.decal
-	if decal ~= nil then
-		label.ImageColor3 = decal.Color3
-		label.ImageTransparency = decal.Transparency
-		decal:Destroy()
-		sprite.decal = nil
-		-- It lies another way than a decal, and may not be sized or moved again.
-		local part = sprite.part
-		part.Size = Vector3.new(part.Size.Z, part.Size.Y, part.Size.X)
-		part.CFrame *= TopFace.IMAGE:Inverse() * TopFace.GUI
-	end
 	gui.Parent = sprite.part
-	sprite.label, sprite.gui = label, gui
-	sprite.form, sprite.turn = if sprite.look.kind == "glyph" then GUI else LABEL, GUI_TURN
+	sprite.label, sprite.gui, sprite.form, sprite.turn = label, gui, GUI, GUI_TURN
 end
 
--- Whether a look is all of an image that is on no page.
-local function whole(look: Backend.Look, asset: Assets.Asset): boolean
-	return look.kind ~= "glyph" and asset.left == nil and look.u == 0 and look.v == 0 and look.u2 == 1 and look.v2 == 1
+-- Whether a look is an image that repeats. One that is on a page with others can't.
+local function repeating(look: Backend.Look, asset: Assets.Asset): boolean
+	return look.repeats == true and asset.left == nil
 end
 
 -- One that waits and can be of a look, made so, or nil.
@@ -202,8 +198,7 @@ local function another(self: PartBackend, look: Backend.Look): PartSprite?
 	local form = if look.kind == "triangle"
 		then WEDGE
 		elseif asset == nil then PLAIN
-		elseif not whole(look, asset) then LABEL
-		elseif look.repeats then TEXTURE
+		elseif repeating(look, asset) then TEXTURE
 		else DECAL
 	local spares = self.spares[form]
 	local sprite = if spares ~= nil then table.remove(spares) else nil
@@ -219,17 +214,10 @@ local function another(self: PartBackend, look: Backend.Look): PartSprite?
 		end
 		return sprite
 	end
-	local fresh = before == nil or before.image ~= asset.image
-	if form == DECAL then
-		if fresh then
-			(sprite.decal :: Decal).Texture = asset.image
-		end
-	else
-		if fresh then
-			(sprite.label :: ImageLabel).Image = asset.image
-		end
-		place(sprite)
+	if before == nil or before.image ~= asset.image then
+		(sprite.decal :: Decal).Texture = asset.image
 	end
+	place(sprite)
 	return sprite
 end
 
@@ -268,8 +256,10 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 		sprite.gui, sprite.form, sprite.turn = gui, GUI, GUI_TURN
 	elseif asset ~= nil then
 		sprite.part.Transparency = 1
-		if whole(look, asset) then
-			local texture = if look.repeats then Instance.new("Texture") else nil
+		if look.kind == "glyph" then
+			useLabel(sprite, asset)
+		else
+			local texture = if repeating(look, asset) then Instance.new("Texture") else nil
 			local decal: Decal = texture or Instance.new("Decal")
 			decal.Face = Enum.NormalId.Top
 			if look.object ~= nil then
@@ -280,10 +270,8 @@ function PartBackend.create(self: PartBackend, look: Backend.Look): PartSprite
 			decal.Parent = sprite.part
 			sprite.decal, sprite.texture = decal, texture
 			sprite.form, sprite.turn = if texture ~= nil then TEXTURE else DECAL, IMAGE_TURN
-		else
-			useLabel(sprite)
-			place(sprite)
 		end
+		place(sprite)
 	elseif image ~= nil then
 		sprite.part.Color, sprite.form = MISSING, PLAIN
 	elseif look.kind == "glyph" then
@@ -341,10 +329,7 @@ end
 
 function PartBackend.setFlip(_self: PartBackend, sprite: PartSprite, flipX: boolean, flipY: boolean)
 	sprite.flipX, sprite.flipY = flipX, flipY
-	if sprite.asset ~= nil then
-		useLabel(sprite)
-		place(sprite)
-	end
+	place(sprite)
 end
 
 function PartBackend.setColor(

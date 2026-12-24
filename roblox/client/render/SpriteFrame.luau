@@ -1654,6 +1654,9 @@ function SpriteFrame.showKept(
 	box: { number }?,
 	clip: { number }?
 ): number
+	if list.packed ~= nil then
+		list = list:open()
+	end
 	if box ~= nil then
 		self:draw(list, box[1], box[2], box[3], box[4], 1, base, transform, clip)
 	else

@@ -340,8 +340,11 @@ function PlanetDialog.construct(self: any)
 	end)
 
 	-- show selection of Erekir/Serpulo campaign if the user has no bases, and hasn't selected yet (essentially a "have they
-	-- played campaign before" check)
+	-- played campaign before" check). A server's campaign has the planets its place chose.
 	self:shown(function()
+		if OwnedCampaign.ask ~= nil then
+			return
+		end
 		if
 			not Core.settings:getBool("campaignselect")
 			and not Vars.content:planets():containsBoolf(function(p: any): boolean

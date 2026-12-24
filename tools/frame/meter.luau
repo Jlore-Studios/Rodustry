@@ -19,9 +19,14 @@ local meter = {}
 meter.STAGES = {
 	"HostApplication.frame",
 	"Logic.update",
+	"Turns.updateUnits",
+	"Turns.updateBuildings",
+	"Turns.updateTeamStats",
+	"AsyncCore.begin",
 	"EntityGroup.update",
 	"PowerGraph.update",
 	"NetClient.update",
+	"NetClient.entitySnapshot",
 	"Control.update",
 	"Stage.game",
 	"Renderer.update",
@@ -51,7 +56,7 @@ meter.census = nil :: (() -> { any })?
 
 -- Of what a SpriteFrame showed, in all the frames: the draw list's commands, and the sprites that showed them.
 type Drawn = { name: string, commands: number, sprites: number }
-type Frames = { times: { number }, yards: { number }, drawn: { Drawn }, of: { [any]: Drawn } }
+type Frames = { times: { number }, yards: { number }, drawn: { Drawn }, of: { [string]: Drawn } }
 
 local listening: Frames? = nil
 
@@ -80,11 +85,12 @@ function meter.shown(frame: any, list: any)
 	if listening == nil then
 		return
 	end
-	local drawn = listening.of[frame]
+	-- The interface has one for each of its panes.
+	local name = if frame.options.lights ~= nil then "the world" else "the interface"
+	local drawn = listening.of[name]
 	if drawn == nil then
-		local name = if frame.options.lights ~= nil then "the world" else "the interface"
 		drawn = { name = name, commands = 0, sprites = 0 }
-		listening.of[frame] = drawn
+		listening.of[name] = drawn
 		table.insert(listening.drawn, drawn)
 	end
 	drawn.commands += list.count

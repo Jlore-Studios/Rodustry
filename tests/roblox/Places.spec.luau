@@ -63,14 +63,24 @@ local function found(of: string, pattern: string): { string }
 	return sorted(out)
 end
 
--- The names in the first column of a section's tables, each a `name` or a `name(what it takes)`.
-local function rows(of: string): { string }
+-- The names in the first column of a section's tables that have this over it, each a `name` or a `name(what it takes)`.
+local function rows(of: string, head: string): { string }
 	local out: { [string]: any } = {}
-	for first in string.gmatch(of, "\n| ([^|]+) |") do
-		for name in string.gmatch(first, "`([%w:]+)[^`]*`") do
-			out[name] = true
+	local table_: string? = nil
+	for _, line in string.split(of, "\n") do
+		local first = string.match(line, "^| ([^|]+) |")
+		if first == nil then
+			-- What is under the head is no end of the table.
+			table_ = if string.sub(line, 1, 1) == "|" then table_ else nil
+		elseif table_ == nil then
+			table_ = first
+		elseif table_ == head then
+			for name in string.gmatch(first, "`([%w:]+)[^`]*`") do
+				out[name] = true
+			end
 		end
 	end
+	assert.truthy(next(out) ~= nil, head)
 	return sorted(out)
 end
 
@@ -117,16 +127,46 @@ return keep({ Core, Vars }, {
 		assert.equal(sorted(given), sorted(demo))
 	end,
 
-	["every option is there, and none besides"] = function()
-		local Server = serverModule()
-		local options = rows(under("### The server"))
-		local named = rows(under("#### How players come and go"))
-		for i = #options, 1, -1 do
-			-- The functions of what start returns are in a table of the same section.
-			if string.find(options[i], "^server:") ~= nil then
-				table.remove(options, i)
+	["the project sets for the place what the demo's does"] = function()
+		local given = (json.decode(code(under("### Your project"), "json")) :: any).tree
+		local demo = (json.decode(fs.readFile("demo.project.json")) :: any).tree
+		for name, child in demo do
+			-- FilteringEnabled is always on.
+			if type(child) == "table" and child["$properties"] ~= nil and name ~= "Workspace" then
+				assert.equal(given[name] and given[name]["$properties"], child["$properties"], name)
 			end
 		end
+	end,
+
+	["the commands are in the order in which each has what it needs"] = function()
+		local commands = string.match(under("### Your project"), "\n  ```sh\n(.-)\n  ```") :: string
+		local at = 0
+		for _, command in
+			{
+				"install-tools.sh",
+				"tools/env.sh",
+				"fetch-upstream.sh",
+				"tools/sprites/run.sh",
+				-- The maps' pictures are made of the blocks' colors.
+				"lune run tools/files",
+				"lune run tools/upload user",
+				"lune run tools/sounds/made",
+				"lune run tools/sounds user",
+			}
+		do
+			local next_ = string.find(commands, command, at + 1, true)
+			assert.truthy(next_ ~= nil, command)
+			at = next_ :: number
+		end
+		for path in string.gmatch(commands, "tools/[%w/%-%.]+") do
+			assert.truthy(fs.isFile(path) or fs.isFile(`{path}/init.luau`), path)
+		end
+	end,
+
+	["every option is there, and none besides"] = function()
+		local Server = serverModule()
+		local options = rows(under("### The server"), "Option")
+		local named = rows(under("#### How players come and go"), "Option")
 		for _, name in options do
 			-- One that is there is told what it should be, and no other.
 			local ok, why = pcall(Server.start, { [name] = coroutine.create(function() end) })
@@ -159,14 +199,42 @@ return keep({ Core, Vars }, {
 			end
 			assert.equal(found(text, "%f[%w]server:(%w+)"), sorted(own))
 			local documented = {}
-			for _, name in rows(under("### The server")) do
-				local method = string.match(name, "^server:(%w+)$")
-				if method ~= nil then
-					documented[method] = true
-				end
+			for _, name in rows(under("### The server"), "Function") do
+				documented[string.match(name, "^server:(%w+)$") :: string] = true
 			end
 			assert.equal(sorted(documented), sorted(own))
+			local count = string.match(under("### Which names are yours to use"), "the (%w+) functions above")
+			assert.equal(
+				({ ten = 10, eleven = 11, twelve = 12, thirteen = 13, fourteen = 14 } :: any)[count],
+				#sorted(own)
+			)
+			-- And by messages, besides "start".
+			local asked =
+				string.match(under("### By messages"), "one of the functions that `start`(.-)%. They take") :: string
+			assert.equal(found(asked, '`"(%w+)"`'), sorted(own))
 		end)
+	end,
+
+	["every field of who watches is there, and none besides"] = function()
+		local fields = rows(under("#### Who watches"), "Field")
+		hosted.setup(function(it)
+			it.start({ rounds = hosted.options })
+			local ana = it.enter("ana")
+			local function why(name: string): string
+				local ok, said = pcall(it.server.watch, it.server, ana.player, { [name] = {} })
+				assert.equal(ok, false, name)
+				return said :: any
+			end
+			for _, name in fields do
+				-- One that is there is told what it should be.
+				assert.truthy(string.find(why(name), "true", 1, true) ~= nil, why(name))
+			end
+			assert.truthy(string.find(why("noSuchField"), `has no "noSuchField"`, 1, true) ~= nil)
+		end)
+		local list = string.match(fs.readFile("roblox/server/Game.luau"), "\nlocal WATCHES[^\n]-= {(.-)}") :: string
+		local taken = found(list, "(%w+) = ")
+		table.insert(taken, "watch")
+		assert.equal(fields, setOf(taken))
 	end,
 
 	["the menus' entries are those that the menus have"] = function()
@@ -210,7 +278,10 @@ return keep({ Core, Vars }, {
 			it.start({ rounds = hosted.options, store = it.Server.dataStore() })
 			local server, client, attributes = string.match(taken, "^(.-)PlayerGui(.+)on a `Player` (.+)$")
 			local Remotes = it.place.server.load("roblox/shared/Remotes")
-			assert.equal(found(attributes :: string, "`(Rodustry%w+)`"), { Remotes.NAME_STYLE, Remotes.TITLE })
+			assert.equal(
+				found(attributes :: string, "`(Rodustry%w+)`"),
+				{ Remotes.NAME, Remotes.NAME_STYLE, Remotes.TITLE }
+			)
 			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
 			assert.equal(found(client :: string, "`(Rodustry%w*)`"), { "Rodustry", "RodustryPacks" })
 		end)
