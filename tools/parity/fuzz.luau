@@ -929,6 +929,8 @@ local function make(themeName: string, seed: number, times: number): Object
 	local tiles: { Object }, list: { Object } = {}, {}
 	local used: { [number]: Object } = {}
 	local lots: { Object } = {}
+	-- Now and then the blocks go up to the very edge of the map.
+	local edge = if chance(0.3) then 0 else 1
 	-- Whether there is less power than is wanted.
 	local scarce = chance(0.4)
 
@@ -939,7 +941,7 @@ local function make(themeName: string, seed: number, times: number): Object
 	end
 	local function free(name: string, x: number, y: number): boolean
 		local s = blocks[name].size
-		if x < 1 or y < 1 or x + s > size - 1 or y + s > size - 1 then
+		if x < edge or y < edge or x + s > size - edge or y + s > size - edge then
 			return false
 		end
 		for dy = 0, s - 1 do
@@ -1298,8 +1300,8 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 	elseif grid then
 		local flow = math.random(0, 3)
-		for y = 2, size - grid - 2, grid do
-			for x = 2, size - grid - 2, grid do
+		for y = 2 * edge, size - grid - 2 * edge, grid do
+			for x = 2 * edge, size - grid - 2 * edge, grid do
 				local name = pick(theme.main)
 				if chance(0.3) then
 					-- a patch of small ones
@@ -1321,9 +1323,9 @@ local function make(themeName: string, seed: number, times: number): Object
 			end
 		end
 	else
-		local y = 2
+		local y = 2 * edge
 		while y < size - 3 do
-			local x = 2 + math.random(0, 2)
+			local x = 2 * edge + math.random(0, 2)
 			local tall = 1
 			while x < size - 3 do
 				local name = pick(theme.main)
@@ -1379,6 +1381,22 @@ local function make(themeName: string, seed: number, times: number): Object
 		end
 	end
 
+	if chance(0.25) then
+		-- What lies about between them, and other ground under some.
+		for _ = 1, math.random(4, 40) do
+			local x, y = math.random(0, size - 1), math.random(0, size - 1)
+			if not used[y * size + x] then
+				used[y * size + x] = {}
+				table.insert(tiles, { x = x, y = y, block = pick(WALLS) })
+			end
+		end
+		for _ = 1, math.random(5) do
+			local x, y, s = math.random(0, size - 6), math.random(0, size - 6), math.random(2, 5)
+			-- the first, so that what a block works on stays
+			table.insert(tiles, 1, { x = x, y = y, x2 = x + s, y2 = y + s, floor = pick(FLOORS) })
+		end
+	end
+
 	local ticks = (theme.ticks or 300) * times
 	local scenario: Object = {
 		about = `Made up: {themeName}, seed {seed}.`,
@@ -1394,6 +1412,12 @@ local function make(themeName: string, seed: number, times: number): Object
 		scenario.step = theme.step
 	elseif chance(0.2) then
 		scenario.step = math.random(2, 4)
+	elseif chance(0.25) then
+		-- a server that is late now and then
+		scenario.step = {}
+		for i = 1, math.random(3, 9) do
+			scenario.step[i] = if chance(0.6) then 1 else math.random(2, 4)
+		end
 	end
 	if themeName == "logic" then
 		scenario.rules.allowEditWorldProcessors = true
@@ -1486,11 +1510,10 @@ local function make(themeName: string, seed: number, times: number): Object
 	end
 	for _ = 1, math.random(5, 25) do
 		local record = pick(list)
-		-- one thing to each: a block that has been replaced has no use for the next
+		-- a block that has been replaced has no use for the next thing
 		if gone[record] then
 			continue
 		end
-		gone[record] = true
 		local block = blocks[record.block]
 		local what = math.random(15)
 		if what == 11 then
@@ -1527,6 +1550,7 @@ local function make(themeName: string, seed: number, times: number): Object
 			)
 		elseif what == 7 then
 			-- another of the same size in its place
+			gone[record] = true
 			local same = {}
 			for _, name in join(theme.main, theme.around, theme.line or {}) do
 				if blocks[name].size == block.size then
@@ -1570,7 +1594,9 @@ local function make(themeName: string, seed: number, times: number): Object
 	end
 	-- What comes to only a few kinds.
 	for _, record in list do
-		if record.block == "landing-pad" and scenario.sector and chance(0.7) then
+		if gone[record] then
+			continue
+		elseif record.block == "landing-pad" and scenario.sector and chance(0.7) then
 			-- a player can choose only what is unlocked
 			local coming = {}
 			for name in scenario.sector.info.importRateCache.rates do
@@ -1600,6 +1626,9 @@ local function make(themeName: string, seed: number, times: number): Object
 	local reload = if chance(0.35) and scenario.sector == nil then math.random(60, ticks - 60) else nil
 	if reload then
 		table.insert(actions, { tick = reload, ["do"] = "reload" })
+		if chance(0.3) and reload < ticks - 10 then
+			table.insert(actions, { tick = math.random(reload + 1, ticks - 5), ["do"] = "reload" })
+		end
 	end
 	inOrder(actions)
 
