@@ -21,6 +21,7 @@ local Detail = require("./Detail")
 local Turns = require("./Turns")
 local WorldView = require("./render/WorldView")
 
+local Behind = require("./Behind")
 local clean = require("./clean")
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local arc = rodustry:WaitForChild("core"):WaitForChild("arc")
@@ -191,12 +192,12 @@ local function edged(renderer: any): boolean
 		or Groups.weather:size() > 0
 end
 
--- Whether this frame can go without drawing the world: the last one drew it, and the camera, which is where this one has
--- it, sees nothing that wasn't drawn then.
+-- Whether this frame can go without drawing the world: the last one drew it, or a dialog is over it (Behind), and the camera, which
+-- is where this one has it, sees nothing that wasn't drawn then.
 local function canRest(self: Stage, renderer: any): boolean
 	local view, list, camera, last = self.view, self.list, Core.camera, self.last
 	return Stage.RESTS
-		and not self.rests
+		and (not self.rests or self.ticks < Behind.waits())
 		and view ~= nil
 		and view.settled
 		and last.renderer == renderer
@@ -415,7 +416,8 @@ function Stage.game(self: Stage)
 			error(fault, 0)
 		end
 	end
-	Turns.draws = self.rests
+	-- What waits for the world to be drawn has its turns too while that waits for longer (Behind).
+	Turns.draws = self.rests and not Turns.draws
 	if not Vars.state:isMenu() then
 		-- The renderer has changed how much is seen, may have moved the camera, and has shaken what draws.
 		glides:look(camera.position.x, camera.position.y, camera.height)

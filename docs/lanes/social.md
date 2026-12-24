@@ -106,7 +106,32 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
 - The two properties of `VoiceChatService` are the place's to set in Studio, since nothing says that a script may do so while the game runs. The server warns.
 - Seen by nobody yet: it needs two people with voice in a published place.
 
+## 11. A gamepad
+
+- `roblox/client/host/Gamepad.luau`: before, somebody on a console couldn't press Play. The right stick moves a pointer of the game's own, and the rest are the mouse's
+  buttons and the keys that upstream begins with, so `src/core` knows nothing of it. The list is in `docs/API.md` and in `Notices.gamepad`, which
+  each player sees once.
+- It is made at the first sign of a gamepad, and shown once a player uses one. Whoever moves a mouse has that back at once.
+- Who only watches has `WatchPad`'s buttons instead, and this one only opens the menu. In the menu it is the other way round.
+- Keys that the player bound otherwise in the game's settings aren't followed: a button presses the key, and not what it is for.
+- A game for fingers (a phone or a tablet, also with a gamepad) takes none: it has no pointer.
+
+## What Roblox has besides, and what became of it
+
+| Feature | |
+| --- | --- |
+| Text Size, Reduce Motion, Reset Character, voice, gamepads | sections 8 to 11 |
+| Captures and sharing, Roblox's camera button, self view | Left on. The client turns off only what stands for a character or in the way: the backpack, health, emotes, and the list of players |
+| Language | The game begins in Roblox's (`Interface.luau`), and players can choose another |
+| The screen's insets, notches | `HostGraphics` keeps the interface inside them |
+| Background Transparency (`PreferredTransparency`) | Not followed. The game's own panels are part of upstream's look, and most are dark enough to read on |
+| Haptics | None. Upstream asks for none (`Input.vibrate` has no caller), so what should shake would be a choice of design |
+| Screen readers | Can't work: the game's buttons are drawn, and Roblox knows them only as letters and images |
+
 ## Left
 
+- On a television the interface may be small from a sofa. Players have UI Scaling. `GuiService.ViewportDisplaySize` could choose a larger one at first.
+- Texts typed on a console go through Roblox's own keyboard for a `TextBox`, which nobody has tried with the game's fields.
+- Buttons of the gamepad that players can choose themselves.
 - Entering while the client still loads would save the time of the world's data. The network lane is at work on both ends of
   that.

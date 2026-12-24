@@ -285,6 +285,7 @@ return keep({ Core, Vars, Lod, Time }, {
 			-- 1L << 70 is 1L << 6.
 			local hi, lo = if id == 33 then 2 else 0, if id == 1 then 6 elseif id == 70 then 68 else 4
 			assert.equal({ b.visibleFlagsHi, b.visibleFlagsLo }, { hi, lo }, `team {id}`)
+			assert.equal(rawget(b, "visibleFlagsHi") == nil, hi == 0, "no field of its own for 0")
 			assert.equal(#told, 3, "once")
 			assert.truthy(told[1][1] == "shadow" and told[1][2] == b)
 			assert.truthy(told[2][1] == "minimap" and told[2][2] == b.tile)

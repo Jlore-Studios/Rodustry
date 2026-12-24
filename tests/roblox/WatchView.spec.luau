@@ -282,6 +282,28 @@ tests["who sees everything looks at the core first, and a gamepad is enough"] = 
 		assert.equal(sent(shown, "watch"), { type = "watch", step = 1 })
 		pad("InputBegan", "DPadLeft")
 		assert.equal(sent(shown, "watch").step, -1)
+		-- The game's pointer isn't there, nor its other buttons, but for the menu's: in that the gamepad is the pointer's.
+		local pointer = shown.player.parent:FindFirstChild("RodustryPointer")
+		assert.equal({ pointer.Enabled, Core.scene:hasDialog() }, { false, false })
+		pad("InputBegan", "ButtonSelect")
+		pad("InputEnded", "ButtonSelect")
+		shown.frame(30)
+		assert.equal(Vars.ui.paused:isShown(), true)
+		x = at()
+		local mouse, asked = Core.input:mouseX(), #shown.player.sent
+		pad("InputBegan", "DPadLeft")
+		pad("InputEnded", "DPadLeft")
+		pad("InputChanged", "Thumbstick1", 1, 0)
+		shown.frame(5)
+		assert.equal({ pointer.Enabled, Core.input:mouseX() > mouse, (at()) == x }, { true, true, true })
+		for i = asked + 1, #shown.player.sent do
+			assert.equal(shown.player.sent[i].type ~= "watch", true)
+		end
+		pad("InputChanged", "Thumbstick1", 0, 0)
+		pad("InputBegan", "ButtonB")
+		pad("InputEnded", "ButtonB")
+		shown.frame(30)
+		assert.equal({ Vars.ui.paused:isShown(), pointer.Enabled }, { false, false })
 		uis.PreferredInput = Enum.PreferredInput.Gamepad
 		uis.preferred:fire()
 		shown.frame(2)

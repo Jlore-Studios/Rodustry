@@ -10,12 +10,14 @@ local Draw: any = require("../../src/core/arc/graphics/g2d/Draw")
 local DrawList: any = require("../../src/view/DrawList")
 local Element: any = require("../../src/core/arc/scene/Element")
 local Group: any = require("../../src/core/arc/scene/Group")
+local Mat: any = require("../../src/core/arc/math/Mat")
 local Panes: any = require("../../src/view/Panes")
 local Scene: any = require("../../src/core/arc/scene/Scene")
 local ScissorStack: any = require("../../src/core/arc/graphics/g2d/ScissorStack")
 local Rect: any = require("../../src/core/arc/math/geom/Rect")
 local Time: any = require("../../src/core/arc/util/Time")
 local WidgetGroup: any = require("../../src/core/arc/scene/ui/layout/WidgetGroup")
+local Tally = require("../../tools/memory/tally")
 local assert = require("../assert")
 local keep = require("../keep")
 local scenes = require("../scenes")
@@ -180,6 +182,33 @@ return keep({ Core, Time, Panes }, {
 		-- A holder of holders isn't one.
 		assert.equal(#stage.panes.panes, 6)
 		assert.truthy(stage.pane(group.children:get(0)).element == group)
+	end),
+
+	["one that shows little holds little, and one that shows much shows all of it"] = staged(function(stage)
+		local root = stage.scene.root
+		local little, much, many = block(3, 4), block(50, 60), 0
+		root:addChild(little)
+		root:addChild(much)
+		function much.draw(self: any)
+			Draw.color(1, 1, 1, 1)
+			for n = 1, many do
+				Draw.rect(region, n, n % 7, 8, 8)
+			end
+			self:validate()
+		end
+		-- Up and down, so that both of its lists have been full.
+		for _, n in { 1, 16, 17, 100, 3, 40, 200, 0, 9 } do
+			many = n
+			settle(stage)
+			local shown = stage.frame()
+			assert.equal(#shown, n + 1)
+			assert.equal(shown, stage.whole())
+		end
+		local pane, tally = stage.pane(little), Tally.new()
+		-- Not Core: the panes are in it.
+		tally:pass(texture, Blending.normal, DrawList, Mat)
+		local bytes = tally:of(pane.list) + tally:of(pane.spare)
+		assert.truthy(bytes > 0 and bytes < 13000, `{bytes} bytes`)
 	end),
 
 	["what changes shows a fifth of a second later at most, and never as it wasn't"] = staged(function(stage)

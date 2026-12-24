@@ -11,6 +11,7 @@
 --   Notices.full(10, 10)          they have so many schematics and may keep so many (Room)
 --   Notices.notSaving()           the files of the last visit couldn't be loaded (Kept.get)
 --   Notices.cantHost()            others can't join a player's own game (Host Multiplayer Game)
+--   Notices.gamepad()             what a gamepad's buttons do, once (host/Gamepad)
 --   Notices.noMods()              there are no mods (Mods)
 --   Notices.noFiles()             a game can't open or save a file on the player's computer (Import, Export, Open Folder)
 --   Notices.noLinks()             nor open a web page
@@ -221,6 +222,26 @@ end
 -- In place of the dialog that opens a player's own game to others.
 function Notices.cantHost()
 	Vars.ui:showInfo("Nobody can join a game of your own. To play with others, choose Join Game in the main menu.")
+end
+
+-- What a gamepad's buttons do: once for each player, the first time they use one.
+function Notices.gamepad()
+	if Core.settings:getBool("gamepadtold") then
+		return
+	end
+	Core.settings:put("gamepadtold", true)
+	Vars.ui:showInfo(table.concat({
+		"[accent]Your gamepad[]",
+		"Left stick: move",
+		"Right stick: the pointer",
+		"A, right trigger: choose, build, shoot",
+		"B, left trigger: back, cancel, remove",
+		"Bumpers: zoom, turn a block, scroll",
+		"X: pick the block you point at",
+		"Left stick pressed: command units, fly",
+		"D-pad: map, pause, clear plans, hold them",
+		"View or Create: the menu",
+	}, "\n"))
 end
 
 -- In place of the dialog of mods, which come from the web or from files, and are Java or JavaScript.
