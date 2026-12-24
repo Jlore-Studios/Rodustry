@@ -422,7 +422,6 @@ function Rounds.write(round: Round, out: any)
 			out:str(entry.uuid)
 			out:i(entry.team.id)
 			out:d(entry.fell or -1)
-			out:d(entry.safe)
 		end
 		return
 	end

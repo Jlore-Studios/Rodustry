@@ -13,7 +13,6 @@
 --   - A player builds only in their own hexes: Rules.polygonCoreProtection gives a tile to the nearest core.
 --   - The hex goes to the last enemy to damage its core, or is free again if they are out. What its last owner built there
 --     turns derelict. Upstream's coreCapture rule isn't used: with it, turrets and units also fire at derelict blocks.
---   - Nothing harms the core a player begins with for the first minutes (HexConfig.newcomerTicks).
 --   - A player who leaves is out, and their hexes are free. Coming back in the same round, they spectate.
 --   - A team is used once a round: what upstream does to a dead team goes on for some seconds after it falls.
 --   - The timer starts when the first player joins, and "one player is left" needs two to have played.
@@ -45,9 +44,6 @@ type Entry = {
 	uuid: string,
 	name: string,
 	team: any,
-	-- The hex they began with, and until when nothing harms its core while it is theirs, in ticks of the round.
-	home: number,
-	safe: number,
 	-- When they were out, in ticks of the round, or nil.
 	fell: number?,
 	-- Whether the last of their units is gone.
@@ -271,37 +267,15 @@ function HexPvp.admit(self: HexPvp, player: any): any
 	end
 
 	local hex = free[self.rand:randomInt(#free - 1) + 1]
-	table.insert(self.entries, {
-		player = player,
-		uuid = player:uuid(),
-		name = player.name,
-		team = team,
-		home = hex,
-		safe = self.elapsed + self.config.newcomerTicks,
-	})
+	table.insert(self.entries, { player = player, uuid = player:uuid(), name = player.name, team = team })
 	self:clear(hex)
 	local core = self:placeCore(hex, team)
 	for _, stack in vars().state.rules.loadout do
 		core.items:add(stack.item, math.min(stack.amount, core.storageCapacity))
 	end
 	self:setOwner(hex, team)
-	self:shield()
 	player:setTeam(team)
 	return team
-end
-
--- Keeps the first core of whoever came a short while ago from harm. One that takes its place, as a bigger one does, is
--- no different.
-function HexPvp.shield(self: HexPvp)
-	for _, entry in self.entries do
-		if entry.fell ~= nil or entry.safe <= self.elapsed then
-			continue
-		end
-		local core = vars().world:build(self.grid:middle(entry.home))
-		if core ~= nil and core.team == entry.team and isCore(core) then
-			core.iframes = math.max(core.iframes, entry.safe - self.elapsed)
-		end
-	end
 end
 
 -- A player disconnects, which puts them out of the round.
@@ -471,7 +445,6 @@ function HexPvp.update(self: HexPvp)
 	if #self.entries > 0 then
 		self.elapsed += Time.delta
 	end
-	self:shield()
 	self:checkEnd()
 end
 

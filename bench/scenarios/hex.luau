@@ -8,7 +8,6 @@ local Canvas = require("../Canvas")
 local EventType = require("../../src/core/game/EventType")
 local Events = require("../../src/core/arc/Events")
 local Groups: any = require("../../src/core/gen/Groups")
-local HexConfig = require("../../src/core/modes/HexConfig")
 local HexPvp = require("../../src/core/modes/HexPvp")
 local Host = require("../../src/api/Host")
 local players = require("../players")
@@ -63,8 +62,7 @@ return table.freeze({
 			rules = { pvpAutoPause = false },
 			seed = seed,
 		})
-		-- Without the time that a newcomer is safe, so that there is war everywhere at once.
-		mode = HexPvp.new((Host.current() :: Host.Host).logic, HexConfig.with({ newcomerTicks = 0 }))
+		mode = HexPvp.new((Host.current() :: Host.Host).logic)
 		mode:start(seed)
 		-- The mode gives a player who comes a hex and a team.
 		deaf = Events.collect(function()
