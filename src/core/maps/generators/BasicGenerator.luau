@@ -23,7 +23,6 @@ local Mathf = require("../../arc/math/Mathf")
 local Num = require("../../java/Num")
 local Point2 = require("../../arc/math/geom/Point2")
 local Rand = require("../../arc/math/Rand")
-local ShortSeq = require("../../arc/struct/ShortSeq")
 local Structs = require("../../arc/util/Structs")
 local Threads = require("../../arc/util/Threads")
 local Vars = require("../../Vars")
@@ -39,8 +38,6 @@ BasicGenerator.__index = BasicGenerator
 
 -- A generator, whichever its class: subclasses add fields of their own.
 export type BasicGenerator = any
-
-local ints1, ints2 = ShortSeq.new(), ShortSeq.new()
 
 function BasicGenerator.construct(self: any)
 	self.rand = Rand.new()
@@ -76,10 +73,55 @@ function BasicGenerator.median(self: any, radius: number, percentileOr: number?,
 	local blocks = buffer.create(size * 2)
 	local floors = buffer.create(size * 2)
 
-	local function collect(cx: number, cy: number)
-		local tile = tiles:getn(cx, cy)
-		ints1:add(tile:floorID())
-		ints2:add(tile:blockID())
+	-- What each tile has, and Geometry.circle's offsets, found once.
+	local floorIds, blockIds = buffer.create(size * 2), buffer.create(size * 2)
+	for i = 0, size - 1 do
+		local tile = tiles:geti(i)
+		buffer.writei16(floorIds, i * 2, tile:floorID())
+		buffer.writei16(blockIds, i * 2, tile:blockID())
+	end
+	local aroundX, aroundY, around = {}, {}, {}
+	for dx = -radius, radius do
+		for dy = -radius, radius do
+			if Mathf.within(dx, dy, radius) then
+				table.insert(aroundX, dx)
+				table.insert(aroundY, dy)
+				table.insert(around, (dx + dy * width) * 2)
+			end
+		end
+	end
+	local all = #around
+
+	-- Writes the median of the ids around a tile. Most have a single one all around.
+	local values: { number } = {}
+	local function writeMedian(ids: buffer, to: buffer, x: number, y: number, inside: boolean)
+		local at = (x + y * width) * 2
+		local count = 0
+		if inside then
+			local first = buffer.readi16(ids, at)
+			local same = true
+			for i, offset in around do
+				local id = buffer.readi16(ids, at + offset)
+				values[i] = id
+				same = same and id == first
+			end
+			if same then
+				buffer.writei16(to, at, first)
+				return
+			end
+			count = all
+		else
+			table.clear(values)
+			for i, dx in aroundX do
+				local ox, oy = x + dx, y + aroundY[i]
+				if ox >= 0 and oy >= 0 and ox < width and oy < height then
+					count += 1
+					values[count] = buffer.readi16(ids, (ox + oy * width) * 2)
+				end
+			end
+		end
+		table.sort(values)
+		buffer.writei16(to, at, values[Mathf.clampInt(toInt(count * percentile), 0, count - 1) + 1])
 	end
 
 	tiles:each(function(x: number, y: number)
@@ -90,15 +132,9 @@ function BasicGenerator.median(self: any, radius: number, percentileOr: number?,
 			return
 		end
 
-		ints1:clear()
-		ints2:clear()
-		Geometry.circle(x, y, width, height, radius, collect)
-		ints1:sort()
-		ints2:sort()
-
-		local at = (x + y * width) * 2
-		buffer.writei16(floors, at, ints1:get(Mathf.clampInt(toInt(ints1.size * percentile), 0, ints1.size - 1)))
-		buffer.writei16(blocks, at, ints2:get(Mathf.clampInt(toInt(ints2.size * percentile), 0, ints2.size - 1)))
+		local inside = x >= radius and y >= radius and x < width - radius and y < height - radius
+		writeMedian(floorIds, floors, x, y, inside)
+		writeMedian(blockIds, blocks, x, y, inside)
 	end)
 
 	local content = Vars.content
@@ -487,22 +523,28 @@ function BasicGenerator.pass(self: any, r: (number, number) -> ())
 		if tile.x == 0 then
 			Threads.rest()
 		end
-		self.floor = tile:floor()
-		self.block = tile:block()
-		self.oreField = tile:overlay()
+		self.floor = tile.floorField
+		self.block = tile.blockField
+		self.oreField = tile.overlayField
 		r(tile.x, tile.y)
-		tile:setFloor(self.floor:asFloor())
-		if self.block ~= tile:block() then
+		-- Setting the floor or the overlay that a tile has does nothing, and most keep theirs.
+		if self.floor ~= tile.floorField then
+			tile:setFloor(self.floor:asFloor())
+		end
+		if self.block ~= tile.blockField then
 			tile:setBlock(self.block)
 		end
-		tile:setOverlay(self.oreField)
+		if self.oreField ~= tile.overlayField then
+			tile:setOverlay(self.oreField)
+		end
 	end
 end
 
 function BasicGenerator.nearWall(self: any, x: number, y: number): boolean
+	local tiles, air = self.tiles, Blocks.air
 	for _, p in d8 do
-		local other = self.tiles:get(x + p.x, y + p.y)
-		if other ~= nil and other:block() ~= Blocks.air then
+		local other = tiles:get(x + p.x, y + p.y)
+		if other ~= nil and other.blockField ~= air then
 			return true
 		end
 	end
@@ -593,7 +635,12 @@ function BasicGenerator.blend(self: any, floor: any, around: any, radius: number
 end
 
 function BasicGenerator.brush(self: any, path: any, rad: number)
+	local count = 0
 	path:each(function(tile: any)
+		if count % 32 == 0 then
+			Threads.rest()
+		end
+		count += 1
 		self:erase(tile.x, tile.y, rad)
 	end)
 end
@@ -619,24 +666,34 @@ function BasicGenerator.pathfind(
 	th: any,
 	dh: any
 ): any
-	local world: any = Vars.world
+	-- world:getDarkness(tile.x, tile.y) <= 1
+	local edge = (Vars.world :: any):edgeDarkness()
 	return Astar.pathfind(startX, startY, endX, endY, th, dh, function(tile: any): boolean
-		return world:getDarkness(tile.x, tile.y) <= 1
+		return edge(tile.x, tile.y) <= 1 and (tile.data <= 1 or not tile:isDarkened())
 	end)
 end
 
 function BasicGenerator.trimDark(self: any)
-	local world = Vars.world
-	for _, tile in self.tiles do
+	local tiles = self.tiles
+	local edge = (Vars.world :: any):edgeDarkness()
+	-- world:getDarkness(x, y) > 0
+	local function dark(x: number, y: number): boolean
+		if edge(x, y) > 0 then
+			return true
+		end
+		local tile = tiles:get(x, y)
+		return tile ~= nil and tile.data > 0 and tile:isDarkened()
+	end
+	for _, tile in tiles do
 		if tile.x == 0 then
 			Threads.rest()
 		end
-		local any = world:getDarkness(tile.x, tile.y) > 0
+		local any = dark(tile.x, tile.y)
 		for _, p in d4 do
 			if any then
 				break
 			end
-			any = world:getDarkness(tile.x + p.x, tile.y + p.y) > 0
+			any = dark(tile.x + p.x, tile.y + p.y)
 		end
 
 		if any then

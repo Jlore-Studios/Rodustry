@@ -384,6 +384,33 @@ return keep({}, {
 		rules.borderDarkness = true
 	end,
 
+	["edgeDarkness is getDarkness but for the tile's own"] = function()
+		local world = darkWorld(9, nil, nil)
+		local rules = Vars.state.rules
+		local function compare(what: string)
+			local edge = world:edgeDarkness()
+			for x = -2, 10 do
+				for y = -2, 10 do
+					local tile = world:tile(x, y)
+					local own = if tile ~= nil and tile:isDarkened() then tile.data else 0
+					assert.equal(math.max(edge(x, y), own), world:getDarkness(x, y), `{what}: {x}, {y}`)
+				end
+			end
+			return edge
+		end
+		world:tile(4, 4).data = 3
+		local edge = compare("the map's edges")
+		assert.equal(edge(0, 4), 4, "on the edge")
+		assert.equal(edge(4, 4), 0, "the tile's own darkness isn't in it")
+		rules.limitMapArea = true
+		rules.limitX, rules.limitY, rules.limitWidth, rules.limitHeight = 2, 2, 5, 5
+		assert.equal(compare("a limited area")(2, 4), 4, "on the rect's edge")
+		rules.limitMapArea = false
+		rules.borderDarkness = false
+		assert.equal(compare("no border")(0, 4), 0)
+		rules.borderDarkness = true
+	end,
+
 	["checkMapArea re-enables what fell outside and rechecks every building"] = function()
 		withContent()
 		local world = World.new()

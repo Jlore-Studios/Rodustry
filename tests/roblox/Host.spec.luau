@@ -212,6 +212,30 @@ local tests = {
 		end)
 	end,
 
+	["a player with fingers is on a phone, whatever else their device says that it has"] = function()
+		local kinds = roblox.Enum.PreferredInput
+		-- What Roblox takes the player to use, and whether the device has a touch screen, a mouse and a keyboard.
+		for what, case in
+			{
+				phone = { kinds.Touch, true, false, false, true },
+				["a phone that says it has a mouse and a keyboard"] = { kinds.Touch, true, true, true, true },
+				["a phone with a gamepad"] = { kinds.Gamepad, true, false, false, true },
+				["a laptop with a touch screen"] = { kinds.KeyboardAndMouse, true, true, true, false },
+				["a tablet with a keyboard"] = { kinds.KeyboardAndMouse, true, false, true, false },
+				["a computer"] = { kinds.KeyboardAndMouse, false, true, true, false },
+				["a console"] = { kinds.Gamepad, false, false, false, false },
+			} :: { [string]: { any } }
+		do
+			local player = setup()
+			local uis = player.uis
+			uis.PreferredInput, uis.TouchEnabled, uis.MouseEnabled, uis.KeyboardEnabled =
+				case[1], case[2], case[3], case[4]
+			run(player, function(app)
+				assert.equal(app:isAndroid(), case[5], what)
+			end)
+		end
+	end,
+
 	["fingers take the lowest free pointer"] = function()
 		local player = setup()
 		player.uis.TouchEnabled, player.uis.MouseEnabled, player.uis.KeyboardEnabled = true, false, false

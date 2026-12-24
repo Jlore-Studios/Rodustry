@@ -378,7 +378,7 @@ Vars.maxNameLength = 40
 Vars.maxPlayerPreviewPlans = 1000
 
 -- Upstream's init() adds this, once in a process, where a process here can call init() many times.
-Events.on(EventType.ContentInitEvent, function()
+Events.onStatic(EventType.ContentInitEvent, function()
 	Vars.emptyTile = (require :: any)("./world/Tile").new(32767 - 20, 32767 - 20)
 end)
 

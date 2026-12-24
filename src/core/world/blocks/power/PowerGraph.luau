@@ -1,8 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, and what a
--- consumer that rests needs and has is kept.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, and what a resting consumer needs is kept.
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one

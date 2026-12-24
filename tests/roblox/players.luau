@@ -99,6 +99,7 @@ function players.setup(): Player
 	player.edges, player.bars = { 0, 0, 0, 0 }, { 0, 10, 3, 4 }
 	player.mouse = Vector2.new(0, 0)
 	local uis: any = {
+		PreferredInput = roblox.Enum.PreferredInput.KeyboardAndMouse,
 		TouchEnabled = false,
 		MouseEnabled = true,
 		KeyboardEnabled = true,

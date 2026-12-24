@@ -210,6 +210,92 @@ function Ridged.noise2d(seed: number, x: number, y: number, a: number, b: number
 	return f32((value * 1.25) - 1.0)
 end
 
+-- What noise3d has of an octave before it makes the ridges.
+local function coherentNoise3D(nx: number, ny: number, nz: number, octaveSeed: number): number
+	-- Create a unit-length cube aligned along an integer boundary. This cube surrounds the input point.
+	local x0 = corner(nx)
+	local x11 = int32(x0 + 1)
+	local y0 = corner(ny)
+	local y11 = int32(y0 + 1)
+	local z0 = corner(nz)
+	local z11 = int32(z0 + 1)
+
+	-- Map the difference between the coordinates of the input value and the
+	-- coordinates of the cube's outer-lower-left vertex onto an S-curve.
+	local xs = scurve5(nx - x0)
+	local ys = scurve5(ny - y0)
+	local zs = scurve5(nz - z0)
+
+	-- Now calculate the noise values at each vertex of the cube. To
+	-- generate
+	-- the coherent-noise value at the input point, interpolate these eight
+	-- noise values using the S-curve value as the interpolant (trilinear
+	-- interpolation.)
+	local n0 = gradientNoise3D(nx, ny, nz, x0, y0, z0, octaveSeed)
+	local n1 = gradientNoise3D(nx, ny, nz, x11, y0, z0, octaveSeed)
+	local ix0 = lerp(n0, n1, xs)
+	n0 = gradientNoise3D(nx, ny, nz, x0, y11, z0, octaveSeed)
+	n1 = gradientNoise3D(nx, ny, nz, x11, y11, z0, octaveSeed)
+	local ix1 = lerp(n0, n1, xs)
+	local iy0 = lerp(ix0, ix1, ys)
+	n0 = gradientNoise3D(nx, ny, nz, x0, y0, z11, octaveSeed)
+	n1 = gradientNoise3D(nx, ny, nz, x11, y0, z11, octaveSeed)
+	ix0 = lerp(n0, n1, xs)
+	n0 = gradientNoise3D(nx, ny, nz, x0, y11, z11, octaveSeed)
+	n1 = gradientNoise3D(nx, ny, nz, x11, y11, z11, octaveSeed)
+	ix1 = lerp(n0, n1, xs)
+	local iy1 = lerp(ix0, ix1, ys)
+
+	return lerp(iy0, iy1, zs)
+end
+
+-- As far from 0 as this range leaves a coordinate as it is, and no product of the vertices' is too large to be exact.
+local NEAR = 1e6
+
+-- gradientNoise3D, given the sum of the products that its index is made of and the distances from the vertex. The index
+-- is of the sum's low 16 bits alone, so it needn't be an int.
+local function vertex(hash: number, dx: number, dy: number, dz: number): number
+	hash %= 65536
+	local index = bxor(hash % 256, hash // 256) * 3
+	return ((randomVectors[index + 1] * dx) + (randomVectors[index + 2] * dy) + (randomVectors[index + 3] * dz)) * 2.12
+end
+
+-- coherentNoise3D within NEAR of 0, with its small functions worked out in place and what the vertices share worked out
+-- once: a sector of Erekir asks for some three million octaves. ofSeed is the seed's product, of which the low 16 bits
+-- count too.
+local function coherentNear(nx: number, ny: number, nz: number, ofSeed: number): number
+	-- corner: rounds down, and one below that where it is whole and not positive.
+	local x0 = if nx > 0 then nx // 1 else -(-nx // 1) - 1
+	local y0 = if ny > 0 then ny // 1 else -(-ny // 1) - 1
+	local z0 = if nz > 0 then nz // 1 else -(-nz // 1) - 1
+	local dx0, dy0, dz0 = nx - x0, ny - y0, nz - z0
+	local dx1, dy1, dz1 = nx - (x0 + 1), ny - (y0 + 1), nz - (z0 + 1)
+
+	-- scurve5
+	local a3 = dx0 * dx0 * dx0
+	local a4 = a3 * dx0
+	local xs = 6.0 * (a4 * dx0) - 15.0 * a4 + 10.0 * a3
+	a3 = dy0 * dy0 * dy0
+	a4 = a3 * dy0
+	local ys = 6.0 * (a4 * dy0) - 15.0 * a4 + 10.0 * a3
+	a3 = dz0 * dz0 * dz0
+	a4 = a3 * dz0
+	local zs = 6.0 * (a4 * dz0) - 15.0 * a4 + 10.0 * a3
+	local xr, yr = 1.0 - xs, 1.0 - ys
+
+	local h00 = X_NOISE_GEN * x0 + Y_NOISE_GEN * y0 + Z_NOISE_GEN * z0 + ofSeed
+	local h10 = h00 + Y_NOISE_GEN
+	local h01, h11 = h00 + Z_NOISE_GEN, h10 + Z_NOISE_GEN
+
+	-- lerp(n0, n1, xs) of the two vertices along x, four times, and those along y and z.
+	local ix0 = xr * vertex(h00, dx0, dy0, dz0) + xs * vertex(h00 + X_NOISE_GEN, dx1, dy0, dz0)
+	local ix1 = xr * vertex(h10, dx0, dy1, dz0) + xs * vertex(h10 + X_NOISE_GEN, dx1, dy1, dz0)
+	local iy0 = yr * ix0 + ys * ix1
+	ix0 = xr * vertex(h01, dx0, dy0, dz1) + xs * vertex(h01 + X_NOISE_GEN, dx1, dy0, dz1)
+	ix1 = xr * vertex(h11, dx0, dy1, dz1) + xs * vertex(h11 + X_NOISE_GEN, dx1, dy1, dz1)
+	return (1.0 - zs) * iy0 + zs * (yr * ix0 + ys * ix1)
+end
+
 -- noise3d(seed, x, y, z, frequency) and noise3d(seed, x, y, z, octaves, frequency).
 function Ridged.noise3d(seed: number, x: number, y: number, z: number, a: number, b: number?): number
 	local octaves, frequency
@@ -234,48 +320,12 @@ function Ridged.noise3d(seed: number, x: number, y: number, z: number, a: number
 
 	local curOctave = 0
 	while curOctave < octaves do
-		local nx, ny, nz
-		nx = range(x1)
-		ny = range(y1)
-		nz = range(z1)
-
 		-- Get the coherent-noise value.
-		-- Create a unit-length cube aligned along an integer boundary. This cube surrounds the input point.
-		local x0 = corner(nx)
-		local x11 = int32(x0 + 1)
-		local y0 = corner(ny)
-		local y11 = int32(y0 + 1)
-		local z0 = corner(nz)
-		local z11 = int32(z0 + 1)
-
-		-- Map the difference between the coordinates of the input value and the
-		-- coordinates of the cube's outer-lower-left vertex onto an S-curve.
-		local xs = scurve5(nx - x0)
-		local ys = scurve5(ny - y0)
-		local zs = scurve5(nz - z0)
-
-		-- Now calculate the noise values at each vertex of the cube. To
-		-- generate
-		-- the coherent-noise value at the input point, interpolate these eight
-		-- noise values using the S-curve value as the interpolant (trilinear
-		-- interpolation.)
-		local octaveSeed = band(int32(seed + curOctave), 0x7fffffff)
-		local n0 = gradientNoise3D(nx, ny, nz, x0, y0, z0, octaveSeed)
-		local n1 = gradientNoise3D(nx, ny, nz, x11, y0, z0, octaveSeed)
-		local ix0 = lerp(n0, n1, xs)
-		n0 = gradientNoise3D(nx, ny, nz, x0, y11, z0, octaveSeed)
-		n1 = gradientNoise3D(nx, ny, nz, x11, y11, z0, octaveSeed)
-		local ix1 = lerp(n0, n1, xs)
-		local iy0 = lerp(ix0, ix1, ys)
-		n0 = gradientNoise3D(nx, ny, nz, x0, y0, z11, octaveSeed)
-		n1 = gradientNoise3D(nx, ny, nz, x11, y0, z11, octaveSeed)
-		ix0 = lerp(n0, n1, xs)
-		n0 = gradientNoise3D(nx, ny, nz, x0, y11, z11, octaveSeed)
-		n1 = gradientNoise3D(nx, ny, nz, x11, y11, z11, octaveSeed)
-		ix1 = lerp(n0, n1, xs)
-		local iy1 = lerp(ix0, ix1, ys)
-
-		signal = lerp(iy0, iy1, zs)
+		if x1 < NEAR and x1 > -NEAR and y1 < NEAR and y1 > -NEAR and z1 < NEAR and z1 > -NEAR then
+			signal = coherentNear(x1, y1, z1, SEED_NOISE_GEN * band(seed + curOctave, 0xffff))
+		else
+			signal = coherentNoise3D(range(x1), range(y1), range(z1), band(int32(seed + curOctave), 0x7fffffff))
+		end
 
 		-- Make the ridges.
 		signal = abs(signal)
