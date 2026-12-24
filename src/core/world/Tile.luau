@@ -29,6 +29,8 @@
 --   (tests/Memory.spec).
 -- - A wall's darkness is its tile's data, and a third of a large map is walls: shade gives a tile a class of that darkness in place of a
 --   fifth field. It answers as Tile (getmetatable), and a tile whose data is written has its own again.
+-- - So has a tile under a building: ground gives it a class of its floor and its overlay, and its building takes the floor's room.
+-- - changing is no field while a block is set, but a list of the tiles that are (changing below): nothing else asks for it.
 local Events = require("../arc/Events")
 local EventType = require("../game/EventType")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -66,6 +68,8 @@ Tile.floorData = 0
 Tile.overlayData = 0
 Tile.extraData = 0
 Tile.changing = false
+-- Whether its class is one that has some of its fields (shade, ground).
+Tile.classed = false
 -- Blocks.air, once there is a tile (bare).
 Tile.overlayField = nil :: any
 
@@ -84,6 +88,7 @@ type Fields = {
 	floorField: any,
 	overlayField: any,
 	changing: boolean,
+	classed: boolean,
 }
 
 export type Tile = typeof(setmetatable({} :: Fields, Tile))
@@ -190,6 +195,18 @@ local function bare(overlay: any): any
 	return if overlay == nothing then nil else overlay
 end
 
+-- Tile.changing's tiles: those whose block is being set.
+local changing: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+-- A class that holds what many tiles have the same of, and is Tile for whoever asks.
+local function classOf(held: any): any
+	held.classed = true
+	held.__index = held
+	held.__metatable = Tile
+	held.__tostring = Tile.__tostring
+	return setmetatable(held, Tile)
+end
+
 -- By a wall's darkness, what a tile of it has for a class.
 local shades: { [number]: any } = {}
 
@@ -199,17 +216,40 @@ function Tile.shade(tile: Tile, data: number)
 		return
 	end
 	-- One without data of its own that has 0 has no shade yet: there is none of 0.
-	if tile.data ~= 0 or rawget(tile :: any, "data") ~= nil or getmetatable(tile :: any) ~= Tile then
+	if tile.data ~= 0 or tile.classed or rawget(tile :: any, "data") ~= nil or getmetatable(tile :: any) ~= Tile then
 		tile.data = data
 		return
 	end
 	local shade = shades[data]
 	if shade == nil then
-		shade = { data = data, __metatable = Tile, __tostring = Tile.__tostring }
-		shade.__index = shade
-		shades[data] = setmetatable(shade, Tile)
+		shade = classOf({ data = data })
+		shades[data] = shade
 	end
 	setmetatable(tile :: any, shade)
+end
+
+-- By a floor and an overlay, what a tile of them under a building has for a class.
+local grounds: { [any]: { [any]: any } } = {}
+
+-- Makes room for a building in a tile that is about to get one: its floor and its overlay are its class's from here on. One that
+-- gets others has its own again, as one has whose class is there for something else.
+local function ground(tile: any)
+	if tile.classed or getmetatable(tile) ~= Tile then
+		return
+	end
+	local floor, overlay = tile.floorField, tile.overlayField
+	local overlays = grounds[floor]
+	if overlays == nil then
+		overlays = {}
+		grounds[floor] = overlays
+	end
+	local class = overlays[overlay]
+	if class == nil then
+		class = classOf({ floorField = floor, overlayField = overlay })
+		overlays[overlay] = class
+	end
+	tile.floorField, tile.overlayField = nil, nil
+	setmetatable(tile, class)
 end
 
 -- Makes `count` tiles alike in a map's array, from an index on, as Tile.new does one by one. Returns false, having done
@@ -529,7 +569,7 @@ function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, ent
 		return
 	end
 
-	self.changing = true
+	changing[self] = true
 
 	if type:isStatic() or self.blockField:isStatic() then
 		self:recache()
@@ -573,6 +613,9 @@ function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, ent
 							else
 								-- second pass: assign changed data
 								-- assign entity and type to blocks, so they act as proxies for this one
+								if entity ~= nil then
+									ground(other)
+								end
 								other.build = entity
 								other.blockField = block
 							end
@@ -587,7 +630,7 @@ function Tile.setBlock(self: Tile, type: any, team: any?, rotation: number?, ent
 	end
 
 	self:changed()
-	self.changing = false
+	changing[self] = nil
 
 	self.blockField:blockChanged(self)
 end
@@ -947,7 +990,9 @@ function Tile.changeBuild(self: Tile, team: any, entityprov: () -> any, rotation
 	end
 
 	if self.blockField:hasBuilding() then
-		self.build = entityprov():init(self, team, self.blockField.update and not vars().state:isEditor(), rotation)
+		local build = entityprov():init(self, team, self.blockField.update and not vars().state:isEditor(), rotation)
+		ground(self)
+		self.build = build
 	end
 end
 
@@ -960,7 +1005,7 @@ function Tile.changed(self: Tile)
 			for i = 0, 3 do
 				local p = Geometry.d4(i)
 				local build = world():build(self.x + p.x, self.y + p.y)
-				if build ~= nil and not build.tile.changing then
+				if build ~= nil and not changing[build.tile] then
 					build:onProximityUpdate()
 				end
 			end

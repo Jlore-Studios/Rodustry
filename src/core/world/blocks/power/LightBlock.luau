@@ -13,6 +13,7 @@ local Draw = require("../../../arc/graphics/g2d/Draw")
 local Drawf = require("../../../graphics/Drawf")
 local Env = require("../../meta/Env")
 local Icon = require("../../../gen/Icon")
+local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
@@ -138,6 +139,15 @@ function LightBuild.updateTile(self: any)
 	self.smoothTime = Mathf.lerpDelta(self.smoothTime, self.timeScale, f32(0.1))
 end
 
+-- Rests (Idle.luau), since nothing but the drawing goes by smoothTime, and that has it caught up first.
+function LightBuild.idleFor(self: any): number
+	return if getmetatable(self).updateTile == LightBuild.updateTile and self.enabled then Idle.steady(self) else 0
+end
+
+function LightBuild.catchUp(self: any, idle: any, from: number, to: number)
+	self.smoothTime = Idle.lerps(idle, self.smoothTime, self.timeScale, f32(0.1), from, to)
+end
+
 function LightBuild.buildConfiguration(self: any, table_: any)
 	table_
 		:button(Icon.pencil, Styles.cleari, function()
@@ -159,6 +169,7 @@ function LightBuild.onConfigureBuildTapped(self: any, other: any): boolean
 end
 
 function LightBuild.drawLight(self: any)
+	Idle.settled(self)
 	local block = self.block
 	Drawf.light(
 		self.x,

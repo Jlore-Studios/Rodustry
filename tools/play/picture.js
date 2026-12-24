@@ -108,7 +108,13 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
         context.globalAlpha = Math.max(0, 1 - part.clear);
         context.fillStyle = `rgb(${part.color})`;
         if (part.image) {
-          let picture = tinted(images[part.image], part.from, part.part, part.color);
+          let [from, cell] = [part.from, part.part];
+          if (part.uv) {
+            const { width: wide, height: tall } = images[part.image];
+            const [u, v, across, down] = part.uv;
+            [from, cell] = [[u * wide, v * tall], [across * wide, down * tall]];
+          }
+          let picture = tinted(images[part.image], from, cell, part.color);
           if (part.tile) {
             const [tile, offset] = [part.tile, part.offset].map(studs => studs.map(size => size * scale));
             picture = tiled(picture, width, height, tile, offset);

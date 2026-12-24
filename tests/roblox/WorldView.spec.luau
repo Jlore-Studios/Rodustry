@@ -882,14 +882,21 @@ local tests = {
 			})
 			shown.frame(240, 200)
 			local cut = 0
-			for _, label in shown.folder:GetDescendants() do
-				local name = if label:IsA("ImageLabel") then string.match(label.Image, "^rbxassetid://(.+)$") else nil
+			for _, decal in shown.folder:GetDescendants() do
+				-- One that shows an image made as the game runs has no Texture, and Lune knows none of what wasn't set.
+				local has, texture = pcall(function(): string
+					return decal.Texture
+				end)
+				local name = if has and decal.ClassName == "Decal"
+					then string.match(texture, "^rbxassetid://(.+)$")
+					else nil
 				local region = if name ~= nil then Core.atlas:find(name) else nil
 				if region == nil or region.texture.name ~= name then
 					continue
 				end
 				local wide, tall = region.texture.width, region.texture.height
-				local from, part = label.ImageRectOffset, label.ImageRectSize
+				-- In the pixels of a page of 1024 a side.
+				local from, part = decal.UVOffset * 1024, decal.UVScale * 1024
 				local left, right = math.min(from.X, from.X + part.X) - 100, math.max(from.X, from.X + part.X) - 100
 				local top, bottom = math.min(from.Y, from.Y + part.Y) - 50, math.max(from.Y, from.Y + part.Y) - 50
 				assert.truthy(left >= region.u * wide - 0.01 and right <= region.u2 * wide + 0.01, name)
