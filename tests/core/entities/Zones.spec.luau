@@ -212,7 +212,121 @@ local function hover(resting: boolean, watching: boolean, length: number): ({ st
 	return lines, checked, updates
 end
 
+-- Two waves with water, and fires that start and end near the one, near the other and far from both. Returns what the waves are in each
+-- tick, and how many updates each had by what burns: far away, near the first one, nothing.
+local function burn(resting: boolean, watching: boolean): ({ string }, any, { [string]: { number } })
+	Idle.on = resting
+	local blocks: { any } = {
+		{ block = "core-shard", x = 80, y = 8, team = "sharded" },
+		{ block = "wave", x = 12, y = 12, team = "sharded" },
+		{ block = "wave", x = 60, y = 12, team = "sharded" },
+	}
+	local world = Api.createWorld({ map = { width = 200, height = 60, blocks = blocks }, mode = "sandbox", seed = 3 })
+	local checked = if watching then check(load) else nil
+	local lines, updates = {}, {}
+	local ok, err = pcall(function()
+		local waves = { Vars.world:build(12, 12), Vars.world:build(60, 12) }
+		local phase = "before"
+		for i, build in waves do
+			build:handleLiquid(nil, Vars.content:liquid("water"), 10)
+			local update = build.updateTile
+			build.updateTile = function(self: any)
+				local counts = updates[phase]
+				if counts == nil then
+					counts = { 0, 0 }
+					updates[phase] = counts
+				end
+				counts[i] += 1
+				update(self)
+			end
+		end
+		local far, near = Vars.world:tile(180, 40), { Vars.world:tile(12, 18), Vars.world:tile(12, 7) }
+		for tick = 1, 900 do
+			if tick == 150 then
+				phase = "far"
+				Fires.create(far)
+			elseif tick == 400 then
+				phase = "both"
+				-- as near as each other, in one column: Java comes to the lower one first
+				Fires.create(near[1])
+				Fires.create(near[2])
+			elseif tick == 560 then
+				for _, tile in { far, near[1], near[2] } do
+					local fire = Fires.get(tile)
+					if fire ~= nil then
+						fire:remove()
+					end
+				end
+				phase = "settles"
+			elseif tick == 700 then
+				phase = "none"
+			end
+			if tick >= 400 and tick % 5 == 0 and tick < 600 then
+				-- one that runs dry keeps the target it has
+				waves[1].liquids:set(Vars.content:liquid("water"), 10)
+			end
+			if tick > 150 and tick < 560 and tick % 50 == 0 then
+				Fires.create(far)
+			end
+			if tick > 400 and tick < 560 and tick % 10 == 0 then
+				Fires.create(near[1])
+				Fires.create(near[2])
+			end
+			world:step()
+			if tick > 400 and tick <= 420 and waves[1].target ~= nil then
+				assert.equal(waves[1].target.y, 7 * 8, "the fire that Java finds")
+			end
+			local line = {}
+			for _, build in waves do
+				Idle.settled(build)
+				table.insert(line, told(build))
+			end
+			if tick % 10 == 0 then
+				table.insert(line, world:hash())
+			end
+			lines[tick] = table.concat(line, "\n")
+		end
+		assert.equal(Vars.world.tiles.burning, 0)
+		for at, count in Vars.world.tiles.burns do
+			assert.equal(count, 0, `fires kept in square {at}`)
+		end
+	end)
+	if checked ~= nil then
+		checked:stop()
+	end
+	world:close()
+	assert.truthy(ok, err)
+	return lines, checked, updates
+end
+
 return keep({ Idle, Time, Vars }, {
+	["a turret that puts out fires rests while one burns elsewhere, and sees one that starts near it"] = function()
+		local plain, _, all = burn(false, false)
+		local rested, _, some = burn(true, false)
+		local seen = 0
+		for tick, line in plain do
+			assert.equal(rested[tick], line, `after {tick} ticks`)
+			seen += if tick > 400 and tick <= 560 and string.find(line, " 96,56 ", 1, true) ~= nil then 1 else 0
+		end
+		assert.truthy(seen > 20, `it aimed at the fire in {seen} ticks`)
+		assert.equal(all.far[1], 250)
+		-- the net under a forgotten wake is all that may ask them
+		assert.truthy(some.far == nil or some.far[1] + some.far[2] <= 8, "none has an update for a fire far away")
+		assert.truthy(some.both[2] <= 16, `the other one had {some.both[2]} of {all.both[2]}`)
+		assert.truthy(
+			some.none == nil or some.none[1] <= 8,
+			`and none after the last fire: {(some.none or { 0 })[1]} of {all.none[1]}`
+		)
+	end,
+
+	["and its rests are what its updates would have been"] = function()
+		local _, checked = burn(true, true)
+		for _, wrong in checked.wrong do
+			error(`{wrong.count} times: {wrong.first}`)
+		end
+		assert.truthy((checked.checked.wave or 0) > 900, `{checked.checked.wave or 0} were checked`)
+	end,
+
 	["turrets are the same in every tick whether they rest or not"] = function()
 		local plain, _, all = play(false, false)
 		local rested, _, some = play(true, false)

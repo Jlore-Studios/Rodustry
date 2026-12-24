@@ -65,6 +65,7 @@
 --                             is one, is called before each frame, as for a mouse that moves.
 --                             With FPS=15 the client has that many frames a second meanwhile, in place of 60. FPS=real is
 --                             below
+--   spikes(name, run)         plays run and says what its longest frames did: tools/frame/spikes.luau, with FRAME=1 SPIKES=1
 --   pace(ms)                  from here on the game's frame has so many milliseconds of each of Roblox's (Pace), and without a
 --                             number runs whole, as it does until then
 --   include(path)             another script, as if it stood here
@@ -109,11 +110,13 @@ local Icon = require("../../src/core/gen/Icon") :: any
 local Images = require("./images")
 local json = require("../json") :: any
 local lib = require("../upload/lib") :: any
+local clock = require("../frame/clock")
 local device = require("../frame/device")
 local evenness = require("../frame/evenness")
 local meter = require("../frame/meter")
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
+local spikes = require("../frame/spikes")
 local PixmapIO = require("../../src/core/arc/graphics/PixmapIO") :: any
 local players = require("../../tests/roblox/players")
 local sounds = require("../../tests/roblox/sounds") :: any
@@ -311,10 +314,12 @@ world.services.AssetService = service
 service.frees = out == nil
 local makeImage = service.CreateEditableImage
 function service.CreateEditableImage(self: any, options: any): any
-	local image = makeImage(self, options)
+	local image = clock.outside(makeImage, self, options)
 	if image ~= nil then
 		image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any, _how: any)
-			stamp(image, at, scale, turn, source)
+			if not spikes.on then
+				stamp(image, at, scale, turn, source)
+			end
 		end
 		meter.watch(image, options.Size)
 	end
@@ -332,15 +337,14 @@ function service.CreateEditableImageAsync(self: any, content: any): any
 	local number = tonumber(string.match(content.Uri, "%d+$")) :: number
 	local pixmap = decoded[number]
 	if pixmap == nil then
-		local since = os.clock()
 		decoding = true
-		pixmap = PixmapIO.readPNG(buffer.fromstring(images[number].png))
+		pixmap = clock.outside(function(): any
+			return PixmapIO.readPNG(buffer.fromstring(images[number].png))
+		end)
 		decoding = false
 		if process.env.CENSUS == nil then
 			decoded[number] = pixmap
 		end
-		began += os.clock() - since
-		device.stood(os.clock() - since)
 	end
 	local size = roblox.Vector2.new(pixmap.width, pixmap.height)
 	local image = self:CreateEditableImage({ Size = size })
@@ -374,7 +378,9 @@ player.edges, player.bars = EDGES, { 0, BAR, 0, 0 }
 world.workspace.CurrentCamera = player.camera
 sounds.use(world, {})
 -- What the floor is painted with is noted, for picture.js to draw.
-world.load("roblox/client/render/FloorBaker").paint = function(
+local FloorBaker = world.load("roblox/client/render/FloorBaker")
+local paint = FloorBaker.paint
+FloorBaker.paint = function(
 	image: any,
 	lists: { any },
 	left: number,
@@ -404,6 +410,10 @@ world.load("roblox/client/render/FloorBaker").paint = function(
 		end
 	end
 	return false
+end
+if spikes.on then
+	-- Then what that costs our script counts.
+	FloorBaker.paint = paint
 end
 world.load("roblox/client/render/Assets").new = function(): any
 	return player.assets
@@ -454,6 +464,23 @@ function Breaks.rest()
 	since, came = os.clock(), place
 end
 
+-- Where a frame can wait for the next one with nothing half done (Pace), for spikes().
+local slice = Breaks.slice
+if slice ~= nil and spikes.on then
+	function Breaks.slice(name: string?)
+		clock.outside(function()
+			local level = 4
+			local file, line = debug.info(level, "sl")
+			while string.find(file, "util/Threads", 1, true) ~= nil or string.find(file, "Profiler", 1, true) ~= nil do
+				level += 1
+				file, line = debug.info(level, "sl")
+			end
+			spikes.cut(`{string.match(file, "([%w_]+)%.luau") or file}:{line}`)
+		end)
+		slice(name)
+	end
+end
+
 -- As Server.start's `straight`: the client goes into the world by itself.
 local straight = process.env.STRAIGHT ~= nil and process.env.MENU == nil
 player.said = { straight = straight, leaves = false }
@@ -502,18 +529,20 @@ local lengths: { number }? = nil
 type Time = { took: number, ended: string }
 local times: { Time } = {}
 local function timed()
-	local took = math.round((os.clock() - began) * 1000)
+	spikes.stop()
+	local took = math.round((clock.now() - began) * 1000)
 	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
 	if lengths ~= nil then
-		table.insert(lengths, (os.clock() - began) / device.speed)
+		table.insert(lengths, (clock.now() - began) / device.speed)
 	end
-	meter.frame(os.clock() - began)
+	meter.frame(clock.now() - began)
 	-- One for each frame, until somebody asks: a long play has a hundred thousand.
 	if process.env.CENSUS == nil then
 		table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
 	end
 	meter.begin()
-	began = os.clock()
+	began = clock.now()
+	spikes.start(ticks)
 end
 -- What runs beside the game's frames (Breaks.beside, a thread of its own) goes on in the next of Roblox's. Without FPS=real it is all
 -- done in the frame that asks for it, so that pictures don't go by the machine's speed.
@@ -552,7 +581,8 @@ local function step(seconds: number)
 	local first = if lengths ~= nil then #lengths else 0
 	local moved = partsMoved()
 	meter.begin()
-	began = os.clock()
+	began = clock.now()
+	spikes.start(ticks)
 	for _, thread in table.clone(besides) do
 		goOn(thread)
 	end
@@ -1502,7 +1532,7 @@ local function measureReal(name: string, count: number)
 		end
 	end)
 	local games = Core.graphics:getFrameId() - first
-	local now, clock = stage.pace.time, Time.time
+	local now, ticksNow = stage.pace.time, Time.time
 	lengths, apart, behind = nil, 1, 0
 	local sum, off = 0, 0
 	for _, seconds in took do
@@ -1536,8 +1566,18 @@ local function measureReal(name: string, count: number)
 			off / math.max(1, #took - 1) * 1000
 		)
 	)
-	device.finish(now, clock)
+	device.finish(now, ticksNow)
 	evenness.finish(Vars.renderer.camerascale)
+end
+
+-- What the longest frames of run did (tools/frame/spikes.luau), which plays something.
+local function measureSpikes(name: string, run: () -> ())
+	if spikes.profiler ~= nil and not spikes.profiler.on then
+		spikes.profiler:start()
+	end
+	spikes.begin(name)
+	run()
+	spikes.finish()
 end
 
 local quitting = false
@@ -1594,6 +1634,17 @@ local environment: any = {
 	stretches = stretches,
 	pace = pace,
 	measure = function(name: string, count: number, each: (() -> ())?)
+		if spikes.on then
+			measureSpikes(name, function()
+				for _ = 1, if each ~= nil then count else 1 do
+					if each ~= nil then
+						each()
+					end
+					play(if each ~= nil then 1 else count)
+				end
+			end)
+			return
+		end
 		if process.env.FPS == "real" then
 			-- Six seconds of a game say how often a frame is long.
 			measureReal(name, count * 3)
@@ -1612,6 +1663,7 @@ local environment: any = {
 		end)
 		apart = 1
 	end,
+	spikes = measureSpikes,
 	load = world.load,
 	texts = texts,
 	warnings = function(): { string }

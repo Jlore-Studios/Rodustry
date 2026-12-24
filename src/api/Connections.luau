@@ -61,6 +61,30 @@ local function newPlans(self: Connection, packet: any): boolean
 	return true
 end
 
+-- What takes a unit away without its id: a client that is told of the unit by a snapshot afterwards would have it for good. Upstream's
+-- hears of both as they happen. Here what may be lost goes out after the rest of its update, and an update can be several ticks.
+local GONE: { [string]: boolean } =
+	{ unitEnteredPayload = true, pickedUnitPayload = true, unitDespawn = true, unitSafeDeath = true }
+
+-- The snapshots of entities that wait to go out don't: the next one has what is there by then.
+local function dropSnapshots(self: Connection)
+	if next(self.snapshots) == nil then
+		return
+	end
+	local sent, left = self.sent, 0
+	for i = 1, #sent do
+		local one = sent[i]
+		if not self.snapshots[one] then
+			left += 1
+			sent[left] = one
+		end
+	end
+	for i = #sent, left + 1, -1 do
+		sent[i] = nil
+	end
+	table.clear(self.snapshots)
+end
+
 function Connection.send(self: Connection, packet: any, reliable: boolean)
 	if packet.call == "kick" then
 		self.refusal = if type(packet.reason) == "string" then packet.reason else packet.reason.name
@@ -86,9 +110,17 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 			table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = true }))
 		end
 	else
-		-- What this player asked for (Intents) is sent once, and nothing else would tell their client. So it arrives.
-		local certain = reliable or packet.call == self.asked
-		table.insert(self.sent, table.freeze({ data = self.provider:encode(packet), reliable = certain }))
+		-- What this player asked for (Intents) is sent once, and nothing else would tell their client. So it arrives. So does that a unit
+		-- came: what may be lost goes out after the rest, and one that is gone again in the same update would come once it went, for good.
+		local certain = reliable or packet.call == self.asked or packet.call == "unitSpawn"
+		if GONE[packet.call] then
+			dropSnapshots(self)
+		end
+		local one = table.freeze({ data = self.provider:encode(packet), reliable = certain })
+		if packet.call == "entitySnapshot" then
+			self.snapshots[one] = true
+		end
+		table.insert(self.sent, one)
 	end
 end
 
@@ -97,7 +129,11 @@ function Connection.sendChanges(self: Connection, source: EntityDeltas.Source)
 	local player: any = self.player
 	local unit = if player ~= nil and not player:dead() then player.unit else nil
 	for _, data in self.deltas:write(source, self :: any, if unit ~= nil then unit.id else nil) do
-		table.insert(self.sent, table.freeze({ data = data, reliable = false }))
+		local one = table.freeze({ data = data, reliable = false })
+		if source.kind == EntityDeltas.PACKET then
+			self.snapshots[one] = true
+		end
+		table.insert(self.sent, one)
 	end
 end
 
@@ -484,6 +520,8 @@ end
 -- names of content it has (WorldPack.id).
 function Provider.serve(self: Provider, con: Connection, id: string, deltas: boolean?, names: string?)
 	con.sent = {}
+	-- Which of those are snapshots of entities.
+	con.snapshots = {}
 	-- what this client was last told of each teammate's plans, by the player's id
 	con.plans = {}
 	con.deltas = if deltas then EntityDeltas.writer() else nil
@@ -499,7 +537,7 @@ function Provider.take(self: Provider, id: string): { Sent }
 	end
 	local con = self:find(id)
 	if con ~= nil and rawequal(con.sent, sent) then
-		con.sent = {}
+		con.sent, con.snapshots = {}, {}
 		self.waiting[id] = con.sent
 	else
 		self.waiting[id] = nil

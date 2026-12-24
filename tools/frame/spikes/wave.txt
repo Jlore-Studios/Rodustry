@@ -1,0 +1,41 @@
+-- For tools/frame/spikes.sh, with MODE=towerDefense: the fight's turrets, and waves that come one after the other, with units, shots and effects
+-- that the client has not shown yet.
+server([[
+local rules = Vars.state.rules
+rules.waveTimer, rules.canGameOver = false, false
+Call.setRules(rules)
+local TURRETS = { "lancer", "scatter", "duo", "arc", "ripple", "hail", "wave", "cyclone", "salvo", "swarmer", "fuse", "segment" }
+local put, armed = 0, {}
+for _, y in { 41, 49, 37, 53 } do
+	for x = 32, 64, 4 do
+		put += 1
+		Vars.world:tile(x, y):setNet(Vars.content:block(TURRETS[(put - 1) % #TURRETS + 1]), Team.sharded, 0)
+		table.insert(armed, Vars.world:build(x, y))
+	end
+end
+local ticks = 0
+module("arc/Events").run(module("game/EventType").Trigger.update, function()
+	ticks += 1
+	if ticks % 20 == 1 then
+		for _, build in armed do
+			for _, name in { "graphite", "titanium", "scrap", "blast-compound", "metaglass" } do
+				local item = Vars.content:item(name)
+				local room = build:acceptStack(item, 20, nil)
+				if room > 0 then
+					build:handleStack(item, room, nil)
+				end
+			end
+		end
+	end
+end)
+]])
+look(48, 43)
+scroll(-1)
+play(60)
+spikes("three waves that begin", function()
+	for _, wave in { 12, 25, 40 } do
+		server(`Vars.state.wave = {wave}; Vars.logic:runWave()`)
+		play(130)
+	end
+end)
+print("units", Groups.unit:size(), "bullets", Groups.bullet:size())

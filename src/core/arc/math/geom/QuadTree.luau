@@ -15,6 +15,7 @@
 --   Num.f32, Rect.overlaps, getFittingChild and hitbox. A query's far edges, which overlaps rounds again for each
 --   rectangle, are rounded once. A subclass's hitbox is still called, but not another override of these. insert goes
 --   down the tree in a loop and asks for a hitbox once, not twice for each node. clear leaves out what is clear.
+-- - insert returns the node that has the object now, which Java's doesn't: graphics/TileTree keeps something of its nodes.
 -- - tileSize isn't upstream's. BlockIndexer sets it on its trees of buildings: a query that fills a Seq then works out
 --   a building's hitbox from its fields, where turrets that look for a target ask 19,000 buildings in a tick.
 -- - Nor is sized.hitbox: the hitbox method of units and bullets, a square of hitSize around x and y. HitboxComp sets it. Queries with
@@ -148,7 +149,7 @@ function QuadTree.unsplit(self: QuadTree)
 end
 
 -- Inserts an object into this node or its child nodes. This will split a leaf node if it exceeds the object limit.
-function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
+function QuadTree.insert(self: QuadTree, obj: QuadTreeObject): QuadTree?
 	local x, y, width, height
 	if self.hitbox == QuadTree.hitbox and obj.hitbox == sized.hitbox then
 		width = obj.hitSize
@@ -168,7 +169,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 		if not touches(bounds, x, y, right, top) then
 			-- New object not in quad tree, ignoring
 			-- throw an exception?
-			return
+			return nil
 		end
 
 		node.totalObjects += 1
@@ -204,6 +205,7 @@ function QuadTree.insert(self: QuadTree, obj: QuadTreeObject)
 		node = child
 	end
 	node.objects:add(obj)
+	return node
 end
 
 -- Rebuilds this tree from scratch using the given list of objects.
