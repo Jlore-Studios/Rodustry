@@ -62,7 +62,9 @@ end
 local Log = module("arc/util/Log")
 local logger = Log.logger
 function Log.logger(level, text)
-	if level == Log.LogLevel.err then
+	-- A snapshot that came in the frame in which they left is read in the menu, in Java's game too (docs/lanes/soak.md).
+	local late = string.find(text, "Error reading entity snapshot", 1, true) ~= nil and not Vars.net:client()
+	if level == Log.LogLevel.err and not late then
 		fault("the client logged", text)
 	else
 		logger(level, text)
