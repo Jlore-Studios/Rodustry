@@ -19,7 +19,7 @@ Of the parts in a frame that draws the world, at 911 by 416 and 20 frames a seco
 - To draw one took our script 15 µs (`unitLandSmall`) to 60 µs (`hitBulletColor`), and to show it as much again.
 - Under two pixels were 5 to 7 in 100 of the parts, under others 8: leaving those out wouldn't have been worth it.
 
-## Slice 1 and 2: an effect is one sprite
+## Slices 1 and 2: an effect is one sprite
 
 What an effect of Fx looks like goes by its age, its id (the seed of its random numbers), its rotation and its color. `src/view/Bursts.luau` has upstream's own
 renderer draw a kind once at each of its ages, three or four times with other ids, and paints that into a sheet. Then the draw list gets the sheet's cell for how old an
@@ -27,7 +27,7 @@ effect is, turned as it is and in its color, in place of 5 to 30 sprites. 88 kin
 
 | | before | now |
 |---|---|---|
-| effects of the fight: drawing and showing a picture (`tools/frame/effects`) | 1.7 to 2.0 ms | 0.5 ms |
+| effects of the fight, alone: drawing and showing a picture (`tools/frame/effects`) | 1.7 to 2.0 ms | 0.5 ms |
 | parts moved for them, a picture | 232 | 47 |
 | effects of the sector | 14.6 to 15.8 ms | 4.3 to 4.8 ms |
 | parts moved for them, a picture | 1,463 | 398 |
@@ -43,6 +43,38 @@ effect is, turned as it is and in its color, in place of 5 to 30 sprites. 88 kin
 - Lights are kept beside the cells and added as upstream adds them. Sector 27 has lighting: without that nothing would have been gained there.
 - `tests/view/Bursts.spec.luau` holds each kind to what the list says of it (turned, in another color, at another time, with data that fails when it is read), and compares cells at four
   ages with an independent drawing of what upstream draws (`tests/view/rasters.luau`), and the lights.
+
+### Whole frames
+
+`tools/frame/pair.sh`, both states in turns, three runs of each, against train/1224-p, 911 by 416 at 20 frames a second, in this container. The sheets are made before the
+measure begins (300 and 400 ticks of play):
+
+| | Before, ms | Now, ms | 95 in 100 within, before | now | Takes of the time (middle ratio) |
+|---|---|---|---|---|---|
+| Tower Defense fight | 12.4, 10.8, 13.5 | 11.9, 10.4, 12.8 | 19.5, 16.3, 22.2 | 19.4, 15.9, 21.0 | 0.94, 0.95, 0.96 |
+| sector 27 under attack | 82.6, 76.9, 75.0 | 67.0, 59.7, 60.8 | 116.5, 107.1, 89.9 | 91.3, 74.0, 85.5 | 0.82, 0.78, 0.79 |
+
+| Told to Roblox, a frame | fight, before | now | sector, before | now |
+|---|---|---|---|---|
+| parts moved | 330 | 266 | 2,242 | 1,357 |
+| `Part.Size` | 77 | 41 | 1,159 | 451 |
+
+From the fight's first second, while its sheets are made: 0.93 by the middle ratio, 1.00 by the means, and 95 in 100 frames within 26.8 ms for 28.1. That was one run, with a slower way to make them than now.
+
+## Measured and left out
+
+What is left of the picture after that, and what each could still give. The bar is 3 in 100 of a scene's frame.
+
+| What | What there is of it | Why not |
+|---|---|---|
+| Shrapnel and lasers as one sprite each (`ShrapnelBulletType`, `ContinuousLaserBulletType`, `LaserBulletType`) | sector: 6 bullets, 165 commands, 117 parts of a picture. Fight: none | some 100 parts fewer: 2 to 3 in 100 of the sector's frame, by what a part fewer gave above. Not built. It is the next best |
+| Trails in fewer, longer pieces | sector: 32 of 39 pieces of bullets' trails lie on a straight line with the one before, within 0.35 of a unit. Fight: few trails | 32 commands of 1,300 |
+| Puddles | sector: 34, 137 parts, 55 of them moved | 1 to 2 in 100, by the same measure |
+| Effects of one part (`melting`, `wet`, trails' puffs, casings) | sector: some 200 parts | one part is the least there can be, and leaving some out can be seen |
+| Parts under two pixels, or under others | 22 and 63 of 361 of effects | under two pixels is 6 in 100 of effects' parts, and what lies under others was not tried: many of those are half clear or show again a moment later |
+| Rings (a part a side) | sector, before: 24, of 297 sides | they are in the sheets now |
+| Lightning, `instHit` | 58 and 92 commands of a picture at most, less than one there at a time | too seldom |
+| What points at enemies outside the view | fight: 90 parts, sector: 69, often one on top of the other | the overlays lane measured 0.98 without any |
 
 ## Measuring
 
