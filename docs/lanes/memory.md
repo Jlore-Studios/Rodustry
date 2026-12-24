@@ -30,15 +30,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | | | | | | |
-| an empty world, bytes a tile | 610 | 217 | | | | | | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 |
-| a client there, at its core | 778 | 669 | | | | | | | | |
-| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 |
-| the same after a long flight | | 829 | 755 | | | | | | | |
-| its Instances then | | 48,020 | 16,627 | | | | | | | |
+| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | | | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | | | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 | 272 |
+| a client there, at its core | 778 | 669 | | | | | | | | | |
+| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 | 419 |
+| the same after a long flight | | 829 | 755 | | | | | | | | |
+| its Instances then | | 48,020 | 16,627 | | | | | | | | |
 
 ## Slices
 
@@ -101,6 +101,14 @@ MB in use, by slice:
    A method takes 25 ns longer to find on such a tile, and a tick of the sector's server reads 6 of them, so it can't be measured:
    `tools/bases/pair` 1.005 on average in six runs, the same code against itself 0.997, `bench/pair` 1.001 in four.
 
+10. `lane/memory-10-trees`: the trees' leaves again, and the tiles under buildings. All nodes of all trees had a field for the one scratch rectangle they share. It is `QuadTree`'s
+   now, and a leaf has four fields: 176 bytes, not 304. 5 MB less for a client. `bench/pair`: 0.997 on average in eight runs, 0.990 to 1.011.
+   A tile under a building had seven fields: its place, block, floor, building, sometimes an overlay, and `changing`, which every `setBlock` left there.
+   `Tile.ground` gives it a class of its floor and overlay, as `shade` does for a wall's darkness, and `changing` is a list in the module of the tiles whose
+   block is being set. So it has four fields, 176 bytes and not 304. A tick reads what the class holds, or a method through it, 1,300 times in `hex` and 560 in `serpulo` (counted), 25 ns
+   each: less than 0.1 % of it. 20 MB less for a client, 18 for a server; `bench/pair` 1.003 for `hex` and `serpulo`. Holding the block in the class too, for every tile of the map, would save 12 MB more, but `serpulo` reads that 20,000 times
+   a tick, some 1 % of it, so that isn't done.
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
@@ -113,6 +121,11 @@ Of a client in sector 27, 669 MB at its core and 755 after a long flight over th
 
 ## Looked at and right
 
+- A `Seq` has four fields, `ordered` and `capacity` nearly always the same. With those in its class it would take 64 bytes less, 3 MB for the
+  buildings' neighbors, but every `add` reads `capacity`.
+- The renderer's tree of lights holds every building, though 7,723 of 44,812 in sector 27 shine. With those alone it would be 7 MB
+  smaller, but a tree with fewer things splits elsewhere and gives them in another order, and so the lights are drawn in another
+  than Java's (`Renderers.spec`).
 - A closed world of `src/api` stays in memory until the next is made. That one drops it before it makes its own (`Logic.reset`), so there
   are never two.
 - A pool of `SpriteFrame` lets go of the sprites that it didn't need for 600 frames. In the interface that is 20 seconds to a minute: the
