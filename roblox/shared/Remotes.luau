@@ -22,6 +22,8 @@ local FOLDER = "RodustryRemotes"
 
 -- The attribute of a Player with the id of their name style.
 Remotes.NAME_STYLE = "RodustryNameStyle"
+-- And the one with their title.
+Remotes.TITLE = "RodustryTitle"
 
 export type Remotes = {
 	Intents: RemoteEvent,

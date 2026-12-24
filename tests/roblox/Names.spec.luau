@@ -30,7 +30,8 @@ tests["a player's name is in the style of the place, over their unit and in the 
 	})
 	local by = table.unpack(serving.play(rounds, function(served: serving.Served): any
 		local bo, cy = served.it.machine("bo", "BoB"), served.it.machine("cy", "CyC")
-		for _, machine in { bo, cy } do
+		local di = served.it.machine("di", "DiD" .. string.rep("wm", 8))
+		for _, machine in { bo, cy, di } do
 			machine.link:enter({ color = "00ff00" })
 			machine.link:send({ type = "connectConfirm" })
 		end
@@ -50,7 +51,9 @@ tests["a player's name is in the style of the place, over their unit and in the 
 		for i = 1, 60 do
 			fired[i + 1] = hers(served.tick())
 		end
-		served.game:setAppearance({ player = cy.player }, { nameStyle = "wave" })
+		-- One title that has room in the list, and one whose name takes it.
+		served.game:setAppearance({ player = cy.player }, { nameStyle = "wave", title = "Zz" })
+		served.game:setAppearance({ player = di.player }, { title = "Qqqqqqqqqqqqqqqq" })
 		table.insert(fired, hers(served.tick()))
 		return { fired }
 	end, nil, styles))
@@ -106,6 +109,10 @@ tests["a player's name is in the style of the place, over their unit and in the 
 			seen += if has("CyC", NameStyles.colors(styles.wave, 3, moment)) then 1 else 0
 		end
 		assert.truthy(seen > 40, `{seen}`)
+		local gray = "bfbfbf"
+		assert.truthy(has("Zz", { gray, gray }))
+		assert.truthy(has("DiD", { "00ff00", "00ff00", "00ff00" }))
+		assert.equal(has("Qq", { gray, gray }), false)
 		-- Ana has none, and the color that she chose.
 		assert.truthy(has("Ana", { "ff8000", "ff8000", "ff8000" }))
 		Vars.ui.listfrag:toggle()

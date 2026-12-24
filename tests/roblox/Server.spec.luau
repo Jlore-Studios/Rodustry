@@ -919,6 +919,33 @@ return keep({ Core, Vars }, {
 			it.server:setAppearance({ player = ana.player }, {})
 			assert.equal(ana.player:GetAttribute(Remotes.NAME_STYLE), nil)
 
+			-- A title too, with a style and without.
+			it.server:setAppearance({ player = ana.player }, { nameStyle = "fire", title = "[VIP]" })
+			assert.equal(ana.player:GetAttribute(Remotes.TITLE), "[VIP]")
+			it.server:nextRound()
+			ana.link:send({ type = "connectConfirm" })
+			bo.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			told(bo, "")
+			ana.link:leave()
+			it.beat(1)
+			local styled = "[#ff0000]A[][#ffff00]l[]"
+			assert.equal(chat(bo), { `[accent]{styled} [#bfbfbf][[VIP][][accent] has disconnected.` })
+			it.server:setAppearance({ player = ana.player }, { title = "New" })
+			it.place.now += 30
+			ana.link:enter({})
+			ana.link:send({ type = "connectConfirm" })
+			it.beat(1)
+			assert.equal(chat(bo), { "[accent]Al [#bfbfbf]New[][accent] has connected." })
+			assert.equal(it.server.game.world:appearance({ player = tostring(ana.player.UserId) }), { title = "New" })
+			assert.errors(function()
+				it.server:setAppearance({ player = ana.player }, { title = "New\nline" })
+			end, "title has a letter that it can't have: U+000A")
+			-- What was wrong has changed nothing.
+			assert.equal(ana.player:GetAttribute(Remotes.TITLE), "New")
+			it.server:setAppearance({ player = ana.player }, {})
+			assert.equal(ana.player:GetAttribute(Remotes.TITLE), nil)
+
 			-- One that there isn't is told of.
 			assert.errors(function()
 				it.server:setAppearance({ player = ana.player }, { nameStyle = "gold" })

@@ -83,7 +83,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `status()` | `tick`, `wave`, `waveCountdown` (ticks), `enemies`, `gameOver`, `paused`, `units`, `buildings`, `teams`, those with a core, and `round` in a mode that plays in them. |
 | `events()` | What happened since the last call, in order. |
 | `schematicPlans(schematic, x, y, rotation?)` | What to build for a schematic ("Schematics", below). |
-| `setAppearance(target, look)`, `appearance(target)` | The skin and the name style that clients show something with ("Appearance", below). |
+| `setAppearance(target, look)`, `appearance(target)` | The skin and the name style that clients show something with, and a player's title ("Appearance", below). |
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
@@ -386,14 +386,15 @@ turns that off.
 
 ## Appearance
 
-A host can give any unit, building or player a skin and a name style. Both are ids that mean something only to the renderer.
+A host can give any unit, building or player a skin and a name style, and a player a title. The first two are ids that mean something only
+to the renderer. A title is a short word that is shown behind the player's name ("Titles", below, says what it can be).
 The game carries them to the players' clients and never reads them: they change no rule, and aren't in `hash()` or `save()`.
 
-`world:setAppearance(target, { skin?, nameStyle? })` returns `true`, or `false` and why if the target isn't there.
+`world:setAppearance(target, { skin?, nameStyle?, title? })` returns `true`, or `false` and why if the target isn't there.
 `world:appearance(target)` is what it was given, or `nil`.
 
 - A `target` is one of `{ unit = id }`, `{ building = { x, y } }` (any tile it is on) and `{ player = id }` (the host's id).
-- An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes both.
+- An id is 1 to 64 letters, digits, `_`, `-`, `.`, `:` and `/`. What is left out is taken away, so `{}` takes all of it.
 - It goes with what it is of: when a unit dies, a building is gone or replaced by another block, or a player leaves. A player
   keeps theirs from round to round. For a unit that spawns or a building that is built later, set it then.
 - A client is told all of it once it has loaded the world, and after that each change, also of what its fog hides: of a unit
@@ -801,6 +802,25 @@ end)
   Of two scripts that set it only the later one counts, so leave it alone, or leave `nameStyles` out of the chat by setting it later. A
   script that shows the names itself finds the id of a player's style in the attribute `RodustryNameStyle` of the `Player`, on every client.
 
+#### Titles
+
+A title is a short word behind a player's name, such as a rank or what they have bought. It needs no option:
+
+```lua
+server:setAppearance({ player = player }, { nameStyle = "wave", title = "Champion" })
+```
+
+- It is one text of 1 to 16 letters, in light gray in every place, whatever style the name has. Brackets are only brackets: `"[VIP]"` shows as
+  that. Line breaks and other letters that can't be seen, the game's icons, and a space before or behind it are an error.
+- **`setAppearance` gives all of a player's looks at once.** To give a title to somebody who has a skin or a name style, name those again.
+- It is where the name style is: over the unit, in the list of players and in both chats. Over the unit it is left out where it would go
+  over the edge of the view or over another player's name, and in the list where the name leaves no room in its line. A chat
+  has always room.
+- It stays as long as the name style does: through every round, and until the player leaves the place.
+- If players write their titles themselves, filter each with Roblox's TextService before you give it: this doesn't.
+- The client sets `TextChatService.OnIncomingMessage` as the first player gets a title, if it hasn't for name styles. The title is
+  in the attribute `RodustryTitle` of the `Player`.
+
 #### What a player is told
 
 `server:say(player, "Your clan has won the week.")` is for one player and has to be read: it waits for their OK.
@@ -1103,7 +1123,8 @@ Everything else under `roblox` and `src` is Rodustry's own and changes without n
 `RodustryShared` and `RodustryClient`, the fields of what `start` returns, and what goes over the remotes.
 
 These names are taken: in ReplicatedStorage `RodustryRemotes`, `RodustryFiles`, `RodustryPacks`, `RodustryPrinted`, `RodustryKept` and `RodustryKeep`, which the
-server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attribute `RodustryNameStyle`.
+server makes there, in a player's PlayerGui `Rodustry` and `RodustryPacks`, and on a `Player` the attributes
+`RodustryNameStyle` and `RodustryTitle`.
 
 ## To come
 

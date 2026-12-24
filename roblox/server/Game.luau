@@ -46,6 +46,7 @@ local NameStyles = require(rodustry:WaitForChild("net"):WaitForChild("NameStyles
 local Remotes = require(shared:WaitForChild("Remotes")) :: any
 local Texts = require("./Texts")
 local Time = require(core:WaitForChild("arc"):WaitForChild("util"):WaitForChild("Time")) :: any
+local Title = require(rodustry:WaitForChild("net"):WaitForChild("Title")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 
 local Game = {}
@@ -659,11 +660,13 @@ local function newGameIn(ticks: number): string
 	return `New game begins in {math.ceil(ticks / 60)} seconds.`
 end
 
--- A player's name for the chat, in the style that the place gave them. The chat shows a line as it came, so none moves.
+-- A player's name for the chat, in the style and with the title that the place gave them. The chat shows a line as it came, so
+-- none moves.
 local function shown(self: Game, id: string, name: string): string
 	local look, styles = self.looks[id], self.options.nameStyles
 	local style = if look ~= nil and styles ~= nil and look.nameStyle ~= nil then styles[look.nameStyle] else nil
-	return if style ~= nil then NameStyles.markup(name, style) else name
+	local text = if style ~= nil then NameStyles.markup(name, style) else name
+	return if look ~= nil and look.title ~= nil then `{text} {Title.markup(look.title)}` else text
 end
 
 -- Tells everyone who comes and who goes, as upstream's server does. The API doesn't, and it would once for each round.
@@ -1287,6 +1290,7 @@ function Game.setAppearance(self: Game, target: any, look: any): (boolean, strin
 		self.looks[id] = if next(look) == nil then nil else table.clone(look)
 		-- For the chat window, which knows players and no world, and for whatever of the place's shows names.
 		there:SetAttribute(Remotes.NAME_STYLE, look.nameStyle)
+		there:SetAttribute(Remotes.TITLE, look.title)
 	end
 	return ok or here, if here then nil else why
 end
