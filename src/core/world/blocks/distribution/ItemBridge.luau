@@ -727,6 +727,11 @@ function ItemBridgeBuild.acceptItem(self: any, source: any, _item: any): boolean
 		and (not block.noAcceptDisabled or self.enabled)
 end
 
+-- One for liquids takes none, and any other all.
+function ItemBridgeBuild.itemsTaken(self: any): { boolean } | false
+	return if self.block.hasItems then false else {}
+end
+
 -- Whether `who` can wait for a change of where it leads. A link to something that isn't the other end of a bridge, or that links back, is
 -- none until that changes. One to where nothing stands is told by nobody when something does.
 function isSettled(self: any, who: any): boolean

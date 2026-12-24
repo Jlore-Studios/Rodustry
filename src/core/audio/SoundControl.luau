@@ -11,6 +11,8 @@
 --     is read.
 --   - loop(sound, volume), loop(sound, pos, volume) and loop(sound, pos, volume, pitch) are one method. The static one, on
 --     a SoundData, is loopData.
+--   - The port ships no sounds (gen/Sounds). One that has no file and waits for none plays nothing, so nothing is summed up for it: neither
+--     what loops it nor those that hum with it. One that is loaded later begins from silence, as one that nobody was near.
 --   - findMusic does without Vars.mods, where Java's fails.
 local AudioBus = require("../arc/audio/AudioBus")
 local Core = require("../arc/Core")
@@ -34,6 +36,11 @@ local Time = require("../arc/util/Time")
 local Vars: any = require("../Vars")
 
 local f32 = Num.f32
+
+-- Whether a sound plays when it is asked to: it is loaded, or is when it is first played.
+local function plays(sound: any): boolean
+	return sound:valid() or sound:isLazy()
+end
 
 local SoundControl = {}
 SoundControl.__index = SoundControl
@@ -110,10 +117,10 @@ function AudioThread.doLoop(self: any)
 	while i < size do
 		local item = sources:get(i)
 		if item:isValid() then
-			if item:shouldAmbientSound() then
+			local sound = item:getAmbientSound()
+			if plays(sound) and item:shouldAmbientSound() then
 				local volume = item:getAmbientVolume()
 				if volume > f32(0.00001) then
-					local sound = item:getAmbientSound()
 					local data = self.sounds:getProv(sound, SoundData.new)
 					data.sound = sound
 
@@ -567,7 +574,7 @@ function SoundControl.loop(self: SoundControl, sound: any, a: any, b: number?, c
 	if type(a) == "number" then
 		pos, volume, pitch = Core.camera.position, a, 1
 	end
-	if sound == Sounds.none or volume :: number <= f32(0.00001) then
+	if sound == Sounds.none or volume :: number <= f32(0.00001) or not plays(sound) then
 		return
 	end
 

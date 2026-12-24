@@ -1152,8 +1152,8 @@ end
 type Near = { [any]: { any } }
 local DRAIN, TAKER = 5, 4
 
--- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot
--- (ItemTurret).
+-- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot, or false
+-- for any (ItemTurret, UnitFactory, ItemBridge).
 BuildingComp.itemsTaken = false
 
 -- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
@@ -1166,7 +1166,9 @@ function BuildingComp.itemsWanted(other: any): (any, any)
 	end
 	local block = other.block
 	local filter = if plain then block.itemFilter else other:itemsTaken()
-	if table.find(filter, true) == nil then
+	if not filter then
+		return false, false
+	elseif table.find(filter, true) == nil then
 		return nil, false
 	elseif not plain then
 		return filter, false
