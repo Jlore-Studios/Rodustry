@@ -613,6 +613,7 @@ function BuildingComp.addPlan(entity: any, checkPrevious: boolean, ignoreConditi
 	if config == nil then
 		config = entity:config()
 	end
+	Idle.settled(entity)
 	data.plans:addFirst(BlockPlan.new(tile.x, tile.y, Num.int16(entity.rotation), toAdd, config))
 end
 

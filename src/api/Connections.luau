@@ -117,12 +117,13 @@ local function writePlayer(player: any): buffer
 end
 
 -- The world as NetworkIO.writeWorld writes it for a player, and its marks. Where many are sent one world (Provider.together), it is
--- written for the first of them, and the others get it with themselves in the first one's place.
-local function worldFor(self: Connection): (buffer, { number })
+-- written for the first of them, and the others get it with themselves in the first one's place. The third is what they share, or nil:
+-- one who watches without fog may share a world with others who do, and not with the players, who have fog.
+local function worldFor(self: Connection): (buffer, { number }, any)
 	local provider = self.provider
 	-- With fog, the units are those that the player's team sees.
 	local sharing = provider.sharing and not Vars.state.rules.fog
-	local first = if sharing then provider.shared else nil
+	local first: any = if sharing then provider.shared else nil
 	if first == nil then
 		local out = ByteArrayOutputStream.new()
 		local marks: { number } = {}
@@ -131,9 +132,10 @@ local function worldFor(self: Connection): (buffer, { number })
 		end)
 		local raw = out:toByteArray()
 		if sharing then
-			provider.shared = { raw = raw, marks = marks, from = marks[1] - buffer.len(writePlayer(self.player)) }
+			first = { raw = raw, marks = marks, from = marks[1] - buffer.len(writePlayer(self.player)) }
+			provider.shared = first
 		end
-		return raw, marks
+		return raw, marks, first
 	end
 	local own = writePlayer(self.player)
 	local from, to = first.from, first.marks[1]
@@ -146,15 +148,15 @@ local function worldFor(self: Connection): (buffer, { number })
 	for i, mark in first.marks do
 		marks[i] = mark + more
 	end
-	return raw, marks
+	return raw, marks, first
 end
 
 -- The world for a client with deltas, in fewer bytes than upstream's stream of it, which its reader makes of them again.
 function Connection.sendWorld(self: Connection)
-	local raw, marks = worldFor(self)
+	local raw, marks, common = worldFor(self)
 	local packed = WorldPack.pack(raw, marks, function(id: number): number
 		return Vars.content:block(id).size
-	end, self.names, self.provider.grids)
+	end, self.names, self.provider.grids, common)
 	if packed == nil then
 		self:sendStream(Packets.WorldStream, Zlib.deflate(raw))
 	elseif self.sent ~= nil then
@@ -249,7 +251,7 @@ function Connections.provider(): Provider
 		grids = {} :: WorldPack.Kept,
 		-- whether everyone is being sent one world (together), and that world, once the first of them has been
 		sharing = false,
-		shared = nil :: { raw: buffer, marks: { number }, from: number }?,
+		shared = nil :: { raw: buffer, marks: { number }, from: number, map: any }?,
 		-- the connections of those who watch and have loaded their world (Watchers)
 		watchers = {} :: { Connection },
 	}, Provider)
