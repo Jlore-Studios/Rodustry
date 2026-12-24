@@ -970,6 +970,9 @@ function World.join(self: World, options: JoinOptions): (boolean, string?)
 
 	if options.admin then
 		Vars.netServer.admins:adminPlayer(id, id)
+	else
+		-- Upstream's server remembers whom it made one, and this is for the host to say each time.
+		Vars.netServer.admins:unAdminPlayer(id)
 	end
 	local con = running.host.connections:connect(id)
 	con.team = team

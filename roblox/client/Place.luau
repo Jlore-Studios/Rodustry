@@ -30,7 +30,7 @@ Place.__index = Place
 -- How long the place has to send a player elsewhere before they may come back, in ticks.
 Place.PATIENCE = 15 * 60
 
-export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { string }? }
+export type Said = { straight: boolean, leaves: boolean, menu: { string }?, paused: { string }?, source: string? }
 
 export type Place = typeof(setmetatable(
 	{} :: {
@@ -72,6 +72,10 @@ function Place.prepare(self: Place)
 	if said.paused ~= nil then
 		ui.paused.entries = setOf(said.paused)
 	end
+	-- The license wants that everyone can read whose work this is, so it is where they do come by, whatever the place has in
+	-- its menus.
+	ui.paused.credits = said.straight or (said.menu ~= nil and table.find(said.menu, "about") == nil)
+	Notices.about(ui.about, said.source)
 	if said.leaves then
 		-- The menu's Quit.
 		function Core.app.exit(_app: any)
