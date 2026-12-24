@@ -55,7 +55,6 @@ local FileTree = require(coreCore:WaitForChild("FileTree")) :: any
 local Fill = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("Fill")) :: any
 local Fonts = require(core:WaitForChild("ui"):WaitForChild("Fonts")) :: any
 local Links = require(core:WaitForChild("ui"):WaitForChild("Links")) :: any
-local GameState = require(coreCore:WaitForChild("GameState")) :: any
 local LoadRenderer = require(graphics:WaitForChild("LoadRenderer")) :: any
 local Log = require(arc:WaitForChild("util"):WaitForChild("Log")) :: any
 local Logic = require(coreCore:WaitForChild("Logic")) :: any
@@ -71,7 +70,6 @@ local NetClient = require(coreCore:WaitForChild("NetClient")) :: any
 local NetServer = require(coreCore:WaitForChild("NetServer")) :: any
 local ObjectSet = require(arc:WaitForChild("struct"):WaitForChild("ObjectSet")) :: any
 local PerfCounter = require(coreCore:WaitForChild("PerfCounter")) :: any
-local Planet = require(core:WaitForChild("type"):WaitForChild("Planet")) :: any
 local PixmapPacker = require(arc:WaitForChild("graphics"):WaitForChild("g2d"):WaitForChild("PixmapPacker")) :: any
 local Renderer = require(coreCore:WaitForChild("Renderer")) :: any
 local Schematics = require(game_:WaitForChild("Schematics")) :: any
@@ -81,6 +79,7 @@ local SoundLoader = require(arc:WaitForChild("assets"):WaitForChild("loaders"):W
 local Sounds = require(core:WaitForChild("gen"):WaitForChild("Sounds")) :: any
 local SoundPriority = require(core:WaitForChild("audio"):WaitForChild("SoundPriority")) :: any
 local Texture = require(arc:WaitForChild("graphics"):WaitForChild("Texture")) :: any
+local Seq = require(arc:WaitForChild("struct"):WaitForChild("Seq")) :: any
 local Threads = require(arc:WaitForChild("util"):WaitForChild("Threads")) :: any
 local Throwable = require(core:WaitForChild("java"):WaitForChild("Throwable")) :: any
 local Time = require(arc:WaitForChild("util"):WaitForChild("Time")) :: any
@@ -92,6 +91,8 @@ local Launcher = setmetatable({}, ApplicationCore)
 Launcher.__index = Launcher
 
 local LOADING_FPS = 10
+-- The ticks after which a game that has begun has settled.
+local CALM = 600
 
 -- Core.assets tells what it loads apart by its class, whose names Class has only for what content is made of.
 for name, module in
@@ -199,15 +200,37 @@ local function lateBases(bases: any): any
 	})
 end
 
--- The planets' meshes, beside the frames, before somebody looks at the planets.
-local function planets()
+-- Whether the player is in the menu, and not on the way into a game: then what they may want to see there is made.
+local function inMenu(place: any): boolean
+	return not place.hidden and Vars.state:isMenu() and not Vars.net:active()
+end
+
+-- The planets' meshes, one after another beside the frames, before somebody looks at the planets: in the menu, and in a campaign after its
+-- first seconds. In any other game they wait until somebody does.
+local function planets(place: any)
+	local waiting, loaded = {}, 0
 	for _, planet in Vars.content:planets() do
 		if planet.unmade then
-			Threads.beside(function()
-				planet:loadMeshes()
-			end)
+			table.insert(waiting, planet)
 		end
 	end
+	Events.on(EventType.WorldLoadEvent, function()
+		loaded = Time.globalTime
+	end)
+	local function next_()
+		if #waiting == 0 then
+			return
+		elseif inMenu(place) or (Vars.state:isCampaign() and Time.globalTime - loaded > CALM) then
+			local planet = table.remove(waiting, 1) :: any
+			Threads.beside(function()
+				planet:loadMeshes()
+				Core.app:post(next_)
+			end)
+		else
+			Core.app:post(next_)
+		end
+	end
+	next_()
 end
 
 -- Maps.createAllPreviews makes the pictures of all the maps that have none in one frame, and a map can take a second. So it
@@ -230,17 +253,21 @@ local function makePreviews()
 	end)
 end
 
--- The pictures of the maps, for the menu's lists. Upstream loads them before anything is up. Here Control loads one a frame.
-local function previews()
-	Vars.maps:loadPreviews()
-	local function after()
-		if Core.assets:isFinished() then
-			makePreviews()
-		else
-			Core.app:post(after)
+-- The pictures of the maps, for the menu's lists. Upstream loads them before anything is up. Here Control loads one after another, while the
+-- menu is there: each takes some milliseconds.
+local function previews(place: any)
+	local waiting = Vars.maps:all():copy()
+	local function next_()
+		if inMenu(place) and Core.assets:isFinished() then
+			if waiting.size == 0 then
+				makePreviews()
+				return
+			end
+			Vars.maps:loadPreviews(Seq.with(waiting:removeInt(0)))
 		end
+		Core.app:post(next_)
 	end
-	Core.app:post(after)
+	next_()
 end
 
 function Launcher.init(self: Launcher)
@@ -415,33 +442,8 @@ local function start(self: Launcher)
 		-- Marks the start as done.
 		Vars.finishLaunch()
 		self.place:start()
-		if self.place.hidden then
-			-- Not in the first seconds of the game that begins now, and in no other than a campaign's: there they wait until somebody
-			-- looks.
-			Events.on(EventType.WorldLoadEvent, function()
-				Time.run(600, function()
-					if Vars.state:isCampaign() then
-						planets()
-					end
-				end)
-			end)
-			-- The menu may come after the game.
-			local shown = false
-			Events.on(EventType.StateChangeEvent, function(event: any)
-				if event.to == GameState.State.menu and not shown then
-					-- A world that is loading resets the state too.
-					Core.app:post(function()
-						if not shown and Vars.state:isMenu() and not Vars.net:active() then
-							shown = true
-							previews()
-						end
-					end)
-				end
-			end)
-		else
-			previews()
-			planets()
-		end
+		previews(self.place)
+		planets(self.place)
 	end)
 end
 

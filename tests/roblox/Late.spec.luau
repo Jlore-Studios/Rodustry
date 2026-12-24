@@ -12,6 +12,7 @@ local Items = require("../../src/core/content/Items") :: any
 local keep = require("../keep")
 local Maps = require("../../src/core/maps/Maps") :: any
 local players = require("./players")
+local Seq = require("../../src/core/arc/struct/Seq")
 local Vars = require("../../src/core/Vars") :: any
 
 type Shown = clients.Shown
@@ -51,29 +52,51 @@ local function with(class: any, name: string, method: any, run: () -> ())
 	end
 end
 
-tests["the menu is up before the planets and the maps' pictures are, and they come beside it"] = clients.playing(
-	false,
-	function(shown: Shown)
-		local loads, made = 0, {}
-		with(Maps, "loadPreviews", function(maps: any)
-			loads += 1
-			-- Two maps of the player's own that have no pictures.
-			maps:queueNewPreview("one")
-			maps:queueNewPreview("two")
+-- Runs a test with two maps of the player's own that have no pictures, and with what was loaded and made of them.
+local function withMaps(run: (loads: { any }, made: { any }) -> ())
+	local loads, made = {}, {}
+	with(Maps, "all", function(): any
+		return Seq.with("one", "two")
+	end, function()
+		with(Maps, "loadPreviews", function(maps: any, only: any)
+			assert.equal(only.size, 1, "one a frame")
+			table.insert(loads, only:first())
+			maps:queueNewPreview(only:first())
 		end, function()
 			with(Maps, "createAllPreviews", function(maps: any)
 				assert.equal(maps.previewList.size, 1, "one a frame")
 				table.insert(made, maps.previewList:first())
 				maps.previewList:clear()
 			end, function()
-				repeat
-					assert.equal(loads, 0)
-					shown.frame(1)
-				until Vars.clientLoaded
-				shown.frame(60)
-				assert.equal({ loads, #made }, { 1, 2 })
-				assert.equal(unmade(), 0)
+				run(loads, made)
 			end)
+		end)
+	end)
+end
+
+tests["the menu is up before the planets and the maps' pictures are, and they come beside it"] = clients.playing(
+	false,
+	function(shown: Shown)
+		withMaps(function(loads, made)
+			repeat
+				assert.equal(#loads, 0)
+				shown.frame(1)
+			until Vars.clientLoaded
+			-- Somebody is on the way into a game at once.
+			with(getmetatable(Vars.net), "active", function(): boolean
+				return true
+			end, function()
+				local loaded, later = #loads, unmade()
+				assert.truthy(loaded <= 1)
+				shown.frame(30)
+				assert.equal(#loads, loaded)
+				assert.truthy(unmade() >= later - 1)
+			end)
+			shown.frame(60)
+			assert.equal(loads, { "one", "two" })
+			table.sort(made)
+			assert.equal(made, { "one", "two" })
+			assert.equal(unmade(), 0)
 		end)
 	end
 )
@@ -104,10 +127,7 @@ tests["the enemies' base parts are read when somebody asks for one, once"] = cli
 tests["who goes straight into a game has the planets only if it is a campaign's, and not in its first seconds"] = clients.playing(
 	false,
 	function(shown: Shown)
-		local loads = 0
-		with(Maps, "loadPreviews", function()
-			loads += 1
-		end, function()
+		withMaps(function(loads)
 			shown.load()
 			shown.frame(40)
 			local later = unmade()
@@ -126,7 +146,7 @@ tests["who goes straight into a game has the planets only if it is a campaign's,
 				shown.frame(200)
 				assert.equal(unmade(), 0)
 			end)
-			assert.equal(loads, 0, "the maps' pictures are for the menu")
+			assert.equal(#loads, 0, "the maps' pictures are for the menu")
 		end)
 	end,
 	straight
