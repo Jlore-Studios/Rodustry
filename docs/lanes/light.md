@@ -102,5 +102,4 @@ the fog's circles, above.
 
 ## Files of other lanes
 
-`Pictures`, `SpriteFrame`, `WorldView` (retained), `Stage` (pace), `tools/frame/standins` (the pace lane's text for a BindableEvent, without which `FRAME=1`
-stops at `OwnMenu`).
+`Pictures`, `SpriteFrame`, `WorldView` (retained) and `Stage` (pace).
