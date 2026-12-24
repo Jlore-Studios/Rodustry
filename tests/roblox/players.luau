@@ -113,8 +113,18 @@ function players.setup(): Player
 			return player.mouse
 		end,
 	}
-	for _, name in { "InputBegan", "InputChanged", "InputEnded", "WindowFocused", "WindowFocusReleased" } do
+	for _, name in
+		{ "InputBegan", "InputChanged", "InputEnded", "GamepadDisconnected", "WindowFocused", "WindowFocusReleased" }
+	do
 		uis[name] = host.signal()
+	end
+	-- What says that the player took up another thing to play with.
+	uis.preferred = host.signal()
+	function uis.GetPropertyChangedSignal(_self: any, _name: string): any
+		return uis.preferred
+	end
+	function uis.GetStringForKeyCode(_self: any, key: any): string
+		return key.Name
 	end
 	player.uis = uis
 	world.services.UserInputService = uis

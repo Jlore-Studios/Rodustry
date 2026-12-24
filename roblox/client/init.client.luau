@@ -33,6 +33,7 @@ local SoundPack = require("@self/audio/SoundPack")
 local Stage = require("@self/Stage")
 local Turns = require("@self/Turns")
 local Waiting = require("@self/Waiting")
+local WatchPad = require("@self/WatchPad")
 
 local KeptFiles = require(ReplicatedStorage:WaitForChild("RodustryShared"):WaitForChild("KeptFiles")) :: any
 local core = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("core")
@@ -189,6 +190,7 @@ PlayerListFragment.titleOf = function(user: any): string?
 	return if stage.appearances ~= nil then stage.appearances:titled(user) else nil
 end
 ChatNames.show(TextChatService, styles)
+WatchPad.listen()
 app:addListener(Launcher.new(stage, screen, provider, Place.new(link:said(), provider)))
 app.recover = function()
 	stage:recover()
