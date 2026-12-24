@@ -105,6 +105,8 @@ Ours does here what Java's game does, so leave it:
   them, with 1, 2 and 4 ticks in an update and frames of uneven length. Each would have done what is made up for it.
 - **Each kind of block that consumes something, without its first, second or third consumer**, switched off, and full of what it makes, with a save
   between or none, and an enemy at last (`tools/soak/lacks.luau`, 138 kinds): but for the titan, all do at rest what they do awake.
+- **Rules that change while buildings rest**: 48 of them one after another, on for two seconds and off again (a team's cheating and multipliers, what is
+  banned, the unit cap, fog, the map's area, and so on), with one of each of the 138 kinds, some 77 of which were at rest. All did what they do awake.
 - A mass driver has other items on a client while it shoots: each side shoots by itself, and a snapshot puts it right.
 - "Error reading entity snapshot" as a player leaves: the snapshot came in the frame in which they did, and is read in the menu. `ArcNetProvider` posts packets in
   the same way, and so has the same window. It is one line in the console.
