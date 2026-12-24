@@ -175,6 +175,7 @@ function host.new(): World
 			},
 			Content = {
 				fromUri = roblox.Content.fromUri,
+				none = (roblox.Content :: any).none,
 				-- An image that a test makes up isn't an Object, so its content is a uri of its own.
 				fromObject = function(object: any): any
 					if world.contents[object] == nil then

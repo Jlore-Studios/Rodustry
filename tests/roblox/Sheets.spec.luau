@@ -95,6 +95,17 @@ local tests = {
 		assert.equal(set.service.made, made)
 	end,
 
+	["a packed list, as the editor's buildings are, is the same"] = function()
+		local set = setup()
+		local step = newStep("a", { 0, 0, 480, 480 }, { { 100, 400 }, { 240, 300 }, { 20, 20 } })
+		step.list = step.list:pack(step.list:newStamps())
+		assert.truthy(step.list.packed ~= nil)
+		see(set, step, zoom(2, 10, 20))
+		local where, pictures = see(set, step, zoom(2, 10, 20))
+		assert.equal(where, { "250 740 480 480", "730 740 480 480", "250 260 480 480" })
+		assert.equal(on(pictures[1]), { "200 160", "480 360" })
+	end,
+
 	["only cells in the view are made, the nearest to its middle first, and few stay that aren't"] = function()
 		local waiting: thread? = nil
 		local set = setup(function()

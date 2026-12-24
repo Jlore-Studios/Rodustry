@@ -3337,7 +3337,14 @@ function BuildingComp.updateFogVisibility(entity: any)
 	local team = vars().player.team
 	if not entity.wasVisible and not entity:inFogTo(team) then
 		local hi, lo = Long.shl(0, 1, team.id % 64) -- as Java shifts
-		entity.visibleFlagsHi, entity.visibleFlagsLo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
+		hi, lo = Long.bor(entity.visibleFlagsHi, entity.visibleFlagsLo, hi, lo)
+		-- As BlockRenderer has it: 0 stays its class's.
+		if hi ~= entity.visibleFlagsHi then
+			entity.visibleFlagsHi = hi
+		end
+		if lo ~= entity.visibleFlagsLo then
+			entity.visibleFlagsLo = lo
+		end
 		entity.wasVisible = true
 		Idle.wake(entity)
 		local renderer = vars().renderer
