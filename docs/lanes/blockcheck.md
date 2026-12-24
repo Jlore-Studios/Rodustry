@@ -62,7 +62,7 @@ with Java in every field and in what is saved:
   banned; factories that are told where to send and what to have their units do; deconstructors that are full or spill;
   payload routers that sort and that a processor turns; cores that go over to a team that has some; landing pads that take
   turns.
-- Every block with a building, sandbox ones and walls included, by each of these, four to five times over: switched off and on,
+- Every block with a building, sandbox ones and walls included, by each of these, four to five times over (the last two twice): switched off and on,
   half its power, hurt, nearly dead, killed, slowed, sped up, replaced, gone and put back, turned, set, set to nothing, gone over to another
   team, on fire in oil, built, built halfway by a builder that dies, taken apart, taken apart halfway, all that feeds it gone for a
   while, all that it gives to gone for a while (`each`).
