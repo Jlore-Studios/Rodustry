@@ -835,7 +835,9 @@ is a lawyer, but this much the license plainly asks:
   leaves out the four addresses in the license's text, and says so.
 - **It isn't Mindustry.** The license covers the code and the art, not the name or the logo. Don't call your place by that name or
   show the logo, and say that it is unofficial.
-- Sounds and music aren't in this repository, and their terms are unclear (`LICENSES.md`).
+- Sounds and music aren't in this repository. Of Mindustry's you may use 15 tracks, by Anuke under the GPL-3.0, and one sound, by Iwan
+  Gabovitch, in the public domain. `data/sounds/terms.json` names them and says of each other file why not (`LICENSES.md`). Don't upload
+  the others: some are another's to sell, and of most nobody has said whose they are.
 
 What only your server runs is not given to anyone. Whether your own scripts there are still one work with Rodustry's is a question of how
 close they are to it, which the next part is about.
