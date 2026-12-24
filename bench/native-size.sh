@@ -16,7 +16,8 @@ if [ ! -x "$DIR/native-size" ] || [ bench/native-size.cpp -nt "$DIR/native-size"
 	echo "$SHA256  $DIR/luau.crate" | sha256sum -c - > /dev/null
 	tar xzf "$DIR/luau.crate" -C "$DIR"
 	SOURCE="$DIR/luau0-src-$VERSION/luau"
-	FLAGS="-std=c++17 -O1 -w"
+	# With frame pointers, for native-falls.sh, which uses these objects too.
+	FLAGS="-std=c++17 -O2 -fno-omit-frame-pointer -w"
 	for part in Common Ast Bytecode Compiler CodeGen VM; do
 		FLAGS="$FLAGS -I$SOURCE/$part/include"
 	done

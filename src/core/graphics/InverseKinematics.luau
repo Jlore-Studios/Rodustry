@@ -50,7 +50,8 @@ function InverseKinematics.solveAt(
 	y: number,
 	side: any
 ): (number, number, boolean)
-	local atX, atY
+	-- with their type, or native code takes them for vectors, which f32 makes, and leaves for the interpreter here at each call
+	local atX: number, atY: number
 	if type(side) == "boolean" then
 		-- at1.set(target).rotate(side ? 1 : -1).setLength(lengthA + lengthB).add(target.x / 2, target.y / 2)
 		local cos, sin = if side then COS else BACK_COS, if side then SIN else BACK_SIN
