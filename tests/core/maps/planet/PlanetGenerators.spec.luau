@@ -224,4 +224,68 @@ for n, case in vectors.sectors do
 	end
 end
 
+spec["the sectors that glow, found once for a mesh, give each point the color of upstream's loop"] = function()
+	local f32 = Num.f32
+	local generator = generatorOf("serpulo")
+	local serpulo: any = Planets.serpulo
+	-- Upstream's getEmissiveColor asks this of every sector.
+	local function upstreams(position: any): (number, number, number)
+		local dst, captureDst, lightScl = 999, 999, 0
+		for _, sector in serpulo.sectors do
+			if sector:hasEnemyBase() and not sector:isCaptured() then
+				local offset = if sector.preset ~= nil
+					then f32(f32(f32(sector.preset.difficulty / 10) * f32(0.03)) - f32(0.03))
+					else 0
+				dst = math.min(dst, f32(position:dst(sector.tile.v) - offset))
+			elseif sector:hasBase() then
+				local cdst = position:dst(sector.tile.v)
+				if cdst < captureDst then
+					captureDst, lightScl = cdst, sector.info.lightCoverage
+				end
+			end
+		end
+		return dst, captureDst, lightScl
+	end
+	local infos, saves = {}, {}
+	local ok, message = maptiles.quietly(function()
+		-- Some of a player's own, beside the enemies' that are there.
+		for i, sector in serpulo.sectors do
+			infos[i], saves[i] = sector.info, sector.save
+			if i % 40 == 7 then
+				sector.save, sector.info = {}, SectorInfo.new()
+				sector.info.hasCore, sector.info.lightCoverage = true, i * 3
+			end
+		end
+		local glows = generator:glows()
+		assert.equal(#glows.enemies > 0 and #glows.bases > 0, true, "both kinds of glow are in the test")
+		local lit = 0
+		for i = 0, 400 do
+			local at = Vec3.new(0, 1, 0):rotate(Vec3.X, i * 7.3):rotate(Vec3.Y, i * 13.1)
+			local dst, captureDst, lightScl = 999, 999, 0
+			for k = 1, #glows.enemies, 2 do
+				dst = math.min(dst, f32(at:dst(glows.enemies[k]) - glows.enemies[k + 1]))
+			end
+			for k = 1, #glows.bases, 2 do
+				local cdst = at:dst(glows.bases[k])
+				if cdst < captureDst then
+					captureDst, lightScl = cdst, glows.bases[k + 1]
+				end
+			end
+			assert.equal({ dst, captureDst, lightScl }, { upstreams(at) }, `point {i}`)
+			local alone, together = Color.new(0, 0, 0, 0), Color.new(0, 0, 0, 0)
+			generator:getEmissiveColor(Vec3.new(at.x, at.y, at.z), alone)
+			generator:getEmissiveColor(Vec3.new(at.x, at.y, at.z), together, glows)
+			assert.equal({ together.r, together.g, together.b, together.a }, { alone.r, alone.g, alone.b, alone.a })
+			lit += if alone.r > 0 then 1 else 0
+		end
+		assert.equal(lit > 0, true, "some points glow")
+	end)
+	for i, sector in serpulo.sectors do
+		sector.info, sector.save = infos[i], saves[i]
+	end
+	if not ok then
+		error(message, 0)
+	end
+end
+
 return maptiles.spec(spec)

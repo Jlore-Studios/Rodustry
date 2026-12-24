@@ -7,12 +7,18 @@
 
 local assert = require("../../assert")
 local keep = require("../../keep")
+local Angles = require("../../../src/core/arc/math/Angles")
 local Block = require("../../../src/core/world/Block")
 local Events = require("../../../src/core/arc/Events")
 local EventType = require("../../../src/core/game/EventType")
+local Intersector = require("../../../src/core/arc/math/geom/Intersector")
+local Mathf = require("../../../src/core/arc/math/Mathf")
+local Noise = require("../../../src/core/arc/util/noise/Noise")
+local Num = require("../../../src/core/java/Num")
 local Point2 = require("../../../src/core/arc/math/geom/Point2")
 local Rect = require("../../../src/core/arc/math/geom/Rect")
 local Vars = require("../../../src/core/Vars")
+local Vec2 = require("../../../src/core/arc/math/geom/Vec2")
 local World = require("../../../src/core/core/World")
 
 local built: any = nil
@@ -382,6 +388,101 @@ return keep({}, {
 		rules.borderDarkness = false
 		assert.equal(world:getDarkness(0, 4), 0, "no border darkness, no blend")
 		rules.borderDarkness = true
+	end,
+
+	["a sector's polygon is upstream's to the tile, where it makes one dark"] = function()
+		local f32 = Num.f32
+		-- World.getDarkness as it is in World.java.
+		local function upstreams(sector: any, width: number, height: number, x: number, y: number): number
+			local circleBlend = 5
+			local offset = f32(sector.rect.rotation + 90)
+			local angle = f32(Angles.angle(x, y, Num.idiv(width, 2), Num.idiv(height, 2)) + offset)
+			local step = f32(360 / #sector.tile.corners)
+			local prev = Mathf.round(angle, step)
+			local next = f32(prev + step)
+			local length = f32(sector:getSize() / 2)
+			local rawDst = f32(
+				f32(
+					Intersector.distanceLinePoint(
+						Vec2.new():trns(prev, length),
+						Vec2.new():trns(next, length),
+						Vec2.new(x - Num.idiv(width, 2), y - Num.idiv(height, 2)):rotate(offset)
+					) / Mathf.sqrt3
+				) - 1
+			)
+			rawDst = f32(rawDst + f32(Noise.noise(x, y, 11, 7) + Noise.noise(x, y, 22, 15)))
+			return Num.toInt(f32(rawDst - f32(length - circleBlend)))
+		end
+		for _, case in { { 5, 120, 13.7 }, { 6, 150, 0 }, { 6, 96, 71.3 }, { 6, 151, -44.25 } } do
+			local corners, size, rotation = case[1], case[2], f32(case[3])
+			local sector = {
+				rect = { rotation = rotation },
+				tile = { corners = table.create(corners, 0) },
+				getSize = function(): number
+					return size
+				end,
+			}
+			local edge, dark, light = World.sectorEdge(sector, size, size), 0, 0
+			for y = -3, size + 2 do
+				for x = -3, size + 2 do
+					local want = math.max(upstreams(sector, size, size, x, y), 0)
+					if want > 0 then
+						dark += 1
+					else
+						light += 1
+					end
+					if math.max(edge(x, y), 0) ~= want then
+						assert.equal(math.max(edge(x, y), 0), want, `{corners} corners, {size} wide: {x}, {y}`)
+					end
+				end
+			end
+			assert.equal(dark > 500 and light > 500, true, "both kinds of tile are in the test")
+		end
+	end,
+
+	["what gives one sector's darkness goes on giving it when another's is asked for"] = function()
+		local world = darkWorld(60, nil, nil)
+		local state = Vars.state
+		local function sector(rotation: number): any
+			return {
+				rect = { rotation = rotation },
+				tile = { corners = table.create(6, 0) },
+				getSize = function(): number
+					return 60
+				end,
+			}
+		end
+		local now, hasSector, getSector = sector(0), state.hasSector, state.getSector
+		state.hasSector = function(): boolean
+			return true
+		end
+		state.getSector = function(): any
+			return now
+		end
+		local ok, message = pcall(function()
+			local function all(edge: any): string
+				local out = {}
+				for y = 0, 59 do
+					for x = 0, 59 do
+						table.insert(out, edge(x, y))
+					end
+				end
+				return table.concat(out, " ")
+			end
+			local one = all(world:edgeDarkness())
+			now = sector(25)
+			local other = all(world:edgeDarkness())
+			assert.equal(one == other, false, "the sectors differ")
+			now = sector(0)
+			local kept = world:edgeDarkness()
+			now = sector(25)
+			assert.equal(all(world:edgeDarkness()) == other, true)
+			assert.equal(all(kept) == one, true)
+		end)
+		state.hasSector, state.getSector = hasSector, getSector
+		if not ok then
+			error(message, 0)
+		end
 	end,
 
 	["edgeDarkness is getDarkness but for the tile's own"] = function()
