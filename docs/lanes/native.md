@@ -43,7 +43,9 @@ By `bench/native-falls`, a tick as a Roblox server compiles it, in 100 of its ti
    | `AvoidanceProcess`, 84 tanks | 1.5 | 0.6 |
    | `Point2`, Serpulo 27 with `tools/bases/stir` | 1.8 | 0.5 |
 
-   - A tick of `tower40` takes 0.95 of the time, of `ducts` 0.84 by these and 0.90 by `compare`. `hex` and `hex15` have none of it and take as long as before.
+   - A tick of `tower40` takes 0.95 of the time by these, and 0.92 to 0.99 in six runs of `pair`. `hex` and `hex15` have none of it and take as long as before.
+   - A tick of `ducts` takes 0.84 by these, and 0.79 and 0.90 by `compare`. **`pair` can't tell there**: six runs gave 0.82 to 1.07. In processes of their own
+     the new code was faster in each of four turns.
    - `InverseKinematics.solveAt` left native code at each call, since two locals had no type (`bench/README.md`). With it, it went from 1.7 to 0.4.
 
 ## Tried or looked at, and left out
