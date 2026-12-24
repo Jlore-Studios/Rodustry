@@ -51,6 +51,9 @@ output has both versions of `hex` and `serpulo`, in turns within one run. Not do
 | `hex`, 80 ticks | 5.9 to 9.2, now 3.0 to 4.4 | 84 to 138, now 41 to 71 | 0.92 to 0.96 |
 | `serpulo`, 45 ticks | 55 to 76, now 44 to 55 | 102 to 177, now 100 to 110 | 0.85 to 0.89 |
 
+**A full round of Hex PvP with 30 players** (`hex30`, native, one run of 80 ticks, on merge train 1224-q): its two longest ticks of finding ways are 17.8 and 14.9 ms, from
+28.0 and 22.8, as it starts. After the first eight ticks none has 2 ms of it, before or now.
+
 ## What sets the pace
 
 - **A flow field.** A pass takes up to `PathClock.maxSteps` = 5,000 tiles off each field's frontier, once a tick. In sector 27 the ground's field
