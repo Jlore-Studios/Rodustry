@@ -28,6 +28,51 @@ local function read(path: string): buffer?
 end
 
 return keep({ Core, Vars }, {
+	["nor is any of what a large base takes as it falls"] = function()
+		local counted = steps.new()
+		local api = counted.require("src/api")
+		local last, longest, where = 0, 0, ""
+		local function rest()
+			local now = counted.steps()
+			if now - last > longest then
+				longest, where = now - last, debug.traceback()
+			end
+			last = now
+		end
+		-- An enemy's batteries, all in one power network.
+		local blocks: { any } = {
+			{ block = "core-shard", x = 5, y = 5, team = "sharded" },
+			{ block = "core-shard", x = 55, y = 45, team = "crux" },
+		}
+		for x = 10, 49 do
+			for y = 10, 39 do
+				table.insert(blocks, { block = "battery", x = x, y = y, team = "crux" })
+			end
+		end
+		local world =
+			api.createWorld({ map = { width = 60, height = 50, floor = "sand-floor", blocks = blocks }, seed = 3 })
+		world:step()
+		local crux = counted.require("src/core/game/Team").crux
+		local function falls(name: string, run: () -> ())
+			local began = counted.steps()
+			api.setRest(rest)
+			last, longest = began, 0
+			run()
+			rest()
+			api.setRest(nil)
+			local all = counted.steps() - began
+			assert.truthy(all > MOST, `{name}: {all} steps`)
+			assert.truthy(longest <= MOST, `{name}: {longest} steps of {all} without a rest, until {where}`)
+		end
+		falls("an explosion", function()
+			counted.require("src/core/entities/Damage").damage(nil, 160, 160, 40, 1e6, true)
+		end)
+		falls("the capture", function()
+			crux:data():destroyToDerelict()
+		end)
+		world:close()
+	end,
+
 	["no part of what makes a world is long"] = function()
 		local other = Api.createWorld({ mode = "hexPvp", seed = 1 })
 		local save = other:save()

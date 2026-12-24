@@ -1,7 +1,7 @@
 --!strict
 --!native
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/power/PowerGraph.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, and what a resting consumer needs is kept.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the two constructors are new(noEntity?); float steps round with Num.f32, what a resting consumer needs is kept, and a host may rest after a walk (Threads.rest).
 
 -- One connected power network: its producers, consumers and batteries, the per-tick balance, and the split and
 -- merge of graphs as buildings come and go. A PowerGraphUpdater entity ticks each graph; new(true) makes one
@@ -21,6 +21,7 @@ local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local Queue = require("../../../arc/struct/Queue")
 local Seq = require("../../../arc/struct/Seq")
+local Threads = require("../../../arc/util/Threads")
 local Time = require("../../../arc/util/Time")
 local WindowedMean = require("../../../arc/math/WindowedMean")
 
@@ -572,26 +573,26 @@ function PowerGraph.remove(self: PowerGraph, tile: any)
 			local graph = PowerGraph.new()
 			graph:checkAdd()
 			graph:add(other)
-			--add to queue for BFS
-			queue:clear()
-			queue:addLast(other)
-			while queue.size > 0 do
-				--get child from queue
-				local child = queue:removeFirst()
-				--add it to the new branch graph
-				graph:add(child)
+			-- Upstream's queue for the BFS has what the graph has, in the same order, so the graph's own list is it here.
+			local all, i = graph.all, 1
+			while i <= all.size do
+				local child = all.items[i]
+				i += 1
 				--go through connections
-				for _, next in child:getPowerConnections(outArray2) do
+				local connections = child:getPowerConnections(outArray2, graph)
+				for k = 1, connections.size do
+					local next = connections.items[k]
 					--make sure it hasn't looped back, and that the new graph being assigned hasn't already been assigned
 					--also skip closed tiles
 					if next ~= tile and next.power.graph ~= graph then
 						graph:add(next)
-						queue:addLast(next)
 					end
 				end
 			end
 			--update the graph once so direct consumers without any connected producer lose their power
 			graph:update()
+			-- One explosion can take hundreds out of a graph of thousands, each with a walk like this.
+			Threads.rest()
 		end
 	end
 
