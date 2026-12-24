@@ -59,7 +59,7 @@ function ArmoredConduitBuild.acceptLiquid(self: any, source: any, liquid: any): 
 		)
 end
 -- What its source is beside, which that tells of.
-Idle.acceptingLiquid(ArmoredConduitBuild.acceptLiquid)
+Idle.acceptingLiquid(ArmoredConduitBuild.acceptLiquid, Conduit.ConduitBuild.saysLiquid)
 
 -- Whether x is an ArmoredConduit: its class, or a superclass of its class, is ArmoredConduit.
 function ArmoredConduit.instanceOf(x: any): boolean

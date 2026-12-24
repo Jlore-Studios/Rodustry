@@ -73,9 +73,8 @@ export type Idle = {
 	at: number?,
 	-- The last pass before which all have woken.
 	fresh: number,
-	-- The teams that cheat, as the last pass had them, and the rules.
+	-- The teams that cheat, as the last pass had them.
 	cheats: string,
-	rules: any,
 }
 
 -- Turned off, every building is updated in every tick.
@@ -99,7 +98,6 @@ function Idle.new(): Idle
 		at = nil,
 		fresh = 0,
 		cheats = "",
-		rules = nil,
 	}
 end
 
@@ -897,7 +895,8 @@ function Idle.ask(idle: Idle, build: any, place: number)
 end
 
 -- Whether any team began to cheat, or stopped, since it was last asked: then consumers go by other rules. So do turrets by
--- the world's rules for fog and for the cores that are nobody's, and unloaders by whether they may empty a core.
+-- the world's rules for fog and for the cores that are nobody's, unloaders by whether they may empty a core, and factories
+-- by the units that are banned.
 function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 	local cheats = if rules.fog then "fog " else ""
 	if rules.coreCapture then
@@ -907,7 +906,10 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 		cheats ..= "unload "
 	end
 	if rules.bannedUnits.size > 0 or rules.unitWhitelist then
-		cheats ..= `{rules.bannedUnits.size} banned {rules.unitWhitelist} `
+		cheats ..= if rules.unitWhitelist then "only " else "no "
+		for _, unit in rules.bannedUnits do
+			cheats ..= `{unit.id} `
+		end
 	end
 	for _, data in active do
 		local own = data.team:rules()
@@ -921,10 +923,6 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 		end
 	end
 	local changed = cheats ~= idle.cheats
-	if rules ~= idle.rules then
-		-- units may be banned now
-		changed, idle.rules = true, rules
-	end
 	idle.cheats = cheats
 	return changed
 end

@@ -364,7 +364,12 @@ function ConduitBuild.acceptLiquid(self: any, source: any, liquid: any): boolean
 		and (tile == nil or source == self or (source:relativeTo(tile.x, tile.y) + 2) % 4 ~= self.rotation)
 end
 
-Idle.acceptingLiquid(ConduitBuild.acceptLiquid)
+-- Each question keeps an empty one from its sleep, which would change its place among those that are updated. So whoever asks
+-- an empty one has to go on asking.
+function ConduitBuild.saysLiquid(self: any): boolean
+	return self.liquids:currentAmount() > f32(0.0001)
+end
+Idle.acceptingLiquid(ConduitBuild.acceptLiquid, ConduitBuild.saysLiquid)
 
 function ConduitBuild.updateTile(self: any)
 	local block, liquids = self.block, self.liquids

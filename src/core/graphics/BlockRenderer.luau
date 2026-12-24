@@ -28,6 +28,7 @@ local Events = require("../arc/Events")
 local Fill = require("../arc/graphics/g2d/Fill")
 local FloorRenderer = require("./FloorRenderer")
 local FrameBuffer = require("../arc/graphics/gl/FrameBuffer")
+local Idle = require("../entities/Idle")
 local IntSeq = require("../arc/struct/IntSeq")
 local IntSet = require("../arc/struct/IntSet")
 local Layer = require("./Layer")
@@ -155,6 +156,14 @@ end, false)
 
 export type BlockRenderer = any
 
+-- Some buildings take from the random source only while they are seen: one that rests is asked again (Idle.luau).
+local function setVisible(build: any, visible: boolean)
+	if build.wasVisible ~= visible then
+		build.wasVisible = visible
+		Idle.wake(build)
+	end
+end
+
 function BlockRenderer.new(): BlockRenderer
 	local self: any = setmetatable({}, BlockRenderer)
 
@@ -253,7 +262,7 @@ function BlockRenderer.new(): BlockRenderer
 		local tile = event.tile
 		local visible = tile.build == nil or not tile.build:inFogTo(playerTeam())
 		if tile.build ~= nil then
-			tile.build.wasVisible = visible
+			setVisible(tile.build, visible)
 		end
 
 		if tile:block().drawCached then
@@ -480,7 +489,7 @@ function BlockRenderer.reload(self: BlockRenderer)
 		if build ~= nil then
 			local seenHi, seenLo = Long.band(build.visibleFlagsHi, build.visibleFlagsLo, flagHi, flagLo)
 			if tile:team() == pteam or not state.rules.fog or seenHi ~= 0 or seenLo ~= 0 then
-				build.wasVisible = true
+				setVisible(build, true)
 			end
 		end
 
@@ -983,7 +992,7 @@ local function see(self: BlockRenderer, build: any, flagHi: number, flagLo: numb
 	build.visibleFlagsHi = bit32.bor(build.visibleFlagsHi, flagHi)
 	build.visibleFlagsLo = bit32.bor(build.visibleFlagsLo, flagLo)
 	if not build.wasVisible then
-		build.wasVisible = true
+		setVisible(build, true)
 		self:updateShadow(build)
 		Vars().renderer.minimap:update(build.tile)
 		return true
