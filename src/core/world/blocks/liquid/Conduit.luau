@@ -406,7 +406,22 @@ function ConduitBuild.catchUp(self: any, idle: any, from: number, to: number)
 	local block = self.block
 	local full = f32(self.liquids:currentAmount() / block.liquidCapacity)
 	self.smoothLiquid = Idle.lerps(idle, self.smoothLiquid, full, f32(0.05), from, to)
-	Idle.timer(idle, self, block.timerFlow, 1, from, to)
+	-- An update that its timer has nothing flow in counts as sleep.
+	local held, slept = self.timerField.times, self.sleepTime
+	local came = held[block.timerFlow + 1]
+	for pass = from + 1, to do
+		local slot = pass % Idle.KEPT + 1
+		local now = idle.times[slot]
+		if f32(now - came) >= 1 or now < came then
+			came, slept = now, 0
+		else
+			slept = f32(slept + idle.deltas[slot])
+		end
+	end
+	held[block.timerFlow + 1] = came
+	if slept ~= self.sleepTime then
+		self.sleepTime = slept
+	end
 end
 
 function ConduitBuild.next(self: any): any?
