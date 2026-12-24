@@ -13,6 +13,7 @@ local changes = require("./changes")
 local sparks = require("./sparks")
 local kinds = require("../bases/kinds")
 local Profiler = require("../../bench/Profiler")
+local still = require("../garbage/still")
 
 local meter = {}
 
@@ -67,7 +68,7 @@ meter.census = nil :: (() -> { any })?
 
 -- Of what a SpriteFrame showed, in all the frames: the draw list's commands, and the sprites that showed them.
 type Drawn = { name: string, commands: number, sprites: number }
-type Frames = { times: { number }, yards: { number }, drawn: { Drawn }, of: { [string]: Drawn } }
+type Frames = { times: { number }, yards: { number }, made: { number }, drawn: { Drawn }, of: { [string]: Drawn } }
 
 local listening: Frames? = nil
 
@@ -144,9 +145,20 @@ function meter.watch(image: any, size: any)
 	end
 end
 
+-- With COLLECTOR=stopped, and always by memory, nothing is freed as frames are measured (tools/garbage). COLLECTOR=cost says too what the
+-- collector takes for a MB.
+meter.stopped = meter.memory or process.env.COLLECTOR ~= nil
+local bytes = 0
+
+-- tools/play/client: one of Roblox's frames begins.
+function meter.begin()
+	bytes = still.bytes()
+end
+
 -- tools/play/client: what a frame took, in seconds.
 function meter.frame(seconds: number)
 	if listening ~= nil then
+		table.insert(listening.made, still.bytes() - bytes)
 		table.insert(listening.times, seconds)
 		table.insert(listening.yards, yardstick())
 		if meter.recorder ~= nil then
@@ -164,9 +176,23 @@ end
 -- Plays frames, and prints what they took.
 function meter.measure(name: string, count: number, play: (count: number) -> ())
 	local profiler, told = meter.profiler, meter.told
-	local frames: Frames = { times = {}, yards = {}, drawn = {}, of = {} }
+	local frames: Frames = { times = {}, yards = {}, made = {}, drawn = {}, of = {} }
 	if told ~= nil then
 		table.clear(told)
+	end
+	if process.env.COLLECTOR == "cost" then
+		local cost = still.cost()
+		print(
+			string.format(
+				"%.0f MB are in use. A MB of garbage takes the collector %.2f ms, and making it %.2f. The longest piece: %.1f ms",
+				cost.live,
+				cost.each,
+				cost.making,
+				cost.longest
+			)
+		)
+	elseif meter.stopped then
+		still.stop()
 	end
 	if profiler ~= nil then
 		profiler:start()
@@ -202,6 +228,21 @@ function meter.measure(name: string, count: number, play: (count: number) -> ())
 		)
 	)
 	local yards, middle = sorted(frames.yards), math.ceil(#times / 2)
+	if meter.stopped then
+		local made, all = sorted(frames.made), 0
+		for _, size in made do
+			all += size / 1024
+		end
+		print(
+			string.format(
+				"  %.1f KB made a frame, the middle one %.1f, 95 in 100 within %.1f, the most %.1f",
+				all / count,
+				made[middle] / 1024,
+				made[math.ceil(#made * 0.95)] / 1024,
+				made[#made] / 1024
+			)
+		)
+	end
 	print(string.format("  %.1f yardsticks of %.3f ms", times[middle] / yards[middle], yards[middle] * 1000))
 	for _, drawn in frames.drawn do
 		print(

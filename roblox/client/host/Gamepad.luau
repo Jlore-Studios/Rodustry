@@ -9,7 +9,10 @@
 --   pad:rest()                    the player took the mouse
 --   pad:release()                 lets go of everything
 --
--- Where there is no unit to steer, in the menus and with a dialog open, the left stick moves the pointer too, and B goes back.
+-- Where there is no unit to steer, in the menus and with a dialog open, the left stick moves the pointer too, and B goes back. Over the tree
+-- of the research it moves the view.
+-- There the D-pad takes the pointer to the next button (Buttons), and in the world it chooses the block to build, with upstream's keys for
+-- that. The pointer is drawn a little to a button that it comes to slowly, and rests in the middle of a tile that can be built on or mined.
 -- Start is Roblox's own. For who only watches WatchPad has the gamepad, but for the way into the menu.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +20,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local rodustry = ReplicatedStorage:WaitForChild("Rodustry")
 local core = rodustry:WaitForChild("core")
+local Buttons = require("./Buttons")
 local Core = require(core:WaitForChild("arc"):WaitForChild("Core")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local Watching = require(rodustry:WaitForChild("view"):WaitForChild("Watching")) :: any
@@ -28,6 +32,11 @@ Gamepad.__index = Gamepad
 Gamepad.DEAD, Gamepad.ASIDE = 0.2, 0.38
 -- The pointer's speed with the stick all the way over, in heights of the screen a second. It is slow near the middle, to aim.
 Gamepad.SPEED = 1.3
+-- How fast the left stick moves the view over the tree of the research, in the same.
+Gamepad.TREE = 1.2
+-- How far from a button the pointer is drawn to it, in pixels, and how fast: the part of the way in a second. So it goes where
+-- the D-pad sends it too, only faster. With the stick all the way over it is drawn to nothing.
+Gamepad.NEAR, Gamepad.PULL, Gamepad.GLIDE = 24, 5, 20
 -- A bumper that is held turns the wheel again after so many seconds, and then this often.
 Gamepad.FIRST, Gamepad.AGAIN = 0.4, 0.12
 
@@ -43,10 +52,14 @@ local KEYS: { [string]: string } = {
 	ButtonL3 = "LeftShift",
 	ButtonR3 = "R",
 	ButtonSelect = "Escape",
-	DPadUp = "M",
-	DPadDown = "Space",
-	DPadLeft = "Q",
-	DPadRight = "E",
+}
+type Way = { x: number, y: number, key: string, other: string }
+-- The D-pad: where it goes in a menu, its key in the world, and the one with Y held.
+local WAYS: { [string]: Way } = {
+	DPadUp = { x = 0, y = 1, key = "Comma", other = "M" },
+	DPadDown = { x = 0, y = -1, key = "Period", other = "Space" },
+	DPadLeft = { x = -1, y = 0, key = "Left", other = "Q" },
+	DPadRight = { x = 1, y = 0, key = "Right", other = "E" },
 }
 local WHEEL: { [string]: number } = { ButtonR1 = -1, ButtonL1 = 1 }
 
@@ -64,12 +77,15 @@ export type Gamepad = typeof(setmetatable(
 		right: Stick,
 		-- The keys that the left stick holds.
 		steers: { [string]: boolean },
-		-- The bumper that is held, and the seconds until it turns the wheel again.
+		-- The bumper or the way of the D-pad that is held, and the seconds until it counts again.
 		wheel: string?,
 		wait: number,
 		-- What of a pixel the pointer still has to go.
 		restX: number,
 		restY: number,
+		-- The button that the pointer is on its way to, or the place, and the seconds it has been there.
+		goal: { button: any?, x: number, y: number, been: number }?,
+		moving: boolean,
 		-- Called once, when the game is there and the player uses it. One that lies there may be connected too.
 		told: boolean,
 		tell: () -> (),
@@ -124,6 +140,8 @@ function Gamepad.new(input: any, parent: Instance, tell: () -> ()): Gamepad
 		wait = 0,
 		restX = 0,
 		restY = 0,
+		goal = nil :: any,
+		moving = false,
 		told = false,
 		tell = tell,
 	}, Gamepad)
@@ -160,17 +178,120 @@ end
 
 function Gamepad.rest(self: Gamepad)
 	if self.shown then
-		self.shown = false
+		self.shown, self.goal, self.moving = false, nil, false
 		self.gui.Enabled = false
 		UserInputService.MouseIconEnabled = true
 	end
 end
 
-local function turn(self: Gamepad, name: string)
-	local input, by = self.input, WHEEL[name]
+-- The block that the menu has next that way, or the kind of blocks. With none in hand it is the one that was in hand last.
+local function choose(self: Gamepad, way: Way)
+	local input = self.input
 	input:push(function()
-		input.inputMultiplexer:scrolled(0, by)
+		local hud = if Vars.ui ~= nil then Vars.ui.hudfrag else nil
+		if way.x ~= 0 and hud ~= nil and hud:shown() then
+			local control = Vars.control.input
+			if control.block == nil and not control.commandMode then
+				control.block = hud.blockfrag:getSelectedBlock(hud.blockfrag.currentCategory)
+				return
+			end
+		end
+		input:keyBegan(way.key)
+		input:keyEnded(way.key)
 	end)
+end
+
+local function turn(self: Gamepad, name: string)
+	local input, way = self.input, WAYS[name]
+	if way == nil then
+		local by = WHEEL[name]
+		input:push(function()
+			input.inputMultiplexer:scrolled(0, by)
+		end)
+	elseif inMenus() then
+		local goal = self.goal
+		local x, y = input.x, input.y
+		if goal ~= nil and goal.button ~= nil and Buttons.isThere(goal.button) then
+			x, y = goal.x, goal.y
+		end
+		local button = Buttons.beside(x, y, way.x, way.y)
+		if button ~= nil then
+			self.goal = { button = button, x = x, y = y, been = 0 }
+		end
+	else
+		choose(self, way)
+	end
+end
+
+-- Moves the pointer by a part of what is left to where it is to be. There it stays for a moment, as what it is on may still move.
+local function go(self: Gamepad, part: number, seconds: number)
+	local goal, input, graphics = self.goal, self.input, Core.graphics
+	if goal == nil then
+		return
+	end
+	if goal.button ~= nil then
+		if not Buttons.isThere(goal.button) then
+			self.goal = nil
+			return
+		end
+		Buttons.bring(goal.button, part)
+		goal.x, goal.y = Buttons.middle(goal.button)
+	end
+	local toX = math.clamp(math.round(goal.x), 0, graphics:getWidth() - 1)
+	local toY = math.clamp(math.round(goal.y), 0, graphics:getHeight() - 1)
+	local dx, dy = toX - input.x, toY - input.y
+	if math.abs(dx) + math.abs(dy) > 2 then
+		toX, toY = math.round(input.x + dx * part), math.round(input.y + dy * part)
+		goal.been = 0
+	else
+		goal.been += seconds
+		if goal.been > 0.3 or goal.button == nil then
+			self.goal = nil
+		end
+	end
+	input:push(function()
+		input:mouseAt(toX, toY)
+	end)
+end
+
+-- Whether the pointer may be drawn to what it is near: not while a button of the mouse's is down.
+local function loose(self: Gamepad): boolean
+	for _, one in self.down do
+		if one.mouse ~= nil then
+			return false
+		end
+	end
+	return true
+end
+
+-- The button that the pointer is drawn to. In the world only one that it is on, or else it would be drawn away from there.
+local function drawnTo(self: Gamepad): any?
+	if Core.scene == nil then
+		return nil
+	end
+	return Buttons.near(self.input.x, self.input.y, if inMenus() then Gamepad.NEAR else 0)
+end
+
+-- The stick was let go: the pointer settles in the button it is at, or in the middle of a tile that can be built on or mined.
+local function settle(self: Gamepad)
+	local input = self.input
+	if Core.scene == nil then
+		return
+	end
+	local button = if loose(self) then drawnTo(self) else nil
+	if button ~= nil then
+		local x, y = Buttons.inside(button, input.x, input.y)
+		self.goal = { button = nil, x = x, y = y, been = 0 }
+	elseif not inMenus() and not Core.scene:hasMouse(input.x, input.y) then
+		local control = Vars.control.input
+		local x, y = control:tileX(input.x), control:tileY(input.y)
+		local tile = Vars.world:tile(x, y)
+		if tile ~= nil and (control:isPlacing() or control:canMine(tile)) then
+			local offset = if control:isPlacing() then control.block.offset else 0
+			local place = Core.camera:project(x * Vars.tilesize + offset, y * Vars.tilesize + offset)
+			self.goal = { button = nil, x = place.x, y = place.y, been = 0 }
+		end
+	end
 end
 
 function Gamepad.began(self: Gamepad, name: string)
@@ -182,17 +303,26 @@ function Gamepad.began(self: Gamepad, name: string)
 		take(self)
 	end
 	local input = self.input
-	if WHEEL[name] ~= nil then
+	local way = WAYS[name]
+	-- With Y, and on the map, the D-pad has its other keys.
+	local other = way ~= nil
+		and not inMenus()
+		and (self.down.ButtonY ~= nil or (Vars.ui ~= nil and Vars.ui.minimapfrag:shown()))
+	if WHEEL[name] ~= nil or (way ~= nil and not other) then
 		self.wheel, self.wait = name, Gamepad.FIRST
 		turn(self, name)
 		return
 	end
-	local key: string?, mouse: string? = KEYS[name], MOUSE[name]
+	local key: string?, mouse: string? = if other then way.other else KEYS[name], MOUSE[name]
 	if name == "ButtonB" and inMenus() then
 		key, mouse = "Escape", nil
 	end
 	if key == nil and mouse == nil then
 		return
+	end
+	if mouse ~= nil then
+		-- Whoever presses before the pointer is there means where it goes.
+		go(self, 1, 0)
 	end
 	self.down[name] = { key = key, mouse = mouse }
 	input:push(function()
@@ -285,14 +415,35 @@ function Gamepad.update(self: Gamepad, seconds: number)
 	local toX, toY, far = 0, 0, 0
 	if not watching then
 		toX, toY, far = lean(self.right)
-		if far == 0 and menus then
-			toX, toY, far = lean(self.left)
+		if menus then
+			local alongX, alongY, much = lean(self.left)
+			if much > 0 and Vars.ui ~= nil and Vars.ui.research ~= nil and Vars.ui.research:isShown() then
+				-- The tree goes the other way, as when the view moves.
+				local by = much * Gamepad.TREE * graphics:getHeight() * seconds
+				Buttons.move(Vars.ui.research.view, -alongX * by, -alongY * by)
+				self.goal = nil
+			elseif far == 0 then
+				toX, toY, far = alongX, alongY, much
+			end
 		end
 	end
 	if far > 0 then
+		self.goal, self.moving = nil, true
 		local by = far * far * Gamepad.SPEED * graphics:getHeight() * seconds
 		self.restX += toX * by
 		self.restY += toY * by
+		local button = if far < 1 and loose(self) then drawnTo(self) else nil
+		if button ~= nil then
+			local intoX, intoY = Buttons.inside(button, input.x, input.y)
+			intoX -= input.x
+			intoY -= input.y
+			-- Not back to what it is leaving.
+			if intoX * toX + intoY * toY > 0 then
+				local part = math.min(1, Gamepad.PULL * seconds)
+				self.restX += intoX * part
+				self.restY += intoY * part
+			end
+		end
 		-- Whole pixels, as a mouse's.
 		local dx, dy = math.round(self.restX), math.round(self.restY)
 		self.restX -= dx
@@ -303,6 +454,13 @@ function Gamepad.update(self: Gamepad, seconds: number)
 				math.clamp(input.y + dy, 0, graphics:getHeight() - 1)
 			)
 		end)
+	end
+	if far == 0 and not watching then
+		if self.moving then
+			self.moving = false
+			settle(self)
+		end
+		go(self, math.min(1, Gamepad.GLIDE * seconds), seconds)
 	end
 	if self.wheel ~= nil then
 		self.wait -= seconds
@@ -322,7 +480,7 @@ end
 function Gamepad.release(self: Gamepad)
 	table.clear(self.down)
 	table.clear(self.steers)
-	self.wheel = nil
+	self.wheel, self.goal, self.moving = nil, nil, false
 	self.left.x, self.left.y, self.right.x, self.right.y = 0, 0, 0, 0
 end
 

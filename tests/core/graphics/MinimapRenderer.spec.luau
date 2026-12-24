@@ -29,6 +29,7 @@ local Sprites = require("../../../src/view/Sprites")
 local Team: any = require("../../../src/core/game/Team")
 local Teams = require("../../../src/core/game/Teams")
 local TextureRegionDrawable = require("../../../src/core/arc/scene/style/TextureRegionDrawable")
+local Seq = require("../../../src/core/arc/struct/Seq") :: any
 local Time = require("../../../src/core/arc/util/Time")
 local Vars: any = require("../../../src/core/Vars")
 local World = require("../../../src/core/core/World")
@@ -88,6 +89,40 @@ local function change(map: any, op: { any })
 		tile.build.wasVisible = not tile.build.wasVisible
 		map:update(tile)
 	end
+end
+
+-- For a host that keeps what it shows, the units are those that the tree has there, in the order of their group.
+local function sameUnits(map: any, where: string): string?
+	local function ids(): { number }
+		local out = {}
+		for i, unit in map.units do
+			out[i + 1] = unit.id
+		end
+		return out
+	end
+	Groups.unit:updatePhysics()
+	map:updateUnitArray()
+	local tree = ids()
+	Groups.unit:tree():clear()
+	local scene = Core.scene
+	Core.scene = { panes = {} }
+	map:updateUnitArray()
+	Core.scene = scene
+	local kept = ids()
+	local at: { [number]: number } = {}
+	for i, unit in Groups.unit:copy(Seq.new()) do
+		at[unit.id] = i
+	end
+	for i = 2, #kept do
+		if at[kept[i - 1]] >= at[kept[i]] then
+			return `{where}: {kept[i - 1]} comes before {kept[i]}`
+		end
+	end
+	table.sort(tree)
+	table.sort(kept)
+	return if table.concat(tree, " ") ~= table.concat(kept, " ")
+		then `{where}: units {table.concat(kept, " ")}, the tree's {table.concat(tree, " ")}`
+		else nil
 end
 
 local function run(map: any, fog: any, list: any, w: any, name: string, failures: { string })
@@ -272,6 +307,9 @@ local function run(map: any, fog: any, list: any, w: any, name: string, failures
 		Draw.proj(camera)
 		Draw.trans(Mat.new():translate(3, 4))
 		map:drawEntities(f32(want.at[1]), f32(want.at[2]), f32(want.at[3]), f32(want.at[4]), f % 2 == 0)
+		if f % 2 == 1 then
+			table.insert(failures, sameUnits(map, where))
+		end
 		-- How it leaves the batch.
 		Fill.rect(10, 20, 30, 40)
 		list:finish()
