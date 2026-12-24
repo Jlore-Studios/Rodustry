@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/graphics/MinimapRenderer.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: update() draws its pixels into the texture at once, not one by one, and for panes the units come in their group's order.
 
 -- The map in the corner, and the big one: a picture of the world, a pixel a tile, and what is drawn over it.
 --
@@ -523,6 +523,18 @@ function MinimapRenderer.updateUnitArray(self: MinimapRenderer)
 	local dx, dy = center(sz)
 
 	units:clear()
+	if Core.scene ~= nil and Core.scene.panes ~= nil then
+		-- The port's: a host that keeps what it shows has the same sprite for a unit as before, if they come in the same order. The
+		-- tree's changes as they move.
+		local x, y, size = f32(f32(dx - sz) * tilesize), f32(f32(dy - sz) * tilesize), f32(f32(sz * 2) * tilesize)
+		for _, unit in Groups.unit do
+			local half = unit.hitSize / 2
+			if unit.x + half > x and unit.x - half < x + size and unit.y + half > y and unit.y - half < y + size then
+				units:add(unit)
+			end
+		end
+		return
+	end
 	Units.nearby(
 		f32(f32(dx - sz) * tilesize),
 		f32(f32(dy - sz) * tilesize),

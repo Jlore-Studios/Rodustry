@@ -12,6 +12,7 @@ local players = require("./players")
 local roblox: any = require("@lune/roblox")
 local screens = require("./screens")
 local Vars = require("../../src/core/Vars") :: any
+local Vec2 = require("../../src/core/arc/math/geom/Vec2") :: any
 local visiting = require("./visiting")
 
 type Shown = visiting.Shown
@@ -263,6 +264,127 @@ local function gamepad(shown: Shown)
 	assert.equal(Vars.ui.paused:isShown(), false)
 end
 
+-- What makes building with a gamepad quick: the D-pad, and a pointer that is drawn to what it is for.
+local function quick(shown: Shown)
+	local uis = shown.player.uis
+	local function push(name: string, frames: number?)
+		uis.InputBegan:fire(players.event("Gamepad1", name), false)
+		shown.frame(3)
+		uis.InputEnded:fire(players.event("Gamepad1", name), false)
+		shown.frame(frames or 30)
+	end
+	local function stick(name: string, x: number, y: number, frames: number)
+		uis.InputChanged:fire(players.event("Gamepad1", name, x, y), false)
+		shown.frame(frames)
+		uis.InputChanged:fire(players.event("Gamepad1", name, 0, 0), false)
+		shown.frame(30)
+	end
+	local function middle(element: any): (number, number)
+		local place = element:localToStageCoordinates(Vec2.new(element:getWidth() / 2, element:getHeight() / 2))
+		return place.x, place.y
+	end
+	local function on(element: any): boolean
+		local hit = Core.scene:hit(Core.input:mouseX(), Core.input:mouseY(), true)
+		return hit ~= nil and (hit == element or hit:isDescendantOf(element))
+	end
+	shown.frame(5)
+	push("ButtonX")
+	push("ButtonB")
+	assert.equal(Core.scene:hasDialog(), false)
+
+	-- To the right is a block first, and then the one after it. Down is the next kind, with a block of it.
+	local control, frag = Vars.control.input, Vars.ui.hudfrag.blockfrag
+	assert.equal(control.block, nil)
+	local blocks = frag:getUnlockedByCategory(frag.currentCategory)
+	push("DPadRight")
+	assert.equal(control.block, blocks:get(0))
+	push("DPadRight")
+	assert.equal(control.block, blocks:get(1))
+	push("DPadLeft")
+	assert.equal(control.block, blocks:get(0))
+	local kind = frag.currentCategory
+	push("DPadDown")
+	assert.truthy(frag.currentCategory ~= kind and control.block.category == frag.currentCategory)
+	push("DPadUp")
+	assert.equal(frag.currentCategory, kind)
+	-- With Y it is the map, and there without.
+	assert.equal(Vars.ui.minimapfrag:shown(), false)
+	uis.InputBegan:fire(players.event("Gamepad1", "ButtonY"), false)
+	push("DPadUp")
+	uis.InputEnded:fire(players.event("Gamepad1", "ButtonY"), false)
+	assert.equal(Vars.ui.minimapfrag:shown(), true)
+	push("DPadUp")
+	assert.equal(Vars.ui.minimapfrag:shown(), false)
+
+	-- With a block in hand the pointer comes to rest in the middle of a tile.
+	control.block = Vars.content:block("conveyor")
+	stick("Thumbstick2", 0.7, 0.45, 9)
+	local x, y = Core.input:mouseX(), Core.input:mouseY()
+	local tile = Core.camera:project(control:tileX(x) * Vars.tilesize, control:tileY(y) * Vars.tilesize)
+	assert.truthy(math.abs(tile.x - x) <= 1.5 and math.abs(tile.y - y) <= 1.5, `{x}, {y} isn't {tile.x}, {tile.y}`)
+	control.block = nil
+
+	-- In a menu the D-pad goes from button to button, and the first press of A is of the one it goes to.
+	push("ButtonSelect")
+	assert.equal(Vars.ui.paused:isShown(), true)
+	local dialog = Core.scene:getDialog()
+	local all = {}
+	for _, element in screens.buttons(dialog) do
+		if element.isChecked ~= nil then
+			table.insert(all, element)
+		end
+	end
+	assert.truthy(#all >= 2)
+	push("DPadUp")
+	push("DPadUp")
+	push("DPadUp")
+	push("DPadUp")
+	push("DPadUp")
+	local function which(): number
+		for i, element in all do
+			if on(element) then
+				return i
+			end
+		end
+		return 0
+	end
+	local top = which()
+	assert.truthy(top > 0)
+	local topX, topY = middle(all[top])
+	assert.truthy(math.abs(topX - Core.input:mouseX()) <= 2 and math.abs(topY - Core.input:mouseY()) <= 2)
+	push("DPadDown")
+	local below = which()
+	assert.truthy(below > 0 and below ~= top)
+	local _, belowY = middle(all[below])
+	assert.truthy(belowY < topY)
+
+	-- A little beside a button, and slowly: the pointer is drawn into it.
+	push("DPadUp")
+	local mouse = shown.player
+	local left = topX - all[top]:getWidth() / 2 - 14
+	mouse.mouse = roblox.Vector2.new(left, Core.graphics:getHeight() - topY)
+	uis.InputChanged:fire(players.event("MouseMovement"), false)
+	shown.frame(30)
+	-- Not that of a mouse.
+	assert.equal({ Core.input:mouseX(), which() }, { math.round(left), 0 })
+	stick("Thumbstick2", 0.35, 0, 12)
+	assert.equal(which(), top)
+	push("ButtonB")
+	assert.equal(Core.scene:hasDialog(), false)
+
+	-- The left stick moves the view over the tree of the research, and no pointer.
+	Vars.ui.research:show()
+	shown.frame(30)
+	local tree = Vars.ui.research.view
+	local panX = tree.panX
+	x = Core.input:mouseX()
+	stick("Thumbstick1", 0.7, 0, 5)
+	assert.truthy(tree.panX < panX)
+	assert.equal(Core.input:mouseX(), x)
+	push("ButtonB")
+	assert.equal(Core.scene:hasDialog(), false)
+end
+
 return keep({ Core, Vars, FileSystem, PlayerListFragment }, {
 	["who has only a gamepad reads what its buttons do, moves, and gets into the menu and back"] = visiting.playing(
 		false,
@@ -273,6 +395,16 @@ return keep({ Core, Vars, FileSystem, PlayerListFragment }, {
 		function(player: any)
 			player.uis.PreferredInput = roblox.Enum.PreferredInput.Gamepad
 			player.uis.MouseEnabled, player.uis.KeyboardEnabled = false, false
+		end
+	),
+	["a gamepad's D-pad chooses the block and goes through the menus, and its pointer rests on what it is for"] = visiting.playing(
+		false,
+		false,
+		quick,
+		nil,
+		nil,
+		function(player: any)
+			player.uis.PreferredInput = roblox.Enum.PreferredInput.Gamepad
 		end
 	),
 	["Roblox's own menu gives a new unit, and calms the view"] = visiting.playing(

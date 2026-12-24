@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Arc arc-core/src/arc/scene/ui/Label.java at 7445105cd2 (Apache-2.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one, and overloads are renamed.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the constructors are one, and overloads are renamed, and one with a provider tells the panes.
 
 -- A text label, with optional word wrapping.
 --
@@ -11,7 +11,7 @@
 -- - A text, a CharSequence, is a string, or an object with a toString (a StringBuilder), which is read when it's set. The
 --   field text is a string, so getText gives one that doesn't change with the label.
 -- - The field layout is layoutField, as layout() has its name.
--- - setText(Prov) is setTextProv, and setEllipsis(boolean) setEllipsisBool.
+-- - setText(Prov) is setTextProv, which keeps it in textProv, and setEllipsis(boolean) setEllipsisBool.
 local Align = require("../../util/Align")
 local Class = require("../../../java/Class")
 local Color = require("../../graphics/Color")
@@ -90,6 +90,7 @@ function Label.construct(self: any, text: any, ...: any)
 	self.fontScaleX, self.fontScaleY = 1, 1
 	self.fontScaleChanged = false
 	self.ellipsis = nil
+	self.textProv = nil
 
 	if type(text) == "function" then
 		self:setStyle(LabelStyle.new(LabelStyle.new(Core.scene:getStyle(LabelStyle))))
@@ -139,7 +140,13 @@ function Label.setStyle(self: Label, style: any)
 end
 
 function Label.setTextProv(self: Label, sup: () -> any)
+	self.textProv = sup
 	self:update(function()
+		-- The port's: a host may ask for the text more often than it acts what the label is in.
+		local panes = Core.scene.panes
+		if panes ~= nil then
+			panes:reads(self)
+		end
 		self:setText(sup())
 	end)
 end

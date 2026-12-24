@@ -728,4 +728,88 @@ return keep({ Core, Time, Panes }, {
 		end
 		assert.equal({ counts.acts, counts.draws }, { 10, 10 })
 	end),
+
+	["a label's text is asked in each frame, and shows in the frame that it changes"] = staged(function(stage)
+		local said, asks, fails = "a", 0, false
+		-- As Label has it, whose letters need a font.
+		local label = block(0, 0)
+		label.text = ""
+		function label.textProv(): string
+			asks += 1
+			if fails then
+				error("what it asked about is gone")
+			end
+			return said
+		end
+		function label.setText(self: any, text: string)
+			if self.text ~= text then
+				self.text = text
+				self:setSize(10 + #text, 10)
+				self.color.a = 1 / (1 + #text)
+				self:invalidateHierarchy()
+			end
+		end
+		label:update(function()
+			stage.panes:reads(label)
+			label:setText(label.textProv())
+		end)
+		local group = Group.new()
+		group:addChild(label)
+		local counts = { draws = 0 }
+		local draw = group.draw
+		function group.draw(self: any)
+			counts.draws += 1
+			draw(self)
+		end
+		stage.scene.root:addChild(group)
+		settle(stage)
+
+		-- It waits as long as any, and is asked meanwhile.
+		counts.draws, asks = 0, 0
+		for _ = 1, 30 do
+			stage.frame()
+		end
+		assert.equal(counts.draws, 2)
+		assert.equal(asks, 30)
+		-- Steps of any length, each in its frame, and drawn once for it.
+		counts.draws = 0
+		for step = 1, 8 do
+			for frame = 1, 10 do
+				if frame == 1 then
+					said = `step {step}`
+				end
+				stage.frame()
+				assert.equal(label.text, said)
+			end
+		end
+		assert.truthy(counts.draws >= 8 and counts.draws <= 24, tostring(counts.draws))
+
+		-- One that isn't seen isn't asked, nor one that was taken out.
+		group:visible(function(): boolean
+			return false
+		end)
+		settle(stage)
+		asks = 0
+		stage.frame()
+		assert.equal(asks, 0)
+		group:visible(function(): boolean
+			return true
+		end)
+		settle(stage)
+		label:remove()
+		stage.frame()
+		asks = 0
+		settle(stage)
+		assert.equal(asks, 0)
+
+		-- When it can't say, its pane is acted, in which whatever knows that it is gone comes first.
+		group:addChild(label)
+		settle(stage)
+		fails = true
+		group:update(function()
+			label.visibleField = false
+		end)
+		stage.frame()
+		assert.equal(label.visibleField, false)
+	end),
 })
