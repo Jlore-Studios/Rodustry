@@ -35,8 +35,8 @@ return keep({ Core, Vars }, {
 		assert.equal(run(41, 0.4, 20), "")
 		Slow.reset()
 		-- One step at a time, each after it has been seen what the last one did.
-		assert.equal({ run(20, 0.6, 2), Slow.waits() }, { "1", 9 } :: { any })
-		assert.equal({ run(20, 0.6, 2), Slow.waits() }, { "2", 13 } :: { any })
+		assert.equal({ run(20, 0.6, 1.2), Slow.waits() }, { "1", 9 } :: { any })
+		assert.equal({ run(20, 0.6, 1), Slow.waits() }, { "2", 13 } :: { any })
 		assert.equal(run(20, 0.6, 20), "")
 		assert.equal(run(60, 0.4, 2), "")
 		assert.equal({ run(60, 0.4, 8), Slow.waits() }, { "10", 0 } :: { any })
@@ -44,7 +44,7 @@ return keep({ Core, Vars }, {
 
 	["a step that helps stays, though frames are no longer late"] = function()
 		local _, run = setup()
-		assert.equal(run(20, 0.6, 2), "1")
+		assert.equal(run(20, 0.6, 1.2), "1")
 		assert.equal(run(32, 0.5, 120), "")
 		assert.equal(run(44, 0.4, 120), "")
 	end,

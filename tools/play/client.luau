@@ -1474,10 +1474,10 @@ return table.concat(all, " ")
 local function measureReal(name: string, count: number)
 	local budget = tonumber(process.env.PACE)
 	pace(budget)
-	-- It has to find its pace.
+	-- It has to find its pace, and its step (roblox/client/Slow): SETTLE is for how many ticks.
 	local took: { number } = {}
 	lengths = took
-	play(30)
+	play(tonumber(process.env.SETTLE) or 30)
 	table.clear(took)
 	redrawn, glided = { 0, 0 }, { 0, 0 }
 	local first = Core.graphics:getFrameId()

@@ -754,12 +754,12 @@ local tests = {
 						Slow.frame(1 / 20, 0.6)
 					end
 				end
-				late(2)
+				late(1.2)
 				table.clear(drawn)
 				assert.equal(frames(9), "001001001")
 				-- It hears of all the ticks that went by.
 				assert.equal(drawn, { 12, 12, 12 })
-				late(2)
+				late(1.2)
 				assert.equal(frames(8), "00010001")
 				assert.truthy(right, "an update for the picture came after it")
 

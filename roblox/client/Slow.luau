@@ -23,7 +23,7 @@ local Slow = {}
 Slow.STEPS = { 9, 13 }
 
 -- How long frames are looked at before anything is decided, in seconds, and the longest that one counts for: one that loads isn't late.
-local LOOKED, LONGEST = 1.5, 0.1
+local LOOKED, LONGEST = 1, 0.25
 -- Fewer frames a second than that are late, if the game has at least that part of their time: where Roblox has most of it, or the
 -- screen has no more, drawing less helps nobody.
 local LATE, MUCH = 28, 0.35
