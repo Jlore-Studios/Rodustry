@@ -349,8 +349,11 @@ function Screen.frame(self: Screen, draw: () -> ())
 	self:into(function()
 		Draw.reset()
 		draw()
+		Breaks.slice("the interface's list")
 		list:finish()
 	end)
+	-- From here on it is shown, all at once.
+	Breaks.slice("the interface")
 	if list.count > 0 or self.filled then
 		self.filled = list.count > 0
 		self.sprites:show(list, 0, 0, width, height)

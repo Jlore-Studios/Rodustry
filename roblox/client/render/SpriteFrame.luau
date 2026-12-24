@@ -337,7 +337,7 @@ export type SpriteFrame = typeof(setmetatable(
 		-- How many sprites there are, without the kept lists' own.
 		made: number,
 		-- What owns the sprite that is shown next (DrawList.owners), and the sprites on the screen that have an owner: which,
-		-- and whose. The owners, and where they were as they drew.
+		-- and whose. The owners, and where they are shown.
 		owner: number,
 		ownedCount: number,
 		ownedSlots: { Slot },
@@ -346,6 +346,9 @@ export type SpriteFrame = typeof(setmetatable(
 		entities: { any },
 		entityX: { number },
 		entityY: { number },
+		-- How far each goes in a glide.
+		wentX: { number },
+		wentY: { number },
 		-- How far outside the frame's box sprites are shown too.
 		beside: number,
 		triangles: { Shapes.RightTriangle },
@@ -458,6 +461,8 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		entities = {},
 		entityX = {},
 		entityY = {},
+		wentX = {},
+		wentY = {},
 		beside = 0,
 		triangles = {},
 		edge = 0,
@@ -1586,45 +1591,40 @@ function SpriteFrame.show(
 end
 
 -- For a frame that draws nothing: each sprite of the last one's that an entity owns goes as far as the entity went since it
--- drew it. It keeps its level, its turn and its look.
-function SpriteFrame.glide(self: SpriteFrame)
-	local entities, ways, ups, still = self.entities, self.entityX, self.entityY, self.still
+-- drew it. It keeps its level, its turn and its look. xs and ys: where the entities are to be shown, by their numbers in the
+-- list, if that isn't where they are (Glides).
+function SpriteFrame.glide(self: SpriteFrame, xs: { number }?, ys: { number }?)
+	local entities, fromX, fromY, still = self.entities, self.entityX, self.entityY, self.still
+	local ways, ups = self.wentX, self.wentY
 	local went = false
 	for n = 1, self.entityCount do
-		local entity = entities[n]
-		local x, y = entity.x, entity.y
-		local dx, dy = x - ways[n], y - ups[n]
+		local x, y
+		if xs ~= nil and ys ~= nil then
+			x, y = xs[n], ys[n]
+		else
+			local entity = entities[n]
+			x, y = entity.x, entity.y
+		end
+		local dx, dy = x - fromX[n], y - fromY[n]
 		if dx > still or dx < -still or dy > still or dy < -still then
-			-- From here on, how far it goes.
 			ways[n], ups[n], went = dx, dy, true
+			-- They are there now. One that went less is still where it was: many small steps are a way too.
+			fromX[n], fromY[n] = x, y
 		else
 			ways[n], ups[n] = 0, 0
 		end
 	end
-	if went then
-		local slots, by, moved, placements = self.ownedSlots, self.ownedBy, self.moved, self.placements
-		local moves, at = 0, 0
-		for _, shot in self.shotOrder do
-			local dx, dy = ways[shot.owner] or 0, ups[shot.owner] or 0
-			if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
-				shot.x += dx
-				shot.y += dy
-				for _, slot in shot.slots do
-					local x, y = slot.x + dx, slot.y + dy
-					slot.x, slot.y = x, y
-					moves += 1
-					moved[moves] = slot.sprite
-					placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
-						x, y, slot.level, slot.rotation
-					at += 4
-				end
-			end
-		end
-		for n = 1, self.ownedCount do
-			local owner = by[n]
-			local dx, dy = ways[owner], ups[owner]
-			if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
-				local slot = slots[n]
+	if not went then
+		return
+	end
+	local slots, by, moved, placements = self.ownedSlots, self.ownedBy, self.moved, self.placements
+	local moves, at = 0, 0
+	for _, shot in self.shotOrder do
+		local dx, dy = ways[shot.owner] or 0, ups[shot.owner] or 0
+		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
+			shot.x += dx
+			shot.y += dy
+			for _, slot in shot.slots do
 				local x, y = slot.x + dx, slot.y + dy
 				slot.x, slot.y = x, y
 				moves += 1
@@ -1634,13 +1634,23 @@ function SpriteFrame.glide(self: SpriteFrame)
 				at += 4
 			end
 		end
-		if moves > 0 then
-			self.backend:move(moved, placements, moves)
+	end
+	for n = 1, self.ownedCount do
+		local owner = by[n]
+		local dx, dy = ways[owner], ups[owner]
+		if (dx ~= 0 or dy ~= 0) and (dx + dy) * 0 == 0 then
+			local slot = slots[n]
+			local x, y = slot.x + dx, slot.y + dy
+			slot.x, slot.y = x, y
+			moves += 1
+			moved[moves] = slot.sprite
+			placements[at + 1], placements[at + 2], placements[at + 3], placements[at + 4] =
+				x, y, slot.level, slot.rotation
+			at += 4
 		end
 	end
-	-- They are there now.
-	for n = 1, self.entityCount do
-		ways[n], ups[n] = entities[n].x, entities[n].y
+	if moves > 0 then
+		self.backend:move(moved, placements, moves)
 	end
 end
 

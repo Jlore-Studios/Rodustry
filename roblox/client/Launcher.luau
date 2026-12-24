@@ -20,6 +20,7 @@
 --     button to upstream's Discord server, and the About dialog has its credits only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Breaks = require("./Breaks")
 local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
@@ -139,10 +140,11 @@ local function listener(module: any, around: ((run: () -> ()) -> ())?, update: (
 			end)
 		end
 	end
-	if update ~= nil then
-		function out.update(_self: any)
-			update()
-		end
+	local updates: any = update or out.update
+	function out.update(self: any)
+		-- Nothing of the module before is half done.
+		Breaks.slice()
+		updates(self)
 	end
 	return setmetatable(out, { __index = ApplicationListener })
 end
