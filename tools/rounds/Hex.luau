@@ -278,7 +278,8 @@ local function power(self: Hex, ground: Ground.Ground, seen: Seen, generators: n
 	local from: any = nil
 	for _, name in { "mechanical-drill", "pneumatic-drill" } do
 		for _, drill in seen.team:data():getBuildings(Vars.content:block(name)) do
-			if drill.dominantItem == coal and #plans < generators then
+			local near = drill:within(seen.core, 30 * 8)
+			if near and drill.dominantItem == coal and #plans < generators then
 				for _, plan in ground:beside(drill, "combustion-generator", 1) do
 					table.insert(plans, plan)
 					from = from or drill
@@ -346,6 +347,10 @@ local function develop(self: Hex, ground: Ground.Ground, seen: Seen): boolean
 				return false
 			end
 			done.mines += 1
+			-- Titanium takes a drill with graphite in it. Without any, the plans would only stand in the way of the rest.
+			if item == "titanium" and has(home, "graphite") < 120 then
+				continue
+			end
 			if put("mine", ground:mine(core, item, drill, 20)) then
 				return true
 			end
