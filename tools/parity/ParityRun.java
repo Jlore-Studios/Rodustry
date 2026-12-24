@@ -44,8 +44,10 @@ import mindustry.game.*;
 import mindustry.game.EventType.*;
 import mindustry.game.Teams.*;
 import mindustry.gen.*;
+import mindustry.input.InputHandler;
 import mindustry.io.*;
 import mindustry.logic.LAccess;
+import mindustry.logic.Senseable;
 import mindustry.net.*;
 import mindustry.type.*;
 import mindustry.world.*;
@@ -73,6 +75,7 @@ public class ParityRun{
         METRICS.put("enemies", () -> state.enemies);
         METRICS.put("updateId", () -> state.updateId);
         METRICS.put("gameOver", () -> state.gameOver);
+        METRICS.put("refused", () -> ParityRun.refused);
         METRICS.put("time", () -> Time.time);
         METRICS.put("units", () -> Groups.unit.size());
         METRICS.put("buildings", () -> Groups.build.size());
@@ -107,8 +110,12 @@ public class ParityRun{
 
     /** The scenario's units, in the order it made them, which "unit" in an action counts from 0. */
     static final List<Unit> placed = new ArrayList<>();
+    /** The players of the scenario's actions, in the order they joined. */
+    static final List<Player> players = new ArrayList<>();
     /** Each game over of the scenario: the winning team and the update it came in. */
     static final List<Object> overs = new ArrayList<>();
+    /** The calls so far that threw, by name. */
+    static final List<Object> refused = new ArrayList<>();
     /** What a build's, unit's or bullet's record adds, by block name, unit type name or "bullet". */
     static final Map<String, List<String>> probes = new HashMap<>();
 
@@ -320,7 +327,9 @@ public class ParityRun{
         field(Lightning.class, "lastSeed").setInt(null, 0);
         mindustry.logic.GlobalVars.rand.setSeed(scenario.getInt("seed", 1));
         placed.clear();
+        players.clear();
         overs.clear();
+        refused.clear();
         probes.clear();
         Jval probe = scenario.get("probe");
         if(probe != null){
@@ -670,6 +679,24 @@ public class ParityRun{
                 if(a.get("value").isNumber()) build(a).setProp(what, a.get("value").asFloat());
                 else build(a).setProp(what, value(a.get("value")));
             }
+            case "player" -> {
+                // One who has joined, without a connection: the core gives them their unit.
+                Player player = Player.create();
+                player.name = "player" + players.size();
+                player.team(team(a));
+                player.add();
+                players.add(player);
+            }
+            case "aim" -> {
+                // As a client's snapshot does.
+                Player player = players.get(a.getInt("player", 0));
+                player.shooting = a.getBool("shoot", false);
+                if(!player.dead()){
+                    player.unit().aim(a.getFloat("x", 0) * tilesize, a.getFloat("y", 0) * tilesize);
+                    player.unit().isShooting = player.shooting;
+                }
+            }
+            case "call" -> call(a);
             case "spawn" -> spawnUnit(a);
             case "unit" -> order(placed.get(a.getInt("unit", 0)), a);
             case "damageUnit" -> placed.get(a.getInt("unit", 0)).damage(a.getFloat("amount", 0));
@@ -700,6 +727,29 @@ public class ParityRun{
             case "reload" -> reload();
             default -> throw new IllegalArgumentException("unknown action \"" + kind + "\"");
         }
+    }
+
+    /** One of InputHandler's static methods, by its name: what a player asks for, or what the server does with it. */
+    static void call(Jval a) throws Exception{
+        String name = a.getString("name");
+        for(Method method : InputHandler.class.getDeclaredMethods()){
+            if(!method.getName().equals(name) || !Modifier.isStatic(method.getModifiers())) continue;
+            Class<?>[] types = method.getParameterTypes();
+            Object[] args = new Object[types.length];
+            var given = a.get("args").asArray();
+            for(int i = 0; i < types.length; i++){
+                Jval v = given.get(i);
+                args[i] = types[i] == float.class ? (Object)v.asFloat() : value(v);
+            }
+            try{
+                method.invoke(null, args);
+            }catch(InvocationTargetException e){
+                // A server logs what a player's packet does wrong, and goes on.
+                refused.add(name);
+            }
+            return;
+        }
+        throw new IllegalArgumentException("InputHandler has no " + name);
     }
 
     static Tile tile(int x, int y){
@@ -763,6 +813,25 @@ public class ParityRun{
             case "code" -> mindustry.world.blocks.logic.LogicBlock.compress(e.value.asString(), new Seq<>());
             case "float" -> e.value.asFloat();
             case "build" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build;
+            case "tile" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
+            case "vec" -> point(e.value);
+            case "placed" -> placed.get(e.value.asInt());
+            case "player" -> players.get(e.value.asInt());
+            case "playerUnit" -> players.get(e.value.asInt()).unit();
+            case "stance" -> named(ContentType.unitStance, e.value.asString());
+            case "ids" -> {
+                int[] ids = new int[e.value.asArray().size];
+                for(int i = 0; i < ids.length; i++) ids[i] = placed.get(e.value.asArray().get(i).asInt()).id;
+                yield ids;
+            }
+            case "positions" -> {
+                int[] ints = new int[e.value.asArray().size];
+                for(int i = 0; i < ints.length; i++){
+                    var p = e.value.asArray().get(i).asArray();
+                    ints[i] = Point2.pack(p.get(0).asInt(), p.get(1).asInt());
+                }
+                yield ints;
+            }
             case "point" -> new Point2(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
             case "pos" -> Point2.pack(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
             case "ints" -> {
@@ -1381,6 +1450,10 @@ public class ParityRun{
      */
     static void probe(Map<String, Object> record, String key, Object target){
         for(String path : probes.getOrDefault(key, List.of())){
+            if(path.equals("senses")){
+                record.put(path, senses((Senseable)target));
+                continue;
+            }
             Object value = target;
             for(String part : path.split("\\.")){
                 if(value == null) break;
@@ -1396,6 +1469,31 @@ public class ParityRun{
         }
     }
 
+    /** All that a processor's sensor reads of it, by name, but for its id. What it can't sense, or none of, is left out. */
+    static Map<String, Object> senses(Senseable target){
+        Map<String, Object> out = new LinkedHashMap<>();
+        for(LAccess what : LAccess.all){
+            if(what == LAccess.id) continue;
+            Object object = target.senseObject(what);
+            if(object == Senseable.noSensed){
+                double number = target.sense(what);
+                if(!Double.isNaN(number)) out.put(what.name(), number);
+            }else if(object != null){
+                out.put(what.name(), object);
+            }
+        }
+        // Of the blocks and the units only what it holds: there are hundreds.
+        List<Content> kinds = new ArrayList<>();
+        for(Item item : content.items()) kinds.add(item);
+        for(Liquid liquid : content.liquids()) kinds.add(liquid);
+        if(target.senseObject(LAccess.payloadType) instanceof UnlockableContent held) kinds.add(held);
+        for(Content c : kinds){
+            double number = target.sense(c);
+            if(number != 0 && !Double.isNaN(number)) out.put(((MappableContent)c).name, number);
+        }
+        return out;
+    }
+
     static String at(Tile tile){
         return tile.x + "," + tile.y;
     }
@@ -1409,7 +1507,8 @@ public class ParityRun{
             // Float.toString is the shortest text that reads back to the same 32-bit value.
             else out.append(f);
         }else if(v instanceof Double d){
-            out.append(d);
+            if(d.isNaN() || d.isInfinite()) out.append(quote(d.toString()));
+            else out.append(d);
         }else if(v instanceof String s){
             out.append(quote(s));
         }else if(v instanceof Map<?, ?> map){

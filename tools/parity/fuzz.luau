@@ -36,6 +36,9 @@ end
 local ITEMS, LIQUIDS = names("item"), names("liquid")
 local fields = json.decode(fs.readFile("parity/fields.json"))
 
+-- A config of null, which clears one.
+local NULL = table.freeze({})
+
 --#region chance
 
 local function chance(p: number): boolean
@@ -552,6 +555,25 @@ local function config(name: string): any
 	return nil
 end
 
+-- The blocks that can be built over this one: of its group, and its size or larger.
+local function replaces(old: any): { string }
+	local out = {}
+	if old.group["$enum"] ~= "none" then
+		for name, block in blocks do
+			if
+				block.group["$enum"] == old.group["$enum"]
+				and (block.size == old.size or block.size == old.size + 1)
+				and not string.find(block.buildVisibility["$static"], "hidden")
+				and name ~= old.name
+			then
+				table.insert(out, name)
+			end
+		end
+	end
+	table.sort(out)
+	return out
+end
+
 -- A power node's reach and a bridge's, in tiles.
 local LINKED: { [string]: { reach: number, straight: boolean, many: number? } } = {
 	["bridge-conveyor"] = { reach = 3, straight = true },
@@ -594,6 +616,12 @@ local RULES: { [string]: { any } } = {
 	fog = { true },
 	planet = { { planet = "erekir" }, { planet = "serpulo" } },
 }
+
+-- What every building answers.
+local ASKED = words(
+	"senses status() shouldConsume() getPowerProduction() progress() totalProgress() warmup() canPickup() isValid() "
+		.. "productionValid()"
+)
 
 local function make(themeName: string, seed: number): Object
 	math.randomseed(seed * 7919 + #themeName)
@@ -1038,7 +1066,7 @@ local function make(themeName: string, seed: number): Object
 		blocks = list,
 		ticks = ticks,
 		sample = ticks // 30,
-		metrics = { "builds", "unitList", "bulletList", "fires", "puddles", "plans", "rand" },
+		metrics = { "builds", "unitList", "bulletList", "fires", "puddles", "plans", "refused", "rand" },
 	}
 	if chance(0.2) then
 		scenario.step = math.random(2, 4)
@@ -1109,7 +1137,7 @@ local function make(themeName: string, seed: number): Object
 		if what == 1 then
 			act("remove", record, {})
 		elseif what == 2 then
-			local again = config(record.block)
+			local again = if chance(0.25) then NULL else config(record.block)
 			if again ~= nil and block.configurable then
 				act("config", record, { config = again })
 			end
@@ -1151,8 +1179,9 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 	-- A save loaded this way is no longer a campaign's.
-	if chance(0.35) and theme.sector == nil then
-		table.insert(actions, { tick = math.random(60, ticks - 60), ["do"] = "reload" })
+	local reload = if chance(0.35) and theme.sector == nil then math.random(60, ticks - 60) else nil
+	if reload then
+		table.insert(actions, { tick = reload, ["do"] = "reload" })
 	end
 	table.sort(actions, function(a, b)
 		return a.tick < b.tick
@@ -1181,9 +1210,10 @@ local function make(themeName: string, seed: number): Object
 				if chance(0.3) then
 					table.insert(unit.plans, { x = record.x, y = record.y, breaking = true })
 				else
-					local same = {}
+					local old = blocks[record.block]
+					local same = replaces(old)
 					for _, name in theme.built do
-						if blocks[name].size == blocks[record.block].size then
+						if blocks[name].size == old.size then
 							table.insert(same, name)
 						end
 					end
@@ -1199,15 +1229,142 @@ local function make(themeName: string, seed: number): Object
 			end
 		end
 	end
+	-- A player, who flies about in one of the units and does by hand what players do.
+	if chance(0.5) then
+		-- a unit that was loaded is another one, and so is a player's
+		local last = if reload then reload - 1 else ticks - 5
+		local hands = #units
+		table.insert(units, {
+			type = pick({ "mega", "quad", "oct", "poly", "oct" }),
+			team = "sharded",
+			x = math.random(2, size - 3),
+			y = math.random(2, size - 3),
+		})
+		table.insert(actions, { tick = 1, ["do"] = "player" })
+		local tick = 2
+		local function call(name: string, args: { any }, at: Object?)
+			table.insert(actions, {
+				tick = tick,
+				["do"] = "call",
+				name = name,
+				args = args,
+				x = at and at.x,
+				y = at and at.y,
+				ifThere = if at then true else nil,
+			})
+		end
+		local me = { player = 0 }
+		call("unitControl", { me, { placed = hands } })
+		local carries = false
+		while true do
+			tick += math.random(3, math.max(4, ticks // 40))
+			if tick > last then
+				break
+			end
+			local record = pick(list)
+			local block = blocks[record.block]
+			local here = { build = { record.x, record.y } }
+			-- in reach of it
+			table.insert(actions, {
+				tick = tick,
+				["do"] = "unit",
+				unit = hands,
+				set = { x = record.x * 8, y = record.y * 8 },
+			})
+			local what = math.random(12)
+			if what <= 2 or what == 3 and carries then
+				if carries then
+					local there = if chance(0.5) then record else { x = math.random(2, size - 3), y = record.y }
+					if chance(0.5) then
+						table.insert(
+							actions,
+							{ tick = tick, ["do"] = "remove", x = there.x, y = there.y, ifThere = true }
+						)
+					end
+					call("requestDropPayload", { me, there.x * 8, there.y * 8 })
+				else
+					call("requestBuildPayload", { me, here }, record)
+				end
+				carries = not carries
+			elseif what <= 5 then
+				local wanted = filtered(block.itemFilter, ITEMS)
+				local item = pick(if #wanted > 0 and chance(0.8) then wanted else ITEMS)
+				call("dropItem", { me, 0 })
+				table.insert(actions, {
+					tick = tick,
+					["do"] = "unit",
+					unit = hands,
+					items = { [item] = math.random(1, 60) },
+				})
+				call("transferInventory", { me, here }, record)
+			elseif what <= 7 then
+				local held = if record.items then next(record.items) else nil
+				local wanted = filtered(block.itemFilter, ITEMS)
+				call(
+					"requestItem",
+					{ me, here, { item = held or pick(if #wanted > 0 then wanted else ITEMS) }, math.random(1, 40) },
+					record
+				)
+			elseif what == 8 then
+				call("rotateBlock", { me, here, chance(0.5) }, record)
+			elseif what == 9 and block.configurable then
+				call("tileConfig", { me, here, if chance(0.3) then NULL else config(record.block) or NULL }, record)
+			elseif what == 10 then
+				call("commandBuilding", {
+					me,
+					{ positions = { { record.x, record.y } } },
+					{ vec = { math.random(size - 1), math.random(size - 1) } },
+				})
+			elseif what == 11 and #units > 1 then
+				call("unitEnteredPayload", { { placed = math.random(0, #units - 2) }, here }, record)
+			elseif what == 12 then
+				call("buildingControlSelect", { me, here }, record)
+				for _ = 1, 3 do
+					table.insert(actions, {
+						tick = math.min(tick + math.random(0, 20), last),
+						["do"] = "aim",
+						player = 0,
+						x = math.random(size - 1),
+						y = math.random(size - 1),
+						shoot = chance(0.7),
+					})
+				end
+				tick += math.random(20, 40)
+				if tick > last then
+					break
+				end
+				call("unitControl", { me, { placed = hands } })
+			end
+		end
+		table.sort(actions, function(a, b)
+			return a.tick < b.tick
+		end)
+	end
 	if #units > 0 then
 		scenario.units = units
 	end
 
+	-- What its getters and a processor's sensor say too, now and then: there is much of it.
+	local asks = chance(0.35)
+	if asks then
+		scenario.sample = ticks // 10
+	end
 	local probe = {}
 	for _, records in { list, actions } do
 		for _, record in records do
-			if record.block and fields[record.block] and #fields[record.block] > 0 then
-				probe[record.block] = fields[record.block]
+			local block = blocks[record.block or ""]
+			if block and probe[record.block] == nil then
+				probe[record.block] = table.clone(fields[record.block] or {})
+				if asks then
+					table.move(ASKED, 1, #ASKED, #probe[record.block] + 1, probe[record.block])
+					-- a processor's is compressed, which each does in its own way
+					if string.find(record.block, "processor") == nil then
+						table.insert(probe[record.block], "config()")
+					end
+				end
+				if #probe[record.block] == 0 then
+					probe[record.block] = nil
+				end
 			end
 		end
 	end
@@ -1219,7 +1376,9 @@ end
 
 -- A scenario as people write one: a record to a line.
 local function show(v: any): string
-	if type(v) ~= "table" then
+	if v == NULL then
+		return "null"
+	elseif type(v) ~= "table" then
 		return if type(v) == "string" then string.format("%q", v):gsub("\\\n", "\\n") else tostring(v)
 	elseif #v > 0 then
 		local parts = {}

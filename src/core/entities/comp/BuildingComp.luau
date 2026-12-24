@@ -2328,6 +2328,10 @@ function BuildingComp.changeTeam(entity: any, next: any, updatePower: boolean?)
 
 	Idle.changed(entity)
 	entity.team = next
+	-- those beside it that keep who is of their team aren't told otherwise: updateProximity finds only its new one's
+	for _, other in entity.proximity.items do
+		proximityChanged(other)
+	end
 
 	local power = entity.power
 	if power ~= nil and updatePower ~= false then

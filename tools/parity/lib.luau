@@ -17,13 +17,16 @@ local Gamemode: any = require("../../src/core/game/Gamemode")
 local Host = require("../../src/api/Host")
 local PathClock = require("../../src/core/ai/PathClock")
 local Idle = require("../../src/core/entities/Idle")
+local InputHandler: any = require("../../src/core/input/InputHandler")
 local LAccess: any = require("../../src/core/logic/LAccess")
 local Num = require("../../src/core/java/Num")
+local Player: any = require("../../src/core/entities/Player")
 local Point2 = require("../../src/core/arc/math/geom/Point2")
 local Rules = require("../../src/core/game/Rules")
 local Team = require("../../src/core/game/Team")
 local Time = require("../../src/core/arc/util/Time")
 local Vars = require("../../src/core/Vars")
+local Vec2 = require("../../src/core/arc/math/geom/Vec2")
 local digest = require("./digest")
 
 local lib = {}
@@ -116,6 +119,9 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rotate = allow("x y rotation"),
 	control = allow("x y what p1 p2 p3 p4"),
 	prop = allow("x y what value"),
+	player = allow("team"),
+	aim = allow("player x y shoot"),
+	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
 	unit = allow("unit " .. ORDERS),
 	damageUnit = allow("unit amount"),
@@ -273,6 +279,11 @@ local function number(v: number): number
 	return if v % 1 == 0 then v else Num.f32(v)
 end
 
+-- The scenario's units, in the order it made them, which "unit" in an action counts from 0.
+local placed: { any } = {}
+-- The players of the scenario's actions, in the order they joined.
+local players: { any } = {}
+
 -- ParityRun.value(): a config or a field's value.
 local VALUES: { [string]: (any) -> any } = {
 	item = item,
@@ -300,6 +311,38 @@ local VALUES: { [string]: (any) -> any } = {
 	end,
 	build = function(v)
 		return tileAt(v[1], v[2]).build
+	end,
+	tile = function(v)
+		return tileAt(v[1], v[2])
+	end,
+	vec = function(v)
+		return Vec2.new(v[1] * Vars.tilesize, v[2] * Vars.tilesize)
+	end,
+	placed = function(v)
+		return placed[v + 1]
+	end,
+	player = function(v)
+		return players[v + 1]
+	end,
+	playerUnit = function(v)
+		return players[v + 1].unit
+	end,
+	stance = function(v)
+		return named(ContentType.unitStance, "unit stance", v)
+	end,
+	ids = function(v)
+		local ids = {}
+		for i, index in v do
+			ids[i] = placed[index + 1].id
+		end
+		return ids
+	end,
+	positions = function(v)
+		local packed = {}
+		for i, p in v do
+			packed[i] = Point2.pack(p[1], p[2])
+		end
+		return packed
 	end,
 	point = function(v)
 		return Point2.new(v[1], v[2])
@@ -405,9 +448,6 @@ end
 
 --#endregion
 --#region the world
-
--- The scenario's units, in the order it made them, which "unit" in an action counts from 0.
-local placed: { any } = {}
 
 -- Calls `place` for each origin of a placement: "x" and "y", or every step from there to "x2" and "y2".
 local function eachPlace(p: Object, place: (number, number) -> ())
@@ -587,7 +627,6 @@ local function order(unit: any, u: Object)
 			ai:setStance(named(ContentType.unitStance, "unit stance", name))
 		end
 		if u.moveTo then
-			local Vec2 = require("../../src/core/arc/math/geom/Vec2")
 			ai:commandPosition(Vec2.new(world(u.moveTo[1]), world(u.moveTo[2])))
 		end
 		if u.attack then
@@ -661,6 +700,35 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 			buildAt(a):setProp(LAccess[a.what], number(a.value))
 		else
 			buildAt(a):setPropObject(LAccess[a.what], value(a.value))
+		end
+	end,
+	-- One who has joined, without a connection: the core gives them their unit.
+	player = function(a)
+		local player = Player.create()
+		player.name = `player{#players}`
+		player:setTeam(teamOf(a.team))
+		player:add()
+		table.insert(players, player)
+	end,
+	-- As a client's snapshot does.
+	aim = function(a)
+		local player = players[a.player + 1]
+		player.shooting = a.shoot == true
+		if not player:dead() then
+			player.unit:aim(number(a.x * Vars.tilesize), number(a.y * Vars.tilesize))
+			player.unit.isShooting = player.shooting
+		end
+	end,
+	-- One of InputHandler's static methods, by its name: what a player asks for, or what the server does with it.
+	call = function(a)
+		local args = {}
+		for i, v in a.args do
+			args[i] = value(v)
+		end
+		local method = InputHandler[a.name] or error(`InputHandler has no {a.name}`, 0)
+		-- A server logs what a player's packet does wrong, and goes on.
+		if not pcall(method, table.unpack(args, 1, #a.args)) then
+			table.insert(digest.refused, a.name)
 		end
 	end,
 	spawn = spawnUnit,
@@ -903,7 +971,9 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	-- all done before the game goes on.
 	PathClock.maxSteps, PathClock.maxSearch = -1, -1
 	table.clear(placed)
+	table.clear(players)
 	table.clear(digest.overs)
+	table.clear(digest.refused)
 	saves = nil
 
 	local rules = Rules.new()
