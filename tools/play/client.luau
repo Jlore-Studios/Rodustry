@@ -316,6 +316,7 @@ function service.CreateEditableImage(self: any, options: any): any
 		image.DrawImageTransformed = function(_image: any, at: any, scale: any, turn: number, source: any, _how: any)
 			stamp(image, at, scale, turn, source)
 		end
+		meter.watch(image, options.Size)
 	end
 	return image
 end

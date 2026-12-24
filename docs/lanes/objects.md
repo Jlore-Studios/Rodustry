@@ -29,14 +29,24 @@ probe's name. `Done` is set there at the end. For some of them only, set `worksp
 | `Properties` | What Roblox does about each property we set, for 200 of 1,000 sprites in each frame | 130 s |
 | `Flags` | Shadows, queries, materials, clear parts, and pictures that lie over each other | 65 s |
 | `Counts` | 500 and 2,000 that stand | 85 s |
+| `Replay` | What of a real fight costs: 40 frames of `fight.txt` as the client told them to Roblox, all of it and with some of it left out. It needs a recording, below | 140 s |
 
 `more` is the answer: what a frame takes over an empty scene's, in ms. An empty loop of 18 ms stands for our script, and what a probe's own step takes counts toward it, so `more` is Roblox's. `step` is what our script would
 pay for it. The modules are also written so that they can be pasted into any place as they are, in the folders they have here.
 
+For `Replay`, record first (it needs `upstream/` and its packed sprites), and then build:
+
+```sh
+RECORD=build/replay FPS=30 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/play/run.sh tools/play/fight.txt
+```
+
+`tools/frame/recorder.luau` writes down each object, property, move and destroyed object that the stand-ins hear of, and `tools/probe/Recording.luau` does it again. Checked in Lune: after the 40 frames there are as many objects of each class as the client had, and their places, sizes, turns, clearness, parts of images and
+`ZIndex` have the same sums, and going back to the start gives the start's. Text boxes and buttons are left out, and the images are others of the same number. The recording begins soon after the menu, so 3,652 hidden GuiObjects are in it, most of them probably the menu's: a row is without them.
+
 ## What they said
 
 In Studio on 2026-12-24, viewport 911 by 416. ms more a frame than an empty scene, whose frame took 26.9 to 27.8. **Noise is about 0.6 ms**, so what is within that of 0 can't be told from nothing, and nor can two such ways from
-each other. The columns `cpu` and `gpu` say nothing in Studio (0.01 and 0.00).
+each other. The columns `cpu` and `gpu` were in seconds then (0.01 and 0.00), so they said nothing. They are in ms since.
 
 | 1,000 sprites | stand, 1 image | calls | stand, 50 images | calls | 100 move | all move | step, all move |
 |---|---|---|---|---|---|---|---|
@@ -98,6 +108,36 @@ above it (row 6). Characters still have one, so a character can show over a plai
 
 `UVOffset` has to be run again.
 
+**Replay**, on 2026-12-24 in Studio, viewport 911 by 416, two runs of 40 frames that were recorded with `train/1224-l`. ms a frame more than the empty scene, which took 26.2 at first, and drifted to 30 in the first run and 35 in the second as the computer had other work:
+
+| | first run | second run |
+|---|---|---|
+| all of it | 4.55 | 5.06 |
+| all of it, standing | 2.35 | 2.87 |
+| the world | 3.24 | 2.93 |
+| the world, standing | 2.13 | 1.59 |
+| the interface | 0.62 | 0.94 |
+| the interface, standing | -0.09 | -0.08 |
+| the world: moves only | 1.82 | 2.35 |
+| the world: all but moves | 3.21 | 2.96 |
+
+These are the rows to trust. The later ones are good to 1 ms at best: no `Size` 4.00 and 4.06, no colors 2.28 and 4.09, no parts of images 4.05 and 3.77, nothing new or destroyed 3.19 and 3.66, none that wait far below 4.33 and 3.38, all on one page 3.75 and 3.98 with 10 draw calls and not 551. After those the drift is larger than
+what was asked: the interface's rows went from -4.10 to 6.16, and all of it again gave 1.08 and 9.80. The world has 1,352 parts and 537 to 594 draw calls.
+
+`Stats` in a real fight, beside this: `RenderCPUFrameTime` 12.9 ms with some 1,700 of 2,289 primitives moving, 8.3 with all of them standing, 7.2 with no sprites.
+
+## The conclusion
+
+The world costs Roblox some 3 ms a frame in the fight, which is this lane's target, and the interface less than 1 more. Of the world's 3, some 2 are there while it stands, and 1.1 to 1.3 are all changes together. So:
+
+- **No kind of change is worth work.** Leaving out all of them would save little over 1 ms. Leaving out one of them showed nothing that can be told from noise.
+- **Nor are fewer pages**: 10 draw calls cost as much as 551.
+- **Fewer parts that move** is the one thing with something in it, and lane retained has it: a unit's body as one part (`lane/retained-02-units`, 633 parts moved a frame and not 900). The 4.6 ms between a moving and a standing world in `RenderCPUFrameTime` aren't in the frame's time, where the same is 1.1 to 1.3. They could be once
+  our script is short enough that a frame waits for the drawing. To see it, record with that lane's code, and compare the column `cpu`.
+- `lane/retained-02-units` puts a SurfaceGui on each of its parts, which cost 3.7 ms for a thousand here. It has far fewer than that, and switches off those that wait, as it should: 1,000 that only wait out of sight cost as much as seen ones.
+
+Not explained: a fight in the game took 14.5 ms outside of our script, which is 6.5 over an empty Studio, and the replay of one takes 4.5 to 5. They ran at other times on a computer whose speed changed, so the difference may be nothing.
+
 ## What was done
 
 - **A sprite is a Decal** (`lane/objects-02-decals`): `PartBackend` shows a page's cell, a part of an image and a mirrored one by `UVScale` and `UVOffset`. Only characters, icons among them and scenes have a SurfaceGui still. In the fight that is 1,087 SurfaceGuis and as many ImageLabels less of what is
@@ -119,7 +159,6 @@ By `tools/play/fight.txt` on 2026-12-24, in a picture with 1,183 parts near the 
 
 ## Next
 
-1. What is left outside of our script is some 14.5 ms, of which Studio with nothing on the screen takes about 8. The 2,000 parts and their moves (1,342 near: which of them could be one part, or none), and the plain and half clear ones (2,000 half clear ones cost 2 ms).
-2. Fewer images on the screen, if draw calls still count: 1,000 Decals of one image are 7 calls, and of 50 are 840. Pages by what is drawn together (`tools/upload/lib.luau`).
+Nothing that is known to save a whole ms. If a fight in Studio takes more than some 3 ms of Roblox's for the world again, `Replay` says what of it does.
 
-Not worth it, by the numbers: cylinders for discs, `Parent` in place of moving away, other flags or materials, baking against overdraw.
+Not worth it, by the numbers: fewer pages, fewer kinds of changes, cylinders for discs, `Parent` in place of moving away, other flags or materials, baking against overdraw.
