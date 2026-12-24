@@ -1,7 +1,7 @@
 # Rodustry's public API
 
-`src/api` is the only module code outside this repository may require. Rodustry-Official, the private game, reaches
-the port through it and nowhere else, and never writes to a table it returns (tables it hands out are frozen).
+`src/api` is the only module of the port that code outside this repository may require. The tables that it hands out are frozen.
+A Roblox place that has this repository's server and client needs only "Places", below.
 
 It is built in milestone M15 ([PLAN.md](PLAN.md)), slice by slice. Below is what it has today, then what is to come.
 
@@ -146,7 +146,8 @@ end
 
 ```lua
 local world = Rodustry.createWorld({ mode = "hexPvp", config = { rings = 2 }, seed = 7 })
-local world = Rodustry.createWorld({ mode = "towerDefense" })
+world:close() -- one at a time
+world = Rodustry.createWorld({ mode = "towerDefense" })
 ```
 
 These two modes make their maps themselves and play round after round in one world. Their rules are in
@@ -206,8 +207,11 @@ local world = Rodustry.createWorld({
 world:join({ id = "1", name = "Ann", owner = true, client = true })
 world:join({ id = "2", name = "Ben", client = true })
 
-world:apply("1", { type = "research", content = "conveyor" })
-world:apply("1", { type = "playSector", sector = "frozenForest" })
+-- What Ann's client sends once it has loaded the world. Nothing else is taken from there before ("Clients", below).
+world:apply("1", { type = "connectConfirm" })
+-- Each is true, or false and why: here that no base has the items yet, and that the sector can't be reached yet.
+print(world:apply("1", { type = "research", content = "conveyor" }))
+print(world:apply("1", { type = "playSector", sector = "frozenForest" }))
 kept = world:saveCampaign()
 ```
 
@@ -628,7 +632,9 @@ the folder `rodustry` of yours (a git submodule, say):
 			"StarterPlayerScripts": {
 				"RodustryClient": { "$path": "rodustry/roblox/client" }
 			}
-		}
+		},
+		"Lighting": { "$properties": { "Technology": "Voxel" } },
+		"TextChatService": { "$properties": { "ChatVersion": "TextChatService" } }
 	}
 }
 ```
@@ -637,23 +643,35 @@ the folder `rodustry` of yours (a git submodule, say):
   ModuleScript, which may have any name and be anywhere on the server. It does nothing by itself.
 - `RodustryClient` is a LocalScript. It starts by itself, once, and waits for the server's game to be there. Between places
   nothing differs in it: what a place says of it are options of the server ("How players come and go", below).
+- A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
+  see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
 - `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
 
   ```sh
   sh tools/install-tools.sh     # lune and rojo, for Linux; elsewhere: rokit install
   . tools/env.sh
   sh tools/fetch-upstream.sh    # Mindustry's own files
-  lune run tools/files          # build/files: the texts and maps, without which the client doesn't start
   sh tools/sprites/run.sh       # the images; needs a JDK 21
-  ROBLOX_API_KEY=... lune run tools/upload user 1234567     # or: group 7654321
+  lune run tools/files          # build/files: the texts and maps, without which the client doesn't start
+  ROBLOX_API_KEY=... lune run tools/upload user 1234567     # the images onto Roblox; or: group 7654321
+  lune run tools/sounds/made    # the effects
+  ROBLOX_API_KEY=... lune run tools/sounds user 1234567     # the effects and the music onto Roblox; or: group 7654321
   ```
 
-  The last one puts the images on Roblox, under the user or group that owns the place, and writes `build/RodustryImages.luau`. Its
-  key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. Without the images everything is plain rectangles.
-- `lune run tools/sounds` uploads the music and the effects, without which the game is silent: 15 of Mindustry's tracks, and effects of
-  Rodustry's own that `lune run tools/sounds/made` makes first. `lune run tools/sounds pack` only packs them, to listen to. Upload under the
-  account or the group that owns the place, since Roblox plays them nowhere else, and see there how many files it is: an account may
+  In this order: `tools/files` makes the pictures of Mindustry's maps too, for which it needs the images. If it says that there is no
+  `block_colors.png`, each player's game makes the pictures itself, and stands still for some twenty seconds as it starts.
+- **Upload under the user or the group that owns the place.** Roblox lets the game read no others' images, and plays no others' sounds.
+  The key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. `tools/upload` writes `build/RodustryImages.luau`, and
+  `tools/sounds` `build/RodustrySounds.luau`. Build the place after them.
+- Without the images everything is plain rectangles, and without the sounds the game is silent. They are 15 of Mindustry's tracks, and
+  effects of Rodustry's own. `lune run tools/sounds pack` only packs them, to listen to, and says how many files it is: an account may
   upload only so many in a month.
+- **Before you publish it, allow the game to make images**: in Studio, Experience Settings, Security, "Allow Mesh / Image APIs", or in the
+  Creator Dashboard, Configure, Settings, "Enable Mesh / Image APIs". A published game may make none otherwise, however right all
+  looks in Studio, and the baked floors, the shadows, the fog, the lights in the dark and sloped shapes are such images.
+- `Server.dataStore` and `Server.campaignStore` keep nothing in Studio unless Experience Settings, Security, "Enable Studio Access to API
+  Services" is on. The server's log says that files weren't loaded. Studio has the same data stores as your published game then,
+  so do that in a place for tests.
 - The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
 
 ### A whole script
@@ -800,11 +818,14 @@ error is a warning in the server's log:
   yield until then, but for `server:say` and `server:tell`.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
+- `mayEnter` returns `true` or `false`, on each way through it. For anything else, nothing too, the player is kept out, and the log
+  says that it was no answer. So it does of a reason that can't be shown.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
   does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
   they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
 
-**What `start` returns** has these functions:
+**What `start` returns** has these functions. A text that you give for players to read (a reason, a text of `say`, the server's `name`, a
+map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Anything else is an error, before anything is done:
 
 | Function | What it does |
 |---|---|
@@ -813,7 +834,7 @@ error is a warning in the server's log:
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
-| `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
+| `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` or a user id. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
 | `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ("Who watches", below). Returns `true`, or `false` and why. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
@@ -1069,7 +1090,8 @@ is the user id as a text. You may do anything to the server as you hear of one.
 Besides the world's there are:
 
 - `world`: another one has begun. `round`, its number, and `map`, its map's name. Units and buildings of the last one are
-  gone, and whatever looks you gave them. Each sector of a campaign is one, in the same round.
+  gone, and whatever looks you gave them. Each sector of a campaign is one, in the same round: there `joined` doesn't come again for
+  those who go along.
 - `failed`: the game stands still, for it has failed three times in a row, each within a minute, or neither the next round's world
   nor the last one's can be made. `problem` says how.
   `server:nextRound(...)` starts it again.

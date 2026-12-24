@@ -502,7 +502,11 @@ end
 local SAVE = { save = true, seed = true, planets = true }
 
 -- The world of a round. Errors, saying what is wrong, if there can be none.
-function Game.make(options: Made): any
+function Game.make(options: Made, name: any): any
+	local wrong = if name ~= nil then Guard.wrongText(name) else nil
+	if wrong ~= nil then
+		error(`Rodustry: what a round's map is called: {wrong}`, 0)
+	end
 	if type(options) ~= "table" or options.save == nil then
 		local world = Api.createWorld(options)
 		local ok, problem = (pcall :: any)(Packs.checkWorld, world:packs())
@@ -747,7 +751,7 @@ function Game.begin(self: Game)
 		return
 	end
 	load(self, function()
-		local ok, made: any = pcall(Game.make, given.options)
+		local ok, made: any = pcall(Game.make :: any, given.options, given.name)
 		if not ok then
 			-- One can only try it: there is one world at a time, and the last one is gone.
 			local last = self.given
@@ -759,7 +763,7 @@ function Game.begin(self: Game)
 			end
 			self.refused = tostring(made)
 			warn(`Rodustry: round {self.round} can't be what the place says, and is as the last one was: {made}`)
-			given, made = last, Game.make(last.options)
+			given, made = last, Game.make(last.options, last.name)
 		end
 		open(self, given, made)
 	end)
@@ -987,7 +991,7 @@ local function admit(self: Game, seat: Seat, may: any, why: any)
 	end
 	seat.watches, seat.at = watches, nil
 	if may ~= true then
-		turnAway(self, seat, if type(why) == "string" and utf8.len(why) ~= nil then why else Game.NOT_NOW)
+		turnAway(self, seat, why or Game.NOT_NOW)
 	elseif watches == nil and isFull(self, seat, false) then
 		turnAway(self, seat, KickReason.playerLimit)
 	elseif self.broken then
@@ -1026,7 +1030,20 @@ local function ask(self: Game, seat: Seat)
 			return
 		end
 		Guard.ask("mayEnter", mayEnter :: any, function(ok: boolean, may: any, why: any)
-			answered(ok and may, if ok then why else Game.UNSURE)
+			if not ok then
+				answered(false, Game.UNSURE)
+				return
+			end
+			local wrong = if may ~= true and why ~= nil then Guard.wrongText(why) else nil
+			if type(may) ~= "boolean" then
+				-- Most likely a way through the function that returns nothing. Else nobody would know why no one gets in.
+				warn(
+					`Rodustry: the place's mayEnter returned {tostring(may)}, not true or false: the player is kept out.`
+				)
+			elseif wrong ~= nil then
+				warn(`Rodustry: the reason that the place's mayEnter returned can't be shown: {wrong}`)
+			end
+			answered(may, if wrong == nil and why ~= "" then why else nil)
 		end, seat.player)
 	end
 	local function whose()
@@ -1522,13 +1539,15 @@ end
 function Game.setAppearance(self: Game, target: any, look: any): (boolean, string?)
 	self:settle()
 	local player = if type(target) == "table" then target.player else nil
-	local id = if player == nil or type(player) == "string" then player else tostring((player :: any).UserId)
+	local isPlayer = type(player) == "userdata" or type(player) == "table"
+	-- The world says what is wrong with one that is neither a Player nor an id.
+	local id = if isPlayer then tostring(player.UserId) elseif type(player) == "number" then tostring(player) else player
 	local ok, why = self.world:setAppearance(if id == nil then target else { player = id }, look)
 	if id == nil then
 		return ok, why
 	end
 	-- One who has left the place would have theirs kept for good.
-	local there: Player? = if type(player) ~= "string" and player.Parent ~= nil then player else nil
+	local there: Player? = if isPlayer and player.Parent ~= nil then player else nil
 	for _, seat in self.seats do
 		if seat.id == id then
 			there = seat.player
