@@ -591,7 +591,7 @@ function UnitFactoryBuild.updateTile(self: UnitFactoryBuild)
 	end
 end
 
--- It rests while it builds nothing (Idle.luau). When factories begin to work goes by the world's time, which wakes nobody.
+-- It rests while it builds nothing (Idle.luau). When factories begin to work goes by the world's time, so it rests no longer than until then.
 function UnitFactoryBuild.idleFor(self: UnitFactoryBuild): number
 	local plans, plan = self.block.plans, self.currentPlan
 	if
@@ -599,13 +599,17 @@ function UnitFactoryBuild.idleFor(self: UnitFactoryBuild): number
 		or not self.enabled
 		or self.payload ~= nil
 		or self.efficiency > 0
-		or not self.team:activateUnitFactories()
 	then
 		return 0
 	elseif plan ~= -1 and (plans:get(plan).unit:isBanned() or self.progressField >= plans:get(plan).time) then
 		return 0
 	end
-	return Idle.steady(self)
+	local most = Idle.steady(self)
+	if not self.team:activateUnitFactories() then
+		local rules = Vars.state.rules
+		most = math.min(most, Rules.unitActivationDelay(rules, self.team) - Vars.state.tick - 1)
+	end
+	return most
 end
 
 function UnitFactoryBuild.catchUp(self: UnitFactoryBuild, idle: any, from: number, to: number)

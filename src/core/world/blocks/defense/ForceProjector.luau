@@ -413,7 +413,7 @@ function ForceBuild.idleFor(self: any): (number, number?)
 	then
 		return 0
 	end
-	local most = Idle.steady(self)
+	local most = Idle.steady(self, false, true)
 	if boosted then
 		-- until it takes the next item
 		most = math.min(most, block.phaseUseTime / self.timeScale - self.timerField:getTime(block.timerUse) - 0.5)

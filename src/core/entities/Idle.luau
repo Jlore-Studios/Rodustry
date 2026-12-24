@@ -55,10 +55,13 @@ local SOON = 1e-9
 local EVEN = 600
 -- Less isn't worth it.
 local LEAST = 4
+-- After how many more updates one whose rest ended by its own clock is asked again at once, if it can't rest yet (marks from -3 down):
+-- most have a tick to go, or have just taken an item.
+local AGAIN = 4
 
 export type Idle = {
 	-- By a building's place in the group, from 1: the clock's time until which it rests, 0 if it doesn't, or -1 if it could
-	-- when it was last asked, or -2 if it is asked after its next update. And the last pass it had.
+	-- when it was last asked, or -2 or less if it is asked after its next update. And the last pass it had.
 	untils: { number },
 	since: { number },
 	-- While it rests: the last pass that its timeScaleDuration has counted.
@@ -503,10 +506,48 @@ end
 --#endregion
 --#region for idleFor and catchUp
 
+-- By the plan that a block's consumers make (BuildingComp.updateConsumption), which is another when they change: whether they go
+-- only by which kinds of items there are, since they take one of each. Unloaders pass phase fabric around among projectors all the time.
+local single: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function ones(block: any): boolean
+	local plan = block.consumePlan
+	if plan == nil then
+		return false
+	end
+	local known = single[plan]
+	if known ~= nil then
+		return known
+	end
+	local all = true
+	local Consume = (require :: any)("../world/consumers/Consume")
+	local OfItems = (require :: any)("../world/consumers/ConsumeItems")
+	local Filter = (require :: any)("../world/consumers/ConsumeItemFilter")
+	local others = {
+		(require :: any)("../world/consumers/ConsumePower").efficiency,
+		(require :: any)("../world/consumers/ConsumeLiquid").efficiency,
+		(require :: any)("../world/consumers/ConsumeLiquids").efficiency,
+		(require :: any)("../world/consumers/ConsumeLiquidFilter").efficiency,
+	}
+	for _, cons in block.consumers do
+		if cons.efficiency == OfItems.efficiency and cons.multiplier == Consume.one then
+			for _, stack in cons.items do
+				all = all and stack.amount <= 1
+			end
+		elseif cons.efficiency == Filter.efficiency then
+			all = all and cons.getConsumed == Filter.getConsumed
+		else
+			all = all and table.find(others, cons.efficiency) ~= nil
+		end
+	end
+	single[plan] = all
+	return all
+end
+
 -- What idleFor begins with: watches the building's own modules. How long the rest of it holds if they don't change, or 0 if its consumers take
 -- something in each update. The class vouches for shouldConsume, productionValid and the rest of its own, and with `dry` for its
--- liquids: that no update goes by them.
-function Idle.steady(build: any, dry: boolean?): number
+-- liquids: that no update goes by them. With `kinds` it vouches that an update goes by its items only through its consumers.
+function Idle.steady(build: any, dry: boolean?, kinds: boolean?): number
 	if build.efficiency > 0 then
 		for _, cons in build.block.updateConsumers do
 			if takes(cons, build) then
@@ -518,7 +559,11 @@ function Idle.steady(build: any, dry: boolean?): number
 		return 0
 	end
 	if build.items ~= nil then
-		Idle.watch(build.items, build)
+		if kinds and ones(build.block) then
+			Idle.watchKinds(build.items, build)
+		else
+			Idle.watch(build.items, build)
+		end
 	end
 	if build.liquids ~= nil and not dry then
 		Idle.watch(build.liquids, build)
@@ -998,7 +1043,8 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	local ticks, draw = idleFor(build, true)
 	local untils = idle.untils
 	if ticks < LEAST then
-		untils[place] = 0
+		local mark = untils[place]
+		untils[place] = if mark <= -2 and mark > -2 - AGAIN then mark - 1 else 0
 	elseif untils[place] < 0 then
 		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
@@ -1034,6 +1080,11 @@ function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 		local cost = rules.unitCostMultiplier * own.unitCostMultiplier
 		if cost ~= 1 then
 			cheats ..= `{data.team.id}: {cost} `
+		end
+		-- when factories begin
+		local begins = rules.unitFactoryActivationDelay + own.unitFactoryActivationDelay
+		if begins ~= 0 then
+			cheats ..= `{data.team.id}: from {begins} `
 		end
 	end
 	local changed = cheats ~= idle.cheats
