@@ -981,6 +981,25 @@ function World.step(self: World, ticks: number?, length: number?)
 	running.watchers:update()
 end
 
+-- For a host whose world stands still, since nobody plays, while someone watches: sends those who are in what is due after so
+-- many milliseconds, and leaves the game as it is. To their clients it is paused.
+function World.idle(self: World, milliseconds: number)
+	local running = open(self)
+	Time.setMillis(Time.millis() + whole("the milliseconds", milliseconds, 0, 2147483647))
+	local state = Vars.state
+	local was = state.state
+	if was == GameState.State.playing then
+		-- Not by set(), which the game hears.
+		state.state = GameState.State.paused
+	end
+	local ok, problem = pcall(Vars.netServer.sync, Vars.netServer)
+	state.state = was
+	if not ok then
+		error(problem, 0)
+	end
+	running.watchers:update()
+end
+
 local JOIN = {
 	id = true,
 	name = true,

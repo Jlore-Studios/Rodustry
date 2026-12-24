@@ -61,10 +61,13 @@ export type Options = {
 	name: string?,
 	-- How many players may be in the world at once, besides admins: as many as the place takes, if nil.
 	most: number?,
+	-- How many may watch besides (mayEnter, server:watch), admins aside: no limit of its own, if nil.
+	mostWatchers: number?,
 	-- Who may use the game's own admin tools: nobody, if nil. Asked each time a player enters.
 	isAdmin: ((player: Player) -> boolean)?,
-	-- Whether a player may enter the world, and if not, why, for them to read: everyone may, if nil. Asked each time.
-	mayEnter: ((player: Player) -> (boolean, string?))?,
+	-- Whether a player may enter the world, and if not, why, for them to read: everyone may, if nil. Asked each time. True and a
+	-- Watches lets them in to watch only.
+	mayEnter: ((player: Player) -> (boolean, (string | Game.Watches)?))?,
 	-- Where the players' files (settings, saves, schematics) are between visits: nowhere, if nil.
 	store: Store.Interface?,
 	-- How many schematics a player may keep, a whole number: as many as there is room for, if nil. Asked as their files are
@@ -97,6 +100,7 @@ local OPTIONS: { [string]: string } = {
 	campaign = "table",
 	name = "string",
 	most = "number",
+	mostWatchers = "number",
 	isAdmin = "function",
 	mayEnter = "function",
 	store = "table",
@@ -121,6 +125,9 @@ export type PlayerInfo = {
 	unit: number?,
 	x: number,
 	y: number,
+	-- Whether they only watch: then x and y are where they look, and `watches` is the id of whom they follow, if anyone.
+	watcher: boolean?,
+	watches: string?,
 }
 
 local Running = {}
@@ -194,6 +201,9 @@ local function check(options: Options)
 	end
 	if options.most ~= nil and not (options.most >= 1 and options.most % 1 == 0) then
 		error(`Rodustry: the option "most" is a whole number from 1`, 0)
+	end
+	if options.mostWatchers ~= nil and not (options.mostWatchers >= 0 and options.mostWatchers % 1 == 0) then
+		error(`Rodustry: the option "mostWatchers" is a whole number from 0`, 0)
 	end
 	local store: any = options.store
 	if store ~= nil and (type(store.load) ~= "function" or type(store.save) ~= "function") then
@@ -398,6 +408,7 @@ local function start(options: Options): Server
 		end,
 		name = options.name or "Rodustry",
 		most = options.most or Players.MaxPlayers,
+		mostWatchers = options.mostWatchers,
 		deltas = true,
 		isAdmin = options.isAdmin,
 		mayEnter = options.mayEnter,
@@ -617,6 +628,17 @@ function Running.letOut(self: Server, player: Player, reason: string): boolean
 		error("Rodustry: letOut takes the reason as a text", 2)
 	end
 	return self.game:letOut(player, reason)
+end
+
+-- Has a player who is in the world watch from now on, as mayEnter can have them enter (docs/API.md, "Who watches"), or play again,
+-- for false. Returns whether they do, or false and why not. They are sent the world anew.
+function Running.watch(self: Server, player: Player, how: Game.Watches | false): (boolean, string?)
+	if table.find({ "nil", "number", "string" }, type(player)) ~= nil then
+		error("Rodustry: watch takes a Player", 2)
+	elseif how ~= false and type(how) ~= "table" then
+		error("Rodustry: watch takes how they watch, a table, or false", 2)
+	end
+	return self.game:watch(player, how)
 end
 
 -- How many bytes a text of say's may have: many screens full, and well within what one message to a client takes.

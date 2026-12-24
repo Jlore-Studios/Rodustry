@@ -45,6 +45,9 @@ export type Watcher = {
 	everything: boolean,
 	canStep: boolean,
 	canPlay: boolean,
+	-- where they look
+	x: number,
+	y: number,
 }
 
 type Watching = {
@@ -522,6 +525,8 @@ function Watchers.list(self: Watchers): { Watcher }
 					everything = watching.everything,
 					canStep = watching.canStep,
 					canPlay = watching.canPlay,
+					x = con.viewX,
+					y = con.viewY,
 				})
 			)
 		end

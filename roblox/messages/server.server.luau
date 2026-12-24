@@ -247,6 +247,13 @@ local ANSWERS: { [string]: (...any) -> ...any } = {
 		local at, player = running(), playerOf(id)
 		return player ~= nil and at:letOut(player, reason)
 	end,
+	watch = function(id: unknown, how: any): (boolean, string?)
+		local at, player = running(), playerOf(id)
+		if player == nil then
+			return false, "they left"
+		end
+		return at:watch(player, how)
+	end,
 	say = function(id: unknown, text: string): boolean
 		local at, player = running(), playerOf(id)
 		return player ~= nil and at:say(player, text)

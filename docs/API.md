@@ -87,6 +87,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
+| `idle(milliseconds)` | For a world that stands still because nobody plays, while someone watches ("Watching", below): sends those who are in what is due after so long. The game doesn't go on, and is paused to them. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
 
 Events have a `type` and the `tick` they came in:
@@ -425,8 +426,9 @@ With none of these, `watches = {}`, they follow whoever plays.
 `world:watch(id, watches)` says anew what one of them may see. It returns `true`, or `false` and why. A player who is to watch
 leaves and joins again, and so does one who watches and is to play.
 
-`world:watchers()` lists `{ id, name, watches?, team?, everything, canStep, canPlay }` in the order they joined: `watches` is the id
+`world:watchers()` lists `{ id, name, watches?, team?, everything, canStep, canPlay, x, y }` in the order they joined: `watches` is the id
 of whom they follow now, and `team` whose view they have, `nil` if they see everything.
+`x` and `y` are where they look.
 
 The events `joined` and `left` have `watcher = true` for them, and in `watches` whom they follow. `joined`'s `team` is
 `"derelict"`. No player is told that they came or went.
@@ -761,8 +763,9 @@ to leave.
 | `campaign` | A campaign that the server plays, in place of `rounds` and `save` ("A campaign's server", below). |
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
+| `mostWatchers` | How many may watch ("Who watches", below), admins aside: no limit if nil. They don't count for `most`. |
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
-| `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
+| `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. `true, { watch = userId }` lets them in to watch only ("Who watches", below). Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
 | `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store` or with `schematics`. ("How many schematics a player keeps", below.) |
 | `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
@@ -804,12 +807,13 @@ error is a warning in the server's log:
 | Function | What it does |
 |---|---|
 | `server:status()` | The world's `status()`, and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
-| `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
+| `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ("Who watches", below). |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
 | `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
+| `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ("Who watches", below). Returns `true`, or `false` and why. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
 | `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
@@ -839,6 +843,49 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - With `straight` and no `onLeave`, who leaves is in the main menu. Leave them a way on there: `"join"` at least.
 - The game's credits are in `"about"` ("Whose work it is", below). If players never see that entry, with `straight` or because `menu` leaves
   it out, it is in the menu in the server's world, whatever `paused` says.
+
+#### Who watches
+
+You say who only watches, and whom, as they enter:
+
+```lua
+mayEnter = function(player)
+	local friend = wantsToWatch[player] -- a user id, by your own scripts
+	if friend then
+		return true, { watch = friend }
+	end
+	return true
+end,
+```
+
+| Field | |
+|---|---|
+| `watch?` | The user id of the player whom they watch, who has to be in the world, or `true` for whoever plays, as without it. |
+| `everything?` | `true`: they see the whole world without its fog, and follow nobody unless `watch` says so. They may be there while nobody plays. |
+| `canStep?` | `true`: they may go on to other players themselves. With fog only to those of the same team, unless they have `everything`. |
+| `canPlay?` | `true`: they may leave off watching and play, if `most` has room for them. `mayEnter` isn't asked for that. |
+
+`server:watch(player, how)` takes the same table for a player who is in the world, and `false` for one who watches and is to
+play. Their game loads the world again. For one who watches already the table only says anew what they may do, and whom they
+follow.
+
+- **They have no part in the game**: no unit, no core, no team, no vote and no word in the chat, whatever a changed client
+  sends. They see what the team of the player they watch sees, with its fog, its chat and its pings, and are sent no other
+  team's units or words.
+- **They don't count**: not for `most`, not for a mode that waits for players or ends with the last one, and not in `placements`
+  or other results. While nobody plays the world stands still, also if somebody watches.
+- `server:players()` has them after the players: `{ player, id, name, team = "derelict", admin = false, watcher = true,
+  watches?, x, y }`. `watches` is the id of whom they follow now, a text as every `id`, and `x` and `y` are where they look.
+  **If you count the players by this list, leave out those with `watcher`.**
+- The events `joined` and `left` have `watcher = true` for them, and `watches`. `watches` is an event of its own too, when one
+  goes on to another player. Nobody reads in the chat that they come or go, but the players' clients are told who watches whom.
+- `letOut`, `say` and `stop` are for them as for players.
+- **When the player they watch leaves the world**, they are let out, with a text that says so, and you hear `left`. One with
+  `canStep` goes on to the next of the same team first, and one with `watch = true` to whoever plays. One with `everything`
+  stays. A player who has lost, or who loads the world again, hasn't left: they are still watched, and so they are in the next
+  round.
+- If the player isn't in the world as somebody comes to watch, or `mostWatchers` are there, they are told so and aren't let in.
+  With a table that makes no sense nobody is let in either, and the server's log says what is wrong with it.
 
 #### Name styles
 
@@ -1100,7 +1147,7 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"say"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"watch"`, `"say"`, `"setAppearance"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.

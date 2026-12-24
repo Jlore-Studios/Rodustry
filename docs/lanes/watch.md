@@ -26,6 +26,17 @@ them instead is what sends:
 behind whom they follow, by `SHOWN`. `watching.home` is the last team that whom they followed played in: a player who is out of
 a round is derelict, and with fog the watcher then sees nothing more, but mustn't get to another team that way.
 
+### The place (`roblox/server/Game.luau`)
+
+- A `Seat` has `watches`, what the place said (`watchesOf` checks it), and `at`, whom one with `canStep` went to. `apiWatches` makes the
+  world's `watches` of both, whenever they join: at first, after `turn` and in each round.
+- `cantWatch` is asked as they come, `follow` after every tick: who has nobody left to follow is let out (`dismiss`). It goes by the
+  seats, so a player who loads the world again, or waits for the new round, is still there.
+- `turn` makes a player a watcher and back: `worldDataBegin`, out of the world, and in again in the next tick, as a new round does it.
+- They are `fresh` as they wait, so nobody's game stands still for them. While only they are there `idle` runs in place of
+  `update`: `world:idle`, which sends snapshots of a paused game and steps nothing.
+- The client's intent `play` is the server's own (`Game.take`), for who has `canPlay`. All else of theirs goes to the world as it is.
+
 ## Decided
 
 - Whoever is out in Hex PvP stays a player on the derelict team, as before. They count as one.
@@ -34,16 +45,22 @@ a round is derelict, and with fog the watcher then sees nothing more, but mustn'
 - Whom a watcher was given is followed also after they lose. Another one is never chosen for them, unless they may step.
 - They have no chat of their own: a word to the players is a part in the game, and commands go through chat.
 
+- A place says a user id or a table with `watch`, the same in `mayEnter`, `server:watch` and the messages. What makes no sense lets nobody
+  in: the place meant somebody who doesn't play, and they must not come in as a player for a typing error.
+- One without `canStep` is let out when the player they watch leaves the world. The place's own word instead is `canStep`,
+  `everything`, or `watch = true`.
+- The admins' rights rest while they watch.
+
 ## Found on the way
 
 - A world could play otherwise after another one: the flow fields' refresh went by the last world's time (`Host.reset`).
-  `tests/api/Watchers.spec.luau` found it, with fog.
+  `tests/api/WatchedGames.spec.luau` found it, with fog.
 
 ## Done
 
 1. `lane/watch-01-server`: the world and the API.
+2. `lane/watch-02-place`: the place: `mayEnter`'s answer, `server:watch`, `mostWatchers`, a still world, the messages.
 
 ## Next
 
-2. The place: `mayEnter`'s answer, turning players into watchers and back, their number, events, over the messages too.
 3. The client: the camera, the line at the bottom, the list of players, on a phone and with a gamepad.
