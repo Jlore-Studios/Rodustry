@@ -16,6 +16,7 @@
 --     loop inside another on the same group moves the outer one.
 --   - A tree is filled when it is asked, with what updatePhysics would have filled it with (LateTree.luau).
 --   - Groups.build passes over the buildings that rest (Idle.luau), whose update would change nothing.
+--   - Groups.bullet works out in one loop what most bullets do (Flight.luau).
 local Core = require("../arc/Core")
 local EntityIndexer = require("./EntityIndexer")
 local Idle = require("./Idle")
@@ -53,6 +54,8 @@ type Fields = {
 	timeRuns: any,
 	-- Which of its entities rest, in Groups.build only.
 	idle: Idle.Idle?,
+	-- What does the same as update() without a filter, in Groups.bullet only.
+	fly: ((group: any) -> ())?,
 }
 
 export type EntityGroup = typeof(setmetatable({} :: Fields, EntityGroup))
@@ -266,6 +269,11 @@ function EntityGroup.update(self: EntityGroup, filter: Filter?)
 			updateAwake(self, idle, filter)
 			return
 		end
+	end
+	local fly = self.fly
+	if fly ~= nil and filter == nil then
+		fly(self)
+		return
 	end
 	local array = self.array
 	self.indexField = 0
