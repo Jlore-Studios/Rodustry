@@ -34,6 +34,10 @@ Every screen a player can reach, on a desktop and on a phone: does it open, fit,
   scrolls. Upstream lets it shrink to nothing, but there it has Roblox's 58 points more. A hint begins below the box of
   the wave for the same reason.
 
+- A phone's prompt (`host/TextPrompt`): the field and its buttons are at the top, where the keyboard isn't. A text of more
+  than two lines is under them, and the keyboard then waits for a touch on the field. The field isn't wrapped: Roblox
+  moves a text along with the cursor only then, and doesn't draw wrapped lines that have no room.
+
 ## Looked at and right
 
 "As upstream" means that Java's code does the same, however strange it looks.
@@ -67,8 +71,12 @@ Every screen a player can reach, on a desktop and on a phone: does it open, fit,
 - The players' list for a player and an admin, votes and what an admin does there; every hint; what there is to build,
   each category and with a block chosen; the kinds of "Game Over"; pause in a sector: on all sizes.
 - Lines of chat lie over a long hint until they fade. The chat is where upstream has it.
+- The way from the map editor into its map by Playtest, by "Edit In-Game", back by Quit and by the menu's button of a
+  "Game Over", twice, and a map without a core: `Playtest.spec`. What happens in a playtest doesn't stay in the map.
+- "Edit In-Game" begins to the right of what the editor shows, on a phone often outside of the map, all black, and the
+  player flies back in. As upstream: it asks `MapView.project` for the middle of the window, which takes places in the
+  view, and the view begins right of the tools.
 
 ## Next
 
-- The map editor's playtest and "Edit In-Game", there and back by presses, on phones.
-- What a phone's keyboard covers.
+- Each button pressed of the screens of a game, of the editor and of the rules (the main menu's were).
