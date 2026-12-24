@@ -107,6 +107,7 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
   (`setprop`: `what`, one of its settable properties, a content, and its `value`).
 - A config or a field's value is a plain JSON one, or says what it is: `{"item": "copper"}`, and so `liquid`, `block`,
   `unit`, `command`, `status`, `team`, `planet`; `{"point": [2, 0]}`, `{"points": [[2, 0]]}`, `{"pos": [5, 5]}` (packed),
+  `{"rates": {"copper": 12}}` (a float for each item: `importRateCache` of a sector's `info`, what comes in each second),
   `{"ints": [1]}`, `{"bytes": [-1]}`, `{"float": 1}`, `{"build": [5, 5]}`, and `{"code": "end"}`, a processor's code as its
   config takes it (link it with a `pos` for each block). For a `call` also `{"tile": [5, 5]}`, `{"vec": [5.5, 5]}`,
   `{"stance": "holdfire"}`, `{"positions": [[5, 5]]}` (packed), `{"player": 0}`, `{"playerUnit": 0}` (whom they control),

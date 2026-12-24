@@ -377,6 +377,14 @@ local VALUES: { [string]: (any) -> any } = {
 		end
 		return bytes
 	end,
+	-- A number for each item: SectorInfo's importRateCache.
+	rates = function(v)
+		local rates = table.create(Vars.content:items().size, 0)
+		for name, rate in v do
+			rates[Vars.content:item(name).id + 1] = Num.f32(number(rate))
+		end
+		return rates
+	end,
 	points = function(v)
 		local points = {}
 		for _, p in v do
@@ -411,7 +419,7 @@ local function setFields(target: any, what: string, values: Object?, skip: strin
 			continue
 		end
 		-- The port's name for a field that shares its own with a method, or that hides its parent's.
-		if target[key .. "Field"] ~= nil then
+		if target[key .. "Field"] ~= nil or type(target[key]) == "function" then
 			key ..= "Field"
 		end
 		-- An object's field may be null, which Luau can't tell from one the port lacks. A plain one never is.

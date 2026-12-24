@@ -1400,6 +1400,13 @@ local function make(themeName: string, seed: number, times: number): Object
 	end
 	if theme.sector or themeName == "cores" and chance(0.4) then
 		scenario.sector = theme.sector or { planet = "serpulo", id = 100 }
+		-- what other sectors send
+		local rates = {}
+		for _ = 1, math.random(2, 5) do
+			rates[pick(ITEMS)] = math.random(3, 60)
+		end
+		scenario.sector = table.clone(scenario.sector)
+		scenario.sector.info = { importRateCache = { rates = rates } }
 	end
 	if theme.built or theme.lots then
 		scenario.cores = { { team = "sharded", items = {} } }
@@ -1563,7 +1570,15 @@ local function make(themeName: string, seed: number, times: number): Object
 	end
 	-- What comes to only a few kinds.
 	for _, record in list do
-		if record.block == "impact-reactor" and chance(0.6) then
+		if record.block == "landing-pad" and scenario.sector and chance(0.7) then
+			-- a player can choose only what is unlocked
+			local coming = {}
+			for name in scenario.sector.info.importRateCache.rates do
+				table.insert(coming, name)
+			end
+			table.sort(coming)
+			act("build", record, { set = { config = { item = pick(coming) } } })
+		elseif record.block == "impact-reactor" and chance(0.6) then
 			act("build", record, { set = { warmup = 0.9995 } })
 		elseif record.block == "force-projector" and chance(0.3) then
 			act("prop", record, { what = "shield", value = math.random(0, 900) })

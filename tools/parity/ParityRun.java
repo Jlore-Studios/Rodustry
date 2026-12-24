@@ -905,6 +905,12 @@ public class ParityRun{
             case "sector" -> named(ContentType.sector, e.value.asString());
             case "code" -> mindustry.world.blocks.logic.LogicBlock.compress(e.value.asString(), new Seq<>());
             case "float" -> e.value.asFloat();
+            // A number for each item: SectorInfo's importRateCache.
+            case "rates" -> {
+                float[] rates = new float[content.items().size];
+                for(var rate : e.value.asObject()) rates[((Item)named(ContentType.item, rate.key)).id] = rate.value.asFloat();
+                yield rates;
+            }
             case "build" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt()).build;
             case "tile" -> tile(e.value.asArray().get(0).asInt(), e.value.asArray().get(1).asInt());
             case "vec" -> point(e.value);
