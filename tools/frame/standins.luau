@@ -133,6 +133,8 @@ local function defaults(class: string): any
 		Position = standins.UDim2.new(),
 		CFrame = frame(0, 0, 0),
 		Color3 = color(1, 1, 1),
+		-- Nobody fires one here: Roblox's own menu does.
+		Event = if class == "BindableEvent" then { Connect = function() end } else nil,
 	}
 end
 

@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/world/blocks/Autotiler.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the blends overloads have names of their own.
+-- Translated to Luau by Jlore Studios, 2026-12-18. Changes: the blends overloads have names of their own, and a client keeps how plans bend (KeptPlans).
 
 -- How a block's sprite joins its neighbours: the blends() a block defines, and the default
 -- blending, slicing and facing reads around it.
@@ -84,7 +84,7 @@ function Autotiler.botHalf(_self: any, input: any): any
 	return region
 end
 
-function Autotiler.getTiling(self: any, plan: any, list: any): { number }?
+local function tilingOf(self: any, plan: any, list: any): { number }?
 	local tile = plan:tile()
 	if tile == nil then
 		return nil
@@ -98,6 +98,15 @@ function Autotiler.getTiling(self: any, plan: any, list: any): { number }?
 	Block.findPlan(list, plan.x, plan.y, plan.block.size + 2, AutotilerHolder.blendFinder)
 
 	return self:buildBlending(tile, plan.rotation, directionals, plan.worldContext)
+end
+
+-- The input handler's list knows how its plans bent in the last picture (KeptPlans).
+function Autotiler.getTiling(self: any, plan: any, list: any): { number }?
+	local kept = if type(list) == "table" then list.kept else nil
+	if kept ~= nil then
+		return kept:tiling(self, plan, list, tilingOf)
+	end
+	return tilingOf(self, plan, list)
 end
 
 -- Returns an array of blending values, the same array each call (Java's indices, one lower than Luau's):

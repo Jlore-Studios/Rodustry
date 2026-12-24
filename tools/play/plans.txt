@@ -1,0 +1,81 @@
+-- For tools/play and tools/frame: a player with 188 plans in the queue, 128 of them in view, which wait: belts in rows that
+-- turn, drills, power nodes that are linked, turrets and bridges. Then the same that are about to be placed, as with a schematic in the hand.
+-- `FRAME=1 FPS=30 WINDOW=911x416 sh tools/play/run.sh tools/play/plans.txt` measures them, docs/lanes/overlays.md has what they cost.
+local BuildPlan = module("entities/units/BuildPlan")
+local Point2 = module("arc/math/geom/Point2")
+local JavaArray = module("java/JavaArray")
+local Seq = module("arc/struct/Seq")
+local input, player = Vars.control.input, Vars.player
+local left, bottom = player:tileX() - 24, player:tileY() - 10
+local function block(name)
+	return Vars.content:block(name)
+end
+local function plans(x, y)
+	local all = Seq.new()
+	local function add(name, dx, dy, rotation, config)
+		all:add(BuildPlan.new(x + dx, y + dy, rotation or 0, block(name), config))
+	end
+	-- three belts of 40 that go there and back
+	for row = 0, 2 do
+		for i = 0, 39 do
+			add(if row == 1 then "titanium-conveyor" else "conveyor", i, row * 4, if i == 39 then 1 else 0)
+		end
+	end
+	for i = 0, 12 do
+		add("mechanical-drill", i * 3, 2)
+		add("duo", i * 3 + 2, 6)
+		add("power-node", i * 3, 7, 0, if i < 12 then JavaArray.of("Point2", { Point2.new(3, 0) }) else nil)
+		add("battery", i * 3 + 1, 7)
+	end
+	for i = 0, 13 do
+		add("bridge-conveyor", i * 3, 10, 0, if i < 13 then Point2.new(3, 0) else nil)
+	end
+	for i = 0, 13 do
+		add("router", i * 2, 12)
+	end
+	return all
+end
+local x, y = player:tileX(), player:tileY()
+look(x, y)
+scroll(-1)
+play(40)
+measure("without plans", 60)
+input.isBuilding = false
+input:flushPlans(plans(left, bottom))
+play(30)
+print("plans", player.unit.plans.size, "in view", input.plansOut.size, "scale", Vars.renderer.camerascale)
+photo("queue")
+measure("plans in the queue", 60)
+player.unit:clearBuilding()
+input.selectPlans:addAll(plans(left, bottom))
+play(30)
+photo("hand")
+measure("plans in the hand", 60)
+-- the hand's plans moved by a tile in every sixth frame, as with the mouse
+local way, i = 1, 0
+measure("the hand moves", 60, function()
+	i += 1
+	if i % 6 == 0 then
+		way = if i % 12 == 0 then 1 else -1
+		for _, plan in input.selectPlans do
+			plan.x += way
+		end
+	end
+end)
+input.selectPlans:clear()
+-- a line of belts that a mouse drags a tile farther in every sixth frame, with the button held
+pick("conveyor")
+play(10)
+move(at(left + 2, bottom + 5))
+down()
+play(5)
+local length = 20
+measure("a line that is dragged", 60, function()
+	i += 1
+	if i % 6 == 0 then
+		length += 1
+		move(at(left + length, bottom + 5))
+	end
+end)
+print("line", input.linePlans.size)
+photo("line")
