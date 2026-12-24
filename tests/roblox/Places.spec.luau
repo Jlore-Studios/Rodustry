@@ -237,6 +237,57 @@ return keep({ Core, Vars }, {
 		assert.equal(fields, setOf(taken))
 	end,
 
+	["what a campaign's server takes is there, and nothing besides"] = function()
+		local fields = rows(under("### A campaign's server"), "Field")
+		local source = fs.readFile("roblox/server/Campaign.luau")
+		assert.equal(fields, found(string.match(source, "\nlocal FIELDS[^\n]*{\n(.-)\n}") :: string, "(%w+) = "))
+	end,
+
+	["each event of the place's own is there with what it has, and none besides"] = function()
+		local said: { [string]: any } = {}
+		local at: string? = nil
+		for _, line in string.split(under("#### What a place hears"), "\n") do
+			local name = string.match(line, "^%- `(%w+)`: ")
+			if name ~= nil then
+				at, said[name] = name, line
+			elseif at ~= nil and string.sub(line, 1, 2) == "  " then
+				said[at] ..= line
+			else
+				at = nil
+			end
+		end
+		-- Where the server makes them: what isn't an event has another name before the brace.
+		local made: { [string]: any } = {}
+		for _, path in { "roblox/server/init.luau", "roblox/server/Game.luau" } do
+			local source = fs.readFile(path)
+			for _, opening in { ":tell%((%b{})%)", "table%.freeze%((%b{})%)" } do
+				for event in string.gmatch(source, opening) do
+					local kind = string.match(event, 'type = "(%w+)"')
+					if kind ~= nil then
+						made[kind] = event
+					end
+				end
+			end
+		end
+		assert.equal(sorted(said), sorted(made))
+		for kind, event in made do
+			for field in string.gmatch(string.gsub(event, "if .- else nil", "x"), "[%s{](%w+) = ") do
+				local there = field == "type" or field == "tick" or string.find(said[kind], `\`{field}\``, 1, true)
+				assert.truthy(there, `{kind}: {field}`)
+			end
+			for field in string.gmatch(event, "\n%s+(%w+),") do
+				assert.truthy(string.find(said[kind], `\`{field}\``, 1, true), `{kind}: {field}`)
+			end
+		end
+	end,
+
+	["each question of the messages is there, and none besides"] = function()
+		local source = fs.readFile("roblox/messages/server.server.luau")
+		local questions = found(string.match(source, "\nlocal QUESTIONS = (%b{})") :: string, '"(%w+)"')
+		local said = string.match(under("### By messages"), "(%- %*%*`Question%.OnInvoke`.-)\n%- ") :: string
+		assert.equal(found(said, '`"(%w+)"`'), questions)
+	end,
+
 	["the menus' entries are those that the menus have"] = function()
 		local Server = serverModule()
 		local section = under("#### How players come and go")
@@ -283,7 +334,21 @@ return keep({ Core, Vars }, {
 				{ Remotes.HELD, Remotes.NAME, Remotes.NAME_STYLE, Remotes.TITLE }
 			)
 			assert.equal(found(server :: string, "`(Rodustry%w+)`"), sorted(made))
-			assert.equal(found(client :: string, "`(Rodustry%w*)`"), { "Rodustry", "RodustryPacks" })
+			-- What the client puts there, by where each is named.
+			local guis: { [string]: any } = {}
+			for _, path in
+				{
+					"roblox/client/render/ScreenBackend.luau",
+					"roblox/client/Waiting.luau",
+					"roblox/client/host/TextPrompt.luau",
+					"roblox/client/host/Typing.luau",
+				}
+			do
+				guis[string.match(fs.readFile(path), 'gui%.Name = "(Rodustry%w*)"') :: string] = true
+			end
+			guis[string.match(fs.readFile("roblox/first/init.client.luau"), 'ATTRIBUTE = "(%w+)"') :: string] = true
+			guis[it.place.server.load("roblox/server/Packs").FOLDER] = true
+			assert.equal(found(client :: string, "`(Rodustry%w*)`"), sorted(guis))
 		end)
 	end,
 
