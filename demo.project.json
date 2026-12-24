@@ -49,6 +49,11 @@
         "Technology": "Voxel"
       }
     },
+    "TextChatService": {
+      "$properties": {
+        "ChatVersion": "TextChatService"
+      }
+    },
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true
