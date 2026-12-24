@@ -58,7 +58,8 @@
 -- likes. Rodustry's own is in roblox/client/render/WorldView.
 --
 -- Everything a draw needs is in one buffer, so drawing a sprite makes no table. The list keeps its memory between
--- frames. One that is drawn once and kept (newList) is sealed after: a list with no more memory than it needs.
+-- frames. One that is drawn once and kept (newList) is sealed after: a list with no more memory than it needs. If it is one of
+-- many of the same few things, and seldom read, as a map's floor is, it is packed: that takes an eighth.
 local Batch = require("../core/arc/graphics/g2d/Batch")
 local Blending = require("../core/arc/graphics/Blending")
 local Color = require("../core/arc/graphics/Color")
@@ -67,7 +68,8 @@ local Mathf = require("../core/arc/math/Mathf")
 local Num = require("../core/java/Num")
 
 local readf32, writef32 = buffer.readf32, buffer.writef32
-local readu32, readi32 = buffer.readu32, buffer.readi32
+local readu32, writeu32, readi32 = buffer.readu32, buffer.writeu32, buffer.readi32
+local readstring = buffer.readstring
 local readu8, writeu8, writeu16 = buffer.readu8, buffer.writeu8, buffer.writeu16
 
 local DrawList = setmetatable({}, Batch)
@@ -547,6 +549,17 @@ end
 local inOrder: { number } = table.freeze({})
 local NONE: { any } = table.freeze({})
 
+-- Has inOrder reach as far as a list's records.
+local function numbered(count: number)
+	if #inOrder < count then
+		local numbers = table.create(count * 2)
+		for n = 1, count * 2 do
+			numbers[n] = n - 1
+		end
+		inOrder = table.freeze(numbers)
+	end
+end
+
 local function exactly(from: { any }, count: number): { any }
 	return table.move(from, 1, count, 1, table.create(count))
 end
@@ -568,12 +581,8 @@ function DrawList.seal(self: DrawList): DrawList
 		shaders = shaders or self.shaders[n] and true or false
 		blendings = blendings or self.blendings[n] ~= blending
 	end
-	if plain and #inOrder < count then
-		local numbers = table.create(count * 2)
-		for n = 1, count * 2 do
-			numbers[n] = n - 1
-		end
-		inOrder = table.freeze(numbers)
+	if plain then
+		numbered(count)
 	end
 	return table.freeze(setmetatable({
 		data = data,
@@ -590,6 +599,154 @@ function DrawList.seal(self: DrawList): DrawList
 		looks = self.looks,
 		looked = self.looked,
 	}, DrawList)) :: any
+end
+
+-- What the records of packed lists look like, wherever they are: all of a sprite's record but its x and y, and its texture.
+export type Stamps = {
+	data: buffer,
+	count: number,
+	-- By a stamp's number, from 1.
+	sources: { any },
+	-- A stamp's number, from 0, by its texture and its bytes.
+	numbers: { [any]: { [string]: number } },
+}
+
+-- A sprite's record without what no sprite has, and what a packed one takes: its stamp's number, its x and its y.
+local SPRITE_BYTES, PACKED_BYTES = 60, 12
+
+function DrawList.newStamps(_self: DrawList): Stamps
+	return { data = buffer.create(SPRITE_BYTES * 256), count = 0, sources = {}, numbers = {} }
+end
+
+-- By a packed list, the same as seal gave it, while anyone has that.
+local opened: { [any]: any } = setmetatable({}, { __mode = "kv" }) :: any
+
+-- A packed list is any list to who reads it. What it reads most, data and sources, is made when it is asked for, so whoever
+-- reads much of it opens it first.
+local Packed = {}
+Packed.__index = function(self: any, name: string): any
+	if name == "data" or name == "sources" then
+		return self:open()[name]
+	end
+	return DrawList[name]
+end
+
+-- seal, for one of many lists that share their stamps (newStamps). One that has more than plain sprites is sealed.
+function DrawList.pack(self: DrawList, stamps: Stamps): DrawList
+	self:flush()
+	local records, count = self.records, self.count
+	local data, sources, blending = self.data, self.sources, self.blendings[1]
+	local images, shaders, blendings, order = self.images, self.shaders, self.blendings, self.order
+	local simple = count == records and self.owned == 0 and not self.looked
+	for n = 1, if simple then records else 0 do
+		if
+			images[n]
+			or shaders[n]
+			or blendings[n] ~= blending
+			or order[n] ~= n - 1
+			or sources[n] == nil
+			or readu8(data, (n - 1) * STRIDE) ~= SPRITE
+		then
+			simple = false
+			break
+		end
+	end
+	if not simple then
+		local sealed = self:seal()
+		self.looks = {}
+		self:begin()
+		return sealed
+	end
+	numbered(count)
+
+	local packed = buffer.create(records * PACKED_BYTES)
+	local numbers = stamps.numbers
+	local last: any, ofSource: { [string]: number } = nil, nil :: any
+	for n = 0, records - 1 do
+		local at, to = n * STRIDE, n * PACKED_BYTES
+		local source = sources[n + 1]
+		writeu32(packed, to + 4, readu32(data, at + 16))
+		writeu32(packed, to + 8, readu32(data, at + 20))
+		-- Nobody reads this one again.
+		writeu32(data, at + 16, 0)
+		writeu32(data, at + 20, 0)
+		local bytes = readstring(data, at, SPRITE_BYTES)
+		if source ~= last then
+			last, ofSource = source, numbers[source]
+			if ofSource == nil then
+				ofSource = {}
+				numbers[source] = ofSource
+			end
+		end
+		local number = ofSource[bytes]
+		if number == nil then
+			number = stamps.count
+			stamps.count = number + 1
+			if (number + 1) * SPRITE_BYTES > buffer.len(stamps.data) then
+				local grown = buffer.create(buffer.len(stamps.data) * 2)
+				buffer.copy(grown, 0, stamps.data)
+				stamps.data = grown
+			end
+			buffer.writestring(stamps.data, number * SPRITE_BYTES, bytes)
+			stamps.sources[number + 1] = source
+			ofSource[bytes] = number
+		end
+		writeu32(packed, to, number)
+	end
+	self:begin()
+	return table.freeze(setmetatable({
+		packed = packed,
+		stamps = stamps,
+		records = records,
+		count = count,
+		order = inOrder,
+		images = NONE,
+		shaders = NONE,
+		blendings = { blending },
+		oneBlending = true,
+		owners = NONE,
+		owned = 0,
+		looks = NONE,
+		looked = false,
+	}, Packed)) :: any
+end
+
+-- The list to read, for one that may be packed.
+function DrawList.open(self: DrawList): DrawList
+	local packed = self.packed
+	if packed == nil then
+		return self
+	end
+	local list = opened[self]
+	if list ~= nil then
+		return list
+	end
+	local stamps, records = self.stamps, self.records
+	local from, of = stamps.data, stamps.sources
+	local data, sources = buffer.create(records * STRIDE), table.create(records)
+	for n = 0, records - 1 do
+		local number = readu32(packed, n * PACKED_BYTES)
+		buffer.copy(data, n * STRIDE, from, number * SPRITE_BYTES, SPRITE_BYTES)
+		buffer.copy(data, n * STRIDE + 16, packed, n * PACKED_BYTES + 4, 8)
+		sources[n + 1] = of[number + 1]
+	end
+	list = table.freeze(setmetatable({
+		data = data,
+		records = records,
+		count = self.count,
+		order = self.order,
+		sources = sources,
+		images = self.images,
+		shaders = self.shaders,
+		blendings = self.blendings,
+		oneBlending = self.oneBlending,
+		owners = self.owners,
+		owned = self.owned,
+		looks = self.looks,
+		looked = self.looked,
+	}, DrawList))
+	opened[self] = list
+	return list
 end
 
 -- Reading a finished list. i is a command's number, from 0.

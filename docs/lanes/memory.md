@@ -30,15 +30,15 @@ sh tools/memory/client.sh [serpulo-27]   # a client in it, with its Instances. A
 
 MB in use, by slice:
 
-| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| a server's modules and content | 79 | 79 | | | | | | | | | |
-| an empty world, bytes a tile | 610 | 217 | | | | | | | | | |
-| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 | 272 |
-| a client there, at its core | 778 | 669 | | | | | | | | | |
-| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 | 419 |
-| the same after a long flight | | 829 | 755 | | | | | | | | |
-| its Instances then | | 48,020 | 16,627 | | | | | | | | |
+| | before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| a server's modules and content | 79 | 79 | | | | | | | | | | |
+| an empty world, bytes a tile | 610 | 217 | | | | | | | | | | |
+| a server in sector 27 (600 by 600, 44,812 buildings) | 472 | 364 | | | | | | | | 289 | 272 | |
+| a client there, at its core | 778 | 669 | | | | | | | | | | |
+| the same zoomed out, with other lanes' work; from 5 on, at its core | | 695 | | 651 | 614 | 586 | 558 | 534 | 461 | 445 | 419 | 396 |
+| the same after a long flight | | 829 | 755 | | | | | | | | | |
+| its Instances then | | 48,020 | 16,627 | | | | | | | | | |
 
 ## Slices
 
@@ -108,6 +108,12 @@ MB in use, by slice:
    block is being set. So it has four fields, 176 bytes and not 304. A tick reads what the class holds, or a method through it, 1,300 times in `hex` and 560 in `serpulo` (counted), 25 ns
    each: less than 0.1 % of it. 20 MB less for a client, 18 for a server; `bench/pair` 1.003 for `hex` and `serpulo`. Holding the block in the class too, for every tile of the map, would save 12 MB more, but `serpulo` reads that 20,000 times
    a tick, some 1 % of it, so that isn't done.
+
+11. `lane/memory-11-floor`: the floor's lists. In sector 27 they have 257,531 sprites in 783 lists, at 108 bytes each, and all but the place of a sprite is
+   the same as of thousands of others: only 621 differ. `DrawList.pack` keeps 12 bytes for each, its stamp's number and its x and y, and the 621 stamps
+   once for the map (`newStamps`). A packed list reads as any list does: what is read of it most, `data` and `sources`, is made when it is asked for (`open`),
+   which takes 0.1 ms for a chunk, when it is baked. A list with more than plain sprites is sealed as before. 24 MB less for a client: 28.1 are 4.3 now.
+   Drawing the floor as a map loads takes as long as before, 4.25 s here: packing takes longer than sealing, but one list serves to draw all chunks into.
 
 ## Next, the largest first
 
