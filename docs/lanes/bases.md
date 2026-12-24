@@ -111,7 +111,9 @@ To have another kind rest:
 2. Whatever else writes to such a field calls `Idle.wake` or `Idle.changed` before it does.
 3. `lune run tools/bases --check`, and again with `--stir`: nothing rests, and each update that would have been passed over is held to
    `catchUp`, field by field, to the bit. It prints how many updates it checked by kind, and what was wrong.
-4. Add its world to `tests/core/entities/Idle.spec.luau`, and hold the hashes of `tools/bases`.
+4. **Whatever reads a field that `catchUp` makes up for calls `Idle.settled` first**: `draw`, `drawLight`, a bar, `progress`, and a `sense` of its own, which
+   answers before `BuildingComp.sense` settles it. Neither a hash nor `--check` shows one that doesn't. A spec has to ask it.
+5. Add its world to a spec beside `tests/core/entities/Idle.spec.luau`, which also asks before anything is settled, and hold the hashes of `tools/bases`.
 
 A filter of `Groups.build:update` is asked only for those that are awake. On a client in a server's game that is `src/view/Turrets.luau`, by which turrets
 wait for every other frame.
@@ -157,8 +159,8 @@ A building is asked whether it can rest once in 8 ticks, and rests if it could t
 4. `lane/bases-04-liquids`: what holds liquids rests, a power graph keeps what those that rest need, and `dump`, `dumpLiquid` and
    `updateConsumption` ask what sorts out most first. The same tick: 53 to 56 pulses in three
    runs, and 66 to 67 without it.
-5. `lane/bases-05-flow`: generators, drills, projectors and landing pads rest, and overflow gates, unloaders and `dumpLiquid` ask less. The same tick: 47 to 49
-   pulses, and with updates of 4 ticks 67 to 69, from 84 to 87.
+5. `lane/bases-05-flow`: generators, drills, projectors and landing pads rest, and overflow gates, unloaders and `dumpLiquid` ask less. The same tick: 44 to 45
+   pulses in four runs and 50 in a fifth, from 49 to 54. With updates of 4 ticks 67 to 68, from 84.
 
 A base comes to rest slowly, as its liquids level out: 5,400 of its buildings are updated after 150 ticks, 4,800 after 375 and 4,300 after 900, and a
 tick takes 0.68 of what it does after 150.
