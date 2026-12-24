@@ -96,7 +96,7 @@ damaged (`notifyHurt`), and the search is only made if one is in range. **Whoeve
 ## Done
 
 1. `lane/bases-01-measure`: `tools/bases`, and the baseline. Nothing in the port changes.
-2. `lane/bases-02-rest`: buildings that rest. A tick of the server's, of the last 20 of 100: BEFORE pulses to AFTER.
+2. `lane/bases-02-rest`: buildings that rest. A tick of the server, of the last 20 of 100: 114 pulses, now 82.
 
 ## Next
 
