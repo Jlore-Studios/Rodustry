@@ -22,9 +22,12 @@ Playing with fingers: the world, the HUD and the hands. The lane `screens` has t
   is let go of, and the prompt for a text has all the touches.
 - Slice 2, `lane/touch-03-finger-distances`: a finger that keeps still is where it is, not over the button touched before;
   and a tap turns into a drag after 10 points in place of 20.
+- Slice 3, `lane/touch-04-hands`: `/break` of Tower Defense is about the building that a phone's player tapped last.
 
 ## Decisions
 
+- A phone has no pointer: what the server knows as one is where the finger was last, which is on the chat's button when a
+  command is written. A command about a place takes the last tap instead, and says so if there was none (`Game.taps`).
 - Upstream takes 20 pixels for a tap that isn't a drag yet, 7 to 10 points of a phone. `GestureDetector.tapScale` makes them
   10 points on every screen with fingers: Roblox doesn't say how many pixels a point has.
 
@@ -51,7 +54,23 @@ Played on 667x375 unless it says otherwise.
   its own.
 - A unit taken over by two taps, led by moving the camera, and back into the core by two taps on it.
 - A schematic by dragging over buildings, moved, turned, mirrored and built.
+- Breaking by taps and by a drag, and its confirming. A line that pans the camera at the screen's edge. A second finger that
+  ends a line as it lifts. A pan that turns into a pinch and back, with either finger. Shooting that goes on with a second
+  finger and ends when any lifts. A drag that begins on a panel, beside its buttons, pans the camera. All as upstream.
+- Dying, looking around while dead, and coming back. A turret taken over by two taps, shot with, and left by the portrait. A
+  mega that picks up a building and drops it, by a long press.
+- A sign: its pencil, the prompt, the text. The chat's prompt keeps its buttons when the window loses the focus.
+- The list of players: a tap on a picture moves the camera there once. Three taps ping.
+- Scrolling the list of blocks picks none. A block's info.
+- `check()` of the HUD with plans, a sorter's items, the core's, commands, and folded, on 667x375, on 851x392 with a notch and
+  on 1024x768. The HUD's texts and toasts, and the first minute of Hex PvP, Tower Defense and the campaign's ground zero. The
+  texts in the world can run off the screen, as upstream.
+- The panel that saves and turns a schematic shows again for later plans, once one was built. As upstream.
+- 11 seeds of 40 rounds of random fingers, up to three, with the focus lost at times: nothing is stuck, and no frame fails.
+  `input.down` can stay true, without effect. As upstream.
+- `MobileInput` line by line against `MobileInput.java`, every branch on `mobile`, and `InputHandler`'s taps, selections and
+  commands.
 
 ## Next
 
-- Respawning, breaking, signs, spectating, several fingers, and 844x390 and 1024x768.
+- Rebuilding (the wrench), a factory's rally point, 844x390, Erekir, and a finger that is down as a prompt opens.
