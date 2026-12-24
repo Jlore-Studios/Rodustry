@@ -47,7 +47,7 @@ A frame that waits there, or for an answer of the server's, goes on by itself, a
 - The game's frame is given the real time since its last one began. Its clock can't pass more than 4 ticks in one
   (`Vars.maxDeltaClient`). What a late frame has over that is the next one's, so that nothing runs slower.
 - **No client falls behind for ever.** Each of the game's frames has to end within `most` of Roblox's: the budget grows to what the last
-  two cost, shared out, and the last slice has no end. `most` is 3 at first. If the game's frames then are more than `Pace.LIMIT`, 60 ms,
+  two cost, shared out, and the last slice has no end. `most` is 3 at first. If the game's frames then are more than `Pace.LIMIT`, 65 ms,
   apart on average, it is one less, until each is whole, as before this lane. After 0.5 to 4 seconds it tries at least three again.
 - That is learned by trying and not worked out from the lengths of the frames. The first version did work it out, and stayed at
   whole frames for good: a whole frame makes Roblox's long, and long ones left no time for slices. The second one tried again only after a
@@ -176,6 +176,38 @@ own script: with nothing drawn at all a frame still took 19.2 of 24.5 ms. By par
 It was made here too, without knowing of theirs, and dropped for theirs, which passes the spec of it. What it gave, in the fight in the dark with fog
 and rain, flying over it: the camera is 0.35 px off an even way on average, where it was 9 to 11.
 
+### Slice 4: the frame with a new picture
+
+It is the long one, since showing the world is one piece. Could that be spread, or happen less often? `lune run tools/frame/pace` answers such a question in two
+seconds: it gives `Pace` a made-up game that costs the same each time, on clients of eight speeds. Runs of the real client vary by a tenth and more. Its costs are
+guesses after the fight's (its head), so it says what is better than what, and not how many frames a player has.
+
+Frames a second on a screen with 60 pictures a second and 8 ms of Roblox's own, with a limit of 67 ms:
+
+| speed | 1 | 0.7 | 0.55 | 0.45 |
+|---|---|---|---|---|
+| as it is | 60 | 33 | 32 | 21 |
+| showing the world has places to wait inside | 60 | 33 | 32 | 21 |
+| showing it costs half | 60 | 41 | 33 | 25 |
+| drawing it costs half | 60 | 45 | 32 | 26 |
+| a picture in every third frame of the game's, not every second | 60 | 40 | 32 | 24 |
+
+- **So spreading it gains nothing. Only less work does.** The third one is less work too, but such a client has 9 pictures a second already, and would have 6.
+- Tried and left out: a picture in every frame of the game's, with fewer of those (26 frames a second for 47, on a slow client with a limit of 80 ms); a last slice that has an end as well; half slices below
+  three. A limit above 4 ticks, 67 ms, has the game's clock fall behind for good.
+- **What stays:** `Pace.LIMIT` is 65 ms, where it was 60, and the average is of 5 frames, where it was of 4. A slow client gave up slices that its clock had time for.
+
+`tools/frame/pace`, frames a second on such a screen: 26 became 33 at speed 0.7, 24 became 29 at 0.55. The fight in the model of the client, before and now in turns, all at `PACE=6 FPS=real`:
+
+| | frames a second, before | now | 99 in 100 frames of script within, ms, before | now |
+|---|---|---|---|---|
+| `SPEED=0.9 ROBLOX=8` | 58, 42, 38, 40 | 59, 59, 57, 39 | 11, 23, 26, 25 | 10, 10, 11, 24 |
+| `SPEED=0.7 ROBLOX=8` | 31, 28, 29, 32 | 32, 32, 32, 35 | 36, 49, 50, 35 | 34, 41, 48, 23 |
+| `SPEED=0.7 ROBLOX=5 VSYNC=0` | 57, 59, 59 | 59, 59, 60 | 23, 19, 20 | 18, 19, 15 |
+| `SPEED=0.45 ROBLOX=5 VSYNC=0` | 38, 43, 44 | 38, 38, 51 | 46, 35, 34 | 44, 44, 26 |
+
+The last two rows show no gain in frames a second that can be told from chance. A slow client has some 17 of the game's frames a second for 19, and shows others some 10 ms later.
+
 ## Other lanes' files
 
 `src/view/DrawList` (`shift`), `SpriteFrame.glide` and `WorldView.glide` (places can be given, and steps too small to see add up), `Screen.frame`,
@@ -186,7 +218,6 @@ between two writes that belong together. A long piece without one is what limits
 
 ## Next
 
-3. **Showing the world is one piece of 4 to 7 ms**, and once in a while, as a picture is first shown, 30 to 40. A backend that notes what it is told
-   and does it all at once would let `SpriteFrame.show` wait inside. The interface has 2 to 4 ms of the same.
+3. **Less work in a picture**, which is the only thing that helps a slow client (slice 4): the lanes that draw and show have that.
 4. What glides, and `Breaks.beside` with its 4 ms, come on top of the budget. They should be a part of it.
 5. Worlds with something behind them (`edged`): the picture behind would have to glide too, at its own speed.
