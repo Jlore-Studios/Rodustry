@@ -354,8 +354,12 @@ TurretBuild.shouldAutoTarget = ControlBlock.shouldAutoTarget
 
 -- What making a turret's unit takes from the world, with the building: an id, which this returns, and random numbers for its
 -- resupplyTime (UnitComp) and its controller's timers (AIController.resetTimers). Only the update of a unit reads those three, and
--- this one is never updated.
+-- this one is never updated. And its team has its rules from then on, if a computer plays it: they are looked up for the unit's
+-- controller (UnitType.controller), and a team whose rules were looked up is in those that are saved and sent.
 local function reserveUnit(): number
+	if Team.derelict:isAI() then
+		Team.derelict:rules()
+	end
 	local id = EntityGroup.nextId()
 	Mathf.random(10)
 	Mathf.random(40)
@@ -542,11 +546,14 @@ function TurretBuild.ownUnit(self: any): any
 	local unit = self.unitField
 	if unit == nil then
 		local rand, lastId = Mathf.rand, EntityGroup.lastId
+		local teams, id = Vars.state.rules.teams.values, Team.derelict.id + 1
+		local rules = teams[id]
 		local seed0hi, seed0lo = rand:getState(0)
 		local seed1hi, seed1lo = rand:getState(1)
 		unit = unitTypes().block:create(Team.derelict)
 		rand:setState(seed0hi, seed0lo, seed1hi, seed1lo)
 		EntityGroup.lastId = lastId
+		teams[id] = rules
 		unit.id = self.unitId
 		unit:setTile(self)
 		unit.rotation = self.unitRotation

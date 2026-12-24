@@ -6,6 +6,7 @@ local process = require("@lune/process") :: any
 
 local loader = require("../../bench/loader")
 local images = require("../play/images")
+local recorder = require("./recorder")
 local standins = require("./standins")
 
 export type Side = {
@@ -76,8 +77,12 @@ return function(
 		local moving = environment.workspace.BulkMoveTo
 		if moving ~= nil and environment.workspace.light == nil then
 			environment.workspace.light = true
+			recorder.camera(environment.workspace)
 			environment.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any }, _mode: any)
 				tell("parts moved", #parts)
+				if recorder.path ~= nil then
+					recorder.moved(parts, frames)
+				end
 				if process.env.CENSUS ~= nil then
 					-- The census asks where they are.
 					for i, part in parts do

@@ -109,6 +109,26 @@ return keep({ Vars }, {
 		end)
 	end,
 
+	["the rules of the derelict team are there once a turret is, as its unit's making has them there"] = function()
+		with(function(duo)
+			local rules = Vars.state.rules
+			local teams, id = rules.teams.values, Team.derelict.id + 1
+			for _, waves in { true, false } do
+				rules.waves, teams[id] = waves, nil
+				UnitTypes.block:create(Team.derelict)
+				assert.equal(teams[id] ~= nil, waves)
+				teams[id] = nil
+				Blocks.duo:newBuilding()
+				assert.equal(teams[id] ~= nil, waves)
+				-- One that comes late, when the rules are others, doesn't change them.
+				rules.waves = true
+				duo.unitField = nil
+				duo:ownUnit()
+				assert.equal(teams[id] ~= nil, waves)
+			end
+		end)
+	end,
+
 	["a turret's unit that comes late is the one that was there all along"] = function()
 		for _, tick in { 0, 1, 7, 10, MADE, MADE + 9, MADE + 30, MADE + 60 } do
 			local late, source1, hash1 = at(tick, false)

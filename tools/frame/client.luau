@@ -18,6 +18,7 @@ local checkout = require("./checkout")
 local loader = require("../../bench/loader")
 local Profiler = require("../../bench/Profiler")
 local side = require("./side")
+local recorder = require("./recorder")
 local standins = require("./standins")
 
 local FOLDER = process.env.FOLDER or ""
@@ -37,6 +38,9 @@ local client = side(
 )
 local meter = client.meter
 meter.profiler, meter.told, meter.census = profiler, standins.told, standins.census
+if recorder.path ~= nil then
+	meter.recorder = recorder
+end
 if not (meter.byFunction or meter.memory) then
 	stages = {}
 	for _, name in meter.STAGES do
