@@ -830,8 +830,6 @@ local function beginJourney()
 	if Core.assets == nil then
 		Core.assets = AssetManager.new()
 	end
-	-- What draws a slot's picture off the thread: a server has no map to draw, and Java logs that.
-	Core.executor = { submit = function() end }
 	saves = (require :: any)("../../src/core/game/Saves").new()
 	for _, planet in Vars.content:planets() do
 		for _, sector in planet.sectors do

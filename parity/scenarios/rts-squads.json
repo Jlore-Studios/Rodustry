@@ -1,0 +1,62 @@
+{
+  "about": "An enemy that gathers squads, attacks and defends (rtsAi), against units under orders.",
+  "seed": 2038,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 44, "x2": 44, "y": 17, "y2": 23, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": true, "waveTimer": false, "attackMode": false, "randomWaveAI": false, "teams": {"crux": {"rtsAi": true, "rtsMinSquad": 4, "rtsMinWeight": 0.5}}},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "mender", "x": 4, "y": 22, "rotation": 0},
+    {"block": "mender", "x": 16, "y": 35, "rotation": 0},
+    {"block": "copper-wall", "x": 18, "y": 34, "rotation": 3},
+    {"block": "graphite-press", "x": 13, "y": 38, "rotation": 2},
+    {"block": "copper-wall", "x": 14, "y": 8, "rotation": 3},
+    {"block": "salvo", "x": 24, "y": 21, "rotation": 3, "ammo": {"copper": 12}},
+    {"block": "salvo", "x": 6, "y": 33, "rotation": 2, "ammo": {"copper": 12}},
+    {"block": "graphite-press", "x": 35, "y": 9, "rotation": 0, "team": "crux"},
+    {"block": "container", "x": 56, "y": 30, "rotation": 2, "team": "crux"},
+    {"block": "graphite-press", "x": 45, "y": 29, "rotation": 0, "team": "crux"},
+    {"block": "copper-wall", "x": 52, "y": 27, "rotation": 3, "team": "crux"},
+    {"block": "salvo", "x": 34, "y": 32, "rotation": 2, "ammo": {"copper": 12}, "team": "crux"},
+    {"block": "lancer", "x": 47, "y": 3, "rotation": 1, "power": 1, "team": "crux"},
+    {"block": "lancer", "x": 38, "y": 7, "rotation": 0, "power": 1, "team": "crux"}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "fortress", "x": 19, "y": 36, "rotation": 87},
+    {"type": "mace", "x": 32, "y": 38, "rotation": 326, "team": "crux"},
+    {"type": "merui", "x": 30, "y": 20, "rotation": 298, "team": "crux"},
+    {"type": "flare", "x": 20, "y": 5, "rotation": 215, "moveTo": [42, 21]},
+    {"type": "stell", "x": 30, "y": 34, "rotation": 16, "team": "crux"},
+    {"type": "zenith", "x": 40, "y": 17, "rotation": 144, "team": "crux"},
+    {"type": "fortress", "x": 17, "y": 9, "rotation": 350},
+    {"type": "crawler", "x": 34, "y": 34, "rotation": 14, "team": "crux"},
+    {"type": "dagger", "x": 35, "y": 15, "rotation": 63, "team": "crux"},
+    {"type": "mega", "x": 20, "y": 33, "rotation": 292, "moveTo": [30, 32]},
+    {"type": "horizon", "x": 40, "y": 14, "rotation": 128, "team": "crux"},
+    {"type": "stell", "x": 31, "y": 35, "rotation": 332, "team": "crux"},
+    {"type": "atrax", "x": 20, "y": 33, "rotation": 247},
+    {"type": "dagger", "x": 40, "y": 26, "rotation": 242, "team": "crux"},
+    {"type": "merui", "x": 42, "y": 15, "rotation": 53, "team": "crux"},
+    {"type": "merui", "x": 17, "y": 21, "rotation": 155},
+    {"type": "merui", "x": 38, "y": 13, "rotation": 71, "team": "crux"}
+  ],
+  "ticks": 492,
+  "sample": 41,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans", "enemies", "wave"],
+  "probe": {
+    "fortress": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mace": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "merui": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "stell": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "zenith": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "crawler": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "mega": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "horizon": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}

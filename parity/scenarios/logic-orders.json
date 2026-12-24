@@ -1,0 +1,50 @@
+{
+  "about": "Processors that tell units to approach, mine, build, target, boost and carry.",
+  "seed": 311,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 22, "x2": 23, "y": 25, "y2": 35, "block": "stone-wall"},
+    {"x": 42, "x2": 42, "y": 6, "y2": 15, "block": "stone-wall"},
+    {"x": 21, "x2": 22, "y": 24, "y2": 28, "block": "stone-wall"},
+    {"x": 30, "x2": 33, "y": 20, "y2": 22, "overlay": "ore-copper"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "container", "x": 25, "y": 12, "rotation": 2, "items": {"copper": 60, "silicon": 30}},
+    {"block": "router", "x": 25, "y": 21, "rotation": 0},
+    {"block": "payload-conveyor", "x": 23, "y": 17, "rotation": 2},
+    {"block": "duo", "x": 39, "y": 22, "rotation": 3, "ammo": {"copper": 14}, "team": "crux"},
+    {"block": "copper-wall-large", "x": 38, "y": 10, "rotation": 0, "team": "crux"},
+    {"block": "micro-processor", "x": 2, "y": 3, "config": {"code": "ubind @crawler\nuradar enemy any any distance 0 1 tg\nucontrol targetp tg 1 0 0 0\nucontrol deconstruct 39 22 0 0 0\nuradar enemy any any health 0 1 u2\nsensor ux u2 @x\nsensor uy u2 @y\nucontrol move ux uy 0 0 0\nucontrol itemDrop @air 5 0 0 0\nuradar enemy any any armor 0 0 u2\nsensor ux u2 @x\nsensor uy u2 @y\nucontrol move ux uy 0 0 0\nucontrol itemDrop @air 5 0 0 0"}},
+    {"block": "micro-processor", "x": 4, "y": 3, "config": {"code": "ubind @corvus\nucontrol deconstruct 25 12 0 0 0\nucontrol unbind 0 0 0 0 0\nucontrol itemDrop @air 5 0 0 0"}},
+    {"block": "micro-processor", "x": 6, "y": 3, "config": {"code": "ubind @stell\nucontrol itemDrop @air 5 0 0 0\nuradar player attacker any shield 0 1 u2\nsensor ux u2 @x\nsensor uy u2 @y\nucontrol move ux uy 0 0 0\nucontrol payEnter 0 0 0 0 0\nucontrol unbind 0 0 0 0 0\nucontrol getBlock 23 17 ty bl fl\nucontrol itemDrop bl 5 0 0 0"}},
+    {"block": "micro-processor", "x": 8, "y": 3, "config": {"code": "ubind @poly\nuradar enemy any any distance 0 1 tg\nucontrol targetp tg 1 0 0 0\nucontrol payTake 0 0 0 0 0\nucontrol build 24 38 @router 0 0\nwait 0.5\nucontrol within 44 28 5 res 0\nsensor sp @unit @speed\nuradar enemy flying any shield 0 1 u2\nsensor ux u2 @x\nsensor uy u2 @y\nucontrol move ux uy 0 0 0"}},
+    {"block": "micro-processor", "x": 10, "y": 3, "config": {"code": "ubind @pulsar\nucontrol move 20 15 0 0 0\nucontrol payEnter 0 0 0 0 0\nucontrol itemDrop @air 5 0 0 0\nucontrol getBlock 52 22 ty bl fl\nucontrol itemTake bl @copper 10 0 0\nend"}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "crawler", "x": 16, "y": 7},
+    {"type": "corvus", "x": 21, "y": 5},
+    {"type": "corvus", "x": 18, "y": 9},
+    {"type": "stell", "x": 30, "y": 16},
+    {"type": "poly", "x": 32, "y": 7},
+    {"type": "poly", "x": 21, "y": 11},
+    {"type": "pulsar", "x": 28, "y": 4},
+    {"type": "pulsar", "x": 29, "y": 26},
+    {"type": "flare", "x": 39, "y": 13, "team": "crux", "moveTo": [18, 11]},
+    {"type": "dagger", "x": 46, "y": 14, "team": "crux", "moveTo": [16, 23]}
+  ],
+  "ticks": 996,
+  "sample": 83,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "crawler": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "corvus": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "stell": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "poly": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "pulsar": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "flare": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "dagger": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"]
+  }
+}

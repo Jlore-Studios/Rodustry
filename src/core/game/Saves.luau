@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/Saves.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a save's date is in UTC unless the host says how to write one.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: a save's date is in UTC unless the host says how to write one; a headless game draws no pictures of its saves.
 
 -- A client's saves: the list of them, the one that is played, autosaving, and which save is which sector's.
 --
@@ -438,6 +438,10 @@ local function loadPreviewFile(self: SaveSlot): Fi.Fi
 end
 
 local function savePreview(self: SaveSlot)
+	-- A server that hosts a campaign has saves, which upstream's doesn't, and no minimap to draw.
+	if Vars.headless then
+		return
+	end
 	if Core.assets:isLoaded(loadPreviewFile(self):path()) then
 		Core.assets:unload(loadPreviewFile(self):path())
 	end
