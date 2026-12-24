@@ -34,6 +34,8 @@ type Channel = { sound: Sound, point: Attachment?, name: string, from: number }
 
 export type Speakers = typeof(setmetatable(
 	{} :: {
+		-- Where the part is that has the voices around it: the workspace.
+		parent: Instance?,
 		part: Part?,
 		groups: { [number]: SoundGroup },
 		effects: { [string]: SoundEffect },
@@ -42,8 +44,9 @@ export type Speakers = typeof(setmetatable(
 	Speakers
 ))
 
-function Speakers.new(): Speakers
+function Speakers.new(parent: Instance?): Speakers
 	return setmetatable({
+		parent = parent,
 		part = nil :: Part?,
 		groups = {},
 		effects = {},
@@ -76,7 +79,7 @@ local function around(self: Speakers): Part
 	part.CanTouch = false
 	part.Transparency = 1
 	part.CFrame = LISTENER
-	part.Parent = workspace
+	part.Parent = self.parent or workspace
 	SoundService:SetListener(Enum.ListenerType.CFrame, LISTENER)
 	self.part = part
 	return part
@@ -168,6 +171,10 @@ end
 
 function Speakers.seek(_self: Speakers, channel: Channel, seconds: number)
 	channel.sound.TimePosition = channel.from + seconds
+end
+
+function Speakers.ready(_self: Speakers, channel: Channel): boolean
+	return channel.sound.IsLoaded
 end
 
 function Speakers.sounding(_self: Speakers, channel: Channel): boolean

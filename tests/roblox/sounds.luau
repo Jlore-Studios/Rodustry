@@ -8,6 +8,7 @@
 --   heard.listener                  where the listener was put, or nil
 --   heard.playing()                 the Sounds that play and are somewhere they can be heard, in the order they were made
 --   heard.pass(seconds)             time goes by
+--   heard.loading["rbxassetid://1"] = true     its file is still on its way: what plays it stands still until that is nil
 local roblox: any = require("@lune/roblox")
 
 local sounds = {}
@@ -35,7 +36,7 @@ roblox.implementMethod("SoundService", "SetListener", function(_service: any, ki
 end)
 
 function sounds.use(world: any, lengths: { [string]: number }): any
-	local heard: any = { service = roblox.Instance.new("SoundService"), made = {}, listener = nil }
+	local heard: any = { service = roblox.Instance.new("SoundService"), made = {}, listener = nil, loading = {} }
 	current = heard
 	world.services.SoundService = heard.service
 	world.makers.Sound = function(): any
@@ -58,6 +59,9 @@ function sounds.use(world: any, lengths: { [string]: number }): any
 		end
 		setmetatable(sound, {
 			__index = function(_: any, name: string): any
+				if name == "IsLoaded" then
+					return not heard.loading[members.SoundId]
+				end
 				if MEMBERS[name] == nil and name ~= "Parent" and name ~= "SoundGroup" then
 					error(`a Sound has no {name}`, 2)
 				end
@@ -85,6 +89,9 @@ function sounds.use(world: any, lengths: { [string]: number }): any
 	end
 	function heard.pass(seconds: number)
 		for _, sound in heard.playing() do
+			if not sound.IsLoaded then
+				continue
+			end
 			local at, length = sound.TimePosition + seconds * sound.PlaybackSpeed, lengths[sound.SoundId] or 0
 			local from, last = 0, length
 			if sound.PlaybackRegionsEnabled then

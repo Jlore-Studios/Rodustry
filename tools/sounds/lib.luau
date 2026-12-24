@@ -26,12 +26,12 @@ lib.GAP = 0.5
 lib.MOST_BYTES, lib.MOST_SECONDS, lib.MOST_RATE = 20 * 1000 * 1000 - 1, 7 * 60 - 1, 48000
 -- How often it is asked whether an upload is done, once a second.
 lib.ASKS = 60
--- A sound whose last LAST samples are louder than this, of 32767, goes round: one that ends has faded out by then.
-local LAST, QUIET = 64, 160
 
 export type Host = upload.Host & {
 	-- Makes an audio file into a WAV of one channel, 16 bits and lib.RATE, or nil if there is nothing here that can.
 	convert: (path: string) -> string?,
+	-- Whether a sound goes round, by its name.
+	loops: (name: string) -> boolean,
 }
 
 -- A sound's place in a file: nil for all of it. by says whose it is, for the credits, if it isn't Rodustry's own.
@@ -110,18 +110,8 @@ function lib.ogg(path: string, file: string): (number, number)
 	return (buffer.readu32(bytes, first + 6) + buffer.readu32(bytes, first + 10) * 4294967296) / rate, rate
 end
 
-local function goesRound(samples: buffer): boolean
-	local size = buffer.len(samples)
-	for at = math.max(0, size - LAST * 2), size - 2, 2 do
-		if math.abs(buffer.readi16(samples, at)) > QUIET then
-			return true
-		end
-	end
-	return false
-end
-
 -- One sheet of these effects, in their order.
-local function sheet(name: string, effects: { { name: string, samples: buffer, by: string? } }): File
+local function sheet(name: string, effects: { { name: string, samples: buffer, loop: boolean, by: string? } }): File
 	local half = math.floor(lib.GAP * lib.RATE / 2) * 2
 	local size = 0
 	for _, effect in effects do
@@ -135,7 +125,7 @@ local function sheet(name: string, effects: { { name: string, samples: buffer, b
 		local length = buffer.len(samples)
 		at += half
 		buffer.copy(all, at, samples)
-		if goesRound(samples) then
+		if effect.loop then
 			for i = 0, half - 2, 2 do
 				buffer.writei16(all, at + length + i, buffer.readi16(samples, i % length))
 				buffer.writei16(all, at - 2 - i, buffer.readi16(samples, length - 2 - i % length))
@@ -204,7 +194,10 @@ function lib.files(host: Host, terms: { Terms.Term }): ({ File }, { string })
 				effects[folder] = {}
 				table.insert(folders, folder)
 			end
-			table.insert(effects[folder], { name = name, samples = lib.samples(name, bytes), by = by })
+			table.insert(
+				effects[folder],
+				{ name = name, samples = lib.samples(name, bytes), loop = host.loops(data.name), by = by }
+			)
 		end
 	end
 	table.sort(folders)
