@@ -14,6 +14,9 @@
 -- host sets it to what the server has between two snapshots. Upstream takes the time between their arrivals, so of two that
 -- come at once an entity jumps to the second, and of two that come close together it goes past it by as much again.
 --
+-- short is not upstream's either: while a host has it on, writeSync rounds where a thing is, goes and turns to what no one can tell
+-- from it (SHORT). A float that is a multiple of 1/16 ends in bytes that are 0, which src/net/EntityDeltas needn't send.
+--
 -- Java generates read, write, readSync and writeSync as source. Here each entity's saved fields, revision by revision, are
 -- gen/EntityRevisions.luau's, and a revision becomes a list of steps when it is first read or written. A step knows how
 -- its field's Java type goes through a stream, as io() in the Java file does: a primitive by its own method, content by its
@@ -50,7 +53,7 @@ type Write = (write: any, value: any) -> ()
 -- How a type is read, given the field's value, or false to read past it; and how it is written.
 type Kind = { read: Read, write: Write }
 
-type Step = { field: string, kind: Kind, present: boolean }
+type Step = { field: string, kind: Kind, present: boolean, short: Write? }
 
 local revisions = lazy(function(): any
 	return (require :: any)("../gen/EntityRevisions")
@@ -168,6 +171,45 @@ local NET_KINDS: { [string]: Kind } = {
 	["Queue<BuildPlan>"] = typed("readPlansQueueNet", "writePlansQueueNet"),
 }
 
+-- A number as the nearest of so many steps to 1. Never -0, which has other bytes than 0.
+local function nearest(value: number, steps: number): number
+	return math.round(value * steps) / steps + 0
+end
+
+local function rounded(steps: number): Write
+	return function(write, value)
+		write:f(nearest(value, steps))
+	end
+end
+
+-- World units, of which a tile has 8: at the closest zoom, 1/16 is a third of a pixel. An angle in degrees: 1/64 is less than that for whatever is up to
+-- 1,000 pixels long. World units a tick: 1/128 is a pixel in six ticks, and a client's game moves no other unit by them.
+local PLACE, ANGLE, SPEED = 16, 64, 128
+local SHORT: { [string]: Write } = {
+	x = rounded(PLACE),
+	y = rounded(PLACE),
+	aimX = rounded(PLACE),
+	aimY = rounded(PLACE),
+	mouseX = rounded(PLACE),
+	mouseY = rounded(PLACE),
+	rotation = rounded(ANGLE),
+	baseRotation = rounded(ANGLE),
+	-- a Vec2, as TypeIO.writeVec2
+	vel = function(write, value)
+		write:f(nearest(value.x, SPEED))
+		write:f(nearest(value.y, SPEED))
+	end,
+	-- as TypeIO.writeMounts
+	mounts = function(write, value)
+		write:b(#value)
+		for _, mount in value do
+			write:b((if mount.shoot then 1 else 0) + (if mount.rotate then 2 else 0))
+			write:f(nearest(mount.aimX, PLACE))
+			write:f(nearest(mount.aimY, PLACE))
+		end
+	end,
+}
+
 -- A revision's fields as steps, without those in `without`. A field the entity no longer has is read past.
 local function stepsOf(
 	revision: string,
@@ -184,12 +226,18 @@ local function stepsOf(
 		if kind == nil then
 			error(`EntityIO: not yet ported ({name}, a {type_})`)
 		end
-		table.insert(steps, { field = name, kind = kind, present = present[name] == true })
+		table.insert(steps, {
+			field = name,
+			kind = kind,
+			present = present[name] == true,
+			short = if net then SHORT[name] else nil,
+		})
 	end
 	return steps
 end
 
 EntityIO.leastSpacing = 0
+EntityIO.short = false
 
 function EntityIO.millis(): number
 	return 1 + math.floor(Time.globalTime * 1000 / 60)
@@ -303,8 +351,10 @@ function EntityIO.define(class: any, entity: Fields)
 	end
 
 	function class.writeSync(self: any, write: any)
+		local short = EntityIO.short
 		for _, step in saved().sync() :: { Step } do
-			step.kind.write(write, self[step.field])
+			local writes = if short and step.short ~= nil then step.short else step.kind.write
+			writes(write, self[step.field])
 		end
 	end
 

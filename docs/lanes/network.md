@@ -60,6 +60,9 @@ snapshot, a fifth of them with each. It goes at once if the client doesn't know 
 interpolation takes the time between two snapshots of a unit as it comes, so a far one glides on, a second late. Upstream's packets of
 one snapshot, 800 bytes each, are gathered into one source (`Provider.gather`), so that they fill the packets that go out.
 
+**Digits.** Within a snapshot for clients who all have deltas, `EntityIO.short` rounds where a unit is and aims to 1/16 of a world unit, its angles to 1/64 of a
+degree, and its speed to 1/128. Only `writeSync` does, never the entity itself or a save. As soon as a client without deltas is served, all get upstream's numbers.
+
 To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
 
 ## Done
@@ -89,10 +92,24 @@ To write a building settles it (`Idle.settled`), which changes nothing in the wo
    `NetServer.sync`'s mean, three pairs: fight 1.08, 1.12, 1.12 ms before and 0.89, 1.14, 0.92 after; Hex PvP 0.46, 0.46, 0.45 and 0.40, 0.46, 0.40.
    Mutation check: 16 faults, 5 of which the specs missed at first. One made no difference and its line is gone. All are caught now.
 
+4. `lane/network-05-digits` (begun as `-04-`): the digits, as above. Before and after, from the third slice's code:
+
+   | | base | sector 27, `--settle 24` | fight | Hex PvP, 8 |
+   |---|---|---|---|---|
+   | all | 1,890 to 1,520 | 6,770 to 6,300 | 11,800 to 9,490 | 5,360 to 4,490 |
+   | the most in one second | 2,470 to 2,070 | 7,250 to 6,780 | 17,000 to 14,200 | 9,370 to 7,600 |
+   | entity snapshots | 1,610 to 1,230 | 1,660 to 1,190 | 8,540 to 6,180 | 3,480 to 2,610 |
+
+   `NetServer.sync`'s mean, three pairs: fight 0.90, 0.74, 0.73 ms before and 0.88, 0.81, 0.76 after; Hex PvP 0.49, 0.34, 0.37 and 0.42, 0.35, 0.37.
+   Mutation check: 8 faults, 3 of which the spec missed at first. All are caught now.
+   **Tried and dropped:** an entity whose changed bytes are at the places of the last one of its class sends only the bytes. That takes another 6 % off the entity
+   snapshots in the fight and 12 % in Hex PvP, for some ninety lines more and a slower server.
+
+   Beside `api/Clients.spec`, `NetClient.spec`'s first script failed, on main too: a client's `Time.runTask` waited in the shared `Timer` for the next spec.
+   `tests/globals.luau` clears it before each spec now.
+
 ## Next
 
-1. Entities: numbers with fewer digits, and a shorter form. In the fight, before the third slice, 12.5 of 27 KB were not the entities' bytes but which of them
-   changed (9 bytes an entity). Of the rest, `vel` is 4.6, `x` and `y` 6, `rotation` 2.3, `mounts` 2.2 and `baseRotation` 1.4.
-2. The world on joining: its bytes, and the time that writing it takes the server.
-3. From entering a place to the first tile.
-4. A bad connection: 200 ms, 5 % lost, bursts.
+1. The world on joining: its bytes, and the time that writing it takes the server.
+2. From entering a place to the first tile.
+3. A bad connection: 200 ms, 5 % lost, bursts.
