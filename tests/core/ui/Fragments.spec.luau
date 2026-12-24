@@ -395,6 +395,51 @@ tests["the chat draws the same from what it kept as laid out anew, with its font
 	assert.truthy(seen > 5 and letters > 100, `{seen} frames, {letters} records`)
 end
 
+tests["the chat's messages are beside a phone's notch, not under it"] = function()
+	local chat: any = nil
+	local seen = 0
+	-- Where a frame of it puts its boxes and its lines, from the left.
+	local function places(): { number }
+		local out: { number } = {}
+		local batch, fadetime, lines, rect = Core.batch, chat.fadetime, chat.lines, Draw.rect
+		Core.batch, chat.lines = DrawList.new(), {}
+		Draw.rect = function(_name: string, x: number, _y: number, w: number)
+			table.insert(out, x - w / 2)
+		end
+		local ok, why = pcall(ChatFragment.draw, chat)
+		Draw.flush()
+		local laid = chat.lines
+		Core.batch, chat.fadetime, chat.lines, Draw.rect = batch, fadetime, lines, rect
+		assert.truthy(ok, tostring(why))
+		for _, line in ipairs(laid) do
+			table.insert(out, line.x)
+		end
+		return out
+	end
+	chats("chat", false, function(made: any)
+		chat = made
+		rawset(chat, "draw", function(self: any)
+			ChatFragment.draw(self)
+			local stage = Core.scene
+			local margin = stage.marginLeft
+			stage.marginLeft = 0
+			local plain = places()
+			stage.marginLeft = 47
+			local moved = places()
+			stage.marginLeft = margin
+			-- It was laid out beside the notch as well.
+			self:invalidate()
+			self:validate()
+			assert.equal(#moved, #plain)
+			for i, x in plain do
+				assert.near(moved[i], x + 47, 1e-3)
+				seen += 1
+			end
+		end)
+	end)
+	assert.truthy(seen > 20, `{seen} places`)
+end
+
 -- A file whose text and time are the case's.
 local Source: any = setmetatable({}, Fi :: any)
 Source.__index = Source
