@@ -24,6 +24,9 @@ local Core: any = require("../../../../arc/Core")
 local Block = require("../../../Block")
 local BlockStatus = require("../../../meta/BlockStatus")
 local Building: any = require("../../../../entities/Building")
+local ConsumeLiquidBase = require("../../../consumers/ConsumeLiquidBase")
+local ConsumeLiquids = require("../../../consumers/ConsumeLiquids")
+local ConsumeLiquidsDynamic = require("../../../consumers/ConsumeLiquidsDynamic")
 local ControlBlock = require("../../ControlBlock")
 local Drawf = require("../../../../graphics/Drawf")
 local DrawTurret = require("../../../draw/DrawTurret")
@@ -800,10 +803,28 @@ function TurretBuild.idleFor(self: any): number
 	return math.min(looks, Idle.steady(self, not self:shouldConsume() and self:coolOnly()))
 end
 
--- Whether its liquid is there to cool it, and no more: then it means nothing to one that doesn't reload.
+-- By a block's nonOptionalConsumers, which are others when they change: whether one of them takes a liquid.
+local shootsWith: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Whether its liquids are there to cool it, and no more: then they mean nothing to one that doesn't reload. A titan has hydrogen to shoot
+-- with as well, and without it no ammo (canConsume).
 function TurretBuild.coolOnly(self: any): boolean
-	local coolant = self.block.coolant
-	return coolant ~= nil and coolant.optional
+	local coolant, needs = self.block.coolant, self.block.nonOptionalConsumers
+	if coolant == nil or not coolant.optional then
+		return false
+	end
+	local known = shootsWith[needs]
+	if known == nil then
+		known = false
+		for _, cons in needs do
+			known = known
+				or ConsumeLiquidBase.instanceOf(cons)
+				or ConsumeLiquids.instanceOf(cons)
+				or ConsumeLiquidsDynamic.instanceOf(cons)
+		end
+		shootsWith[needs] = known
+	end
+	return not known
 end
 
 function TurretBuild.catchUp(self: any, idle: any, from: number, to: number)
