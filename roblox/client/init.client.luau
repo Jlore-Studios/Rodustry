@@ -44,6 +44,7 @@ local Schematics = require(core:WaitForChild("game"):WaitForChild("Schematics"))
 local UI = require(core:WaitForChild("core"):WaitForChild("UI")) :: any
 local Vars = require(core:WaitForChild("Vars")) :: any
 local view = ReplicatedStorage:WaitForChild("Rodustry"):WaitForChild("view")
+local PowerGraphs = require(view:WaitForChild("PowerGraphs")) :: any
 local DrawList = require(view:WaitForChild("DrawList")) :: any
 local Reach = require(view:WaitForChild("Reach")) :: any
 
@@ -141,6 +142,7 @@ Detail.reset()
 Effect.spares = Detail.spares
 Logic.updateUnits, Logic.updateBuildings, Logic.updateTeamStats =
 	Turns.updateUnits, Turns.updateBuildings, Turns.updateTeamStats
+Logic.updateGraphs = PowerGraphs.update
 -- What a processor prints is only shown once Roblox's filter has seen it.
 local printed = Printed.new(os.clock, task.spawn)
 UI.printed = function(text: string): string

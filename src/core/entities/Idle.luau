@@ -67,6 +67,10 @@ export type Idle = {
 	draws: { number | false },
 	-- While it rests: whether idleFor said FOREVER, which holds at any time scale. Then a boost is no reason to ask again.
 	forever: { boolean },
+	-- The clock's time until which one that is awake isn't asked for by a filter, or 0. A client's far buildings wait so.
+	holds: { number },
+	-- Of one that a filter has wait, the clock's time up to which it had its updates, or -1.
+	froms: { number },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
@@ -101,6 +105,8 @@ function Idle.new(): Idle
 		boosts = {},
 		draws = {},
 		forever = {},
+		holds = {},
+		froms = {},
 		graphs = {},
 		consumers = {},
 		pass = 0,
@@ -423,6 +429,17 @@ function Idle.rouse(build: any)
 	for _, module in { build.liquids or false, build.power or false } :: { any } do
 		if module and module.watch then
 			Idle.stir(module)
+		end
+	end
+end
+
+-- Has the next filter be asked for all that are awake.
+function Idle.release()
+	local group = builds()
+	local idle = if group ~= nil then group.idle else nil
+	if idle ~= nil then
+		for place = 1, #idle.holds do
+			idle.holds[place] = 0
 		end
 	end
 end
@@ -972,7 +989,7 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	local untils = idle.untils
 	if ticks < LEAST then
 		untils[place] = 0
-	elseif untils[place] == -1 then
+	elseif untils[place] < 0 then
 		untils[place] = math.min(idle.clock + ticks, ends(build, idle.clock))
 		idle.since[place], idle.boosts[place] = idle.pass, idle.pass
 		idle.draws[place], idle.forever[place] = draw or false, ticks >= FOREVER
