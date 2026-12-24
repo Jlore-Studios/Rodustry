@@ -30,8 +30,8 @@ Pace.LIMIT = 0.065
 -- What the game's clock can pass in one: Vars.maxDeltaClient ticks. What one is late over that is the next one's, so that nothing runs
 -- slower for it, up to as much again. After more, or if every frame is whole, it gets all of it at once, and its clock loses the rest.
 Pace.LONGEST = 4 / 60
--- Of how many of the game's frames the average is: with four, a single long one had a slow client give up slices that it had time for.
-local MEAN = 8
+-- Of how many of the game's frames the average is.
+local MEAN = 5
 -- How many of Roblox's frames one of the game's may take at the start, and at most: a screen can have 240 a second.
 local FIRST, MOST = 3, 12
 -- After how many seconds more are tried, the first time and at most: each time that it fails, twice as many. A try costs little: the
