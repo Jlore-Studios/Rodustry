@@ -53,6 +53,14 @@ function events.on(class: any, listener: Listener)
 	rawOn(class, listener)
 end
 
+-- A module's own, whoever loads it.
+local rawOnStatic = events.onStatic
+function events.onStatic(class: any, listener: Listener)
+	local _, from = caller()
+	table.insert(entries, { class = class, listener = listener, stays = true, from = from })
+	rawOnStatic(class, listener)
+end
+
 function events.run(trigger: any, listener: () -> ())
 	local stays, from = caller()
 	local function heard(_: any)
