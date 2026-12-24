@@ -68,8 +68,8 @@ local function client(
 				Time.delta = 1
 				for frame = 1, frames do
 					now = frame
-					local x = move(frame, function(x: number, y: number): any
-						return Vars.world:build(x, y)
+					local x = move(frame, function(column: number, row: number): any
+						return Vars.world:build(column, row)
 					end)
 					Core.camera.position:set(x * 8, 30 * 8)
 					Time.update()
