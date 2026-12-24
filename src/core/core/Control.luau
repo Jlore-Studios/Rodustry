@@ -25,6 +25,7 @@ local CoreBlock = require("../world/blocks/storage/CoreBlock") :: any
 local Dialog = require("../arc/scene/ui/Dialog") :: any
 local Draw = require("../arc/graphics/g2d/Draw") :: any
 local Effect = require("../entities/Effect") :: any
+local Idle = require("../entities/Idle") :: any
 local EventType = require("../game/EventType") :: any
 local Events = require("../arc/Events")
 local Fx = require("../content/Fx") :: any
@@ -388,6 +389,7 @@ function Control.newGame(self: Control)
 				anyBuilds = true
 
 				if not net:active() and not state.rules.pauseDisabled then
+					Idle.changed(build)
 					build:pickedUp()
 					build.tile:remove()
 

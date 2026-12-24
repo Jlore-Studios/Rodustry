@@ -394,7 +394,8 @@ function ItemModule.addAt(self: ItemModule, index: number, amount: number)
 	stirBy(self, index + 1, amount)
 	self.items[index + 1] += amount
 	local total = self.totalField + amount
-	self.totalField = if total > Integer.MAX_VALUE then Num.int32(total) else total
+	-- the amount may be negative: a core that is overfull gets less back than nothing (ConstructBuild.deconstruct)
+	self.totalField = if total > Integer.MAX_VALUE or total < Integer.MIN_VALUE then Num.int32(total) else total
 	local sums = cacheSums
 	if self.flow ~= nil and sums ~= nil then
 		sums[index + 1] += amount
@@ -424,7 +425,7 @@ function ItemModule.remove(self: ItemModule, stacks: any, amount: number?)
 		stirBy(self, item.id + 1, -have)
 		self.items[item.id + 1] -= have
 		local total = self.totalField - have
-		self.totalField = if total < Integer.MIN_VALUE then Num.int32(total) else total
+		self.totalField = if total < Integer.MIN_VALUE or total > Integer.MAX_VALUE then Num.int32(total) else total
 		return
 	end
 	local s: any = stacks
