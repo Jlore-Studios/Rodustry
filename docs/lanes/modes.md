@@ -93,7 +93,7 @@ hails at its own edge, turtle never attacks:
 
 What a wave is, as health with its shields and without armor, in thousands: wave 1 has 0.6, wave 10 5.2, wave 15 7.8, wave 20
 4.5, wave 25 45.8, wave 30 29.6, wave 35 67, wave 40 104, wave 45 143, wave 50 167, wave 60 269. Most kinds come together in
-wave 25, which has ten times what wave 24 has. So a defence that is a little too weak falls in 25, 31, 35, 40 or 45.
+wave 25, which has almost seven times what wave 24 has. So a defence that is a little too weak falls in 25, 31, 35, 40 or 45.
 Wave 30 comes after 23 minutes, wave 50 after 38.
 
 What a defence holds that always has ammo and power (`tools/rounds/hold`), as the waves cleared. "A minute" is what it shoots, or
