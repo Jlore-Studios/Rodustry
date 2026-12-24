@@ -1104,6 +1104,8 @@ end
 --TODO entire liquid system is awful
 -- scaling is 2 when left out. outputDir is the output liquid direction relative to rotation, or -1 to use any
 -- direction.
+Idle.acceptingLiquid(BuildingComp.acceptLiquid)
+
 function BuildingComp.dumpLiquid(entity: any, liquid: any, scaling: number?, outputDir: number?)
 	local scl = if scaling == nil then 2 else scaling
 	local dir = if outputDir == nil then -1 else outputDir
@@ -2103,6 +2105,7 @@ function BuildingComp.removeFromProximity(entity: any)
 	end
 
 	for _, other in tmpTiles.items do
+		Idle.changed(other)
 		other.proximity:remove(entity, true)
 		other:onProximityUpdate()
 	end
@@ -2131,6 +2134,7 @@ local function proximityUpdated(entity: any)
 		end
 		-- a list of its own, since what a neighbor does could change the building's
 		for _, rest in table.move(items, i, size, 1, {}) do
+			Idle.changed(rest)
 			rest:onProximityUpdate()
 		end
 		break

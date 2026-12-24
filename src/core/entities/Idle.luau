@@ -96,6 +96,13 @@ local function Consume(): any
 	end
 	return consume
 end
+local plain: any = nil
+local function comp(): any
+	if plain == nil then
+		plain = (require :: any)("./comp/BuildingComp")
+	end
+	return plain
+end
 local function content(): any
 	if vars == nil then
 		vars = (require :: any)("../Vars")
@@ -370,6 +377,70 @@ function Idle.blocked(build: any): boolean
 		end
 	end
 	return true
+end
+
+-- By acceptLiquid: whether what it answers a building goes by the liquids it holds, and what `changed` tells of.
+local drinkers: { [any]: (build: any) -> boolean } = {}
+
+-- `says` is asked for the building, and may say that it doesn't.
+function Idle.acceptingLiquid(acceptLiquid: any, says: ((build: any) -> boolean)?)
+	drinkers[acceptLiquid] = says or function(): boolean
+		return true
+	end
+end
+
+-- Whether `other` takes nothing of a liquid that `build` would give it, and won't until what now wakes `build` changes.
+local function refuses(build: any, other: any, liquid: any): boolean
+	local says = drinkers[other.acceptLiquid]
+	if says == nil or not says(other) or other:acceptLiquid(build, liquid) then
+		return false
+	end
+	Idle.watch(other.liquids, build)
+	Idle.follow(other, build)
+	return true
+end
+
+-- Whether dumpLiquid(liquid) gives nobody anything, and won't until something changes that it now watches.
+function Idle.still(build: any, liquid: any): boolean
+	local held = build.liquids:get(liquid)
+	if held <= f32(0.0001) then
+		return true
+	end
+	local fract = f32(held / build.block.liquidCapacity)
+	for _, other in build.proximity.items do
+		if other.getLiquidDestination ~= comp().getLiquidDestination then
+			-- a junction, which asks the one behind it
+			return false
+		end
+		if other.block.hasLiquids and other.liquids ~= nil and build:canDumpLiquid(other, liquid) then
+			if f32(other.liquids:get(liquid) / other.block.liquidCapacity) >= fract then
+				Idle.watch(other.liquids, build)
+			elseif not refuses(build, other, liquid) then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- The same for moveLiquid(next, liquid).
+function Idle.stays(build: any, next: any, liquid: any): boolean
+	local held, there = build.liquids:get(liquid), next.liquids
+	if next.getLiquidDestination ~= comp().getLiquidDestination then
+		return false
+	elseif next.team ~= build.team or there == nil or held <= 0 then
+		return true
+	elseif there:current() ~= liquid and there:currentAmount() > 0 then
+		-- They may react.
+		return false
+	end
+	local ofract = f32(there:get(liquid) / next.block.liquidCapacity)
+	local fract = f32(f32(held / build.block.liquidCapacity) * build.block.liquidPressure)
+	if ofract >= fract or there:get(liquid) >= next.block.liquidCapacity then
+		Idle.watch(there, build)
+		return true
+	end
+	return refuses(build, next, liquid)
 end
 
 -- What Mathf.lerpDelta(from, to, alpha) makes of `from` in those passes, one after another.

@@ -186,6 +186,7 @@ function ContinuousLiquidTurretBuild.acceptLiquid(self: any, _source: any, liqui
 	end
 	return self.liquids:get(current) <= f32(f32(1 / ammoTypes:get(current).ammoMultiplier) + f32(0.001))
 end
+Idle.acceptingLiquid(ContinuousLiquidTurretBuild.acceptLiquid)
 
 -- Whether x is a ContinuousLiquidTurret: its class, or a superclass of its class, is
 -- ContinuousLiquidTurret.

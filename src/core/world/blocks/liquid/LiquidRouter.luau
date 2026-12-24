@@ -5,6 +5,7 @@
 -- A solid tank that spills what it holds to every neighbour: upstream's router,
 -- container and tank are all this class at different capacities.
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local Idle = require("../../../entities/Idle")
 local LiquidBlock = require("./LiquidBlock")
 local Num = require("../../../java/Num")
 
@@ -45,6 +46,10 @@ function LiquidRouterBuild.updateTile(self: any)
 	self:dumpLiquid(self.liquids:current())
 end
 
+function LiquidRouterBuild.idleFor(self: any): number
+	return if self.enabled and Idle.still(self, self.liquids:current()) then Idle.steady(self) else 0
+end
+
 function LiquidRouterBuild.draw(self: any)
 	local block, liquids = self.block, self.liquids
 	Draw.rect(block.bottomRegion, self.x, self.y)
@@ -66,6 +71,7 @@ end
 function LiquidRouterBuild.acceptLiquid(self: any, _source: any, liquid: any): boolean
 	return self.liquids:current() == liquid or self.liquids:currentAmount() < f32(0.2)
 end
+Idle.acceptingLiquid(LiquidRouterBuild.acceptLiquid)
 
 -- Whether x is a LiquidRouter: its class, or a superclass of its class, is LiquidRouter.
 function LiquidRouter.instanceOf(x: any): boolean

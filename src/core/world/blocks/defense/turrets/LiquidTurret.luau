@@ -215,6 +215,7 @@ function LiquidTurretBuild.acceptLiquid(self: any, _source: any, liquid: any): b
 			or liquids:get(current) <= f32(f32(1 / ammoTypes:get(current).ammoMultiplier) + f32(0.001))
 		)
 end
+Idle.acceptingLiquid(LiquidTurretBuild.acceptLiquid)
 
 -- Whether x is a LiquidTurret: its class, or a superclass of its class, is LiquidTurret.
 function LiquidTurret.instanceOf(x: any): boolean

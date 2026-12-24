@@ -18,6 +18,7 @@ local DrawDefault = require("../../draw/DrawDefault")
 local DrawMulti = require("../../draw/DrawMulti")
 local DrawPumpLiquid = require("../../draw/DrawPumpLiquid")
 local Env = require("../../meta/Env")
+local Idle = require("../../../entities/Idle")
 local LAccess = require("../../../logic/LAccess")
 local LiquidBlock = require("../liquid/LiquidBlock")
 local Mathf = require("../../../arc/math/Mathf")
@@ -226,6 +227,19 @@ function PumpBuild.updateTile(self: any)
 	if self.liquidDrop ~= nil then
 		self:dumpLiquid(self.liquidDrop)
 	end
+end
+
+-- It rests once it is full, or stands still, and nobody takes from it.
+function PumpBuild.idleFor(self: any): number
+	local liquidDrop = self.liquidDrop
+	if
+		not self.enabled
+		or self.warmupField ~= 0
+		or (liquidDrop ~= nil and (self.efficiency > 0 or not Idle.still(self, liquidDrop)))
+	then
+		return 0
+	end
+	return Idle.steady(self)
 end
 
 function PumpBuild.warmup(self: any): number
