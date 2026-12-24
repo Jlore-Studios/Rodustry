@@ -9,7 +9,7 @@ translated and why they are as they are.
 One pull request, `lane/paths-01-measure`: both pathfinders, their specs and `tools/paths`. Nothing else is planned: "Left out" says why.
 
 The target was no tick with more than 2 ms of this work, with each unit on the same way in the same tick. On a live server, whose code is
-native, sector 27 keeps it but for one tick in a hundred, and the largest map in two of three. A big order does not, and can't be without another game: see "What sets the pace".
+native, sector 27 keeps it but for one or two ticks in a hundred, and the largest map in two of three. A big order does not, and can't be without another game: see "What sets the pace".
 
 ## Measuring
 
@@ -25,6 +25,9 @@ bench's (`hex` is 16 teams at the start of a round, whose units get their first 
 
 Run it alone. The one that is asked for plays second, which costs it up to 2 in 100 of a whole tick (the same code on both sides: 1.002 and 0.981;
 the old code played as the new one: 1.025 and 1.007). So a whole tick's figure is good to about 2 in 100, and that of finding ways to 1.
+
+In Studio: `sh tools/before.sh origin/main && rojo build tools/paths/studio.project.json -o build/Paths.rbxl`, open that place, press Run, and the
+output has both versions of `hex` and `serpulo`, in turns within one run. Not done yet: no one has run it there.
 
 ## Numbers
 
