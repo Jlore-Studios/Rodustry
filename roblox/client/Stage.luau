@@ -27,6 +27,7 @@ local ArcCamera = require(graphics:WaitForChild("Camera")) :: any
 local Core = require(arc:WaitForChild("Core")) :: any
 local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
+local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local Groups = require(rodustry:WaitForChild("core"):WaitForChild("gen"):WaitForChild("Groups")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
@@ -187,6 +188,7 @@ local function draw(self: Stage, renderer: any)
 		-- Not the one from before a menu, which has missed what happened.
 		self.list.board = Board.new()
 	end
+	self.list.pictures = self.list.pictures or Pictures.new()
 	-- What changes as it is drawn changes by what went by since it was.
 	local ticks = Time.delta
 	Time.delta, camera.margin = self.ticks, last.margin
@@ -232,7 +234,7 @@ function Stage.game(self: Stage)
 	-- With pixelate, something else than draw has the camera.
 	if renderer.pixelate or Vars.state:isMenu() then
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
-		list.board = nil
+		list.board, list.pictures = nil, nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)

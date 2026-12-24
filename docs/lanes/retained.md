@@ -35,12 +35,57 @@ The fight, 60 frames a second, 64 pictures:
 **What a unit's body does isn't what the unit does**: only 74 commands went exactly as far as their unit, and 415 went another way, since a mech sways as it walks and its
 whole body with it. So a block needs a place and a turn of its own.
 
-## The plan
+Without the units a frame of our script is 28% shorter, and without the effects 11% (`pair.sh`, a copy whose `Renderer.drawEntity` skips them): that is the most
+that keeping them can save.
 
-A thing's picture on one layer is one block: what is drawn on the same layer comes in the order of the things, so nothing of another thing is ever in between. That is
-upstream's own order, not an approximation of it.
+## What Studio said of one part for many images
 
-1. The draw list keeps the blocks of each thing, and takes the last ones again, at another place and turn, while nothing that they are made of changed. The thing isn't
-   asked to draw.
-2. A block has one level, one place in the sorting and, if Roblox is the faster for it, one part: with an ImageLabel for each sprite on one SurfaceGui.
-3. Legs are blocks that are drawn less often than the rest.
+In Studio on 2026-12-24 (an empty place, 911 by 416, ms a frame, of which our script's):
+
+| Units of 8 images | 240 units | 720 units |
+|---|---|---|
+| a part and a SurfaceGui an image, still | 16.67 / 0 | 27.72 / 0 |
+| all moved | 18.23 / 4.43 | 39.11 / 13.54 |
+| a part and a Decal an image, still | 16.67 / 0 | 16.67 / 0 |
+| all moved | 16.66 / 4.30 | 24.43 / 11.54 |
+| **one part a unit with 8 labels, still** | 16.67 / 0 | 16.65 / 0 |
+| **moved** | 16.67 / 0.69 | 16.67 / 1.90 |
+| and 2 labels of each turned and placed | 16.67 / 1.73 | 28.56 / 5.31 |
+| and all 8 colored | 16.77 / 2.66 | 21.62 / 7.01 |
+
+So what moves and turns as one is one part with a label for each image, and what turns by itself (legs, a turret's weapon, an effect) is a sprite with a part of its own, which
+lane `objects` makes a Decal. A label that changes costs Roblox as much as a part that moves.
+
+## Pictures
+
+`src/view/Pictures.luau`. What a unit drew on one layer is a *picture*: a small draw list that is kept, with the place and the turn that the unit had. As long as nothing that it is
+made of changed, `DrawList.own` puts it in the list again, where the unit is now, as one command (`PICTURE`), and the unit isn't asked to draw. On one layer the draws come in the order of the
+things, so nothing of another thing is ever in between: that is upstream's own order, not an approximation of it.
+
+- The file's header says what a unit's sprites are made of, and what becomes of them when it changes. Two frames have to be alike before there is a picture, so what changes in every
+  frame costs what it did.
+- `SpriteFrame` shows a picture as a *shot*: it goes through the same code as any list (`run`), which notes what it would show in place of showing it (`self.into`). A shot is a
+  group, if the backend has those, and otherwise sprites from the pools. It has one place in the levels.
+- **What a group asks of a backend** (`Backend.luau`): `createGroup`, `sizeGroup`, `setInGroup`, `colorInGroup` and `dropGroup`. A group is a sprite like any other for `move`, `hide` and
+  `destroy`. `Groups.luau` has `PartBackend`'s. A picture of a single sprite is no group, so a soft shadow is whatever `PartBackend` makes of a sprite.
+- Not kept: a player's unit, one with a shield, items, a payload or a look of its own, one that builds or mines, trails, parts that move,
+  what a type or a weapon draws by code of its own, and all under light.
+
+`tests/view/Pictures.spec.luau` draws every unit of the content both ways, through random poses and changes, and holds what is seen against each other. Each thing that a picture is held
+to (31 of them) was taken out once, and each time a test failed.
+
+| The fight, 60 frames a second, `pair.sh` | |
+|---|---|
+| the time, three runs in turns | 0.932, 0.950, 0.944 |
+| 95 in 100 frames within | 29.6, 37.7 and 39.1 ms, were 31.3, 39.7 and 41.4 |
+| parts moved a frame | 633, was 900 |
+
+A body is had again 98 times in 100 there. `pair.sh` doesn't see what a moved part costs in Roblox, where the most of it should be.
+
+A picture of the scene drawn both ways differs in 114 of 378,976 pixels, all at edges.
+
+## Next
+
+1. **Legs**: a mech's are 3 sprites that change in every picture, an atrax's 22. With the shadow, they are most of what a walking unit still costs.
+2. **Buildings**: turrets first. `BlockRenderer.drawBlocks` has no `own` yet, and a building's inputs aren't as few as a unit's.
+3. **Effects**: 320 commands a picture, each another than in the last one.

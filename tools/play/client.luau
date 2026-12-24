@@ -1131,6 +1131,34 @@ local function part(object: any): any
 	return of
 end
 
+-- What a group shows (roblox/client/render/Groups): a part for each label on it, a little above the one before.
+local function group(object: any, surface: any): { any }
+	local frame, size, all = object.CFrame, object.Size, {}
+	for _, label in surface:GetChildren() do
+		if not label.Visible then
+			continue
+		end
+		local position, scale = label.Position, label.Size
+		local place = frame * roblox.CFrame.new((position.Y.Scale - 0.5) * size.X, 0, (0.5 - position.X.Scale) * size.Z)
+		local angle = math.rad(label.Rotation)
+		local along = frame.LookVector * math.cos(angle) + frame.RightVector * math.sin(angle)
+		local of: any = {
+			at = { place.X, place.Y + label.ZIndex / 10000, place.Z },
+			size = { scale.X.Scale * size.Z, scale.Y.Scale * size.X },
+			along = { along.X, along.Z },
+		}
+		if label.ImageTransparency == 1 then
+			of.color, of.clear = color(label.BackgroundColor3), label.BackgroundTransparency
+		else
+			of.image, of.color, of.clear = read(label, "Image"), color(label.ImageColor3), label.ImageTransparency
+			of.from = { label.ImageRectOffset.X, label.ImageRectOffset.Y }
+			of.part = { label.ImageRectSize.X, label.ImageRectSize.Y }
+		end
+		table.insert(all, of)
+	end
+	return all
+end
+
 -- Writes what is on the screen for picture.js, which draws it once all is played.
 local shots: { any } = {}
 function capture(name: string)
@@ -1157,7 +1185,15 @@ function capture(name: string)
 	for _, object in folder:GetDescendants() do
 		-- What isn't used now waits far below.
 		if object:IsA("BasePart") and object.CFrame.Y > -5000 then
-			table.insert(shown.parts, part(object))
+			local surface = object:FindFirstChildOfClass("SurfaceGui")
+			local label = if surface ~= nil then surface:FindFirstChildOfClass("ImageLabel") else nil
+			if label ~= nil and label.AnchorPoint.X == 0.5 then
+				for _, one in group(object, surface) do
+					table.insert(shown.parts, one)
+				end
+			else
+				table.insert(shown.parts, part(object))
+			end
 		end
 	end
 	table.insert(
