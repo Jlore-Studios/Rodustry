@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/SettingsMenuDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings; a campaign on a server isn't cleared (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: visible(int) and back() are local functions; a host can rest (Threads.rest) between settings, and have each page made once; a campaign on a server isn't cleared (OwnedCampaign).
 
 -- The game's settings, by category, and what clears, exports and imports a player's data.
 --
@@ -258,6 +258,10 @@ end
 local function pref(self: any, setting: any, name: string, def: any)
 	self.list:add(setting)
 	Core.settings:defaults({ name, def })
+	-- The dialog makes the page once all of them are in it.
+	if self.filling then
+		return
+	end
 	self:rebuild()
 	-- Each setting makes its whole page again.
 	Threads.rest()
@@ -300,6 +304,9 @@ function SettingsTable.rebuild(self: any)
 
 	for _, setting in self.list do
 		setting:add(self)
+		if self.filling then
+			Threads.rest()
+		end
 	end
 
 	self:button(Core.bundle:get("settings.reset", "Reset to Defaults"), function()
@@ -338,6 +345,8 @@ end
 ---- The dialog
 
 local SettingsMenuDialog: any = setmetatable({}, BaseDialog)
+-- Not upstream's, and a host's to set: a page is made when all of its settings are in it, and not again for each of them.
+SettingsMenuDialog.once = false
 SettingsMenuDialog.__index = SettingsMenuDialog
 SettingsMenuDialog.__newindex = (BaseDialog :: any).__newindex
 
@@ -685,7 +694,18 @@ function SettingsMenuDialog.construct(self: any)
 	self:row()
 	self:add(self.buttons):fillX()
 
+	local pages: { any } = {}
+	if SettingsMenuDialog.once then
+		pages = { self.sound, self.game, self.graphics, self.dev }
+	end
+	for _, page in pages do
+		page.filling = true
+	end
 	self:addSettings()
+	for _, page in pages do
+		page:rebuild()
+		page.filling = nil
+	end
 end
 
 function SettingsMenuDialog.new(): SettingsMenuDialog
@@ -1130,4 +1150,4 @@ Class.define(SettingsMenuDialog, {
 	opaque = true,
 })
 
-return table.freeze(SettingsMenuDialog) :: any
+return SettingsMenuDialog :: any

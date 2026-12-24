@@ -8,6 +8,7 @@
 local Attribute = require("../../meta/Attribute")
 local EnumSet = require("../../../arc/struct/EnumSet")
 local Env = require("../../meta/Env")
+local Idle = require("../../../entities/Idle")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local PowerGenerator = require("./PowerGenerator")
@@ -41,21 +42,54 @@ function SolarGenerator.setStats(self: SolarGenerator)
 end
 
 -- Upstream's inner class SolarGeneratorBuild.
-local SolarGeneratorBuild: any = setmetatable({}, PowerGenerator.GeneratorBuild)
+local GeneratorBuild: any = PowerGenerator.GeneratorBuild
+local SolarGeneratorBuild: any = setmetatable({}, GeneratorBuild)
 SolarGeneratorBuild.__index = SolarGeneratorBuild
 SolarGenerator.SolarGeneratorBuild = SolarGeneratorBuild
 SolarGenerator.buildClass = SolarGeneratorBuild
 
+-- What each that is enabled makes of the light: the same for all.
+function SolarGenerator.light(): number
+	local state: any = Vars.state
+	if state == nil then
+		return 0
+	end
+	local rules = state.rules
+	return f32(
+		rules.solarMultiplier
+			* Mathf.maxZero(f32(Attribute.light:env() + (if rules.lighting then f32(1 - rules.ambientLight.a) else 1)))
+	)
+end
+
 function SolarGeneratorBuild.updateTile(self: any)
-	local rules = Vars.state.rules
-	self.productionEfficiency = if self.enabled
-		then f32(
-			rules.solarMultiplier
-				* Mathf.maxZero(
-					f32(Attribute.light:env() + (if rules.lighting then f32(1 - rules.ambientLight.a) else 1))
-				)
-		)
-		else 0
+	self.productionEfficiency = if self.enabled then SolarGenerator.light() else 0
+end
+
+-- It rests always, and has at each tick what the light then gives. Its power graph goes by the light, too, and doesn't ask it.
+SolarGeneratorBuild.followsLight = true
+
+function SolarGeneratorBuild.getPowerProduction(self: any): number
+	Idle.settled(self)
+	return GeneratorBuild.getPowerProduction(self)
+end
+SolarGeneratorBuild.steadyPower = SolarGeneratorBuild.getPowerProduction
+
+function SolarGeneratorBuild.idleFor(self: any): number
+	return if getmetatable(self).updateTile == SolarGeneratorBuild.updateTile then Idle.steady(self) else 0
+end
+
+function SolarGeneratorBuild.catchUp(self: any, idle: any, _from: number, to: number)
+	self.productionEfficiency = if not self.enabled then 0 elseif to == idle.pass then idle.light else idle.lightBefore
+end
+
+function SolarGeneratorBuild.warmup(self: any): number
+	Idle.settled(self)
+	return GeneratorBuild.warmup(self)
+end
+
+function SolarGeneratorBuild.ambientVolume(self: any): number
+	Idle.settled(self)
+	return GeneratorBuild.ambientVolume(self)
 end
 
 -- Whether x is a SolarGenerator: its class, or a superclass of its class, is SolarGenerator.

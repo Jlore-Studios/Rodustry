@@ -53,8 +53,6 @@ function Interface.files(): { string }
 	local parts = string.split(LocalizationService.RobloxLocaleId, "-")
 	local out = {
 		GameFiles.LIST,
-		"previews/",
-		"maps/default/",
 		"locales",
 		"sprites/error.png",
 		"sprites/block_colors.png",
