@@ -515,22 +515,20 @@ local function walkStill(self: QuadTree, x: number, y: number, right: number, to
 
 	local objects = self.objects
 	local items = objects.items
-	local boxes = self.boxes
-	if boxes == nil then
-		if objects.size <= QuadTree.maxObjectsPerNode then
-			-- As most have: for so few it isn't worth its room.
-			for i = 1, objects.size do
-				local item = items[i]
-				self:hitbox(item)
-				if touches(TMP, x, y, right, top) then
-					out(item)
-				end
+	local kept = self.boxes
+	if kept == nil and objects.size <= QuadTree.maxObjectsPerNode then
+		-- As most have: for so few it isn't worth its room.
+		for i = 1, objects.size do
+			local item = items[i]
+			self:hitbox(item)
+			if touches(TMP, x, y, right, top) then
+				out(item)
 			end
-			return
 		end
-		boxes = edges(self)
-		self.boxes = boxes
+		return
 	end
+	local boxes = kept or edges(self)
+	self.boxes = boxes
 	for i = 0, buffer.len(boxes) - BOX, BOX do
 		if
 			readf32(boxes, i) < right

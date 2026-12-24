@@ -255,6 +255,16 @@ local function seenBy(list: any): Box?
 	return { x = -val[7] * width / 2, y = -val[8] * height / 2, width = width, height = height }
 end
 
+-- Works out what show will need of a finished list, as far as that can be done before anything of it is shown: its lights. wait is
+-- called wherever it can wait.
+function WorldView.ready(self: WorldView, list: any, wait: (() -> ())?)
+	local seen = seenBy(list)
+	if seen ~= nil then
+		local left, bottom = seen.x - seen.width / 2, seen.y - seen.height / 2
+		self.sprites:light(list, left, bottom, left + seen.width, bottom + seen.height, wait)
+	end
+end
+
 -- Shows a finished list on a screen so many pixels wide. Returns the box it sees, or nil if it has no camera. margin is how
 -- far outside that sprites are shown too.
 function WorldView.show(self: WorldView, list: any, width: number, margin: number?): Box?
