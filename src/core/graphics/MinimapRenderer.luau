@@ -167,8 +167,9 @@ local function colorFor(tile: any): number
 	return color:rgba()
 end
 
--- What of colorFor isn't told by the kinds of a tile's blocks: more ids than this, or darkness that isn't one of 0 to 7.
-local IDS, DARKS = 4096, 8
+-- What of colorFor isn't told by the kinds of a tile's blocks: more ids than this, or darkness that isn't a whole number. And the
+-- darkness that is black.
+local IDS, DARKS, BLACK = 4096, 8, 4
 
 -- colorFor for a pass over many tiles, in which the rules stay as they are. Tiles of one kind have one color: `known` keeps it by all
 -- that colorFor goes by. A block or a floor with a color of its own for each tile is asked.
@@ -195,7 +196,9 @@ local function colors(known: { [number]: number }): (tile: any) -> number
 		if tile:isDarkened() then
 			dark = math.max(dark, tile.data)
 		end
-		if dark % 1 ~= 0 or dark >= DARKS then
+		-- From 4 on it is black. Outside of a small map's limits it goes on to some hundred.
+		dark = math.min(dark, BLACK)
+		if dark % 1 ~= 0 or dark < 0 then
 			return colorFor(tile)
 		end
 		local shade = 0
