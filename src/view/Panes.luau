@@ -358,14 +358,49 @@ function Panes.slow(self: Panes, element: any, seconds: number)
 	end
 end
 
--- Whether something in one of them has an action: then there is a frame to be made of it.
-function Panes.moves(self: Panes): boolean
+-- Whether an element or one in it has an action.
+local function acting(element: any): boolean
+	if not element.visibleField then
+		return false
+	elseif element.actionsField.size > 0 then
+		return true
+	end
+	local children = element.children
+	if children ~= nil then
+		for i = 1, children.size do
+			if acting(children.items[i]) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Whether something that was put into a group since the panes were acted has an action. Nothing told them of it.
+local function newcomer(self: Panes, group: any): boolean
+	local children = group.children
+	for i = 1, children.size do
+		local element = children.items[i]
+		if self.held[element] ~= nil then
+			if element.visibleField and newcomer(self, element) then
+				return true
+			end
+		elseif self.of[element] == nil and acting(element) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether something in one of them has an action: then there is a frame to be made of it. root: the scene's, for what is in it but
+-- isn't a pane yet.
+function Panes.moves(self: Panes, root: any?): boolean
 	for _, pane in self.panes do
 		if pane.moving and pane.element.visibleField and pane.holder.seen then
 			return true
 		end
 	end
-	return false
+	return root ~= nil and root.visibleField and newcomer(self, root)
 end
 
 -- Lets go of what was drawn before, as the images of a world that is left: a list keeps what it had until something else is in its

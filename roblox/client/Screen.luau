@@ -242,7 +242,14 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 	local due = self.seconds + seconds / 2 >= STANDS and self.stood and not turns
 	local scene, panes = Core.scene, self.panes
 	local moved = scene ~= nil and lively(self, seconds)
-	if not due and scene ~= nil and not moved and not panes:moves() and not Vars.state:isMenu() and not touched() then
+	if
+		not due
+		and scene ~= nil
+		and not moved
+		and not panes:moves(scene.root)
+		and not Vars.state:isMenu()
+		and not touched()
+	then
 		self.stood = true
 		return
 	end
@@ -253,9 +260,10 @@ function Screen.turn(self: Screen, draw: () -> (), rests: boolean?)
 		scene.panes = panes
 		panes.pressed, panes.lively = Turns.pressed(), moved
 		panes:next(graphics.deltaTime, Time.delta)
-		local playing = Vars.state:isGame()
+		local playing = not Vars.state:isMenu()
 		panes.longest = if playing then Panes.LONG else Panes.SHORT
-		if playing then
+		-- A screen may be there without a world to look at.
+		if playing and Core.camera ~= nil then
 			follow(self)
 			point(self)
 		end

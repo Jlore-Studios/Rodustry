@@ -445,6 +445,20 @@ return keep({ Core, Time, Panes }, {
 		assert.equal(stage.frame(), stage.whole())
 	end),
 
+	["what was put there with an action has a frame before it is a pane"] = staged(function(stage)
+		local group = Group.new()
+		local first, second = block(0, 0), block(20, 0)
+		stage.scene.root:addChild(first)
+		settle(stage)
+		second:addAction(Actions.alpha(0, 1))
+		group:addChild(second)
+		assert.equal(stage.panes:moves(stage.scene.root), false)
+		stage.scene.root:addChild(group)
+		assert.equal(stage.panes:moves(stage.scene.root), true)
+		group.visibleField = false
+		assert.equal(stage.panes:moves(stage.scene.root), false)
+	end),
+
 	["what is held, written in or up as a dialog has every frame"] = staged(function(stage)
 		local held, field = block(0, 0), block(100, 0)
 		local dialog = block(200, 0, Dialog)
