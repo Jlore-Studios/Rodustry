@@ -41,6 +41,8 @@ Kept.SECONDS = 30
 Kept.TRIES, Kept.WAIT = 4, 1
 -- What a player may send of their changes: a burst of bytes, and how many more each second.
 Kept.BYTES, Kept.BYTES_PER_SECOND = 8000000, 200000
+-- What each change takes of that besides its bytes. The smallest is a few bytes, and as much work as any other.
+Kept.CHANGE = 1000
 -- The longest change: a file that takes all there is, and its name.
 local MOST_CHANGE = 3000000 + 1000
 -- How many chunks a player may ask for: a burst that is all of them twice, and how many more each second.
@@ -448,11 +450,17 @@ function Kept.take(self: Kept, player: Player, chunk: any)
 		return
 	end
 	local broken = shelf.reader.broken
-	if not self.bytes:take(player.UserId, buffer.len(chunk), self.options.clock()) then
+	local now = self.options.clock()
+	-- A machine cuts what it sends into chunks of CHUNK bytes. One event of millions would be read at once.
+	if buffer.len(chunk) > Frames.CHUNK or not self.bytes:take(player.UserId, buffer.len(chunk), now) then
 		-- What follows makes no sense without it.
 		shelf.reader.broken = true
 	end
 	local packets = shelf.reader:read(chunk)
+	if not self.bytes:take(player.UserId, Kept.CHANGE * #packets, now) then
+		shelf.reader.broken = true
+		packets = {}
+	end
 	if shelf.reader.broken and not broken then
 		self.options.refused(player, nil)
 	end

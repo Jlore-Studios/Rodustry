@@ -1,11 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out, and the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out and add the way to the credits, and the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The menu of a game that's paused.
 --
 -- entries is a host's own: by name (ENTRIES), which of upstream's entries there are in the world of a server that this is
 -- a client of, and all of them if nil. A player's own game has them all.
+--
+-- credits is a host's too: whether the About dialog is an entry in such a world. Upstream has it in the main menu only,
+-- which players may never see there.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core") :: any
@@ -48,6 +51,7 @@ function PausedDialog.new(): PausedDialog
 	self.rulesDialog = CustomRulesDialog.new()
 	self.shouldPause = true
 	self.entries = nil
+	self.credits = false
 
 	self:clearChildren()
 	self:add(self.titleTable):growX():row()
@@ -222,6 +226,10 @@ local function rebuildDesktop(self: any, hide: () -> ())
 
 	cont:row()
 
+	if self.credits and net:client() then
+		cont:button("@about.button", Icon.info, showLater(ui.about)):colspan(2):width(dw + 10):row()
+	end
+
 	if has(self, "quit") then
 		cont:button("@quit", Icon.exit, function()
 			self:showQuitConfirm()
@@ -279,6 +287,10 @@ local function rebuildMobile(self: any, hide: () -> ())
 		cont:buttonRow("@hostserver.mobile", Icon.host, showLater(ui.host)):disabledBoolf(function(): boolean
 			return net:active() or not net:canHost()
 		end)
+	end
+
+	if self.credits and net:client() then
+		cont:buttonRow("@about.button", Icon.info, showLater(ui.about))
 	end
 
 	if has(self, "quit") then

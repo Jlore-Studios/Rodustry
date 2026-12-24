@@ -7,8 +7,10 @@ local Api = require("../../src/api")
 local CallData = require("../../src/core/gen/CallData")
 local Core = require("../../src/core/arc/Core")
 local Groups: any = require("../../src/core/gen/Groups")
+local Point2: any = require("../../src/core/arc/math/geom/Point2")
 local Rand = require("../../src/core/arc/math/Rand")
 local Team: any = require("../../src/core/game/Team")
+local Teams: any = require("../../src/core/game/Teams")
 local UnitTypes: any = require("../../src/core/content/UnitTypes")
 local Vars: any = require("../../src/core/Vars")
 local assert = require("../assert")
@@ -404,6 +406,57 @@ return keep({ Core, Vars }, {
 		takes(world, { type = "pingLocation", x = 5, y = 6 })
 		takes(world, { type = "pingLocation", x = 5, y = 6, text = "here" })
 		takes(world, { type = "deletePlans", positions = { { x = 1, y = 2 } } })
+	end),
+
+	["a unit that a command names again and again is commanded once"] = closing(function()
+		local world = withAna()
+		local ids = {}
+		for i = 1, 2 do
+			ids[i] = UnitTypes.dagger:spawn(Team.sharded, 200 + 20 * i, 200).id
+		end
+		world:step(1)
+		local many = {}
+		for i = 1, 1000 do
+			many[i] = ids[1 + i % 2]
+		end
+		takes(world, { type = "commandUnits", unitIds = many, posTarget = { x = 300, y = 200 } })
+		local group = Groups.unit:getByID(ids[1]).controller.group
+		assert.equal(group.units.size, 2)
+		assert.truthy(rawequal(Groups.unit:getByID(ids[2]).controller.group, group))
+		-- One alone, however often, is no group.
+		takes(world, { type = "commandUnits", unitIds = { ids[1], ids[1] }, posTarget = { x = 250, y = 200 } })
+		assert.equal(Groups.unit:getByID(ids[1]).controller.group, nil)
+		takes(world, { type = "setUnitCommand", unitIds = many, command = "move" })
+		takes(world, { type = "setUnitStance", unitIds = many, stance = "holdfire" })
+	end),
+
+	["deleting many of many plans takes one look at each"] = closing(function()
+		local world = withAna()
+		local plans = Team.sharded:data().plans
+		for i = 0, 999 do
+			plans:addLast(Teams.BlockPlan.new(i % 40, i // 40, 0, Vars.content:block("router"), nil))
+		end
+		local positions = {}
+		for i = 0, 999 do
+			positions[i + 1] = { x = i % 40, y = 1 + i // 40 }
+		end
+		local looks = 0
+		local x = Point2.x
+		function Point2.x(pos: number): number
+			looks += 1
+			return x(pos)
+		end
+		local ok, taken = pcall(function(): boolean
+			return (world:apply("a", { type = "deletePlans", positions = positions }))
+		end)
+		Point2.x = x
+		assert.equal({ ok, taken }, { true, true })
+		assert.truthy(looks <= 2000, tostring(looks))
+		-- The first row is what is left.
+		assert.equal(plans.size, 40)
+		for _, plan in plans do
+			assert.equal(plan.y, 0)
+		end
 	end),
 
 	["a player shows their team what they plan to build"] = closing(function()
