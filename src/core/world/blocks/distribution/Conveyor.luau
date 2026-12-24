@@ -10,6 +10,7 @@
 -- defines blends (Autotiler's header); the private statics itemSpace and capacity are
 -- module fields, as statics are.
 local Autotiler = require("../Autotiler")
+local BeltFlow = require("./BeltFlow")
 local BeltRest = require("./BeltRest")
 local Block = require("../../Block")
 local BlockGroup = require("../../meta/BlockGroup")
@@ -268,6 +269,11 @@ function ConveyorBuild.construct(self: any, block: any)
 	self.held = false
 	self.tail = false
 	self.trusts = false
+	-- And BeltFlow's: where its items are if not here, until which pass they stay here, and whether it is one that only carries.
+	self.flow = false
+	self.flowSlot = 0
+	self.flowAway = 0
+	self.flowSuits = nil
 	self.followers = false
 	-- Who was last asked about or gave an item, and from which side (sideOf).
 	self.giver = nil
@@ -410,6 +416,7 @@ end
 function ConveyorBuild.onProximityUpdate(self: any)
 	Building.onProximityUpdate(self)
 	self.giver = nil
+	self.flowSuits = nil
 
 	local bits = self.block:buildBlending(self.tile, self.rotation, nil, true)
 	self.blendbits = bits[1]
@@ -488,10 +495,16 @@ function ConveyorBuild.updateTile(self: any)
 	local slide = f32(moved * 2)
 	if aligned and len > 0 and f32(ys[len] + moved) > CLEAR then
 		local nextc = self.nextc
-		if nextc.belt == FREE then
-			settle(nextc)
+		local least
+		if BeltFlow.within(nextc) then
+			least = BeltFlow.last(nextc)
+		else
+			if nextc.belt == FREE then
+				settle(nextc)
+			end
+			least = nextc.minitem
 		end
-		local over = f32(itemSpace - nextc.minitem)
+		local over = f32(itemSpace - least)
 		if over > 0 then
 			nextMax = f32(1 - over)
 		end
@@ -530,7 +543,12 @@ function ConveyorBuild.updateTile(self: any)
 			if self:pass(ids[i + 1]) then
 				--align X position if passing forwards
 				if aligned then
-					self.nextc.xs[self.nextc.lastInserted + 1] = xs[i + 1]
+					local nextc = self.nextc
+					if BeltFlow.within(nextc) then
+						BeltFlow.align(nextc, xs[i + 1])
+					else
+						nextc.xs[nextc.lastInserted + 1] = xs[i + 1]
+					end
 				end
 				--remove last item
 				self.items:remove(ids[i + 1], self.len - i)
@@ -709,6 +727,8 @@ function Conveyor.watched(build: any, _source: any, who: any): boolean
 	return true
 end
 Idle.accepting(ConveyorBuild, Conveyor.watched)
+Conveyor.sideOf = sideOf
+BeltFlow.join(ConveyorBuild, sideOf)
 
 function ConveyorBuild.version(_self: any): number
 	return 1

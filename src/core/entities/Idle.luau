@@ -86,6 +86,9 @@ export type Idle = {
 	-- The power graph that keeps what it needs while it rests or stands still, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
+	-- By place: the slot of a conveyor whose items are in `flow` (BeltFlow.luau), or false.
+	flows: { number | false },
+	flow: any,
 	-- Passes over the group so far, and the sum of their deltas.
 	pass: number,
 	clock: number,
@@ -126,6 +129,8 @@ function Idle.new(): Idle
 		known = nil,
 		graphs = {},
 		consumers = {},
+		flows = {},
+		flow = nil,
 		pass = 0,
 		clock = 0,
 		deltas = table.create(KEPT, 0),
@@ -191,12 +196,27 @@ local function countBoost(idle: Idle, build: any, place: number, to: number)
 	build.timeScaleDuration = left
 end
 
+Idle.countBoost = countBoost
+
+-- Conveyors whose items are elsewhere (BeltFlow.luau, which requires this). To Idle they rest, and those that settle one have it
+-- leave there, awake.
+local flow: any = nil
+function Idle.flowing(module: any)
+	flow = module
+	Idle.step = module.step
+end
+Idle.step = nil :: any
+
 -- Those that have rested since a read of what a server sent changed nothing in them (IdleSync.luau).
 local untouched: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 Idle.untouched = untouched
 
 -- Of a building that rests: does what it owes up to this pass.
 local function settle(idle: Idle, build: any, place: number)
+	if idle.flows[place] then
+		flow.leave(build)
+		return
+	end
 	-- One whose turn is still to come in this pass owes no more than the pass before.
 	local at = idle.at
 	local to = if at ~= nil and place > at then idle.pass - 1 else idle.pass
@@ -309,13 +329,19 @@ Zones.wake = wake
 -- Lists that nobody uses now.
 local spare: { { any } } = {}
 
+-- Something changed that these wait for.
 local function wakeList(list: { any })
 	for _, build in list do
-		wake(build)
+		if build.flow and flow.within(build) then
+			flow.rouse(build)
+		else
+			wake(build)
+		end
 	end
 	table.clear(list)
 	table.insert(spare, list)
 end
+Idle.wakeList = wakeList
 
 -- Adds one to a list of those that wait. A list grows until what they wait for comes, which may be never: each time it has
 -- grown by eight, those that were removed leave it.
@@ -390,6 +416,10 @@ function Idle.settled(build: any)
 		return
 	elseif group.array.items[place] ~= build then
 		wake(build)
+	elseif idle.flows[place] then
+		-- all that isn't here is settled by whoever asks for it
+		local at = idle.at
+		countBoost(idle, build, place, if at ~= nil and place > at then idle.pass - 1 else idle.pass)
 	elseif idle.untils[place] > 0 then
 		settle(idle, build, place)
 	end
@@ -558,6 +588,7 @@ end
 
 -- One has come, in the last place. It is live until somebody says otherwise.
 function Idle.came(idle: Idle, build: any, place: number)
+	idle.flows[place] = false
 	local only, live = idle.only, idle.live
 	if only ~= nil and live ~= nil then
 		live[place] = true
@@ -569,6 +600,10 @@ end
 -- The one in this place is about to leave, and the last one to take it.
 function Idle.gone(idle: Idle, build: any, place: number, last: number)
 	idle.grown = true
+	idle.flows[last] = nil :: any
+	if build.flow then
+		flow.gone(build)
+	end
 	local only, live = idle.only, idle.live
 	if only == nil or live == nil then
 		return
@@ -633,6 +668,16 @@ function Idle.stirKinds(items: any)
 	local list = items.watchKinds
 	items.watchKinds = false
 	wakeList(list)
+end
+
+-- One is about to change in any way.
+function Idle.stirAll(items: any)
+	if items.watch then
+		Idle.stir(items)
+	end
+	if items.watchKinds then
+		Idle.stirKinds(items)
+	end
 end
 
 -- A module that somebody watches is about to change.
@@ -1008,7 +1053,7 @@ end
 -- comes to the same if the ticks are as long as each other. Such a building has the longest tick it can bear in the field
 -- `trusts`, and is woken before a longer one.
 local function lengthens(idle: Idle)
-	local delta, longest = Time.delta, math.huge
+	local delta, longest = Time.delta, if idle.flow ~= nil then flow.lengthens(idle) else math.huge
 	local array, untils, only = builds().array, idle.untils, idle.only
 	for i = 1, if only ~= nil then #only else array.size do
 		local place = if only ~= nil then only[i] else i
@@ -1045,6 +1090,11 @@ function Idle.turn(build: any): boolean
 	local at = idle.at
 	-- not if one before it left in its update: then it has another turn (EntityGroup.update)
 	return at ~= nil and group.indexField == at - 1 and group.array.items[at] == build
+end
+
+-- The group's own, for the one whose turn it is.
+function Idle.current(): Idle
+	return builds().idle
 end
 
 -- Has the one whose turn it is rest for so many ticks, or with math.huge until something wakes it, at whatever time scale. It has a

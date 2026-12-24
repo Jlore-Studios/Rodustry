@@ -3,12 +3,13 @@
 -- What a change saves in one of the bench's worlds: this checkout and another one, in one process, tick by tick in turn, as
 -- tools/bases/pair does for a base.
 --
---   lune run bench/pair build/before hex [--ticks 150] [--swap 1] [--opening 1]
+--   lune run bench/pair build/before hex [--ticks 150] [--swap 1] [--opening 1] [--native 1]
 --
 -- `build/before` is another checkout, inside of this one (docs/lanes/costs.md). The ticks after the opening are timed, and who comes first
 -- alternates. Both have to have the same hash at the end. Which one is made first matters by a percent or two: `--swap 1` makes this one
 -- first. `--opening 1` times the ticks of the opening too, where ways are searched for the first time. What a player feels as a stutter
--- is in the long ticks, so those are told as well: 95 and 99 in 100 ticks are within so many ms. Everything is interpreted, as in Studio. A pulse is a fixed work timed between the ticks (bench/pulse), about 0.94 ms in Studio on
+-- is in the long ticks, so those are told as well: 95 and 99 in 100 ticks are within so many ms. Everything is interpreted, as in Studio, or
+-- with `--native 1` compiled as on one of Roblox's servers (loader). A pulse is a fixed work timed between the ticks (bench/pulse), about 0.94 ms in Studio on
 -- the PC of docs/lanes/bases.md: a tick's 16 ms are some 17 of them.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
@@ -16,7 +17,7 @@ local loader = require("./loader")
 local stats = require("./stats")
 
 local words: { string } = {}
-local options: { [string]: number } = { ticks = 150, swap = 0, opening = 0 }
+local options: { [string]: number } = { ticks = 150, swap = 0, opening = 0, native = 0 }
 do
 	local i = 1
 	while i <= #process.args do
@@ -47,7 +48,7 @@ type Side = {
 }
 
 local function make(name: string, at: string): Side
-	local load = loader.new("none")
+	local load = loader.new(if options.native ~= 0 then "server" else "none")
 	local function own(path: string): any
 		return load(at .. path)
 	end

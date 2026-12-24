@@ -36,6 +36,12 @@ end
 
 local BeltRest = {}
 
+-- Conveyors that work are done elsewhere on a server (BeltFlow.luau, which requires this).
+local flow: any = nil
+function BeltRest.flowing(module: any)
+	flow = module
+end
+
 local MOVING, EMPTY, FREE, STILL = 0, 1, 2, 3
 BeltRest.MOVING, BeltRest.EMPTY, BeltRest.FREE, BeltRest.STILL = MOVING, EMPTY, FREE, STILL
 
@@ -69,6 +75,9 @@ local function free(self: any, len: number): number
 	end
 
 	local next = self.nextc
+	if flow.within(next) then
+		return (CLEAR - first) / speed
+	end
 	next.tail = self
 	if next.len == 0 then
 		return ticks
@@ -107,8 +116,12 @@ local function waits(self: any): boolean
 	local next = self.nextField
 	if next == nil then
 		return true
-	elseif next.belt ~= nil then
-		if next.belt ~= STILL then
+	elseif next.flowSlot ~= nil then
+		if flow.within(next) then
+			if not flow.stands(next) then
+				return false
+			end
+		elseif next.belt ~= STILL then
 			return false
 		end
 		Idle.follow(next, self)
@@ -129,6 +142,9 @@ function BeltRest.after(self: any, len: number, still: boolean)
 	self.trusts = false
 	-- otherwise it is turned off, or a pack has it consume something
 	local works = self.efficiency == 1 and not self.block.hasConsumers
+	if works and flow.enter(self, still) then
+		return
+	end
 	if works and len == 0 then
 		belt = EMPTY
 		ticks = if self.timeScale == 1
