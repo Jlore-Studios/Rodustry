@@ -158,6 +158,8 @@ Ours does here what Java's game does, so leave it:
 - **What looks for targets keep** (`Squares`, `BlockIndexer.kept`, `Units`, `EntityCollisions.pass`): 300,000 looks of turrets for buildings, 205,000 of them with an answer that was kept past a change of
   buildings, 4.9 million looks for units, 2.3 million moves, in eight games of 15 minutes, in each mode and with 1 to 4 ticks in an update. Not one was otherwise. With `Squares.moved` or
   `holds` broken, `fresh` says so within two minutes.
+- **A unit that was in a building of a team that fell**, or of a hex that changed hands, can stand on the clients for good and isn't on the server. `Teams.destroyPayload` puts it out, which
+  `unitSpawn` tells the clients, and kills it, which nobody tells them: `Teams.java` does the same. The soak met a fortress of that kind (seed 326, `hexPvp`), which led to fault 12.
 - **A round's world that is written once for everybody** (`Provider.together`): it is shared only without fog, one is made in each journey, and whoever was still loading gets their own.
 
 ## Decisions

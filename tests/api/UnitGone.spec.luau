@@ -98,7 +98,7 @@ return keep({ Core, Vars }, {
 
 	["nor one that is picked up after a snapshot of the same update"] = function()
 		for offset = 1, 2 do
-			local has = left(function(world: any, conveyor: any): { any }
+			local has = left(function(world: any, _conveyor: any): { any }
 				local unit = Vars.content:unit("dagger"):spawn(Team.sharded, 100, 250)
 				local mega = Vars.content:unit("mega"):spawn(Team.sharded, 100, 250)
 				local out = {}
