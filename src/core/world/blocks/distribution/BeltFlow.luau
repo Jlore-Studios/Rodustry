@@ -61,10 +61,11 @@ export type Flow = {
 	-- clogHeat was `heats` after the pass `heated`, and has risen in each since. It is 0 if that is -1.
 	heats: { number },
 	heated: { number },
-	-- What stays as it is while it is here: its pace, which way it goes, whether the next one goes the same way, and from how near on
+	-- What stays as it is while it is here: its pace, which way it goes, whose it is, whether the next one goes the same way, and from how near on
 	-- its last item clogs it.
 	paces: { Pace },
 	turns: { number },
+	teams: { any },
 	aligned: { boolean },
 	-- Of one with a boost, the clock's time up to which that lasts at least. Before then its timeScaleDuration needn't be looked at. Otherwise
 	-- math.huge.
@@ -812,7 +813,7 @@ function BeltFlow.step(idle: Idle.Idle, slot: number): boolean
 			local taken: boolean? = false
 			if next > 0 then
 				local side = sideFrom(flow.turns[slot], flow.turns[next])
-				if side ~= nil and takes(flow, next, side) then
+				if side ~= nil and flow.teams[next] == flow.teams[slot] and takes(flow, next, side) then
 					take(flow, next, side, item, slot, if aligned then x else side)
 					taken = true
 				end
@@ -920,6 +921,7 @@ local function newFlow(idle: Idle.Idle): Flow
 		heated = {},
 		paces = {},
 		turns = {},
+		teams = {},
 		aligned = {},
 		ends = {},
 		clogs = {},
@@ -1019,7 +1021,7 @@ function BeltFlow.enter(build: any, still: boolean): boolean
 	local next = build.nextc
 	build.flowClass = getmetatable(build)
 	flow.states[slot], flow.places[slot], flow.since[slot] = MOVING, place, idle.pass
-	flow.turns[slot], flow.aligned[slot] = build.rotation % 4, build.aligned
+	flow.turns[slot], flow.teams[slot], flow.aligned[slot] = build.rotation % 4, build.team, build.aligned
 	scale(flow, slot)
 	flow.clogs[slot] = if build.blendbits == 1 then CLOG_SPACE_TURN else SPACE
 	flow.nexts[slot] = if next == nil then -1 elseif next.flow == flow then next.flowSlot else 0
@@ -1089,9 +1091,10 @@ local function handleItem(self: any, source: any, item: any)
 end
 
 -- For whoever rests while it is refused: has it woken in the turn that leaves room for what it gives, or as this one leaves.
-local function watched(build: any, source: any, who: any): boolean
+local function watched(build: any, source: any, who: any, sideOf: (any, any) -> number): boolean
 	local flow: Flow, slot = build.flow, build.flowSlot
-	local opens = if build.giver == source and build.side == BEHIND then OPENS else OPENS_WIDE
+	local side = if build.giver == source then build.side else sideOf(build, source)
+	local opens = if side == BEHIND then OPENS else OPENS_WIDE
 	local was = flow.opens[slot]
 	if was == 0 or opens < was then
 		flow.opens[slot] = opens
@@ -1180,7 +1183,9 @@ function BeltFlow.join(class: any, sideOf: (any, any) -> number, only: ((source:
 		rawset(self, key, value)
 	end
 	classes[class] = setmetatable(here, class)
-	Idle.accepting(here, watched)
+	Idle.accepting(here, function(build: any, source: any, who: any): boolean
+		return watched(build, source, who, sideOf)
+	end)
 end
 
 --#endregion
