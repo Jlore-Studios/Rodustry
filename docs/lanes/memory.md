@@ -129,6 +129,12 @@ MB in use, by slice:
    went from 15 fields to 17, and so to room for 32: only what changes is written now, 3 MB. A pane of the interface has two draw lists, each with room for 256
    records at first, and most draw a dozen: 16 now, 1 MB. Its strings of records are 0.02 MB.
 
+15. `lane/memory-15-play`: units and bullets that are gone. A `QuadTree` splits what it is filled with into four lists, which Java clears when the same node is split the
+   next time. Where nobody fights any more that is never, and the units that were there last stayed until the next world. They are cleared right after now.
+   A team's tree that was put aside until somebody asks held its units as well (`Teams`). In the first 300 frames after all units died, a client gave back 4 MB
+   (1,434 units), and with this 20 (1,590). A server has the same trees; what it saves wasn't measured. The lists were cleared before as well, only later, so it
+   takes no longer that could be told from noise.
+
 ## What is kept from one frame to the next
 
 Measured for the coordinator on the train of 2026-12-24 with `lane/retained-02-units` and `lane/retained-03-buildings`:
@@ -138,28 +144,28 @@ Measured for the coordinator on the train of 2026-12-24 with `lane/retained-02-u
   For 2 % of a frame in a factory and nothing in a fight that isn't worth it. If it comes after all, it should let go of what wasn't drawn for some seconds.
 - Under light neither keeps anything, and in a campaign the light is on by the planet's hour (`Universe`), as it was in sector 27 each time that I looked.
 
-## A long play in sector 27: open
+## A long play in sector 27: it nearly levels off
 
-On 2026-12-24 a client played there for 1.8 hours of real time, which was 7 minutes on its own clock: the server takes most of that. It looked at a
-building anywhere on the map, zoomed, stayed 1 to 7 seconds, and opened a dialog now and then. It was on the train of that day with `lane/retained-02-units` and
-`lane/retained-03-buildings`, with the light off, and its heap went **from 359 to 528 MB**, with 4,212 Instances at first and 7,166 at the end. Of these 169 MB:
+On 2026-12-24 a client in the largest sector went from 359 to 528 MB in 1.8 hours of play, and 95 MB of that had no explanation. Two things were found:
 
-| | MB | |
-|---|---|---|
-| looking around | 40 | levels off: 359, 390, 401, 401, 398, 400, 399, 400, 399 MB after 0, 15 ... 120 places |
-| units, of which there were 725 | some 13 | 590 took 11 MB, some 20 KB each |
-| pictures that are kept of units and of turrets | 10 | 3.3 for 725 units, 6.9 for 1,246 buildings: the latter are not in main |
-| dialogs | 5 to 10 | each some 100 Instances when it first opens, and hardly any after that; ten openings of five were 13 MB |
-| the 34 panes' lists and strings | 0.5 | |
-| standing still for 600 ticks | 0.5 | |
-| **not explained** | **some 95** | |
+- **The measure's own**, most of it. `tools/play` kept each page of images it had read, 4 MB a page and some thirty of them, where the game keeps the last, and a
+  record of every frame. With `CENSUS=1` it keeps neither now. What was measured before, after a long play or a flight, may have some of it.
+- **Units that were gone**, up to 20 KB each: slice 15.
 
-These are from short runs on the main of that day, one thing at a time, so the sum is a guess. Nobody has seen yet whether the rest levels off, nor
-whether what 700 units take comes back when they are gone: in that run they stayed.
-What the long play had and the short ones didn't: a battle for 23 minutes of the server's time (bullets, effects, what is destroyed and rebuilt), and the light off.
-To go on: the same play with `Tally.tree` at the start and every minute, and the two compared. `tools/play` with `CENSUS=1 MENU=1 FPS=15 MODE=campaign
-SECTOR=serpulo-27`; clear the stand-in player's `sent`, `asked` and `changes` before each figure, and give the server a higher `rules.unitCap` before it is to spawn many.
-In Studio, `LuaHeap` of a client after 10 and after 30 minutes in such a sector says at once whether this matters there.
+With both fixed, 25 rounds of twelve places anywhere on the map, a dialog and a zoom, amid up to 1,219 units:
+
+| | MB |
+|---|---|
+| at its core | 360 |
+| after round 1, 5, 10, 15 | 399, 416, 425, 440 |
+| after round 20, 21, 22, 23, 24, 25 | 453, 447, 448, 450, 452, 452 |
+| all units killed, and 300, 1,300 and 2,300 frames later | 441, 435, 441 |
+
+What stays then was seen or opened: sprites that wait, images made while playing, dialogs (the database alone 4 MB), 8,000 things drawn, mostly wreckage, which fades
+with the game's time (5 MB), the last page (4 MB), and 100 new units.
+In Studio the coordinator held the camera at the base for 17 minutes, with 45 to 791 units: `LuaHeap` 820 MB at first, client and server together, 833 at the end.
+
+After a fight 13 of 1,590 dead units were still held, and as many 400 frames later. By what is not known: nothing in `Vars`, `Groups` or `Core` leads to them.
 
 `BuildTurret` makes its unit as it is built, as in Java, and `Router` only when it is asked for. The first is Erekir's build tower: nobody has counted
 how many a large base there has.
