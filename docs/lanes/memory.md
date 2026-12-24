@@ -138,6 +138,33 @@ Measured for the coordinator on the train of 2026-12-24 with `lane/retained-02-u
   For 2 % of a frame in a factory and nothing in a fight that isn't worth it. If it comes after all, it should let go of what wasn't drawn for some seconds.
 - Under light neither keeps anything, and in a campaign the light is on by the planet's hour (`Universe`), as it was in sector 27 each time that I looked.
 
+## A long play in sector 27: open
+
+On 2026-12-24 a client played there for 1.8 hours of real time, which was 7 minutes on its own clock: the server takes most of that. It looked at a
+building anywhere on the map, zoomed, stayed 1 to 7 seconds, and opened a dialog now and then. It was on the train of that day with `lane/retained-02-units` and
+`lane/retained-03-buildings`, with the light off, and its heap went **from 359 to 528 MB**, with 4,212 Instances at first and 7,166 at the end. Of these 169 MB:
+
+| | MB | |
+|---|---|---|
+| looking around | 40 | levels off: 359, 390, 401, 401, 398, 400, 399, 400, 399 MB after 0, 15 ... 120 places |
+| units, of which there were 725 | some 13 | 590 took 11 MB, some 20 KB each |
+| pictures that are kept of units and of turrets | 10 | 3.3 for 725 units, 6.9 for 1,246 buildings: the latter are not in main |
+| dialogs | 5 to 10 | each some 100 Instances when it first opens, and hardly any after that; ten openings of five were 13 MB |
+| the 34 panes' lists and strings | 0.5 | |
+| standing still for 600 ticks | 0.5 | |
+| **not explained** | **some 95** | |
+
+These are from short runs on the main of that day, one thing at a time, so the sum is a guess. Nobody has seen yet whether the rest levels off, nor
+whether what 700 units take comes back when they are gone: in that run they stayed.
+What the long play had and the short ones didn't: a battle for 23 minutes of the server's time (bullets, effects, what is destroyed and rebuilt), and the light off.
+To go on: the same play with `Tally.tree` at the start and every minute, and the two compared. `tools/play` with `CENSUS=1 MENU=1 FPS=15 MODE=campaign
+SECTOR=serpulo-27`; clear the stand-in player's `sent`, `asked` and `changes` before each figure, and give the server a higher `rules.unitCap` before it is to spawn many.
+In Studio, `LuaHeap` of a client after 10 and after 30 minutes in such a sector says at once whether this matters there.
+
+`BuildTurret` makes its unit as it is built, as in Java, and `Router` only when it is asked for. The first is Erekir's build tower: nobody has counted
+how many a large base there has.
+Before a change to what a building makes, run `NetClient.spec` and the turrets' scenarios (`lune run tools/parity check turret-duo turret-scathe-lost ...`).
+
 ## Next, the largest first
 
 Of a client in sector 27, 669 MB at its core and 755 after a long flight over the base:
