@@ -997,6 +997,12 @@ local function screen(object: any): any
 	local of: any = { class = object.ClassName, children = {} }
 	if object:IsA("GuiObject") then
 		local position, size = object.Position, object.Size
+		-- The prompt's panel is as wide as what nothing covers, up to a limit.
+		local limit = object:FindFirstChildOfClass("UISizeConstraint")
+		if limit ~= nil then
+			local width = math.min(limit.MaxSize.X, WIDTH - EDGES[1] - EDGES[3])
+			size = roblox.UDim2.new(0, width, size.Y.Scale, size.Y.Offset)
+		end
 		local anchor = object.AnchorPoint
 		of.position = {
 			position.X.Scale,
