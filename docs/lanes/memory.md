@@ -71,7 +71,7 @@ MB in use, by slice:
    (`Building.construct`), and the rest from its class until it is something else. Its timers come when it first asks one, or is added to `Groups.build`.
    Loading writes only what differs, or each would have them again. A turret's unit, which hardly ever differs from a new one,
    has its constant fields from its class too (`still` in its definition): 1,072 bytes and not 4,144. A server needs 27 MB less, a client 29.
-   Speed: `bench/pair` 0.988 to 1.015 in twelve runs, either side first, 1.001 on average; `tools/bases/pair` 0.998.
+   Speed: `bench/pair` 0.988 to 1.015 in ten runs, either side first, 1.001 on average; `tools/bases/pair` 0.998.
 
 ## Next, the largest first
 

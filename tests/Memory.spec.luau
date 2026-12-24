@@ -168,6 +168,8 @@ return keep({ Core, Vars }, {
 		assert.truthy(not wall.block.update)
 		assert.equal(Tally.table(wall), 48 + 16 * 32)
 		assert.equal(wall.timerField, nil)
+		assert.equal({ wall.hit, wall.autotileBits }, { 0, 0 })
+		assert.truthy(rawget(wall, "hit") == nil and rawget(wall, "autotileBits") == nil, "its class's")
 		assert.equal({ wall.enabled, wall.efficiency, wall.timeScale, wall.added }, { true, 0, 1, false })
 
 		-- Nor does it grow by being read from a save.
