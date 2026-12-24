@@ -364,6 +364,125 @@ return {
 		assert.equal(whole.label.ImageRectSize, roblox.Vector2.new(-32, -64))
 	end,
 
+	["a sprite that is done with is made the next of its form, and looks as a new one does"] = function()
+		local backend, world, assets = setup()
+		assets:add({
+			wave = { image = "rbxassetid://9", width = 48, height = 16 },
+			ray = { image = "rbxassetid://8", width = 32, height = 32, left = 100, top = 200 },
+			arc = { image = "rbxassetid://8", width = 16, height = 24, left = 300, top = 20 },
+			far = { image = "rbxassetid://5", width = 20, height = 20, left = -4, top = 40 },
+		})
+		local function new(): any
+			return world.load("roblox/client/render/PartBackend").new(assets, roblox.Instance.new("Folder"))
+		end
+		-- All that is seen of a sprite. Lune has no value for what wasn't set.
+		local function seen(sprite: any): { [string]: any }
+			local out: { [string]: any } = {}
+			local function read(object: any, names: { string })
+				for _, name in names do
+					local ok, value = pcall(function(): any
+						return object[name]
+					end)
+					out[`{object.ClassName}.{name}`] = if ok then tostring(value) else "unset"
+				end
+			end
+			read(
+				sprite.part,
+				{ "Size", "CFrame", "Transparency", "Anchored", "CanCollide", "CanTouch", "CanQuery", "CastShadow" }
+			)
+			if sprite.part.Transparency < 1 then
+				read(sprite.part, { "Color" })
+			end
+			local children = 0
+			for _, object in sprite.part:GetDescendants() do
+				children += 1
+				if object:IsA("Decal") then
+					read(object, { "Texture", "Face", "Color3", "Transparency" })
+				elseif object:IsA("SurfaceGui") then
+					read(object, { "Face", "CanvasSize", "LightInfluence" })
+				else
+					read(
+						object,
+						{ "Image", "Size", "ScaleType", "ImageColor3", "ImageTransparency", "BackgroundTransparency" }
+					)
+					read(object, { "ImageRectOffset", "ImageRectSize" })
+				end
+			end
+			out.children = children
+			return out
+		end
+		local looks = {
+			look("rect"),
+			look("image", "ray"),
+			look("image", "nope"),
+			look("image", "duo"),
+			look("triangle"),
+			look("image", "arc"),
+			look("image", "wave"),
+			look("image", "far"),
+			look("image", "duo", 0.25, 0.75),
+			look("image", "ray", 0.5, 1),
+		}
+		-- Every look after every other, mirrored now and then.
+		local turn, made = 0, 0
+		for _, first in looks do
+			for _, second in looks do
+				turn += 1
+				local before = backend:create(first)
+				backend:setSize(before, 7, 9)
+				backend:setColor(before, 0.1, 0.2, 0.3, 0.4)
+				if turn % 3 == 0 then
+					backend:setFlip(before, true, turn % 2 == 0)
+				end
+				backend:move({ before }, { 1, 2, 3, 45 }, 1)
+				local part = before.part
+				backend:spare(before)
+				assert.near(part.CFrame.Y, -10000, 1e-3, "what waits isn't seen")
+
+				local other = new()
+				local again, fresh = backend:create(second), other:create(second)
+				made += if again.part == part then 0 else 1
+				for _, one in { { backend, again }, { other, fresh } } do
+					local own, sprite = one[1], one[2]
+					own:setSize(sprite, 10, 20)
+					own:setColor(sprite, 0.5, 0.25, 0.75, 0.5)
+					if turn % 2 == 0 then
+						own:setFlip(sprite, true, false)
+					end
+					own:move({ sprite }, { 40, 50, 2, 30 }, 1)
+					assert.equal(own.count, 1)
+				end
+				assert.equal(seen(again), seen(fresh), `turn {turn}`)
+				backend:spare(again)
+			end
+		end
+		assert.truthy(made < 100, `{made} parts of 100 were others`)
+
+		-- No more wait than SPARES, and one of each form goes after a frame that needs none.
+		local many = {}
+		for i = 1, 1200 do
+			many[i] = backend:create(look("image", "ray"))
+		end
+		for _, sprite in many do
+			backend:spare(sprite)
+		end
+		assert.equal(backend.waiting, 1024)
+		assert.equal(#backend.folder:GetChildren(), 1024)
+		for _ = 1, 1024 do
+			backend:finish()
+		end
+		assert.equal({ backend.waiting, #backend.folder:GetChildren() }, { 0, 0 })
+
+		-- A character doesn't wait.
+		backend:spare(backend:create(glyph(65)))
+		assert.equal({ backend.waiting, #backend.folder:GetChildren() }, { 0, 0 })
+		-- The world is gone.
+		backend:spare(backend:create(look("rect")))
+		assert.equal(backend.waiting, 1)
+		backend:clear()
+		assert.equal({ backend.waiting, #backend.folder:GetChildren(), #backend.parts }, { 0, 0, 0 })
+	end,
+
 	["the camera looks down with north up and sees the view's height"] = function()
 		local world = host.new()
 		local camera: any = { ViewportSize = roblox.Vector2.new(800, 600) }

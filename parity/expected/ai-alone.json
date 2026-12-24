@@ -1,0 +1,220 @@
+{"scenario": "ai-alone", "samples": [
+{"tick": 0, "rand": "c556c54b972d6597,c6d75305972b6f42", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 328.0, "y": 104.0, "rotation": 276.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 184.0, "y": 32.0, "rotation": 77.0, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "retusa", "team": "crux", "x": 304.0, "y": 64.0, "rotation": 224.0, "health": 270.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 280.0, "y": 112.0, "rotation": 90.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 272.0, "y": 296.0, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 100}},
+  {"at": "17,30", "block": "door", "team": "sharded", "rotation": 3, "health": 30.0, "efficiency": 0.0}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {}, "enemies": 0, "wave": 1},
+{"tick": 30, "rand": "5508034040f23c81,8456bf2124e38077", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 316.42593, "y": 115.57391, "rotation": 189.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": -0.42418283, "vel.y": 0.4243454, "isShooting": false, "controller().target": "core-shard@7,22", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.15086, "y": 41.151196, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.08487189, "vel.y": 0.08490445, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 266.97656, "y": 294.80548, "rotation": 202.7062, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": -0.35302484, "vel.y": -0.14711863, "isShooting": true, "controller().target": "door@17,30", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 280.0, "y": 112.0, "rotation": 90.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 215.90604, "y": 276.25085, "rotation": 205.35341, "time": 18.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 218.81627, "y": 277.60547, "rotation": 205.37538, "time": 18.0, "damage": 14.0},
+  {"type": 68, "team": "sharded", "x": 295.71054, "y": 96.101585, "rotation": 45.208736, "time": 17.0, "damage": 30.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}},
+  {"at": "17,30", "block": "door", "team": "sharded", "rotation": 3, "health": 30.0, "efficiency": 0.0}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {}, "enemies": 2, "wave": 1},
+{"tick": 60, "rand": "9b3583accf815978,dfa60ed9bfd8d8b4", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 303.69797, "y": 128.30197, "rotation": 134.98903, "health": 573.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": -0.42418283, "vel.y": 0.4243454, "isShooting": false, "controller().target": "core-shard@7,22", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 255.9255, "y": 291.6047, "rotation": 203.26788, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": -0.289525, "vel.y": -0.124497086, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 305.88898, "y": 127.348564, "rotation": 85.633545, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.24267863, "vel.y": 1.0996298, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 236.57079, "y": 276.52353, "rotation": 200.91766, "time": 8.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 236.05754, "y": 276.31833, "rotation": 201.61201, "time": 8.0, "damage": 14.0},
+  {"type": 97, "team": "sharded", "x": 364.28867, "y": 219.20592, "rotation": 53.780144, "time": 27.0, "damage": 12.0},
+  {"type": 97, "team": "sharded", "x": 383.27847, "y": 203.04002, "rotation": 43.039097, "time": 27.0, "damage": 12.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 90, "rand": "9602ec3deaccc24f,35c1775fc1c1b239", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 293.35867, "y": 139.3812, "rotation": 135.01099, "health": 528.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": -0.39454275, "vel.y": 0.34454092, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 250.21317, "y": 289.31384, "rotation": 203.26788, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": -0.17845939, "vel.y": -0.07673836, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.68008, "y": 139.97754, "rotation": 115.633545, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": -0.068136856, "vel.y": 0.0715252, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 136.49884, "y": 250.83478, "rotation": 195.01794, "time": 38.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 133.8949, "y": 248.7689, "rotation": 195.71233, "time": 38.0, "damage": 14.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 120, "rand": "bdaa84fa344c020e,2ef2aff8bd6e960c", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.42313, "y": 140.2233, "rotation": 126.99463, "health": 510.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 249.34183, "y": 282.32715, "rotation": 286.86572, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.11090478, "vel.y": -0.4599783, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.42313, "y": 140.2233, "rotation": 15.633545, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 259.87613, "y": 242.22629, "rotation": 286.74622, "time": 18.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 258.0319, "y": 247.99353, "rotation": 286.74622, "time": 18.0, "damage": 14.0},
+  {"type": 68, "team": "sharded", "x": 259.88666, "y": 73.131905, "rotation": 64.1273, "time": 7.0, "damage": 30.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 150, "rand": "5d6ae39a51fb2f25,863ca8310f360bcd", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.42313, "y": 140.2233, "rotation": 36.99463, "health": 483.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 252.92752, "y": 267.4994, "rotation": 287.23996, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.10713168, "vel.y": -0.34523594, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.42313, "y": 140.2233, "rotation": 0.0, "health": 600.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 288.9072, "y": 151.84044, "rotation": 286.8628, "time": 48.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 283.62592, "y": 168.54782, "rotation": 287.28027, "time": 48.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 265.36578, "y": 246.19167, "rotation": 283.92203, "time": 8.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 265.50363, "y": 248.13055, "rotation": 284.40088, "time": 8.0, "damage": 14.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 180, "rand": "40b522bcb2e396ac,98b18b409ebeb8fa", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.42667, "y": 140.21155, "rotation": 0.0, "health": 465.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 254.09868, "y": 259.2466, "rotation": 287.84808, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.068013705, "vel.y": -0.21122988, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.42758, "y": 140.20804, "rotation": 5.0, "health": 564.9661, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 7.6663663E-4, "vel.y": -0.0029520555, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 289.8353, "y": 150.9009, "rotation": 284.62732, "time": 38.0, "damage": 14.0},
+  {"type": 68, "team": "sharded", "x": 277.3415, "y": 109.122505, "rotation": 64.1273, "time": 17.0, "damage": 30.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 210, "rand": "06cd3d126dc8d537,c4f1472dd33017c2", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.43317, "y": 140.18529, "rotation": 0.0, "health": 420.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 255.22472, "y": 255.25253, "rotation": 287.91934, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.04672731, "vel.y": -0.14450435, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.43317, "y": 140.18529, "rotation": 0.0, "health": 540.73944, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 274.9095, "y": 186.36353, "rotation": 291.1452, "time": 27.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 275.2885, "y": 185.39258, "rotation": 291.1452, "time": 27.0, "damage": 14.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 240, "rand": "dddf1bcd7edcf38b,e0762d86a676b204", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.443, "y": 140.16122, "rotation": 327.0, "health": 375.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 257.362, "y": 252.65274, "rotation": 287.32043, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.029530192, "vel.y": -0.09469219, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.443, "y": 140.16122, "rotation": 60.0, "health": 492.57187, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 275.3017, "y": 206.77144, "rotation": 285.31445, "time": 17.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 274.5637, "y": 209.64827, "rotation": 285.31445, "time": 17.0, "damage": 14.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 270, "rand": "04e054fd57350346,2e1af0fef0b6178d", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.44934, "y": 140.13731, "rotation": 333.0, "health": 375.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 1.8310547E-4, "vel.y": -7.171631E-4, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 259.30588, "y": 249.99611, "rotation": 286.7882, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.013504028, "vel.y": -0.044761095, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.44968, "y": 140.13608, "rotation": 50.0, "health": 444.16095, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 9.986147E-5, "vel.y": -3.677911E-4, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 68, "team": "sharded", "x": 259.90637, "y": 73.12235, "rotation": 64.08335, "time": 7.0, "damage": 30.0},
+  {"type": 32, "team": "crux", "x": 257.90088, "y": 233.97963, "rotation": 290.87628, "time": 6.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 257.88162, "y": 232.90147, "rotation": 289.7732, "time": 6.0, "damage": 14.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 300, "rand": "84ddbda5d203b393,3d46d56ebbe50d55", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.44992, "y": 140.13513, "rotation": 0.0, "health": 330.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 259.49408, "y": 247.81242, "rotation": 287.0174, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.0032652223, "vel.y": -0.010689486, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.44992, "y": 140.13513, "rotation": 0.0, "health": 444.16095, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 287.61887, "y": 153.15038, "rotation": 289.4572, "time": 36.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 285.057, "y": 160.04726, "rotation": 291.28015, "time": 36.0, "damage": 14.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 330, "rand": "b5d4268b2e34ccd7,9746b4455f02d4c5", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.45923, "y": 140.10974, "rotation": 351.0, "health": 312.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 258.2205, "y": 247.15741, "rotation": 287.73676, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.0017523004, "vel.y": -0.0054929913, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.45923, "y": 140.10974, "rotation": 20.0, "health": 395.91312, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 283.17288, "y": 179.88622, "rotation": 283.66974, "time": 26.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 283.5446, "y": 175.94437, "rotation": 283.44464, "time": 26.0, "damage": 14.0},
+  {"type": 68, "team": "sharded", "x": 277.38898, "y": 109.099525, "rotation": 64.08335, "time": 17.0, "damage": 30.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1},
+{"tick": 360, "rand": "36c79c040765fdb1,b60a22eedc247fbc", "unitList": [
+  {"type": "stell", "team": "sharded", "x": 248.0, "y": 48.0, "rotation": 43.0, "health": 850.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0},
+  {"type": "atrax", "team": "crux", "x": 292.46564, "y": 140.08345, "rotation": 333.0, "health": 267.0, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "mace", "team": "sharded", "x": 193.43343, "y": 41.43389, "rotation": 45.010986, "health": 550.0, "shield": 0.0, "elevation": 0.0, "ai": "GroundAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0},
+  {"type": "zenith", "team": "crux", "x": 257.39972, "y": 247.9225, "rotation": 288.013, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "FlyingAI", "vel.x": 0.0057824114, "vel.y": -0.017782342, "isShooting": true, "controller().target": "elude", "speedMultiplier": 1.0},
+  {"type": "elude", "team": "sharded", "x": 292.46564, "y": 140.08345, "rotation": 50.0, "health": 347.47226, "shield": 0.0, "elevation": 0.0, "ai": "SuicideAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": true, "controller().target": "atrax", "speedMultiplier": 1.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 32, "team": "crux", "x": 266.9475, "y": 204.32965, "rotation": 292.3448, "time": 15.0, "damage": 14.0},
+  {"type": 32, "team": "crux", "x": 266.7705, "y": 204.73015, "rotation": 292.36676, "time": 15.0, "damage": 14.0}], "builds": [
+  {"at": "34,3", "block": "titanium-wall-large", "team": "crux", "rotation": 3, "health": 30.0, "efficiency": 0.0},
+  {"at": "33,17", "block": "phase-wall", "team": "sharded", "rotation": 1, "health": 30.0, "efficiency": 0.0},
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 100}}], "cores": {"sharded": {"copper": 100}}, "fires": [], "plans": {"sharded": ["door 17,30 3"]}, "enemies": 2, "wave": 1}
+]}

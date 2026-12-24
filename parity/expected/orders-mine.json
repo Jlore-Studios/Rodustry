@@ -1,0 +1,201 @@
+{"scenario": "orders-mine", "samples": [
+{"tick": 0, "rand": "f9a11317f56e3303,a6336a1d7a21e35b", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 152.0, "y": 80.0, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 376.0, "y": 88.0, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 360.0, "y": 72.0, "rotation": 23.0, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI", "stack": {"silicon": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "pulsar", "team": "sharded", "x": 208.0, "y": 264.0, "rotation": 47.0, "health": 320.0, "shield": 0.0, "elevation": 0.0, "ai": "MinerAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 336.0, "y": 144.0, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 168.0, "y": 240.0, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 0.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 0.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}},
+{"tick": 41, "rand": "0df47595b465351d,8204fa66efb3554b", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 153.78014, "y": 79.58469, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 377.3873, "y": 86.80956, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 289.0227, "y": 94.992325, "rotation": 160.84209, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"silicon": 15}, "vel.x": -2.3613791, "vel.y": 0.82090646, "isShooting": true, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "pulsar", "team": "sharded", "x": 207.62857, "y": 262.5115, "rotation": 47.0, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 335.00064, "y": 142.46936, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 166.65955, "y": 239.55568, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 38, "team": "sharded", "x": 365.1346, "y": 122.15554, "rotation": 43.555573, "time": 14.0, "damage": 10.0},
+  {"type": 39, "team": "sharded", "x": 354.06476, "y": 121.854645, "rotation": 41.586643, "time": 14.0, "damage": 8.0}], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}, "fires": [], "plans": {}},
+{"tick": 82, "rand": "53cd23b0825fd3ea,ca13e90ea61eb133", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 153.24268, "y": 77.83747, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 376.1038, "y": 85.50797, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 191.15413, "y": 129.90854, "rotation": 157.47583, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "vel.x": -2.309332, "vel.y": 0.9575936, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "pulsar", "team": "sharded", "x": 208.36508, "y": 239.03967, "rotation": 297.0, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "vel.x": 0.12169651, "vel.y": -1.1133687, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 333.54288, "y": 143.57216, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 165.87569, "y": 241.20708, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [
+  {"type": 39, "team": "sharded", "x": 310.78784, "y": 138.40811, "rotation": 19.906427, "time": 24.0, "damage": 8.0},
+  {"type": 38, "team": "sharded", "x": 352.5156, "y": 140.2382, "rotation": 28.632488, "time": 31.0, "damage": 10.0}], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 123, "rand": "ec0966156624c05c,5b6b5ad2b6ef2ea4", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 151.53685, "y": 78.494446, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 374.89417, "y": 86.87845, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 106.54455, "y": 166.054, "rotation": 159.45947, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "vel.x": -1.2672347, "vel.y": 0.5080416, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "10,22", "mineTimer": 4.0},
+  {"type": "pulsar", "team": "sharded", "x": 213.7528, "y": 195.16527, "rotation": 275.9258, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "vel.x": 0.11512163, "vel.y": -1.1140678, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 334.74387, "y": 144.95029, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 167.5773, "y": 241.87488, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 164, "rand": "7434344bd9225f4f,7bf6a0e2ad1e8fa4", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 152.31018, "y": 80.150795, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 376.345, "y": 87.99049, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 120.12877, "y": 164.58446, "rotation": 164.12029, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"coal": 2}, "vel.x": 0.5808644, "vel.y": -0.16354422, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "10,22", "mineTimer": 8.0},
+  {"type": "pulsar", "team": "sharded", "x": 219.70691, "y": 148.93239, "rotation": 274.6369, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "vel.x": 0.081967205, "vel.y": -1.0106285, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 42.0},
+  {"type": "evoke", "team": "sharded", "x": 336.03564, "y": 143.65689, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 168.12584, "y": 240.13113, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 205, "rand": "e3f3a36203cc5345,82dade9077b7ee99", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 153.90904, "y": 79.26477, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 377.3541, "y": 86.46625, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 109.72837, "y": 166.02446, "rotation": 161.45042, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"coal": 4}, "vel.x": -0.3329005, "vel.y": 0.10146355, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "10,22", "mineTimer": 12.0},
+  {"type": "pulsar", "team": "sharded", "x": 220.28622, "y": 131.98393, "rotation": 275.89246, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 1}, "vel.x": 0.0067554973, "vel.y": -0.06545612, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 33.0},
+  {"type": "evoke", "team": "sharded", "x": 334.65604, "y": 142.45761, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 166.34837, "y": 239.70444, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 246, "rand": "2fdd4b604e67d0fd,35b1faef38dfbdf6", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 152.91463, "y": 77.73097, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 375.7637, "y": 85.56501, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 105.4577, "y": 162.28075, "rotation": 151.67969, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "vel.x": 0.17051579, "vel.y": -0.2814147, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "10,22", "mineTimer": 8.0},
+  {"type": "pulsar", "team": "sharded", "x": 218.8204, "y": 131.30528, "rotation": 278.34616, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 3}, "vel.x": 0.0055535827, "vel.y": -0.03785446, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 24.0},
+  {"type": "evoke", "team": "sharded", "x": 333.55505, "y": 143.91685, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 166.04562, "y": 241.50723, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 6, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 6, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 287, "rand": "24f9e0c784db2943,d60b92fb7000bcbf", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 151.45325, "y": 78.829124, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 374.97458, "y": 87.21389, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 153.0931, "y": 144.58498, "rotation": 10.835327, "health": 460.0, "shield": 0.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"titanium": 1}, "vel.x": 0.98488045, "vel.y": -0.33033115, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "22,17", "mineTimer": 72.0},
+  {"type": "pulsar", "team": "sharded", "x": 219.94357, "y": 131.26564, "rotation": 276.56158, "health": 320.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 5}, "vel.x": 0.0031878832, "vel.y": -0.02771472, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 15.0},
+  {"type": "evoke", "team": "sharded", "x": 335.0869, "y": 144.91434, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 167.86493, "y": 241.68459, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 328, "rand": "fbb4fd6e0c9ac7ad,40a59e5adbac195d", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 152.64978, "y": 80.21108, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 376.67407, "y": 87.88713, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 137.84164, "y": 152.8415, "rotation": 336.18542, "health": 460.0, "shield": 20.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"titanium": 2}, "vel.x": -0.4224809, "vel.y": 0.18872388, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "22,17", "mineTimer": 44.0},
+  {"type": "pulsar", "team": "sharded", "x": 221.50017, "y": 129.97322, "rotation": 274.20847, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 7}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 6.0},
+  {"type": "evoke", "team": "sharded", "x": 335.97607, "y": 143.31717, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 167.91602, "y": 239.85733, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 369, "rand": "58500ec8b5bf1b79,f6e7754cec88ed3a", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 153.94562, "y": 78.9218, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 377.22818, "y": 86.145134, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 146.01039, "y": 147.52727, "rotation": 338.9745, "health": 460.0, "shield": 20.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"titanium": 4}, "vel.x": 0.24082406, "vel.y": -0.100515835, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "22,17", "mineTimer": 16.0},
+  {"type": "pulsar", "team": "sharded", "x": 220.3909, "y": 128.52026, "rotation": 276.33276, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 9}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 63.0},
+  {"type": "evoke", "team": "sharded", "x": 334.32132, "y": 142.5406, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 166.08958, "y": 239.93271, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 410, "rand": "f69185733ff0927f,99643adbefc50de6", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 152.56981, "y": 77.71814, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 375.45218, "y": 85.7128, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 151.38782, "y": 144.97873, "rotation": 339.95758, "health": 460.0, "shield": 20.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"titanium": 6}, "vel.x": 0.119232245, "vel.y": -0.049765505, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "22,17", "mineTimer": 84.0},
+  {"type": "pulsar", "team": "sharded", "x": 219.01811, "y": 129.72731, "rotation": 278.40234, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 11}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 54.0},
+  {"type": "evoke", "team": "sharded", "x": 333.66107, "y": 144.24522, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 166.29103, "y": 241.74957, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 451, "rand": "fc5538bd339accde,c7386eda38dfd4f4", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 151.46419, "y": 79.17385, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 375.14374, "y": 87.514565, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 152.4738, "y": 146.41986, "rotation": 336.1113, "health": 460.0, "shield": 20.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"titanium": 8}, "vel.x": -0.030046392, "vel.y": 0.010197718, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "22,17", "mineTimer": 56.0},
+  {"type": "pulsar", "team": "sharded", "x": 220.33046, "y": 130.89975, "rotation": 276.00232, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 13}, "vel.x": 5.3953676E-4, "vel.y": -0.0051313504, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 45.0},
+  {"type": "evoke", "team": "sharded", "x": 335.40717, "y": 144.78604, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 168.08961, "y": 241.42293, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}},
+{"tick": 492, "rand": "30c90e53cd57c550,12558b85d6961dc0", "unitList": [
+  {"type": "emanate", "team": "sharded", "x": 152.99286, "y": 80.17618, "rotation": 264.0, "health": 700.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"titanium": 4}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "evoke", "team": "sharded", "x": 376.96243, "y": 87.6977, "rotation": 260.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "PrebuildAI", "stack": {"lead": 6}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "mega", "team": "sharded", "x": 152.88557, "y": 146.22363, "rotation": 336.14, "health": 460.0, "shield": 20.0, "elevation": 1.0, "ai": "CommandAI/MinerAI", "stack": {"titanium": 9}, "vel.x": -0.076641954, "vel.y": 0.033031356, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "22,17", "mineTimer": 28.0},
+  {"type": "pulsar", "team": "sharded", "x": 221.52567, "y": 129.49437, "rotation": 274.22504, "health": 320.0, "shield": 20.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"copper": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": "28,12", "mineTimer": 36.0},
+  {"type": "evoke", "team": "sharded", "x": 335.82587, "y": 143.00662, "rotation": 23.0, "health": 300.0, "shield": 0.0, "elevation": 1.0, "ai": "MinerAI", "stack": {"lead": 15}, "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0},
+  {"type": "quasar", "team": "sharded", "x": 167.63939, "y": 239.65123, "rotation": 201.0, "health": 640.0, "shield": 500.0, "elevation": 1.0, "ai": "PrebuildAI", "vel.x": 0.0, "vel.y": 0.0, "isShooting": false, "controller().target": null, "speedMultiplier": 1.0, "mineTile": null, "mineTimer": 0.0}], "statuses": [
+  [],
+  [],
+  [],
+  [],
+  [],
+  []], "bulletList": [], "builds": [
+  {"at": "7,22", "block": "core-shard", "team": "sharded", "rotation": 0, "health": 1100.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}},
+  {"at": "52,22", "block": "core-shard", "team": "crux", "rotation": 0, "health": 1082.0, "efficiency": 1.0, "items": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}}], "cores": {"crux": {"copper": 1500, "lead": 1500, "graphite": 300, "titanium": 700, "silicon": 700}, "sharded": {"copper": 1500, "lead": 1500, "graphite": 300, "coal": 7, "titanium": 700, "silicon": 715}}, "fires": [], "plans": {}}
+]}

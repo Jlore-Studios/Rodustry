@@ -1,0 +1,37 @@
+{
+  "about": "Cargo units with more kinds of items than places to take them to, one of which changes its item.",
+  "seed": 10,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": []},
+  "rules": {"canGameOver": false, "waves": false, "unitBuildSpeedMultiplier": 8},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "unit-cargo-loader", "x": 12, "y": 16, "rotation": 3, "items": {"copper": 114, "silicon": 30}, "power": 1, "liquids": {"nitrogen": 30}},
+    {"block": "power-source", "x": 14, "y": 16},
+    {"block": "liquid-source", "x": 12, "y": 18, "config": {"liquid": "nitrogen"}},
+    {"block": "unit-cargo-loader", "x": 14, "y": 36, "rotation": 3, "items": {"tungsten": 76, "silicon": 10}, "power": 1, "liquids": {"nitrogen": 30}},
+    {"block": "power-source", "x": 16, "y": 36},
+    {"block": "liquid-source", "x": 14, "y": 38, "config": {"liquid": "nitrogen"}},
+    {"block": "unit-cargo-loader", "x": 35, "y": 5, "rotation": 3, "items": {"silicon": 15}, "power": 1, "liquids": {"nitrogen": 30}},
+    {"block": "power-source", "x": 37, "y": 5},
+    {"block": "liquid-source", "x": 35, "y": 7, "config": {"liquid": "nitrogen"}},
+    {"block": "unit-cargo-unload-point", "x": 28, "y": 32, "rotation": 1, "config": {"item": "tungsten"}},
+    {"block": "unit-cargo-unload-point", "x": 20, "y": 15, "rotation": 2, "config": {"item": "silicon"}, "items": {"lead": 78}}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "zenith", "x": 40, "y": 4, "team": "crux", "ai": "FlyingAI"}
+  ],
+  "actions": [
+    {"tick": 882, "do": "config", "x": 20, "y": 15, "config": {"item": "beryllium"}}
+  ],
+  "ticks": 1200,
+  "sample": 100,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "zenith": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier"],
+    "manifold": ["controller().unloadTarget", "controller().itemTarget", "item().name", "stack.amount", "vel.x", "vel.y"],
+    "unit-cargo-loader": ["buildProgress", "warmup"],
+    "unit-cargo-unload-point": ["stale", "staleTimer"]
+  }
+}

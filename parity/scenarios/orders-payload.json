@@ -1,0 +1,58 @@
+{
+  "about": "Carriers told to load, unload and go back and forth, and units told to go into payload blocks.",
+  "seed": 2016,
+  "map": {"width": 60, "height": 44, "floor": "stone", "tiles": [
+    {"x": 42, "x2": 46, "y": 19, "y2": 19, "block": "stone-wall"},
+    {"x": 42, "x2": 46, "y": 23, "y2": 23, "block": "stone-wall"},
+    {"x": 16, "x2": 16, "y": 28, "y2": 38, "block": "stone-wall"}
+  ]},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "core-shard", "x": 7, "y": 22},
+    {"block": "core-shard", "x": 52, "y": 22, "team": "crux"},
+    {"block": "battery", "x": 21, "y": 23, "rotation": 1},
+    {"block": "thorium-reactor", "x": 22, "y": 34, "rotation": 3},
+    {"block": "payload-void", "x": 27, "y": 20, "rotation": 0, "team": "crux"},
+    {"block": "ground-factory", "x": 24, "y": 30, "rotation": 2},
+    {"block": "router", "x": 40, "y": 9, "rotation": 1, "items": {"copper": 7}, "team": "crux"},
+    {"block": "copper-wall-large", "x": 24, "y": 25, "rotation": 1},
+    {"block": "thorium-reactor", "x": 45, "y": 6, "rotation": 2, "team": "crux"},
+    {"block": "repair-point", "x": 35, "y": 26, "rotation": 1}
+  ],
+  "cores": [{"team": "sharded", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}, {"team": "crux", "items": {"copper": 1500, "lead": 1500, "titanium": 700, "silicon": 700, "graphite": 300}}],
+  "units": [
+    {"type": "quell", "x": 15, "y": 6, "rotation": 300, "payload": [{"unit": "fortress"}, {"block": "copper-wall-large"}, {"block": "battery"}], "moveTo": [35, 26]},
+    {"type": "oct", "x": 15, "y": 8, "rotation": 2, "command": "loopPayload", "payload": [{"block": "battery"}, {"block": "battery"}]},
+    {"type": "mega", "x": 34, "y": 36, "rotation": 319, "command": "move", "payload": [{"unit": "flare"}], "moveTo": [34, 28]},
+    {"type": "disrupt", "x": 19, "y": 12, "rotation": 325, "payload": [{"block": "battery"}], "moveTo": [37, 10]},
+    {"type": "mega", "x": 18, "y": 36, "rotation": 11, "command": "unloadPayload"},
+    {"type": "elude", "x": 22, "y": 4, "rotation": 342, "command": "move", "moveTo": [27, 20]},
+    {"type": "merui", "x": 12, "y": 24, "rotation": 83},
+    {"type": "risso", "x": 42, "y": 24, "rotation": 69},
+    {"type": "atrax", "x": 38, "y": 19, "rotation": 15, "command": "enterPayload", "moveTo": [27, 20]},
+    {"type": "mace", "x": 41, "y": 11, "rotation": 267, "command": "enterPayload", "moveTo": [27, 20]}
+  ],
+  "actions": [
+    {"tick": 113, "do": "order", "units": [2, 1, 4], "moveTo": [16, 5], "queue": true},
+    {"tick": 139, "do": "order", "units": [2], "moveTo": [21, 23], "queue": true},
+    {"tick": 193, "do": "order", "units": [1, 2, 4], "moveTo": [35, 26], "queue": true},
+    {"tick": 193, "do": "order", "units": [4], "moveTo": [34, 14], "queue": true},
+    {"tick": 217, "do": "order", "units": [4, 1], "command": "loopPayload"},
+    {"tick": 237, "do": "order", "units": [2], "moveTo": [24, 30], "queue": true},
+    {"tick": 244, "do": "order", "units": [2], "command": "loadUnits"}
+  ],
+  "ticks": 396,
+  "sample": 33,
+  "metrics": ["rand", "unitList", "statuses", "bulletList", "builds", "cores", "fires", "plans"],
+  "probe": {
+    "quell": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "oct": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "mega": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "disrupt": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "elude": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "merui": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "risso": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "atrax": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"],
+    "mace": ["vel.x", "vel.y", "isShooting", "controller().target", "speedMultiplier", "controller().targetPos", "controller().attackTarget", "controller().command"]
+  }
+}

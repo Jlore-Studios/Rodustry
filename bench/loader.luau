@@ -55,13 +55,18 @@ local function asksForNative(text: string): boolean
 	return false
 end
 
+-- What was compiled, by file, for who loads the same modules more than once (tools/soak).
+local compiled: { [string]: { source: string, bytecode: string } } = {}
+
 -- Runs a module's source as Roblox does, with these names in front of its own, and returns what it does.
 function loader.run(file: string, text: string, native: boolean, names: { string }, values: { any }): any
-	local bytecode = luau.compile(
-		`{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`,
-		{ optimizationLevel = 2, debugLevel = 1 }
-	)
-	local chunk: any = luau.load(bytecode, { debugName = file, codegenEnabled = native })
+	local source = `{if native then "--!native\n" else "--!strict\n"}local {table.concat(names, ", ")} = ...; {text}`
+	local known = compiled[file]
+	if known == nil or known.source ~= source then
+		known = { source = source, bytecode = luau.compile(source, { optimizationLevel = 2, debugLevel = 1 }) }
+		compiled[file] = known
+	end
+	local chunk: any = luau.load(known.bytecode, { debugName = file, codegenEnabled = native })
 	return chunk(table.unpack(values, 1, #names))
 end
 

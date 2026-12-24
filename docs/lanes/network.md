@@ -21,32 +21,78 @@ lune run tools/wire hex --from build/before     # another checkout's (tools/base
 
 The worlds are `tools/wire/worlds.luau`'s: `base` (2 players, one base, 22 units), `sector` (sector 27 of Serpulo, 14,833 buildings that are
 updated, 2 players), `fight` (the bench's `serpulo`: 16 bases, 316 units, 4 players) and `hex` (the bench's round with 8 players). Twelve seconds hold two
-of the server's block snapshots. **The bytes and the hash are the same in every run**, so one is enough. The milliseconds are not: take three in turn.
+of upstream's rounds of block snapshots. **The bytes and the hash are the same in every run**, so one is enough. The milliseconds are not: take three in turn.
 
 `tools/place` measures the whole demo place with a crowd, and `tools/play` with FRAME=1 a whole client.
 
 ## The baseline
 
-Main as of cb439ac2, bytes a second to one client, with what `Frames` puts around each packet:
+Main as of cb439ac2, bytes a second to one client, with what `Frames` puts around each packet, from `--seconds 12 --settle 3`:
 
 | | base | sector 27 | fight | Hex PvP, 8 |
 |---|---|---|---|---|
-| all | 2,300 | 41,600 | 35,300 | 10,100 |
+| all | 2,420 | 41,600 | 35,300 | 10,840 |
 | the most in one second | 4,470 | 221,900 | 70,700 | 22,100 |
-| entity snapshots | 1,520 | 4,790 | 27,600 | 5,680 |
-| block snapshots | 440 | 36,000 | 6,570 | 2,080 |
-| state snapshots | 310 | 715 | 535 | 1,570 |
-| the world on joining, bytes | 8,400 | 376,000 | 73,400 | 43,200 |
-| the same before it is deflated | 35,500 | 2,490,000 | 465,000 | 215,000 |
+| entity snapshots | 1,690 | 4,790 | 27,600 | 6,620 |
+| block snapshots | 370 | 36,000 | 6,570 | 1,740 |
+| state snapshots | 310 | 715 | 535 | 1,510 |
+| the world on joining, bytes | 8,300 | 376,000 | 73,400 | 43,200 |
+| the same before it is deflated | 35,000 | 2,490,000 | 465,000 | 215,000 |
 | ms to write it, to deflate it, to inflate it | 14, 4, 3 | 447, 299, 104 | 104, 72, 20 | 45, 49, 12 |
 
-- **The block snapshots come all at once**, every six seconds: 195 KB in one tick in sector 27. Most of that would be lost.
+- **The block snapshots came all at once**, every six seconds: 195 KB in one tick in sector 27. Most of that would be lost.
 - A world is nearly all `writeMap`. Of a small one's 8 KB, 4 are the content header, which is the same for everyone.
+
+## How it works
+
+`src/net/EntityDeltas` has the format, `src/api/Connections` what is written when, and `Api.packetReader` the client's end. For a client that joined with
+`deltas`, all three kinds of snapshot are what differs from what it has said that it got, and it puts together upstream's packets of them, to the byte. So
+`NetClient` handles what it always did, and a building that is as it was is still put right by each snapshot: the client plays it on by itself meanwhile.
+
+**Buildings.** Upstream writes and sends all synced buildings in one tick, every six seconds. `Provider.beginBlocks` notes their positions then (never the
+buildings: they would hold their world), and `writeBlocks` writes a part of them with each entity snapshot, so that all are through when the next round
+begins. Each is what it is when it is written. A client who has just joined knows none, and gets some 2,000 bytes of whole ones
+with each snapshot (`MOST_WHOLE`), so in sector 27 it takes some 25 seconds until all have been sent once: the world it was sent has them already. A client without deltas gets what
+upstream sends.
+
+**Units.** One that is further from the client's view than its range and twenty tiles (`EntityDeltas.isFar`) goes with every fifth
+snapshot, a fifth of them with each. It goes at once if the client doesn't know it, or when the view comes near. The player's own always goes. The client's
+interpolation takes the time between two snapshots of a unit as it comes, so a far one glides on, a second late. Upstream's packets of
+one snapshot, 800 bytes each, are gathered into one source (`Provider.gather`), so that they fill the packets that go out.
+
+To write a building settles it (`Idle.settled`), which changes nothing in the world: the hashes of `tools/wire` are what they were.
+
+## Done
+
+1. `lane/network-01-measure`: `tools/wire`, and the baseline.
+2. `lane/network-02-blocks`: the above. Bytes a second to one client, before and after, both with the same options:
+
+   | | base | sector 27, just joined | sector 27, `--settle 24` | fight | Hex PvP, 8 |
+   |---|---|---|---|---|---|
+   | all | 2,420 to 1,970 | 41,600 to 17,500 | 41,700 to 10,100 | 35,300 to 30,900 | 10,840 to 8,510 |
+   | the most in one second | 4,470 to 2,550 | 221,900 to 19,500 | 222,400 to 10,500 | 70,700 to 39,900 | 22,100 to 14,200 |
+   | block snapshots | 370 to 165 | 36,000 to 12,500 | 36,000 to 4,900 | 6,570 to 2,570 | 1,740 to 810 |
+   | state snapshots | 310 to 70 | 715 to 116 | 715 to 113 | 535 to 140 | 1,510 to 118 |
+
+   The server's longest `NetServer.sync` in sector 27: 63, 66 and 95 ms before, 15.5, 15.6 and 16.3 after, in three pairs side by side. **Its mean went up**
+   there, from 0.33, 0.36 and 0.41 ms a tick to 0.46, 0.45 and 0.42: the changes have to be worked out. In Hex PvP the mean is the same.
+   Mutation check: 16 faults, 6 of which the specs missed at first. One was a check that could never fail, and is gone. One is left: the order of the rows, which only makes the packets longer.
+
+3. `lane/network-03-entities`: the units, as above. Before and after, from the second slice's code:
+
+   | | base | sector 27, `--settle 24` | fight | Hex PvP, 8 |
+   |---|---|---|---|---|
+   | all | 1,970 to 1,890 | 10,100 to 6,770 | 30,900 to 11,800 | 8,510 to 5,360 |
+   | the most in one second | 2,550 to 2,470 | 10,500 to 7,250 | 39,900 to 17,000 | 14,200 to 9,370 |
+   | entity snapshots | 1,690 to 1,610 | 4,940 to 1,660 | 27,600 to 8,540 | 6,620 to 3,480 |
+
+   `NetServer.sync`'s mean, three pairs: fight 1.08, 1.12, 1.12 ms before and 0.89, 1.14, 0.92 after; Hex PvP 0.46, 0.46, 0.45 and 0.40, 0.46, 0.40.
+   Mutation check: 16 faults, 5 of which the specs missed at first. One made no difference and its line is gone. All are caught now.
 
 ## Next
 
-1. Block snapshots over the six seconds, and only what has changed. The state snapshot the same way.
-2. Entities: numbers with fewer digits, and what is far from the player less often.
-3. The world on joining: its bytes, and the time that writing it takes the server.
-4. From entering a place to the first tile.
-5. A bad connection: 200 ms, 5 % lost, bursts.
+1. Entities: numbers with fewer digits, and a shorter form. In the fight, before the third slice, 12.5 of 27 KB were not the entities' bytes but which of them
+   changed (9 bytes an entity). Of the rest, `vel` is 4.6, `x` and `y` 6, `rotation` 2.3, `mounts` 2.2 and `baseRotation` 1.4.
+2. The world on joining: its bytes, and the time that writing it takes the server.
+3. From entering a place to the first tile.
+4. A bad connection: 200 ms, 5 % lost, bursts.

@@ -2,6 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- One client of tools/play, loaded as a player's computer runs it: client.luau starts one, pair.luau two. `folder` is where its
 -- checkout is, "" for this one or "build/before/" for another inside of it, and `given` what it gets for some of Lune's modules.
+local process = require("@lune/process") :: any
+
 local loader = require("../../bench/loader")
 local images = require("../play/images")
 local standins = require("./standins")
@@ -70,8 +72,14 @@ return function(
 		local moving = environment.workspace.BulkMoveTo
 		if moving ~= nil and environment.workspace.light == nil then
 			environment.workspace.light = true
-			environment.workspace.BulkMoveTo = function(_self: any, parts: { any }, _frames: { any }, _mode: any)
+			environment.workspace.BulkMoveTo = function(_self: any, parts: { any }, frames: { any }, _mode: any)
 				tell("parts moved", #parts)
+				if process.env.CENSUS ~= nil then
+					-- The census asks where they are.
+					for i, part in parts do
+						part.CFrame = frames[i]
+					end
+				end
 			end
 		end
 		local names, values = {}, {}

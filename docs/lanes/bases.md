@@ -191,6 +191,9 @@ domes, and is taken over without a wake.
 much with 8 ticks as eight updates do. What passes on one item an update (conveyors, routers, junctions, bridge conveyors) and conduits never wait: with 4 ticks a turn conveyors passed a
 quarter fewer items. Neither does anything on a server or in a world of one's own.
 
+A client is measured by `lune run tools/bases/pair build/before --client 1`, with a view of 480 by 270 at its core and everything awake at first. Whole frames, `tools/bases/client.sh`, are 5 to 10 % apart
+from run to run, too much for a step of a few percent. Nearly all it updates is far: of 160,000 updates 771 were near the view, 10 of 2,900 ms.
+
 A building is asked whether it can rest once in 8 ticks, and rests if it could twice in a row. One whose rest ended by its own clock, or by a boost
 (`Idle.faster`), is asked right after its next update instead. With 4 ticks in an update that is a sixth of the time. For what a change wakes the same gained nothing.
 
@@ -223,6 +226,9 @@ modules would have woken it, but to rest after one yes gained it nothing measura
 8. `lane/bases-08-asking`: fewer questions. Rests without an end but for the net, `Idle.still` by what `near` keeps (whether items can go is `BuildingComp.dumpBlocked`'s alone), and graphs that keep a need through a boost. An update of 4 ticks
    takes 0.85 to 0.86 of main's (35 pulses from 40 to 42), one of 1 tick 0.94 (30 from 34).
 
+9. `lane/bases-09-drawing`: turrets of a client rest wherever they stand, and the ambient sounds are looked for over several frames. `pair --client 1`: 0.81 of the time with 1 tick a
+   frame, the same with 4.
+
 **Tried and left out:** to ask one that keeps saying no half as often, then a quarter: more stays awake, 0.99 to 1.02 with 4 ticks and 1.05 to 1.24 with 1. To wake who
 waits for a neighbor's liquid only once that holds less than the building does, instead of at every change: some 250 routers and containers could rest that change nothing, and an update takes 1.01 to 1.05.
 Not to ask the filter of far buildings again before their turn: 56.6 ms an update, from 55.0.
@@ -235,7 +241,8 @@ tick takes 0.68 of what it does after 150.
 What an update costs of those that are awake is the lane `costs`' now: `src/core/world/blocks` and the building's own components. This one keeps `Idle`, `Zones`,
 `EntityGroup`, `src/view/FarBuildings.luau` and the kinds that rest.
 
-1. What a client draws of a base of this size: some 25 of its frame's 84 ms.
+1. The far ones that are awake on a client, nearly all of its time. Outside of `Logic.update` a frame has little that goes by the size of the base: the ambient sounds did (`AudioThread.doLoop`, 805 sources
+   most of which are out of earshot, once in 50 ms, which is every frame of a slow client), 7 of some 21 ms in this container. The rest is the renderer (5), `Screen.frame` (4) and the interface (2), which are the same in a small world.
 2. Kinds that are awake though nothing changes in most of their updates: liquid routers and containers beside what is nearly level, solar panels, clogged conveyors.
 
 **A player's own base** (`lune run bench serpulo` and `hex`) is another thing: of 2,200 conveyor updates in a tick only 144 change nothing in the one and none in the other, since full conveyors that lead to a

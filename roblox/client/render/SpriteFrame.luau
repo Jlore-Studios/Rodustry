@@ -105,6 +105,9 @@ export type Options = {
 	whites: Whites?,
 	-- How far off its place, in the screen's pixels, a sprite may stay before it is told: STILL if it's left out.
 	still: number?,
+	-- How many sprites the kept lists that left the screen may have together, or as many as those on it, if that is more:
+	-- past that, those that left first go. Without it, only time takes them (keep).
+	waiting: number?,
 }
 
 -- Whites.luau's side of this.
@@ -264,6 +267,8 @@ export type SpriteFrame = typeof(setmetatable(
 		moved: { Backend.Sprite },
 		placements: { number },
 		moves: number,
+		-- How many sprites there are, without the kept lists' own.
+		made: number,
 		-- What owns the sprite that is shown next (DrawList.owners), and the sprites on the screen that have an owner: which,
 		-- and whose. The owners, and where they were as they drew.
 		owner: number,
@@ -367,6 +372,7 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		moved = {},
 		placements = {},
 		moves = 0,
+		made = 0,
 		owner = 0,
 		ownedCount = 0,
 		ownedSlots = {},
@@ -699,6 +705,7 @@ local function show(
 			cutTop = 0,
 		}
 		pool.slots[used] = slot
+		self.made += 1
 	end
 	local owner = self.owner
 	if owner ~= 0 then
@@ -1350,6 +1357,13 @@ local function take(self: SpriteFrame, list: any)
 	end
 end
 
+-- Lets go of the kept list that is n in the order.
+local function forget(self: SpriteFrame, n: number)
+	local key = table.remove(self.keptOrder, n)
+	self.kept[key].frame:destroy(true)
+	self.kept[key] = nil
+end
+
 -- Shows a finished draw list: what lies in the box from (left, bottom) to (right, top), in the list's units. pixels is
 -- how many of the screen's go to a unit, which scissors are in: 1 if it's left out. beside is how far outside that box
 -- sprites are shown too.
@@ -1376,6 +1390,9 @@ function SpriteFrame.show(
 
 	-- The kept lists that weren't in it.
 	local order = self.keptOrder
+	local here, waiting = 0, 0
+	-- Which of them left first.
+	local first: number? = nil
 	for n = #order, 1, -1 do
 		local kept = self.kept[order[n]]
 		if kept.seen ~= self.frame and not kept.hidden then
@@ -1383,10 +1400,21 @@ function SpriteFrame.show(
 			kept.frame:hide()
 		end
 		if self.frame - kept.seen > self.keep then
-			kept.frame:destroy()
-			self.kept[order[n]] = nil
-			table.remove(order, n)
+			forget(self, n)
+			first = if first ~= nil then first - 1 else nil
+		elseif kept.hidden then
+			waiting += kept.frame.made
+			if kept.frame.made > 0 and (first == nil or kept.seen < self.kept[order[first]].seen) then
+				first = n
+			end
+		else
+			here += kept.frame.made
 		end
+	end
+	local most = self.options.waiting
+	if first ~= nil and most ~= nil and waiting > math.max(most, here) then
+		-- One a frame is as fast as they leave.
+		forget(self, first)
 	end
 	local finish = self.backend.finish
 	if finish ~= nil then
@@ -2067,6 +2095,7 @@ function SpriteFrame.draw(
 
 	-- What the last frame showed and this one doesn't.
 	local backend, gone = self.backend, false
+	local made, spare = self.made, backend.spare or backend.destroy
 	for _, pool in self.order do
 		hideFrom(self, pool, pool.used + 1, pool.last)
 		if #pool.slots > pool.used then
@@ -2074,8 +2103,9 @@ function SpriteFrame.draw(
 			if pool.idle > self.keep then
 				pool.idle = 0
 				for n = #pool.slots, pool.used + 1, -1 do
-					backend:destroy(pool.slots[n].sprite)
+					spare(backend, pool.slots[n].sprite)
 					pool.slots[n] = nil
+					self.made -= 1
 				end
 				gone = gone or pool.used == 0 and pool.object ~= nil
 			end
@@ -2097,6 +2127,10 @@ function SpriteFrame.draw(
 
 	if self.moves > 0 then
 		backend:move(self.moved, self.placements, self.moves)
+	end
+	if self.made < made then
+		-- A frame that moved more than this one left its sprites there, and those that went are among them.
+		table.clear(self.moved)
 	end
 end
 
@@ -2419,11 +2453,13 @@ function SpriteFrame.wedges(self: SpriteFrame, shapes: { { number } }, color: nu
 	end
 end
 
--- Destroys every sprite.
-function SpriteFrame.destroy(self: SpriteFrame)
+-- Destroys every sprite. spares: others will be made soon (Backend.spare).
+function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
+	local backend = self.backend
+	local destroy: any = if spares then backend.spare or backend.destroy else backend.destroy
 	for _, pool in self.order do
 		for _, slot in pool.slots do
-			self.backend:destroy(slot.sprite)
+			destroy(backend, slot.sprite)
 		end
 	end
 	table.clear(self.pools)
@@ -2431,6 +2467,12 @@ function SpriteFrame.destroy(self: SpriteFrame)
 	table.clear(self.shown)
 	table.clear(self.quick)
 	table.clear(self.printed)
+	-- What was moved last, and what drew it: units of a world that may be gone.
+	table.clear(self.moved)
+	table.clear(self.ownedSlots)
+	table.clear(self.ownedBy)
+	table.clear(self.entities)
+	self.ownedCount, self.entityCount, self.made = 0, 0, 0
 	self.rects = nil
 	for _, kept in self.kept do
 		kept.frame:destroy()
