@@ -841,13 +841,14 @@ function BlockIndexer.findEnemyTile(
 	local left, bottom = rect.x, rect.y
 	local right, top = f32(left + rect.width), f32(bottom + rect.height)
 
+	local teams = Vars.state.teams
 	for i = 1, self.activeTeams.size do
 		local enemy = self.activeTeams.items[i]
-		if skipped(team, enemy) then
+		if enemy == team then
 			continue
 		end
-		local buildings = enemy:data().buildingTree
-		if buildings == nil or outOfReach(self, enemy, buildings, left, bottom, right, top) then
+		local buildings = teams:get(enemy).buildingTree
+		if buildings == nil or outOfReach(self, enemy, buildings, left, bottom, right, top) or skipped(team, enemy) then
 			continue
 		end
 
@@ -904,11 +905,9 @@ function BlockIndexer.findTile(
 		i += 1
 		local next = breturnArray.items[i]
 
-		if not pred(next) or (next.team ~= source and not next.block.targetable) then
-			continue
-		end
-
-		local bdst = f32(next:dst(x, y) - f32(next:hitSize() / 2))
+		-- next:dst(x, y). Upstream asks pred first. It changes nothing, and costs more than this, which most don't pass.
+		local xd, yd = f32(next.x - x), f32(next.y - y)
+		local bdst = f32(f32(math.sqrt(f32(f32(xd * xd) + f32(yd * yd)))) - f32(next:hitSize() / 2))
 		if
 			bdst < range
 			and (
@@ -918,6 +917,8 @@ function BlockIndexer.findTile(
 				-- priority is used, and new block has higher priority regardless of range
 				or (usePriority and closest.block.priority < next.block.priority)
 			)
+			and pred(next)
+			and (next.team == source or next.block.targetable)
 		then
 			dst = bdst
 			closest = next

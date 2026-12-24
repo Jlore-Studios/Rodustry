@@ -68,6 +68,9 @@ world doesn't come by, one by one. Take one of the lines away that forget someth
 
 Only `Groups.build` updates, and gates, containers and walls aren't in it: whoever has to reach all buildings goes by `state.teams` (`TeamData.buildings`).
 
+**A turret's rest until it looks again** (`Turret.idleFor`): with ammo and an enemy near, but no target, it rests until its timer comes round (`Idle.left`), at most 20 ticks. Nothing gives it a target in between, and all else that its update reads wakes it as before. 56 turrets are
+updated in `tower` instead of 104, and 215 in `hex` instead of 316. `Zones.spec` has somebody hover near four of them. 0.91 of the time before in `tower`, 0.96 in `hex` (`lane/costs-07-search`).
+
 ## Slices
 
 1. `lane/costs-01-liquids`: liquids, dumps, bridges, unloaders and gates ask less. An update of 4 ticks takes 0.83 to 0.84 of main's time, 50 to 61 pulses from 61 to 75, in four runs of `pair`.

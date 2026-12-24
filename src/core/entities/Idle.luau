@@ -750,6 +750,16 @@ function Idle.timer(idle: Idle, build: any, id: number, ticks: number, first: nu
 	held[id + 1] = came
 end
 
+-- How many ticks go by before a timer that is asked in every update comes round. The clock is the sum of the ticks, rounded to a 32-bit float:
+-- each of the two times may be off by a part in 2^24.
+function Idle.left(build: any, id: number, ticks: number): number
+	local now, last = Time.time, build.timerField.times[id + 1]
+	if now < last then
+		return 0
+	end
+	return ticks - (now - last) - (0.01 + now * 2 ^ -22)
+end
+
 --#endregion
 --#region EntityGroup's part
 

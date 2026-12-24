@@ -763,6 +763,7 @@ function TurretBuild.idleFor(self: any): number
 			end
 		end
 	end
+	local looks = math.huge
 	if self:hasAmmo() then
 		local range = math.max(self:range(), self:trackingRange())
 		if
@@ -773,10 +774,14 @@ function TurretBuild.idleFor(self: any): number
 				and not Zones.quiet(self, Zones.BUILDING, range, Vars.state.rules.coreCapture)
 			)
 		then
-			return 0
+			-- Somebody is near. It looks for a target when its timer comes round, and until then it does nothing.
+			looks = Idle.left(self, block.timerTarget, block.targetInterval)
+			if looks <= 0 then
+				return 0
+			end
 		end
 	end
-	return Idle.steady(self, not self:shouldConsume() and self:coolOnly())
+	return math.min(looks, Idle.steady(self, not self:shouldConsume() and self:coolOnly()))
 end
 
 -- Whether its liquid is there to cool it, and no more: then it means nothing to one that doesn't reload.
