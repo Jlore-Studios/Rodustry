@@ -26,7 +26,8 @@ The lane looks for blocks that differ from Mindustry's, proves it by running Jav
    before or after. `cases` (`CASES`) goes through what a block is next to and what it is given: every block that passes
    something on between a source and each block that may take that, and behind it again; every item and liquid that a block
    takes; every setting; every block and every kind of unit as a payload; and four at a time what a client may send for it,
-   right or wrong, and what a processor may set. `fuzz cases 1 123` is one round.
+   right or wrong, and what a processor may set. `fuzz cases 1 123` is one round. `ruled`
+   and `ruledmix` change the rules while the game runs.
 6. **A difference** is made small by taking blocks and actions out for as long as it differs. Look at `rand` and `lastId`
    first: a number too many or an entity too many comes long before what it changes.
 
@@ -88,6 +89,8 @@ with Java in every field and in what is saved:
 - Blocks at the very edge of the map, between walls and over patches of other floor, and two saves in one game.
 - The rules that change blocks: `derelictRepair`, `reactorExplosions`, `coreIncinerates`, `fog`, `coreCapture`, cheating teams,
   the multipliers of a team, and so on (`RULES` in fuzz.luau).
+- Those rules, a team's own and the map's area changed 5 to 14 times while the game runs, as world processors and owners of a place do:
+  240 worlds, of every block and of the mix (`ruled`, `ruledmix`). In the first 80 the changes made 248 kinds of block end otherwise.
 
 Read beside Java, line by line: LiquidJunction, ItemBridge's accept and its links, Unloader's trades, Router, StorageBlock,
 CoreBlock's rules, UnitAssembler's update, PowerGraph's removal, PayloadComp's pickup, ConstructBlock's finish.
