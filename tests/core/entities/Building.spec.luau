@@ -225,6 +225,11 @@ return keep({}, {
 		local entity = Building.create(Building.new(), b, Team.sharded)
 		entity.rotation = 2
 		assert.equal(hex(writeBytes(entity)), "42 C8 00 00 82 01 03 01 08 00 00")
+		-- Any NaN is Java's one, as writeFloat has it, and each byte is of its own field.
+		entity.health, entity.enabled, entity.efficiency, entity.optionalEfficiency = -(0 / 0), false, 1, 0.5
+		assert.equal(hex(writeBytes(entity)), "7F C0 00 00 82 01 03 00 08 FF 7F")
+		entity.health = 0 / 0
+		assert.equal(hex(writeBytes(entity)), "7F C0 00 00 82 01 03 00 08 FF 7F")
 	end,
 
 	["readBase reads what writeBase writes"] = function()

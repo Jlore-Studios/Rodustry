@@ -107,7 +107,7 @@ function Connection.sendWorld(self: Connection)
 	local raw = out:toByteArray()
 	local packed = WorldPack.pack(raw, marks, function(id: number): number
 		return Vars.content:block(id).size
-	end, self.names)
+	end, self.names, self.provider.grids)
 	if packed == nil then
 		self:sendStream(Packets.WorldStream, Zlib.deflate(raw))
 	elseif self.sent ~= nil then
@@ -184,6 +184,8 @@ function Connections.provider(): Provider
 		roundEnds = 0,
 		-- while the server writes all of its buildings at once, for those without deltas
 		whole = false,
+		-- the grids of the world that was sent last (WorldPack.pack)
+		grids = {} :: WorldPack.Kept,
 	}, Provider)
 end
 

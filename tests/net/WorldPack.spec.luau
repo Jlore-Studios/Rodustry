@@ -342,6 +342,73 @@ return {
 		assert.equal({ ok, why } :: { any }, { false, "WorldPack: the map has another length" } :: { any })
 	end,
 
+	-- What is kept from one packet for the next may only ever stand for the same grid.
+	["a packet is the same whatever was packed before it"] = function()
+		local function map(width: number, change: (tiles: { Tile }) -> ()): string
+			local tiles = ground(width, 60 // width * 6, function(i: number): number
+				return i // 7 % 3
+			end)
+			for i = 1, #tiles, 5 do
+				tiles[i].overlay = 3 + i % 2
+			end
+			place(tiles, width, 1, 1, 11, "two")
+			change(tiles)
+			return mapOf(width, #tiles // width, tiles)
+		end
+		local last = 60 // 10 * 6 * 10
+		local maps = {
+			map(10, function() end),
+			map(10, function() end),
+			-- One tile of each grid, the first or the last.
+			map(10, function(tiles)
+				tiles[last].floor = 1 + tiles[last].floor % 2
+			end),
+			map(10, function(tiles)
+				tiles[1].floor = 1
+			end),
+			map(10, function(tiles)
+				tiles[last].overlay = 4
+			end),
+			map(10, function(tiles)
+				tiles[last].block = 1
+			end),
+			map(10, function(tiles)
+				place(tiles, 10, 1, 1, 11, "others")
+				tiles[1].block = 1
+			end),
+			-- The same bytes in rows of another length.
+			map(12, function() end),
+			map(10, function() end),
+		}
+		local kept: WorldPack.Kept = {}
+		for i, one in maps do
+			local raw, marks = streamOf(one)
+			local grids = table.clone(kept)
+			local packet = WorldPack.pack(raw, marks, sizeOf, nil, kept) :: buffer
+			assert.equal(buffer.tostring(packet) == buffer.tostring(pack(one) :: buffer), true, `map {i}`)
+			assert.equal(buffer.tostring(WorldPack.unpack(packet)) == buffer.tostring(raw), true, `map {i}`)
+			if i == 2 then
+				-- Nothing is coded again for the same map.
+				for k = 1, 3 do
+					assert.truthy(rawequal(kept[k], grids[k]))
+				end
+			end
+		end
+		-- The same cells, where a block is of another size: only the third grid says so.
+		local tiles = ground(4, 4, function(): number
+			return 1
+		end)
+		tiles[6].block, tiles[6].build, tiles[6].bytes = 10, true, "one"
+		local raw, marks = streamOf(mapOf(4, 4, tiles))
+		for _, size in { 1, 2, 1, 3 } do
+			local function wide(block: number): number
+				return if block == 10 then size else 1
+			end
+			local packet = WorldPack.pack(raw, marks, wide, nil, kept) :: buffer
+			assert.equal(buffer.tostring(packet) == buffer.tostring(WorldPack.pack(raw, marks, wide) :: buffer), true)
+		end
+	end,
+
 	["it is told from the other packets"] = function()
 		assert.equal(WorldPack.is(buffer.create(0)), false)
 		assert.equal(WorldPack.is(Zlib.deflate(buffer.create(3))), false)
