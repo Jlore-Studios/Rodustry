@@ -2,8 +2,12 @@
 -- Rodustry: original file (GPL-3.0).
 -- What is left out while frames are late (roblox/client/Detail): small dust and smoke, by steps, until there is time again.
 local assert = require("../assert")
+local Core = require("../../src/core/arc/Core") :: any
+local Groups = require("../../src/core/gen/Groups") :: any
 local host = require("./host")
+local ingame = require("./ingame")
 local keep = require("../keep")
+local Vars = require("../../src/core/Vars") :: any
 
 local function setup(): (any, any)
 	local world = host.new()
@@ -12,7 +16,7 @@ local function setup(): (any, any)
 	return Detail, require("../../src/core/content/Fx") :: any
 end
 
-return keep({}, {
+return keep({ Core, Vars }, {
 	["late frames leave out dust, and more of it the later they are"] = function()
 		local Detail, Fx = setup()
 		local function run(fps: number, seconds: number)
@@ -57,4 +61,15 @@ return keep({}, {
 		end
 		assert.equal(Detail.step(), 0)
 	end,
+
+	["a client in the game has few of a kind at one place once its view is full of them"] = ingame(function()
+		local Fx = require("../../src/core/content/Fx") :: any
+		local at = Core.camera.position
+		local before = Groups.effect:size()
+		for _ = 1, 600 do
+			Fx.burning:at(at.x, at.y)
+		end
+		-- As many as upstream makes of a usual fight's, and three more (src/view/Throngs).
+		assert.equal(Groups.effect:size(), math.max(before, 251) + 3)
+	end),
 })

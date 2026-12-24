@@ -5,7 +5,8 @@
 -- ServerStorage's attributes do in the place (roblox/server/Playlist), and ADMINS who may use
 -- the game's admin tools, names with commas between them. MODE=campaign is a campaign (docs/API.md, "The campaign") on the
 -- planets that PLANETS names, or "serpulo", and OWNERS are whose it is. SECTOR=serpulo-27 has it begin there, whatever is
--- researched (tools/bases/landing.luau). MODE=factory is the base of bench/scenarios/factory.luau, with all that it makes.
+-- researched (tools/bases/landing.luau). MODE=factory is the base of bench/scenarios/factory.luau, with all that it makes, and MODE=crowd the
+-- fight of bench/crowd.luau, as large as its environment says.
 --
 -- It stands still but for what it is asked. Its clients go in step: a tick comes once each has asked for it. What they
 -- ask, with the player's name in the header "player":
@@ -18,8 +19,8 @@
 --                player the others' answers ("done"), for the others what their script is ("run").
 --   POST /run    { to = name, code = Luau }: for that player's client to run.
 --   POST /bye    a player leaves the place.
---   POST /eval   Luau, which it runs with Vars, Call, Groups, Team, place, started (what Server.start returned) and game
---                (roblox/server/Game) at hand, and
+--   POST /eval   Luau, which it runs with Vars, Call, Groups, Team, place, started (what Server.start returned), game
+--                (roblox/server/Game) and scene (the bench's world, if MODE is one) at hand, and
 --                module(path) as client.luau has it. Answers with what that returns. What it puts in the table `kept` is
 --                there for the next one.
 local fs = require("@lune/fs")
@@ -87,7 +88,11 @@ end
 server.load("roblox/server/Files").read = read
 local owners = string.split(process.env.OWNERS or "", ",")
 local campaign = process.env.MODE == "campaign"
-local factory: any = if process.env.MODE == "factory" then require("../../bench/scenarios/factory") :: any else nil
+-- One of the bench's worlds, by MODE.
+local scene: any = if process.env.MODE == "factory"
+	then require("../../bench/scenarios/factory") :: any
+	elseif process.env.MODE == "crowd" then require("../../bench/crowd") :: any
+	else nil
 if process.env.SECTOR ~= nil then
 	landing.open(require("../../src/core/ui/dialogs/PlanetDialog") :: any)
 end
@@ -95,8 +100,8 @@ local Server = server.load("roblox/server")
 local started = Server.start({
 	rounds = if campaign
 		then nil
-		elseif factory ~= nil then function(): (any, string?)
-			return factory.draw(factory.seed), "factory"
+		elseif scene ~= nil then function(): (any, string?)
+			return scene.draw(scene.seed), process.env.MODE
 		end
 		else Server.playlist({ mode = process.env.MODE, maps = process.env.MAPS }),
 	campaign = if campaign
@@ -115,8 +120,8 @@ local started = Server.start({
 	end,
 })
 local game_ = started.game
-if factory ~= nil then
-	factory.fill()
+if scene ~= nil then
+	scene.fill(scene.seed)
 end
 local ticks = 0
 
@@ -128,6 +133,7 @@ local environment = {
 	place = it,
 	started = started,
 	game = game_,
+	scene = scene,
 	kept = {},
 	module = function(path: string): any
 		return (require :: any)(`../../src/core/{path}`)
@@ -153,9 +159,9 @@ local function tick()
 		return
 	end
 	it.now += 1 / 60
-	if factory ~= nil then
+	if scene ~= nil then
 		ticks += 1
-		factory.act(nil, ticks)
+		scene.act(nil, ticks)
 	end
 	heartbeat:fire(1 / 60)
 	local problem = started.runner.failure
