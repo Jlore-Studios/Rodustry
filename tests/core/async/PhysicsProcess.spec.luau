@@ -223,6 +223,25 @@ return keep({ Vars }, {
 		assert.truthy(pushed > 30, `pushed in {pushed}`)
 	end,
 
+	["one that nobody pushes has a float for a place after a step, as when Java's move adds 0 to it"] = function()
+		entities.withWorld(30, 30, {}, function()
+			local physics = PhysicsProcess.new()
+			local places = { { 0.1, 50 }, { 50, 0.1 }, { -0, 100 }, { 100, -0 }, { 150, 150.25 } }
+			local walkers = {}
+			for i, place in places do
+				walkers[i] = walker(8, place[1], place[2], 0)
+				physics:add(walkers[i])
+			end
+			physics:begin()
+			for i, place in places do
+				local x, y = Num.f32(place[1] + 0), Num.f32(place[2] + 0)
+				-- 1 / 0 and 1 / -0 differ
+				local w = walkers[i]
+				assert.equal({ w.x, w.y, 1 / w.x, 1 / w.y }, { x, y, 1 / x, 1 / y })
+			end
+		end)
+	end,
+
 	["it takes only what has physics, and a reset forgets it"] = function()
 		entities.withWorld(4, 4, {}, function()
 			local physics = PhysicsProcess.new()

@@ -231,6 +231,28 @@ local tests = {
 		assert.equal(frame.Rotation, 0)
 	end,
 
+	["one that turns a little is told once its edge is a quarter of a pixel off"] = function()
+		local backend, _, gui = setup()
+		local sprite = backend:create(look("rect"))
+		backend:setSize(sprite, 30, 10)
+		put(backend, sprite, 100, 50, 1, 30)
+		local frame = gui:GetChildren()[1]
+		local told = { frame.Rotation }
+		for i = 1, 100 do
+			local rotation = 30 + i / 10
+			put(backend, sprite, 100, 50, 1, rotation)
+			if frame.Rotation ~= told[#told] then
+				table.insert(told, frame.Rotation)
+			end
+			assert.truthy(math.abs(frame.Rotation + rotation) * math.pi / 180 * 15 <= 0.2501, `at {rotation}`)
+		end
+		assert.equal(#told, 11)
+		-- What is upright again is exactly that.
+		put(backend, sprite, 100, 50, 1, 0.1)
+		put(backend, sprite, 100, 50, 1, 0)
+		assert.equal(frame.Rotation, 0)
+	end,
+
 	["a missing image is a rectangle of its own color"] = function()
 		local backend, _, gui = setup()
 		local sprite = backend:create(look("image", "nope"))
