@@ -241,18 +241,6 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 	end
 	local fillBL, fillBR = self.fillBL :: Seq.Seq, self.fillBR :: Seq.Seq
 	local fillTL, fillTR = self.fillTL :: Seq.Seq, self.fillTR :: Seq.Seq
-	if fillBL.size > 0 then
-		fillBL:clear()
-	end
-	if fillBR.size > 0 then
-		fillBR:clear()
-	end
-	if fillTL.size > 0 then
-		fillTL:clear()
-	end
-	if fillTR.size > 0 then
-		fillTR:clear()
-	end
 
 	local items = list.items
 	local size = list.size
@@ -308,6 +296,20 @@ function QuadTree.fill(self: QuadTree, list: Seq.Seq)
 	(self.botRight :: QuadTree):fill(fillBR);
 	(self.topLeft :: QuadTree):fill(fillTL);
 	(self.topRight :: QuadTree):fill(fillTR)
+
+	-- Java clears them when this node is split the next time, which may be never: units that died long ago would stay.
+	if fillBL.size > 0 then
+		fillBL:clear()
+	end
+	if fillBR.size > 0 then
+		fillBR:clear()
+	end
+	if fillTL.size > 0 then
+		fillTL:clear()
+	end
+	if fillTR.size > 0 then
+		fillTR:clear()
+	end
 end
 
 -- Removes an object from this node or its child nodes.
