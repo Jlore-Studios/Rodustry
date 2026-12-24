@@ -122,7 +122,7 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	aim = allow("player x y shoot"),
 	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
-	unit = allow("unit " .. ORDERS),
+	unit = allow("unit snap " .. ORDERS),
 	player = allow("player team unit boosting plans leave"),
 	order = allow("units team command stance off moveTo attack queue"),
 	damageUnit = allow("unit amount"),
@@ -672,6 +672,10 @@ local function order(unit: any, u: Object)
 		end
 	end
 	setFields(unit, "unit field", u.set)
+	-- Where a player's unit is told to be, it goes back from, unless that is the last its client said.
+	if u.snap then
+		unit:snapInterpolation()
+	end
 end
 
 local function spawnUnit(u: Object)

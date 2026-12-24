@@ -489,16 +489,25 @@ local THEMES: { [string]: Theme } = {
 	},
 	placing = {
 		main = {},
-		around = words(
-			"item-source liquid-source battery conveyor conduit duct reinforced-conduit beam-node power-source"
-		),
+		around = words("item-source liquid-source battery conveyor conduit power-source"),
 		lots = words(
-			"mechanical-drill pneumatic-drill laser-drill blast-drill impact-drill eruption-drill water-extractor oil-extractor cliff-crusher large-cliff-crusher plasma-bore large-plasma-bore cultivator thermal-generator turbine-condenser vent-condenser mechanical-pump rotary-pump reinforced-pump impulse-pump unit-cargo-loader unit-cargo-unload-point tank-assembler ship-assembler mech-assembler basic-assembler-module naval-factory additive-reconstructor power-node beam-node beam-tower bridge-conveyor duct-bridge mass-driver build-tower regen-projector force-projector core-foundation core-citadel core-bastion launch-pad thorium-reactor duo breach shielded-wall container reinforced-container"
+			"mechanical-drill pneumatic-drill laser-drill blast-drill water-extractor oil-extractor cultivator thermal-generator mechanical-pump rotary-pump impulse-pump naval-factory additive-reconstructor power-node bridge-conveyor mass-driver force-projector core-foundation core-shard launch-pad thorium-reactor duo container"
 		),
 		stands = 0.25,
 		fed = 0.4,
-		units = words("poly mega poly evoke emanate alpha gamma"),
-		core = "core-foundation",
+		units = words("poly mega poly gamma"),
+		core = "core-shard",
+	},
+	placing2 = {
+		main = {},
+		around = words("item-source liquid-source duct reinforced-conduit beam-node power-source"),
+		lots = words(
+			"impact-drill eruption-drill cliff-crusher large-cliff-crusher plasma-bore large-plasma-bore turbine-condenser vent-condenser reinforced-pump unit-cargo-loader unit-cargo-loader unit-cargo-unload-point tank-assembler ship-assembler mech-assembler basic-assembler-module basic-assembler-module tank-assembler beam-node beam-tower duct-bridge build-tower regen-projector core-citadel core-bastion breach shielded-wall reinforced-container"
+		),
+		stands = 0.25,
+		fed = 0.4,
+		units = words("evoke emanate poly mega poly"),
+		core = "core-bastion",
 	},
 	carrying = {
 		main = {},
@@ -1315,7 +1324,10 @@ local function make(themeName: string, seed: number): Object
 	if theme.built or theme.lots then
 		scenario.cores = { { team = "sharded", items = {} } }
 		for _, item in ITEMS do
-			scenario.cores[1].items[item] = if chance(0.8) then math.random(200, 4000) else math.random(0, 40)
+			scenario.cores[1].items[item] = if theme.lots and chance(0.95)
+				then 4000
+				elseif chance(0.8) then math.random(200, 4000)
+				else math.random(0, 40)
 		end
 		scenario.rules.buildSpeedMultiplier = if theme.lots then 20 else pick({ 1, 3, 10 })
 	end
@@ -1323,6 +1335,10 @@ local function make(themeName: string, seed: number): Object
 		if chance(0.12) then
 			scenario.rules[rule] = pick(values)
 		end
+	end
+	if theme.lots then
+		-- where the blocks of every planet can be built
+		scenario.rules.planet = { planet = "sun" }
 	end
 	if chance(0.15) then
 		scenario.rules.teams = {
@@ -1576,6 +1592,7 @@ local function make(themeName: string, seed: number): Object
 			table.insert(actions, {
 				tick = tick - 2,
 				["do"] = "unit",
+				snap = true,
 				unit = hands,
 				set = { x = record.x * 8, y = record.y * 8 },
 			})
@@ -1595,6 +1612,7 @@ local function make(themeName: string, seed: number): Object
 						table.insert(actions, {
 							tick = tick - 2,
 							["do"] = "unit",
+							snap = true,
 							unit = hands,
 							set = { x = there.x * 8, y = there.y * 8 },
 						})

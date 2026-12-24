@@ -651,6 +651,8 @@ public class ParityRun{
             }
         }
         setFields(unit, u.get("set"));
+        // Where a player's unit is told to be, it goes back from, unless that is the last its client said.
+        if(u.getBool("snap", false)) unit.snapInterpolation();
     }
 
     static void plans(Unit unit, Jval list) throws Exception{

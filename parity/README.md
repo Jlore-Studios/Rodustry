@@ -95,7 +95,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
     after the rest. Upstream works out a formation on another thread. Here it is there at once, on both sides.
   - `player` is someone who joins `team`, without a connection, or, with `"player": 0`, the first who did. `unit` is the
     unit they take; without one they get their core's, as in the game. `plans` go to that unit, `boosting` is a key,
-    `leave` ends it.
+    `leave` ends it. Their unit goes back to where its client said last that it is: `"snap": true` in a `unit` action
+    says that with the `x` and `y` that it sets.
 - What else someone who plays does: `aim` says where the `player` (its place, from 0) points, `x` and `y`, and whether they
   `shoot`. `call` is what their game asks the server for: the `name` of a static method of `InputHandler`, and its `args`:
   `{"do": "call", "name": "rotateBlock", "args": [{"player": 0}, {"build": [5, 5]}, true]}`. One that throws in Java must
