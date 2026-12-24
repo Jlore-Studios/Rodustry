@@ -195,10 +195,10 @@ function NameStyles.read(text: string): Styles
 	local out: Styles = {}
 	for id, moves, colors in string.gmatch(text, "(%S+) (%S+) ([%x,]+)") do
 		local list = {}
-		for hex in string.gmatch(colors, "%x%x%x%x%x%x") do
+		for hex in string.gmatch(colors :: string, "%x%x%x%x%x%x") do
 			table.insert(list, colorOf(hex))
 		end
-		out[id] = { colors = list, moves = tonumber(moves) }
+		out[id :: string] = { colors = list, moves = tonumber(moves) }
 	end
 	return out
 end

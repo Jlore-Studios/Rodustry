@@ -672,13 +672,10 @@ local function connected(self: Game, seat: Seat)
 		if player.id == seat.id then
 			if seat.name == nil then
 				seat.name = player.name
-				tellAll(
-					self,
-					{
-						call = "sendMessage",
-						message = `[accent]{shown(self, seat.id, player.name)}[accent] has connected.`,
-					}
-				)
+				tellAll(self, {
+					call = "sendMessage",
+					message = `[accent]{shown(self, seat.id, player.name)}[accent] has connected.`,
+				})
 			end
 			local x, y = Modes.view(self.world, seat.id)
 			if x ~= nil then

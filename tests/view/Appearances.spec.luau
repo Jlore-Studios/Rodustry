@@ -34,6 +34,8 @@ local function with(fn: (scene: Scene) -> (), styles: any?)
 	local outline = Fonts.outline
 	local ok, why = pcall(function()
 		Fonts.outline = gamefonts.font("outline", gamefonts.world())
+		-- As the game's interface has it.
+		Fonts.outline:getData().markupEnabled = true
 		local handler: any = nil
 		local appearances = Appearances.listen({
 			addPacketHandler = function(_: any, _type: string, given: any)
@@ -75,7 +77,7 @@ local function with(fn: (scene: Scene) -> (), styles: any?)
 				local out: { string } = {}
 				draw(function(list, i)
 					if list:layer(i) >= Layer.playerName and list:source(i) == Fonts.outline:getRegion().texture then
-						local color = list:color(i)
+						local _, _, color = list:corner(i, 0)
 						table.insert(
 							out,
 							string.format(

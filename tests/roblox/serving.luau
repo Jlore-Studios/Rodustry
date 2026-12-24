@@ -9,7 +9,8 @@ local Version = require("../../src/core/core/Version") :: any
 
 local serving = {}
 
-export type Fired = { remote: string, args: { any } }
+-- player: whom it was fired at.
+export type Fired = { remote: string, args: { any }, player: any }
 
 export type Served = {
 	it: place.Place,
@@ -32,7 +33,7 @@ function serving.play(rounds: any, play: (served: Served) -> any, owners: { stri
 		local remote = it.remotes[name]
 		local fire = remote.FireClient
 		remote.FireClient = function(self: any, player: any, ...: any)
-			table.insert(fired, { remote = name, args = { ... } })
+			table.insert(fired, { remote = name, args = { ... }, player = player })
 			fire(self, player, ...)
 		end
 	end

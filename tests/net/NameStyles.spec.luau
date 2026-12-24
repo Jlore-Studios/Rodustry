@@ -138,10 +138,10 @@ return {
 			assert.equal(Strings.stripColors(NameStyles.markup(name, two)), name)
 		end
 		-- An accent, or an emoji of several parts, is one letter.
-		assert.equal(NameStyles.markup("e\u{301}a", two), "[#ff0000]e\u{301}[][#ffff00]a[]")
+		assert.equal(NameStyles.markup("éa", two), "[#ff0000]é[][#ffff00]a[]")
 		assert.equal(
-			NameStyles.rich("a👩\u{200D}🚀", two),
-			`<font color="#ff0000">a</font><font color="#ffff00">👩\u{200D}🚀</font>`
+			NameStyles.rich("a👩‍🚀", two),
+			`<font color="#ff0000">a</font><font color="#ffff00">👩‍🚀</font>`
 		)
 		assert.equal(NameStyles.rich("<b>&", gold), `<font color="#ffd700">&lt;b&gt;&amp;</font>`)
 	end,
