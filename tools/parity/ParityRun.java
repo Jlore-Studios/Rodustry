@@ -375,7 +375,7 @@ public class ParityRun{
         // Each scenario starts at game time 0, whatever ran before it in this JVM, and an hour of clock after it, so no
         // interval upstream measures in real time carries over. The hour starts on a whole minute, since where a player's
         // unit is between two snapshots goes by milliseconds, which three frames in a row round each their own way.
-        Time.setInternalTime(0);
+        Time.setInternalTime(scenario.getInt("clock", 0));
         Time.setDeltaProvider(() -> step);
         frame = (frame / (60 * 60) + 1 + 60) * 60 * 60;
         field(EntityGroup.class, "lastId").setInt(null, 0);

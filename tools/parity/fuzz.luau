@@ -1419,6 +1419,10 @@ local function make(themeName: string, seed: number, times: number): Object
 			scenario.step[i] = if chance(0.6) then 1 else math.random(2, 4)
 		end
 	end
+	if chance(0.2) then
+		-- a server that has been up for hours, or for days, where a float can't tell one tick from the next
+		scenario.clock = pick({ 1048576, 5000001, 16777066, 20000001, 33554300, 90000001 })
+	end
 	if themeName == "logic" then
 		scenario.rules.allowEditWorldProcessors = true
 	end
@@ -1939,7 +1943,7 @@ local function show(v: any): string
 	return "{" .. table.concat(parts, ", ") .. "}"
 end
 
-local ORDER = words("about map sector rules seed blocks cores units actions step ticks sample metrics probe")
+local ORDER = words("about map sector rules seed blocks cores units actions step clock ticks sample metrics probe")
 local function write(path: string, scenario: Object)
 	local lines = {}
 	for _, key in ORDER do

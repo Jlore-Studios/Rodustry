@@ -59,6 +59,7 @@ export type Scenario = {
 	sample: number,
 	-- how many ticks each update is, 1 if nil
 	step: (number | { number })?,
+	clock: number?,
 	metrics: { string },
 	probe: digest.Probes?,
 	tolerances: { [string]: Tolerance }?,
@@ -83,6 +84,7 @@ local KEYS = {
 	actions = true,
 	ticks = true,
 	step = true,
+	clock = true,
 	sample = true,
 	metrics = true,
 	probe = true,
@@ -1177,6 +1179,7 @@ local function play(game: Host.Host, name: string, scenario: Scenario): Digest
 	local given: any = scenario.step or 1
 	local steps: { number } = if type(given) == "table" then given else { given }
 	Time.delta = steps[1]
+	Time.setInternalTime(scenario.clock or 0)
 	-- Java's clock stands still while a pathfinder works, so its time limit never ends a pass, and a pass's searches are
 	-- all done before the game goes on.
 	PathClock.maxSteps, PathClock.maxSearch = -1, -1

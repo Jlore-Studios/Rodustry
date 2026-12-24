@@ -117,6 +117,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - A unit whose team has no core goes over its cap and dies on the first tick: give its team a core.
 - `step` (optional, 1): how many ticks each update is, up to upstream's `maxDeltaServer`, 4: what its server does when it is late.
   A list is one for each update, over and over: `[1, 1, 3]`.
+- `clock` (optional, 0): `Time.time` as the game starts, in ticks. It is a 32-bit float, which skips every other tick from
+  16777216 on, 78 hours, and what waits for it gets coarser.
   `ticks`, `sample` and an action's `tick` still count updates.
 - `ticks`: how many updates to run. `sample`: a digest every this many, and one at tick 0, after `logic.play()`.
 - `metrics`: what each digest holds.
