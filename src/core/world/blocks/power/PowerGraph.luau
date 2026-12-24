@@ -51,7 +51,7 @@ local function plainRequest(): any
 	return consumePowerModule.requestedPower
 end
 
--- new() is PowerGraph(), new(true) is PowerGraph(noEntity).
+-- new() is PowerGraph(), new(noEntity) is PowerGraph(noEntity), which has none whatever it is given (PayloadComp's false).
 function PowerGraph.new(noEntity: boolean?): PowerGraph
 	local self = setmetatable({}, PowerGraph)
 	--do not modify any of these unless you know what you're doing!
@@ -80,7 +80,7 @@ function PowerGraph.new(noEntity: boolean?): PowerGraph
 	--diodes workaround for correct energy production info
 	self.energyDelta = 0
 	local entity: any = nil
-	if not noEntity then
+	if noEntity == nil then
 		-- PowerGraphUpdater, on first use: its update ticks this graph (a lazy require, as Vec2's Angles is).
 		if powerGraphUpdaterModule == nil then
 			powerGraphUpdaterModule = (require :: any)("../../../entities/PowerGraphUpdater")

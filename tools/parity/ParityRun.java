@@ -75,6 +75,14 @@ public class ParityRun{
         METRICS.put("enemies", () -> state.enemies);
         METRICS.put("updateId", () -> state.updateId);
         METRICS.put("gameOver", () -> state.gameOver);
+        // Each entity takes the next number as it's made: one made too many or too few shows here first.
+        METRICS.put("lastId", () -> {
+            try{
+                return field(EntityGroup.class, "lastId").getInt(null);
+            }catch(IllegalAccessException e){
+                throw new RuntimeException(e);
+            }
+        });
         METRICS.put("refused", () -> ParityRun.refused);
         METRICS.put("time", () -> Time.time);
         METRICS.put("units", () -> Groups.unit.size());

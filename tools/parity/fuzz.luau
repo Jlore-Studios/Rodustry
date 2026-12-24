@@ -76,6 +76,7 @@ export type Theme = {
 	-- a campaign's, which launches and lands
 	sector: Object?,
 	ticks: number?,
+	step: number?,
 	-- lines whose payloads fit what they go through, and assemblers with all they take
 	fitting: { Fitting }?,
 	assembles: boolean?,
@@ -319,12 +320,40 @@ local THEMES: { [string]: Theme } = {
 		fed = 0.9,
 		core = "core-bastion",
 	},
+	cores = {
+		main = words(
+			"core-shard core-foundation core-bastion core-citadel container vault reinforced-vault container core-nucleus core-acropolis"
+		),
+		around = words(
+			"container container vault reinforced-container reinforced-vault unloader conveyor router duct-unloader sorter bridge-conveyor plastanium-conveyor mender duct-router mass-driver"
+		),
+		built = words(
+			"core-foundation core-nucleus core-citadel core-acropolis container vault reinforced-container reinforced-vault unloader conveyor duct-unloader core-shard"
+		),
+		fed = 0.4,
+		units = words("poly mega alpha evoke"),
+		core = "core-shard",
+	},
+	walls = {
+		main = words(
+			"plastanium-wall-large thorium-wall-large phase-wall-large surge-wall-large scrap-wall-large reinforced-surge-wall-large copper-wall-large carbide-wall-large tungsten-wall-large shielded-wall scrap-wall-huge thruster door-large blast-door large-logic-display"
+		),
+		around = words(
+			"plastanium-wall phase-wall surge-wall reinforced-surge-wall door scrap-wall battery mender shock-mine power-node"
+		),
+		fed = 0.5,
+		units = words("dagger nova stell"),
+		enemies = words("dagger mace fortress arkyid quasar horizon zenith quad"),
+		core = "core-shard",
+	},
 	launches = {
 		main = words("launch-pad advanced-launch-pad landing-pad landing-pad container interplanetary-accelerator"),
 		around = words("unloader conveyor battery conduit bridge-conveyor"),
 		fed = 0.9,
 		core = "core-foundation",
 		sector = { planet = "serpulo", id = 100 },
+		ticks = 600,
+		step = 4,
 	},
 	items = {
 		main = words(
@@ -555,6 +584,30 @@ local function config(name: string): any
 	return nil
 end
 
+-- The items of what a constructor or a unit factory is set to make.
+local function made(name: string, set: any?): { string }?
+	local requirements
+	if type(set) ~= "table" then
+		return nil
+	elseif set.block and string.find(name, "constructor") and not string.find(name, "de") then
+		requirements = blocks[set.block].requirements
+	elseif set.unit then
+		for _, plan in blocks[name].plans or {} do
+			if plan.unit and plan.unit["$ref"] == `unit/{set.unit}` then
+				requirements = plan.requirements
+			end
+		end
+	end
+	if requirements == nil then
+		return nil
+	end
+	local out = {}
+	for _, stack in requirements do
+		table.insert(out, (string.gsub(stack.item["$ref"], "^item/", "")))
+	end
+	return out
+end
+
 -- The blocks that can be built over this one: of its group, and its size or larger.
 local function replaces(old: any): { string }
 	local out = {}
@@ -735,8 +788,8 @@ local function make(themeName: string, seed: number): Object
 		end
 	end
 
-	-- What stands around a block, and gives it what it takes.
-	local function surround(name: string, x: number, y: number)
+	-- What stands around a block, and gives it what it takes: for what it is set to make, all of that.
+	local function surround(name: string, x: number, y: number, set: any?)
 		local block = blocks[name]
 		local s = block.size
 		local feeds: { Object } = {}
@@ -744,7 +797,10 @@ local function make(themeName: string, seed: number): Object
 		if PLANS[name] or name == "constructor" or name == "large-constructor" then
 			wanted = PLAN_ITEMS
 		end
-		if #wanted > 4 and not PLANS[name] then
+		local needs = made(name, set)
+		if needs then
+			wanted = needs
+		elseif #wanted > 4 and not PLANS[name] then
 			wanted = { pick(wanted), pick(wanted), pick(wanted) }
 		end
 		for _, item in wanted do
@@ -853,10 +909,10 @@ local function make(themeName: string, seed: number): Object
 		for _ = 1, 14 do
 			local x, y, way = math.random(3, size - 4), math.random(3, size - 4), math.random(0, 3)
 			local kind = pick(theme.line)
-			local made = blocks[kind].hasLiquids and "liquid-source" or "item-source"
-			local first = put(made, x - WAYS[way + 1][1], y - WAYS[way + 1][2])
+			local source = blocks[kind].hasLiquids and "liquid-source" or "item-source"
+			local first = put(source, x - WAYS[way + 1][1], y - WAYS[way + 1][2])
 			if first then
-				first.config = config(made)
+				first.config = config(source)
 			end
 			local long = math.random(4, 14)
 			for i = 1, long do
@@ -920,7 +976,7 @@ local function make(themeName: string, seed: number): Object
 						record = put(name, x, y, way)
 						if record then
 							record.config = config(name)
-							surround(name, x, y)
+							surround(name, x, y, record.config)
 						end
 						continue
 					elseif small then
@@ -1011,7 +1067,7 @@ local function make(themeName: string, seed: number): Object
 					ground(name, x, y, rotation)
 					local record: any = put(name, x, y, rotation)
 					stock(record)
-					surround(name, x, y)
+					surround(name, x, y, record.config)
 				end
 				tall = math.max(tall, s)
 				x += s + math.random(1, 2)
@@ -1066,9 +1122,11 @@ local function make(themeName: string, seed: number): Object
 		blocks = list,
 		ticks = ticks,
 		sample = ticks // 30,
-		metrics = { "builds", "unitList", "bulletList", "fires", "puddles", "plans", "refused", "rand" },
+		metrics = { "builds", "unitList", "bulletList", "fires", "puddles", "plans", "refused", "lastId", "rand" },
 	}
-	if chance(0.2) then
+	if theme.step then
+		scenario.step = theme.step
+	elseif chance(0.2) then
 		scenario.step = math.random(2, 4)
 	end
 	if themeName == "logic" then

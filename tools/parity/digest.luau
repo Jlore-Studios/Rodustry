@@ -7,6 +7,7 @@
 -- id), a building as "block@x,y", a tile as "x,y", a unit by its type's name, a point or a position as its two
 -- numbers, any collection or Java array as a list, null as digest.NULL, and any other object as {class = ...}, which
 -- only says there is one.
+local EntityGroup = require("../../src/core/entities/EntityGroup")
 local Idle = require("../../src/core/entities/Idle")
 local ItemStack = require("../../src/core/type/ItemStack")
 local JavaArray = require("../../src/core/java/JavaArray")
@@ -311,6 +312,9 @@ type Metric = (probes: Probes) -> any
 digest.METRICS = {
 	wave = function()
 		return Vars.state.wave
+	end,
+	lastId = function()
+		return EntityGroup.lastId
 	end,
 	refused = function()
 		return table.clone(digest.refused)
