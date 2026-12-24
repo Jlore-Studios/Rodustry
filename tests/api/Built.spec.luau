@@ -122,6 +122,21 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(events, {})
 	end),
 
+	["a player without a connection, as in a client's own game, is nobody here"] = closing(function()
+		local world = create({})
+		join(world, "a", "Ana")
+		local player = Groups.player:first()
+		local con, unit = player.con, player.unit
+		assert.truthy(unit:isPlayer())
+		player.con = nil
+		local tile, router = Vars.world:tile(30, 30), Vars.content:block("router")
+		Call.constructFinish(tile, router, unit, 0, Vars.state.rules.defaultTeam, nil)
+		player.con = con
+		world:step(120)
+		assert.truthy(Vars.world:build(30, 30) ~= nil)
+		assert.equal(heard(world), {})
+	end),
+
 	["what a player finished comes before they are gone"] = closing(function()
 		local world = create({})
 		join(world, "a", "Ana")

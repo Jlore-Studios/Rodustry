@@ -191,7 +191,7 @@ async function draw([shown, files, WIDTH, HEIGHT, FONT, LINE]) {
     keys.textContent = 'keyboard';
     keys.style.cssText = `position:absolute;left:0;bottom:0;width:${WIDTH}px;height:${HEIGHT * 0.55}px;background:rgba(150,150,165,0.8);` +
       `z-index:2147483646;display:flex;align-items:center;justify-content:center;font:20px ${FONT}`;
-    document.body.append(keys);
+    if (shown.keyboard) document.body.append(keys);
   }
 
   // What a phone and Roblox put over it: the notch at either side, and the buttons of the top bar.

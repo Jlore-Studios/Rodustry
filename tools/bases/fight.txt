@@ -1,0 +1,28 @@
+-- For tools/play: a fight in the most crowded place of a sector with a large base, tile 520, 54 of serpulo-27, as it was measured in Studio
+-- on 2026-12-24: a hundred units in the view that shoot at each other and at the base, whose turrets shoot too. None dies, so the frames stay alike.
+-- `FRAME=1 FPS=20 MENU=1 MODE=campaign SECTOR=serpulo-27 WINDOW=911x416 BY=kind sh tools/play/run.sh tools/bases/fight.txt`
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+server([[
+local rules, state = Vars.state.rules, Vars.state
+rules.waveTimer, rules.canGameOver = false, false
+for _, team in { rules.defaultTeam, rules.waveTeam } do
+	rules.teams:get(team).unitHealthMultiplier = 10000
+	rules.teams:get(team).blockHealthMultiplier = 10000
+end
+Call.setRules(rules)
+local KINDS = { "dagger", "nova", "mace", "flare", "horizon", "fortress", "zenith", "atrax" }
+for i = 0, 99 do
+	-- a team of a player has eight of a kind at most
+	local team = if i < 40 then rules.defaultTeam else rules.waveTeam
+	local x, y = 496 + i % 10 * 5, 40 + i // 10 * 3
+	Vars.content:unit(KINDS[i % #KINDS + 1]):spawn(team, x * 8, y * 8)
+end
+]])
+look(520, 54)
+pass(90)
+print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size(), "all", Groups.all:size(), "live", #(Groups.build.idle.only or {}))
+measure("the fight in the base", 60)
+print("units", Groups.unit:size(), "bullets", Groups.bullet:size(), "effects", Groups.effect:size(), "all", Groups.all:size(), "live", #(Groups.build.idle.only or {}))

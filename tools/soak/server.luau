@@ -10,6 +10,7 @@ local baseparts = require("../../tests/baseparts")
 local Groups = require("../../src/core/gen/Groups") :: any
 local Host = require("../../src/api/Host")
 local host = require("../../tests/roblox/host")
+local landing = require("../bases/landing")
 local KeptFiles = require("../../roblox/shared/KeptFiles")
 local Log = require("../../src/core/arc/util/Log") :: any
 local place = require("../../tests/roblox/place")
@@ -30,13 +31,16 @@ export type Options = {
 	rules: { [string]: any }?,
 	-- What Hex PvP or Tower Defense is changed by.
 	config: { [string]: any }?,
-	-- A campaign's sector to begin on, and what it holds already.
+	-- A campaign's sector to begin on, whatever it takes to get there, and what the campaign holds already.
 	sector: any,
 	planets: { string }?,
 	state: buffer?,
 	-- How many of a hundred unreliable events are lost, and how many ticks everything is on its way.
 	loss: number,
 	delay: number,
+	-- What the data stores hold already, from another server, and which one this is.
+	stores: { [string]: { [string]: any } }?,
+	number: number?,
 }
 
 export type Machine = {
@@ -99,7 +103,7 @@ function server.start(options: Options): any
 	world.services.RunService = { Heartbeat = heartbeat }
 	world.services.ServerStorage = roblox.Instance.new("Folder")
 	-- What the data stores hold. Each call takes a moment, and one in thirty fails.
-	local stores: { [string]: { [string]: any } } = {}
+	local stores: { [string]: { [string]: any } } = options.stores or {}
 	local fails = Rand.new(options.seed)
 	world.services.DataStoreService = {
 		GetDataStore = function(_self: any, name: string): any
@@ -134,7 +138,7 @@ function server.start(options: Options): any
 	}
 	world.services.Players.PlayerRemoving = event()
 	it.remotes.Intents.OnServerEvent = event()
-	world.game.JobId = "soak"
+	world.game.JobId = `soak {options.number or 1}`
 	local closing: { () -> () } = {}
 	function world.game.BindToClose(_game: any, run: () -> ())
 		table.insert(closing, run)
@@ -165,6 +169,10 @@ function server.start(options: Options): any
 		return if fs.isFile(ASSETS .. path)
 			then buffer.fromstring(fs.readFile(ASSETS .. path))
 			else baseparts.read(path)
+	end
+
+	if options.sector ~= nil then
+		landing.open(world.load("src/core/ui/dialogs/PlanetDialog"))
 	end
 
 	local Server = world.load("roblox/server")
@@ -212,7 +220,7 @@ function server.start(options: Options): any
 		started, wrong = if ok then out else nil, if ok then nil else out
 	end)
 
-	local self: any = { place = it, problems = problems, Vars = Vars, Groups = Groups }
+	local self: any = { place = it, problems = problems, Vars = Vars, Groups = Groups, stores = stores, spawn = spawn }
 
 	-- A Heartbeat of so many seconds, and what came of it for the players.
 	function self.beat(seconds: number)

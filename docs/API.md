@@ -1,7 +1,7 @@
 # Rodustry's public API
 
-`src/api` is the only module code outside this repository may require. Rodustry-Official, the private game, reaches
-the port through it and nowhere else, and never writes to a table it returns (tables it hands out are frozen).
+`src/api` is the only module of the port that code outside this repository may require. The tables that it hands out are frozen.
+A Roblox place that has this repository's server and client needs only "Places", below.
 
 It is built in milestone M15 ([PLAN.md](PLAN.md)), slice by slice. Below is what it has today, then what is to come.
 
@@ -76,6 +76,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 |---|---|
 | `step(ticks?, length?)` | Runs the game on by that many ticks (1), sixty of which are a second, in updates of `length` ticks each ("Steps", below). |
 | `join(options)`, `leave(id, reason?)`, `players()` | Lets a player in or out, and lists those who play. A `reason`, a text, is shown to the one who is out. |
+| `watch(id, watches)`, `watchers()` | Says anew what somebody may see who only watches, and lists those who do ("Watching", below). |
 | `packets(id)` | The bytes for a player's client since the last call ("Clients", below). |
 | `apply(id, intent)` | Does what a player asks, or says why not. |
 | `startRound(which?)`, `hexes()` | For modes that play in rounds ("Rounds", below). |
@@ -87,6 +88,7 @@ It is a frozen handle that holds nothing. What its methods return is frozen too,
 | `packs()` | The content packs in it ("Packs", below). |
 | `hash()` | A string that stands for the whole state. Worlds with the same one are the same game, and stay so if stepped alike. |
 | `save()` | The game now, as a buffer of a file that `loadWorld` and Mindustry read ("Maps and saves", below). |
+| `idle(milliseconds)` | For a world that stands still because nobody plays, while someone watches ("Watching", below): sends those who are in what is due after so long. The game doesn't go on, and is paused to them. |
 | `isClosed()`, `close()` | Ends the world. Every other method errors from then on. |
 
 Events have a `type` and the `tick` they came in:
@@ -95,6 +97,8 @@ Events have a `type` and the `tick` they came in:
 - `teamOut`: `team` lost its last core.
 - `joined`: `player` (the host's id) is in, on `team`.
 - `left`: `player` is out, with the `reason`: `"left"`, what the host gave `leave`, or why they were kicked.
+- `watches`: `player`, who only watches, now follows `watches`, or nobody if that is `nil`. `before` is whom they followed ("Watching").
+  `joined` and `left` have `watcher = true` for them.
 - `blocksBuilt`: what a `player` of `team` has finished, `blocks`, how many by a block's name: `{ conveyor = 40, duo = 2 }`. It comes a second
   after the first of them at most, and once a second for one player, however much they build. A core that was made larger is in it, and a
   derelict block that was repaired. What units build by themselves isn't. Whoever takes a block down and builds it again is told of twice,
@@ -151,7 +155,8 @@ end
 
 ```lua
 local world = Rodustry.createWorld({ mode = "hexPvp", config = { rings = 2 }, seed = 7 })
-local world = Rodustry.createWorld({ mode = "towerDefense" })
+world:close() -- one at a time
+world = Rodustry.createWorld({ mode = "towerDefense" })
 ```
 
 These two modes make their maps themselves and play round after round in one world. Their rules are in
@@ -211,8 +216,11 @@ local world = Rodustry.createWorld({
 world:join({ id = "1", name = "Ann", owner = true, client = true })
 world:join({ id = "2", name = "Ben", client = true })
 
-world:apply("1", { type = "research", content = "conveyor" })
-world:apply("1", { type = "playSector", sector = "frozenForest" })
+-- What Ann's client sends once it has loaded the world. Nothing else is taken from there before ("Clients", below).
+world:apply("1", { type = "connectConfirm" })
+-- Each is true, or false and why: here that no base has the items yet, and that the sector can't be reached yet.
+print(world:apply("1", { type = "research", content = "conveyor" }))
+print(world:apply("1", { type = "playSector", sector = "frozenForest" }))
 kept = world:saveCampaign()
 ```
 
@@ -359,7 +367,8 @@ name what is in them, and gone once it is closed. They are part of the world: ev
 
 `world:packs()` lists the packs that are in the world, in the order given: `{ name, planets?, content, sprites, warnings }`.
 `content` is a list of `{ type, name }` and `sprites` is by name, `{ image, width, height }`, both with the names of the game
-(`dp-tin`). `warnings` are texts of what upstream goes on after, such as a field that isn't there.
+(`dp-tin`). `warnings` are texts of what upstream goes on after, such as a field or a sound that isn't there, and of a sprite whose name
+nothing in the packs has. `Server.start` ("Places", below) takes no world whose packs have any.
 
 `Rodustry.readPack(text)` gives the same but for the warnings, with `patches` (how many) and `bytes`, and needs no world. It
 reads the pack's form, not what its `data` and patches say. Only a world finds that out.
@@ -391,7 +400,7 @@ This repository's server sends the players of its world those sprites, and its c
 
 `world:join({ id, name, team?, color?, admin?, mobile?, locale?, client?, owner? })` returns `true`, or `false` and why. `id` is the host's
 own name for the player, a user id say, and every other method takes it. `color` is `"rrggbb"`. The mode picks the team
-unless `team` does. A player on `"derelict"`, or whom no team can take, watches. The reasons are upstream's `KickReason`s
+unless `team` does. A player on `"derelict"`, or whom no team can take, has no part in the game but counts as a player: see "Watching" for one who doesn't. The reasons are upstream's `KickReason`s
 (`"nameInUse"`, `"idInUse"`, `"recentKick"`) or a text. How many may play is the host's to say. So is who is an
 admin, each time: whoever joins without `admin` is none, even if they were one on their last visit.
 
@@ -400,6 +409,62 @@ are, `nil` while they have none.
 
 A `"pvp"` world waits, `paused`, until two teams have players, as upstream's server does. The rule `pvpAutoPause = false`
 turns that off.
+
+## Watching
+
+Somebody can watch a world without taking part in it. `world:join({ id, name, watches = {...}, color?, mobile?, locale?, client?, deltas? })`
+lets them in, and `watches` says what they may see:
+
+| Field | |
+|---|---|
+| `player?` | The id of whom they follow, for as long as that player is there: also after they lose, and in the next round. If they aren't there yet, they are followed once they are. |
+| `everything?` | They may see everything, and follow nobody. They do so at once if no `player` is given. |
+| `canStep?` | They may step to other players themselves (the intent `watch`). |
+| `canPlay?` | Their client offers them to play. It is told so and no more: whoever wants to play leaves, and joins as a player. |
+
+With none of these, `watches = {}`, they follow whoever plays.
+
+- **They aren't in the game.** No unit, no core, no team, and no part in anything that counts players: waves, votes, the pause of a
+  `"pvp"` world, a mode's teams, places and end. `players()` hasn't got them. A world that is watched has the same `hash()` as one
+  that isn't. They are no admin and no campaign's owner.
+- **What they ask is refused**, whatever it is, with `"one who watches has no part in the game"`. Taken are `connectConfirm`,
+  `packetsReceived`, of a `clientSnapshot` where they look (`viewX` to `viewHeight`), `requestBlockSnapshot`, and:
+  `{ type = "watch" }` with one of `step` (1 or -1: the next player or the one before, with everything before the first for who
+  may see it), `player` (by the id their entity has in the game) and `everything = true`.
+- **They are sent what the team of the player they follow is sent, and no more**: its fog, its plans, its chat and its pings. In a
+  world with fog, upstream's server sends each client every building and which ground each team has discovered, and hides units; so
+  does this one, to players and to who watches. Who sees everything has the world as if it had no fog. While there is fog, another
+  team's view is another world to send: it comes 3 seconds after the last one at the earliest, and until then they have what they had.
+- **Whom they may step to**: with fog the players of the team they watch, without it anyone, and anyone if they may see everything.
+- **Once the one they follow is gone**, who may step goes on to the next of the same team, and who may see everything does. For
+  the others, and when nobody is left, it is yours to say: the event `watches` tells you, and `world:watch` or `world:leave` answers.
+
+`world:watch(id, watches)` says anew what one of them may see. It returns `true`, or `false` and why. A player who is to watch
+leaves and joins again, and so does one who watches and is to play.
+
+`world:watchers()` lists `{ id, name, watches?, team?, everything, canStep, canPlay, x, y }` in the order they joined: `watches` is the id
+of whom they follow now, and `team` whose view they have, `nil` if they see everything.
+`x` and `y` are where they look.
+
+The events `joined` and `left` have `watcher = true` for them, and in `watches` whom they follow. `joined`'s `team` is
+`"derelict"`. No player is told that they came or went.
+
+A client is told who watches: `src/net/WatchNews` reads it, from text packets of upstream's `clientPacketReliable` with the type
+`rodustry-watch`. Everyone who is in gets the list, a second after the last at the earliest: the names, and whom each
+follows, as the id that player's entity has. Who watches is also told whom they follow and what they may do. Their own
+`Vars.player` has the team they watch and no unit.
+
+`src/view/Watching` makes a view of it, over upstream's own interface. `Watching.listen(Vars.netClient)` once for each NetClient.
+What its player asks goes through `Vars.net:send` as `{ call = Watching.CALL, intent = intent }`, for a host to pass on.
+`roblox/client` has it, and this is what a player sees:
+
+- The camera follows the unit of whom they watch, and stays at that player's core while they are dead. A drag, or the keys that
+  move a unit, fly it freely. A press on the world, or on the name in the line, goes back.
+- A line at the bottom has the name, the buttons for the player before and the one after (with `canStep`), and one to play (with
+  `canPlay`) or else to leave. There is nothing to build with, and what they press in the world does nothing.
+- In the list of players everybody finds who watches, and whom. With `canStep`, a press on a player there goes to them.
+- A gamepad does all of it: a stick flies, L1 and R1 or left and right of the pad go to another player, up and down of the pad zoom,
+  B goes back and Y is the line's last button.
 
 ## Appearance
 
@@ -468,6 +533,7 @@ of a turret or another block that a player can control: a tile of the block), an
 | `deletePlans` | `positions` (tiles) |
 | `connectConfirm` | The player's client has loaded the world (`client = true`). |
 | `packetsReceived` | `ranges`: what a client with `deltas` got, as `packetReader():received()` makes it. Taken while they load, too. |
+| `watch` | One of `step`, `player` and `everything`: only from who watches ("Watching") |
 | `requestBlockSnapshot` | `pos` (a tile): sends the client this building's state |
 | `menuChoose` | `menuId`, `option` |
 | `menuBuilderChoose` | `menuId`, `results`: what they chose in a menu that the server built (`MenuBuilder`). `results` is `{ token?, result?, values? }`: the menu's `token` as two halves, `{ hi, lo }`, the button's `result` (left out: they closed it), and `values`, a list of `{ id, value }` with a text, a number, true or false |
@@ -592,7 +658,9 @@ the folder `rodustry` of yours (a git submodule, say):
 			"StarterPlayerScripts": {
 				"RodustryClient": { "$path": "rodustry/roblox/client" }
 			}
-		}
+		},
+		"Lighting": { "$properties": { "Technology": "Voxel" } },
+		"TextChatService": { "$properties": { "ChatVersion": "TextChatService" } }
 	}
 }
 ```
@@ -606,23 +674,35 @@ the folder `rodustry` of yours (a git submodule, say):
   who comes from elsewhere sees a dark one. It goes when the game's loading screen is drawn, or when there is something to tell the player:
   that the server is starting, or hasn't. Leave the script out if your place has one of its own there: then they see an empty world for
   a moment, unless yours shows something. A ScreenGui in the PlayerGui with the attribute `RodustryArriving` is taken away the same way.
+- A place that is built from a file has Roblox's old chat, unless the project names the `ChatVersion` as here. In the old one players
+  see neither name styles nor titles, and the chat window lies over the game's own texts. A script can't change it.
 - `rodustry/build` isn't in the repository. You make it once for each release, in the folder `rodustry`, with a shell (on Windows, WSL):
 
   ```sh
   sh tools/install-tools.sh     # lune and rojo, for Linux; elsewhere: rokit install
   . tools/env.sh
   sh tools/fetch-upstream.sh    # Mindustry's own files
-  lune run tools/files          # build/files: the texts and maps, without which the client doesn't start
   sh tools/sprites/run.sh       # the images; needs a JDK 21
-  ROBLOX_API_KEY=... lune run tools/upload user 1234567     # or: group 7654321
+  lune run tools/files          # build/files: the texts and maps, without which the client doesn't start
+  ROBLOX_API_KEY=... lune run tools/upload user 1234567     # the images onto Roblox; or: group 7654321
+  lune run tools/sounds/made    # the effects
+  ROBLOX_API_KEY=... lune run tools/sounds user 1234567     # the effects and the music onto Roblox; or: group 7654321
   ```
 
-  The last one puts the images on Roblox, under the user or group that owns the place, and writes `build/RodustryImages.luau`. Its
-  key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. Without the images everything is plain rectangles.
-- `lune run tools/sounds` uploads the music and the effects, without which the game is silent: 15 of Mindustry's tracks, and effects of
-  Rodustry's own that `lune run tools/sounds/made` makes first. `lune run tools/sounds pack` only packs them, to listen to. Upload under the
-  account or the group that owns the place, since Roblox plays them nowhere else, and see there how many files it is: an account may
+  In this order: `tools/files` makes the pictures of Mindustry's maps too, for which it needs the images. If it says that there is no
+  `block_colors.png`, each player's game makes the pictures itself, and stands still for some twenty seconds as it starts.
+- **Upload under the user or the group that owns the place.** Roblox lets the game read no others' images, and plays no others' sounds.
+  The key is one from Roblox's Creator Dashboard with the Assets API's Read and Write. `tools/upload` writes `build/RodustryImages.luau`, and
+  `tools/sounds` `build/RodustrySounds.luau`. Build the place after them.
+- Without the images everything is plain rectangles, and without the sounds the game is silent. They are 15 of Mindustry's tracks, and
+  effects of Rodustry's own. `lune run tools/sounds pack` only packs them, to listen to, and says how many files it is: an account may
   upload only so many in a month.
+- **Before you publish it, allow the game to make images**: in Studio, Experience Settings, Security, "Allow Mesh / Image APIs", or in the
+  Creator Dashboard, Configure, Settings, "Enable Mesh / Image APIs". A published game may make none otherwise, however right all
+  looks in Studio, and the baked floors, the shadows, the fog, the lights in the dark and sloped shapes are such images.
+- `Server.dataStore` and `Server.campaignStore` keep nothing in Studio unless Experience Settings, Security, "Enable Studio Access to API
+  Services" is on. The server's log says that files weren't loaded. Studio has the same data stores as your published game then,
+  so do that in a place for tests.
 - The game draws its world in the Workspace, moves the camera itself, and makes no characters. Leave the Workspace empty.
   Reset Character in Roblox's menu gives players a new unit from their core, so leave `ResetButtonCallback` to the game too.
 
@@ -734,8 +814,9 @@ to leave.
 | `campaign` | A campaign that the server plays, in place of `rounds` and `save` ("A campaign's server", below). |
 | `name` | What the server is called where a player joins it: `"Rodustry"` if nil. |
 | `most` | How many players may be in the world at once, admins aside: `Players.MaxPlayers` if nil. |
+| `mostWatchers` | How many may watch ("Who watches", below), admins aside: no limit if nil. They don't count for `most`. |
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
-| `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
+| `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. `true, { watch = userId }` lets them in to watch only ("Who watches", below). Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
 | `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store` or with `schematics`. ("How many schematics a player keeps", below.) |
 | `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
@@ -771,27 +852,31 @@ error is a warning in the server's log:
   yield until then, but for `server:say` and `server:tell`.
 - While `mayEnter` or `isAdmin` has none, that player waits. If `mayEnter` fails, they are told that the server couldn't find out,
   and may try again. If `isAdmin` fails, they are no admin.
+- `mayEnter` returns `true` or `false`, on each way through it. For anything else, nothing too, the player is kept out, and the log
+  says that it was no answer. So it does of a reason that can't be shown.
 - Nobody enters under an advertisement. While a player's `Presence` is `Loading`, they are neither asked about nor in the world: no wave
   begins for them, and no round waits for them. They enter when it is `Connected`, and their loading screen stays until then.
 - While `mostSchematics` has none, the changes of that player's schematics wait, 5 seconds at most, and nothing else of theirs
   does. If it takes longer, fails or returns what is no whole number, its last answer for that player counts. If there is none yet
   they have no limit, for a fault in your script shouldn't cost a player their work, and it is asked again for the next schematic.
 
-**What `start` returns** has these functions:
+**What `start` returns** has these functions. A text that you give for players to read (a reason, a text of `say` or `tell`, the server's `name`, a
+map's name) is UTF-8 and has 10,000 bytes at most. A `player` is a `Player`. Anything else is an error, before anything is done:
 
 | Function | What it does |
 |---|---|
 | `server:status()` | The world's `status()`, and `number` (the round's, which `round.number` is too in Hex PvP and Tower Defense), `map` (its map's name) and `left`, the ticks until the next round once this one is over. Nil after `stop`, and once no world can be made any more (`failed`). |
-| `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. |
+| `server:players()` | Those in the world, as the world's `players()` has them, each with `player`, the Roblox `Player`. After them come those who only watch, with `watcher = true` ("Who watches", below). |
 | `server:save()` | The game as it is now, a buffer. Nil after `stop`, when a world has failed, and as long as one is being made. It doesn't wait for that, so whatever it returns is whole and may take the place of the save you have. Always nil in `"hexPvp"` and `"towerDefense"`: no save holds their rounds, and the next server begins with a new one. |
 | `server:campaignStatus()` | How the campaign stands, as the world's `campaign()` has it ("The campaign", above). Nil if none is played. |
 | `server:saveCampaign()` | The whole campaign as it is now, a buffer: a campaign's `state`. While a world is being made, the last whole one that the server has kept, up to two minutes old, or nil if there is none; as Roblox closes the server it waits for that world, 15 seconds at most. It is never another campaign than the one given last: from the moment `nextRound` has ended the old world, the `state` you gave it. Nil if none is played, and when its world has failed. |
-| `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` too. They keep it from world to world until they leave the place, and may have it before they enter. |
+| `server:setAppearance(target, look)` | As the world's ("Appearance", above), and `{ player = player }` takes a `Player` or a user id. They keep it from world to world until they leave the place, and may have it before they enter. |
 | `server:setStats(player, stats)` | Gives this `Player` up to four short values with names, `{ { name = "Wins", value = 12 } }`, in place of those they had ("The list of players", below). Returns `true`, or `false` if they have left the place. |
 | `server:letOut(player, reason)` | Out of the world, with a text that their game shows them. They are still in the place and may enter again, if `mayEnter` lets them. Returns whether they were in. |
+| `server:watch(player, how)` | Has one who is in the world only watch from now on, and `false` has them play again ("Who watches", below). Returns `true`, or `false` and why. |
 | `server:say(player, text)` | Shows this `Player` a text over their game, which stays until they press OK, also into the next round. They stay in the world and play on. Who isn't in the world sees it once they are, while a round changes too ("What a player is told", below). Returns `true`, or `false` if they have left the place. |
 | `server:tell(player, text)` | Shows this `Player` a line at the top of their screen that goes away by itself after some seconds ("What a player is told", below). Returns the same. |
-| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why: then the last world is played again. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
+| `server:nextRound(options?, name?)` | Ends the round now. The next is what `rounds` says, or this world, given as `rounds` returns one. Those who are in come along. Returns `true`, or `false` and why, also if it is `rounds` that failed: then the last world is played again. While `rounds` has no answer it is `true`. It yields until the world is there, for seconds. If a world is being made already, it waits for that one first and then ends it: of two calls at once each gets its round, one after the other. |
 | `server:stop(reason?)` | For a shutdown: everyone is let out and told the reason, the world is gone, and the players' files are saved, for which it yields. If a world is being made, it waits for that first. For good. |
 
 The players' files are also saved as a player leaves and, whatever your script does, as Roblox closes the server. The world isn't.
@@ -819,6 +904,50 @@ Join Game or play games of their own, and whoever leaves the world is in the mai
 - With `straight` and no `onLeave`, who leaves is in the main menu. Leave them a way on there: `"join"` at least.
 - The game's credits are in `"about"` ("Whose work it is", below). If players never see that entry, with `straight` or because `menu` leaves
   it out, it is in the menu in the server's world, whatever `paused` says.
+
+#### Who watches
+
+You say who only watches, and whom, as they enter:
+
+```lua
+mayEnter = function(player)
+	local friend = wantsToWatch[player] -- a user id, by your own scripts
+	if friend then
+		return true, { watch = friend }
+	end
+	return true
+end,
+```
+
+| Field | |
+|---|---|
+| `watch?` | The user id of the player whom they watch, who has to be in the world, or `true` for whoever plays, as without it. |
+| `everything?` | `true`: they see the whole world without its fog, and follow nobody unless `watch` says so. They may be there while nobody plays. |
+| `canStep?` | `true`: they may go on to other players themselves. With fog only to those of the same team, unless they have `everything`. |
+| `canPlay?` | `true`: they may leave off watching and play, if `most` has room for them. `mayEnter` isn't asked for that. |
+
+`server:watch(player, how)` takes the same table for a player who is in the world, and `false` for one who watches and is to
+play. Their game loads the world again. For one who watches already the table only says anew what they may do, and whom they
+follow.
+
+- **They have no part in the game**: no unit, no core, no team, no vote and no word in the chat, whatever a changed client
+  sends. They see what the team of the player they watch sees, with its fog, its chat and its pings, and are sent no other
+  team's units or words.
+- **They don't count**: not for `most`, not for a mode that waits for players or ends with the last one, and not in `placements`
+  or other results. While nobody plays the world stands still, also if somebody watches.
+- `server:players()` has them after the players: `{ player, id, name, team = "derelict", admin = false, watcher = true,
+  watches?, x, y }`. `watches` is the id of whom they follow now, a text as every `id`, and `x` and `y` are where they look.
+  **If you count the players by this list, leave out those with `watcher`.**
+- The events `joined` and `left` have `watcher = true` for them, and `watches`. `watches` is an event of its own too, when one
+  goes on to another player. Nobody reads in the chat that they come or go, but the players' clients are told who watches whom.
+- `letOut`, `say` and `stop` are for them as for players.
+- **When the player they watch leaves the world**, they are let out, with a text that says so, and you hear `left`. One with
+  `canStep` goes on to the next of the same team first, and one with `watch = true` to whoever plays. One with `everything`
+  stays. A player who has lost, or who loads the world again, hasn't left: they are still watched, and so they are in the next
+  round.
+- If the player isn't in the world as somebody comes to watch, or `mostWatchers` are there, they are told so and aren't let in.
+  With a table that makes no sense nobody is let in either, and the server's log says what is wrong with it.
+- What they see on their screen, and what they press, is in "Watching", above.
 
 #### Name styles
 
@@ -954,6 +1083,7 @@ may talk do so equally loud wherever they are, `"everyone"` in the place or a `"
   `EnableDefaultVoice` to false. The server warns if these two aren't so. A place for more than 100 players has no voice.
 - Who may talk at all, and with whom, is Roblox's to say, by age and settings. Players mute themselves and others with Roblox's own buttons.
 - Who joins or changes teams is heard by the right ones within a second. With `"team"` those who aren't in the world hear nobody, and nobody hears them.
+  Those who only watch talk among themselves, and hear none of the teams.
 
 #### How many schematics a player keeps
 
@@ -1038,7 +1168,8 @@ is the user id as a text. You may do anything to the server as you hear of one.
 Besides the world's there are:
 
 - `world`: another one has begun. `round`, its number, and `map`, its map's name. Units and buildings of the last one are
-  gone, and whatever looks you gave them. Each sector of a campaign is one, in the same round.
+  gone, and whatever looks you gave them. Each sector of a campaign is one, in the same round: there `joined` doesn't come again for
+  those who go along.
 - `failed`: the game stands still, for it has failed three times in a row, each within a minute, or neither the next round's world
   nor the last one's can be made. `problem` says how.
   `server:nextRound(...)` starts it again.
@@ -1058,7 +1189,16 @@ so in `pageWidth` and `pageHeight`, or its sprites show the wrong part of it.
 As a ModuleScript in a folder, it returns the table, its Name is the pack's and its children are the `instances`.
 
 These packs show the content of the game. New content is a content pack ("Packs", above), an option of a round's world, and brings
-its sprites itself.
+its sprites itself. The game's sounds are in neither: `tools/sounds` puts them into the module `RodustrySounds` ("Your project", above).
+
+**A pack that can't be is an error as the server starts**, which names the pack and what of it, for a player's machine would only show nothing:
+
+- In the option `packs`: a field that isn't one, two packs of one name, a planet that isn't `"serpulo"` or `"erekir"`, a sprite that the game doesn't have (a
+  skin's is the game's name and `@gold`), an `image` that is no asset of Roblox's (`"rbxassetid://123"`), a side that is no whole number from 1, a sprite
+  that is outside of its page, and an Instance that isn't Archivable. `Server.packsIn` says which ModuleScript can't be read.
+- In a content pack: all that is an error of `createWorld`, what the world has `warnings` of, and an `image` that is no asset. In a later round
+  that round isn't played but the last one again. The server's log says why, and so does `server:nextRound`.
+- Whether there is such an image, and whether your game may show it, only Roblox knows, on a player's machine.
 
 #### How much a server does for its players
 
@@ -1149,7 +1289,7 @@ ask("start", {
 
 - **`Ask:Invoke(what, ...)`** returns `true` and the answer, or `false` and why. `what` is `"start"`, or one of the functions that `start`
   returns ("The server", above): `"status"`, `"players"`, `"save"`, `"campaignStatus"`, `"saveCampaign"`, `"nextRound"`, `"letOut"`,
-  `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
+  `"watch"`, `"say"`, `"tell"`, `"setAppearance"`, `"setStats"` and `"stop"`. They take, return and wait for what those do. What doesn't wait there answers at once here too.
 - **`"start"`** takes the same options, but for the functions among them. In their place: `playlist`, what `Server.playlist` takes; `admins`,
   user ids as `"12, 34"`; `store`, `true` or a data store's name, and left out for none; a campaign's `store`, the id that `Server.campaignStore` takes; `leaves`,
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
@@ -1254,8 +1394,8 @@ The demo place is such a server if the attributes of its `ServerStorage` say so:
 ### Which names are yours to use
 
 - `Server`, what `require(RodustryServer)` returns: `start`, `playlist`, `dataStore`, `campaignStore`, `packsIn`, `admins`, and `MENU` and `PAUSED`, the lists of the
-  menus' entries. Of what `start` returns, the twelve functions above.
-- `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `maps` and the like. The
+  menus' entries. Of what `start` returns, the thirteen functions above.
+- `ReplicatedStorage.Rodustry.api`, on the server: this module ("The module", above), for `readPack`, `readMap` and the like. The
   server's world is its one world, and is `Server`'s to change: `createWorld` of your own would fail while it is there.
 
 - In `ServerStorage.RodustryMessages`, if `roblox/messages` is in the place: `Ask`, `Question` and `Told`, with the messages above.
