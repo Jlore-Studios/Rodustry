@@ -487,11 +487,14 @@ function Idle.ask(idle: Idle, build: any, place: number)
 end
 
 -- Whether any team began to cheat, or stopped, since it was last asked: then consumers go by other rules. So do turrets by
--- the world's rules for fog and for the cores that are nobody's.
+-- the world's rules for fog and for the cores that are nobody's, and unloaders by whether they may empty a core.
 function Idle.cheating(idle: Idle, active: any, rules: any): boolean
 	local cheats = if rules.fog then "fog " else ""
 	if rules.coreCapture then
 		cheats ..= "capture "
+	end
+	if rules.allowCoreUnloaders then
+		cheats ..= "unload "
 	end
 	for _, data in active do
 		if data.team:rules().cheat then

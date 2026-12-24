@@ -17,6 +17,7 @@ local Building: any = require("../../../entities/Building")
 local Color = require("../../../arc/graphics/Color")
 local CoreBlock = require("./CoreBlock")
 local Draw = require("../../../arc/graphics/g2d/Draw")
+local Idle = require("../../../entities/Idle")
 local Integer = require("../../../java/Integer")
 local Item = require("../../../type/Item")
 local ItemSelection = require("../ItemSelection")
@@ -292,6 +293,61 @@ function UnloaderBuild.updateTile(self: any)
 		self:unloadAccumulate(item)
 	else
 		self.unloadTimer = Num.min(self.unloadTimer, speed)
+	end
+end
+
+-- Whether what canUnload says of a building changes only when the building does.
+local function saysWhen(other: any): boolean
+	local canUnload = getmetatable(other).canUnload
+	return canUnload == Building.canUnload
+		or canUnload == StorageBlock.StorageBuild.canUnload
+		or canUnload == CoreBlock.CoreBuild.canUnload
+end
+
+-- It rests while there is nothing for it to move. The timer is at its most then.
+function UnloaderBuild.idleFor(self: any): number
+	local possibleBlocks = self.possibleBlocks
+	local pbi, size = possibleBlocks.items, possibleBlocks.size
+	if not self.enabled then
+		return 0
+	elseif size >= 2 then
+		if self.unloadTimer ~= self.block.speed then
+			return 0
+		end
+		if self.sortItem ~= nil then
+			if self:isPossibleItem(self.sortItem) then
+				return 0
+			end
+		else
+			local allItems = Unloader.allItems
+			local l, i = #allItems, 0
+			while i < l do
+				i = nextHeld(pbi, size, self.rotations, i, l)
+				if self:isPossibleItem(allItems[(self.rotations + i + 1) % l + 1]) then
+					return 0
+				end
+				i += 1
+			end
+		end
+		for i = 1, size do
+			local pb = pbi[i]
+			local other = pb.building
+			if not saysWhen(other) or (pb.notStorage and not Idle.watchAccept(other, self, self)) then
+				return 0
+			end
+			if other.items ~= nil then
+				Idle.watch(other.items, self)
+			end
+			-- its core, for one
+			Idle.follow(other, self)
+		end
+	end
+	return Idle.steady(self)
+end
+
+function UnloaderBuild.catchUp(self: any, idle: any, from: number, to: number)
+	if self.possibleBlocks.size < 2 then
+		self.unloadTimer = Idle.counter(idle, self.unloadTimer, math.huge, self.timeScale, 1, from, to)
 	end
 end
 

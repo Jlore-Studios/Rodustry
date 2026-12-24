@@ -252,6 +252,15 @@ local function base(resting: boolean, watching: boolean): ({ string }, any)
 	end
 	place("duo", 3, 13)
 	place("container", 11, 13)
+	-- Unloaders between a container, a turret, a crafter and a conveyor.
+	place("container", 6, 30)
+	place("unloader", 8, 30)
+	place("duo", 9, 30)
+	place("unloader", 6, 32)
+	place("silicon-smelter", 6, 34)
+	place("unloader", 6, 28)
+	place("conveyor", 6, 27)
+	place("unloader", 30, 30)
 	local world = Api.createWorld({ map = { width = 40, height = 40, blocks = blocks }, mode = "sandbox", seed = 3 })
 	local checked = if watching then check(load) else nil
 	local hashes = {}
@@ -264,7 +273,24 @@ local function base(resting: boolean, watching: boolean): ({ string }, any)
 		for i = 0, 4 do
 			at(26 + i * 2, 12):configured(nil, at(28 + i * 2, 12):pos())
 		end
+		at(6, 28):configured(nil, Vars.content:item("lead"))
 		for tick = 1, 700 do
+			local stock = at(6, 30)
+			if tick == 100 then
+				stock:handleStack(Vars.content:item("graphite"), 60, nil)
+			elseif tick == 230 then
+				stock:handleStack(Vars.content:item("sand"), 40, nil)
+				stock:handleStack(Vars.content:item("coal"), 40, nil)
+			elseif tick == 330 then
+				stock:handleStack(Vars.content:item("lead"), 9, nil)
+			elseif tick == 450 then
+				at(8, 30):configured(nil, Vars.content:item("sand"))
+			elseif tick == 520 then
+				at(9, 30):useAmmo()
+				at(9, 30):useAmmo()
+			elseif tick == 600 then
+				at(8, 30):configured(nil, nil)
+			end
 			if tick % 150 == 40 then
 				at(4 + tick % 4 * 3, 9):damage(100)
 			elseif tick == 200 then
@@ -291,6 +317,10 @@ local function base(resting: boolean, watching: boolean): ({ string }, any)
 				for _, build in Groups.build do
 					if build.charge ~= nil then
 						hashes[#hashes] ..= ` {build.charge} {build.heat}`
+					elseif build.unloadTimer ~= nil then
+						hashes[#hashes] ..= ` {build.unloadTimer} {build.rotations}`
+					elseif build.totalAmmo ~= nil then
+						hashes[#hashes] ..= ` {build.totalAmmo}`
 					end
 				end
 			end
@@ -316,7 +346,7 @@ tests["in a base, a rest is what the updates would have been"] = function()
 	for _, wrong in checked.wrong do
 		error(`{wrong.count} times: {wrong.first}`)
 	end
-	for _, name in { "mender", "bridge-conveyor", "junction" } do
+	for _, name in { "mender", "bridge-conveyor", "junction", "unloader" } do
 		assert.truthy((checked.checked[name] or 0) > 500, `{name} was checked {checked.checked[name] or 0} times`)
 	end
 end
