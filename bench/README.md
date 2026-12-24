@@ -1,6 +1,6 @@
 # Benchmarks
 
-How long the port takes for a tick (docs/PLAN.md, M17), on five worlds of `src/api` that are the same every time:
+How long the port takes for a tick (docs/PLAN.md, M17), on some worlds of `src/api` that are the same every time:
 
 | Scenario | World |
 |---|---|

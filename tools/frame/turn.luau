@@ -11,6 +11,7 @@ local loader = require("../../bench/loader")
 local pulse: () -> number = loader.new("none")("bench/pulse")
 local side = require("./side")
 local standins = require("./standins")
+local still = require("../garbage/still")
 
 local folder, port, script, turns, me = table.unpack(process.args :: { string })
 -- How many times as many frames as the script says: loading takes most of a run, so more cost little and say more.
@@ -40,6 +41,9 @@ function meter.frame(seconds: number)
 	end
 end
 function meter.measure(_name: string, count: number, play: (count: number) -> ())
+	if process.env.STOPPED == me then
+		still.stop()
+	end
 	ask("begin")
 	measuring = true
 	play(count * TIMES)

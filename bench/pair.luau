@@ -4,6 +4,7 @@
 -- tools/bases/pair does for a base.
 --
 --   lune run bench/pair build/before hex [--ticks 150] [--swap 1] [--opening 1] [--native 1]
+--   UNITS=500 lune run bench/pair build/before crowd      a fight of any size (bench/crowd)
 --
 -- `build/before` is another checkout, inside of this one (docs/lanes/costs.md). The ticks after the opening are timed, and who comes first
 -- alternates. Both have to have the same hash at the end. Which one is made first matters by a percent or two: `--swap 1` makes this one
@@ -52,7 +53,8 @@ local function make(name: string, at: string): Side
 	local function own(path: string): any
 		return load(at .. path)
 	end
-	local scenario = own(`bench/scenarios/{scenarioName}`)
+	-- `crowd` is none of the bench's own, which have a baseline.
+	local scenario = own(if scenarioName == "crowd" then "bench/crowd" else `bench/scenarios/{scenarioName}`)
 	local world = scenario.start(scenario.seed)
 	own("src/api").settleClasses()
 	return {
