@@ -64,6 +64,9 @@ export type EntityDef = {
 	-- @EntityDef(genio = false) is false: the entity writes its own state.
 	genio: boolean?,
 	excludeGroups: { string }?,
+	-- The port's: its instances change few of their constant fields. Those stay on the class until an instance writes its own,
+	-- which takes less memory, and a little longer to read.
+	still: boolean?,
 }
 
 -- What a component module holds that isn't a method or a static.
@@ -411,6 +414,12 @@ function EntityProcess.define(def: EntityDef): any
 		return def.classId or error(`EntityProcess: {def.name} has no class id`)
 	end
 
+	if def.still then
+		for name, value in template do
+			class[name] = value
+		end
+		template = {}
+	end
 	function class.new(): any
 		local self = setmetatable(table.clone(template), class) :: any
 		for _, field in fresh do
