@@ -316,7 +316,7 @@ function EntityCollisions.overlapsTile(self: EntityCollisions, rect: Rect.Rect, 
 end
 
 function EntityCollisions.updatePhysics(_self: EntityCollisions, group: any)
-	group:tree():fill(group:rawSeq())
+	group:fillTree()
 
 	group:each(function(entity: any)
 		entity:updateLastPosition()
