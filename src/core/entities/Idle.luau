@@ -50,6 +50,8 @@ export type Idle = {
 	-- when it was last asked, and the last pass it had.
 	untils: { number },
 	since: { number },
+	-- While it rests: what each update would ask Mathf.chanceDelta, or false if it takes nothing from the random source.
+	draws: { number | false },
 	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
@@ -75,6 +77,7 @@ function Idle.new(): Idle
 	return {
 		untils = {},
 		since = {},
+		draws = {},
 		graphs = {},
 		consumers = {},
 		pass = 0,
@@ -589,6 +592,18 @@ function Idle.settle(idle: Idle, build: any, place: number)
 	settle(idle, build, place)
 end
 
+-- Takes from the random source what the update of one that rests would, Mathf.chanceDelta(chance). True if that comes up: then
+-- the number is back, and the update has to be done.
+function Idle.drawn(chance: number): boolean
+	local rand = Mathf.rand
+	local hi0, lo0, hi1, lo1 = rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo
+	if not Mathf.chanceDelta(chance) then
+		return false
+	end
+	rand.seed0hi, rand.seed0lo, rand.seed1hi, rand.seed1lo = hi0, lo0, hi1, lo1
+	return true
+end
+
 -- Has the graph keep what a consumer needs for as long as it rests. False if it doesn't.
 function Idle.keep(build: any, graph: any, consumer: number): boolean
 	local group = builds()
@@ -603,10 +618,15 @@ end
 
 -- Whether one whose time is up can rest on. It is settled up to the last pass, so this one's delta is to come.
 function Idle.more(idle: Idle, build: any, place: number): boolean
-	local ticks = build:idleFor() - Time.delta
+	local ticks, draw = build:idleFor()
+	ticks -= Time.delta
 	if ticks < LEAST then
 		return false
 	end
+	if draw ~= nil and Idle.drawn(draw) then
+		return false
+	end
+	idle.draws[place] = draw or false
 	idle.untils[place] = idle.clock + math.min(ticks, LONGEST)
 	return true
 end
@@ -617,13 +637,14 @@ function Idle.ask(idle: Idle, build: any, place: number)
 	if idleFor == nil then
 		return
 	end
-	local ticks = idleFor(build)
+	local ticks, draw = idleFor(build)
 	local untils = idle.untils
 	if ticks < LEAST then
 		untils[place] = 0
 	elseif untils[place] < 0 then
 		untils[place] = idle.clock + math.min(ticks, LONGEST)
 		idle.since[place] = idle.pass
+		idle.draws[place] = draw or false
 	else
 		untils[place] = -1
 	end

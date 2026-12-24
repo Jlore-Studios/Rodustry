@@ -17,6 +17,7 @@ local Drawf = require("../../../graphics/Drawf")
 local Events = require("../../../arc/Events")
 local EventType = require("../../../game/EventType")
 local Fx = require("../../../content/Fx")
+local Idle = require("../../../entities/Idle")
 local Mathf = require("../../../arc/math/Mathf")
 local Num = require("../../../java/Num")
 local ObjectFloatMap = require("../../../arc/struct/ObjectFloatMap")
@@ -27,6 +28,9 @@ local StatValues = require("../../meta/StatValues")
 local Time = require("../../../arc/util/Time")
 
 local f32 = Num.f32
+
+-- A warmup this close to its end may be drawn as if it was there.
+local NEAR = 0.001
 
 local ConsumeGenerator = setmetatable({}, PowerGenerator)
 ConsumeGenerator.__index = ConsumeGenerator
@@ -224,6 +228,54 @@ function ConsumeGeneratorBuild.updateTile(self: any)
 		f32(self.generateTime - f32(self:delta() / f32(block.itemDuration * self.itemDurationMultiplier)))
 end
 
+-- What burns one item, and gives no liquid, rests until that is burnt.
+function ConsumeGeneratorBuild.idleFor(self: any): (number, number?)
+	local block = self.block
+	local valid = self.efficiency > 0
+	if
+		getmetatable(self).updateTile ~= ConsumeGeneratorBuild.updateTile
+		or block.outputLiquid ~= nil
+		or not self.enabled
+		or self.productionEfficiency ~= f32(self.efficiency * self.efficiencyMultiplier)
+		or math.abs(self.warmupField - (if valid then 1 else 0)) > NEAR
+		or (not valid and self.generateTime > 0)
+	then
+		return 0
+	end
+	local most = Idle.steady(self)
+	if not valid then
+		return most
+	end
+	if block.hasItems then
+		local ticks = self.generateTime * block.itemDuration * self.itemDurationMultiplier / self.timeScale
+		most = math.min(most, ticks - 0.5)
+	end
+	return most, block.effectChance
+end
+
+function ConsumeGeneratorBuild.catchUp(self: any, idle: any, from: number, to: number)
+	local block, scale = self.block, self.timeScale
+	local speed, target = block.warmupSpeed, if self.efficiency > 0 then 1 else 0
+	local whole = f32(block.itemDuration * self.itemDurationMultiplier)
+	local warmup, total, left = self.warmupField, self.totalTime, self.generateTime
+	local deltas, kept = idle.deltas, Idle.KEPT
+	-- the longest delta that didn't move the warmup any more
+	local still = 0
+	for pass = from + 1, to do
+		local delta = deltas[pass % kept + 1]
+		if warmup ~= target and delta > still then
+			local before = warmup
+			warmup = Idle.lerps(idle, warmup, target, speed, pass - 1, pass)
+			if warmup == before then
+				still = delta
+			end
+		end
+		total = f32(total + f32(warmup * delta))
+		left = f32(left - f32(f32(delta * scale) / whole))
+	end
+	self.warmupField, self.totalTime, self.generateTime = warmup, total, left
+end
+
 function ConsumeGeneratorBuild.consumeTriggerValid(self: any): boolean
 	return self.generateTime > 0
 end
@@ -233,6 +285,7 @@ function ConsumeGeneratorBuild.warmup(self: any): number
 end
 
 function ConsumeGeneratorBuild.totalProgress(self: any): number
+	Idle.settled(self)
 	return self.totalTime
 end
 

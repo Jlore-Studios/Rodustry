@@ -135,12 +135,12 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle)
 	end
 	Idle.begin(idle)
 	local array, untils, clock, pass = self.array, idle.untils, idle.clock, idle.pass
-	local check, every = Idle.check, Idle.EVERY
+	local check, every, draws = Idle.check, Idle.EVERY, idle.draws
 	self.indexField = 0
 	while true do
 		local place, size = self.indexField + 1, array.size
 		if check == nil then
-			while place <= size and untils[place] > clock do
+			while place <= size and untils[place] > clock and not draws[place] do
 				place += 1
 			end
 		end
@@ -152,14 +152,18 @@ local function updateAwake(self: EntityGroup, idle: Idle.Idle)
 		local till = untils[place]
 		if till > 0 then
 			idle.at = place - 1
+			if check == nil and till > clock and not Idle.drawn(draws[place] :: number) then
+				self.indexField += 1
+				continue
+			end
 			Idle.settle(idle, item, place)
-			if till > clock then
+			if check ~= nil and till > clock then
 				(check :: any)(item, idle)
 				idle.since[place] = pass
 				self.indexField += 1
 				continue
 			end
-			if check == nil and Idle.more(idle, item, place) then
+			if check == nil and till <= clock and Idle.more(idle, item, place) then
 				self.indexField += 1
 				continue
 			end
@@ -424,7 +428,7 @@ function EntityGroup.wakeMoved(self: EntityGroup, place: number)
 		local array = self.array
 		Idle.wakeAt(idle, array.items[place], place)
 		Idle.wakeAt(idle, array.items[array.size], array.size)
-		idle.untils[array.size], idle.since[array.size] = nil, nil
+		idle.untils[array.size], idle.since[array.size], idle.draws[array.size] = nil, nil, nil
 	end
 end
 
