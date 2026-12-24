@@ -160,7 +160,8 @@ for n = 1, math.min(ROWS, #order) do
 	for _, by in { "in", "by" } do
 		local rows: { { i: number, more: number } } = {}
 		for i, row in profiler.rows do
-			local took = if by == "in" then at.total[i] else at.own[i]
+			-- One that was loaded later wasn't there.
+			local took = (if by == "in" then at.total[i] else at.own[i]) or 0
 			local more = took - (if by == "in" then row.total else row.own) / #times
 			if more > whole * LEAST / (if by == "in" then 1 else 2) then
 				table.insert(rows, { i = i, more = more })
