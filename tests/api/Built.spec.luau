@@ -6,6 +6,8 @@ local Api = require("../../src/api")
 local assert = require("../assert")
 local Call: any = require("../../src/core/gen/Call")
 local Core = require("../../src/core/arc/Core")
+local Events: any = require("../../src/core/arc/Events")
+local EventType: any = require("../../src/core/game/EventType")
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local Groups: any = require("../../src/core/gen/Groups")
 local hostcampaign = require("../hostcampaign")
@@ -120,6 +122,22 @@ return keep({ Core, Vars, FileSystem }, {
 		assert.equal(Vars.world:build(12, 25), nil)
 		assert.truthy(Vars.world:build(30, 30) ~= nil)
 		assert.equal(events, {})
+	end),
+
+	["a player without a connection, as in a client's own game, is nobody here"] = closing(function()
+		local world = create({})
+		join(world, "a", "Ana")
+		local player = Groups.player:first()
+		local con, unit = player.con, player.unit
+		assert.truthy(unit:isPlayer())
+		player.con = nil
+		local tile, router = Vars.world:tile(30, 30), Vars.content:block("router")
+		Call.constructFinish(tile, router, unit, 0, Vars.state.rules.defaultTeam, nil)
+		Events.fire(EventType.PlayerLeave.new(player))
+		player.con = con
+		world:step(120)
+		assert.truthy(Vars.world:build(30, 30) ~= nil)
+		assert.equal(heard(world), {})
 	end),
 
 	["what a player finished comes before they are gone"] = closing(function()

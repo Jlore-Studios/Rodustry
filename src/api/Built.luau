@@ -32,9 +32,10 @@ export type Built = typeof(setmetatable(
 	Built
 ))
 
--- The player at a unit's controls, if there is one.
+-- The player at a unit's controls, if there is one who came through World.join. In a client's own game they have no connection.
 local function playerOf(unit: any): any
-	return if unit ~= nil and unit:isPlayer() then unit:getPlayer() else nil
+	local player = if unit ~= nil and unit:isPlayer() then unit:getPlayer() else nil
+	return if player ~= nil and player.con ~= nil then player else nil
 end
 
 -- Who built a block or set it last, if they still play in its team. Upstream keeps their name alone, and no two have the same.
@@ -42,7 +43,7 @@ local function accessed(build: any): any
 	local name = build.lastAccessed
 	if name ~= nil then
 		for _, player in build.team:data().players:toArray() do
-			if player:coloredName() == name then
+			if player.con ~= nil and player:coloredName() == name then
 				return player
 			end
 		end
@@ -122,7 +123,9 @@ function Built.listen(now: () -> number, push: (event: any) -> ()): Built
 		self.had = {}
 	end)
 	Events.on(EventType.PlayerLeave, function(e: any)
-		self.had[e.player.con.uuid] = nil
+		if e.player.con ~= nil then
+			self.had[e.player.con.uuid] = nil
+		end
 	end)
 	return self
 end
