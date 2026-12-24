@@ -1455,13 +1455,13 @@ function SpriteFrame.show(
 			here += kept.frame.made
 		end
 	end
+	if self.boards ~= nil then
+		self.boards:finish()
+	end
 	local most = self.options.waiting
 	if first ~= nil and most ~= nil and waiting > math.max(most, here) then
 		-- One a frame is as fast as they leave.
 		forget(self, first)
-	end
-	if self.boards ~= nil then
-		self.boards:finish()
 	end
 	local finish = self.backend.finish
 	if finish ~= nil then

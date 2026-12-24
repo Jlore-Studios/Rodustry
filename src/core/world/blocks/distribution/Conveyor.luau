@@ -338,6 +338,8 @@ function ConveyorBuild.draw(self: any)
 
 	local len = self.len
 	if len == 0 then
+		-- What is drawn next is on this layer, unless it sets another.
+		Draw.z(ITEM_LAYER)
 		return
 	end
 
