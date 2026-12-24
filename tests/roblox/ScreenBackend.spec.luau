@@ -528,6 +528,52 @@ local tests = {
 		assert.equal(all["fonts/monospace.woff"].images, nil)
 	end,
 
+	["the letters are as large and as far apart as the game wants them, whatever size of texts Roblox shows"] = function()
+		local world = host.new()
+		-- About what Roblox does: more for a larger choice, and less of it for larger texts.
+		local more: { [string]: number } = { Medium = 0, Large = 4, Larger = 7, Largest = 10 }
+		local gui = world.services.GuiService
+		local function shown(size: number): number
+			local added = more[gui.PreferredTextSize.Name]
+			return size + added * (1 - size / 200)
+		end
+		local plainly = textService()
+		world.services.TextService = {
+			GetTextSize = function(_self: any, text: string, size: number, of: any, frame: any): any
+				assert.equal(size, math.floor(size))
+				return plainly:GetTextSize(text, shown(size), of, frame)
+			end,
+		}
+		local TextSize = world.load("roblox/client/TextSize")
+		local face = faces(world).text(roblox.Enum.Font.RobotoMono)
+		assert.equal(TextSize.of(17.3), 17.3)
+		assert.near(face.advance(65, 20), 12, 1e-9)
+
+		local parent = roblox.Instance.new("Folder")
+		local root, other = roblox.Instance.new("ScreenGui"), roblox.Instance.new("ScreenGui")
+		root.Name, other.Name = "Rodustry", "Theirs"
+		root.Parent, other.Parent = parent, parent
+		local label, theirs = roblox.Instance.new("TextLabel"), roblox.Instance.new("TextLabel")
+		label.TextSize, theirs.TextSize = 20, 20
+		label.Parent, theirs.Parent = root, other
+		TextSize.follow(parent)
+		for i, name in { "Large", "Larger", "Largest", "Medium" } do
+			gui.PreferredTextSize = { Name = name }
+			for _, size in { 11.5, 16, 17.3, 20, 48, 99 } do
+				assert.near(shown(TextSize.of(size)), size, 0.05, name)
+				assert.near(TextSize.shown(TextSize.of(size)), size, 1e-6, name)
+			end
+			-- Letters that no text had before too.
+			assert.near(face.advance(65 + i, 20), 12, 1e-4)
+			assert.near(faces(world).text(roblox.Enum.Font.Michroma).advance(65, 20), 12, 1e-4)
+			assert.near(shown(label.TextSize), 20, 0.05, name)
+			assert.equal(theirs.TextSize, 20)
+			assert.truthy(TextSize.of(1000) >= 100)
+			assert.truthy(TextSize.of(1) >= 0)
+		end
+		assert.near(label.TextSize, 20, 1e-3)
+	end,
+
 	["every font file of upstream's has a face whose box is its font's"] = function()
 		local world = host.new()
 		world.services.TextService = textService()

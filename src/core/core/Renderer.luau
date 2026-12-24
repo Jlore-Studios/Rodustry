@@ -38,6 +38,7 @@ local Texture = require("../arc/graphics/Texture")
 local TextureLoader = require("../arc/assets/loaders/TextureLoader") :: any
 local TextureRegion = require("../arc/graphics/g2d/TextureRegion")
 local Throwable = require("../java/Throwable")
+local Threads = require("../arc/util/Threads")
 local Time = require("../arc/util/Time")
 local Vars = require("../Vars")
 local Vec2 = require("../arc/math/geom/Vec2")
@@ -569,6 +570,7 @@ function Renderer.draw(self: Renderer)
 	end
 
 	Events.fire(Trigger.drawOver)
+	Threads.slice()
 	self.blocks:drawBlocks()
 
 	classes.Groups.draw:draw(drawEntity)
@@ -578,6 +580,7 @@ function Renderer.draw(self: Renderer)
 	end
 
 	Draw.reset()
+	Threads.slice()
 	Draw.flush()
 	Draw.sort(false)
 

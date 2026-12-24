@@ -34,6 +34,8 @@ type Player = players.Player
 
 local function started(player: Player): any
 	local world = player.world
+	-- Whole frames, whatever the machine's speed: Pace.spec has those in slices.
+	world.load("roblox/client/Pace").BUDGET = math.huge
 	local files = world.load("roblox/client/host/HostFiles").new(nil, world.load("roblox/client/Files").new().resource)
 	return world.load("roblox/client/host/HostApplication").new(player.parent, player.assets, files)
 end

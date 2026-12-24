@@ -20,10 +20,13 @@
 --     button to upstream's Discord server, and the About dialog has its credits only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Breaks = require("./Breaks")
 local Fitting = require("./Fitting")
 local HostNet = require("./host/HostNet")
 local HostPlatform = require("./host/HostPlatform")
 local Invites = require("./Invites")
+local OwnMenu = require("./OwnMenu")
+local PlayerStats = require("./PlayerStats")
 local MenuKey = require("./MenuKey")
 local Notices = require("./Notices")
 local Place = require("./Place")
@@ -138,10 +141,11 @@ local function listener(module: any, around: ((run: () -> ()) -> ())?, update: (
 			end)
 		end
 	end
-	if update ~= nil then
-		function out.update(_self: any)
-			update()
-		end
+	local updates: any = update or out.update
+	function out.update(self: any)
+		-- Nothing of the module before is half done.
+		Breaks.slice()
+		updates(self)
 	end
 	return setmetatable(out, { __index = ApplicationListener })
 end
@@ -347,7 +351,11 @@ local function start(self: Launcher)
 	Notices.keepCode(Vars.ui.logic)
 	MenuKey.add()
 	WayOut.add()
+	OwnMenu.follow()
 	Invites.add(self.place.said.paused)
+	if self.place.said.robloxList then
+		PlayerStats.useRobloxList()
+	end
 	MapObjectives.drawText = Signs.draw
 	self.place:prepare()
 	self.finished = true

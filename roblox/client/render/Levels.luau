@@ -71,8 +71,8 @@ function Levels.clear(self: Levels, base: number?)
 	self.covers = 0
 end
 
--- A level over everything so far, and under everything to come.
-function Levels.over(self: Levels): number
+-- A level over everything so far, and under everything to come. tall: of so many levels, this is the lowest.
+function Levels.over(self: Levels, tall: number?): number
 	local needed = self.top + 1
 	local n = self.covers + 1
 	self.covers = n
@@ -83,8 +83,8 @@ function Levels.over(self: Levels): number
 		level = needed + ROOM
 	end
 	self.held[n] = level
-	self.top = level
-	self.base = level
+	self.top = if tall ~= nil then level + tall - 1 else level
+	self.base = self.top
 	return level
 end
 
@@ -104,8 +104,10 @@ function Levels.place(self: Levels, x: number, y: number, width: number, height:
 	return Levels.put(self, x, y, halfX, halfY)
 end
 
--- place, of the box that a sprite is within, however it is turned: halfX to either side of x, and halfY of y.
-function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: number): number
+-- place, of the box that a sprite is within, however it is turned: halfX to either side of x, and halfY of y. tall: so many levels
+-- on top of each other, for several sprites that are placed as one, of which it gives the lowest.
+function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: number, tall: number?): number
+	local rise = tall or 1
 	local cell, shift = self.cell, self.shift
 	x += shift
 	y += shift
@@ -121,7 +123,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 
 	local count = (right - left + 1) * (up - bottom + 1)
 	if count > MOST_CELLS then
-		return self:over()
+		return self:over(rise)
 	end
 
 	local small, large = self.small, self.large
@@ -146,7 +148,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 				end
 			end
 		end
-		level += 1
+		level += rise
 		self.larges = true
 		for cy = blockBottom * ACROSS, blockUp * ACROSS, ACROSS do
 			for key = cy + blockLeft, cy + blockRight do
@@ -161,7 +163,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 			if under ~= nil and under > level then
 				level = under
 			end
-			level += 1
+			level += rise
 			cells[from] = level
 		elseif right - left < 2 and up - bottom < 2 then
 			-- Most others: an item on a belt lies on two cells, or four. A cell may be here twice.
@@ -173,7 +175,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 				cells[to] or level,
 				cells[over] or level,
 				cells[overTo] or level
-			) + 1
+			) + rise
 			cells[from], cells[to], cells[over], cells[overTo] = level, level, level, level
 		else
 			local rows = (up - bottom) * ACROSS
@@ -185,7 +187,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 					end
 				end
 			end
-			level += 1
+			level += rise
 			for row = 0, rows, ACROSS do
 				for key = from + row, to + row do
 					cells[key] = level
@@ -212,7 +214,7 @@ function Levels.put(self: Levels, x: number, y: number, halfX: number, halfY: nu
 	if level > self.top then
 		self.top = level
 	end
-	return level
+	return level - rise + 1
 end
 
 return Levels

@@ -2,6 +2,8 @@
 -- Rodustry: original file (GPL-3.0).
 -- Whose turn a frame is (roblox/client/Turns): what a team counts waits for one frame, on a client alone.
 local Core = require("../../src/core/arc/Core") :: any
+local Shots = require("../../src/view/Shots") :: any
+local Turrets = require("../../src/view/Turrets") :: any
 local Vars = require("../../src/core/Vars") :: any
 local assert = require("../assert")
 local host = require("./host")
@@ -43,5 +45,30 @@ return keep({ Core, Vars }, {
 		assert.equal(frames(newTeams(), "1111"), "1010")
 		client = false
 		assert.equal(frames(teams, "1111"), "1111")
+	end,
+
+	["bullets, effects and turrets have their update in the frames that draw the world"] = function()
+		local Turns = host.new().load("roblox/client/Turns")
+		local waited: { [string]: { boolean } } = {}
+		local before = {}
+		for name, module in { updateBullets = Shots, updateEffects = Shots, updateAll = Shots, update = Turrets } do
+			waited[name], before[name] = {}, (module :: any)[name];
+			(module :: any)[name] = function(waits: boolean)
+				table.insert(waited[name], waits)
+			end
+		end
+		for _, draws in { true, false } do
+			Turns.draws = draws
+			Turns.updateBullets()
+			Turns.updateEffects()
+			Turns.updateAll()
+			Turns.updateBuildings()
+		end
+		Shots.updateBullets, Shots.updateEffects, Shots.updateAll =
+			before.updateBullets, before.updateEffects, before.updateAll
+		Turrets.update = before.update
+		for _, name in { "updateBullets", "updateEffects", "updateAll", "update" } do
+			assert.equal(waited[name], { false, true }, name)
+		end
 	end,
 })

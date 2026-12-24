@@ -79,6 +79,8 @@ local FAR, SPAN = 1000000, 3
 local marks: { [number]: number } = {}
 -- Whether they are right, and how often this pass may make them yet.
 local marked, turns = false, 0
+-- Whether the pass is a long one (collideEntityGroup).
+local whole = false
 
 -- Marks where the units of the teams' trees are: TeamData.units has the same as the tree, or more. False if it can't say.
 local function mark(): boolean
@@ -115,7 +117,7 @@ local function mark(): boolean
 end
 
 -- Whether no unit of a team other than this one has a box that overlaps a rectangle.
-local function nobodyNear(rect: Rect.Rect, team: number): boolean
+local function nobodyNear(x: number, y: number, width: number, height: number, team: number): boolean
 	if not marked then
 		if turns == 0 then
 			return false
@@ -127,9 +129,8 @@ local function nobodyNear(rect: Rect.Rect, team: number): boolean
 			return false
 		end
 	end
-	local x, y = rect.x, rect.y
-	local left, right = x // SQUARE, (x + rect.width) // SQUARE
-	local bottom, top = y // SQUARE, (y + rect.height) // SQUARE
+	local left, right = x // SQUARE, (x + width) // SQUARE
+	local bottom, top = y // SQUARE, (y + height) // SQUARE
 	if not (right - left < SPAN and top - bottom < SPAN and math.abs(x) < FAR and math.abs(y) < FAR) then
 		return false
 	end
@@ -321,9 +322,16 @@ end
 function EntityCollisions.updatePhysics(_self: EntityCollisions, group: any)
 	group:fillTree()
 
-	group:each(function(entity: any)
-		entity:updateLastPosition()
-	end)
+	-- HitboxComp.updateLastPosition for each
+	local items = group.array.items
+	for i = 1, group.array.size do
+		local entity = items[i]
+		local x, y = entity.x, entity.y
+		entity.deltaX = f32(x - entity.lastX)
+		entity.deltaY = f32(y - entity.lastY)
+		entity.lastX = x
+		entity.lastY = y
+	end
 end
 
 function EntityCollisions.legsSolid(x: number, y: number): boolean
@@ -444,15 +452,28 @@ function EntityCollisions.collide(
 end
 
 -- collide(EntityGroup).
-function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any)
+-- With `long`, for a client's bullets that made the way of several ticks at once (src/view/Shots), each meets all that are in its box.
+-- Without it, as upstream has it, checkCollide leaves the box of the first one it asked, and only what overlaps that is asked after it.
+function EntityCollisions.collideEntityGroup(self: EntityCollisions, groupa: any, long: boolean?)
 	-- one that begins within another leaves that one's marks to be made anew
-	marked, turns = false, 3
+	marked, turns, whole = false, 3, long == true
 	groupa:each(self.hitCons)
-	marked, turns = false, 0
+	marked, turns, whole = false, 0, false
 end
 
 function updateCollision(self: EntityCollisions, solid: any)
 	local r1, r2, arrOut = self.r1, self.r2, self.arrOut
+	arrOut:clear()
+
+	if solid.getCollisions == EntityCollisions.asksTeams then
+		-- the box below, or a little more
+		local x, y, lastX, lastY, size = solid.x, solid.y, solid.lastX, solid.lastY, solid.hitSize + 2
+		local left, bottom = math.min(x, lastX) - size / 2, math.min(y, lastY) - size / 2
+		if nobodyNear(left, bottom, math.abs(x - lastX) + size, math.abs(y - lastY) + size, solid.team.id) then
+			return
+		end
+	end
+
 	solid:hitbox(r1)
 	r1.x = f32(r1.x + f32(solid.lastX - solid:getX()))
 	r1.y = f32(r1.y + f32(solid.lastY - solid:getY()))
@@ -460,24 +481,22 @@ function updateCollision(self: EntityCollisions, solid: any)
 	solid:hitbox(r2)
 	r2:merge(r1)
 
-	arrOut:clear()
-
-	if solid.getCollisions == EntityCollisions.asksTeams and nobodyNear(r2, solid.team.id) then
-		return
-	end
-
 	-- get all targets based on what entity wants to collide with
 	solid:getCollisions(self.treeCons)
 
 	-- Java holds the array and its size here, so a collision that starts another pass doesn't cut this one short
 	local items = arrOut.items
 	local size = arrOut.size
+	local x, y, width, height = r2.x, r2.y, r2.width, r2.height
 
 	for i = 1, size do
 		local sc = items[i]
 		sc:hitbox(r1)
 		if r2:overlaps(r1) then
 			checkCollide(self, solid, sc)
+			if whole then
+				r2.x, r2.y, r2.width, r2.height = x, y, width, height
+			end
 			-- break out of loop when this object hits something
 			if not solid:isAdded() then
 				return

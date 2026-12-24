@@ -1,12 +1,14 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/editor/data/MapAudioView.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the element that stops the sound is a class of its own.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the element that stops the sound is a class of its own, and the music is kept quiet in each frame of the game.
 local Align = require("../../arc/util/Align")
 local ContentParser = require("../../mod/ContentParser")
 local Core = require("../../arc/Core")
 local DataAssetType = require("../../mod/data/DataAssetType")
 local DataAudioLoader = require("../../mod/DataAudioLoader")
 local Element = require("../../arc/scene/Element")
+local Events = require("../../arc/Events")
+local EventType = require("../../game/EventType")
 local FileChooser = require("../../ui/FileChooser")
 local Icon = require("../../gen/Icon")
 local JavaString = require("../../java/JavaString")
@@ -31,12 +33,30 @@ MapAudioView.__index = MapAudioView
 
 export type MapAudioView = any
 
+-- Has the music wait while the view plays something.
+local function keepSilent(self: MapAudioView)
+	if self.lastPlaying ~= nil and self.lastPlaying:countPlaying() > 0 then
+		Vars.control.sound:keepSilent()
+	end
+end
+
 function MapAudioView.new(type: any): MapAudioView
-	return setmetatable({
+	local self: any = setmetatable({
 		type = type,
 		-- An AudioSource, or nil.
 		lastPlaying = nil :: any,
+		-- The Watcher of the list that was built last.
+		watcher = nil :: any,
 	}, MapAudioView)
+
+	-- The port's: the watcher isn't acted in every frame of the game (src/view/Panes), and in one where nothing says so the music
+	-- goes on.
+	Events.run(EventType.Trigger.update, function()
+		if self.watcher ~= nil and self.watcher.stage ~= nil then
+			keepSilent(self)
+		end
+	end)
+	return self
 end
 
 -- What upstream adds after the list: it keeps the music quiet while the view plays, and stops the sound as it goes.
@@ -52,9 +72,7 @@ function Watcher.remove(self: any): boolean
 end
 
 function Watcher.act(self: any, _delta: number)
-	if self.view.lastPlaying ~= nil and self.view.lastPlaying:countPlaying() > 0 then
-		Vars.control.sound:keepSilent()
-	end
+	keepSilent(self.view)
 end
 
 function MapAudioView.build(self: MapAudioView, diag: any, list: any)
@@ -195,6 +213,7 @@ function MapAudioView.build(self: MapAudioView, diag: any, list: any)
 	local watcher = setmetatable({}, Watcher) :: any
 	Element.construct(watcher)
 	watcher.view = self
+	self.watcher = watcher
 	list:add(watcher)
 end
 

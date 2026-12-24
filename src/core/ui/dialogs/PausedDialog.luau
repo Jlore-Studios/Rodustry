@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/ui/dialogs/PausedDialog.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out and add the way to the credits and a button for invites, and the campaign can be the player's own on a server (OwnedCampaign).
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the button for hosting is disabled where that can't be (Net.canHost), a host may leave entries out and add the way to the credits and buttons for invites and for the list of players, and the campaign can be the player's own on a server (OwnedCampaign).
 
 -- The menu of a game that's paused.
 --
@@ -12,6 +12,8 @@
 --
 -- invites is a host's as well: a function that returns what the button for inviting friends does, or nil while there is none.
 -- In a server's world it is in the place of the one for hosting, which is no use there, as upstream has it on Steam.
+-- players is one that opens the list of players, where the key for it opens another (PlayerListFragment.instead): at a computer it has a
+-- button beside that one. A phone has its own on the screen.
 local BaseDialog = require("./BaseDialog")
 local Class = require("../../java/Class")
 local Core = require("../../arc/Core") :: any
@@ -32,8 +34,8 @@ PausedDialog.__newindex = (BaseDialog :: any).__newindex
 
 export type PausedDialog = any
 
--- The names of the entries that a server's world has, upstream's and "invite". On a phone "database" is where "load" is on a computer.
-PausedDialog.ENTRIES = table.freeze({ "settings", "save", "load", "database", "host", "invite", "quit" })
+-- The names of the entries that a server's world has, upstream's, "invite" and "players". On a phone "database" is where "load" is on a computer.
+PausedDialog.ENTRIES = table.freeze({ "settings", "save", "load", "database", "host", "invite", "players", "quit" })
 
 -- Whether the menu has one of them.
 local function has(self: any, entry: string): boolean
@@ -61,6 +63,7 @@ function PausedDialog.new(): PausedDialog
 	self.entries = nil
 	self.credits = false
 	self.invites = nil
+	self.players = nil
 
 	self:clearChildren()
 	self:add(self.titleTable):growX():row()
@@ -203,8 +206,18 @@ local function rebuildDesktop(self: any, hide: () -> ())
 	cont:row()
 
 	local invites = inviting(self)
-	if invites ~= nil then
-		cont:button("@invitefriends", Icon.host, invites):colspan(2):width(dw * 2 + 10):name("invite")
+	local players = self.players ~= nil and net:client() and has(self, "players")
+	if invites ~= nil or players then
+		local invite = if invites ~= nil then cont:button("@invitefriends", Icon.host, invites):name("invite") else nil
+		local list = if players
+			then cont:button("@keybind.player_list.name", Icon.players, function()
+				hide()
+				self.players()
+			end):name("players")
+			else nil
+		if invite == nil or list == nil then
+			alone(invite or list)
+		end
 	elseif has(self, "host") then
 		--the button runs out of space when the editor button is added, so use the mobile text
 		cont:button(if state:isEditor() then "@hostserver.mobile" else "@hostserver", Icon.host, function()
