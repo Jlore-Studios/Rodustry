@@ -157,6 +157,8 @@ function DrawList.new(room: number?): DrawList
 	self.board = nil :: any
 	-- One that shows pictures gives it what keeps them (Pictures.new). Without it, every unit draws itself.
 	self.pictures = nil :: any
+	-- The same for the lasers of power nodes (Lasers.new).
+	self.lasers = nil :: any
 	return self
 end
 
@@ -533,7 +535,7 @@ function DrawList.abandon(self: DrawList)
 	-- What was being drawn in its order is half done, and flush() would never begin again.
 	self.flushing = false
 	self.board = nil
-	self.pictures = nil
+	self.pictures, self.lasers = nil, nil
 	self:begin()
 	self.sort = false
 end

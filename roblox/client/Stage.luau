@@ -34,6 +34,7 @@ local Draw = require(graphics:WaitForChild("g2d"):WaitForChild("Draw")) :: any
 local Glides = require(rodustry:WaitForChild("view"):WaitForChild("Glides")) :: any
 local Board = require(rodustry:WaitForChild("view"):WaitForChild("Board")) :: any
 local Pictures = require(rodustry:WaitForChild("view"):WaitForChild("Pictures")) :: any
+local Lasers = require(rodustry:WaitForChild("view"):WaitForChild("Lasers")) :: any
 local DrawList = require(rodustry:WaitForChild("view"):WaitForChild("DrawList")) :: any
 local Groups = require(rodustry:WaitForChild("core"):WaitForChild("gen"):WaitForChild("Groups")) :: any
 local TextureAtlas = require(graphics:WaitForChild("g2d"):WaitForChild("TextureAtlas")) :: any
@@ -243,6 +244,7 @@ local function draw(self: Stage, renderer: any)
 		self.list.board = Board.new()
 	end
 	self.list.pictures = self.list.pictures or Pictures.new()
+	self.list.lasers = self.list.lasers or Lasers.new()
 	-- What changes as it is drawn changes by what went by since it was.
 	local ticks = Time.delta
 	Time.delta, camera.margin = self.ticks, last.margin
@@ -404,7 +406,7 @@ function Stage.game(self: Stage)
 	if renderer.pixelate or menu then
 		self.rests, self.ticks, self.last.renderer = false, 0, nil
 		self.x, self.y = camera.position.x, camera.position.y
-		list.board, list.pictures = nil, nil
+		list.board, list.pictures, list.lasers = nil, nil, nil
 		renderer:update()
 	else
 		function renderer.draw(own: any)
