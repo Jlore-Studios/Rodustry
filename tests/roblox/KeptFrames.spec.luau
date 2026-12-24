@@ -17,6 +17,7 @@ local Levels = require("../../roblox/client/render/Levels")
 local Shaders = require("../../src/core/graphics/Shaders") :: any
 local Shapes = require("../../roblox/client/render/Shapes")
 local SpriteFrame = require("../../roblox/client/render/SpriteFrame")
+local TextureRegion = require("../../src/core/arc/graphics/g2d/TextureRegion") :: any
 
 local REACH = 1000
 
@@ -553,6 +554,138 @@ local tests = {
 		sprites:destroy()
 	end,
 
+	["a sheet's cell comes to have parts of its own, which show it for good"] = function()
+		local backend, _, frame = setup()
+		-- Two sheets whose cells have the same corners. The last two cells of each share one, too.
+		local sheets = {}
+		for n = 1, 2 do
+			local texture = { name = "\0stride", width = 128, height = 64, object = { sheet = n } }
+			local regions = {}
+			for i = 0, 6 do
+				regions[i + 1] = TextureRegion.new(texture, i / 8, 0.25, (i + 1) / 8, 0.75)
+			end
+			regions[8] = TextureRegion.new(texture, 6 / 8, 0.25, 1, 1)
+			sheets[n] = regions
+		end
+		local things = {}
+		for n = 1, 24 do
+			things[n] = { sheet = sheets[n % 2 + 1], cell = n * 5 % 8, x = n * 40, turn = if n % 3 == 0 then 30 else 0 }
+		end
+		-- The calls of the last rounds, when each cell has as many as it needs at once.
+		local later: { [string]: number } = {}
+		local steps = 0
+		for round = 1, 560 do
+			local shown = {}
+			for n, thing in things do
+				-- One stands, the others step on at their own pace. Some aren't there for a while.
+				if n > 1 and round % (n % 3 + 1) == 0 then
+					thing.cell = (thing.cell + 1) % 8
+					steps += if round > 500 then 1 else 0
+				end
+				if (round + n) % 7 ~= 0 then
+					table.insert(shown, thing)
+				end
+			end
+			local visible = frame(function()
+				for _, thing in shown do
+					Draw.rect(thing.sheet[thing.cell + 1], thing.x, 0, 16, 16, thing.turn)
+				end
+			end)
+			assert.equal(#visible, #shown, `as many as are drawn in frame {round}`)
+			for _, thing in shown do
+				local sprite, region = at(visible, thing.x, 0), thing.sheet[thing.cell + 1]
+				assert.equal(sprite.look.object, region.texture.object, `the sheet in frame {round}`)
+				assert.equal(
+					{ sprite.u, sprite.v, sprite.u2, sprite.v2 },
+					{ region.u, region.v, region.u2, region.v2 },
+					`the cell in frame {round}`
+				)
+				assert.equal(sprite.rotation, thing.turn, "its turn")
+			end
+			if round > 500 then
+				for name, count in backend.calls do
+					later[name] = (later[name] or 0) + count
+				end
+			end
+		end
+		assert.truthy(later.move > 0 and later.hide > 0, "they step")
+		-- A cell that is seldom shown so often at once is told to another's part.
+		assert.truthy(steps > 800 and (later.part or 0) <= steps / 50, `told {later.part} times in {steps} steps`)
+		assert.truthy((later.create or 0) <= 1, "and hardly any part is made")
+		assert.equal(later.size or 0, later.create or 0, "only one that is made is told its size")
+	end,
+	["what leaves is hidden by one call, before anything comes"] = function()
+		local backend, sprites, frame = setup()
+		local calls = {}
+		function backend.hideAll(_self: any, gone: { any }, count: number)
+			table.insert(calls, `hide {count}`)
+			for n = 1, count do
+				gone[n].shown = false
+			end
+		end
+		local move = backend.move
+		function backend.move(self: any, moved: { any }, placements: { number }, count: number)
+			table.insert(calls, `move {count}`)
+			move(self, moved, placements, count)
+		end
+		local names = { "a", "b", "c", "d" }
+		local function images(count: number)
+			for n, name in names do
+				for i = 1, count do
+					Draw.rect(TextureRegion.new({ name = name, width = 8, height = 8 }), n * 20, i * 20, 8, 8)
+				end
+			end
+		end
+		frame(function()
+			images(3)
+		end)
+		table.clear(calls)
+		assert.equal(#frame(function()
+			images(1)
+			Draw.rect(TextureRegion.new({ name = "e", width = 8, height = 8 }), 0, 0, 8, 8)
+		end), 5)
+		assert.equal(calls, { "hide 8", "move 1" })
+		table.clear(calls)
+		sprites:hide()
+		assert.equal(#backend.visible(), 0)
+		assert.equal(calls, { "hide 5" })
+	end,
+	["a pool keeps as many as it needed at once of late, and no more"] = function()
+		local backend, sprites, frame = setup()
+		sprites.keep = 20
+		local function squares(count: number)
+			frame(function()
+				for i = 1, count do
+					square(i * 20, 0)
+				end
+			end)
+		end
+		local made = 0
+		local function run(frames: number, count: (n: number) -> number)
+			made = 0
+			for n = 1, frames do
+				squares(count(n))
+				made += backend.calls.create or 0
+			end
+		end
+		run(1, function()
+			return 30
+		end)
+		assert.equal(made, 30)
+		-- Between 2 and 5 at once, time and again: 30 were needed once, long ago.
+		local function some(n: number): number
+			return 2 + n % 4
+		end
+		run(60, some)
+		assert.equal(sprites.made, 5)
+		assert.equal(made, 0, "those that go aren't needed again")
+		run(200, some)
+		assert.equal(made, 0, "none is made anew")
+		run(60, function()
+			return 0
+		end)
+		assert.equal(sprites.made, 0)
+	end,
 	["a disc whose color changes toward its edge is one image"] = function()
 		local rim, core = { Size = 1 }, { Size = 2 }
 		local discs = {

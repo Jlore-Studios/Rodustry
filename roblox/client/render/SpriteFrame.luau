@@ -220,8 +220,8 @@ type Quick = {
 	v2: number,
 	pool: Pool,
 	image: boolean,
-	-- Whether the texture is a sheet, all of whose cells this is for.
-	cells: boolean,
+	-- If the texture is a sheet, the same for each of its cells, by its corner (CORNER).
+	cells: { [number]: Quick }?,
 	backX: boolean,
 	backY: boolean,
 	grown: boolean,
@@ -267,12 +267,20 @@ type Pool = {
 	slots: { Slot },
 	used: number,
 	last: number,
-	idle: number,
+	-- The last frame (turn) that used all it has, and the most that one used since.
+	full: number,
+	most: number,
 	-- Its key, if it is of an image made as the game runs.
 	object: string?,
 	-- How many more there are that pictures have.
 	out: number,
+	-- If it is a cell's, its sheet.
+	sheet: Sheet?,
 }
+
+-- A sheet of cells: the pools of those that were shown, at which of them the last part was taken from, and how many times a part was told
+-- another cell since the sheet last got one more.
+type Sheet = { pools: { Pool }, at: number, told: number }
 
 -- What a picture has at one place in its order: as show was asked for it, with x and y from the picture's place.
 type Item = {
@@ -332,6 +340,14 @@ export type SpriteFrame = typeof(setmetatable(
 		into: Shot?,
 		-- What went back to the pools and is to be hidden.
 		leaving: { Backend.Sprite },
+		-- By the image.
+		sheets: { [any]: Sheet },
+		-- The pools that this frame uses and those that the last one did, how many frames there were, and the first that a pool with
+		-- something in it may have been full in.
+		busy: { Pool },
+		rested: { Pool },
+		turn: number,
+		oldest: number,
 		pools: { [string]: Pool },
 		-- The pools in the order they were made, so that nothing depends on a hash table's order.
 		order: { Pool },
@@ -454,6 +470,11 @@ function SpriteFrame.new(backend: Backend.Backend, options: Options?): SpriteFra
 		shotOrder = {},
 		into = nil :: Shot?,
 		leaving = {},
+		sheets = {},
+		busy = {},
+		rested = {},
+		turn = 0,
+		oldest = 0,
 		pools = {},
 		order = {},
 		moved = {},
@@ -535,9 +556,11 @@ local function poolOf(
 			slots = {},
 			used = 0,
 			last = 0,
-			idle = 0,
+			full = self.turn,
+			most = 0,
 			object = nil,
 			out = 0,
+			sheet = nil,
 		}
 		self.pools[key] = pool
 		table.insert(self.order, pool)
@@ -582,17 +605,63 @@ local function glyphPool(self: SpriteFrame, page: any, code: number): Pool
 	return pool
 end
 
--- The pool of a sheet (src/view/Bursts), an image made as the game runs that stays: all of its cells, each of which has its part of it.
-local function cellPool(self: SpriteFrame, object: any): Pool
+-- The pool of a cell of a sheet (src/view/Bursts, src/view/Strides), an image made as the game runs that stays. A sprite's cell is another
+-- every few frames, and Roblox takes long over a part that is to show another part of its image, but no time over one that moves. So each
+-- cell comes to have parts of its own, which show it for good (reuse).
+local function cellPool(self: SpriteFrame, object: any, u: number, v: number, u2: number, v2: number): Pool
 	local number = self.pages[object]
 	if number == nil then
 		number = self.pageCount + 1
 		self.pageCount = number
 		self.pages[object] = number
 	end
-	local pool = poolOf(self, `\0cells{number}`, "image", nil, 0, 0, 1, 1)
-	pool.look.object, pool.look.cells = object, true
+	local pool = poolOf(self, `\0cells{number}\0{u}\0{v}\0{u2}\0{v2}`, "image", nil, 0, 0, 1, 1)
+	if pool.sheet == nil then
+		pool.look.object, pool.look.cells = object, true
+		local sheet = self.sheets[object]
+		if sheet == nil then
+			sheet = { pools = {}, at = 0, told = 0 }
+			self.sheets[object] = sheet
+		end
+		pool.sheet = sheet
+		table.insert(sheet.pools, pool)
+	end
 	return pool
+end
+
+-- How many times a part may be told another cell for each that is made: about as long as making one takes. So what is seldom there makes
+-- no more than it needs at once, and a crowd's sheet has enough for each cell after some seconds.
+local TELLS = 16
+
+-- One that another cell of a sheet has and doesn't need, or nil: there is none, or the sheet is to get one more.
+local function reuse(sheet: Sheet): Slot?
+	if sheet.told >= TELLS then
+		sheet.told = 0
+		return nil
+	end
+	local pools = sheet.pools
+	local count, found = #pools, nil
+	for n = 1, count do
+		local at = (sheet.at + n - 1) % count + 1
+		local pool = pools[at]
+		local has = #pool.slots
+		if has > pool.used then
+			-- Best one that waits: what the last frame showed is likely to be needed yet.
+			if has > pool.last then
+				found = at
+				break
+			end
+			found = found or at
+		end
+	end
+	if found == nil then
+		return nil
+	end
+	sheet.at, sheet.told = found, sheet.told + 1
+	local pool = pools[found]
+	local slot = table.remove(pool.slots) :: Slot
+	pool.last = math.min(pool.last, #pool.slots)
+	return slot
 end
 
 local SPACE = 32
@@ -601,7 +670,7 @@ local SPACE = 32
 local function newShown(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Shown
 	local shown: Shown = { u = u, v = v, u2 = u2, v2 = v2, grown = false, moveX = 0, moveY = 0, growX = 1, growY = 1 }
 	if texture ~= nil and texture.object ~= nil then
-		shown.pool = cellPool(self, texture.object)
+		shown.pool = cellPool(self, texture.object, u, v, u2, v2)
 		return shown
 	end
 	if self.find ~= nil then
@@ -822,6 +891,10 @@ end
 -- Gives a picture's sprite back to its pool.
 local function giveBack(self: SpriteFrame, pool: Pool, slot: Slot)
 	pool.out -= 1
+	if #pool.slots == 0 then
+		-- One that no frame has used isn't looked at.
+		pool.full, pool.most = self.turn, 0
+	end
 	table.insert(pool.slots, slot)
 	if slot.shown then
 		slot.shown = false
@@ -876,9 +949,13 @@ local function show(
 	end
 	local used = pool.used + 1
 	pool.used = used
+	if used == 1 then
+		table.insert(self.busy, pool)
+	end
 	local slot = pool.slots[used]
 	if slot == nil then
-		slot = newSlot(self, pool)
+		local sheet = pool.sheet
+		slot = (if sheet ~= nil then reuse(sheet) else nil) or newSlot(self, pool)
 		pool.slots[used] = slot
 	end
 	local owner = self.owner
@@ -1050,6 +1127,8 @@ local function whiteOf(whites: Whites, texture: any, shown: Shown, color: number
 	return white, false
 end
 
+-- Cells of a sheet go by their upper left corners: u by this, and v. Both are from 0 to 1.
+local CORNER = 1048576
 local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u2: number, v2: number): Quick?
 	if texture.name == "framebuffer" or repeated(texture, u, v, u2, v2) then
 		return nil
@@ -1066,7 +1145,7 @@ local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u
 		v2 = v2,
 		pool = pool,
 		image = pool.look.kind == "image",
-		cells = pool.look.cells == true,
+		cells = nil,
 		backX = u2 < u,
 		backY = v2 < v,
 		grown = shown.grown,
@@ -1077,7 +1156,15 @@ local function newQuick(self: SpriteFrame, texture: any, u: number, v: number, u
 		shown = shown,
 		next = self.quick[texture],
 	}
-	self.quick[texture] = quick
+	if pool.look.cells then
+		local first = quick.next or quick
+		local cells = first.cells or {}
+		cells[u * CORNER + v] = quick
+		first.cells, quick.next = cells, nil
+		self.quick[texture] = first
+	else
+		self.quick[texture] = quick
+	end
 	return quick
 end
 
@@ -1140,26 +1227,31 @@ local function sameTransform(a: { number }?, b: { number }?): boolean
 	return true
 end
 
--- What a call of hideFrom has the backend hide. Empty between them.
-local hidden: { Backend.Sprite } = {}
+-- Has those of a pool that this frame doesn't show leave (hideLeaving).
 local function hideFrom(self: SpriteFrame, pool: Pool, from: number, to: number)
-	local backend, count = self.backend, 0
-	local hideAll = backend.hideAll
+	local leaving = self.leaving
 	for n = from, to do
 		local slot = pool.slots[n]
 		if slot.shown then
 			slot.shown = false
-			if hideAll == nil then
-				backend:hide(slot.sprite)
-			else
-				count += 1
-				hidden[count] = slot.sprite
-			end
+			table.insert(leaving, slot.sprite)
 		end
 	end
-	if hideAll ~= nil and count > 0 then
-		hideAll(backend, hidden, count)
-		table.clear(hidden)
+end
+
+-- Hides all that leave, at once.
+local function hideLeaving(self: SpriteFrame)
+	local leaving = self.leaving
+	if #leaving > 0 then
+		local backend, hideAll = self.backend, self.backend.hideAll
+		if hideAll ~= nil then
+			hideAll(backend, leaving, #leaving)
+		else
+			for _, sprite in leaving do
+				backend:hide(sprite)
+			end
+		end
+		table.clear(leaving)
 	end
 end
 
@@ -1773,7 +1865,7 @@ local function emptyShot(self: SpriteFrame, shot: Shot)
 	table.clear(shot.pools)
 end
 
--- Gives back what the pictures have that weren't in this frame, or all, and hides what went back.
+-- Gives back what the pictures have that weren't in this frame, or all.
 local function dropShots(self: SpriteFrame, all: boolean?)
 	local order = self.shotOrder
 	local count = #order
@@ -1787,18 +1879,6 @@ local function dropShots(self: SpriteFrame, all: boolean?)
 			count -= 1
 		end
 	end
-	local leaving = self.leaving
-	if #leaving > 0 then
-		local backend, hideAll = self.backend, self.backend.hideAll
-		if hideAll ~= nil then
-			hideAll(backend, leaving, #leaving)
-		else
-			for _, sprite in leaving do
-				backend:hide(sprite)
-			end
-		end
-		table.clear(leaving)
-	end
 end
 
 -- Hides everything, for a while.
@@ -1807,6 +1887,7 @@ function SpriteFrame.hide(self: SpriteFrame)
 	for _, pool in self.order do
 		hideFrom(self, pool, 1, pool.used)
 	end
+	hideLeaving(self)
 end
 
 -- Shows an image as a texture's part has it.
@@ -2422,7 +2503,12 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 			local quick: Quick? = if texture ~= nil then quicks[texture] else nil
 			local u, v, u2, v2 =
 				readf32(data, at + 44), readf32(data, at + 48), readf32(data, at + 52), readf32(data, at + 56)
-			if quick ~= nil and quick.cells then
+			local cells = if quick ~= nil then quick.cells else nil
+			if cells ~= nil then
+				quick = cells[u * CORNER + v]
+				if quick == nil or quick.u2 ~= u2 or quick.v2 ~= v2 then
+					quick = newQuick(self, texture, u, v, u2, v2)
+				end
 				local part = self.part
 				part[1], part[2], part[3], part[4] = u, v, u2, v2
 			else
@@ -2431,7 +2517,7 @@ function run(self: SpriteFrame, list: any, left: number, bottom: number, right: 
 				end
 				if quick == nil and texture ~= nil then
 					quick = newQuick(self, texture, u, v, u2, v2)
-					if quick ~= nil and quick.cells then
+					if quick ~= nil and quick.cells ~= nil then
 						local part = self.part
 						part[1], part[2], part[3], part[4] = u, v, u2, v2
 					end
@@ -2747,7 +2833,11 @@ function SpriteFrame.draw(
 	levels:clear(base)
 	self.moves = 0
 	self.owner, self.ownedCount = 0, 0
-	for _, pool in self.order do
+	-- There are many pools, and most have nothing in a frame.
+	local before = self.busy
+	self.busy, self.rested = self.rested, before
+	table.clear(self.busy)
+	for _, pool in before do
 		pool.last = pool.used
 		pool.used = 0
 	end
@@ -2757,22 +2847,41 @@ function SpriteFrame.draw(
 	dropShots(self)
 	local backend, gone = self.backend, false
 	local made, spare = self.made, backend.spare or backend.destroy
-	for _, pool in self.order do
-		hideFrom(self, pool, pool.used + 1, pool.last)
-		if #pool.slots > pool.used then
-			pool.idle += 1
-			if pool.idle > self.keep then
-				pool.idle = 0
-				for n = #pool.slots, pool.used + 1, -1 do
+	for _, pool in before do
+		if pool.last > pool.used then
+			hideFrom(self, pool, pool.used + 1, pool.last)
+		end
+		pool.last = 0
+	end
+	hideLeaving(self)
+	local turn = self.turn + 1
+	self.turn = turn
+	for _, pool in self.busy do
+		local used = pool.used
+		if #pool.slots == used then
+			pool.full, pool.most = turn, 0
+		elseif used > pool.most then
+			pool.most = used
+		end
+	end
+	if turn - self.oldest > self.keep then
+		-- What none of so many frames needed goes. To make one again takes longer than to have it wait.
+		local oldest = turn
+		for _, pool in self.order do
+			if #pool.slots == 0 then
+				continue
+			elseif turn - pool.full > self.keep then
+				for n = #pool.slots, pool.most + 1, -1 do
 					spare(backend, pool.slots[n].sprite)
 					pool.slots[n] = nil
 					self.made -= 1
 				end
-				gone = gone or pool.used == 0 and pool.out == 0 and pool.object ~= nil
+				gone = gone or #pool.slots == 0 and pool.out == 0 and pool.object ~= nil
+				pool.full, pool.most = turn, 0
 			end
-		else
-			pool.idle = 0
+			oldest = math.min(oldest, pool.full)
 		end
+		self.oldest = oldest
 	end
 	if gone then
 		-- An image made as the game runs doesn't come back once another took its place.
@@ -3135,6 +3244,9 @@ function SpriteFrame.destroy(self: SpriteFrame, spares: boolean?)
 	table.clear(self.shots)
 	table.clear(self.shotOrder)
 	table.clear(self.leaving)
+	table.clear(self.busy)
+	table.clear(self.rested)
+	table.clear(self.sheets)
 	table.clear(self.pools)
 	table.clear(self.order)
 	table.clear(self.shown)

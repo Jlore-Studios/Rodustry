@@ -259,11 +259,53 @@ What a picture of that scene (`show`) and a frame between two (`glide`) tell, co
 - `BulkMoveTo` is called once for what moves, and once for each pool that hides something.
 - 85 sprites a picture get another owner. Places in a pool go by the order of drawing, so one effect that ends moves all behind it.
 
-None of these three is changed yet. Whether it pays is what the trial's third table (`run prices`) asks: what so many changes cost while the rest stands. If 50 moving parts cost as much as 1,000, Roblox charges for any change and not for how many. That would explain why 30 in 100 fewer moving parts gained nothing (#550).
+### What a change costs
+
+The trial's third table (`run prices`) held the picture and changed a known number of things in each frame, too little to see. Render thread in ms:
+
+| changes a frame | | more than held |
+|---|---|---|
+| none | 17.30 | |
+| 50, 400 and all of 1,085 parts move | 17.32, 17.32, 17.61 | 0, 0, 0.3 |
+| 400 move by 7 calls; without the waiting parts | 17.47, 17.37 | 0.2, 0.1 |
+| 200 sizes | 18.00 | 0.7 |
+| 200 parts of images (`UVOffset`) | 19.29 | **2.0** |
+| 200 Decals' clearness | 19.39 | **2.1** |
+| 10 bodies move, and all 209 | 18.03, 18.19 | 0.7, 0.9 |
+| a label's clearness on 10 bodies, and on all | 17.98, 18.22 | 0.7, 0.9 |
+| a label's part of an image on all bodies | 18.65 | 1.3 |
+
+Differences below 1 ms say little. **Moving a part costs the render thread nothing, and nor does one that waits. Writing what a Decal shows costs 1 ms for a hundred.** That is why fewer moving parts gained nothing (#550).
+
+## A cell has parts of its own
+
+A mech's step (`Strides`) and an effect (`Bursts`) are cells of a sheet. All cells of a sheet had one pool, so nearly each such sprite was told another `UVOffset` and `UVScale` in each picture.
+
+Now each cell has a pool. A sprite that goes to its next cell is another part that comes, which shows that cell already, and its old one goes to where parts wait. Both are moves, which cost nothing. In `SpriteFrame`:
+
+- **A cell that has no part free takes one that another cell of the sheet doesn't need, and tells it its cell** (`reuse`). After 16 of those the sheet gets one part more. So an effect that is seldom there makes no more parts than before, and a crowd's sheets have enough after some seconds. With a part made for each cell at once there were 1,974 parts of cells, for 1,030.
+- **A pool keeps the most it used at once** in the last 600 frames, and not what it uses as they end. A cell has now 2 sprites and now 5, and making a part is the dearest there is.
+- **What leaves is hidden by one call.** It was one for each pool, and would have been one for each cell.
+- **A frame looks only at pools that it uses, or that the last one used.** There are some 500 now. Walking through all of them took some 3% of the script's time.
+
+`tools/crowds/wave.txt`, the same 600 ticks with both, for each picture of the game:
+
+| | before | after | after, in the last 60 ticks |
+|---|---|---|---|
+| `UVOffset` and `UVScale` | 154 | 9 | 3 (before: 91) |
+| `Size` | 154 | 127 | 107 (118) |
+| colors and clearness | 39 | 31 | 25 (35) |
+| calls that hide | 5 | 1 | 1 (4) |
+| parts made | 0.2 | 0.7 | 0.3 (0.1) |
+| parts of cells, most of which wait | 563 | | 1,030 |
+
+By the prices above that is some 1.5 ms of the render thread's 17. **Studio hasn't measured it yet.**
+
+The script takes as long as before (`tools/frame/pair.sh`, three runs each, by the means): 0.982, 0.990 and 0.996 of the time in `wave.txt`, 0.996, 0.986 and 0.995 in `tools/play/fight.txt`. 95 of 100 frames of `wave.txt` are within 49.5, 46.1 and 50.2 ms, for 47.9, 47.1 and 45.7: no more than runs differ, but no better either. The picture is the same to the byte at two moments of `wave.txt`.
+
+What is left of `Size` is mostly insects' legs, which stretch, and then circles, casings and shells, whose places in their pools shift as one before them goes.
 
 ## Next
-
-The three above, by what `run prices` says. Nothing else in `show` that is known to save more than a few in 100. Nothing is drawn in vain: of 867 sprites in the fight, 3 are smaller than a pixel one way, 2 out of the view and none clear. It costs what it does since a picture has a thousand sprites that really change, at some 3 us each. So what makes it shorter is **fewer sprites, or fewer pictures**:
 
 - **Effects** are 250 of the 867 (lane sparks).
 - **How often the world is drawn** (lane pace).
