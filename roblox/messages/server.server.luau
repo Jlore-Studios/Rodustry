@@ -96,17 +96,56 @@ local function madeOf(made: any, name: string?): (any, string?)
 	if type(made) ~= "table" or made.playlist == nil then
 		return made, name
 	end
-	local out, own = Server.playlist(made.playlist)(made.round or 1)
+	local round = if made.round == nil then 1 else made.round
+	if type(round) ~= "number" or round < 1 or round % 1 ~= 0 then
+		error(`Rodustry: a playlist's round is a whole number from 1, not {tostring(round)}`, 0)
+	end
+	local out, own = Server.playlist(made.playlist)(round)
 	return out, name or own
 end
 
 local server: any = nil
 
--- Server.start by a message: its options, but for what isn't data.
-local function start(said: any)
+-- The options of Server.start that aren't data, and what there is in their place. Passed over, one would leave the place without
+-- what it asked for: a server that everyone may enter, say.
+local NOT_DATA: { [string]: string } = {
+	rounds = "name it in questions as round, or give a playlist",
+	mayEnter = "name it in questions",
+	isAdmin = "name it in questions, or give admins",
+	mostSchematics = "name it in questions",
+	schematics = "name its four in questions",
+	packs = "they are in ServerStorage.RodustryPacks",
+	onLeave = "it is leaves, and Told says who",
+	onEvent = "listen to Told",
+}
+
+local function check(said: any)
 	if type(said) ~= "table" then
 		error("Rodustry: start takes a table of options", 0)
 	end
+	for name, instead in NOT_DATA do
+		if said[name] ~= nil then
+			error(`Rodustry: "{name}" isn't data: {instead}`, 0)
+		end
+	end
+	for name, kind in { campaign = "table", questions = "table", leaves = "boolean" } :: { [string]: string } do
+		if said[name] ~= nil and type(said[name]) ~= kind then
+			local is = if name == "questions" then "a list" elseif kind == "table" then "a table" else "true or false"
+			error(`Rodustry: {name} is {is}, not a {type(said[name])}`, 0)
+		end
+	end
+	if said.campaign ~= nil and said.campaign.isOwner ~= nil then
+		error(`Rodustry: a campaign's "isOwner" isn't data: name it in questions`, 0)
+	end
+	local store = said.store
+	if store ~= nil and store ~= true and type(store) ~= "string" then
+		error(`Rodustry: store is true or a data store's name, not {tostring(store)}`, 0)
+	end
+end
+
+-- Server.start by a message: its options, but for what isn't data.
+local function start(said: any)
+	check(said)
 	local options = table.clone(said)
 	options.playlist, options.admins, options.leaves, options.questions = nil, nil, nil, nil
 
@@ -116,6 +155,14 @@ local function start(said: any)
 			error(`Rodustry: there is no question "{tostring(what)}"`, 0)
 		end
 		answers[what] = true
+	end
+	for what, name in { round = "playlist", isAdmin = "admins" } :: { [string]: string } do
+		if answers[what] and said[name] ~= nil then
+			error(
+				`Rodustry: start takes {if name == "playlist" then "a playlist" else name} or answers {what}, not both`,
+				0
+			)
+		end
 	end
 	if answers.round then
 		options.rounds = function(round: number): (any, string?)

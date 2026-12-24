@@ -330,7 +330,7 @@ end
 
 -- Has something that stands in its place show the picture `frame` (from 0) of regions, as all of its kind do now, x and y its middle.
 -- owner's field `standing` is the board's. False if it has to be drawn as a sprite: there is no board, or it doesn't look as the
--- picture does, is on another layer than the others, or out of step with its kind.
+-- picture does, is on another layer than the others or out of step with its kind, or a flush has drawn the others, as it is over those.
 function DrawList.stand(
 	self: DrawList,
 	owner: any,
@@ -361,7 +361,7 @@ function DrawList.stand(
 	if board.stepped ~= turn then
 		board.stepped, board.z = turn, self.zField
 		submit(self, record(self, DrawList.CALL, board.step))
-	elseif board.z ~= self.zField then
+	elseif board.z ~= self.zField or board.drawn == turn then
 		return false
 	end
 	local member = owner.standing
@@ -463,6 +463,9 @@ function DrawList.flush(self: DrawList)
 		return
 	end
 	self.flushing = true
+	if self.board ~= nil and self.board.stepped == self.board.turn then
+		self.board.drawn = self.board.turn
+	end
 	local num = self.numRequests
 	local requests, requestZ, requestBlending = self.requests, self.requestZ, self.requestBlending
 

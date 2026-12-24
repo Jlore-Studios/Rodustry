@@ -232,7 +232,12 @@ local tests = {
 				player.uis.InputBegan:fire(a, false)
 				player.uis.InputBegan:fire(b, false)
 				app:frame(1 / 60)
-				said({ "touchDown 20 60 0 mouseLeft", "touchDown 40 40 1 mouseLeft" })
+				said({
+					"touchDown 20 60 0 mouseLeft",
+					"touchDragged 20 60 0",
+					"touchDown 40 40 1 mouseLeft",
+					"touchDragged 40 40 1",
+				})
 				taken(player)
 				app:frame(1 / 60)
 				said({ "touchUp 20 60 0 mouseLeft", "touchUp 40 40 1 mouseLeft" })
@@ -243,7 +248,7 @@ local tests = {
 				player.uis.InputChanged:fire(a, false)
 				player.uis.InputEnded:fire(a, false)
 				app:frame(1 / 60)
-				said({ "touchDown 7 82 0 mouseLeft" })
+				said({ "touchDown 7 82 0 mouseLeft", "touchDragged 7 82 0" })
 			end)
 		end
 	end,
@@ -272,7 +277,7 @@ local tests = {
 			player.uis.InputEnded:fire(a, false)
 			player.uis.InputBegan:fire(b, false)
 			app:frame(1 / 60)
-			said({ "touchDown 40 40 0 mouseLeft" })
+			said({ "touchDown 40 40 0 mouseLeft", "touchDragged 40 40 0" })
 		end)
 	end,
 
@@ -316,7 +321,12 @@ local tests = {
 			})
 			app:frame(1 / 60)
 			-- The top bar's 10 are above what Roblox counts from.
-			said({ "touchDown 20 60 0 mouseLeft", "touchDown 40 40 1 mouseLeft" })
+			said({
+				"touchDown 20 60 0 mouseLeft",
+				"touchDragged 20 60 0",
+				"touchDown 40 40 1 mouseLeft",
+				"touchDragged 40 40 1",
+			})
 			assert.equal(just, true)
 			assert.equal(Core.input:getTouches(), 2)
 			assert.equal(Core.input:mouseX(1), 40)
@@ -343,6 +353,7 @@ local tests = {
 			said({
 				"touchUp 20 60 0 mouseLeft",
 				"touchDown 7 82 0 mouseLeft",
+				"touchDragged 7 82 0",
 				"touchDragged 46 42 1",
 				"touchUp 46 42 1 mouseLeft",
 			})
@@ -613,7 +624,7 @@ local tests = {
 			-- A finger's place is from below the top bar and beside the notch.
 			player.uis.InputBegan:fire(event("Touch", nil, 0, 0), false)
 			app:frame(1 / 60)
-			said({ "touchDown 59 334 0 mouseLeft" })
+			said({ "touchDown 59 334 0 mouseLeft", "touchDragged 59 334 0" })
 			-- Turned over, with one edge now narrower: the same size, and other margins.
 			player.edges = { 118, 0, 0, 21 }
 			app:frame(1 / 60)
