@@ -1,0 +1,23 @@
+{
+  "about": "A scathe is destroyed while its missile flies: the missile no longer turns to where the scathe aimed.",
+  "map": {"width": 64, "height": 24, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "scathe", "x": 6, "y": 12, "ammo": {"carbide": 40}},
+    {"block": "liquid-source", "x": 6, "y": 15, "config": {"liquid": "water"}},
+    {"block": "thorium-wall-large", "x": 57, "y": 20, "team": "crux"}
+  ],
+  "units": [
+    {"type": "conquer", "x": 54, "y": 5, "team": "crux", "rotation": 180, "moveTo": [54, 20]}
+  ],
+  "actions": [
+    {"tick": 262, "do": "kill", "x": 6, "y": 12}
+  ],
+  "ticks": 320,
+  "sample": 10,
+  "metrics": ["builds", "unitList", "rand"],
+  "probe": {
+    "scathe": ["totalAmmo", "reloadCounter", "unit.aimX", "unit.aimY"],
+    "scathe-missile": ["vel.x", "vel.y", "aimX", "aimY"]
+  }
+}

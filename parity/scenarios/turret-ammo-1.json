@@ -1,0 +1,45 @@
+{
+  "about": "Turrets with each of their ammo: duo copper, duo graphite, duo silicon, scatter scrap, scatter lead, scatter metaglass.",
+  "map": {"width": 44, "height": 58, "floor": "stone"},
+  "rules": {"canGameOver": false, "waves": false},
+  "blocks": [
+    {"block": "duo", "x": 6, "y": 6, "ammo": {"copper": 8}},
+    {"block": "duo", "x": 6, "y": 15, "ammo": {"graphite": 8}},
+    {"block": "thorium-wall", "x": 14, "y": 16, "team": "crux"},
+    {"block": "duo", "x": 6, "y": 24, "ammo": {"silicon": 8}},
+    {"block": "scatter", "x": 6, "y": 33, "ammo": {"scrap": 8}},
+    {"block": "thorium-wall", "x": 19, "y": 34, "team": "crux"},
+    {"block": "scatter", "x": 6, "y": 42, "ammo": {"lead": 8}},
+    {"block": "scatter", "x": 6, "y": 51, "ammo": {"metaglass": 8}},
+    {"block": "thorium-wall", "x": 19, "y": 52, "team": "crux"}
+  ],
+  "units": [
+    {"type": "fortress", "x": 20, "y": 6, "team": "crux", "rotation": 180, "moveTo": [16, 3]},
+    {"type": "flare", "x": 17, "y": 8, "team": "crux", "moveTo": [24, 6]},
+    {"type": "locus", "x": 20, "y": 15, "team": "crux", "rotation": 180, "moveTo": [16, 18]},
+    {"type": "horizon", "x": 17, "y": 17, "team": "crux", "moveTo": [24, 15]},
+    {"type": "spiroct", "x": 20, "y": 24, "team": "crux", "rotation": 180, "moveTo": [16, 21]},
+    {"type": "avert", "x": 17, "y": 26, "team": "crux", "moveTo": [24, 24]},
+    {"type": "zenith", "x": 25, "y": 33, "team": "crux", "rotation": 180, "moveTo": [21, 36]},
+    {"type": "flare", "x": 22, "y": 35, "team": "crux", "moveTo": [29, 33]},
+    {"type": "zenith", "x": 25, "y": 42, "team": "crux", "rotation": 180, "moveTo": [21, 39]},
+    {"type": "horizon", "x": 22, "y": 44, "team": "crux", "moveTo": [29, 42]},
+    {"type": "zenith", "x": 25, "y": 51, "team": "crux", "rotation": 180, "moveTo": [21, 54]},
+    {"type": "avert", "x": 22, "y": 53, "team": "crux", "moveTo": [29, 51]}
+  ],
+  "ticks": 200,
+  "sample": 25,
+  "metrics": ["builds", "unitList", "statuses", "bulletList", "fires", "puddles", "rand"],
+  "probe": {
+    "bullet": ["vel.x", "vel.y", "damage"],
+    "duo": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "scatter": ["totalAmmo", "rotation", "reloadCounter", "shootWarmup", "totalShots", "target"],
+    "fortress": ["vel.x", "vel.y", "aimX", "aimY"],
+    "flare": ["vel.x", "vel.y", "aimX", "aimY"],
+    "locus": ["vel.x", "vel.y", "aimX", "aimY"],
+    "horizon": ["vel.x", "vel.y", "aimX", "aimY"],
+    "spiroct": ["vel.x", "vel.y", "aimX", "aimY"],
+    "avert": ["vel.x", "vel.y", "aimX", "aimY"],
+    "zenith": ["vel.x", "vel.y", "aimX", "aimY"]
+  }
+}

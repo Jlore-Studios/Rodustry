@@ -2,6 +2,7 @@
 -- Rodustry: original file (GPL-3.0).
 -- The parity harness's command line (parity/README.md):
 --   lune run tools/parity check [name ...]   run the scenarios in the port and compare with parity/expected/
+--   lune run tools/parity check awake [name ...]   the same, with no building at rest (Idle.on = false)
 --   lune run tools/parity settle [name ...]  the same, and take the "pending" off each one that agrees now
 --   lune run tools/parity coverage           the block classes and AI types with a scenario, and those without
 --   lune run tools/parity luau <name>        print the port's digest of one scenario
@@ -69,7 +70,11 @@ end
 local command = process.args[1]
 if command == "check" or command == "settle" then
 	local tolerances = read("parity/tolerances.json").metrics
-	local chosen = names({ table.unpack(process.args, 2) })
+	local awake = command == "check" and process.args[2] == "awake"
+	if awake then
+		(require("../src/core/entities/Idle") :: any).on = false
+	end
+	local chosen = names({ table.unpack(process.args, if awake then 3 else 2) })
 	local counts: { [string]: number } = { ok = 0, pending = 0, stale = 0, fail = 0 }
 	for _, name in chosen do
 		local scenarioPath, expectedPath = `{SCENARIOS}/{name}.json`, `{EXPECTED}/{name}.json`
@@ -116,6 +121,6 @@ elseif command == "luau" and process.args[2] then
 		print(lib.show(sample))
 	end
 else
-	print("usage: lune run tools/parity check|settle [name ...] | coverage | luau <name>")
+	print("usage: lune run tools/parity check [awake]|settle [name ...] | coverage | luau <name>")
 	process.exit(2)
 end

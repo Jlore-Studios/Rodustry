@@ -173,6 +173,7 @@ local teamChangeEvent = EventType.BuildTeamChangeEvent.new()
 local bulletDamageEvent = EventType.BuildDamageEvent.new()
 
 local TIME_TO_SLEEP = 60 * 1
+BuildingComp.timeToSleep = TIME_TO_SLEEP
 BuildingComp.recentDamageTime = 60 * 5
 BuildingComp.sleepingEntities = 0
 
@@ -1164,12 +1165,14 @@ end
 --   of drains: its liquids, or false if getLiquidDestination says where they go; its capacity; and whether it takes all of
 --   this liquid without being asked, as Building's acceptLiquid does for a block that consumes it;
 --   of takers: what itemsWanted says of it.
+--
+-- By "power" it is the neighbors alone that power goes to (conductorsOf).
 type Near = { [any]: { any } }
 local DRAIN, TAKER = 5, 4
 BuildingComp.DRAIN, BuildingComp.TAKER = DRAIN, TAKER
 
--- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot
--- (ItemTurret).
+-- For a class with an acceptItem of its own that takes no more than some items, however much it holds: which, by the item's slot, or false
+-- for any (ItemTurret, UnitFactory, ItemBridge).
 BuildingComp.itemsTaken = false
 
 -- What is kept of which items a building takes, for takesItem. First by the item's slot what it may take at all, or false if anything, or
@@ -1182,7 +1185,9 @@ function BuildingComp.itemsWanted(other: any): (any, any)
 	end
 	local block = other.block
 	local filter = if plain then block.itemFilter else other:itemsTaken()
-	if table.find(filter, true) == nil then
+	if not filter then
+		return false, false
+	elseif table.find(filter, true) == nil then
 		return nil, false
 	elseif not plain then
 		return filter, false
@@ -1750,24 +1755,58 @@ function BuildingComp.conductsTo(entity: any, _other: any): boolean
 	return not entity.block.insulated
 end
 
-function BuildingComp.getPowerConnections(entity: any, out: any): any
+-- Whether power goes from a building to this neighbor, whatever their teams and lasers are.
+local function conducts(entity: any, block: any, other: any): boolean
+	return other ~= nil
+		and other.power ~= nil
+		and not (block.consumesPower and other.block.consumesPower and not block.outputsPower and not other.block.outputsPower and not block.conductivePower and not other.block.conductivePower)
+		and entity:conductsTo(other)
+		and other:conductsTo(entity)
+end
+
+-- The neighbors that power goes to, as `near` has them for who walks a graph: all in proximity's order.
+local function conductorsOf(entity: any): { any }
+	local block, list = entity.block, {}
+	local plain = entity.conductsTo == BuildingComp.conductsTo
+	for _, other in entity.proximity do
+		if conducts(entity, block, other) then
+			table.insert(list, other)
+		end
+		-- a class with an answer of its own may have another one next time
+		plain = plain and other.conductsTo == BuildingComp.conductsTo
+	end
+	return if plain then keepNear(entity, "power", list) else list
+end
+
+-- except: a graph whose own neighbors are left out, for who walks a graph (PowerGraph.remove). Not upstream's: a building that is
+-- lost has the whole graph walked again, and of thousands nearly every neighbor is in it already.
+function BuildingComp.getPowerConnections(entity: any, out: any, except: any?): any
 	out:clear()
 	local power, block = entity.power, entity.block
 	if power == nil then
 		return out
 	end
 
-	for _, other in entity.proximity do
-		if
-			other ~= nil
-			and other.power ~= nil
-			and other.team == entity.team
-			and not (block.consumesPower and other.block.consumesPower and not block.outputsPower and not other.block.outputsPower and not block.conductivePower and not other.block.conductivePower)
-			and entity:conductsTo(other)
-			and other:conductsTo(entity)
-			and not power.links:contains(other:pos())
-		then
-			out:add(other)
+	if except ~= nil then
+		local near, team, links = entity.near, entity.team, power.links
+		for _, other in near and near.power or conductorsOf(entity) do
+			if
+				other.power.graph ~= except
+				and other.team == team
+				and (links.size == 0 or not links:contains(other:pos()))
+			then
+				out:add(other)
+			end
+		end
+	else
+		for _, other in entity.proximity do
+			if
+				conducts(entity, block, other)
+				and other.team == entity.team
+				and not power.links:contains(other:pos())
+			then
+				out:add(other)
+			end
 		end
 	end
 

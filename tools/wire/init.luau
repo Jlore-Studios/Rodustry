@@ -69,12 +69,14 @@ load("bench/players").join = function(world: any, id: string, team: string?)
 	table.insert(lines, Line.new(world, id, load, { delay = number("delay"), loss = number("loss") / 100 }))
 end
 
-local spent = { sync = 0 }
+local spent = { sync = 0, worst = 0 }
 local sync = NetServer.sync
 function NetServer.sync(...: any)
 	local began = os.clock()
 	sync(...)
-	spent.sync += os.clock() - began
+	local took = os.clock() - began
+	spent.sync += took
+	spent.worst = math.max(spent.worst, took)
 end
 
 local entities: { [string]: { count: number, bytes: number } } = {}
@@ -122,7 +124,7 @@ for _, line in lines do
 	line:reset()
 end
 entities = {}
-spent.sync = 0
+spent.sync, spent.worst = 0, 0
 local seconds = number("seconds")
 local began = os.clock()
 run(seconds * 60)
@@ -130,11 +132,12 @@ local took = os.clock() - began
 
 print(
 	string.format(
-		"%d s of the game in %.1f s. NetServer.sync: %.3f ms a tick, of %.2f",
+		"%d s of the game in %.1f s. NetServer.sync: %.3f ms a tick, of %.2f, and %.1f at most",
 		seconds,
 		took,
 		spent.sync / seconds / 60 * 1000,
-		took / seconds / 60 * 1000
+		took / seconds / 60 * 1000,
+		spent.worst * 1000
 	)
 )
 local line = lines[(#lines + 1) // 2]

@@ -23,6 +23,9 @@ export type Profiler = typeof(setmetatable(
 		-- don't, which its caller's do.
 		within: number,
 		around: number,
+		-- Each function's own to its wrapped one, and the modules that were watched.
+		wrapped: { [any]: any },
+		modules: { any },
 	},
 	Profiler
 ))
@@ -33,7 +36,10 @@ function Profiler.new(of: ("time" | "memory")?): Profiler
 			return collectgarbage("count")
 		end
 		else os.clock
-	return setmetatable({ rows = {}, on = false, clock = clock, within = 0, around = 0 }, Profiler)
+	return setmetatable(
+		{ rows = {}, on = false, clock = clock, within = 0, around = 0, wrapped = {}, modules = {} },
+		Profiler
+	)
 end
 
 -- By depth, for the calls that run: what the calls inside took, and what the profiler's own work in them took.
@@ -100,7 +106,9 @@ function Profiler.watch(self: Profiler, file: string, module: any, only: { [stri
 				continue
 			elseif type(value) == "function" and debug.info(value, "s") ~= "[C]" then
 				if only == nil or only[`{prefix}.{name}`] then
-					holder[name] = self:wrap(`{prefix}.{name}`, value)
+					local clocked = self:wrap(`{prefix}.{name}`, value)
+					self.wrapped[value] = clocked
+					holder[name] = clocked
 				end
 			elseif type(value) == "table" and depth < 1 and rawget(value, "__index") ~= nil then
 				-- A nested class: Conveyor.ConveyorBuild.
@@ -109,6 +117,24 @@ function Profiler.watch(self: Profiler, file: string, module: any, only: { [stri
 		end
 	end
 	wrapAll(short, module, 0)
+	table.insert(self.modules, module)
+end
+
+-- A module may keep another's function to know it by, as QuadTree.sized does HitboxComp's hitbox, and took it before that had its
+-- clock. Without this the two would no longer be the same, and a profile would show the long way round where the game goes the short one.
+local function mend(self: Profiler)
+	local function each(holder: any, deeper: boolean)
+		for name, value in next, holder do
+			if type(value) == "function" and self.wrapped[value] ~= nil then
+				holder[name] = self.wrapped[value]
+			elseif deeper and type(value) == "table" and getmetatable(value) == nil and not table.isfrozen(value) then
+				each(value, false)
+			end
+		end
+	end
+	for _, module in self.modules do
+		each(module, true)
+	end
 end
 
 -- Finds out what a wrapped call costs, from many of a function that does nothing.
@@ -140,6 +166,7 @@ local function calibrate(self: Profiler)
 end
 
 function Profiler.start(self: Profiler)
+	mend(self)
 	if self.clock == os.clock and self.within == 0 then
 		calibrate(self)
 	end

@@ -126,6 +126,25 @@ return {
 		end)
 	end,
 
+	["who has the world sent again while their program waits gets it once it is taken"] = function()
+		setup(function(it)
+			local ana = it.enter("ana")
+			it.tick(1)
+			edit(ana, A, "set one 1\n")
+			edit(ana, A, "set two 1\n")
+			it.tick(400)
+			ana.link:send({ type = "sendChatMessage", message = "/sync" })
+			it.tick(1)
+			assert.equal(games.count(it.heard(ana), "worldDataBegin"), 1)
+			later(it, 60)
+			assert.equal(build(A).code, "set two 1\n")
+			it.tick(1)
+			-- What the others are told of it isn't told to its writer.
+			local heard = it.heard(ana)
+			assert.equal({ games.count(heard, "tileConfig"), games.count(heard, "blockSnapshot") }, { 0, 1 })
+		end)
+	end,
+
 	["each processor has its newest wait, one a minute goes, and no other new text comes before them"] = function()
 		setup(function(it)
 			local ana = it.enter("ana")
