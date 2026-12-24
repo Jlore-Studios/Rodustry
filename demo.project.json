@@ -12,6 +12,9 @@
       },
       "RodustryImages": {
         "$path": { "optional": "build/RodustryImages.luau" }
+      },
+      "RodustrySounds": {
+        "$path": { "optional": "build/RodustrySounds.luau" }
       }
     },
     "ServerStorage": {

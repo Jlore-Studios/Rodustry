@@ -92,8 +92,9 @@ local function getPacks()
 end
 getPacks()
 local files = Files.new()
--- Whoever owns the place gives it the sounds they uploaded. Without any, the game is silent.
-local sounds = SoundPack.new()
+-- The sounds, if tools/sounds has put them on Roblox. Without any, the game is silent.
+local heard = ReplicatedStorage:FindFirstChild("RodustrySounds")
+local sounds = SoundPack.new(if heard ~= nil then SoundPack.parse(require(heard) :: any) else nil)
 local kept, saving, keepsNone, most = Kept.get()
 local own = HostFiles.new(kept, sounds:files(files.resource, files.has))
 for name, bytes in files.folder("previews/") do
