@@ -329,6 +329,75 @@ return keep({ Core, Vars }, {
 		end
 	),
 
+	["who has deltas gets a unit that is far from the view once a second, and the own one and those near with each snapshot"] = closing(
+		function()
+			local world = create()
+			for _, id in { "a", "b" } do
+				world:join({ id = id, name = id, client = true, deltas = id == "a" })
+				world:apply(id, { type = "connectConfirm" })
+			end
+			local dagger = Vars.content:unit("dagger")
+			local near, far = dagger:spawn(Team.sharded, 30, 150), dagger:spawn(Team.sharded, 460, 340)
+			-- Not near the first view, but what it shoots at could be.
+			local shooter = dagger:spawn(Team.sharded, 350, 150)
+			local reader = Api.packetReader()
+			local plain = Api.packetReader()
+			-- Three seconds: in how many packets each unit came to a player, and in how many snapshots there were any.
+			local function follow(x: number, y: number): any
+				local own = Groups.player:find(function(player)
+					return player.name == "a"
+				end).unit
+				local out: any = { near = 0, far = 0, shooter = 0, own = 0, plain = 0 }
+				for i = 1, 180 do
+					-- They would walk off.
+					near:set(30, 150)
+					far:set(460, 340)
+					shooter:set(350, 150)
+					if i % 4 == 1 then
+						local intent =
+							{ type = "clientSnapshot", viewX = x, viewY = y, viewWidth = 120, viewHeight = 80 }
+						world:apply("a", intent)
+						world:apply("b", intent)
+					end
+					world:step(1)
+					for id, from in { a = reader, b = plain } :: any do
+						for _, one in world:packets(id) do
+							local packet = from:read(one.data)
+							if packet.call ~= "entitySnapshot" then
+								continue
+							end
+							local text = buffer.tostring(packet.data)
+							for name, unit in { near = near, far = far, shooter = shooter, own = own } :: any do
+								-- Its id, its class and what it has: far enough from anything else's bytes.
+								Vars.netServer.syncStream:reset()
+								Vars.netServer.dataStream:writeInt(unit.id)
+								Vars.netServer.dataStream:writeByte(unit:classId())
+								local head = buffer.tostring(Vars.netServer.syncStream:toByteArray())
+								Vars.netServer.syncStream:reset()
+								if string.find(text, head, 1, true) ~= nil then
+									if id == "a" then
+										out[name] += 1
+									elseif name == "far" then
+										out.plain += 1
+									end
+								end
+							end
+						end
+					end
+					local intent = reader:received()
+					if intent ~= nil then
+						world:apply("a", intent)
+					end
+				end
+				return out
+			end
+			follow(40, 150)
+			assert.equal(follow(40, 150), { near = 15, far = 3, shooter = 15, own = 15, plain = 15 })
+			-- Where a player looks counts, not where the unit is.
+			assert.equal(follow(460, 340), { near = 3, far = 15, shooter = 15, own = 15, plain = 15 })
+		end
+	),
+
 	["one reader does from world to world, also where units have the numbers that others had"] = closing(function()
 		local reader = Api.packetReader()
 		-- Goes over what came: how many snapshots of changes couldn't be read, and the bytes of the last ten and what they

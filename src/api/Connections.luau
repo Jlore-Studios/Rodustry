@@ -7,6 +7,7 @@
 local Administration = require("../core/net/Administration") :: any
 local BlockFlag = require("../core/world/meta/BlockFlag") :: any
 local Core = require("../core/arc/Core")
+local EntityProcess: any = require("../core/entities/EntityProcess")
 local Net = require("../core/net/Net")
 local NetConnection = require("../core/net/NetConnection")
 local EntityDeltas = require("../net/EntityDeltas")
@@ -59,7 +60,7 @@ function Connection.send(self: Connection, packet: any, reliable: boolean)
 	if self.sent == nil then
 		return
 	elseif self.deltas ~= nil and packet.call == "entitySnapshot" then
-		self:sendChanges(self.provider:source(packet))
+		self.provider:entities(self, packet)
 	elseif self.deltas ~= nil and packet.call == "stateSnapshot" then
 		self:sendChanges(self.provider:state(packet))
 	elseif self.deltas ~= nil and self.provider.whole then
@@ -76,7 +77,9 @@ end
 
 -- What has changed of a snapshot for this client, which may be lost.
 function Connection.sendChanges(self: Connection, source: EntityDeltas.Source)
-	for _, data in self.deltas:write(source) do
+	local player: any = self.player
+	local unit = if player ~= nil and not player:dead() then player.unit else nil
+	for _, data in self.deltas:write(source, self :: any, if unit ~= nil then unit.id else nil) do
 		table.insert(self.sent, table.freeze({ data = data, reliable = false }))
 	end
 end
@@ -118,6 +121,7 @@ end
 -- Over how many milliseconds the server's synced buildings go out to clients with deltas: what upstream has between two
 -- block snapshots (NetServer's blockSyncTime).
 local ROUND = 6000
+local NAN = 0 / 0
 
 local Provider: { [string]: any } = setmetatable({}, { __index = Net.NetProvider }) :: any
 Provider.__index = Provider
@@ -141,8 +145,12 @@ function Connections.provider(): Provider
 		syncs = 0,
 		-- where in the entity snapshot being written each entity begins, and the last that was written, taken apart
 		starts = {} :: { number },
+		places = {} :: { number },
 		apart = nil :: any,
 		lastSource = nil :: EntityDeltas.Source?,
+		-- while the server writes the packets of one snapshot, and who has got any of them
+		gathering = false,
+		to = {} :: { Connection },
 		-- the last state snapshot, and the same of it
 		lastState = nil :: any,
 		stateSource = nil :: EntityDeltas.Source?,
@@ -173,12 +181,24 @@ function Provider.watch(self: Provider, server: any)
 			end
 		end
 	end
+	for _, name in { "writeEntitySnapshotsAll", "writeEntitySnapshotsTeam", "writeCustomEntitySnapshot" } do
+		local write = server[name]
+		server[name] = function(...: any)
+			self:gather(write, ...)
+		end
+	end
 	server.writeEntity = function(other: any, entity: any, dataStream: any)
 		local at = other.syncStream:size()
 		if at == 0 then
-			self.starts = {}
+			self.starts, self.places = {}, {}
 		end
 		table.insert(self.starts, at)
+		local places, count = self.places, #self.starts * 3
+		if EntityProcess.is(entity, "UnitComp") then
+			places[count - 2], places[count - 1], places[count] = entity.x, entity.y, entity.type.maxRange
+		else
+			places[count - 2], places[count - 1], places[count] = NAN, NAN, NAN
+		end
 		writeEntity(other, entity, dataStream)
 	end
 end
@@ -245,12 +265,37 @@ function Provider.state(self: Provider, packet: any): EntityDeltas.Source
 	return self.stateSource :: any
 end
 
--- An entity snapshot that has just been written, taken apart: once for all who get it.
-function Provider.source(self: Provider, packet: any): EntityDeltas.Source
-	if not rawequal(self.apart, packet) then
-		self.apart, self.lastSource = packet, EntityDeltas.source(self.syncs, packet.data, self.starts)
+-- An entity snapshot that has just been written, for one who has deltas: taken apart once for all who get it. Upstream's packets of
+-- one snapshot, of 800 bytes each, make one source, which goes out when the last of them has been written (gather).
+function Provider.entities(self: Provider, con: Connection, packet: any)
+	local fresh = not rawequal(self.apart, packet)
+	self.apart = packet
+	if not self.gathering then
+		if fresh then
+			self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+		end
+		con:sendChanges(self.lastSource)
+		return
 	end
-	return self.lastSource :: any
+	if self.lastSource == nil then
+		self.lastSource = EntityDeltas.source(self.syncs, packet.data, self.starts, self.places)
+	elseif fresh then
+		EntityDeltas.add(self.lastSource, packet.data, self.starts, self.places)
+	end
+	if table.find(self.to, con) == nil then
+		table.insert(self.to, con)
+	end
+end
+
+-- Runs write, in which the server writes one snapshot of entities for the same players.
+function Provider.gather(self: Provider, write: (...any) -> (), ...: any)
+	self.gathering, self.lastSource, self.to = true, nil, {}
+	write(...)
+	self.gathering = false
+	for _, con in self.to do
+		con:sendChanges(self.lastSource)
+	end
+	self.apart, self.lastSource, self.to = nil, nil, {}
 end
 
 function Provider.encode(self: Provider, packet: any): buffer

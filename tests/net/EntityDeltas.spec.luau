@@ -531,4 +531,137 @@ return {
 			end
 		end
 	end,
+
+	["a unit that is far from the view comes with every fifth snapshot, and at once if it isn't known or comes near"] = function()
+		local NAN, far = 0 / 0, EntityDeltas.FAR
+		local view = { viewX = 1000, viewY = 500, viewWidth = 400, viewHeight = 200 }
+		-- By id: x, y and range. The view ends at 800 and 1200, 400 and 600, and what is near 160 further.
+		local places: { [number]: { number } } = {
+			[1] = { 1000, 500, 0 }, -- in the middle
+			[2] = { 1360, 760, 0 }, -- just near
+			[3] = { 1361, 500, 0 }, -- too far to the right
+			[4] = { 1000, 239, 0 }, -- too far down
+			[5] = { 1361, 500, 1 }, -- could shoot at what is near
+			[6] = { 9000, 9000, 0 }, -- the player's own
+			[7] = { NAN, NAN, NAN }, -- no unit
+			[8] = { 639, 761, 0 }, -- far in both
+		}
+		local function sourceOf(sync: number): (EntityDeltas.Source, { [number]: string })
+			local entities: { Entity }, flat, texts_ = {}, {}, {}
+			for id = 1, 8 do
+				local one = { id = id, class = 1, bytes = random(Rand.new(sync * 100 + id), 20) }
+				entities[id], texts_[id] = one, buffer.tostring(one.bytes)
+				table.move(places[id], 1, 3, #flat + 1, flat)
+			end
+			return EntityDeltas.source(sync, (snapshot(entities)), select(2, snapshot(entities)) :: any, flat), texts_
+		end
+		-- Which came, of a snapshot that is lost or not. What comes has to be what was written.
+		local function go(writer: any, reader: any, sync: number, seen: any, lost: boolean?): { number }
+			local now, bytesOf = sourceOf(sync)
+			local came = {}
+			for _, packet in writer:write(now, seen, 6) do
+				if lost then
+					continue
+				end
+				local bytes, amount = reader:read(packet)
+				assert.equal(buffer.len(bytes), amount * 25)
+				for i = 0, amount - 1 do
+					local id = bit32.byteswap(buffer.readu32(bytes, i * 25))
+					assert.equal(buffer.readstring(bytes, i * 25 + 5, 20) == bytesOf[id], true)
+					table.insert(came, id)
+				end
+			end
+			said(writer, reader)
+			return came
+		end
+		local all = { 1, 2, 3, 4, 5, 6, 7, 8 }
+		local writer, reader = EntityDeltas.writer(), EntityDeltas.reader()
+		-- Nothing is known: all come, and again after a loss.
+		assert.equal(go(writer, reader, 1, view, true), {})
+		assert.equal(go(writer, reader, 2, view), all)
+		for sync = 3, 3 + 2 * far do
+			local expected = {}
+			for id = 1, 8 do
+				if (id ~= 3 and id ~= 4 and id ~= 8) or (id + sync) % far == 0 then
+					table.insert(expected, id)
+				end
+			end
+			assert.equal(go(writer, reader, sync, view), expected, `snapshot {sync}`)
+		end
+		-- The view moves: what is in it now comes with the next snapshot, whatever its turn.
+		local moved = { viewX = 9000, viewY = 9000, viewWidth = 400, viewHeight = 200 }
+		for sync = 20, 24 do
+			for _, id in go(writer, reader, sync, moved) do
+				assert.truthy(id == 6 or id == 7 or (id + sync) % far == 0, `{id} in {sync}`)
+			end
+		end
+		places[3] = { 9000, 9000, 0 }
+		for sync = 25, 29 do
+			assert.truthy(table.find(go(writer, reader, sync, moved), 3) ~= nil)
+		end
+		-- A client that hasn't said what it sees gets all, and so does one whose numbers are none.
+		for sync = 30, 34 do
+			assert.equal(go(writer, reader, sync, { viewX = 0, viewY = 0, viewWidth = 0, viewHeight = 0 }), all)
+			assert.equal(
+				go(writer, reader, sync + 5, { viewX = NAN, viewY = NAN, viewWidth = 400, viewHeight = 200 }),
+				all
+			)
+			assert.equal(go(writer, reader, sync + 10, nil), all)
+		end
+	end,
+
+	["a snapshot of which a client gets nothing makes no packet, and clients with different views get their own"] = function()
+		local function sourceOf(sync: number): EntityDeltas.Source
+			local one = { id = 1, class = 1, bytes = random(Rand.new(sync), 20) }
+			local data, starts = snapshot({ one })
+			return EntityDeltas.source(sync, data, starts, { 5000, 5000, 0 })
+		end
+		local here = { viewX = 5000, viewY = 5000, viewWidth = 100, viewHeight = 100 }
+		local there = { viewX = 0, viewY = 0, viewWidth = 100, viewHeight = 100 }
+		local writers, readers = {}, {}
+		for i = 1, 2 do
+			writers[i], readers[i] = EntityDeltas.writer(), EntityDeltas.reader()
+		end
+		local got = { 0, 0 }
+		for sync = 1, 21 do
+			local now = sourceOf(sync)
+			for i, view in { here, there } do
+				local packets = writers[i]:write(now, view)
+				for _, packet in packets do
+					assert.equal((select(2, readers[i]:read(packet))), 1)
+					got[i] += 1
+				end
+				said(writers[i], readers[i])
+			end
+		end
+		-- The first, and then those in which it is its turn: 4, 9, 14 and 19.
+		assert.equal(got, { 21, 5 })
+	end,
+
+	["the packets of one snapshot of upstream's make one source"] = function()
+		local rand = Rand.new(5)
+		local entities: { Entity } = {}
+		for i = 1, 6 do
+			entities[i] = { id = 10 * i, class = i, bytes = random(rand, 30) }
+		end
+		local flat = {}
+		for i = 1, 18 do
+			flat[i] = i
+		end
+		local whole = EntityDeltas.source(3, (snapshot(entities)), select(2, snapshot(entities)) :: any, flat)
+		local parts
+		for from = 1, 5, 2 do
+			local data, starts = snapshot(table.move(entities, from, from + 1, 1, {}))
+			local places = table.move(flat, from * 3 - 2, from * 3 + 3, 1, {})
+			if parts == nil then
+				parts = EntityDeltas.source(3, data, starts, places)
+			else
+				EntityDeltas.add(parts, data, starts, places)
+			end
+		end
+		assert.equal(parts.places, whole.places)
+		local one, other = EntityDeltas.writer():write(whole), EntityDeltas.writer():write(parts)
+		assert.equal(#other, 1)
+		assert.equal(buffer.tostring(other[1]) == buffer.tostring(one[1]), true)
+	end,
 }

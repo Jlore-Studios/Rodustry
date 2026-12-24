@@ -24,6 +24,9 @@
 -- Of a building, the id is y * 32768 + x, the class 0, and "its bytes" are its block's id (u16) and what its writeSync writes.
 -- The state's id and class are 0, and its bytes the whole packet stateSnapshot, as PacketCodec writes it.
 --
+-- A unit that a client neither sees nor could be shot at by in what it sees goes to it with every FAR-th snapshot only, but at once if the
+-- client doesn't know it. Its interpolation takes the time between two of them as it is (EntityIO), so such a unit goes on evenly.
+--
 -- But for its number, a packet is the same for all clients who have the same, and most have: it is made once for them.
 local EntityDeltas = {}
 
@@ -38,6 +41,12 @@ EntityDeltas.KEEP_BLOCKS = 150
 -- From how many bytes on no further building goes whole, of those that a source has: a client who has just joined has them all from
 -- the world it was sent, and a large base would fill its connection. The rest go the next times.
 EntityDeltas.MOST_WHOLE = 2000
+
+-- With which of the snapshots a unit goes that is far from what the client sees: every fifth is one a second.
+EntityDeltas.FAR = 5
+-- How much further than its range a unit has to be from what a client sees to count as far: twenty tiles. The fastest go
+-- some that far in a second, as does a camera.
+EntityDeltas.MARGIN = 160
 
 local PACKET, BLOCKS, STATE = EntityDeltas.PACKET, EntityDeltas.BLOCKS, EntityDeltas.STATE
 -- What both ends keep a version by: its id, and this more by its kind.
@@ -155,6 +164,9 @@ end
 
 -- An entity as one snapshot had it, the same table for every client who got it.
 type Version = { sync: number, class: number, bytes: buffer }
+-- What a client has of an entity: false for nothing, SKIP if this snapshot isn't to have it for this client.
+type Known = Version | false
+local SKIP: Version = table.freeze({ sync = 0, class = 0, bytes = buffer.create(0) })
 -- A packet of a source's entities, from the first of them to the last, but for those in `left`.
 type Made = { from: number, to: number, left: { [number]: boolean }?, data: buffer }
 
@@ -167,22 +179,36 @@ export type Source = {
 	versions: { Version },
 	-- each entity against an older version of it, once that was asked for: false if it is no shorter
 	deltas: { { [Version]: buffer | false } },
+	-- where each unit is and its range, three numbers for each entity. NaN for what isn't a unit, and nil if nothing is
+	places: { number }?,
 	-- its packets, for those who have `known` of its entities (false for none)
-	made: { { known: { Version | false }, packets: { Made } } },
+	made: { { known: { Known }, packets: { Made } } },
 }
 
+-- What a client sees, as NetConnection has it: the middle of its view and its size, which is 0 until it says one.
+export type View = { viewX: number, viewY: number, viewWidth: number, viewHeight: number }
+
 -- data is entitySnapshot's, and starts says where in it each entity begins.
-function EntityDeltas.source(sync: number, data: buffer, starts: { number }): Source
+function EntityDeltas.source(sync: number, data: buffer, starts: { number }, places: { number }?): Source
 	local source: Source = { kind = PACKET, sync = sync, ids = {}, versions = {}, deltas = {}, made = {} }
+	EntityDeltas.add(source, data, starts, places)
+	return source
+end
+
+-- The entities of another entitySnapshot that belongs to the same: before any packet is made of it. Both have places, or neither.
+function EntityDeltas.add(source: Source, data: buffer, starts: { number }, places: { number }?)
+	local count = #source.ids
 	for i, from in starts do
 		local to = starts[i + 1] or buffer.len(data)
 		local bytes = buffer.create(to - from - 5)
 		buffer.copy(bytes, 0, data, from + 5, to - from - 5)
-		source.ids[i] = bit32.byteswap(buffer.readu32(data, from))
-		source.versions[i] = { sync = sync, class = buffer.readu8(data, from + 4), bytes = bytes }
-		source.deltas[i] = {}
+		source.ids[count + i] = bit32.byteswap(buffer.readu32(data, from))
+		source.versions[count + i] = { sync = source.sync, class = buffer.readu8(data, from + 4), bytes = bytes }
+		source.deltas[count + i] = {}
 	end
-	return source
+	if places ~= nil then
+		source.places = table.move(places, 1, #starts * 3, count * 3 + 1, source.places or {})
+	end
 end
 
 -- Buildings, which data has as blockSnapshot does: each its position, its block and its bytes, from where starts says.
@@ -264,8 +290,15 @@ local function sweep(self: Writer, sync: number)
 	end
 end
 
+-- Whether the snapshot's i-th entity is a unit that is far from the view. All comparisons with NaN are false: what has no place isn't.
+local function isFar(places: { number }, i: number, view: View): boolean
+	local reach = places[i * 3] + EntityDeltas.MARGIN
+	return math.abs(places[i * 3 - 2] - view.viewX) > view.viewWidth / 2 + reach
+		or math.abs(places[i * 3 - 1] - view.viewY) > view.viewHeight / 2 + reach
+end
+
 -- What the client has of the snapshot's entities that they can be written against, into `known`.
-local function versionsOf(self: Writer, source: Source, known: { Version | false })
+local function versionsOf(self: Writer, source: Source, known: { Known }, view: View?, own: number?)
 	local more = KEYS[source.kind]
 	local oldest = source.sync - keepOf(more)
 	local versions = source.versions
@@ -277,9 +310,24 @@ local function versionsOf(self: Writer, source: Source, known: { Version | false
 			then version
 			else false
 	end
+	local places = source.places
+	if places == nil or view == nil or view.viewWidth <= 0 or view.viewHeight <= 0 then
+		return
+	end
+	for i, id in source.ids do
+		if
+			known[i] ~= false
+			and id ~= own
+			-- By its id, so that each snapshot has some of them.
+			and (id + source.sync) % EntityDeltas.FAR ~= 0
+			and isFar(places, i, view)
+		then
+			known[i] = SKIP
+		end
+	end
 end
 
-local function make(source: Source, known: { Version | false }): { Made }
+local function make(source: Source, known: { Known }): { Made }
 	local all: { Made } = {}
 	local count = #source.ids
 	local from = 1
@@ -293,6 +341,12 @@ local function make(source: Source, known: { Version | false }): { Made }
 		while i <= count do
 			local id, now = source.ids[i], source.versions[i]
 			local version: Version? = (known[i] or nil) :: any
+			if version == SKIP then
+				left = left or {}
+				(left :: any)[i] = true
+				i += 1
+				continue
+			end
 			local delta: any = false
 			if version ~= nil then
 				delta = source.deltas[i][version]
@@ -339,16 +393,17 @@ local function make(source: Source, known: { Version | false }): { Made }
 			last = id
 			i += 1
 		end
-		-- Never an empty one: the one that the last packet had no room for is in it.
-		local data = buffer.create(at)
-		buffer.copy(data, 0, out, 0, at)
-		table.insert(all, { from = from, to = i - 1, left = left, data = data })
+		if at > FIRST then
+			local data = buffer.create(at)
+			buffer.copy(data, 0, out, 0, at)
+			table.insert(all, { from = from, to = i - 1, left = left, data = data })
+		end
 		from = i
 	end
 	return all
 end
 
-local function same(a: { Version | false }, b: { Version | false }): boolean
+local function same(a: { Known }, b: { Known }): boolean
 	for i, version in a do
 		if version ~= b[i] then
 			return false
@@ -357,13 +412,14 @@ local function same(a: { Version | false }, b: { Version | false }): boolean
 	return true
 end
 
-local scratch: { Version | false } = {}
+local scratch: { Known } = {}
 
--- The packets that bring this client the snapshot: one, or two where what is whole takes more room than it did.
-function Writer.write(self: Writer, source: Source): { buffer }
+-- The packets that bring this client the snapshot: one, or two where what is whole takes more room than it did, or none where all of it
+-- is far from its view. Its own unit, `own`, never is.
+function Writer.write(self: Writer, source: Source, view: View?, own: number?): { buffer }
 	sweep(self, source.sync)
 	table.clear(scratch)
-	versionsOf(self, source, scratch)
+	versionsOf(self, source, scratch, view, own)
 	local all: { Made }? = nil
 	for _, made in source.made do
 		if same(scratch, made.known) then
