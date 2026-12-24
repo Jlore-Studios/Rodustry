@@ -24,7 +24,7 @@ local Profiler = require("@self/Profiler")
 local stats = require("@self/stats")
 
 local SCENARIOS = { "serpulo", "hex", "tower", "logic", "factory", "ducts", "fight" }
--- Those that run only when they are named, and have no baseline: a round of Hex PvP after so many minutes (docs/lanes/hexserver.md).
+-- Those that run only when they are named: a round of Hex PvP after so many minutes (docs/lanes/hexserver.md).
 local MORE = { "hex5", "hex15", "hex30" }
 local BASELINE = "bench/baseline.json"
 
@@ -124,7 +124,9 @@ local FIELDS = { "mean", "p95", "worst", "over", "opening", "memory", "start", "
 
 local function writeBaseline(baseline: { [string]: stats.Run })
 	local parts: { string } = {}
-	for _, name in SCENARIOS do
+	local names = table.clone(SCENARIOS)
+	table.move(MORE, 1, #MORE, #names + 1, names)
+	for _, name in names do
 		local run: any = baseline[name]
 		if run == nil then
 			continue

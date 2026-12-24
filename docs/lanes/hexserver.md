@@ -11,7 +11,7 @@ lune run tools/hexserver full-15                 # a tick by part, KB/s for each
 lune run tools/hexserver full-15 --among 4       # with 4 of the 16 players: the others leave, and their hexes are cleared
 lune run tools/hexserver/moments full-5          # what stops the server for longer than a tick
 lune run tools/hexserver/moments full-5 --from build/before    # the same of another checkout (it needs bench/round.luau)
-lune run bench profile hex5                      # one of the scenes in the bench, by function. hex15 and hex30 too. They have no baseline
+lune run bench profile hex5                      # one of the scenes in the bench, by function. hex15 and hex30 too. They run only by name
 lune run tools/hexserver/play build/hexserver full 1601        # plays a round and keeps it at minutes 5, 15 and 30. 20 min
 ```
 
