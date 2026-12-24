@@ -136,7 +136,7 @@ local function listener(module: any, around: ((run: () -> ()) -> ())?, update: (
 			end)
 		end
 	end
-	local updates = update or out.update
+	local updates: any = update or out.update
 	function out.update(self: any)
 		-- Nothing of the module before is half done.
 		Breaks.slice()

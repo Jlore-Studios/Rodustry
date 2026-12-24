@@ -4,7 +4,8 @@
 -- the camera, beside where it should have been.
 --
 --   evenness.begin()
---   evenness.frame(seconds, sprites, own, eye)   what is on the screen now, so many seconds after the last frame
+--   evenness.frame(seconds, sprites, own, eye, behind)   what is on the screen now, so many seconds after the last frame. behind: how
+--                                                late that is shown, in seconds, if anything is
 --   evenness.truth(places)                       where the server has the units now, by id
 --   evenness.finish(pixels)                      prints it. pixels: how many a world unit is
 --
@@ -24,9 +25,13 @@ local now = 0
 local last: { [string]: { number } } = {}
 local late: { number } = {}
 local listening = false
+-- How late it was shown in each frame, and in how many of them it waited for the game's next places.
+local behinds: { number } = {}
+local waits = 0
 
 function evenness.begin()
 	tracks, late, last, now, listening = {}, {}, {}, 0, true
+	behinds, waits = {}, 0
 end
 
 local function put(name: string, x: number, y: number)
@@ -42,11 +47,17 @@ local function put(name: string, x: number, y: number)
 end
 
 -- sprites is the world's SpriteFrame, which knows where it shows what each entity owns.
-function evenness.frame(seconds: number, sprites: any, own: any, eye: { number }?)
+function evenness.frame(seconds: number, sprites: any, own: any, eye: { number }?, behind: number?)
 	if not listening then
 		return
 	end
 	now += seconds
+	if behind ~= nil then
+		if #behinds > 0 and behind > behinds[#behinds] + 0.001 then
+			waits += 1
+		end
+		table.insert(behinds, behind)
+	end
 	table.clear(last)
 	local seen: { [any]: boolean } = {}
 	for n = 1, sprites.entityCount do
@@ -119,12 +130,33 @@ end
 function evenness.finish(pixels: number)
 	listening = false
 	local others, own, eye = {}, {}, {}
+	-- How far each kind went in a second, to compare with.
+	local went = { others = { 0, 0 }, own = { 0, 0 }, eye = { 0, 0 } }
 	for name, track in tracks do
+		local kind = if name == "own" or name == "eye" then name else "others"
+		for i = 2, #track.t do
+			went[kind][1] += math.sqrt((track.x[i] - track.x[i - 1]) ^ 2 + (track.y[i] - track.y[i - 1]) ^ 2)
+		end
+		went[kind][2] += track.t[#track.t] - track.t[1]
 		off(track, if name == "own" then own elseif name == "eye" then eye else others)
 	end
-	say("units off an even way", others, pixels)
-	say("the player's own unit", own, pixels)
-	say("the camera", eye, pixels)
+	local function speed(kind: string): string
+		return string.format("%.0f px a second", went[kind][1] / math.max(went[kind][2], 1e-6) * pixels)
+	end
+	say(`units ({speed("others")}) off an even way`, others, pixels)
+	say(`the player's own unit ({speed("own")})`, own, pixels)
+	say(`the camera ({speed("eye")})`, eye, pixels)
+	if #behinds > 0 then
+		print(
+			string.format(
+				"  shown %.0f ms late on average, the most %.0f, and it waited in %d of %d frames",
+				stats.mean(behinds) * 1000,
+				stats.percentile(behinds, 1) * 1000,
+				waits,
+				#behinds
+			)
+		)
+	end
 	say("units from where the server has them", late, pixels)
 end
 

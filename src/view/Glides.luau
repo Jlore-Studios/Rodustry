@@ -10,7 +10,11 @@
 --   - The player's own unit isn't late: it goes on as it went (Ahead). Where the game then has it elsewhere, what is shown gets
 --     there within a few frames, without a jump, unless it is so far that it was put there.
 --
---   glides:aim(at, eye)            the game has its places as of the time `at`, in seconds, and the camera is at eye
+--   - A camera that follows the player's unit goes by that: only what it is off it is late. So the unit stands still on the screen as
+--     it flies.
+--
+--   glides:aim(at, now, x, y, height, unit)   the game has its places as of the time `at`, in seconds, and the camera is at x and
+--                                  y. It follows unit, an Ahead, or nothing
 --   glides:adopt(list, now)        a list is about to be shown: what its entities own is moved to where they are shown
 --   glides:advance(now, seconds)   a frame of the screen: from here on, x and y are the places, by the list's entities, and eye
 --                                  is the camera
@@ -27,8 +31,10 @@ Glides.Ahead = Ahead
 local CATCHES_UP = 0.05
 -- What is shown is never later than this, in seconds.
 local LATEST = 0.25
--- For how many of the game's frames the least time that was left over is looked at, before it is made up for.
-local LOOKS = 12
+-- For how many of the game's frames the least time that was left over is looked at, before it is made up for, but for SPARE seconds
+-- of it: a wait is seen at once, and a hundredth of a second later isn't.
+local LOOKS = 30
+local SPARE = 0.008
 -- How soon a wrong guess is put right, in seconds: by then a third of it is left.
 local RIGHTS = 0.06
 -- What is further off than this, in world units, didn't go there: it was put there.
@@ -114,6 +120,12 @@ export type Glides = typeof(setmetatable(
 		-- Where the camera is shown and how much of the world it sees from top to bottom, and where it goes.
 		eye: Eye,
 		toEye: Eye,
+		-- What the camera follows, how far from that it is shown, and how far from it the game has it.
+		follows: Ahead?,
+		offX: number,
+		offY: number,
+		toOffX: number,
+		toOffY: number,
 		-- What the player moves: by entity, or nil. The caller sets it.
 		ahead: (entity: any) -> Ahead?,
 	},
@@ -139,6 +151,11 @@ function Glides.new(ahead: ((entity: any) -> Ahead?)?): Glides
 		late = 0,
 		eye = { x = 0, y = 0, height = 0 },
 		toEye = { x = 0, y = 0, height = 0 },
+		follows = nil,
+		offX = 0,
+		offY = 0,
+		toOffX = 0,
+		toOffY = 0,
 		ahead = ahead or none,
 	}, Glides)
 end
@@ -147,20 +164,40 @@ end
 function Glides.look(self: Glides, x: number, y: number, height: number)
 	local eye, toEye = self.eye, self.toEye
 	toEye.x, toEye.y, toEye.height = x, y, height
+	local follows = self.follows
+	self.toOffX = if follows ~= nil then x - follows.x else x
+	self.toOffY = if follows ~= nil then y - follows.y else y
 	if math.abs(x - eye.x) > height or math.abs(y - eye.y) > height or eye.height == 0 then
 		eye.x, eye.y, eye.height = x, y, height
+		self.offX, self.offY = self.toOffX, self.toOffY
 	end
 end
 
+-- The camera is shown at a place at a time, whatever it was at.
+function Glides.put(self: Glides, x: number, y: number, height: number, at: number)
+	local eye, follows = self.eye, self.follows
+	local fromX, fromY = 0, 0
+	if follows ~= nil then
+		fromX, fromY = follows:where(at)
+	end
+	eye.x, eye.y, eye.height = x, y, height
+	self.offX, self.offY = x - fromX, y - fromY
+end
+
 -- The game's frame that began at a time has its places, and its camera is at (x, y). One that went further than it sees was put
--- there, as by a click on the minimap.
-function Glides.aim(self: Glides, at: number, x: number, y: number, height: number)
+-- there, as by a click on the minimap. now: the time that is shown. follows: what the camera goes along with, which has its place.
+function Glides.aim(self: Glides, at: number, now: number, x: number, y: number, height: number, follows: Ahead?)
+	if follows ~= self.follows then
+		-- It is shown where it was.
+		self.follows = follows
+		self:put(self.eye.x, self.eye.y, self.eye.height, now)
+	end
 	self:look(x, y, height)
 	local left = self.till - self.shown
 	self.spare = math.min(self.spare, left)
 	self.looked += 1
 	if self.looked >= LOOKS then
-		self.late, self.spare, self.looked = math.max(self.spare, 0), math.huge, 0
+		self.late, self.spare, self.looked = math.max(self.spare - SPARE, 0), math.huge, 0
 	end
 	self.till = math.max(at, self.shown)
 	if self.till - self.shown > LATEST then
@@ -190,12 +227,18 @@ function Glides.advance(self: Glides, at: number, seconds: number)
 	local part = if left <= seconds then 1 else seconds / left
 	self.shown = if left <= seconds then self.till else self.shown + seconds
 	local eye, toEye = self.eye, self.toEye
-	if part == 1 then
+	self.offX += (self.toOffX - self.offX) * part
+	self.offY += (self.toOffY - self.offY) * part
+	eye.height += (toEye.height - eye.height) * part
+	local follows = self.follows
+	if part == 1 and (follows == nil or (follows.at == at and follows.offX == 0 and follows.offY == 0)) then
+		-- Just there, without what adding and taking away rounds.
 		eye.x, eye.y, eye.height = toEye.x, toEye.y, toEye.height
+	elseif follows == nil then
+		eye.x, eye.y = self.offX, self.offY
 	else
-		eye.x += (toEye.x - eye.x) * part
-		eye.y += (toEye.y - eye.y) * part
-		eye.height += (toEye.height - eye.height) * part
+		local x, y = follows:where(at)
+		eye.x, eye.y = x + self.offX, y + self.offY
 	end
 	local entities, xs, ys, toX, toY, ahead = self.entities, self.x, self.y, self.toX, self.toY, self.ahead
 	for n = 1, self.count do
@@ -250,7 +293,7 @@ end
 function Glides.clear(self: Glides)
 	self.entities, self.count = {}, 0
 	self.x, self.y, self.toX, self.toY = {}, {}, {}, {}
-	self.eye.height = 0
+	self.eye.height, self.follows = 0, nil
 end
 
 return Glides

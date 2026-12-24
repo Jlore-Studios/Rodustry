@@ -49,7 +49,11 @@ export type Pace = typeof(setmetatable(
 		seconds: number,
 		-- When the one that is under way began, by that time, and in how many of Roblox's frames it had a slice.
 		began: number,
+		-- What time it is for the game in it.
+		clock: number,
 		slices: number,
+		-- Whether they have slices now.
+		sliced: boolean,
 		-- How far apart they are of late.
 		apart: number,
 		-- What it cost so far, and what the last two did. They come in two kinds, one that draws the world and one that draws the
@@ -74,7 +78,9 @@ function Pace.new(run: (seconds: number) -> (), between: (seconds: number, at: n
 		owed = 0,
 		seconds = 0,
 		began = 0,
+		clock = 0,
 		slices = 0,
+		sliced = false,
 		apart = 0,
 		spent = 0,
 		cost = 0,
@@ -111,6 +117,7 @@ end
 function Pace.step(self: Pace, seconds: number)
 	self.time += seconds
 	self.seconds = seconds
+	self.sliced = Pace.BUDGET ~= math.huge
 	local thread = self.thread
 	if thread == nil or Breaks.waits(thread) then
 		self.owed += seconds
@@ -118,7 +125,7 @@ function Pace.step(self: Pace, seconds: number)
 		-- It waits for something of Roblox's, as the server's answer, and goes on by itself. That time isn't the game's.
 		self.began += seconds
 	end
-	if Pace.BUDGET == math.huge then
+	if not self.sliced then
 		if self.thread == nil then
 			self.thread = coroutine.running()
 			Breaks.whole()
@@ -167,10 +174,10 @@ end
 
 function Pace.frame(self: Pace)
 	local seconds, left = self.owed, 0
-	if self.most > 1 and Pace.BUDGET ~= math.huge and seconds < Pace.LONGEST * 2 then
+	if self.most > 1 and self.sliced and seconds < Pace.LONGEST * 2 then
 		left = math.max(0, seconds - Pace.LONGEST)
 	end
-	self.owed, self.began = left, self.time
+	self.owed, self.began, self.clock = left, self.time, self.time - left
 	Breaks.begin()
 	self.run(seconds - left)
 	self.thread = nil

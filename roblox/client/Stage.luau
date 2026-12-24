@@ -75,8 +75,8 @@ export type Stage = typeof(setmetatable(
 		y: number,
 		width: number,
 		last: Drawn,
-		-- What says when a frame of the game's began and what the time is, if its frames can take several of the screen's.
-		pace: { began: number, time: number, seconds: number }?,
+		-- What says what time it is in the frame of the game's and what it is now, if its frames can take several of the screen's.
+		pace: { clock: number, time: number, seconds: number, sliced: boolean }?,
 		-- Where all is shown, which the game doesn't know, and how far a shake has the camera from there.
 		glides: any,
 		shakeX: number,
@@ -85,6 +85,9 @@ export type Stage = typeof(setmetatable(
 		unit: any,
 		unitAhead: any,
 		playerAhead: any,
+		-- Where the game's camera was in its last frame.
+		eyeX: number,
+		eyeY: number,
 		-- When the game's last frame began, and whether what is shown is being changed, as by a frame that waits.
 		since: number,
 		-- The time at which the world was shown last.
@@ -128,6 +131,8 @@ function Stage.new(camera: Camera, parent: Instance): Stage
 		unit = nil,
 		unitAhead = Glides.Ahead.new(),
 		playerAhead = Glides.Ahead.new(),
+		eyeX = 0,
+		eyeY = 0,
 		since = 0,
 		shown = -1,
 		showing = false,
@@ -218,6 +223,10 @@ local function draw(self: Stage, renderer: any)
 	-- As far as it will go until the next frame, and as far again. Drawing so much more costs less than drawing it again, up to
 	-- a quarter of the view's height.
 	local far = (math.max(math.abs(x - self.x), math.abs(y - self.y)) + math.max(0, camera.width - self.width) / 2) * 2
+	if self.pace ~= nil and self.pace.sliced then
+		-- The camera goes on for longer until the world is drawn again: for two of the game's frames, and as long as they take.
+		far = math.min(far * 1.5, camera.height / 4)
+	end
 	last.margin = if far > camera.height / 4 or edged(renderer) then 0 else far
 	last.renderer, last.world = renderer, Vars.world.tiles
 	last.x, last.y, last.width, last.height = x, y, camera.width, camera.height
@@ -242,12 +251,14 @@ local function aim(self: Stage)
 	local pace, camera = self.pace, Core.camera
 	local at, now = 0, 0
 	if pace ~= nil then
-		at, now = pace.began, pace.time
+		at, now = pace.clock, pace.time
 	else
 		at = self.since + Core.graphics:getDeltaTime()
 		now = at
 	end
-	self.glides:aim(at, camera.position.x, camera.position.y, camera.height)
+	local x, y = camera.position.x, camera.position.y
+	local moveX, moveY = x - self.eyeX, y - self.eyeY
+	self.eyeX, self.eyeY = x, y
 
 	local player = Vars.player
 	local unit = if player ~= nil and not player:dead() then player.unit else nil
@@ -262,8 +273,14 @@ local function aim(self: Stage)
 		if player ~= nil then
 			along:set(player.x, player.y, 0, 0, at, now)
 		end
+		self.glides:aim(at, now, x, y, camera.height, nil)
 		return
 	end
+	-- A camera that went more as the unit did than it stood goes along with it.
+	local unitX, unitY = unit.x - ahead.x, unit.y - ahead.y
+	local follows = ahead.known
+		and (moveX - unitX) ^ 2 + (moveY - unitY) ^ 2 <= moveX * moveX + moveY * moveY
+		and unitX * unitX + unitY * unitY <= Glides.Ahead.FAR ^ 2
 	local vx, vy = 0, 0
 	if Vars.state:isPaused() then
 		vx, vy = 0, 0
@@ -278,6 +295,7 @@ local function aim(self: Stage)
 	end
 	ahead:set(unit.x, unit.y, vx, vy, at, now)
 	along:set(player.x, player.y, vx, vy, at, now)
+	self.glides:aim(at, now, x, y, camera.height, if follows then ahead else nil)
 end
 
 -- A frame of the screen's, so many seconds after the last, at a time. It touches nothing of the game's, whose frame may be under
@@ -294,7 +312,7 @@ function Stage.between(self: Stage, seconds: number, at: number)
 		view:glide(glides.x, glides.y)
 	end
 	if self.bound then
-		eye.x, eye.y, eye.height = x, y, height
+		glides:put(x, y, height, at)
 		return
 	end
 	self.rig:look(eye.x + self.shakeX, eye.y + self.shakeY, eye.height)
@@ -414,7 +432,7 @@ function Stage.game(self: Stage)
 			local seen = view:show(list, Core.graphics:getWidth(), self.last.margin)
 			self.bound = self.pace ~= nil and edged(renderer)
 			if seen ~= nil and self.bound then
-				glides.eye.x, glides.eye.y, glides.eye.height = camera.position.x, camera.position.y, camera.height
+				glides:put(camera.position.x, camera.position.y, camera.height, now)
 				self.rig:look(seen.x, seen.y, seen.height)
 			end
 		end

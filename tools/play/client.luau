@@ -481,7 +481,14 @@ local function step(seconds: number)
 		end
 		apart = math.max(1, math.ceil(took * 60 - 0.05))
 		local view = stage.view
-		evenness.frame(seconds, view.sprites, Vars.player.unit, eye)
+		local pace_, glides = stage.pace, stage.glides
+		evenness.frame(
+			seconds,
+			view.sprites,
+			Vars.player.unit,
+			eye,
+			if pace_ ~= nil and glides ~= nil then pace_.time - glides.shown else nil
+		)
 	end
 end
 
