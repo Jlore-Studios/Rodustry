@@ -8,6 +8,7 @@ local Api = require("../../src/api")
 local EntityDeltas = require("../../src/net/EntityDeltas") :: any
 local Appearance = require("../../src/net/Appearance")
 local Core = require("../../src/core/arc/Core") :: any
+local host = require("./host")
 local hosted = require("./hosted")
 local keep = require("../keep")
 local place = require("./place")
@@ -323,6 +324,70 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["nobody plays under an advertisement"] = function()
+		setup(function(it)
+			local asked: { string } = {}
+			it.start({
+				rounds = noting({}),
+				mayEnter = function(player: any): boolean
+					table.insert(asked, player.Name)
+					return true
+				end,
+			})
+			-- A player with an advertisement before the game, and what ends it.
+			local function under(name: string): (any, () -> ())
+				local machine = it.place.machine(name)
+				local changed = host.signal()
+				machine.player.Presence = { Name = "Loading" }
+				function machine.player.GetPropertyChangedSignal(_self: any, property: string): any
+					assert.equal(property, "Presence")
+					return changed
+				end
+				return machine,
+					function()
+						machine.player.Presence = { Name = "Connected" }
+						changed:fire()
+						assert.equal(#changed.heard, 0)
+					end
+			end
+			local ana, ended = under("ana")
+			ana.link:enter({})
+			assert.equal(ana.player:GetAttribute("RodustryHeld"), true)
+			it.beat(120)
+			assert.equal({ #ana.packets, #asked, #names(it) }, { 0, 0, 0 })
+			-- Who has none isn't held back, whether the engine knows of it or not.
+			it.enter("bo")
+			local cy = it.place.machine("cy")
+			cy.player.Presence = { Name = "Connected" }
+			cy.link:enter({})
+			cy.link:send({ type = "connectConfirm" })
+			assert.equal({ names(it), asked } :: any, { { "bo", "cy" }, { "bo", "cy" } } :: any)
+			-- Entered twice meanwhile, she is let in once, for the later one.
+			ana.link:enter({})
+			ended()
+			assert.equal(asked, { "bo", "cy", "ana" })
+			assert.equal(ana.player:GetAttribute("RodustryHeld"), nil)
+			local worlds = 0
+			for _, data in ana.packets do
+				local kind = ana.read(data).kind
+				worlds += if kind ~= nil and kind.name == "WorldStream" then 1 else 0
+			end
+			assert.equal(worlds, 1)
+			ana.link:send({ type = "connectConfirm" })
+			assert.equal(names(it), { "bo", "cy", "ana" })
+
+			-- Who gave up before it ended doesn't come in.
+			local dee, over = under("dee")
+			dee.link:enter({})
+			dee.link:leave()
+			assert.equal(dee.player:GetAttribute("RodustryHeld"), nil)
+			over()
+			it.beat(2)
+			assert.equal({ #dee.packets, #asked }, { 0, 3 })
+			assert.equal(it.warnings, {})
+		end)
+	end,
+
 	["the place says who may come in, and why not"] = function()
 		setup(function(it)
 			local answers: { [string]: () -> ...any } = {
@@ -443,6 +508,196 @@ return keep({ Core, Vars }, {
 			assert.errors(function()
 				it.server:letOut(ana.player, nil)
 			end, "the reason as a text")
+		end)
+	end,
+
+	["a player says by which name the world has them"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local Remotes = it.place.server.load("roblox/shared/Remotes")
+			local function comes(name: string): any
+				local machine = it.place.machine(name, "Ana")
+				machine.link:enter({})
+				machine.link:send({ type = "connectConfirm" })
+				return machine
+			end
+			local ana = comes("ana")
+			it.beat(1)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME), "Ana")
+			local other = comes("ana_2")
+			it.beat(1)
+			assert.equal(other.player:GetAttribute(Remotes.NAME), "@ana_2")
+			it.leave(ana)
+			it.beat(1)
+			assert.equal(ana.player:GetAttribute(Remotes.NAME), nil)
+		end)
+	end,
+
+	["a line that goes away by itself is told as a text to read is, in its order"] = function()
+		setup(function(it)
+			it.start({ rounds = noting({}) })
+			local ana, bo = it.enter("ana"), it.enter("bo")
+			it.beat(1)
+			assert.equal(it.server:tell(ana.player, "Well built."), true)
+			it.server:say(ana.player, "Read this.")
+			assert.equal(ana.events, { { "told", "Well built." }, { "said", "Read this." } })
+			assert.equal(bo.events, {})
+			local cy = it.place.machine("cy")
+			it.server:tell(cy.player, "Welcome.")
+			it.beat(5)
+			assert.equal(cy.events, {})
+			cy.link:enter({})
+			cy.link:send({ type = "connectConfirm" })
+			it.beat(2)
+			assert.equal(cy.events, { { "told", "Welcome." } })
+			for text, why in { [""] = "tell has nothing to say", ["\255"] = "tell takes a text, in UTF-8" } do
+				assert.errors(function()
+					it.server:tell(ana.player, text)
+				end, why)
+			end
+			assert.errors(function()
+				it.server:tell(ana.player, string.rep("a", 10001))
+			end, "a text to tell has 10000 bytes at most, not 10001")
+			assert.errors(function()
+				it.server:tell(5, "Hello.")
+			end, "tell takes a Player")
+			it.leave(ana)
+			assert.equal(it.server:tell(ana.player, "Later."), false)
+		end)
+	end,
+
+	["the place gives a player's invite its text, and hears that the window was closed"] = function()
+		setup(function(it)
+			local answer: (player: any, friend: number?) -> any = function()
+				return nil
+			end
+			local closed = {}
+			it.start({
+				rounds = noting({}),
+				launchData = function(player: any, friend: number?): any
+					return answer(player, friend)
+				end,
+				onEvent = function(event: any)
+					if event.type == "inviteClosed" then
+						table.insert(closed, event)
+					end
+				end,
+			})
+			local invite = it.place.functions.RodustryInvite.OnServerInvoke
+			local ana = it.enter("ana")
+			it.beat(1)
+			local player = ana.player
+			local function open(): any
+				-- For the limit of how often.
+				it.beat(3 * 60)
+				local got: { any } = { "waits" }
+				coroutine.wrap(function()
+					got[1] = invite(player, "open")
+				end)()
+				return got
+			end
+
+			-- One that was never opened can't be closed.
+			invite(player, "closed")
+			local asked: { any } = {}
+			function answer(who: any, friend: number?): any
+				asked = { who, friend }
+				return `from {who.UserId}`
+			end
+			assert.equal(open(), { `from {player.UserId}` })
+			assert.equal(asked, { player })
+			invite(player, "closed")
+			invite(player, "closed")
+			it.beat(1)
+			assert.equal(#closed, 1)
+			assert.equal({ closed[1].player, type(closed[1].tick) }, { tostring(player.UserId), "number" })
+			assert.equal(it.warnings, {})
+
+			-- 200 letters are what Roblox takes, however many bytes they have.
+			function answer(): any
+				return string.rep("é", 200)
+			end
+			assert.equal(open(), { string.rep("é", 200) })
+			function answer(): any
+				return nil
+			end
+			assert.equal(open(), {})
+			assert.equal(it.warnings, {})
+
+			-- One that takes its time is waited for.
+			function answer(): any
+				it.place.server.task.wait(2)
+				return "late"
+			end
+			local got = open()
+			it.beat(60)
+			assert.equal(got, { "waits" })
+			it.beat(90)
+			assert.equal(got, { "late" })
+
+			-- Whatever goes wrong, there is an answer, and the log says why it has nothing.
+			local function goesWrong(why: string)
+				local now = open()
+				it.beat(4 * 60)
+				assert.equal(now, {})
+				assert.equal(#it.warnings, 1)
+				assert.truthy(string.find(it.warnings[1], why, 1, true), it.warnings[1])
+				table.clear(it.warnings)
+			end
+			function answer(): any
+				it.place.server.task.wait(60)
+				return "too late"
+			end
+			goesWrong("there was no answer in 3 seconds")
+			function answer(): any
+				error("no idea", 0)
+			end
+			goesWrong("no idea")
+			for why, wrong in
+				{
+					["it has 201 letters, and Roblox takes 200"] = string.rep("a", 201),
+					["it is a number, not a text"] = 5,
+					["it isn't UTF-8"] = "\255",
+				} :: { [string]: any }
+			do
+				function answer(): any
+					return wrong
+				end
+				goesWrong(why)
+			end
+
+			-- A client that asks without end doesn't have the place asked as often.
+			local count = 0
+			function answer(): any
+				count += 1
+				return nil
+			end
+			it.beat(20 * 60)
+			for _ = 1, 50 do
+				invite(player, "open")
+			end
+			assert.equal(count, 5)
+			invite(player, "anything")
+			invite(player, nil)
+		end)
+	end,
+
+	["without launchData an invite is only heard of"] = function()
+		setup(function(it)
+			local closed = 0
+			it.start({
+				rounds = noting({}),
+				onEvent = function(event: any)
+					closed += if event.type == "inviteClosed" then 1 else 0
+				end,
+			})
+			local ana = it.enter("ana")
+			local invite = it.place.functions.RodustryInvite.OnServerInvoke
+			assert.equal(invite(ana.player, "open"), nil)
+			invite(ana.player, "closed")
+			it.beat(1)
+			assert.equal(closed, 1)
+			assert.equal(it.warnings, {})
 		end)
 	end,
 

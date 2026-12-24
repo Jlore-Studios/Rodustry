@@ -86,6 +86,17 @@ export type Player = {
 	most: any,
 	more: ((adds: number) -> any)?,
 	packs: { [string]: any },
+	-- Whether Roblox lets them invite, what its window was opened with, what the server was asked for it and what it answers.
+	invites: boolean,
+	prompted: { { LaunchData: string? } },
+	inviteAsked: { string },
+	launchData: string?,
+	-- Who else is in the place, as Players, the user ids of their friends, whom Roblox was asked about, and whom its window for a new friend
+	-- was opened for.
+	others: { any },
+	friends: { [number]: boolean },
+	friendsAsked: { number },
+	befriended: { any },
 	-- Why they were sent out of the place, if they were.
 	kicked: string?,
 }
@@ -113,8 +124,18 @@ function players.setup(): Player
 			return player.mouse
 		end,
 	}
-	for _, name in { "InputBegan", "InputChanged", "InputEnded", "WindowFocused", "WindowFocusReleased" } do
+	for _, name in
+		{ "InputBegan", "InputChanged", "InputEnded", "GamepadDisconnected", "WindowFocused", "WindowFocusReleased" }
+	do
 		uis[name] = host.signal()
+	end
+	-- What says that the player took up another thing to play with.
+	uis.preferred = host.signal()
+	function uis.GetPropertyChangedSignal(_self: any, _name: string): any
+		return uis.preferred
+	end
+	function uis.GetStringForKeyCode(_self: any, key: any): string
+		return key.Name
 	end
 	player.uis = uis
 	world.services.UserInputService = uis
@@ -135,6 +156,24 @@ function players.setup(): Player
 		end,
 	}
 	world.services.AssetService = {}
+	-- Whether Roblox lets this player invite others, the options that its window for it was opened with, and the server's part.
+	player.invites, player.prompted = false, {}
+	world.services.SocialService = {
+		CanSendGameInviteAsync = function(_self: any, _player: any): boolean
+			return player.invites
+		end,
+		PromptGameInvite = function(_self: any, _player: any, options: any)
+			table.insert(player.prompted, if options ~= nil then { LaunchData = options.LaunchData } else {})
+		end,
+		GameInvitePromptClosed = host.signal(),
+	}
+	player.inviteAsked = {}
+	world.replicated.RodustryInvite = {
+		InvokeServer = function(_self: any, what: string): any
+			table.insert(player.inviteAsked, what)
+			return if what == "open" then player.launchData else nil
+		end,
+	}
 	world.services.LocalizationService = { RobloxLocaleId = "en-us" }
 	-- The server's answers, player.files, and what was asked for.
 	player.files, player.asked = {}, {}
@@ -162,27 +201,53 @@ function players.setup(): Player
 			return if text ~= nil then buffer.fromstring(text) else nil
 		end,
 	}
-	-- Every character is half as wide as it is high.
+	-- Every character is half as wide as it is high. A line that is wider than the frame goes on in the next one.
 	world.services.TextService = {
-		GetTextSize = function(_self: any, text: string, size: number): any
-			return Vector2.new((utf8.len(text) :: number) * size / 2, size)
+		GetTextSize = function(_self: any, text: string, size: number, _font: any, frame: any?): any
+			local width, lines = 0, 0
+			for _, line in string.split(text, "\n") do
+				local wide = (utf8.len(line) :: number) * size / 2
+				local most = if frame ~= nil and frame.X > 0 then frame.X else math.huge
+				lines += math.max(1, math.ceil(wide / most))
+				width = math.max(width, math.min(wide, most))
+			end
+			return Vector2.new(width, lines * size)
 		end,
 	}
 	world.services.Players = {
 		MaxPlayers = 12,
 		PlayerAdded = host.signal(),
+		PlayerRemoving = host.signal(),
 		LocalPlayer = host.attributed({
 			DisplayName = "Ana",
 			UserId = 7,
 			GetNetworkPing = function(): number
 				return 0.05
 			end,
+			IsFriendsWithAsync = function(_self: any, id: number): boolean
+				table.insert(player.friendsAsked, id)
+				return player.friends[id] == true
+			end,
 			Kick = function(_self: any, why: string)
 				player.kicked = why
 			end,
 		}),
 		GetPlayers = function(_self: any): { any }
-			return { world.services.Players.LocalPlayer }
+			local all = table.clone(player.others)
+			table.insert(all, world.services.Players.LocalPlayer)
+			return all
+		end,
+	}
+	player.others, player.friends, player.friendsAsked, player.befriended = {}, {}, {}, {}
+	local friended: any =
+		{ PlayerFriendedEvent = { Event = host.signal() }, PlayerUnfriendedEvent = { Event = host.signal() } }
+	world.services.StarterGui = {
+		GetCore = function(_self: any, name: string): any
+			return friended[name]
+		end,
+		SetCore = function(_self: any, name: string, value: any)
+			assert.equal(name, "PromptSendFriendRequest")
+			table.insert(player.befriended, value)
 		end,
 	}
 	-- The remotes of the game: what the client sent, and what the server's do as they fire.

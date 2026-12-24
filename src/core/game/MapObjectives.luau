@@ -1,6 +1,6 @@
 --!strict
 -- Rodustry: derived from Mindustry core/src/mindustry/game/MapObjectives.java at v160.8 (GPL-3.0, Anuke and contributors).
--- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the overloads and renamed methods below.
+-- Translated to Luau by Jlore Studios, 2026-12-23. Changes: the overloads and renamed methods below, and drawText.
 
 -- Handles and executes in-map objectives, and the markers drawn on the map with them.
 --
@@ -21,6 +21,7 @@
 --   - Vars, the content holders, Core and the drawing modules are required on first use: Rules holds a MapObjectives,
 --     and Vars makes a Rules as it loads.
 --   - The annotations are for upstream's editor dialog, and have no counterpart.
+--   - drawText is the host's: what draws a marker's text in place of WorldLabel.drawAt (src/view/Signs).
 local Align = require("../arc/util/Align")
 local Color = require("../arc/graphics/Color")
 local Interp = require("../arc/math/Interp")
@@ -966,7 +967,17 @@ function PosMarker.control(self: ObjectiveMarker, type: any, p1: number, p2: num
 	end
 end
 
-local drawLabel = WorldLabelComp.drawAt
+-- What draws a marker's text, given the marker and what drawAt takes. Without it drawAt does.
+MapObjectives.drawText = nil :: ((marker: ObjectiveMarker, ...any) -> ())?
+
+local function drawLabel(marker: ObjectiveMarker, ...: any)
+	local draw = MapObjectives.drawText
+	if draw ~= nil then
+		draw(marker, ...)
+	else
+		WorldLabelComp.drawAt(...)
+	end
+end
 
 -- (byte)Pack.bitmask(flags, flag, value).
 local function withFlag(flags: number, flag: number, value: boolean): number
@@ -1031,6 +1042,7 @@ function ShapeTextMarker.draw(self: ObjectiveMarker, scaleFactor: number)
 	end
 
 	drawLabel(
+		self,
 		self.fetchedText,
 		self.pos.x,
 		self.pos.y + self.radius * scaleFactor + self.textHeight * scaleFactor,
@@ -1257,6 +1269,7 @@ function TextMarker.draw(self: ObjectiveMarker, scaleFactor: number)
 	end
 
 	drawLabel(
+		self,
 		self.fetchedText,
 		self.pos.x,
 		self.pos.y,

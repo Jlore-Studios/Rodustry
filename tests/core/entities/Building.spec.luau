@@ -225,6 +225,29 @@ return keep({}, {
 		local entity = Building.create(Building.new(), b, Team.sharded)
 		entity.rotation = 2
 		assert.equal(hex(writeBytes(entity)), "42 C8 00 00 82 01 03 01 08 00 00")
+		-- Any NaN is Java's one, as writeFloat has it, and each byte is of its own field.
+		entity.health, entity.enabled, entity.efficiency, entity.optionalEfficiency = -(0 / 0), false, 1, 0.5
+		assert.equal(hex(writeBytes(entity)), "7F C0 00 00 82 01 03 00 08 FF 7F")
+		entity.health = 0 / 0
+		assert.equal(hex(writeBytes(entity)), "7F C0 00 00 82 01 03 00 08 FF 7F")
+	end,
+
+	["writeBase writes who has seen a building only where there is fog, as another version"] = function()
+		local entity = Building.create(Building.new(), block(), Team.sharded)
+		local rules = Vars.state.rules
+		local fog = rules.fog
+		local function written(isFog: boolean, hi: number, lo: number): string
+			rules.fog, entity.visibleFlagsHi, entity.visibleFlagsLo = isFog, hi, lo
+			return hex(writeBytes(entity))
+		end
+		local got = { written(true, 0, 0), written(false, 1, 2), written(true, 0, 2), written(true, 1, 0) }
+		rules.fog = fog
+		assert.equal(got, {
+			"42 C8 00 00 80 01 03 01 08 00 00",
+			"42 C8 00 00 80 01 03 01 08 00 00",
+			"42 C8 00 00 80 01 04 01 08 00 00 00 00 00 00 00 00 00 02",
+			"42 C8 00 00 80 01 04 01 08 00 00 00 00 00 01 00 00 00 00",
+		})
 	end,
 
 	["readBase reads what writeBase writes"] = function()

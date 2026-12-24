@@ -17,6 +17,8 @@
 --   - buildAi and rtsAi are nil until Logic makes them, as Java's are.
 --   - updateTeamStats goes over all 256 teams twice a tick, and nearly all have nothing, so it reads each team's data
 --     once and clears only what isn't clear. (bench/)
+--   - In a server's game a client counts when a unit came, went or changed its team, and else every COUNT ticks; and it fills a team's tree of units once
+--     somebody asks for it, which mostly nobody does (TeamData.treeWaits).
 local ContentType = require("../ctype/ContentType")
 local EntityProcess = require("../entities/EntityProcess")
 local Geometry = require("../arc/math/geom/Geometry")
@@ -269,7 +271,12 @@ end
 -- Each team's data, by its id + 1, as updateTeamStats goes over them.
 local datas: { any } = table.create(256)
 
-function Teams.updateTeamStats(self: Teams)
+-- How often, in ticks, a client counts though the same units are in the same teams: until then a new boss, a payload, or the first building of
+-- a team isn't in the statistics.
+Teams.COUNT = 10
+
+-- trees: whether the units go into their teams' trees.
+local function count(self: Teams, trees: boolean)
 	self.present:clear()
 	self.bosses:clear()
 
@@ -325,7 +332,9 @@ function Teams.updateTeamStats(self: Teams)
 			continue
 		end
 		local data = datas[unit.team.id + 1]
-		data:tree():insert(unit)
+		if trees then
+			data:tree():insert(unit)
+		end
 		data.units:add(unit)
 		data.presentFlag = true
 
@@ -363,6 +372,52 @@ function Teams.updateTeamStats(self: Teams)
 		if data.presentFlag or data.team == waves or data.cores.size > 0 then
 			self.present:add(data)
 		end
+	end
+	-- They lead to all buildings of a world that may be left now.
+	table.clear(datas)
+end
+
+-- How many units the teams have by their own numbers, which one that comes or goes changes too.
+local function numbers(self: Teams): number
+	local sum = 0
+	for i = 1, self.present.size do
+		sum += self.present.items[i].unitCount
+	end
+	return sum
+end
+
+-- Those of a client in a server's game. The trees are of where the units are now, or were when one was first asked since.
+local function countLate(self: Teams, at: number)
+	local units, who = groups().unit.array, 0
+	local items = units.items
+	for i = 1, units.size do
+		local unit = items[i]
+		who += unit.id * (unit.team.id + 1)
+	end
+	if
+		self.countedAt == nil
+		or math.abs(at - self.countedAt) >= Teams.COUNT
+		or who ~= self.countedWho
+		or numbers(self) ~= self.countedNumbers
+	then
+		count(self, false)
+		self.countedAt, self.countedWho, self.countedNumbers = at, who, numbers(self)
+	end
+	for i = 1, self.present.size do
+		local data = self.present.items[i]
+		if data.unitTree ~= nil then
+			data.unitTree, data.spareTree = nil, data.unitTree
+		end
+		data.treeWaits = true
+	end
+end
+
+function Teams.updateTeamStats(self: Teams)
+	if vars().net:client() then
+		countLate(self, vars().state.tick)
+	else
+		self.countedAt = nil
+		count(self, true)
 	end
 end
 
@@ -416,6 +471,9 @@ function TeamData.new(team: any): any
 		turretTree = nil,
 		-- Quadtree for units of this team. Do not access directly.
 		unitTree = nil,
+		-- On a client: whether the tree is still to be filled with `units`, and the one that will be.
+		treeWaits = false,
+		spareTree = nil,
 		-- Current unit cap. Do not modify externally.
 		unitCap = 0,
 		-- Total unit count.
@@ -598,7 +656,12 @@ end
 
 function TeamData.tree(self: TeamData): any
 	if self.unitTree == nil then
-		self.unitTree = QuadTree.new(vars().world:getQuadBounds(Rect.new()))
+		self.unitTree = self.spareTree or QuadTree.new(vars().world:getQuadBounds(Rect.new()))
+		self.spareTree = nil
+		if self.treeWaits then
+			self.treeWaits = false
+			self.unitTree:fill(self.units)
+		end
 	end
 	return self.unitTree
 end

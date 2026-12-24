@@ -278,6 +278,8 @@ return {
 		end)
 		local packets, events = {}, {}
 		local mine: any
+		local me = host.attributed({})
+		client.services.Players = { LocalPlayer = me }
 		mine = client.load("roblox/client/Link").new(function(packet: buffer)
 			table.insert(packets, buffer.tostring(packet))
 			if buffer.len(packet) == 13 then
@@ -299,6 +301,10 @@ return {
 		assert.equal(mine:making(), true)
 		link:making(false)
 		assert.equal(mine:making(), false)
+		assert.equal(mine:held(), false)
+		me:SetAttribute("RodustryHeld", true)
+		assert.equal(mine:held(), true)
+		me:SetAttribute("RodustryHeld", nil)
 		assert.equal(buffer.tostring(mine:about()), buffer.tostring(bytes(40, 6)))
 
 		local function send(intent: buffer)
