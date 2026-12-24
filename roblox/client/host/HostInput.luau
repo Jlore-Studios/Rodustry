@@ -323,6 +323,9 @@ function HostInput.fingerBegan(self: HostInput, input: any, x: number, y: number
 	end
 	self.touched = true
 	self.inputMultiplexer:touchDown(x, y, pointer, KeyCode.mouseLeft)
+	-- Only a move tells the scene where the mouse is, and with it what the finger is over. A finger on Android's glass
+	-- always moves, if by nothing. Roblox says nothing of one that keeps still, which would stay over the last button.
+	self.inputMultiplexer:touchDragged(x, y, pointer)
 end
 
 function HostInput.fingerMoved(self: HostInput, input: any, x: number, y: number)
