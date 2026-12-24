@@ -132,6 +132,58 @@ return {
 		assert.equal(ground.lists, { ["0 0"] = { "floor 0" } })
 	end,
 
+	["where the camera jumped to, all that it sees is baked in one frame, and in a flight one chunk a frame"] = function()
+		local floors, ground = setup()
+		floors.options.jump, floors.options.limit = 10, 9
+		floors.options.size = function(): (number, number)
+			return 180, 30
+		end
+		local chunks = {}
+		for x = 0, 5 do
+			chunks[x + 1] = newChunk(x, 0, { `floor {x}` })
+		end
+		see(floors, { chunks[1], chunks[2], chunks[3] }, 0, 2)
+		assert.equal(ground.baked, 3)
+		-- Two come into view at the edge, and the middle is there: no jump.
+		see(floors, { chunks[2], chunks[3], chunks[4], chunks[5] }, 1, 4)
+		assert.equal(ground.baked, 4)
+		see(floors, { chunks[2], chunks[3], chunks[4], chunks[5] }, 1, 4)
+		assert.equal(ground.baked, 5)
+		-- One that is only out of date is no reason to hurry.
+		for x = 1, 3 do
+			chunks[x] = newChunk(x - 1, 0, { `other {x}` })
+		end
+		see(floors, { chunks[1], chunks[2], chunks[3] }, 0, 2)
+		assert.equal(ground.baked, 6)
+	end,
+
+	["without the time for all, a jump goes on in the next frames, beside what is on the way"] = function()
+		local waiting: { thread } = {}
+		local floors, ground = setup(function()
+			table.insert(waiting, coroutine.running())
+			coroutine.yield()
+		end)
+		-- No time at all: one chunk begins in each frame.
+		floors.options.jump = -1
+		floors.options.size = function(): (number, number)
+			return 90, 30
+		end
+		local chunks = {}
+		for x = 0, 2 do
+			chunks[x + 1] = newChunk(x, 0, { `floor {x}` })
+		end
+		for i = 1, 3 do
+			see(floors, chunks, 0, 2)
+			assert.equal({ #waiting, ground.baked, floors.busy }, { i, 0, true })
+		end
+		see(floors, chunks, 0, 2)
+		assert.equal(#waiting, 3)
+		for i, thread in waiting do
+			assert.truthy(coroutine.resume(thread))
+			assert.equal({ ground.baked, floors.busy }, { i, i < 3 })
+		end
+	end,
+
 	["a chunk that can't be baked is shown as sprites, until it is another"] = function()
 		local floors, ground, walls = setup()
 		local chunk = newChunk(0, 0, { [1] = "sand", [3] = "rock" })

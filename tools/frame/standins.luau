@@ -9,6 +9,7 @@
 local process = require("@lune/process") :: any
 local roblox: any = require("@lune/roblox")
 
+local jump = require("./jump")
 local recorder = require("./recorder")
 
 local standins = {}
@@ -148,6 +149,9 @@ function Object.__newindex(self: any, name: string, value: any)
 	local key = `{properties.ClassName}.{name}`
 	told[key] = (told[key] or 0) + 1
 	properties[name] = value
+	if name == "Texture" and jump.on then
+		jump.shows(value)
+	end
 	if recorder.path ~= nil then
 		recorder.set(self, name, value)
 	end

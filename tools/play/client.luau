@@ -114,6 +114,7 @@ local budgets = require("../frame/budget")
 local clock = require("../frame/clock")
 local device = require("../frame/device")
 local evenness = require("../frame/evenness")
+local jump = require("../frame/jump")
 local meter = require("../frame/meter")
 local Pictures = require("../../roblox/client/Pictures") :: any
 local pixels = require("../../tests/roblox/pixels") :: any
@@ -381,37 +382,44 @@ sounds.use(world, {})
 -- What the floor is painted with is noted, for picture.js to draw.
 local FloorBaker = world.load("roblox/client/render/FloorBaker")
 local paint = FloorBaker.paint
-FloorBaker.paint = function(
-	image: any,
-	lists: { any },
-	left: number,
-	top: number,
-	sharp: number,
-	assets: any,
-	_sources: any,
-	_pause: any,
-	order: { number }?
-): boolean
-	image.painted = {}
-	for _, list in lists do
-		for n = 1, if order ~= nil then #order else list.count do
-			local i = if order ~= nil then order[n] else n - 1
-			local source = if list:kind(i) == list.SPRITE then list:source(i) else nil
-			local a = source and assets:get(source.name)
-			if a then
-				local u, v, u2, v2 = list:uv(i)
-				local x, y, width, height, rotation = list:rect(i)
-				table.insert(image.painted, {
-					image = a.image,
-					from = { (a.left or 0) + math.min(u, u2) * a.width, (a.top or 0) + math.min(v, v2) * a.height },
-					size = { math.abs(u2 - u) * a.width, math.abs(v2 - v) * a.height },
-					to = { (x - left) * sharp, (top - y) * sharp, width * sharp, height * sharp, -rotation },
-				})
+-- What a jump waits for is painting's, too.
+jump.watch(service)
+if world.services.ContentProvider ~= nil then
+	jump.preload(world.services.ContentProvider)
+end
+FloorBaker.paint = if jump.on
+	then paint
+	else function(
+		image: any,
+		lists: { any },
+		left: number,
+		top: number,
+		sharp: number,
+		assets: any,
+		_sources: any,
+		_pause: any,
+		order: { number }?
+	): boolean
+		image.painted = {}
+		for _, list in lists do
+			for n = 1, if order ~= nil then #order else list.count do
+				local i = if order ~= nil then order[n] else n - 1
+				local source = if list:kind(i) == list.SPRITE then list:source(i) else nil
+				local a = source and assets:get(source.name)
+				if a then
+					local u, v, u2, v2 = list:uv(i)
+					local x, y, width, height, rotation = list:rect(i)
+					table.insert(image.painted, {
+						image = a.image,
+						from = { (a.left or 0) + math.min(u, u2) * a.width, (a.top or 0) + math.min(v, v2) * a.height },
+						size = { math.abs(u2 - u) * a.width, math.abs(v2 - v) * a.height },
+						to = { (x - left) * sharp, (top - y) * sharp, width * sharp, height * sharp, -rotation },
+					})
+				end
 			end
 		end
+		return false
 	end
-	return false
-end
 if spikes.on then
 	-- Then what that costs our script counts.
 	FloorBaker.paint = paint
@@ -556,11 +564,14 @@ local function partsMoved(): number
 	return if meter.told ~= nil then meter.told["parts moved"] or 0 else 0
 end
 local lengths: { number }? = nil
+-- The script of the last frame, in seconds.
+local lastFrame = 0
 type Time = { took: number, ended: string }
 local times: { Time } = {}
 local function timed()
 	spikes.stop()
-	local took = math.round((clock.now() - began) * 1000)
+	lastFrame = clock.now() - began
+	local took = math.round(lastFrame * 1000)
 	local ended = if took > 40 then string.split(debug.traceback("", 3), "\n") else {}
 	if lengths ~= nil then
 		table.insert(lengths, (clock.now() - began) / device.speed)
@@ -597,8 +608,19 @@ if process.env.FPS == "real" then
 		return thread
 	end
 end
+if jump.on then
+	-- Each has a thread of its own, which can wait.
+	function player.world.task.spawn(run: any, ...: any): any
+		local thread = if type(run) == "thread" then run else coroutine.create(run)
+		local ok, fault = coroutine.resume(thread, ...)
+		if not ok then
+			error(debug.traceback(thread, tostring(fault)), 0)
+		end
+		return thread
+	end
+end
 function player.world.task.wait()
-	if aside then
+	if aside or jump.wait() then
 		return
 	end
 	local thread = coroutine.running()
@@ -619,8 +641,10 @@ local function step(seconds: number)
 	for _, thread in table.clone(besides) do
 		goOn(thread)
 	end
+	jump.start()
 	rendered.fire(seconds)
 	timed()
+	jump.stop(lastFrame)
 	if lengths ~= nil then
 		local took = 0
 		for i = first + 1, #lengths do
@@ -1623,6 +1647,25 @@ local function measureSpikes(name: string, run: () -> ())
 	spikes.finish()
 end
 
+-- How long the picture takes to be whole after go has put the camera elsewhere (tools/frame/jump.luau).
+local function measureJump(name: string, go: () -> ())
+	jump.measure(
+		name,
+		go,
+		function(): number
+			play(1)
+			return lastFrame
+		end,
+		stage.view.floors,
+		world.load("roblox/client/render/ChunkGrid"),
+		function(): { number }
+			local camera = Core.camera
+			local x, y = camera.position.x, camera.position.y
+			return { x - camera.width / 2, y - camera.height / 2, x + camera.width / 2, y + camera.height / 2 }
+		end
+	)
+end
+
 local quitting = false
 -- kept is what a script leaves for the next one, which has its own globals.
 local environment: any = {
@@ -1707,6 +1750,7 @@ local environment: any = {
 		apart = 1
 	end,
 	spikes = measureSpikes,
+	jump = measureJump,
 	load = world.load,
 	texts = texts,
 	warnings = function(): { string }

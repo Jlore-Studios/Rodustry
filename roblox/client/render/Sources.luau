@@ -3,10 +3,11 @@
 -- The pixels of sprites, to draw them into images made as the game runs: each part of a sprite that is asked for, as an
 -- EditableImage of its own, read once.
 --
---   sources:get(name, u, v, u2, v2)           the pixels, or nil if they can't be had. Yields the first time.
+--   sources:get(name, u, v, u2, v2, others)   the pixels, or nil if they can't be had. Yields the first time.
 --                                             u2 below u gives them mirrored left to right, and v2 below v top to
 --                                             bottom: Roblox doesn't say that it draws an image by a scale below 0.
---   sources:tinted(name, u, v, u2, v2, r, g, b, a)    the same in a color
+--                                             others() gives what else the caller will ask for, which is then read too.
+--   sources:tinted(name, u, v, u2, v2, r, g, b, a, others)    the same in a color
 --   sources:ask(name, u, v, u2, v2, done)     calls done(pixels) now if they are here, or once they are. Never yields.
 --   sources:fresh(name, u, v, u2, v2)         the pixels as the caller's own, to change (repaint). Yields.
 --
@@ -14,7 +15,9 @@
 -- output, and is nil from then on. So is a sprite without an image, which isn't told.
 --
 -- A page of sprites is read once for all who wait for a part of it, and the last one stays for who comes next: what is
--- asked for together is on a few, and a page's pixels take megabytes.
+-- asked for together is on a few, and a page's pixels take megabytes. Reading one takes Roblox some frames. So who will ask for
+-- many parts says so (others): then the pages are read side by side, and each once, where one after another would have the same
+-- ones read again and again.
 local AssetService = game:GetService("AssetService")
 
 local Assets = require("./Assets")
@@ -25,7 +28,13 @@ Sources.__index = Sources
 -- How many colored parts to keep.
 local TINTS = 256
 
+-- How many pages to read side by side.
+local TOGETHER = 6
+
 type Known = { pixels: EditableImage? }
+
+-- A part of a sprite: its name and coordinates, as get has them.
+export type Part = { name: string, u: number, v: number, u2: number, v2: number }
 
 export type Sources = typeof(setmetatable(
 	{} :: {
@@ -163,9 +172,69 @@ local function load(self: Sources, name: string, u: number, v: number, u2: numbe
 	return part
 end
 
-function Sources.get(self: Sources, name: string, u: number, v: number, u2: number, v2: number): EditableImage?
-	local key = `{name}\0{u}\0{v}\0{u2}\0{v2}`
+local function keyOf(name: string, u: number, v: number, u2: number, v2: number): string
+	return `{name}\0{u}\0{v}\0{u2}\0{v2}`
+end
+
+-- Has all of these parts here, but for those that can't be had. Yields until they are.
+function Sources.prepare(self: Sources, parts: { Part })
+	local images: { { Part } } = {}
+	local byImage: { [string]: { Part } } = {}
+	local seen: { [string]: boolean } = {}
+	for _, part in parts do
+		local key = keyOf(part.name, part.u, part.v, part.u2, part.v2)
+		local asset = self.assets:get(part.name)
+		if asset == nil or seen[key] or self.known[key] ~= nil then
+			continue
+		end
+		seen[key] = true
+		-- An image of a sprite's own isn't kept for the next part of it.
+		local known = if asset.left ~= nil then byImage[asset.image] else nil
+		local on: { Part } = known or {}
+		if known == nil then
+			byImage[asset.image] = on
+			table.insert(images, on)
+		end
+		table.insert(on, part)
+	end
+	local next, left = 0, math.min(TOGETHER, #images)
+	local caller, waits = coroutine.running(), false
+	for _ = 1, left do
+		task.spawn(function()
+			while next < #images do
+				next += 1
+				-- After the first, the page is here for the rest.
+				for _, part in images[next] do
+					self:get(part.name, part.u, part.v, part.u2, part.v2)
+				end
+			end
+			left -= 1
+			if left == 0 and waits then
+				task.spawn(caller)
+			end
+		end)
+	end
+	if left > 0 then
+		waits = true
+		coroutine.yield()
+	end
+end
+
+function Sources.get(
+	self: Sources,
+	name: string,
+	u: number,
+	v: number,
+	u2: number,
+	v2: number,
+	others: (() -> { Part })?
+): EditableImage?
+	local key = keyOf(name, u, v, u2, v2)
 	local known = self.known[key]
+	if known == nil and others ~= nil then
+		self:prepare(others())
+		known = self.known[key]
+	end
 	if known == nil then
 		local waiting = self.waiting[key]
 		if waiting ~= nil then
@@ -187,7 +256,7 @@ function Sources.get(self: Sources, name: string, u: number, v: number, u2: numb
 end
 
 function Sources.fresh(self: Sources, name: string, u: number, v: number, u2: number, v2: number): EditableImage?
-	local known = self.known[`{name}\0{u}\0{v}\0{u2}\0{v2}`]
+	local known = self.known[keyOf(name, u, v, u2, v2)]
 	if known ~= nil and known.pixels ~= nil then
 		return Sources.copy(known.pixels, Vector2.zero, known.pixels.Size, false, false)
 	end
@@ -215,9 +284,10 @@ function Sources.tinted(
 	red: number,
 	green: number,
 	blue: number,
-	alpha: number
+	alpha: number,
+	others: (() -> { Part })?
 ): EditableImage?
-	local plain = self:get(name, u, v, u2, v2)
+	local plain = self:get(name, u, v, u2, v2, others)
 	if plain == nil then
 		return nil
 	end
@@ -260,7 +330,7 @@ function Sources.ask(
 	v2: number,
 	done: (EditableImage?) -> ()
 )
-	local known = self.known[`{name}\0{u}\0{v}\0{u2}\0{v2}`]
+	local known = self.known[keyOf(name, u, v, u2, v2)]
 	if known ~= nil then
 		done(known.pixels)
 		return

@@ -1,0 +1,63 @@
+-- For tools/frame/spikes.sh, with MODE=campaign SECTOR=serpulo-27: the camera is put elsewhere in the largest base there is, six times to where
+-- the player was not yet, then to the same places again, and at last the player dies far from the core and comes back at it.
+Vars.ui.join:connect("roblox", Vars.port)
+while Groups.build:size() == 0 or Vars.player:dead() do
+	pass(1)
+end
+play(120)
+local tile = Vars.tilesize
+local core = Vars.player:closestCore()
+local homeX, homeY = core.x / tile, core.y / tile
+print(`from {math.round(homeX)}, {math.round(homeY)}, {Groups.build:size()} buildings`)
+look(homeX, homeY, 1)
+play(120)
+-- The places with the most buildings, each well away from the ones before.
+local places = {}
+local counts = {}
+for _, build in Groups.build do
+	local key = (build.tile.x // 30) * 1000 + build.tile.y // 30
+	counts[key] = (counts[key] or 0) + 1
+end
+local keys = {}
+for key in counts do
+	table.insert(keys, key)
+end
+table.sort(keys, function(a, b)
+	return if counts[a] ~= counts[b] then counts[a] > counts[b] else a < b
+end)
+for _, key in keys do
+	-- Not far from a chunk's corner, so that four of them are in view.
+	local x, y = (key // 1000) * 30 + 5, (key % 1000) * 30 + 4
+	local far = math.abs(x - homeX) + math.abs(y - homeY) > 100
+	for _, place in places do
+		far = far and math.abs(x - place[1]) + math.abs(y - place[2]) > 90
+	end
+	if far and #places < 6 then
+		table.insert(places, { x, y })
+	end
+end
+for round = 1, 2 do
+	for i, place in places do
+		jump(`{if round == 1 then "to" else "again to"} {place[1]}, {place[2]}`, function()
+			Core.camera.position:set(place[1] * tile, place[2] * tile)
+		end)
+	end
+end
+jump("back at the core", function()
+	Core.camera.position:set(core.x, core.y)
+end)
+
+-- The player's unit is far from the core when it dies, where the camera went with it. Then they come back at the core.
+look()
+local far = places[1]
+Vars.player:unit():set(far[1] * tile, far[2] * tile)
+play(120)
+jump("a respawn", function()
+	server("for _, player in Groups.player do if not player:dead() then player:unit():kill() end end")
+	local ticks = 0
+	repeat
+		play(1)
+		ticks += 1
+	until (Vars.player:dead() == false and ticks > 5 and math.abs(Core.camera.position.x - core.x) < 80) or ticks > 1200
+	print(`the camera is at the core {ticks} ticks after the death`)
+end)

@@ -23,6 +23,8 @@
 --   - dynamic is a host's to set, where upstream has a constant. With it, a world has only those chunks that somebody saw: reload
 --     draws what the camera sees, and from then on cacheAhead has one chunk a frame of those in view, or a part of one just
 --     outside. What the map editor asks for (drawFloor and reload with arguments) is there at once, as upstream's.
+--   - jumps is a host's to set too: where the camera was put to a place whose middle isn't there yet, cacheAhead has all of those in
+--     view in one frame.
 local Batch = require("../arc/graphics/g2d/Batch")
 local Blending = require("../arc/graphics/Blending")
 local CacheLayer = require("./CacheLayer")
@@ -66,6 +68,7 @@ FloorRenderer.__index = FloorRenderer
 
 -- if true, chunks are rendered on-demand; this causes small lag spikes and is generally not needed for most maps
 FloorRenderer.dynamic = false
+FloorRenderer.jumps = false
 
 FloorRenderer.growSprites = true
 
@@ -410,6 +413,20 @@ function FloorRenderer.cacheAhead(self: FloorRenderer)
 	elseif nearest < 1e6 then
 		self.dirty[cx + 1][cy + 1] = false
 		cacheChunk(self, cx, cy, false, Threads.slice)
+		if
+			FloorRenderer.jumps
+			and cx == math.floor((position.x + pad) / chunkunits)
+			and cy == math.floor((position.y + pad) / chunkunits)
+		then
+			for x = minx, maxx do
+				for y = miny, maxy do
+					if inBounds(x, y, cache) and #cache[x + 1][y + 1] == 0 then
+						self.dirty[x + 1][y + 1] = false
+						cacheChunk(self, x, y, false, Threads.slice)
+					end
+				end
+			end
+		end
 		return
 	end
 

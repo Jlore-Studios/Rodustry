@@ -45,7 +45,7 @@ type Floor = {
 }
 
 -- The canvases that no chunk shows, how many there are in all, and how many are about to be given back.
-export type Canvases = { free: { EditableImage }, count: number, settling: number }
+export type Canvases = { free: { EditableImage }, count: number, settling: number, most: number }
 
 export type FloorBaker = typeof(setmetatable(
 	{} :: {
@@ -58,8 +58,9 @@ export type FloorBaker = typeof(setmetatable(
 	FloorBaker
 ))
 
-function FloorBaker.canvases(): Canvases
-	return { free = {}, count = 0, settling = 0 }
+-- most: how many there may be, while each can be given back.
+function FloorBaker.canvases(most: number?): Canvases
+	return { free = {}, count = 0, settling = 0, most = most or CANVASES }
 end
 
 -- sources: what others read their pixels with, to share them. canvases: another baker's, to share them too.
@@ -89,6 +90,30 @@ function FloorBaker.newImage(width: number, height: number): EditableImage?
 	return if ok then image else nil
 end
 
+-- The parts of sprites that lists show.
+local function partsOf(lists: { any }, order: { number }?): { Sources.Part }
+	local parts: { Sources.Part } = {}
+	for _, kept in lists do
+		local list = if kept.packed ~= nil then kept:open() else kept
+		for n = 1, if order ~= nil then #order else list.count do
+			local i = if order ~= nil then order[n] else n - 1
+			local texture = if list:kind(i) == list.SPRITE then list:source(i) else nil
+			if texture ~= nil then
+				local u, v, u2, v2 = list:uv(i)
+				local _, _, width, height = list:rect(i)
+				if width < 0 then
+					u, u2 = u2, u
+				end
+				if height < 0 then
+					v, v2 = v2, v
+				end
+				table.insert(parts, { name = texture.name, u = u, v = v, u2 = u2, v2 = v2 })
+			end
+		end
+	end
+	return parts
+end
+
 -- Draws finished draw lists into an image, one over the other, over what it had. Its top left is at (left, top) of the
 -- world, and sharp is how many of its pixels go to a unit. Yields when it meets a sprite for the first time, and calls
 -- pause now and then. Returns whether some sprite has an image that can't be read.
@@ -107,6 +132,12 @@ function FloorBaker.paint(
 	image:DrawRectangle(Vector2.zero, image.Size, Color3.new(), 1, Enum.ImageCombineType.Overwrite)
 	-- Upstream's Blending.normal. Roblox's AlphaBlend would leave holes in the floor under each half clear pixel.
 	local how = { CombineType = Enum.ImageCombineType.BlendSourceOver, SamplingMode = Enum.ResamplerMode.Pixelated }
+	-- The first sprite that was never met has all of them read.
+	local others: (() -> { Sources.Part })? = nil
+	others = function(): { Sources.Part }
+		others = nil
+		return partsOf(lists, order)
+	end
 	for _, kept in lists do
 		local list = if kept.packed ~= nil then kept:open() else kept
 		for n = 1, if order ~= nil then #order else list.count do
@@ -124,9 +155,13 @@ function FloorBaker.paint(
 				height, v, v2 = -height, v2, v
 			end
 			local color = list:color(i)
-			local source = if bit32.bor(color, LOST) == WHITE
-				then sources:get(texture.name, u, v, u2, v2)
-				else sources:tinted(texture.name, u, v, u2, v2, list.components(color))
+			local source
+			if bit32.bor(color, LOST) == WHITE then
+				source = sources:get(texture.name, u, v, u2, v2, others)
+			else
+				local red, green, blue, alpha = list.components(color)
+				source = sources:tinted(texture.name, u, v, u2, v2, red, green, blue, alpha, others)
+			end
 			if source == nil then
 				lost = lost or assets:get(texture.name) ~= nil
 				continue
@@ -152,7 +187,7 @@ end
 -- many. Where none can be, each chunk keeps its own.
 local function take(self: FloorBaker, pixels: number, pause: (() -> ())?): EditableImage?
 	local canvases = self.canvases
-	while pause ~= nil and #canvases.free == 0 and canvases.count >= CANVASES and canvases.settling > 0 do
+	while pause ~= nil and #canvases.free == 0 and canvases.count >= canvases.most and canvases.settling > 0 do
 		pause()
 	end
 	local image = table.remove(canvases.free)
