@@ -396,11 +396,11 @@ return keep({ Vars }, {
 					end
 					if round % 5 == 0 then
 						-- two that are as near to a turret, on both sides of it
-						local tile = keepers[round // 5 % #keepers + 1].tile
+						local middle = keepers[round // 5 % #keepers + 1].tile
 						local dx, dy, team =
 							chance:randomInt(3) + 1, chance:randomInt(3) + 1, teamOf(chance:randomInt(3) + 1)
 						for side = -1, 1, 2 do
-							local beside = Vars.world:tile(tile.x + side * dx, tile.y + side * dy)
+							local beside = Vars.world:tile(middle.x + side * dx, middle.y + side * dy)
 							if beside ~= nil and (beside.build == nil or beside.build.block == wall) then
 								beside:setNet(wall, team, 0)
 							end

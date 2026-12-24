@@ -45,7 +45,7 @@ type Again = { calls: number, ms: number, nobody: number, still: number, same: n
 local again: { [string]: Again } = {}
 
 local on, depth = false, 0
-local nodes, through, found = 0, 0, 0
+local nodes, through = 0, 0
 
 local function rowOf(name: string): Row
 	local row = rows[name]
