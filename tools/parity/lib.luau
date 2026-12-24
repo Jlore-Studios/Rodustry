@@ -119,6 +119,7 @@ local ACTION_KEYS: { [string]: { [string]: boolean } } = {
 	rotate = allow("x y rotation"),
 	control = allow("x y what p1 p2 p3 p4"),
 	prop = allow("x y what value"),
+	tap = allow("x y on"),
 	aim = allow("player x y shoot"),
 	call = allow("name args x y"),
 	spawn = allow("type team x y rotation " .. ORDERS),
@@ -473,6 +474,18 @@ local function setRules(rules: any, values: Object?)
 			for name, amount in v do
 				rules.loadout:add(ItemStack.new(item(name), amount))
 			end
+		elseif key == "bannedBlocks" then
+			for _, name in v do
+				rules.bannedBlocks:add(blockOf(name))
+			end
+		elseif key == "bannedUnits" then
+			for _, name in v do
+				rules.bannedUnits:add(named(ContentType.unit, "unit type", name))
+			end
+		elseif key == "blockLimits" then
+			for name, limit in v do
+				rules.blockLimits:put(blockOf(name), limit)
+			end
 		else
 			setFields(rules, "rule", { [key] = v })
 		end
@@ -792,6 +805,14 @@ local ACTIONS: { [string]: (a: Object) -> () } = {
 		end
 	end,
 	-- One who has joined, without a connection: the core gives them their unit.
+	-- With what stands there chosen, a player taps another building, or the one itself.
+	tap = function(a)
+		if a.on == nil then
+			buildAt(a):tapped()
+		else
+			buildAt(a):onConfigureBuildTapped(value(a.on))
+		end
+	end,
 	aim = function(a)
 		local player = players[a.player + 1]
 		player.shooting = a.shoot == true

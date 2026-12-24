@@ -766,6 +766,11 @@ public class ParityRun{
                 if(a.get("value").isNumber()) build(a).setProp(what, a.get("value").asFloat());
                 else build(a).setProp(what, value(a.get("value")));
             }
+            case "tap" -> {
+                // With what stands there chosen, a player taps another building, or the one itself.
+                if(a.get("on") == null) build(a).tapped();
+                else build(a).onConfigureBuildTapped((Building)value(a.get("on")));
+            }
             case "aim" -> {
                 // As a client's snapshot does.
                 Player player = players.get(a.getInt("player", 0));
@@ -1102,6 +1107,15 @@ public class ParityRun{
                 case "loadout" -> {
                     rules.loadout = new Seq<>();
                     for(var i : e.value.asObject()) rules.loadout.add(new ItemStack(named(ContentType.item, i.key), i.value.asInt()));
+                }
+                case "bannedBlocks" -> {
+                    for(Jval name : e.value.asArray()) rules.bannedBlocks.add(block(name.asString()));
+                }
+                case "bannedUnits" -> {
+                    for(Jval name : e.value.asArray()) rules.bannedUnits.add(unitType(name.asString()));
+                }
+                case "blockLimits" -> {
+                    for(var i : e.value.asObject()) rules.blockLimits.put(block(i.key), i.value.asInt());
                 }
                 default -> setField(rules, e.key, e.value);
             }

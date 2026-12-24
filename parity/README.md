@@ -68,7 +68,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
 - `x2` and `y2`, on a tile, a block or a `place` action, fill the rectangle from `x`,`y`, a block's size apart.
 - `rules`: fields of `Rules`. `teams` holds team rules by team, `spawns` a list of `SpawnGroup` fields with the unit's
   `type` (or `"default"`, upstream's own list, or `{"difficulty", "seed", "attack", "airOnly", "naval"}`, what
-  `Waves.generate` makes), `weather` a list of `WeatherEntry` fields with the `weather`'s name, and `loadout` items by name.
+  `Waves.generate` makes), `weather` a list of `WeatherEntry` fields with the `weather`'s name, `loadout` items by name,
+  `bannedBlocks` and `bannedUnits` lists of names, and `blockLimits` how many of each block a team may have.
 - `sector` (optional): the game is a campaign's. `planet` and `id`, or `preset`, name the sector, `difficulty` is the planet's, `rules`
   are fields of its `CampaignRules` and `info` of the sector's `SectorInfo`. Every sector's info, the planet's stats, what is unlocked and
   the universe start afresh, and the planet sets its rules over the scenario's.
@@ -97,7 +98,8 @@ Positions are tiles, from 0. A team is `sharded` unless `team` names another.
     unit they take; without one they get their core's, as in the game. `plans` go to that unit, `boosting` is a key,
     `leave` ends it. Their unit goes back to where its client said last that it is: `"snap": true` in a `unit` action
     says that with the `x` and `y` that it sets.
-- What else someone who plays does: `aim` says where the `player` (its place, from 0) points, `x` and `y`, and whether they
+- What else someone who plays does: `tap` is a tap on the building at `x`,`y`, or, with `on`, one on that other building
+  while this one is chosen, which links the two. `aim` says where the `player` (its place, from 0) points, `x` and `y`, and whether they
   `shoot`. `call` is what their game asks the server for: the `name` of a static method of `InputHandler`, and its `args`:
   `{"do": "call", "name": "rotateBlock", "args": [{"player": 0}, {"build": [5, 5]}, true]}`. One that throws in Java must
   throw here: the metric `refused` holds them to it.

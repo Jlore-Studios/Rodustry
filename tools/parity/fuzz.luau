@@ -88,6 +88,8 @@ export type Theme = {
 	stands: number?,
 	-- a player who carries blocks about, in every world
 	carries: boolean?,
+	-- how fast units build
+	speed: number?,
 }
 
 -- One kind of such a line: what comes (blocks or units), what may make it, and what takes it.
@@ -509,6 +511,19 @@ local THEMES: { [string]: Theme } = {
 		units = words("evoke emanate poly mega poly"),
 		core = "core-bastion",
 	},
+	-- towers that build, on their own, what a unit builds, or again what was lost
+	towers = {
+		main = {},
+		around = words("liquid-source power-source beam-node reinforced-conduit duct beryllium-wall"),
+		lots = words(
+			"build-tower build-tower breach shielded-wall reinforced-container regen-projector duct-bridge beam-tower plasma-bore unit-cargo-unload-point electrolyzer"
+		),
+		stands = 0.55,
+		fed = 0.8,
+		units = words("evoke emanate poly"),
+		core = "core-bastion",
+		speed = 1,
+	},
 	carrying = {
 		main = {},
 		around = words("item-source liquid-source battery conveyor conduit duct reinforced-conduit power-node diode"),
@@ -794,6 +809,23 @@ local RULES: { [string]: { any } } = {
 	coreDestroyClear = { true },
 	allowEnvironmentDeconstruct = { true },
 	planet = { { planet = "erekir" }, { planet = "serpulo" } },
+	unitFactoryActivationDelay = { 120 },
+	bannedUnits = {
+		words("mono flare dagger stell elude merui poly mega atrax pulsar mace"),
+		words("nova horizon crawler zenith quasar locus avert cleroi oct quad"),
+	},
+	bannedBlocks = {
+		words("battery conveyor duo mender beam-node build-tower tank-assembler thorium-reactor mechanical-drill"),
+	},
+	blockLimits = { { ["power-node"] = 3, ["beam-node"] = 2, duo = 1, container = 1, ["unit-cargo-loader"] = 1 } },
+	buildCostMultiplier = { 0.5, 2 },
+	unitMineSpeedMultiplier = { 3 },
+	logicUnitControl = { false },
+	logicUnitBuild = { false },
+	logicUnitDeconstruct = { true },
+	disableWorldProcessors = { true },
+	itemDepositCooldown = { 0, 2 },
+	placeRangeCheck = { true },
 }
 
 local function commandable(block: any): boolean
@@ -822,8 +854,35 @@ local HANDY: { [number]: (any) -> boolean } = {
 -- What every building answers.
 local ASKED = words(
 	"senses status() shouldConsume() getPowerProduction() progress() totalProgress() warmup() canPickup() isValid() "
-		.. "productionValid()"
+		.. "productionValid() shouldAmbientSound() explosionItemCap() efficiencyScale() getCommandPosition()"
 )
+
+-- What only those of a class answer, by a name's start or end in it.
+local ASKED_OF: { { any } } = {
+	{ "Turret$", { "estimateDps()" }, { BuildTurret = true, RepairTurret = true } },
+	{
+		"Turret$",
+		{ "isShooting()", "getAmmoFraction()", "hasAmmo()", "shouldActiveSound()", "activeSoundVolume()" },
+		{ BuildTurret = true, RepairTurret = true, TractorBeamTurret = true, PointDefenseTurret = true },
+	},
+	{ "^HeatCrafter$", { "heatRequirement()", "sideHeat()" } },
+	{ "^HeatConductor$", { "heatRequirement()", "sideHeat()", "heatFrac()" } },
+	{ "^VariableReactor$", { "heatRequirement()", "sideHeat()" } },
+	{ "^NuclearReactor$", { "heatFrac()" } },
+	{ "^HeaterGenerator$", { "heatFrac()" } },
+	{ "^HeatProducer$", { "heatFrac()" } },
+	{ "^UnitFactory$", { "fraction()", "canSetCommand()" } },
+	{ "^Reconstructor$", { "fraction()", "canSetCommand()" } },
+	{ "^PayloadLoader$", { "fraction()" } },
+	{ "^PayloadUnloader$", { "fraction()" } },
+	{ "^Constructor$", { "fraction()" } },
+	{ "^UnitAssembler$", { "ready()" } },
+	{ "^SolidPump$", { "typeLiquid()" } },
+	{ "^Fracker$", { "typeLiquid()" } },
+	{ "^AttributeCrafter$", { "efficiencyMultiplier()" } },
+	{ "^ForceProjector$", { "realRadius()" } },
+	{ "^Accelerator$", { "canLaunch()" } },
+}
 
 -- By tick, and those of one tick as they came.
 local function inOrder(actions: { Object })
@@ -1031,6 +1090,9 @@ local function make(themeName: string, seed: number): Object
 					or class == "Router" and block.size > 1
 				then ITEMS
 				else {}
+			if class == "PayloadDeconstructor" then
+				wanted = PLAN_ITEMS
+			end
 			if
 				class == "GenericCrafter"
 				or class == "ConsumeGenerator"
@@ -1042,7 +1104,8 @@ local function make(themeName: string, seed: number): Object
 			if #wanted > 0 and chance(0.6) then
 				record.items = {}
 				for _ = 1, math.random(3) do
-					record.items[pick(wanted)] = math.random(1, math.max(1, block.itemCapacity // 3))
+					local most = if class == "PayloadDeconstructor" then block.itemCapacity else block.itemCapacity // 3
+					record.items[pick(wanted)] = math.random(1, math.max(1, most))
 				end
 			end
 		end
@@ -1329,7 +1392,7 @@ local function make(themeName: string, seed: number): Object
 				elseif chance(0.8) then math.random(200, 4000)
 				else math.random(0, 40)
 		end
-		scenario.rules.buildSpeedMultiplier = if theme.lots then 20 else pick({ 1, 3, 10 })
+		scenario.rules.buildSpeedMultiplier = if theme.lots then theme.speed or 20 else pick({ 1, 3, 10 })
 	end
 	for rule, values in RULES do
 		if chance(0.12) then
@@ -1397,7 +1460,7 @@ local function make(themeName: string, seed: number): Object
 		end
 		gone[record] = true
 		local block = blocks[record.block]
-		local what = math.random(13)
+		local what = math.random(16)
 		if what == 11 then
 			act("areaDamage", record, {
 				radius = math.random(1, 6),
@@ -1444,6 +1507,34 @@ local function make(themeName: string, seed: number): Object
 				rotation = if blocks[name].rotate then math.random(0, 3) else nil,
 				config = config(name),
 			})
+		elseif what == 14 then
+			-- the one that it can be linked to, for the most part
+			local other = pick(list)
+			for _ = 1, 30 do
+				if other ~= record and (other.block == record.block or blocks[record.block].consPower) then
+					if math.abs(other.x - record.x) < 8 and math.abs(other.y - record.y) < 8 then
+						break
+					end
+				end
+				other = pick(list)
+			end
+			act("tap", record, { on = { build = { other.x, other.y } } })
+		elseif what == 15 then
+			local door = record
+			for _ = 1, 30 do
+				if string.find(door.block, "^door") then
+					act("tap", door, {})
+					break
+				end
+				door = pick(list)
+			end
+		elseif what == 16 and record.block == "impact-reactor" then
+			act("build", record, { set = { warmup = 0.9995 } })
+		elseif what == 16 and record.block == "force-projector" then
+			act("prop", record, { what = "shield", value = math.random(0, 900) })
+		elseif what == 16 and string.find(record.block, "^core") then
+			-- enough to have it change hands, where the rules say that it does
+			act("areaDamage", record, { radius = 3, amount = 40000, team = "crux" })
 		elseif what == 8 then
 			act("kill", record, {})
 		elseif what == 9 then
@@ -1451,6 +1542,10 @@ local function make(themeName: string, seed: number): Object
 		elseif what == 10 then
 			act("prop", record, { what = "health", value = math.floor(block.health * math.random()) })
 		end
+	end
+	if chance(0.1) and not theme.carries then
+		-- all at once: drones, those of a dummy, and who carries something
+		table.insert(actions, { tick = math.random(20, ticks - 10), ["do"] = "killUnits", team = "sharded" })
 	end
 	-- A save loaded this way is no longer a campaign's.
 	local reload = if chance(0.35) and scenario.sector == nil then math.random(60, ticks - 60) else nil
@@ -1561,6 +1656,17 @@ local function make(themeName: string, seed: number): Object
 		end
 		local me = { player = 0 }
 		call("unitControl", { me, { placed = hands } })
+		for _, record in list do
+			if commandable(blocks[record.block]) and chance(0.5) then
+				local one = pick(list)
+				call("commandBuilding", {
+					me,
+					{ positions = { { record.x, record.y } } },
+					-- where units are to go once they are made, or what they are to go into
+					{ vec = { one.x, one.y } },
+				})
+			end
+		end
 		local carries = false
 		while true do
 			tick += math.random(3, math.max(4, ticks // 40))
@@ -1699,6 +1805,12 @@ local function make(themeName: string, seed: number): Object
 				probe[record.block] = table.clone(fields[record.block] or {})
 				if asks then
 					table.move(ASKED, 1, #ASKED, #probe[record.block] + 1, probe[record.block])
+					local class = string.match(block["$extends"] or block["$class"], "([%w_]+)$") :: string
+					for _, of in ASKED_OF do
+						if string.find(class, of[1]) and not (of[3] and of[3][class]) then
+							table.move(of[2], 1, #of[2], #probe[record.block] + 1, probe[record.block])
+						end
+					end
 					-- a processor's is compressed, which each does in its own way
 					if string.find(record.block, "processor") == nil then
 						table.insert(probe[record.block], "config()")
