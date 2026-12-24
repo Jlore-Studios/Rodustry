@@ -168,6 +168,24 @@ function Notices.notKept(name: (string | { name: string, most: number })?)
 	end)
 end
 
+-- What the place that has the player's schematics itself wouldn't change is as it was. why: its words. most: there is no room for more.
+function Notices.back(why: string?, most: number?, count: number)
+	if most ~= nil then
+		Notices.full(count, most)
+	elseif why ~= nil then
+		-- They are the place's, so a "[" is a letter, and "@ok" is no name of a text.
+		Vars.ui:showInfo((string.gsub(string.gsub(why, "%[", "[["), "^@", " @")))
+	end
+end
+
+function Notices.noSchematics()
+	whenLoaded(function()
+		Vars.ui:showErrorMessage(
+			"Your schematics couldn't be loaded, so none can be saved or changed now. They may be back on your next visit."
+		)
+	end)
+end
+
 function Notices.notSaving()
 	whenLoaded(function()
 		Vars.ui:showErrorMessage(

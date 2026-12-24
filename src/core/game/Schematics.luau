@@ -14,6 +14,7 @@
 -- - A try block is a pcall. An IOException is an error whose text begins with its name.
 -- - room and whenRoom are the port's own: a place on Roblox can say how many schematics a player may keep. Whatever adds
 --   or changes one for the player goes through whenRoom first (InputHandler, SchematicsDialog).
+-- - reread is the port's own too: such a place can also refuse what the player changed, and the list goes by its files again.
 -- - Without a Vars.platform or a Vars.mods, which a host makes, there is no workshop and there are no mods to load from.
 local Base64Coder = require("../arc/util/serialization/Base64Coder")
 local Blocks: any = require("../content/Blocks")
@@ -566,6 +567,26 @@ function Schematics.remove(self: Schematics, s: any)
 	end
 
 	dropPreview(self, s)
+	self.allField:sort()
+end
+
+-- What the list has of a file is as the file is now: read again, or gone with it.
+function Schematics.reread(self: Schematics, file: any)
+	local old = self.allField:find(function(s: any): boolean
+		return s.file ~= nil and s.file:equals(file)
+	end)
+	if old ~= nil then
+		self.allField:remove(old)
+		self.loadouts:each(function(_block: any, seq: any)
+			seq:remove(old)
+		end)
+		dropPreview(self, old)
+		-- A dialog that still shows it writes no file.
+		old.file = nil
+	end
+	if file:exists() then
+		loadFile(self, file)
+	end
 	self.allField:sort()
 end
 

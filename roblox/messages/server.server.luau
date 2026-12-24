@@ -22,7 +22,20 @@ print(`Rodustry server: porting Mindustry {Rodustry.upstream.MINDUSTRY_TAG}`)
 
 local FOLDER = "RodustryMessages"
 -- What the place may answer. Each is about a player, but for "round": what the round of a number is, as start's `rounds` says.
-local QUESTIONS = { "isAdmin", "isOwner", "mayEnter", "mostSchematics", "round" }
+local QUESTIONS = {
+	"deleteSchematic",
+	"isAdmin",
+	"isOwner",
+	"listSchematics",
+	"mayEnter",
+	"mostSchematics",
+	"renameSchematic",
+	"round",
+	"saveSchematic",
+}
+-- Those about the schematics in a store of the place's own: start's `schematics`.
+local SCHEMATICS: { [string]: string } =
+	{ list = "listSchematics", save = "saveSchematic", rename = "renameSchematic", delete = "deleteSchematic" }
 
 local folder = Instance.new("Folder")
 folder.Name = FOLDER
@@ -61,8 +74,8 @@ local function playerOf(id: unknown): Player?
 end
 
 -- What the place answers.
-local function answerOf(what: string, about: number): ...any
-	local answer = table.pack(question:Invoke(what, about))
+local function answerOf(what: string, about: number, ...: any): ...any
+	local answer = table.pack(question:Invoke(what, about, ...))
 	for i = 1, answer.n do
 		if not isPlain(answer[i]) then
 			error(`Rodustry: a message has data only, and the answer to {what} was something else`, 0)
@@ -72,9 +85,9 @@ local function answerOf(what: string, about: number): ...any
 end
 
 -- One of start's functions, whose answer the place has.
-local function asks(what: string): (player: Player) -> ...any
-	return function(player: Player): ...any
-		return answerOf(what, player.UserId)
+local function asks(what: string): (player: Player, ...any) -> ...any
+	return function(player: Player, ...: any): ...any
+		return answerOf(what, player.UserId, ...)
 	end
 end
 
@@ -118,6 +131,16 @@ local function start(said: any)
 	end
 	options.mayEnter = if answers.mayEnter then asks("mayEnter") else nil
 	options.mostSchematics = if answers.mostSchematics then asks("mostSchematics") else nil
+	local schematics: { [string]: any } = {}
+	for name, what in SCHEMATICS do
+		schematics[name] = if answers[what] then asks(what) else nil
+	end
+	for _, name in { "list", "save", "delete" } do
+		if next(schematics) ~= nil and schematics[name] == nil then
+			error(`Rodustry: a place that has the schematics itself answers "{SCHEMATICS[name]}" too`, 0)
+		end
+	end
+	options.schematics = if next(schematics) ~= nil then schematics else nil
 	if said.campaign ~= nil then
 		local campaign = table.clone(said.campaign)
 		campaign.isOwner = if answers.isOwner then asks("isOwner") else nil

@@ -689,7 +689,8 @@ to leave.
 | `isAdmin(player)` | Whether they may use the game's own admin tools: kick, ban, trace, switch teams, skip a wave. Nobody may, if nil. Asked each time a player enters the world. |
 | `mayEnter(player)` | Whether they may enter the world: `true`, or `false` and why, a text for them to read. Everyone may, if nil. Asked each time a player enters, and not for a new round of those who are in. |
 | `store` | Where the players' settings, saves and schematics are between visits. Nothing is kept, if nil. |
-| `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store`. ("How many schematics a player keeps", below.) |
+| `mostSchematics(player)` | How many schematics this player may keep, a whole number, or nil for no limit but that of all their files (1,000, and what a data store's key takes). The same if there is no such option. Only counts with a `store` or with `schematics`. ("How many schematics a player keeps", below.) |
+| `schematics` | Your own functions `list`, `save`, `rename` and `delete`, if the players' schematics are in a store of your own and not in `store`'s files ("Schematics in a store of your own", below). |
 | `packs` | Images and Instances that show the content, a list ("Packs of a place", below). Content of your own is `createWorld`'s option `packs`, in what `rounds` returns. |
 | `straight`, `menu`, `paused`, `onLeave(player)` | The way into the world and out of it ("How players come and go", below). |
 | `onEvent(event)` | Hears everything that happens ("What a place hears", below). |
@@ -781,6 +782,57 @@ end,
   Their schematics screen shows how many they have, `7/10`. Without a limit it shows nothing.
 - The server decides, whatever a client says. What a map, a server's rules or a core brings along is no file of the player's
   and doesn't count.
+
+#### Schematics in a store of your own
+
+With `schematics` the game's schematics screen shows what you have, one collection for each player, and you hear of each change
+before it counts:
+
+```lua
+schematics = {
+	list = function(player)
+		return { { id = "a1", text = "bXNjaAF4n..." } }
+	end,
+	save = function(player, id, name, text)
+		if not mayHave(player, name) then
+			return false, "This name is taken."
+		end
+		keep(player, id, name, text)
+		return true
+	end,
+	rename = function(player, id, name, text)
+		keep(player, id, name, text)
+		return true
+	end,
+	delete = function(player, id)
+		forget(player, id)
+		return true
+	end,
+},
+```
+
+- `list(player)` returns all of theirs, a list of `{ id, text }`, and an empty one if they have none. It is asked once in a visit,
+  as their game loads, so what you change in your store yourself they see on their next visit.
+- `text` is what Mindustry's players copy and paste, with the name in it: `Rodustry.readSchematic` reads it ("Schematics", above).
+  Keep it as it is. `id` is how you know it again: 1 to 64 letters, digits, `-` and `_`, no two alike for one player.
+- `save` is for a new one, with an id that the server made up, and for one of yours that is another now, with your id. `rename` is
+  for one where nothing but the name is another. Its `text` has the new name in it. Without a `rename`, `save` hears of those too.
+- Each of the three returns `true` once it is done, or `false` and why, a text of 300 letters at most. The player reads that, and
+  what they have is again what it was: a new one is gone, a changed one has its old name and blocks, a deleted one is back. Several
+  that you refuse at once are one message, with the first reason.
+- They may yield. A player's changes come one after the other, each some seconds after the player made it, and also as they leave:
+  `player` may have left the place by the time you hear of the last ones, so go by its `UserId`.
+- A function that fails, returns anything else or has no answer in 30 seconds has refused, in the game's own words, and the server's
+  log has a warning. If it was `list`, the player reads that their schematics couldn't be loaded, and can't save or
+  change any on this visit: none of what you have is lost for it.
+- What `list` has that is no schematic is left out, with a warning. A player's machine gets the first 1,000, 4 megabytes together.
+- `mostSchematics` counts here too, and says no before you are asked. A player who changes too much in too short a time, and what
+  is no schematic, don't get to you either.
+- Names, descriptions and labels are what a player typed. No text filter has seen them, for the
+  game shows a player's schematics to nobody else. Filter them if you do.
+- Settings and saves are `store`'s still, and nobody's if there is none. The schematics that it has from before are neither shown nor
+  touched. To take them over, `store:load(userId)` has them: each file whose name begins with `schematics/` is one, and its bytes in
+  Base64 are its `text`.
 
 #### What a place hears
 
@@ -898,7 +950,9 @@ ask("start", {
   whether you hear `"left"`, as `onLeave` does; and `questions`, those that you answer. `packs` are the ones in `ServerStorage.RodustryPacks`.
 - **`Question.OnInvoke`** is yours to set, before you start: `"mayEnter"`, `"isAdmin"`, `"mostSchematics"` and `"isOwner"` (a campaign's), each with a
   user id, answered as the function of that name does, and `"round"`, with a round's number, answered as `rounds` does, in place of a
-  `playlist`. It is only asked what `questions` has.
+  `playlist`. `"listSchematics"`, `"saveSchematic"`, `"renameSchematic"` and `"deleteSchematic"` are the four functions of `schematics`
+  ("Schematics in a store of your own", above): a user id, then what those take. Whoever answers one of them answers them all, but for
+  `"renameSchematic"`, which may be missing. It is only asked what `questions` has.
 - **A round of a playlist**, `{ playlist = { mode = "survival", seed = 3 }, round = 2 }`, can be the answer to `"round"`, and what `"nextRound"`
   takes: the first, if it doesn't say which.
 - **`Told.Event`** says `"event"` and an event, and `"left"` and a user id.

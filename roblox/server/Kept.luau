@@ -17,6 +17,9 @@
 -- A place can say how many schematics a player may keep (mostSchematics). It is asked as their files are loaded, and again
 -- each time they want more than it said last. Its answer may take a while: until then the changes of schematics wait, in
 -- their order, and nothing else does. Whoever has more than they may keeps them all, but adds and changes none.
+--
+-- A place can have the schematics in a store of its own (SchematicStore, the option `schematics`). Then those of the other store
+-- are neither handed out nor touched, and what the place refuses goes back to the player's machine as it was.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local shared = ReplicatedStorage:WaitForChild("RodustryShared")
@@ -24,6 +27,7 @@ local Frames = require(shared:WaitForChild("Frames")) :: any
 local Guard = require("./Guard")
 local KeptFiles = require(shared:WaitForChild("KeptFiles")) :: any
 local RateLimit = require(shared:WaitForChild("RateLimit")) :: any
+local SchematicStore = require("./SchematicStore")
 local Store = require("./Store")
 
 local Kept = {}
@@ -80,6 +84,8 @@ type Shelf = {
 	-- The changes of schematics that are still to be decided on, and whether something is at it.
 	waiting: { Change },
 	deciding: boolean,
+	-- The schematics of a place that has them itself. Then files has those of the other store, which nobody is told of.
+	own: SchematicStore.Own?,
 }
 
 export type Options = {
@@ -97,6 +103,10 @@ export type Options = {
 	may: ((player: Player, most: number | false | nil) -> ())?,
 	-- Hears of a player who wanted more schematics than they may keep, and how many they have.
 	full: ((player: Player, count: number, most: number) -> ())?,
+	-- The place's own store of schematics, if it has one, and what hears of those that it wouldn't change: each as it is there, and
+	-- why, in words, or that there is no room for more than `most`.
+	schematics: SchematicStore.SchematicStore?,
+	back: ((player: Player, files: { Change }, why: string?, most: number?) -> ())?,
 }
 
 export type Kept = typeof(setmetatable(
@@ -150,7 +160,7 @@ end
 -- The last save, which lets go of the files.
 local function finish(self: Kept, player: Player, shelf: Shelf)
 	self.closing += 1
-	while shelf.busy or shelf.deciding do
+	while shelf.busy or (shelf.deciding and shelf.own == nil) do
 		self.options.wait(0.1)
 	end
 	local seconds = Kept.WAIT
@@ -161,6 +171,10 @@ local function finish(self: Kept, player: Player, shelf: Shelf)
 			self.options.wait(seconds)
 			seconds *= 2
 		end
+	end
+	-- Not before: a place that takes long over a schematic holds up none of the other files.
+	while shelf.deciding do
+		self.options.wait(0.1)
 	end
 	self.closing -= 1
 end
@@ -218,8 +232,22 @@ local function askNow(self: Kept, player: Player, shelf: Shelf): boolean
 	return true
 end
 
+-- What the place has of a player's schematics, in place of those of the store.
+local function loadOwn(self: Kept, player: Player, shelf: Shelf)
+	local own = (self.options.schematics :: SchematicStore.SchematicStore):list(player)
+	shelf.own, shelf.schematics = own, 0
+	for _ in own.files do
+		shelf.schematics += 1
+	end
+	if own.held and self.options.mostSchematics ~= nil then
+		shelf.most = false
+		ask(self, player, shelf)
+	end
+end
+
 local function load(self: Kept, player: Player): Shelf
 	local store = if self.closed then nil else self.options.store
+	local has = self.options.schematics ~= nil and not self.closed
 	local shelf: Shelf = {
 		files = {},
 		count = 0,
@@ -229,7 +257,7 @@ local function load(self: Kept, player: Player): Shelf
 		held = false,
 		changed = false,
 		saved = self.options.clock(),
-		busy = store ~= nil,
+		busy = store ~= nil or has,
 		leaving = false,
 		schematics = 0,
 		most = nil,
@@ -240,9 +268,10 @@ local function load(self: Kept, player: Player): Shelf
 		answered = 0,
 		waiting = {},
 		deciding = false,
+		own = if has then { files = {}, ids = {}, size = 0, held = false } else nil,
 	}
 	self.shelves[player] = shelf
-	if store == nil then
+	if store == nil and not has then
 		return shelf
 	end
 	-- One who left this server and is back already: their last save comes first.
@@ -250,37 +279,65 @@ local function load(self: Kept, player: Player): Shelf
 		self.options.wait(0.1)
 	end
 	local ok, files: any = pcall(function(): any
-		return store:load(player.UserId)
+		return if store ~= nil then store:load(player.UserId) else {}
 	end)
-	shelf.busy = false
-	if ok then
+	if ok and store ~= nil then
 		shelf.files, shelf.held = files, true
 		for name, bytes in files do
 			shelf.count += 1
 			shelf.size += Store.sizeOf(name, bytes)
 			shelf.schematics += if KeptFiles.isSchematic(name) then 1 else 0
 		end
-		if self.options.mostSchematics ~= nil then
+		if self.options.mostSchematics ~= nil and not has then
 			shelf.most = false
 			ask(self, player, shelf)
 		end
-	else
+	elseif not ok then
 		warn(`Rodustry: {player.Name}'s files weren't loaded: {files}`)
 	end
+	if has then
+		loadOwn(self, player, shelf)
+	end
+	shelf.busy = false
 	return shelf
 end
 
+-- Whether a player's schematics were loaded and may be changed.
+local function hasSchematics(shelf: Shelf): boolean
+	return if shelf.own ~= nil then shelf.own.held else shelf.held
+end
+
+-- What a player's machine gets: with the schematics of the place's own store, if it has one.
+local function handedOut(shelf: Shelf): { [string]: buffer }
+	local own = shelf.own
+	if own == nil then
+		return shelf.files
+	end
+	local files = table.clone(own.files)
+	for name, bytes in shelf.files do
+		if not KeptFiles.isSchematic(name) then
+			files[name] = bytes
+		end
+	end
+	return files
+end
+
 -- What a player's machine asks for: the chunk of this number, how many there are, whether what they change is kept,
--- whether nobody's is, for the place has no store, and how many schematics they may keep.
+-- whether nobody's is, for the place has no store, and how many schematics they may keep. And, where the place has those itself,
+-- whether they were loaded.
 -- The first one yields until the files are loaded, and the rest are as they were then. They are asked for in order.
-function Kept.get(self: Kept, player: Player, number: any): (buffer?, number, boolean, boolean?, number | false | nil)
+function Kept.get(
+	self: Kept,
+	player: Player,
+	number: any
+): (buffer?, number, boolean, boolean?, number | false | nil, boolean?)
 	local none = if self.options.store == nil then true else nil
 	if self.gone[player] or type(number) ~= "number" or not self.asks:take(player.UserId, 1, self.options.clock()) then
 		return nil, 0, false, none
 	end
 	local shelf = self.shelves[player] or load(self, player)
 	if number == 1 and not shelf.busy then
-		shelf.chunks = KeptFiles.pack(shelf.files)
+		shelf.chunks = KeptFiles.pack(handedOut(shelf))
 	end
 	local count = #shelf.chunks
 	local chunk = shelf.chunks[number]
@@ -288,14 +345,14 @@ function Kept.get(self: Kept, player: Player, number: any): (buffer?, number, bo
 		shelf.chunks = {}
 	end
 	shelf.told, shelf.heard = shelf.most, true
-	return chunk, count, shelf.held, none, shelf.most
+	return chunk, count, shelf.held, none, shelf.most, if shelf.own ~= nil then shelf.own.held else nil
 end
 
 -- A player's machine has no room for so many more schematics, or to change one, for 0. Returns how many they may keep now:
 -- the place is asked, for it may have given them more in the meantime.
 function Kept.more(self: Kept, player: Player, adds: any): number | false | nil
 	local shelf = self.shelves[player]
-	if shelf == nil or not shelf.held or shelf.leaving then
+	if shelf == nil or not hasSchematics(shelf) or shelf.leaving then
 		return nil
 	end
 	if not self.asks:take(player.UserId, 1, self.options.clock()) then
@@ -365,6 +422,7 @@ end
 -- What the changes of schematics that wait come to: those that go, and those that are written, each name once, as the last
 -- change of it says. And how many of those are new, once the others are gone.
 local function sum(shelf: Shelf): ({ string }, { Change }, number, number)
+	local files = if shelf.own ~= nil then shelf.own.files else shelf.files
 	local last: { [string]: number } = {}
 	for i, one in shelf.waiting do
 		last[one.name] = i
@@ -372,7 +430,7 @@ local function sum(shelf: Shelf): ({ string }, { Change }, number, number)
 	local gone: { string }, written: { Change } = {}, {}
 	local count, adds = shelf.schematics, 0
 	for i, one in shelf.waiting do
-		local there = shelf.files[one.name] ~= nil
+		local there = files[one.name] ~= nil
 		if last[one.name] ~= i then
 			continue
 		elseif one.bytes ~= nil then
@@ -443,10 +501,73 @@ local function decide(self: Kept, player: Player, shelf: Shelf)
 	shelf.deciding = false
 end
 
+-- The same where the place has the schematics itself: it is asked of each, one after the other, and what it refuses goes back to the
+-- player's machine as it was, all at once. Yields until it has answered.
+local function decideOwn(self: Kept, player: Player, shelf: Shelf, own: SchematicStore.Own)
+	local store = self.options.schematics :: SchematicStore.SchematicStore
+	shelf.deciding = true
+	while #shelf.waiting > 0 do
+		local gone, written = sum(shelf)
+		shelf.waiting = {}
+		local refused: { string } = {}
+		-- Of the first that is refused.
+		local why: string?, most: number? = nil, nil
+		local function refuse(name: string, words: string?, limit: number?)
+			if #refused == 0 then
+				why, most = words, limit
+			end
+			table.insert(refused, name)
+		end
+		for _, name in gone do
+			local ok, words = store:erase(player, own, name)
+			if ok then
+				shelf.schematics -= 1
+			else
+				refuse(name, words)
+			end
+		end
+		local asked = false
+		for _, one in written do
+			local new = if own.files[one.name] == nil then 1 else 0
+			if own.held and not asked and not KeptFiles.fits(shelf.most, shelf.schematics, new) then
+				asked = askNow(self, player, shelf)
+			end
+			if type(shelf.most) == "number" and not KeptFiles.fits(shelf.most, shelf.schematics, new) then
+				refuse(one.name, nil, shelf.most)
+				continue
+			end
+			local ok, words = store:write(player, own, one.name, one.bytes :: buffer)
+			if ok then
+				shelf.schematics += new
+			else
+				refuse(one.name, words)
+			end
+		end
+		if most ~= nil and asked and self.options.full ~= nil then
+			self.options.full(player, shelf.schematics, most)
+		end
+		-- One that has changed again meanwhile is decided on anew.
+		local again: { [string]: boolean } = {}
+		for _, one in shelf.waiting do
+			again[one.name] = true
+		end
+		local back: { Change } = {}
+		for _, name in refused do
+			if not again[name] then
+				table.insert(back, { name = name, bytes = own.files[name] })
+			end
+		end
+		if #back > 0 and self.options.back ~= nil and not shelf.leaving then
+			self.options.back(player, back, why, most)
+		end
+	end
+	shelf.deciding = false
+end
+
 -- Takes a chunk of what a player's machine has changed.
 function Kept.take(self: Kept, player: Player, chunk: any)
 	local shelf = self.shelves[player]
-	if shelf == nil or not shelf.held or shelf.leaving or type(chunk) ~= "buffer" then
+	if shelf == nil or shelf.leaving or type(chunk) ~= "buffer" or not (shelf.held or shelf.own ~= nil) then
 		return
 	end
 	local broken = shelf.reader.broken
@@ -468,13 +589,20 @@ function Kept.take(self: Kept, player: Player, chunk: any)
 		local one: Change? = KeptFiles.change(packet)
 		if one == nil then
 			continue
-		elseif self.options.mostSchematics ~= nil and KeptFiles.isSchematic(one.name) then
+		elseif KeptFiles.isSchematic(one.name) and (shelf.own ~= nil or self.options.mostSchematics ~= nil) then
 			table.insert(shelf.waiting, one)
+		elseif not shelf.held then
+			-- Only their schematics are kept.
+			continue
 		elseif not change(shelf, one.name, one.bytes) then
 			self.options.refused(player, one.name)
 		end
 	end
-	if not shelf.deciding then
+	if shelf.deciding then
+		return
+	elseif shelf.own ~= nil then
+		decideOwn(self, player, shelf, shelf.own)
+	else
 		decide(self, player, shelf)
 	end
 end
