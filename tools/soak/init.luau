@@ -16,6 +16,7 @@
 -- round     minutes from one end of a round to the next, which the soak brings about; 0 for never: the players lose, or
 --           win if there is an enemy's core. In a campaign its owner goes to another sector then
 -- place     minutes from one thing that the owner's scripts do to the next (place.luau); 0 for nothing
+-- owner     seconds from one thing that a campaign's owner asks of the server to the next (owner.luau); 0 for nothing
 -- restart   minutes from one server to the next, which goes on with what the last one kept; 0 for one server
 -- build     how many times faster everyone builds: more buildings, of more kinds, in the same minutes
 -- zoo       1: units of any kind come, with any status, for the players and against them
@@ -46,6 +47,7 @@ local given: { [string]: string } = {
 	every = "2",
 	round = "0",
 	place = "0",
+	owner = "0",
 	restart = "0",
 	build = "1",
 	zoo = "0",
@@ -78,6 +80,7 @@ local soak = Soak.new({
 	seed = number("seed"),
 	length = number("length"),
 	place = number("place") * 3600,
+	owner = number("owner") * 60,
 	rules = if number("build") ~= 1 then { buildSpeedMultiplier = number("build") } else nil,
 	uneven = number("uneven") == 1,
 	zoo = number("zoo") == 1,

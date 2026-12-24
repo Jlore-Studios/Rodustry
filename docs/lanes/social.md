@@ -112,6 +112,7 @@ stats, and what of Roblox's own features the client uses or gets in the way of.
   buttons and the keys that upstream begins with, so `src/core` knows nothing of it. The list is in `docs/API.md` and in `Notices.gamepad`, which
   each player sees once.
 - It is made at the first sign of a gamepad, and shown once a player uses one. Whoever moves a mouse has that back at once.
+- Who only watches has `WatchPad`'s buttons instead, and this one only opens the menu. In the menu it is the other way round.
 - Keys that the player bound otherwise in the game's settings aren't followed: a button presses the key, and not what it is for.
 - A game for fingers (a phone or a tablet, also with a gamepad) takes none: it has no pointer.
 
