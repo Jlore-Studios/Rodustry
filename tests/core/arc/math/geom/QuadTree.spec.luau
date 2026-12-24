@@ -378,6 +378,37 @@ return {
 		assert.equal(tree.objects.size, 4)
 	end,
 
+	["a tree holds nobody that isn't in it any more"] = function()
+		local tree = QuadTree.new(Rect.new(0, 0, 400, 400))
+		local rand = Rand.new(3)
+		-- How many objects a node and those under it lead to, in whatever they have.
+		local function held(value: any, seen: { [any]: boolean }): number
+			if type(value) ~= "table" or seen[value] then
+				return 0
+			end
+			seen[value] = true
+			local count = if value.w ~= nil then 1 else 0
+			for _, one in next, value do
+				count += held(one, seen)
+			end
+			return count
+		end
+		local function boxes(count: number, size: number): Seq.Seq
+			local list = Seq.new()
+			for _ = 1, count do
+				list:add(box(rand:random(size), rand:random(size), 2, 2))
+			end
+			return list
+		end
+		tree:fill(boxes(200, 390))
+		assert.equal(held(tree, {}), 200)
+		-- These are all in one corner, so that the other nodes aren't filled again.
+		tree:fill(boxes(30, 40))
+		assert.equal(held(tree, {}), 30)
+		tree:clear()
+		assert.equal(held(tree, {}), 0)
+	end,
+
 	["intersect adds to the Seq it is given, after what it holds"] = function()
 		local tree = QuadTree.new(Rect.new(0, 0, 100, 100))
 		local a, b = box(1, 1, 2, 2), box(50, 50, 2, 2)

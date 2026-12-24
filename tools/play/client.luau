@@ -330,6 +330,7 @@ local began = 0
 -- One of upload's, a page or a picture, read. Decoding it is Roblox's own work, but takes as long as ten frames here: so it is done
 -- once (Sources reads a page again whenever another was read in between), and the frame's clock stands meanwhile, and the player's too.
 -- No frame goes by in it (Breaks.rest, below).
+-- Each takes 4 MB and there are some thirty, while the game keeps the last one alone. So where memory is measured (CENSUS), none is kept.
 local decoded: { [number]: any } = {}
 local decoding = false
 function service.CreateEditableImageAsync(self: any, content: any): any
@@ -341,7 +342,9 @@ function service.CreateEditableImageAsync(self: any, content: any): any
 			return PixmapIO.readPNG(buffer.fromstring(images[number].png))
 		end)
 		decoding = false
-		decoded[number] = pixmap
+		if process.env.CENSUS == nil then
+			decoded[number] = pixmap
+		end
 	end
 	local size = roblox.Vector2.new(pixmap.width, pixmap.height)
 	local image = self:CreateEditableImage({ Size = size })
@@ -551,7 +554,10 @@ local function timed()
 		table.insert(lengths, (clock.now() - began) / device.speed)
 	end
 	meter.frame(clock.now() - began)
-	table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
+	-- One for each frame, until somebody asks: a long play has a hundred thousand.
+	if process.env.CENSUS == nil then
+		table.insert(times, { took = took, ended = table.concat(ended, "\n", 1, math.min(8, #ended)) })
+	end
 	meter.begin()
 	began = clock.now()
 	spikes.start(ticks)

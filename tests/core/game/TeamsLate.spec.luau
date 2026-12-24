@@ -196,6 +196,43 @@ return keep({ Core, Vars }, {
 		end)
 	end,
 
+	["nothing holds a unit that is gone, though nobody asks for its team again"] = function()
+		local probe: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+		world(function(units: { any })
+			-- What holds them is in registers of this function, which are gone when it returns.
+			local function fight()
+				tick()
+				Groups.unit:fillTree()
+				Groups.unit:tree()
+				for _, team in { Team.crux, Team.sharded } do
+					Units.nearbyEnemies(team, 0, 0, 900, 900, function() end)
+				end
+				assert.truthy(Team.crux:data().unitTree ~= nil and Team.sharded:data().unitTree ~= nil)
+				-- Their trees are put aside with this.
+				tick()
+				assert.truthy(Team.crux:data().spareTree ~= nil and Team.sharded:data().spareTree ~= nil)
+				for _, unit in units do
+					probe[unit] = true
+					unit:remove()
+				end
+				table.clear(units)
+			end
+			fight()
+			Groups.unit:fillTree()
+			-- A client's physics looks every 60 updates for who is gone.
+			for _ = 1, 70 do
+				tick()
+				Vars.unitPhysics:begin()
+			end
+			heap.collect()
+			local left = 0
+			for _ in probe do
+				left += 1
+			end
+			assert.equal(left, 0)
+		end)
+	end,
+
 	["nothing holds the teams of a world that was left"] = function()
 		local probe: { [any]: string } = setmetatable({}, { __mode = "k" }) :: any
 		local function open(): any
