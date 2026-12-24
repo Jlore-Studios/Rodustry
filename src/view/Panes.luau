@@ -13,6 +13,7 @@
 -- When one is due:
 --   - One whose last drawing differed from the one before has every frame of the interface's, 30 a second at most (SHORT). One that
 --     showed the same again waits longer each time, up to LONG in a game: so a number that changes once in a while is that late at most.
+--     One that changed lately (STEPS) waits no longer than STEP: a clock, or a text that moves in steps, has them at even times.
 --   - Those that wait take turns, a few of them in a frame, so that no frame has all of them.
 --   - At once: one that is new or was laid out anew (whoever adds something to it does that), that has an action, that the pointer
 --     moves over or a finger holds, that is written in or just was, and one with a step in it that a host works on for more than a frame (a
@@ -47,6 +48,8 @@ Panes.KEEPS = true
 -- In seconds. A dialog is what a player looks at, so it waits no longer than SHORT.
 local SHORT, LONG = 1 / 30, 1 / 5
 Panes.SHORT, Panes.LONG = SHORT, LONG
+-- How long, in seconds, one that moves in steps waits at most, and how long after the last of them it is one: a clock has one a second.
+local STEP, STEPS = 1 / 30, 1.25
 -- How much sooner one may have its turn, since frames don't come as asked.
 local EARLY = 1 / 100
 -- How much longer one waits each time that it showed the same.
@@ -74,6 +77,8 @@ export type Pane = {
 	actedTicks: number,
 	drawn: number,
 	drawnTicks: number,
+	-- When it last showed something else than before, by the panes' clock.
+	turned: number,
 	-- How long it waits, in seconds, and how long at least when nothing has it due at once.
 	wait: number,
 	least: number,
@@ -288,6 +293,7 @@ local function collect(self: Panes, root: any)
 					actedTicks = self.ticks - Time.delta,
 					drawn = self.clock - self.seconds,
 					drawnTicks = self.ticks - Time.delta,
+					turned = -math.huge,
 					wait = 0,
 					least = SHORT,
 					owed = true,
@@ -676,11 +682,13 @@ local function drawPane(self: Panes, pane: Pane, camera: any)
 
 	local bytes = buffer.readstring(list.data, 0, list.records * STRIDE)
 	if not pane.restless and bytes == pane.bytes and same(list, pane.list) then
+		local most = if self.clock - pane.turned < STEPS then math.min(STEP, self.longest) else self.longest
 		pane.wait = if pane.dialog
 			then SHORT
-			else math.max(pane.least, math.min(self.longest, math.max(SHORT, pane.wait) * GROWS))
+			else math.max(pane.least, math.min(most, math.max(SHORT, pane.wait) * GROWS))
 		return
 	end
+	pane.turned = self.clock
 	pane.wait = if pane.dialog then 0 else pane.least
 	pane.list, pane.spare, pane.bytes = list, pane.list, bytes
 	table.insert(self.changed, pane)
