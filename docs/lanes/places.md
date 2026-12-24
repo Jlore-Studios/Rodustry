@@ -53,6 +53,16 @@ most of that, and this one adds to it.
    - A pack's `sounds` went to the client, and nothing there ever read them. They are refused, with where the game's sounds are.
    - `server:nextRound()` said `true` for a round of `rounds`' that couldn't be, and of one given to it only that the log says why.
    - Tests: `tests/roblox/WrongPacks.spec`, `tests/api/Packs.spec`.
+7. `lane/places-07-page`: the page's first half held to the code, and what a place gives wrongly while the server runs.
+   - `tests/api/Page.spec` runs each script before "Places" as it stands, and holds the lists of functions, methods and intents to the code. Two
+     scripts were wrong: the one for rounds made a second world beside the first, which is an error, and the one for the campaign did
+     nothing at all, for Ann's client hadn't said `connectConfirm`.
+   - `mayEnter` without a `return` kept everybody out, and the log said nothing.
+   - A reason of more than 64 KB: `stop` failed halfway and didn't save the players' files, `letOut` failed with the player out already, and whom
+     `mayEnter` refused heard nothing. A map's name as long let nobody in, and one that is a number or a table was shown as such.
+     `Guard.wrongText` is the one check for all of them.
+   - `letOut` said `false` for a user id, and `setAppearance` failed inside for one. The first is an error as for `say`, the second goes by it.
+   - `Builder.spec` plays a campaign too, by functions and by messages: a launch, a world in between, and the next server.
 
 ## Decisions
 
@@ -79,8 +89,15 @@ most of that, and this one adds to it.
   Names of files (`clouds.png`, `cursor/hand`) and of a world's content (`dp-tin`) aren't looked at.
 - `Packs.read` still takes a script's fields and leaves out the others, as its spec says. `checkFolder` looks at them before.
 
+- `mayEnter`'s answers count as before, so what isn't `true` keeps a player out. A warning is enough for the place's owner, and to let somebody
+  in for a fault in a script would be worse. `isAdmin` that returns nothing is a usual way to say no, and isn't warned of.
+- An empty reason of `letOut` and `stop` is taken as it is. One of `mayEnter` isn't shown: the player reads that they can't enter now.
+
 ## Looked at and found right
 
+- Misspelled options, rules, modes, configs, playlists, seeds, menus, targets and looks, and saves of garbage: each is an error that says which.
+  After `stop`, the functions return what the page says.
+- The intents: each has the fields of the page, and no field besides.
 - Looks (`setAppearance`) before the player is in the world, over a new round, a new visit to the world, as a spectator, by `Player` and by id.
 - The files of a regular `store` beside `schematics`: settings and saves are kept as ever, old schematics neither shown nor touched.
 - Changes before the first files were asked for, after the player left, in the main menu, while a world is made, and after `letOut`.

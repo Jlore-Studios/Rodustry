@@ -4,6 +4,7 @@
 -- start returns and once by messages. What the page says of either has to be so in every mode, and the same by both ways.
 
 local assert = require("../assert")
+local campaigns = require("./campaigns")
 local Core = require("../../src/core/arc/Core") :: any
 local FileSystem = require("../../src/core/java/FileSystem") :: any
 local hosted = require("./hosted")
@@ -54,6 +55,9 @@ end
 
 local function byMessages(it: Hosted): Place
 	local place = messaging.begin(it)
+	place.answers.isOwner = function(userId: number): boolean
+		return userId == 101
+	end
 	return {
 		start = function(options)
 			if options.rounds ~= nil then
@@ -307,6 +311,77 @@ for _, one in MODES do
 		end
 		assert.equal(logs[2], logs[1])
 	end
+end
+
+-- Starts the page's campaign server, with a store.
+local function startCampaign(it: Hosted, place: Place, messages: boolean)
+	local campaign: { [string]: any } = { planets = { "serpulo" }, seed = 3 }
+	local options: { [string]: any } = { name = "A campaign", straight = true, campaign = campaign }
+	if messages then
+		campaign.store, options.questions = "ana", { "isOwner" }
+	else
+		campaign.store = it.Server.campaignStore("ana")
+		campaign.isOwner = it.Server.admins(101)
+	end
+	place.start(options)
+end
+
+tests["a campaign is played from sector to sector, the same by functions and by messages"] = function()
+	local logs: { any } = {}
+	local stores: { any } = {}
+	for i, by in { byFunctions, byMessages } do
+		local log: { any } = {}
+		logs[i] = log
+		campaigns.setup(function(it: any)
+			local place = by(it)
+			startCampaign(it, place, i == 2)
+			local ana, bo = place.enter("ana", 101), place.enter("bo", 102)
+			inAgain(it, { ana, bo })
+			table.insert(log, place.news())
+			table.insert(log, place.ask("campaignStatus"))
+			-- Hours of play.
+			campaigns.capture()
+			it.beat(1)
+			-- A guest can't; the owner can, from their own machine.
+			bo.link:send({ type = "research", content = "conveyor" })
+			it.beat(1)
+			assert.equal(table.find(place.ask("campaignStatus").researched, "conveyor"), nil)
+			ana.link:send({ type = "research", content = "conveyor" })
+			ana.link:send(campaigns.LAUNCH)
+			inAgain(it, { ana, bo })
+			table.insert(log, place.news())
+			assert.equal(place.ask("campaignStatus").sector.preset, "frozenForest")
+			assert.equal(#place.ask("players"), 2)
+			-- Another world in between, and then the campaign again, where it was.
+			assert.equal(place.ask("nextRound", hosted.options(), "A break"), true)
+			inAgain(it, { ana, bo })
+			assert.equal({ place.ask("status").map, place.ask("campaignStatus") } :: any, { "A break" })
+			assert.equal(place.ask("nextRound"), true)
+			inAgain(it, { ana, bo })
+			assert.equal(place.ask("campaignStatus").sector.preset, "frozenForest")
+			table.insert(log, place.news())
+			assert.equal(type(place.ask("saveCampaign")), "buffer")
+			assert.equal(place.ask("letOut", place.is(bo), "Enough."), true)
+			place.ask("stop", "Good night.")
+			table.insert(log, place.news())
+			assert.equal(it.warnings, {})
+			stores[i] = it.data
+		end)()
+		-- The next server has it from the store.
+		campaigns.setup(function(it: any)
+			for key, value in stores[i] do
+				it.data[key] = value
+			end
+			local place = by(it)
+			startCampaign(it, place, i == 2)
+			local status = place.ask("campaignStatus")
+			assert.equal(status.sector.preset, "frozenForest")
+			assert.truthy(table.find(status.researched, "conveyor") ~= nil)
+			table.insert(log, status)
+			place.ask("stop")
+		end)()
+	end
+	assert.equal(logs[2], logs[1])
 end
 
 tests["rounds of its own: a mode's map has its name, and each round says which"] = function()
