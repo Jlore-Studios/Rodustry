@@ -34,6 +34,8 @@ MENU=1 sh tools/soak/hands.sh 21 3                    # the whole client with ra
   again, once with buildings that rest and once without, and prints which end up otherwise.
 - `hands.sh` plays the whole client of the demo place (`tools/play`, which says what it needs): it clicks, drags, types and presses keys at
   random in every dialog and menu. Odd seeds stay in games of their own and the editor, even ones join the server.
+- `fresh.luau` (`fresh=2`) asks again, in Java's way, for all that is kept or found on a shorter way, on each side: whom a turret finds among the buildings, which unit is
+  nearest, who is in `Squares`, where a move ends. Enemies' buildings come and go beside turrets meanwhile, which players hardly ever bring about.
 - `tests/roblox/Soak.spec.luau` is two minutes of it, in the tests.
 
 What isn't in it: how the screen looks, the sounds, and how Roblox itself carries packets and stops threads.
@@ -80,6 +82,14 @@ What isn't in it: how the screen looks, the sounds, and how Roblox itself carrie
 11. In fog, a client's map stayed dark where units of its team had flown out of its view, and it let nobody build there, until they joined again. What is
    uncovered isn't sent: each side draws it along the units' way, and of units far from the view a client had one place a second (`EntityDeltas.FAR`) and
    a straight line between. After four minutes on `groundZero` 353 of 16,366 tiles were missing. `tests/api/Clients.spec.luau`.
+
+`lane/soak-06-kept`:
+
+12. Clients had units that weren't there any more, and that nothing took away until the next world: ones that went into a payload block, or were picked up. What must
+   arrive goes out ahead of what may be lost (`Link.send`), and an update can be four ticks. So a client heard that a unit went and then, from a snapshot or `unitSpawn` of
+   the same update, that it was there. `unitSpawn` arrives in order now, and snapshots that wait are dropped when a unit goes. `tests/api/UnitGone.spec.luau`.
+13. A drill or crafter whose neighbor went could rest before its next dump had brought its turn (`cdump`) back among those that are left. If another neighbor came, it gave
+   its next item to another one than Java's. `tests/core/entities/DumpTurns.spec.luau`.
 
 ## Looked at and found right
 
@@ -144,6 +154,11 @@ Ours does here what Java's game does, so leave it:
   (15,665 buildings that update; a tick took 43 ms with another process beside it), `planetaryTerminal` (9,270) and `stronghold` (8,304).
 - The largest sectors take long to soak with `watch` and `plots`: seed 213 of a campaign with both didn't get through a minute in eight, and without
   `watch` it took two. That is the checking and no fault.
+
+- **What looks for targets keep** (`Squares`, `BlockIndexer.kept`, `Units`, `EntityCollisions.pass`): 300,000 looks of turrets for buildings, 205,000 of them with an answer that was kept past a change of
+  buildings, 4.9 million looks for units, 2.3 million moves, in eight games of 15 minutes, in each mode and with 1 to 4 ticks in an update. Not one was otherwise. With `Squares.moved` or
+  `holds` broken, `fresh` says so within two minutes.
+- **A round's world that is written once for everybody** (`Provider.together`): it is shared only without fog, one is made in each journey, and whoever was still loading gets their own.
 
 ## Decisions
 
