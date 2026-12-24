@@ -60,6 +60,14 @@ ROWS=130 BY=function FPS=20 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/pl
    - `BlockIndexer.findTile` asks how far a building is before it asks whether it may be targeted. Turrets that were placed together look in the same tick, every
      20 ticks. A turret that targets no building passes `UnitSorts.noBuilding`, and the indexer doesn't look.
    - `bench/pair` tells the long ticks, and `--opening 1` times the first ones too.
+5. `lane/fights-05-ticks`: effects, which the longest frames of a client are full of (`Groups.draw` held 156 to 326 in `fight.txt`). Drawing them takes 0.80 of the time. In a whole
+   frame, of which they are some 8 in 100 on average, that can't be told from chance.
+   - `Angles.randLenVectors` keeps what it drew for a seed: an effect asks for the same directions in every frame. `Lines.poly` keeps a circle's directions by its sides.
+   - `tools/frame/effects.luau` times that mix of effects, and `tools/play` decodes a page of sprites once, and not in a frame's time.
+
+**Where it stands**, on 2026-12-24, by pulses: a client's frame 7.3 on average in `fight.txt` (target 8.5), a server's tick 8.4 in `fight` and 14.2 in `hex` (target 17).
+What is still over the target are the long ones: 95 in 100 frames are within 10, and 95 in 100 ticks of `hex` within 24, 99 within 28. Nobody has measured in Studio since the
+27 ms of 2026-12-23, and what Roblox itself does with the parts isn't in these numbers.
 
 ## What was found out
 
@@ -77,3 +85,4 @@ ROWS=130 BY=function FPS=20 FRAME=1 MODE=towerDefense WINDOW=911x416 sh tools/pl
   ticks of `bench/pair` too.
 - Tried and left out: keeping that a turret found no building until one is built or broken. In `hex` that is a third of the looks, but the cheap ones: a tenth of their time.
 - What the replays of Java's vectors record is part of the port: that a turret asks the indexer at all, and that a building's own `isDiscovered` is asked.
+- `tools/frame/pair.sh` can't compare with code from before 2026-12-24: that client doesn't get into the game with today's tools, and the pair shows 3.9 ms a frame for it.
