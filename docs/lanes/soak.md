@@ -119,8 +119,10 @@ Ours does here what Java's game does, so leave it:
   sent, and they do it once more in the finished world, where there is something to join (`Schematics.place`, `Net.setClientLoaded`).
 - **An enemy's core** in `extractionOutpost` has 99,999 graphite on the server and 31,000 on a client: the map's world processors set it on each side.
 - `rotation` of a sorter, an overflow gate and an underflow gate differs, and is up to 15: they keep in it to which side the next item goes.
-- **Each of the campaign's 46 sectors with a map**, a minute with a player in it: nothing else differs. The largest are `planetaryTerminal` (9,270 buildings that
-  update) and `littoralShipyard` (6,200).
+- **Items in `origin`**, a load of five or six of sand more or fewer in a furnace or a vault on a client: drills aren't synced in Java, and those that drill
+  in bursts hand over a whole load, by each side's own clock. The server's hash there is the same for 2,400 ticks whether buildings rest or not.
+- **Each of the campaign's 46 sectors with a map**, a minute with a player in it: nothing differs but by what this file explains. The largest are `origin`
+  (15,665 buildings that update; a tick took 43 ms with another process beside it), `planetaryTerminal` (9,270) and `stronghold` (8,304).
 
 ## Decisions
 
