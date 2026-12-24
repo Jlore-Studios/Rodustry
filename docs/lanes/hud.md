@@ -65,8 +65,21 @@ What one time of each costs in a container, in ms, interpreted (`interface.txt`)
    `Screen.frame` 2.58 → 0.85 ms, of which `UI.update` 1.42 → 0.67. The whole frame takes 0.90 of the time in the fight, 0.92 in the factory
    and 0.97 to 1.00 in the largest base, by `tools/frame/pair`.
 
-## Next
+2. `lane/hud-02-tooltips`, from main and not from the first: opening the database, one frame of 47 → 24 ms. `Tooltip.later` makes a
+   tooltip's container when it is first shown, and a constructor's own fields don't go through `Element.__newindex`. That branch has
+   two scripts for `tools/play`: `open.txt` (what opening each thing takes) and `busy.txt` (a turret pointed at, a block held, the
+   database open).
 
-- The minimap with many units is the largest thing left in a fight: 136 commands for 120 units, each of which turns and moves.
-- The database: 918 elements for the 100 that are seen.
-- Within a pane: labels' suppliers less often, and elements with nothing to act.
+## Tried, and left out
+
+- `Group.act` leaving out groups that have nothing to act, with a mark that `update`, `visible`, `addAction` and `addChild` take away. It
+  was right (random trees, acted with and without), and saved nothing: the database's 237 icons that are unlocked have an update each,
+  and in the rest of the interface asking for the mark costs what going through it did.
+- A dialog that waits longer than a thirtieth of a second while it shows the same. A dialog is to have its frames, and a spec says so.
+- `Tooltip.new` itself making the container later: Java's vectors (`Widgets.spec`) see that its contents run at once.
+
+## What is left
+
+In the fight at 30 frames a second the interface takes 0.85 ms of a frame of 14, spread over all it does. The small map, which was the
+suspect, is 0.05 of it. While a turret is pointed at it takes 1.7, since the block's info changes in each of its frames. The database takes
+7 ms in each frame while it is open: 918 elements, 237 of which fade under the pointer by an update of their own.
