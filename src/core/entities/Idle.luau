@@ -79,7 +79,7 @@ export type Idle = {
 	news: { any },
 	grown: boolean,
 	known: any,
-	-- The power graph that keeps what it needs while it rests, or false, and its place among the graph's consumers.
+	-- The power graph that keeps what it needs while it rests or stands still, or false, and its place among the graph's consumers.
 	graphs: { any },
 	consumers: { number },
 	-- Passes over the group so far, and the sum of their deltas.
@@ -281,6 +281,10 @@ function Idle.wake(build: any)
 	local untils = idle.untils
 	local till = untils[place]
 	if till == 0 and group.array.items[place] == build then
+		-- a graph keeps what one needs that stands still, too
+		if idle.graphs[place] then
+			forget(idle, place)
+		end
 		return
 	elseif group.array.items[place] ~= build then
 		-- As EntityGroup.removeIndex has it, an index is wrong now and then.
@@ -421,6 +425,9 @@ function Idle.faster(build: any, scale: number)
 		rescale(idle, place, scale)
 	elseif till == -1 then
 		idle.untils[place] = -2
+	else
+		-- it may stand still
+		rescale(idle, place, scale)
 	end
 end
 
@@ -533,15 +540,13 @@ function Idle.raise(idle: Idle, build: any)
 	table.insert(only, among(only, place), place)
 end
 
--- Has one stand still, as it would be after the last pass.
+-- Has one stand still, as its last update left it. What it owes since then is forgotten (settle): twenty seconds at most of what goes by
+-- itself, of one that nobody sees. To make it up for all that a camera leaves behind at once took longer than a frame has.
 function Idle.lower(idle: Idle, build: any)
 	local only, live = idle.only, idle.live
 	local place = (build.index__build or -1) + 1
 	if only == nil or live == nil or not live[place] or builds().array.items[place] ~= build then
 		return
-	end
-	if idle.untils[place] > 0 then
-		settle(idle, build, place)
 	end
 	live[place] = nil :: any
 	table.remove(only, among(only, place))
@@ -1071,12 +1076,14 @@ function Idle.drawn(chance: number): boolean
 	return true
 end
 
--- Has the graph keep what a consumer needs for as long as it rests. False if it doesn't.
+-- Has the graph keep what a consumer needs for as long as it rests or stands still. False if it does neither.
 function Idle.keep(build: any, graph: any, consumer: number): boolean
 	local group = builds()
 	local idle = if group ~= nil and Idle.on then group.idle else nil
 	local place = (build.index__build or -1) + 1
-	if idle == nil or place <= 0 or group.array.items[place] ~= build or idle.untils[place] <= 0 then
+	if idle == nil or place <= 0 or group.array.items[place] ~= build then
+		return false
+	elseif idle.untils[place] <= 0 and (idle.live == nil or idle.live[place]) then
 		return false
 	end
 	idle.graphs[place], idle.consumers[place] = graph, consumer
