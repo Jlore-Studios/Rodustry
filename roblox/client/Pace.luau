@@ -206,7 +206,7 @@ function Pace.frame(self: Pace)
 	end
 	self.owed, self.began, self.clock = left, self.time, self.time - left
 	Breaks.begin()
-	local ok, fault = xpcall(self.run, traced, seconds - left)
+	local ok, fault = xpcall(self.run :: (number) -> any, traced, seconds - left)
 	-- Whatever went wrong, the next one begins.
 	self.thread = nil
 	if not ok then
